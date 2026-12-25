@@ -53,6 +53,8 @@ const runCommandsParallel = async (
 };
 
 const main = async (): Promise<void> => {
+  const startedAt = performance.now();
+
   if (process.env["PEAL_SKIP_STATIC_PRELUDE"] !== "1") {
     const preludeOk = await runCommandsParallel(PRELUDE_COMMANDS);
 
@@ -67,7 +69,15 @@ const main = async (): Promise<void> => {
 
   if (!checksOk) {
     process.exitCode = 1;
+
+    return;
   }
+
+  const elapsed = ((performance.now() - startedAt) / 1000).toFixed(2);
+
+  process.stdout.write(
+    `[check] passed (fmt:check, lint, fallow:dead-code) in ${elapsed}s\n`
+  );
 };
 
 if (import.meta.main) {

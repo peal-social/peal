@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
@@ -24,8 +25,6 @@ const ASTRO_MANIFEST_CANDIDATES = [
   "packages/site/node_modules/astro/package.json",
   "node_modules/astro/package.json",
 ] as const;
-
-const CONTENT_COLLECTIONS = ["docs", "changelog", "blog"] as const;
 
 const REQUIRED_OUTPUTS = [
   "packages/site/.astro/types.d.ts",
@@ -78,12 +77,10 @@ const hashContentFrontmatter = (
 ): void => {
   const files: string[] = [];
 
-  for (const collection of CONTENT_COLLECTIONS) {
-    collectMarkdownFiles(
-      path.join(rootDir, "packages", "site", "src", "content", collection),
-      files
-    );
-  }
+  collectMarkdownFiles(
+    path.join(rootDir, "packages", "site", "src", "content"),
+    files
+  );
 
   files.sort((a, b) => a.localeCompare(b));
 
@@ -128,6 +125,13 @@ const stampPathFor = (rootDir: string): string =>
 const outputsExist = (rootDir: string): boolean =>
   REQUIRED_OUTPUTS.every((relPath) => existsSync(path.join(rootDir, relPath)));
 
+const writeStampAtomic = (stampPath: string, expectedHash: string): void => {
+  mkdirSync(path.dirname(stampPath), { recursive: true });
+  const tempPath = `${stampPath}.${String(process.pid)}.tmp`;
+  writeFileSync(tempPath, `${expectedHash}\n`);
+  renameSync(tempPath, stampPath);
+};
+
 const main = (): void => {
   const force = process.argv.includes("--force");
 
@@ -147,7 +151,7 @@ const main = (): void => {
     return;
   }
 
-  const { exitCode } = Bun.spawnSync(
+  const proc = Bun.spawnSync(
     ["bun", "--cwd", "packages/site", "astro", "sync"],
     {
       cwd: REPO_ROOT,
@@ -156,14 +160,15 @@ const main = (): void => {
     }
   );
 
+  const exitCode = proc.exitCode ?? 1;
+
   if (exitCode !== 0) {
     process.exitCode = exitCode;
 
     return;
   }
 
-  mkdirSync(path.dirname(stampPath), { recursive: true });
-  writeFileSync(stampPath, `${expectedHash}\n`);
+  writeStampAtomic(stampPath, expectedHash);
 };
 
 if (import.meta.main) {

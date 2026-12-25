@@ -11,12 +11,15 @@ import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 
 import { Option, Schema } from "effect";
@@ -31,63 +34,186 @@ const decodePatchStamp = Schema.decodeUnknownOption(
   Schema.fromJsonString(PatchStampSchema)
 );
 
-const PackageVersionSchema = Schema.Struct({
+const PackageManifestSchema = Schema.Struct({
+  optionalDependencies: Schema.optional(
+    Schema.Record(Schema.String, Schema.String)
+  ),
   version: Schema.optional(Schema.String),
 });
 
-const decodePackageVersion = Schema.decodeUnknownOption(
-  Schema.fromJsonString(PackageVersionSchema)
+const decodePackageManifest = Schema.decodeUnknownOption(
+  Schema.fromJsonString(PackageManifestSchema)
 );
 
-const TRACKED_PATHS = [
+const BASE_MANIFEST_PATHS = [
   "node_modules/@effect/tsgo/package.json",
   "node_modules/@effect/tsgo/dist/effect-tsgo.cjs",
   "node_modules/typescript/package.json",
-  "node_modules/typescript/lib/tsc.js",
-  "node_modules/typescript/lib/getExePath.js",
-  "node_modules/.bin/tsc",
   "node_modules/tsrs/package.json",
-  "node_modules/.bin/tsrs",
   "node_modules/oxlint/package.json",
-  "node_modules/.bin/oxlint",
   "node_modules/oxlint-tsgolint/package.json",
-  "node_modules/.bin/tsgolint",
 ] as const;
 
-const readArtifactSignature = (rootDir: string, relPath: string): string => {
-  const fullPath = path.join(rootDir, relPath);
+const resolveInstalledOptionalDir = (
+  rootDir: string,
+  parentPkg: string
+): string | undefined => {
+  const manifestPath = path.join(
+    rootDir,
+    "node_modules",
+    parentPkg,
+    "package.json"
+  );
 
-  if (!existsSync(fullPath)) {
-    return `${relPath}:missing`;
+  if (!existsSync(manifestPath)) {
+    return undefined;
   }
 
-  const resolved = realpathSync(fullPath);
+  const resolvedManifest = realpathSync(manifestPath);
+  const parsed = decodePackageManifest(readFileSync(resolvedManifest, "utf-8"));
+
+  if (Option.isNone(parsed)) {
+    return undefined;
+  }
+
+  const req = createRequire(resolvedManifest);
+
+  for (const depName of Object.keys(parsed.value.optionalDependencies ?? {})) {
+    try {
+      const targetJson = req.resolve(`${depName}/package.json`);
+
+      return path.dirname(realpathSync(targetJson));
+    } catch {
+      continue;
+    }
+  }
+
+  return undefined;
+};
+
+const findNodeAddon = (dir: string): string | undefined => {
+  if (!existsSync(dir)) {
+    return undefined;
+  }
+
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith(".node")) {
+      return path.join(dir, entry.name);
+    }
+  }
+
+  return undefined;
+};
+
+const resolvePatchedTargets = (
+  rootDir: string
+): readonly string[] | undefined => {
+  const exe = process.platform === "win32" ? ".exe" : "";
+  const tsDir = resolveInstalledOptionalDir(rootDir, "typescript");
+  const tsrsDir = resolveInstalledOptionalDir(rootDir, "tsrs");
+  const tsgolintDir = resolveInstalledOptionalDir(rootDir, "oxlint-tsgolint");
+  const oxlintBindingDir = resolveInstalledOptionalDir(rootDir, "oxlint");
+  const oxlintManifest = path.join(
+    rootDir,
+    "node_modules",
+    "oxlint",
+    "package.json"
+  );
+
+  if (
+    tsDir === undefined ||
+    tsrsDir === undefined ||
+    tsgolintDir === undefined ||
+    oxlintBindingDir === undefined ||
+    !existsSync(oxlintManifest)
+  ) {
+    return undefined;
+  }
+
+  const oxlintNode = findNodeAddon(oxlintBindingDir);
+
+  if (oxlintNode === undefined) {
+    return undefined;
+  }
+
+  const oxlintDts = path.join(
+    path.dirname(realpathSync(oxlintManifest)),
+    "dist",
+    "index.d.ts"
+  );
+
+  return [
+    path.join(tsDir, "lib", `tsc${exe}`),
+    path.join(tsrsDir, `tsrs${exe}`),
+    path.join(tsgolintDir, `tsgolint${exe}`),
+    oxlintNode,
+    oxlintDts,
+  ];
+};
+
+const hashFileMetadata = (
+  hash: ReturnType<typeof createHash>,
+  filePath: string
+): boolean => {
+  if (!existsSync(filePath)) {
+    return false;
+  }
+
+  const resolved = realpathSync(filePath);
   const stats = statSync(resolved);
-  const base = `${relPath}:${resolved}:${String(stats.size)}:${String(stats.mtimeMs)}`;
+  hash.update(`${resolved}:${String(stats.size)}:${String(stats.mtimeMs)}`);
 
-  if (!relPath.endsWith("package.json")) {
-    return base;
+  if (resolved.endsWith("package.json")) {
+    const parsed = decodePackageManifest(readFileSync(resolved, "utf-8"));
+
+    const version = Option.isSome(parsed)
+      ? (parsed.value.version ?? "none")
+      : "unparsed";
+
+    hash.update(`:v=${version}`);
   }
 
-  const parsed = decodePackageVersion(readFileSync(resolved, "utf-8"));
+  hash.update("\n");
 
-  const version = Option.isSome(parsed)
-    ? (parsed.value.version ?? "none")
-    : "unparsed";
-
-  return `${base}:v=${version}`;
+  return true;
 };
 
 /**
- * Computes a deterministic SHA-256 fingerprint over installed `@effect/tsgo`,
- * `typescript`, `tsrs`, `oxlint`, and `oxlint-tsgolint` versions and artifact metadata.
+ * Computes a deterministic SHA-256 fingerprint over the 5 real binaries/files
+ * mutated by `effect-tsgo patch`, their `.original` backup sentinels, and the
+ * installed package manifests. Returns `undefined` if any target or `.original`
+ * backup sentinel is missing (failing closed).
  */
-export const computePatchFingerprint = (rootDir: string): string => {
+export const computePatchFingerprint = (
+  rootDir: string
+): string | undefined => {
+  const targets = resolvePatchedTargets(rootDir);
+
+  if (targets === undefined) {
+    return undefined;
+  }
+
   const hash = createHash("sha256");
 
-  for (const relPath of TRACKED_PATHS) {
-    hash.update(readArtifactSignature(rootDir, relPath));
-    hash.update("\n");
+  for (const relPath of BASE_MANIFEST_PATHS) {
+    if (!hashFileMetadata(hash, path.join(rootDir, relPath))) {
+      return undefined;
+    }
+  }
+
+  const tsgoOptDir = resolveInstalledOptionalDir(rootDir, "@effect/tsgo");
+
+  if (tsgoOptDir !== undefined) {
+    hashFileMetadata(hash, path.join(tsgoOptDir, "package.json"));
+  }
+
+  for (const target of targets) {
+    if (
+      !hashFileMetadata(hash, target) ||
+      !hashFileMetadata(hash, `${target}.original`)
+    ) {
+      return undefined;
+    }
   }
 
   return hash.digest("hex");
@@ -103,22 +229,37 @@ const hasMatchingStamp = (rootDir: string): boolean => {
     return false;
   }
 
+  const currentFingerprint = computePatchFingerprint(rootDir);
+
+  if (currentFingerprint === undefined) {
+    return false;
+  }
+
   const decoded = decodePatchStamp(readFileSync(stampPath, "utf-8"));
 
   return (
-    Option.isSome(decoded) &&
-    decoded.value.fingerprint === computePatchFingerprint(rootDir)
+    Option.isSome(decoded) && decoded.value.fingerprint === currentFingerprint
   );
 };
 
+const clearStamp = (rootDir: string): void => {
+  rmSync(stampPathFor(rootDir), { force: true });
+};
+
 const writeStamp = (rootDir: string): void => {
+  const fingerprint = computePatchFingerprint(rootDir);
+
+  if (fingerprint === undefined) {
+    clearStamp(rootDir);
+
+    return;
+  }
+
   const stampPath = stampPathFor(rootDir);
   mkdirSync(path.dirname(stampPath), { recursive: true });
   const tempPath = `${stampPath}.${String(process.pid)}.tmp`;
 
-  const payload = JSON.stringify({
-    fingerprint: computePatchFingerprint(rootDir),
-  });
+  const payload = JSON.stringify({ fingerprint });
 
   writeFileSync(tempPath, `${payload}\n`);
   renameSync(tempPath, stampPath);
@@ -166,7 +307,7 @@ const main = (): void => {
 
   const patcher = path.join(REPO_ROOT, "node_modules", ".bin", "effect-tsgo");
 
-  const { exitCode } = Bun.spawnSync(
+  const proc = Bun.spawnSync(
     [patcher, "patch", "--typescript", "--tsrs", "--oxlint"],
     {
       stderr: "inherit",
@@ -174,9 +315,12 @@ const main = (): void => {
     }
   );
 
+  const exitCode = proc.exitCode ?? 1;
+
   if (exitCode === 0) {
     writeStamp(REPO_ROOT);
   } else {
+    clearStamp(REPO_ROOT);
     reportPatchFailure(strict);
   }
 

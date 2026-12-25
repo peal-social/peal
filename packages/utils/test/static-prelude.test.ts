@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { computeAstroSyncHash } from "../src/ensure-astro-sync.ts";
+import { REPO_ROOT } from "../src/lib/repo.ts";
 import { computePatchFingerprint } from "../src/patch-typescript.ts";
 import { computeVerifyPlan } from "../src/verify.ts";
 import type { WorkspaceNode } from "../src/verify.ts";
@@ -22,6 +23,100 @@ const withTempDir = (run: (dir: string) => void): void => {
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
+};
+
+const writePatchFixture = (rootDir: string): string => {
+  const exe = process.platform === "win32" ? ".exe" : "";
+
+  const write = (rel: string, body: string): string => {
+    const full = path.join(rootDir, rel);
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, body);
+
+    return full;
+  };
+
+  write(
+    "node_modules/@effect/tsgo/package.json",
+    JSON.stringify({ version: "0.78.3" })
+  );
+  write("node_modules/@effect/tsgo/dist/effect-tsgo.cjs", "patcher");
+  write(
+    "node_modules/typescript/package.json",
+    JSON.stringify({
+      optionalDependencies: { "@typescript/typescript-test": "7.1.2" },
+      version: "7.1.2",
+    })
+  );
+  write(
+    "node_modules/@typescript/typescript-test/package.json",
+    JSON.stringify({ version: "7.1.2" })
+  );
+
+  const tscBin = write(
+    `node_modules/@typescript/typescript-test/lib/tsc${exe}`,
+    "patched-tsc"
+  );
+
+  write(
+    `node_modules/@typescript/typescript-test/lib/tsc${exe}.original`,
+    "orig-tsc"
+  );
+
+  write(
+    "node_modules/tsrs/package.json",
+    JSON.stringify({
+      optionalDependencies: { "@tsrs/test": "7.1.0" },
+      version: "7.1.0",
+    })
+  );
+  write(
+    "node_modules/@tsrs/test/package.json",
+    JSON.stringify({ version: "7.1.0" })
+  );
+  write(`node_modules/@tsrs/test/tsrs${exe}`, "patched-tsrs");
+  write(`node_modules/@tsrs/test/tsrs${exe}.original`, "orig-tsrs");
+
+  write(
+    "node_modules/oxlint-tsgolint/package.json",
+    JSON.stringify({
+      optionalDependencies: { "@oxlint-tsgolint/test": "7.1.0" },
+      version: "7.1.0",
+    })
+  );
+  write(
+    "node_modules/@oxlint-tsgolint/test/package.json",
+    JSON.stringify({ version: "7.1.0" })
+  );
+  write(
+    `node_modules/@oxlint-tsgolint/test/tsgolint${exe}`,
+    "patched-tsgolint"
+  );
+  write(
+    `node_modules/@oxlint-tsgolint/test/tsgolint${exe}.original`,
+    "orig-tsgolint"
+  );
+
+  write(
+    "node_modules/oxlint/package.json",
+    JSON.stringify({
+      optionalDependencies: { "@oxlint/binding-test": "1.98.0" },
+      version: "1.98.0",
+    })
+  );
+  write(
+    "node_modules/@oxlint/binding-test/package.json",
+    JSON.stringify({ version: "1.98.0" })
+  );
+  write("node_modules/@oxlint/binding-test/oxlint.test.node", "patched-node");
+  write(
+    "node_modules/@oxlint/binding-test/oxlint.test.node.original",
+    "orig-node"
+  );
+  write("node_modules/oxlint/dist/index.d.ts", "patched-dts");
+  write("node_modules/oxlint/dist/index.d.ts.original", "orig-dts");
+
+  return tscBin;
 };
 
 const writeSiteFixture = (rootDir: string, docBody: string): void => {
@@ -51,21 +146,22 @@ const writeSiteFixture = (rootDir: string, docBody: string): void => {
 };
 
 describe("static prelude fingerprinting", () => {
-  it("changes patch fingerprint when a tracked artifact size or mtime changes", () => {
-    withTempDir((rootDir) => {
-      const target = path.join(rootDir, "node_modules/typescript/package.json");
-      mkdirSync(path.dirname(target), { recursive: true });
-      writeFileSync(target, JSON.stringify({ version: "7.1.2" }));
+  it("tracks the 5 real patched binaries and fails closed when an .original sentinel is missing", () => {
+    expect(computePatchFingerprint(REPO_ROOT)).toBeDefined();
 
+    withTempDir((rootDir) => {
+      const tscBin = writePatchFixture(rootDir);
       const before = computePatchFingerprint(rootDir);
+
+      expect(before).toBeDefined();
       expect(computePatchFingerprint(rootDir)).toBe(before);
 
       const later = new Date(Date.now() + 10_000);
-      utimesSync(target, later, later);
+      utimesSync(tscBin, later, later);
       expect(computePatchFingerprint(rootDir)).not.toBe(before);
 
-      writeFileSync(target, JSON.stringify({ version: "7.1.3" }));
-      expect(computePatchFingerprint(rootDir)).not.toBe(before);
+      rmSync(`${tscBin}.original`);
+      expect(computePatchFingerprint(rootDir)).toBeUndefined();
     });
   });
 
