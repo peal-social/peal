@@ -187,6 +187,12 @@ export interface TokenVaultShape {
     input: StoredSocialCredential,
     maxAccounts: number | null,
   ) => Effect.Effect<ConnectTokenOutcome, TokenVaultError>;
+  readonly decodeAdRow: (
+    row: EncryptedOAuthTokenRecord,
+  ) => Effect.Effect<StoredAdCredential, TokenVaultError>;
+  readonly decodeSocialRow: (
+    row: EncryptedOAuthTokenRecord,
+  ) => Effect.Effect<StoredSocialCredential, TokenVaultError>;
   readonly deleteByoXAppCredentials: (workspaceId: string) => Effect.Effect<void, TokenVaultError>;
   readonly deleteCredential: (
     workspaceId: string,
@@ -247,6 +253,11 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
       const masterSecret = Redacted.value(config.encryptionKey);
 
       const decodeSocial = Effect.fn(function* (row: EncryptedOAuthTokenRecord) {
+        if (row.accountKind !== "social") {
+          return yield* new TokenVaultError({
+            reason: `No encrypted social credentials found for ${row.accountRefId}`,
+          });
+        }
         if (!isSocialPlatform(row.platform)) {
           return yield* new TokenVaultError({
             reason: `Unknown social platform "${row.platform}" in vault`,
@@ -281,6 +292,11 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
       });
 
       const decodeAd = Effect.fn(function* (row: EncryptedOAuthTokenRecord) {
+        if (row.accountKind !== "ad") {
+          return yield* new TokenVaultError({
+            reason: `No encrypted ad credentials found for ${row.accountRefId}`,
+          });
+        }
         if (!isAdNetwork(row.platform)) {
           return yield* new TokenVaultError({
             reason: `Unknown ad network "${row.platform}" in vault`,
@@ -387,6 +403,10 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
             Effect.flatMap((record) => store.connectEncryptedToken(record, maxAccounts)),
             Effect.mapError(asVaultError),
           ),
+
+        decodeAdRow: decodeAd,
+
+        decodeSocialRow: decodeSocial,
 
         deleteByoXAppCredentials: (workspaceId) =>
           store

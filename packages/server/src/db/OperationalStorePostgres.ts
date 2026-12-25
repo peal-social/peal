@@ -2,6 +2,7 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
@@ -1185,6 +1186,36 @@ export const OperationalStorePostgres: Layer.Layer<
         sql`
           SELECT * FROM peal_oauth_tokens
           WHERE expires_at IS NOT NULL AND expires_at <= ${cutoffIso}::timestamptz
+        `,
+    });
+
+    const listExpiringPlatformTokensQuery = SqlSchema.findAll({
+      Request: Schema.String,
+      Result: EncryptedTokenRowSchema,
+      execute: (cutoffIso) =>
+        sql`
+          SELECT * FROM peal_oauth_tokens
+          WHERE expires_at IS NOT NULL
+            AND expires_at <= ${cutoffIso}::timestamptz
+            AND (
+              service_url IS NULL
+              OR service_url = ${BLUESKY_ENTRYWAY_ORIGIN}
+              OR service_url LIKE ${`https://%${BLUESKY_HOSTED_PDS_SUFFIX}`}
+            )
+        `,
+    });
+
+    const listExpiringIndependentTokensQuery = SqlSchema.findAll({
+      Request: Schema.String,
+      Result: EncryptedTokenRowSchema,
+      execute: (cutoffIso) =>
+        sql`
+          SELECT * FROM peal_oauth_tokens
+          WHERE expires_at IS NOT NULL
+            AND expires_at <= ${cutoffIso}::timestamptz
+            AND service_url IS NOT NULL
+            AND service_url <> ${BLUESKY_ENTRYWAY_ORIGIN}
+            AND service_url NOT LIKE ${`https://%${BLUESKY_HOSTED_PDS_SUFFIX}`}
         `,
     });
 
@@ -2612,10 +2643,16 @@ export const OperationalStorePostgres: Layer.Layer<
         }),
       ),
 
-      listExpiringTokens: (withinMs) =>
+      listExpiringTokens: (withinMs, servers = "all") =>
         Effect.gen(function* () {
           const nowMs = yield* Clock.currentTimeMillis;
-          const rows = yield* listExpiringTokensQuery(isoFromMs(nowMs + withinMs));
+          const cutoffIso = isoFromMs(nowMs + withinMs);
+          const rows = yield* Match.value(servers).pipe(
+            Match.when("all", () => listExpiringTokensQuery(cutoffIso)),
+            Match.when("platforms", () => listExpiringPlatformTokensQuery(cutoffIso)),
+            Match.when("independent", () => listExpiringIndependentTokensQuery(cutoffIso)),
+            Match.exhaustive,
+          );
 
           return rows.map(mapTokenRow);
         }).pipe(Effect.mapError(mapSqlError)),

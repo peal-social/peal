@@ -1,3 +1,6 @@
+/** `independent` covers the Bluesky accounts on servers Bluesky does not run, `platforms` the rest. */
+export type TokenHealthServers = "all" | "independent" | "platforms";
+
 /** Where people sign in to every account on a server Bluesky runs. */
 export const BLUESKY_ENTRYWAY_ORIGIN = "https://bsky.social";
 export const BLUESKY_HOSTED_PDS_SUFFIX = ".host.bsky.network";

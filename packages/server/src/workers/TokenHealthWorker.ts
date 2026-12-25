@@ -26,6 +26,11 @@ import { ServerConfig } from "../config/ServerConfig.ts";
 import type { EncryptedOAuthTokenRecord, OperationalStoreError } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import {
+  inferLinkedInLoginKind,
+  resolveAdAppCredentials,
+  resolveSocialAppCredentials,
+} from "../http/oauth/descriptors.ts";
+import {
   canAutoRefreshAdToken,
   canAutoRefreshSocialToken,
   refreshAdOAuthToken,
@@ -35,6 +40,7 @@ import { Mailer } from "../mail/Mailer.ts";
 import { takeOwnerMail } from "../mail/UserMail.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
 import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
+import type { TokenHealthServers } from "../shared/BlueskyServers.ts";
 import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
 import { isAdNetwork, isSocialPlatform } from "../shared/ServerHelpers.ts";
 import {
@@ -208,6 +214,63 @@ const isRowHealthyAt = (
   nowMs: number,
   refreshLeadMs: number,
 ): boolean => row.expiresAtMs === null || row.expiresAtMs > nowMs + refreshLeadMs;
+
+const hasConfiguredSocialRefreshCredentials = (
+  config: ServerConfig["Service"],
+  token: EncryptedOAuthTokenRecord,
+  platform: SocialPlatform,
+): boolean => {
+  if (platform === "bluesky" && token.scopes === "atproto.app-password") {
+    return true;
+  }
+
+  if (platform === "x") {
+    const platformXCreds = resolveSocialAppCredentials(config, "x", null);
+
+    // Only fast-skip tokens explicitly issued by this server's configured X app;
+    // BYO or legacy (`oauthClientId === null`) tokens must fall through to check `peal_byo_x_apps`.
+    return (
+      token.oauthClientId !== null &&
+      token.oauthClientId !== undefined &&
+      platformXCreds !== null &&
+      token.oauthClientId === platformXCreds.clientId
+    );
+  }
+
+  const loginKind =
+    platform === "linkedin"
+      ? inferLinkedInLoginKind({
+          externalAccountId: token.externalAccountId,
+          scopes: token.scopes,
+        })
+      : null;
+
+  return resolveSocialAppCredentials(config, platform, null, loginKind) !== null;
+};
+
+const canFastSkipHealthyAdToken = (
+  config: ServerConfig["Service"],
+  token: EncryptedOAuthTokenRecord,
+  network: AdNetwork,
+  nowMs: number,
+  leadMs: number,
+): boolean =>
+  token.expiresAtMs !== null &&
+  token.expiresAtMs > nowMs + leadMs &&
+  token.refreshTokenCiphertext !== null &&
+  resolveAdAppCredentials(config, network) !== null;
+
+const canFastSkipHealthySocialToken = (
+  config: ServerConfig["Service"],
+  token: EncryptedOAuthTokenRecord,
+  platform: SocialPlatform,
+  nowMs: number,
+  leadMs: number,
+): boolean =>
+  token.expiresAtMs !== null &&
+  token.expiresAtMs > nowMs + leadMs &&
+  token.refreshTokenCiphertext !== null &&
+  hasConfiguredSocialRefreshCredentials(config, token, platform);
 
 type EncryptedRowLookup =
   | { readonly _tag: "found"; readonly row: EncryptedOAuthTokenRecord }
@@ -452,12 +515,9 @@ const executeUninterruptibleTokenRotation = <T extends RotatedTokenPayload, R>(i
         };
       }
 
-      const preWriteGuard = yield* checkRotationRowGuard(input.store, input.beforeRow);
-      if (preWriteGuard._tag === "stop") {
-        return { _tag: "done" as const, outcome: preWriteGuard.outcome };
-      }
-
-      const baseRow = preWriteGuard.baseRow;
+      // `replaceEncryptedToken` fences concurrent disconnects/rotations via SQL CAS on
+      // `access_token_ciphertext`, so no second pre-write read is needed after encryption.
+      const baseRow = preEncryptGuard.baseRow;
       const persisted = yield* persistRotatedTokenWithRetry(input.store, baseRow, {
         ...baseRow,
         accessTokenCiphertext: encrypted.accessCiphertext,
@@ -544,21 +604,16 @@ const attemptAdTokenRefresh = (
         : { expiresAtMs: effectiveExpiresAtMs, kind: "not_attempted" };
     }
 
-    const stored = yield* vault
-      .getAdCredential(beforeRow.accountRefId, {
-        network,
+    const stored = yield* vault.decodeAdRow(beforeRow).pipe(
+      orElseWarnWorkerFailure({
+        entityId: beforeRow.accountRefId,
+        fallback: () => null,
+        message: `Failed to load ${network} ad credential for token refresh`,
+        operation: "get_ad_credential",
+        worker: "token-health",
         workspaceId: beforeRow.workspaceId,
-      })
-      .pipe(
-        orElseWarnWorkerFailure({
-          entityId: beforeRow.accountRefId,
-          fallback: () => null,
-          message: `Failed to load ${network} ad credential for token refresh`,
-          operation: "get_ad_credential",
-          worker: "token-health",
-          workspaceId: beforeRow.workspaceId,
-        }),
-      );
+      }),
+    );
     if (stored === null) {
       const recheckRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
       if (recheckRow === null) {
@@ -643,21 +698,16 @@ const attemptSocialTokenRefresh = (
         : { expiresAtMs: effectiveExpiresAtMs, kind: "not_attempted" };
     }
 
-    const stored = yield* vault
-      .getSocialCredential(beforeRow.accountRefId, {
-        platform,
+    const stored = yield* vault.decodeSocialRow(beforeRow).pipe(
+      orElseWarnWorkerFailure({
+        entityId: beforeRow.accountRefId,
+        fallback: () => null,
+        message: `Failed to load ${platform} social credential for token refresh`,
+        operation: "get_social_credential",
+        worker: "token-health",
         workspaceId: beforeRow.workspaceId,
-      })
-      .pipe(
-        orElseWarnWorkerFailure({
-          entityId: beforeRow.accountRefId,
-          fallback: () => null,
-          message: `Failed to load ${platform} social credential for token refresh`,
-          operation: "get_social_credential",
-          worker: "token-health",
-          workspaceId: beforeRow.workspaceId,
-        }),
-      );
+      }),
+    );
     if (stored === null) {
       const recheckRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
       if (recheckRow === null) {
@@ -683,11 +733,17 @@ const attemptSocialTokenRefresh = (
       return { kind: "healthy_skip" };
     }
 
-    if (stored.expiresAtMs > nowMs + refreshLeadMs) {
+    // Carry forward `oauthClientId` if a concurrent BYO X update stamped a legacy NULL row during decrypt.
+    const currentStored =
+      (postReadRow.oauthClientId ?? null) !== (stored.oauthClientId ?? null)
+        ? { ...stored, oauthClientId: postReadRow.oauthClientId ?? null }
+        : stored;
+
+    if (currentStored.expiresAtMs !== null && currentStored.expiresAtMs > nowMs + refreshLeadMs) {
       if (effectiveExpiresAtMs !== token.expiresAtMs) {
         return { kind: "healthy_skip" };
       }
-      const canRefresh = yield* canAutoRefreshSocialToken(stored, nowMs);
+      const canRefresh = yield* canAutoRefreshSocialToken(currentStored, nowMs);
 
       return canRefresh
         ? { kind: "healthy_skip" }
@@ -701,7 +757,7 @@ const attemptSocialTokenRefresh = (
       label: `${platform} social`,
       masterSecret: Redacted.value(config.encryptionKey),
       persistOp: "persist_rotated_social_token",
-      refreshEffect: refreshSocialOAuthToken(stored),
+      refreshEffect: refreshSocialOAuthToken(currentStored),
       refreshOp: "refresh_social_token",
       store,
     });
@@ -845,8 +901,7 @@ export const renewSocialLogin = (input: {
       : "unavailable";
   });
 
-/** `independent` covers the Bluesky accounts on servers Bluesky does not run, `platforms` the rest. */
-export type TokenHealthServers = "all" | "independent" | "platforms";
+export type { TokenHealthServers };
 
 /**
  * Proactive OAuth token-health worker:
@@ -885,7 +940,7 @@ export const runTokenHealthOnce = ({
     const appBase = config.appUrl.replace(/\/+$/u, "");
     const [expiring, headers] = yield* Effect.all(
       [
-        store.listExpiringTokens(windowMs).pipe(
+        store.listExpiringTokens(windowMs, servers).pipe(
           orElseWarnWorkerFailure({
             fallback: () => [],
             message: "Failed to list expiring OAuth tokens",
@@ -997,6 +1052,10 @@ export const runTokenHealthOnce = ({
 
             const adNetwork = token.platform;
             const leadMs = Math.min(windowMs, adRefreshLeadMs(adNetwork));
+            const preLockNowMs = yield* Clock.currentTimeMillis;
+            if (canFastSkipHealthyAdToken(config, token, adNetwork, preLockNowMs, leadMs)) {
+              return;
+            }
 
             const pendingAlert = yield* withSerializedAccountRefreshLock<
               PendingOwnerAlert | null,
@@ -1130,6 +1189,11 @@ export const runTokenHealthOnce = ({
 
           const socialPlatform = token.platform;
           const leadMs = Math.min(windowMs, socialRefreshLeadMs(socialPlatform));
+          const preLockNowMs = yield* Clock.currentTimeMillis;
+          if (canFastSkipHealthySocialToken(config, token, socialPlatform, preLockNowMs, leadMs)) {
+            return;
+          }
+
           const workspaceId = WorkspaceId.make(token.workspaceId);
 
           const pendingAlert = yield* withSerializedAccountRefreshLock<

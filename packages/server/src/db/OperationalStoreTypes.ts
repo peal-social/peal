@@ -4,6 +4,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import type { TokenHealthServers } from "../shared/BlueskyServers.ts";
 import { isApiScope } from "../shared/ServerHelpers.ts";
 
 export type AuditCategory = "ads" | "auth" | "keys" | "connections" | "workspace";
@@ -519,6 +520,7 @@ export interface OperationalStoreShape {
   >;
   readonly listExpiringTokens: (
     withinMs: number,
+    servers?: TokenHealthServers,
   ) => Effect.Effect<readonly EncryptedOAuthTokenRecord[], OperationalStoreError>;
   readonly listWorkspaceTokens: (
     workspaceId: string,

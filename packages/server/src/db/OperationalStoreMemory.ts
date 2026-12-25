@@ -1400,14 +1400,18 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         ),
       ),
 
-      listExpiringTokens: (withinMs) =>
+      listExpiringTokens: (withinMs, servers = "all") =>
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
           const cutoff = now + withinMs;
           const state = yield* Ref.get(stateRef);
 
           return Array.from(state.tokens.values()).filter(
-            (token) => token.expiresAtMs !== null && token.expiresAtMs <= cutoff,
+            (token) =>
+              token.expiresAtMs !== null &&
+              token.expiresAtMs <= cutoff &&
+              (servers === "all" ||
+                isIndependentBlueskyServer(token.serviceUrl) === (servers === "independent")),
           );
         }),
 

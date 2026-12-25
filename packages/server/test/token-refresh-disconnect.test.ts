@@ -38,7 +38,7 @@ const disconnectBeforeWrite = (refreshed: () => boolean) => {
           }
           reads += 1;
 
-          return reads === 2
+          return reads === 1
             ? base.deleteEncryptedToken(row.workspaceId, accountRefId)
             : Effect.void;
         }),

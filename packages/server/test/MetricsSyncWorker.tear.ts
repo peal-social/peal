@@ -253,6 +253,8 @@ const wrapLocalIoVault = (
         connectAdCredential: (input) => runVault(inner.connectAdCredential(input)),
         connectSocialCredential: (input, max) =>
           runVault(inner.connectSocialCredential(input, max)),
+        decodeAdRow: (row) => runVault(inner.decodeAdRow(row)),
+        decodeSocialRow: (row) => runVault(inner.decodeSocialRow(row)),
         deleteByoXAppCredentials: (ws) => runVault(inner.deleteByoXAppCredentials(ws)),
         deleteCredential: (ws, id) => runVault(inner.deleteCredential(ws, id)),
         getAdCredential: (id, exp) => runVault(inner.getAdCredential(id, exp)),

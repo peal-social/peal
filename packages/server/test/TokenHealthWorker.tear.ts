@@ -823,6 +823,8 @@ const wrapTokenVaultWithTrackedIo = (
       return {
         connectAdCredential: (input) => track(vault.connectAdCredential(input)),
         connectSocialCredential: (input, max) => track(vault.connectSocialCredential(input, max)),
+        decodeAdRow: (row) => track(vault.decodeAdRow(row)),
+        decodeSocialRow: (row) => track(vault.decodeSocialRow(row)),
         deleteByoXAppCredentials: (workspaceId) => vault.deleteByoXAppCredentials(workspaceId),
         deleteCredential: (workspaceId, accountRefId) =>
           vault.deleteCredential(workspaceId, accountRefId),
