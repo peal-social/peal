@@ -91,4 +91,43 @@ describe("Threads post options", () => {
       }
     }),
   );
+
+  it.live("wait until Threads has prepared each post, text included", () =>
+    Effect.gen(function* () {
+      let created = 0;
+      const checks = new Map<string, number>();
+      const { result, sent } = yield* publishRecorded(
+        { targetOptions: { platform: "threads" }, threadParts: ["Second post"] },
+        ({ method, url }) => {
+          const path = url.pathname.replace("/v1.0", "");
+          if (method === "POST" && path.endsWith("/threads")) {
+            created += 1;
+            return jsonReply({ id: `container_${String(created)}` });
+          }
+          if (method === "GET" && path.startsWith("/container_")) {
+            const count = (checks.get(path) ?? 0) + 1;
+            checks.set(path, count);
+            return jsonReply({ id: path.slice(1), status: count < 2 ? "IN_PROGRESS" : "FINISHED" });
+          }
+
+          return jsonReply({ id: `post_${String(created)}` });
+        },
+      );
+
+      expect(result).toMatchObject({ success: { threadIds: ["post_1", "post_2"], warnings: [] } });
+      expect(
+        sent.map(({ method, url }) => `${method} ${url.pathname.split("/").at(-1) ?? ""}`),
+      ).toEqual([
+        "POST threads",
+        "GET container_1",
+        "GET container_1",
+        "POST threads_publish",
+        "POST threads",
+        "GET container_2",
+        "GET container_2",
+        "POST threads_publish",
+        "GET post_1",
+      ]);
+    }),
+  );
 });

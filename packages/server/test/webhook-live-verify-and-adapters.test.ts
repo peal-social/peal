@@ -791,6 +791,9 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           if (url.hostname === "graph.threads.net" && url.pathname.endsWith("/threads")) {
             return { body: JSON.stringify({ id: "th_c_1" }), status: 200 };
           }
+          if (url.hostname === "graph.threads.net" && url.pathname.endsWith("/th_c_1")) {
+            return { body: JSON.stringify({ id: "th_c_1", status: "FINISHED" }), status: 200 };
+          }
           if (url.hostname === "graph.threads.net" && url.pathname.endsWith("/180000008888")) {
             return {
               body: JSON.stringify({
