@@ -606,7 +606,7 @@ export const makePealWorkersLive = (
         );
         yield* register(
           "account-billing",
-          intervals.accountBillingInterval ?? "60 seconds",
+          intervals.accountBillingInterval ?? "5 minutes",
           runAccountBillingOnce,
           (summary) => ({
             annotations: {

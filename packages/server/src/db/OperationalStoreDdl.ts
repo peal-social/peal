@@ -55,6 +55,7 @@ export const ensureOperationalTables = (
           AND to_regclass('idx_peal_scheduled_jobs_running_lease') IS NOT NULL
           AND to_regclass('idx_peal_enterprise_scim_token') IS NOT NULL
           AND to_regclass('idx_peal_audit_events_deauthorized') IS NOT NULL
+          AND to_regclass('idx_peal_workspace_billing_scale') IS NOT NULL
           AND EXISTS (
             SELECT 1
             FROM information_schema.columns
@@ -566,4 +567,5 @@ export const ensureOperationalTables = (
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_token_health_alerts_ws ON peal_token_health_alerts (workspace_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_scheduled_jobs_pending ON peal_scheduled_jobs (kind, run_at) WHERE status = 'pending'`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_scheduled_jobs_running_lease ON peal_scheduled_jobs (kind, lease_expires_at) WHERE status = 'running'`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_workspace_billing_scale ON peal_workspace_billing (workspace_id) WHERE tier = 'scale' AND billing_enabled AND stripe_subscription_id IS NOT NULL`;
   }).pipe(Effect.mapError((err) => new OperationalStoreError({ reason: String(err) })));
