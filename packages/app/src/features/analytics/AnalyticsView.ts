@@ -2,7 +2,6 @@ import type { PealAreaChartPoint, PealChartMetricTab } from "@peal/ui/app";
 import {
   formatCompactCount,
   formatInteger,
-  formatViewingCount,
   PealAreaChart,
   PealBadge,
   PealButton,
@@ -15,7 +14,15 @@ import {
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import { buildChartDateLabels } from "../../app/AppHelpers.ts";
+import {
+  DEFAULT_LIST_PAGE_SIZE,
+  formatWindowedFooterText,
+  memoizeLast,
+  showMoreLabel,
+} from "../../app/ListWindow.ts";
 import type { SampleOrganicMetric } from "../../state/WorkspaceData.ts";
+
+export const ANALYTICS_PAGE_SIZE = DEFAULT_LIST_PAGE_SIZE;
 
 type AnalyticsOriginFilter = "all" | "peal" | "native";
 type AnalyticsChartRange = "7d" | "14d" | "30d";
@@ -32,12 +39,14 @@ interface AnalyticsViewOptions<M> {
   readonly onCopyCsv: M;
   readonly onDownloadCsv?: M;
   readonly onHoverChartPoint: (index: number | null) => M;
+  readonly onLoadMore?: M;
   readonly onOpenConnections?: M;
   readonly onSelectChartRange: (range: AnalyticsChartRange) => M;
   readonly onSelectMetric: (metric: AnalyticsMetricTab) => M;
   readonly onSelectOriginFilter: (filter: AnalyticsOriginFilter) => M;
   readonly onToggleCsvPreview: M;
   readonly originFilter: AnalyticsOriginFilter;
+  readonly visibleCount?: number;
 }
 
 const CSV_FORMULA_PREFIX_RE = /^[\t\r=+\-@]/u;
@@ -255,15 +264,120 @@ const renderAnalyticsEmptyState = <M>(h: Html.H<M>, onOpenConnections: M | undef
     variant: "analytics",
   });
 
+const filterOrganicMetrics = memoizeLast(
+  (
+    metrics: readonly SampleOrganicMetric[],
+    originFilter: AnalyticsOriginFilter,
+  ): readonly SampleOrganicMetric[] =>
+    originFilter === "all" ? metrics : metrics.filter((row) => row.origin === originFilter),
+);
+
+const renderAnalyticsRow = <M>(h: Html.H<M>, row: SampleOrganicMetric) =>
+  h.div
+    .key(`${row.postId}-${row.platform}`)
+    .class(
+      "flex flex-col gap-2 px-5 py-3.5 text-[13px] transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40 md:grid md:grid-cols-12 md:items-center md:gap-4",
+    )
+    .children(
+      h.div
+        .class("min-w-0 md:col-span-4")
+        .children(
+          h.p.class("truncate font-medium text-foreground").children(row.postTitle),
+          h.p.class("text-xs tabular-nums text-muted-foreground").children(row.publishedDate),
+        ),
+      h.div.class("md:col-span-2").children(PealPlatformLabel(h, { platform: row.platform })),
+      h.div.class("md:col-span-2").children(
+        PealBadge(h, {
+          label: row.origin === "peal" ? "Peal" : "Native",
+          tone: row.origin === "peal" ? "blue" : "neutral",
+        }),
+      ),
+      h.div
+        .class(
+          "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
+        )
+        .children(
+          h.span.class("text-muted-foreground md:hidden").children("Impressions"),
+          h.span.children(formatInteger(row.impressions)),
+        ),
+      h.div
+        .class(
+          "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
+        )
+        .children(
+          h.span.class("text-muted-foreground md:hidden").children("Likes"),
+          h.span.children(formatInteger(row.likes)),
+        ),
+      h.div
+        .class(
+          "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
+        )
+        .children(
+          h.span.class("text-muted-foreground md:hidden").children("Comments"),
+          h.span.children(formatInteger(row.comments)),
+        ),
+      h.div
+        .class(
+          "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
+        )
+        .children(
+          h.span.class("text-muted-foreground md:hidden").children("Views"),
+          h.span.children(formatInteger(row.views)),
+        ),
+    );
+
+const renderAnalyticsTable = <M>(
+  h: Html.H<M>,
+  _cacheKey: string,
+  filtered: readonly SampleOrganicMetric[],
+  visibleCount: number,
+  totalCount: number,
+  onLoadMore: M | undefined,
+) => {
+  const visible = filtered.length <= visibleCount ? filtered : filtered.slice(0, visibleCount);
+  const hasMore = visible.length < filtered.length;
+
+  return PealSettingsListCard(h, {
+    children: visible.map((row) => h.lazy(renderAnalyticsRow<M>, row)),
+    columns: [
+      { className: "md:col-span-4", label: "Post" },
+      { className: "md:col-span-2", label: "Platform" },
+      { className: "md:col-span-2", label: "Origin" },
+      { align: "right", className: "md:col-span-1", label: "Impressions" },
+      { align: "right", className: "md:col-span-1", label: "Likes" },
+      { align: "right", className: "md:col-span-1", label: "Comments" },
+      { align: "right", className: "md:col-span-1", label: "Views" },
+    ],
+    ...(hasMore && onLoadMore !== undefined
+      ? {
+          footerAction: [
+            PealButton(h, {
+              children: [showMoreLabel(visible.length, filtered.length)],
+              key: "analytics-show-more",
+              onPress: onLoadMore,
+              size: "sm",
+              variant: "secondary",
+            }),
+          ],
+        }
+      : {}),
+    footerText: formatWindowedFooterText({
+      matched: filtered.length,
+      noun: "post",
+      shown: visible.length,
+      total: totalCount,
+    }),
+    headerClassName: "md:grid-cols-12",
+  });
+};
+
 /**
  * Calm Day-1 organic analytics with an integrated metric-tabbed SVG area chart,
  * `Peal` + `Native` origin filtering, and 1-click RFC 4180 CSV export (strictly separate from paid spend).
  */
 export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>) => {
-  const filtered =
-    options.originFilter === "all"
-      ? options.metrics
-      : options.metrics.filter((row) => row.origin === options.originFilter);
+  const filtered = filterOrganicMetrics(options.metrics, options.originFilter);
+  const visibleCount = options.visibleCount ?? ANALYTICS_PAGE_SIZE;
 
   const youtubeRows = filtered.filter((row) => row.platform === "youtube");
   const nonYoutubeRows = filtered.filter((row) => row.platform !== "youtube");
@@ -359,76 +473,13 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
       }),
     filtered.length === 0 && renderAnalyticsEmptyState(h, options.onOpenConnections),
     filtered.length > 0 &&
-      PealSettingsListCard(h, {
-        children: filtered.map((row) =>
-          h.div
-            .key(`${row.postId}-${row.platform}`)
-            .class(
-              "flex flex-col gap-2 px-5 py-3.5 text-[13px] transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40 md:grid md:grid-cols-12 md:items-center md:gap-4",
-            )
-            .children(
-              h.div
-                .class("min-w-0 md:col-span-4")
-                .children(
-                  h.p.class("truncate font-medium text-foreground").children(row.postTitle),
-                  h.p
-                    .class("text-xs tabular-nums text-muted-foreground")
-                    .children(row.publishedDate),
-                ),
-              h.div
-                .class("md:col-span-2")
-                .children(PealPlatformLabel(h, { platform: row.platform })),
-              h.div.class("md:col-span-2").children(
-                PealBadge(h, {
-                  label: row.origin === "peal" ? "Peal" : "Native",
-                  tone: row.origin === "peal" ? "blue" : "neutral",
-                }),
-              ),
-              h.div
-                .class(
-                  "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
-                )
-                .children(
-                  h.span.class("text-muted-foreground md:hidden").children("Impressions"),
-                  h.span.children(formatInteger(row.impressions)),
-                ),
-              h.div
-                .class(
-                  "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
-                )
-                .children(
-                  h.span.class("text-muted-foreground md:hidden").children("Likes"),
-                  h.span.children(formatInteger(row.likes)),
-                ),
-              h.div
-                .class(
-                  "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
-                )
-                .children(
-                  h.span.class("text-muted-foreground md:hidden").children("Comments"),
-                  h.span.children(formatInteger(row.comments)),
-                ),
-              h.div
-                .class(
-                  "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
-                )
-                .children(
-                  h.span.class("text-muted-foreground md:hidden").children("Views"),
-                  h.span.children(formatInteger(row.views)),
-                ),
-            ),
-        ),
-        columns: [
-          { className: "md:col-span-4", label: "Post" },
-          { className: "md:col-span-2", label: "Platform" },
-          { className: "md:col-span-2", label: "Origin" },
-          { align: "right", className: "md:col-span-1", label: "Impressions" },
-          { align: "right", className: "md:col-span-1", label: "Likes" },
-          { align: "right", className: "md:col-span-1", label: "Comments" },
-          { align: "right", className: "md:col-span-1", label: "Views" },
-        ],
-        footerText: formatViewingCount(filtered.length, options.metrics.length, "post"),
-        headerClassName: "md:grid-cols-12",
-      }),
+      h.lazy(
+        renderAnalyticsTable<M>,
+        "analytics-rows",
+        filtered,
+        visibleCount,
+        options.metrics.length,
+        options.onLoadMore,
+      ),
   );
 };

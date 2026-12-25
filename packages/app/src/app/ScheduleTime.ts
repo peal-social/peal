@@ -241,16 +241,44 @@ export const dayOfWeekInZone = (
   return WEEKDAY_NAMES[parts.weekDay] ?? fallback;
 };
 
+const MAX_DATE_CACHE_ENTRIES = 20_000;
+const epochMsByIsoCache = new Map<string, number | null>();
+const localDateKeyCache = new Map<string, string | null>();
+
 export const localDateKeyInZone = (
   utcOrIso: DateTime.Utc | string | null | undefined,
   timeZone: string,
 ): string | null => {
-  const utc = parseUtcDateTime(utcOrIso);
-  if (utc === null) {
+  if (utcOrIso === null || utcOrIso === undefined) {
     return null;
   }
 
-  const parts = zonedPartsOfUtc(utc, timeZone);
+  if (Predicate.isString(utcOrIso)) {
+    const cacheKey = `${timeZone}\0${utcOrIso}`;
+    const cached = localDateKeyCache.get(cacheKey);
+    if (cached !== undefined) {
+      return cached;
+    }
+
+    const utc = parseUtcDateTime(utcOrIso);
+    const key =
+      utc !== null
+        ? (() => {
+            const parts = zonedPartsOfUtc(utc, timeZone);
+
+            return formatDateKey(parts.year, parts.month, parts.day);
+          })()
+        : null;
+
+    if (localDateKeyCache.size >= MAX_DATE_CACHE_ENTRIES) {
+      localDateKeyCache.clear();
+    }
+    localDateKeyCache.set(cacheKey, key);
+
+    return key;
+  }
+
+  const parts = zonedPartsOfUtc(utcOrIso, timeZone);
 
   return formatDateKey(parts.year, parts.month, parts.day);
 };
@@ -258,9 +286,27 @@ export const localDateKeyInZone = (
 export const scheduledEpochMsOf = (
   utcOrIso: DateTime.Utc | string | null | undefined,
 ): number | null => {
-  const utc = parseUtcDateTime(utcOrIso);
+  if (utcOrIso === null || utcOrIso === undefined) {
+    return null;
+  }
 
-  return utc !== null ? DateTime.toEpochMillis(utc) : null;
+  if (Predicate.isString(utcOrIso)) {
+    const cached = epochMsByIsoCache.get(utcOrIso);
+    if (cached !== undefined) {
+      return cached;
+    }
+
+    const utc = parseUtcDateTime(utcOrIso);
+    const epochMs = utc !== null ? DateTime.toEpochMillis(utc) : null;
+    if (epochMsByIsoCache.size >= MAX_DATE_CACHE_ENTRIES) {
+      epochMsByIsoCache.clear();
+    }
+    epochMsByIsoCache.set(utcOrIso, epochMs);
+
+    return epochMs;
+  }
+
+  return DateTime.toEpochMillis(utcOrIso);
 };
 
 interface WeeklySlot {

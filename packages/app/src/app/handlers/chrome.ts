@@ -42,6 +42,7 @@ import {
   loadPublicReviewCmd,
   mapPublicConnectPayload,
   prepareTikTokCreatorInfoForDraft,
+  resetListWindowsPatch,
   resetSessionStatePatch,
   resetTikTokCreatorInfoPatch,
   syncDraftsForWorkspace,
@@ -349,6 +350,9 @@ export const chromeHandlers = {
             composerDraft: resetComposerDraft,
             pendingOAuthQuery: $.model.pendingOAuthQuery,
           }
+        : {}),
+      ...(activeWorkspaceChanged || (enteringDemo && !$.model.isDemoMode)
+        ? resetListWindowsPatch
         : {}),
       acctAvatarDraft: account.avatarInitials,
       acctDefaultWorkspaceDraft: account.defaultWorkspaceSlug,

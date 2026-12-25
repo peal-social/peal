@@ -63,6 +63,7 @@ import {
   mergeHydratedWorkspace,
   needsWorkspaceHydration,
   persistWorkspaceLocalMeta,
+  resetListWindowsPatch,
   resetTikTokCreatorInfoPatch,
   syncDraftsForWorkspace,
 } from "./shared.ts";
@@ -1378,6 +1379,7 @@ export const workspaceHandlers = {
     );
     const next = $.evolve({
       ...modalClosePatch,
+      ...(workspaceChanged ? resetListWindowsPatch : {}),
       commandPaletteOpen: false,
       commandQuery: "",
       ...switchedDraftPatch,

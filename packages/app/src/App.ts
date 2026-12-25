@@ -54,6 +54,7 @@ import {
   readInitialSystemDark,
 } from "./app/handlers/shared.ts";
 import { workspaceHandlers } from "./app/handlers/workspace.ts";
+import { DEFAULT_LIST_PAGE_SIZE } from "./app/ListWindow.ts";
 import { buildAppCommandItems } from "./app/views/AppCommandItems.ts";
 import { renderStandaloneView } from "./app/views/AppStandaloneViews.ts";
 import {
@@ -250,6 +251,7 @@ export const App = Html.component({
       analyticsCsvOpen: false,
       analyticsMetric: "impressions",
       analyticsOriginFilter: "all",
+      analyticsVisibleCount: DEFAULT_LIST_PAGE_SIZE,
       apiKeyPreset: "all",
       apiKeyScopes: [...allApiKeyScopes],
       auditCategory: "all",
@@ -281,6 +283,7 @@ export const App = Html.component({
       commandQuery: "",
       composerBaselineDraft: initialComposerDraft,
       composerDraft: initialComposerDraft,
+      composerMediaVisibleCount: DEFAULT_LIST_PAGE_SIZE,
       composerPreviewPlatform: initialPost?.platforms[0] ?? null,
       composerSavedNotice: null,
       composerThreadsPlaceQuery: "",
@@ -331,6 +334,7 @@ export const App = Html.component({
       mediaLayout: "grid",
       mediaSearch: "",
       mediaSort: "name",
+      mediaVisibleCount: DEFAULT_LIST_PAGE_SIZE,
       membersDisplayProps: [...defaultMembersDisplayProps],
       membersRoleFilter: "all",
       membersSearch: "",
@@ -357,6 +361,8 @@ export const App = Html.component({
       pendingMfaBackupCodes: [],
       pendingMfaTotpUri: "",
       pendingOAuthQuery,
+      pinnedMediaAssetId: null,
+      pinnedPublishPostId: null,
       publicConnect:
         liveBrowser && initialRoute._tag === "Connect"
           ? {
@@ -390,6 +396,7 @@ export const App = Html.component({
       publishSort: "soonest",
       publishStatusFilter: "all",
       publishViewMode: initialPublishView,
+      publishVisibleCount: DEFAULT_LIST_PAGE_SIZE,
       queueSlotDayDraft: 1,
       queueSlotTimeDraft: "09:00",
       recoveryCodes: [],

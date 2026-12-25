@@ -1,5 +1,5 @@
 import { Command } from "effect/ui";
-import { defaultMediaDisplayProps } from "../../features/media/MediaView.ts";
+import { defaultMediaDisplayProps, MEDIA_PAGE_SIZE } from "../../features/media/MediaView.ts";
 import { DeleteMediaAssetCommand, PickAndUploadMediaFileCommand } from "../AppCommands.ts";
 import {
   activeWorkspaceOf,
@@ -32,7 +32,9 @@ export const mediaHandlers = {
       activeFilterCategory: null,
       filterPopoverQuery: "",
       mediaFilter: filter,
+      mediaVisibleCount: MEDIA_PAGE_SIZE,
       openFilterBarMenu: null,
+      pinnedMediaAssetId: null,
     }),
 
   ChangedMediaLayout: (
@@ -43,10 +45,19 @@ export const mediaHandlers = {
   ChangedMediaSearch: (
     $: AppUpdate<"ChangedMediaSearch">,
     { query }: AppMsg<"ChangedMediaSearch">,
-  ) => $.evolve({ mediaSearch: query }),
+  ) =>
+    $.evolve({
+      mediaSearch: query,
+      mediaVisibleCount: MEDIA_PAGE_SIZE,
+      pinnedMediaAssetId: null,
+    }),
 
   ChangedMediaSort: ($: AppUpdate<"ChangedMediaSort">, { sort }: AppMsg<"ChangedMediaSort">) =>
-    $.evolve({ mediaSort: sort }),
+    $.evolve({
+      mediaSort: sort,
+      mediaVisibleCount: MEDIA_PAGE_SIZE,
+      pinnedMediaAssetId: null,
+    }),
 
   ChangedUploadAltText: (
     $: AppUpdate<"ChangedUploadAltText">,
@@ -69,7 +80,9 @@ export const mediaHandlers = {
       filterPopoverQuery: "",
       mediaFilter: "all" as const,
       mediaSearch: "",
+      mediaVisibleCount: MEDIA_PAGE_SIZE,
       openFilterBarMenu: null,
+      pinnedMediaAssetId: null,
     }),
 
   CreatedMediaAsset: ($: AppUpdate<"CreatedMediaAsset">) => {
@@ -144,10 +157,12 @@ export const mediaHandlers = {
     const seq = $.model.nextSeq;
     const contentType = $.model.uploadMediaType;
     const isVideo = contentType === "video/mp4" || contentType === "video/quicktime";
+    const assetId = `med_upload_${String(seq)}`;
 
     return $.evolve({
       activeModal: "none" as const,
       nextSeq: seq + 1,
+      pinnedMediaAssetId: assetId,
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
         ...ws,
         mediaAssets: [
@@ -158,7 +173,7 @@ export const mediaHandlers = {
             dimensions: formatMediaDimensions(null, null),
             durationLabel: null,
             filename,
-            id: `med_upload_${String(seq)}`,
+            id: assetId,
             zeroRecompression: true,
           },
           ...ws.mediaAssets,
@@ -187,6 +202,7 @@ export const mediaHandlers = {
 
     const next = $.evolve({
       nextSeq: seq + 1,
+      ...($.model.pinnedMediaAssetId === assetId ? { pinnedMediaAssetId: null } : {}),
       snapshot: nextSnap,
       toasts: appendToast($.model.toasts, seq, "Media asset deleted", "info"),
     });
@@ -207,6 +223,11 @@ export const mediaHandlers = {
 
     return next;
   },
+
+  LoadedMoreMediaAssets: ($: AppUpdate<"LoadedMoreMediaAssets">) =>
+    $.evolve({
+      mediaVisibleCount: $.model.mediaVisibleCount + MEDIA_PAGE_SIZE,
+    }),
 
   MediaFileUploadFailed: (
     $: AppUpdate<"MediaFileUploadFailed">,
@@ -281,6 +302,7 @@ export const mediaHandlers = {
         ? {
             activeModal: "none" as const,
             nextSeq: seq + 1,
+            pinnedMediaAssetId: mediaAssetId,
             toasts: appendToast(
               $.model.toasts,
               seq,
@@ -323,6 +345,8 @@ export const mediaHandlers = {
       mediaDisplayProps: [...defaultMediaDisplayProps],
       mediaLayout: "grid" as const,
       mediaSort: "name" as const,
+      mediaVisibleCount: MEDIA_PAGE_SIZE,
+      pinnedMediaAssetId: null,
     }),
 
   ToggledMediaDisplayProp: (

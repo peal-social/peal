@@ -31,12 +31,15 @@ import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import type { Html } from "effect/ui/html";
 import { parseDimensionsString, parseDurationLabelMs } from "../../app/AppHelpers.ts";
+import { DEFAULT_LIST_PAGE_SIZE, showMoreLabel } from "../../app/ListWindow.ts";
 import {
   defaultFutureScheduleInZone,
   formatDateTimeInZone,
   utcToLocalDateTimeInput,
   validateScheduleForPublish,
 } from "../../app/ScheduleTime.ts";
+
+export const COMPOSER_MEDIA_PAGE_SIZE = DEFAULT_LIST_PAGE_SIZE;
 import type { PreservedPostPart } from "../../state/PreservedPostParts.ts";
 import { platformVersionSummary, PreservedPostParts } from "../../state/PreservedPostParts.ts";
 import { toReviewTarget } from "../../state/ReviewContent.ts";
@@ -184,6 +187,7 @@ export interface ComposerViewOptions<M> {
   readonly connections: readonly SampleConnection[];
   readonly draft: ComposerDraft;
   readonly mediaAssets: readonly SampleMediaAsset[];
+  readonly mediaVisibleCount?: number;
   readonly onChangeFirstComment: (value: string) => M;
   readonly onChangeInstagramFormat: (format: "feed" | "reel" | "story") => M;
   readonly onChangeScheduledAt: (value: string) => M;
@@ -194,6 +198,7 @@ export interface ComposerViewOptions<M> {
   readonly onChangeTitle: (value: string) => M;
   readonly onChangeXOverride: (value: string) => M;
   readonly onChangeYoutubeOptions?: (options: ComposerYouTubeOptions) => M;
+  readonly onLoadMoreMedia?: M;
   readonly onMoveXLinkToReply: M;
   readonly onPickNextQueueSlot?: M;
   readonly onRemoveXLinksForCloud: M;
@@ -1622,6 +1627,72 @@ export const ComposerStickyFooter = <M>(
     );
 };
 
+const renderComposerMediaList = <M>(
+  h: Html.H<M>,
+  _cacheKey: string,
+  mediaAssets: readonly SampleMediaAsset[],
+  mediaIds: readonly string[],
+  visibleCount: number,
+  onToggleMedia: (mediaId: string) => M,
+  onLoadMoreMedia: M | undefined,
+) => {
+  const composerMedia = listComposerMedia(mediaIds, mediaAssets);
+  const attachedIds = new Set(mediaIds);
+  const visible =
+    composerMedia.length <= visibleCount
+      ? composerMedia
+      : [
+          ...composerMedia.slice(0, visibleCount),
+          ...composerMedia.slice(visibleCount).filter((asset) => attachedIds.has(asset.id)),
+        ];
+  const hasMore = visible.length < composerMedia.length;
+
+  return h.div.class("space-y-2").children(
+    visible.map((asset) => {
+      const attached = attachedIds.has(asset.id);
+
+      return h.button
+        .key(asset.id)
+        .attrs({
+          "aria-pressed": attached ? "true" : "false",
+          type: "button",
+        })
+        .class(
+          cx(
+            "flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            attached
+              ? "border-blue-500 bg-blue-50 text-gray-950 dark:border-blue-400 dark:bg-blue-500/15 dark:text-white"
+              : "border-gray-200 bg-white text-gray-800 hover:bg-gray-50 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-obsidian-100 dark:hover:bg-obsidian-800",
+          ),
+        )
+        .on("click", onToggleMedia(asset.id))
+        .children(
+          h.div
+            .class("min-w-0")
+            .children(
+              h.p.class("truncate font-medium").children(asset.name),
+              h.p.class("text-[11px] text-gray-500 dark:text-obsidian-400").children(asset.detail),
+            ),
+          PealBadge(h, {
+            label: attached ? "Attached" : "Attach",
+            tone: attached ? "blue" : "neutral",
+          }),
+        );
+    }),
+    hasMore &&
+      onLoadMoreMedia !== undefined &&
+      h.div.class("pt-1").children(
+        PealButton(h, {
+          children: [showMoreLabel(visible.length, composerMedia.length)],
+          key: "composer-media-show-more",
+          onPress: onLoadMoreMedia,
+          size: "sm",
+          variant: "secondary",
+        }),
+      ),
+  );
+};
+
 /**
  * Full 8-platform social Composer body with live `@peal/shared/PostText` measurement,
  * live X API `$0.20` link-post guardrail, IG Story/Reel/Feed format, TikTok Direct/Draft mode,
@@ -1665,7 +1736,6 @@ export const ComposerView = <M>(
           : {}),
       },
     );
-  const composerMedia = listComposerMedia(draft.mediaIds, options.mediaAssets);
   const checkCount = Math.max(1, issueCount + (xLinkBlocked ? 1 : 0));
   const connectedPlatforms = new Set(options.connections.map((item) => item.platform));
 
@@ -2259,41 +2329,15 @@ export const ComposerView = <M>(
             h.p
               .class("text-xs text-muted-foreground")
               .children("No media yet. Upload files in Media first."),
-          composerMedia.length > 0 &&
-            h.div.class("space-y-2").children(
-              composerMedia.map((asset) => {
-                const attached = draft.mediaIds.includes(asset.id);
-
-                return h.button
-                  .key(asset.id)
-                  .attrs({
-                    "aria-pressed": attached ? "true" : "false",
-                    type: "button",
-                  })
-                  .class(
-                    cx(
-                      "flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                      attached
-                        ? "border-blue-500 bg-blue-50 text-gray-950 dark:border-blue-400 dark:bg-blue-500/15 dark:text-white"
-                        : "border-gray-200 bg-white text-gray-800 hover:bg-gray-50 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-obsidian-100 dark:hover:bg-obsidian-800",
-                    ),
-                  )
-                  .on("click", options.onToggleMedia(asset.id))
-                  .children(
-                    h.div
-                      .class("min-w-0")
-                      .children(
-                        h.p.class("truncate font-medium").children(asset.name),
-                        h.p
-                          .class("text-[11px] text-gray-500 dark:text-obsidian-400")
-                          .children(asset.detail),
-                      ),
-                    PealBadge(h, {
-                      label: attached ? "Attached" : "Attach",
-                      tone: attached ? "blue" : "neutral",
-                    }),
-                  );
-              }),
+          (options.mediaAssets.length > 0 || draft.mediaIds.length > 0) &&
+            h.lazy(
+              renderComposerMediaList<M>,
+              "composer-media",
+              options.mediaAssets,
+              draft.mediaIds,
+              options.mediaVisibleCount ?? COMPOSER_MEDIA_PAGE_SIZE,
+              options.onToggleMedia,
+              options.onLoadMoreMedia,
             ),
         ],
         description: "Files are uploaded as they are, never re-compressed.",
