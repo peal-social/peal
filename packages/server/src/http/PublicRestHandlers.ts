@@ -9,6 +9,7 @@ import {
   ApproveAdChange,
   ConfigureAdAccountWrites,
   ConnectSessionDto,
+  CurrentActor,
   DisconnectAdAccount,
   PealApi,
   PealPublicHttpApi,
@@ -19,6 +20,7 @@ import {
   RollbackAdChange,
   SchedulePost,
   maxValidationDiagnostics,
+  requireWorkspaceAccess,
 } from "@peal/domain";
 import type {
   AdAccountSafetyDto,
@@ -91,6 +93,7 @@ import {
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
 import { CommittedDomain } from "../runtime/CommittedDomain.ts";
+import { StoredPosts } from "../runtime/StoredPosts.ts";
 import { UnsentOptions } from "../runtime/UnsentOptions.ts";
 import { buildCapabilitiesFromConfig, PostHogService } from "../telemetry/PostHogService.ts";
 import { scheduleMediaDeletion } from "../workers/JobIds.ts";
@@ -470,48 +473,6 @@ const humanSessionRequiredError = (actionLabel: string): ApiForbiddenError =>
       retryable: false,
     },
   });
-
-const isUtcSameMonth = (
-  timestamp: DateTime.Utc,
-  nowParts: { readonly month: number; readonly year: number },
-): boolean => {
-  const parts = DateTime.toPartsUtc(timestamp);
-  return parts.year === nowParts.year && parts.month === nowParts.month;
-};
-
-const countPostsPublishedInUtcMonth = (
-  postsView: {
-    readonly posts: Readonly<
-      Record<
-        string,
-        {
-          readonly publishedAt?: DateTime.Utc | null;
-          readonly scheduledAt: DateTime.Utc | null;
-          readonly status: string;
-        }
-      >
-    >;
-  } | null,
-  nowMs: number,
-): number => {
-  if (postsView === null) {
-    return 0;
-  }
-
-  const nowParts = DateTime.toPartsUtc(DateTime.makeUnsafe(nowMs));
-  let count = 0;
-  for (const post of Object.values(postsView.posts)) {
-    if (post.status !== "published" && post.status !== "partialFailure") {
-      continue;
-    }
-    const publishedTs = post.publishedAt ?? post.scheduledAt;
-    if (publishedTs !== null && isUtcSameMonth(publishedTs, nowParts)) {
-      count += 1;
-    }
-  }
-
-  return count;
-};
 
 type PostDomainCallError =
   | { readonly _tag: "Forbidden"; readonly reason: string }
@@ -1168,6 +1129,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
     const auth = yield* AuthService;
     const maybePealClient = yield* Effect.serviceOption(PealApi.Client);
     const maybeCommitted = yield* Effect.serviceOption(CommittedDomain);
+    const maybeStoredPosts = yield* Effect.serviceOption(StoredPosts);
     const maybePosthog = yield* Effect.serviceOption(PostHogService);
     const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
     const maybeOpStore = yield* Effect.serviceOption(OperationalStore);
@@ -1596,12 +1558,12 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       });
 
     const loadWorkspacePostOrNotFound = (
+      actor: MemberActor,
       workspaceId: string,
       postIdRaw: string,
-      headers: Headers.Headers,
     ) =>
       Effect.gen(function* () {
-        if (Option.isNone(maybePealClient)) {
+        if (Option.isNone(maybePealClient) || Option.isNone(maybeCommitted)) {
           return yield* new ApiServiceUnavailableError({
             error: {
               code: "UPSTREAM_UNAVAILABLE",
@@ -1615,12 +1577,14 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
         const wsId = WorkspaceId.make(workspaceId);
         const postId = PostId.make(postIdRaw);
 
-        const postsView = yield* peal.WorkspacePosts.get(wsId, {
-          headers,
-        }).pipe(Effect.mapError((err) => mapPostDomainError(postIdRaw, err, "load post")));
+        yield* requireWorkspaceAccess(wsId, "workspace:read", "workspace:read").pipe(
+          Effect.provideService(CurrentActor, actor),
+          Effect.mapError((err) => mapPostDomainError(postIdRaw, err, "load post")),
+        );
 
-        const post = postsView?.posts[postIdRaw];
-        if (post === undefined) {
+        // A post of another workspace is answered like one that never existed.
+        const post = yield* maybeCommitted.value.post(postId);
+        if (post._tag === "Absent" || post.workspaceId !== wsId) {
           return yield* new ApiNotFoundError({
             error: {
               code: "NOT_FOUND",
@@ -2740,18 +2704,20 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       )
       .handle("retryPostTarget", ({ params, request }) =>
         Effect.gen(function* () {
-          const { workspaceId } = yield* requireWorkspace(request.headers, {
+          const { actor, workspaceId } = yield* requireWorkspace(request.headers, {
             requiredApiScope: "workspace:publish",
             requiredCapability: "workspace:publish",
           });
 
           const { peal, post, postId, wsId } = yield* loadWorkspacePostOrNotFound(
+            actor,
             workspaceId,
             params.postId,
-            request.headers,
           );
 
-          const target = (post.targets ?? []).find((t) => t.targetId === params.targetId);
+          const target = Object.values(post.targets).find(
+            ({ spec }) => spec.targetId === params.targetId,
+          );
           if (target === undefined) {
             return yield* new ApiNotFoundError({
               error: {
@@ -2774,12 +2740,12 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
 
           const isRetryable =
             (post.status === "failed" || post.status === "partialFailure") &&
-            (target.status === undefined || target.status === "failed");
+            target.status === "failed";
           if (!isRetryable) {
             return yield* new ApiConflictError({
               error: {
                 code: "CONFLICT",
-                message: `Post "${params.postId}" target "${params.targetId}" is in status "${target.status ?? post.status}" and cannot be retried.`,
+                message: `Post "${params.postId}" target "${params.targetId}" is in status "${target.status}" and cannot be retried.`,
                 retryable: false,
               },
             });
@@ -2817,9 +2783,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           });
 
           const { peal, postId, wsId } = yield* loadWorkspacePostOrNotFound(
+            actor,
             workspaceId,
             params.postId,
-            request.headers,
           );
 
           const reviewerName =
@@ -3069,37 +3035,37 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:read",
             requiredCapability: "workspace:read",
           });
-          const [counts, socialCreds, endpoints, billing, postsView] = yield* Effect.all(
-            [
-              store
-                .countWebhookDlqAndProfiles(workspaceId)
-                .pipe(Effect.orElseSucceed(() => ({ openWebhookDlq: 0, profiles: 0 }))),
-              Option.isSome(maybeVault)
-                ? maybeVault.value
-                    .listWorkspaceSocialCredentials(workspaceId)
-                    .pipe(Effect.orElseSucceed(() => []))
-                : Effect.succeed([]),
-              Option.isSome(maybeOpStore)
-                ? maybeOpStore.value
-                    .listActiveWebhookEndpoints(workspaceId)
-                    .pipe(Effect.orElseSucceed(() => []))
-                : Effect.succeed([]),
-              Option.isSome(maybeOpStore)
-                ? maybeOpStore.value
-                    .getWorkspaceBilling(workspaceId)
-                    .pipe(Effect.orElseSucceed(() => null))
-                : Effect.succeed(null),
-              Option.isSome(maybePealClient)
-                ? maybePealClient.value.WorkspacePosts.get(WorkspaceId.make(workspaceId), {
-                    headers: request.headers,
-                  }).pipe(Effect.orElseSucceed(() => null))
-                : Effect.succeed(null),
-            ],
-            { concurrency: 5 },
-          );
-
-          const nowMs = yield* Clock.currentTimeMillis;
-          const postsPublishedThisMonth = countPostsPublishedInUtcMonth(postsView, nowMs);
+          const now = yield* DateTime.now;
+          const [counts, socialCreds, endpoints, billing, postsPublishedThisMonth] =
+            yield* Effect.all(
+              [
+                store
+                  .countWebhookDlqAndProfiles(workspaceId)
+                  .pipe(Effect.orElseSucceed(() => ({ openWebhookDlq: 0, profiles: 0 }))),
+                Option.isSome(maybeVault)
+                  ? maybeVault.value
+                      .listWorkspaceSocialCredentials(workspaceId)
+                      .pipe(Effect.orElseSucceed(() => []))
+                  : Effect.succeed([]),
+                Option.isSome(maybeOpStore)
+                  ? maybeOpStore.value
+                      .listActiveWebhookEndpoints(workspaceId)
+                      .pipe(Effect.orElseSucceed(() => []))
+                  : Effect.succeed([]),
+                Option.isSome(maybeOpStore)
+                  ? maybeOpStore.value
+                      .getWorkspaceBilling(workspaceId)
+                      .pipe(Effect.orElseSucceed(() => null))
+                  : Effect.succeed(null),
+                Option.isSome(maybeStoredPosts)
+                  ? maybeStoredPosts.value.countPublishedInUtcMonth(
+                      WorkspaceId.make(workspaceId),
+                      now,
+                    )
+                  : Effect.succeed(0),
+              ],
+              { concurrency: 5 },
+            );
 
           return {
             data: {

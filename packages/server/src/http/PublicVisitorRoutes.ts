@@ -35,6 +35,7 @@ import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { takeUserMail } from "../mail/UserMail.ts";
 import { MediaStorage, resolveMediaDeliveryUrl } from "../media/MediaStorage.ts";
+import { StoredPosts } from "../runtime/StoredPosts.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 import {
@@ -439,6 +440,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
     const vault = yield* TokenVault;
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
+    const storedPosts = yield* StoredPosts;
     const mailer = yield* Mailer;
     const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
 
@@ -590,12 +592,8 @@ export const PublicVisitorRoutes = HttpRouter.use(
         const expiresAt = shareLinkExpiry(nowMs, body.expiresInDays);
         const reviewBatchId = body.reviewBatchId ?? ReviewBatchId.make(`rvb_${randomTokenHex(8)}`);
 
-        const sysHeaders = yield* auth.internalSystemHeaders("review-batch-create");
-        const hasMissingPost = peal.WorkspacePosts.get(WorkspaceId.make(workspaceId), {
-          headers: sysHeaders,
-        }).pipe(
-          Effect.orElseSucceed(() => null),
-          Effect.map((view) => body.postIds.some((postId) => view?.posts[postId] === undefined)),
+        const hasMissingPost = storedPosts.find(WorkspaceId.make(workspaceId), body.postIds).pipe(
+          Effect.map((posts) => body.postIds.some((postId) => !Object.hasOwn(posts, postId))),
           // A post saved a moment ago can take an instant to reach the view.
           Effect.repeat({ schedule: Schedule.spaced("150 millis"), times: 3, while: Boolean }),
         );
@@ -802,14 +800,10 @@ export const PublicVisitorRoutes = HttpRouter.use(
             })),
           );
 
-          const sysHeaders = yield* auth.internalSystemHeaders("public-review-read");
-          const postsView = yield* peal.WorkspacePosts.get(WorkspaceId.make(record.workspaceId), {
-            headers: sysHeaders,
-          }).pipe(Effect.orElseSucceed(() => null));
-
           const postIds = [...new Set(meta.postIds)];
+          const postsById = yield* storedPosts.find(WorkspaceId.make(record.workspaceId), postIds);
           const { batchAltTextByMediaId, distinctMediaIds, postMediaRefs } =
-            collectReviewBatchMediaRefs(postIds, postsView?.posts);
+            collectReviewBatchMediaRefs(postIds, postsById);
           if (distinctMediaIds.length > MAX_REVIEW_FILES) {
             return tooManyFilesResponse;
           }
@@ -829,6 +823,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
               : [];
           });
 
+          const sysHeaders = yield* auth.internalSystemHeaders("public-review-read");
           const connectionsView = yield* peal.WorkspaceConnections.get(
             WorkspaceId.make(record.workspaceId),
             { headers: sysHeaders },
@@ -838,7 +833,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
             postIds,
             (postId) =>
               Effect.gen(function* () {
-                const summary = postsView?.posts[postId];
+                const summary = postsById[postId];
                 const refs = postMediaRefs.get(postId);
                 return {
                   // Without a digest the page offers no decision.
@@ -907,16 +902,15 @@ export const PublicVisitorRoutes = HttpRouter.use(
           const body = yield* readBoundedJsonBody(request, RecordVisitorReviewDecisionBodySchema);
           const visitorHeaders = Headers.fromInput({ "x-peal-review-token": rawToken });
 
-          const sysHeaders = yield* auth.internalSystemHeaders("public-review-decision");
-          const postsView = yield* peal.WorkspacePosts.get(WorkspaceId.make(record.workspaceId), {
-            headers: sysHeaders,
-          }).pipe(Effect.orElseSucceed(() => null));
-          const summary = postsView?.posts[body.postId];
+          const postsById = yield* storedPosts.find(WorkspaceId.make(record.workspaceId), [
+            body.postId,
+          ]);
+          const summary = postsById[body.postId];
           if (!isReviewable(summary)) {
             return contentUnavailableResponse;
           }
 
-          const { distinctMediaIds } = collectReviewBatchMediaRefs([body.postId], postsView?.posts);
+          const { distinctMediaIds } = collectReviewBatchMediaRefs([body.postId], postsById);
           if (distinctMediaIds.length > MAX_REVIEW_FILES) {
             return tooManyFilesResponse;
           }

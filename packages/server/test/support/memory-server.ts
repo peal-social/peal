@@ -39,6 +39,7 @@ import {
   makePealRuntimeInMemory,
   makePublishDispatcherMemory,
 } from "../../src/runtime/PealRuntime.ts";
+import { StoredPosts } from "../../src/runtime/StoredPosts.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../../src/telemetry/PostHogService.ts";
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Json));
@@ -104,6 +105,7 @@ export const startMemoryServer = (options?: {
         internals: Internals,
         peal: PealApi.Client,
         store: OperationalStore,
+        storedPosts: StoredPosts,
       },
       { concurrency: 1 },
     ).pipe(Effect.provide(context));

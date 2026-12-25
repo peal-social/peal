@@ -36,6 +36,7 @@ import {
   PostgresDomainPlatformLayer,
   REQUIRED_DOMAIN_RELATIONS,
 } from "./PostgresClusterRuntime.ts";
+import { StoredPostsLive } from "./StoredPosts.ts";
 
 export interface RecordedPublishDispatch {
   readonly event?: ToldWebhookEvent;
@@ -207,9 +208,11 @@ export const makeAdExecutorMemory = (options?: {
  * Keeps `Model.Internals` in context via `provideMerge` so `toHttpApi`, `toMcp`,
  * RPC HTTP (`/rpc`), and direct `PealApi.Client` calls all share ONE hosted model instance.
  */
-export const PealModelLayer = Layer.mergeAll(CommandGuardLive, CommittedDomainLive).pipe(
-  Layer.provideMerge(Peal.layer(PealHandlers)),
-);
+export const PealModelLayer = Layer.mergeAll(
+  CommandGuardLive,
+  CommittedDomainLive,
+  StoredPostsLive,
+).pipe(Layer.provideMerge(Peal.layer(PealHandlers)));
 
 const BindDomainSyncClientLayer = Layer.effectDiscard(
   Effect.gen(function* () {

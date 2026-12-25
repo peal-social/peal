@@ -227,7 +227,7 @@ export const makeReviewServer = (options?: {
         token,
       );
 
-    return { createBatch, createPost, mailer, request, store, updatePost, v1 };
+    return { auth, createBatch, createPost, mailer, peal, request, store, updatePost, v1 };
   });
 
 export const decodeJson = <S extends Schema.Decoder<unknown, never>>(schema: S, text: string) =>

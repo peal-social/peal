@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { PgClient } from "@effect/sql-pg";
 import { ConnectAdAccount, CreateWorkspace, Forbidden, PealApi } from "@peal/domain";
-import { AdAccountId, ApiKeyId, PostId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import { AdAccountId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -45,6 +45,7 @@ import {
 } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { syncIdleAdAccount, waitForCurrentBudget } from "./support/adBudget.ts";
+import { storedPostsHolding } from "./support/stored-posts.ts";
 
 const ErrorEnvelopeSchema = Schema.Struct({
   error: Schema.Struct({
@@ -132,6 +133,8 @@ const makeSqlCaptureLayer = () => {
 
 const makeHarness = (overrides?: {
   readonly metaAppSecret?: Redacted.Redacted<string>;
+  /** The posts every workspace's stored list holds. */
+  readonly storedPosts?: Readonly<Record<string, Schema.Json>>;
   readonly wrapOpStore?: (inner: OperationalStoreShape) => OperationalStoreShape;
   readonly wrapPealClient?: (inner: typeof PealApi.Client.Service) => typeof PealApi.Client.Service;
 }) =>
@@ -266,16 +269,23 @@ const makeHarness = (overrides?: {
     );
 
     const wrapPealClient = overrides?.wrapPealClient;
+    const runtimeWithPosts =
+      overrides?.storedPosts !== undefined
+        ? Layer.mergeAll(
+            baseRuntime,
+            storedPostsHolding(overrides.storedPosts).pipe(Layer.provide(baseRuntime)),
+          )
+        : baseRuntime;
     const runtimeWithAuth =
       wrapPealClient !== undefined
         ? Layer.mergeAll(
-            baseRuntime,
+            runtimeWithPosts,
             Layer.effect(
               PealApi.Client,
               Effect.map(PealApi.Client, (inner) => wrapPealClient(inner)),
             ).pipe(Layer.provide(baseRuntime)),
           )
-        : baseRuntime;
+        : runtimeWithPosts;
 
     const routesLayer = Layer.mergeAll(
       PealServerRoutes,
@@ -891,63 +901,38 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
       `${String(nowParts.year - 1)}-${pad2(nowParts.month)}-10T12:00:00.000Z`,
     );
 
+    const post = (
+      status: "draft" | "partialFailure" | "published",
+      times: { readonly publishedAt?: DateTime.Utc; readonly scheduledAt?: DateTime.Utc },
+    ) => ({
+      partCount: 1,
+      previewText: "Synthetic",
+      ...(times.publishedAt !== undefined
+        ? { publishedAt: DateTime.formatIso(times.publishedAt) }
+        : {}),
+      revision: 0,
+      scheduledAt: times.scheduledAt !== undefined ? DateTime.formatIso(times.scheduledAt) : null,
+      status,
+      targetCount: 1,
+    });
     const { dispose, handler } = await Effect.runPromise(
       makeHarness({
-        wrapPealClient: (inner) => ({
-          ...inner,
-          WorkspacePosts: {
-            ...inner.WorkspacePosts,
-            get: () =>
-              Effect.succeed({
-                posts: {
-                  [PostId.make("post_curr_pub")]: {
-                    partCount: 1,
-                    previewText: "Current month published",
-                    publishedAt: currentMonthDate,
-                    revision: 0,
-                    scheduledAt: prevMonthDate,
-                    status: "published" as const,
-                    targetCount: 1,
-                  },
-                  [PostId.make("post_curr_partial")]: {
-                    partCount: 1,
-                    previewText: "Current month partial",
-                    publishedAt: currentMonthDate,
-                    revision: 0,
-                    scheduledAt: null,
-                    status: "partialFailure" as const,
-                    targetCount: 2,
-                  },
-                  [PostId.make("post_prev_month")]: {
-                    partCount: 1,
-                    previewText: "Previous month published",
-                    publishedAt: prevMonthDate,
-                    revision: 0,
-                    scheduledAt: prevMonthDate,
-                    status: "published" as const,
-                    targetCount: 1,
-                  },
-                  [PostId.make("post_prev_year")]: {
-                    partCount: 1,
-                    previewText: "Previous year same month",
-                    publishedAt: prevYearSameMonthDate,
-                    revision: 0,
-                    scheduledAt: prevYearSameMonthDate,
-                    status: "published" as const,
-                    targetCount: 1,
-                  },
-                  [PostId.make("post_curr_draft")]: {
-                    partCount: 1,
-                    previewText: "Draft this month",
-                    revision: 0,
-                    scheduledAt: currentMonthDate,
-                    status: "draft" as const,
-                    targetCount: 1,
-                  },
-                },
-              }),
-          },
-        }),
+        storedPosts: {
+          post_curr_draft: post("draft", { scheduledAt: currentMonthDate }),
+          post_curr_partial: post("partialFailure", { publishedAt: currentMonthDate }),
+          post_curr_pub: post("published", {
+            publishedAt: currentMonthDate,
+            scheduledAt: prevMonthDate,
+          }),
+          post_prev_month: post("published", {
+            publishedAt: prevMonthDate,
+            scheduledAt: prevMonthDate,
+          }),
+          post_prev_year: post("published", {
+            publishedAt: prevYearSameMonthDate,
+            scheduledAt: prevYearSameMonthDate,
+          }),
+        },
       }),
     );
 

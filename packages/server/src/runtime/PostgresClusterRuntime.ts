@@ -30,6 +30,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import type * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
@@ -777,12 +778,18 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         let activeTx: TxOverlay | undefined;
         const cache = new Map<string, string>();
         let cachedLength = 0;
+        let cachedSnapshotRaw: string | undefined;
+        let cachedSnapshot: WeakRef<object> | undefined;
 
         const resize = (change: number): void => {
           cachedLength += change;
           cachedLengthOfAll += change;
         };
         const forget = (key: string): void => {
+          if (key === "snapshot") {
+            cachedSnapshotRaw = undefined;
+            cachedSnapshot = undefined;
+          }
           const value = cache.get(key);
           if (value !== undefined && cache.delete(key)) {
             resize(-key.length - value.length);
@@ -797,6 +804,8 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           }
         };
         const forgetAll = (): void => {
+          cachedSnapshotRaw = undefined;
+          cachedSnapshot = undefined;
           cache.clear();
           resize(-cachedLength);
         };
@@ -942,6 +951,19 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               const raw = yield* readRaw(key);
               if (raw === undefined) {
                 return undefined;
+              }
+              if (key === "snapshot" && activeTx === undefined) {
+                const held = cachedSnapshotRaw === raw ? cachedSnapshot?.deref() : undefined;
+                if (held !== undefined) {
+                  return yield* callOnce<T>(Effect.succeed(held));
+                }
+                const decoded = yield* callOnce<T>(decodeJsonUnknown(raw));
+                if (Predicate.isObjectKeyword(decoded)) {
+                  cachedSnapshotRaw = raw;
+                  cachedSnapshot = new WeakRef(decoded);
+                }
+
+                return decoded;
               }
 
               return yield* callOnce<T>(decodeJsonUnknown(raw));
