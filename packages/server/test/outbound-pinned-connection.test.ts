@@ -49,7 +49,7 @@ const openssl = async (command: string): Promise<void> => {
 const issue = async (name: string, host: string): Promise<void> => {
   await writeFile(path.join(certificates, `${name}.ext`), `subjectAltName=DNS:${host}`);
   await openssl(
-    `req -newkey rsa:2048 -nodes -subj /CN=${host} -keyout ${name}.key -out ${name}.csr`,
+    `req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -subj /CN=${host} -keyout ${name}.key -out ${name}.csr`,
   );
   await openssl(
     `x509 -req -in ${name}.csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 2 -extfile ${name}.ext -out ${name}.pem`,
@@ -99,7 +99,7 @@ const startTls = async (name: string): Promise<TlsEndpoint> => {
 beforeAll(async () => {
   certificates = await mkdtemp(path.join(tmpdir(), "peal-pinned-"));
   await openssl(
-    "req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=Synthetic -keyout ca.key -out ca.pem",
+    "req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -subj /CN=Synthetic -keyout ca.key -out ca.pem",
   );
   await issue("hooks", "hooks.example.com");
   await issue("other", "other.example.com");
@@ -179,6 +179,7 @@ const send = async (input: {
                   input.ports[address.includes(":") ? `[${address}]` : address] ?? 1,
                 );
           },
+          probeStaggerMs: 25,
           ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
         }),
       ),
@@ -252,7 +253,7 @@ describe("outbound requests connect to the address that was checked", () => {
       addresses: [PUBLIC_ADDRESS, OTHER_ADDRESS],
       ports: { [OTHER_ADDRESS]: hooks.port },
       silent: [PUBLIC_ADDRESS],
-      timeoutMs: 3000,
+      timeoutMs: 350,
     });
 
     expect(connectedTo).toEqual([OTHER_ADDRESS]);
@@ -278,7 +279,7 @@ describe("outbound requests connect to the address that was checked", () => {
       addresses,
       ports: {},
       silent: addresses,
-      timeoutMs: 2500,
+      timeoutMs: 500,
     });
 
     expect(probed).toHaveLength(8);
@@ -331,5 +332,26 @@ describe("outbound requests connect to the address that was checked", () => {
 
     expect(connectedTo).toEqual([]);
     expect(Exit.isFailure(exit)).toBe(true);
+  });
+
+  it("treats probeStaggerMs as a non-empty policy override in clientWithPolicy", async () => {
+    const result = await Effect.runPromise(
+      Effect.gen(function* () {
+        const publicHttp = yield* PublicHttp;
+
+        return {
+          emptyReusesDefault: publicHttp.clientWithPolicy({}) === publicHttp.client,
+          maxBytesOverrides: publicHttp.clientWithPolicy({ maxBytes: 1024 }) !== publicHttp.client,
+          staggerOverrides:
+            publicHttp.clientWithPolicy({ probeStaggerMs: 25 }) !== publicHttp.client,
+        };
+      }).pipe(Effect.provide(PublicHttpLive({ resolveDns: false }))),
+    );
+
+    expect(result).toEqual({
+      emptyReusesDefault: true,
+      maxBytesOverrides: true,
+      staggerOverrides: true,
+    });
   });
 });

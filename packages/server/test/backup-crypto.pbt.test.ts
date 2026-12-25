@@ -4,12 +4,13 @@ import path from "node:path";
 import { gen, property } from "@anomaly/tear/pbt";
 import { propTest } from "@anomaly/tear/pbt/bun";
 import { BunFileSystem } from "@effect/platform-bun";
-import { describe, expect } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 import {
+  BACKUP_SCRYPT_WORK_FACTOR,
   decryptBytes,
   decryptFileVerified,
   encryptBytes,
@@ -18,12 +19,51 @@ import {
 
 const TEST_KEY = Redacted.make("synthetic-pbt-backup-key-0123456789abcdef0123456789");
 const WRONG_KEY = Redacted.make("synthetic-pbt-wrong-key-fedcba9876543210fedcba987654");
+// Lower scrypt work factor keeps PBT loops fast; the default production work factor (15) is tested explicitly below.
+const PBT_CRYPTO_OPTIONS = { scryptWorkFactor: 10 } as const;
 
 const payloadBytesGen = gen
   .array(gen.int({ max: 255, min: 0 }), { maxLength: 4096, minLength: 0 })
   .map((bytes) => new Uint8Array(bytes));
 
 describe("BackupCrypto age encryption properties (T2)", () => {
+  it("encrypts with the default production scrypt work factor for both bytes and streams", async () => {
+    expect(BACKUP_SCRYPT_WORK_FACTOR).toBe(15);
+
+    const payload = new TextEncoder().encode("synthetic-default-work-factor-payload");
+    const ciphertext = await Effect.runPromise(encryptBytes(payload, TEST_KEY));
+    const header = new TextDecoder().decode(ciphertext.subarray(0, 128));
+    expect(header).toMatch(/^age-encryption\.org\/v1\n-> scrypt \S+ 15\n/u);
+    expect(await Effect.runPromise(decryptBytes(ciphertext, TEST_KEY))).toEqual(payload);
+
+    const dir = mkdtempSync(path.join(tmpdir(), "peal-backup-crypto-default-"));
+
+    try {
+      const encryptedPath = path.join(dir, "default.age");
+      const decryptedPath = path.join(dir, "default.plain");
+      const meta = await Effect.runPromise(
+        encryptStreamToFile(Stream.make(payload), encryptedPath, TEST_KEY).pipe(
+          Effect.provide(BunFileSystem.layer),
+        ),
+      );
+      const streamHeader = new TextDecoder().decode(
+        new Uint8Array(await Bun.file(encryptedPath).slice(0, 128).arrayBuffer()),
+      );
+      expect(streamHeader).toMatch(/^age-encryption\.org\/v1\n-> scrypt \S+ 15\n/u);
+      await Effect.runPromise(
+        decryptFileVerified({
+          expectedSha256: meta.sha256,
+          inputPath: encryptedPath,
+          key: TEST_KEY,
+          outputPath: decryptedPath,
+        }).pipe(Effect.provide(BunFileSystem.layer)),
+      );
+      expect(new Uint8Array(await Bun.file(decryptedPath).arrayBuffer())).toEqual(payload);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  });
+
   propTest(
     "round-trips arbitrary bytes via encryptBytes/decryptBytes and rejects wrong key, bit flip, and truncation",
     { maxRuns: 16, timeout: 30_000 },
@@ -35,7 +75,9 @@ describe("BackupCrypto age encryption properties (T2)", () => {
         truncateBytes: gen.int({ max: 64, min: 1 }),
       }),
       async ({ flipIndexSeed, flipMask, payload, truncateBytes }) => {
-        const ciphertext = await Effect.runPromise(encryptBytes(payload, TEST_KEY));
+        const ciphertext = await Effect.runPromise(
+          encryptBytes(payload, TEST_KEY, PBT_CRYPTO_OPTIONS),
+        );
         expect(ciphertext.byteLength).toBeGreaterThan(payload.byteLength);
 
         const decrypted = await Effect.runPromise(decryptBytes(ciphertext, TEST_KEY));
@@ -82,9 +124,12 @@ describe("BackupCrypto age encryption properties (T2)", () => {
           }
 
           const encryptedMeta = await Effect.runPromise(
-            encryptStreamToFile(Stream.fromIterable(chunks), encryptedPath, TEST_KEY).pipe(
-              Effect.provide(BunFileSystem.layer),
-            ),
+            encryptStreamToFile(
+              Stream.fromIterable(chunks),
+              encryptedPath,
+              TEST_KEY,
+              PBT_CRYPTO_OPTIONS,
+            ).pipe(Effect.provide(BunFileSystem.layer)),
           );
 
           expect(encryptedMeta.bytes).toBeGreaterThan(payload.byteLength);

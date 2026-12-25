@@ -75,6 +75,8 @@ export interface OutboundUrlPolicy {
   ) => Promise<readonly { readonly address: string; readonly family: number }[]>;
   /** Optional replacement for the TCP probe of a host with several addresses, for deterministic tests. */
   readonly probeAddress?: OutboundAddressProbe;
+  /** Delay between staggered TCP probes of a multi-address host (default 250 ms). */
+  readonly probeStaggerMs?: number;
   /** Request timeout in milliseconds (default 15_000 ms). */
   readonly timeoutMs?: number;
 }
@@ -597,6 +599,7 @@ const chooseReachableAddress = (
   addresses: readonly string[],
   port: number,
   probe: OutboundAddressProbe,
+  staggerMs: number = PROBE_STAGGER_MS,
 ): Effect.Effect<string, OutboundConnectError> => {
   const [first, ...others] = orderForProbing(addresses);
   if (first === undefined) {
@@ -609,7 +612,7 @@ const chooseReachableAddress = (
         [first, ...others].map((address, index) =>
           probe(address, port).pipe(
             Effect.as(address),
-            Effect.delay(Duration.millis(index * PROBE_STAGGER_MS)),
+            Effect.delay(Duration.millis(index * staggerMs)),
           ),
         ),
       );
@@ -859,6 +862,7 @@ const buildGuardedClient = (
       target.addresses,
       Number(target.url.port || "443"),
       policy.probeAddress ?? probeTcpAddress,
+      policy.probeStaggerMs,
     ).pipe(
       Effect.mapError(
         (cause) =>
@@ -1016,6 +1020,7 @@ const isPolicyEmpty = (policy: OutboundUrlPolicy): boolean =>
   policy.dnsResolver === undefined &&
   policy.maxBytes === undefined &&
   policy.probeAddress === undefined &&
+  policy.probeStaggerMs === undefined &&
   policy.resolveDns === undefined &&
   policy.timeoutMs === undefined;
 

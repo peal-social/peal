@@ -29,10 +29,18 @@ const makeCryptoError = (prefix: string, cause: unknown): BackupCryptoError => {
   });
 };
 
-const createEncrypter = (key: Redacted.Redacted<string>): Encrypter => {
+export interface BackupCryptoOptions {
+  /** Override the `age` scrypt work factor (defaults to `BACKUP_SCRYPT_WORK_FACTOR`). */
+  readonly scryptWorkFactor?: number;
+}
+
+const createEncrypter = (
+  key: Redacted.Redacted<string>,
+  options?: BackupCryptoOptions,
+): Encrypter => {
   const encrypter = new Encrypter();
   encrypter.setPassphrase(Redacted.value(key));
-  encrypter.setScryptWorkFactor(BACKUP_SCRYPT_WORK_FACTOR);
+  encrypter.setScryptWorkFactor(options?.scryptWorkFactor ?? BACKUP_SCRYPT_WORK_FACTOR);
 
   return encrypter;
 };
@@ -47,10 +55,11 @@ const createDecrypter = (key: Redacted.Redacted<string>): Decrypter => {
 export const encryptBytes = (
   plaintext: Uint8Array,
   key: Redacted.Redacted<string>,
+  options?: BackupCryptoOptions,
 ): Effect.Effect<Uint8Array, BackupCryptoError> =>
   Effect.tryPromise({
     catch: (cause) => makeCryptoError("Failed to encrypt bytes with age", cause),
-    try: () => createEncrypter(key).encrypt(plaintext),
+    try: () => createEncrypter(key, options).encrypt(plaintext),
   });
 
 export const decryptBytes = (
@@ -134,6 +143,7 @@ export const encryptStreamToFile = <E, R>(
   plaintext: Stream.Stream<Uint8Array, E, R>,
   outputPath: string,
   key: Redacted.Redacted<string>,
+  options?: BackupCryptoOptions,
 ): Effect.Effect<EncryptedFileResult, BackupCryptoError, R | FileSystem.FileSystem> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -142,7 +152,7 @@ export const encryptStreamToFile = <E, R>(
 
     const encryptedStream = yield* Effect.tryPromise({
       catch: (cause) => makeCryptoError("Failed to initialize age encryption stream", cause),
-      try: () => createEncrypter(key).encrypt(webInput),
+      try: () => createEncrypter(key, options).encrypt(webInput),
     });
 
     const result = yield* writeReadableStreamToFile(encryptedStream, partialPath, true).pipe(
