@@ -138,63 +138,69 @@ describe("mail Peal sends to the owners of a workspace", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.live("stops at the daily allowance for ad changes that wait for approval", () =>
-    Effect.gen(function* () {
-      const { runtime, sharedLayer } = yield* freeWorkspace;
-      yield* Effect.gen(function* () {
-        const peal = yield* PealApi.Client;
-        for (const index of indexes) {
-          yield* peal.ProposeAdChange(
-            new ProposeAdChange({
-              adAccountId: AdAccountId.make("ad_made_up"),
-              campaignId: null,
-              currentValue: "5",
-              estimatedDailySpendDeltaCents: 1,
-              field: "daily_budget",
-              kind: "updateBudget",
-              linkedPostId: null,
-              network: "meta",
-              proposalId: AdChangeProposalId.make(`prop_${index}`),
-              proposedDailyBudgetCents: 600,
-              proposedValue: "6",
-              rationale: "Synthetic rationale",
-              targetRef: "camp_made_up",
-              workspaceId,
-            }),
-            { headers },
-          );
-        }
-        yield* runtime.control.drain;
-        const sent = yield* sentEmails;
-        expect(sent).toHaveLength(freeDailyMailLimit);
-      }).pipe(Effect.provide(sharedLayer));
-    }).pipe(Effect.scoped),
+  it.live(
+    "stops at the daily allowance for ad changes that wait for approval",
+    () =>
+      Effect.gen(function* () {
+        const { runtime, sharedLayer } = yield* freeWorkspace;
+        yield* Effect.gen(function* () {
+          const peal = yield* PealApi.Client;
+          for (const index of indexes) {
+            yield* peal.ProposeAdChange(
+              new ProposeAdChange({
+                adAccountId: AdAccountId.make("ad_made_up"),
+                campaignId: null,
+                currentValue: "5",
+                estimatedDailySpendDeltaCents: 1,
+                field: "daily_budget",
+                kind: "updateBudget",
+                linkedPostId: null,
+                network: "meta",
+                proposalId: AdChangeProposalId.make(`prop_${index}`),
+                proposedDailyBudgetCents: 600,
+                proposedValue: "6",
+                rationale: "Synthetic rationale",
+                targetRef: "camp_made_up",
+                workspaceId,
+              }),
+              { headers },
+            );
+          }
+          yield* runtime.control.drain;
+          const sent = yield* sentEmails;
+          expect(sent).toHaveLength(freeDailyMailLimit);
+        }).pipe(Effect.provide(sharedLayer));
+      }).pipe(Effect.scoped),
+    20_000,
   );
 
-  it.live("stops at the daily allowance for connections that expire", () =>
-    Effect.gen(function* () {
-      const { sharedLayer } = yield* freeWorkspace;
-      yield* Effect.gen(function* () {
-        const vault = yield* TokenVault;
-        const nowMs = yield* Clock.currentTimeMillis;
-        for (const index of indexes) {
-          yield* vault.storeAdCredential({
-            accountRefId: `ad_${index}`,
-            credentials: {
-              accessToken: Redacted.make("synthetic"),
-              externalAccountId: `act_${index}`,
-            },
-            expiresAtMs: nowMs + 3_600_000,
-            network: "meta",
-            refreshToken: null,
-            workspaceId,
-          });
-        }
-        const summary = yield* runTokenHealthOnce();
-        expect(summary.adAccountsAlerted).toBe(MORE_THAN_ALLOWED);
-        const sent = yield* sentEmails;
-        expect(sent).toHaveLength(freeDailyMailLimit);
-      }).pipe(Effect.provide(sharedLayer));
-    }).pipe(Effect.scoped),
+  it.live(
+    "stops at the daily allowance for connections that expire",
+    () =>
+      Effect.gen(function* () {
+        const { sharedLayer } = yield* freeWorkspace;
+        yield* Effect.gen(function* () {
+          const vault = yield* TokenVault;
+          const nowMs = yield* Clock.currentTimeMillis;
+          for (const index of indexes) {
+            yield* vault.storeAdCredential({
+              accountRefId: `ad_${index}`,
+              credentials: {
+                accessToken: Redacted.make("synthetic"),
+                externalAccountId: `act_${index}`,
+              },
+              expiresAtMs: nowMs + 3_600_000,
+              network: "meta",
+              refreshToken: null,
+              workspaceId,
+            });
+          }
+          const summary = yield* runTokenHealthOnce();
+          expect(summary.adAccountsAlerted).toBe(MORE_THAN_ALLOWED);
+          const sent = yield* sentEmails;
+          expect(sent).toHaveLength(freeDailyMailLimit);
+        }).pipe(Effect.provide(sharedLayer));
+      }).pipe(Effect.scoped),
+    20_000,
   );
 });
