@@ -170,6 +170,34 @@ describe("@peal/ui PealCodeBlock lightweight tokenizer", () => {
     }
   });
 
+  it("tokenizes adversarial ReDoS inputs losslessly in linear time", () => {
+    const escapedQuotes = `"${'\\"'.repeat(5000)}`;
+    const repeatedBraces = "${{".repeat(5000);
+    const quotedBraces = `"${repeatedBraces}"`;
+    const repeatedHashes = "#".repeat(5000);
+    const tomlAssignEscaped = `${"a".repeat(2000)} = ${escapedQuotes}`;
+
+    const adversarialCases: readonly (readonly [lang: PealCodeLang, code: string])[] = [
+      ["json", escapedQuotes],
+      ["toml", escapedQuotes],
+      ["toml", repeatedHashes],
+      ["toml", tomlAssignEscaped],
+      ["bash", escapedQuotes],
+      ["bash", repeatedBraces],
+      ["bash", quotedBraces],
+      ["bash", repeatedHashes],
+    ];
+
+    for (const [lang, code] of adversarialCases) {
+      const start = performance.now();
+      const lines = tokenizeCode(code, lang, "dark");
+      const elapsedMs = performance.now() - start;
+
+      assert.strictEqual(joinTokens(lines), code);
+      assert.isBelow(elapsedMs, 50);
+    }
+  });
+
   it.effect(
     "renders dark and adaptive surfaces with high-contrast light colors and empty-line placeholders",
     () =>
