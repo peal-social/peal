@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   blueskyHandlesIn,
   platformRules,
+  splitLinkedInMentions,
   threadsTopicTag,
   validateTargetOptions,
   youTubeRecordingTime,
@@ -121,6 +122,60 @@ describe("settings a network can't take together", () => {
       ]);
       expect(codesOf({ [group]: false, platform: "bluesky", replies: "nobody" })).toEqual([]);
     }
+  });
+
+  it("finds a mentioned LinkedIn page by its whole name", () => {
+    const cafe = { name: "Northstar Cafe (Lyon)", urn: "urn:li:organization:2" };
+    const northstar = { name: "Northstar", urn: "urn:li:organization:1" };
+    const mentioned = [northstar, cafe];
+
+    expect(
+      splitLinkedInMentions("@Northstar Cafe (Lyon) and @Northstar, twice: @Northstar", mentioned),
+    ).toEqual(["", cafe, " and ", northstar, ", twice: ", northstar, ""]);
+    for (const text of ["@Northstars", "me@Northstar", "Northstar", "@northstar"]) {
+      expect(splitLinkedInMentions(text, mentioned)).toEqual([text]);
+    }
+    expect(splitLinkedInMentions("@Northstar", [])).toEqual(["@Northstar"]);
+    expect(splitLinkedInMentions("@ all", [{ ...northstar, name: "" }])).toEqual(["@ all"]);
+  });
+
+  it("refuses a LinkedIn mention that would not show", () => {
+    const mention = { name: "Northstar", urn: "urn:li:organization:1" };
+    const withMention = (urn: string) =>
+      ({ mentions: [{ ...mention, urn }], platform: "linkedin" }) as const;
+    expect(codesOf(withMention(mention.urn))).toEqual([]);
+    expect(codesOf(withMention(mention.urn), { text: "Hi @Northstar" })).toEqual([]);
+    expect(codesOf(withMention(mention.urn), { text: "Hi" })).toEqual([
+      "linkedin_mention_not_in_text",
+    ]);
+    expect(codesOf(withMention("urn:li:organizationBrand:1"))).toEqual([]);
+    for (const urn of ["urn:li:person:1", "urn:li:organization:", "1"]) {
+      expect(codesOf(withMention(urn))).toEqual(["linkedin_mention_urn_invalid"]);
+    }
+  });
+
+  it("takes a LinkedIn link card with an address, without files and within its limits", () => {
+    const card = { linkUrl: "https://example.com", platform: "linkedin" } as const;
+    expect(codesOf(card, { mediaTypes: [] })).toEqual([]);
+    expect(codesOf(card, { mediaTypes: ["image/png"] })).toEqual([
+      "linkedin_link_card_has_no_media",
+    ]);
+    expect(codesOf({ ...card, linkUrl: "example.com" })).toEqual(["linkedin_link_url_invalid"]);
+    expect(codesOf({ linkTitle: "Menu", platform: "linkedin" })).toEqual([
+      "linkedin_link_url_required",
+    ]);
+    expect(codesOf({ linkDescription: "Menu", platform: "linkedin" })).toEqual([
+      "linkedin_link_url_required",
+    ]);
+
+    const longest = { linkDescription: "d".repeat(4000), linkTitle: "t".repeat(400) };
+    expect(codesOf({ ...card, ...longest })).toEqual([]);
+    expect(codesOf({ ...card, ...longest, linkTitle: "t".repeat(401) })).toEqual([
+      "linkedin_link_card_too_long",
+    ]);
+    expect(codesOf({ ...card, ...longest, linkDescription: "d".repeat(4001) })).toEqual([
+      "linkedin_link_card_too_long",
+    ]);
   });
 
   it("takes the number of an X community, not its address", () => {

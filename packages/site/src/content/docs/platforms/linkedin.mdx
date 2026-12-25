@@ -35,11 +35,33 @@ Peal posts it right after your post goes live. If the comment fails, the post st
 
 ## Options
 
-| Option           | What it does                                     |
-| ---------------- | ------------------------------------------------ |
-| `visibility`     | `public` (default), `connections`, or `loggedIn` |
-| `disableReshare` | Stops people from resharing the post             |
-| `documentTitle`  | The title shown above a PDF                      |
+| Option                         | What it does                                                             |
+| ------------------------------ | ------------------------------------------------------------------------ |
+| `visibility`                   | `public` (default), `connections`, or `loggedIn`                         |
+| `disableReshare`               | Stops people from resharing the post                                     |
+| `documentTitle`                | The title shown above a PDF                                              |
+| `mentions`                     | Company pages to mention, each with a `name` and a `urn`                 |
+| `linkUrl`                      | Shows this web address as a link card. Only on a post without files      |
+| `linkTitle`, `linkDescription` | The text on the card. Without a title, the card shows the site's address |
+
+### Mention a company page
+
+Write `@` and the page's name in the text, and list the page in `mentions`:
+
+```json
+{
+  "platform": "linkedin",
+  "mentions": [
+    { "name": "Northstar Coffee", "urn": "urn:li:organization:123456" }
+  ]
+}
+```
+
+With the text "Brewed with @Northstar Coffee", LinkedIn links the name to the page. Write the name exactly as it is on the page, capitals included, or LinkedIn shows plain text. Peal refuses a mention that isn't in the text.
+
+### Link cards
+
+LinkedIn doesn't read the page behind the link, so set the title and description yourself. The card has no image.
 
 ## Good to know
 
