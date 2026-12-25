@@ -66,6 +66,21 @@ export interface EncryptedOAuthTokenRecord {
   readonly xAnalyticsOptIn: boolean;
 }
 
+/** Narrow token projection used by the hidden-login sweep. */
+export interface TokenRefRecord {
+  readonly accessTokenCiphertext: string;
+  readonly accountKind: "social" | "ad";
+  readonly accountRefId: string;
+  readonly workspaceId: string;
+}
+
+/** Keyset cursor ordered by `(workspaceId, accountKind, accountRefId)`. */
+export interface TokenRefCursor {
+  readonly accountKind: "social" | "ad";
+  readonly accountRefId: string;
+  readonly workspaceId: string;
+}
+
 export interface ConnectedToken {
   readonly _tag: "Connected";
   /** Row this connection replaced, or `null` when the account is new to the workspace. */
@@ -529,6 +544,14 @@ export interface OperationalStoreShape {
   readonly listExpiringTokens: (
     withinMs: number,
   ) => Effect.Effect<readonly EncryptedOAuthTokenRecord[], OperationalStoreError>;
+  /**
+   * Lists narrow token references in `(workspaceId, accountKind, accountRefId)` keyset order so
+   * full-table sweeps can paginate using `idx_peal_oauth_tokens_ws_kind`.
+   */
+  readonly listTokenRefsPage: (
+    after?: TokenRefCursor,
+    limit?: number,
+  ) => Effect.Effect<readonly TokenRefRecord[], OperationalStoreError>;
   readonly listWorkspaceTokens: (
     workspaceId: string,
     accountKind?: "social" | "ad",

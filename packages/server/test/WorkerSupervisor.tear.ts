@@ -77,8 +77,7 @@ type WorkerId = (typeof ALL_WORKERS)[number];
 
 /** These run one loop for each group of accounts, all through the same store call. */
 const LOOPS_BY_WORKER: Partial<Record<WorkerId, number>> = {
-  // One of them is the token health loop, which first looks for logins without an account.
-  "metrics-sync": 4,
+  "metrics-sync": 3,
   "token-health": 2,
 };
 const loopsOf = (worker: WorkerId): number => LOOPS_BY_WORKER[worker] ?? 1;

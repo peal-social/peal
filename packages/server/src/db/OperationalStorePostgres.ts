@@ -34,6 +34,7 @@ import type {
   ScheduledJobKind,
   ScheduledJobRecord,
   ScheduledJobStatus,
+  TokenRefRecord,
   UserDeletionSafetyResult,
   VisitorTokenRecord,
   WebhookEndpointRecord,
@@ -160,6 +161,13 @@ const EncryptedTokenRowSchema = Schema.Struct({
   service_url: Schema.NullOr(Schema.String),
   workspace_id: Schema.String,
   x_analytics_opt_in: Schema.Boolean,
+});
+
+const TokenRefRowSchema = Schema.Struct({
+  access_token_ciphertext: Schema.String,
+  account_kind: Schema.String,
+  account_ref_id: Schema.String,
+  workspace_id: Schema.String,
 });
 
 const MembershipRowSchema = Schema.Struct({
@@ -1241,6 +1249,39 @@ export const OperationalStorePostgres: Layer.Layer<
           SELECT * FROM peal_oauth_tokens
           WHERE expires_at IS NOT NULL AND expires_at <= ${cutoffIso}::timestamptz
         `,
+    });
+
+    const listTokenRefsPageQuery = SqlSchema.findAll({
+      Request: Schema.Struct({
+        after: Schema.optional(
+          Schema.Struct({
+            accountKind: Schema.Literals(["ad", "social"]),
+            accountRefId: Schema.String,
+            workspaceId: Schema.String,
+          }),
+        ),
+        limit: Schema.Int,
+      }),
+      Result: TokenRefRowSchema,
+      execute: (req) =>
+        req.after === undefined
+          ? sql`
+              SELECT workspace_id, account_ref_id, account_kind, access_token_ciphertext
+              FROM peal_oauth_tokens
+              ORDER BY workspace_id ASC, account_kind ASC, account_ref_id ASC
+              LIMIT ${req.limit}
+            `
+          : sql`
+              SELECT workspace_id, account_ref_id, account_kind, access_token_ciphertext
+              FROM peal_oauth_tokens
+              WHERE (workspace_id, account_kind, account_ref_id) > (
+                ${req.after.workspaceId},
+                ${req.after.accountKind},
+                ${req.after.accountRefId}
+              )
+              ORDER BY workspace_id ASC, account_kind ASC, account_ref_id ASC
+              LIMIT ${req.limit}
+            `,
     });
 
     const listMembershipsForUserQuery = SqlSchema.findAll({
@@ -2728,6 +2769,26 @@ export const OperationalStorePostgres: Layer.Layer<
 
           return rows.map(mapTokenRow);
         }).pipe(Effect.mapError(mapSqlError)),
+
+      listTokenRefsPage: (after, limit = 1000) => {
+        const pageLimit = Math.max(1, Math.trunc(limit));
+
+        return listTokenRefsPageQuery({
+          ...(after !== undefined ? { after } : {}),
+          limit: pageLimit,
+        }).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) =>
+              rows.map((row): TokenRefRecord => ({
+                accessTokenCiphertext: row.access_token_ciphertext,
+                accountKind: row.account_kind === "ad" ? "ad" : "social",
+                accountRefId: row.account_ref_id,
+                workspaceId: row.workspace_id,
+              })),
+          }),
+        );
+      },
 
       listMembershipsForUser: (userId) =>
         listMembershipsForUserQuery(userId).pipe(

@@ -4,13 +4,16 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { AuthService } from "../auth/AuthService.ts";
-import type { EncryptedOAuthTokenRecord } from "../db/OperationalStore.ts";
+import type { TokenRefCursor, TokenRefRecord } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { CommittedDomain } from "../runtime/CommittedDomain.ts";
 import { isolateWorkerItemDefect, orElseWarnWorkerFailure } from "./WorkerMetrics.ts";
 
 /** Far longer than the moment between storing a login and connecting its account. */
 export const HIDDEN_LOGIN_GRACE_MS = 10 * 60 * 1000;
+
+const DEFAULT_TOKEN_REF_PAGE_SIZE = 1000;
+const MAX_TOKENS_PER_WORKSPACE_BATCH = 10_000;
 
 export interface HiddenLoginSighting {
   readonly accessTokenCiphertext: string;
@@ -24,6 +27,65 @@ export const HiddenLoginSightings = Context.Reference<Map<string, HiddenLoginSig
   "Peal/HiddenLogins/HiddenLoginSightings",
   { defaultValue: () => defaultSightings },
 );
+
+/** Number of token rows fetched per keyset page during a sweep. */
+export const HiddenLoginPageSize = Context.Reference<number>(
+  "Peal/HiddenLogins/HiddenLoginPageSize",
+  { defaultValue: () => DEFAULT_TOKEN_REF_PAGE_SIZE },
+);
+
+/** Safety cap on tokens buffered for a single workspace before flushing a batch. */
+export const HiddenLoginMaxWorkspaceBatch = Context.Reference<number>(
+  "Peal/HiddenLogins/HiddenLoginMaxWorkspaceBatch",
+  { defaultValue: () => MAX_TOKENS_PER_WORKSPACE_BATCH },
+);
+
+interface WorkspaceTokenBatch {
+  readonly logins: readonly TokenRefRecord[];
+  readonly workspaceId: string;
+}
+
+interface PendingWorkspace {
+  logins: TokenRefRecord[];
+  workspaceId: string | null;
+}
+
+/**
+ * Groups page rows by workspace while carrying the trailing workspace into the next page
+ * so a page boundary never reads a workspace's domain view twice.
+ */
+const takeReadyBatches = (
+  page: readonly TokenRefRecord[],
+  pending: PendingWorkspace,
+  isLastPage: boolean,
+  maxBatchSize: number,
+): readonly WorkspaceTokenBatch[] => {
+  const ready: WorkspaceTokenBatch[] = [];
+  const flushPending = () => {
+    if (pending.workspaceId !== null) {
+      ready.push({ logins: pending.logins, workspaceId: pending.workspaceId });
+      pending.workspaceId = null;
+      pending.logins = [];
+    }
+  };
+
+  for (const login of page) {
+    if (pending.workspaceId !== null && pending.workspaceId !== login.workspaceId) {
+      flushPending();
+    }
+    pending.workspaceId = login.workspaceId;
+    pending.logins.push(login);
+    if (pending.logins.length >= maxBatchSize) {
+      flushPending();
+    }
+  }
+
+  if (isLastPage) {
+    flushPending();
+  }
+
+  return ready;
+};
 
 /**
  * Deletes logins whose account isn't connected. A server that stops while it connects or disconnects
@@ -41,12 +103,16 @@ export const removeHiddenLoginsOnce: Effect.Effect<
   const committed = yield* CommittedDomain;
   const peal = yield* PealApi.Client;
   const sightings = yield* HiddenLoginSightings;
+  const rawPageSize = yield* HiddenLoginPageSize;
+  const pageSize = Math.max(1, Math.trunc(rawPageSize));
+  const rawMaxBatch = yield* HiddenLoginMaxWorkspaceBatch;
+  const maxBatchSize = Math.max(1, Math.trunc(rawMaxBatch));
   const store = yield* OperationalStore;
   const nowMs = yield* Clock.currentTimeMillis;
   const headers = yield* auth.internalSystemHeaders("hidden-logins");
   const seen = new Set<string>();
 
-  const isHidden = (login: EncryptedOAuthTokenRecord) =>
+  const isHidden = (login: TokenRefRecord) =>
     Effect.gen(function* () {
       const state =
         login.accountKind === "ad"
@@ -56,7 +122,7 @@ export const removeHiddenLoginsOnce: Effect.Effect<
       return state._tag === "Absent" || state.status === "disconnected";
     });
 
-  const removeIfHidden = (login: EncryptedOAuthTokenRecord) =>
+  const removeIfHidden = (login: TokenRefRecord) =>
     Effect.gen(function* () {
       const { accessTokenCiphertext, accountRefId, workspaceId } = login;
       if (!(yield* isHidden(login))) {
@@ -98,16 +164,19 @@ export const removeHiddenLoginsOnce: Effect.Effect<
       }),
     );
 
-  const checkWorkspace = (rawWorkspaceId: string) =>
+  const checkWorkspace = ({ logins, workspaceId: rawWorkspaceId }: WorkspaceTokenBatch) =>
     Effect.gen(function* () {
       const workspaceId = WorkspaceId.make(rawWorkspaceId);
-      const [logins, social, ads] = yield* Effect.all(
+      const hasSocial = logins.some((login) => login.accountKind === "social");
+      const hasAd = logins.some((login) => login.accountKind === "ad");
+      const [social, ads] = yield* Effect.all(
         [
-          store.listWorkspaceTokens(workspaceId),
-          peal.WorkspaceConnections.get(workspaceId, { headers }),
-          peal.WorkspaceAds.get(workspaceId, { headers }),
+          hasSocial
+            ? peal.WorkspaceConnections.get(workspaceId, { headers })
+            : Effect.succeed(null),
+          hasAd ? peal.WorkspaceAds.get(workspaceId, { headers }) : Effect.succeed(null),
         ],
-        { concurrency: 3 },
+        { concurrency: 2 },
       );
       const unlisted = logins.filter(({ accountKind, accountRefId }) =>
         accountKind === "ad"
@@ -135,20 +204,47 @@ export const removeHiddenLoginsOnce: Effect.Effect<
       }),
     );
 
-  const workspaceIds = yield* store.listDistinctTokenWorkspaces.pipe(
-    orElseWarnWorkerFailure({
-      fallback: (): readonly string[] => [],
-      message: "Failed to list workspaces with logins",
-      operation: "find_hidden_logins",
-      worker: "token-health",
-    }),
-  );
-  const counts = yield* Effect.forEach(workspaceIds, checkWorkspace, { concurrency: 4 });
-  const removed = counts.reduce((total, count) => total + count, 0);
+  let cursor: TokenRefCursor | undefined;
+  let sweepComplete = true;
+  let removed = 0;
+  const pending: PendingWorkspace = { logins: [], workspaceId: null };
 
-  for (const accountRefId of sightings.keys()) {
-    if (!seen.has(accountRefId)) {
-      sightings.delete(accountRefId);
+  for (;;) {
+    const page = yield* store.listTokenRefsPage(cursor, pageSize).pipe(
+      orElseWarnWorkerFailure({
+        fallback: (): readonly TokenRefRecord[] | null => null,
+        message: "Failed to list logins for hidden-login check",
+        operation: "find_hidden_logins",
+        worker: "token-health",
+      }),
+    );
+    if (page === null) {
+      sweepComplete = false;
+      break;
+    }
+
+    const isLastPage = page.length < pageSize;
+    const readyBatches = takeReadyBatches(page, pending, isLastPage, maxBatchSize);
+    const counts = yield* Effect.forEach(readyBatches, checkWorkspace, { concurrency: 4 });
+    removed += counts.reduce((total, count) => total + count, 0);
+
+    const last = page.at(-1);
+    if (isLastPage || last === undefined) {
+      break;
+    }
+    cursor = {
+      accountKind: last.accountKind,
+      accountRefId: last.accountRefId,
+      workspaceId: last.workspaceId,
+    };
+  }
+
+  // Only prune stale sightings after a complete sweep so a mid-scan DB error cannot wipe grace timers.
+  if (sweepComplete) {
+    for (const accountRefId of sightings.keys()) {
+      if (!seen.has(accountRefId)) {
+        sightings.delete(accountRefId);
+      }
     }
   }
   if (removed > 0) {

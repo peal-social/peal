@@ -31,6 +31,8 @@ export {
   type ScheduledJobRecord,
   type ScheduledJobStatus,
   type SocialServerScope,
+  type TokenRefCursor,
+  type TokenRefRecord,
   type TokenWorkspacePart,
   type UserDeletionSafetyResult,
   type VisitorTokenRecord,

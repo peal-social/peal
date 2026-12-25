@@ -24,6 +24,8 @@ import type {
   PersistedApiKeyRecord,
   ScheduledJobRecord,
   SocialServerScope,
+  TokenRefCursor,
+  TokenRefRecord,
   UserDeletionSafetyResult,
   VisitorTokenRecord,
   WebhookDeliveryRecord,
@@ -306,6 +308,20 @@ const withWorkspaceBilling = (
   });
 
   return { ...state, workspaceBilling: next };
+};
+
+const compareTokenRefOrder = (left: TokenRefCursor, right: TokenRefCursor): number => {
+  if (left.workspaceId !== right.workspaceId) {
+    return left.workspaceId < right.workspaceId ? -1 : 1;
+  }
+  if (left.accountKind !== right.accountKind) {
+    return left.accountKind < right.accountKind ? -1 : 1;
+  }
+  if (left.accountRefId !== right.accountRefId) {
+    return left.accountRefId < right.accountRefId ? -1 : 1;
+  }
+
+  return 0;
 };
 
 const compareDueJobsAsc = (left: MemoryJobEntry, right: MemoryJobEntry): number => {
@@ -1470,6 +1486,27 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             (token) => token.expiresAtMs !== null && token.expiresAtMs <= cutoff,
           );
         }),
+
+      listTokenRefsPage: (after, limit = 1000) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) => {
+            const pageLimit = Math.max(1, Math.trunc(limit));
+            const rows: TokenRefRecord[] = [];
+            for (const token of state.tokens.values()) {
+              if (after !== undefined && compareTokenRefOrder(token, after) <= 0) {
+                continue;
+              }
+              rows.push({
+                accessTokenCiphertext: token.accessTokenCiphertext,
+                accountKind: token.accountKind,
+                accountRefId: token.accountRefId,
+                workspaceId: token.workspaceId,
+              });
+            }
+
+            return rows.toSorted(compareTokenRefOrder).slice(0, pageLimit);
+          }),
+        ),
 
       listMembershipsForUser: (userId) =>
         Ref.get(stateRef).pipe(
