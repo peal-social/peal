@@ -19,6 +19,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import { bytesToBase64, fetchMediaBytes } from "./MediaFetch.ts";
 import type {
   PollStepResult,
+  PublishPostInput,
   SocialMediaAttachment,
   SocialPlatformAdapter,
 } from "./SocialAdapter.ts";
@@ -26,12 +27,43 @@ import {
   SocialAdapterError,
   classifyDistilledError,
   pollUntilReady,
+  requireValidOptions,
   runDistilled,
   runPrePublishDistilled,
 } from "./SocialAdapter.ts";
 
 const X_CHUNK_BYTES = 2 * 1024 * 1024;
 const X_DIRECT_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * The request fields of a post's X options. Every post of a thread carries the disclosures, since
+ * each can be read on its own. The first one decides who may reply and which community it is in.
+ */
+const xPostFields = (targetOptions: PublishPostInput["targetOptions"]) => {
+  if (targetOptions.platform !== "x") {
+    return { conversation: {}, disclosures: {} };
+  }
+
+  return {
+    conversation: {
+      ...(targetOptions.communityId !== undefined
+        ? { community_id: targetOptions.communityId }
+        : {}),
+      ...(targetOptions.replySettings !== undefined
+        ? { reply_settings: targetOptions.replySettings }
+        : {}),
+      ...(targetOptions.shareWithFollowers !== undefined
+        ? { share_with_followers: targetOptions.shareWithFollowers }
+        : {}),
+    },
+    disclosures: {
+      ...(targetOptions.madeWithAi !== undefined ? { made_with_ai: targetOptions.madeWithAi } : {}),
+      ...(targetOptions.paidPartnership !== undefined
+        ? { paid_partnership: targetOptions.paidPartnership }
+        : {}),
+    },
+  };
+};
 
 /**
  * X adapter powered by `@distilled.cloud/x`:
@@ -136,6 +168,9 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
         reason: `X link-post cost guardrail: ${String(linkPostCount)} post(s) contain URLs ($0.20/link post) and require workspace guardrail approval`,
       });
     }
+
+    yield* requireValidOptions(input.targetOptions);
+    const { conversation, disclosures } = xPostFields(input.targetOptions);
 
     const creds = XCredentials.fromBearerToken({
       bearerToken: input.credentials.accessToken,
@@ -315,6 +350,8 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
         creds,
         httpClient,
         createPosts({
+          ...disclosures,
+          ...(idx === 0 ? conversation : {}),
           ...(idx === 0 && uploadedMediaIds.length > 0
             ? { media: { media_ids: uploadedMediaIds } }
             : {}),

@@ -8,7 +8,6 @@ import {
   queryCreatorInfo,
 } from "@distilled.cloud/tiktok/tiktok";
 import * as TikTokUpload from "@distilled.cloud/tiktok/Upload";
-import { validateTikTokDisclosures } from "@peal/shared/PostText";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -31,6 +30,7 @@ import {
   asPrePublishError,
   classifyDistilledError,
   isPreFlightDnsLookupError,
+  requireValidOptions,
 } from "./SocialAdapter.ts";
 
 export const TIKTOK_MIN_CHUNK_BYTES = 5 * 1024 * 1024;
@@ -619,17 +619,7 @@ export const makeTikTokAdapter = (
 
     const tiktokOptions =
       input.targetOptions.platform === "tiktok" ? input.targetOptions : undefined;
-    if (tiktokOptions !== undefined) {
-      const disclosureIssues = validateTikTokDisclosures(tiktokOptions);
-      const firstIssue = disclosureIssues[0];
-      if (firstIssue !== undefined) {
-        return yield* new SocialAdapterError({
-          kind: "content_rejected",
-          platform: "tiktok",
-          reason: firstIssue.message,
-        });
-      }
-    }
+    yield* requireValidOptions(input.targetOptions);
 
     const mode = tiktokOptions?.deliveryMode === "draftInbox" ? "draftInbox" : "direct";
     const privacyLevel = tiktokOptions?.privacyLevel;

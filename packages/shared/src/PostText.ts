@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import type { MediaType, SocialPlatform } from "./Platforms.ts";
 import { mediaKindOf } from "./Platforms.ts";
-import type { TargetOptions, TikTokOptions } from "./TargetOptions.ts";
+import type { TargetOptions, TikTokOptions, XOptions } from "./TargetOptions.ts";
 import { maxTikTokPhotoTitleLength } from "./TargetOptions.ts";
 import { xLinksIn } from "./XLinks.ts";
 
@@ -1112,6 +1112,44 @@ export const extractBlueskyFacets = (
   return facets.length > 1
     ? facets.toSorted((a, b) => a.index.byteStart - b.index.byteStart)
     : facets;
+};
+
+export interface TargetOptionIssue {
+  readonly code: string;
+  readonly message: string;
+}
+
+const validateXOptions = ({
+  communityId,
+  shareWithFollowers,
+}: XOptions): readonly TargetOptionIssue[] => [
+  ...(shareWithFollowers === true && communityId === undefined
+    ? [
+        {
+          code: "x_share_with_followers_needs_community",
+          message: "X shareWithFollowers=true needs a communityId.",
+        },
+      ]
+    : []),
+  ...(communityId !== undefined && !/^\d{1,19}$/u.test(communityId)
+    ? [
+        {
+          code: "x_community_id_invalid",
+          message: "X communityId is the number at the end of the community's address.",
+        },
+      ]
+    : []),
+];
+
+/** Settings of one account that its network can't take together. */
+export const validateTargetOptions = (
+  options: TargetOptions | undefined,
+): readonly TargetOptionIssue[] => {
+  if (options?.platform === "tiktok") {
+    return validateTikTokDisclosures(options);
+  }
+
+  return options?.platform === "x" ? validateXOptions(options) : [];
 };
 
 export interface TikTokDisclosureIssue {

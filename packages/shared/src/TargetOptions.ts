@@ -354,7 +354,7 @@ export const unsentTargetOptions: UnsentTargetOptions = {
     "topicTag",
   ],
   tiktok: ["autoAddMusic", "photoCoverIndex", "photoTitle"],
-  x: ["communityId", "madeWithAi", "paidPartnership", "replySettings", "shareWithFollowers"],
+  x: [],
   youtube: [
     "categoryId",
     "containsSyntheticMedia",
