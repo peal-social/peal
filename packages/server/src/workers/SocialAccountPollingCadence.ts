@@ -2,6 +2,7 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import type { NativePostMetricRow } from "../adapters/social/SocialAdapter.ts";
 import type { TokenVault } from "../auth/TokenVault.ts";
+import type { SocialServerScope } from "../db/OperationalStore.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -11,6 +12,7 @@ interface SocialAccountPollingState {
   readonly lastPublishedAt?: number;
   readonly lastSyncedAt?: number;
   readonly newestPostAt?: number;
+  readonly serverScope?: Exclude<SocialServerScope, "all">;
 }
 
 /**
@@ -77,6 +79,7 @@ export const recordSocialAccountSyncSuccess = (
   accountRefId: string,
   lastSyncedAt: number,
   newestPostAt: number | undefined,
+  serverScope: Exclude<SocialServerScope, "all">,
 ): void => {
   const states = getPollingStatesForVault(vault);
   const key = socialAccountPollingKey(workspaceId, accountRefId);
@@ -85,6 +88,7 @@ export const recordSocialAccountSyncSuccess = (
     ...(current?.lastPublishedAt !== undefined ? { lastPublishedAt: current.lastPublishedAt } : {}),
     lastSyncedAt,
     ...(newestPostAt !== undefined ? { newestPostAt } : {}),
+    serverScope,
   });
 };
 
@@ -92,6 +96,7 @@ export const pruneAbsentWorkspacePollingStates = (
   vault: TokenVault["Service"],
   workspaceId: string,
   presentCredentials: readonly { readonly accountRefId: string }[],
+  serverScope: SocialServerScope = "all",
 ): void => {
   const states = socialAccountPollingByVault.get(vault);
   if (states === undefined) {
@@ -100,8 +105,12 @@ export const pruneAbsentWorkspacePollingStates = (
 
   const prefix = `${workspaceId}\0`;
   const presentIds = new Set(presentCredentials.map((cred) => cred.accountRefId));
-  for (const key of states.keys()) {
-    if (key.startsWith(prefix) && !presentIds.has(key.slice(prefix.length))) {
+  for (const [key, state] of states.entries()) {
+    if (
+      key.startsWith(prefix) &&
+      (serverScope === "all" || state.serverScope === serverScope) &&
+      !presentIds.has(key.slice(prefix.length))
+    ) {
       states.delete(key);
     }
   }

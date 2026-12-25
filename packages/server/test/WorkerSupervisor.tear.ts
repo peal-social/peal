@@ -497,6 +497,8 @@ const makeStoreLayerForGeneration = (
     listDistinctTokenWorkspaces: executeWorkerHook(app, gen, "metrics-sync").pipe(
       Effect.as([] as const),
     ),
+    listDistinctTokenWorkspacesForParts: () =>
+      executeWorkerHook(app, gen, "metrics-sync").pipe(Effect.as([] as const)),
     listExpiringTokens: () =>
       executeWorkerHook(app, gen, "token-health").pipe(Effect.as([] as const)),
   });

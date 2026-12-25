@@ -833,8 +833,8 @@ const wrapTokenVaultWithTrackedIo = (
           track(vault.getSocialCredential(socialAccountId, expected)),
         listWorkspaceAdCredentials: (workspaceId) =>
           track(vault.listWorkspaceAdCredentials(workspaceId)),
-        listWorkspaceSocialCredentials: (workspaceId) =>
-          track(vault.listWorkspaceSocialCredentials(workspaceId)),
+        listWorkspaceSocialCredentials: (workspaceId, serverScope) =>
+          track(vault.listWorkspaceSocialCredentials(workspaceId, serverScope)),
         replaceAdCredential: (input) => track(vault.replaceAdCredential(input)),
         storeAdCredential: (input) => track(vault.storeAdCredential(input)),
         storeByoXAppCredentials: (input) => track(vault.storeByoXAppCredentials(input)),

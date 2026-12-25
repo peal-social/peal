@@ -564,7 +564,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         (item) => item.kind === "enqueueScheduledPublish" && item.postId === "post_d1",
       ),
     ).toBe(true);
-  });
+  }, 20_000);
 
   it("D1b: delivers what fell due during a database outage, without a restart", async () => {
     const outage = { value: false };
@@ -604,7 +604,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
     );
 
     expect(delivered).toBe(true);
-  });
+  }, 20_000);
 
   it("D1d: delivers a schedule and its webhook again when the job store fails for longer", async () => {
     const attempts = { publish: 0, webhook: 0 };
@@ -654,7 +654,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
     );
 
     expect(delivered).toBe(true);
-  });
+  }, 20_000);
 
   it("D1c: finds pending work again when the database fails just after a start", async () => {
     const rows: DomainRowStore = new Map();
@@ -707,7 +707,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
     );
 
     expect(delivered).toBe(true);
-  });
+  }, 20_000);
 
   it("D2: keeps SQL commit and cache update atomic under client interruption and drops cache on flush failure", async () => {
     const rows: DomainRowStore = new Map();

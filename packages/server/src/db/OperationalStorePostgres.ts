@@ -1036,10 +1036,39 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const blueskyHostedPdsLike = `https://%${BLUESKY_HOSTED_PDS_SUFFIX}`;
+
     const listDistinctTokenWorkspacesQuery = SqlSchema.findAll({
       Request: Schema.Void,
       Result: WorkspaceIdRowSchema,
       execute: () => sql`SELECT DISTINCT workspace_id FROM peal_oauth_tokens`,
+    });
+
+    const isIndependentServiceUrlSql = sql`(service_url IS NOT NULL AND service_url <> ${BLUESKY_ENTRYWAY_ORIGIN} AND service_url NOT LIKE ${blueskyHostedPdsLike})`;
+    const isPlatformServiceUrlSql = sql`(service_url IS NULL OR service_url = ${BLUESKY_ENTRYWAY_ORIGIN} OR service_url LIKE ${blueskyHostedPdsLike})`;
+
+    const listDistinctTokenWorkspacesForPartsQuery = SqlSchema.findAll({
+      Request: Schema.Struct({
+        ads: Schema.Boolean,
+        independentServers: Schema.Boolean,
+        platforms: Schema.Boolean,
+      }),
+      Result: WorkspaceIdRowSchema,
+      execute: (req) => {
+        const clauses: Fragment[] = [];
+        if (req.ads) {
+          clauses.push(sql`account_kind = 'ad'`);
+        }
+        if (req.independentServers && req.platforms) {
+          clauses.push(sql`account_kind = 'social'`);
+        } else if (req.independentServers) {
+          clauses.push(sql`(account_kind = 'social' AND ${isIndependentServiceUrlSql})`);
+        } else if (req.platforms) {
+          clauses.push(sql`(account_kind = 'social' AND ${isPlatformServiceUrlSql})`);
+        }
+
+        return sql`SELECT DISTINCT workspace_id FROM peal_oauth_tokens WHERE ${sql.or(clauses)}`;
+      },
     });
 
     const listAccountAllowancesQuery = SqlSchema.findAll({
@@ -1310,15 +1339,25 @@ export const OperationalStorePostgres: Layer.Layer<
     const listWorkspaceTokensQuery = SqlSchema.findAll({
       Request: Schema.Struct({
         accountKind: Schema.optional(Schema.Literals(["ad", "social"])),
+        serverScope: Schema.optional(Schema.Literals(["all", "independent", "platforms"])),
         workspaceId: Schema.String,
       }),
       Result: EncryptedTokenRowSchema,
-      execute: (req) =>
-        sql`
+      execute: (req) => {
+        let scopeClause = sql``;
+        if (req.serverScope === "independent") {
+          scopeClause = sql`AND ${isIndependentServiceUrlSql}`;
+        } else if (req.serverScope === "platforms") {
+          scopeClause = sql`AND ${isPlatformServiceUrlSql}`;
+        }
+
+        return sql`
           SELECT * FROM peal_oauth_tokens
           WHERE workspace_id = ${req.workspaceId}
           ${req.accountKind !== undefined ? sql`AND account_kind = ${req.accountKind}` : sql``}
-        `,
+          ${scopeClause}
+        `;
+      },
     });
 
     const takeMailAllowanceQuery = SqlSchema.findOneOption({
@@ -2620,6 +2659,35 @@ export const OperationalStorePostgres: Layer.Layer<
         }),
       ),
 
+      listDistinctTokenWorkspacesForParts: (parts) => {
+        const partSet = new Set(parts);
+        if (partSet.size === 0) {
+          return Effect.succeed([]);
+        }
+        const ads = partSet.has("ads");
+        const independentServers = partSet.has("independentServers");
+        const platforms = partSet.has("platforms");
+        if (ads && independentServers && platforms) {
+          return listDistinctTokenWorkspacesQuery(undefined).pipe(
+            Effect.mapBoth({
+              onFailure: mapSqlError,
+              onSuccess: (rows) => rows.map((row) => row.workspace_id),
+            }),
+          );
+        }
+
+        return listDistinctTokenWorkspacesForPartsQuery({
+          ads,
+          independentServers,
+          platforms,
+        }).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) => rows.map((row) => row.workspace_id),
+          }),
+        );
+      },
+
       listDistinctWorkspaces: listDistinctWorkspacesQuery(undefined).pipe(
         Effect.mapBoth({
           onFailure: mapSqlError,
@@ -2693,9 +2761,10 @@ export const OperationalStorePostgres: Layer.Layer<
           }),
         ),
 
-      listWorkspaceTokens: (workspaceId, accountKind) =>
+      listWorkspaceTokens: (workspaceId, accountKind, serverScope) =>
         listWorkspaceTokensQuery({
           ...(accountKind !== undefined ? { accountKind } : {}),
+          ...(serverScope !== undefined && serverScope !== "all" ? { serverScope } : {}),
           workspaceId,
         }).pipe(
           Effect.mapBoth({

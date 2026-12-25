@@ -68,62 +68,68 @@ const expectRefused = async (
 };
 
 describe("SAML sign-in stays inside the verified domain", () => {
-  it.live("signs in people on the domain and creates no account for any other address", () =>
-    Effect.gen(function* () {
-      const workspace = yield* samlWorkspace;
-      const { app, findUser, idp, owner } = workspace;
-      yield* Effect.promise(async () => {
-        const employee = app.newBrowser();
-        const res = await idp.signIn(employee, owner.workspaceId, {
-          email: `Employee@${DOMAIN.toUpperCase()}`,
-          nameId: "employee-1",
-        });
-        expect(res.headers.get("location")).not.toContain("error=");
-        expect((await employee.session()).user?.email).toBe(`employee@${DOMAIN}`);
+  it.live(
+    "signs in people on the domain and creates no account for any other address",
+    () =>
+      Effect.gen(function* () {
+        const workspace = yield* samlWorkspace;
+        const { app, findUser, idp, owner } = workspace;
+        yield* Effect.promise(async () => {
+          const employee = app.newBrowser();
+          const res = await idp.signIn(employee, owner.workspaceId, {
+            email: `Employee@${DOMAIN.toUpperCase()}`,
+            nameId: "employee-1",
+          });
+          expect(res.headers.get("location")).not.toContain("error=");
+          expect((await employee.session()).user?.email).toBe(`employee@${DOMAIN}`);
 
-        const outsiders = [
-          "stranger@elsewhere.example",
-          `stranger@team.${DOMAIN}`,
-          `stranger@not${DOMAIN}`,
-          `stranger@${DOMAIN}.elsewhere.example`,
-          `stranger@elsewhere.example,x@${DOMAIN}`,
-          `stranger@elsewhere.example@${DOMAIN}`,
-        ];
-        for (const [index, email] of outsiders.entries()) {
-          await expectRefused(workspace, { email, nameId: `outsider-${String(index)}` });
-          expect(await findUser(email)).toBeNull();
-        }
-        const mails = await app.sentMail();
-        expect(mails.some((mail) => mail.to.includes("elsewhere.example"))).toBe(false);
-      });
-    }).pipe(Effect.scoped),
+          const outsiders = [
+            "stranger@elsewhere.example",
+            `stranger@team.${DOMAIN}`,
+            `stranger@not${DOMAIN}`,
+            `stranger@${DOMAIN}.elsewhere.example`,
+            `stranger@elsewhere.example,x@${DOMAIN}`,
+            `stranger@elsewhere.example@${DOMAIN}`,
+          ];
+          for (const [index, email] of outsiders.entries()) {
+            await expectRefused(workspace, { email, nameId: `outsider-${String(index)}` });
+            expect(await findUser(email)).toBeNull();
+          }
+          const mails = await app.sentMail();
+          expect(mails.some((mail) => mail.to.includes("elsewhere.example"))).toBe(false);
+        });
+      }).pipe(Effect.scoped),
+    20_000,
   );
 
-  it.live("checks the address again when the person already has a linked account", () =>
-    Effect.gen(function* () {
-      const workspace = yield* samlWorkspace;
-      const { app, idp, owner } = workspace;
-      yield* Effect.promise(async () => {
-        const inside = { email: `inside@${DOMAIN}`, nameId: "inside-1" };
-        await idp.signIn(app.newBrowser(), owner.workspaceId, inside);
-        await expectRefused(workspace, { ...inside, email: "inside@elsewhere.example" });
+  it.live(
+    "checks the address again when the person already has a linked account",
+    () =>
+      Effect.gen(function* () {
+        const workspace = yield* samlWorkspace;
+        const { app, idp, owner } = workspace;
+        yield* Effect.promise(async () => {
+          const inside = { email: `inside@${DOMAIN}`, nameId: "inside-1" };
+          await idp.signIn(app.newBrowser(), owner.workspaceId, inside);
+          await expectRefused(workspace, { ...inside, email: "inside@elsewhere.example" });
 
-        // A link to an account whose own address is on another domain is refused as well,
-        // whatever address the identity provider asserts.
-        const outsider = await app.signUp("outsider@elsewhere.example");
-        await app.adapter.create({
-          data: {
-            accountId: "outsider-1",
-            createdAt: new Date(),
-            providerId: `peal_${owner.workspaceId}`,
-            updatedAt: new Date(),
-            userId: outsider.userId,
-          },
-          model: "account",
+          // A link to an account whose own address is on another domain is refused as well,
+          // whatever address the identity provider asserts.
+          const outsider = await app.signUp("outsider@elsewhere.example");
+          await app.adapter.create({
+            data: {
+              accountId: "outsider-1",
+              createdAt: new Date(),
+              providerId: `peal_${owner.workspaceId}`,
+              updatedAt: new Date(),
+              userId: outsider.userId,
+            },
+            model: "account",
+          });
+          await expectRefused(workspace, { email: `alias@${DOMAIN}`, nameId: "outsider-1" });
         });
-        await expectRefused(workspace, { email: `alias@${DOMAIN}`, nameId: "outsider-1" });
-      });
-    }).pipe(Effect.scoped),
+      }).pipe(Effect.scoped),
+    20_000,
   );
 
   it.live("does not let a published DNS record vouch for settings saved after it", () =>

@@ -23,6 +23,7 @@ import type {
   OAuthConnectStateRecord,
   PersistedApiKeyRecord,
   ScheduledJobRecord,
+  SocialServerScope,
   UserDeletionSafetyResult,
   VisitorTokenRecord,
   WebhookDeliveryRecord,
@@ -444,6 +445,17 @@ const isFreeAllowanceTaken = (state: MemoryStoreState, workspaceId: string): boo
   }
 
   return false;
+};
+
+const matchesSocialServerScope = (
+  serviceUrl: string | null,
+  serverScope: SocialServerScope | undefined,
+): boolean => {
+  if (serverScope === undefined || serverScope === "all") {
+    return true;
+  }
+
+  return isIndependentBlueskyServer(serviceUrl) === (serverScope === "independent");
 };
 
 const billingSnapshotOf = (
@@ -1360,6 +1372,34 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         ),
       ),
 
+      listDistinctTokenWorkspacesForParts: (parts) => {
+        const partSet = new Set(parts);
+        if (partSet.size === 0) {
+          return Effect.succeed([]);
+        }
+
+        return Ref.get(stateRef).pipe(
+          Effect.map((state) => {
+            const workspaceIds = new Set<string>();
+            for (const token of state.tokens.values()) {
+              const matches =
+                (token.accountKind === "ad" && partSet.has("ads")) ||
+                (token.accountKind === "social" &&
+                  partSet.has(
+                    isIndependentBlueskyServer(token.serviceUrl)
+                      ? "independentServers"
+                      : "platforms",
+                  ));
+              if (matches) {
+                workspaceIds.add(token.workspaceId);
+              }
+            }
+
+            return Array.from(workspaceIds);
+          }),
+        );
+      },
+
       listDistinctWorkspaces: Ref.get(stateRef).pipe(
         Effect.map((state) => {
           const workspaceIds = new Set<string>();
@@ -1463,13 +1503,14 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           ),
         ),
 
-      listWorkspaceTokens: (workspaceId, accountKind) =>
+      listWorkspaceTokens: (workspaceId, accountKind, serverScope) =>
         Ref.get(stateRef).pipe(
           Effect.map((state) =>
             Array.from(state.tokens.values()).filter(
               (token) =>
                 token.workspaceId === workspaceId &&
-                (accountKind === undefined || token.accountKind === accountKind),
+                (accountKind === undefined || token.accountKind === accountKind) &&
+                matchesSocialServerScope(token.serviceUrl, serverScope),
             ),
           ),
         ),

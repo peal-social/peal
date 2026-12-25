@@ -35,6 +35,7 @@ import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
+import type { SocialServerScope } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
 import type {
@@ -1378,6 +1379,59 @@ const withWorkspaceMetricsSyncSlots = <E, R>(
   );
 };
 
+const socialServerScopeForServiceUrl = (
+  serviceUrl: string | null | undefined,
+): Exclude<SocialServerScope, "all"> =>
+  isIndependentBlueskyServer(serviceUrl) ? "independent" : "platforms";
+
+const socialServerScopeForParts = (parts: ReadonlySet<MetricsSyncPart>): SocialServerScope => {
+  const wantIndependent = parts.has("independentServers");
+  const wantPlatforms = parts.has("platforms");
+  if (wantIndependent && !wantPlatforms) {
+    return "independent";
+  }
+  if (wantPlatforms && !wantIndependent) {
+    return "platforms";
+  }
+
+  return "all";
+};
+
+const loadMetricsSyncViews = (input: {
+  readonly headers: Headers.Headers;
+  readonly needAds: boolean;
+  readonly needConnections: boolean;
+  readonly peal: (typeof PealApi.Client)["Service"];
+  readonly workspaceId: WorkspaceId;
+}) =>
+  Effect.all(
+    [
+      input.needConnections
+        ? input.peal.WorkspaceConnections.get(input.workspaceId, { headers: input.headers }).pipe(
+            orElseWarnWorkerFailure({
+              fallback: () => null,
+              message: "Failed to load workspace connections view during metrics sync",
+              operation: "workspace_connections_get",
+              worker: "metrics-sync",
+              workspaceId: input.workspaceId,
+            }),
+          )
+        : Effect.succeed(null),
+      input.needAds
+        ? input.peal.WorkspaceAds.get(input.workspaceId, { headers: input.headers }).pipe(
+            orElseWarnWorkerFailure({
+              fallback: () => null,
+              message: "Failed to load workspace ads view during metrics sync",
+              operation: "workspace_ads_get",
+              worker: "metrics-sync",
+              workspaceId: input.workspaceId,
+            }),
+          )
+        : Effect.succeed(null),
+    ],
+    { concurrency: 2 },
+  );
+
 /**
  * One metrics sweep of a workspace WITHOUT the per-workspace in-flight guard.
  *
@@ -1413,11 +1467,14 @@ export const syncWorkspaceMetricsUnserialized = (
     let organicLatestSeq: number | null = null;
     let paidSweepWrite: PaidSweepWriteState | null = null;
 
+    const wantSocial = parts.has("independentServers") || parts.has("platforms");
+    const socialServerScope = socialServerScopeForParts(parts);
+
     let socialCredsLoaded = false;
     const [storedSocial, adCreds] = yield* Effect.all(
       [
-        parts.has("independentServers") || parts.has("platforms")
-          ? vault.listWorkspaceSocialCredentials(input.workspaceId).pipe(
+        wantSocial
+          ? vault.listWorkspaceSocialCredentials(input.workspaceId, socialServerScope).pipe(
               Effect.tap(() =>
                 Effect.sync(() => {
                   socialCredsLoaded = true;
@@ -1447,7 +1504,7 @@ export const syncWorkspaceMetricsUnserialized = (
       { concurrency: 2 },
     );
     if (socialCredsLoaded) {
-      pruneAbsentWorkspacePollingStates(vault, input.workspaceId, storedSocial);
+      pruneAbsentWorkspacePollingStates(vault, input.workspaceId, storedSocial, socialServerScope);
     }
     const socialCreds = storedSocial.filter((stored) =>
       parts.has(
@@ -1460,30 +1517,14 @@ export const syncWorkspaceMetricsUnserialized = (
       return EMPTY_METRICS_SYNC_SUMMARY;
     }
 
-    // Read authoritative domain views (`WorkspaceConnections` & `WorkspaceAds`).
-    const [connectionsView, adsView] = yield* Effect.all(
-      [
-        peal.WorkspaceConnections.get(workspaceId, { headers }).pipe(
-          orElseWarnWorkerFailure({
-            fallback: () => null,
-            message: "Failed to load workspace connections view during metrics sync",
-            operation: "workspace_connections_get",
-            worker: "metrics-sync",
-            workspaceId: input.workspaceId,
-          }),
-        ),
-        peal.WorkspaceAds.get(workspaceId, { headers }).pipe(
-          orElseWarnWorkerFailure({
-            fallback: () => null,
-            message: "Failed to load workspace ads view during metrics sync",
-            operation: "workspace_ads_get",
-            worker: "metrics-sync",
-            workspaceId: input.workspaceId,
-          }),
-        ),
-      ],
-      { concurrency: 2 },
-    );
+    // Read only the authoritative domain views needed by this sweep's credentials.
+    const [connectionsView, adsView] = yield* loadMetricsSyncViews({
+      headers,
+      needAds: adCreds.length > 0,
+      needConnections: socialCreds.length > 0,
+      peal,
+      workspaceId,
+    });
 
     const syncSocial = Effect.forEach(
       socialCreds,
@@ -1596,6 +1637,7 @@ export const syncWorkspaceMetricsUnserialized = (
             stored.accountRefId,
             nowMs,
             newestPostAtFromPosts(posts),
+            socialServerScopeForServiceUrl(stored.credentials.serviceUrl),
           );
 
           if (posts.length > 0) {
@@ -1929,7 +1971,7 @@ export const runMetricsSyncAllWorkspacesOnce = (
 > =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
-    const workspaceIds = yield* store.listDistinctTokenWorkspaces.pipe(
+    const workspaceIds = yield* store.listDistinctTokenWorkspacesForParts(parts).pipe(
       orElseWarnWorkerFailure({
         fallback: () => [] as readonly string[],
         message: "Failed to list distinct token workspaces for metrics sync",
