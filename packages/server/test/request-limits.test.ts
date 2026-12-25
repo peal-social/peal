@@ -167,7 +167,8 @@ describe("answers that wait to be read", () => {
           return yield* waitUntilAdmitted(remaining - 1);
         });
 
-      const again = yield* waitUntilAdmitted(80);
+      yield* Effect.sleep("100 millis");
+      const again = yield* waitUntilAdmitted(24);
       expect(again.status).toBe(200);
       expect((yield* textOf(again)).length).toBeGreaterThan(200 * KIB);
       const late = yield* Effect.promise(() =>

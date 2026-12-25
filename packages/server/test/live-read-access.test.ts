@@ -83,11 +83,12 @@ const startWatching = Effect.gen(function* () {
 
       const waitFor = (needle: string) =>
         Effect.gen(function* () {
+          const done = yield* Deferred.make<void>();
+
           if (received.text.includes(needle)) {
             return Option.some(undefined);
           }
 
-          const done = yield* Deferred.make<void>();
           waiters.push({ done, needle });
 
           return yield* Deferred.await(done).pipe(Effect.timeoutOption("2 seconds"));

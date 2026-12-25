@@ -3,6 +3,7 @@ import type { Delivery, PolicyStore } from "@alchemy.run/domain/Platform";
 import { Platform } from "@alchemy.run/domain/Platform";
 import type { AdChangeKind } from "@peal/shared/Ads";
 import { AdAccountId, AdChangeProposalId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -300,8 +301,23 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
       });
     }),
   ).pipe(Layer.provideMerge(memory.layer));
+
+  const clock = Layer.effect(
+    Clock.Clock,
+    Effect.map(Clock.Clock, (live): Clock.Clock => ({
+      currentTimeMillis: Effect.sync(() => nowMs),
+      currentTimeMillisUnsafe: () => nowMs,
+      currentTimeNanos: Effect.sync(() => BigInt(nowMs) * 1_000_000n),
+      currentTimeNanosUnsafe: () => BigInt(nowMs) * 1_000_000n,
+      monotonicTimeNanos: live.monotonicTimeNanos,
+      monotonicTimeNanosUnsafe: () => live.monotonicTimeNanosUnsafe(),
+      sleep: (duration) => live.sleep(duration),
+    })),
+  );
+
   const layer = Ads.layer(AdsHandlers).pipe(
-    Layer.provide(Layer.mergeAll(executor, dispatcher, remembering)),
+    Layer.provide(Layer.mergeAll(executor, dispatcher, remembering, clock)),
+    Layer.provideMerge(clock),
   );
 
   const as =
@@ -318,7 +334,7 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
       if (last === undefined) {
         return yield* Effect.die(`Nothing was delivered for ${proposalId}`);
       }
-      yield* Effect.yieldNow;
+      nowMs += 1;
       yield* last.to.receive(last.delivery);
       yield* settle;
     });
