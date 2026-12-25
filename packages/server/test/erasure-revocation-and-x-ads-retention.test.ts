@@ -239,7 +239,7 @@ describe("Workspace erasure PostHog cleanup, upstream OAuth/Bluesky revocations,
     () =>
       Effect.gen(function* () {
         const { calls, publicHttp } = makeRecordingPublicHttp((call) =>
-          call.url.includes("business-api.tiktok.com")
+          new URL(call.url).hostname === "business-api.tiktok.com"
             ? { body: JSON.stringify({ code: 0 }), status: 200 }
             : { body: "{}", status: 200 },
         );
