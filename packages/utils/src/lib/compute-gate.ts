@@ -20,8 +20,8 @@ import { runGit } from "./git.ts";
 
 const DEFAULT_MAX_SLOTS = 2;
 const DEFAULT_POLL_MS = 500;
-const WAIT_NOTICE_MS = 2_000;
-const STALE_SLOT_MS = 2 * 60 * 60 * 1_000;
+const WAIT_NOTICE_MS = 2000;
+const STALE_SLOT_MS = 2 * 60 * 60 * 1000;
 const MAX_LOAD_RATIO = 0.8;
 const MIN_FREE_MEMORY_RATIO = 0.2;
 
@@ -121,6 +121,7 @@ const readDarwinAvailableRatio = (totalBytes: number): number | undefined => {
   }
 
   const output = new TextDecoder().decode(result.stdout);
+
   const pageSizeMatch = /page size of (?<size>\d+) bytes/u.exec(output);
   const pageSize =
     pageSizeMatch?.groups?.["size"] === undefined
@@ -213,7 +214,7 @@ const isSlotStale = (slotDir: string, nowMs: number): boolean => {
 
     if (!existsSync(ownerPath)) {
       // Allow a brief grace window while another process creates owner.json right after mkdir.
-      return nowMs - dirStat.mtimeMs > 5_000;
+      return nowMs - dirStat.mtimeMs > 5000;
     }
 
     const parsed = decodeSlotOwner(readFileSync(ownerPath, "utf-8"));
@@ -357,6 +358,49 @@ const maybeLogWait = (
   return true;
 };
 
+const pollForSlot = async (input: {
+  readonly gateDir: string;
+  readonly label: string;
+  readonly maxSlots: number;
+  readonly noticePrinted: boolean;
+  readonly pollMs: number;
+  readonly startedWaitAt: number;
+}): Promise<() => void> => {
+  const { gateDir, label, maxSlots, noticePrinted, pollMs, startedWaitAt } =
+    input;
+  const nowMs = Date.now();
+  const slot0Dir = path.join(gateDir, "slot-0");
+
+  // slot-0 is always admitted once free so the machine can never deadlock at high load.
+  if (tryClaimSlot(slot0Dir, label, nowMs)) {
+    return createReleaser(slot0Dir);
+  }
+
+  const extraRelease = tryClaimExtraSlot(gateDir, maxSlots, label, nowMs);
+
+  if (extraRelease !== undefined) {
+    return extraRelease;
+  }
+
+  const nextNoticePrinted = maybeLogWait(
+    noticePrinted,
+    startedWaitAt,
+    label,
+    maxSlots
+  );
+
+  await sleep(pollMs);
+
+  return await pollForSlot({
+    gateDir,
+    label,
+    maxSlots,
+    noticePrinted: nextNoticePrinted,
+    pollMs,
+    startedWaitAt,
+  });
+};
+
 export const acquireComputeSlot = async (
   label: string,
   options: ComputeSlotOptions = {}
@@ -370,29 +414,17 @@ export const acquireComputeSlot = async (
   const gateDir = options.gateDir ?? resolveComputeGateDir(process.cwd());
   const maxSlots = resolveMaxSlots(options.maxSlots);
   const pollMs = options.pollMs ?? DEFAULT_POLL_MS;
-  const startedWaitAt = performance.now();
-  let noticePrinted = false;
 
   mkdirSync(gateDir, { recursive: true });
 
-  for (;;) {
-    const nowMs = Date.now();
-    const slot0Dir = path.join(gateDir, "slot-0");
-
-    // slot-0 is always admitted once free so the machine can never deadlock at high load.
-    if (tryClaimSlot(slot0Dir, label, nowMs)) {
-      return createReleaser(slot0Dir);
-    }
-
-    const extraRelease = tryClaimExtraSlot(gateDir, maxSlots, label, nowMs);
-
-    if (extraRelease !== undefined) {
-      return extraRelease;
-    }
-
-    noticePrinted = maybeLogWait(noticePrinted, startedWaitAt, label, maxSlots);
-    await sleep(pollMs);
-  }
+  return await pollForSlot({
+    gateDir,
+    label,
+    maxSlots,
+    noticePrinted: false,
+    pollMs,
+    startedWaitAt: performance.now(),
+  });
 };
 
 export const withComputeGate = async <T>(

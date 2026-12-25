@@ -860,7 +860,7 @@ const parseVerifyCli = (argv: readonly string[]): ParsedVerifyCli => {
 };
 
 const VERIFY_CACHE_FILENAME = "peal-verify-cache.json";
-const VERIFY_CACHE_TTL_MS = 30 * 60 * 1_000;
+const VERIFY_CACHE_TTL_MS = 30 * 60 * 1000;
 const VERIFY_CACHE_MAX_ENTRIES = 32;
 
 const VerifyCacheSchema = Schema.Struct({
@@ -1136,6 +1136,7 @@ const resolveVerifyCacheContext = (
   }
 
   const baseRef = planOptions.baseRef ?? resolveDefaultBaseRef(REPO_ROOT);
+
   const stamp = readCleanTreeStamp(
     REPO_ROOT,
     baseRef,

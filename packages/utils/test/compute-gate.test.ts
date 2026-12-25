@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import {
   acquireComputeSlot,
@@ -81,17 +82,16 @@ describe("cross-worktree local compute gate", () => {
 
       const secondPromise = withComputeGate(
         "second",
-        () => {
+        async () => {
+          await sleep(0);
           secondStarted = true;
 
-          return Promise.resolve("done");
+          return "done";
         },
         { gateDir, maxSlots: 1, pollMs: 20 }
       );
 
-      await new Promise((resolve) => {
-        setTimeout(resolve, 60);
-      });
+      await sleep(60);
       expect(secondStarted).toBe(false);
 
       releaseFirst();
