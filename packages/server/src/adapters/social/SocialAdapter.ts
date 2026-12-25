@@ -150,8 +150,12 @@ export interface SocialAdapterRegistryShape {
 /** Refuses settings the network can't take together, before anything is uploaded or published. */
 export const requireValidOptions = (
   options: TargetOptions,
+  media?: readonly SocialMediaAttachment[],
 ): Effect.Effect<void, SocialAdapterError> => {
-  const issue = validateTargetOptions(options)[0];
+  const issue = validateTargetOptions(
+    options,
+    media?.map(({ mimeType }) => mimeType),
+  )[0];
 
   return issue === undefined
     ? Effect.void

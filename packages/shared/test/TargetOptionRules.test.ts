@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { platformRules, validateTargetOptions, youTubeRecordingTime } from "../src/PostText.ts";
 
-const codesOf = (options: Parameters<typeof validateTargetOptions>[0]) =>
-  validateTargetOptions(options).map(({ code }) => code);
+const codesOf = (...input: Parameters<typeof validateTargetOptions>) =>
+  validateTargetOptions(...input).map(({ code }) => code);
 
 describe("settings a network can't take together", () => {
   it("allows a target without options", () => {
@@ -31,6 +31,31 @@ describe("settings a network can't take together", () => {
     }
     expect(codesOf({ platform: "youtube", recordingDate: "2026-12-01" })).toEqual([]);
     expect(codesOf({ platform: "youtube" })).toEqual([]);
+  });
+
+  it("keeps Instagram's Reel options to a feed post with one video", () => {
+    const code = "instagram_option_needs_reel";
+    const options = { platform: "instagram", trialReel: "manual" } as const;
+    expect(codesOf(options, ["video/mp4"])).toEqual([]);
+    expect(codesOf(options)).toEqual([]);
+    expect(codesOf(options, [])).toEqual([code]);
+    expect(codesOf(options, ["image/jpeg"])).toEqual([code]);
+    expect(codesOf(options, ["video/mp4", "video/mp4"])).toEqual([code]);
+    expect(codesOf({ ...options, format: "story" }, ["video/mp4"])).toEqual([code]);
+    expect(codesOf({ platform: "instagram", shareToFeed: true }, ["image/jpeg"])).toEqual([]);
+  });
+
+  it("refuses collaborators on an Instagram story, and an audio name that is too long", () => {
+    const collaborators = ["partner"];
+    expect(codesOf({ collaborators, format: "story", platform: "instagram" })).toEqual([
+      "instagram_story_has_no_collaborators",
+    ]);
+    expect(codesOf({ collaborators, platform: "instagram" }, ["image/jpeg"])).toEqual([]);
+    expect(codesOf({ collaborators: [], format: "story", platform: "instagram" })).toEqual([]);
+    expect(codesOf({ audioName: "a".repeat(100), platform: "instagram" })).toEqual([]);
+    expect(codesOf({ audioName: "a".repeat(101), platform: "instagram" })).toEqual([
+      "instagram_audio_name_too_long",
+    ]);
   });
 
   it("takes the number of an X community, not its address", () => {

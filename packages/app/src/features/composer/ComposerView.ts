@@ -41,7 +41,12 @@ import type { PreservedPostPart } from "../../state/PreservedPostParts.ts";
 import { platformVersionSummary, PreservedPostParts } from "../../state/PreservedPostParts.ts";
 import { toReviewTarget } from "../../state/ReviewContent.ts";
 import { resolveTargetAccountsForPlatform } from "../../state/TargetAccounts.ts";
-import { firstLoadedOptions, keptOptions, LoadedSettings } from "../../state/TargetSettings.ts";
+import {
+  firstLoadedOptions,
+  keptOptions,
+  LoadedSettings,
+  savedOptionIssues,
+} from "../../state/TargetSettings.ts";
 import type { SampleConnection, SampleMediaAsset } from "../../state/WorkspaceData.ts";
 import {
   ComposerTikTokOptions,
@@ -619,6 +624,7 @@ const validateThreadTrailingParts = (input: {
 };
 
 const validatePlatformVariant = (input: {
+  readonly draft: ComposerDraft;
   readonly instagramFormat: ComposerDraft["instagramFormat"];
   readonly isThreadPlatform: boolean;
   readonly platform: SocialPlatform;
@@ -636,6 +642,14 @@ const validatePlatformVariant = (input: {
       : measureText(variant.text, input.primaryLimit.unit);
   const issues: { readonly code: string; readonly message: string }[] = [
     ...validatePostPart(input.platform, variant.text, variant.mediaInputs, input.targetOptions),
+    ...(input.draft.loadedSettings !== undefined
+      ? savedOptionIssues(input.platform, input.draft, input.draft.loadedSettings, {
+          mediaTypes: variant.mediaInputs.map(({ contentType }) => contentType),
+          partCount:
+            1 + (variant.followUp.trim().length > 0 ? 1 : 0) + variant.trailingParts.length,
+          text: variant.text,
+        })
+      : []),
   ];
 
   if (input.platform === "instagram" && input.instagramFormat === "reel" && !variant.hasVideo) {
@@ -1405,6 +1419,7 @@ export const evaluateComposerDraft = (
     });
     const variantResults = variants.map((variant) =>
       validatePlatformVariant({
+        draft,
         instagramFormat: draft.instagramFormat,
         isThreadPlatform: rules.followUps?.kind === "thread",
         platform,

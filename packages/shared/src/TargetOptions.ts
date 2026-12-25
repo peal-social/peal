@@ -352,7 +352,7 @@ export type UnsentTargetOptions = {
 export const unsentTargetOptions: UnsentTargetOptions = {
   bluesky: ["disableQuotes", "replies", "replyFollowers", "replyFollowing", "replyMentioned"],
   facebook: [],
-  instagram: ["audioName", "collaborators", "coverMediaId", "thumbOffsetMs", "trialReel"],
+  instagram: [],
   linkedin: ["linkDescription", "linkTitle", "linkUrl", "mentions"],
   threads: [
     "isGhostPost",
