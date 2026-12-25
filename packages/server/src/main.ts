@@ -58,6 +58,14 @@ import { PealWorkersLive } from "./workers/WorkerSupervisor.ts";
  */
 const CONNECTION_IDLE_SECONDS = 240;
 
+const POSTGRES_MAX_CONNECTIONS = 24;
+
+/**
+ * Keeps a warm baseline of PostgreSQL sessions open across 60s idle windows so the first
+ * concurrent request burst after quiet periods does not pay connection startup latency.
+ */
+const POSTGRES_MIN_CONNECTIONS = 8;
+
 const seedLocalDemo = Layer.effectDiscard(
   Effect.gen(function* () {
     const config = yield* ServerConfig;
@@ -191,7 +199,11 @@ const buildServerLayer = () =>
       const baseInfra = Layer.mergeAll(ServerConfigLive, PublicHttpLive());
       const observability = ObservabilityLive.pipe(Layer.provide(baseInfra));
       const sharedSqlLayer = Option.isSome(config.databaseUrl)
-        ? makePostgresSqlLayer(config.databaseUrl.value)
+        ? makePostgresSqlLayer(
+            config.databaseUrl.value,
+            POSTGRES_MAX_CONNECTIONS,
+            POSTGRES_MIN_CONNECTIONS,
+          )
         : null;
 
       const persistenceLayer =
