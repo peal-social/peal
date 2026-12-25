@@ -10,7 +10,6 @@ import {
   readDefaultWorkspaceSlug,
   readPersistedSessionScope,
   saveDefaultWorkspaceSlug,
-  saveLastLoginMethod,
   saveOnboardingRole,
   savePersistedSessionScope,
 } from "../../persistence/AppPersistence.ts";
@@ -1632,7 +1631,6 @@ export const authHandlers = {
     }
 
     const mode = $.model.route._tag === "Signup" ? "signup" : "login";
-    saveLastLoginMethod("email");
 
     return $.evolve({ authError: null, authNotice: null, authSubmitting: true }).run(
       SubmitEmailAuthCommand.make({
@@ -1694,8 +1692,6 @@ export const authHandlers = {
     if ($.model.authSubmitting) {
       return $.model;
     }
-
-    saveLastLoginMethod("saml");
 
     return $.evolve({ authError: null, authNotice: null, authSubmitting: true }).run(
       SubmitSamlSsoCommand.make({

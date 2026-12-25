@@ -11,7 +11,6 @@ import {
   clearUserPersistence,
   clearWorkspacePersistence,
   DEFAULT_WORKSPACE_STORAGE_KEY,
-  LAST_LOGIN_METHOD_STORAGE_KEY,
   makeAppPersistenceLayer,
   ONBOARDING_STORAGE_KEY,
   persistencePrefixFor,
@@ -46,7 +45,6 @@ describe("localStorage workspace cache eviction and unauthenticated persistence 
           [THEME_STORAGE_KEY, "dark"],
           [ONBOARDING_STORAGE_KEY, "creator"],
           [DEFAULT_WORKSPACE_STORAGE_KEY, "northstar"],
-          [LAST_LOGIN_METHOD_STORAGE_KEY, "email"],
           [
             ANALYTICS_CONSENT_STORAGE_KEY,
             JSON.stringify({
@@ -90,7 +88,6 @@ describe("localStorage workspace cache eviction and unauthenticated persistence 
         assert.strictEqual(local.get(THEME_STORAGE_KEY), "dark");
         assert.strictEqual(local.get(ONBOARDING_STORAGE_KEY), "creator");
         assert.strictEqual(local.get(DEFAULT_WORKSPACE_STORAGE_KEY), "northstar");
-        assert.strictEqual(local.get(LAST_LOGIN_METHOD_STORAGE_KEY), "email");
         assert.isTrue(local.has(ANALYTICS_CONSENT_STORAGE_KEY));
         assert.strictEqual(local.get('["other","key"]'), "keep");
         assert.strictEqual(local.get("[broken-json"), "keep");
@@ -128,7 +125,6 @@ describe("localStorage workspace cache eviction and unauthenticated persistence 
       [THEME_STORAGE_KEY, "dark"],
       [ONBOARDING_STORAGE_KEY, "agency"],
       [DEFAULT_WORKSPACE_STORAGE_KEY, "acme"],
-      [LAST_LOGIN_METHOD_STORAGE_KEY, "google"],
       [ANALYTICS_CONSENT_STORAGE_KEY, '{"choice":"declined"}'],
       ["peal:u1:ws1:meta", '{"logoColor":"#415eee"}'],
       [queryKeyFor("u1", "ws1"), '{"value":{}}'],
@@ -144,7 +140,6 @@ describe("localStorage workspace cache eviction and unauthenticated persistence 
       '["other","key"]',
       ANALYTICS_CONSENT_STORAGE_KEY,
       DEFAULT_WORKSPACE_STORAGE_KEY,
-      LAST_LOGIN_METHOD_STORAGE_KEY,
       ONBOARDING_STORAGE_KEY,
       THEME_STORAGE_KEY,
     ]);

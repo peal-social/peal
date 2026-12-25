@@ -10,6 +10,7 @@ import { bootRuntimeConfig } from "./api/PealBackendClient.ts";
 import { App } from "./App.ts";
 import {
   makeAppPersistenceLayer,
+  purgeLegacyLastLoginMethodStorage,
   purgeStoredSecrets,
   purgeUnconsentedPostHogStorage,
   readPersistedSessionScope,
@@ -21,6 +22,7 @@ const rootElement = document.getElementById("app");
 
 if (rootElement !== null) {
   purgeUnconsentedPostHogStorage();
+  purgeLegacyLastLoginMethodStorage();
   purgeStoredSecrets();
 
   const isDemoPath =

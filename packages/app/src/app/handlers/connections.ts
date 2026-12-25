@@ -3,7 +3,6 @@ import { Command } from "effect/ui";
 import type { LinkedInLoginKind, OAuthProvidersStatus } from "../../api/PealBackendClient.ts";
 import { appUrl, isLinkedInLoginKind, isTikTokAdsConfigured } from "../../api/PealBackendClient.ts";
 import { defaultConnectionsDisplayProps } from "../../features/settings/WorkspaceSettingsViews.ts";
-import { saveLastLoginMethod } from "../../persistence/AppPersistence.ts";
 import { workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
 import {
@@ -917,8 +916,6 @@ export const connectionsHandlers = {
     if ($.model.authSubmitting) {
       return $.model;
     }
-
-    saveLastLoginMethod(provider);
 
     const redirectTarget =
       $.model.route._tag === "Login" || $.model.route._tag === "Signup"

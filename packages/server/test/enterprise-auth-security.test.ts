@@ -981,4 +981,62 @@ describe("Enterprise Auth Security Regressions", () => {
         }),
       ),
   );
+
+  it.effect(
+    "never sets the non-essential better-auth.last_used_login_method cookie on sign-up or sign-in",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { handler, sharedLayer } = yield* buildHarness();
+
+          yield* Effect.gen(function* () {
+            const payload = JSON.stringify({
+              email: "cookie-check@peal.example",
+              name: "Cookie Check",
+              password: "SyntheticPassword123!",
+            });
+
+            const signUpRes = yield* Effect.promise(() =>
+              handler(
+                new Request(`${API_URL}/api/auth/sign-up/email`, {
+                  body: payload,
+                  headers: {
+                    "content-type": "application/json",
+                    origin: APP_URL,
+                  },
+                  method: "POST",
+                }),
+              ),
+            );
+            expect(signUpRes.status).toBe(200);
+            const signUpCookies = signUpRes.headers.getSetCookie();
+            expect(signUpCookies.some((cookie) => cookie.includes("last_used_login_method"))).toBe(
+              false,
+            );
+
+            const signInRes = yield* Effect.promise(() =>
+              handler(
+                new Request(`${API_URL}/api/auth/sign-in/email`, {
+                  body: JSON.stringify({
+                    email: "cookie-check@peal.example",
+                    password: "SyntheticPassword123!",
+                  }),
+                  headers: {
+                    "content-type": "application/json",
+                    origin: APP_URL,
+                  },
+                  method: "POST",
+                }),
+              ),
+            );
+            expect(signInRes.status).toBe(200);
+            const signInCookies = signInRes.headers.getSetCookie();
+            expect(signInCookies.length).toBeGreaterThan(0);
+            expect(signInCookies.some((cookie) => cookie.includes("last_used_login_method"))).toBe(
+              false,
+            );
+          }).pipe(Effect.provide(sharedLayer));
+        }),
+      ),
+  );
 });

@@ -12,7 +12,6 @@ import {
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { OAuthConsentDetails } from "../../api/PealBackendClient.ts";
-import type { LastLoginMethod } from "../../persistence/AppPersistence.ts";
 import { AuthAsciiShowcase } from "./AuthAsciiCanvas.ts";
 
 interface AuthViewOptions<M> {
@@ -25,7 +24,6 @@ interface AuthViewOptions<M> {
   readonly authSubmitting: boolean;
   readonly githubEnabled: boolean;
   readonly googleEnabled: boolean;
-  readonly lastLoginMethod?: LastLoginMethod | null;
   readonly mode: "login" | "signup";
   readonly onCancelTwoFactor: M;
   readonly onChangeEmail: (value: string) => M;
@@ -81,13 +79,6 @@ const renderGitHubIcon = <M>(h: Html.H<M>) =>
         "fill-rule": "evenodd",
       }),
     );
-
-const renderLastUsedPill = <M>(h: Html.H<M>) =>
-  h.span
-    .class(
-      "pointer-events-none absolute -top-2.5 right-3 rounded-full border border-gray-200 bg-white px-2 py-0.5 text-[10px] font-medium leading-tight text-gray-700 shadow-2xs dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-200",
-    )
-    .children("Last used");
 
 const authHeading = (options: AuthViewOptions<unknown>): string => {
   if (options.twoFactorRequired) {
@@ -204,11 +195,8 @@ const oauthPillClass = (featured: boolean): string =>
   );
 
 const renderProviderStack = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
-  const last = options.lastLoginMethod ?? null;
-  const googleFeatured = options.googleEnabled && (last === "google" || last === null);
-  const githubFeatured =
-    options.githubEnabled && (last === "github" || (!options.googleEnabled && last === null));
-  const samlFeatured = last === "saml";
+  const googleFeatured = options.googleEnabled;
+  const githubFeatured = options.githubEnabled && !options.googleEnabled;
   const verb = options.mode === "signup" ? "Sign up" : "Sign in";
 
   return h.div.class("space-y-2.5").children(
@@ -222,7 +210,6 @@ const renderProviderStack = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
           .class(oauthPillClass(googleFeatured))
           .on("click", options.onStartSocialAuth("google"))
           .children(renderGoogleIcon(h), h.span.children(`${verb} with Google`)),
-        last === "google" && renderLastUsedPill(h),
       ),
 
     options.githubEnabled &&
@@ -235,7 +222,6 @@ const renderProviderStack = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
           .class(oauthPillClass(githubFeatured))
           .on("click", options.onStartSocialAuth("github"))
           .children(renderGitHubIcon(h), h.span.children(`${verb} with GitHub`)),
-        last === "github" && renderLastUsedPill(h),
       ),
 
     h.details
@@ -243,11 +229,10 @@ const renderProviderStack = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
       .class("group")
       .children(
         h.summary
-          .class(cx(oauthPillClass(samlFeatured), "list-none [&::-webkit-details-marker]:hidden"))
+          .class(cx(oauthPillClass(false), "list-none [&::-webkit-details-marker]:hidden"))
           .children(
             PealIcon(h, pealIcons.lock, "h-3.5 w-3.5 shrink-0 opacity-80"),
             h.span.children("Continue with SAML 2.0 SSO"),
-            last === "saml" && renderLastUsedPill(h),
           ),
         h.form
           .class("mt-2.5 flex items-center gap-2")
@@ -285,7 +270,6 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
     options.authSubmitting ||
     options.authEmail.trim().length === 0 ||
     options.authPassword.length === 0;
-  const emailLastUsed = options.lastLoginMethod === "email";
 
   return h.form
     .class("space-y-2.5")
@@ -346,9 +330,8 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
           onPress: options.onSubmitEmailAuth,
           size: "lg",
           type: "submit",
-          variant: emailLastUsed ? "primary" : "secondary",
+          variant: "secondary",
         }),
-        emailLastUsed && renderLastUsedPill(h),
       ),
     );
 };
@@ -376,8 +359,8 @@ const renderTermsNotice = <M>(h: Html.H<M>) =>
 
 /**
  * Calm 2-column split sign-in / sign-up screen (`/login`, `/signup`) with streamlined OAuth,
- * SAML SSO, and email sign-in on the left, Better Auth `lastLoginMethod` badges, tailored Peal
- * Terms & Privacy notice, and a full-bleed animated Peal prism ASCII artwork on the right.
+ * SAML SSO, and email sign-in on the left, tailored Peal Terms & Privacy notice, and a
+ * full-bleed animated Peal prism ASCII artwork on the right.
  */
 export const AuthScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
   const isSignup = options.mode === "signup";

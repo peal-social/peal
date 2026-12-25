@@ -23,7 +23,7 @@ const sections: readonly LegalTocItem[] = [
   title="Cookie Policy"
   description="Cookies, browser storage, and analytics used across peal.social, app.peal.social, and api.peal.social."
   effectiveDate="December 15, 2026"
-  lastUpdated="December 23, 2026"
+  lastUpdated="December 25, 2026"
   sections={sections}
 >
   <h2 id="overview">Overview</h2>
@@ -82,20 +82,14 @@ const sections: readonly LegalTocItem[] = [
       <td>Protects the connection of a social or ad account</td>
       <td>15 minutes</td>
     </tr>
-    <tr>
-      <td><code>better-auth.last_used_login_method</code></td>
-      <td>Remembers which sign-in method you last used</td>
-      <td>30 days</td>
-    </tr>
   </LegalTable>
   <p>
-    All of these cookies are <code>Secure</code> and <code>SameSite=Lax</code>.
-    All are <code>HttpOnly</code> except{" "}
-    <code>better-auth.last_used_login_method</code>, which is a sign-in
-    convenience preference rather than a strictly necessary cookie. Self-hosted
-    HTTP installs omit the <code>__Secure-</code> prefix, and deployments where
-    the app and API sit on different sites use <code>SameSite=None</code>.
-    Cloudflare may also set a security cookie if a challenge page is presented.
+    All of these cookies are <code>HttpOnly</code>, <code>Secure</code>, and{" "}
+    <code>SameSite=Lax</code>, and are strictly necessary for sign-in, session
+    security, and account connections. Self-hosted HTTP installs omit the{" "}
+    <code>__Secure-</code> prefix, and deployments where the app and API sit on
+    different sites use <code>SameSite=None</code>. Cloudflare may also set a
+    security cookie if a challenge page is presented.
   </p>
 
   <h2 id="app-storage">Browser storage in the app (<code>app.peal.social</code>)</h2>
@@ -116,12 +110,6 @@ const sections: readonly LegalTocItem[] = [
       <td><code>peal:default-workspace</code></td>
       <td>local</td>
       <td>Workspace opened first</td>
-      <td>Until cleared</td>
-    </tr>
-    <tr>
-      <td><code>peal:last-login-method</code></td>
-      <td>local</td>
-      <td>Last sign-in method</td>
       <td>Until cleared</td>
     </tr>
     <tr>
@@ -178,8 +166,10 @@ const sections: readonly LegalTocItem[] = [
   <h2 id="analytics">Analytics in the app (PostHog EU)</h2>
   <p>
     PostHog runs in the app only if you accept. Until then the app does not load
-    it, sends it nothing, and stores nothing for it in your browser. It never
-    runs on review, connect or invitation links.
+    it, sends it nothing, and stores nothing for it in your browser. If your
+    browser sends a Global Privacy Control or Do Not Track signal and you have
+    not opted in, the app treats that as a decline and does not ask. PostHog
+    never runs on review, connect or invitation links.
   </p>
   <p>
     If you accept, PostHog, hosted in the EU, records page views, clicks, errors
@@ -198,9 +188,9 @@ const sections: readonly LegalTocItem[] = [
   <LegalTable columns={["Name", "Storage", "Purpose", "Lifetime"]}>
     <tr>
       <td><code>ph_&lt;project key&gt;_posthog</code></td>
-      <td>cookie on <code>.peal.social</code>, and local storage</td>
+      <td>local storage on <code>app.peal.social</code></td>
       <td>Identifies the browser and the signed-in user</td>
-      <td>Cookie: 365 days</td>
+      <td>Until you turn analytics off, sign out, or 180 days pass without renewal</td>
     </tr>
     <tr>
       <td>

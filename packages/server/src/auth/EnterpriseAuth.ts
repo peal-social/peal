@@ -19,7 +19,7 @@ import {
   isAPIError,
 } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
-import { jwt, lastLoginMethod, twoFactor } from "better-auth/plugins";
+import { jwt, twoFactor } from "better-auth/plugins";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -1029,10 +1029,6 @@ const buildBetterAuthInstance = (input: {
       }),
       twoFactor({
         issuer: "Peal",
-      }),
-      lastLoginMethod({
-        cookieName: "better-auth.last_used_login_method",
-        customResolveMethod: (ctx) => (ctx.path.startsWith("/sso/") ? "saml" : null),
       }),
       oauthProvider({
         // The consent page lists scopes, so a client gets personal details only through the

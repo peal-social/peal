@@ -19,6 +19,7 @@ interface CrispQueue {
 declare global {
   interface Window {
     $crisp?: CrispQueue;
+    CRISP_COOKIE_DOMAIN?: string;
     CRISP_COOKIE_EXPIRE?: number;
     CRISP_RUNTIME_CONFIG?: { readonly locale: string };
     CRISP_WEBSITE_ID?: string;
@@ -131,6 +132,14 @@ const closeUnasked = (): void => {
 
 const load = (): void => {
   state = "loading";
+
+  // Pins Crisp to the active host, avoiding its `domain-detect` probe cookie and keeping preview or
+  // staging subdomains off `.peal.social`. On the apex host `peal.social`, Crisp still emits
+  // `domain=peal.social`, which browsers treat as `.peal.social` under RFC 6265 §5.2.3.
+  if (window.location.hostname.length > 0) {
+    window.CRISP_COOKIE_DOMAIN = window.location.hostname;
+  }
+
   window.CRISP_COOKIE_EXPIRE = CHAT_COOKIE_DAYS * 24 * 60 * 60;
   window.CRISP_RUNTIME_CONFIG = { locale: "en" };
   window.CRISP_WEBSITE_ID = CRISP_WEBSITE_ID;
