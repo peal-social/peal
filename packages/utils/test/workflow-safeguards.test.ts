@@ -290,17 +290,17 @@ esac`,
   it("builds a published image without a layer cache", () => {
     const script = scriptOf("app-images.yml", "build", "Build and push native");
 
-    const buildArguments = (ref: string) =>
+    const buildArguments = (ref: string, arch: "amd64" | "arm64" = "arm64") =>
       withTempDir((temp) => {
         runStep({
           cwd: temp,
           env: {
-            ARCH: "arm64",
+            ARCH: arch,
             GITHUB_REF: ref,
             GIT_REF: ref,
             GIT_REF_NAME: path.basename(ref),
             GIT_SHA: "1111111111111111111111111111111111111111",
-            PLATFORM: "linux/arm64",
+            PLATFORM: `linux/${arch}`,
           },
           script,
           stubs: {
@@ -314,9 +314,19 @@ echo '{"containerimage.digest":"sha256:${"a".repeat(64)}"}' > "$RUNNER_TEMP/imag
       });
 
     for (const ref of ["refs/heads/main", "refs/tags/v1.2.3"]) {
-      expect(buildArguments(ref)).toContain("--no-cache");
-      expect(buildArguments(ref)).not.toContain("--cache-from");
+      for (const arch of ["arm64", "amd64"] as const) {
+        const args = buildArguments(ref, arch);
+        expect(args).toContain("--no-cache");
+        expect(args).not.toContain("--cache-from");
+      }
     }
+
+    expect(buildArguments("refs/heads/main", "arm64")).toContain(
+      "type=registry,ref=ghcr.io/peal-social/peal:buildcache-arm64,mode=max,compression=zstd"
+    );
+    expect(buildArguments("refs/heads/main", "amd64")).not.toContain(
+      "--cache-to"
+    );
   });
 
   it("signs only the two images its own build jobs pushed", () => {

@@ -109,13 +109,12 @@ jobs:
 
           # A published image never reads a layer cache: any workflow that can write
           # packages can replace the registry one. main only writes it, to speed up
-          # the smoke build in ci.yml, which publishes nothing.
+          # the arm64 smoke build in ci.yml, which publishes nothing. Nothing reads
+          # an amd64 buildcache, so amd64 skips exporting one.
           cache_args=(--no-cache)
-          case "$GIT_REF" in
-            refs/heads/main)
-              cache_args+=(--cache-to "type=registry,ref=ghcr.io/peal-social/peal:buildcache-${ARCH},mode=max")
-              ;;
-          esac
+          if [ "$GIT_REF" = "refs/heads/main" ] && [ "$ARCH" = "arm64" ]; then
+            cache_args+=(--cache-to "type=registry,ref=ghcr.io/peal-social/peal:buildcache-${ARCH},mode=max,compression=zstd")
+          fi
 
           docker buildx create --use
           docker buildx build \
