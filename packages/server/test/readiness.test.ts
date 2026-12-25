@@ -1,5 +1,6 @@
 import { PgClient } from "@effect/sql-pg";
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -155,13 +156,7 @@ const makeHttpLayer = (options?: {
 const makeCatalogSqlLayer = (relations: readonly string[]) =>
   Layer.effect(
     SqlClient.SqlClient,
-    makeFakeSqlClient((query) =>
-      Effect.succeed(
-        query.trim().toUpperCase().startsWith("SELECT 1")
-          ? [{ ok: 1 }]
-          : relations.map((name) => ({ name })),
-      ),
-    ),
+    makeFakeSqlClient(() => Effect.succeed(relations.map((name) => ({ name })))),
   );
 
 const makeLogCapture = () => {
@@ -219,11 +214,14 @@ const recordReadinessCheck = <E>(sqlLayer: Layer.Layer<SqlClient.SqlClient, E>) 
     const response = yield* Effect.promise(() =>
       handler(new Request("https://api.peal.example/readyz")),
     );
+    const rawBody = yield* Effect.promise(() => response.json());
+    const body = Schema.decodeUnknownSync(ReadinessResponseSchema)(rawBody);
 
     // The in-memory runtime also works in the background: keep only what this request made.
     const traceId = spans.find((span) => span.kind === "server")?.traceId;
 
     return {
+      body,
       logs: capture.logs.filter((line) => line.logSpans.includes("http.span")),
       spans: spans.filter((span) => span.traceId === traceId),
       status: response.status,
@@ -319,7 +317,7 @@ describe("Server liveness (/healthz) and readiness (/readyz) probes", () => {
   );
 
   it.live(
-    "returns HTTP 200 on /readyz in Postgres mode after read-only SELECT 1 and catalog schema verification",
+    "returns HTTP 200 on /readyz in Postgres mode with a single read-only catalog schema query",
     () =>
       Effect.gen(function* () {
         const executedQueriesRef = yield* Ref.make<readonly string[]>([]);
@@ -328,10 +326,6 @@ describe("Server liveness (/healthz) and readiness (/readyz) probes", () => {
           makeFakeSqlClient((query) =>
             Effect.gen(function* () {
               yield* Ref.update(executedQueriesRef, (queries) => [...queries, query]);
-
-              if (query.trim().toUpperCase().startsWith("SELECT 1")) {
-                return [{ ok: 1 }];
-              }
 
               return ALL_REQUIRED_RELATIONS.map((name) => ({ name }));
             }),
@@ -368,9 +362,8 @@ describe("Server liveness (/healthz) and readiness (/readyz) probes", () => {
         });
 
         const queries = yield* Ref.get(executedQueriesRef);
-        expect(queries.length).toBe(2);
-        expect(queries[0]).toContain("SELECT 1");
-        expect(queries[1]).toContain("pg_catalog.pg_class");
+        expect(queries.length).toBe(1);
+        expect(queries[0]).toContain("pg_catalog.pg_class");
         for (const query of queries) {
           const upper = query.toUpperCase();
           expect(upper).not.toContain("CREATE ");
@@ -470,16 +463,7 @@ describe("Server liveness (/healthz) and readiness (/readyz) probes", () => {
           const presentRelations = ALL_REQUIRED_RELATIONS.filter(
             (name) => name !== scenario.omitted,
           );
-          const sqlLayer = Layer.effect(
-            SqlClient.SqlClient,
-            makeFakeSqlClient((query) =>
-              Effect.succeed(
-                query.trim().toUpperCase().startsWith("SELECT 1")
-                  ? [{ ok: 1 }]
-                  : presentRelations.map((name) => ({ name })),
-              ),
-            ),
-          );
+          const sqlLayer = makeCatalogSqlLayer(presentRelations);
 
           const { dispose, handler } = HttpRouter.toWebHandler(
             makeHttpLayer({
@@ -637,9 +621,9 @@ describe("Server liveness (/healthz) and readiness (/readyz) probes", () => {
     }),
   );
 
-  it.live("warns when the database answers the ping with something else", () =>
+  it.live("warns and reports database=error when the catalog query returns a malformed row", () =>
     Effect.gen(function* () {
-      const { logs, status } = yield* recordReadinessCheck(
+      const { body, logs, status } = yield* recordReadinessCheck(
         Layer.effect(
           SqlClient.SqlClient,
           makeFakeSqlClient(() => Effect.succeed([{ ok: 0 }])),
@@ -647,7 +631,22 @@ describe("Server liveness (/healthz) and readiness (/readyz) probes", () => {
       );
 
       expect(status).toBe(503);
-      expect(logs[0]?.reason).toBe("SELECT 1 did not return 1");
+      expect(body.ok).toBe(false);
+      expect(body.checks).toEqual({
+        database: "error",
+        schema: "error",
+        schemas: {
+          auth: "error",
+          domain: "error",
+          operational: "error",
+        },
+      });
+      expect(logs).toMatchObject([
+        { level: "Warn", message: "Readiness check failed", status: undefined },
+        { level: "Info", message: "Sent HTTP response", reason: undefined, status: 503 },
+      ]);
+      const reason = Schema.decodeUnknownSync(Schema.String)(logs[0]?.reason);
+      expect(reason).toContain("name");
     }),
   );
 });
@@ -769,6 +768,53 @@ describe.skipIf(!postgresUrl)("PostgreSQL live readiness (/readyz) integration",
             auth: "error",
             domain: "error",
             operational: "error",
+          },
+        });
+
+        // Verify the pg_catalog.pg_class probe takes no lock on user tables, even while another
+        // connection holds an ACCESS EXCLUSIVE lock on a required table.
+        const lockedTableStatus = yield* Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const lockHeld = yield* Deferred.make<void>();
+          const releaseLock = yield* Deferred.make<void>();
+
+          const lockFiber = yield* sql
+            .withTransaction(
+              Effect.gen(function* () {
+                yield* sql`LOCK TABLE peal_audit_events IN ACCESS EXCLUSIVE MODE`;
+                yield* Deferred.succeed(lockHeld, undefined);
+                yield* Deferred.await(releaseLock);
+              }),
+            )
+            .pipe(Effect.forkChild);
+
+          return yield* Effect.gen(function* () {
+            yield* Deferred.await(lockHeld);
+
+            return yield* handleReadinessCheck({
+              databaseConfigured: true,
+              headers: Headers.empty,
+              sql,
+              timeout: Duration.seconds(2),
+            });
+          }).pipe(
+            Effect.ensuring(
+              Deferred.succeed(releaseLock, undefined).pipe(
+                Effect.andThen(Fiber.join(lockFiber)),
+                Effect.ignore,
+              ),
+            ),
+          );
+        }).pipe(Effect.provide(sharedLayer));
+
+        expect(lockedTableStatus.ok).toBe(true);
+        expect(lockedTableStatus.checks).toEqual({
+          database: "ok",
+          schema: "ok",
+          schemas: {
+            auth: "ok",
+            domain: "ok",
+            operational: "ok",
           },
         });
       }),
