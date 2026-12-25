@@ -1,5 +1,6 @@
-import { PealApi } from "@peal/domain";
-import { ApiKeyId, MediaAssetId, WorkspaceId } from "@peal/shared/Ids";
+import type { PostState } from "@peal/domain";
+import { PealApi, PostSummary } from "@peal/domain";
+import { ApiKeyId, MediaAssetId, PostId, WorkspaceId } from "@peal/shared/Ids";
 import { ApiScope } from "@peal/shared/Roles";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -43,6 +44,7 @@ import {
   validateMediaUpload,
 } from "../media/MediaStorage.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
+import { CommittedDomain } from "../runtime/CommittedDomain.ts";
 import {
   stripTrailingDots,
   stripTrailingSlashes,
@@ -350,6 +352,36 @@ const PresignMediaBodySchema = Schema.Struct({
   workspaceId: Schema.String,
 });
 
+const SinglePostResponseJson = Schema.toCodecJson(
+  Schema.Struct({
+    post: PostSummary,
+  }),
+);
+
+const encodeSinglePostResponse = Schema.encodeEffect(SinglePostResponseJson);
+
+const toCommittedPostSummary = (
+  post: Extract<PostState, { readonly _tag: "Existing" }>,
+): typeof PostSummary.Type => {
+  const targets = Object.values(post.targets).map((entry) => ({
+    ...entry.spec,
+    status: entry.status,
+  }));
+
+  return {
+    partCount: post.parts.length,
+    parts: post.parts,
+    previewText: (post.parts[0]?.text ?? "").slice(0, 140),
+    revision: post.revision,
+    scheduledAt: post.scheduledAt,
+    status: post.status,
+    targetCount: targets.length,
+    targets,
+    timeZone: post.timeZone,
+    ...(post.title !== undefined ? { title: post.title.trim() } : {}),
+  };
+};
+
 const defaultSamlConfig = (workspaceId: string, apiUrl: string): EnterpriseSamlRecord => {
   const base = stripTrailingSlashes(apiUrl);
   const providerId = `peal_${workspaceId}`;
@@ -425,6 +457,7 @@ export const EnterpriseRoutes = HttpRouter.use(
     const fallbackUploadSessions = yield* makeMemoryPlatformStore;
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
+    const committed = yield* CommittedDomain;
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
     const maybePostHog = yield* Effect.serviceOption(PostHogService);
     const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
@@ -1170,6 +1203,47 @@ export const EnterpriseRoutes = HttpRouter.use(
             objectKey: record.objectKey,
             publicUrl: resolveBrowserMediaUrl(record),
           })),
+        });
+      }).pipe(
+        Effect.catch((res) => Effect.succeed(res)),
+        withRouteServices,
+      ),
+    );
+
+    // 5b. Internal single-post read from the committed Post aggregate (immediately consistent after writes, avoids re-downloading WorkspacePosts)
+    yield* router.add("GET", "/api/posts/:workspaceId/:postId", (request) =>
+      Effect.gen(function* () {
+        const params = yield* HttpRouter.params;
+        const workspaceId = params["workspaceId"] ?? "";
+        const postId = params["postId"] ?? "";
+
+        yield* requireWorkspaceMemberActor(request.headers, workspaceId, {
+          requiredApiScope: "workspace:read",
+          requiredCapability: "workspace:read",
+        });
+
+        if (!isSafeIdentifier(postId)) {
+          return HttpServerResponse.jsonUnsafe(
+            { error: "Invalid post identifier" },
+            { status: 400 },
+          );
+        }
+
+        const state = yield* committed.post(PostId.make(postId));
+        if (state._tag !== "Existing" || state.workspaceId !== workspaceId) {
+          return HttpServerResponse.jsonUnsafe({ error: "Post not found" }, { status: 404 });
+        }
+
+        const payload = yield* encodeSinglePostResponse({
+          post: toCommittedPostSummary(state),
+        }).pipe(
+          Effect.mapError(() =>
+            HttpServerResponse.jsonUnsafe({ error: "Failed to encode post" }, { status: 500 }),
+          ),
+        );
+
+        return HttpServerResponse.jsonUnsafe(payload, {
+          headers: { "cache-control": "no-store" },
         });
       }).pipe(
         Effect.catch((res) => Effect.succeed(res)),

@@ -1,3 +1,6 @@
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
@@ -401,6 +404,8 @@ const PostLocalMetaSchema = Schema.Struct({
   xThreadFollowUpOverride: Schema.optional(Schema.String),
 });
 
+export type PostLocalMeta = typeof PostLocalMetaSchema.Type;
+
 const WorkspaceLocalMetaSchema = Schema.Struct({
   logoColor: Schema.optional(Schema.String),
   mediaAssets: Schema.optional(Schema.Array(SampleMediaAsset)),
@@ -409,6 +414,10 @@ const WorkspaceLocalMetaSchema = Schema.Struct({
 
 export type WorkspaceLocalMeta = typeof WorkspaceLocalMetaSchema.Type;
 const WorkspaceLocalMetaJson = Schema.fromJsonString(WorkspaceLocalMetaSchema);
+const WorkspaceMediaMetaJson = Schema.fromJsonString(Schema.Array(SampleMediaAsset));
+const WorkspacePostsMetaJson = Schema.fromJsonString(
+  Schema.Record(Schema.String, PostLocalMetaSchema),
+);
 
 /** Secrets older versions kept in the metadata entry: webhook secrets, review and connect links. */
 const holdsLegacySecret = (raw: string): boolean =>
@@ -419,12 +428,13 @@ const holdsLegacySecret = (raw: string): boolean =>
 const workspaceMetaKey = (userId: string, workspaceId: string): string =>
   `${persistencePrefixFor(userId, workspaceId)}meta`;
 
-/**
- * Reads user+workspace-scoped client-retained metadata (uploaded media references and post
- * display metadata) so reloads preserve items without a backend list endpoint, while strictly
- * isolated per user+workspace. Review and connect links are secrets: they stay in memory only.
- */
-export const readWorkspaceLocalMeta = (
+const workspaceMediaMetaKey = (userId: string, workspaceId: string): string =>
+  `${persistencePrefixFor(userId, workspaceId)}media`;
+
+const workspacePostsMetaKey = (userId: string, workspaceId: string): string =>
+  `${persistencePrefixFor(userId, workspaceId)}posts`;
+
+const readLegacyMetaEntry = (
   userId: string,
   workspaceId: string,
   storage?: Storage,
@@ -453,6 +463,111 @@ export const readWorkspaceLocalMeta = (
   }
 
   return decoded.value;
+};
+
+const readSeparateMediaMeta = (
+  userId: string,
+  workspaceId: string,
+  storage?: Storage,
+): readonly SampleMediaAsset[] | null => {
+  const raw = safeGetItem(resolveLocalStorage(storage), workspaceMediaMetaKey(userId, workspaceId));
+  if (raw === null || raw.trim().length === 0) {
+    return null;
+  }
+
+  const decoded = Schema.decodeOption(WorkspaceMediaMetaJson)(raw);
+
+  return Option.isSome(decoded) ? decoded.value : null;
+};
+
+const readSeparatePostsMeta = (
+  userId: string,
+  workspaceId: string,
+  storage?: Storage,
+): Readonly<Record<string, PostLocalMeta>> | null => {
+  const raw = safeGetItem(resolveLocalStorage(storage), workspacePostsMetaKey(userId, workspaceId));
+  if (raw === null || raw.trim().length === 0) {
+    return null;
+  }
+
+  const decoded = Schema.decodeOption(WorkspacePostsMetaJson)(raw);
+
+  return Option.isSome(decoded) ? decoded.value : null;
+};
+
+/** Reads only the workspace's persisted media metadata without touching post metadata. */
+export const readWorkspaceMediaLocalMeta = (
+  userId: string,
+  workspaceId: string,
+  storage?: Storage,
+): readonly SampleMediaAsset[] | undefined => {
+  if (userId.trim().length === 0 || workspaceId.trim().length === 0) {
+    return undefined;
+  }
+
+  const separate = readSeparateMediaMeta(userId, workspaceId, storage);
+  if (separate !== null) {
+    return separate;
+  }
+
+  return readLegacyMetaEntry(userId, workspaceId, storage)?.mediaAssets;
+};
+
+/** Reads only the workspace's persisted post display metadata without touching media metadata. */
+export const readWorkspacePostsLocalMeta = (
+  userId: string,
+  workspaceId: string,
+  storage?: Storage,
+): Readonly<Record<string, PostLocalMeta>> | undefined => {
+  if (userId.trim().length === 0 || workspaceId.trim().length === 0) {
+    return undefined;
+  }
+
+  const separate = readSeparatePostsMeta(userId, workspaceId, storage);
+  if (separate !== null) {
+    return separate;
+  }
+
+  return readLegacyMetaEntry(userId, workspaceId, storage)?.postMetaById;
+};
+
+/** Reads only the workspace's persisted logo color. */
+export const readWorkspaceLogoColorLocalMeta = (
+  userId: string,
+  workspaceId: string,
+  storage?: Storage,
+): string | undefined => readLegacyMetaEntry(userId, workspaceId, storage)?.logoColor;
+
+/**
+ * Reads user+workspace-scoped client-retained metadata (uploaded media references and post
+ * display metadata) so reloads preserve items without a backend list endpoint, while strictly
+ * isolated per user+workspace. Review and connect links are secrets: they stay in memory only.
+ */
+export const readWorkspaceLocalMeta = (
+  userId: string,
+  workspaceId: string,
+  storage?: Storage,
+): WorkspaceLocalMeta | null => {
+  if (userId.trim().length === 0 || workspaceId.trim().length === 0) {
+    return null;
+  }
+
+  const legacy = readLegacyMetaEntry(userId, workspaceId, storage);
+  const separateMedia = readSeparateMediaMeta(userId, workspaceId, storage);
+  const separatePosts = readSeparatePostsMeta(userId, workspaceId, storage);
+
+  if (legacy === null && separateMedia === null && separatePosts === null) {
+    return null;
+  }
+
+  const mediaAssets = separateMedia ?? legacy?.mediaAssets;
+  const postMetaById = separatePosts ?? legacy?.postMetaById;
+
+  return {
+    ...(legacy?.logoColor !== undefined ? { logoColor: legacy.logoColor } : {}),
+    ...(mediaAssets !== undefined ? { mediaAssets } : {}),
+    ...(postMetaById !== undefined ? { postMetaById } : {}),
+  };
 };
 
 /** Entries that belong to one user and workspace, as opposed to preferences of the browser. */
@@ -504,6 +619,7 @@ export const purgeStoredSecrets = (storage?: Storage): void => {
 
 /** Evicts what every user of this browser profile left behind, once the session is known to be over. */
 export const clearAllUserPersistence = (storage?: Storage): void => {
+  cancelPendingWorkspaceMediaLocalMeta();
   const target = resolveLocalStorage(storage);
   if (target === undefined) {
     return;
@@ -511,6 +627,173 @@ export const clearAllUserPersistence = (storage?: Storage): void => {
 
   for (const key of userEntryKeys(target)) {
     safeRemoveItem(target, key);
+  }
+};
+
+const MEDIA_PERSIST_DEBOUNCE = Duration.millis(300);
+
+interface PendingMediaPersist {
+  readonly fiber: Fiber.Fiber<void>;
+  readonly mediaAssets: readonly SampleMediaAsset[];
+  readonly userId: string;
+  readonly workspaceId: string;
+}
+
+const pendingMediaPersists = new Map<string, PendingMediaPersist>();
+let pageHideFlushBound = false;
+
+const pendingMediaKey = (userId: string, workspaceId: string): string => `${userId}:${workspaceId}`;
+
+const ensurePageHideMediaFlush = (): void => {
+  if (pageHideFlushBound || !("addEventListener" in globalThis)) {
+    return;
+  }
+  pageHideFlushBound = true;
+  globalThis.addEventListener("pagehide", () => {
+    flushPendingWorkspaceMediaLocalMeta();
+  });
+  if ("document" in globalThis && globalThis.document !== undefined) {
+    globalThis.document.addEventListener("visibilitychange", () => {
+      if (globalThis.document.visibilityState === "hidden") {
+        flushPendingWorkspaceMediaLocalMeta();
+      }
+    });
+  }
+};
+
+const drainPendingWorkspaceMedia = (
+  userId: string | undefined,
+  workspaceId: string | undefined,
+  onEntry?: (entry: PendingMediaPersist) => void,
+): void => {
+  for (const [key, entry] of pendingMediaPersists) {
+    const matchesUser = userId === undefined || entry.userId === userId;
+    const matchesWs = workspaceId === undefined || entry.workspaceId === workspaceId;
+    if (matchesUser && matchesWs) {
+      pendingMediaPersists.delete(key);
+      Effect.runFork(Fiber.interrupt(entry.fiber));
+      onEntry?.(entry);
+    }
+  }
+};
+
+/** Cancels any debounced media metadata writes (used on sign-out, erasure, or immediate save). */
+export const cancelPendingWorkspaceMediaLocalMeta = (
+  userId?: string,
+  workspaceId?: string,
+): void => {
+  drainPendingWorkspaceMedia(userId, workspaceId);
+};
+
+/** Persists only the workspace's logo color without rewriting media or post metadata. */
+export const saveWorkspaceLogoColorLocalMeta = (
+  userId: string,
+  workspaceId: string,
+  logoColor: string,
+  storage?: Storage,
+): void => {
+  if (userId.trim().length === 0 || workspaceId.trim().length === 0) {
+    return;
+  }
+
+  const encoded = Schema.encodeOption(WorkspaceLocalMetaJson)({ logoColor });
+  if (Option.isSome(encoded)) {
+    safeSetItem(resolveLocalStorage(storage), workspaceMetaKey(userId, workspaceId), encoded.value);
+  }
+};
+
+/** Persists only the workspace's media metadata without rewriting post metadata. */
+export const saveWorkspaceMediaLocalMeta = (
+  userId: string,
+  workspaceId: string,
+  mediaAssets: readonly SampleMediaAsset[],
+  storage?: Storage,
+): void => {
+  if (userId.trim().length === 0 || workspaceId.trim().length === 0) {
+    return;
+  }
+
+  cancelPendingWorkspaceMediaLocalMeta(userId, workspaceId);
+  const encoded = Schema.encodeOption(WorkspaceMediaMetaJson)([...mediaAssets]);
+  if (Option.isSome(encoded)) {
+    safeSetItem(
+      resolveLocalStorage(storage),
+      workspaceMediaMetaKey(userId, workspaceId),
+      encoded.value,
+    );
+  }
+};
+
+/** Flushes any debounced media metadata writes synchronously (e.g. on route change, save, or pagehide). */
+export const flushPendingWorkspaceMediaLocalMeta = (
+  userId?: string,
+  workspaceId?: string,
+): void => {
+  drainPendingWorkspaceMedia(userId, workspaceId, (entry) => {
+    saveWorkspaceMediaLocalMeta(entry.userId, entry.workspaceId, entry.mediaAssets);
+  });
+};
+
+/** Debounces media alt-text persistence so typing never rewrites localStorage on every keystroke. */
+export const scheduleWorkspaceMediaLocalMeta = (
+  userId: string,
+  workspaceId: string,
+  mediaAssets: readonly SampleMediaAsset[],
+): void => {
+  if (userId.trim().length === 0 || workspaceId.trim().length === 0) {
+    return;
+  }
+
+  ensurePageHideMediaFlush();
+  const key = pendingMediaKey(userId, workspaceId);
+  const existing = pendingMediaPersists.get(key);
+  if (existing !== undefined) {
+    pendingMediaPersists.delete(key);
+    Effect.runFork(Fiber.interrupt(existing.fiber));
+  }
+
+  const snapshot = [...mediaAssets];
+  const fiber = Effect.runFork(
+    Effect.sleep(MEDIA_PERSIST_DEBOUNCE).pipe(
+      Effect.andThen(
+        Effect.sync(() => {
+          pendingMediaPersists.delete(key);
+          saveWorkspaceMediaLocalMeta(userId, workspaceId, snapshot);
+        }),
+      ),
+    ),
+  );
+
+  pendingMediaPersists.set(key, {
+    fiber,
+    mediaAssets: snapshot,
+    userId,
+    workspaceId,
+  });
+};
+
+/** Persists only the workspace's sparse post metadata without rewriting media or logo metadata. */
+export const saveWorkspacePostsLocalMeta = (
+  userId: string,
+  workspaceId: string,
+  postMetaById: Readonly<Record<string, PostLocalMeta>>,
+  storage?: Storage,
+): void => {
+  if (userId.trim().length === 0 || workspaceId.trim().length === 0) {
+    return;
+  }
+
+  const target = resolveLocalStorage(storage);
+  const key = workspacePostsMetaKey(userId, workspaceId);
+  if (Object.keys(postMetaById).length === 0) {
+    safeRemoveItem(target, key);
+
+    return;
+  }
+
+  const encoded = Schema.encodeOption(WorkspacePostsMetaJson)({ ...postMetaById });
+  if (Option.isSome(encoded)) {
+    safeSetItem(target, key, encoded.value);
   }
 };
 
@@ -525,9 +808,14 @@ export const saveWorkspaceLocalMeta = (
     return;
   }
 
-  const encoded = Schema.encodeOption(WorkspaceLocalMetaJson)(meta);
-  if (Option.isSome(encoded)) {
-    safeSetItem(resolveLocalStorage(storage), workspaceMetaKey(userId, workspaceId), encoded.value);
+  if (meta.logoColor !== undefined) {
+    saveWorkspaceLogoColorLocalMeta(userId, workspaceId, meta.logoColor, storage);
+  }
+  if (meta.mediaAssets !== undefined) {
+    saveWorkspaceMediaLocalMeta(userId, workspaceId, meta.mediaAssets, storage);
+  }
+  if (meta.postMetaById !== undefined) {
+    saveWorkspacePostsLocalMeta(userId, workspaceId, meta.postMetaById, storage);
   }
 };
 
@@ -571,6 +859,7 @@ export const makeAppPersistenceLayer = (userId: string, workspaceId: string, sto
  * Called on sign-out and on workspace/account erasure so no private read cache lingers.
  */
 export const clearUserPersistence = (userId: string, storage?: Storage): number => {
+  cancelPendingWorkspaceMediaLocalMeta(userId);
   const target = resolveLocalStorage(storage);
 
   if (target === undefined || userId.trim().length === 0) {
@@ -605,6 +894,7 @@ export const clearWorkspacePersistence = (
   workspaceId: string,
   storage?: Storage,
 ): number => {
+  cancelPendingWorkspaceMediaLocalMeta(userId, workspaceId);
   const target = resolveLocalStorage(storage);
 
   if (target === undefined || userId.trim().length === 0 || workspaceId.trim().length === 0) {

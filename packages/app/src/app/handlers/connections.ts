@@ -40,7 +40,7 @@ import {
   isTargetWorkspaceActive,
   mapRemoteAction,
   parseConnectedFromLocationSearch,
-  persistTargetWorkspaceIfLive,
+  refreshSections,
 } from "./shared.ts";
 
 const linkedInLoginConfigured = (
@@ -184,11 +184,7 @@ export const connectionsHandlers = {
         workspaceId,
       }).pipe(
         Command.map((res) =>
-          AppMessage.RemoteActionCompleted({
-            error: res.ok ? null : res.error,
-            ok: res.ok,
-            successMessage: null,
-          }),
+          mapRemoteAction(res, null, refreshSections("entitlements", "byoXApp")),
         ),
       ),
     );
@@ -289,7 +285,6 @@ export const connectionsHandlers = {
       ...ws,
       clientConnectLink: connectUrl,
     }));
-    persistTargetWorkspaceIfLive($.model, nextSnap, workspaceId);
 
     if (isTargetActive) {
       copyTextSafely(connectUrl);
@@ -325,11 +320,7 @@ export const connectionsHandlers = {
           token: $.model.route.params.token,
         }).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: res.ok ? `Redirecting to ${network} Ads OAuth…` : null,
-            }),
+            mapRemoteAction(res, `Redirecting to ${network} Ads OAuth…`, refreshSections("ads")),
           ),
         ),
       );
@@ -379,11 +370,11 @@ export const connectionsHandlers = {
             token: $.model.route.params.token,
           }).pipe(
             Command.map((res) =>
-              AppMessage.RemoteActionCompleted({
-                error: res.ok ? null : res.error,
-                ok: res.ok,
-                successMessage: res.ok ? `Redirecting to ${platformLabel} OAuth…` : null,
-              }),
+              mapRemoteAction(
+                res,
+                `Redirecting to ${platformLabel} OAuth…`,
+                refreshSections("connections"),
+              ),
             ),
           ),
         );
@@ -415,11 +406,11 @@ export const connectionsHandlers = {
           workspaceId: workspace.id,
         }).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: res.ok ? `Redirecting to ${platformLabel} OAuth…` : null,
-            }),
+            mapRemoteAction(
+              res,
+              `Redirecting to ${platformLabel} OAuth…`,
+              refreshSections("connections"),
+            ),
           ),
         ),
       );
@@ -523,11 +514,7 @@ export const connectionsHandlers = {
           workspaceId: workspace.id,
         }).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
+            mapRemoteAction(res, null, refreshSections("connections", "entitlements", "byoXApp")),
           ),
         ),
       );
@@ -562,11 +549,7 @@ export const connectionsHandlers = {
             workspaceId: workspace.id,
           }).pipe(
             Command.map((res) =>
-              AppMessage.RemoteActionCompleted({
-                error: res.ok ? null : res.error,
-                ok: res.ok,
-                successMessage: res.ok ? "Resumed" : null,
-              }),
+              mapRemoteAction(res, "Resumed", refreshSections("connections", "entitlements")),
             ),
           ),
         )
@@ -681,11 +664,11 @@ export const connectionsHandlers = {
           workspaceId: workspace.id,
         }).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: res.ok ? `Redirecting to ${platformLabel} OAuth…` : null,
-            }),
+            mapRemoteAction(
+              res,
+              `Redirecting to ${platformLabel} OAuth…`,
+              refreshSections("connections"),
+            ),
           ),
         ),
       );
@@ -900,11 +883,7 @@ export const connectionsHandlers = {
         workspaceId: workspace.id,
       }).pipe(
         Command.map((res) =>
-          AppMessage.RemoteActionCompleted({
-            error: res.ok ? null : res.error,
-            ok: res.ok,
-            successMessage: res.ok ? `Redirecting to ${network} Ads OAuth…` : null,
-          }),
+          mapRemoteAction(res, `Redirecting to ${network} Ads OAuth…`, refreshSections("ads")),
         ),
       ),
     );
@@ -932,15 +911,7 @@ export const connectionsHandlers = {
           ? { pendingOAuthQuery: $.model.pendingOAuthQuery }
           : {}),
         provider,
-      }).pipe(
-        Command.map((res) =>
-          AppMessage.RemoteActionCompleted({
-            error: res.ok ? null : res.error,
-            ok: res.ok,
-            successMessage: null,
-          }),
-        ),
-      ),
+      }).pipe(Command.map((res) => mapRemoteAction(res, null, refreshSections("members")))),
     );
   },
 
@@ -960,13 +931,11 @@ export const connectionsHandlers = {
           workspaceId: workspace.id,
         }).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: res.ok
-                ? `Connected Bluesky account ${res.account?.handle ?? identifier}`
-                : null,
-            }),
+            mapRemoteAction(
+              res,
+              res.ok ? `Connected Bluesky account ${res.account?.handle ?? identifier}` : null,
+              refreshSections("connections", "entitlements"),
+            ),
           ),
         ),
       );
@@ -1029,7 +998,7 @@ export const connectionsHandlers = {
     return isLiveMutating($.model)
       ? updated.run(
           RevokeConnectLinkCommand.make({ connectLinkId, workspaceId }).pipe(
-            Command.map((res) => mapRemoteAction(res)),
+            Command.map((res) => mapRemoteAction(res, null, refreshSections("connections"))),
           ),
         )
       : updated;
@@ -1064,15 +1033,7 @@ export const connectionsHandlers = {
           enabled,
           socialAccountId: connectionId,
           workspaceId: workspace.id,
-        }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
-          ),
-        ),
+        }).pipe(Command.map((res) => mapRemoteAction(res, null, refreshSections("connections")))),
       );
     }
 

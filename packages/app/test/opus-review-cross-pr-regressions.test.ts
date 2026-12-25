@@ -572,6 +572,11 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           s.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
+              refresh: {
+                _tag: "Post",
+                postId: pendingPostId,
+                timeZone: ws.timezone,
+              },
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",
@@ -670,6 +675,11 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           s.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
+              refresh: {
+                _tag: "Post",
+                postId: postAId,
+                timeZone: ws.timezone,
+              },
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",
@@ -1483,6 +1493,10 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           s.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
+              refresh: {
+                _tag: "Sections",
+                sections: ["ads"],
+              },
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",
@@ -1762,6 +1776,11 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           s.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
+              refresh: {
+                _tag: "Post",
+                postId: "post_cleared_1",
+                timeZone: wsWithExistingPost.timezone,
+              },
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",
@@ -3425,6 +3444,10 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
 
           const hydrateArgs = {
             billingEnabled: false,
+            refresh: {
+              _tag: "Sections" as const,
+              sections: ["queueSlots" as const],
+            },
             userEmail: "editor@northstar.example",
             userId: "usr_editor",
             userName: "Alex Editor",
@@ -3670,6 +3693,10 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
 
           const hydrateArgs = {
             billingEnabled: false,
+            refresh: {
+              _tag: "Sections" as const,
+              sections: ["webhooks" as const],
+            },
             userEmail: "owner@northstar.example",
             userId: "usr_owner",
             userName: "Maya Owner",

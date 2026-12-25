@@ -123,6 +123,7 @@ import {
   makeEmptyWorkspaceRecord,
   SampleConnection,
   TargetFirstComment,
+  WorkspaceHydrationRefresh,
 } from "../state/WorkspaceData.ts";
 import { ANALYTICS_NOTICE_VERSION } from "../telemetry/AnalyticsConsent.ts";
 import { isSafeBrowserRedirect } from "./AppHelpers.ts";
@@ -298,7 +299,9 @@ export const LoadBrowserSessionCommand = Command.make(
 interface HydrateWorkspaceCommandResult {
   readonly error?: string | null;
   readonly failedSections?: readonly WorkspaceHydrationSection[];
+  readonly hydratedPostId?: string;
   readonly loadedSections?: readonly WorkspaceHydrationSection[];
+  readonly replacedPostId?: string;
   readonly workspace: SampleWorkspace;
 }
 
@@ -307,6 +310,7 @@ export const HydrateWorkspaceCommand = Command.make(
   {
     args: Schema.Struct({
       billingEnabled: Schema.Boolean,
+      refresh: Schema.optional(WorkspaceHydrationRefresh),
       userEmail: Schema.String,
       userId: Schema.String,
       userName: Schema.String,
@@ -323,18 +327,28 @@ export const HydrateWorkspaceCommand = Command.make(
         id: args.workspaceId,
         name: args.workspaceName || args.workspaceId,
         slug: args.workspaceSlug || args.workspaceId,
+        ...(args.refresh?._tag === "Post" && args.refresh.timeZone !== undefined
+          ? { timezone: args.refresh.timeZone }
+          : {}),
       });
-      const result = await hydrateLiveWorkspaceDetailed(args.workspaceId, base, {
-        email: args.userEmail,
-        id: args.userId,
-        name: args.userName,
-        twoFactorEnabled: args.userTwoFactorEnabled,
-      });
+      const result = await hydrateLiveWorkspaceDetailed(
+        args.workspaceId,
+        base,
+        {
+          email: args.userEmail,
+          id: args.userId,
+          name: args.userName,
+          twoFactorEnabled: args.userTwoFactorEnabled,
+        },
+        args.refresh,
+      );
 
       return {
         error: result.error,
         failedSections: result.failedSections,
+        ...(result.hydratedPostId !== undefined ? { hydratedPostId: result.hydratedPostId } : {}),
         loadedSections: result.loadedSections,
+        ...(result.replacedPostId !== undefined ? { replacedPostId: result.replacedPostId } : {}),
         workspace: result.workspace,
       };
     }),

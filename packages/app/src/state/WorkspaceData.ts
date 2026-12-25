@@ -389,6 +389,7 @@ export const WorkspaceHydrationSection = Schema.Literals([
   "reviews",
   "keys",
   "posts",
+  "post",
   "ads",
   "analytics",
   "entitlements",
@@ -399,6 +400,19 @@ export const WorkspaceHydrationSection = Schema.Literals([
   "media",
 ]);
 export type WorkspaceHydrationSection = typeof WorkspaceHydrationSection.Type;
+
+export const WorkspaceHydrationRefresh = Schema.Union([
+  Schema.TaggedStruct("Full", {}),
+  Schema.TaggedStruct("Sections", {
+    sections: Schema.Array(WorkspaceHydrationSection),
+  }),
+  Schema.TaggedStruct("Post", {
+    postId: Schema.String,
+    replacePostId: Schema.optional(Schema.String),
+    timeZone: Schema.optional(Schema.String),
+  }),
+]);
+export type WorkspaceHydrationRefresh = typeof WorkspaceHydrationRefresh.Type;
 
 export const SampleWorkspace = Schema.Struct({
   adAccounts: Schema.Array(SampleAdAccount),

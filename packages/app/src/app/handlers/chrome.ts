@@ -5,6 +5,7 @@ import { makeDefaultComposerDraft } from "../../features/composer/ComposerView.t
 import { saveThemePreference, syncDocumentThemeClass } from "../../persistence/AppPersistence.ts";
 import { AppRoute } from "../../routes.ts";
 import { workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
+import type { WorkspaceHydrationRefresh } from "../../state/WorkspaceData.ts";
 import {
   makeDemoWorkspaceSnapshot,
   makeEmptyWorkspaceSnapshot,
@@ -35,6 +36,7 @@ import {
   allocateWorkspaceHydration,
   AppMessage,
   currentBrowserRelativePath,
+  flushPendingWorkspaceMediaLocalMeta,
   isLiveMutating,
   isPublicUnauthRoute,
   makeHydrateWorkspaceCmd,
@@ -60,6 +62,7 @@ const maybeHydrateAfterRemoteAction = (
   patch: Partial<AppUpdate<"RemoteActionCompleted">["model"]>,
   workspace: ReturnType<typeof activeWorkspaceOf>,
   isRollback: boolean,
+  refresh?: WorkspaceHydrationRefresh,
 ) => {
   const canHydrate =
     isLiveMutating($.model) && workspace.id.length > 0 && $.model.authStatus === "authenticated";
@@ -76,7 +79,16 @@ const maybeHydrateAfterRemoteAction = (
     ...patch,
     ...(isRollback ? { staleWorkspaceIds: nextStaleWorkspaceIds } : {}),
     workspaceHydrationSeq: hydration.workspaceHydrationSeq,
-  }).run(makeHydrateWorkspaceCmd($.model, workspace, hydration.hydrationSeq, false, isRollback));
+  }).run(
+    makeHydrateWorkspaceCmd(
+      $.model,
+      workspace,
+      hydration.hydrationSeq,
+      false,
+      isRollback,
+      isRollback ? undefined : refresh,
+    ),
+  );
 };
 
 export const chromeHandlers = {
@@ -116,6 +128,7 @@ export const chromeHandlers = {
   ) => $.evolve({ filterPopoverQuery: query }),
 
   ChangedRoute: ($: AppUpdate<"ChangedRoute">, { route }: AppMsg<"ChangedRoute">) => {
+    flushPendingWorkspaceMediaLocalMeta();
     captureAppPageview(AppRoute.printPath(route));
     const liveBrowser = isLiveBrowserSession();
     const enteringDemo = isDemoRoute(route);
@@ -665,7 +678,7 @@ export const chromeHandlers = {
 
   RemoteActionCompleted: (
     $: AppUpdate<"RemoteActionCompleted">,
-    { error, ok, successMessage }: AppMsg<"RemoteActionCompleted">,
+    { error, ok, refresh, successMessage }: AppMsg<"RemoteActionCompleted">,
   ) => {
     const seq = $.model.nextSeq;
     const workspace = activeWorkspaceOf($.model.snapshot);
@@ -709,7 +722,7 @@ export const chromeHandlers = {
       return $.evolve(basePatch).run(makeSessionHydrateCommand($.model.sessionEpoch));
     }
 
-    return maybeHydrateAfterRemoteAction($, basePatch, workspace, false);
+    return maybeHydrateAfterRemoteAction($, basePatch, workspace, false, refresh);
   },
 
   SelectedIdentityMediaFile: (

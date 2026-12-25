@@ -21,6 +21,7 @@ import {
   maxPostTitleLength,
   maxRpcCallsPerRequest,
   PealApi,
+  PostSummary,
   ProposeAdChange,
   RegisterWebhookEndpoint,
   RejectAdChange,
@@ -69,7 +70,9 @@ import { initialsOf } from "@peal/ui/app";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Option from "effect/Option";
@@ -122,6 +125,7 @@ import type {
   SampleTeamMember,
   TargetFirstComment,
   SampleWorkspace,
+  WorkspaceHydrationRefresh,
   WorkspaceHydrationSection,
 } from "../state/WorkspaceData.ts";
 import { postLimitError, webhookUrlLimitError } from "./InputLimits.ts";
@@ -894,7 +898,9 @@ export const mapDomainPostsViewToSamplePosts = (
 interface LiveWorkspaceHydrationResult {
   readonly error: string | null;
   readonly failedSections: readonly WorkspaceHydrationSection[];
+  readonly hydratedPostId?: string;
   readonly loadedSections: readonly WorkspaceHydrationSection[];
+  readonly replacedPostId?: string;
   readonly workspace: SampleWorkspace;
 }
 
@@ -1444,18 +1450,120 @@ const applyOptionalRead = <T>(
   };
 };
 
-export const hydrateLiveWorkspaceDetailed = async (
+const SinglePostResponseJson = Schema.toCodecJson(
+  Schema.Struct({
+    post: PostSummary,
+  }),
+);
+
+const decodeSinglePostResponse = Schema.decodeUnknownOption(SinglePostResponseJson);
+
+const fetchOnePostRemote = (
   workspaceId: string,
-  baseWorkspace: SampleWorkspace,
-  sessionUser: BrowserSessionState["user"],
-): Promise<LiveWorkspaceHydrationResult> => {
-  if (!isLiveBrowserSession() || workspaceId.length === 0) {
-    return { error: null, failedSections: [], loadedSections: [], workspace: baseWorkspace };
+  postId: string,
+): Promise<typeof PostSummary.Type | null> =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const client = yield* HttpClient.HttpClient;
+      const request = HttpClientRequest.get(
+        apiUrl(`/api/posts/${encodeURIComponent(workspaceId)}/${encodeURIComponent(postId)}`),
+      ).pipe(
+        HttpClientRequest.setHeader("accept", "application/json"),
+        HttpClientRequest.setHeader("x-peal-workspace-id", workspaceId),
+      );
+      const response = yield* client.execute(request);
+      if (response.status < 200 || response.status >= 300) {
+        return null;
+      }
+
+      const body = yield* response.json;
+      const decoded = decodeSinglePostResponse(body);
+
+      return Option.isSome(decoded) ? decoded.value.post : null;
+    }).pipe(
+      Effect.provide(BrowserApiHttpLayer),
+      Effect.orElseSucceed(() => null),
+    ),
+  );
+
+const DOMAIN_VIEW_SECTIONS: readonly WorkspaceHydrationSection[] = [
+  "members",
+  "keys",
+  "connections",
+  "posts",
+  "reviews",
+  "ads",
+  "analytics",
+  "entitlements",
+  "queueSlots",
+  "webhooks",
+];
+
+const ALL_HYDRATION_SECTIONS: ReadonlySet<WorkspaceHydrationSection> = new Set([
+  ...DOMAIN_VIEW_SECTIONS,
+  "byoXApp",
+  "enterprise",
+  "media",
+]);
+
+type KeysViewData = ViewSuccessOf<ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceKeys"]["get"]>>;
+type PostsViewData = ViewSuccessOf<
+  ReturnType<Api.ClientOf<typeof PealApi>["WorkspacePosts"]["get"]>
+>;
+type ReviewsViewData = ViewSuccessOf<
+  ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceReviews"]["get"]>
+>;
+
+interface TargetedDomainViews {
+  readonly adsView: CapturedViewRead<AdsViewData | null> | undefined;
+  readonly analyticsView: CapturedViewRead<AnalyticsViewData | null> | undefined;
+  readonly connectionsView: CapturedViewRead<ConnectionsViewData | null> | undefined;
+  readonly entitlementsView: CapturedViewRead<EntitlementsViewData | null> | undefined;
+  readonly keysView: CapturedViewRead<KeysViewData | null> | undefined;
+  readonly membersView: CapturedViewRead<MembersViewData | null> | undefined;
+  readonly postsView: CapturedViewRead<PostsViewData | null> | undefined;
+  readonly queueSlotsView: CapturedViewRead<QueueSlotsViewData | null> | undefined;
+  readonly reviewsView: CapturedViewRead<ReviewsViewData | null> | undefined;
+  readonly webhooksView: CapturedViewRead<WebhooksViewData | null> | undefined;
+}
+
+const makeEmptyTargetedViews = (
+  requested?: ReadonlySet<WorkspaceHydrationSection>,
+  errorMessage?: string,
+): TargetedDomainViews => {
+  const entry = (section: WorkspaceHydrationSection): CapturedViewRead<never> | undefined =>
+    errorMessage !== undefined && requested?.has(section) === true
+      ? { error: errorMessage, ok: false }
+      : undefined;
+
+  return {
+    adsView: entry("ads"),
+    analyticsView: entry("analytics"),
+    connectionsView: entry("connections"),
+    entitlementsView: entry("entitlements"),
+    keysView: entry("keys"),
+    membersView: entry("members"),
+    postsView: entry("posts"),
+    queueSlotsView: entry("queueSlots"),
+    reviewsView: entry("reviews"),
+    webhooksView: entry("webhooks"),
+  };
+};
+
+const fetchTargetedDomainViews = (
+  wsId: WorkspaceId,
+  headers: Readonly<Record<string, string>>,
+  requested: ReadonlySet<WorkspaceHydrationSection>,
+): Promise<TargetedDomainViews> => {
+  if (!DOMAIN_VIEW_SECTIONS.some((section) => requested.has(section))) {
+    return Promise.resolve(makeEmptyTargetedViews());
   }
 
-  const headers = defaultApiHeaders(workspaceId);
-  const wsId = WorkspaceId.make(workspaceId);
-  const nowMs = Effect.runSync(Clock.currentTimeMillis);
+  const maybeRead = <A, E, R>(
+    section: WorkspaceHydrationSection,
+    run: () => Effect.Effect<A, E, R>,
+  ): Effect.Effect<CapturedViewRead<A> | undefined, never, R> =>
+    requested.has(section) ? captureViewRead(run()) : Effect.undefined;
 
   const viewsProgram = Effect.gen(function* () {
     const client = yield* PealApi.Client;
@@ -1472,16 +1580,16 @@ export const hydrateLiveWorkspaceDetailed = async (
       webhooksView,
     ] = yield* Effect.all(
       [
-        captureViewRead(client.WorkspaceMembers.get(wsId, { headers })),
-        captureViewRead(client.WorkspaceKeys.get(wsId, { headers })),
-        captureViewRead(client.WorkspaceConnections.get(wsId, { headers })),
-        captureViewRead(client.WorkspacePosts.get(wsId, { headers })),
-        captureViewRead(client.WorkspaceReviews.get(wsId, { headers })),
-        captureViewRead(client.WorkspaceAds.get(wsId, { headers })),
-        captureViewRead(client.WorkspaceAnalytics.get(wsId, { headers })),
-        captureViewRead(client.WorkspaceEntitlements.get(wsId, { headers })),
-        captureViewRead(client.WorkspaceQueueSlots.get(wsId, { headers })),
-        captureViewRead(client.WorkspaceWebhooks.get(wsId, { headers })),
+        maybeRead("members", () => client.WorkspaceMembers.get(wsId, { headers })),
+        maybeRead("keys", () => client.WorkspaceKeys.get(wsId, { headers })),
+        maybeRead("connections", () => client.WorkspaceConnections.get(wsId, { headers })),
+        maybeRead("posts", () => client.WorkspacePosts.get(wsId, { headers })),
+        maybeRead("reviews", () => client.WorkspaceReviews.get(wsId, { headers })),
+        maybeRead("ads", () => client.WorkspaceAds.get(wsId, { headers })),
+        maybeRead("analytics", () => client.WorkspaceAnalytics.get(wsId, { headers })),
+        maybeRead("entitlements", () => client.WorkspaceEntitlements.get(wsId, { headers })),
+        maybeRead("queueSlots", () => client.WorkspaceQueueSlots.get(wsId, { headers })),
+        maybeRead("webhooks", () => client.WorkspaceWebhooks.get(wsId, { headers })),
       ],
       { concurrency: 10 },
     );
@@ -1500,95 +1608,219 @@ export const hydrateLiveWorkspaceDetailed = async (
     };
   });
 
-  const failedRead = (error: string): CapturedViewRead<never> => ({ error, ok: false });
-  const [views, enterpriseState, byoXApp, remoteMedia] = await Promise.all([
-    getSharedRpcRuntime().runPromise(
-      viewsProgram.pipe(
-        Effect.catchDefect((defect) => {
-          const message = classifyRpcFailure(defect).error;
-
-          return Effect.succeed({
-            adsView: failedRead(message),
-            analyticsView: failedRead(message),
-            connectionsView: failedRead(message),
-            entitlementsView: failedRead(message),
-            keysView: failedRead(message),
-            membersView: failedRead(message),
-            postsView: failedRead(message),
-            queueSlotsView: failedRead(message),
-            reviewsView: failedRead(message),
-            webhooksView: failedRead(message),
-          });
-        }),
+  return getSharedRpcRuntime().runPromise(
+    viewsProgram.pipe(
+      Effect.catchDefect((defect) =>
+        Effect.succeed(makeEmptyTargetedViews(requested, classifyRpcFailure(defect).error)),
       ),
     ),
-    fetchEnterpriseState(workspaceId),
-    getByoXAppRemote(workspaceId),
-    fetchWorkspaceMediaRemote(workspaceId),
+  );
+};
+
+const applyCoreViewIfPresent = <T>(
+  acc: SectionAccum,
+  section: WorkspaceHydrationSection,
+  read: CapturedViewRead<T | null> | undefined,
+  apply: (ws: SampleWorkspace, data: T) => SampleWorkspace,
+): SectionAccum => (read === undefined ? acc : applyCoreRead(acc, section, read, apply));
+
+const applyQuietViewIfPresent = <T>(
+  acc: SectionAccum,
+  section: WorkspaceHydrationSection,
+  read: CapturedViewRead<T | null> | undefined,
+  apply: (ws: SampleWorkspace, data: T | null) => SampleWorkspace,
+): SectionAccum => (read === undefined ? acc : applyQuietRead(acc, section, read, apply));
+
+const applyDomainKeysViewData = (ws: SampleWorkspace, data: KeysViewData): SampleWorkspace => {
+  if (ws.apiKeys.length > 0) {
+    return ws;
+  }
+  const domainKeys = Object.entries(data.apiKeys).map(([id, key]) => ({
+    createdAt: "Synced",
+    id,
+    lastUsedAt: "Active",
+    name: key.label,
+    prefix: key.prefix,
+    scopes: [...key.scopes],
+  }));
+
+  return domainKeys.length > 0 ? { ...ws, apiKeys: domainKeys } : ws;
+};
+
+const applyTargetedDomainViews = (
+  start: SectionAccum,
+  baseWorkspace: SampleWorkspace,
+  sessionUser: BrowserSessionState["user"],
+  nowMs: number,
+  views: TargetedDomainViews,
+  enterpriseState: EnterpriseStateValue | null,
+): SectionAccum => {
+  const reviewPosts = views.postsView?.ok === true ? (views.postsView.data?.posts ?? {}) : {};
+  let acc = applyCoreViewIfPresent(start, "members", views.membersView, (ws, data) =>
+    applyMembersViewData(ws, baseWorkspace, sessionUser, data, enterpriseState?.members, nowMs),
+  );
+  acc = applyCoreViewIfPresent(acc, "connections", views.connectionsView, (ws, data) =>
+    applyConnectionsViewData(ws, nowMs, data),
+  );
+  acc = applyCoreViewIfPresent(acc, "reviews", views.reviewsView, (ws, data) => ({
+    ...ws,
+    reviewBatches: toReviewBatchSummaries(data.batches, reviewPosts, ws.timezone),
+  }));
+  acc = applyCoreViewIfPresent(acc, "keys", views.keysView, applyDomainKeysViewData);
+  acc = applyCoreViewIfPresent(acc, "posts", views.postsView, (ws, data) => ({
+    ...ws,
+    posts: mapDomainPostsViewToSamplePosts(data.posts, baseWorkspace.posts, ws.timezone),
+    postsSynced: true,
+  }));
+  acc = applyCoreViewIfPresent(acc, "ads", views.adsView, (ws, data) =>
+    applyAdsViewData(ws, baseWorkspace, data),
+  );
+  acc = applyCoreViewIfPresent(acc, "analytics", views.analyticsView, (ws, data) =>
+    applyAnalyticsViewData(ws, data),
+  );
+  acc = applyCoreViewIfPresent(acc, "entitlements", views.entitlementsView, (ws, data) =>
+    applyEntitlementsViewData(ws, data),
+  );
+  acc = applyQuietViewIfPresent(acc, "queueSlots", views.queueSlotsView, applyQueueSlotsViewData);
+
+  return applyQuietViewIfPresent(acc, "webhooks", views.webhooksView, applyWebhooksViewData);
+};
+
+const applyTargetedRestSections = (
+  start: SectionAccum,
+  requested: ReadonlySet<WorkspaceHydrationSection>,
+  byoXApp: Awaited<ReturnType<typeof getByoXAppRemote>>,
+  enterpriseState: EnterpriseStateValue | null,
+  remoteMedia: readonly WorkspaceMediaAssetRemote[] | null,
+): SectionAccum => {
+  let acc = requested.has("byoXApp")
+    ? applyOptionalRead(start, "byoXApp", byoXApp, (ws, data) => ({
+        ...ws,
+        byoXAppClientId: data.clientId ?? null,
+        byoXAppConfigured: data.configured,
+        ...(data.connectionsOnOtherClient !== undefined
+          ? { byoXConnectionsOnOtherClient: data.connectionsOnOtherClient }
+          : {}),
+      }))
+    : start;
+  if (requested.has("enterprise")) {
+    acc = applyOptionalRead(acc, "enterprise", enterpriseState, applyEnterpriseData);
+  }
+  if (requested.has("media")) {
+    acc = applyOptionalRead(acc, "media", remoteMedia, applyRemoteMediaData);
+  }
+
+  return acc;
+};
+
+const hydrateSinglePostWorkspace = async (
+  workspaceId: string,
+  baseWorkspace: SampleWorkspace,
+  refresh: Extract<WorkspaceHydrationRefresh, { readonly _tag: "Post" }>,
+): Promise<LiveWorkspaceHydrationResult | null> => {
+  const headers = defaultApiHeaders(workspaceId);
+  const wsId = WorkspaceId.make(workspaceId);
+  const failedRead = (error: string): CapturedViewRead<never> => ({ error, ok: false });
+
+  const [onePost, entitlementsView] = await Promise.all([
+    fetchOnePostRemote(workspaceId, refresh.postId),
+    getSharedRpcRuntime().runPromise(
+      Effect.gen(function* () {
+        const client = yield* PealApi.Client;
+
+        return yield* captureViewRead(client.WorkspaceEntitlements.get(wsId, { headers }));
+      }).pipe(
+        Effect.catchDefect((defect) =>
+          Effect.succeed(failedRead(classifyRpcFailure(defect).error)),
+        ),
+      ),
+    ),
   ]);
 
-  let acc: SectionAccum = {
+  if (onePost === null) {
+    return null;
+  }
+
+  const resolvedTimeZone = refresh.timeZone ?? baseWorkspace.timezone;
+  const posts =
+    onePost.status === "cancelled"
+      ? []
+      : mapDomainPostsViewToSamplePosts(
+          { [refresh.postId]: onePost },
+          baseWorkspace.posts,
+          resolvedTimeZone,
+        );
+
+  const start: SectionAccum = {
+    error: null,
+    failedSections: [],
+    loadedSections: ["post"],
+    workspace: {
+      ...baseWorkspace,
+      posts,
+      timezone: resolvedTimeZone,
+    },
+  };
+  const acc = applyCoreRead(start, "entitlements", entitlementsView, (ws, data) =>
+    applyEntitlementsViewData(ws, data),
+  );
+
+  return {
+    error: acc.error,
+    failedSections: acc.failedSections,
+    hydratedPostId: refresh.postId,
+    loadedSections: acc.loadedSections,
+    ...(refresh.replacePostId !== undefined ? { replacedPostId: refresh.replacePostId } : {}),
+    workspace: acc.workspace,
+  };
+};
+
+export const hydrateLiveWorkspaceDetailed = async (
+  workspaceId: string,
+  baseWorkspace: SampleWorkspace,
+  sessionUser: BrowserSessionState["user"],
+  refresh?: WorkspaceHydrationRefresh,
+): Promise<LiveWorkspaceHydrationResult> => {
+  if (!isLiveBrowserSession() || workspaceId.length === 0) {
+    return { error: null, failedSections: [], loadedSections: [], workspace: baseWorkspace };
+  }
+
+  if (refresh?._tag === "Post") {
+    const singlePostResult = await hydrateSinglePostWorkspace(workspaceId, baseWorkspace, refresh);
+    if (singlePostResult !== null) {
+      return singlePostResult;
+    }
+    // Fall back to full hydration if the single-post read failed or returned 404.
+  }
+
+  const requested: ReadonlySet<WorkspaceHydrationSection> =
+    refresh?._tag === "Sections" ? new Set(refresh.sections) : ALL_HYDRATION_SECTIONS;
+  const headers = defaultApiHeaders(workspaceId);
+  const wsId = WorkspaceId.make(workspaceId);
+  const nowMs = Effect.runSync(Clock.currentTimeMillis);
+
+  const [views, enterpriseState, byoXApp, remoteMedia] = await Promise.all([
+    fetchTargetedDomainViews(wsId, headers, requested),
+    requested.has("enterprise") ? fetchEnterpriseState(workspaceId) : Promise.resolve(null),
+    requested.has("byoXApp") ? getByoXAppRemote(workspaceId) : Promise.resolve(null),
+    requested.has("media") ? fetchWorkspaceMediaRemote(workspaceId) : Promise.resolve(null),
+  ]);
+
+  const start: SectionAccum = {
     error: null,
     failedSections: [],
     loadedSections: [],
     workspace: { ...baseWorkspace },
   };
-
-  acc = applyCoreRead(acc, "members", views.membersView, (ws, data) =>
-    applyMembersViewData(ws, baseWorkspace, sessionUser, data, enterpriseState?.members, nowMs),
+  const withViews = applyTargetedDomainViews(
+    start,
+    baseWorkspace,
+    sessionUser,
+    nowMs,
+    views,
+    enterpriseState,
   );
-  acc = applyCoreRead(acc, "connections", views.connectionsView, (ws, data) =>
-    applyConnectionsViewData(ws, nowMs, data),
-  );
-  acc = applyCoreRead(acc, "reviews", views.reviewsView, (ws, data) => ({
-    ...ws,
-    reviewBatches: toReviewBatchSummaries(
-      data.batches,
-      views.postsView.ok ? (views.postsView.data?.posts ?? {}) : {},
-      ws.timezone,
-    ),
-  }));
-  acc = applyCoreRead(acc, "keys", views.keysView, (ws, data) => {
-    if (ws.apiKeys.length > 0) {
-      return ws;
-    }
-    const domainKeys = Object.entries(data.apiKeys).map(([id, key]) => ({
-      createdAt: "Synced",
-      id,
-      lastUsedAt: "Active",
-      name: key.label,
-      prefix: key.prefix,
-      scopes: [...key.scopes],
-    }));
-
-    return domainKeys.length > 0 ? { ...ws, apiKeys: domainKeys } : ws;
-  });
-  acc = applyCoreRead(acc, "posts", views.postsView, (ws, data) => ({
-    ...ws,
-    posts: mapDomainPostsViewToSamplePosts(data.posts, baseWorkspace.posts, ws.timezone),
-    postsSynced: true,
-  }));
-  acc = applyCoreRead(acc, "ads", views.adsView, (ws, data) =>
-    applyAdsViewData(ws, baseWorkspace, data),
-  );
-  acc = applyCoreRead(acc, "analytics", views.analyticsView, (ws, data) =>
-    applyAnalyticsViewData(ws, data),
-  );
-  acc = applyCoreRead(acc, "entitlements", views.entitlementsView, (ws, data) =>
-    applyEntitlementsViewData(ws, data),
-  );
-  acc = applyQuietRead(acc, "queueSlots", views.queueSlotsView, applyQueueSlotsViewData);
-  acc = applyQuietRead(acc, "webhooks", views.webhooksView, applyWebhooksViewData);
-  acc = applyOptionalRead(acc, "byoXApp", byoXApp, (ws, data) => ({
-    ...ws,
-    byoXAppClientId: data.clientId ?? null,
-    byoXAppConfigured: data.configured,
-    ...(data.connectionsOnOtherClient !== undefined
-      ? { byoXConnectionsOnOtherClient: data.connectionsOnOtherClient }
-      : {}),
-  }));
-  acc = applyOptionalRead(acc, "enterprise", enterpriseState, applyEnterpriseData);
-  acc = applyOptionalRead(acc, "media", remoteMedia, applyRemoteMediaData);
+  let acc = applyTargetedRestSections(withViews, requested, byoXApp, enterpriseState, remoteMedia);
 
   if (acc.loadedSections.includes("posts")) {
     acc = { ...acc, workspace: await loadReviewMedia(workspaceId, acc.workspace, remoteMedia) };

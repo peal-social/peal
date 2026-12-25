@@ -152,6 +152,10 @@ describe("invitations go to one address", () => {
         story.resolve(
           HydrateWorkspaceCommand.make({
             billingEnabled: true,
+            refresh: {
+              _tag: "Sections",
+              sections: ["members", "enterprise"],
+            },
             userEmail: account.email,
             userId: account.id ?? "",
             userName: account.name,

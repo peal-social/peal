@@ -24,9 +24,17 @@ import {
 } from "../../api/PealBackendClient.ts";
 import { ComposerDraft, makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
 import {
+  flushPendingWorkspaceMediaLocalMeta,
   readWorkspaceLocalMeta,
+  readWorkspaceLogoColorLocalMeta,
+  readWorkspaceMediaLocalMeta,
+  readWorkspacePostsLocalMeta,
   savePersistedSessionScope,
   saveWorkspaceLocalMeta,
+  saveWorkspaceLogoColorLocalMeta,
+  saveWorkspaceMediaLocalMeta,
+  saveWorkspacePostsLocalMeta,
+  scheduleWorkspaceMediaLocalMeta,
 } from "../../persistence/AppPersistence.ts";
 import { AppRoute } from "../../routes.ts";
 import {
@@ -53,6 +61,7 @@ import {
   SampleUserSession,
   SampleWorkspace as SampleWorkspaceSchema,
   TargetFirstComment,
+  WorkspaceHydrationRefresh,
   WorkspaceHydrationSection,
   WorkspaceSnapshot,
 } from "../../state/WorkspaceData.ts";
@@ -565,6 +574,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   RemoteActionCompleted: {
     error: Schema.NullOr(Schema.String),
     ok: Schema.Boolean,
+    refresh: Schema.optional(WorkspaceHydrationRefresh),
     successMessage: Schema.NullOr(Schema.String),
   },
   RemoteBackupCodesCompleted: {
@@ -764,9 +774,11 @@ export const AppMessage = UiSchema.TaggedEnum({
   WorkspaceHydratedRemote: {
     error: Schema.optional(Schema.NullOr(Schema.String)),
     failedSections: Schema.optional(Schema.Array(WorkspaceHydrationSection)),
+    hydratedPostId: Schema.optional(Schema.String),
     hydrationSeq: Schema.Int,
     isRollback: Schema.optional(Schema.Boolean),
     loadedSections: Schema.optional(Schema.Array(WorkspaceHydrationSection)),
+    replacedPostId: Schema.optional(Schema.String),
     syncDrafts: Schema.Boolean,
     workspace: SampleWorkspaceSchema,
   },
@@ -1408,27 +1420,57 @@ export const normalizeMediaTypeValue = (mimeType: string): MediaType => {
   return Option.isSome(decoded) ? decoded.value : "image/png";
 };
 
+const toSparsePostAnnotations = (
+  post: SamplePost,
+): Pick<
+  PersistedPostLocalMeta,
+  "firstComment" | "linkedAdCampaignId" | "liveVerified" | "liveVerifiedNote"
+> => ({
+  ...(post.firstCommentSynced !== true && post.firstComment.length > 0
+    ? { firstComment: post.firstComment }
+    : {}),
+  ...(post.linkedAdCampaignId !== null ? { linkedAdCampaignId: post.linkedAdCampaignId } : {}),
+  ...(post.liveVerified && post.status !== "published" ? { liveVerified: true } : {}),
+  ...(post.liveVerifiedNote !== null ? { liveVerifiedNote: post.liveVerifiedNote } : {}),
+});
+
+const toSparsePostCopyMeta = (
+  post: SamplePost,
+): Pick<PersistedPostLocalMeta, "sortOrder" | "title" | "xThreadFollowUpOverride"> => ({
+  ...(post.scheduledAt === null || post.scheduledAt === undefined
+    ? { sortOrder: post.sortOrder }
+    : {}),
+  ...(post.titleSynced !== true && post.titleDerived !== true ? { title: post.title } : {}),
+  ...(post.partsSynced !== true && post.xThreadFollowUpOverride !== undefined
+    ? { xThreadFollowUpOverride: post.xThreadFollowUpOverride }
+    : {}),
+});
+
+const toSparsePostLocalMeta = (post: SamplePost): PersistedPostLocalMeta | null => {
+  const entry: PersistedPostLocalMeta = {
+    ...toSparsePostAnnotations(post),
+    ...toSparsePostCopyMeta(post),
+  };
+
+  return Object.keys(entry).length > 0 ? entry : null;
+};
+
 export const persistWorkspaceLocalMeta = (userId: string, workspace: SampleWorkspace): void => {
   if (userId.trim().length === 0 || workspace.id.trim().length === 0) {
     return;
   }
 
-  const existingLocal = readWorkspaceLocalMeta(userId, workspace.id);
+  const existingPosts = readWorkspacePostsLocalMeta(userId, workspace.id);
   const postMetaById: Record<string, PersistedPostLocalMeta> =
-    workspace.postsSynced === true ? {} : { ...existingLocal?.postMetaById };
+    workspace.postsSynced === true ? {} : { ...existingPosts };
 
   for (const post of workspace.posts) {
-    postMetaById[post.id] = {
-      firstComment: post.firstComment,
-      linkedAdCampaignId: post.linkedAdCampaignId,
-      liveVerified: post.liveVerified,
-      liveVerifiedNote: post.liveVerifiedNote,
-      sortOrder: post.sortOrder,
-      ...(post.titleSynced !== true && post.titleDerived !== true ? { title: post.title } : {}),
-      ...(post.xThreadFollowUpOverride !== undefined
-        ? { xThreadFollowUpOverride: post.xThreadFollowUpOverride }
-        : {}),
-    };
+    const entry = toSparsePostLocalMeta(post);
+    if (entry !== null) {
+      postMetaById[post.id] = entry;
+    } else if (workspace.postsSynced !== true) {
+      delete postMetaById[post.id];
+    }
   }
 
   saveWorkspaceLocalMeta(userId, workspace.id, {
@@ -1438,7 +1480,53 @@ export const persistWorkspaceLocalMeta = (userId: string, workspace: SampleWorks
   });
 };
 
-export const persistTargetWorkspaceIfLive = (
+export const persistTargetPostIfLive = (
+  model: { readonly isDemoMode: boolean },
+  snapshot: WorkspaceSnapshot,
+  workspaceId: string,
+  post: SamplePost,
+): void => {
+  if (!isLiveMutating(model)) {
+    return;
+  }
+
+  const userId = snapshot.account.id ?? "";
+  if (userId.trim().length === 0 || workspaceId.trim().length === 0) {
+    return;
+  }
+
+  const existingPosts = readWorkspacePostsLocalMeta(userId, workspaceId) ?? {};
+  const nextEntry = toSparsePostLocalMeta(post);
+  if (nextEntry === null) {
+    if (existingPosts[post.id] === undefined) {
+      return;
+    }
+
+    const { [post.id]: _removed, ...rest } = existingPosts;
+    saveWorkspacePostsLocalMeta(userId, workspaceId, rest);
+
+    return;
+  }
+
+  saveWorkspacePostsLocalMeta(userId, workspaceId, {
+    ...existingPosts,
+    [post.id]: nextEntry,
+  });
+};
+
+export const persistWorkspaceMediaIfLive = (
+  model: { readonly isDemoMode: boolean },
+  snapshot: WorkspaceSnapshot,
+  workspace: SampleWorkspace,
+): void => {
+  if (!isLiveMutating(model)) {
+    return;
+  }
+
+  saveWorkspaceMediaLocalMeta(snapshot.account.id ?? "", workspace.id, workspace.mediaAssets);
+};
+
+export const persistTargetMediaIfLive = (
   model: { readonly isDemoMode: boolean },
   snapshot: WorkspaceSnapshot,
   workspaceId: string,
@@ -1449,9 +1537,35 @@ export const persistTargetWorkspaceIfLive = (
 
   const target = snapshot.workspaces.find((ws) => ws.id === workspaceId);
   if (target !== undefined) {
-    persistWorkspaceLocalMeta(snapshot.account.id ?? "", target);
+    saveWorkspaceMediaLocalMeta(snapshot.account.id ?? "", target.id, target.mediaAssets);
   }
 };
+
+export const scheduleWorkspaceMediaPersistIfLive = (
+  model: { readonly isDemoMode: boolean },
+  snapshot: WorkspaceSnapshot,
+  workspace: SampleWorkspace,
+): void => {
+  if (!isLiveMutating(model)) {
+    return;
+  }
+
+  scheduleWorkspaceMediaLocalMeta(snapshot.account.id ?? "", workspace.id, workspace.mediaAssets);
+};
+
+export const persistWorkspaceLogoColorIfLive = (
+  model: { readonly isDemoMode: boolean },
+  snapshot: WorkspaceSnapshot,
+  workspace: SampleWorkspace,
+): void => {
+  if (!isLiveMutating(model)) {
+    return;
+  }
+
+  saveWorkspaceLogoColorLocalMeta(snapshot.account.id ?? "", workspace.id, workspace.logoColor);
+};
+
+export { flushPendingWorkspaceMediaLocalMeta };
 
 const resolveMergedDimensions = (localDims: string, fallbackDims: string): string =>
   localDims.length > 0 && localDims !== "Original" ? localDims : fallbackDims;
@@ -1647,12 +1761,73 @@ const mergeHydratedPostsList = (
   );
 };
 
+interface SinglePostHydrationMerge {
+  readonly hydratedPostId?: string | undefined;
+  readonly replacedPostId?: string | undefined;
+}
+
+const applySinglePostHydration = (
+  posts: readonly SamplePost[],
+  existing: SampleWorkspace | undefined,
+  persisted: ReturnType<typeof readWorkspaceLocalMeta>,
+  incoming: SampleWorkspace,
+  postMerge: SinglePostHydrationMerge,
+): readonly SamplePost[] => {
+  const mergedSingle = mergeHydratedPostsList(existing, persisted, incoming)[0];
+  const { hydratedPostId, replacedPostId } = postMerge;
+  if (mergedSingle === undefined) {
+    return posts.filter((post) => post.id !== hydratedPostId && post.id !== replacedPostId);
+  }
+
+  if (posts.some((post) => post.id === mergedSingle.id)) {
+    return posts.flatMap((post) => {
+      if (post.id === mergedSingle.id) {
+        return [mergedSingle];
+      }
+
+      return post.id === replacedPostId ? [] : [post];
+    });
+  }
+
+  return [
+    mergedSingle,
+    ...posts.filter((post) => post.id !== hydratedPostId && post.id !== replacedPostId),
+  ];
+};
+
+const applyLoadedPostsSection = (
+  next: SampleWorkspace,
+  existing: SampleWorkspace | undefined,
+  persisted: ReturnType<typeof readWorkspaceLocalMeta>,
+  incoming: SampleWorkspace,
+  loaded: ReadonlySet<WorkspaceHydrationSection>,
+  postMerge?: SinglePostHydrationMerge,
+): SampleWorkspace => {
+  if (loaded.has("posts")) {
+    return {
+      ...next,
+      posts: mergeHydratedPostsList(existing, persisted, incoming),
+      postsSynced: true,
+      ...(incoming.reviewMedia !== undefined ? { reviewMedia: incoming.reviewMedia } : {}),
+    };
+  }
+  if (loaded.has("post") && postMerge?.hydratedPostId !== undefined) {
+    return {
+      ...next,
+      posts: applySinglePostHydration(next.posts, existing, persisted, incoming, postMerge),
+    };
+  }
+
+  return next;
+};
+
 const applyLoadedCoreSections = (
   base: SampleWorkspace,
   existing: SampleWorkspace | undefined,
   persisted: ReturnType<typeof readWorkspaceLocalMeta>,
   incoming: SampleWorkspace,
   loaded: ReadonlySet<WorkspaceHydrationSection>,
+  postMerge?: SinglePostHydrationMerge,
 ): SampleWorkspace => {
   let next = base;
   if (loaded.has("members")) {
@@ -1673,14 +1848,7 @@ const applyLoadedCoreSections = (
       connections: incoming.connections,
     };
   }
-  if (loaded.has("posts")) {
-    next = {
-      ...next,
-      posts: mergeHydratedPostsList(existing, persisted, incoming),
-      postsSynced: true,
-      ...(incoming.reviewMedia !== undefined ? { reviewMedia: incoming.reviewMedia } : {}),
-    };
-  }
+  next = applyLoadedPostsSection(next, existing, persisted, incoming, loaded, postMerge);
   if (loaded.has("reviews") && incoming.reviewBatches !== undefined) {
     next = { ...next, reviewBatches: incoming.reviewBatches };
   }
@@ -1787,6 +1955,7 @@ const mergeLoadedWorkspaceSections = (
   incoming: SampleWorkspace,
   loadedSections: readonly WorkspaceHydrationSection[],
   mergedLogoColor: string,
+  postMerge?: SinglePostHydrationMerge,
 ): SampleWorkspace => {
   if (loadedSections.length === 0) {
     return existing ?? incoming;
@@ -1795,7 +1964,7 @@ const mergeLoadedWorkspaceSections = (
   const loaded = new Set<WorkspaceHydrationSection>(loadedSections);
   const base = existing ?? incoming;
   const hasCoreLoaded = loaded.has("members") || loaded.has("posts") || loaded.has("connections");
-  const withCore = applyLoadedCoreSections(base, existing, persisted, incoming, loaded);
+  const withCore = applyLoadedCoreSections(base, existing, persisted, incoming, loaded, postMerge);
   const withBilling = applyLoadedBillingSections(withCore, incoming, loaded);
   const withAll = applyLoadedEnterpriseSections(withBilling, incoming, loaded);
 
@@ -1840,13 +2009,56 @@ const mergeHydratedWebhooks = (
   };
 };
 
+const needsPersistedLogo = (existing: SampleWorkspace | undefined): boolean =>
+  existing === undefined || existing.logoColor.length === 0;
+
+const packPersistedMeta = (
+  logoColor: string | undefined,
+  mediaAssets: readonly SampleMediaAsset[] | undefined,
+  postMetaById: Readonly<Record<string, PersistedPostLocalMeta>> | undefined,
+): ReturnType<typeof readWorkspaceLocalMeta> => {
+  const merged = {
+    ...(logoColor !== undefined ? { logoColor } : {}),
+    ...(mediaAssets !== undefined ? { mediaAssets } : {}),
+    ...(postMetaById !== undefined ? { postMetaById } : {}),
+  };
+
+  return Object.keys(merged).length > 0 ? merged : null;
+};
+
+const readPersistedSectionsForMerge = (
+  userId: string,
+  workspaceId: string,
+  existing: SampleWorkspace | undefined,
+  loadedSections: readonly WorkspaceHydrationSection[] | undefined,
+): ReturnType<typeof readWorkspaceLocalMeta> => {
+  if (loadedSections === undefined) {
+    return readWorkspaceLocalMeta(userId, workspaceId);
+  }
+
+  const loaded = new Set<WorkspaceHydrationSection>(loadedSections);
+  const logoColor = needsPersistedLogo(existing)
+    ? readWorkspaceLogoColorLocalMeta(userId, workspaceId)
+    : undefined;
+  const mediaAssets = loaded.has("media")
+    ? readWorkspaceMediaLocalMeta(userId, workspaceId)
+    : undefined;
+  const postMetaById =
+    loaded.has("posts") || loaded.has("post")
+      ? readWorkspacePostsLocalMeta(userId, workspaceId)
+      : undefined;
+
+  return packPersistedMeta(logoColor, mediaAssets, postMetaById);
+};
+
 export const mergeHydratedWorkspace = (
   userId: string,
   existing: SampleWorkspace | undefined,
   incoming: SampleWorkspace,
   loadedSections?: readonly WorkspaceHydrationSection[],
+  postMerge?: SinglePostHydrationMerge,
 ): SampleWorkspace => {
-  const persisted = readWorkspaceLocalMeta(userId, incoming.id);
+  const persisted = readPersistedSectionsForMerge(userId, incoming.id, existing, loadedSections);
   const mergedLogoColor = existing?.logoColor || persisted?.logoColor || incoming.logoColor;
 
   if (loadedSections !== undefined) {
@@ -1856,6 +2068,7 @@ export const mergeHydratedWorkspace = (
       incoming,
       loadedSections,
       mergedLogoColor,
+      postMerge,
     );
   }
 
@@ -2118,9 +2331,11 @@ export const makeHydrateWorkspaceCmd = (
   hydrationSeq: number,
   syncDrafts: boolean,
   isRollback = false,
+  refresh?: WorkspaceHydrationRefresh,
 ) =>
   HydrateWorkspaceCommand.make({
     billingEnabled: model.serverBillingEnabled ?? ws.planTier !== "selfHosted",
+    ...(refresh !== undefined && refresh._tag !== "Full" ? { refresh } : {}),
     userEmail: model.snapshot.account.email,
     userId: model.snapshot.account.id ?? "",
     userName: model.snapshot.account.name,
@@ -2129,16 +2344,19 @@ export const makeHydrateWorkspaceCmd = (
     workspaceName: ws.name,
     workspaceSlug: ws.slug,
   }).pipe(
-    Command.map(({ error, failedSections, loadedSections, workspace }) =>
-      AppMessage.WorkspaceHydratedRemote({
-        ...(error !== undefined ? { error } : {}),
-        ...(failedSections !== undefined ? { failedSections: [...failedSections] } : {}),
-        hydrationSeq,
-        ...(isRollback ? { isRollback: true } : {}),
-        ...(loadedSections !== undefined ? { loadedSections: [...loadedSections] } : {}),
-        syncDrafts,
-        workspace,
-      }),
+    Command.map(
+      ({ error, failedSections, hydratedPostId, loadedSections, replacedPostId, workspace }) =>
+        AppMessage.WorkspaceHydratedRemote({
+          ...(error !== undefined ? { error } : {}),
+          ...(failedSections !== undefined ? { failedSections: [...failedSections] } : {}),
+          ...(hydratedPostId !== undefined ? { hydratedPostId } : {}),
+          hydrationSeq,
+          ...(isRollback ? { isRollback: true } : {}),
+          ...(loadedSections !== undefined ? { loadedSections: [...loadedSections] } : {}),
+          ...(replacedPostId !== undefined ? { replacedPostId } : {}),
+          syncDrafts,
+          workspace,
+        }),
     ),
   );
 
@@ -2408,12 +2626,32 @@ export const keyboardSubscriptionFor = (model: {
   ]);
 };
 
+export const refreshSections = (
+  ...sections: readonly WorkspaceHydrationSection[]
+): WorkspaceHydrationRefresh => ({
+  _tag: "Sections",
+  sections,
+});
+
+export const refreshPost = (
+  postId: string,
+  timeZone: string,
+  replacePostId?: string,
+): WorkspaceHydrationRefresh => ({
+  _tag: "Post",
+  postId,
+  ...(replacePostId !== undefined ? { replacePostId } : {}),
+  timeZone,
+});
+
 export const mapRemoteAction = <E extends { readonly error: string; readonly ok: false }>(
   res: { readonly ok: true } | E,
   successMessage: string | null = null,
+  refresh?: WorkspaceHydrationRefresh,
 ): AppMessage =>
   AppMessage.RemoteActionCompleted({
     error: res.ok ? null : res.error,
     ok: res.ok,
-    successMessage,
+    ...(res.ok && refresh !== undefined ? { refresh } : {}),
+    successMessage: res.ok ? successMessage : null,
   });

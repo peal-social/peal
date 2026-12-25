@@ -40,6 +40,8 @@ import {
   isLiveMutating,
   isTargetWorkspaceActive,
   makeHydrateWorkspaceCmd,
+  mapRemoteAction,
+  refreshSections,
   toSubscribableWebhookEvents,
 } from "./shared.ts";
 
@@ -80,7 +82,12 @@ const applyWebhookSecretRevealWithHydration = (
   });
 
   return updatedTarget !== undefined && hydration !== undefined
-    ? next.run(makeHydrateWorkspaceCmd($.model, updatedTarget, hydration.hydrationSeq, false))
+    ? next.run(
+        makeHydrateWorkspaceCmd($.model, updatedTarget, hydration.hydrationSeq, false, false, {
+          _tag: "Sections",
+          sections: ["webhooks"],
+        }),
+      )
     : next;
 };
 
@@ -550,13 +557,7 @@ export const enterpriseHandlers = {
     if (isLiveMutating($.model)) {
       return next.run(
         RevokeWebhookCommand.make({ endpointId: webhookId, workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
-          ),
+          Command.map((res) => mapRemoteAction(res, null, refreshSections("webhooks"))),
         ),
       );
     }

@@ -18,9 +18,12 @@ import {
   hasWorkspaceId,
   isLiveMutating,
   isTargetWorkspaceActive,
+  mapRemoteAction,
   normalizeMediaTypeValue,
-  persistTargetWorkspaceIfLive,
-  persistWorkspaceLocalMeta,
+  persistTargetMediaIfLive,
+  persistWorkspaceMediaIfLive,
+  refreshSections,
+  scheduleWorkspaceMediaPersistIfLive,
 } from "./shared.ts";
 
 export const mediaHandlers = {
@@ -181,9 +184,7 @@ export const mediaHandlers = {
       mediaAssets: ws.mediaAssets.filter((asset) => asset.id !== assetId),
     }));
 
-    if (isLiveMutating($.model)) {
-      persistWorkspaceLocalMeta(nextSnap.account.id ?? "", activeWorkspaceOf(nextSnap));
-    }
+    persistWorkspaceMediaIfLive($.model, nextSnap, activeWorkspaceOf(nextSnap));
 
     const next = $.evolve({
       nextSeq: seq + 1,
@@ -194,13 +195,7 @@ export const mediaHandlers = {
     if (isLiveMutating($.model)) {
       return next.run(
         DeleteMediaAssetCommand.make({ mediaId: assetId, workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
-          ),
+          Command.map((res) => mapRemoteAction(res, null, refreshSections("media"))),
         ),
       );
     }
@@ -273,7 +268,7 @@ export const mediaHandlers = {
       ],
     }));
 
-    persistTargetWorkspaceIfLive($.model, nextSnap, workspaceId);
+    persistTargetMediaIfLive($.model, nextSnap, workspaceId);
 
     return $.evolve({
       ...clearModal,
@@ -338,9 +333,7 @@ export const mediaHandlers = {
       withEditedAltText(workspace, assetId, altText),
     );
 
-    if (isLiveMutating($.model)) {
-      persistWorkspaceLocalMeta(nextSnap.account.id ?? "", activeWorkspaceOf(nextSnap));
-    }
+    scheduleWorkspaceMediaPersistIfLive($.model, nextSnap, activeWorkspaceOf(nextSnap));
 
     return $.evolve({
       composerDraft: withLibraryAltText($.model.composerDraft, assetId),

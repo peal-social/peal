@@ -60,9 +60,11 @@ import {
   isPublicUnauthRoute,
   makeHydrateWorkspaceCmd,
   makeSessionHydrateCommand,
+  mapRemoteAction,
   mergeHydratedWorkspace,
   needsWorkspaceHydration,
   prepareTikTokCreatorInfoForDraft,
+  refreshSections,
   resetSessionStatePatch,
   resetTikTokCreatorInfoPatch,
   syncDraftsForWorkspace,
@@ -521,13 +523,7 @@ export const authHandlers = {
         sessionError: null,
       }).run(
         ContinueOAuthAuthorizeCommand.make({ oauthQuery: $.model.pendingOAuthQuery }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
-          ),
+          Command.map((res) => mapRemoteAction(res, null, refreshSections("members"))),
         ),
       );
     }
@@ -1866,15 +1862,7 @@ export const authHandlers = {
         StartSocialAuthCommand.make({
           callbackPath: "/account/settings/security",
           provider,
-        }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
-          ),
-        ),
+        }).pipe(Command.map((res) => mapRemoteAction(res, null, refreshSections("members")))),
       );
     }
 

@@ -59,10 +59,12 @@ import {
   isLiveMutating,
   isTargetWorkspaceActive,
   makeHydrateWorkspaceCmd,
+  mapRemoteAction,
   maybePrepareTikTokCreatorInfoForDraft,
   mergeHydratedWorkspace,
   needsWorkspaceHydration,
-  persistWorkspaceLocalMeta,
+  persistWorkspaceLogoColorIfLive,
+  refreshSections,
   resetTikTokCreatorInfoPatch,
   syncDraftsForWorkspace,
 } from "./shared.ts";
@@ -288,11 +290,7 @@ const shouldInitHydratedComposerPlatforms = (
 const cancelAtPeriodEnd = (workspaceId: string, successMessage: string | null) =>
   CancelSubscriptionCommand.make({ cancelImmediately: false, workspaceId }).pipe(
     Command.map((res) =>
-      AppMessage.RemoteActionCompleted({
-        error: res.ok ? null : res.error,
-        ok: res.ok,
-        successMessage: res.ok ? successMessage : null,
-      }),
+      mapRemoteAction(res, successMessage, refreshSections("entitlements", "enterprise")),
     ),
   );
 
@@ -316,11 +314,11 @@ const changePlan = <Tag extends "ChangedPlanTier" | "ConfirmedKeptAccounts" | "K
           workspaceId: workspace.id,
         }).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: res.ok ? "Redirecting to Stripe Checkout…" : null,
-            }),
+            mapRemoteAction(
+              res,
+              "Redirecting to Stripe Checkout…",
+              refreshSections("entitlements", "enterprise"),
+            ),
           ),
         ),
       );
@@ -907,11 +905,7 @@ export const workspaceHandlers = {
       return next.run(
         InviteMemberCommand.make({ email, role, workspaceId: workspace.id }).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
+            mapRemoteAction(res, null, refreshSections("members", "enterprise")),
           ),
         ),
       );
@@ -942,11 +936,7 @@ export const workspaceHandlers = {
         workspaceId: workspace.id,
       }).pipe(
         Command.map((res) =>
-          AppMessage.RemoteActionCompleted({
-            error: res.ok ? null : res.error,
-            ok: res.ok,
-            successMessage: res.ok ? "Opening Stripe Billing Portal…" : null,
-          }),
+          mapRemoteAction(res, "Opening Stripe Billing Portal…", refreshSections("entitlements")),
         ),
       ),
     );
@@ -1037,11 +1027,7 @@ export const workspaceHandlers = {
       return next.run(
         RemoveMemberCommand.make({ userId: memberId, workspaceId: workspace.id }).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
+            mapRemoteAction(res, null, refreshSections("members", "enterprise")),
           ),
         ),
       );
@@ -1067,11 +1053,7 @@ export const workspaceHandlers = {
       return next.run(
         RemovePaymentMethodCommand.make({ workspaceId: workspace.id }).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
+            mapRemoteAction(res, null, refreshSections("entitlements", "enterprise")),
           ),
         ),
       );
@@ -1107,11 +1089,7 @@ export const workspaceHandlers = {
       return next.run(
         RevokeInvitationCommand.make({ invitationId, workspaceId: workspace.id }).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
+            mapRemoteAction(res, null, refreshSections("members", "enterprise")),
           ),
         ),
       );
@@ -1157,8 +1135,8 @@ export const workspaceHandlers = {
       name: nextName,
       slug: nextSlug,
     }));
-    if (liveMutating) {
-      persistWorkspaceLocalMeta(nextSnapshot.account.id ?? "", activeWorkspaceOf(nextSnapshot));
+    if (logoChanged) {
+      persistWorkspaceLogoColorIfLive($.model, nextSnapshot, activeWorkspaceOf(nextSnapshot));
     }
 
     const nextState = $.evolve({
@@ -1187,15 +1165,7 @@ export const workspaceHandlers = {
           name: nextName,
           timeZone: current.timezone,
           workspaceId: current.id,
-        }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
-          ),
-        ),
+        }).pipe(Command.map((res) => mapRemoteAction(res, null, refreshSections("members")))),
       );
     }
 
@@ -1245,15 +1215,7 @@ export const workspaceHandlers = {
           name: workspace.name,
           timeZone: $.model.wsTimezoneDraft,
           workspaceId: workspace.id,
-        }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
-          ),
-        ),
+        }).pipe(Command.map((res) => mapRemoteAction(res, null, refreshSections("members")))),
       );
     }
 
@@ -1453,11 +1415,7 @@ export const workspaceHandlers = {
           workspaceId: workspace.id,
         }).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
+            mapRemoteAction(res, null, refreshSections("members", "enterprise")),
           ),
         ),
       );
@@ -1587,9 +1545,11 @@ export const workspaceHandlers = {
     {
       error,
       failedSections,
+      hydratedPostId,
       hydrationSeq,
       isRollback,
       loadedSections,
+      replacedPostId,
       syncDrafts,
       workspace,
     }: AppMsg<"WorkspaceHydratedRemote">,
@@ -1607,6 +1567,7 @@ export const workspaceHandlers = {
       existing,
       workspace,
       loadedSections,
+      { hydratedPostId, replacedPostId },
     );
     const hasFailure = hasCoreWorkspaceHydrationFailure(error, loadedSections, failedSections);
     const wasRollback = isRollback === true || $.model.staleWorkspaceIds.includes(workspace.id);

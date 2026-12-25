@@ -23,7 +23,12 @@ import {
   updateActiveWorkspace,
 } from "../AppHelpers.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
-import { AppMessage, isLiveMutating, triggerCsvBlobDownload } from "./shared.ts";
+import {
+  isLiveMutating,
+  mapRemoteAction,
+  refreshSections,
+  triggerCsvBlobDownload,
+} from "./shared.ts";
 
 const defaultBoostDailyMinorUnits = (currency: string): number =>
   majorDecimalToMinorUnits(currencyOffset(currency) === 1 ? 5000 : 50, currency);
@@ -117,11 +122,7 @@ export const adsHandlers = {
           workspaceId: workspace.id,
         }).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: res.ok ? "Ad proposal approved" : null,
-            }),
+            mapRemoteAction(res, "Ad proposal approved", refreshSections("ads", "analytics")),
           ),
         ),
       );
@@ -224,11 +225,7 @@ export const adsHandlers = {
           workspaceId: workspace.id,
         }).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
+            mapRemoteAction(res, null, refreshSections("entitlements", "byoXApp")),
           ),
         ),
       );
@@ -309,11 +306,7 @@ export const adsHandlers = {
           workspaceId: workspace.id,
         }).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: res.ok ? "Boost proposal created" : null,
-            }),
+            mapRemoteAction(res, "Boost proposal created", refreshSections("ads")),
           ),
         ),
       );
@@ -373,13 +366,7 @@ export const adsHandlers = {
           adAccountId: accountId,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
-          ),
+          Command.map((res) => mapRemoteAction(res, null, refreshSections("ads", "analytics"))),
         ),
       );
     }
@@ -452,15 +439,7 @@ export const adsHandlers = {
           proposalId,
           reason: "Rejected by workspace owner",
           workspaceId: workspace.id,
-        }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
-          ),
-        ),
+        }).pipe(Command.map((res) => mapRemoteAction(res, null, refreshSections("ads")))),
       );
     }
 
@@ -487,11 +466,7 @@ export const adsHandlers = {
               workspaceId: workspace.id,
             }).pipe(
               Command.map((res) =>
-                AppMessage.RemoteActionCompleted({
-                  error: res.ok ? null : res.error,
-                  ok: res.ok,
-                  successMessage: res.ok ? "Rollback started" : null,
-                }),
+                mapRemoteAction(res, "Rollback started", refreshSections("ads", "analytics")),
               ),
             ),
           );
@@ -595,15 +570,7 @@ export const adsHandlers = {
           enableWrites: account.status === "writesApproved",
           monthlySpendCeilingCents,
           workspaceId: workspace.id,
-        }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
-          ),
-        ),
+        }).pipe(Command.map((res) => mapRemoteAction(res, null, refreshSections("ads")))),
       );
     }
 
@@ -671,15 +638,7 @@ export const adsHandlers = {
           enableWrites,
           monthlySpendCeilingCents: account.monthlySpendCeilingCents,
           workspaceId: workspace.id,
-        }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
-          ),
-        ),
+        }).pipe(Command.map((res) => mapRemoteAction(res, null, refreshSections("ads")))),
       );
     }
 

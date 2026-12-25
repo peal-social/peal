@@ -1403,6 +1403,10 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
 
         const hydrateCmd = HydrateWorkspaceCommand.make({
           billingEnabled: true,
+          refresh: {
+            _tag: "Sections",
+            sections: ["connections"],
+          },
           userEmail: "alex@acme.example",
           userId: "usr_alex",
           userName: "Alex Rivera",

@@ -678,6 +678,11 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
           s.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: true,
+              refresh: {
+                _tag: "Post",
+                postId: allocatedId,
+                timeZone: wsA.timezone,
+              },
               userEmail: s.model.snapshot.account.email,
               userId: s.model.snapshot.account.id ?? "",
               userName: s.model.snapshot.account.name,

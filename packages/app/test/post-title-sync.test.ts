@@ -591,6 +591,11 @@ describe("PR B: server-side post title sync across devices", () => {
           storyB.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
+              refresh: {
+                _tag: "Post",
+                postId: "post_legacy_1",
+                timeZone: wsOnB.timezone,
+              },
               userEmail: "maya@northstar.example",
               userId: "usr_b",
               userName: "Maya Chen",
@@ -675,6 +680,11 @@ describe("PR B: server-side post title sync across devices", () => {
           storyA.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
+              refresh: {
+                _tag: "Post",
+                postId: "post_legacy_1",
+                timeZone: wsOnA.timezone,
+              },
               userEmail: "maya@northstar.example",
               userId: "usr_a",
               userName: "Maya Chen",
@@ -842,6 +852,11 @@ describe("PR B: server-side post title sync across devices", () => {
           s.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
+              refresh: {
+                _tag: "Post",
+                postId: "post_untitled_draft",
+                timeZone: wsWithUntitled.timezone,
+              },
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",
@@ -1072,6 +1087,12 @@ describe("PR B: server-side post title sync across devices", () => {
           s.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
+              refresh: {
+                _tag: "Post",
+                postId: "post_dup_saved",
+                replacePostId: copy.id,
+                timeZone: wsWithLongPost.timezone,
+              },
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",

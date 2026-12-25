@@ -75,6 +75,7 @@ import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
   allocateWorkspaceHydration,
   AppMessage,
+  flushPendingWorkspaceMediaLocalMeta,
   hasWorkspaceId,
   isComposerContentDirty,
   isComposerDraftDirty,
@@ -83,9 +84,11 @@ import {
   loadPublicReviewCmd,
   makeHydrateWorkspaceCmd,
   mapRemoteAction,
-  persistTargetWorkspaceIfLive,
+  persistTargetPostIfLive,
   draftAccountId,
   prepareTikTokCreatorInfoForDraft,
+  refreshPost,
+  refreshSections,
   resetThreadsPlacesPatch,
   resolveActiveTikTokCreatorInfo,
   resolveMatchingActiveTikTokAccountId,
@@ -525,7 +528,7 @@ const commitQueueSlots = (
           remove: [...change.remove],
           timeZone: workspace.timezone,
           workspaceId: workspace.id,
-        }).pipe(Command.map((res) => mapRemoteAction(res))),
+        }).pipe(Command.map((res) => mapRemoteAction(res, null, refreshSections("queueSlots")))),
       )
     : next;
 };
@@ -1104,13 +1107,7 @@ export const publishHandlers = {
     if (isLiveMutating($.model)) {
       return next.run(
         CancelPostCommand.make({ postId, workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
-          ),
+          Command.map((res) => mapRemoteAction(res, null, refreshPost(postId, workspace.timezone))),
         ),
       );
     }
@@ -1216,11 +1213,11 @@ export const publishHandlers = {
           }),
         ).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
+            mapRemoteAction(
+              res,
+              null,
+              res.ok ? refreshPost(res.data.postId, workspace.timezone, copy.id) : undefined,
+            ),
           ),
         ),
       );
@@ -1493,7 +1490,7 @@ export const publishHandlers = {
 
       return { ...ws, posts };
     });
-    persistTargetWorkspaceIfLive($.model, nextSnapshot, workspaceId);
+    persistTargetPostIfLive($.model, nextSnapshot, workspaceId, nextPost);
 
     const savedStatusLabel: Readonly<Record<"draft" | "inReview" | "scheduled", string>> = {
       draft: "Draft saved",
@@ -1561,7 +1558,16 @@ export const publishHandlers = {
       );
     }
     if (updatedTarget !== undefined && hydration !== undefined) {
-      cmds.push(makeHydrateWorkspaceCmd($.model, updatedTarget, hydration.hydrationSeq, false));
+      cmds.push(
+        makeHydrateWorkspaceCmd(
+          $.model,
+          updatedTarget,
+          hydration.hydrationSeq,
+          false,
+          false,
+          refreshPost(postId, updatedTarget.timezone),
+        ),
+      );
     }
 
     return cmds.length > 0 ? nextState.run(...cmds) : nextState;
@@ -1841,11 +1847,7 @@ export const publishHandlers = {
           workspaceId: workspace.id,
         }).pipe(
           Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
+            mapRemoteAction(res, null, refreshPost(target.id, workspace.timezone)),
           ),
         ),
       );
@@ -1885,7 +1887,6 @@ export const publishHandlers = {
       ...ws,
       reviewShareLink: reviewUrl,
     }));
-    persistTargetWorkspaceIfLive($.model, nextSnap, workspaceId);
 
     if (isTargetActive) {
       copyTextSafely(reviewUrl);
@@ -1912,6 +1913,7 @@ export const publishHandlers = {
     $: AppUpdate<"SavedComposerPost">,
     { status }: AppMsg<"SavedComposerPost">,
   ) => {
+    flushPendingWorkspaceMediaLocalMeta();
     const draft = $.model.composerDraft;
     const workspace = activeWorkspaceOf($.model.snapshot);
     const xBilling = {
@@ -2356,7 +2358,11 @@ export const publishHandlers = {
             reviewerName,
             revision,
             workspaceId: workspace.id,
-          }).pipe(Command.map((res) => mapRemoteAction(res))),
+          }).pipe(
+            Command.map((res) =>
+              mapRemoteAction(res, null, refreshPost(postId, workspace.timezone)),
+            ),
+          ),
         )
       : next;
   },

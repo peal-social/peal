@@ -802,6 +802,11 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           s.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
+              refresh: {
+                _tag: "Post",
+                postId: pendingPostId,
+                timeZone: ws.timezone,
+              },
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",
@@ -2297,6 +2302,11 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           liveStory.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
+              refresh: {
+                _tag: "Post",
+                postId: perTargetPost.id,
+                timeZone: customWs.timezone,
+              },
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",
@@ -2365,6 +2375,12 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           liveStory.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
+              refresh: {
+                _tag: "Post",
+                postId: "post_copy_remote",
+                replacePostId: duplicatedCopy.id,
+                timeZone: customWs.timezone,
+              },
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",
@@ -2417,6 +2433,11 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           liveStory.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
+              refresh: {
+                _tag: "Post",
+                postId: perTargetPost.id,
+                timeZone: customWs.timezone,
+              },
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",
