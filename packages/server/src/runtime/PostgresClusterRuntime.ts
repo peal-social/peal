@@ -527,8 +527,9 @@ export const prunePostgresDomainRetentionOnce = (
  *   (1-query cold hydration, 0-SQL hot reads/lists, single-statement batched upserts/deletes on commit)
  * - `{ retention: false }` so Postgres row timestamps (`at`) replace per-write KV `aged:*` scans
  * - Partial alarm index (`alchemy_domain_objects_alarms`) with single-query startup recovery and fiber cleanup
- * - `SingleRunner.layer({ runnerStorage: "memory", shardingConfig: { shardsPerGroup: 1 } })` + `ClusterWorkflowEngine.layer`
- *   retaining SQL-backed `MessageStorage` while avoiding 300-shard Postgres advisory lock polling.
+ * - `SingleRunner.layer({ runnerStorage: "memory", shardingConfig: { entityMessagePollInterval: "1 hour", shardsPerGroup: 1 } })`
+ *   + `ClusterWorkflowEngine.layer` retaining SQL-backed `MessageStorage` while avoiding 300-shard Postgres advisory lock polling
+ *   and idle 10-second `cluster_messages` polling while `Peal` defines zero sagas.
  */
 export const PostgresDomainPlatformLayer: Layer.Layer<
   Platform | WorkflowEngine.WorkflowEngine | SecureRandom.SecureRandom,
@@ -1795,6 +1796,10 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
       SingleRunner.layer({
         runnerStorage: "memory",
         shardingConfig: {
+          // `Peal` currently defines zero domain sagas, so `cluster_messages` stays empty.
+          // Lower this interval if a saga is added: `DeliverAt` / `DurableClock.sleep`
+          // and shard-acquisition retries depend on it (enforced by `cluster-poll-interval.test.ts`).
+          entityMessagePollInterval: "1 hour",
           shardsPerGroup: 1,
         },
       }).pipe(Layer.provide(Digest.layerWebCrypto), Layer.orDie),
