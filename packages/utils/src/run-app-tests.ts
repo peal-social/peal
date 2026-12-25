@@ -9,6 +9,8 @@ import { spawnCapture } from "./lib/async.ts";
 import { REPO_ROOT } from "./lib/repo.ts";
 
 const PRELOAD_PATH = "../../packages/utils/src/test-preload.ts";
+const TEST_FILE_PATTERN = /\.(?:test|spec)\.[tj]sx?$/u;
+const PASS_COUNT_PATTERN = /^\s*(?<count>\d+)\s+pass$/gmu;
 
 export interface AppTestFile {
   readonly file: string;
@@ -117,7 +119,7 @@ const collectTestFiles = (
 
     if (entry.isDirectory()) {
       collectTestFiles(appDir, fullPath, out);
-    } else if (entry.isFile() && entry.name.endsWith(".test.ts")) {
+    } else if (entry.isFile() && TEST_FILE_PATTERN.test(entry.name)) {
       const rel = path.relative(appDir, fullPath).replaceAll("\\", "/");
       out.push({ file: rel, size: statSync(fullPath).size });
     }
@@ -134,7 +136,7 @@ const runPassthrough = (appDir: string, args: readonly string[]): number => {
     }
   );
 
-  return proc.exitCode;
+  return proc.exitCode ?? 1;
 };
 
 const runShards = async (
@@ -157,9 +159,28 @@ const runShards = async (
     })
   );
 
+const sumPassedTests = (outcomes: readonly ShardOutcome[]): number => {
+  let total = 0;
+
+  for (const outcome of outcomes) {
+    for (const match of outcome.output.matchAll(PASS_COUNT_PATTERN)) {
+      const count = match.groups?.["count"];
+
+      if (count !== undefined) {
+        total += Math.trunc(Number(count));
+      }
+    }
+  }
+
+  return total;
+};
+
+const stripLeadingSeparator = (argv: readonly string[]): readonly string[] =>
+  argv[0] === "--" ? argv.slice(1) : argv;
+
 const main = async (): Promise<void> => {
   const appDir = path.join(REPO_ROOT, "packages", "app");
-  const args = process.argv.slice(2).filter((token) => token !== "--");
+  const args = stripLeadingSeparator(process.argv.slice(2));
 
   if (args.length > 0) {
     const exitCode = runPassthrough(appDir, args);
@@ -173,6 +194,14 @@ const main = async (): Promise<void> => {
 
   const entries: AppTestFile[] = [];
   collectTestFiles(appDir, path.join(appDir, "test"), entries);
+  collectTestFiles(appDir, path.join(appDir, "src"), entries);
+
+  if (entries.length === 0) {
+    process.stderr.write("[app-tests] no test files found in packages/app\n");
+    process.exitCode = 1;
+
+    return;
+  }
 
   const workerCount = resolveWorkerCount(
     process.env["PEAL_APP_TEST_WORKERS"],
@@ -204,8 +233,10 @@ const main = async (): Promise<void> => {
     return;
   }
 
+  const passedTests = sumPassedTests(outcomes);
+
   process.stdout.write(
-    `[app-tests] passed ${String(entries.length)} test file(s) across ${String(shards.length)} shard(s) in ${elapsed}s\n`
+    `[app-tests] ${String(passedTests)} pass across ${String(entries.length)} file(s) in ${String(shards.length)} shard(s) (${elapsed}s)\n`
   );
 };
 
