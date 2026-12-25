@@ -75,9 +75,11 @@ describe("per-file Z3 proof runner (packages/utils/src/run-domain-proofs.ts)", (
 
     const byFile = new Map(closures.map((item) => [item.proofFile, item]));
     const postDeps = byFile.get("packages/domain/prove/Post.prove.test.ts");
+
     const adAccountDeps = byFile.get(
       "packages/domain/prove/AdAccount.prove.test.ts"
     );
+
     const approveDeps = byFile.get(
       "packages/domain/prove/ApproveAdChangeDecision.prove.test.ts"
     );
@@ -169,6 +171,7 @@ describe("per-file Z3 proof runner (packages/utils/src/run-domain-proofs.ts)", (
       );
 
       const dynamicResult = buildProofFingerprints(rootDir, "v26.0.0");
+
       const dynamicPlan = planStaleProofs({
         bypassCache: false,
         cached: {

@@ -23,8 +23,10 @@ import { normalizeRepoPath } from "./lib/git.ts";
 import { REPO_ROOT } from "./lib/repo.ts";
 
 const CACHE_SCHEMA_VERSION = 1;
+
 const CACHE_RELATIVE_PATH =
   "node_modules/.vite/task-cache/peal-prove-cache.json";
+
 const MAX_WORKERS = 4;
 
 const GLOBAL_INPUT_FILES: readonly string[] = [
@@ -251,7 +253,7 @@ const resolveWorkspaceExport = (
 
     if (subpath.startsWith(prefix)) {
       const wildcard = subpath.slice(prefix.length);
-      const mapped = target.replace("*", wildcard);
+      const mapped = target.replaceAll("*", wildcard);
 
       return resolveCandidateFile(path.resolve(pkg.dir, mapped));
     }
@@ -357,7 +359,7 @@ const extractFileDependencies = (filePath: string): ExtractedSpecifiers => {
         return;
       }
 
-      const firstArg = node.arguments[0];
+      const [firstArg] = node.arguments;
 
       if (firstArg === undefined) {
         failClosed(`missing arg in at(...) call in ${filePath}`);
@@ -658,10 +660,12 @@ const readInstalledSolverVersions = (rootDir: string): string => {
   }
 
   const domainReq = createRequire(domainManifest);
+
   const alchemyVersion = readPkgVersion(
     domainReq,
     "@alchemy.run/domain/package.json"
   );
+
   const effectVersion = readPkgVersion(domainReq, "effect/package.json");
   const vitestVersion = readPkgVersion(domainReq, "vitest/package.json");
   let z3Version = "missing";
@@ -670,6 +674,7 @@ const readInstalledSolverVersions = (rootDir: string): string => {
     const alchemyManifest = domainReq.resolve(
       "@alchemy.run/domain/package.json"
     );
+
     const alchemyReq = createRequire(alchemyManifest);
     z3Version = readPkgVersion(alchemyReq, "z3-solver/package.json");
   } catch {
@@ -804,7 +809,9 @@ export const planStaleProofs = (input: {
     closures.map((item) => item.proofFile),
     targetFiles
   );
+
   const selectedSet = new Set(selected);
+
   const fallback = closures.find(
     (item) => selectedSet.has(item.proofFile) && item.fallbackFull
   );
@@ -868,6 +875,7 @@ const runVitestProofs = async (
   args: readonly string[]
 ): Promise<number> => {
   const vitestBin = path.join(domainDir, "node_modules/.bin/vitest");
+
   const child = Bun.spawn([vitestBin, "run", "--dir", "prove", ...args], {
     cwd: domainDir,
     stderr: "inherit",
@@ -929,10 +937,13 @@ const runUncachedProofs = async (
 const main = async (): Promise<void> => {
   const parsed = parseProveCliArgs(process.argv.slice(2));
   const noCache = parsed.noCache || process.env["PEAL_PROVE_NO_CACHE"] === "1";
+
   const workers = resolveProveWorkers();
+
   const workerArgs = parsed.maxWorkersPassed
     ? []
     : [`--maxWorkers=${String(workers)}`];
+
   const domainDir = path.join(REPO_ROOT, "packages/domain");
 
   if (parsed.bypassCache) {

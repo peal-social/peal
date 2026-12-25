@@ -539,7 +539,7 @@ jobs:
       - id: setup
         uses: ./.github/actions/setup-peal
         with:
-          install-args: "--frozen-lockfile --filter peal --filter @peal/domain --ignore-scripts"
+          install-args: "--frozen-lockfile --filter peal --filter @peal/domain --filter @peal/utils --ignore-scripts"
           cache-key-prefix: vp-prove
 
       - name: Run all 10 formal SMT proofs in parallel (cached when domain/shared unchanged)
