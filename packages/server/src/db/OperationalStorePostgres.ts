@@ -1883,6 +1883,18 @@ export const OperationalStorePostgres: Layer.Layer<
 
       reapExpiredFinalAttemptJobs: (kind, limit = 20, leaseMs = DEFAULT_JOB_LEASE_MS) =>
         Effect.gen(function* () {
+          // Omit attempts >= max_attempts so the idle pre-check stays an Index Only Scan on
+          // idx_peal_scheduled_jobs_running_lease (kind, lease_expires_at) WHERE status = 'running'.
+          const expired = yield* sql`
+            SELECT 1 FROM peal_scheduled_jobs
+            WHERE kind = ${kind} AND status = 'running' AND lease_expires_at <= now()
+            ORDER BY lease_expires_at
+            LIMIT 1
+          `;
+          if (expired.length === 0) {
+            return [];
+          }
+
           const fallbackNowMs = yield* Clock.currentTimeMillis;
           const rows =
             kind === "publishPost"
