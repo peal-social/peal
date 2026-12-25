@@ -617,12 +617,14 @@ export const computeVerifyPlan = (
   const steps: VerifyStep[] = [
     {
       cmd: ["bun", "run", "check"],
+      env: { PEAL_SKIP_STATIC_PRELUDE: "1" },
       id: "check",
       label: "check (fmt + effect-tsgo oxlint + fallow dead-code)",
       phase: 1,
     },
     {
       cmd: ["bun", "run", "typecheck"],
+      env: { PEAL_SKIP_STATIC_PRELUDE: "1" },
       id: "typecheck",
       label: "typecheck (tsrs + vp workspace)",
       phase: 1,
@@ -818,11 +820,11 @@ const parseVerifyCli = (argv: readonly string[]): ParsedVerifyCli => {
   };
 };
 
-// Phase 1: static checks, one at a time because both write the Astro types of `packages/site`
+// Phase 1: static checks in parallel after the single read/write prelude runs once up front
 // Phase 2: bounded parallel suites (concurrency 3 to prevent CPU saturation timeouts)
 // Phase 3: sequential browser model + diff-scoped mutation gate with clean CPU headroom
 const PHASE_CONCURRENCY: readonly (readonly [1 | 2 | 3, number])[] = [
-  [1, 1],
+  [1, 2],
   [2, 3],
   [3, 1],
 ];
@@ -857,11 +859,52 @@ const runPhaseSequence = async (
   return await runPhaseSequence(rootDir, plan, index + 1, collected);
 };
 
+const runStaticPrelude = async (
+  rootDir: string
+): Promise<VerifyStepOutcome | undefined> => {
+  const startedAt = performance.now();
+  const env = sanitizedEnv(rootDir);
+
+  const [patchResult, astroResult] = await Promise.all([
+    spawnCapture({
+      cmd: ["bun", "packages/utils/src/patch-typescript.ts", "--strict"],
+      cwd: rootDir,
+      env,
+    }),
+    spawnCapture({
+      cmd: ["bun", "packages/utils/src/ensure-astro-sync.ts"],
+      cwd: rootDir,
+      env,
+    }),
+  ]);
+
+  if (patchResult.exitCode === 0 && astroResult.exitCode === 0) {
+    return undefined;
+  }
+
+  return {
+    durationMs: Math.round(performance.now() - startedAt),
+    id: "check",
+    label: "static prelude (effect-tsgo patch + astro sync)",
+    ok: false,
+    output: [patchResult.output, astroResult.output]
+      .filter((text) => text.length > 0)
+      .join("\n"),
+  };
+};
+
 const executePlanPhases = async (
   rootDir: string,
   plan: VerifyPlan
-): Promise<readonly VerifyStepOutcome[]> =>
-  await runPhaseSequence(rootDir, plan, 0, []);
+): Promise<readonly VerifyStepOutcome[]> => {
+  const preludeFailure = await runStaticPrelude(rootDir);
+
+  if (preludeFailure !== undefined) {
+    return [preludeFailure];
+  }
+
+  return await runPhaseSequence(rootDir, plan, 0, []);
+};
 
 const emitVerifyReport = (
   plan: VerifyPlan,

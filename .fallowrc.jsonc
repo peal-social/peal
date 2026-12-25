@@ -4,8 +4,10 @@
   // Tooling, config, and test-harness entry points outside built-in plugin discovery.
   "supportEntry": [
     "oxfmt.config.ts",
+    "packages/utils/src/ensure-astro-sync.ts",
     "packages/utils/src/local-pre-push.ts",
     "packages/utils/src/verify.ts",
+    "packages/utils/src/run-check.ts",
     "packages/utils/src/mutate-diff.ts",
     "packages/utils/src/mutant-preload.ts",
     "packages/utils/src/run-tla.ts",
