@@ -8,10 +8,15 @@ export interface PealSettingsListHeaderColumn {
   readonly label: string;
 }
 
-export interface PealSettingsListCardOptions<M, C extends View.Children<M> = []> {
+export interface PealSettingsListCardOptions<
+  M,
+  C extends View.Children<M> = [],
+  A extends View.Children<M> = [],
+> {
   readonly children: C;
   readonly className?: string;
   readonly columns?: readonly PealSettingsListHeaderColumn[];
+  readonly footerAction?: A;
   readonly footerText?: string;
   readonly headerClassName?: string;
   readonly key?: string;
@@ -23,9 +28,13 @@ export interface PealSettingsListCardOptions<M, C extends View.Children<M> = []>
  * List / DataTable card with rounded-2xl border, hairline `divide-y` rows,
  * clean column headers, and optional pagination footer strip.
  */
-export const PealSettingsListCard = <M, C extends View.Children<M> = []>(
+export const PealSettingsListCard = <
+  M,
+  C extends View.Children<M> = [],
+  A extends View.Children<M> = [],
+>(
   h: Html.H<M>,
-  options: PealSettingsListCardOptions<M, C>,
+  options: PealSettingsListCardOptions<M, C, A>,
 ) => {
   const root = options.key === undefined ? h.section : h.section.key(options.key);
   const hasColumns = options.columns !== undefined && options.columns.length > 0;
@@ -70,11 +79,16 @@ export const PealSettingsListCard = <M, C extends View.Children<M> = []>(
             ),
           ),
       h.div.class("divide-y divide-gray-200 dark:divide-obsidian-800").children(options.children),
-      options.footerText !== undefined &&
+      (options.footerText !== undefined ||
+        (options.footerAction !== undefined && options.footerAction.length > 0)) &&
         h.div
           .class(
             "flex flex-wrap items-center justify-between gap-2 border-t border-gray-200 bg-gray-50/50 px-5 py-3 text-xs text-gray-500 dark:border-obsidian-800 dark:bg-obsidian-950/30 dark:text-obsidian-400",
           )
-          .children(h.span.class("tabular-nums").children(options.footerText)),
+          .children(
+            options.footerText !== undefined &&
+              h.span.class("tabular-nums").children(options.footerText),
+            ...(options.footerAction ?? []),
+          ),
     );
 };

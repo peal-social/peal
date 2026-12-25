@@ -1,6 +1,7 @@
 import type { PealThemeMode } from "@peal/ui/app";
 import { Command } from "effect/ui";
 import { isLiveBrowserSession, setActiveBackendWorkspaceId } from "../../api/PealBackendClient.ts";
+import { ANALYTICS_PAGE_SIZE } from "../../features/analytics/AnalyticsView.ts";
 import { makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
 import { saveThemePreference, syncDocumentThemeClass } from "../../persistence/AppPersistence.ts";
 import { AppRoute } from "../../routes.ts";
@@ -46,6 +47,15 @@ import {
   resetTikTokCreatorInfoPatch,
   syncDraftsForWorkspace,
 } from "./shared.ts";
+
+const analyticsRouteResetPatch = (
+  activeWorkspaceChanged: boolean,
+  routeChanged: boolean,
+  hasSessionReset: boolean,
+) =>
+  activeWorkspaceChanged || routeChanged || hasSessionReset
+    ? { analyticsVisibleRows: ANALYTICS_PAGE_SIZE }
+    : {};
 
 const addStaleWorkspaceId = (
   staleWorkspaceIds: readonly string[],
@@ -361,6 +371,11 @@ export const chromeHandlers = {
       commandQuery: "",
       ...composerRoutePatch,
       ...tiktokRouteLoad.patch,
+      ...analyticsRouteResetPatch(
+        activeWorkspaceChanged,
+        route._tag !== $.model.route._tag,
+        sessionReset !== undefined,
+      ),
       copiedFieldId: null,
       filterPopoverQuery: "",
       hoveredChartIndex: null,
@@ -518,6 +533,7 @@ export const chromeHandlers = {
     setActiveBackendWorkspaceId("");
 
     return $.evolve({
+      analyticsVisibleRows: ANALYTICS_PAGE_SIZE,
       authError: null,
       authStatus: "authenticated" as const,
       composerBaselineDraft: demoDraft,

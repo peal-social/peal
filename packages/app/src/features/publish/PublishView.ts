@@ -156,7 +156,14 @@ const computeWeekModel = (offsetWeeks: number, useCurrentDate: boolean, timezone
         : `Week of ${startMonth} ${first.dateNumber}–${endMonth} ${last.dateNumber}, ${String(last.year)}`;
   }
 
-  return { days, rangeLabel };
+  const lastDay = addCalendarDays(monday.year, monday.month, monday.day, 6);
+
+  return {
+    days,
+    firstDate: { day: monday.day, month: monday.month, year: monday.year },
+    lastDate: { day: lastDay.day, month: lastDay.month, year: lastDay.year },
+    rangeLabel,
+  };
 };
 
 const computeMonthModel = (offsetMonths: number, useCurrentDate: boolean, timezone: string) => {
@@ -212,7 +219,12 @@ const computeMonthModel = (offsetMonths: number, useCurrentDate: boolean, timezo
     })),
   ];
 
-  return { cells, monthTitle };
+  return {
+    cells,
+    firstDate: { day: 1, month, year },
+    lastDate: { day: totalDays, month, year },
+    monthTitle,
+  };
 };
 
 const statusLabel: Readonly<Record<PostStatus, string>> = {
@@ -369,7 +381,48 @@ export const compareScheduledOrder = (
   return (left.sortOrder - right.sortOrder) * sign;
 };
 
-const groupPostsByLocalDate = (
+const ISO_DATE_PREFIX_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]|$)/u;
+
+interface CalendarDateBoundsRef {
+  readonly day: number;
+  readonly month: number;
+  readonly year: number;
+}
+
+/**
+ * Conservatively narrows posts to those whose timestamp can fall within
+ * `[firstDate, lastDate]` in any IANA time zone (UTC-12 to UTC+14, DST
+ * transitions, and arbitrary ISO-8601 offsets) using a ±2-day buffer.
+ * Non-ISO date strings pass through so `localDateKeyInZone` decides them
+ * identically to the unfiltered path.
+ */
+export const filterPostsNearCalendarWindow = (
+  posts: readonly SamplePost[],
+  firstDate: CalendarDateBoundsRef,
+  lastDate: CalendarDateBoundsRef,
+): readonly SamplePost[] => {
+  const start = addCalendarDays(firstDate.year, firstDate.month, firstDate.day, -2);
+  const end = addCalendarDays(lastDate.year, lastDate.month, lastDate.day, 2);
+  const startKey = formatDateKey(start.year, start.month, start.day);
+  const endKey = formatDateKey(end.year, end.month, end.day);
+
+  return posts.filter((post) => {
+    const scheduledAt = post.scheduledAt;
+    if (scheduledAt === null || scheduledAt === undefined || scheduledAt.length === 0) {
+      return false;
+    }
+
+    if (!ISO_DATE_PREFIX_RE.test(scheduledAt)) {
+      return true;
+    }
+
+    const datePrefix = scheduledAt.slice(0, 10);
+
+    return datePrefix >= startKey && datePrefix <= endKey;
+  });
+};
+
+export const groupPostsByLocalDate = (
   posts: readonly SamplePost[],
   timezone: string,
 ): ReadonlyMap<string, readonly SamplePost[]> => {
@@ -388,6 +441,20 @@ const groupPostsByLocalDate = (
   }
 
   return postsByDate;
+};
+
+/** Pre-filters, sorts, and groups posts for a calendar range without parsing out-of-window posts. */
+export const groupPostsForCalendarWindow = (
+  posts: readonly SamplePost[],
+  firstDate: CalendarDateBoundsRef,
+  lastDate: CalendarDateBoundsRef,
+  sort: PublishSort,
+  timezone: string,
+): ReadonlyMap<string, readonly SamplePost[]> => {
+  const inWindow = filterPostsNearCalendarWindow(posts, firstDate, lastDate);
+  const sortedWindow = sortPosts(inWindow, sort);
+
+  return groupPostsByLocalDate(sortedWindow, timezone);
 };
 
 const calendarStepClass =
@@ -443,25 +510,42 @@ const renderCalendarToolbar = <M>(
       h.span.class("tabular-nums").children(config.rightLabel),
     );
 
-const sortPosts = (posts: readonly SamplePost[], sort: PublishSort): readonly SamplePost[] =>
-  posts.toSorted((left, right) => {
-    if (sort === "soonest") {
-      return compareScheduledOrder(left, right, "asc");
-    }
+const sortPosts = (posts: readonly SamplePost[], sort: PublishSort): readonly SamplePost[] => {
+  if (sort === "title") {
+    return posts.toSorted((left, right) => left.title.localeCompare(right.title));
+  }
 
-    if (sort === "latest") {
-      return compareScheduledOrder(left, right, "desc");
-    }
+  const sign = sort === "latest" ? -1 : 1;
+  const keyed = posts.map((post) => ({
+    epochMs: scheduledEpochMsOf(post.scheduledAt),
+    post,
+  }));
 
+  keyed.sort((left, right) => {
     if (sort === "status") {
-      return (
-        statusSortRank[left.status] - statusSortRank[right.status] ||
-        compareScheduledOrder(left, right, "asc")
-      );
+      const statusDiff = statusSortRank[left.post.status] - statusSortRank[right.post.status];
+      if (statusDiff !== 0) {
+        return statusDiff;
+      }
     }
 
-    return left.title.localeCompare(right.title);
+    if (left.epochMs !== null && right.epochMs !== null) {
+      return (left.epochMs - right.epochMs) * sign;
+    }
+
+    if (left.epochMs !== null) {
+      return -1;
+    }
+
+    if (right.epochMs !== null) {
+      return 1;
+    }
+
+    return (left.post.sortOrder - right.post.sortOrder) * sign;
   });
+
+  return keyed.map((entry) => entry.post);
+};
 
 const renderPostCardActions = <M>(
   h: Html.H<M>,
@@ -758,6 +842,12 @@ const renderPostCardRow = <M>(
     );
 };
 
+const sortPostsForMode = (
+  posts: readonly SamplePost[],
+  viewMode: PublishViewMode,
+  sort: PublishSort,
+): readonly SamplePost[] => (viewMode === "list" ? sortPosts(posts, sort) : []);
+
 /**
  * Unified `Publish` screen combining reusable 2-level searchable Filter, Display popover
  * (`Cards` / `Rows` density, Ordering, Published toggle, Display Properties), hairline
@@ -790,7 +880,7 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
     return true;
   });
 
-  const sorted = sortPosts(filtered, options.sort);
+  const sorted = sortPostsForMode(filtered, options.viewMode, options.sort);
   const showPreview = options.displayProps.includes("preview");
   const showPlatforms = options.displayProps.includes("platforms");
   const showSchedule = options.displayProps.includes("schedule");
@@ -1190,7 +1280,13 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
           options.useCurrentDate === true,
           options.timezone,
         );
-        const postsByDate = groupPostsByLocalDate(sorted, options.timezone);
+        const postsByDate = groupPostsForCalendarWindow(
+          filtered,
+          weekModel.firstDate,
+          weekModel.lastDate,
+          options.sort,
+          options.timezone,
+        );
 
         return h.div.class("space-y-2").children(
           renderCalendarToolbar(h, {
@@ -1328,7 +1424,13 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
           options.useCurrentDate === true,
           options.timezone,
         );
-        const postsByDate = groupPostsByLocalDate(sorted, options.timezone);
+        const postsByDate = groupPostsForCalendarWindow(
+          filtered,
+          monthModel.firstDate,
+          monthModel.lastDate,
+          options.sort,
+          options.timezone,
+        );
 
         return h.div.class("space-y-2").children(
           renderCalendarToolbar(h, {
@@ -1336,7 +1438,7 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
             nextAriaLabel: "Next month",
             onCalendarStep: options.onCalendarStep,
             prevAriaLabel: "Previous month",
-            rightLabel: `${formatViewingCount(sorted.length, options.posts.length, "post")} · ${options.timezone}`,
+            rightLabel: `${formatViewingCount(filtered.length, options.posts.length, "post")} · ${options.timezone}`,
             title: monthModel.monthTitle,
           }),
           h.div.class("overflow-hidden rounded-2xl border border-border bg-card").children(

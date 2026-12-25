@@ -319,10 +319,15 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         tiktokAdsConfigured: isTikTokAdsConfigured(model.oauthProviders),
       }),
     Analytics: () => {
-      const filteredOrganicMetrics =
-        model.analyticsOriginFilter === "all"
-          ? workspace.organicMetrics
-          : workspace.organicMetrics.filter((row) => row.origin === model.analyticsOriginFilter);
+      const csvValue = model.analyticsCsvOpen
+        ? buildOrganicCsv(
+            model.analyticsOriginFilter === "all"
+              ? workspace.organicMetrics
+              : workspace.organicMetrics.filter(
+                  (row) => row.origin === model.analyticsOriginFilter,
+                ),
+          )
+        : "";
 
       return AnalyticsView(h, {
         activeMetric: model.analyticsMetric,
@@ -335,7 +340,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         onCopyCsv: AppMessage.CopiedValue({
           fieldId: "analytics-csv",
           label: "Organic CSV",
-          value: model.analyticsCsvOpen ? buildOrganicCsv(filteredOrganicMetrics) : "",
+          value: csvValue,
         }),
         onDownloadCsv: AppMessage.DownloadedAnalyticsCsv(),
         onHoverChartPoint: (index) => AppMessage.HoveredChartPoint({ index }),
@@ -343,8 +348,10 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         onSelectChartRange: (range) => AppMessage.ChangedChartRange({ range }),
         onSelectMetric: (metric) => AppMessage.ChangedAnalyticsMetric({ metric }),
         onSelectOriginFilter: (filter) => AppMessage.ChangedAnalyticsOriginFilter({ filter }),
+        onShowMore: AppMessage.ShowedMoreAnalyticsRows(),
         onToggleCsvPreview: AppMessage.ToggledAnalyticsCsvPreview(),
         originFilter: model.analyticsOriginFilter,
+        visibleRows: model.analyticsVisibleRows,
       });
     },
     Connect: () => null,

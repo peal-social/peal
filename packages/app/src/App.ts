@@ -61,6 +61,7 @@ import {
   renderMainWorkspaceRoute,
   renderWorkspaceModals,
 } from "./app/views/AppWorkspaceRouter.ts";
+import { ANALYTICS_PAGE_SIZE } from "./features/analytics/AnalyticsView.ts";
 import { makeDefaultComposerDraft } from "./features/composer/ComposerView.ts";
 import { defaultMediaDisplayProps } from "./features/media/MediaView.ts";
 import {
@@ -250,6 +251,7 @@ export const App = Html.component({
       analyticsCsvOpen: false,
       analyticsMetric: "impressions",
       analyticsOriginFilter: "all",
+      analyticsVisibleRows: ANALYTICS_PAGE_SIZE,
       apiKeyPreset: "all",
       apiKeyScopes: [...allApiKeyScopes],
       auditCategory: "all",

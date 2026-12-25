@@ -2,7 +2,7 @@ import { currencyOffset, exceedsSpendCeiling, majorDecimalToMinorUnits } from "@
 import { formatMinorCurrency } from "@peal/ui/app";
 import { Command } from "effect/ui";
 import { adChangeAddsSpend } from "../../features/ads/AdsView.ts";
-import { buildOrganicCsv } from "../../features/analytics/AnalyticsView.ts";
+import { ANALYTICS_PAGE_SIZE, buildOrganicCsv } from "../../features/analytics/AnalyticsView.ts";
 import { workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
 import type { SampleChangeProposal, SampleWorkspace } from "../../state/WorkspaceData.ts";
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
@@ -176,10 +176,17 @@ export const adsHandlers = {
   ChangedAnalyticsOriginFilter: (
     $: AppUpdate<"ChangedAnalyticsOriginFilter">,
     { filter }: AppMsg<"ChangedAnalyticsOriginFilter">,
-  ) => $.evolve({ analyticsOriginFilter: filter }),
+  ) => $.evolve({ analyticsOriginFilter: filter, analyticsVisibleRows: ANALYTICS_PAGE_SIZE }),
 
   ChangedChartRange: ($: AppUpdate<"ChangedChartRange">, { range }: AppMsg<"ChangedChartRange">) =>
-    $.evolve({ chartRange: range, hoveredChartIndex: null }),
+    $.evolve({
+      analyticsVisibleRows: ANALYTICS_PAGE_SIZE,
+      chartRange: range,
+      hoveredChartIndex: null,
+    }),
+
+  ShowedMoreAnalyticsRows: ($: AppUpdate<"ShowedMoreAnalyticsRows">) =>
+    $.evolve({ analyticsVisibleRows: $.model.analyticsVisibleRows + ANALYTICS_PAGE_SIZE }),
 
   ChangedXBillingMode: (
     $: AppUpdate<"ChangedXBillingMode">,

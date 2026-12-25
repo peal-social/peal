@@ -4,6 +4,7 @@ import { initialsOf } from "@peal/ui/app";
 import * as Schema from "effect/Schema";
 import { Command } from "effect/ui";
 import { appUrl, setActiveBackendWorkspaceId } from "../../api/PealBackendClient.ts";
+import { ANALYTICS_PAGE_SIZE } from "../../features/analytics/AnalyticsView.ts";
 import { makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
 import { defaultMembersDisplayProps } from "../../features/settings/WorkspaceSettingsViews.ts";
 import {
@@ -66,6 +67,9 @@ import {
   resetTikTokCreatorInfoPatch,
   syncDraftsForWorkspace,
 } from "./shared.ts";
+
+const analyticsWorkspaceResetPatch = (workspaceChanged: boolean) =>
+  workspaceChanged ? { analyticsVisibleRows: ANALYTICS_PAGE_SIZE } : {};
 
 const isSingleEmailAddress = Schema.is(SingleEmailAddress);
 
@@ -795,6 +799,7 @@ export const workspaceHandlers = {
 
     return $.evolve({
       activeModal: "none" as const,
+      analyticsVisibleRows: ANALYTICS_PAGE_SIZE,
       newWorkspaceName: "",
       newWorkspaceSlug: "",
       nextSeq: seq + 1,
@@ -986,6 +991,7 @@ export const workspaceHandlers = {
     return $.evolve({
       acctDefaultWorkspaceDraft: address,
       activeModal: "none" as const,
+      analyticsVisibleRows: ANALYTICS_PAGE_SIZE,
       composerBaselineDraft: createdDraft,
       composerDraft: createdDraft,
       modalSubmitting: false,
@@ -1320,6 +1326,7 @@ export const workspaceHandlers = {
 
     return $.evolve({
       acctDefaultWorkspaceDraft: targetAddress,
+      analyticsVisibleRows: ANALYTICS_PAGE_SIZE,
       onboardingRole: role,
       snapshot: {
         ...$.model.snapshot,
@@ -1378,6 +1385,7 @@ export const workspaceHandlers = {
     );
     const next = $.evolve({
       ...modalClosePatch,
+      ...analyticsWorkspaceResetPatch(workspaceChanged),
       commandPaletteOpen: false,
       commandQuery: "",
       ...switchedDraftPatch,
@@ -1553,6 +1561,7 @@ export const workspaceHandlers = {
     const nextState = $.evolve({
       ...modalClosePatch,
       acctDefaultWorkspaceDraft: resolvedDefaultSlug,
+      analyticsVisibleRows: ANALYTICS_PAGE_SIZE,
       adDailyCapDrafts: {},
       adMonthlyCeilingDrafts: {},
       composerPreviewPlatform: null,

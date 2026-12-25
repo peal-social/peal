@@ -22,6 +22,7 @@ import {
   ThreadsPlaceSchema,
   TikTokCreatorInfoSchema,
 } from "../../api/PealBackendClient.ts";
+import { ANALYTICS_PAGE_SIZE } from "../../features/analytics/AnalyticsView.ts";
 import { ComposerDraft, makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
 import {
   readWorkspaceLocalMeta,
@@ -250,6 +251,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedAdsTab: { tab: Schema.Literals(["overview", "queue", "accounts"]) },
   ChangedAnalyticsMetric: { metric: Schema.Literals(["impressions", "engagements", "views"]) },
   ChangedAnalyticsOriginFilter: { filter: Schema.Literals(["all", "peal", "native"]) },
+  ShowedMoreAnalyticsRows: {},
   ChangedAuditCategory: {
     category: Schema.Literals(["all", "ads", "auth", "keys", "connections", "workspace"]),
   },
@@ -792,6 +794,7 @@ export const AppModel = Schema.Struct({
   analyticsCsvOpen: Schema.Boolean,
   analyticsMetric: Schema.Literals(["impressions", "engagements", "views"]),
   analyticsOriginFilter: Schema.Literals(["all", "peal", "native"]),
+  analyticsVisibleRows: Schema.Finite,
   apiKeyPreset: Schema.Literals(["all", "readOnly", "restricted"]),
   apiKeyScopes: Schema.Array(Schema.String),
   auditCategory: Schema.Literals(["all", "ads", "auth", "keys", "connections", "workspace"]),
@@ -1923,6 +1926,7 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   adMonthlyCeilingDrafts: {},
   analyticsConsent: "unavailable" as const,
   analyticsConsentUserId: null,
+  analyticsVisibleRows: ANALYTICS_PAGE_SIZE,
   authEmail: "",
   authError: null,
   authName: "",
