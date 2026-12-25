@@ -34,7 +34,7 @@ const CELL_BORDER_BY_INDEX: readonly string[] = [
 const preparedCloudCards = cloudCards.map((card, idx) => {
   const priceParts = card.priceLabel.split("/");
   const priceAmount = priceParts[0] ?? card.priceLabel;
-  const isForever = card.tier === "free" || priceParts[1] === undefined;
+  const isForever = priceParts[1] === undefined;
   const isLast = idx === cloudCards.length - 1;
 
   const ctaVariant: "primary" | "secondary" = card.featured
@@ -61,6 +61,7 @@ const preparedCloudCards = cloudCards.map((card, idx) => {
       card.featured ? "text-foreground-soft" : "text-muted-foreground"
     ),
     highlights: card.highlightItems,
+    monthlyPriceUsdCents: card.monthlyPriceUsdCents,
     name: card.name,
     priceAmount,
     priceCadence: isForever ? "forever" : "a month",
@@ -101,13 +102,18 @@ const preparedCloudCards = cloudCards.map((card, idx) => {
             </p>
           </div>
 
-          <div class="flex items-baseline gap-[7px]">
+          <div class="flex flex-wrap items-baseline gap-x-[7px] gap-y-1">
             <span class="text-foreground text-[36px] leading-none font-semibold tracking-[-0.02em] tabular-nums">
               {card.priceAmount}
             </span>
             <span class="text-muted-foreground text-[15px] leading-none font-medium tracking-[-0.02em]">
               {card.priceCadence}
             </span>
+            {card.monthlyPriceUsdCents > 0 && (
+              <span class="text-muted-foreground text-[13px] leading-none font-normal tracking-[-0.01em]">
+                excl. tax
+              </span>
+            )}
           </div>
 
           <ul class="space-y-1.5">

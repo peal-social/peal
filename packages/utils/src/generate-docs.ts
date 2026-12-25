@@ -1571,6 +1571,10 @@ const describeFollowUp = (platform: SocialPlatform): string => {
     return "Reply chain";
   }
 
+  if (platform === "youtube") {
+    return "First comment (pending Google approval on Peal Cloud)";
+  }
+
   const { followUps } = platformRules[platform];
 
   if (followUps === undefined) {
