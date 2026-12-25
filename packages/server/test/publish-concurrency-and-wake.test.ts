@@ -381,7 +381,7 @@ describe("immediate worker wake on enqueue", () => {
           const { sharedLayer } = yield* makeConnectionHarness({
             config: { billingEnabled: false, ...xConfig },
             onOutbound: (request) => {
-              if (request.url.startsWith("https://hooks.wake-test.example")) {
+              if (new URL(request.url).hostname === "hooks.wake-test.example") {
                 deliveredUrls.push(request.url);
 
                 return Deferred.succeed(delivered, undefined).pipe(
@@ -849,7 +849,7 @@ describe("immediate worker wake on enqueue", () => {
         const { sharedLayer } = yield* makeConnectionHarness({
           config: { billingEnabled: false, ...xConfig },
           onOutbound: (request) => {
-            if (request.url.startsWith("https://hooks.nowake.example")) {
+            if (new URL(request.url).hostname === "hooks.nowake.example") {
               deliveredUrls.push(request.url);
 
               return Deferred.succeed(delivered, undefined).pipe(
@@ -1144,5 +1144,110 @@ describe("concurrent dispatch throughput, multi-tenant fairness, and clean shutd
           }).pipe(Effect.provide(sharedLayer));
         }),
       ),
+    30_000,
+  );
+
+  it.effect(
+    "bounds concurrent OAuth token renewals during a lapsed-login publish burst",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          let inflightRefreshes = 0;
+          let peakRefreshes = 0;
+          let refreshSeq = 0;
+          const reachedFourRefreshes = yield* Deferred.make<void>();
+          const releaseFirstWave = yield* Deferred.make<void>();
+
+          const { runtime, sharedLayer } = yield* makeConnectionHarness({
+            config: { billingEnabled: false, ...xConfig },
+            onOutbound: (request) => {
+              const { pathname } = new URL(request.url);
+              if (pathname === "/2/oauth2/token") {
+                return Effect.acquireUseRelease(
+                  Effect.gen(function* () {
+                    inflightRefreshes += 1;
+                    peakRefreshes = Math.max(peakRefreshes, inflightRefreshes);
+                    refreshSeq += 1;
+                    const wave = refreshSeq;
+                    if (inflightRefreshes === 4) {
+                      yield* Deferred.succeed(reachedFourRefreshes, undefined);
+                    }
+
+                    return wave;
+                  }),
+                  (wave) =>
+                    (wave <= 4 ? Deferred.await(releaseFirstWave) : Effect.void).pipe(
+                      Effect.as(
+                        jsonReply({
+                          access_token: `tok_fresh_${String(wave)}`,
+                          expires_in: 7200,
+                          refresh_token: `ref_fresh_${String(wave)}`,
+                          scope: "tweet.read tweet.write users.read offline.access",
+                          token_type: "bearer",
+                        }),
+                      ),
+                    ),
+                  () =>
+                    Effect.sync(() => {
+                      inflightRefreshes -= 1;
+                    }),
+                );
+              }
+              if (pathname === "/2/tweets") {
+                return jsonReply({ data: { id: "tw_renewed", text: "ok" } });
+              }
+
+              return jsonReply({});
+            },
+          });
+
+          yield* Effect.gen(function* () {
+            const dueMs = (yield* Clock.currentTimeMillis) - 60_000;
+
+            yield* Effect.forEach(
+              Array.from({ length: 12 }, (_, index) => index),
+              (index) =>
+                Effect.gen(function* () {
+                  const ws = WorkspaceId.make(`ws_lapsed_${String(index)}`);
+                  const prefix = `lapsed${String(index)}`;
+                  yield* seedConnectionWorkspace({ prefix, tier: "pro", workspaceId: ws });
+                  const acc = yield* seedXAccount({
+                    accountId: `soc_lapsed_${String(index)}`,
+                    expiresInMs: -60_000,
+                    oauthClientId: "x_peal_client",
+                    prefix,
+                    workspaceId: ws,
+                  });
+                  yield* scheduleXPostAt({
+                    postId: `post_lapsed_${String(index)}`,
+                    prefix,
+                    scheduledAtMs: dueMs,
+                    socialAccountId: acc,
+                    text: `lapsed_${String(index)}`,
+                    workspaceId: ws,
+                  });
+                }),
+              { concurrency: 4 },
+            );
+            yield* runtime.control.drain;
+
+            const cycle = yield* Effect.forkChild(runPostDispatchOnce());
+            yield* Deferred.await(reachedFourRefreshes);
+            yield* yieldTurns();
+
+            // All 12 workspaces are publishing concurrently, yet at most 4 renewals run at once.
+            expect(peakRefreshes).toBe(4);
+
+            yield* Deferred.succeed(releaseFirstWave, undefined);
+            const summary = yield* Fiber.join(cycle);
+            expect(summary.completedJobs).toBe(12);
+            expect(summary.publishedTargets).toBe(12);
+            expect(summary.failedTargets).toBe(0);
+            expect(summary.retriedJobs).toBe(0);
+            expect(peakRefreshes).toBe(4);
+          }).pipe(Effect.provide(sharedLayer));
+        }),
+      ),
+    30_000,
   );
 });

@@ -15,8 +15,8 @@ export interface JobWake<Kind extends string = string> {
   /** Captures the current wake generation for `kind` before claiming due jobs. */
   readonly snapshot: (kind: Kind) => number;
   /**
-   * Waits until `maxWait` elapses, a due job arrives after `sinceSeq`, or an upcoming job reaches
-   * its `runAtMs`.
+   * Waits until `maxWait` elapses, a due job arrives after `sinceSeq`, or the earliest tracked
+   * future `runAtMs` becomes due (additional later timestamps fall back to the periodic poll).
    */
   readonly wait: (kind: Kind, maxWait: Duration.Input, sinceSeq: number) => Effect.Effect<void>;
 }

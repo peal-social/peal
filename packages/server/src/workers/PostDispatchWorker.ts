@@ -1801,10 +1801,15 @@ const loadPublishLogin = (input: {
       return { isRenewalPending: false, login: stored };
     }
 
+    const serviceUrl =
+      Result.isSuccess(stored) && "serviceUrl" in stored.success.credentials
+        ? stored.success.credentials.serviceUrl
+        : undefined;
     const renewal = yield* renewSocialLogin({
       accountRefId: socialAccountId,
       headers: input.headers,
       neededForMs: LOGIN_NEEDED_FOR_MS,
+      ...(serviceUrl === undefined ? {} : { serviceUrl }),
     });
     const login = yield* load;
     const renewedMs = yield* Clock.currentTimeMillis;
