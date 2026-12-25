@@ -45,7 +45,24 @@ import {
   eventOwnerRecord,
   needsEventForOwner,
 } from "./DomainObjectOwnership.ts";
-import { isUnkeptInput, UNLOGGED_VIEW_OBJECTS, withRecentSources } from "./ViewStorage.ts";
+import {
+  applySnapshotDelta,
+  computeSnapshotDelta,
+  decodeViewSnapshotDelta,
+  isSnapshotDeltaKey,
+  parseSnapshotDeltaSeq,
+  shouldCompactAfterDelta,
+  shouldCompactBeforeDelta,
+  SNAPSHOT_KEY,
+  SnapshotDeltaApplyError,
+  snapshotDeltaKey,
+} from "./ViewSnapshotDelta.ts";
+import {
+  isUnkeptInput,
+  isViewObject,
+  UNLOGGED_VIEW_OBJECTS,
+  withRecentSources,
+} from "./ViewStorage.ts";
 
 const MAX_CACHED_INSTANCES = 4096;
 /** Characters of stored text the cached objects keep in memory together: 256 MiB at two bytes each. */
@@ -200,9 +217,24 @@ interface RunningObjectInstance {
   readonly retain: () => void;
 }
 
+interface SnapshotState {
+  readonly baseLength: number;
+  readonly deltaBytes: number;
+  readonly deltaKeys: readonly string[];
+  readonly nextSeq: number;
+  readonly value: Schema.Json;
+}
+
 interface TxOverlay {
   /** By log, the last of the rows at its start that this transaction deleted. */
   readonly goneThrough: Map<string, string>;
+  /**
+   * View snapshot staged inside this transaction:
+   * - `undefined`: untouched in this transaction (inherit committed snapshot)
+   * - `null`: deleted in this transaction
+   * - `SnapshotState`: written in this transaction
+   */
+  snap?: SnapshotState | null | undefined;
   readonly staged: Map<string, string | null>;
 }
 
@@ -776,6 +808,8 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         let invalidated = false;
         let disposed = false;
         let activeTx: TxOverlay | undefined;
+        let snap: SnapshotState | undefined;
+        const isDeltaView = isViewObject(fullId);
         const cache = new Map<string, string>();
         let cachedLength = 0;
 
@@ -798,6 +832,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           }
         };
         const forgetAll = (): void => {
+          snap = undefined;
           cache.clear();
           resize(-cachedLength);
         };
@@ -820,8 +855,151 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           if (key.startsWith("scheduled:") && cache.get(key) !== CANCELLED_SCHEDULED_VALUE) {
             return;
           }
+          if (key === SNAPSHOT_KEY || isSnapshotDeltaKey(key)) {
+            snap = undefined;
+          }
           forget(key);
         };
+
+        const currentDeltaKeys = (): readonly string[] => {
+          const keys = new Set<string>();
+          for (const key of cache.keys()) {
+            if (isSnapshotDeltaKey(key)) {
+              keys.add(key);
+            }
+          }
+          if (activeTx !== undefined) {
+            for (const [key, val] of activeTx.staged) {
+              if (!isSnapshotDeltaKey(key)) {
+                continue;
+              }
+              if (val === null) {
+                keys.delete(key);
+              } else {
+                keys.add(key);
+              }
+            }
+          }
+
+          return [...keys].toSorted(compareKeysAsc);
+        };
+
+        const reconstructSnap = (): Effect.Effect<
+          SnapshotState | undefined,
+          Schema.SchemaError | SnapshotDeltaApplyError
+        > =>
+          Effect.gen(function* () {
+            const raw = cache.get(SNAPSHOT_KEY);
+            if (raw === undefined) {
+              return undefined;
+            }
+            let value = yield* callOnce<Schema.Json>(decodeJsonUnknown(raw));
+            const deltaKeys = [...cache.keys()].filter(isSnapshotDeltaKey).toSorted(compareKeysAsc);
+            let deltaBytes = 0;
+            let maxSeq = 0;
+            for (const deltaKey of deltaKeys) {
+              const deltaRaw = cache.get(deltaKey);
+              if (deltaRaw === undefined) {
+                continue;
+              }
+              const parsedDelta = yield* decodeJsonUnknown(deltaRaw);
+              const delta = yield* decodeViewSnapshotDelta(parsedDelta);
+              const applied = applySnapshotDelta(value, delta);
+              if (applied === undefined) {
+                return yield* new SnapshotDeltaApplyError({ deltaKey, object: fullId });
+              }
+              value = applied;
+              deltaBytes += deltaRaw.length;
+              const seq = parseSnapshotDeltaSeq(deltaKey);
+              if (seq !== undefined && seq > maxSeq) {
+                maxSeq = seq;
+              }
+            }
+            const nextSeq = Math.max(maxSeq, deltaKeys.length) + 1;
+            const reconstructed: SnapshotState = {
+              baseLength: raw.length,
+              deltaBytes,
+              deltaKeys,
+              nextSeq,
+              value,
+            };
+            snap = reconstructed;
+
+            return reconstructed;
+          });
+
+        const currentSnap = (): Effect.Effect<
+          SnapshotState | undefined,
+          Schema.SchemaError | SnapshotDeltaApplyError
+        > =>
+          Effect.suspend(() => {
+            if (activeTx !== undefined) {
+              if (activeTx.snap === null) {
+                return Effect.undefined;
+              }
+              if (activeTx.snap !== undefined) {
+                return Effect.succeed(activeTx.snap);
+              }
+            }
+            if (snap !== undefined) {
+              return Effect.succeed(snap);
+            }
+
+            return reconstructSnap();
+          });
+
+        const stageSnapshotWrite = (
+          kept: Schema.Json,
+          overlay: Map<string, string | null>,
+        ): Effect.Effect<SnapshotState, Schema.SchemaError | SnapshotDeltaApplyError> =>
+          Effect.gen(function* () {
+            const before = yield* currentSnap();
+            if (
+              before !== undefined &&
+              !shouldCompactBeforeDelta({
+                baseLength: before.baseLength,
+                deltaBytes: before.deltaBytes,
+                deltaCount: before.deltaKeys.length,
+              })
+            ) {
+              const delta = computeSnapshotDelta(before.value, kept);
+              if (delta !== undefined) {
+                const deltaText = yield* encodeJsonUnknown(delta);
+                if (
+                  !shouldCompactAfterDelta({
+                    baseLength: before.baseLength,
+                    deltaBytes: before.deltaBytes,
+                    nextDeltaLength: deltaText.length,
+                  })
+                ) {
+                  const deltaKey = snapshotDeltaKey(before.nextSeq);
+                  overlay.set(deltaKey, deltaText);
+
+                  return {
+                    baseLength: before.baseLength,
+                    deltaBytes: before.deltaBytes + deltaText.length,
+                    deltaKeys: [...before.deltaKeys, deltaKey],
+                    nextSeq: before.nextSeq + 1,
+                    value: kept,
+                  };
+                }
+              }
+            }
+
+            for (const deltaKey of currentDeltaKeys()) {
+              overlay.set(deltaKey, null);
+            }
+            const fullText = yield* encodeJsonUnknown(kept);
+            overlay.set(SNAPSHOT_KEY, fullText);
+
+            return {
+              baseLength: fullText.length,
+              deltaBytes: 0,
+              deltaKeys: [],
+              nextSeq: 1,
+              value: kept,
+            };
+          });
 
         const orDieAndNotify = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A> =>
           effect.pipe(
@@ -940,6 +1118,18 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           run(
             Effect.gen(function* () {
               yield* ensureLoaded;
+              if (isDeltaView) {
+                if (isSnapshotDeltaKey(key)) {
+                  return undefined;
+                }
+                if (key === SNAPSHOT_KEY) {
+                  const current = yield* currentSnap();
+
+                  return current === undefined
+                    ? undefined
+                    : yield* callOnce<T>(Effect.succeed(current.value));
+                }
+              }
               const raw = yield* readRaw(key);
               if (raw === undefined) {
                 return undefined;
@@ -948,6 +1138,36 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               return yield* callOnce<T>(decodeJsonUnknown(raw));
             }),
           );
+
+        const isHiddenDeltaKey = (key: string): boolean => isDeltaView && isSnapshotDeltaKey(key);
+
+        const stagePutEntry = <T>(
+          entryKey: string,
+          entryValue: T | undefined,
+          batch: Map<string, string | null>,
+        ): Effect.Effect<
+          { readonly snap?: SnapshotState | undefined; readonly wrote: boolean },
+          Schema.SchemaError | SnapshotDeltaApplyError
+        > =>
+          Effect.gen(function* () {
+            if (isUnkeptInput(fullId, entryKey) || isHiddenDeltaKey(entryKey)) {
+              return { wrote: false };
+            }
+            const kept = withRecentSources(fullId, entryKey, entryValue ?? null);
+            if (isDeltaView && entryKey === SNAPSHOT_KEY) {
+              const jsonKept = yield* callOnce<Schema.Json>(Effect.succeed(kept));
+              const nextSnap = yield* stageSnapshotWrite(jsonKept, batch);
+              if (activeTx !== undefined) {
+                activeTx.snap = nextSnap;
+              }
+
+              return { snap: nextSnap, wrote: true };
+            }
+            const encoded = yield* encodeJsonUnknown(kept);
+            batch.set(entryKey, encoded);
+
+            return { wrote: true };
+          });
 
         function put<T>(key: string, value: T): Effect.Effect<void>;
         function put<T>(entries: Record<string, T>): Effect.Effect<void>;
@@ -958,71 +1178,93 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               if (isInvalidated()) {
                 return;
               }
-              const encodedEntries: Array<readonly [string, string]> = [];
               const entries: ReadonlyArray<readonly [string, T | undefined]> = isPropertyKeyString(
                 keyOrEntries,
               )
                 ? [[keyOrEntries, value]]
                 : Object.entries(keyOrEntries);
+              const batch =
+                activeTx !== undefined ? activeTx.staged : new Map<string, string | null>();
+              let nextSnap: SnapshotState | undefined;
+              let wroteAny = false;
+
               for (const [entryKey, entryValue] of entries) {
-                if (!isUnkeptInput(fullId, entryKey)) {
-                  const kept = withRecentSources(fullId, entryKey, entryValue ?? null);
-                  encodedEntries.push([entryKey, yield* encodeJsonUnknown(kept)]);
+                const staged = yield* stagePutEntry(entryKey, entryValue, batch);
+                wroteAny ||= staged.wrote;
+                if (staged.snap !== undefined) {
+                  nextSnap = staged.snap;
                 }
               }
 
-              if (encodedEntries.length === 0 || isInvalidated()) {
+              if (!wroteAny || isInvalidated() || activeTx !== undefined) {
                 return;
               }
 
-              if (activeTx !== undefined) {
-                for (const [entryKey, encoded] of encodedEntries) {
-                  activeTx.staged.set(entryKey, encoded);
-                }
-                return;
-              }
-
-              const batch = new Map<string, string | null>(encodedEntries);
               yield* commitOverlay(batch);
+              if (!isInvalidated() && nextSnap !== undefined) {
+                snap = nextSnap;
+              }
             }),
           );
         }
+
+        const deleteCount = (isSingle: boolean, count: number): boolean | number =>
+          isSingle ? count > 0 : count;
+
+        const stageDeleteKeys = (
+          target: Map<string, string | null>,
+          keysToDelete: readonly string[],
+          deltaKeysToDelete: readonly string[],
+        ): void => {
+          for (const key of keysToDelete) {
+            target.set(key, null);
+          }
+          for (const deltaKey of deltaKeysToDelete) {
+            target.set(deltaKey, null);
+          }
+        };
 
         function del(key: string): Effect.Effect<boolean>;
         function del(keys: ReadonlyArray<string>): Effect.Effect<number>;
         function del(keyOrKeys: string | ReadonlyArray<string>): Effect.Effect<boolean | number> {
           const isSingle = isPropertyKeyString(keyOrKeys);
-          const keys = isSingle ? [keyOrKeys] : keyOrKeys;
+          const rawKeys = isSingle ? [keyOrKeys] : keyOrKeys;
+          const keys = rawKeys.filter((key) => !isHiddenDeltaKey(key));
 
           return run(
             Effect.gen(function* () {
               yield* ensureLoaded;
               if (keys.length === 0 || isInvalidated()) {
-                return isSingle ? false : 0;
+                return deleteCount(isSingle, 0);
               }
 
+              const deletesSnapshot = isDeltaView && keys.includes(SNAPSHOT_KEY);
               const existingKeys = yield* presentKeys(new Set(keys));
+              const deltaKeysToDelete = deletesSnapshot ? currentDeltaKeys() : [];
               if (activeTx !== undefined) {
-                for (const key of keys) {
-                  activeTx.staged.set(key, null);
+                stageDeleteKeys(activeTx.staged, keys, deltaKeysToDelete);
+                if (deletesSnapshot) {
+                  activeTx.snap = null;
                 }
-                return isSingle ? existingKeys.length > 0 : existingKeys.length;
+
+                return deleteCount(isSingle, existingKeys.length);
               }
 
-              if (existingKeys.length === 0 || isInvalidated()) {
-                return isSingle ? false : 0;
+              if (existingKeys.length === 0 && deltaKeysToDelete.length === 0) {
+                return deleteCount(isSingle, 0);
               }
 
               const batch = new Map<string, string | null>();
-              for (const key of existingKeys) {
-                batch.set(key, null);
-              }
+              stageDeleteKeys(batch, existingKeys, deltaKeysToDelete);
               yield* commitOverlay(batch);
               if (isInvalidated()) {
-                return isSingle ? false : 0;
+                return deleteCount(isSingle, 0);
+              }
+              if (deletesSnapshot) {
+                snap = undefined;
               }
 
-              return isSingle ? existingKeys.length > 0 : existingKeys.length;
+              return deleteCount(isSingle, existingKeys.length);
             }),
           );
         }
@@ -1061,13 +1303,52 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             }
           });
 
+        const mergeCachedAndStaged = (
+          matched: Map<string, string>,
+          options: ListOptions,
+          staged: ReadonlyMap<string, string | null>,
+        ): void => {
+          for (const [key, value] of cache) {
+            if (
+              !isLogKey(key) &&
+              !isUnkeptInput(fullId, key) &&
+              !isHiddenDeltaKey(key) &&
+              isInRange(key, options)
+            ) {
+              matched.set(key, value);
+            }
+          }
+          for (const [key, value] of staged) {
+            if (isHiddenDeltaKey(key)) {
+              continue;
+            }
+            if (value === null) {
+              matched.delete(key);
+            } else if (isInRange(key, options)) {
+              matched.set(key, value);
+            }
+          }
+        };
+
+        const decodeMatchedEntry = (
+          key: string,
+          matched: ReadonlyMap<string, string>,
+        ): Effect.Effect<unknown, Schema.SchemaError | SnapshotDeltaApplyError> =>
+          Effect.gen(function* () {
+            if (isDeltaView && key === SNAPSHOT_KEY) {
+              return (yield* currentSnap())?.value;
+            }
+            const raw = matched.get(key);
+
+            return raw === undefined ? undefined : yield* decodeJsonUnknown(raw);
+          });
+
         const list = <T>(options: ListOptions = {}): Effect.Effect<Map<string, T>> =>
           run(
             Effect.gen(function* () {
               yield* ensureLoaded;
               const limit =
                 options.limit === undefined ? undefined : Math.max(0, Math.trunc(options.limit));
-              const staged = activeTx?.staged ?? new Map<string, string | null>();
               const matched = new Map<string, string>();
               const logs = disposed
                 ? []
@@ -1077,18 +1358,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                   matched.set(row.key, row.value);
                 }
               }
-              for (const [key, value] of cache) {
-                if (!isLogKey(key) && !isUnkeptInput(fullId, key) && isInRange(key, options)) {
-                  matched.set(key, value);
-                }
-              }
-              for (const [key, value] of staged) {
-                if (value === null) {
-                  matched.delete(key);
-                } else if (isInRange(key, options)) {
-                  matched.set(key, value);
-                }
-              }
+              mergeCachedAndStaged(matched, options, activeTx?.staged ?? new Map());
 
               const keys = [...matched.keys()]
                 .toSorted(options.reverse === true ? compareKeysDesc : compareKeysAsc)
@@ -1098,9 +1368,8 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                 Effect.gen(function* () {
                   const result = new Map<string, unknown>();
                   for (const key of keys) {
-                    const raw = matched.get(key);
-                    if (raw !== undefined) {
-                      const decoded = yield* decodeJsonUnknown(raw);
+                    const decoded = yield* decodeMatchedEntry(key, matched);
+                    if (decoded !== undefined) {
                       result.set(key, decoded);
                     }
                   }
@@ -1116,22 +1385,31 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             Effect.suspend(() => {
               const parentTx = activeTx;
               const overlay = new Map<string, string | null>(parentTx?.staged);
-              activeTx = { goneThrough: new Map(), staged: overlay };
+              activeTx = { goneThrough: new Map(), snap: parentTx?.snap, staged: overlay };
 
               return Effect.gen(function* () {
                 yield* ensureLoaded;
                 const result = yield* effect;
+                const nextSnap = activeTx?.snap;
 
                 if (parentTx !== undefined) {
                   parentTx.staged.clear();
                   for (const [key, val] of overlay) {
                     parentTx.staged.set(key, val);
                   }
+                  parentTx.snap = nextSnap;
                   return result;
                 }
 
                 if (!isInvalidated() && overlay.size > 0) {
                   yield* commitOverlay(overlay);
+                  if (!isInvalidated()) {
+                    if (nextSnap === null) {
+                      snap = undefined;
+                    } else if (nextSnap !== undefined) {
+                      snap = nextSnap;
+                    }
+                  }
                 }
 
                 return result;

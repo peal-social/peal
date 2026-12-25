@@ -14,6 +14,9 @@ export const UNLOGGED_VIEW_OBJECTS = String.raw`^Peal\.Workspace(Ads|(Organic)?A
 const unloggedView = new RegExp(UNLOGGED_VIEW_OBJECTS, "u");
 const viewObject = /^Peal\.\w+View(V\d+)?\//u;
 
+/** Whether `object` names a persisted domain view instance. */
+export const isViewObject = (object: string): boolean => viewObject.test(object);
+
 /** Whether `key` is a row that a view without a log does without. */
 export const isUnkeptInput = (object: string, key: string): boolean =>
   (key.startsWith("in:") || key.startsWith("rev:")) && unloggedView.test(object);

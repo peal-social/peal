@@ -19,6 +19,131 @@ index 656cfeb5fa1ad0872c3ce3dad7a64628a05f72a8..e9cd3cc08749a308546716aaad32602f
                  yield* host.markLive(target);
              yield* storage.delete([kickedKey(target)]);
              return "live";
+diff --git a/lib/Kernel.js b/lib/Kernel.js
+index 162ad0c0ed26264f8af6e5cdd63cd1291cabf141..3cf0e08854bece4f802c4066d52897effea0b68c 100644
+--- a/lib/Kernel.js
++++ b/lib/Kernel.js
+@@ -770,11 +770,119 @@ const build = (definitions, telemetry, report) => {
+         }
+         return { deliveries, routed };
+     });
++    // (Changed by Peal: a view's evolve preserves unchanged record entries by reference, so
++    // memoizing decoded states and per-entry encoded JSON avoids O(N) Schema work per event.)
++    const isPlainRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value) && Object.getPrototypeOf(value) === Object.prototype;
++    const setOwnProperty = (target, key, value) => {
++        if (key === "__proto__") {
++            Object.defineProperty(target, key, { configurable: true, enumerable: true, value, writable: true });
++        }
++        else {
++            target[key] = value;
++        }
++    };
++    const memoizableRecordFields = (schema) => {
++        const fields = new Set();
++        const ast = schema.ast;
++        if (ast._tag !== "Objects" || ast.checks !== undefined || ast.encoding !== undefined)
++            return fields;
++        for (const prop of ast.propertySignatures) {
++            if (typeof prop.name !== "string")
++                continue;
++            const type = prop.type;
++            if (type._tag === "Objects" &&
++                type.checks === undefined &&
++                type.encoding === undefined &&
++                type.propertySignatures.length === 0 &&
++                type.indexSignatures.length === 1) {
++                const param = type.indexSignatures[0].parameter;
++                if (param._tag === "String" && param.checks === undefined && param.encoding === undefined)
++                    fields.add(prop.name);
++            }
++        }
++        return fields;
++    };
++    const memoizingViewCodec = (schema, codec) => {
++        const decoded = new WeakMap();
++        const encodedByField = new Map();
++        for (const field of memoizableRecordFields(schema))
++            encodedByField.set(field, new WeakMap());
++        return {
++            decode: (json) => {
++                if (typeof json !== "object" || json === null)
++                    return codec.decode(json);
++                const known = decoded.get(json);
++                if (known !== undefined)
++                    return known;
++                const state = codec.decode(json);
++                decoded.set(json, state);
++                if (isPlainRecord(state) && isPlainRecord(json)) {
++                    for (const [field, fieldCache] of encodedByField) {
++                        const decodedList = state[field];
++                        const jsonList = json[field];
++                        if (!isPlainRecord(decodedList) || !isPlainRecord(jsonList))
++                            continue;
++                        for (const [id, entry] of Object.entries(decodedList)) {
++                            if (typeof entry === "object" && entry !== null && Object.hasOwn(jsonList, id))
++                                fieldCache.set(entry, jsonList[id]);
++                        }
++                    }
++                }
++                return state;
++            },
++            encode: (state) => {
++                if (encodedByField.size === 0 || !isPlainRecord(state))
++                    return codec.encode(state);
++                const splitLists = new Map();
++                const small = { ...state };
++                for (const [field, fieldCache] of encodedByField) {
++                    const list = state[field];
++                    if (!isPlainRecord(list))
++                        continue;
++                    const keys = Object.keys(list);
++                    if (keys.length < 16)
++                        continue;
++                    const freshInput = {};
++                    for (const id of keys) {
++                        const entry = list[id];
++                        if (typeof entry !== "object" || entry === null || !fieldCache.has(entry))
++                            setOwnProperty(freshInput, id, entry);
++                    }
++                    splitLists.set(field, { cache: fieldCache, list });
++                    small[field] = freshInput;
++                }
++                const out = codec.encode(small);
++                if (splitLists.size > 0 && isPlainRecord(out)) {
++                    for (const [field, { cache: fieldCache, list }] of splitLists) {
++                        const freshOut = out[field];
++                        if (!isPlainRecord(freshOut))
++                            continue;
++                        const merged = {};
++                        for (const id of Object.keys(list)) {
++                            const entry = list[id];
++                            if (Object.hasOwn(freshOut, id)) {
++                                setOwnProperty(merged, id, freshOut[id]);
++                                if (typeof entry === "object" && entry !== null)
++                                    fieldCache.set(entry, freshOut[id]);
++                            }
++                            else if (typeof entry === "object" && entry !== null) {
++                                setOwnProperty(merged, id, fieldCache.get(entry));
++                            }
++                        }
++                        out[field] = merged;
++                    }
++                }
++                if (typeof out === "object" && out !== null)
++                    decoded.set(out, state);
++                return out;
++            },
++        };
++    };
+     const viewCodecs = new Map();
+     const viewCodec = (view) => {
+         let codec = viewCodecs.get(view.viewName);
+         if (!codec)
+-            viewCodecs.set(view.viewName, (codec = jsonCodec(view.definition.state)));
++            viewCodecs.set(view.viewName, (codec = memoizingViewCodec(view.definition.state, jsonCodec(view.definition.state))));
+         return codec;
+     };
+     /** Decode the state a delivery carries from a view source. */
 diff --git a/src/Backfill.ts b/src/Backfill.ts
 index a5e503af272bfecdbf16061ed47d026a16ce859e..9d9a5547ad9048dec49da40ed8224cfb645a2a4d 100644
 --- a/src/Backfill.ts
@@ -39,3 +164,140 @@ index a5e503af272bfecdbf16061ed47d026a16ce859e..9d9a5547ad9048dec49da40ed8224cfb
            yield* storage.delete([kickedKey(target)]);
            return "live" as const;
          }),
+diff --git a/src/Kernel.ts b/src/Kernel.ts
+index 8666640cce916f6652a98ed37732735ecf05611a..667337b1792c283b16f6511b648599cef75712df 100644
+--- a/src/Kernel.ts
++++ b/src/Kernel.ts
+@@ -1145,10 +1145,131 @@ const build = (
+     return { deliveries, routed } satisfies CatchUp.ReplayResult;
+   });
+ 
++  // (Changed by Peal: a view's evolve preserves unchanged record entries by reference, so
++  // memoizing decoded states and per-entry encoded JSON avoids O(N) Schema work per event.)
++  const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
++    typeof value === "object" &&
++    value !== null &&
++    !Array.isArray(value) &&
++    Object.getPrototypeOf(value) === Object.prototype;
++  const setOwnProperty = (target: Record<string, unknown>, key: string, value: unknown): void => {
++    if (key === "__proto__") {
++      Object.defineProperty(target, key, {
++        configurable: true,
++        enumerable: true,
++        value,
++        writable: true,
++      });
++    } else {
++      target[key] = value;
++    }
++  };
++  const memoizableRecordFields = (schema: Schema.Top): ReadonlySet<string> => {
++    const fields = new Set<string>();
++    const ast = schema.ast;
++    if (ast._tag !== "Objects" || ast.checks !== undefined || ast.encoding !== undefined) {
++      return fields;
++    }
++    for (const prop of ast.propertySignatures) {
++      if (typeof prop.name !== "string") continue;
++      const type = prop.type;
++      if (
++        type._tag === "Objects" &&
++        type.checks === undefined &&
++        type.encoding === undefined &&
++        type.propertySignatures.length === 0 &&
++        type.indexSignatures.length === 1
++      ) {
++        const param = type.indexSignatures[0]!.parameter;
++        if (param._tag === "String" && param.checks === undefined && param.encoding === undefined) {
++          fields.add(prop.name);
++        }
++      }
++    }
++    return fields;
++  };
++  const memoizingViewCodec = (schema: Schema.Top, codec: JsonCodec): JsonCodec => {
++    const decoded = new WeakMap<object, unknown>();
++    const encodedByField = new Map<string, WeakMap<object, Json>>();
++    for (const field of memoizableRecordFields(schema)) {
++      encodedByField.set(field, new WeakMap<object, Json>());
++    }
++    return {
++      decode: (json: Json) => {
++        if (typeof json !== "object" || json === null) return codec.decode(json);
++        const known = decoded.get(json);
++        if (known !== undefined) return known;
++        const state: unknown = codec.decode(json);
++        decoded.set(json, state);
++        if (isPlainRecord(state) && isPlainRecord(json)) {
++          for (const [field, fieldCache] of encodedByField) {
++            const decodedList = state[field];
++            const jsonList = json[field];
++            if (!isPlainRecord(decodedList) || !isPlainRecord(jsonList)) continue;
++            for (const [id, entry] of Object.entries(decodedList)) {
++              if (typeof entry === "object" && entry !== null && Object.hasOwn(jsonList, id)) {
++                fieldCache.set(entry, jsonList[id] as Json);
++              }
++            }
++          }
++        }
++        return state;
++      },
++      encode: (state: unknown) => {
++        if (encodedByField.size === 0 || !isPlainRecord(state)) return codec.encode(state);
++        const splitLists = new Map<
++          string,
++          { readonly cache: WeakMap<object, Json>; readonly list: Record<string, unknown> }
++        >();
++        const small: Record<string, unknown> = { ...state };
++        for (const [field, fieldCache] of encodedByField) {
++          const list = state[field];
++          if (!isPlainRecord(list)) continue;
++          const keys = Object.keys(list);
++          if (keys.length < 16) continue;
++          const freshInput: Record<string, unknown> = {};
++          for (const id of keys) {
++            const entry = list[id];
++            if (typeof entry !== "object" || entry === null || !fieldCache.has(entry)) {
++              setOwnProperty(freshInput, id, entry);
++            }
++          }
++          splitLists.set(field, { cache: fieldCache, list });
++          small[field] = freshInput;
++        }
++        const out = codec.encode(small);
++        if (splitLists.size > 0 && isPlainRecord(out)) {
++          for (const [field, { cache: fieldCache, list }] of splitLists) {
++            const freshOut = out[field];
++            if (!isPlainRecord(freshOut)) continue;
++            const merged: Record<string, unknown> = {};
++            for (const id of Object.keys(list)) {
++              const entry = list[id];
++              if (Object.hasOwn(freshOut, id)) {
++                setOwnProperty(merged, id, freshOut[id]);
++                if (typeof entry === "object" && entry !== null) {
++                  fieldCache.set(entry, freshOut[id] as Json);
++                }
++              } else if (typeof entry === "object" && entry !== null) {
++                setOwnProperty(merged, id, fieldCache.get(entry));
++              }
++            }
++            out[field] = merged;
++          }
++        }
++        if (typeof out === "object" && out !== null) decoded.set(out, state);
++        return out;
++      },
++    };
++  };
+   const viewCodecs = new Map<string, JsonCodec>();
+   const viewCodec = (view: View.Any) => {
+     let codec = viewCodecs.get(view.viewName);
+-    if (!codec) viewCodecs.set(view.viewName, (codec = jsonCodec(view.definition.state!)));
++    if (!codec)
++      viewCodecs.set(
++        view.viewName,
++        (codec = memoizingViewCodec(view.definition.state!, jsonCodec(view.definition.state!))),
++      );
+     return codec;
+   };
+   /** Decode the state a delivery carries from a view source. */
