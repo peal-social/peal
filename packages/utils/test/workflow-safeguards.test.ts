@@ -832,3 +832,210 @@ describe("container image", () => {
     });
   });
 });
+
+describe("CI compute gating", () => {
+  const ciAggregatorScript = scriptOf("ci.yml", "ci", "Verify all CI jobs");
+
+  const runAggregator = (input: {
+    readonly changesResult: string;
+    readonly event: string;
+    readonly flags: {
+      readonly docker: string;
+      readonly postgres: string;
+      readonly prove: string;
+      readonly tear_browser: string;
+    };
+    readonly results: Record<string, string>;
+  }) =>
+    withTempDir((temp) =>
+      runStep({
+        cwd: REPO_ROOT,
+        env: {
+          CHANGES_RESULT: input.changesResult,
+          EVENT_NAME: input.event,
+          FLAG_DOCKER: input.flags.docker,
+          FLAG_POSTGRES: input.flags.postgres,
+          FLAG_PROVE: input.flags.prove,
+          FLAG_TEAR_BROWSER: input.flags.tear_browser,
+          NEEDS: JSON.stringify(
+            Object.fromEntries(
+              Object.entries(input.results).map(([name, result]) => [
+                name,
+                { result },
+              ])
+            )
+          ),
+        },
+        script: ciAggregatorScript,
+        stubs: {},
+        temp,
+      })
+    );
+
+  const allSuccess = {
+    changes: "success",
+    "dependency-review": "success",
+    "docker-build": "success",
+    "fallow-audit": "success",
+    "mutate-diff": "success",
+    "postgres-persistence": "success",
+    prove: "success",
+    "tear-browser": "success",
+    "unit-and-tear": "success",
+    verify: "success",
+    workflows: "success",
+  };
+
+  it("allows skipped heavy jobs on pull_request only when changes succeeded with flag=false", () => {
+    const allowed = runAggregator({
+      changesResult: "success",
+      event: "pull_request",
+      flags: {
+        docker: "false",
+        postgres: "false",
+        prove: "false",
+        tear_browser: "false",
+      },
+      results: {
+        ...allSuccess,
+        "docker-build": "skipped",
+        "postgres-persistence": "skipped",
+        prove: "skipped",
+        "tear-browser": "skipped",
+      },
+    });
+
+    expect(allowed.exitCode).toBe(0);
+
+    const unexpectedSkip = runAggregator({
+      changesResult: "success",
+      event: "pull_request",
+      flags: {
+        docker: "true",
+        postgres: "false",
+        prove: "false",
+        tear_browser: "false",
+      },
+      results: {
+        ...allSuccess,
+        "docker-build": "skipped",
+      },
+    });
+
+    expect(unexpectedSkip.exitCode).toBe(1);
+
+    const failedDetector = runAggregator({
+      changesResult: "failure",
+      event: "pull_request",
+      flags: {
+        docker: "false",
+        postgres: "false",
+        prove: "false",
+        tear_browser: "false",
+      },
+      results: {
+        ...allSuccess,
+        changes: "failure",
+        "docker-build": "skipped",
+      },
+    });
+
+    expect(failedDetector.exitCode).toBe(1);
+  });
+
+  it("never allows skipped heavy jobs on merge_group or push", () => {
+    for (const event of ["merge_group", "push"]) {
+      const skipped = runAggregator({
+        changesResult: "skipped",
+        event,
+        flags: {
+          docker: "",
+          postgres: "",
+          prove: "",
+          tear_browser: "",
+        },
+        results: {
+          ...allSuccess,
+          changes: "skipped",
+          "dependency-review": "skipped",
+          "fallow-audit": "skipped",
+          "mutate-diff": "skipped",
+          "postgres-persistence": "skipped",
+        },
+      });
+
+      expect(skipped.exitCode).toBe(1);
+
+      const passing = runAggregator({
+        changesResult: "skipped",
+        event,
+        flags: {
+          docker: "",
+          postgres: "",
+          prove: "",
+          tear_browser: "",
+        },
+        results: {
+          ...allSuccess,
+          changes: "skipped",
+          "dependency-review": "skipped",
+          "fallow-audit": "skipped",
+          "mutate-diff": "skipped",
+        },
+      });
+
+      expect(passing.exitCode).toBe(0);
+    }
+  });
+
+  it("selects only affected CodeQL languages and fails closed on empty diffs or schedule", () => {
+    const codeqlScript = scriptOf(
+      "codeql.yml",
+      "changes",
+      "Select affected CodeQL languages"
+    );
+
+    const runCodeql = (
+      event: string,
+      diffOutput: string,
+      beforeSha = "1111111111111111111111111111111111111111"
+    ) =>
+      withTempDir((temp) =>
+        runStep({
+          cwd: temp,
+          env: {
+            BASE_REF: "main",
+            BEFORE_SHA: beforeSha,
+            EVENT_NAME: event,
+            HEAD_SHA: "2222222222222222222222222222222222222222",
+          },
+          script: codeqlScript,
+          stubs: {
+            git: `case "$1" in
+  rev-parse) exit 1 ;;
+  fetch) exit 0 ;;
+  diff) printf '%s\\n' '${diffOutput}' ;;
+  *) exit 0 ;;
+esac`,
+          },
+          temp,
+        })
+      );
+
+    const tsOnly = runCodeql("pull_request", "packages/server/src/main.ts");
+    expect(tsOnly.exitCode).toBe(0);
+    expect(tsOnly.output).toContain('"javascript-typescript"');
+    expect(tsOnly.output).not.toContain('"python"');
+    expect(tsOnly.output).not.toContain('"actions"');
+
+    const schedule = runCodeql("schedule", "");
+    expect(schedule.exitCode).toBe(0);
+    expect(schedule.output).toContain('"javascript-typescript"');
+    expect(schedule.output).toContain('"actions"');
+    expect(schedule.output).toContain('"python"');
+
+    const emptyDiff = runCodeql("pull_request", "");
+    expect(emptyDiff.exitCode).toBe(0);
+    expect(emptyDiff.output).toContain('"python"');
+  });
+});

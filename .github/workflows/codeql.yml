@@ -23,8 +23,95 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Detect Affected CodeQL Languages
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.detect.outputs.matrix }}
+    steps:
+      - if: github.event_name == 'pull_request' || github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+          sparse-checkout-cone-mode: true
+
+      - id: detect
+        name: Select affected CodeQL languages (fail-closed)
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          all_matrix='[{"language":"javascript-typescript","sparse-checkout":"packages\n"},{"language":"actions","sparse-checkout":".github\n"},{"language":"python","sparse-checkout":"packages/sdk\n"}]'
+
+          if [ "$EVENT_NAME" != "pull_request" ] && [ "$EVENT_NAME" != "push" ]; then
+            echo "matrix=${all_matrix}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          changed=""
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            if git rev-parse --verify --quiet HEAD^2 >/dev/null 2>&1; then
+              base_ref="$(git rev-parse HEAD^1)"
+            else
+              base_branch="${BASE_REF:-main}"
+              git fetch --no-tags --filter=blob:none origin "+refs/heads/${base_branch}:refs/remotes/origin/${base_branch}" || base_branch=""
+              base_ref="${base_branch:+origin/${base_branch}}"
+            fi
+            if [ -n "${base_ref:-}" ]; then
+              changed="$(git diff --name-only "${base_ref}...HEAD" 2>/dev/null || true)"
+            fi
+          elif [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            changed="$(git diff --name-only "${BEFORE_SHA}...${HEAD_SHA}" 2>/dev/null || true)"
+          fi
+
+          if [ -z "$changed" ]; then
+            echo "matrix=${all_matrix}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          run_js="false"
+          run_actions="false"
+          run_python="false"
+
+          if printf '%s\n' "$changed" | grep -Eq '^(packages/.*\.(ts|tsx|js|jsx|mjs|cjs|astro|mdx)|[^/]+\.ts)$'; then
+            run_js="true"
+          fi
+          if printf '%s\n' "$changed" | grep -Eq '^\.github/'; then
+            run_actions="true"
+          fi
+          if printf '%s\n' "$changed" | grep -Eq '^(packages/sdk/|.*\.py$)'; then
+            run_python="true"
+          fi
+
+          matrix="$(
+            jq -cn \
+              --arg js "$run_js" \
+              --arg actions "$run_actions" \
+              --arg python "$run_python" '
+              [
+                (if $js == "true" then {language: "javascript-typescript", "sparse-checkout": "packages\n"} else empty end),
+                (if $actions == "true" then {language: "actions", "sparse-checkout": ".github\n"} else empty end),
+                (if $python == "true" then {language: "python", "sparse-checkout": "packages/sdk\n"} else empty end)
+              ]
+            '
+          )"
+          echo "matrix=${matrix}" >> "$GITHUB_OUTPUT"
+          echo "Selected CodeQL matrix: ${matrix}"
+
   analyze:
     name: Analyze (${{ matrix.language }})
+    needs: [changes]
+    if: needs.changes.outputs.matrix != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -34,16 +121,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - language: javascript-typescript
-            sparse-checkout: |
-              packages
-          - language: actions
-            sparse-checkout: |
-              .github
-          - language: python
-            sparse-checkout: |
-              packages/sdk
+        include: ${{ fromJSON(needs.changes.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
