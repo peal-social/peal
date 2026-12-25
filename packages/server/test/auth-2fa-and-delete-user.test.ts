@@ -18,6 +18,7 @@ import { SqlClient } from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import { AdAdapterRegistryLive, SocialAdapterRegistryLive } from "../src/adapters/Registry.ts";
 import { AuthService, AuthServiceLive, SessionLive } from "../src/auth/AuthService.ts";
+import { chosenPasswordIdentifier } from "../src/auth/EmailConfirmation.ts";
 import {
   PealBetterAuth,
   PealBetterAuthLive,
@@ -230,6 +231,10 @@ class Rfc6265CookieJar {
 const buildMemoryAppLayer = (input: {
   readonly apiUrl: string;
   readonly appUrl: string;
+  readonly githubClientId?: Option.Option<string>;
+  readonly githubClientSecret?: Option.Option<Redacted.Redacted<string>>;
+  readonly googleClientId?: Option.Option<string>;
+  readonly googleClientSecret?: Option.Option<Redacted.Redacted<string>>;
   readonly posthogLayer?: Layer.Layer<PostHogService>;
   readonly storeLayer?: Layer.Layer<OperationalStore>;
 }) => {
@@ -237,6 +242,14 @@ const buildMemoryAppLayer = (input: {
     apiUrl: input.apiUrl,
     appUrl: input.appUrl,
     billingEnabled: false,
+    ...(input.githubClientId !== undefined ? { githubClientId: input.githubClientId } : {}),
+    ...(input.githubClientSecret !== undefined
+      ? { githubClientSecret: input.githubClientSecret }
+      : {}),
+    ...(input.googleClientId !== undefined ? { googleClientId: input.googleClientId } : {}),
+    ...(input.googleClientSecret !== undefined
+      ? { googleClientSecret: input.googleClientSecret }
+      : {}),
   });
   const fakeHttp = PublicHttpFake(() => ({ body: "{}", status: 200 }));
   const runtimeHarness = makePealRuntimeInMemory();
@@ -1617,6 +1630,329 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
           const erasuresAfterRecovery = yield* posthog.getErasures;
           expect(completedJob?.status).toBe("completed");
           expect(erasuresAfterRecovery).toContain(userId);
+        }).pipe(Effect.provide(sharedLayer));
+      }),
+  );
+
+  it.live(
+    "encrypts Better Auth social OAuth tokens at rest and decrypts encrypted and legacy plaintext values",
+    () =>
+      Effect.gen(function* () {
+        const apiUrl = "https://api.peal.example";
+        const appUrl = "https://app.peal.example";
+        const appLayer = buildMemoryAppLayer({
+          apiUrl,
+          appUrl,
+          githubClientId: Option.some("synthetic_github_client_id"),
+          githubClientSecret: Option.some(Redacted.make("synthetic_github_client_secret")),
+          googleClientId: Option.some("synthetic_google_client_id"),
+          googleClientSecret: Option.some(Redacted.make("synthetic_google_client_secret")),
+        });
+        const sharedContext = yield* Layer.build(appLayer);
+        const sharedLayer = Layer.succeedContext(sharedContext);
+        const httpLayer = PealFullServerRoutes.pipe(Layer.provide(sharedLayer));
+        const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
+        yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+        const StoredOAuthAccountSchema = Schema.Struct({
+          accessToken: Schema.NullOr(Schema.String),
+          refreshToken: Schema.NullOr(Schema.String),
+        });
+
+        yield* Effect.gen(function* () {
+          const betterAuth = yield* PealBetterAuth;
+          expect(betterAuth.auth.options.account?.encryptOAuthTokens).toBe(true);
+
+          const signUpRes = yield* Effect.promise(() =>
+            handler(
+              new Request(`${apiUrl}/api/auth/sign-up/email`, {
+                body: JSON.stringify({
+                  email: "oauth-encrypt@peal.example",
+                  name: "OAuth Encrypt Tester",
+                  password: "OAuthEncryptPass!2026",
+                }),
+                headers: { "content-type": "application/json", origin: appUrl },
+                method: "POST",
+              }),
+            ),
+          );
+          expect(signUpRes.status).toBe(200);
+          const { user } = yield* decodeResponseJson(signUpRes, SignUpResponseSchema);
+
+          const legacyPlaintextAccess = "synthetic_legacy_plaintext_access_token";
+          const legacyPlaintextRefresh = "synthetic_legacy_plaintext_refresh_token";
+          const refreshedAccess = "synthetic_google_oauth_access_token_value";
+          const refreshedRefresh = "synthetic_google_oauth_refresh_token_value";
+          const observedRefreshInputs: string[] = [];
+
+          const verification = yield* Effect.promise(async () => {
+            const ctx = await betterAuth.auth.$context;
+            const googleProvider = ctx.socialProviders.find((provider) => provider.id === "google");
+            if (googleProvider === undefined) {
+              throw new Error("Expected Google social provider to be configured");
+            }
+            googleProvider.refreshAccessToken = async (incomingRefreshToken) => {
+              observedRefreshInputs.push(incomingRefreshToken);
+
+              return {
+                accessToken: refreshedAccess,
+                accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
+                refreshToken: refreshedRefresh,
+              };
+            };
+
+            const linked = await ctx.internalAdapter.linkAccount({
+              accessToken: legacyPlaintextAccess,
+              accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
+              accountId: "google_sub_encrypted_test",
+              providerId: "google",
+              refreshToken: legacyPlaintextRefresh,
+              userId: user.id,
+            });
+
+            // Legacy unencrypted rows remain readable after enabling `encryptOAuthTokens: true`.
+            const legacyResolved = await betterAuth.auth.api.getAccessToken({
+              body: { accountId: linked.id, userId: user.id },
+            });
+
+            // First refresh reads the legacy plaintext refresh token and stores encrypted tokens at rest.
+            await betterAuth.auth.api.refreshToken({
+              body: { accountId: linked.id, userId: user.id },
+            });
+            const rawAfterFirstRefresh = await ctx.adapter.findOne<object>({
+              model: "account",
+              where: [{ field: "id", value: linked.id }],
+            });
+            const storedFirst =
+              Schema.decodeUnknownSync(StoredOAuthAccountSchema)(rawAfterFirstRefresh);
+            const decryptedAccess = await betterAuth.auth.api.getAccessToken({
+              body: { accountId: linked.id, userId: user.id },
+            });
+
+            // Second refresh proves Better Auth decrypts the stored encrypted refresh token and re-encrypts with a fresh nonce.
+            await betterAuth.auth.api.refreshToken({
+              body: { accountId: linked.id, userId: user.id },
+            });
+            const rawAfterSecondRefresh = await ctx.adapter.findOne<object>({
+              model: "account",
+              where: [{ field: "id", value: linked.id }],
+            });
+            const storedSecond =
+              Schema.decodeUnknownSync(StoredOAuthAccountSchema)(rawAfterSecondRefresh);
+
+            return { decryptedAccess, legacyResolved, storedFirst, storedSecond };
+          });
+
+          expect(verification.legacyResolved.accessToken).toBe(legacyPlaintextAccess);
+          expect(observedRefreshInputs).toEqual([legacyPlaintextRefresh, refreshedRefresh]);
+
+          expect(verification.storedFirst.accessToken).not.toBeNull();
+          expect(verification.storedFirst.accessToken).not.toBe(refreshedAccess);
+          expect(verification.storedFirst.accessToken).not.toContain(refreshedAccess);
+          expect(verification.storedSecond.accessToken).not.toBe(
+            verification.storedFirst.accessToken,
+          );
+
+          expect(verification.storedFirst.refreshToken).not.toBeNull();
+          expect(verification.storedFirst.refreshToken).not.toBe(refreshedRefresh);
+          expect(verification.storedFirst.refreshToken).not.toContain(refreshedRefresh);
+          expect(verification.storedSecond.refreshToken).not.toBe(
+            verification.storedFirst.refreshToken,
+          );
+
+          expect(verification.decryptedAccess.accessToken).toBe(refreshedAccess);
+        }).pipe(Effect.provide(sharedLayer));
+      }),
+  );
+
+  it.live(
+    "purges Better Auth verification rows for the deleted user while keeping other users' rows intact",
+    () =>
+      Effect.gen(function* () {
+        const apiUrl = "https://api.peal.example";
+        const appUrl = "https://app.peal.example";
+        const appLayer = buildMemoryAppLayer({ apiUrl, appUrl });
+        const sharedContext = yield* Layer.build(appLayer);
+        const sharedLayer = Layer.succeedContext(sharedContext);
+        const httpLayer = PealFullServerRoutes.pipe(Layer.provide(sharedLayer));
+        const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
+        yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+        const VerificationRowSchema = Schema.Array(
+          Schema.Struct({
+            identifier: Schema.String,
+            value: Schema.String,
+          }),
+        );
+
+        const callAuth = (
+          jar: Rfc6265CookieJar | null,
+          path: string,
+          body?: Readonly<Record<string, boolean | string>>,
+        ) =>
+          Effect.promise(async () => {
+            const headers = new globalThis.Headers({ origin: appUrl });
+            const cookieHeader = jar?.toHeader() ?? "";
+            if (cookieHeader.length > 0) {
+              headers.set("cookie", cookieHeader);
+            }
+            if (body !== undefined) {
+              headers.set("content-type", "application/json");
+            }
+
+            return await handler(
+              new Request(`${apiUrl}${path}`, {
+                ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+                headers,
+                method: body !== undefined ? "POST" : "GET",
+              }),
+            );
+          });
+
+        yield* Effect.gen(function* () {
+          const betterAuth = yield* PealBetterAuth;
+          const alicePassword = "AliceVerifPass!2026";
+          const aliceJar = new Rfc6265CookieJar();
+          const aliceSignUpRes = yield* callAuth(aliceJar, "/api/auth/sign-up/email", {
+            email: "alice-verif@peal.example",
+            name: "Alice Verification",
+            password: alicePassword,
+          });
+          expect(aliceSignUpRes.status).toBe(200);
+          aliceJar.applyResponse(aliceSignUpRes);
+          const alice = (yield* decodeResponseJson(aliceSignUpRes, SignUpResponseSchema)).user;
+
+          const bobJar = new Rfc6265CookieJar();
+          const bobSignUpRes = yield* callAuth(bobJar, "/api/auth/sign-up/email", {
+            email: "bob-verif@peal.example",
+            name: "Bob Verification",
+            password: "BobVerifPass!2026",
+          });
+          expect(bobSignUpRes.status).toBe(200);
+          bobJar.applyResponse(bobSignUpRes);
+          const bob = (yield* decodeResponseJson(bobSignUpRes, SignUpResponseSchema)).user;
+
+          // Enroll Alice in TOTP 2FA, sign out, and sign back in with `trustDevice: true`
+          // so Better Auth writes a real `trust-device-*` row in `verification` with `value = alice.id`.
+          const enable2faRes = yield* callAuth(aliceJar, "/api/auth/two-factor/enable", {
+            password: alicePassword,
+          });
+          expect(enable2faRes.status).toBe(200);
+          const { totpURI } = yield* decodeResponseJson(
+            enable2faRes,
+            EnableTwoFactorResponseSchema,
+          );
+          const enrollCode = yield* Effect.promise(() => generateTotpCodeFromUri(totpURI));
+          const verifyEnrollRes = yield* callAuth(aliceJar, "/api/auth/two-factor/verify-totp", {
+            code: enrollCode,
+          });
+          expect(verifyEnrollRes.status).toBe(200);
+          aliceJar.applyResponse(verifyEnrollRes);
+
+          const signOutRes = yield* callAuth(aliceJar, "/api/auth/sign-out", {});
+          expect(signOutRes.status).toBe(200);
+          aliceJar.applyResponse(signOutRes);
+
+          const signInRes = yield* callAuth(aliceJar, "/api/auth/sign-in/email", {
+            email: alice.email,
+            password: alicePassword,
+          });
+          expect(signInRes.status).toBe(200);
+          aliceJar.applyResponse(signInRes);
+
+          const loginCode = yield* Effect.promise(() => generateTotpCodeFromUri(totpURI));
+          const trustDeviceRes = yield* callAuth(aliceJar, "/api/auth/two-factor/verify-totp", {
+            code: loginCode,
+            trustDevice: true,
+          });
+          expect(trustDeviceRes.status).toBe(200);
+          aliceJar.applyResponse(trustDeviceRes);
+
+          // Also seed email verification, uppercase email verification, password reset, and signup-password rows
+          // for Alice, plus sibling rows for Bob that must survive Alice's deletion.
+          const expiresAt = new Date(Date.now() + 3_600_000);
+          yield* Effect.promise(async () => {
+            const ctx = await betterAuth.auth.$context;
+            await ctx.internalAdapter.createVerificationValue({
+              expiresAt,
+              identifier: alice.email,
+              value: "synthetic_alice_email_verify_token",
+            });
+            await ctx.internalAdapter.createVerificationValue({
+              expiresAt,
+              identifier: alice.email.toUpperCase(),
+              value: "synthetic_alice_email_verify_upper",
+            });
+            await ctx.internalAdapter.createVerificationValue({
+              expiresAt,
+              identifier: "reset-password:synthetic_alice_reset",
+              value: alice.id,
+            });
+            await ctx.internalAdapter.createVerificationValue({
+              expiresAt,
+              identifier: chosenPasswordIdentifier(alice.id),
+              value: "synthetic_alice_signup_hash",
+            });
+            await ctx.internalAdapter.createVerificationValue({
+              expiresAt,
+              identifier: "trust-device-synthetic_bob_browser",
+              value: bob.id,
+            });
+            await ctx.internalAdapter.createVerificationValue({
+              expiresAt,
+              identifier: bob.email,
+              value: "synthetic_bob_email_verify_token",
+            });
+          });
+
+          const rowsBefore = yield* Effect.promise(async () => {
+            const ctx = await betterAuth.auth.$context;
+            const raw = await ctx.adapter.findMany<object>({ model: "verification" });
+            return Schema.decodeUnknownSync(VerificationRowSchema)(raw);
+          });
+          expect(
+            rowsBefore.some(
+              (row) => row.identifier.startsWith("trust-device-") && row.value === alice.id,
+            ),
+          ).toBe(true);
+          expect(
+            rowsBefore.some((row) => row.identifier.toLowerCase() === alice.email.toLowerCase()),
+          ).toBe(true);
+          expect(
+            rowsBefore.some((row) => row.identifier === chosenPasswordIdentifier(alice.id)),
+          ).toBe(true);
+
+          const deleteRes = yield* callAuth(aliceJar, "/api/auth/delete-user", {
+            password: alicePassword,
+          });
+          expect(deleteRes.status).toBe(200);
+
+          const rowsAfter = yield* Effect.promise(async () => {
+            const ctx = await betterAuth.auth.$context;
+            const raw = await ctx.adapter.findMany<object>({ model: "verification" });
+            return Schema.decodeUnknownSync(VerificationRowSchema)(raw);
+          });
+          expect(rowsAfter.some((row) => row.value === alice.id)).toBe(false);
+          expect(
+            rowsAfter.some((row) => row.identifier.toLowerCase() === alice.email.toLowerCase()),
+          ).toBe(false);
+          expect(
+            rowsAfter.some((row) => row.identifier === chosenPasswordIdentifier(alice.id)),
+          ).toBe(false);
+
+          // Bob's verification rows must remain intact.
+          expect(
+            rowsAfter.some(
+              (row) =>
+                row.identifier === "trust-device-synthetic_bob_browser" && row.value === bob.id,
+            ),
+          ).toBe(true);
+          expect(
+            rowsAfter.some(
+              (row) =>
+                row.identifier === bob.email && row.value === "synthetic_bob_email_verify_token",
+            ),
+          ).toBe(true);
         }).pipe(Effect.provide(sharedLayer));
       }),
   );
