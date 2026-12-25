@@ -149,12 +149,16 @@ export interface SocialAdapterRegistryShape {
 
 /** Refuses settings the network can't take with this post, before anything goes out. */
 export const requireValidOptions = (
-  input: Pick<PublishPostInput, "firstComment" | "media" | "targetOptions" | "threadParts">,
+  input: Pick<
+    PublishPostInput,
+    "firstComment" | "media" | "targetOptions" | "text" | "threadParts"
+  >,
 ): Effect.Effect<void, SocialAdapterError> => {
-  const { firstComment = "", media, targetOptions, threadParts = [] } = input;
+  const { firstComment = "", media, targetOptions, text, threadParts = [] } = input;
   const issue = validateTargetOptions(targetOptions, {
     mediaTypes: media.map(({ mimeType }) => mimeType),
     partCount: 1 + threadParts.length + (firstComment.trim().length > 0 ? 1 : 0),
+    text,
   })[0];
 
   return issue === undefined

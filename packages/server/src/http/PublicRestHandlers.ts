@@ -961,6 +961,7 @@ const collectPostValidation = Effect.fn(function* (
   const post: PostShape = {
     mediaTypes: payload.parts[0]?.media?.map(({ contentType }) => contentType),
     partCount: payload.parts.length,
+    text: payload.parts[0]?.text,
   };
 
   const xTextKey = payload.parts.map((part) => part.text.trim()).join("\n");

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+  blueskyHandlesIn,
   platformRules,
   threadsTopicTag,
   validateTargetOptions,
@@ -109,6 +110,19 @@ describe("settings a network can't take together", () => {
     }
   });
 
+  it("takes Bluesky reply groups with limited replies only, and at least one", () => {
+    const limited = { platform: "bluesky", replies: "limited" } as const;
+    expect(codesOf(limited)).toEqual(["bluesky_limited_replies_need_a_group"]);
+    for (const group of ["replyFollowers", "replyFollowing", "replyMentioned"]) {
+      expect(codesOf({ ...limited, [group]: true })).toEqual([]);
+      expect(codesOf({ ...limited, [group]: false })).toHaveLength(1);
+      expect(codesOf({ platform: "bluesky", [group]: true })).toEqual([
+        "bluesky_reply_group_needs_limited_replies",
+      ]);
+      expect(codesOf({ [group]: false, platform: "bluesky", replies: "nobody" })).toEqual([]);
+    }
+  });
+
   it("takes the number of an X community, not its address", () => {
     expect(codesOf({ communityId: "1493446837214187523", platform: "x" })).toEqual([]);
     for (const communityId of ["", "https://x.com/i/communities/1", "12345678901234567890"]) {
@@ -121,5 +135,16 @@ describe("settings a network can't take together", () => {
     expect(platformRules.facebook.followUps?.comment).toEqual({
       textLimits: [{ maximum: 63_206, unit: "codePoints" }],
     });
+  });
+
+  it("lets only mentioned people reply on Bluesky when the first post mentions someone", () => {
+    const limited = { platform: "bluesky", replies: "limited", replyMentioned: true } as const;
+    expect(blueskyHandlesIn("@Ada.example.com, @ada.example.com and @nobody")).toEqual([
+      "ada.example.com",
+    ]);
+    expect(codesOf(limited, { text: "With @ada.example.com" })).toEqual([]);
+    expect(codesOf(limited, { text: "With @ada" })).toEqual([
+      "bluesky_reply_mentioned_needs_a_handle",
+    ]);
   });
 });
