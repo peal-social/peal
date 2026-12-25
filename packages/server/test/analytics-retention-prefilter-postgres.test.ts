@@ -871,5 +871,72 @@ describe.skipIf(postgresUrl.length === 0)(
         }).pipe(Effect.scoped),
       60_000,
     );
+
+    it.live(
+      "handles non-UTC ISO offsets, \\u0000 JSON escapes, and missing/unparseable syncedAt conservatively",
+      () =>
+        Effect.gen(function* () {
+          const databaseUrl = yield* ownDatabase;
+          const runtime = buildPostgresRuntime(databaseUrl);
+          const cutoffIso = "2026-11-26T12:00:00.000Z";
+          const nowMs = yield* Clock.currentTimeMillis;
+
+          yield* Effect.gen(function* () {
+            const sql = yield* SqlClient.SqlClient;
+            const cases: ReadonlyArray<{ readonly key: string; readonly value: string }> = [
+              {
+                // 13:59:59+02:00 === 11:59:59Z < 12:00:00Z -> aged (MUST match)
+                key: "sa_edge:offset_aged",
+                value:
+                  '{"event":{"_tag":"OrganicPostMetricsRecorded","syncedAt":"2026-11-26T13:59:59+02:00"}}',
+              },
+              {
+                // 14:00:00+02:00 === 12:00:00Z >= 12:00:00Z -> fresh (MUST NOT match)
+                key: "sa_edge:offset_fresh",
+                value:
+                  '{"event":{"_tag":"OrganicPostMetricsRecorded","syncedAt":"2026-11-26T14:00:00+02:00"}}',
+              },
+              {
+                // \\u0000 JSON escape inside externalPostId -> invalid raw jsonb, sanitized -> MUST match
+                key: "sa_edge:nul_escape_aged",
+                value:
+                  '{"event":{"_tag":"OrganicPostMetricsRecorded","externalPostId":"bad\\u0000id","syncedAt":"2026-10-01T00:00:00.000Z"}}',
+              },
+              {
+                // Unparseable syncedAt -> ELSE TRUE fail-safe -> MUST match
+                key: "sa_edge:unparseable_synced_at",
+                value: '{"event":{"_tag":"OrganicPostMetricsRecorded","syncedAt":"not-a-date"}}',
+              },
+              {
+                // Missing syncedAt -> ELSE TRUE fail-safe -> MUST match
+                key: "sa_edge:missing_synced_at",
+                value: '{"event":{"_tag":"OrganicPostMetricsRecorded"}}',
+              },
+            ];
+
+            for (const row of cases) {
+              yield* sql`
+                INSERT INTO alchemy_domain_objects (object, key, value, at)
+                VALUES (${`Peal.PostMetricSnapshotAggregate/${row.key}`}, 'event:000000000001', ${row.value}, ${nowMs})
+              `;
+            }
+
+            const matched = yield* listPostgresAgedPostMetricKeys(
+              sql,
+              cases.map((row) => ({ cutoffIso, metricKey: row.key })),
+            );
+
+            expect([...matched].toSorted()).toEqual(
+              [
+                "sa_edge:missing_synced_at",
+                "sa_edge:nul_escape_aged",
+                "sa_edge:offset_aged",
+                "sa_edge:unparseable_synced_at",
+              ].toSorted(),
+            );
+          }).pipe(Effect.provide(runtime), Effect.scoped);
+        }).pipe(Effect.scoped),
+      60_000,
+    );
   },
 );

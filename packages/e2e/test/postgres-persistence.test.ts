@@ -3121,7 +3121,8 @@ describePostgres(
                 )
               );
 
-              expect(rwBeforePrune[0]?.cnt ?? 0).toBeGreaterThanOrEqual(3);
+              // Sweeps 1 and 3 are no-ops skipped by the Postgres pre-filter; only Sweep 2 wrote 1 rw: row.
+              expect(rwBeforePrune[0]?.cnt).toBe(1);
               expect(revisedBeforePrune).toBe(true);
 
               // Backdate completed rw: and settled revised: rows past DOMAIN_REWRITE_RETENTION_MS
@@ -3156,7 +3157,7 @@ describePostgres(
               `;
 
               const retention = yield* prunePostgresDomainRetentionOnce(sql);
-              expect(retention.rewritesPruned).toBeGreaterThanOrEqual(4);
+              expect(retention.rewritesPruned).toBeGreaterThanOrEqual(2);
 
               const rwAfterPrune = yield* sql<{ readonly cnt: number }>`
                 SELECT count(*)::int AS cnt FROM alchemy_domain_objects
