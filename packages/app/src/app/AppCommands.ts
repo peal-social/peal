@@ -125,7 +125,7 @@ import {
   TargetFirstComment,
 } from "../state/WorkspaceData.ts";
 import { ANALYTICS_NOTICE_VERSION } from "../telemetry/AnalyticsConsent.ts";
-import { isSafeBrowserRedirect } from "./AppHelpers.ts";
+import { isMemberRole, isSafeBrowserRedirect } from "./AppHelpers.ts";
 import { probeMediaFileMetadata } from "./MediaProbe.ts";
 
 /**
@@ -249,15 +249,22 @@ export const hydrateAuthenticatedBundle = async (): Promise<AuthenticatedBundleR
   const [hydratedWorkspaces, rawSessions] = await Promise.all([
     Promise.all(
       session.workspaces.map(async (membership, idx) => {
+        const membershipRole = isMemberRole(membership.role) ? membership.role : undefined;
         const empty = makeEmptyWorkspaceRecord({
           billingEnabled: runtimeConfig?.billingEnabled ?? true,
+          ...(membershipRole !== undefined ? { currentUserRole: membershipRole } : {}),
           id: membership.id,
           name: membership.id,
           slug: membership.id,
         });
 
         if (idx === 0) {
-          const result = await hydrateLiveWorkspaceDetailed(membership.id, empty, session.user);
+          const result = await hydrateLiveWorkspaceDetailed(
+            membership.id,
+            empty,
+            session.user,
+            membershipRole,
+          );
           const hasCoreBootFailure =
             result.loadedSections.length === 0 ||
             result.failedSections.some(
@@ -310,6 +317,7 @@ export const HydrateWorkspaceCommand = Command.make(
       userEmail: Schema.String,
       userId: Schema.String,
       userName: Schema.String,
+      userRole: Schema.optional(WorkspaceRole),
       userTwoFactorEnabled: Schema.Boolean,
       workspaceId: Schema.String,
       workspaceName: Schema.String,
@@ -320,16 +328,22 @@ export const HydrateWorkspaceCommand = Command.make(
     Effect.promise(async (): Promise<HydrateWorkspaceCommandResult> => {
       const base = makeEmptyWorkspaceRecord({
         billingEnabled: args.billingEnabled,
+        ...(args.userRole !== undefined ? { currentUserRole: args.userRole } : {}),
         id: args.workspaceId,
         name: args.workspaceName || args.workspaceId,
         slug: args.workspaceSlug || args.workspaceId,
       });
-      const result = await hydrateLiveWorkspaceDetailed(args.workspaceId, base, {
-        email: args.userEmail,
-        id: args.userId,
-        name: args.userName,
-        twoFactorEnabled: args.userTwoFactorEnabled,
-      });
+      const result = await hydrateLiveWorkspaceDetailed(
+        args.workspaceId,
+        base,
+        {
+          email: args.userEmail,
+          id: args.userId,
+          name: args.userName,
+          twoFactorEnabled: args.userTwoFactorEnabled,
+        },
+        args.userRole,
+      );
 
       return {
         error: result.error,

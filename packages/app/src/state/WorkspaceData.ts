@@ -9,6 +9,7 @@ import {
 } from "@peal/shared/Ads";
 import { MediaType, SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import { PlanTier, socialAccountLimit, XBillingMode } from "@peal/shared/Pricing";
+import { WorkspaceRole } from "@peal/shared/Roles";
 import { TikTokPrivacyLevelSchema, YouTubePrivacySchema } from "@peal/shared/TargetOptions";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -394,7 +395,6 @@ export const WorkspaceHydrationSection = Schema.Literals([
   "entitlements",
   "queueSlots",
   "webhooks",
-  "byoXApp",
   "enterprise",
   "media",
 ]);
@@ -416,6 +416,8 @@ export const SampleWorkspace = Schema.Struct({
   clientConnectLink: Schema.String,
   connectLinks: Schema.optional(Schema.Array(SampleConnectLink)),
   connections: Schema.Array(SampleConnection),
+  /** Known role of the signed-in member in this workspace (seeded from `/api/session` and `WorkspaceMembers`). */
+  currentUserRole: Schema.optional(WorkspaceRole),
   developerLogs: Schema.Array(SampleDeveloperLog),
   /** The owner's older Free workspace uses the Free allowance, so this one can't use accounts. */
   freeAllowanceTaken: Schema.optional(Schema.Boolean),
@@ -459,6 +461,21 @@ export const activeConnections = (
   workspace: Pick<SampleWorkspace, "connections">,
 ): readonly SampleConnection[] =>
   workspace.connections.filter((connection) => connection.paused !== true);
+
+/** Resolves the signed-in user's role in a workspace from loaded members or session metadata. */
+export const currentUserRoleOf = (
+  workspace: Pick<SampleWorkspace, "currentUserRole" | "members">,
+  userId: string | undefined,
+): WorkspaceRole | undefined => {
+  if (userId !== undefined && userId.length > 0) {
+    const member = workspace.members.find((item) => item.id === userId);
+    if (member !== undefined) {
+      return member.role;
+    }
+  }
+
+  return workspace.currentUserRole;
+};
 
 /** How many accounts this workspace could use on a plan, or `null` for no limit. */
 export const accountLimitOnPlan = (
@@ -1310,6 +1327,7 @@ export const stripTrailingSlashes = (value: string): string => {
 export const makeEmptyWorkspaceRecord = (input?: {
   readonly apiBase?: string;
   readonly billingEnabled?: boolean;
+  readonly currentUserRole?: WorkspaceRole;
   readonly id?: string;
   readonly name?: string;
   readonly slug?: string;
@@ -1333,6 +1351,7 @@ export const makeEmptyWorkspaceRecord = (input?: {
     clientConnectLink: "",
     connectLinks: [],
     connections: [],
+    ...(input?.currentUserRole !== undefined ? { currentUserRole: input.currentUserRole } : {}),
     developerLogs: [],
     id,
     invitations: [],

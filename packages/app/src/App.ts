@@ -30,7 +30,7 @@ import {
 import { adsHandlers } from "./app/handlers/ads.ts";
 import { authHandlers } from "./app/handlers/auth.ts";
 import { chromeHandlers } from "./app/handlers/chrome.ts";
-import { connectionsHandlers } from "./app/handlers/connections.ts";
+import { byoXAppSubscriptions, connectionsHandlers } from "./app/handlers/connections.ts";
 import { enterpriseHandlers } from "./app/handlers/enterprise.ts";
 import { mediaHandlers } from "./app/handlers/media.ts";
 import { oauthGrantHandlers, oauthSubscriptions } from "./app/handlers/oauthGrants.ts";
@@ -513,6 +513,7 @@ export const App = Html.component({
         model.analyticsConsentUserId === analyticsUserId &&
         Subscription.make("postHog", analyticsUserId, () => postHogWhileGranted),
       keyboardSubscriptionFor(model),
+      ...byoXAppSubscriptions(model),
       ...oauthSubscriptions(model),
     ];
   },

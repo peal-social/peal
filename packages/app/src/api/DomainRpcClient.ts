@@ -124,6 +124,7 @@ import type {
   SampleWorkspace,
   WorkspaceHydrationSection,
 } from "../state/WorkspaceData.ts";
+import { currentUserRoleOf } from "../state/WorkspaceData.ts";
 import { postLimitError, webhookUrlLimitError } from "./InputLimits.ts";
 import type {
   BrowserSessionState,
@@ -137,7 +138,6 @@ import {
   fetchEnterpriseState,
   fetchMediaByIdRemote,
   fetchWorkspaceMediaRemote,
-  getByoXAppRemote,
   isLiveBrowserSession,
 } from "./PealBackendClient.ts";
 
@@ -1005,9 +1005,11 @@ const applyMembersViewData = (
     }),
   );
   const hydratedName = membersData.name ?? workspace.name;
+  const memberRole = sessionUser !== null ? membersData.members[sessionUser.id] : undefined;
 
   return {
     ...workspace,
+    ...(memberRole !== undefined ? { currentUserRole: memberRole } : {}),
     invitations,
     logoInitials: initialsOf(hydratedName) || workspace.logoInitials,
     members,
@@ -1448,10 +1450,15 @@ export const hydrateLiveWorkspaceDetailed = async (
   workspaceId: string,
   baseWorkspace: SampleWorkspace,
   sessionUser: BrowserSessionState["user"],
+  userRole?: WorkspaceRole,
 ): Promise<LiveWorkspaceHydrationResult> => {
   if (!isLiveBrowserSession() || workspaceId.length === 0) {
     return { error: null, failedSections: [], loadedSections: [], workspace: baseWorkspace };
   }
+
+  const effectiveRole = userRole ?? currentUserRoleOf(baseWorkspace, sessionUser?.id);
+  // `/api/enterprise/:workspaceId/state` requires `workspace:write`, which approvers never hold.
+  const shouldFetchEnterprise = effectiveRole !== "approver";
 
   const headers = defaultApiHeaders(workspaceId);
   const wsId = WorkspaceId.make(workspaceId);
@@ -1501,7 +1508,7 @@ export const hydrateLiveWorkspaceDetailed = async (
   });
 
   const failedRead = (error: string): CapturedViewRead<never> => ({ error, ok: false });
-  const [views, enterpriseState, byoXApp, remoteMedia] = await Promise.all([
+  const [views, enterpriseState, remoteMedia] = await Promise.all([
     getSharedRpcRuntime().runPromise(
       viewsProgram.pipe(
         Effect.catchDefect((defect) => {
@@ -1522,8 +1529,7 @@ export const hydrateLiveWorkspaceDetailed = async (
         }),
       ),
     ),
-    fetchEnterpriseState(workspaceId),
-    getByoXAppRemote(workspaceId),
+    shouldFetchEnterprise ? fetchEnterpriseState(workspaceId) : Promise.resolve(null),
     fetchWorkspaceMediaRemote(workspaceId),
   ]);
 
@@ -1579,15 +1585,9 @@ export const hydrateLiveWorkspaceDetailed = async (
   );
   acc = applyQuietRead(acc, "queueSlots", views.queueSlotsView, applyQueueSlotsViewData);
   acc = applyQuietRead(acc, "webhooks", views.webhooksView, applyWebhooksViewData);
-  acc = applyOptionalRead(acc, "byoXApp", byoXApp, (ws, data) => ({
-    ...ws,
-    byoXAppClientId: data.clientId ?? null,
-    byoXAppConfigured: data.configured,
-    ...(data.connectionsOnOtherClient !== undefined
-      ? { byoXConnectionsOnOtherClient: data.connectionsOnOtherClient }
-      : {}),
-  }));
-  acc = applyOptionalRead(acc, "enterprise", enterpriseState, applyEnterpriseData);
+  if (shouldFetchEnterprise) {
+    acc = applyOptionalRead(acc, "enterprise", enterpriseState, applyEnterpriseData);
+  }
   acc = applyOptionalRead(acc, "media", remoteMedia, applyRemoteMediaData);
 
   if (acc.loadedSections.includes("posts")) {
@@ -1611,8 +1611,14 @@ export const hydrateLiveWorkspace = async (
   workspaceId: string,
   baseWorkspace: SampleWorkspace,
   sessionUser: BrowserSessionState["user"],
+  userRole?: WorkspaceRole,
 ): Promise<SampleWorkspace> => {
-  const result = await hydrateLiveWorkspaceDetailed(workspaceId, baseWorkspace, sessionUser);
+  const result = await hydrateLiveWorkspaceDetailed(
+    workspaceId,
+    baseWorkspace,
+    sessionUser,
+    userRole,
+  );
 
   return result.workspace;
 };

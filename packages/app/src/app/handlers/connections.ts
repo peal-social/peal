@@ -1,10 +1,18 @@
 import { adNetworkMeta } from "@peal/ui/app";
-import { Command } from "effect/ui";
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+import { Command, Subscription } from "effect/ui";
 import type { LinkedInLoginKind, OAuthProvidersStatus } from "../../api/PealBackendClient.ts";
-import { appUrl, isLinkedInLoginKind, isTikTokAdsConfigured } from "../../api/PealBackendClient.ts";
+import {
+  appUrl,
+  getByoXAppRemote,
+  isLinkedInLoginKind,
+  isTikTokAdsConfigured,
+} from "../../api/PealBackendClient.ts";
 import { defaultConnectionsDisplayProps } from "../../features/settings/WorkspaceSettingsViews.ts";
 import { saveLastLoginMethod } from "../../persistence/AppPersistence.ts";
 import { workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
+import { currentUserRoleOf } from "../../state/WorkspaceData.ts";
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
 import {
   ConfigureXGuardrailCommand,
@@ -31,7 +39,7 @@ import {
   updateActiveWorkspace,
   updateWorkspaceById,
 } from "../AppHelpers.ts";
-import type { AppMsg, AppUpdate } from "./shared.ts";
+import type { AppModel, AppMsg, AppUpdate } from "./shared.ts";
 import {
   AppMessage,
   clearModalSubmittingForWorkspace,
@@ -85,7 +93,74 @@ const byoXReconnectToastDescription = (count: number): string =>
     ? "1 existing X account is connected with a different X app. Reconnect it in Settings → Connections to publish through your BYO X App."
     : `${String(count)} existing X accounts are connected with a different X app. Reconnect them in Settings → Connections to publish through your BYO X App.`;
 
+/** Active workspace id when the billing page needs owner-only BYO X app details. */
+const byoXAppWorkspaceOf = (model: AppModel): string | null => {
+  if (model.route._tag !== "SettingsBilling") {
+    return null;
+  }
+  const workspace = activeWorkspaceOf(model.snapshot);
+  if (
+    workspace.id.length === 0 ||
+    currentUserRoleOf(workspace, model.snapshot.account.id) !== "owner"
+  ) {
+    return null;
+  }
+
+  return workspace.id;
+};
+
+export const byoXAppSubscriptions = (model: AppModel) => {
+  const signedIn = isLiveMutating(model) && model.authStatus === "authenticated";
+  const workspaceId = signedIn ? byoXAppWorkspaceOf(model) : null;
+
+  return [
+    workspaceId !== null &&
+      Subscription.make("byoXApp", workspaceId, (id) =>
+        Stream.fromEffect(
+          Effect.promise(() => getByoXAppRemote(id)).pipe(
+            Effect.map((state) => AppMessage.ByoXAppLoadedRemote({ state, workspaceId: id })),
+          ),
+        ),
+      ),
+  ];
+};
+
 export const connectionsHandlers = {
+  ByoXAppLoadedRemote: (
+    $: AppUpdate<"ByoXAppLoadedRemote">,
+    { state, workspaceId }: AppMsg<"ByoXAppLoadedRemote">,
+  ) => {
+    // Fail-closed on 503/network errors (`state === null`): never overwrite existing BYO X state.
+    if (state === null) {
+      return $.model;
+    }
+
+    const existing = $.model.snapshot.workspaces.find((ws) => ws.id === workspaceId);
+    if (existing === undefined) {
+      return $.model;
+    }
+
+    const nextClientId = state.clientId ?? null;
+    const sameClient = state.configured && existing.byoXAppClientId === nextClientId;
+    const preservedCount = sameClient ? (existing.byoXConnectionsOnOtherClient ?? 0) : 0;
+    const nextOtherClientCount = state.configured
+      ? Math.max(0, state.connectionsOnOtherClient ?? preservedCount)
+      : 0;
+    const isTargetActive = isTargetWorkspaceActive($.model, workspaceId);
+    const shouldSyncClientIdDraft =
+      isTargetActive && $.model.byoXClientIdDraft === (existing.byoXAppClientId ?? "");
+
+    return $.evolve({
+      ...(shouldSyncClientIdDraft ? { byoXClientIdDraft: nextClientId ?? "" } : {}),
+      snapshot: updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
+        ...ws,
+        byoXAppClientId: nextClientId,
+        byoXAppConfigured: state.configured,
+        byoXConnectionsOnOtherClient: nextOtherClientCount,
+      })),
+    });
+  },
+
   ByoXAppUpdatedRemote: (
     $: AppUpdate<"ByoXAppUpdatedRemote">,
     {

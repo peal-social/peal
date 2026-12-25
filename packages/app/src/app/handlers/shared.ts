@@ -13,6 +13,7 @@ import type {
   PublicReviewBatchPayload,
 } from "../../api/PealBackendClient.ts";
 import {
+  ByoXAppResponseSchema,
   isLiveBrowserSession,
   LinkedInLoginKind,
   OAuthConsentDetailsSchema,
@@ -47,6 +48,7 @@ import {
   ComposerThreadsOptions,
   ComposerTikTokOptions,
   ComposerYouTubeOptions,
+  currentUserRoleOf,
   makeEmptyWorkspaceSnapshot,
   PostStatus,
   SampleReviewDecision,
@@ -228,6 +230,10 @@ export const AppMessage = UiSchema.TaggedEnum({
     twoFactorEnabled: Schema.Boolean,
     userId: Schema.NullOr(Schema.String),
     workspaces: Schema.Array(SampleWorkspaceSchema),
+  },
+  ByoXAppLoadedRemote: {
+    state: Schema.NullOr(ByoXAppResponseSchema),
+    workspaceId: Schema.String,
   },
   ByoXAppUpdatedRemote: {
     clientId: Schema.NullOr(Schema.String),
@@ -1658,6 +1664,9 @@ const applyLoadedCoreSections = (
   if (loaded.has("members")) {
     next = {
       ...next,
+      ...(incoming.currentUserRole !== undefined
+        ? { currentUserRole: incoming.currentUserRole }
+        : {}),
       invitations: incoming.invitations,
       logoInitials: incoming.logoInitials,
       members: incoming.members,
@@ -1744,27 +1753,9 @@ const applyLoadedEnterpriseSections = (
   incoming: SampleWorkspace,
   loaded: ReadonlySet<WorkspaceHydrationSection>,
 ): SampleWorkspace => {
-  let next = base;
-  if (loaded.has("byoXApp")) {
-    const nextClientId = incoming.byoXAppClientId ?? null;
-    const sameClient = incoming.byoXAppConfigured === true && base.byoXAppClientId === nextClientId;
-    const preservedCount = sameClient ? (base.byoXConnectionsOnOtherClient ?? 0) : 0;
-    const nextOtherClientCount =
-      incoming.byoXAppConfigured === true
-        ? Math.max(0, incoming.byoXConnectionsOnOtherClient ?? preservedCount)
-        : 0;
-    next = {
-      ...next,
-      byoXAppClientId: nextClientId,
-      ...(incoming.byoXAppConfigured !== undefined
-        ? { byoXAppConfigured: incoming.byoXAppConfigured }
-        : {}),
-      byoXConnectionsOnOtherClient: nextOtherClientCount,
-    };
-  }
   if (loaded.has("enterprise")) {
     return {
-      ...next,
+      ...base,
       ...billingFlagsOf(incoming),
       apiKeys: incoming.apiKeys,
       auditLogs: incoming.auditLogs,
@@ -1775,10 +1766,10 @@ const applyLoadedEnterpriseSections = (
     };
   }
   if (loaded.has("keys") && incoming.apiKeys.length > 0) {
-    return { ...next, apiKeys: incoming.apiKeys };
+    return { ...base, apiKeys: incoming.apiKeys };
   }
 
-  return next;
+  return base;
 };
 
 const mergeLoadedWorkspaceSections = (
@@ -1862,6 +1853,9 @@ export const mergeHydratedWorkspace = (
   if (incoming.summaryOnly === true && existing !== undefined && existing.summaryOnly !== true) {
     return {
       ...existing,
+      ...(incoming.currentUserRole !== undefined
+        ? { currentUserRole: incoming.currentUserRole }
+        : {}),
       logoColor: mergedLogoColor,
       logoInitials: incoming.logoInitials || existing.logoInitials,
       name: incoming.name || existing.name,
@@ -2118,12 +2112,16 @@ export const makeHydrateWorkspaceCmd = (
   hydrationSeq: number,
   syncDrafts: boolean,
   isRollback = false,
-) =>
-  HydrateWorkspaceCommand.make({
+) => {
+  const userId = model.snapshot.account.id ?? "";
+  const userRole = currentUserRoleOf(ws, userId);
+
+  return HydrateWorkspaceCommand.make({
     billingEnabled: model.serverBillingEnabled ?? ws.planTier !== "selfHosted",
     userEmail: model.snapshot.account.email,
-    userId: model.snapshot.account.id ?? "",
+    userId,
     userName: model.snapshot.account.name,
+    ...(userRole !== undefined ? { userRole } : {}),
     userTwoFactorEnabled: model.snapshot.account.mfaEnabled,
     workspaceId: ws.id,
     workspaceName: ws.name,
@@ -2141,6 +2139,7 @@ export const makeHydrateWorkspaceCmd = (
       }),
     ),
   );
+};
 
 interface MutableReviewMediaItem {
   altText?: string;

@@ -1086,6 +1086,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",
+              userRole: "owner",
               userTwoFactorEnabled: false,
               workspaceId: bootWs.id,
               workspaceName: bootWs.name,

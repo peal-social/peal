@@ -853,13 +853,18 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
           );
           s.resolve(HydrateWorkspaceCommand, {
             failedSections: [],
-            loadedSections: ["byoXApp"],
+            loadedSections: ["members", "entitlements"],
             workspace: {
               ...wsB,
-              byoXAppClientId: "x_client_b",
               byoXAppConfigured: true,
             },
           });
+          s.send(
+            AppMessage.ByoXAppLoadedRemote({
+              state: { clientId: "x_client_b", configured: true },
+              workspaceId: wsB.id,
+            }),
+          );
           assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 1);
 
           // Switch back to workspace A -> restores A's value (2).
@@ -874,20 +879,25 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
           );
           s.resolve(HydrateWorkspaceCommand, {
             failedSections: [],
-            loadedSections: ["byoXApp"],
+            loadedSections: ["members", "entitlements"],
             workspace: {
               ...wsA,
-              byoXAppClientId: "x_client_a",
               byoXAppConfigured: true,
             },
           });
+          s.send(
+            AppMessage.ByoXAppLoadedRemote({
+              state: { clientId: "x_client_a", configured: true },
+              workspaceId: wsA.id,
+            }),
+          );
           assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 2);
         }, `/${wsA.slug}/settings/billing`);
       }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "replaces BYO X reconnect count when hydration returns one, and preserves it when omitted for the same client",
+    "replaces BYO X reconnect count when lazy loader returns one, and preserves it when omitted for the same client",
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
@@ -917,6 +927,7 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
                 {
                   ...wsA,
                   byoXAppConfigured: true,
+                  currentUserRole: "owner",
                   sampleDataActive: false,
                   summaryOnly: false,
                 },
@@ -936,55 +947,37 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
           );
           assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 2);
 
-          // Hydration omitting connectionsOnOtherClient for the same client ID keeps 2.
-          const seq1 = s.model.workspaceHydrationSeq[wsA.id] ?? 0;
-          s.send(
-            AppMessage.WorkspaceHydratedRemote({
-              error: null,
-              failedSections: [],
-              hydrationSeq: seq1,
-              loadedSections: ["byoXApp"],
-              syncDrafts: false,
-              workspace: {
-                ...wsA,
-                byoXAppClientId: "x_client_same",
-                byoXAppConfigured: true,
-              },
+          const byoXKey = `byoXApp:${JSON.stringify(wsA.id)}`;
+          // Lazy load omitting connectionsOnOtherClient for the same client ID keeps 2.
+          s.subscription(
+            byoXKey,
+            AppMessage.ByoXAppLoadedRemote({
+              state: { clientId: "x_client_same", configured: true },
+              workspaceId: wsA.id,
             }),
           );
           assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 2);
 
-          // Hydration returning 1 replaces 2.
-          s.send(
-            AppMessage.WorkspaceHydratedRemote({
-              error: null,
-              failedSections: [],
-              hydrationSeq: seq1,
-              loadedSections: ["byoXApp"],
-              syncDrafts: false,
-              workspace: {
-                ...wsA,
-                byoXAppClientId: "x_client_same",
-                byoXAppConfigured: true,
-                byoXConnectionsOnOtherClient: 1,
+          // Lazy load returning 1 replaces 2.
+          s.subscription(
+            byoXKey,
+            AppMessage.ByoXAppLoadedRemote({
+              state: {
+                clientId: "x_client_same",
+                configured: true,
+                connectionsOnOtherClient: 1,
               },
+              workspaceId: wsA.id,
             }),
           );
           assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 1);
 
-          // Hydration with a different client ID and no count clears it to 0.
-          s.send(
-            AppMessage.WorkspaceHydratedRemote({
-              error: null,
-              failedSections: [],
-              hydrationSeq: seq1,
-              loadedSections: ["byoXApp"],
-              syncDrafts: false,
-              workspace: {
-                ...wsA,
-                byoXAppClientId: "x_client_different",
-                byoXAppConfigured: true,
-              },
+          // Lazy load with a different client ID and no count clears it to 0.
+          s.subscription(
+            byoXKey,
+            AppMessage.ByoXAppLoadedRemote({
+              state: { clientId: "x_client_different", configured: true },
+              workspaceId: wsA.id,
             }),
           );
           assert.equal(activeWorkspaceOf(s.model.snapshot).byoXConnectionsOnOtherClient, 0);
