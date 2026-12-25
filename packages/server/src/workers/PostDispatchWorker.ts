@@ -53,6 +53,7 @@ import { canPostFirstComment, isXTokenBilledToServer } from "../http/oauth/descr
 import { Mailer } from "../mail/Mailer.ts";
 import { takeOwnerMail } from "../mail/UserMail.ts";
 import { MediaStorage, resolveMediaDeliveryUrl } from "../media/MediaStorage.ts";
+import { signMediaLink } from "../media/SignedMediaLinks.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
 import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
@@ -359,6 +360,39 @@ const resolveAssetMedia = (input: {
         ),
     }),
   );
+};
+
+/**
+ * TikTok reads photos from their address, and only from a verified domain. When storage has no such
+ * address, each photo gets a signed link on Peal's own domain. What identifies the post stays as is.
+ */
+const withTikTokPhotoLinks = (
+  target: ResolvedPublishTarget,
+  mediaIdOf: ReadonlyMap<string, string>,
+  workspaceId: string,
+  maybeConfig: Option.Option<ServerConfig["Service"]>,
+): Effect.Effect<ResolvedPublishTarget> => {
+  if (
+    target.platform !== "tiktok" ||
+    Option.isNone(maybeConfig) ||
+    !target.media.every(({ mimeType }) => mimeType.startsWith("image/"))
+  ) {
+    return Effect.succeed(target);
+  }
+
+  return Effect.forEach(
+    target.media,
+    (item) => {
+      const mediaAssetId = mediaIdOf.get(item.url);
+
+      return mediaAssetId === undefined
+        ? Effect.succeed(item)
+        : signMediaLink(maybeConfig.value, { mediaAssetId, workspaceId }).pipe(
+            Effect.map((url) => (url === null ? item : { ...item, url })),
+          );
+    },
+    { concurrency: 1 },
+  ).pipe(Effect.map((media) => ({ ...target, media })));
 };
 
 export const PublishJobPayloadSchema = Schema.fromJsonString(
@@ -1497,30 +1531,42 @@ const resolvePostTargets = (input: {
       }
     }
 
-    return targetSpecs.map((spec) => {
-      const { effectiveParts, extraParts, firstComment, primaryText } = extractTargetTextParts(
-        spec,
-        postSummary,
-      );
-      const skipMediaCheck = isDone(spec.targetId);
-      const attachmentResolution = resolveTargetMediaAttachments(
-        effectiveParts,
-        coverMediaIdOf(spec.options),
-        mediaOutcomesById,
-        skipMediaCheck,
-      );
+    const mediaIdOf = new Map(
+      [...mediaOutcomesById].flatMap(([mediaId, outcome]) =>
+        outcome.kind === "found" ? [[outcome.media.url, mediaId] as const] : [],
+      ),
+    );
 
-      return {
-        ...attachmentResolution,
-        ...(firstComment !== undefined ? { firstComment } : {}),
-        platform: spec.platform,
-        socialAccountId: spec.socialAccountId,
-        targetId: spec.targetId,
-        ...(spec.options !== undefined ? { targetOptions: spec.options } : {}),
-        text: primaryText,
-        ...(extraParts !== undefined ? { threadParts: extraParts } : {}),
-      };
-    });
+    return yield* Effect.forEach(
+      targetSpecs,
+      (spec) => {
+        const { effectiveParts, extraParts, firstComment, primaryText } = extractTargetTextParts(
+          spec,
+          postSummary,
+        );
+        const skipMediaCheck = isDone(spec.targetId);
+        const attachmentResolution = resolveTargetMediaAttachments(
+          effectiveParts,
+          coverMediaIdOf(spec.options),
+          mediaOutcomesById,
+          skipMediaCheck,
+        );
+
+        const target: ResolvedPublishTarget = {
+          ...attachmentResolution,
+          ...(firstComment !== undefined ? { firstComment } : {}),
+          platform: spec.platform,
+          socialAccountId: spec.socialAccountId,
+          targetId: spec.targetId,
+          ...(spec.options !== undefined ? { targetOptions: spec.options } : {}),
+          text: primaryText,
+          ...(extraParts !== undefined ? { threadParts: extraParts } : {}),
+        };
+
+        return withTikTokPhotoLinks(target, mediaIdOf, workspaceId, maybeConfig);
+      },
+      { concurrency: 1 },
+    );
   });
 
 /** What the workspace's plan and its own X app say about posting to X. */

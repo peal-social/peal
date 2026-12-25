@@ -1436,6 +1436,58 @@ const linkedInCardIssues = (
     : [];
 };
 
+/** TikTok has these for photos only. */
+const tikTokPhotoOptions = ["autoAddMusic", "photoCoverIndex", "photoTitle"] as const;
+
+const tikTokPhotoIssues = (
+  options: TikTokOptions,
+  { mediaTypes }: PostShape,
+): readonly TargetOptionIssue[] => {
+  if (options.autoAddMusic === true && options.deliveryMode === "draftInbox") {
+    return [
+      {
+        code: "tiktok_music_needs_direct_post",
+        message:
+          "TikTok adds music to a photo post only when it is published directly. In the inbox, the creator picks it.",
+      },
+    ];
+  }
+  if (mediaTypes === undefined || mediaTypes.length === 0) {
+    return [];
+  }
+  if (mediaTypes.some((type) => type.startsWith("video/"))) {
+    return tikTokPhotoOptions.flatMap((name) =>
+      options[name] === undefined || options[name] === false
+        ? []
+        : [
+            {
+              code: "tiktok_option_needs_photos",
+              message: `TikTok ${name} works on a photo post only.`,
+            },
+          ],
+    );
+  }
+
+  return [
+    ...((options.photoCoverIndex ?? 0) >= mediaTypes.length
+      ? [
+          {
+            code: "tiktok_photo_cover_out_of_range",
+            message: `TikTok photoCoverIndex counts from 0, so it must be below ${String(mediaTypes.length)} for this post.`,
+          },
+        ]
+      : []),
+    ...(options.videoCoverTimestampMs !== undefined
+      ? [
+          {
+            code: "tiktok_option_needs_video",
+            message: "TikTok videoCoverTimestampMs works on a video only.",
+          },
+        ]
+      : []),
+  ];
+};
+
 /** What is known of the post an option goes with. A caller leaves out what it doesn't know. */
 export interface PostShape {
   readonly mediaTypes?: readonly string[] | undefined;
@@ -1465,7 +1517,7 @@ export const validateTargetOptions = (
   }
 
   if (options?.platform === "tiktok") {
-    return validateTikTokDisclosures(options);
+    return [...validateTikTokDisclosures(options), ...tikTokPhotoIssues(options, post)];
   }
 
   if (
