@@ -2,12 +2,14 @@ import * as TikTokCredentials from "@distilled.cloud/tiktok/Credentials";
 import * as TikTokRetry from "@distilled.cloud/tiktok/Retry";
 import {
   fetchPublishStatus,
+  initContentPublish,
   initInboxVideoPublish,
   initVideoPublish,
   listVideos,
   queryCreatorInfo,
 } from "@distilled.cloud/tiktok/tiktok";
 import * as TikTokUpload from "@distilled.cloud/tiktok/Upload";
+import { maxTikTokPhotoDescriptionLength } from "@peal/shared/PostText";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -22,6 +24,8 @@ import { stripTrailingSlashes } from "../../shared/ServerHelpers.ts";
 import { fetchMediaBytes } from "./MediaFetch.ts";
 import type {
   LiveVerificationResult,
+  PublishPostInput,
+  PublishPostResult,
   SocialPlatformAdapter,
   VerifyLiveOptions,
 } from "./SocialAdapter.ts";
@@ -453,6 +457,7 @@ const evaluateTikTokLiveVerification = (input: {
  * - Mandatory `queryCreatorInfo` (`/v2/post/publish/creator_info/query/`) pre-publish check for Direct Post
  * - Both `FILE_UPLOAD` (`@distilled.cloud/tiktok/Upload` chunked PUT with `Content-Range`) and `PULL_FROM_URL`
  *   (with automatic `UrlOwnershipUnverified` fallback to `FILE_UPLOAD`)
+ * - Photo posts (`initContentPublish`), which TikTok reads from a verified address only
  * - Direct Post (`initVideoPublish`) and Draft/Inbox (`initInboxVideoPublish`) modes
  * - 5-minute live public-visibility verification (`fetchPublishStatus`) catching private quarantine
  * - Organic video analytics (`listVideos`) with nullable unsupported metrics
@@ -552,6 +557,141 @@ export const queryTikTokCreatorInfo = (
     };
   });
 
+/**
+ * Asks TikTok what the creator may post right now. Its audit wants this before every Direct Post, and
+ * refuses an audience the creator doesn't have.
+ */
+const loadCreatorInfo = (input: {
+  readonly client: HttpClient.HttpClient;
+  readonly privacyLevel: string;
+  readonly ttCreds: ReturnType<typeof TikTokCredentials.fromAccessToken>;
+}) =>
+  Effect.gen(function* () {
+    const { client, privacyLevel, ttCreds } = input;
+    const { data } = yield* queryCreatorInfo({}).pipe(
+      TikTokRetry.none,
+      Effect.provide(ttCreds),
+      Effect.provideService(HttpClient.HttpClient, client),
+      Effect.mapError((err) => asPrePublishError(mapTikTokSdkError(err, "creator_info query"))),
+    );
+    const allowed = data?.privacy_level_options;
+    if (allowed?.length === 0) {
+      return yield* new SocialAdapterError({
+        kind: "content_rejected",
+        platform: "tiktok",
+        reason:
+          "TikTok creator account has no available privacy_level_options for Direct Post right now",
+      });
+    }
+    if (allowed !== undefined && !allowed.includes(privacyLevel)) {
+      return yield* new SocialAdapterError({
+        kind: "content_rejected",
+        platform: "tiktok",
+        reason: `TikTok creator does not permit privacy_level "${privacyLevel}" (allowed: ${allowed.join(", ")})`,
+      });
+    }
+
+    return data;
+  });
+
+/** What a photo post says about itself. TikTok takes the audience and labels on a Direct Post only. */
+const photoPostInfo = (
+  { targetOptions, text }: PublishPostInput,
+  mode: "direct" | "draftInbox",
+  commentDisabled: boolean,
+) => {
+  const tiktokOptions = targetOptions.platform === "tiktok" ? targetOptions : undefined;
+  const title = tiktokOptions?.photoTitle?.trim() ?? "";
+  const words = {
+    description: text.slice(0, maxTikTokPhotoDescriptionLength),
+    ...(title.length > 0 ? { title } : {}),
+  };
+
+  return mode === "draftInbox"
+    ? words
+    : {
+        ...words,
+        ...(tiktokOptions?.autoAddMusic !== undefined
+          ? { auto_add_music: tiktokOptions.autoAddMusic }
+          : {}),
+        brand_content_toggle: tiktokOptions?.brandContent ?? false,
+        brand_organic_toggle: tiktokOptions?.brandOrganic ?? false,
+        disable_comment: commentDisabled || (tiktokOptions?.disableComment ?? true),
+        privacy_level: tiktokOptions?.privacyLevel ?? "SELF_ONLY",
+      };
+};
+
+/** Publishes photos, which TikTok only reads from an address on a domain verified for the app. */
+const publishPhotos = (context: {
+  readonly client: HttpClient.HttpClient;
+  readonly commentDisabled: boolean;
+  readonly input: PublishPostInput;
+  readonly mode: "direct" | "draftInbox";
+  readonly ttCreds: ReturnType<typeof TikTokCredentials.fromAccessToken>;
+  readonly verifiedPullOrigins: readonly string[] | undefined;
+}): Effect.Effect<string, SocialAdapterError> =>
+  Effect.gen(function* () {
+    const { client, commentDisabled, input, mode, ttCreds, verifiedPullOrigins } = context;
+    const pullOptions = verifiedPullOrigins !== undefined ? { verifiedPullOrigins } : undefined;
+    if (input.media.some(({ url }) => shouldUseTikTokFileUpload(url, pullOptions))) {
+      return yield* new SocialAdapterError({
+        kind: "media_rejected",
+        platform: "tiktok",
+        reason:
+          "TikTok reads photos from their web address, and this server's media storage has no public address on a domain verified for its TikTok app",
+      });
+    }
+    const tiktokOptions =
+      input.targetOptions.platform === "tiktok" ? input.targetOptions : undefined;
+    const { data } = yield* initContentPublish({
+      ...(tiktokOptions?.aiGenerated !== undefined ? { is_aigc: tiktokOptions.aiGenerated } : {}),
+      media_type: "PHOTO",
+      post_info: photoPostInfo(input, mode, commentDisabled),
+      post_mode: mode === "draftInbox" ? "MEDIA_UPLOAD" : "DIRECT_POST",
+      source_info: {
+        photo_cover_index: tiktokOptions?.photoCoverIndex ?? 0,
+        photo_images: input.media.map(({ url }) => url),
+        source: "PULL_FROM_URL",
+      },
+    }).pipe(
+      TikTokRetry.none,
+      Effect.provide(ttCreds),
+      Effect.provideService(HttpClient.HttpClient, client),
+      Effect.mapError((err) => mapTikTokSdkError(err, "photo publish")),
+    );
+    if (data?.publish_id === undefined || data.publish_id.length === 0) {
+      return yield* new SocialAdapterError({
+        kind: "network_error",
+        platform: "tiktok",
+        reason: "TikTok publish init returned no publish_id",
+      });
+    }
+
+    return data.publish_id;
+  });
+
+/** Direct posts need the public visibility check five minutes later, so nothing is verified yet. */
+const tikTokResult = (
+  { credentials }: PublishPostInput,
+  {
+    mode,
+    publishId,
+    warnings,
+  }: {
+    readonly mode: "direct" | "draftInbox";
+    readonly publishId: string;
+    readonly warnings: readonly string[];
+  },
+): PublishPostResult => ({
+  externalPostId: publishId,
+  liveVerified: false,
+  mode,
+  permalink: `https://www.tiktok.com/@${credentials.handle.replace(/^@/, "")}`,
+  platform: "tiktok",
+  threadIds: [publishId],
+  warnings,
+});
+
 export const makeTikTokAdapter = (
   publicHttp: PublicHttpShape,
   httpClient: HttpClient.HttpClient,
@@ -609,11 +749,11 @@ export const makeTikTokAdapter = (
 
   publish: Effect.fn(function* (input) {
     const firstVideo = input.media.find((item) => item.mimeType.startsWith("video/"));
-    if (firstVideo === undefined) {
+    if (input.media.length === 0) {
       return yield* new SocialAdapterError({
         kind: "media_rejected",
         platform: "tiktok",
-        reason: "TikTok requires an MP4 or MOV video asset",
+        reason: "TikTok requires a video, or one or more photos",
       });
     }
 
@@ -642,71 +782,48 @@ export const makeTikTokAdapter = (
       });
     }
 
+    const ttCreds = TikTokCredentials.fromAccessToken({
+      accessToken: input.credentials.accessToken,
+    });
+
+    // Draft/Inbox (`/inbox/video/init/`) uses `video.upload` and does not accept post_info.
+    const creatorInfo =
+      mode === "direct" && privacyLevel !== undefined
+        ? yield* loadCreatorInfo({ client: publicHttp.client, privacyLevel, ttCreds })
+        : undefined;
+
+    if (firstVideo === undefined) {
+      const publishId = yield* publishPhotos({
+        client: publicHttp.client,
+        commentDisabled: creatorInfo?.comment_disabled === true,
+        input,
+        mode,
+        ttCreds,
+        verifiedPullOrigins: options?.verifiedPullOrigins,
+      });
+
+      return tikTokResult(input, { mode, publishId, warnings: [] });
+    }
+
+    const maxDurationSec = creatorInfo?.max_video_post_duration_sec;
+    if (
+      maxDurationSec !== undefined &&
+      maxDurationSec > 0 &&
+      firstVideo.durationMs !== undefined &&
+      firstVideo.durationMs > maxDurationSec * 1000
+    ) {
+      return yield* new SocialAdapterError({
+        kind: "media_rejected",
+        platform: "tiktok",
+        reason: `Video duration (${String(Math.ceil(firstVideo.durationMs / 1000))}s) exceeds TikTok creator limit of ${String(maxDurationSec)}s`,
+      });
+    }
+
     const warnings: string[] = [];
     if (/watermark|reel|shorts/i.test(firstVideo.url)) {
       warnings.push(
         "Potential cross-platform watermark detected in source video URL; TikTok suppresses watermarked videos.",
       );
-    }
-
-    const ttCreds = TikTokCredentials.fromAccessToken({
-      accessToken: input.credentials.accessToken,
-    });
-
-    let creatorInfo:
-      | {
-          readonly comment_disabled?: boolean | undefined;
-          readonly duet_disabled?: boolean | undefined;
-          readonly max_video_post_duration_sec?: number | undefined;
-          readonly privacy_level_options?: readonly string[] | undefined;
-          readonly stitch_disabled?: boolean | undefined;
-        }
-      | undefined;
-
-    // TikTok Content Posting API audit requires querying creator_info before Direct Post
-    // to confirm posting eligibility, allowed privacy_level_options, max duration, and interaction restrictions.
-    // Draft/Inbox (`/inbox/video/init/`) uses `video.upload` and does not accept post_info.
-    if (mode === "direct" && privacyLevel !== undefined) {
-      const creatorInfoRes = yield* queryCreatorInfo({}).pipe(
-        TikTokRetry.none,
-        Effect.provide(ttCreds),
-        Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-        Effect.mapError((err) => asPrePublishError(mapTikTokSdkError(err, "creator_info query"))),
-      );
-
-      creatorInfo = creatorInfoRes.data;
-      const maxDurationSec = creatorInfo?.max_video_post_duration_sec;
-      if (
-        maxDurationSec !== undefined &&
-        maxDurationSec > 0 &&
-        firstVideo.durationMs !== undefined &&
-        firstVideo.durationMs > maxDurationSec * 1000
-      ) {
-        return yield* new SocialAdapterError({
-          kind: "media_rejected",
-          platform: "tiktok",
-          reason: `Video duration (${String(Math.ceil(firstVideo.durationMs / 1000))}s) exceeds TikTok creator limit of ${String(maxDurationSec)}s`,
-        });
-      }
-
-      const allowedPrivacyLevels = creatorInfo?.privacy_level_options;
-      if (allowedPrivacyLevels !== undefined) {
-        if (allowedPrivacyLevels.length === 0) {
-          return yield* new SocialAdapterError({
-            kind: "content_rejected",
-            platform: "tiktok",
-            reason:
-              "TikTok creator account has no available privacy_level_options for Direct Post right now",
-          });
-        }
-        if (!allowedPrivacyLevels.includes(privacyLevel)) {
-          return yield* new SocialAdapterError({
-            kind: "content_rejected",
-            platform: "tiktok",
-            reason: `TikTok creator does not permit privacy_level "${privacyLevel}" (allowed: ${allowedPrivacyLevels.join(", ")})`,
-          });
-        }
-      }
     }
 
     const directPostInfo = {
@@ -892,18 +1009,7 @@ export const makeTikTokAdapter = (
       }
     }
 
-    const handleSlug = input.credentials.handle.replace(/^@/, "");
-
-    return {
-      externalPostId: publishId,
-      // Direct posts require the 5-minute public visibility check before marking liveVerified=true.
-      liveVerified: false,
-      mode,
-      permalink: `https://www.tiktok.com/@${handleSlug}`,
-      platform: "tiktok" as const,
-      threadIds: [publishId],
-      warnings,
-    };
+    return tikTokResult(input, { mode, publishId, warnings });
   }),
 
   verifyLive: Effect.fn(function* (credentials, externalPostId, options) {

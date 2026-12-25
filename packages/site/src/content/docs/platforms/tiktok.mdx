@@ -39,6 +39,10 @@ If the post promotes something, TikTok needs to know:
 - Set `commercialContent`, then `brandOrganic` for your own brand, `brandContent` for a paid partnership, or both.
 - A paid partnership can't be private (`SELF_ONLY`).
 
+## Photo posts
+
+Attach up to 35 JPEG or WebP photos and no video. Your text becomes the description, and `photoTitle` is the title above it. Duet and Stitch settings don't apply to photos.
+
 ## Options
 
 | Option                                           | What it does                                                                                                                 |
@@ -48,9 +52,12 @@ If the post promotes something, TikTok needs to know:
 | `disableComment`, `disableDuet`, `disableStitch` | Controls viewer interactions (off/disabled by default on Direct Post until you enable them)                                  |
 | `aiGenerated`                                    | Labels the post as AI-generated                                                                                              |
 | `videoCoverTimestampMs`                          | Picks the cover frame, in milliseconds from the start                                                                        |
+| `photoTitle`                                     | The title of a photo post, up to 90 characters                                                                               |
+| `photoCoverIndex`                                | Which photo is the cover, counted from 0 (default: the first)                                                                |
+| `autoAddMusic`                                   | Lets TikTok add music to a photo post. Only with `directPost`                                                                |
 
 ## Good to know
 
 - Upload the clean version of your video. TikTok shows videos with another app's watermark to fewer people.
 - Direct Post requires selecting an audience returned by TikTok for your account and agreeing to TikTok's Music Usage Confirmation (and Branded Content Policy for paid partnerships). After publishing, it may take a few minutes for TikTok to process and show the post on your profile.
-- Video uploads (MP4 or MOV) are currently supported; Photo Mode is not yet enabled in the adapter.
+- On a self-hosted server, photo posts need media storage with a public address (`S3_PUBLIC_BASE_URL`) on a domain you verified in your TikTok app. TikTok fetches photos itself and takes no uploads. Videos work without it.

@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 import { SocialAdapterRegistryLive } from "../src/adapters/Registry.ts";
 import type { PublishPostInput } from "../src/adapters/social/SocialAdapter.ts";
 import { SocialAdapterRegistry } from "../src/adapters/social/SocialAdapter.ts";
+import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 
 /** One request Peal sent while publishing. `fields` is its JSON or form body. */
@@ -39,6 +40,8 @@ export const publishRecorded = (
     readonly targetOptions: TargetOptions;
   },
   reply: (request: SentRequest) => Reply,
+  /** The server's own settings, for an adapter that reads them. */
+  config?: Parameters<typeof ServerConfigTest>[0],
 ) => {
   const sent: SentRequest[] = [];
   const http = PublicHttpFake((request) => {
@@ -73,5 +76,13 @@ export const publishRecorded = (
       .pipe(Effect.result);
 
     return { result, sent };
-  }).pipe(Effect.provide(SocialAdapterRegistryLive.pipe(Layer.provideMerge(http))));
+  }).pipe(
+    Effect.provide(
+      SocialAdapterRegistryLive.pipe(
+        Layer.provideMerge(
+          config === undefined ? http : Layer.merge(http, ServerConfigTest(config)),
+        ),
+      ),
+    ),
+  );
 };

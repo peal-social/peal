@@ -178,6 +178,40 @@ describe("settings a network can't take together", () => {
     ]);
   });
 
+  it("keeps TikTok's photo options to photos, and its cover frame to a video", () => {
+    const tiktok = { platform: "tiktok", privacyLevel: "SELF_ONLY" } as const;
+    const photos = { mediaTypes: ["image/jpeg", "image/webp"] };
+    const video = { mediaTypes: ["video/mp4"] };
+    for (const option of [
+      { autoAddMusic: true },
+      { photoCoverIndex: 1 },
+      { photoTitle: "Winter menu" },
+    ]) {
+      expect(codesOf({ ...tiktok, ...option }, photos)).toEqual([]);
+      expect(codesOf({ ...tiktok, ...option })).toEqual([]);
+      expect(codesOf({ ...tiktok, ...option }, { mediaTypes: [] })).toEqual([]);
+      expect(codesOf({ ...tiktok, ...option }, video)).toEqual(["tiktok_option_needs_photos"]);
+    }
+    expect(codesOf({ ...tiktok, photoCoverIndex: 2 }, photos)).toEqual([
+      "tiktok_photo_cover_out_of_range",
+    ]);
+    expect(codesOf({ ...tiktok, videoCoverTimestampMs: 0 }, video)).toEqual([]);
+    expect(codesOf({ ...tiktok, videoCoverTimestampMs: 0 }, photos)).toEqual([
+      "tiktok_option_needs_video",
+    ]);
+  });
+
+  it("ignores music that is switched off on a TikTok video", () => {
+    const options = { autoAddMusic: false, platform: "tiktok", privacyLevel: "SELF_ONLY" } as const;
+    expect(codesOf(options, { mediaTypes: ["video/mp4"] })).toEqual([]);
+  });
+
+  it("lets TikTok add music only when the post is published directly", () => {
+    const draft = { deliveryMode: "draftInbox", platform: "tiktok" } as const;
+    expect(codesOf({ ...draft, autoAddMusic: true })).toEqual(["tiktok_music_needs_direct_post"]);
+    expect(codesOf({ ...draft, autoAddMusic: false })).toEqual([]);
+  });
+
   it("takes the number of an X community, not its address", () => {
     expect(codesOf({ communityId: "1493446837214187523", platform: "x" })).toEqual([]);
     for (const communityId of ["", "https://x.com/i/communities/1", "12345678901234567890"]) {
