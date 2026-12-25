@@ -147,22 +147,22 @@ export interface SocialAdapterRegistryShape {
   readonly get: (platform: SocialPlatform) => SocialPlatformAdapter;
 }
 
-/** Refuses settings the network can't take together, before anything is uploaded or published. */
+/** Refuses settings the network can't take with this post, before anything goes out. */
 export const requireValidOptions = (
-  options: TargetOptions,
-  media?: readonly SocialMediaAttachment[],
+  input: Pick<PublishPostInput, "firstComment" | "media" | "targetOptions" | "threadParts">,
 ): Effect.Effect<void, SocialAdapterError> => {
-  const issue = validateTargetOptions(
-    options,
-    media?.map(({ mimeType }) => mimeType),
-  )[0];
+  const { firstComment = "", media, targetOptions, threadParts = [] } = input;
+  const issue = validateTargetOptions(targetOptions, {
+    mediaTypes: media.map(({ mimeType }) => mimeType),
+    partCount: 1 + threadParts.length + (firstComment.trim().length > 0 ? 1 : 0),
+  })[0];
 
   return issue === undefined
     ? Effect.void
     : Effect.fail(
         new SocialAdapterError({
           kind: "content_rejected",
-          platform: options.platform,
+          platform: targetOptions.platform,
           reason: issue.message,
         }),
       );

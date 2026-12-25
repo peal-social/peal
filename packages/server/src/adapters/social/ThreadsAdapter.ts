@@ -8,16 +8,18 @@ import {
   listUserThreads,
 } from "@distilled.cloud/meta-threads/meta-threads";
 import * as ThreadsRetry from "@distilled.cloud/meta-threads/Retry";
+import { threadsTopicTag } from "@peal/shared/PostText";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import type { PollStepResult, SocialPlatformAdapter } from "./SocialAdapter.ts";
+import type { PollStepResult, PublishPostInput, SocialPlatformAdapter } from "./SocialAdapter.ts";
 import {
   SocialAdapterError,
   pollUntilReady,
+  requireValidOptions,
   runDistilled,
   runPrePublishDistilled,
 } from "./SocialAdapter.ts";
@@ -35,6 +37,23 @@ const resolveThreadsPermalink = (
   }
 
   return `https://www.threads.net/@${handleSlug}/post/${mediaId}`;
+};
+
+/** The request fields of a post's Threads options. They go with the first post of a chain. */
+const threadsPostFields = (targetOptions: PublishPostInput["targetOptions"]) => {
+  if (targetOptions.platform !== "threads") {
+    return {};
+  }
+  const topic = targetOptions.topicTag;
+
+  // A field without a value is left out of the request.
+  return {
+    is_ghost_post: targetOptions.isGhostPost,
+    is_spoiler_media: targetOptions.isSpoilerMedia,
+    link_attachment: targetOptions.linkAttachment,
+    reply_control: targetOptions.replyControl,
+    topic_tag: topic === undefined ? undefined : threadsTopicTag(topic),
+  };
 };
 
 /**
@@ -117,6 +136,8 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
   platform: "threads",
 
   publish: Effect.fn(function* (input) {
+    yield* requireValidOptions(input);
+    const optionFields = threadsPostFields(input.targetOptions);
     const creds = ThreadsCredentials.fromAccessToken({
       accessToken: input.credentials.accessToken,
     });
@@ -224,6 +245,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         httpClient,
         createUserThreads({
           children: childIds,
+          ...optionFields,
           media_type: "CAROUSEL",
           text: input.text,
           threads_user_id: threadsUserId,
@@ -246,6 +268,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
           ...(mediaType === "VIDEO" && firstMedia !== undefined
             ? { video_url: firstMedia.url }
             : {}),
+          ...optionFields,
           media_type: mediaType,
           text: input.text,
           threads_user_id: threadsUserId,

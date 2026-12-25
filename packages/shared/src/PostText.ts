@@ -4,8 +4,19 @@ import * as Schema from "effect/Schema";
 import { CalendarDay } from "./CalendarDay.ts";
 import type { MediaType, SocialPlatform } from "./Platforms.ts";
 import { mediaKindOf } from "./Platforms.ts";
-import type { InstagramOptions, TargetOptions, TikTokOptions, XOptions } from "./TargetOptions.ts";
-import { maxInstagramAudioNameLength, maxTikTokPhotoTitleLength } from "./TargetOptions.ts";
+import type {
+  InstagramOptions,
+  TargetOptions,
+  ThreadsOptions,
+  TikTokOptions,
+  XOptions,
+} from "./TargetOptions.ts";
+import {
+  maxInstagramAudioNameLength,
+  maxThreadsLinkLength,
+  maxThreadsTopicTagLength,
+  maxTikTokPhotoTitleLength,
+} from "./TargetOptions.ts";
 import { xLinksIn } from "./XLinks.ts";
 
 export { xLinksIn, type XLink } from "./XLinks.ts";
@@ -1193,16 +1204,107 @@ const validateInstagramOptions = (
   ];
 };
 
-/**
- * Settings of one account that its network can't take together, or not with these files. Leave out
- * `mediaTypes` when the files aren't known yet.
- */
+/** A topic as Threads takes it: without the `#` people often write in front. */
+export const threadsTopicTag = (topicTag: string): string => topicTag.trim().replace(/^#/u, "");
+
+const isWebAddress = (text: string): boolean =>
+  text.length <= maxThreadsLinkLength && /^https?:\/\//iu.test(text) && URL.canParse(text);
+
+/** What Threads refuses next to `isGhostPost`: such a post is plain text on its own. */
+const notOnGhostPosts = ["isSpoilerMedia", "linkAttachment", "replyControl", "topicTag"] as const;
+
+const isThreadsTopic = (topicTag: string): boolean => {
+  const topic = threadsTopicTag(topicTag);
+
+  return topic.length > 0 && topic.length <= maxThreadsTopicTagLength && !/[.&]/u.test(topic);
+};
+
+const ghostPostIssues = (
+  options: ThreadsOptions,
+  { mediaTypes = [], partCount = 1 }: PostShape,
+): readonly TargetOptionIssue[] => {
+  const combined = notOnGhostPosts.filter(
+    (name) => ![undefined, false, "everyone"].includes(options[name]),
+  );
+  const others = combined.length > 0 ? ` It can't have ${combined.join(", ")}.` : "";
+
+  return mediaTypes.length > 0 || partCount > 1 || combined.length > 0
+    ? [
+        {
+          code: "threads_ghost_post_is_text_only",
+          message: `A Threads ghost post is one text post, without media or more parts.${others}`,
+        },
+      ]
+    : [];
+};
+
+const threadsLinkIssues = (
+  link: string,
+  { mediaTypes = [] }: PostShape,
+): readonly TargetOptionIssue[] => {
+  if (!isWebAddress(link)) {
+    return [
+      {
+        code: "threads_link_attachment_invalid",
+        message: `Threads linkAttachment must be a web address of at most ${String(maxThreadsLinkLength)} characters.`,
+      },
+    ];
+  }
+
+  return mediaTypes.length > 0
+    ? [
+        {
+          code: "threads_link_attachment_needs_text_only",
+          message: "Threads shows a linkAttachment only on a post without media.",
+        },
+      ]
+    : [];
+};
+
+const validateThreadsOptions = (
+  options: ThreadsOptions,
+  post: PostShape,
+): readonly TargetOptionIssue[] => {
+  const { isGhostPost, isSpoilerMedia, linkAttachment, topicTag } = options;
+
+  return [
+    ...(isGhostPost === true ? ghostPostIssues(options, post) : []),
+    ...(isSpoilerMedia === true && post.mediaTypes?.length === 0
+      ? [
+          {
+            code: "threads_spoiler_needs_media",
+            message: "Threads isSpoilerMedia=true needs an image or a video to hide.",
+          },
+        ]
+      : []),
+    ...(linkAttachment !== undefined ? threadsLinkIssues(linkAttachment, post) : []),
+    ...(topicTag !== undefined && !isThreadsTopic(topicTag)
+      ? [
+          {
+            code: "threads_topic_tag_invalid",
+            message: `A Threads topicTag has 1 to ${String(maxThreadsTopicTagLength)} characters, without periods or ampersands.`,
+          },
+        ]
+      : []),
+  ];
+};
+
+/** What is known of the post an option goes with. A caller leaves out what it doesn't know. */
+export interface PostShape {
+  readonly mediaTypes?: readonly string[] | undefined;
+  readonly partCount?: number | undefined;
+}
+
+/** Settings of one account that its network can't take together, or not with this post. */
 export const validateTargetOptions = (
   options: TargetOptions | undefined,
-  mediaTypes?: readonly string[],
+  post: PostShape = {},
 ): readonly TargetOptionIssue[] => {
   if (options?.platform === "instagram") {
-    return validateInstagramOptions(options, mediaTypes);
+    return validateInstagramOptions(options, post.mediaTypes);
+  }
+  if (options?.platform === "threads") {
+    return validateThreadsOptions(options, post);
   }
 
   if (options?.platform === "tiktok") {

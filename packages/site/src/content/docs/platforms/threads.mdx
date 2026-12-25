@@ -29,6 +29,18 @@ A plain character counts as one. An emoji counts for more, because Threads measu
 
 Send several `parts` through the API and Peal posts them as a chain of replies. Images and video go on the first one; the rest is text.
 
+## Options
+
+| Option           | What it does                                                                                                                 |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `replyControl`   | Who can reply: `everyone` (default), `followers_only`, `accounts_you_follow`, `mentioned_only`, or `parent_post_author_only` |
+| `isGhostPost`    | Publishes a post that Threads archives after 24 hours. Text only, a single post, without other options                       |
+| `isSpoilerMedia` | Hides all of the post's images and video until someone taps them                                                             |
+| `topicTag`       | Adds a topic, up to 50 characters, without periods or ampersands                                                             |
+| `linkAttachment` | Shows this web address as a link card. Only on a post without media                                                          |
+
+In a reply chain, the options apply to the first post.
+
 ## Good to know
 
 You can mix images and video in one post, up to 20 items. Alt text from your media library is sent on single images and carousel image items.

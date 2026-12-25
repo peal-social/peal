@@ -190,7 +190,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
       });
     }
 
-    yield* requireValidOptions(input.targetOptions, input.media);
+    yield* requireValidOptions(input);
     const collaborators = collaboratorsField(input.targetOptions);
     const reelFields = yield* reelFieldsOf(input);
 
