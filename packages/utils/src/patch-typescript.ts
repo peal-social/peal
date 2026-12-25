@@ -113,6 +113,7 @@ const resolvePatchedTargets = (
   const tsrsDir = resolveInstalledOptionalDir(rootDir, "tsrs");
   const tsgolintDir = resolveInstalledOptionalDir(rootDir, "oxlint-tsgolint");
   const oxlintBindingDir = resolveInstalledOptionalDir(rootDir, "oxlint");
+
   const oxlintManifest = path.join(
     rootDir,
     "node_modules",

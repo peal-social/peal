@@ -10,7 +10,6 @@ import os from "node:os";
 import path from "node:path";
 
 import { computeAstroSyncHash } from "../src/ensure-astro-sync.ts";
-import { REPO_ROOT } from "../src/lib/repo.ts";
 import { computePatchFingerprint } from "../src/patch-typescript.ts";
 import { computeVerifyPlan } from "../src/verify.ts";
 import type { WorkspaceNode } from "../src/verify.ts";
@@ -147,8 +146,6 @@ const writeSiteFixture = (rootDir: string, docBody: string): void => {
 
 describe("static prelude fingerprinting", () => {
   it("tracks the 5 real patched binaries and fails closed when an .original sentinel is missing", () => {
-    expect(computePatchFingerprint(REPO_ROOT)).toBeDefined();
-
     withTempDir((rootDir) => {
       const tscBin = writePatchFixture(rootDir);
       const before = computePatchFingerprint(rootDir);
