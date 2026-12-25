@@ -163,6 +163,7 @@ const EncryptedTokenRowSchema = Schema.Struct({
 });
 
 const MembershipRowSchema = Schema.Struct({
+  created_at: Schema.optionalKey(PgTimestampSchema),
   email: Schema.String,
   mfa_enabled: Schema.Boolean,
   name: Schema.String,
@@ -454,6 +455,7 @@ const mapMediaAssetRow = (row: typeof MediaAssetRowSchema.Type): MediaAssetRecor
 });
 
 const mapMembershipRow = (row: typeof MembershipRowSchema.Type): WorkspaceMembershipRecord => ({
+  ...(row.created_at !== undefined ? { createdAtIso: toIso(row.created_at) } : {}),
   email: row.email,
   mfaEnabled: row.mfa_enabled,
   name: row.name,
@@ -1167,6 +1169,17 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const listApiKeysForUserQuery = SqlSchema.findAll({
+      Request: Schema.String,
+      Result: ApiKeyRowSchema,
+      execute: (userId) =>
+        sql`
+          SELECT * FROM peal_api_keys
+          WHERE user_id = ${userId}
+          ORDER BY created_at DESC
+        `,
+    });
+
     const listAuditEventsQuery = SqlSchema.findAll({
       Request: Schema.Struct({ limit: Schema.Finite, workspaceId: Schema.String }),
       Result: AuditEventRowSchema,
@@ -1176,6 +1189,18 @@ export const OperationalStorePostgres: Layer.Layer<
           WHERE workspace_id = ${req.workspaceId}
           ORDER BY created_at DESC
           LIMIT ${req.limit}
+        `,
+    });
+
+    const listBillingWithdrawalsForUserQuery = SqlSchema.findAll({
+      Request: Schema.String,
+      Result: AuditEventRowSchema,
+      execute: (userId) =>
+        sql`
+          SELECT * FROM peal_audit_events
+          WHERE actor_id = ${userId}
+            AND action IN ('billing.contract_withdrawal_requested', 'billing.contract_withdrawn')
+          ORDER BY created_at DESC
         `,
     });
 
@@ -2575,8 +2600,24 @@ export const OperationalStorePostgres: Layer.Layer<
           }),
         ),
 
+      listApiKeysForUser: (userId) =>
+        listApiKeysForUserQuery(userId).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) => rows.map(mapApiKeyRow),
+          }),
+        ),
+
       listAuditEvents: (workspaceId, limit = 100) =>
         listAuditEventsQuery({ limit, workspaceId }).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) => rows.map(mapAuditEventRow),
+          }),
+        ),
+
+      listBillingWithdrawalsForUser: (userId) =>
+        listBillingWithdrawalsForUserQuery(userId).pipe(
           Effect.mapBoth({
             onFailure: mapSqlError,
             onSuccess: (rows) => rows.map(mapAuditEventRow),

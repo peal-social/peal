@@ -1,5 +1,5 @@
 import type { Html } from "effect/ui/html";
-import { appUrl } from "../../api/PealBackendClient.ts";
+import { apiUrl, appUrl } from "../../api/PealBackendClient.ts";
 import {
   AccountAppearanceSettingsView,
   AccountGeneralSettingsView,
@@ -62,6 +62,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
       AccountGeneralSettingsView(h, {
         account,
         accountDeleted: model.accountDeleted,
+        ...(isLiveMutating(model) ? { accountExportUrl: apiUrl("/api/account/export") } : {}),
         analyticsConsent: model.isDemoMode ? "unavailable" : effectiveAnalyticsConsentOf(model),
         avatarDraft: model.acctAvatarDraft,
         avatarMenuOpen: model.identityMediaMenuOpen,

@@ -350,6 +350,13 @@ const PresignMediaBodySchema = Schema.Struct({
   workspaceId: Schema.String,
 });
 
+const WithdrawalExportMetaSchema = Schema.fromJsonString(
+  Schema.Struct({
+    planTier: Schema.optional(Schema.String),
+    referenceId: Schema.optional(Schema.String),
+  }),
+);
+
 const defaultSamlConfig = (workspaceId: string, apiUrl: string): EnterpriseSamlRecord => {
   const base = stripTrailingSlashes(apiUrl);
   const providerId = `peal_${workspaceId}`;
@@ -515,6 +522,136 @@ export const EnterpriseRoutes = HttpRouter.use(
           })),
         });
       }),
+    );
+
+    // Strictly read-only GDPR Art. 15 / Art. 20 personal data export (human session required).
+    yield* router.add("GET", "/api/account/export", (request) =>
+      Effect.gen(function* () {
+        const actor = yield* auth
+          .resolveHeaders(request.headers)
+          .pipe(
+            Effect.mapError(() =>
+              HttpServerResponse.jsonUnsafe({ error: "Authentication required" }, { status: 401 }),
+            ),
+          );
+
+        const isHumanSession =
+          actor._tag === "Person" || (actor._tag === "Member" && actor.via._tag === "Session");
+        if (!isHumanSession) {
+          return HttpServerResponse.jsonUnsafe(
+            {
+              code: "HumanSessionRequired",
+              error: "Interactive human session required",
+            },
+            { status: 403 },
+          );
+        }
+
+        const userId = actor.userId;
+        const serverError = (err: { readonly reason: string }) =>
+          HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 });
+
+        const [authData, memberships, apiKeys, oauthGrants, withdrawalEvents, systemHeaders] =
+          yield* Effect.all(
+            [
+              betterAuth.exportPersonalData(userId).pipe(Effect.mapError(serverError)),
+              store.listMembershipsForUser(userId).pipe(Effect.mapError(serverError)),
+              store.listApiKeysForUser(userId).pipe(Effect.mapError(serverError)),
+              betterAuth.listOAuthGrants({ userId }).pipe(Effect.mapError(serverError)),
+              store.listBillingWithdrawalsForUser(userId).pipe(Effect.mapError(serverError)),
+              auth.internalSystemHeaders("account-export"),
+            ],
+            { concurrency: 6 },
+          );
+
+        const workspaceMemberships = yield* Effect.forEach(
+          memberships,
+          (membership) =>
+            peal.WorkspaceMembers.get(WorkspaceId.make(membership.workspaceId), {
+              headers: systemHeaders,
+            }).pipe(
+              Effect.map((view) => ({
+                createdAt: membership.createdAtIso ?? null,
+                role: membership.role,
+                workspaceId: membership.workspaceId,
+                workspaceName: view?.name ?? null,
+              })),
+              Effect.orElseSucceed(() => ({
+                createdAt: membership.createdAtIso ?? null,
+                role: membership.role,
+                workspaceId: membership.workspaceId,
+                workspaceName: null,
+              })),
+            ),
+          { concurrency: 4 },
+        );
+
+        const nowMs = yield* Clock.currentTimeMillis;
+        const exportedAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+        const profile = authData.profile ?? {
+          createdAt: null,
+          email: actor.email ?? "",
+          emailVerified: actor.emailVerified === true,
+          id: userId,
+          image: null,
+          name: "",
+          updatedAt: null,
+        };
+
+        const payload = {
+          apiKeys: apiKeys.map((key) => ({
+            createdAt: key.createdAtIso,
+            id: key.id,
+            keyPrefix: key.prefix,
+            lastUsedAt: key.lastUsedAtIso,
+            name: key.name,
+            revoked: key.revoked,
+            scopes: [...key.scopes],
+            workspaceId: key.workspaceId,
+          })),
+          billingWithdrawals: withdrawalEvents.map((event) => {
+            const meta = Option.getOrUndefined(
+              Schema.decodeOption(WithdrawalExportMetaSchema)(event.metadataJson),
+            );
+
+            return {
+              action: event.action,
+              planTier: meta?.planTier ?? null,
+              referenceId: meta?.referenceId ?? null,
+              timestamp: event.createdAtIso,
+              workspaceId: event.workspaceId,
+            };
+          }),
+          exportedAtIso,
+          linkedSignInProviders: authData.linkedSignInProviders,
+          oauthConsents: oauthGrants.map((grant) => ({
+            clientId: grant.clientId,
+            clientName: grant.clientName,
+            createdAt:
+              grant.createdAtMs !== null
+                ? DateTime.formatIso(DateTime.makeUnsafe(grant.createdAtMs))
+                : null,
+            scopes: [...grant.scopes],
+            workspaceId: grant.workspaceId,
+          })),
+          profile,
+          schemaVersion: 1 as const,
+          sessions: authData.sessions,
+          workspaceMemberships,
+        };
+
+        return HttpServerResponse.jsonUnsafe(payload, {
+          headers: {
+            "cache-control": "no-store",
+            "content-disposition": 'attachment; filename="peal-account-export.json"',
+            "x-content-type-options": "nosniff",
+          },
+          status: 200,
+        });
+      }).pipe(
+        Effect.catch((res) => Effect.succeed(res)),
+        withRouteServices,
+      ),
     );
 
     yield* router.add("*", "/api/auth/*", (request) =>

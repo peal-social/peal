@@ -1161,11 +1161,12 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         assert.include(wsDemoHtml, "ws-general-slug");
         assert.include(wsDemoHtml, "Upload image");
 
-        // 2. Live mode AccountGeneralSettingsView hides Upload image; AccountNotificationsSettingsView hides fake switches.
+        // 2. Live mode AccountGeneralSettingsView hides Upload image and renders the personal data export link when provided; AccountNotificationsSettingsView hides fake switches.
         const acctLiveHtml = (yield* renderViewHtml((h) =>
           AccountGeneralSettingsView(h, {
             account,
             accountDeleted: false,
+            accountExportUrl: "https://api.peal.example/api/account/export",
             avatarDraft: account.avatarInitials,
             avatarMenuOpen: true,
             copiedFieldId: null,
@@ -1188,6 +1189,8 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
           }),
         )).html;
         assert.notInclude(acctLiveHtml, "Upload image");
+        assert.include(acctLiveHtml, "Export my data (JSON)");
+        assert.include(acctLiveHtml, "https://api.peal.example/api/account/export");
 
         const notifLiveHtml = (yield* renderViewHtml((h) =>
           AccountNotificationsSettingsView(h, {

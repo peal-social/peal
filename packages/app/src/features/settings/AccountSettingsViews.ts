@@ -159,6 +159,7 @@ const formatSessionTimestamp = (rawValue: string): string => {
 interface AccountGeneralViewOptions<M> {
   readonly account: SampleAccountProfile;
   readonly accountDeleted: boolean;
+  readonly accountExportUrl?: string;
   readonly analyticsConsent?: AnalyticsConsent;
   readonly avatarDraft: string;
   readonly avatarMenuOpen: boolean;
@@ -323,6 +324,28 @@ export const AccountGeneralSettingsView = <M>(
         fullWidth: true,
         key: "acct-privacy-card",
         title: "Privacy",
+      }),
+    options.accountExportUrl !== undefined &&
+      PealSettingsFormCard(h, {
+        children: [],
+        description:
+          "Download a machine-readable JSON copy of your profile, active sessions, linked sign-in providers, workspace memberships, API key metadata, connected app consents, and billing withdrawal records.",
+        footerAction: [
+          h.a
+            .attrs({
+              download: "peal-account-export.json",
+              href: options.accountExportUrl,
+            })
+            .class(
+              "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-black/[0.04] bg-gray-100 px-3.5 text-xs font-medium tracking-[0.01em] text-gray-900 transition-[background-color,border-color,color,opacity,box-shadow] duration-150 select-none hover:bg-gray-200/80 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring dark:border-white/[0.06] dark:bg-obsidian-700 dark:text-white dark:hover:bg-obsidian-600",
+            )
+            .children("Export my data (JSON)"),
+        ],
+        footerHint:
+          "Excludes passwords, session tokens, 2FA secrets, OAuth tokens, and API key hashes.",
+        fullWidth: true,
+        key: "acct-export-data-card",
+        title: "Export your data",
       }),
     PealSettingsFormCard(h, {
       children: options.accountDeleted

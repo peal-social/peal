@@ -312,6 +312,40 @@ const SessionRowSchema = Schema.Struct({
   expiresAt: Schema.optional(Schema.NullOr(Schema.Union([Schema.Date, Schema.String]))),
 });
 
+const TimestampColumnSchema = Schema.optional(
+  Schema.NullOr(Schema.Union([Schema.Date, Schema.String])),
+);
+
+const ExportUserRowSchema = Schema.Struct({
+  createdAt: TimestampColumnSchema,
+  email: Schema.String,
+  emailVerified: Schema.optional(Schema.NullOr(Schema.Boolean)),
+  id: Schema.String,
+  image: Schema.optional(Schema.NullOr(Schema.String)),
+  name: Schema.String,
+  updatedAt: TimestampColumnSchema,
+});
+
+const ExportSessionRowSchema = Schema.Struct({
+  createdAt: TimestampColumnSchema,
+  expiresAt: TimestampColumnSchema,
+  id: Schema.String,
+  ipAddress: Schema.optional(Schema.NullOr(Schema.String)),
+  userAgent: Schema.optional(Schema.NullOr(Schema.String)),
+});
+
+const ExportAccountRowSchema = Schema.Struct({
+  accountId: Schema.String,
+  createdAt: TimestampColumnSchema,
+  providerId: Schema.String,
+});
+
+const toIsoOrNull = (value: Date | string | null | undefined): string | null => {
+  const ms = toMs(value);
+
+  return ms !== null ? DateTime.formatIso(DateTime.makeUnsafe(ms)) : null;
+};
+
 const ScimUserRowSchema = Schema.Struct({
   email: Schema.optional(Schema.String),
   name: Schema.optional(Schema.NullOr(Schema.String)),
@@ -1345,6 +1379,36 @@ export interface OAuthIntrospectionOutcome {
   readonly workspaceId?: string;
 }
 
+export interface ExportedUserProfile {
+  readonly createdAt: string | null;
+  readonly email: string;
+  readonly emailVerified: boolean;
+  readonly id: string;
+  readonly image: string | null;
+  readonly name: string;
+  readonly updatedAt: string | null;
+}
+
+export interface ExportedSessionRecord {
+  readonly createdAt: string | null;
+  readonly expiresAt: string | null;
+  readonly id: string;
+  readonly ipAddress: string | null;
+  readonly userAgent: string | null;
+}
+
+export interface ExportedLinkedSignInProviderRecord {
+  readonly accountId: string;
+  readonly createdAt: string | null;
+  readonly providerId: string;
+}
+
+export interface ExportedPersonalAuthData {
+  readonly linkedSignInProviders: readonly ExportedLinkedSignInProviderRecord[];
+  readonly profile: ExportedUserProfile | null;
+  readonly sessions: readonly ExportedSessionRecord[];
+}
+
 export interface PealBetterAuthShape {
   readonly auth: PealBetterAuthInstance;
   readonly authServerMetadata: (request: Request) => Promise<Response>;
@@ -1364,6 +1428,14 @@ export interface PealBetterAuthShape {
   ) => Effect.Effect<void, EnterpriseAuthError>;
   /** The address someone signs in with, or null if they have no account. */
   readonly emailOf: (userId: string) => Effect.Effect<string | null, EnterpriseAuthError>;
+  /**
+   * Strictly allowlisted read-only export of one user's Better Auth profile, active sessions, and
+   * linked sign-in providers (never secrets, passwords, 2FA secrets, backup codes, session tokens,
+   * or OAuth tokens).
+   */
+  readonly exportPersonalData: (
+    userId: string,
+  ) => Effect.Effect<ExportedPersonalAuthData, EnterpriseAuthError>;
   readonly disableSamlProvider: (providerId: string) => Effect.Effect<void, EnterpriseAuthError>;
   readonly getSession: (headers: globalThis.Headers) => Effect.Effect<{
     readonly email: string;
@@ -1775,6 +1847,86 @@ export const PealBetterAuthLive: Layer.Layer<
           new EnterpriseAuthError({ reason: `Failed to look up an account: ${String(err)}` }),
         try: async () =>
           (await (await auth.$context).internalAdapter.findUserById(userId))?.email ?? null,
+      });
+
+    const exportPersonalData: PealBetterAuthShape["exportPersonalData"] = (userId) =>
+      Effect.gen(function* () {
+        const nowMs = yield* Clock.currentTimeMillis;
+
+        return yield* Effect.tryPromise({
+          catch: (err) =>
+            new EnterpriseAuthError({
+              reason: `Failed to export personal account data: ${String(err)}`,
+            }),
+          try: async () => {
+            const ctx = await auth.$context;
+            const [rawUser, rawSessions, rawAccounts] = await Promise.all([
+              ctx.adapter.findOne<object>({
+                model: "user",
+                where: [{ field: "id", value: userId }],
+              }),
+              ctx.adapter.findMany<object>({
+                limit: 10_000,
+                model: "session",
+                where: [{ field: "userId", value: userId }],
+              }),
+              ctx.adapter.findMany<object>({
+                limit: 10_000,
+                model: "account",
+                where: [{ field: "userId", value: userId }],
+              }),
+            ]);
+
+            const decodedUser =
+              rawUser !== null
+                ? Schema.decodeUnknownOption(ExportUserRowSchema)(rawUser)
+                : Option.none();
+            const profile: ExportedUserProfile | null = Option.isSome(decodedUser)
+              ? {
+                  createdAt: toIsoOrNull(decodedUser.value.createdAt),
+                  email: decodedUser.value.email,
+                  emailVerified: decodedUser.value.emailVerified === true,
+                  id: decodedUser.value.id,
+                  image: decodedUser.value.image ?? null,
+                  name: decodedUser.value.name,
+                  updatedAt: toIsoOrNull(decodedUser.value.updatedAt),
+                }
+              : null;
+
+            const sessions: ExportedSessionRecord[] = rawSessions
+              .flatMap((rawSession) =>
+                Option.toArray(Schema.decodeUnknownOption(ExportSessionRowSchema)(rawSession)),
+              )
+              .filter((session) => {
+                const expMs = toMs(session.expiresAt);
+
+                return expMs === null || expMs > nowMs;
+              })
+              .map((session) => ({
+                createdAt: toIsoOrNull(session.createdAt),
+                expiresAt: toIsoOrNull(session.expiresAt),
+                id: session.id,
+                ipAddress: session.ipAddress ?? null,
+                userAgent: session.userAgent ?? null,
+              }));
+
+            const linkedSignInProviders: ExportedLinkedSignInProviderRecord[] = rawAccounts
+              .flatMap((rawAccount) =>
+                Option.toArray(Schema.decodeUnknownOption(ExportAccountRowSchema)(rawAccount)),
+              )
+              .map((account) => ({
+                accountId: account.accountId,
+                createdAt: toIsoOrNull(account.createdAt),
+                providerId: account.providerId,
+              }));
+
+            return {
+              linkedSignInProviders,
+              profile,
+              sessions,
+            };
+          },
+        });
       });
 
     const userExists: PealBetterAuthShape["userExists"] = (userId) =>
@@ -2309,6 +2461,7 @@ export const PealBetterAuthLive: Layer.Layer<
       deleteWorkspaceAuthDataStrict,
       disableSamlProvider,
       emailOf,
+      exportPersonalData,
       getSession,
       handler: (request) => {
         if (isDeleteUserRequest(request)) {

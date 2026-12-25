@@ -79,6 +79,7 @@ const EXACT_METRIC_ROUTES = new Set([
   OAUTH_PROTECTED_RESOURCE_ROOT_PATH,
   OAUTH_PROTECTED_RESOURCE_MCP_PATH,
   "/.well-known/openid-configuration",
+  "/api/account/export",
   "/api/config",
   "/api/mcp",
   "/api/media/presign",

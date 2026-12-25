@@ -1330,10 +1330,31 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           ),
         ),
 
+      listApiKeysForUser: (userId) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) =>
+            Array.from(state.apiKeys.values())
+              .filter((key) => key.userId === userId)
+              .toSorted((a, b) => b.createdAtIso.localeCompare(a.createdAtIso)),
+          ),
+        ),
+
       listAuditEvents: (workspaceId, limit = 100) =>
         Ref.get(stateRef).pipe(
           Effect.map((state) =>
             state.auditEvents.filter((event) => event.workspaceId === workspaceId).slice(0, limit),
+          ),
+        ),
+
+      listBillingWithdrawalsForUser: (userId) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) =>
+            state.auditEvents.filter(
+              (event) =>
+                event.actorId === userId &&
+                (event.action === "billing.contract_withdrawal_requested" ||
+                  event.action === "billing.contract_withdrawn"),
+            ),
           ),
         ),
 
@@ -2106,26 +2127,40 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         }),
 
       saveMemberProfile: (record) =>
-        Ref.modify(stateRef, (state) => {
-          const key = membershipKey(record.workspaceId, record.userId);
-          const existing = state.memberships.get(key);
-          const saved =
-            existing === undefined
-              ? record
-              : { ...existing, email: record.email, name: record.name };
+        Effect.gen(function* () {
+          const nowMs = yield* Clock.currentTimeMillis;
+          const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
 
-          return [
-            { added: existing === undefined, role: saved.role },
-            { ...state, memberships: new Map(state.memberships).set(key, saved) },
-          ] as const;
+          return yield* Ref.modify(stateRef, (state) => {
+            const key = membershipKey(record.workspaceId, record.userId);
+            const existing = state.memberships.get(key);
+            const saved =
+              existing === undefined
+                ? { ...record, createdAtIso: record.createdAtIso ?? nowIso }
+                : { ...existing, email: record.email, name: record.name };
+
+            return [
+              { added: existing === undefined, role: saved.role },
+              { ...state, memberships: new Map(state.memberships).set(key, saved) },
+            ] as const;
+          });
         }),
 
       upsertMembership: (record) =>
-        Ref.update(stateRef, (state) => {
-          const next = new Map(state.memberships);
-          next.set(membershipKey(record.workspaceId, record.userId), record);
+        Effect.gen(function* () {
+          const nowMs = yield* Clock.currentTimeMillis;
+          const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+          yield* Ref.update(stateRef, (state) => {
+            const key = membershipKey(record.workspaceId, record.userId);
+            const existing = state.memberships.get(key);
+            const next = new Map(state.memberships);
+            next.set(key, {
+              ...record,
+              createdAtIso: record.createdAtIso ?? existing?.createdAtIso ?? nowIso,
+            });
 
-          return { ...state, memberships: next };
+            return { ...state, memberships: next };
+          });
         }),
 
       setByoXAppConfigured: (workspaceId, configured) =>

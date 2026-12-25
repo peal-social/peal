@@ -18,6 +18,7 @@ export type ScheduledJobKind =
 export type ScheduledJobStatus = "pending" | "running" | "completed" | "failed";
 
 export interface WorkspaceMembershipRecord {
+  readonly createdAtIso?: string;
   readonly email: string;
   readonly mfaEnabled: boolean;
   readonly name: string;
@@ -474,6 +475,10 @@ export interface OperationalStoreShape {
   readonly listApiKeys: (
     workspaceId: string,
   ) => Effect.Effect<readonly PersistedApiKeyRecord[], OperationalStoreError>;
+  /** All API keys (active and revoked) created by one user across all workspaces. */
+  readonly listApiKeysForUser: (
+    userId: string,
+  ) => Effect.Effect<readonly PersistedApiKeyRecord[], OperationalStoreError>;
   readonly revokeApiKey: (
     workspaceId: string,
     id: string,
@@ -687,6 +692,10 @@ export interface OperationalStoreShape {
   readonly listAuditEvents: (
     workspaceId: string,
     limit?: number,
+  ) => Effect.Effect<readonly AuditEventRecord[], OperationalStoreError>;
+  /** Contract withdrawal audit events initiated by one user across any workspace. */
+  readonly listBillingWithdrawalsForUser: (
+    userId: string,
   ) => Effect.Effect<readonly AuditEventRecord[], OperationalStoreError>;
   /** Every audit event of `action`, in any workspace, about the person behind `asidHash`. */
   readonly listDeauthorizations: (
