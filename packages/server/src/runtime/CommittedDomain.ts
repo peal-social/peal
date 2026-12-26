@@ -4,6 +4,7 @@ import type {
   ApiKeyState,
   ConnectLinkState,
   MediaAssetState,
+  PostState,
   ReviewBatchState,
   SocialAccountState,
   WebhookEndpointState,
@@ -15,6 +16,7 @@ import {
   ApiKey,
   ConnectLink,
   MediaAsset,
+  Post,
   ReviewBatch,
   SocialAccount,
   WebhookEndpoint,
@@ -26,6 +28,7 @@ import type {
   ApiKeyId,
   ConnectLinkId,
   MediaAssetId,
+  PostId,
   ReviewBatchId,
   SocialAccountId,
   WebhookEndpointId,
@@ -43,13 +46,18 @@ export interface CommittedDomainShape {
   readonly apiKey: Read<ApiKeyId, ApiKeyState>;
   readonly connectLink: Read<ConnectLinkId, ConnectLinkState>;
   readonly mediaAsset: Read<MediaAssetId, MediaAssetState>;
+  readonly post: Read<PostId, PostState>;
   readonly reviewBatch: Read<ReviewBatchId, ReviewBatchState>;
   readonly socialAccount: Read<SocialAccountId, SocialAccountState>;
   readonly webhookEndpoint: Read<WebhookEndpointId, typeof WebhookEndpointState.Type>;
   readonly workspace: Read<WorkspaceId, WorkspaceState>;
 }
 
-/** Reads aggregates' current committed state in process, for the operational records that follow them. */
+/**
+ * Reads aggregates' current committed state in process: for the operational records that follow
+ * them, and for requests about one of them. It checks no access: an id of another workspace is
+ * answered as well, so whoever answers a caller compares `workspaceId` first.
+ */
 export class CommittedDomain extends Context.Service<CommittedDomain, CommittedDomainShape>()(
   "Peal/CommittedDomain",
 ) {}
@@ -62,6 +70,7 @@ export const CommittedDomainLive = Layer.effect(
     const apiKeys = yield* ApiKey;
     const connectLinks = yield* ConnectLink;
     const mediaAssets = yield* MediaAsset;
+    const posts = yield* Post;
     const reviewBatches = yield* ReviewBatch;
     const socialAccounts = yield* SocialAccount;
     const webhookEndpoints = yield* WebhookEndpoint;
@@ -73,6 +82,7 @@ export const CommittedDomainLive = Layer.effect(
       apiKey: apiKeys.get,
       connectLink: connectLinks.get,
       mediaAsset: mediaAssets.get,
+      post: posts.get,
       reviewBatch: reviewBatches.get,
       socialAccount: socialAccounts.get,
       webhookEndpoint: webhookEndpoints.get,
