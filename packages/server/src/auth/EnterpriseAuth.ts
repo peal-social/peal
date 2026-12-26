@@ -1368,7 +1368,6 @@ export interface PealBetterAuthShape {
   readonly getSession: (headers: globalThis.Headers) => Effect.Effect<{
     readonly email: string;
     readonly emailVerified: boolean;
-    readonly linkedProviders: readonly string[];
     readonly name: string;
     readonly secondFactorVerified: boolean;
     readonly sessionId: string | null;
@@ -1378,6 +1377,10 @@ export interface PealBetterAuthShape {
   } | null>;
   readonly handler: (request: Request) => Promise<Response>;
   readonly listDirectoryMembers: Effect.Effect<readonly DirectoryMember[], EnterpriseAuthError>;
+  /** Non-credential auth provider IDs (for example `google`, `github`) linked to a user. */
+  readonly listLinkedProviders: (
+    userId: string,
+  ) => Effect.Effect<readonly string[], EnterpriseAuthError>;
   readonly listOAuthGrants: (
     owner: OAuthGrantOwner,
   ) => Effect.Effect<readonly OAuthGrant[], EnterpriseAuthError>;
@@ -1617,28 +1620,33 @@ export const PealBetterAuthLive: Layer.Layer<
     const openIdConfigMetadata = withoutBackchannelLogout(oauthProviderOpenIdConfigMetadata(auth));
     const resourceActions = oauthProviderResourceClient(auth).getActions();
 
-    const listLinkedOAuthProviders = async (userId: string): Promise<readonly string[]> => {
-      try {
-        const ctx = await auth.$context;
-        const rawAccounts = await ctx.adapter.findMany<object>({
-          model: "account",
-          where: [{ field: "userId", value: userId }],
-        });
-        const providerSet = new Set<string>();
-        for (const rawAccount of rawAccounts) {
-          const parsedAccount = Schema.decodeOption(LinkedAccountRowSchema)(rawAccount);
-          const providerId = Option.isSome(parsedAccount)
-            ? parsedAccount.value.providerId?.trim().toLowerCase()
-            : undefined;
-          if (providerId !== undefined && providerId.length > 0 && providerId !== "credential") {
-            providerSet.add(providerId);
+    const listLinkedProviders: PealBetterAuthShape["listLinkedProviders"] = (userId) =>
+      Effect.tryPromise({
+        catch: (err) =>
+          new EnterpriseAuthError({
+            reason: `Failed to list linked auth providers: ${String(err)}`,
+          }),
+        try: async () => {
+          const ctx = await auth.$context;
+          const rawAccounts = await ctx.adapter.findMany<object>({
+            model: "account",
+            select: ["providerId"],
+            where: [{ field: "userId", value: userId }],
+          });
+          const providerSet = new Set<string>();
+          for (const rawAccount of rawAccounts) {
+            const parsedAccount = Schema.decodeOption(LinkedAccountRowSchema)(rawAccount);
+            const providerId = Option.isSome(parsedAccount)
+              ? parsedAccount.value.providerId?.trim().toLowerCase()
+              : undefined;
+            if (providerId !== undefined && providerId.length > 0 && providerId !== "credential") {
+              providerSet.add(providerId);
+            }
           }
-        }
-        return Array.from(providerSet);
-      } catch {
-        return [];
-      }
-    };
+
+          return Array.from(providerSet);
+        },
+      });
 
     const getSession: PealBetterAuthShape["getSession"] = (headers) =>
       Effect.tryPromise({
@@ -1657,12 +1665,10 @@ export const PealBetterAuthLive: Layer.Layer<
           const decodedSession = Schema.decodeOption(SessionRecordSchema)(result.session);
           const sessionId = Option.isSome(decodedSession) ? decodedSession.value.id : null;
           const sessionToken = Option.isSome(decodedSession) ? decodedSession.value.token : null;
-          const linkedProviders = await listLinkedOAuthProviders(decoded.value.id);
 
           return {
             email: decoded.value.email,
             emailVerified: decoded.value.emailVerified === true,
-            linkedProviders,
             name: decoded.value.name,
             secondFactorVerified:
               Option.isSome(decodedSession) && decodedSession.value.secondFactorVerified === true,
@@ -2322,6 +2328,7 @@ export const PealBetterAuthLive: Layer.Layer<
           : runRequestPromise(limit.withPermits(1)(Effect.promise(() => auth.handler(request))));
       },
       listDirectoryMembers,
+      listLinkedProviders,
       listOAuthGrants,
       openIdConfigMetadata,
       registerOAuthApp,

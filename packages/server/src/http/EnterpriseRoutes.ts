@@ -493,15 +493,19 @@ export const EnterpriseRoutes = HttpRouter.use(
           });
         }
 
-        const memberships = yield* store
-          .listMembershipsForUser(session.userId)
-          .pipe(Effect.orElseSucceed(() => []));
+        const [memberships, linkedProviders] = yield* Effect.all(
+          [
+            store.listMembershipsForUser(session.userId).pipe(Effect.orElseSucceed(() => [])),
+            betterAuth.listLinkedProviders(session.userId).pipe(Effect.orElseSucceed(() => [])),
+          ],
+          { concurrency: "unbounded" },
+        );
 
         return HttpServerResponse.jsonUnsafe({
           authenticated: true,
           currentSessionId: session.sessionId,
           currentSessionToken: session.sessionToken,
-          linkedProviders: session.linkedProviders,
+          linkedProviders,
           user: {
             email: session.email,
             emailVerified: session.emailVerified,
