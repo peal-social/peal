@@ -131,6 +131,14 @@ const excludedGlobs = EXCLUDED_FILE_PATTERNS.map(
   (pattern) => new Glob(pattern)
 );
 
+const nonUnitTestGlobs = [
+  "**/*.browser.ts",
+  "**/*.d.ts",
+  "**/*.prove.test.ts",
+  "**/*.system.ts",
+  "**/*.tear.ts",
+].map((pattern) => new Glob(pattern));
+
 export const isEligibleMutationFile = (
   filePath: string,
   allFiles: boolean
@@ -616,11 +624,385 @@ export interface PackageTestPlan {
   readonly fastCmd: readonly string[] | undefined;
   readonly fullCmd: readonly string[];
   readonly packageDir: string;
+  /** True when `fastCmd` already covers every transitively importing test file. */
+  readonly skipPhase2WhenFastExhausted?: boolean;
 }
+
+export interface TransitiveTestReachability {
+  readonly direct: readonly string[];
+  readonly hasDynamicImport: boolean;
+  readonly transitive: readonly string[];
+}
+
+export interface PackageImportGraph {
+  readonly hasDynamicImport: boolean;
+  readonly preloadTouchesPackage: boolean;
+  readonly reverseEdges: ReadonlyMap<string, readonly string[]>;
+  readonly testFiles: ReadonlySet<string>;
+}
+
+export const createImportGraphCache = (): Map<string, PackageImportGraph> =>
+  new Map();
+
+const stripSpecifierQuery = (specifier: string): string => {
+  const queryIndex = specifier.indexOf("?");
+  const hashIndex = specifier.indexOf("#");
+
+  let end = specifier.length;
+
+  if (queryIndex !== -1 && queryIndex < end) {
+    end = queryIndex;
+  }
+
+  if (hashIndex !== -1 && hashIndex < end) {
+    end = hashIndex;
+  }
+
+  return specifier.slice(0, end);
+};
+
+const resolveRelativeTsFile = (
+  fromFile: string,
+  specifier: string,
+  knownFiles: ReadonlySet<string>
+): string | undefined => {
+  const clean = stripSpecifierQuery(specifier);
+
+  if (!clean.startsWith(".")) {
+    return undefined;
+  }
+
+  const base = path.resolve(path.dirname(fromFile), clean);
+
+  const candidates = [base, `${base}.ts`, path.join(base, "index.ts")];
+
+  if (base.endsWith(".js") || base.endsWith(".mjs")) {
+    candidates.push(`${base.slice(0, base.lastIndexOf("."))}.ts`);
+  }
+
+  for (const candidate of candidates) {
+    if (knownFiles.has(candidate)) {
+      return candidate;
+    }
+  }
+
+  return undefined;
+};
+
+const listTsFilesRecursive = (dir: string): string[] => {
+  if (!existsSync(dir)) {
+    return [];
+  }
+
+  const files: string[] = [];
+
+  for (const entry of readdirSync(dir, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    if (!entry.isFile() || !entry.name.endsWith(".ts")) {
+      continue;
+    }
+
+    const fullPath = path.join(entry.parentPath, entry.name);
+
+    if (fullPath.includes(`${path.sep}node_modules${path.sep}`)) {
+      continue;
+    }
+
+    if (nonUnitTestGlobs.some((glob) => glob.match(entry.name))) {
+      continue;
+    }
+
+    files.push(fullPath);
+  }
+
+  return files.toSorted();
+};
+
+const addReverseEdge = (
+  reverseMutable: Map<string, string[]>,
+  knownFiles: ReadonlySet<string>,
+  fromFile: string,
+  targetSpecifier: string
+): void => {
+  const resolved = resolveRelativeTsFile(fromFile, targetSpecifier, knownFiles);
+
+  if (resolved === undefined) {
+    return;
+  }
+
+  let importers = reverseMutable.get(resolved);
+
+  if (importers === undefined) {
+    importers = [];
+    reverseMutable.set(resolved, importers);
+  }
+
+  importers.push(fromFile);
+};
+
+const collectFileImports = (
+  filePath: string,
+  knownFiles: ReadonlySet<string>,
+  reverseMutable: Map<string, string[]>
+): boolean => {
+  const source = readFileSync(filePath, "utf-8");
+  const parsed = parseSync(filePath, source);
+
+  if (parsed.errors.length > 0) {
+    return true;
+  }
+
+  let hasDynamicImport = false;
+
+  const recordEdge = (specifier: string): void => {
+    addReverseEdge(reverseMutable, knownFiles, filePath, specifier);
+  };
+
+  new Visitor({
+    ExportAllDeclaration(node) {
+      recordEdge(node.source.value);
+    },
+    ExportNamedDeclaration(node) {
+      if (node.source !== null) {
+        recordEdge(node.source.value);
+      }
+    },
+    ImportDeclaration(node) {
+      recordEdge(node.source.value);
+    },
+    ImportExpression(node) {
+      if (node.source.type === "Literal") {
+        const raw = source.slice(node.source.start, node.source.end);
+        const match = /^(?:"(?<dq>[^"]*)"|'(?<sq>[^']*)')$/u.exec(raw);
+        const specifier = match?.groups?.["dq"] ?? match?.groups?.["sq"];
+
+        if (specifier !== undefined) {
+          recordEdge(specifier);
+
+          return;
+        }
+      }
+
+      hasDynamicImport = true;
+    },
+  }).visit(parsed.program);
+
+  return hasDynamicImport;
+};
+
+const buildPackageImportGraph = (
+  rootDir: string,
+  pkgName: string
+): PackageImportGraph => {
+  const pkgRoot = path.join(rootDir, "packages", pkgName);
+  const srcFiles = listTsFilesRecursive(path.join(pkgRoot, "src"));
+  const testFilesList = listTsFilesRecursive(path.join(pkgRoot, "test"));
+  const allFiles = [...srcFiles, ...testFilesList];
+  const knownFiles = new Set(allFiles);
+  const testFiles = new Set(testFilesList);
+  const reverseMutable = new Map<string, string[]>();
+  let hasDynamicImport = false;
+
+  for (const filePath of allFiles) {
+    if (collectFileImports(filePath, knownFiles, reverseMutable)) {
+      hasDynamicImport = true;
+    }
+  }
+
+  const preloadPath = path.join(rootDir, "packages/utils/src/test-preload.ts");
+  let preloadTouchesPackage = false;
+
+  if (existsSync(preloadPath)) {
+    const preloadSource = readFileSync(preloadPath, "utf-8");
+
+    preloadTouchesPackage =
+      preloadSource.includes(`packages/${pkgName}/`) ||
+      preloadSource.includes(`@peal/${pkgName}`);
+  }
+
+  return {
+    hasDynamicImport,
+    preloadTouchesPackage,
+    reverseEdges: reverseMutable,
+    testFiles,
+  };
+};
+
+const readCachedImportGraph = (
+  rootDir: string,
+  pkgName: string,
+  graphCache?: Map<string, PackageImportGraph>
+): PackageImportGraph => {
+  const key = `${rootDir}:${pkgName}`;
+  const cached = graphCache?.get(key);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const built = buildPackageImportGraph(rootDir, pkgName);
+  graphCache?.set(key, built);
+
+  return built;
+};
+
+const isUnitTestFile = (
+  testFiles: ReadonlySet<string>,
+  filePath: string
+): boolean => testFiles.has(filePath) && filePath.endsWith(".test.ts");
+
+const walkReverseUnitTests = (
+  graph: PackageImportGraph,
+  startFile: string
+): readonly string[] => {
+  const transitive = new Set<string>();
+  const queue: string[] = [startFile];
+  const visited = new Set<string>([startFile]);
+
+  while (queue.length > 0) {
+    const current = queue.shift();
+
+    if (current === undefined) {
+      break;
+    }
+
+    for (const importer of graph.reverseEdges.get(current) ?? []) {
+      if (isUnitTestFile(graph.testFiles, importer)) {
+        transitive.add(importer);
+      }
+
+      if (!visited.has(importer)) {
+        visited.add(importer);
+        queue.push(importer);
+      }
+    }
+  }
+
+  return [...transitive].toSorted();
+};
+
+/**
+ * Walks reverse static imports from `file` inside its package to find direct and
+ * transitive `.test.ts` files. Sets `hasDynamicImport` to true when any non-literal
+ * dynamic `import(expr)` or parse error forces a fail-closed full-suite fallback.
+ */
+export const collectTransitiveTestFiles = (
+  rootDir: string,
+  file: string,
+  graphCache?: Map<string, PackageImportGraph>
+): TransitiveTestReachability | undefined => {
+  const normalized = normalizeRepoPath(file);
+  const [firstSegment, pkgName] = normalized.split("/");
+
+  if (firstSegment !== "packages" || pkgName === undefined) {
+    return undefined;
+  }
+
+  const graph = readCachedImportGraph(rootDir, pkgName, graphCache);
+  const startFile = path.resolve(rootDir, normalized);
+
+  const direct = (graph.reverseEdges.get(startFile) ?? [])
+    .filter((importer) => isUnitTestFile(graph.testFiles, importer))
+    .toSorted();
+
+  const transitive = walkReverseUnitTests(graph, startFile);
+
+  return {
+    direct,
+    hasDynamicImport: graph.hasDynamicImport || graph.preloadTouchesPackage,
+    transitive,
+  };
+};
+
+const extractMatchedFastFiles = (
+  testDir: string,
+  sourceBase: string,
+  sourceStem: string,
+  testFiles: readonly string[],
+  directFiles: readonly string[]
+): readonly string[] => {
+  const fastSet = new Set<string>(directFiles);
+
+  for (const entry of testFiles) {
+    const testStem = normalizeStem(path.basename(entry, ".ts"));
+
+    const stemMatches =
+      sourceStem.length >= 4 &&
+      (testStem.includes(sourceStem) || sourceStem.includes(testStem));
+
+    if (stemMatches) {
+      fastSet.add(path.join(testDir, entry));
+      continue;
+    }
+
+    const content = readFileSync(path.join(testDir, entry), "utf-8");
+
+    if (
+      content.includes(`/${sourceBase}.ts`) ||
+      content.includes(`/${sourceBase}"`)
+    ) {
+      fastSet.add(path.join(testDir, entry));
+    }
+  }
+
+  return [...fastSet].toSorted();
+};
+
+interface Phase2Plan {
+  readonly canNarrowPhase2: boolean;
+  readonly fullCmd: readonly string[];
+  readonly skipPhase2WhenFastExhausted: boolean;
+}
+
+const resolvePhase2Plan = (input: {
+  readonly baseCmd: readonly string[];
+  readonly fastFiles: readonly string[];
+  readonly reachability: TransitiveTestReachability | undefined;
+  readonly testDir: string;
+}): Phase2Plan => {
+  const { baseCmd, fastFiles, reachability, testDir } = input;
+  const transitiveFiles = reachability?.transitive ?? [];
+
+  const canNarrowPhase2 =
+    reachability !== undefined &&
+    !reachability.hasDynamicImport &&
+    transitiveFiles.length > 0;
+
+  if (!canNarrowPhase2) {
+    return {
+      canNarrowPhase2: false,
+      fullCmd: [...baseCmd, testDir],
+      skipPhase2WhenFastExhausted: false,
+    };
+  }
+
+  const fastSet = new Set(fastFiles);
+
+  const remaining = transitiveFiles.filter(
+    (filePath) => !fastSet.has(filePath)
+  );
+
+  if (remaining.length > 0) {
+    return {
+      canNarrowPhase2: true,
+      fullCmd: [...baseCmd, ...remaining],
+      skipPhase2WhenFastExhausted: false,
+    };
+  }
+
+  return {
+    canNarrowPhase2: true,
+    fullCmd: [...baseCmd, ...fastFiles],
+    skipPhase2WhenFastExhausted: fastFiles.length > 0,
+  };
+};
 
 export const resolveTestPlanForFile = (
   rootDir: string,
-  file: string
+  file: string,
+  graphCache?: Map<string, PackageImportGraph>
 ): PackageTestPlan | undefined => {
   const normalized = normalizeRepoPath(file);
   const [firstSegment, pkgName] = normalized.split("/");
@@ -629,8 +1011,7 @@ export const resolveTestPlanForFile = (
     return undefined;
   }
 
-  const pkgRoot = path.join(rootDir, "packages", pkgName);
-  const testDir = path.join(pkgRoot, "test");
+  const testDir = path.join(rootDir, "packages", pkgName, "test");
 
   if (!existsSync(testDir)) {
     return undefined;
@@ -640,60 +1021,66 @@ export const resolveTestPlanForFile = (
     ? ["--preload", path.join(rootDir, "packages/utils/src/test-preload.ts")]
     : [];
 
-  const mutantPreloadArgs = [
-    "--preload",
-    path.join(rootDir, "packages/utils/src/mutant-preload.ts"),
-  ];
-
-  const fullCmd = [
+  const baseCmd = [
     "bun",
     "test",
     "--bail=1",
     ...preloadArgs,
-    ...mutantPreloadArgs,
-    testDir,
+    "--preload",
+    path.join(rootDir, "packages/utils/src/mutant-preload.ts"),
   ];
 
   const sourceBase = path.basename(normalized, ".ts");
   const sourceStem = normalizeStem(sourceBase);
 
-  const testFiles = readdirSync(testDir)
-    .filter((entry) => entry.endsWith(".test.ts"))
+  const testFiles = readdirSync(testDir, { recursive: true })
+    .map(String)
+    .filter(
+      (entry) =>
+        entry.endsWith(".test.ts") &&
+        !nonUnitTestGlobs.some((glob) => glob.match(path.basename(entry)))
+    )
     .toSorted();
 
-  const matched = testFiles.filter((entry) => {
-    const testStem = normalizeStem(path.basename(entry, ".ts"));
+  const reachability = collectTransitiveTestFiles(
+    rootDir,
+    normalized,
+    graphCache
+  );
 
-    if (
-      sourceStem.length >= 4 &&
-      (testStem.includes(sourceStem) || sourceStem.includes(testStem))
-    ) {
-      return true;
-    }
+  const fastFiles = extractMatchedFastFiles(
+    testDir,
+    sourceBase,
+    sourceStem,
+    testFiles,
+    reachability?.direct ?? []
+  );
 
-    const content = readFileSync(path.join(testDir, entry), "utf-8");
-
-    return (
-      content.includes(`/${sourceBase}.ts`) ||
-      content.includes(`/${sourceBase}"`)
-    );
+  const phase2 = resolvePhase2Plan({
+    baseCmd,
+    fastFiles,
+    reachability,
+    testDir,
   });
 
   const fastCmd =
-    matched.length > 0 && matched.length < testFiles.length
-      ? [
-          "bun",
-          "test",
-          "--bail=1",
-          ...preloadArgs,
-          ...mutantPreloadArgs,
-          ...matched.map((entry) => path.join(testDir, entry)),
-        ]
+    fastFiles.length > 0 &&
+    (phase2.canNarrowPhase2 || fastFiles.length < testFiles.length)
+      ? [...baseCmd, ...fastFiles]
       : undefined;
+
+  if (phase2.skipPhase2WhenFastExhausted) {
+    return {
+      fastCmd,
+      fullCmd: phase2.fullCmd,
+      packageDir: pkgName,
+      skipPhase2WhenFastExhausted: true,
+    };
+  }
 
   return {
     fastCmd,
-    fullCmd,
+    fullCmd: phase2.fullCmd,
     packageDir: pkgName,
   };
 };
@@ -771,13 +1158,29 @@ export const summarizeMutations = (
   };
 };
 
+const runMutantTier = async (
+  rootDir: string,
+  cmd: readonly string[],
+  timeoutPromise: Promise<number>,
+  env: Readonly<Record<string, string>>
+): Promise<MutantStatus> => {
+  const result = await runTestCommand(rootDir, cmd, timeoutPromise, env);
+
+  if (result === "passed") {
+    return "survived";
+  }
+
+  return result === "timeout" ? "undecided" : "killed";
+};
+
 const evaluateSingleMutant = async (input: {
+  readonly getFastTimeoutMs: () => Promise<number>;
+  readonly getFullTimeoutMs: () => Promise<number>;
   readonly index: number;
   readonly mutant: GeneratedMutant;
   readonly plan: PackageTestPlan;
   readonly rootDir: string;
   readonly tempDir: string;
-  readonly timeoutMs: Promise<number>;
 }): Promise<MutantOutcome> => {
   const startedAt = performance.now();
   const fullPath = path.join(input.rootDir, input.mutant.file);
@@ -799,31 +1202,29 @@ const evaluateSingleMutant = async (input: {
   let phase: 1 | 2 = 2;
 
   if (input.plan.fastCmd !== undefined) {
-    const fastResult = await runTestCommand(
+    status = await runMutantTier(
       input.rootDir,
       input.plan.fastCmd,
-      input.timeoutMs,
+      input.getFastTimeoutMs(),
       env
     );
 
-    if (fastResult !== "passed") {
-      status = fastResult === "timeout" ? "undecided" : "killed";
+    if (status !== "survived") {
       phase = 1;
     }
   }
 
-  if (status === "survived") {
-    const fullResult = await runTestCommand(
+  if (
+    status === "survived" &&
+    input.plan.skipPhase2WhenFastExhausted !== true
+  ) {
+    status = await runMutantTier(
       input.rootDir,
       input.plan.fullCmd,
-      input.timeoutMs,
+      input.getFullTimeoutMs(),
       env
     );
-
-    if (fullResult !== "passed") {
-      status = fullResult === "timeout" ? "undecided" : "killed";
-      phase = 2;
-    }
+    phase = 2;
   }
 
   return {
@@ -834,22 +1235,23 @@ const evaluateSingleMutant = async (input: {
   };
 };
 
-/** Runs a package's own tests, and gives the time each of its mutants gets. */
+/** Runs a test command without a mutant, returning the timeout budget for its mutants. */
 const measureTimeout = async (
   rootDir: string,
-  plan: PackageTestPlan
+  cmd: readonly string[],
+  packageDir: string
 ): Promise<number> => {
   const startedAt = performance.now();
 
   const baseline = await runTestCommand(
     rootDir,
-    plan.fullCmd,
+    cmd,
     Promise.resolve(BASELINE_TIMEOUT_MS)
   );
 
   if (baseline !== "passed") {
     throw new Error(
-      `Baseline tests for packages/${plan.packageDir} failed without a mutant; fix failing tests first.`
+      `Baseline tests for packages/${packageDir} failed without a mutant; fix failing tests first.`
     );
   }
 
@@ -859,9 +1261,44 @@ const measureTimeout = async (
   );
 };
 
+const createBaselineTracker = (
+  rootDir: string,
+  timeoutMs: number | undefined
+) => {
+  const startedBaselines = new Map<string, Promise<number>>();
+
+  const getOrStart = async (
+    tier: "fast" | "full",
+    cmd: readonly string[],
+    packageDir: string
+  ): Promise<number> => {
+    if (timeoutMs !== undefined) {
+      return timeoutMs;
+    }
+
+    const key = `${tier}:${cmd.join("\0")}`;
+    const existing = startedBaselines.get(key);
+
+    if (existing !== undefined) {
+      return await existing;
+    }
+
+    const started = measureTimeout(rootDir, cmd, packageDir);
+    startedBaselines.set(key, started);
+
+    return await started;
+  };
+
+  const settleAll = async (): Promise<void> => {
+    await Promise.all(startedBaselines.values());
+  };
+
+  return { getOrStart, settleAll };
+};
+
 /**
- * Tries every mutant. The unchanged tests of each package run next to its mutants, and nothing
- * counts when they fail.
+ * Tries every mutant with lazy two-tier baselines: Phase 1 only measures `fastCmd`, and the
+ * broader Phase 2 baseline starts ONLY if a mutant survives Phase 1 (or has no `fastCmd`).
  */
 const runMutants = async (input: {
   readonly concurrency: number;
@@ -871,35 +1308,40 @@ const runMutants = async (input: {
   readonly timeoutMs: number | undefined;
 }): Promise<readonly MutantOutcome[]> => {
   const { concurrency, mutants, rootDir, timeoutMs } = input;
-  const baselines = new Map<string, Promise<number>>();
+  const baselines = createBaselineTracker(rootDir, timeoutMs);
+  const graphCache = new Map<string, PackageImportGraph>();
   const tempDir = mkdtempSync(path.join(os.tmpdir(), "peal-mutate-"));
 
   try {
-    const outcomes = runBounded(mutants, concurrency, async (mutant, index) => {
-      const plan = resolveTestPlanForFile(rootDir, mutant.file);
+    const settled = await runBounded(
+      mutants,
+      concurrency,
+      async (mutant, index) => {
+        const plan = resolveTestPlanForFile(rootDir, mutant.file, graphCache);
 
-      if (plan === undefined) {
-        throw new Error(`No tests found for ${mutant.file}`);
+        if (plan === undefined) {
+          throw new Error(`No tests found for ${mutant.file}`);
+        }
+
+        const { fastCmd } = plan;
+
+        return await evaluateSingleMutant({
+          getFastTimeoutMs: async () =>
+            fastCmd === undefined
+              ? MIN_TIMEOUT_MS
+              : await baselines.getOrStart("fast", fastCmd, plan.packageDir),
+          getFullTimeoutMs: async () =>
+            await baselines.getOrStart("full", plan.fullCmd, plan.packageDir),
+          index,
+          mutant,
+          plan,
+          rootDir,
+          tempDir,
+        });
       }
+    );
 
-      const baseline =
-        baselines.get(plan.packageDir) ?? measureTimeout(rootDir, plan);
-
-      baselines.set(plan.packageDir, baseline);
-
-      return await evaluateSingleMutant({
-        index,
-        mutant,
-        plan,
-        rootDir,
-        tempDir,
-        timeoutMs:
-          timeoutMs === undefined ? baseline : Promise.resolve(timeoutMs),
-      });
-    });
-
-    const settled = await outcomes;
-    await Promise.all(baselines.values());
+    await baselines.settleAll();
 
     return settled;
   } finally {
@@ -1040,13 +1482,14 @@ const buildFileMutantPool = (
   changedLinesMap: ReadonlyMap<string, ReadonlySet<number>> | undefined
 ): readonly FileMutantPoolEntry[] => {
   const pool: FileMutantPoolEntry[] = [];
+  const graphCache = new Map<string, PackageImportGraph>();
 
   for (const file of candidateFiles) {
     const fullPath = path.join(rootDir, file);
 
     if (
       !existsSync(fullPath) ||
-      resolveTestPlanForFile(rootDir, file) === undefined
+      resolveTestPlanForFile(rootDir, file, graphCache) === undefined
     ) {
       continue;
     }
@@ -1228,6 +1671,38 @@ const collectOutcomes = async (input: {
   });
 };
 
+const resolveDefaultConcurrency = (): number => {
+  const isCi = process.env["CI"] !== undefined && process.env["CI"] !== "";
+
+  if (isCi) {
+    return Math.min(4, os.availableParallelism());
+  }
+
+  return Math.min(3, Math.max(1, Math.floor(os.availableParallelism() / 4)));
+};
+
+const emitEmptySummary = (
+  minScore: number,
+  failOnSurvived: boolean,
+  jsonOutput: boolean
+): void => {
+  if (jsonOutput) {
+    process.stdout.write(
+      `${JSON.stringify(
+        summarizeMutations([], minScore, failOnSurvived),
+        null,
+        2
+      )}\n`
+    );
+
+    return;
+  }
+
+  process.stdout.write(
+    "[mutate:diff] no high-risk changed lines to mutate (pass).\n"
+  );
+};
+
 const main = async (): Promise<void> => {
   const flags = parseStrictFlags(process.argv.slice(2), {
     "all-files": { default: false, type: "boolean" },
@@ -1246,31 +1721,18 @@ const main = async (): Promise<void> => {
     "timeout-ms": { type: "string" },
   });
 
-  const allFiles = readBooleanFlag(flags, "all-files");
-  const dryRun = readBooleanFlag(flags, "dry-run");
   const failOnSurvived = readBooleanFlag(flags, "fail-on-survived");
   const jsonOutput = readBooleanFlag(flags, "json");
-
-  const baseRef =
-    readStringFlag(flags, "base") ?? resolveDefaultBaseRef(REPO_ROOT);
-
-  const filesArg = readStringFlag(flags, "files");
 
   const concurrency = Math.max(
     1,
     Math.trunc(
       parseNumericFlag(
         readStringFlag(flags, "concurrency"),
-        Math.min(4, os.availableParallelism()),
+        resolveDefaultConcurrency(),
         "--concurrency"
       )
     )
-  );
-
-  const maxMutants = parseNumericFlag(
-    readStringFlag(flags, "max-mutants"),
-    40,
-    "--max-mutants"
   );
 
   const minScore = parseNumericFlag(
@@ -1283,10 +1745,14 @@ const main = async (): Promise<void> => {
   const reportPath = readStringFlag(flags, "report");
 
   const mutantsByFile = selectMutantsByFile({
-    allFiles,
-    baseRef,
-    filesArg,
-    maxMutants,
+    allFiles: readBooleanFlag(flags, "all-files"),
+    baseRef: readStringFlag(flags, "base") ?? resolveDefaultBaseRef(REPO_ROOT),
+    filesArg: readStringFlag(flags, "files"),
+    maxMutants: parseNumericFlag(
+      readStringFlag(flags, "max-mutants"),
+      40,
+      "--max-mutants"
+    ),
     rootDir: REPO_ROOT,
   });
 
@@ -1299,24 +1765,12 @@ const main = async (): Promise<void> => {
   }
 
   if (allMutants.length === 0) {
-    if (jsonOutput) {
-      process.stdout.write(
-        `${JSON.stringify(
-          summarizeMutations([], minScore, failOnSurvived),
-          null,
-          2
-        )}\n`
-      );
-    } else {
-      process.stdout.write(
-        "[mutate:diff] no high-risk changed lines to mutate (pass).\n"
-      );
-    }
+    emitEmptySummary(minScore, failOnSurvived, jsonOutput);
 
     return;
   }
 
-  if (dryRun) {
+  if (readBooleanFlag(flags, "dry-run")) {
     printDryRun(mutantsByFile, allMutants, jsonOutput);
 
     return;
@@ -1342,7 +1796,6 @@ const main = async (): Promise<void> => {
   }
 
   const summary = summarizeMutations(outcomes, minScore, failOnSurvived);
-
   printSummary(summary, jsonOutput);
 
   // One shard sees a few mutants only, so the gate is the summary of all of them.

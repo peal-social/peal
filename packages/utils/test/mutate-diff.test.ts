@@ -1,9 +1,14 @@
 import { describe, expect, it } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 import { REPO_ROOT } from "../src/lib/repo.ts";
 import type { MutantOutcome, MutantStatus } from "../src/mutate-diff.ts";
 import {
   applyMutant,
+  collectTransitiveTestFiles,
+  createImportGraphCache,
   generateMutantsForFile,
   isEligibleMutationFile,
   mergeShardReports,
@@ -42,6 +47,8 @@ const outcomeAt = (line: number, status: MutantStatus): MutantOutcome => {
 };
 
 describe("diff-scoped AST mutation gate (packages/utils/src/mutate-diff.ts)", () => {
+  const serverGraphCache = createImportGraphCache();
+
   it("parses unified diff hunk headers into exact changed post-image line sets", () => {
     const diff = [
       "diff --git a/packages/server/src/http/DomainSync.ts b/packages/server/src/http/DomainSync.ts",
@@ -140,7 +147,8 @@ describe("diff-scoped AST mutation gate (packages/utils/src/mutate-diff.ts)", ()
   it("resolves fast-kill matched test file and full package fallback for DomainSync", () => {
     const plan = resolveTestPlanForFile(
       REPO_ROOT,
-      "packages/server/src/http/DomainSync.ts"
+      "packages/server/src/http/DomainSync.ts",
+      serverGraphCache
     );
 
     expect(plan).toBeDefined();
@@ -148,7 +156,7 @@ describe("diff-scoped AST mutation gate (packages/utils/src/mutate-diff.ts)", ()
     expect(
       plan?.fastCmd?.some((arg) => arg.endsWith("domain-sync.test.ts"))
     ).toBe(true);
-  });
+  }, 15_000);
 
   it("computes mutation score and respects minScore and failOnSurvived thresholds", () => {
     const summary = summarizeMutations(
@@ -260,5 +268,75 @@ describe("diff-scoped AST mutation gate (packages/utils/src/mutate-diff.ts)", ()
         shards
       )
     ).toThrow("same list of mutants");
+  });
+
+  it("narrows Phase 2 tests by static transitive import graph without duplicating Phase 1 files", () => {
+    const reach = collectTransitiveTestFiles(
+      REPO_ROOT,
+      "packages/server/src/workers/MetricsSyncWorker.ts",
+      serverGraphCache
+    );
+
+    expect(reach).toBeDefined();
+    expect(reach?.hasDynamicImport).toBe(false);
+    expect(reach?.transitive.length).toBeGreaterThan(0);
+    expect(reach?.transitive.length).toBeLessThan(60);
+
+    const plan = resolveTestPlanForFile(
+      REPO_ROOT,
+      "packages/server/src/workers/MetricsSyncWorker.ts",
+      serverGraphCache
+    );
+
+    expect(plan?.fastCmd).toBeDefined();
+    expect(plan?.fullCmd.some((arg) => arg.endsWith("/test"))).toBe(false);
+
+    const fastFiles = new Set(
+      (plan?.fastCmd ?? []).filter((arg) => arg.endsWith(".test.ts"))
+    );
+
+    const phase2Files = (plan?.fullCmd ?? []).filter((arg) =>
+      arg.endsWith(".test.ts")
+    );
+
+    for (const file of phase2Files) {
+      expect(fastFiles.has(file)).toBe(false);
+    }
+  }, 15_000);
+
+  it("falls back fail-closed to full testDir when a non-literal dynamic import exists", () => {
+    const tempRoot = mkdtempSync(path.join(os.tmpdir(), "peal-mutate-graph-"));
+
+    try {
+      const srcDir = path.join(tempRoot, "packages/sample/src");
+      const testDir = path.join(tempRoot, "packages/sample/test");
+      mkdirSync(srcDir, { recursive: true });
+      mkdirSync(testDir, { recursive: true });
+      writeFileSync(path.join(srcDir, "target.ts"), "export const x = 1;\n");
+      writeFileSync(
+        path.join(srcDir, "loader.ts"),
+        "export const load = (p: string) => import(p);\n"
+      );
+      writeFileSync(
+        path.join(testDir, "target.test.ts"),
+        'import { x } from "../src/target.ts"; export const y = x;\n'
+      );
+      writeFileSync(
+        path.join(testDir, "other.test.ts"),
+        "export const ok = true;\n"
+      );
+
+      const plan = resolveTestPlanForFile(
+        tempRoot,
+        "packages/sample/src/target.ts"
+      );
+
+      expect(plan?.fastCmd?.some((arg) => arg.endsWith("target.test.ts"))).toBe(
+        true
+      );
+      expect(plan?.fullCmd).toContain(testDir);
+    } finally {
+      rmSync(tempRoot, { force: true, recursive: true });
+    }
   });
 });
