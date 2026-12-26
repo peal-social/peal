@@ -336,6 +336,10 @@ export interface PlatformStoreShape {
   readonly pruneExpiredIdempotencyKeys: (
     nowMs: number,
   ) => Effect.Effect<number, PlatformStoreError>;
+  readonly pruneOldWebhookDlq: (olderThanMs: number) => Effect.Effect<number, PlatformStoreError>;
+  readonly pruneTerminalUploadSessions: (
+    olderThanMs: number,
+  ) => Effect.Effect<number, PlatformStoreError>;
   readonly quarantineWebhookDelivery: (input: {
     readonly attempts: number;
     readonly deliveryId: string;
@@ -985,7 +989,9 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
   }>({ rows: [], seq: 0 });
   const backfillsRef = yield* Ref.make<ReadonlyMap<string, BackfillJobRecord>>(new Map());
   const dlqRef = yield* Ref.make<ReadonlyMap<string, WebhookDlqRecord>>(new Map());
-  const uploadSessionsRef = yield* Ref.make<ReadonlyMap<string, UploadSessionRecord>>(new Map());
+  const uploadSessionsRef = yield* Ref.make<
+    ReadonlyMap<string, { readonly session: UploadSessionRecord; readonly updatedAtMs: number }>
+  >(new Map());
   const adSafetyRef = yield* Ref.make<ReadonlyMap<string, StoredAdAccountSafetyRecord>>(new Map());
   const adChangeSheetsRef = yield* Ref.make<ReadonlyMap<string, StoredAdChangeSheetRecord>>(
     new Map(),
@@ -1681,10 +1687,11 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
 
   const createUploadSession: PlatformStoreShape["createUploadSession"] = Effect.fn(
     function* (record) {
+      const nowMs = yield* Clock.currentTimeMillis;
       const created: UploadSessionRecord = { ...record, status: "open" };
       yield* Ref.update(uploadSessionsRef, (current) => {
         const next = new Map(current);
-        next.set(created.mediaId, created);
+        next.set(created.mediaId, { session: created, updatedAtMs: nowMs });
         return next;
       });
 
@@ -1695,7 +1702,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
   const getUploadSession: PlatformStoreShape["getUploadSession"] = Effect.fn(
     function* (workspaceId, mediaId) {
       const sessions = yield* Ref.get(uploadSessionsRef);
-      const found = sessions.get(mediaId);
+      const found = sessions.get(mediaId)?.session;
 
       return found !== undefined && found.workspaceId === workspaceId
         ? Option.some(found)
@@ -1705,34 +1712,43 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
 
   const claimUploadSessionTransition: PlatformStoreShape["claimUploadSessionTransition"] =
     Effect.fn(function* (input) {
-      return yield* Ref.modify<ReadonlyMap<string, UploadSessionRecord>, ClaimUploadSessionResult>(
-        uploadSessionsRef,
-        (current) => {
-          const found = current.get(input.mediaId);
-          if (found === undefined || found.workspaceId !== input.workspaceId) {
-            return [{ kind: "not_found" }, current];
-          }
-          if (found.status !== "open") {
-            return [{ kind: "conflict", status: found.status }, current];
-          }
-          const updated: UploadSessionRecord = { ...found, status: input.targetStatus };
-          const next = new Map(current);
-          next.set(input.mediaId, updated);
+      const nowMs = yield* Clock.currentTimeMillis;
 
-          return [{ kind: "claimed", session: updated }, next];
-        },
-      );
+      return yield* Ref.modify<
+        ReadonlyMap<
+          string,
+          { readonly session: UploadSessionRecord; readonly updatedAtMs: number }
+        >,
+        ClaimUploadSessionResult
+      >(uploadSessionsRef, (current) => {
+        const found = current.get(input.mediaId)?.session;
+        if (found === undefined || found.workspaceId !== input.workspaceId) {
+          return [{ kind: "not_found" }, current];
+        }
+        if (found.status !== "open") {
+          return [{ kind: "conflict", status: found.status }, current];
+        }
+        const updated: UploadSessionRecord = { ...found, status: input.targetStatus };
+        const next = new Map(current);
+        next.set(input.mediaId, { session: updated, updatedAtMs: nowMs });
+
+        return [{ kind: "claimed", session: updated }, next];
+      });
     });
 
   const finalizeUploadSession: PlatformStoreShape["finalizeUploadSession"] = Effect.fn(
     function* (input) {
+      const nowMs = yield* Clock.currentTimeMillis;
       yield* Ref.update(uploadSessionsRef, (current) => {
-        const found = current.get(input.mediaId);
+        const found = current.get(input.mediaId)?.session;
         if (found === undefined || found.workspaceId !== input.workspaceId) {
           return current;
         }
         const next = new Map(current);
-        next.set(input.mediaId, { ...found, status: input.nextStatus });
+        next.set(input.mediaId, {
+          session: { ...found, status: input.nextStatus },
+          updatedAtMs: nowMs,
+        });
         return next;
       });
     },
@@ -1959,6 +1975,52 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     },
   );
 
+  const pruneOldWebhookDlq: PlatformStoreShape["pruneOldWebhookDlq"] = Effect.fn(
+    function* (olderThanMs) {
+      return yield* Ref.modify<ReadonlyMap<string, WebhookDlqRecord>, number>(dlqRef, (current) => {
+        let deleted = 0;
+        const next = new Map(current);
+
+        for (const [deliveryId, entry] of current) {
+          const quarantinedAtMs = DateTime.toEpochMillis(DateTime.makeUnsafe(entry.quarantinedAt));
+          if (quarantinedAtMs < olderThanMs) {
+            next.delete(deliveryId);
+            deleted += 1;
+          }
+        }
+
+        return [deleted, deleted > 0 ? next : current];
+      });
+    },
+  );
+
+  const pruneTerminalUploadSessions: PlatformStoreShape["pruneTerminalUploadSessions"] = Effect.fn(
+    function* (olderThanMs) {
+      return yield* Ref.modify<
+        ReadonlyMap<
+          string,
+          { readonly session: UploadSessionRecord; readonly updatedAtMs: number }
+        >,
+        number
+      >(uploadSessionsRef, (current) => {
+        let deleted = 0;
+        const next = new Map(current);
+
+        for (const [mediaId, entry] of current) {
+          if (
+            (entry.session.status === "completed" || entry.session.status === "aborted") &&
+            entry.updatedAtMs < olderThanMs
+          ) {
+            next.delete(mediaId);
+            deleted += 1;
+          }
+        }
+
+        return [deleted, deleted > 0 ? next : current];
+      });
+    },
+  );
+
   const deleteWorkspaceData: PlatformStoreShape["deleteWorkspaceData"] = Effect.fn(
     function* (workspaceId) {
       yield* Ref.update(
@@ -2004,7 +2066,9 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
         uploadSessionsRef,
         (current) =>
           new Map(
-            Array.from(current.entries()).filter(([, rec]) => rec.workspaceId !== workspaceId),
+            Array.from(current.entries()).filter(
+              ([, entry]) => entry.session.workspaceId !== workspaceId,
+            ),
           ),
       );
       yield* Ref.update(
@@ -2054,6 +2118,8 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     pruneAnalyticsSnapshots,
     pruneExpiredConnectSessions,
     pruneExpiredIdempotencyKeys,
+    pruneOldWebhookDlq,
+    pruneTerminalUploadSessions,
     quarantineWebhookDelivery,
     readAnalyticsDelta,
     recordAnalyticsSnapshot,
@@ -2112,6 +2178,43 @@ export const makePostgresPlatformStore = (
             LIMIT 5000
           )
           RETURNING idempotency_key
+        )
+        SELECT count(*)::int AS deleted_count FROM deleted
+      `,
+    });
+
+    const pruneOldWebhookDlqQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: Schema.Struct({ deleted_count: Schema.Finite }),
+      execute: (cutoffIso) => sql`
+        WITH deleted AS (
+          DELETE FROM peal_webhook_dlq
+          WHERE delivery_id IN (
+            SELECT delivery_id
+            FROM peal_webhook_dlq
+            WHERE quarantined_at < ${cutoffIso}::timestamptz
+            LIMIT 5000
+          )
+          RETURNING delivery_id
+        )
+        SELECT count(*)::int AS deleted_count FROM deleted
+      `,
+    });
+
+    const pruneTerminalUploadSessionsQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: Schema.Struct({ deleted_count: Schema.Finite }),
+      execute: (cutoffIso) => sql`
+        WITH deleted AS (
+          DELETE FROM peal_upload_sessions
+          WHERE media_id IN (
+            SELECT media_id
+            FROM peal_upload_sessions
+            WHERE status IN ('completed', 'aborted')
+              AND updated_at < ${cutoffIso}::timestamptz
+            LIMIT 5000
+          )
+          RETURNING media_id
         )
         SELECT count(*)::int AS deleted_count FROM deleted
       `,
@@ -3145,6 +3248,20 @@ export const makePostgresPlatformStore = (
       pruneExpiredIdempotencyKeys: Effect.fn(function* (nowMs) {
         const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
         const row = yield* pruneExpiredIdempotencyKeysQuery(nowIso).pipe(Effect.mapError(mapError));
+
+        return Option.isSome(row) ? row.value.deleted_count : 0;
+      }),
+      pruneOldWebhookDlq: Effect.fn(function* (olderThanMs) {
+        const cutoffIso = DateTime.formatIso(DateTime.makeUnsafe(olderThanMs));
+        const row = yield* pruneOldWebhookDlqQuery(cutoffIso).pipe(Effect.mapError(mapError));
+
+        return Option.isSome(row) ? row.value.deleted_count : 0;
+      }),
+      pruneTerminalUploadSessions: Effect.fn(function* (olderThanMs) {
+        const cutoffIso = DateTime.formatIso(DateTime.makeUnsafe(olderThanMs));
+        const row = yield* pruneTerminalUploadSessionsQuery(cutoffIso).pipe(
+          Effect.mapError(mapError),
+        );
 
         return Option.isSome(row) ? row.value.deleted_count : 0;
       }),

@@ -2,7 +2,9 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
 import { makeJobWake } from "../workers/JobWake.ts";
@@ -63,6 +65,37 @@ const TERMINAL_SCHEDULED_JOB_STATUSES: ReadonlySet<string> = new Set([
   "cancelled",
 ]);
 
+const MetadataRecordJson = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json));
+
+const stripAsidHashFromMetadata = (metadataJson: string): string => {
+  const decoded = Schema.decodeOption(MetadataRecordJson)(metadataJson);
+  if (Option.isNone(decoded)) {
+    return metadataJson;
+  }
+  const next: Record<string, Schema.Json> = {};
+  for (const [key, value] of Object.entries(decoded.value)) {
+    if (key !== "asidHash") {
+      next[key] = value;
+    }
+  }
+
+  return Option.getOrElse(Schema.encodeOption(MetadataRecordJson)(next), () => metadataJson);
+};
+
+type MemoryMediaAssetEntry =
+  | { readonly _tag: "active"; readonly record: MediaAssetRecord }
+  | { readonly _tag: "deleted"; readonly deletedAtMs: number };
+
+interface MemoryVisitorTokenEntry {
+  readonly createdAtMs: number;
+  readonly record: VisitorTokenRecord;
+}
+
+interface MemoryWebhookDeliveryEntry {
+  readonly createdAtMs: number;
+  readonly record: WebhookDeliveryRecord;
+}
+
 interface MemoryStoreState {
   readonly analyticsOptOuts: ReadonlySet<string>;
   readonly apiKeys: ReadonlyMap<string, PersistedApiKeyRecord>;
@@ -90,22 +123,22 @@ interface MemoryStoreState {
     string,
     { readonly dayStartMs: number; readonly sent: number }
   >;
-  /** `null` marks a deleted file: its id is never given to another one. */
-  readonly mediaAssets: ReadonlyMap<string, MediaAssetRecord | null>;
+  /** Tombstones mark deleted files until retention pruning removes them. */
+  readonly mediaAssets: ReadonlyMap<string, MemoryMediaAssetEntry>;
   readonly memberships: ReadonlyMap<string, WorkspaceMembershipRecord>;
   readonly metaDeletionRequests: ReadonlyMap<string, MetaDeletionRequestRecord>;
   readonly oauthApps: ReadonlyMap<string, EnterpriseOAuthAppRecord>;
   readonly oauthStates: ReadonlyMap<string, OAuthConnectStateRecord>;
   readonly samlConfigs: ReadonlyMap<string, EnterpriseSamlRecord>;
   readonly scimConfigs: ReadonlyMap<string, EnterpriseScimRecord>;
-  readonly stripeEvents: ReadonlySet<string>;
+  readonly stripeEvents: ReadonlyMap<string, number>;
   readonly tokenAlerts: ReadonlyMap<
     string,
     { readonly accountRefId: string; readonly alertedAtMs: number; readonly workspaceId: string }
   >;
   readonly tokens: ReadonlyMap<string, EncryptedOAuthTokenRecord>;
-  readonly visitorTokens: ReadonlyMap<string, VisitorTokenRecord>;
-  readonly webhookDeliveries: readonly WebhookDeliveryRecord[];
+  readonly visitorTokens: ReadonlyMap<string, MemoryVisitorTokenEntry>;
+  readonly webhookDeliveries: readonly MemoryWebhookDeliveryEntry[];
   readonly webhookEndpoints: ReadonlyMap<string, WebhookEndpointRecord>;
   readonly workspaceBilling: ReadonlyMap<string, WorkspaceBillingSnapshot>;
 }
@@ -147,7 +180,7 @@ const emptyMemoryState: MemoryStoreState = {
   oauthStates: new Map(),
   samlConfigs: new Map(),
   scimConfigs: new Map(),
-  stripeEvents: new Set(),
+  stripeEvents: new Map(),
   tokenAlerts: new Map(),
   tokens: new Map(),
   visitorTokens: new Map(),
@@ -528,6 +561,19 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, jobs: next };
         }),
 
+      deleteCompletedJob: (workspaceId, jobId) =>
+        Ref.update(stateRef, (state) => {
+          const entry = findWorkspaceJob(state, workspaceId, jobId);
+          if (entry === undefined || entry.job.status !== "completed") {
+            return state;
+          }
+
+          const next = new Map(state.jobs);
+          next.delete(jobId);
+
+          return { ...state, jobs: next };
+        }),
+
       checkAndRecordFingerprint: ({ fingerprint, postId, targetId, ttlMs, workspaceId }) =>
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
@@ -798,7 +844,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return yield* Ref.modify(
             stateRef,
             (state): readonly [number | null, MemoryStoreState] => {
-              const found = state.visitorTokens.get(tokenHash);
+              const found = state.visitorTokens.get(tokenHash)?.record;
               const heldSince = state.claimedConnectSessions.get(tokenHash);
               if (
                 found === undefined ||
@@ -1038,7 +1084,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           );
           const nextVisitorTokens = new Map(
             Array.from(state.visitorTokens.entries()).filter(
-              ([, rec]) => rec.workspaceId !== workspaceId,
+              ([, entry]) => entry.record.workspaceId !== workspaceId,
             ),
           );
           const nextWebhookEndpoints = new Map(
@@ -1096,7 +1142,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               tokens: nextTokens,
               visitorTokens: nextVisitorTokens,
               webhookDeliveries: state.webhookDeliveries.filter(
-                (d) => d.workspaceId !== workspaceId,
+                (entry) => entry.record.workspaceId !== workspaceId,
               ),
               webhookEndpoints: nextWebhookEndpoints,
               workspaceBilling: nextBilling,
@@ -1256,7 +1302,9 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         ),
 
       findVisitorTokenByHash: (tokenHash) =>
-        Ref.get(stateRef).pipe(Effect.map((state) => state.visitorTokens.get(tokenHash) ?? null)),
+        Ref.get(stateRef).pipe(
+          Effect.map((state) => state.visitorTokens.get(tokenHash)?.record ?? null),
+        ),
 
       getByoXApp: (workspaceId) =>
         Ref.get(stateRef).pipe(Effect.map((state) => state.byoXApps.get(workspaceId) ?? null)),
@@ -1268,20 +1316,29 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         Ref.get(stateRef).pipe(Effect.map((state) => state.jobs.get(jobId)?.job ?? null)),
 
       deleteMediaAsset: (workspaceId, mediaAssetId) =>
-        Ref.update(stateRef, (state) => {
-          const key = `${workspaceId}:${mediaAssetId}`;
-          if (!state.mediaAssets.has(key)) {
-            return state;
-          }
-          const next = new Map(state.mediaAssets);
-          next.set(key, null);
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
 
-          return { ...state, mediaAssets: next };
+          return yield* Ref.update(stateRef, (state) => {
+            const key = `${workspaceId}:${mediaAssetId}`;
+            const existing = state.mediaAssets.get(key);
+            if (existing === undefined || existing._tag === "deleted") {
+              return state;
+            }
+            const next = new Map(state.mediaAssets);
+            next.set(key, { _tag: "deleted", deletedAtMs: now });
+
+            return { ...state, mediaAssets: next };
+          });
         }),
 
       getMediaAsset: (workspaceId, mediaAssetId) =>
         Ref.get(stateRef).pipe(
-          Effect.map((state) => state.mediaAssets.get(`${workspaceId}:${mediaAssetId}`) ?? null),
+          Effect.map((state) => {
+            const entry = state.mediaAssets.get(`${workspaceId}:${mediaAssetId}`);
+
+            return entry?._tag === "active" ? entry.record : null;
+          }),
         ),
 
       listMediaAssets: (workspaceId, limit = 200) =>
@@ -1289,9 +1346,9 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           Effect.map((state) => {
             const capped = Math.max(1, Math.min(500, Math.trunc(limit)));
             const items: MediaAssetRecord[] = [];
-            for (const record of state.mediaAssets.values()) {
-              if (record !== null && record.workspaceId === workspaceId) {
-                items.push(record);
+            for (const entry of state.mediaAssets.values()) {
+              if (entry._tag === "active" && entry.record.workspaceId === workspaceId) {
+                items.push(entry.record);
               }
             }
 
@@ -1310,9 +1367,9 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           Effect.map((state) => {
             const found: MediaAssetRecord[] = [];
             for (const mediaAssetId of uniqueIds) {
-              const record = state.mediaAssets.get(`${workspaceId}:${mediaAssetId}`);
-              if (record !== undefined && record !== null) {
-                found.push(record);
+              const entry = state.mediaAssets.get(`${workspaceId}:${mediaAssetId}`);
+              if (entry?._tag === "active") {
+                found.push(entry.record);
               }
             }
 
@@ -1377,6 +1434,28 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             ),
           ),
         ),
+
+      scrubDeauthorizationAsidHash: (action, asidHash) =>
+        Ref.modify(stateRef, (state) => {
+          let scrubbed = 0;
+          const nextEvents = state.auditEvents.map((event) => {
+            if (
+              event.action === action &&
+              event.metadataJson.includes(`"asidHash":"${asidHash}"`)
+            ) {
+              scrubbed += 1;
+
+              return {
+                ...event,
+                metadataJson: stripAsidHashFromMetadata(event.metadataJson),
+              };
+            }
+
+            return event;
+          });
+
+          return [scrubbed, scrubbed > 0 ? { ...state, auditEvents: nextEvents } : state] as const;
+        }),
 
       listDeveloperLogs: (workspaceId, limit = 100) =>
         Ref.get(stateRef).pipe(
@@ -1566,10 +1645,19 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         })),
 
       recordStripeEvent: (eventId) =>
-        Ref.update(stateRef, (state) => ({
-          ...state,
-          stripeEvents: new Set(state.stripeEvents).add(eventId),
-        })),
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+
+          return yield* Ref.update(stateRef, (state) => {
+            if (state.stripeEvents.has(eventId)) {
+              return state;
+            }
+            const next = new Map(state.stripeEvents);
+            next.set(eventId, now);
+
+            return { ...state, stripeEvents: next };
+          });
+        }),
 
       recordTokenAlertIfNew: ({ accountRefId, alertKey, cooldownMs, workspaceId }) =>
         Effect.gen(function* () {
@@ -1644,6 +1732,24 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return [deleted, deleted > 0 ? { ...state, fingerprints: next } : state] as const;
         }),
 
+      pruneExpiredVisitorTokens: (olderThanMs) =>
+        Ref.modify(stateRef, (state) => {
+          let deleted = 0;
+          const next = new Map(state.visitorTokens);
+
+          for (const [hash, entry] of state.visitorTokens) {
+            if (
+              entry.record.expiresAtMs < olderThanMs ||
+              (entry.record.revoked && entry.createdAtMs < olderThanMs)
+            ) {
+              next.delete(hash);
+              deleted += 1;
+            }
+          }
+
+          return [deleted, deleted > 0 ? { ...state, visitorTokens: next } : state] as const;
+        }),
+
       pruneOldDeveloperLogs: (olderThanMs) =>
         Ref.modify(stateRef, (state) => {
           const kept = state.developerLogs.filter((entry) => {
@@ -1674,11 +1780,56 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return [deleted, deleted > 0 ? { ...state, jobs: next } : state] as const;
         }),
 
+      pruneOldStripeEvents: (olderThanMs) =>
+        Ref.modify(stateRef, (state) => {
+          let deleted = 0;
+          const next = new Map(state.stripeEvents);
+
+          for (const [eventId, processedAtMs] of state.stripeEvents) {
+            if (processedAtMs < olderThanMs) {
+              next.delete(eventId);
+              deleted += 1;
+            }
+          }
+
+          return [deleted, deleted > 0 ? { ...state, stripeEvents: next } : state] as const;
+        }),
+
+      pruneOldWebhookDeliveries: (olderThanMs) =>
+        Ref.modify(stateRef, (state) => {
+          const kept = state.webhookDeliveries.filter((entry) => entry.createdAtMs >= olderThanMs);
+          const deleted = state.webhookDeliveries.length - kept.length;
+
+          return [deleted, deleted > 0 ? { ...state, webhookDeliveries: kept } : state] as const;
+        }),
+
+      pruneSoftDeletedMediaAssets: (olderThanMs) =>
+        Ref.modify(stateRef, (state) => {
+          let deleted = 0;
+          const next = new Map(state.mediaAssets);
+
+          for (const [key, entry] of state.mediaAssets) {
+            if (entry._tag === "deleted" && entry.deletedAtMs < olderThanMs) {
+              next.delete(key);
+              deleted += 1;
+            }
+          }
+
+          return [deleted, deleted > 0 ? { ...state, mediaAssets: next } : state] as const;
+        }),
+
       recordWebhookDelivery: (record) =>
-        Ref.update(stateRef, (state) => ({
-          ...state,
-          webhookDeliveries: [record, ...state.webhookDeliveries].slice(0, 500),
-        })),
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+
+          return yield* Ref.update(stateRef, (state) => ({
+            ...state,
+            webhookDeliveries: [{ createdAtMs: now, record }, ...state.webhookDeliveries].slice(
+              0,
+              500,
+            ),
+          }));
+        }),
 
       releaseFingerprint: (fingerprint, postId) =>
         Ref.update(stateRef, (state) => {
@@ -1794,13 +1945,13 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
       revokeVisitorTokenByResource: (workspaceId, kind, resourceId) =>
         Ref.update(stateRef, (state) => {
           const next = new Map(state.visitorTokens);
-          for (const [hash, rec] of state.visitorTokens) {
+          for (const [hash, entry] of state.visitorTokens) {
             if (
-              rec.workspaceId === workspaceId &&
-              rec.kind === kind &&
-              rec.resourceId === resourceId
+              entry.record.workspaceId === workspaceId &&
+              entry.record.kind === kind &&
+              entry.record.resourceId === resourceId
             ) {
-              next.set(hash, { ...rec, revoked: true });
+              next.set(hash, { ...entry, record: { ...entry.record, revoked: true } });
             }
           }
 
@@ -1945,7 +2096,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             return ["exists" as const, state];
           }
           const next = new Map(state.mediaAssets);
-          next.set(key, record);
+          next.set(key, { _tag: "active", record });
 
           return ["saved" as const, { ...state, mediaAssets: next }];
         }),
@@ -1959,39 +2110,46 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         }),
 
       saveVisitorToken: (record) =>
-        Effect.flatten(
-          Ref.modify(
-            stateRef,
-            (state): readonly [Effect.Effect<void, OperationalStoreError>, MemoryStoreState] => {
-              const existing = state.visitorTokens.get(record.tokenHash);
-              if (existing !== undefined && existing.workspaceId !== record.workspaceId) {
-                return [
-                  Effect.fail(
-                    new OperationalStoreError({
-                      reason: "Visitor token belongs to another workspace",
-                    }),
-                  ),
-                  state,
-                ];
-              }
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
 
-              const next = new Map(state.visitorTokens);
-              next.set(
-                record.tokenHash,
-                existing !== undefined
-                  ? {
-                      ...existing,
-                      expiresAtMs: record.expiresAtMs,
-                      metadataJson: record.metadataJson,
-                      revoked: existing.revoked || record.revoked,
-                    }
-                  : record,
-              );
+          return yield* Effect.flatten(
+            Ref.modify(
+              stateRef,
+              (state): readonly [Effect.Effect<void, OperationalStoreError>, MemoryStoreState] => {
+                const existing = state.visitorTokens.get(record.tokenHash);
+                if (existing !== undefined && existing.record.workspaceId !== record.workspaceId) {
+                  return [
+                    Effect.fail(
+                      new OperationalStoreError({
+                        reason: "Visitor token belongs to another workspace",
+                      }),
+                    ),
+                    state,
+                  ];
+                }
 
-              return [Effect.void, { ...state, visitorTokens: next }];
-            },
-          ),
-        ),
+                const next = new Map(state.visitorTokens);
+                next.set(
+                  record.tokenHash,
+                  existing !== undefined
+                    ? {
+                        ...existing,
+                        record: {
+                          ...existing.record,
+                          expiresAtMs: record.expiresAtMs,
+                          metadataJson: record.metadataJson,
+                          revoked: existing.record.revoked || record.revoked,
+                        },
+                      }
+                    : { createdAtMs: now, record },
+                );
+
+                return [Effect.void, { ...state, visitorTokens: next }];
+              },
+            ),
+          );
+        }),
 
       saveWebhookEndpoint: (record) =>
         Effect.flatten(

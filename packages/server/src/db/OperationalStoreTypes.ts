@@ -652,6 +652,11 @@ export interface OperationalStoreShape {
     jobId: string,
     expectedAttempts?: number,
   ) => Effect.Effect<void, OperationalStoreError>;
+  /** Deletes a job row that is already in `completed` state (e.g., `userCleanup` containing a userId). */
+  readonly deleteCompletedJob: (
+    workspaceId: string,
+    jobId: string,
+  ) => Effect.Effect<void, OperationalStoreError>;
   /**
    * Stores a job, or sets the one with this id to run again unless it is completed. A request with
    * a fingerprint counts once: delivered again, it changes nothing, and one that arrives while the
@@ -696,10 +701,22 @@ export interface OperationalStoreShape {
   readonly pruneExpiredPublishFingerprints: (
     nowMs: number,
   ) => Effect.Effect<number, OperationalStoreError>;
+  readonly pruneExpiredVisitorTokens: (
+    olderThanMs: number,
+  ) => Effect.Effect<number, OperationalStoreError>;
   readonly pruneOldDeveloperLogs: (
     olderThanMs: number,
   ) => Effect.Effect<number, OperationalStoreError>;
   readonly pruneOldScheduledJobs: (
+    olderThanMs: number,
+  ) => Effect.Effect<number, OperationalStoreError>;
+  readonly pruneOldStripeEvents: (
+    olderThanMs: number,
+  ) => Effect.Effect<number, OperationalStoreError>;
+  readonly pruneOldWebhookDeliveries: (
+    olderThanMs: number,
+  ) => Effect.Effect<number, OperationalStoreError>;
+  readonly pruneSoftDeletedMediaAssets: (
     olderThanMs: number,
   ) => Effect.Effect<number, OperationalStoreError>;
   readonly reapExpiredFinalAttemptJobs: (
@@ -722,6 +739,11 @@ export interface OperationalStoreShape {
     action: DeauthorizationAuditAction,
     asidHash: string,
   ) => Effect.Effect<readonly AuditEventRecord[], OperationalStoreError>;
+  /** Strips the keyed HMAC `asidHash` from prior deauthorization audit events once data deletion completes. */
+  readonly scrubDeauthorizationAsidHash: (
+    action: DeauthorizationAuditAction,
+    asidHash: string,
+  ) => Effect.Effect<number, OperationalStoreError>;
   readonly listDeveloperLogs: (
     workspaceId: string,
     limit?: number,

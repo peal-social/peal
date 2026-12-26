@@ -48,6 +48,17 @@ const redactPath = (path: string): string => {
 };
 
 /**
+ * Strips credentials, paths, query strings, and fragments from any `http(s)://` URLs embedded
+ * inside free-form text (keeping only `scheme://host[:port]/[redacted]`).
+ */
+export const redactUrlsInText = (text: string): string =>
+  text.replace(
+    URL_IN_TEXT_PATTERN,
+    (_match, scheme: string, authority: string, rest: string, after: string) =>
+      `${toOriginOnly(scheme, authority, rest)}${after}`,
+  );
+
+/**
  * Removes the credentials that addresses carry from a developer log, which members who may not
  * manage webhooks or connections can read. Webhook receivers often have one in the path or query
  * of their URL, so only the origin of a URL is kept. The ID of a connect session opens its public
@@ -65,10 +76,8 @@ export const redactDeveloperLogUrls = (log: DeveloperLogRecord): DeveloperLogRec
 
   const redactText = (text: string): string =>
     // With a function, a `$&` in the address is not read as "insert the text that matched".
-    (endpoint === log.endpoint ? text : text.replaceAll(log.endpoint, () => endpoint)).replace(
-      URL_IN_TEXT_PATTERN,
-      (_match, scheme: string, authority: string, rest: string, after: string) =>
-        `${toOriginOnly(scheme, authority, rest)}${after}`,
+    redactUrlsInText(
+      endpoint === log.endpoint ? text : text.replaceAll(log.endpoint, () => endpoint),
     );
 
   return {

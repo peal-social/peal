@@ -15,7 +15,7 @@ A webhook saves you from asking Peal over and over whether something changed. Pe
 Webhooks can only be added by a workspace owner in the app:
 
 1. Go to **Settings > Webhooks** and select **Create webhook**.
-2. Enter an HTTPS address on your server, up to 2,048 characters.
+2. Enter a public HTTPS address on your server, up to 2,048 characters, with no embedded username or password. Private, loopback, and metadata addresses are rejected when you register the endpoint.
 3. Choose the events you want.
 4. Copy the signing secret and store it as `PEAL_WEBHOOK_SECRET`.
 
@@ -152,9 +152,9 @@ Peal tries up to nine times: right away, then after 10 seconds, 30 seconds, 2 mi
 
 It doesn't retry `400`, `401`, `403`, `404`, `410`, or `422`, since those mean your server refused the request. Return a `5xx` if you want Peal to try again.
 
-Once Peal stops retrying, the failed delivery is kept. Open its last attempt in **Settings > Logs**, which shows the event and the endpoint ID, and copy the delivery ID, which starts with `whd_`. Earlier attempts don't show one. Then send it again with [`webhooks.replayDelivery`](/docs/api-reference/webhooks/replay-delivery).
+Once Peal stops retrying, the failed delivery is kept for 30 days. Open its last attempt in **Settings > Logs**, which shows the event and the endpoint ID, and copy the delivery ID, which starts with `whd_`. Earlier attempts don't show one. Then send it again with [`webhooks.replayDelivery`](/docs/api-reference/webhooks/replay-delivery).
 
-Owners and editors can both read the logs, so they show the host of your address and leave out the path and query, in case those hold a secret.
+Owners and editors can both read the logs, so Peal leaves out the path, query, credentials, and resolved IP addresses from URLs and failure details, and hides Stripe billing webhook entries from non-owners.
 
 ## Test it
 

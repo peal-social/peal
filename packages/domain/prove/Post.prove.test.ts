@@ -2,7 +2,12 @@ import * as Prove from "@alchemy.run/domain/Prove";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { hasChangedSince, Post } from "../src/publishing/Post.aggregate.ts";
+import {
+  hasChangedSince,
+  humanApprovalRequiredAction,
+  Post,
+  requiresHumanApprovalForTargets,
+} from "../src/publishing/Post.aggregate.ts";
 import { holdsFor, proofTimeoutMs } from "./proof.ts";
 
 const at = (file: string) => new URL(`../${file}`, import.meta.url);
@@ -12,11 +17,12 @@ describe("Post formal SMT proofs (Prove)", () => {
     "proves Post preserves non-empty draft parts and terminal published/cancelled lifecycle states",
     () =>
       Effect.gen(function* () {
-        // Prove doesn't compare times, so it checks both answers of `hasChangedSince`. It translates all
-        // other helpers inline (including `hasYouTubeTarget`).
+        // Prove doesn't compare times, so it checks both answers of `hasChangedSince`, and checks
+        // both answers of `requiresHumanApprovalForTargets` to avoid expanding the 8-platform
+        // options union across the targets map.
         // Verdicts are `Bounded` (up to 2 items for `parts` and `CurrentActor.via.scopes`).
         const report = yield* Prove.report(Post, {
-          opaque: [hasChangedSince],
+          opaque: [hasChangedSince, requiresHumanApprovalForTargets, humanApprovalRequiredAction],
           source: at("src/publishing/Post.aggregate.ts"),
         });
 

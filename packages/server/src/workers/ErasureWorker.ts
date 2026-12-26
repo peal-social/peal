@@ -1099,6 +1099,18 @@ export const runUserCleanupOnce = (
             return;
           }
 
+          // Delete the completed userCleanup job immediately so the erased userId does not linger
+          // in peal_scheduled_jobs for the 30-day terminal job retention window.
+          yield* store.deleteCompletedJob(job.workspaceId, job.id).pipe(
+            catchAndWarnWorkerFailure({
+              entityId: job.id,
+              message: "Failed to delete completed userCleanup job after erasure",
+              operation: "delete_completed_job",
+              worker: "erasure",
+              workspaceId: job.workspaceId,
+            }),
+          );
+
           cleanedUsers += 1;
         }).pipe(
           isolateWorkerItemDefect({

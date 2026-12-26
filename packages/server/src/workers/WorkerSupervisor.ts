@@ -84,6 +84,24 @@ export const DEVELOPER_LOG_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 /** 1-day grace buffer after expiry before pruning Better Auth `session` rows. */
 export const AUTH_SESSION_EXPIRY_GRACE_MS = 24 * 60 * 60 * 1000;
 
+/** 30-day retention window for `peal_webhook_deliveries` rows. */
+export const WEBHOOK_DELIVERY_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** 30-day retention window for `peal_webhook_dlq` rows. */
+export const WEBHOOK_DLQ_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** 30-day post-expiry retention window for expired or revoked `peal_visitor_tokens` rows. */
+export const VISITOR_TOKEN_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** 30-day post-deletion retention window for soft-deleted `peal_media_assets` tombstones. */
+export const SOFT_DELETED_MEDIA_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** 7-day retention window for terminal (`completed`, `aborted`) `peal_upload_sessions` rows. */
+export const UPLOAD_SESSION_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** 90-day retention window for `peal_stripe_events` deduplication rows. */
+export const STRIPE_EVENT_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+
 const AUTH_RETENTION_BATCH_SIZE = 1000;
 const AUTH_RETENTION_MAX_BATCHES = 20;
 
@@ -273,6 +291,12 @@ export interface ScheduledJobRetentionSummary {
   readonly prunedCount: number;
   readonly publishFingerprintsPruned: number;
   readonly scimTombstonesPruned: number;
+  readonly softDeletedMediaAssetsPruned: number;
+  readonly stripeEventsPruned: number;
+  readonly uploadSessionsPruned: number;
+  readonly visitorTokensPruned: number;
+  readonly webhookDeliveriesPruned: number;
+  readonly webhookDlqPruned: number;
 }
 
 export interface WorkerCycleMetrics {
@@ -363,6 +387,50 @@ export const runScheduledJobRetentionOnce = (
       }),
     );
 
+    const webhookDeliveriesPruned = yield* store
+      .pruneOldWebhookDeliveries(nowMs - WEBHOOK_DELIVERY_RETENTION_MS)
+      .pipe(
+        orElseWarnWorkerFailure({
+          fallback: () => 0,
+          message: "Failed to prune expired webhook delivery rows",
+          operation: "prune_old_webhook_deliveries",
+          worker: "scheduled-job-prune",
+        }),
+      );
+
+    const visitorTokensPruned = yield* store
+      .pruneExpiredVisitorTokens(nowMs - VISITOR_TOKEN_RETENTION_MS)
+      .pipe(
+        orElseWarnWorkerFailure({
+          fallback: () => 0,
+          message: "Failed to prune expired/revoked visitor token rows",
+          operation: "prune_expired_visitor_tokens",
+          worker: "scheduled-job-prune",
+        }),
+      );
+
+    const softDeletedMediaAssetsPruned = yield* store
+      .pruneSoftDeletedMediaAssets(nowMs - SOFT_DELETED_MEDIA_RETENTION_MS)
+      .pipe(
+        orElseWarnWorkerFailure({
+          fallback: () => 0,
+          message: "Failed to prune soft-deleted media asset tombstones",
+          operation: "prune_soft_deleted_media_assets",
+          worker: "scheduled-job-prune",
+        }),
+      );
+
+    const stripeEventsPruned = yield* store
+      .pruneOldStripeEvents(nowMs - STRIPE_EVENT_RETENTION_MS)
+      .pipe(
+        orElseWarnWorkerFailure({
+          fallback: () => 0,
+          message: "Failed to prune expired Stripe event rows",
+          operation: "prune_old_stripe_events",
+          worker: "scheduled-job-prune",
+        }),
+      );
+
     // Run domain paid retention BEFORE `pruneAnalyticsSnapshots` so leftover tokens for
     // disconnected ad accounts are deleted first and their `paid_ad` snapshot rows go in the same run.
     const domainPaidRetention = yield* pruneDomainPaidDataOnce(nowMs);
@@ -374,6 +442,8 @@ export const runScheduledJobRetentionOnce = (
     let connectSessionsPruned = 0;
     let analyticsSnapshotsPruned = 0;
     let analyticsSnapshotsPurgeOk = true;
+    let webhookDlqPruned = 0;
+    let uploadSessionsPruned = 0;
     if (Option.isSome(maybePlatformStore)) {
       idempotencyKeysPruned = yield* maybePlatformStore.value
         .pruneExpiredIdempotencyKeys(nowMs)
@@ -408,6 +478,28 @@ export const runScheduledJobRetentionOnce = (
             },
             message: "Failed to prune expired analytics snapshot rows",
             operation: "prune_analytics_snapshots",
+            worker: "scheduled-job-prune",
+          }),
+        );
+
+      webhookDlqPruned = yield* maybePlatformStore.value
+        .pruneOldWebhookDlq(nowMs - WEBHOOK_DLQ_RETENTION_MS)
+        .pipe(
+          orElseWarnWorkerFailure({
+            fallback: () => 0,
+            message: "Failed to prune expired webhook DLQ rows",
+            operation: "prune_old_webhook_dlq",
+            worker: "scheduled-job-prune",
+          }),
+        );
+
+      uploadSessionsPruned = yield* maybePlatformStore.value
+        .pruneTerminalUploadSessions(nowMs - UPLOAD_SESSION_RETENTION_MS)
+        .pipe(
+          orElseWarnWorkerFailure({
+            fallback: () => 0,
+            message: "Failed to prune terminal upload session rows",
+            operation: "prune_terminal_upload_sessions",
             worker: "scheduled-job-prune",
           }),
         );
@@ -544,6 +636,12 @@ export const runScheduledJobRetentionOnce = (
       prunedCount,
       publishFingerprintsPruned,
       scimTombstonesPruned,
+      softDeletedMediaAssetsPruned,
+      stripeEventsPruned,
+      uploadSessionsPruned,
+      visitorTokensPruned,
+      webhookDeliveriesPruned,
+      webhookDlqPruned,
     };
   });
 
@@ -930,6 +1028,12 @@ export const makePealWorkersLive = (
               prunedCount: summary.prunedCount,
               publishFingerprintsPruned: summary.publishFingerprintsPruned,
               scimTombstonesPruned: summary.scimTombstonesPruned,
+              softDeletedMediaAssetsPruned: summary.softDeletedMediaAssetsPruned,
+              stripeEventsPruned: summary.stripeEventsPruned,
+              uploadSessionsPruned: summary.uploadSessionsPruned,
+              visitorTokensPruned: summary.visitorTokensPruned,
+              webhookDeliveriesPruned: summary.webhookDeliveriesPruned,
+              webhookDlqPruned: summary.webhookDlqPruned,
             },
             expired: 0,
             failed: 0,
@@ -939,11 +1043,17 @@ export const makePealWorkersLive = (
               summary.oauthStatesPruned +
               summary.publishFingerprintsPruned +
               summary.scimTombstonesPruned +
+              summary.webhookDeliveriesPruned +
+              summary.visitorTokensPruned +
+              summary.softDeletedMediaAssetsPruned +
+              summary.stripeEventsPruned +
               summary.idempotencyKeysPruned +
               summary.connectSessionsPruned +
               summary.analyticsSnapshotsPruned +
               summary.authSessionsPruned +
               summary.authVerificationsPruned +
+              summary.webhookDlqPruned +
+              summary.uploadSessionsPruned +
               summary.domainDedupeRowsPruned +
               summary.domainOrganicMetricsForgotten +
               summary.domainOrganicEventsTrimmed +

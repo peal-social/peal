@@ -48,7 +48,7 @@ Meta requires Privacy Policy, Terms of Service, Data Deletion, and Deauthorize/U
 | Meta    | `/api/data-deletion/facebook` | `/api/data-deletion/facebook/deauthorize` |
 | Threads | `/api/data-deletion/threads`  | `/api/data-deletion/threads/deauthorize`  |
 
-A data deletion request also covers accounts the person removed from Peal earlier. Peal only sends back a confirmation code once the accounts are disconnected and their logins are deleted. If it can't finish, it answers with a `503` error, and sending the request again picks up where it stopped. Each confirmation code is stored without personal data so callers and the status page can check real deletion status (`pending_purge` until the hourly analytics purge finishes, then `completed`, or `404` for unknown codes) at `GET /api/data-deletion/status?code=<code>` or the provider's callback URL.
+A data deletion request also covers accounts the person removed from Peal earlier. Peal only sends back a confirmation code once the accounts are disconnected, their logins are deleted, and any stored deauthorization identifier hash is scrubbed from prior audit events. If it can't finish, it answers with a `503` error, and sending the request again picks up where it stopped. Each confirmation code is stored without personal data so callers and the status page can check real deletion status (`pending_purge` until the hourly analytics purge finishes, then `completed`, or `404` for unknown codes) at `GET /api/data-deletion/status?code=<code>` or the provider's callback URL.
 
 ## Permissions to request
 

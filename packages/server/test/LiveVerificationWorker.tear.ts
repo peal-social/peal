@@ -965,6 +965,7 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
         yield* peal.SchedulePost(
           new SchedulePost({
             postId: POST_1_ID,
+            revision: 0,
             scheduledAt: DateTime.makeUnsafe(BASE_EPOCH_MS),
             timeZone: TimeZone.make("UTC"),
             workspaceId: WS_ID,
@@ -1003,6 +1004,7 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
         yield* peal.SchedulePost(
           new SchedulePost({
             postId: POST_2_ID,
+            revision: 0,
             scheduledAt: DateTime.makeUnsafe(BASE_EPOCH_MS + 60_000),
             timeZone: TimeZone.make("UTC"),
             workspaceId: WS_ID,

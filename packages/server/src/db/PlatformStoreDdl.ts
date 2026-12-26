@@ -79,6 +79,8 @@ export const ensurePlatformTables = (
           AND to_regclass('idx_peal_connect_sessions_expires') IS NOT NULL
           AND to_regclass('idx_peal_idempotency_keys_expires') IS NOT NULL
           AND to_regclass('uidx_peal_analytics_entity') IS NOT NULL
+          AND to_regclass('idx_peal_webhook_dlq_quarantined') IS NOT NULL
+          AND to_regclass('idx_peal_upload_sessions_terminal_updated') IS NOT NULL
           AND EXISTS (
             SELECT 1
             FROM information_schema.columns
@@ -338,7 +340,9 @@ export const ensurePlatformTables = (
           ON peal_analytics_snapshots (workspace_id, scope, entity_key)
         `;
         yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_webhook_dlq_ws ON peal_webhook_dlq (workspace_id, endpoint_id)`;
+        yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_webhook_dlq_quarantined ON peal_webhook_dlq (quarantined_at)`;
         yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_upload_sessions_ws ON peal_upload_sessions (workspace_id, status)`;
+        yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_upload_sessions_terminal_updated ON peal_upload_sessions (updated_at) WHERE status IN ('completed', 'aborted')`;
         yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_ad_change_sheets_ws ON peal_ad_change_sheets (workspace_id, ad_account_id)`;
       }),
     );

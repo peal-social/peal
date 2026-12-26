@@ -9,12 +9,14 @@ import * as Schema from "effect/Schema";
 import { signStandardWebhook } from "../adapters/Registry.ts";
 import { decryptSecret } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
+import { redactUrlsInText } from "../db/DeveloperLogRedaction.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import type { JobShare, ScheduledJobRecord } from "../db/OperationalStoreTypes.ts";
 import { DEFAULT_JOB_LEASE_MS, UNLIMITED_JOB_SHARE } from "../db/OperationalStoreTypes.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
 import { PublicHttp, tracedByHost } from "../outbound/PublicHttp.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
+import { redactTelemetryText } from "../telemetry/Observability.ts";
 import { runInSlots } from "./JobSlots.ts";
 import {
   catchAndWarnWorkerFailure,
@@ -91,6 +93,9 @@ type WebhookResponse = Result.Result<
   Error & { readonly _tag: string }
 >;
 
+const sanitizeWebhookFailureText = (text: string): string =>
+  redactTelemetryText(redactUrlsInText(text));
+
 const buildWebhookAttemptOutcome = (
   responseExit: WebhookResponse,
   job: { readonly attempts: number; readonly maxAttempts: number },
@@ -117,7 +122,7 @@ const buildWebhookAttemptOutcome = (
     };
   }
 
-  const reason = String(responseExit.failure);
+  const reason = sanitizeWebhookFailureText(String(responseExit.failure));
   const isSsrfBlocked = responseExit.failure._tag === "SsrfBlockedError";
   const decision = classifyWebhookDeliveryFailure(
     isSsrfBlocked ? 403 : null,

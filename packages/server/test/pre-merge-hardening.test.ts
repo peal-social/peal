@@ -1241,6 +1241,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           yield* peal.SchedulePost(
             new SchedulePost({
               postId,
+              revision: 0,
               scheduledAt: DateTime.makeUnsafe(nowMs - 5_000),
               timeZone: TimeZone.make("UTC"),
               workspaceId: wsA,
@@ -1365,6 +1366,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           yield* peal.SchedulePost(
             new SchedulePost({
               postId: ttPostId,
+              revision: 0,
               scheduledAt: DateTime.makeUnsafe(nowMs - 5_000),
               timeZone: TimeZone.make("UTC"),
               workspaceId: wsA,
@@ -3637,6 +3639,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               yield* peal.SchedulePost(
                 new SchedulePost({
                   postId: postVideo,
+                  revision: 0,
                   scheduledAt: DateTime.makeUnsafe(nowMs - 6_000),
                   timeZone: TimeZone.make("UTC"),
                   workspaceId: input.workspaceId,

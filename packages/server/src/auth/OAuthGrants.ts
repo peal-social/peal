@@ -327,6 +327,7 @@ export const oauthGrants = (store: OperationalStoreShape) =>
             scopes: splitScopes(query.get("scope") ?? ""),
             selfRegistered: workspaceApp === null,
             workspaceIds: memberships
+              .filter((membership) => membership.role === "owner")
               .map((membership) => membership.workspaceId)
               .filter((id) => workspaceApp === null || workspaceApp.workspaceId === id),
           });
@@ -360,11 +361,12 @@ export const oauthGrants = (store: OperationalStoreShape) =>
             ]);
             if (
               membership === null ||
+              membership.role !== "owner" ||
               (workspaceApp !== null && workspaceApp.workspaceId !== workspaceId)
             ) {
               throw new APIError("FORBIDDEN", {
                 code: "WORKSPACE_NOT_ALLOWED",
-                message: "This app can't be connected to that workspace.",
+                message: "Only workspace owners can authorize apps for this workspace.",
               });
             }
 

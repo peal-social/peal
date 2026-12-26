@@ -850,3 +850,92 @@ describe("Meta & Threads data deletion status tracking and lookup", () => {
       ),
   );
 });
+
+describe("scrubbing asidHash from prior deauthorization audit rows after data deletion", () => {
+  for (const provider of providers) {
+    it.live(
+      `strips asidHash from ${provider.path} deauthorized audit events once deletion succeeds`,
+      () =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const { expectAnswer, expectStatus, store, workspaceId } = yield* setUp(
+              `scrub${provider.path}`,
+              provider,
+            );
+            yield* expectAnswer("deauthorize", { confirmed: false, status: 200 });
+            const deauthAction =
+              provider.path === "threads"
+                ? "compliance.threads.deauthorized"
+                : "compliance.meta.deauthorized";
+            const beforeEvents = yield* store.listAuditEvents(workspaceId, 50);
+            const beforeDeauth = beforeEvents.find((event) => event.action === deauthAction);
+            expect(beforeDeauth?.metadataJson).toContain('"asidHash":');
+
+            yield* expectAnswer("delete", { confirmed: true, status: 200 });
+            yield* expectStatus("gone");
+
+            const afterEvents = yield* store.listAuditEvents(workspaceId, 50);
+            const afterDeauth = afterEvents.find((event) => event.action === deauthAction);
+            expect(afterDeauth).toBeDefined();
+            expect(afterDeauth?.metadataJson).not.toContain("asidHash");
+            expect(afterDeauth?.metadataJson).toContain(`"provider":"${provider.path}"`);
+            expect(afterDeauth?.metadataJson).toContain('"action":"deauthorize"');
+          }),
+        ),
+    );
+  }
+
+  it.live("strips asidHash even when another person reconnected the account before deletion", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        let failing = true;
+        const { callback, expectAnswer, socialAccountId, store, workspaceId } = yield* setUp(
+          "scrubreconnected",
+          providers[0],
+          {
+            wrapStore: (base) => ({
+              ...base,
+              deleteEncryptedToken: (...args) =>
+                failing ? outage : base.deleteEncryptedToken(...args),
+            }),
+          },
+        );
+        yield* callback("deauthorize");
+        failing = false;
+        const login = yield* store.getEncryptedToken(socialAccountId);
+        if (login === null) {
+          return yield* Effect.die("the login is gone");
+        }
+        yield* store.saveEncryptedToken({ ...login, providerUserId: "someone_else" });
+
+        yield* expectAnswer("delete", { confirmed: true, status: 200 });
+        const afterEvents = yield* store.listAuditEvents(workspaceId, 50);
+        const deauth = afterEvents.find((e) => e.action === "compliance.meta.deauthorized");
+        expect(deauth?.metadataJson).not.toContain("asidHash");
+      }),
+    ),
+  );
+
+  it.live("returns 503 when scrubbing prior asidHash fails so Meta retries", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        let failScrub = true;
+        const { expectAnswer, store, workspaceId } = yield* setUp("scrubretry", providers[0], {
+          wrapStore: (base) => ({
+            ...base,
+            scrubDeauthorizationAsidHash: (action, hash) =>
+              failScrub ? outage : base.scrubDeauthorizationAsidHash(action, hash),
+          }),
+        });
+        yield* expectAnswer("deauthorize", { confirmed: false, status: 200 });
+        yield* expectAnswer("delete", { confirmed: false, status: 503 });
+
+        failScrub = false;
+        yield* expectAnswer("delete", { confirmed: true, status: 200 });
+        const afterEvents = yield* store.listAuditEvents(workspaceId, 50);
+        const deauth = afterEvents.find((e) => e.action === "compliance.meta.deauthorized");
+        expect(deauth?.metadataJson).not.toContain("asidHash");
+      }),
+    ),
+  );
+});

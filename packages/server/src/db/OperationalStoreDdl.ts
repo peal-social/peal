@@ -60,6 +60,10 @@ export const ensureOperationalTables = (
           AND to_regclass('idx_peal_scheduled_jobs_running_lease') IS NOT NULL
           AND to_regclass('idx_peal_enterprise_scim_token') IS NOT NULL
           AND to_regclass('idx_peal_audit_events_deauthorized') IS NOT NULL
+          AND to_regclass('idx_peal_webhook_deliveries_created') IS NOT NULL
+          AND to_regclass('idx_peal_visitor_tokens_expires') IS NOT NULL
+          AND to_regclass('idx_peal_media_assets_deleted_at') IS NOT NULL
+          AND to_regclass('idx_peal_stripe_events_processed') IS NOT NULL
           AND EXISTS (
             SELECT 1
             FROM information_schema.columns
@@ -577,13 +581,17 @@ export const ensureOperationalTables = (
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_oauth_apps_ws ON peal_oauth_apps (workspace_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_webhook_endpoints_ws ON peal_webhook_endpoints (workspace_id, revoked)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_visitor_tokens_ws_res ON peal_visitor_tokens (workspace_id, kind, resource_id)`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_visitor_tokens_expires ON peal_visitor_tokens (expires_at)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_domain_sync_marks_ws ON peal_domain_sync_marks (workspace_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_media_assets_ws ON peal_media_assets (workspace_id)`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_media_assets_deleted_at ON peal_media_assets (deleted_at) WHERE deleted_at IS NOT NULL`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_enterprise_scim_token ON peal_enterprise_scim (token_hash) WHERE enabled = true`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_scheduled_jobs_ws ON peal_scheduled_jobs (workspace_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_publish_fingerprints_ws ON peal_publish_fingerprints (workspace_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_publish_fingerprints_expires ON peal_publish_fingerprints (expires_at)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_webhook_deliveries_ws ON peal_webhook_deliveries (workspace_id)`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_webhook_deliveries_created ON peal_webhook_deliveries (created_at)`;
+    yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_stripe_events_processed ON peal_stripe_events (processed_at)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_oauth_states_ws ON peal_oauth_states (workspace_id)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_oauth_states_expires ON peal_oauth_states (expires_at)`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_token_health_alerts_ws ON peal_token_health_alerts (workspace_id)`;

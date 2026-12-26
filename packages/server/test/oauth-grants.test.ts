@@ -523,14 +523,56 @@ const grantSuite = (
   );
 
   it.live(
+    "rejects editors and approvers from authorizing OAuth/MCP consent (403) and hides non-owned workspaces",
+    run((t) =>
+      Effect.gen(function* () {
+        const editor = yield* t.signUp("editor");
+        const approver = yield* t.signUp("approver");
+        const team = t.ws("team");
+        const owned = t.ws("owned");
+        yield* t.join(editor, team, "editor");
+        yield* t.join(editor, owned, "owner");
+        yield* t.join(approver, team, "approver");
+        const clientId = yield* t.registerClient("Synthetic DCR Agent");
+
+        const editorAuth = yield* t.authorize(editor, clientId);
+        const editorDetailsRes = yield* t.send("/api/auth/oauth2/consent-details", {
+          body: { oauth_query: editorAuth.oauthQuery },
+          cookie: editor.cookie,
+        });
+        expect(editorDetailsRes.status).toBe(200);
+        const editorDetails = yield* t.json(editorDetailsRes, ConsentDetailsSchema);
+        expect(editorDetails.workspaceIds).toEqual([owned]);
+
+        expect((yield* t.consent(editor, editorAuth.oauthQuery, team)).status).toBe(403);
+        const editorGrants = yield* t.grantsAt(editor, "/api/oauth-grants");
+        expect(editorGrants).toEqual([]);
+
+        const approverAuth = yield* t.authorize(approver, clientId);
+        const approverDetailsRes = yield* t.send("/api/auth/oauth2/consent-details", {
+          body: { oauth_query: approverAuth.oauthQuery },
+          cookie: approver.cookie,
+        });
+        expect(approverDetailsRes.status).toBe(200);
+        const approverDetails = yield* t.json(approverDetailsRes, ConsentDetailsSchema);
+        expect(approverDetails.workspaceIds).toEqual([]);
+
+        expect((yield* t.consent(approver, approverAuth.oauthQuery, team)).status).toBe(403);
+        const approverGrants = yield* t.grantsAt(approver, "/api/oauth-grants");
+        expect(approverGrants).toEqual([]);
+      }),
+    ),
+  );
+
+  it.live(
     "stops working when the member leaves the workspace",
     run((t) =>
       Effect.gen(function* () {
         const alice = yield* t.signUp("alice");
         const left = t.ws("a_left");
         const kept = t.ws("b_kept");
-        yield* t.join(alice, left, "editor");
-        yield* t.join(alice, kept, "editor");
+        yield* t.join(alice, left, "owner");
+        yield* t.join(alice, kept, "owner");
         const clientId = yield* t.registerClient("Synthetic Agent");
         const tokens = yield* t.connect(alice, clientId, left);
         yield* t.expectWorkspace(left, tokens.access_token);
@@ -560,7 +602,7 @@ const grantSuite = (
           yield* t.command(owner, "InviteMember", {
             email: alice.email,
             invitationId,
-            role: "editor",
+            role: "owner",
             workspaceId: team,
           });
           yield* t.command(alice, "AcceptInvitation", {
@@ -636,7 +678,7 @@ const grantSuite = (
 
         const invitationId = t.ws("inv");
         const invitation = { email: alice.email, invitationId, workspaceId: team };
-        yield* t.command(owner, "InviteMember", { ...invitation, role: "editor" });
+        yield* t.command(owner, "InviteMember", { ...invitation, role: "owner" });
         const accept = t.send("/v1/AcceptInvitation", {
           body: { commandId: t.ws("accept"), input: { ...invitation, userId: alice.id } },
           cookie: alice.cookie,
@@ -658,7 +700,7 @@ const grantSuite = (
         expect(finished.status).toBe(200);
         yield* t.expectWorkspace(null, survived.access_token);
         yield* t.expectRefreshRefused(clientId, survived.refresh_token);
-        expect((yield* t.store.getMembership(team, alice.id))?.role).toBe("editor");
+        expect((yield* t.store.getMembership(team, alice.id))?.role).toBe("owner");
 
         // Sending it once more leaves a connection made since then alone.
         const current = yield* t.connect(alice, clientId, team);
@@ -974,9 +1016,9 @@ const grantSuite = (
         const bob = yield* t.signUp("bob");
         const first = t.ws("a_first");
         const second = t.ws("b_second");
-        yield* t.join(alice, first, "editor");
-        yield* t.join(alice, second, "editor");
-        yield* t.join(bob, first, "editor");
+        yield* t.join(alice, first, "owner");
+        yield* t.join(alice, second, "owner");
+        yield* t.join(bob, first, "owner");
         const clientId = yield* t.registerClient("Synthetic Agent");
         const inFirst = yield* t.connect(alice, clientId, first);
         const inSecond = yield* t.connect(alice, clientId, second);
@@ -1046,7 +1088,8 @@ const grantSuite = (
         yield* t.join(outsider, elsewhere, "owner");
         const clientId = yield* t.registerClient("Synthetic Agent");
         const ownerTokens = yield* t.connect(owner, clientId, workspaceId);
-        const editorTokens = yield* t.connect(editor, clientId, workspaceId);
+        // Simulate a pre-existing grant (e.g., before role demotion) for the editor in `workspaceId`.
+        const editorTokens = yield* t.storeGrant(editor.id, clientId, workspaceId);
         const editorElsewhere = yield* t.connect(editor, clientId, elsewhere);
         const path = `/api/enterprise/${workspaceId}/oauth-grants`;
 
