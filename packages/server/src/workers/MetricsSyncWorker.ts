@@ -1748,7 +1748,7 @@ export const syncWorkspaceMetricsUnserialized = (
           });
 
           if (posts.length > 0) {
-            organicPostsSynced += yield* recordDomainOrganicPosts({
+            const synced = yield* recordDomainOrganicPosts({
               accountRefId: stored.accountRefId,
               headers,
               peal,
@@ -1757,6 +1757,7 @@ export const syncWorkspaceMetricsUnserialized = (
               syncedAt,
               workspaceId,
             });
+            organicPostsSynced += synced;
           }
 
           yield* cleanupStaleXDomainMetrics({
@@ -1970,7 +1971,7 @@ export const syncWorkspaceMetricsUnserialized = (
 
           adAccountsSpendSynced += 1;
 
-          paidCampaignRowsSynced += yield* recordDomainPaidCampaignSnapshots({
+          const syncedRows = yield* recordDomainPaidCampaignSnapshots({
             accountRefId: storedAd.accountRefId,
             adAccountId,
             headers,
@@ -1980,6 +1981,7 @@ export const syncWorkspaceMetricsUnserialized = (
             syncedAt,
             workspaceId,
           });
+          paidCampaignRowsSynced += syncedRows;
 
           const paidWrite = yield* syncAccountDailyPaidSnapshots({
             accountRefId: storedAd.accountRefId,

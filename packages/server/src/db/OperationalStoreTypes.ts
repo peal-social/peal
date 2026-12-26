@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { isApiScope } from "../shared/ServerHelpers.ts";
+import type { JobWake } from "../workers/JobWake.ts";
 
 export type AuditCategory = "ads" | "auth" | "keys" | "connections" | "workspace";
 export type AuditActorKind = "human" | "agent" | "system";
@@ -661,6 +662,8 @@ export interface OperationalStoreShape {
   readonly enqueueJob: (
     job: Omit<ScheduledJobRecord, "attempts" | "lastError" | "status">,
   ) => Effect.Effect<void, OperationalStoreError>;
+  /** In-process wake coordinator notified when a job is stored. */
+  readonly jobWake?: JobWake<ScheduledJobKind>;
   /**
    * Has the job tried again at `retryAtMs`. With `null` or no attempt left, it has failed, or it
    * starts over for the request that arrived while it ran.

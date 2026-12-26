@@ -20,6 +20,7 @@ import type { AuthService } from "../auth/AuthService.ts";
 import { PealBetterAuth } from "../auth/EnterpriseAuth.ts";
 import type { TokenVault } from "../auth/TokenVault.ts";
 import type { ServerConfig } from "../config/ServerConfig.ts";
+import type { ScheduledJobKind } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
 import type { Mailer } from "../mail/Mailer.ts";
@@ -36,6 +37,7 @@ import { pruneDomainSocialDataOnce } from "./DomainSocialRetention.ts";
 import { scrubLegacyWebhookSecretsOnce } from "./DomainWebhookRetention.ts";
 import { resumeLostErasures, runErasureOnce, runUserCleanupOnce } from "./ErasureWorker.ts";
 import { removeHiddenLoginsOnce } from "./HiddenLogins.ts";
+import type { JobWake } from "./JobWake.ts";
 import { runLiveVerificationOnce } from "./LiveVerificationWorker.ts";
 import { resumeUnfollowedMediaDeletions, runMediaDeletionOnce } from "./MediaDeletionWorker.ts";
 import type { MetricsSyncPart } from "./MetricsSyncWorker.ts";
@@ -628,17 +630,37 @@ export const runSupervisedCycle = <Summary, R>(
     }
   });
 
+const WAKE_KIND_BY_WORKER: Readonly<Partial<Record<PealWorkerName, ScheduledJobKind>>> = {
+  "post-dispatch": "publishPost",
+  "webhook-delivery": "webhookDelivery",
+};
+
 const spawnSupervisedLoop = <Summary, R>(
   name: PealWorkerName,
   interval: Duration.Input,
   task: Effect.Effect<Summary, never, R>,
   summarize: (summary: Summary) => WorkerCycleMetrics,
   isShuttingDown: () => boolean,
-) =>
-  runSupervisedCycle(name, task, summarize, isShuttingDown).pipe(
+  jobWake: JobWake<ScheduledJobKind> | undefined,
+) => {
+  const cycle = runSupervisedCycle(name, task, summarize, isShuttingDown);
+  const wakeKind = WAKE_KIND_BY_WORKER[name];
+
+  if (wakeKind !== undefined && jobWake !== undefined) {
+    return Effect.forever(
+      Effect.gen(function* () {
+        const mark = jobWake.snapshot(wakeKind);
+        yield* cycle;
+        yield* jobWake.wait(wakeKind, interval, mark);
+      }),
+    ).pipe(Effect.forkDetach);
+  }
+
+  return cycle.pipe(
     Effect.repeat(Schedule.spaced(Duration.fromInputUnsafe(interval))),
     Effect.forkDetach,
   );
+};
 
 /**
  * Anyone can run a Bluesky server that answers slowly, so the accounts there have loops of their own
@@ -688,7 +710,8 @@ export const makePealWorkersLive = (
   Layer.effectDiscard(
     Effect.uninterruptible(
       Effect.gen(function* () {
-        const fibers: Fiber.Fiber<number, never>[] = [];
+        const store = yield* OperationalStore;
+        const fibers: Fiber.Fiber<unknown, never>[] = [];
         let shuttingDown = false;
         const isShuttingDown = () => shuttingDown;
         yield* Effect.addFinalizer(() =>
@@ -705,7 +728,7 @@ export const makePealWorkersLive = (
           task: Effect.Effect<Summary, never, R>,
           summarize: (summary: Summary) => WorkerCycleMetrics,
         ) =>
-          spawnSupervisedLoop(name, interval, task, summarize, isShuttingDown).pipe(
+          spawnSupervisedLoop(name, interval, task, summarize, isShuttingDown, store.jobWake).pipe(
             Effect.tap((fiber) =>
               Effect.sync(() => {
                 fibers.push(fiber);

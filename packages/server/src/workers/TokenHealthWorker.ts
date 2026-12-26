@@ -103,59 +103,98 @@ const AdvisoryLockRowSchema = Schema.Struct({
   locked: Schema.Boolean,
 });
 
+/**
+ * Bounds how many OAuth token refreshes hold a reserved Postgres advisory-lock connection at once,
+ * so a burst of lapsed logins across concurrent publishing slots never exhausts the shared
+ * 24-connection Postgres pool. Separate permits for independent Bluesky servers keep slow
+ * self-hosted PDS instances from delaying refreshes for standard platforms (4 + 2 = at most 6
+ * reserved lock connections, leaving at least half of the pool free for API reads and writes).
+ */
+export interface TokenRefreshSlotLimits {
+  readonly independent: Semaphore.Semaphore;
+  readonly platform: Semaphore.Semaphore;
+}
+
+const MAX_CONCURRENT_PLATFORM_REFRESHES = 4;
+const MAX_CONCURRENT_INDEPENDENT_REFRESHES = 2;
+
+const defaultTokenRefreshSlotLimits: TokenRefreshSlotLimits = {
+  independent: Semaphore.makeUnsafe(MAX_CONCURRENT_INDEPENDENT_REFRESHES),
+  platform: Semaphore.makeUnsafe(MAX_CONCURRENT_PLATFORM_REFRESHES),
+};
+
+/**
+ * Per-runtime token refresh concurrency bounds. Defaults to process-wide semaphores so production
+ * callers need no extra layer while isolated runtimes and tests can provide fresh permits.
+ */
+export const TokenRefreshSlotLimitStore = Context.Reference<TokenRefreshSlotLimits>(
+  "Peal/TokenHealth/TokenRefreshSlotLimitStore",
+  {
+    defaultValue: () => defaultTokenRefreshSlotLimits,
+  },
+);
+
 const withSerializedAccountRefreshLock = <A, R>(
   accountRefId: string,
   maybeSql: Option.Option<SqlClient>,
   onLockContended: A,
   effect: Effect.Effect<A, never, R>,
+  isIndependent = false,
 ): Effect.Effect<A, never, R> =>
-  withInProcessAccountLock(
-    accountRefId,
-    Option.isNone(maybeSql)
-      ? effect
-      : Effect.scoped(
-          Effect.gen(function* () {
-            const sql = maybeSql.value;
-            const conn = yield* sql.reserve;
-            const lockKey = `peal_token_refresh:${accountRefId}`;
-            const onConn = <B, E>(query: Effect.Effect<B, E>) =>
-              query.pipe(Effect.provideService(sql.transactionService, [conn, 0]));
-            const tryAdvisoryLock = SqlSchema.findOneOption({
-              Request: Schema.String,
-              Result: AdvisoryLockRowSchema,
-              execute: (key) =>
-                sql`SELECT pg_try_advisory_lock(hashtextextended(${key}, 0)) AS locked`,
-            });
+  Effect.gen(function* () {
+    const slotLimits = yield* TokenRefreshSlotLimitStore;
+    const refreshSlots = isIndependent ? slotLimits.independent : slotLimits.platform;
 
-            return yield* Effect.acquireUseRelease(
-              onConn(tryAdvisoryLock(lockKey)).pipe(
-                Effect.map((row) => Option.isSome(row) && row.value.locked),
-                orElseWarnWorkerFailure({
-                  entityId: accountRefId,
-                  fallback: () => false,
-                  message: "Failed to acquire Postgres advisory lock for token refresh",
-                  operation: "acquire_advisory_lock",
-                  worker: "token-health",
-                }),
+    return yield* withInProcessAccountLock(
+      accountRefId,
+      refreshSlots.withPermits(1)(
+        Option.isNone(maybeSql)
+          ? effect
+          : Effect.scoped(
+              Effect.gen(function* () {
+                const sql = maybeSql.value;
+                const conn = yield* sql.reserve;
+                const lockKey = `peal_token_refresh:${accountRefId}`;
+                const onConn = <B, E>(query: Effect.Effect<B, E>) =>
+                  query.pipe(Effect.provideService(sql.transactionService, [conn, 0]));
+                const tryAdvisoryLock = SqlSchema.findOneOption({
+                  Request: Schema.String,
+                  Result: AdvisoryLockRowSchema,
+                  execute: (key) =>
+                    sql`SELECT pg_try_advisory_lock(hashtextextended(${key}, 0)) AS locked`,
+                });
+
+                return yield* Effect.acquireUseRelease(
+                  onConn(tryAdvisoryLock(lockKey)).pipe(
+                    Effect.map((row) => Option.isSome(row) && row.value.locked),
+                    orElseWarnWorkerFailure({
+                      entityId: accountRefId,
+                      fallback: () => false,
+                      message: "Failed to acquire Postgres advisory lock for token refresh",
+                      operation: "acquire_advisory_lock",
+                      worker: "token-health",
+                    }),
+                  ),
+                  (locked) => (locked ? effect : Effect.succeed(onLockContended)),
+                  (locked) =>
+                    locked ? releasePostgresAdvisoryLock(sql, onConn, lockKey) : Effect.void,
+                );
+              }).pipe(
+                Effect.catchTag("SqlError", (error) =>
+                  warnWorkerFailure({
+                    entityId: accountRefId,
+                    errorTag: error._tag,
+                    message: "SQL error during token refresh advisory lock lifecycle",
+                    operation: "advisory_lock_sql_error",
+                    reason: error.message,
+                    worker: "token-health",
+                  }).pipe(Effect.andThen(Effect.succeed(onLockContended))),
+                ),
               ),
-              (locked) => (locked ? effect : Effect.succeed(onLockContended)),
-              (locked) =>
-                locked ? releasePostgresAdvisoryLock(sql, onConn, lockKey) : Effect.void,
-            );
-          }).pipe(
-            Effect.catchTag("SqlError", (error) =>
-              warnWorkerFailure({
-                entityId: accountRefId,
-                errorTag: error._tag,
-                message: "SQL error during token refresh advisory lock lifecycle",
-                operation: "advisory_lock_sql_error",
-                reason: error.message,
-                worker: "token-health",
-              }).pipe(Effect.andThen(Effect.succeed(onLockContended))),
             ),
-          ),
-        ),
-  );
+      ),
+    );
+  });
 
 const socialRefreshLeadMs = (platform: SocialPlatform): number =>
   Match.value(platform).pipe(
@@ -803,6 +842,8 @@ export const renewSocialLogin = (input: {
   readonly headers: Readonly<Record<string, string>>;
   /** A login that lasts longer than this is left as it is. */
   readonly neededForMs: number;
+  /** Optional Bluesky service URL so independent PDS refreshes use their own bounded permits. */
+  readonly serviceUrl?: string | null;
 }): Effect.Effect<
   "refused" | "renewed" | "unavailable",
   never,
@@ -834,6 +875,7 @@ export const renewSocialLogin = (input: {
           input.headers,
         );
       }),
+      isIndependentBlueskyServer(input.serviceUrl),
     );
     if (outcome?.kind === "refreshed") {
       return "renewed";
@@ -1371,6 +1413,7 @@ export const runTokenHealthOnce = ({
 
               return null;
             }),
+            isIndependentBlueskyServer(token.serviceUrl),
           );
 
           if (pendingAlert !== null) {

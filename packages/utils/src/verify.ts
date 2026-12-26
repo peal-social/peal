@@ -109,6 +109,7 @@ export const LIVE_POSTGRES_TEST_FILES = [
   "packages/server/test/emptied-logs-postgres.test.ts",
   "packages/server/test/postgres-platform-store.test.ts",
   "packages/server/test/auth-2fa-and-delete-user.test.ts",
+  "packages/server/test/publish-lapsed-logins-postgres.test.ts",
   "packages/server/test/readiness.test.ts",
   "packages/server/test/restore-runbook-access.test.ts",
   "packages/server/test/restore-runbook-posts.test.ts",
