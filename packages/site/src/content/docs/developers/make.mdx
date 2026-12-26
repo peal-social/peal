@@ -1,0 +1,83 @@
+---
+title: Make
+description: Connect Peal to Make to automate publishing, media uploads, client approvals, analytics, and ad proposals.
+sources: []
+---
+
+The Peal app for Make connects your Peal Cloud workspace (`https://api.peal.social`) to Make scenarios. Use it to watch workspace events, create and schedule posts, upload media, request client reviews, sync analytics, and propose ad changes.
+
+The app connects to Peal Cloud only. If you self-host Peal, call your server with Make's HTTP module or the [Peal API](/docs/sdk-and-api).
+
+## Connect your workspace
+
+Every authenticated module accepts either an API key or an OAuth 2.0 connection.
+
+### API key
+
+1. In Peal, open **Settings > API Keys** and select **Create API key**.
+2. Include `workspace:read` so Make can verify the key and look up your workspace through `GET /v1/usage`, along with the [scopes](/docs/developers/authentication#scopes) your scenario needs (`workspace:write`, `workspace:publish`, `ads:read`, or `ads:propose`).
+3. Copy the key (`peal_sk_...`).
+4. In Make, add a **Peal (API key)** connection and paste the key.
+
+### OAuth 2.0
+
+The **Peal (OAuth 2.0)** connection uses OAuth 2.1 with PKCE (`S256`). By default it asks for `openid`, `profile`, `email`, `offline_access`, and `workspace:read`. Pick extra scopes during setup, or list them in **Additional scopes**, when your scenario writes posts, publishes, or works with ads.
+
+If you connect through your own OAuth app from **Settings > OAuth**, register this redirect URI in Peal:
+
+```text
+https://www.make.com/oauth/cb/app
+```
+
+Then open the connection's advanced fields in Make and enter your client ID (and client secret, if your app has one).
+
+## Set up instant triggers
+
+Peal requires a signed-in person to add or remove webhook endpoints. API keys and OAuth tokens get a `403` on webhook registration, so Make can't create the endpoint for you. Set up the webhook in both apps once:
+
+1. In Make, add an instant trigger module to your scenario: `Watch events`, `Watch post events`, `Watch review events`, `Watch connection events`, or `Watch ad change events`.
+2. Create a webhook in that module, choose the events you want it to pass through, and copy the Make webhook URL.
+3. In Peal, open **Settings > Webhooks** and select **Create webhook**.
+4. Paste the Make webhook URL and select the matching [events](/docs/developers/webhooks#events).
+
+When Peal sends a test delivery (from **Send test event** or the `Send a test webhook` module), the payload carries `"synthetic": true`. The Make app ignores those by default so test clicks don't trigger live scenarios. Turn on **Include synthetic test events** in the Make webhook settings if you want test deliveries to run your scenario.
+
+Make parses incoming webhook JSON before custom apps run, so the raw request body isn't available for HMAC verification. The app checks the Standard Webhooks headers instead: `webhook-id`, `webhook-timestamp` (within 5 minutes), and the `v1,` format on `webhook-signature`.
+
+## Polling triggers
+
+Two triggers run on a schedule when you want batch updates instead of webhooks:
+
+- `Watch new profiles` checks for newly created customer profiles.
+- `Watch analytics delta` reads `GET /v1/analytics/delta` from your last cursor and emits updated organic post, organic account, and paid ad rows. See [Sync analytics](/docs/developers/sync-analytics) for how rows and keys work.
+
+## Available modules
+
+The app has 48 modules across 12 groups:
+
+| Group           | Modules | What they do                                                                                          |
+| --------------- | ------- | ----------------------------------------------------------------------------------------------------- |
+| Triggers        | 7       | Five instant webhook triggers plus `Watch new profiles` and `Watch analytics delta`                   |
+| Posts           | 9       | Search, get, validate, create, update, schedule, submit for review, retry a failed target, and cancel |
+| Media           | 3       | Upload media from a URL, upload a media file, and delete a media asset                                |
+| Profiles        | 4       | Search, get, create, and create or update customer profiles                                           |
+| Social accounts | 5       | Search connected accounts, connect Bluesky, and create, get, or finalize connect sessions             |
+| Queues          | 2       | List and configure weekly queue slots                                                                 |
+| Reviews         | 3       | Search, create, and revoke client review batches                                                      |
+| Analytics       | 4       | Search organic account, organic post, and paid ad analytics, or fetch an analytics delta              |
+| Ads             | 4       | Search ad accounts, search or get ad change sheets, and propose an ad change sheet                    |
+| Webhooks        | 3       | List webhook endpoints, send a test webhook, and replay a failed delivery                             |
+| Workspace       | 3       | List workspace members, get usage, and get plan entitlements                                          |
+| Other           | 1       | `Make an API call` for any endpoint under `https://api.peal.social`                                   |
+
+`Upload a media file` accepts files up to 90 MiB. For files already hosted over HTTPS, use `Upload media from a URL` (see [upload limits](/docs/developers/upload-media#limits)).
+
+If you run `Search organic post analytics` on a freshly connected account while its history is still loading, Peal responds with HTTP `202`. The module tells Make to retry later once the backfill finishes.
+
+## What it can't do
+
+Make uses your API key or OAuth token, so [actions that always need a person](/docs/agents/permissions#what-always-needs-a-person) aren't exposed as modules. Approving, rejecting, or rolling back ad change sheets, adding or removing webhook endpoints, inviting or removing members, changing billing, and issuing or revoking API keys all happen in the Peal app.
+
+## Source and license
+
+The Make app is open source on [GitHub](https://github.com/peal-social/peal-make) under Apache-2.0.
