@@ -4,6 +4,8 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import type { ServerConfig } from "../../config/ServerConfig.ts";
 import type { PublicHttpShape } from "../../outbound/PublicHttp.ts";
+import { validateOutboundUrl } from "../../outbound/PublicHttp.ts";
+import { stripTrailingSlashes } from "../../shared/ServerHelpers.ts";
 import {
   GOOGLE_OAUTH_REVOKE_URL,
   TIKTOK_ORGANIC_REVOKE_URL,
@@ -129,4 +131,122 @@ export const revokeXOAuthToken = (input: {
     publicHttp: input.publicHttp,
     url: X_OAUTH_REVOKE_URL,
   });
+};
+
+const postRevokeEmpty = (input: {
+  readonly authHeader: string;
+  readonly providerLabel: string;
+  readonly publicHttp: PublicHttpShape;
+  readonly url: string;
+}): Effect.Effect<OAuthRevokeOutcome> =>
+  Effect.gen(function* () {
+    const request = HttpClientRequest.post(input.url).pipe(
+      HttpClientRequest.setHeader("accept", "application/json"),
+      HttpClientRequest.setHeader("authorization", input.authHeader),
+    );
+    const response = yield* input.publicHttp.execute(request);
+
+    return response.status >= 200 && response.status < 300
+      ? ("revoked" as const)
+      : ("failed" as const);
+  }).pipe(
+    Effect.timeoutOption(OAUTH_REVOKE_BUDGET),
+    Effect.map(Option.getOrElse((): OAuthRevokeOutcome => "failed")),
+    Effect.orElseSucceed((): OAuthRevokeOutcome => "failed"),
+    Effect.tap((outcome) =>
+      outcome === "failed"
+        ? Effect.logWarning(
+            `${input.providerLabel} session was deleted in Peal but not revoked upstream`,
+          ).pipe(Effect.annotateLogs({ outcome, provider: input.providerLabel }))
+        : Effect.void,
+    ),
+  );
+
+/** Best-effort Bluesky (ATProto) session deletion on disconnect or workspace erasure. */
+export const revokeBlueskySession = (input: {
+  readonly publicHttp: PublicHttpShape;
+  readonly refreshToken: Redacted.Redacted<string> | null;
+  readonly serviceUrl?: string | null;
+}): Effect.Effect<OAuthRevokeOutcome> =>
+  Effect.gen(function* () {
+    const rawRefresh = input.refreshToken !== null ? Redacted.value(input.refreshToken).trim() : "";
+    if (rawRefresh.length === 0) {
+      return "unconfigured" as const;
+    }
+
+    const trimmedService = (input.serviceUrl ?? "").trim();
+    const rawService = stripTrailingSlashes(
+      trimmedService.length > 0 ? trimmedService : "https://bsky.social",
+    );
+    const validated = yield* validateOutboundUrl(rawService).pipe(Effect.option);
+    if (Option.isNone(validated)) {
+      yield* Effect.logWarning(
+        "bluesky session was deleted in Peal but not revoked upstream because serviceUrl is unsafe",
+      ).pipe(Effect.annotateLogs({ outcome: "failed", provider: "bluesky" }));
+
+      return "failed" as const;
+    }
+
+    return yield* postRevokeEmpty({
+      authHeader: `Bearer ${rawRefresh}`,
+      providerLabel: "bluesky",
+      publicHttp: input.publicHttp,
+      url: `${validated.value.origin}/xrpc/com.atproto.server.deleteSession`,
+    });
+  });
+
+/** Best-effort upstream revocation for a disconnected or erased social account token. */
+export const revokeSocialTokenUpstream = (input: {
+  readonly byoXApp: {
+    readonly clientId: string;
+    readonly clientSecret: Redacted.Redacted<string>;
+  } | null;
+  readonly config: ServerConfig["Service"];
+  readonly credentials: {
+    readonly accessToken: Redacted.Redacted<string>;
+    readonly serviceUrl?: string;
+  };
+  readonly oauthClientId?: string | null;
+  readonly platform: string;
+  readonly publicHttp: PublicHttpShape;
+  readonly refreshToken: Redacted.Redacted<string> | null;
+}): Effect.Effect<OAuthRevokeOutcome> => {
+  if (input.platform === "youtube") {
+    return revokeGoogleOAuthToken({
+      publicHttp: input.publicHttp,
+      token: input.refreshToken ?? input.credentials.accessToken,
+    });
+  }
+  if (input.platform === "tiktok") {
+    return revokeTikTokOrganicToken({
+      accessToken: input.credentials.accessToken,
+      config: input.config,
+      publicHttp: input.publicHttp,
+    });
+  }
+  if (input.platform === "x") {
+    return revokeXOAuthToken({
+      byoXApp:
+        input.byoXApp !== null
+          ? {
+              clientId: input.byoXApp.clientId,
+              clientSecret: Redacted.value(input.byoXApp.clientSecret),
+            }
+          : null,
+      config: input.config,
+      ...(input.oauthClientId !== undefined ? { oauthClientId: input.oauthClientId } : {}),
+      publicHttp: input.publicHttp,
+      token: input.refreshToken ?? input.credentials.accessToken,
+      tokenTypeHint: input.refreshToken !== null ? "refresh_token" : "access_token",
+    });
+  }
+  if (input.platform === "bluesky") {
+    return revokeBlueskySession({
+      publicHttp: input.publicHttp,
+      refreshToken: input.refreshToken,
+      serviceUrl: input.credentials.serviceUrl ?? null,
+    });
+  }
+
+  return Effect.succeed("unconfigured" as const);
 };

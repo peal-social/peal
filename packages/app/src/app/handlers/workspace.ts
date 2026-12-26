@@ -839,7 +839,6 @@ export const workspaceHandlers = {
     if (userId.length > 0 && workspace.id.length > 0) {
       clearWorkspacePersistence(userId, workspace.id);
     }
-    captureAppEvent("workspace_erased", { workspaceId: workspace.id });
 
     return $.evolve({
       activeModal: "none" as const,
@@ -1496,7 +1495,6 @@ export const workspaceHandlers = {
     if (userId.length > 0 && workspaceId.length > 0) {
       clearWorkspacePersistence(userId, workspaceId);
     }
-    captureAppEvent("workspace_erased", { workspaceId });
 
     const remaining = $.model.snapshot.workspaces.filter((ws) => ws.id !== workspaceId);
     if (!wasActive) {

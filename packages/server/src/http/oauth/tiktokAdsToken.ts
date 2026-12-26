@@ -118,6 +118,7 @@ export const exchangeTikTokAdsCode = (input: {
 /** True when any stored TikTok ad account, in any workspace, still uses this exact token. */
 const isTokenStillStored = (input: {
   readonly accessToken: Redacted.Redacted<string>;
+  readonly excludeWorkspaceId?: string;
   readonly store: OperationalStoreShape;
   readonly vault: TokenVaultShape;
 }) =>
@@ -125,6 +126,9 @@ const isTokenStillStored = (input: {
     const target = Redacted.value(input.accessToken);
     const workspaceIds = yield* input.store.listDistinctTokenWorkspaces;
     for (const workspaceId of workspaceIds) {
+      if (workspaceId === input.excludeWorkspaceId) {
+        continue;
+      }
       const rows = yield* input.store.listWorkspaceTokens(workspaceId, "ad");
       for (const row of rows) {
         if (row.platform !== "tiktok") {
@@ -155,6 +159,7 @@ type TikTokRevokeOutcome =
 export const revokeTikTokAdsTokenIfUnused = (input: {
   readonly accessToken: Redacted.Redacted<string>;
   readonly config: ServerConfig["Service"];
+  readonly excludeWorkspaceId?: string;
   readonly publicHttp: PublicHttpShape;
   readonly store: OperationalStoreShape;
   readonly vault: TokenVaultShape;

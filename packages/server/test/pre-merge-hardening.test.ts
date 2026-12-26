@@ -1569,14 +1569,16 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             ),
           ).toBe(true);
 
-          // Erasure cascade erases ALL workspace members in PostHog
+          // Erasure cascade erases wsA and its solo-workspace members in PostHog, while
+          // preserving ownerA who still owns the separately bootstrapped workspace.
           const eraseSummary = yield* eraseWorkspaceCascade({
             actorUserId: ownerA,
             workspaceId: wsA,
           });
-          expect(eraseSummary.erasedMembers).toBeGreaterThanOrEqual(3);
+          expect(eraseSummary.erasedMembers).toBe(2);
           const erasedPersons = yield* posthog.getErasures;
-          expect(erasedPersons).toContain(ownerA);
+          expect(erasedPersons).toContain(wsA);
+          expect(erasedPersons).not.toContain(ownerA);
           expect(erasedPersons).toContain(memberA2);
           expect(erasedPersons).toContain(approverA);
 
