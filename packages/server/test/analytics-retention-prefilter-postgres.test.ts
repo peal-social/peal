@@ -345,7 +345,7 @@ describe("DomainAnalyticsRetention SQL pre-filter unit guarantees", () => {
             });
             yield* harness.drain;
 
-            const summary = yield* pruneDomainOrganicMetricsOnce(nowMs);
+            const summary = yield* pruneDomainOrganicMetricsOnce(nowMs, [wsId]);
             yield* harness.drain;
 
             return summary;
@@ -353,7 +353,7 @@ describe("DomainAnalyticsRetention SQL pre-filter unit guarantees", () => {
 
           expect(sqlCalls).toBeGreaterThan(0);
           expect(warnings).toContain("list_postgres_aged_post_metric_keys");
-          expect(result).toEqual({ eventsTrimmed: 1, forgotten: 0, ok: false });
+          expect(result).toEqual({ eventsTrimmed: 1, forgotten: 0, ok: true });
         }),
       ),
   );
@@ -374,6 +374,9 @@ describe("DomainAnalyticsRetention SQL pre-filter unit guarantees", () => {
               prefilterQueries.push(sqlText);
 
               return Effect.succeed([{ metric_key: agedKey }]);
+            }
+            if (sqlText.includes("AS view_kind")) {
+              return Effect.succeed([{ view_kind: "analytics", workspace_id: wsId }]);
             }
 
             return Effect.succeed([]);
@@ -461,6 +464,9 @@ describe("DomainAnalyticsRetention SQL pre-filter unit guarantees", () => {
           const execute = (sqlText: string) => {
             if (sqlText.includes("jsonb_to_recordset")) {
               return Effect.succeed([{ metric_key: failingKey }, { metric_key: succeedingKey }]);
+            }
+            if (sqlText.includes("AS view_kind")) {
+              return Effect.succeed([{ view_kind: "analytics", workspace_id: wsId }]);
             }
 
             return Effect.succeed([]);

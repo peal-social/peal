@@ -116,6 +116,7 @@ export const LIVE_POSTGRES_TEST_FILES = [
   "packages/server/test/analytics-retention-prefilter-postgres.test.ts",
   "packages/server/test/emptied-logs.test.ts",
   "packages/server/test/emptied-logs-postgres.test.ts",
+  "packages/server/test/domain-retention-narrowing-postgres.test.ts",
   "packages/server/test/one-post-reads-postgres.test.ts",
   "packages/server/test/postgres-platform-store.test.ts",
   "packages/server/test/auth-2fa-and-delete-user.test.ts",

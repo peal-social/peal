@@ -604,7 +604,13 @@ describe("quiet social account metrics polling", () => {
           expect(calls).toBe(2);
 
           // Publish a post while sweep 2's fetch is still in flight (at t=2h).
+          // The supervisor's own post-dispatch loop can wake on TestClock and claim the job first,
+          // so wait for the publish to finish before checking the count.
           yield* runPostDispatchOnce().pipe(Effect.provide(raceHarness.sharedLayer));
+          yield* waitUntil(
+            "post published",
+            Effect.sync(() => raceHarness.publishedCount.value === 1),
+          );
           expect(raceHarness.publishedCount.value).toBe(1);
 
           // Now sweep 2 finishes returning only the old post.
