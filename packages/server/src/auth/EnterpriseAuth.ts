@@ -768,7 +768,7 @@ const buildBetterAuthInstance = (input: {
             where: [{ field: "userId", value: userId }],
           });
           await Effect.runPromise(
-            deleteUnclaimedDeprovisionedUser(context.database, store, workspaceId, userId),
+            deleteUnclaimedDeprovisionedUser(context.database, store, userId),
           );
         } else {
           const rawEntries = await context.database.findMany<object>({
@@ -2032,7 +2032,7 @@ export const PealBetterAuthLive: Layer.Layer<
     const pruneExpiredScimTombstonesEffect: PealBetterAuthShape["pruneExpiredScimTombstones"] = (
       olderThanMs,
     ) =>
-      pruneExpiredScimTombstones(authAdapter, olderThanMs).pipe(
+      pruneExpiredScimTombstones(authAdapter, store, olderThanMs).pipe(
         Effect.mapError(
           (err) =>
             new EnterpriseAuthError({

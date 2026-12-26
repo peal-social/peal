@@ -408,6 +408,7 @@ export class ScrubDisconnectedSocialAccount extends Domain.Rewrite(
               workspaceId: event.workspaceId,
             }),
       SocialAccountPaused: () => null,
+      SocialAccountProfileRefreshed: () => null,
       SocialAccountResumed: () => null,
       SocialAccountTokenRefreshed: () => null,
       TokenMarkedExpiringSoon: () => null,

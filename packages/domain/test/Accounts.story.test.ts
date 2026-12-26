@@ -31,16 +31,19 @@ import {
 } from "../src/accounts/SocialAccount.aggregate.ts";
 import {
   AccountMarkedNeedsReconnect,
+  ConnectionDisconnected,
   ConnectSocialAccount,
   DisconnectSocialAccount,
   MarkNeedsReconnect,
   MarkTokenExpiringSoon,
   PauseSocialAccount,
+  RefreshSocialAccountProfile,
   ResumeSocialAccount,
   SetXAnalyticsOptIn,
   SocialAccountConnected,
   SocialAccountDisconnected,
   SocialAccountPaused,
+  SocialAccountProfileRefreshed,
   SocialAccountResumed,
   TokenMarkedExpiringSoon,
   XAnalyticsOptInUpdated,
@@ -1253,6 +1256,76 @@ describe("Accounts model", () => {
         ),
         Story.rejected(new ConnectionDisconnected()),
       );
+    },
+  );
+
+  it.effect(
+    "ScrubDisconnectedSocialAccount drops SocialAccountProfileRefreshed events so refreshed names and handles do not remain in the log",
+    () => {
+      const ytId = SocialAccountId.make("sa_yt_scrub_refreshed");
+      const expiresAt = DateTime.makeUnsafe("2026-12-30T00:00:00Z");
+      const inMemory = DomainInMemory.make({ manual: true });
+      const NoopReconnectAlerts = ReconnectAlerts.toLayer(
+        Effect.succeed({
+          notifyReconnectRequired: () => Effect.succeed({ delivered: true }),
+        }),
+      );
+      const layer = Accounts.layer(AccountsHandlers).pipe(
+        Layer.provide(Layer.mergeAll(NoopPublishDispatcher, NoopReconnectAlerts)),
+        Layer.provide(inMemory.layer),
+      );
+
+      return Effect.gen(function* () {
+        const socialAccounts = yield* SocialAccount;
+
+        yield* socialAccounts
+          .send(
+            new ConnectSocialAccount({
+              displayName: "Northstar Initial",
+              externalAccountId: "UCnorthstar_scrub",
+              handle: "@northstar_initial",
+              loginKind: null,
+              platform: "youtube",
+              socialAccountId: ytId,
+              tokenExpiresAt: expiresAt,
+              vaultRef: `vault:${wsId}:${ytId}`,
+              workspaceId: wsId,
+            }),
+          )
+          .pipe(Effect.provideService(CurrentActor, humanMember(wsId, ownerId, "owner")));
+
+        yield* socialAccounts
+          .send(
+            new RefreshSocialAccountProfile({
+              displayName: "Northstar Refreshed",
+              handle: "@northstar_refreshed",
+              socialAccountId: ytId,
+              workspaceId: wsId,
+            }),
+          )
+          .pipe(Effect.provideService(CurrentActor, system("metrics-sync")));
+
+        yield* socialAccounts
+          .send(new DisconnectSocialAccount({ socialAccountId: ytId, workspaceId: wsId }))
+          .pipe(Effect.provideService(CurrentActor, humanMember(wsId, ownerId, "owner")));
+        yield* inMemory.control.drain;
+
+        const first = yield* socialAccounts.rewrite(ytId, new ScrubDisconnectedSocialAccount());
+        // Both SocialAccountConnected (rewritten) and SocialAccountProfileRefreshed (dropped) change
+        expect(first.changed).toBe(2);
+
+        const state = yield* socialAccounts.get(ytId);
+        expect(state._tag).toBe("Connected");
+        if (state._tag === "Connected") {
+          expect(state.displayName).toBe(scrubbedSocialDisplayName);
+          expect(state.handle).toBe(scrubbedSocialHandle);
+          expect(state.externalAccountId).toBe(scrubbedSocialExternalAccountId);
+          expect(state.status).toBe("disconnected");
+        }
+
+        const second = yield* socialAccounts.rewrite(ytId, new ScrubDisconnectedSocialAccount());
+        expect(second.changed).toBe(0);
+      }).pipe(Effect.provide(layer), Effect.scoped);
     },
   );
 });

@@ -32,6 +32,7 @@ import { PLATFORM_STORE_TABLE_COUNT } from "../db/PlatformStoreDdl.ts";
 import { revokeTikTokAdsTokenIfUnused } from "../http/oauth/tiktokAdsToken.ts";
 import {
   revokeGoogleOAuthToken,
+  revokeLinkedInCredentialTokensIfUnused,
   revokeSocialTokenUpstream,
 } from "../http/oauth/tokenRevocation.ts";
 import { deleteWorkspaceLocalMedia } from "../media/LocalMedia.ts";
@@ -52,7 +53,7 @@ import {
 } from "./WorkerMetrics.ts";
 
 const MAX_ERASURE_BACKOFF_MS = 60 * 60 * 1000;
-const REVOCABLE_SOCIAL_PLATFORMS = new Set(["bluesky", "tiktok", "x", "youtube"]);
+const REVOCABLE_SOCIAL_PLATFORMS = new Set(["bluesky", "linkedin", "tiktok", "x", "youtube"]);
 const REVOCABLE_AD_NETWORKS = new Set(["google", "tiktok"]);
 
 /**
@@ -100,12 +101,35 @@ const revokeWorkspaceOAuthTokensUpstream = (input: {
         );
         const revocableAds = adTokens.filter((token) => REVOCABLE_AD_NETWORKS.has(token.platform));
 
+        const seenLinkedInTokens = new Set<string>();
         yield* Effect.forEach(
           revocableSocial,
           (token) =>
             vault.getSocialCredential(token.accountRefId, { workspaceId: input.workspaceId }).pipe(
               Effect.flatMap((stored) =>
                 Effect.gen(function* () {
+                  if (stored.platform === "linkedin") {
+                    const dedupeKey = `${Redacted.value(stored.credentials.accessToken)}:${stored.refreshToken !== null ? Redacted.value(stored.refreshToken) : ""}`;
+                    if (seenLinkedInTokens.has(dedupeKey)) {
+                      return;
+                    }
+                    seenLinkedInTokens.add(dedupeKey);
+
+                    yield* revokeLinkedInCredentialTokensIfUnused({
+                      accessToken: stored.credentials.accessToken,
+                      config,
+                      excludeWorkspaceId: input.workspaceId,
+                      externalAccountId: stored.credentials.externalAccountId,
+                      providerUserId: token.providerUserId ?? stored.providerUserId ?? null,
+                      publicHttp,
+                      refreshToken: stored.refreshToken,
+                      scopes: stored.scopes,
+                      store: input.store,
+                      vault,
+                    });
+                    return;
+                  }
+
                   const byoXApp =
                     stored.platform === "x"
                       ? yield* vault.getByoXAppCredentials(input.workspaceId).pipe(
@@ -464,40 +488,6 @@ const purgePlatformStoreIfNeeded = (
         }),
       );
 
-const snapshotWorkspaceLinkedInTokens = (
-  maybeVault: Option.Option<TokenVault["Service"]>,
-  workspaceId: string,
-): Effect.Effect<readonly StoredSocialCredential[]> =>
-  Option.isSome(maybeVault)
-    ? maybeVault.value.listWorkspaceSocialCredentials(workspaceId).pipe(
-        Effect.map((creds) => creds.filter((cred) => cred.platform === "linkedin")),
-        Effect.orElseSucceed(() => []),
-      )
-    : Effect.succeed([]);
-
-const revokeSnapshottedLinkedInTokens = (input: {
-  readonly maybeConfig: Option.Option<ServerConfig["Service"]>;
-  readonly maybePublicHttp: Option.Option<PublicHttp["Service"]>;
-  readonly tokens: readonly StoredSocialCredential[];
-}): Effect.Effect<void> =>
-  Option.match(Option.all([input.maybeConfig, input.maybePublicHttp]), {
-    onNone: () => Effect.void,
-    onSome: ([config, publicHttp]) =>
-      Effect.forEach(
-        input.tokens,
-        (stored) =>
-          revokeLinkedInCredentialTokens({
-            accessToken: stored.credentials.accessToken,
-            config,
-            externalAccountId: stored.credentials.externalAccountId,
-            publicHttp,
-            refreshToken: stored.refreshToken,
-            scopes: stored.scopes,
-          }),
-        { concurrency: 4, discard: true },
-      ),
-  });
-
 const executeWorkspaceCascade = (input: {
   readonly actorUserId?: string;
   readonly isLastAttempt?: boolean;
@@ -519,7 +509,6 @@ const executeWorkspaceCascade = (input: {
     const maybeVault = yield* Effect.serviceOption(TokenVault);
     const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
     const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
-    const maybeVault = yield* Effect.serviceOption(TokenVault);
     const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
     const maybeSql = yield* Effect.serviceOption(SqlClient);
 
@@ -555,11 +544,10 @@ const executeWorkspaceCascade = (input: {
           )
         : Effect.void;
 
-    // 1. Snapshot all member user IDs, OAuth apps, and LinkedIn tokens BEFORE deleting operational
-    //    tables so every workspace member is erased in PostHog and LinkedIn tokens are revoked upstream.
+    // 1. Snapshot all member user IDs and OAuth apps BEFORE deleting operational tables so every
+    //    workspace member is erased in PostHog.
     const members = yield* store.listWorkspaceMembers(input.workspaceId);
     const initialApps = yield* store.listOAuthApps(input.workspaceId);
-    const linkedinTokens = yield* snapshotWorkspaceLinkedInTokens(maybeVault, input.workspaceId);
     const revokedClientIds = new Set<string>(initialApps.map((app) => app.clientId));
     const memberUserIds = new Set<string>(input.memberUserIds ?? []);
     for (const member of members) {
@@ -745,15 +733,9 @@ const executeWorkspaceCascade = (input: {
       );
 
       // 9. Post-purge external catch-up sweep: delete any S3 media objects or Better Auth SSO
-      //    providers written by in-flight requests between Steps 2-4 and `deleteWorkspaceData`,
-      //    and best-effort revoke snapshotted LinkedIn OAuth tokens upstream.
+      //    providers written by in-flight requests between Steps 2-4 and `deleteWorkspaceData`.
       const [secondPassMedia] = yield* Effect.all([deleteMedia(), deleteBetterAuth()], {
         concurrency: 2,
-      });
-      yield* revokeSnapshottedLinkedInTokens({
-        maybeConfig,
-        maybePublicHttp,
-        tokens: linkedinTokens,
       });
       // An upload address given out just before the erasure still stores a file after this.
       yield* scheduleWorkspaceMediaDeletion(store, input.workspaceId);

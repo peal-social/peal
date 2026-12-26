@@ -162,6 +162,52 @@ const setYouTubeThumbnail = (input: {
         }),
       );
 
+const parseYouTubeStat = (raw: string | undefined): number | null => {
+  if (raw === undefined) {
+    return null;
+  }
+  const parsed = Number.parseInt(raw, 10);
+
+  return Number.isNaN(parsed) ? null : parsed;
+};
+
+const formatYouTubeHandle = (customUrl: string | undefined, channelId: string): string => {
+  const trimmed = customUrl?.trim() ?? "";
+  const raw = trimmed.length > 0 ? trimmed : `@${channelId}`;
+
+  return raw.startsWith("@") ? raw : `@${raw}`;
+};
+
+const notifyYouTubeChannelProfile = (input: {
+  readonly channel:
+    | {
+        readonly id?: string | undefined;
+        readonly snippet?:
+          | {
+              readonly customUrl?: string | undefined;
+              readonly title?: string | undefined;
+            }
+          | undefined;
+      }
+    | undefined;
+  readonly fallbackChannelId: string;
+  readonly onProfileRefreshed?:
+    | ((profile: { readonly displayName: string; readonly handle: string }) => void)
+    | undefined;
+}): void => {
+  const snippet = input.channel?.snippet;
+  const channelTitle = snippet?.title?.trim() ?? "";
+  if (channelTitle.length === 0) {
+    return;
+  }
+
+  const channelId = input.channel?.id?.trim() || input.fallbackChannelId;
+  input.onProfileRefreshed?.({
+    displayName: channelTitle,
+    handle: formatYouTubeHandle(snippet?.customUrl, channelId),
+  });
+};
+
 /**
  * YouTube adapter powered by `@distilled.cloud/gcp/youtube_v3`:
  * - Uploads Shorts (`#Shorts` metadata) & standard videos (`insertVideos` via `youtube.upload`)
@@ -188,17 +234,11 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     );
 
     const channel = channels.items?.[0];
-    const channelTitle = channel?.snippet?.title?.trim();
-    if (channel?.snippet !== undefined && channelTitle !== undefined && channelTitle.length > 0) {
-      const channelId = channel.id?.trim() || credentials.externalAccountId;
-      const customUrl = channel.snippet.customUrl?.trim();
-      const rawHandle =
-        customUrl !== undefined && customUrl.length > 0 ? customUrl : `@${channelId}`;
-      options?.onProfileRefreshed?.({
-        displayName: channelTitle,
-        handle: rawHandle.startsWith("@") ? rawHandle : `@${rawHandle}`,
-      });
-    }
+    notifyYouTubeChannelProfile({
+      channel,
+      fallbackChannelId: credentials.externalAccountId,
+      onProfileRefreshed: options?.onProfileRefreshed,
+    });
 
     const uploadsPlaylistId = channel?.contentDetails?.relatedPlaylists?.uploads;
 
@@ -247,22 +287,13 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         return [];
       }
 
-      const parseStat = (raw: string | undefined): number | null => {
-        if (raw === undefined) {
-          return null;
-        }
-        const parsed = Number.parseInt(raw, 10);
-
-        return Number.isNaN(parsed) ? null : parsed;
-      };
-
       return [
         {
           clicks: null,
-          comments: parseStat(video.statistics?.commentCount),
+          comments: parseYouTubeStat(video.statistics?.commentCount),
           externalPostId: id,
           impressions: null,
-          likes: parseStat(video.statistics?.likeCount),
+          likes: parseYouTubeStat(video.statistics?.likeCount),
           permalink: `https://www.youtube.com/watch?v=${id}`,
           platform: "youtube" as const,
           publishedAtIso: video.snippet?.publishedAt ?? fallbackPublishedAtIso,
@@ -270,7 +301,7 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
           saves: null,
           shares: null,
           source: "native" as const,
-          views: parseStat(video.statistics?.viewCount),
+          views: parseYouTubeStat(video.statistics?.viewCount),
         },
       ];
     });

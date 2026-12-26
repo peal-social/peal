@@ -358,6 +358,7 @@ export const LinkedInOrganizationAclItemSchema = Schema.Struct({
   organization: Schema.optional(Schema.String),
   organizationTarget: Schema.optional(Schema.String),
   role: Schema.optional(Schema.String),
+  roleAssignee: Schema.optional(Schema.String),
   state: Schema.optional(Schema.String),
 });
 

@@ -36,8 +36,10 @@ import { makeTestServerConfig, ServerConfigTest } from "../src/config/ServerConf
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
 import { PlatformStoreMemory } from "../src/db/PlatformStore.ts";
 import { syncDomainCommandPayload } from "../src/http/DomainSync.ts";
+import { resolveSocialProfile } from "../src/http/oauth/profiles.ts";
 import {
   revokeLinkedInCredentialTokens,
+  revokeLinkedInCredentialTokensIfUnused,
   revokeLinkedInOAuthToken,
 } from "../src/http/oauth/tokenRevocation.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
@@ -223,7 +225,7 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
           const payments = makePaymentProviderMemory();
           const dispatcher = makePublishDispatcherMemory();
           const executor = makeAdExecutorMemory();
-          const runtime = makePealRuntimeInMemory();
+          const runtime = makePealRuntimeInMemory({ manual: true });
 
           const coreInfra = Layer.mergeAll(
             AuthServiceMemory,
@@ -279,6 +281,7 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
               }),
               { headers: ownerHeaders },
             );
+            yield* runtime.control.drain;
 
             const profileAccId = SocialAccountId.make("sa_li_profile");
             const pageAccId = SocialAccountId.make("sa_li_page");
@@ -346,6 +349,7 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
                 { headers: ownerHeaders },
               );
             }
+            yield* runtime.control.drain;
 
             // Disconnect personal profile
             const profReceipt = yield* peal.DisconnectSocialAccount(
@@ -424,6 +428,7 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
               },
               expiresAtMs: DateTime.toEpochMillis(expiresAt),
               platform: "linkedin",
+              providerUserId: "urn:li:person:erase_only",
               refreshToken: Redacted.make("li_erase_refresh"),
               scopes: "rw_organization_admin w_organization_social",
               workspaceId: wsId,
@@ -444,6 +449,394 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
               ),
             ).toBe(true);
           }).pipe(Effect.provide(fullLayer), Effect.scoped);
+        }),
+    );
+
+    it.effect(
+      "skips upstream LinkedIn revocation while another connection still shares the same token or (loginKind, providerUserId) grant, and revokes once the last sibling disconnects",
+      () =>
+        Effect.gen(function* () {
+          const revokeCalls: Array<{ readonly body: string; readonly url: string }> = [];
+          const publicHttp = makeRecordingPublicHttp((url, _method, body) => {
+            revokeCalls.push({ body, url });
+            return { body: "{}", status: 200 };
+          });
+
+          const configLayer = ServerConfigTest({
+            linkedinClientId: Option.some("li_prof_id"),
+            linkedinClientSecret: Option.some(Redacted.make("li_prof_sec")),
+            linkedinPagesClientId: Option.some("li_org_id"),
+            linkedinPagesClientSecret: Option.some(Redacted.make("li_org_sec")),
+          });
+          const payments = makePaymentProviderMemory();
+          const dispatcher = makePublishDispatcherMemory();
+          const executor = makeAdExecutorMemory();
+          const runtime = makePealRuntimeInMemory({ manual: true });
+
+          const coreInfra = Layer.mergeAll(
+            AuthServiceMemory,
+            OperationalStoreMemory,
+            MailerMemory,
+            MediaStorageMemory,
+            PostHogServiceMemory,
+            Layer.succeed(PublicHttp, publicHttp),
+            configLayer,
+          );
+          const vaultLayer = TokenVaultLive.pipe(Layer.provide(coreInfra));
+          const betterAuthLayer = PealBetterAuthLive.pipe(Layer.provide(coreInfra), Layer.orDie);
+          const infra = Layer.mergeAll(coreInfra, vaultLayer, betterAuthLayer);
+          const externals = Layer.mergeAll(
+            SessionWithoutMediaCheck,
+            ErasureNotifierLive,
+            ReconnectAlertsLive,
+            payments.layer,
+            dispatcher.layer,
+            executor.layer,
+          ).pipe(Layer.provide(infra));
+          const fullLayer = Layer.mergeAll(
+            infra,
+            externals,
+            runtime.layer.pipe(Layer.provide(externals)),
+          );
+
+          yield* Effect.gen(function* () {
+            const auth = yield* AuthService;
+            const peal = yield* PealApi.Client;
+            const store = yield* OperationalStore;
+            const vault = yield* TokenVault;
+
+            const wsA = WorkspaceId.make("ws_li_shared_a");
+            const wsB = WorkspaceId.make("ws_li_shared_b");
+            const ownerId = UserId.make("usr_li_shared_owner");
+            const expiresAt = DateTime.makeUnsafe(Date.now() + 30 * 86_400_000);
+
+            yield* auth.registerSession({
+              email: "owner@northstar.example",
+              role: "owner",
+              secondFactor: true,
+              token: "tok_ws_a",
+              userId: ownerId,
+              workspaceId: wsA,
+            });
+            yield* auth.registerSession({
+              email: "owner@northstar.example",
+              role: "owner",
+              secondFactor: true,
+              token: "tok_ws_b",
+              userId: ownerId,
+              workspaceId: wsB,
+            });
+            const headersA = Headers.fromInput({ authorization: "Bearer tok_ws_a" });
+            const headersB = Headers.fromInput({ authorization: "Bearer tok_ws_b" });
+
+            yield* peal.CreateWorkspace(
+              new CreateWorkspace({
+                name: "Northstar A",
+                ownerId,
+                slug: "northstar-shared-a",
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: wsA,
+              }),
+              { headers: headersA },
+            );
+            yield* peal.CreateWorkspace(
+              new CreateWorkspace({
+                name: "Northstar B",
+                ownerId,
+                slug: "northstar-shared-b",
+                timeZone: TimeZone.make("UTC"),
+                workspaceId: wsB,
+              }),
+              { headers: headersB },
+            );
+            yield* runtime.control.drain;
+
+            // Two Company Pages authorized by the same LinkedIn member (same pages OAuth grant)
+            const page1Id = SocialAccountId.make("sa_li_shared_page1");
+            const page2Id = SocialAccountId.make("sa_li_shared_page2");
+            const pageBId = SocialAccountId.make("sa_li_shared_page_b");
+            const sharedProviderUserId = "urn:li:person:shared_admin_42";
+
+            for (const entry of [
+              {
+                accessToken: "li_shared_access_1",
+                externalAccountId: "urn:li:organization:1001",
+                handle: "@org-1001",
+                headers: headersA,
+                id: page1Id,
+                refreshToken: "li_shared_refresh_1",
+                workspaceId: wsA,
+              },
+              {
+                accessToken: "li_shared_access_2",
+                externalAccountId: "urn:li:organization:1002",
+                handle: "@org-1002",
+                headers: headersA,
+                id: page2Id,
+                refreshToken: "li_shared_refresh_2",
+                workspaceId: wsA,
+              },
+              {
+                accessToken: "li_shared_access_b",
+                externalAccountId: "urn:li:organization:1003",
+                handle: "@org-1003",
+                headers: headersB,
+                id: pageBId,
+                refreshToken: "li_shared_refresh_b",
+                workspaceId: wsB,
+              },
+            ]) {
+              yield* vault.storeSocialCredential({
+                accountRefId: entry.id,
+                credentials: {
+                  accessToken: Redacted.make(entry.accessToken),
+                  externalAccountId: entry.externalAccountId,
+                  handle: entry.handle,
+                },
+                expiresAtMs: DateTime.toEpochMillis(expiresAt),
+                platform: "linkedin",
+                providerUserId: sharedProviderUserId,
+                refreshToken: Redacted.make(entry.refreshToken),
+                scopes: "rw_organization_admin r_organization_social w_organization_social",
+                workspaceId: entry.workspaceId,
+                xAnalyticsOptIn: false,
+              });
+              yield* peal.ConnectSocialAccount(
+                new ConnectSocialAccount({
+                  displayName: DisplayHandle.make(entry.handle),
+                  externalAccountId: entry.externalAccountId,
+                  handle: DisplayHandle.make(entry.handle),
+                  loginKind: "linkedinPage",
+                  platform: "linkedin",
+                  socialAccountId: entry.id,
+                  tokenExpiresAt: expiresAt,
+                  vaultRef: `vault:${entry.workspaceId}:${entry.id}`,
+                  workspaceId: entry.workspaceId,
+                }),
+                { headers: entry.headers },
+              );
+            }
+            yield* runtime.control.drain;
+
+            // Disconnecting page 1 must delete local token but NOT revoke upstream while page 2 & page B exist
+            const r1 = yield* peal.DisconnectSocialAccount(
+              new DisconnectSocialAccount({ socialAccountId: page1Id, workspaceId: wsA }),
+              { headers: headersA },
+            );
+            yield* syncDomainCommandPayload({
+              commandName: "DisconnectSocialAccount",
+              payload: { socialAccountId: page1Id, workspaceId: wsA },
+              version: r1.version,
+            });
+            const page1TokenAfter = yield* store.getEncryptedToken(page1Id);
+            expect(page1TokenAfter).toBeNull();
+            expect(revokeCalls).toHaveLength(0);
+
+            // Erasing workspace A must NOT revoke upstream while workspace B still holds a pages connection for the same member
+            yield* eraseWorkspaceCascade({ workspaceId: wsA });
+            const page2TokenAfter = yield* store.getEncryptedToken(page2Id);
+            expect(page2TokenAfter).toBeNull();
+            expect(revokeCalls).toHaveLength(0);
+
+            // Disconnecting the final remaining sibling in workspace B DOES revoke upstream
+            const rB = yield* peal.DisconnectSocialAccount(
+              new DisconnectSocialAccount({ socialAccountId: pageBId, workspaceId: wsB }),
+              { headers: headersB },
+            );
+            yield* syncDomainCommandPayload({
+              commandName: "DisconnectSocialAccount",
+              payload: { socialAccountId: pageBId, workspaceId: wsB },
+              version: rB.version,
+            });
+            const pageBTokenAfter = yield* store.getEncryptedToken(pageBId);
+            expect(pageBTokenAfter).toBeNull();
+            expect(revokeCalls).toHaveLength(2);
+            expect(
+              revokeCalls
+                .map((call) => new URLSearchParams(call.body).get("token") ?? "")
+                .toSorted((left, right) => left.localeCompare(right)),
+            ).toEqual(["li_shared_access_b", "li_shared_refresh_b"]);
+          }).pipe(Effect.provide(fullLayer), Effect.scoped);
+        }),
+    );
+
+    it.effect(
+      "resolveSocialProfile populates providerUserId for LinkedIn profiles and Company Pages, and legacy null-providerUserId or lookup-error cases fail closed",
+      () =>
+        Effect.gen(function* () {
+          const publicHttp = makeRecordingPublicHttp((url) => {
+            if (url.includes("/v2/userinfo")) {
+              return {
+                body: JSON.stringify({
+                  name: "Sam Member",
+                  sub: "member_abc_123",
+                }),
+                status: 200,
+              };
+            }
+            if (url.includes("/rest/organizationAcls")) {
+              return {
+                body: JSON.stringify({
+                  elements: [
+                    {
+                      organization: "urn:li:organization:555001",
+                      role: "ADMINISTRATOR",
+                      roleAssignee: "urn:li:person:admin_xyz_789",
+                      state: "APPROVED",
+                    },
+                  ],
+                }),
+                status: 200,
+              };
+            }
+            if (url.includes("/rest/organizations/555001")) {
+              return {
+                body: JSON.stringify({
+                  localizedName: "Northstar Labs",
+                  vanityName: "northstar-labs",
+                }),
+                status: 200,
+              };
+            }
+
+            return { body: "{}", status: 200 };
+          });
+
+          const profileResult = yield* resolveSocialProfile(
+            publicHttp,
+            "linkedin",
+            "li_prof_tok",
+            { access_token: "li_prof_tok" },
+            "linkedinProfile",
+          );
+          expect(profileResult.externalAccountId).toBe("urn:li:person:member_abc_123");
+          expect(profileResult.providerUserId).toBe("urn:li:person:member_abc_123");
+
+          const pageResult = yield* resolveSocialProfile(
+            publicHttp,
+            "linkedin",
+            "li_page_tok",
+            { access_token: "li_page_tok" },
+            "linkedinPage",
+          );
+          expect(pageResult.externalAccountId).toBe("urn:li:organization:555001");
+          expect(pageResult.providerUserId).toBe("urn:li:person:admin_xyz_789");
+
+          // Legacy null-providerUserId profile and page rows fail closed when a sibling exists
+          const revokeCalls: string[] = [];
+          const revokeHttp = makeRecordingPublicHttp((url, _method, body) => {
+            revokeCalls.push(`${url}?${body}`);
+            return { body: "{}", status: 200 };
+          });
+          const config = makeTestServerConfig({
+            linkedinClientId: Option.some("li_prof_id"),
+            linkedinClientSecret: Option.some(Redacted.make("li_prof_sec")),
+            linkedinPagesClientId: Option.some("li_org_id"),
+            linkedinPagesClientSecret: Option.some(Redacted.make("li_org_sec")),
+          });
+          const infra = Layer.mergeAll(OperationalStoreMemory, ServerConfigTest({}));
+          const vaultLayer = TokenVaultLive.pipe(Layer.provide(infra));
+
+          yield* Effect.gen(function* () {
+            const store = yield* OperationalStore;
+            const vault = yield* TokenVault;
+
+            // Legacy linkedinProfile rows without providerUserId still match on urn:li:person:... externalAccountId
+            yield* vault.storeSocialCredential({
+              accountRefId: "sa_li_legacy_prof_1",
+              credentials: {
+                accessToken: Redacted.make("tok_legacy_prof_1"),
+                externalAccountId: "urn:li:person:legacy_same",
+                handle: "@legacy",
+              },
+              expiresAtMs: Date.now() + 3600_000,
+              platform: "linkedin",
+              providerUserId: null,
+              refreshToken: null,
+              scopes: "openid profile w_member_social",
+              workspaceId: "ws_legacy_1",
+              xAnalyticsOptIn: false,
+            });
+            yield* vault.storeSocialCredential({
+              accountRefId: "sa_li_legacy_prof_2",
+              credentials: {
+                accessToken: Redacted.make("tok_legacy_prof_2"),
+                externalAccountId: "urn:li:person:legacy_same",
+                handle: "@legacy",
+              },
+              expiresAtMs: Date.now() + 3600_000,
+              platform: "linkedin",
+              providerUserId: null,
+              refreshToken: null,
+              scopes: "openid profile w_member_social",
+              workspaceId: "ws_legacy_2",
+              xAnalyticsOptIn: false,
+            });
+
+            yield* revokeLinkedInCredentialTokensIfUnused({
+              accessToken: Redacted.make("tok_legacy_prof_1"),
+              config,
+              excludeAccountRefId: "sa_li_legacy_prof_1",
+              externalAccountId: "urn:li:person:legacy_same",
+              loginKind: "linkedinProfile",
+              providerUserId: null,
+              publicHttp: revokeHttp,
+              refreshToken: null,
+              scopes: "openid profile w_member_social",
+              store,
+              vault,
+              workspaceId: "ws_legacy_1",
+            });
+            expect(revokeCalls).toHaveLength(0);
+
+            // Legacy linkedinPage rows without providerUserId fail closed while another page exists
+            yield* vault.storeSocialCredential({
+              accountRefId: "sa_li_legacy_page_1",
+              credentials: {
+                accessToken: Redacted.make("tok_legacy_page_1"),
+                externalAccountId: "urn:li:organization:9001",
+                handle: "@org9001",
+              },
+              expiresAtMs: Date.now() + 3600_000,
+              platform: "linkedin",
+              providerUserId: null,
+              refreshToken: null,
+              scopes: "rw_organization_admin w_organization_social",
+              workspaceId: "ws_legacy_1",
+              xAnalyticsOptIn: false,
+            });
+            yield* vault.storeSocialCredential({
+              accountRefId: "sa_li_legacy_page_2",
+              credentials: {
+                accessToken: Redacted.make("tok_legacy_page_2"),
+                externalAccountId: "urn:li:organization:9002",
+                handle: "@org9002",
+              },
+              expiresAtMs: Date.now() + 3600_000,
+              platform: "linkedin",
+              providerUserId: null,
+              refreshToken: null,
+              scopes: "rw_organization_admin w_organization_social",
+              workspaceId: "ws_legacy_1",
+              xAnalyticsOptIn: false,
+            });
+
+            yield* revokeLinkedInCredentialTokensIfUnused({
+              accessToken: Redacted.make("tok_legacy_page_1"),
+              config,
+              excludeAccountRefId: "sa_li_legacy_page_1",
+              externalAccountId: "urn:li:organization:9001",
+              loginKind: "linkedinPage",
+              providerUserId: null,
+              publicHttp: revokeHttp,
+              refreshToken: null,
+              scopes: "rw_organization_admin w_organization_social",
+              store,
+              vault,
+              workspaceId: "ws_legacy_1",
+            });
+            expect(revokeCalls).toHaveLength(0);
+          }).pipe(Effect.provide([infra, vaultLayer]));
         }),
     );
   });
@@ -557,14 +950,12 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
           const keptResult = yield* deleteUnclaimedDeprovisionedUser(
             app.adapter,
             app.store,
-            owner.workspaceId,
             deactivatedUserId,
           );
           expect(keptResult).toBe(false);
           const claimedKeptResult = yield* deleteUnclaimedDeprovisionedUser(
             app.adapter,
             app.store,
-            owner.workspaceId,
             claimedUserId,
           );
           expect(claimedKeptResult).toBe(false);
@@ -631,6 +1022,54 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
             });
             expect(remaining).toHaveLength(1);
             expect(remaining[0]?.externalId).toBe("emp-recent-10d");
+          });
+
+          // Legacy unclaimed deprovisioned user whose tombstone aged past 90d is cleaned up before tombstone pruning
+          const legacyEmail = `legacy-unclaimed@${domain}`;
+          let legacyTombstoneId = "";
+          yield* Effect.promise(async () => {
+            const legacyUser = await app.adapter.create<{ readonly id: string }>({
+              data: {
+                createdAt: new Date(nowMs - SCIM_TOMBSTONE_RETENTION_MS - 10 * 86_400_000),
+                email: legacyEmail,
+                emailVerified: false,
+                name: "Legacy Unclaimed",
+                updatedAt: new Date(nowMs - SCIM_TOMBSTONE_RETENTION_MS - 10 * 86_400_000),
+              },
+              model: "user",
+            });
+            const createdTombstone = await app.adapter.create<{ readonly id: string }>({
+              data: {
+                deletedAt: new Date(nowMs - SCIM_TOMBSTONE_RETENTION_MS - 86_400_000),
+                emailNormalized: legacyEmail.toLowerCase(),
+                externalId: "emp-legacy-91d",
+                provisioningDomainId: owner.workspaceId,
+                userId: legacyUser.id,
+              },
+              model: "scimIdentityTombstone",
+            });
+            legacyTombstoneId = createdTombstone.id;
+          });
+
+          const legacyRetention = yield* runScheduledJobRetentionOnce().pipe(
+            Effect.provideService(OperationalStore, app.store),
+            Effect.provideService(PealBetterAuth, app.betterAuth),
+          );
+          expect(legacyRetention.scimTombstonesPruned).toBe(1);
+
+          yield* Effect.promise(async () => {
+            expect(
+              await app.adapter.findOne({
+                model: "user",
+                where: [{ field: "email", value: legacyEmail }],
+              }),
+            ).toBeNull();
+            expect(
+              await app.adapter.count({
+                model: "scimIdentityTombstone",
+                where: [{ field: "id", value: legacyTombstoneId }],
+              }),
+            ).toBe(0);
           });
 
           // Without PealBetterAuth or SqlClient, retention degrades gracefully with 0 pruned
@@ -817,7 +1256,7 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
           const payments = makePaymentProviderMemory();
           const dispatcher = makePublishDispatcherMemory();
           const executor = makeAdExecutorMemory();
-          const runtime = makePealRuntimeInMemory();
+          const runtime = makePealRuntimeInMemory({ manual: true });
 
           const coreInfra = Layer.mergeAll(
             AuthServiceMemory,
@@ -877,6 +1316,7 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
               }),
               { headers: ownerHeaders },
             );
+            yield* runtime.control.drain;
 
             const expiresAt = DateTime.makeUnsafe(Date.now() + 3600_000);
             yield* vault.storeSocialCredential({
@@ -908,6 +1348,7 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
               }),
               { headers: ownerHeaders },
             );
+            yield* runtime.control.drain;
 
             // Non-system human owner cannot invoke internal RefreshSocialAccountProfile directly
             const humanAttempt = yield* peal
@@ -928,6 +1369,7 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
               parts: ["platforms"],
               workspaceId: wsId,
             });
+            yield* runtime.control.drain;
             expect(summary.organicPostsSynced).toBe(1);
 
             const updatedVault = yield* vault.getSocialCredential(accId, { workspaceId: wsId });
@@ -945,6 +1387,7 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
               parts: ["platforms"],
               workspaceId: wsId,
             });
+            yield* runtime.control.drain;
             const viewStable = yield* peal.WorkspaceConnections.get(wsId, {
               headers: ownerHeaders,
             });
@@ -958,6 +1401,7 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
               parts: ["platforms"],
               workspaceId: wsId,
             });
+            yield* runtime.control.drain;
             const vaultFallback = yield* vault.getSocialCredential(accId, { workspaceId: wsId });
             expect(vaultFallback.credentials.handle).toBe("@UCnorthstar456");
             const viewFallback = yield* peal.WorkspaceConnections.get(wsId, {

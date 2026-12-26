@@ -2,7 +2,9 @@ import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import type { TokenVaultShape } from "../../auth/TokenVault.ts";
 import type { ServerConfig } from "../../config/ServerConfig.ts";
+import type { OperationalStoreShape } from "../../db/OperationalStore.ts";
 import type { PublicHttpShape } from "../../outbound/PublicHttp.ts";
 import { validateOutboundUrl } from "../../outbound/PublicHttp.ts";
 import { stripTrailingSlashes } from "../../shared/ServerHelpers.ts";
@@ -112,6 +114,263 @@ export const revokeLinkedInOAuthToken = (input: {
     url: LINKEDIN_OAUTH_REVOKE_URL,
   });
 };
+
+const resolveLinkedInMemberGrantId = (
+  loginKind: "linkedinPage" | "linkedinProfile",
+  providerUserId: string | null | undefined,
+  externalAccountId: string,
+): string => {
+  const trimmedProviderUserId = (providerUserId ?? "").trim();
+  if (trimmedProviderUserId.length > 0) {
+    return trimmedProviderUserId;
+  }
+
+  const trimmedExternalId = externalAccountId.trim();
+  if (loginKind === "linkedinProfile" && trimmedExternalId.startsWith("urn:li:person:")) {
+    return trimmedExternalId;
+  }
+
+  return "";
+};
+
+interface LinkedInUsageState {
+  accessInUse: boolean;
+  memberGrantInUse: boolean;
+  refreshInUse: boolean;
+}
+
+const matchesSharedLinkedInGrant = (input: {
+  readonly otherLoginKind: "linkedinPage" | "linkedinProfile";
+  readonly otherMemberGrantId: string;
+  readonly resolvedLoginKind: "linkedinPage" | "linkedinProfile";
+  readonly targetMemberGrantId: string;
+}): boolean =>
+  input.otherLoginKind === input.resolvedLoginKind &&
+  (input.targetMemberGrantId.length === 0 ||
+    input.otherMemberGrantId.length === 0 ||
+    input.otherMemberGrantId === input.targetMemberGrantId);
+
+const isExcludedLinkedInRow = (input: {
+  readonly accountRefId: string;
+  readonly excludeAccountRefId: string | undefined;
+  readonly platform: string;
+  readonly targetWorkspaceId: string | undefined;
+  readonly workspaceId: string;
+}): boolean =>
+  input.platform !== "linkedin" ||
+  (input.excludeAccountRefId !== undefined &&
+    input.accountRefId === input.excludeAccountRefId &&
+    (input.targetWorkspaceId === undefined || input.workspaceId === input.targetWorkspaceId));
+
+const recordSiblingLinkedInTokenMatch = (input: {
+  readonly otherAccess: string;
+  readonly otherRefresh: string;
+  readonly rawAccess: string;
+  readonly rawRefresh: string;
+  readonly state: LinkedInUsageState;
+}): void => {
+  if (
+    input.rawAccess.length > 0 &&
+    (input.otherAccess === input.rawAccess || input.otherRefresh === input.rawAccess)
+  ) {
+    input.state.accessInUse = true;
+  }
+  if (
+    input.rawRefresh.length > 0 &&
+    (input.otherRefresh === input.rawRefresh || input.otherAccess === input.rawRefresh)
+  ) {
+    input.state.refreshInUse = true;
+  }
+};
+
+const inspectLinkedInWorkspaceRows = (input: {
+  readonly excludeAccountRefId: string | undefined;
+  readonly rawAccess: string;
+  readonly rawRefresh: string;
+  readonly resolvedLoginKind: "linkedinPage" | "linkedinProfile";
+  readonly state: LinkedInUsageState;
+  readonly store: OperationalStoreShape;
+  readonly targetMemberGrantId: string;
+  readonly targetWorkspaceId: string | undefined;
+  readonly vault: TokenVaultShape;
+  readonly workspaceId: string;
+}) =>
+  Effect.gen(function* () {
+    const rows = yield* input.store.listWorkspaceTokens(input.workspaceId, "social");
+    for (const row of rows) {
+      if (
+        isExcludedLinkedInRow({
+          accountRefId: row.accountRefId,
+          excludeAccountRefId: input.excludeAccountRefId,
+          platform: row.platform,
+          targetWorkspaceId: input.targetWorkspaceId,
+          workspaceId: input.workspaceId,
+        })
+      ) {
+        continue;
+      }
+
+      const stored = yield* input.vault
+        .getSocialCredential(row.accountRefId, { workspaceId: input.workspaceId })
+        .pipe(
+          Effect.tapError((err) =>
+            Effect.logWarning(
+              `Failed inspecting sibling linkedin credential ${row.accountRefId} in workspace ${input.workspaceId}: ${err.reason}`,
+            ),
+          ),
+        );
+      const otherLoginKind = inferLinkedInLoginKind({
+        externalAccountId: stored.credentials.externalAccountId,
+        scopes: stored.scopes,
+      });
+      const otherMemberGrantId = resolveLinkedInMemberGrantId(
+        otherLoginKind,
+        row.providerUserId ?? stored.providerUserId,
+        stored.credentials.externalAccountId,
+      );
+
+      if (
+        matchesSharedLinkedInGrant({
+          otherLoginKind,
+          otherMemberGrantId,
+          resolvedLoginKind: input.resolvedLoginKind,
+          targetMemberGrantId: input.targetMemberGrantId,
+        })
+      ) {
+        input.state.memberGrantInUse = true;
+        return;
+      }
+
+      recordSiblingLinkedInTokenMatch({
+        otherAccess: Redacted.value(stored.credentials.accessToken).trim(),
+        otherRefresh:
+          stored.refreshToken === null ? "" : Redacted.value(stored.refreshToken).trim(),
+        rawAccess: input.rawAccess,
+        rawRefresh: input.rawRefresh,
+        state: input.state,
+      });
+    }
+  });
+
+const collectUnusedLinkedInTokens = (
+  rawAccess: string,
+  rawRefresh: string,
+  usage: LinkedInUsageState,
+): readonly Redacted.Redacted<string>[] => {
+  const tokens: Redacted.Redacted<string>[] = [];
+  if (rawRefresh.length > 0 && !usage.refreshInUse) {
+    tokens.push(Redacted.make(rawRefresh));
+  }
+  if (rawAccess.length > 0 && rawAccess !== rawRefresh && !usage.accessInUse) {
+    tokens.push(Redacted.make(rawAccess));
+  }
+
+  return tokens;
+};
+
+/**
+ * Best-effort revocation of LinkedIn tokens ONLY when no other stored LinkedIn connection
+ * (in this workspace or another workspace) still shares the same token or `(loginKind, providerUserId)`
+ * grant. Fails closed on store/vault lookup errors, timeouts, or unknown member identities so
+ * sibling LinkedIn connections are never broken.
+ */
+export const revokeLinkedInCredentialTokensIfUnused = (input: {
+  readonly accessToken: Redacted.Redacted<string>;
+  readonly config: ServerConfig["Service"];
+  readonly excludeAccountRefId?: string;
+  readonly excludeWorkspaceId?: string;
+  readonly externalAccountId: string;
+  readonly loginKind?: "linkedinPage" | "linkedinProfile" | null;
+  readonly providerUserId?: string | null;
+  readonly publicHttp: PublicHttpShape;
+  readonly refreshToken: Redacted.Redacted<string> | null;
+  readonly scopes: string;
+  readonly store: OperationalStoreShape;
+  readonly vault: TokenVaultShape;
+  readonly workspaceId?: string;
+}): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const resolvedLoginKind =
+      input.loginKind ??
+      inferLinkedInLoginKind({
+        externalAccountId: input.externalAccountId,
+        scopes: input.scopes,
+      });
+    const rawAccess = Redacted.value(input.accessToken).trim();
+    const rawRefresh = input.refreshToken === null ? "" : Redacted.value(input.refreshToken).trim();
+    if (rawAccess.length === 0 && rawRefresh.length === 0) {
+      return;
+    }
+
+    const targetMemberGrantId = resolveLinkedInMemberGrantId(
+      resolvedLoginKind,
+      input.providerUserId,
+      input.externalAccountId,
+    );
+
+    const inspectUsage = Effect.gen(function* () {
+      const state: LinkedInUsageState = {
+        accessInUse: false,
+        memberGrantInUse: false,
+        refreshInUse: false,
+      };
+      const workspaceIds = yield* input.store.listDistinctTokenWorkspaces;
+      for (const workspaceId of workspaceIds) {
+        if (workspaceId === input.excludeWorkspaceId) {
+          continue;
+        }
+        yield* inspectLinkedInWorkspaceRows({
+          excludeAccountRefId: input.excludeAccountRefId,
+          rawAccess,
+          rawRefresh,
+          resolvedLoginKind,
+          state,
+          store: input.store,
+          targetMemberGrantId,
+          targetWorkspaceId: input.workspaceId,
+          vault: input.vault,
+          workspaceId,
+        });
+        if (state.memberGrantInUse) {
+          break;
+        }
+      }
+
+      return state;
+    });
+
+    const usageOpt = yield* inspectUsage.pipe(
+      Effect.option,
+      Effect.timeoutOption("5 seconds"),
+      Effect.map(Option.flatten),
+    );
+    if (Option.isNone(usageOpt)) {
+      yield* Effect.logWarning(
+        "linkedin OAuth token was deleted in Peal but not revoked upstream because sibling token usage could not be confirmed",
+      ).pipe(Effect.annotateLogs({ outcome: "unconfirmed", provider: "linkedin" }));
+      return;
+    }
+
+    if (usageOpt.value.memberGrantInUse) {
+      return;
+    }
+
+    const tokensToRevoke = collectUnusedLinkedInTokens(rawAccess, rawRefresh, usageOpt.value);
+
+    yield* Effect.forEach(
+      tokensToRevoke,
+      (token) =>
+        revokeLinkedInOAuthToken({
+          config: input.config,
+          externalAccountId: input.externalAccountId,
+          loginKind: resolvedLoginKind,
+          publicHttp: input.publicHttp,
+          scopes: input.scopes,
+          token,
+        }),
+      { concurrency: 2, discard: true },
+    );
+  });
 
 /** Best-effort revocation of both refresh and access tokens held for a LinkedIn connection. */
 export const revokeLinkedInCredentialTokens = (input: {

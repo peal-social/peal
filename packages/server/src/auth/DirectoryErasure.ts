@@ -14,6 +14,11 @@ export class DirectoryErasureError extends Schema.TaggedError<
 }) {}
 
 const BindingRow = Schema.Struct({ provisioningDomainId: Schema.String });
+const ExpiredTombstoneRow = Schema.Struct({
+  id: Schema.String,
+  provisioningDomainId: Schema.String,
+  userId: Schema.String,
+});
 const IdRow = Schema.Struct({ id: Schema.String });
 const PersonRow = Schema.Struct({ userId: Schema.String });
 
@@ -65,7 +70,6 @@ const deleteRows = (
 export const deleteUnclaimedDeprovisionedUser = (
   adapter: AuthAdapter,
   store: OperationalStoreShape,
-  workspaceId: string,
   userId: string,
 ): Effect.Effect<boolean, DirectoryErasureError | OperationalStoreError> =>
   Effect.gen(function* () {
@@ -93,7 +97,7 @@ export const deleteUnclaimedDeprovisionedUser = (
     }
 
     const memberships = yield* store.listMembershipsForUser(userId);
-    if (!memberships.every((membership) => membership.workspaceId === workspaceId)) {
+    if (memberships.length > 0) {
       return false;
     }
 
@@ -106,24 +110,32 @@ export const deleteUnclaimedDeprovisionedUser = (
     return true;
   });
 
-/** Prunes SCIM identity tombstones whose `deletedAt` timestamp is older than `olderThanMs`. */
+/**
+ * Prunes SCIM identity tombstones whose `deletedAt` timestamp is older than `olderThanMs`.
+ * Before removing each expired tombstone, cleans up any unclaimed deprovisioned user still
+ * orphaned from earlier releases so pruning a tombstone never strands an unclaimed account.
+ */
 export const pruneExpiredScimTombstones = (
   adapter: AuthAdapter,
+  store: OperationalStoreShape,
   olderThanMs: number,
-): Effect.Effect<number, DirectoryErasureError> =>
-  Effect.tryPromise({
-    catch: failed,
-    try: () =>
-      adapter.deleteMany({
-        model: "scimIdentityTombstone",
-        where: [
-          {
-            field: "deletedAt",
-            operator: "lt",
-            value: DateTime.toDate(DateTime.makeUnsafe(olderThanMs)),
-          },
-        ],
-      }),
+): Effect.Effect<number, DirectoryErasureError | OperationalStoreError> =>
+  Effect.gen(function* () {
+    const cutoff = DateTime.toDate(DateTime.makeUnsafe(olderThanMs));
+    const expired = yield* findRows(adapter, ExpiredTombstoneRow, "scimIdentityTombstone", [
+      {
+        field: "deletedAt",
+        operator: "lt",
+        value: cutoff,
+      },
+    ]);
+
+    for (const row of expired) {
+      yield* deleteUnclaimedDeprovisionedUser(adapter, store, row.userId);
+      yield* deleteRows(adapter, "scimIdentityTombstone", [{ field: "id", value: row.id }]);
+    }
+
+    return expired.length;
   });
 
 /**
