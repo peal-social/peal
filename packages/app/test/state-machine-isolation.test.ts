@@ -117,9 +117,7 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           }),
         );
 
-        // User starts typing a new API key + upload alt text in A, then switches to B.
-        s.send(AppMessage.ChangedNewApiKeyName({ name: "Key for B" }));
-        s.send(AppMessage.ChangedUploadAltText({ value: "Live B alt text" }));
+        // User switches to B, then starts typing a new API key + upload alt text in B.
         s.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
         s.loaded("persistedWorkspace", s.model.snapshot);
         s.resolve(
@@ -129,6 +127,8 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           }),
           "navigated",
         );
+        s.send(AppMessage.ChangedNewApiKeyName({ name: "Key for B" }));
+        s.send(AppMessage.ChangedUploadAltText({ value: "Live B alt text" }));
 
         const modalBefore = s.model.activeModal;
         const secretBefore = s.model.revealTokenValue;

@@ -971,6 +971,7 @@ export const connectionsHandlers = {
         }).pipe(
           Command.map((res) =>
             AppMessage.RemoteActionCompleted({
+              ...(res.ok ? { closeModal: true } : {}),
               error: res.ok ? null : res.error,
               ok: res.ok,
               successMessage: res.ok

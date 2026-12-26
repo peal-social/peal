@@ -123,10 +123,12 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
           .children(options.twoFactorUseBackup ? "Backup recovery code" : "Authenticator code"),
         h.input
           .attrs({
+            autocapitalize: "none",
             autocomplete: "one-time-code",
             id: "auth-2fa-code",
             inputmode: options.twoFactorUseBackup ? "text" : "numeric",
             placeholder: options.twoFactorUseBackup ? "PEAL-XXXX-XXXX" : "123456",
+            spellcheck: "false",
             type: "text",
           })
           .class(
@@ -162,8 +164,8 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
       PealButton(h, {
         children: [options.authSubmitting ? "Verifying…" : "Verify & sign in"],
         className: "w-full",
-        disabled: options.authSubmitting || options.twoFactorCode.trim().length < 6,
-        onPress: options.onSubmitTwoFactor,
+        disabled:
+          options.authSubmitting || options.twoFactorCode.replaceAll(/\s+/gu, "").length < 6,
         size: "lg",
         type: "submit",
         variant: "primary",
@@ -228,48 +230,46 @@ const renderProviderStack = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
           .children(renderGitHubIcon(h), h.span.children(`${verb} with GitHub`)),
       ),
 
-    h.details
-      .attrs(options.authSamlDomain.trim().length > 0 ? { open: "" } : {})
-      .class("group")
-      .children(
-        h.summary
-          .class(cx(oauthPillClass(false), "list-none [&::-webkit-details-marker]:hidden"))
-          .children(
-            PealIcon(h, pealIcons.lock, "h-3.5 w-3.5 shrink-0 opacity-80"),
-            h.span.children("Continue with SAML 2.0 SSO"),
-          ),
-        h.form
-          .class("mt-2.5 flex items-center gap-2")
-          .on("submit", options.onSubmitSamlSso, { preventDefault: true })
-          .children(
-            h.label.attr("for", "auth-saml-domain").class("sr-only").children("Company SSO domain"),
-            h.input
-              .attrs({
-                id: "auth-saml-domain",
-                placeholder: "company.example",
-                type: "text",
-              })
-              .class(
-                "h-10 min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-500 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-400",
-              )
-              .value(options.authSamlDomain)
-              .on("input", ({ value }) => options.onChangeSamlDomain(value)),
-            PealButton(h, {
-              children: ["Continue"],
-              disabled: options.authSubmitting || options.authSamlDomain.trim().length < 3,
-              onPress: options.onSubmitSamlSso,
-              size: "md",
-              type: "submit",
-              variant: "secondary",
-            }),
-          ),
-      ),
+    h.details.class("group").children(
+      h.summary
+        .class(cx(oauthPillClass(false), "list-none [&::-webkit-details-marker]:hidden"))
+        .children(
+          PealIcon(h, pealIcons.lock, "h-3.5 w-3.5 shrink-0 opacity-80"),
+          h.span.children("Continue with SAML 2.0 SSO"),
+        ),
+      h.form
+        .class("mt-2.5 flex items-center gap-2")
+        .on("submit", options.onSubmitSamlSso, { preventDefault: true })
+        .children(
+          h.label.attr("for", "auth-saml-domain").class("sr-only").children("Company SSO domain"),
+          h.input
+            .attrs({
+              autocapitalize: "none",
+              id: "auth-saml-domain",
+              placeholder: "company.example",
+              spellcheck: "false",
+              type: "text",
+            })
+            .class(
+              "h-10 min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-500 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-400",
+            )
+            .value(options.authSamlDomain)
+            .on("input", ({ value }) => options.onChangeSamlDomain(value)),
+          PealButton(h, {
+            children: ["Continue"],
+            disabled: options.authSubmitting || options.authSamlDomain.trim().length < 3,
+            size: "md",
+            type: "submit",
+            variant: "secondary",
+          }),
+        ),
+    ),
   );
 };
 
 const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
   const isSignup = options.mode === "signup";
-  const showPassword = isSignup || options.authEmail.trim().length > 0;
+  const hasSocialOAuth = options.googleEnabled || options.githubEnabled;
   const emailDisabled =
     options.authSubmitting ||
     options.authEmail.trim().length === 0 ||
@@ -310,31 +310,29 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
           .value(options.authEmail)
           .on("input", ({ value }) => options.onChangeEmail(value)),
       ),
-      showPassword &&
-        h.div.children(
-          h.label.attr("for", "auth-password").class("sr-only").children("Password"),
-          h.input
-            .attrs({
-              autocomplete: isSignup ? "new-password" : "current-password",
-              id: "auth-password",
-              placeholder: "Password",
-              type: "password",
-            })
-            .class(
-              "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-500 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-400",
-            )
-            .value(options.authPassword)
-            .on("input", ({ value }) => options.onChangePassword(value)),
-        ),
+      h.div.children(
+        h.label.attr("for", "auth-password").class("sr-only").children("Password"),
+        h.input
+          .attrs({
+            autocomplete: isSignup ? "new-password" : "current-password",
+            id: "auth-password",
+            placeholder: "Password",
+            type: "password",
+          })
+          .class(
+            "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-500 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-400",
+          )
+          .value(options.authPassword)
+          .on("input", ({ value }) => options.onChangePassword(value)),
+      ),
       h.div.class("relative pt-0.5").children(
         PealButton(h, {
           children: [authSubmitLabel(options)],
           className: "w-full",
           disabled: emailDisabled,
-          onPress: options.onSubmitEmailAuth,
           size: "lg",
           type: "submit",
-          variant: "secondary",
+          variant: hasSocialOAuth ? "secondary" : "primary",
         }),
       ),
     );
@@ -355,6 +353,7 @@ const renderTermsConsent = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
       .attrs({
         "aria-checked": accepted ? "true" : "false",
         "aria-label": "I accept the Terms of Service and acknowledge the Privacy Policy",
+        "data-slot": "checkbox",
         id: "auth-signup-terms",
         role: "checkbox",
         type: "button",
@@ -382,11 +381,12 @@ const renderTermsConsent = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
           ? checkboxButton.on("click", options.onToggleAuthTermsAccepted)
           : checkboxButton
         ).children("✓"),
-        h.label
-          .attr("for", "auth-signup-terms")
-          .class("min-w-0 cursor-pointer select-none")
-          .children(
-            "I accept the ",
+        h.div.class("min-w-0 space-y-1").children(
+          h.label
+            .attr("for", "auth-signup-terms")
+            .class("block cursor-pointer select-none")
+            .children("I accept the Terms of Service and acknowledge the Privacy Policy."),
+          h.p.class("flex flex-wrap items-center gap-x-2 gap-y-0.5").children(
             h.a
               .attrs({
                 href: PEAL_TERMS_URL,
@@ -397,7 +397,7 @@ const renderTermsConsent = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
                 "font-medium text-gray-900 underline underline-offset-2 transition-colors hover:text-[#415eee] dark:text-white dark:hover:text-blue-300",
               )
               .children("Terms of Service"),
-            " and acknowledge the ",
+            h.span.attr("aria-hidden", "true").class("text-gray-400").children("·"),
             h.a
               .attrs({
                 href: PEAL_PRIVACY_URL,
@@ -408,8 +408,8 @@ const renderTermsConsent = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
                 "font-medium text-gray-900 underline underline-offset-2 transition-colors hover:text-[#415eee] dark:text-white dark:hover:text-blue-300",
               )
               .children("Privacy Policy"),
-            ".",
           ),
+        ),
       );
   }
 
@@ -446,11 +446,11 @@ export const AuthScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
 
   return h.main
     .class(
-      "grid min-h-screen grid-cols-1 bg-white text-gray-950 lg:grid-cols-2 dark:bg-obsidian-950 dark:text-white",
+      "grid min-h-dvh grid-cols-1 bg-white text-gray-950 lg:grid-cols-2 dark:bg-obsidian-950 dark:text-white",
     )
     .children(
       h.div
-        .class("flex min-h-screen flex-col justify-between px-6 py-8 sm:px-12 lg:px-16 lg:py-10")
+        .class("flex min-h-dvh flex-col justify-between px-6 py-8 sm:px-12 lg:px-16 lg:py-10")
         .children(
           h.header
             .class("flex items-center gap-2.5")
@@ -526,7 +526,7 @@ export const AuthScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
                   "inline-flex items-center gap-1 transition-colors hover:text-gray-950 dark:hover:text-white cursor-pointer",
                 )
                 .on("click", options.onContinueDemo)
-                .children("Interactive demo", PealIcon(h, pealIcons.arrowUpRight, "h-3 w-3")),
+                .children("Interactive demo", PealIcon(h, pealIcons.chevronRight, "h-3 w-3")),
             ),
         ),
 
@@ -575,152 +575,189 @@ const consentFact = <M, C extends View.Children<M>>(h: Html.H<M>, label: string,
         .children(...value),
     );
 
+const renderOAuthConsentDetailsList = <M>(
+  h: Html.H<M>,
+  details: OAuthConsentDetails | null,
+  clientId: string,
+  redirectHost: string,
+  staysOnComputer: boolean,
+) =>
+  h.dl
+    .class("mt-4 divide-y divide-border rounded-xl border border-border bg-muted/40")
+    .children(
+      details !== null &&
+        consentFact(
+          h,
+          "App",
+          h.span.class("break-words").children(details.clientName),
+          details.selfRegistered && PealBadge(h, { label: "Unverified name", tone: "yellow" }),
+        ),
+      details !== null &&
+        consentFact(
+          h,
+          "Sends access to",
+          h.span
+            .class("break-all")
+            .children(staysOnComputer ? `An app on this computer (${redirectHost})` : redirectHost),
+        ),
+      consentFact(h, "Client ID", h.span.class("font-mono break-all").children(clientId)),
+    );
+
+const renderOAuthScopeList = <M>(h: Html.H<M>, scopes: readonly string[]) =>
+  scopes.length > 0 &&
+  h.div.class("mt-4 rounded-xl border border-border bg-muted/40 p-3 space-y-1.5").children(
+    h.div.class("text-xs font-medium text-muted-foreground").children("Requested scopes"),
+    h.ul.class("space-y-1.5").children(
+      scopes.map((scope) =>
+        h.li
+          .key(scope)
+          .class("space-y-0.5")
+          .children(
+            PealBadge(h, { label: scope, tone: "neutral" }),
+            h.p.class("text-xs text-muted-foreground").children(scopeDescriptions.get(scope) ?? ""),
+          ),
+      ),
+    ),
+  );
+
+const renderOAuthWorkspaceSelector = <M>(h: Html.H<M>, options: OAuthConsentViewOptions<M>) => {
+  const { details, workspaces } = options;
+  if (details === null) {
+    return false;
+  }
+
+  if (workspaces.length === 0) {
+    return h.div
+      .class("mt-4 space-y-2.5")
+      .children(
+        h.p
+          .class("text-xs text-muted-foreground")
+          .children(
+            "You aren't a member of a workspace this app can use. Create or join one in Peal, then connect the app again.",
+          ),
+        h.a
+          .attr("href", "/onboarding/welcome")
+          .class(
+            "inline-flex h-8 items-center justify-center rounded-full border border-black/[0.04] bg-gray-100 px-3.5 text-xs font-medium text-gray-900 transition-colors hover:bg-gray-200/80 dark:border-white/[0.06] dark:bg-obsidian-700 dark:text-white dark:hover:bg-obsidian-600",
+          )
+          .children("Create a workspace"),
+      );
+  }
+
+  return h.div.class("mt-4 space-y-1.5").children(
+    PealSelect(h, {
+      describedBy: "oauth-consent-workspace-hint",
+      id: "oauth-consent-workspace",
+      label: "Workspace",
+      onChange: options.onSelectWorkspace,
+      options: [
+        { label: "Choose a workspace", value: "" },
+        ...workspaces.map((ws) => ({ label: ws.name, value: ws.id })),
+      ],
+      value: options.selectedWorkspaceId,
+    }),
+    h.p
+      .attr("id", "oauth-consent-workspace-hint")
+      .class("text-xs text-muted-foreground")
+      .children(
+        "The app can use only this workspace. You can revoke its access at any time in your account's security settings.",
+      ),
+  );
+};
+
+const renderOAuthConsentHeader = <M>(
+  h: Html.H<M>,
+  errorMessage: string | null,
+  isLoading: boolean,
+) => [
+  h.div
+    .class("space-y-1.5")
+    .children(
+      PealBadge(h, { label: "OAuth 2.1 Authorization", tone: "neutral" }),
+      h.h1
+        .class("pt-1 text-lg font-semibold tracking-tight text-foreground")
+        .children("Authorize application access"),
+      h.p
+        .class("text-xs text-muted-foreground")
+        .children(
+          isLoading
+            ? "Loading application details…"
+            : "This app will act in Peal with your role. It can't approve ad spend, manage billing, or delete a workspace.",
+        ),
+    ),
+  errorMessage !== null &&
+    h.div
+      .attr("role", "alert")
+      .class(
+        "mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
+      )
+      .children(errorMessage),
+  isLoading &&
+    h.div
+      .attrs({ "aria-live": "polite", role: "status" })
+      .class(
+        "mt-4 rounded-xl border border-border bg-muted/40 px-3.5 py-3 text-xs text-muted-foreground",
+      )
+      .children("Verifying authorization request and requested permissions…"),
+];
+
+const renderOAuthConsentActions = <M>(h: Html.H<M>, options: OAuthConsentViewOptions<M>) => {
+  const approveDisabled =
+    options.submitting || options.details === null || options.selectedWorkspaceId.length === 0;
+
+  return h.div.class("mt-5 flex items-center justify-end gap-2").children(
+    PealButton(h, {
+      children: ["Deny"],
+      disabled: options.submitting,
+      onPress: options.onDeny,
+      size: "sm",
+      variant: "secondary",
+    }),
+    PealButton(h, {
+      children: [options.submitting ? "Authorizing…" : "Allow access"],
+      disabled: approveDisabled,
+      onPress: options.onApprove,
+      size: "sm",
+      variant: "primary",
+    }),
+  );
+};
+
+const renderOAuthConsentCard = <M>(h: Html.H<M>, options: OAuthConsentViewOptions<M>) => {
+  const { details } = options;
+  const redirectHost = details?.redirectHost ?? "";
+  const staysOnComputer = loopbackHost.test(redirectHost);
+  const errorMessage = options.error ?? null;
+  const isLoading = details === null && errorMessage === null;
+
+  return PealCard(h, {
+    children: [
+      ...renderOAuthConsentHeader(h, errorMessage, isLoading),
+      renderOAuthConsentDetailsList(h, details, options.clientId, redirectHost, staysOnComputer),
+      details?.selfRegistered === true &&
+        PealCallout(h, {
+          body: `The app registered itself and chose its own name, so Peal can't confirm who is behind it. Allow access only if you just started this from an app you trust${staysOnComputer ? " on this computer" : `, and you recognize ${redirectHost}`}.`,
+          className: "mt-4",
+          title: "Peal hasn't verified this app",
+          tone: "warning",
+        }),
+      renderOAuthScopeList(h, options.scopes),
+      renderOAuthWorkspaceSelector(h, options),
+      renderOAuthConsentActions(h, options),
+    ],
+  });
+};
+
 /**
  * OAuth 2.1 consent page (`/oauth/consent`) for MCP clients and registered OAuth apps. Shows who
  * asks and where access is sent, and has the person pick the one workspace the app can use.
  */
-export const OAuthConsentView = <M>(h: Html.H<M>, options: OAuthConsentViewOptions<M>) => {
-  const { details, workspaces } = options;
-  const redirectHost = details?.redirectHost ?? "";
-  const staysOnComputer = loopbackHost.test(redirectHost);
-
-  return h.main
-    .class(
-      "min-h-screen flex items-center justify-center bg-gray-100 px-4 py-10 dark:bg-obsidian-950",
-    )
+export const OAuthConsentView = <M>(h: Html.H<M>, options: OAuthConsentViewOptions<M>) =>
+  h.main
+    .class("min-h-dvh flex items-center justify-center bg-gray-100 px-4 py-10 dark:bg-obsidian-950")
     .children(
-      h.div.class("w-full max-w-md space-y-5").children(
-        PealCard(h, {
-          children: [
-            h.div
-              .class("space-y-1.5")
-              .children(
-                PealBadge(h, { label: "OAuth 2.1 Authorization", tone: "neutral" }),
-                h.h1
-                  .class("pt-1 text-lg font-semibold tracking-tight text-foreground")
-                  .children("Authorize application access"),
-                h.p
-                  .class("text-xs text-muted-foreground")
-                  .children(
-                    "This app will act in Peal with your role. It can't approve ad spend, manage billing, or delete a workspace.",
-                  ),
-              ),
-            options.error !== undefined &&
-              options.error !== null &&
-              h.div
-                .attr("role", "alert")
-                .class(
-                  "mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
-                )
-                .children(options.error),
-            h.dl
-              .class("mt-4 divide-y divide-border rounded-xl border border-border bg-muted/40")
-              .children(
-                details !== null &&
-                  consentFact(
-                    h,
-                    "App",
-                    h.span.class("break-words").children(details.clientName),
-                    details.selfRegistered &&
-                      PealBadge(h, { label: "Unverified name", tone: "yellow" }),
-                  ),
-                details !== null &&
-                  consentFact(
-                    h,
-                    "Sends access to",
-                    h.span
-                      .class("break-all")
-                      .children(
-                        staysOnComputer
-                          ? `An app on this computer (${redirectHost})`
-                          : redirectHost,
-                      ),
-                  ),
-                consentFact(
-                  h,
-                  "Client ID",
-                  h.span.class("font-mono break-all").children(options.clientId),
-                ),
-              ),
-            details?.selfRegistered === true &&
-              PealCallout(h, {
-                body: `The app registered itself and chose its own name, so Peal can't confirm who is behind it. Allow access only if you just started this from an app you trust${staysOnComputer ? " on this computer" : `, and you recognize ${redirectHost}`}.`,
-                className: "mt-4",
-                title: "Peal hasn't verified this app",
-                tone: "warning",
-              }),
-            h.div
-              .class("mt-4 rounded-xl border border-border bg-muted/40 p-3 space-y-1.5")
-              .children(
-                h.div
-                  .class("text-xs font-medium text-muted-foreground")
-                  .children("Requested scopes"),
-                h.ul.class("space-y-1.5").children(
-                  options.scopes.map((scope) =>
-                    h.li
-                      .key(scope)
-                      .class("space-y-0.5")
-                      .children(
-                        PealBadge(h, { label: scope, tone: "neutral" }),
-                        h.p
-                          .class("text-xs text-muted-foreground")
-                          .children(scopeDescriptions.get(scope) ?? ""),
-                      ),
-                  ),
-                ),
-              ),
-            details !== null &&
-              workspaces.length === 0 &&
-              h.p
-                .class("mt-4 text-xs text-muted-foreground")
-                .children(
-                  "You aren't a member of a workspace this app can use. Create or join one in Peal, then connect the app again.",
-                ),
-            details !== null &&
-              workspaces.length > 0 &&
-              h.div.class("mt-4 space-y-1.5").children(
-                PealSelect(h, {
-                  describedBy: "oauth-consent-workspace-hint",
-                  id: "oauth-consent-workspace",
-                  label: "Workspace",
-                  onChange: options.onSelectWorkspace,
-                  options: [
-                    { label: "Choose a workspace", value: "" },
-                    ...workspaces.map((ws) => ({ label: ws.name, value: ws.id })),
-                  ],
-                  value: options.selectedWorkspaceId,
-                }),
-                h.p
-                  .attr("id", "oauth-consent-workspace-hint")
-                  .class("text-xs text-muted-foreground")
-                  .children(
-                    "The app can use only this workspace. You can revoke its access at any time in your account's security settings.",
-                  ),
-              ),
-            h.div.class("mt-5 flex items-center justify-end gap-2").children(
-              PealButton(h, {
-                children: ["Deny"],
-                disabled: options.submitting,
-                onPress: options.onDeny,
-                size: "sm",
-                variant: "secondary",
-              }),
-              PealButton(h, {
-                children: [options.submitting ? "Authorizing…" : "Allow access"],
-                disabled:
-                  options.submitting ||
-                  details === null ||
-                  options.selectedWorkspaceId.length === 0,
-                onPress: options.onApprove,
-                size: "sm",
-                variant: "primary",
-              }),
-            ),
-          ],
-        }),
-      ),
+      h.div.class("w-full max-w-md space-y-5").children(renderOAuthConsentCard(h, options)),
     );
-};
 
 interface InviteAcceptViewOptions<M> {
   readonly authenticated: boolean;
@@ -728,6 +765,7 @@ interface InviteAcceptViewOptions<M> {
   readonly invitationSlug: string;
   readonly onAccept: M;
   readonly onGoToLogin: M;
+  readonly onSignOut?: M;
   readonly showLegalLinks?: boolean;
   readonly submitting: boolean;
   readonly userEmail: string;
@@ -739,9 +777,7 @@ interface InviteAcceptViewOptions<M> {
  */
 export const InviteAcceptView = <M>(h: Html.H<M>, options: InviteAcceptViewOptions<M>) =>
   h.main
-    .class(
-      "min-h-screen flex items-center justify-center bg-gray-100 px-4 py-10 dark:bg-obsidian-950",
-    )
+    .class("min-h-dvh flex items-center justify-center bg-gray-100 px-4 py-10 dark:bg-obsidian-950")
     .children(
       h.div.class("w-full max-w-md space-y-5").children(
         h.div
@@ -773,7 +809,7 @@ export const InviteAcceptView = <M>(h: Html.H<M>, options: InviteAcceptViewOptio
                   ? `Signed in as ${options.userEmail}. Accepting invitation "${options.invitationSlug}" grants workspace membership immediately.`
                   : `Sign in with the invited email address to accept invitation "${options.invitationSlug}".`,
               ),
-            h.div.class("mt-5 flex items-center justify-end gap-2").children(
+            h.div.class("mt-5 flex flex-col gap-2").children(
               options.authenticated
                 ? PealButton(h, {
                     children: [options.submitting ? "Joining…" : "Accept invitation"],
@@ -788,6 +824,16 @@ export const InviteAcceptView = <M>(h: Html.H<M>, options: InviteAcceptViewOptio
                     onPress: options.onGoToLogin,
                     variant: "primary",
                   }),
+              options.authenticated &&
+                options.onSignOut !== undefined &&
+                PealButton(h, {
+                  children: ["Sign out & switch account"],
+                  className: "w-full",
+                  disabled: options.submitting,
+                  onPress: options.onSignOut,
+                  size: "sm",
+                  variant: "ghost",
+                }),
             ),
           ],
         }),

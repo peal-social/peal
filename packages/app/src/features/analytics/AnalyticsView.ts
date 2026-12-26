@@ -174,11 +174,12 @@ const renderYouTubeMetricsCard = <M>(
   PealCard(h, {
     action: [PealBadge(h, { label: "YouTube Data API v3", tone: "neutral" })],
     children: [
-      h.dl.class("grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4").children(
+      h.dl.class("grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-5").children(
         [
           { label: "Video views", value: formatCompactCount(youtubeTotals.views) },
           { label: "YouTube likes", value: formatInteger(youtubeTotals.likes) },
           { label: "YouTube comments", value: formatInteger(youtubeTotals.comments) },
+          { label: "YouTube shares", value: formatInteger(youtubeTotals.shares) },
           { label: "YouTube videos", value: String(videoCount) },
         ].map((stat) =>
           h.div
@@ -237,7 +238,7 @@ const buildOrganicMetricTabs = <M>(input: {
     value: formatCompactCount(input.totals.views),
   },
   {
-    color: "#71717a",
+    color: "transparent",
     detail: input.hasMixedYouTube ? "Non-YouTube posts" : "Peal + native",
     id: "posts",
     label: "Posts",
@@ -264,6 +265,31 @@ const renderAnalyticsEmptyState = <M>(h: Html.H<M>, onOpenConnections: M | undef
     variant: "analytics",
   });
 
+const renderAnalyticsFilteredEmptyState = <M>(
+  h: Html.H<M>,
+  originFilter: AnalyticsOriginFilter,
+  onClearFilter: M,
+) =>
+  PealEmptyState(h, {
+    action: [
+      PealButton(h, {
+        children: ["Clear filter"],
+        onPress: onClearFilter,
+        size: "sm",
+        variant: "secondary",
+      }),
+    ],
+    description:
+      originFilter === "peal"
+        ? "No posts published through Peal have analytics yet."
+        : "No native posts have analytics yet.",
+    title: "No matching posts",
+    variant: "analytics",
+  });
+
+const ANALYTICS_GRID_CLASS =
+  "md:grid-cols-[minmax(140px,2fr)_minmax(92px,1fr)_64px_82px_48px_72px_56px]";
+
 const filterOrganicMetrics = memoizeLast(
   (
     metrics: readonly SampleOrganicMetric[],
@@ -272,57 +298,51 @@ const filterOrganicMetrics = memoizeLast(
     originFilter === "all" ? metrics : metrics.filter((row) => row.origin === originFilter),
 );
 
+const renderAnalyticsMetricCell = <M>(h: Html.H<M>, mobileLabel: string, value: number) =>
+  h.div
+    .class("min-w-0 md:text-right")
+    .children(
+      h.span.class("block text-[11px] text-muted-foreground md:hidden").children(mobileLabel),
+      h.span
+        .class("block truncate text-[13px] tabular-nums text-foreground md:whitespace-nowrap")
+        .children(formatInteger(value)),
+    );
+
 const renderAnalyticsRow = <M>(h: Html.H<M>, row: SampleOrganicMetric) =>
   h.div
     .key(`${row.postId}-${row.platform}`)
     .class(
-      "flex flex-col gap-2 px-5 py-3.5 text-[13px] transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40 md:grid md:grid-cols-12 md:items-center md:gap-4",
+      `flex flex-col gap-2.5 px-5 py-3.5 text-[13px] transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40 md:grid ${ANALYTICS_GRID_CLASS} md:items-center md:gap-4`,
     )
     .children(
       h.div
-        .class("min-w-0 md:col-span-4")
+        .class("flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5 min-w-0 md:contents")
         .children(
-          h.p.class("truncate font-medium text-foreground").children(row.postTitle),
-          h.p.class("text-xs tabular-nums text-muted-foreground").children(row.publishedDate),
-        ),
-      h.div.class("md:col-span-2").children(PealPlatformLabel(h, { platform: row.platform })),
-      h.div.class("md:col-span-2").children(
-        PealBadge(h, {
-          label: row.origin === "peal" ? "Peal" : "Native",
-          tone: row.origin === "peal" ? "blue" : "neutral",
-        }),
-      ),
-      h.div
-        .class(
-          "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
-        )
-        .children(
-          h.span.class("text-muted-foreground md:hidden").children("Impressions"),
-          h.span.children(formatInteger(row.impressions)),
+          h.div
+            .class("min-w-0 flex-1")
+            .children(
+              h.p.class("truncate font-medium text-foreground").children(row.postTitle),
+              h.p.class("text-xs tabular-nums text-muted-foreground").children(row.publishedDate),
+            ),
+          h.div.class("flex shrink-0 items-center gap-2 md:contents").children(
+            h.div.class("min-w-0").children(PealPlatformLabel(h, { platform: row.platform })),
+            h.div.children(
+              PealBadge(h, {
+                label: row.origin === "peal" ? "Peal" : "Native",
+                tone: row.origin === "peal" ? "blue" : "neutral",
+              }),
+            ),
+          ),
         ),
       h.div
         .class(
-          "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
+          "grid grid-cols-4 gap-2 border-t border-gray-100 pt-2 dark:border-obsidian-800 md:contents",
         )
         .children(
-          h.span.class("text-muted-foreground md:hidden").children("Likes"),
-          h.span.children(formatInteger(row.likes)),
-        ),
-      h.div
-        .class(
-          "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
-        )
-        .children(
-          h.span.class("text-muted-foreground md:hidden").children("Comments"),
-          h.span.children(formatInteger(row.comments)),
-        ),
-      h.div
-        .class(
-          "flex items-center justify-between text-[13px] tabular-nums text-foreground md:col-span-1 md:block md:text-right",
-        )
-        .children(
-          h.span.class("text-muted-foreground md:hidden").children("Views"),
-          h.span.children(formatInteger(row.views)),
+          renderAnalyticsMetricCell(h, "Impr.", row.impressions),
+          renderAnalyticsMetricCell(h, "Likes", row.likes),
+          renderAnalyticsMetricCell(h, "Comm.", row.comments),
+          renderAnalyticsMetricCell(h, "Views", row.views),
         ),
     );
 
@@ -340,13 +360,13 @@ const renderAnalyticsTable = <M>(
   return PealSettingsListCard(h, {
     children: visible.map((row) => h.lazy(renderAnalyticsRow<M>, row)),
     columns: [
-      { className: "md:col-span-4", label: "Post" },
-      { className: "md:col-span-2", label: "Platform" },
-      { className: "md:col-span-2", label: "Origin" },
-      { align: "right", className: "md:col-span-1", label: "Impressions" },
-      { align: "right", className: "md:col-span-1", label: "Likes" },
-      { align: "right", className: "md:col-span-1", label: "Comments" },
-      { align: "right", className: "md:col-span-1", label: "Views" },
+      { className: "whitespace-nowrap", label: "Post" },
+      { className: "whitespace-nowrap", label: "Platform" },
+      { className: "whitespace-nowrap", label: "Origin" },
+      { align: "right", className: "whitespace-nowrap", label: "Impressions" },
+      { align: "right", className: "whitespace-nowrap", label: "Likes" },
+      { align: "right", className: "whitespace-nowrap", label: "Comments" },
+      { align: "right", className: "whitespace-nowrap", label: "Views" },
     ],
     ...(hasMore && onLoadMore !== undefined
       ? {
@@ -367,8 +387,177 @@ const renderAnalyticsTable = <M>(
       shown: visible.length,
       total: totalCount,
     }),
-    headerClassName: "md:grid-cols-12",
+    headerClassName: ANALYTICS_GRID_CLASS,
   });
+};
+
+const renderAnalyticsOriginBar = <M>(
+  h: Html.H<M>,
+  options: AnalyticsViewOptions<M>,
+  filteredCount: number,
+) => {
+  const pealCount = options.metrics.filter((row) => row.origin === "peal").length;
+  const nativeCount = options.metrics.filter((row) => row.origin === "native").length;
+
+  return h.div.class("flex flex-wrap items-center justify-between gap-3").children(
+    PealTabs(h, {
+      active: options.originFilter,
+      ariaLabel: "Filter organic analytics by origin",
+      items: [
+        { badge: String(options.metrics.length), id: "all", label: "All" },
+        { ...(pealCount > 0 ? { badge: String(pealCount) } : {}), id: "peal", label: "Peal" },
+        {
+          ...(nativeCount > 0 ? { badge: String(nativeCount) } : {}),
+          id: "native",
+          label: "Native",
+        },
+      ],
+      onSelect: options.onSelectOriginFilter,
+    }),
+    PealButton(h, {
+      children: [options.csvPreviewOpen ? "Hide CSV" : "Export CSV"],
+      disabled: filteredCount === 0 && !options.csvPreviewOpen,
+      onPress: options.onToggleCsvPreview,
+      size: "sm",
+      variant: "secondary",
+    }),
+  );
+};
+
+const computeAnalyticsSummary = <M>(
+  options: AnalyticsViewOptions<M>,
+  filtered: readonly SampleOrganicMetric[],
+) => {
+  const youtubeRows = filtered.filter((row) => row.platform === "youtube");
+  const nonYoutubeRows = filtered.filter((row) => row.platform !== "youtube");
+  const hasMixedYouTube = youtubeRows.length > 0 && nonYoutubeRows.length > 0;
+  const chartSourceRows = hasMixedYouTube ? nonYoutubeRows : filtered;
+  const totals = sumOrganicMetrics(chartSourceRows);
+  const engagements = totals.likes + totals.comments + totals.shares;
+  const engagementRate =
+    totals.impressions > 0 ? `${((engagements / totals.impressions) * 100).toFixed(1)}%` : "0%";
+
+  return {
+    activeMeta: chartMetaFor(options.activeMetric),
+    chartSourceRows,
+    hasMixedYouTube,
+    isYouTubeOnly: youtubeRows.length > 0 && nonYoutubeRows.length === 0,
+    metricTabs: buildOrganicMetricTabs({
+      activeMetric: options.activeMetric,
+      chartSourceCount: chartSourceRows.length,
+      engagementRate,
+      engagements,
+      hasMixedYouTube,
+      onSelectMetric: options.onSelectMetric,
+      totals,
+    }),
+    youtubeRowsCount: youtubeRows.length,
+    youtubeTotals: sumOrganicMetrics(youtubeRows),
+  };
+};
+
+const renderAnalyticsSummarySection = <M>(
+  h: Html.H<M>,
+  options: AnalyticsViewOptions<M>,
+  filtered: readonly SampleOrganicMetric[],
+) => {
+  const summary = computeAnalyticsSummary(options, filtered);
+  const isDemoMode = options.isDemoMode === true;
+
+  return [
+    !summary.isYouTubeOnly &&
+      PealAreaChart(h, {
+        activeRange: options.chartRange,
+        hidePlot: !isDemoMode,
+        hoveredIndex: options.hoveredChartIndex,
+        idPrefix: `organic-${options.activeMetric}`,
+        onHoverPoint: options.onHoverChartPoint,
+        onSelectRange: options.onSelectChartRange,
+        points: isDemoMode
+          ? buildOrganicSeries(
+              summary.chartSourceRows,
+              options.activeMetric,
+              options.chartRange,
+              true,
+            )
+          : [],
+        primaryColor: summary.activeMeta.color,
+        primaryLabel: "Peal",
+        secondaryColor: "#a1a1aa",
+        secondaryLabel: "Native",
+        tabs: summary.metricTabs,
+        title: resolveOrganicChartTitle(
+          summary.hasMixedYouTube,
+          isDemoMode,
+          summary.activeMeta.title,
+        ),
+      }),
+    !summary.isYouTubeOnly &&
+      !isDemoMode &&
+      h.p
+        .class("text-xs text-muted-foreground")
+        .children(
+          "Showing cumulative totals across synced posts. Daily trend charts appear once historical snapshots are collected.",
+        ),
+    summary.youtubeRowsCount > 0 &&
+      renderYouTubeMetricsCard(h, summary.youtubeRowsCount, summary.youtubeTotals),
+  ];
+};
+
+const renderAnalyticsCsvCard = <M>(
+  h: Html.H<M>,
+  options: AnalyticsViewOptions<M>,
+  filtered: readonly SampleOrganicMetric[],
+) =>
+  PealCard(h, {
+    action: [
+      PealCopyButton(h, {
+        ariaLabel: "Copy CSV data",
+        copied: options.csvCopied,
+        label: "Copy CSV",
+        onCopy: options.onCopyCsv,
+      }),
+      PealButton(h, {
+        children: ["Download .csv"],
+        onPress: options.onDownloadCsv ?? options.onCopyCsv,
+        size: "sm",
+        variant: "primary",
+      }),
+    ],
+    children: [
+      h.pre
+        .class(
+          "overflow-x-auto rounded-xl border border-obsidian-800 bg-obsidian-950 p-3.5 font-mono text-xs text-gray-100",
+        )
+        .children(buildOrganicCsv(filtered)),
+    ],
+    title: "CSV export",
+  });
+
+const renderAnalyticsBody = <M>(
+  h: Html.H<M>,
+  options: AnalyticsViewOptions<M>,
+  filtered: readonly SampleOrganicMetric[],
+  visibleCount: number,
+) => {
+  if (filtered.length === 0) {
+    return options.metrics.length === 0
+      ? renderAnalyticsEmptyState(h, options.onOpenConnections)
+      : renderAnalyticsFilteredEmptyState(
+          h,
+          options.originFilter,
+          options.onSelectOriginFilter("all"),
+        );
+  }
+
+  return h.lazy(
+    renderAnalyticsTable<M>,
+    "analytics-rows",
+    filtered,
+    visibleCount,
+    options.metrics.length,
+    options.onLoadMore,
+  );
 };
 
 /**
@@ -379,107 +568,12 @@ export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>)
   const filtered = filterOrganicMetrics(options.metrics, options.originFilter);
   const visibleCount = options.visibleCount ?? ANALYTICS_PAGE_SIZE;
 
-  const youtubeRows = filtered.filter((row) => row.platform === "youtube");
-  const nonYoutubeRows = filtered.filter((row) => row.platform !== "youtube");
-  const hasMixedYouTube = youtubeRows.length > 0 && nonYoutubeRows.length > 0;
-  const isYouTubeOnly = youtubeRows.length > 0 && nonYoutubeRows.length === 0;
-  const chartSourceRows = hasMixedYouTube ? nonYoutubeRows : filtered;
-
-  const totals = sumOrganicMetrics(chartSourceRows);
-  const youtubeTotals = sumOrganicMetrics(youtubeRows);
-
-  const engagements = totals.likes + totals.comments + totals.shares;
-  const engagementRate =
-    totals.impressions > 0 ? `${((engagements / totals.impressions) * 100).toFixed(1)}%` : "0%";
-  const csvData = options.csvPreviewOpen ? buildOrganicCsv(filtered) : "";
-  const activeMeta = chartMetaFor(options.activeMetric);
-  const isDemoMode = options.isDemoMode === true;
-
-  const metricTabs = buildOrganicMetricTabs({
-    activeMetric: options.activeMetric,
-    chartSourceCount: chartSourceRows.length,
-    engagementRate,
-    engagements,
-    hasMixedYouTube,
-    onSelectMetric: options.onSelectMetric,
-    totals,
-  });
-
-  const chartTitle = resolveOrganicChartTitle(hasMixedYouTube, isDemoMode, activeMeta.title);
-
-  return h.div.class("space-y-5").children(
-    h.div.class("flex flex-wrap items-center justify-between gap-3").children(
-      PealTabs(h, {
-        active: options.originFilter,
-        ariaLabel: "Filter organic analytics by origin",
-        items: [
-          { badge: String(options.metrics.length), id: "all", label: "All" },
-          { id: "peal", label: "Peal" },
-          { id: "native", label: "Native" },
-        ],
-        onSelect: options.onSelectOriginFilter,
-      }),
-      PealButton(h, {
-        children: [options.csvPreviewOpen ? "Hide CSV" : "Export CSV"],
-        disabled: filtered.length === 0 && !options.csvPreviewOpen,
-        onPress: options.onToggleCsvPreview,
-        size: "sm",
-        variant: "secondary",
-      }),
-    ),
-    !isYouTubeOnly &&
-      PealAreaChart(h, {
-        activeRange: options.chartRange,
-        hidePlot: !isDemoMode,
-        hoveredIndex: options.hoveredChartIndex,
-        idPrefix: `organic-${options.activeMetric}`,
-        onHoverPoint: options.onHoverChartPoint,
-        onSelectRange: options.onSelectChartRange,
-        points: isDemoMode
-          ? buildOrganicSeries(chartSourceRows, options.activeMetric, options.chartRange, true)
-          : [],
-        primaryColor: activeMeta.color,
-        primaryLabel: "Peal",
-        secondaryColor: "#a1a1aa",
-        secondaryLabel: "Native",
-        tabs: metricTabs,
-        title: chartTitle,
-      }),
-    youtubeRows.length > 0 && renderYouTubeMetricsCard(h, youtubeRows.length, youtubeTotals),
-    options.csvPreviewOpen &&
-      PealCard(h, {
-        action: [
-          PealCopyButton(h, {
-            ariaLabel: "Copy CSV data",
-            copied: options.csvCopied,
-            label: "Copy CSV",
-            onCopy: options.onCopyCsv,
-          }),
-          PealButton(h, {
-            children: ["Download .csv"],
-            onPress: options.onDownloadCsv ?? options.onCopyCsv,
-            size: "sm",
-            variant: "primary",
-          }),
-        ],
-        children: [
-          h.pre
-            .class(
-              "overflow-x-auto rounded-xl border border-obsidian-800 bg-obsidian-950 p-3.5 font-mono text-xs text-gray-100",
-            )
-            .children(csvData),
-        ],
-        title: "CSV export",
-      }),
-    filtered.length === 0 && renderAnalyticsEmptyState(h, options.onOpenConnections),
-    filtered.length > 0 &&
-      h.lazy(
-        renderAnalyticsTable<M>,
-        "analytics-rows",
-        filtered,
-        visibleCount,
-        options.metrics.length,
-        options.onLoadMore,
-      ),
-  );
+  return h.div
+    .class("space-y-5")
+    .children(
+      renderAnalyticsOriginBar(h, options, filtered.length),
+      ...renderAnalyticsSummarySection(h, options, filtered),
+      options.csvPreviewOpen && renderAnalyticsCsvCard(h, options, filtered),
+      renderAnalyticsBody(h, options, filtered, visibleCount),
+    );
 };

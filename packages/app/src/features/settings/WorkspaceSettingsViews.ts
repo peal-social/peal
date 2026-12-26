@@ -11,6 +11,7 @@ import {
 import type { PealFilterBarMenu, PealSelectOption } from "@peal/ui/app";
 import {
   cx,
+  formatInteger,
   formatUsdCents,
   formatViewingCount,
   initialsOf,
@@ -274,7 +275,7 @@ const xAllowanceFeature = (included: number | null): string => {
     return "X posts with your own X app";
   }
 
-  return `${String(included ?? "Unlimited")} X posts / mo`;
+  return `${included === null ? "Unlimited" : formatInteger(included)} X posts / mo`;
 };
 
 const resolveXUsageSummary = (input: {
@@ -619,6 +620,7 @@ export const WorkspaceGeneralSettingsView = <M>(
 
 interface WorkspaceConnectionsViewOptions<M> {
   readonly activeFilterCategory: string | null;
+  readonly copiedFieldId?: string | null;
   readonly displayProps: readonly string[];
   readonly filterQuery: string;
   readonly healthFilter: ConnectionsHealthFilter;
@@ -630,6 +632,7 @@ interface WorkspaceConnectionsViewOptions<M> {
   readonly onChangeSort: (sort: ConnectionsSort) => M;
   readonly onClearFilters: M;
   readonly onCloseMenus: M;
+  readonly onCopyConnectLink?: (linkId: string, url: string) => M;
   readonly onCopyHandle: (handle: string) => M;
   readonly onDisconnectConnection: (connectionId: string) => M;
   readonly onOpenAddConnectionModal: M;
@@ -695,6 +698,424 @@ const accountLimitNotice = (input: {
   };
 };
 
+const filterAndSortConnections = <M>(
+  options: WorkspaceConnectionsViewOptions<M>,
+): readonly SampleConnection[] => {
+  const query = options.searchQuery.trim().toLowerCase();
+
+  return options.workspace.connections
+    .filter((connection) => {
+      if (options.onlyExpiring && connection.health === "connected") {
+        return false;
+      }
+
+      if (options.platformFilter !== "all" && connection.platform !== options.platformFilter) {
+        return false;
+      }
+
+      if (options.healthFilter !== "all" && connection.health !== options.healthFilter) {
+        return false;
+      }
+
+      if (query.length > 0) {
+        const haystack = `${connection.name} ${connection.handle} ${connectionPlatformLabel(connection)}`;
+
+        return haystack.toLowerCase().includes(query);
+      }
+
+      return true;
+    })
+    .toSorted((left, right) => {
+      if (options.sort === "expiry") {
+        return expiryScore(left) - expiryScore(right);
+      }
+
+      if (options.sort === "platform") {
+        return left.platform.localeCompare(right.platform) || left.name.localeCompare(right.name);
+      }
+
+      return left.name.localeCompare(right.name);
+    });
+};
+
+const renderConnectionsPausedCallout = <M>(
+  h: Html.H<M>,
+  options: WorkspaceConnectionsViewOptions<M>,
+  paused: readonly SampleConnection[],
+  activeCount: number,
+  limit: number | null,
+  canResumeAll: boolean,
+) => {
+  const notice = accountLimitNotice({
+    activeCount,
+    limit,
+    pausedCount: paused.length,
+    workspace: options.workspace,
+  });
+  if (notice === null) {
+    return false;
+  }
+
+  return PealCallout(h, {
+    action: [
+      canResumeAll && paused.length > 0
+        ? PealButton(h, {
+            children: ["Resume all"],
+            onPress: options.onResumeConnections(paused.map((connection) => connection.id)),
+            size: "sm",
+            variant: "primary",
+          })
+        : PealButton(h, {
+            children: ["See plans"],
+            onPress: options.onSeePlans,
+            size: "sm",
+            variant: "primary",
+          }),
+    ],
+    body: notice.body,
+    key: "account-limit-notice",
+    title: notice.title,
+    tone: "warning",
+  });
+};
+
+const renderConnectionsFilterBar = <M>(
+  h: Html.H<M>,
+  options: WorkspaceConnectionsViewOptions<M>,
+  displayDirty: boolean,
+) => {
+  const { workspace } = options;
+  const activeProps = new Set(options.displayProps);
+  const properties = connectionsPropertyLabels.map(({ id, label }) => ({
+    active: activeProps.has(id),
+    id,
+    label,
+    onToggle: options.onToggleDisplayProp(id),
+  }));
+  const platformCount = (platform: SocialPlatform): number =>
+    workspace.connections.filter((c) => c.platform === platform).length;
+  const healthCount = (health: ConnectionHealth): number =>
+    workspace.connections.filter((c) => c.health === health).length;
+
+  return PealFilterSortBar(h, {
+    activeFilterCategory: options.activeFilterCategory,
+    display: {
+      isDirty: displayDirty,
+      onReset: options.onResetDisplay,
+      ordering: {
+        id: "conn-sort",
+        label: "Ordering",
+        onChange: (value) => options.onChangeSort(isConnectionsSort(value) ? value : "name"),
+        options: [
+          { label: "Name A–Z", value: "name" },
+          { label: "Token expiry", value: "expiry" },
+          { label: "Platform", value: "platform" },
+        ],
+        value: options.sort,
+      },
+      properties,
+      toggles: [
+        {
+          checked: options.onlyExpiring,
+          id: "only-expiring",
+          label: "Show only expiring tokens",
+          onToggle: options.onToggleOnlyExpiring,
+        },
+      ],
+    },
+    filterQuery: options.filterQuery,
+    filters: [
+      {
+        ...(options.platformFilter !== "all"
+          ? { activeLabel: socialPlatformMeta[options.platformFilter].label }
+          : {}),
+        icon: pealIcons.globe,
+        id: "conn-platform-filter",
+        label: "Platform",
+        onChange: (value) =>
+          options.onChangePlatformFilter(isPlatformFilter(value) ? value : "all"),
+        onClear: options.onChangePlatformFilter("all"),
+        options: [
+          { count: workspace.connections.length, label: "All platforms", value: "all" },
+          ...allSocialPlatforms.map((platform) => ({
+            count: platformCount(platform),
+            label: socialPlatformMeta[platform].label,
+            value: platform,
+          })),
+        ],
+        value: options.platformFilter,
+      },
+      {
+        ...(options.healthFilter !== "all"
+          ? { activeLabel: healthLabel[options.healthFilter] }
+          : {}),
+        icon: pealIcons.clock,
+        id: "conn-health-filter",
+        label: "Health",
+        onChange: (value) =>
+          options.onChangeHealthFilter(isConnectionHealthFilter(value) ? value : "all"),
+        onClear: options.onChangeHealthFilter("all"),
+        options: [
+          { count: workspace.connections.length, label: "All statuses", value: "all" },
+          {
+            count: healthCount("connected"),
+            dotClass: healthDotClass.connected,
+            label: "Connected",
+            value: "connected",
+          },
+          {
+            count: healthCount("expiringSoon"),
+            dotClass: healthDotClass.expiringSoon,
+            label: "Expiring soon",
+            value: "expiringSoon",
+          },
+          {
+            count: healthCount("reconnectRequired"),
+            dotClass: healthDotClass.reconnectRequired,
+            label: "Reconnect required",
+            value: "reconnectRequired",
+          },
+        ],
+        value: options.healthFilter,
+      },
+    ],
+    onBackFilterCategory: options.onBackFilterCategory,
+    onChangeFilterQuery: options.onChangeFilterQuery,
+    onChangeSearch: options.onChangeSearch,
+    onClearAll: options.onClearFilters,
+    onCloseMenu: options.onCloseMenus,
+    onOpenFilterCategory: options.onOpenFilterCategory,
+    onToggleMenu: options.onToggleFilterBarMenu,
+    openMenu: options.openFilterBarMenu,
+    searchAriaLabel: "Search connections",
+    searchPlaceholder: "Search handle or account…",
+    searchValue: options.searchQuery,
+  });
+};
+
+const renderConnectionsListBody = <M>(
+  h: Html.H<M>,
+  options: WorkspaceConnectionsViewOptions<M>,
+  sorted: readonly SampleConnection[],
+  viewState: {
+    readonly canResume: boolean;
+    readonly showHandle: boolean;
+    readonly showRenewal: boolean;
+    readonly xStatsUnavailable: boolean;
+  },
+) => {
+  const { workspace } = options;
+  if (sorted.length === 0) {
+    const isEmpty = workspace.connections.length === 0;
+
+    return PealEmptyState(h, {
+      action: [
+        isEmpty
+          ? PealButton(h, {
+              children: ["Add connection"],
+              onPress: options.onOpenAddConnectionModal,
+              size: "sm",
+              variant: "primary",
+            })
+          : PealButton(h, {
+              children: ["Clear filters"],
+              onPress: options.onClearFilters,
+              size: "sm",
+              variant: "secondary",
+            }),
+      ],
+      description: isEmpty
+        ? "Connect your first social account across LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, or Bluesky."
+        : "Try clearing filters or search by a different handle or account.",
+      title: isEmpty ? "No connections yet" : "No matching connections",
+      variant: "connections",
+    });
+  }
+
+  return PealSettingsListCard(h, {
+    children: sorted.map((connection) =>
+      h.div
+        .key(connection.id)
+        .class(
+          "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-5 py-3.5 transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40 md:grid-cols-12 md:gap-4",
+        )
+        .children(
+          h.div
+            .class("flex min-w-0 items-center gap-3 md:col-span-4")
+            .children(
+              PealPlatformAvatar(h, { platform: connection.platform }),
+              h.div
+                .class("min-w-0")
+                .children(
+                  h.p
+                    .class("truncate text-[13.5px] font-medium text-foreground")
+                    .children(connection.name),
+                  viewState.showHandle &&
+                    h.p.class("truncate text-xs text-muted-foreground").children(connection.handle),
+                ),
+            ),
+          h.div
+            .class("hidden items-center gap-2 md:col-span-2 md:flex")
+            .children(
+              h.span
+                .class("text-[13px] text-foreground")
+                .children(connectionPlatformLabel(connection)),
+            ),
+          h.div
+            .class(
+              "order-3 col-span-2 flex flex-wrap items-center gap-2 pl-11 md:order-none md:col-span-2 md:pl-0",
+            )
+            .children(
+              PealBadge(h, {
+                label: connectionBadgeLabel(connection),
+                tone: connection.paused === true ? "neutral" : healthTone[connection.health],
+              }),
+              viewState.showRenewal &&
+                connection.expiresInDays !== null &&
+                connection.health === "connected" &&
+                connection.paused !== true &&
+                h.span
+                  .class("text-xs tabular-nums text-muted-foreground")
+                  .children(
+                    connection.expiresInDays <= 0
+                      ? "Auto-renews"
+                      : `Renews in ${String(connection.expiresInDays)}d`,
+                  ),
+            ),
+          h.div
+            .class(
+              "order-4 col-span-2 flex flex-wrap items-center gap-2 pl-11 md:order-none md:col-span-3 md:justify-end md:pl-0",
+            )
+            .children(
+              connection.platform === "youtube" &&
+                h.a
+                  .attrs({
+                    href: "https://myaccount.google.com/permissions",
+                    rel: "noopener noreferrer",
+                    target: "_blank",
+                  })
+                  .class(
+                    "text-xs text-muted-foreground underline decoration-border underline-offset-2 transition-colors hover:text-foreground",
+                  )
+                  .children("Google permissions"),
+              connection.platform === "x" &&
+                PealSwitch(h, {
+                  checked: connection.xAnalyticsOptIn,
+                  ...(viewState.xStatsUnavailable
+                    ? {
+                        description: "Needs a paid plan or your own X app",
+                        disabled: !connection.xAnalyticsOptIn,
+                      }
+                    : {}),
+                  label: "X stats",
+                  name: `x-analytics-${connection.id}`,
+                  onToggle: (enabled) => options.onToggleXAnalyticsOptIn(connection.id, enabled),
+                }),
+              connection.paused === true &&
+                viewState.canResume &&
+                PealButton(h, {
+                  ariaLabel: `Resume ${connection.name}`,
+                  children: ["Resume"],
+                  onPress: options.onResumeConnections([connection.id]),
+                  size: "sm",
+                  variant: "secondary",
+                }),
+              connection.health !== "connected" &&
+                PealButton(h, {
+                  children: ["Reconnect"],
+                  onPress: options.onReconnectConnection(connection.id),
+                  size: "sm",
+                  variant: "secondary",
+                }),
+            ),
+          h.div.class("order-2 flex items-center justify-end md:order-none md:col-span-1").children(
+            PealActionMenu(h, {
+              ariaLabel: `Actions for ${connection.name}`,
+              items: [
+                {
+                  id: "copy-handle",
+                  label: "Copy handle",
+                  onSelect: options.onCopyHandle(connection.handle),
+                },
+                {
+                  id: "reconnect",
+                  label: "Reconnect OAuth",
+                  onSelect: options.onReconnectConnection(connection.id),
+                },
+                {
+                  danger: true,
+                  id: "disconnect",
+                  label: "Disconnect",
+                  onSelect: options.onDisconnectConnection(connection.id),
+                },
+              ],
+              onClose: options.onCloseMenus,
+              onToggle: options.onToggleRowMenu(`conn-${connection.id}`),
+              open: options.openRowMenuId === `conn-${connection.id}`,
+            }),
+          ),
+        ),
+    ),
+    columns: [
+      { className: "md:col-span-4", label: "Account" },
+      { className: "md:col-span-2", label: "Platform" },
+      { className: "md:col-span-2", label: "Health" },
+      { align: "right", className: "md:col-span-4", label: "" },
+    ],
+    footerText: formatViewingCount(sorted.length, workspace.connections.length, "connection"),
+    headerClassName: "md:grid-cols-12",
+  });
+};
+
+const renderConnectLinksCard = <M>(h: Html.H<M>, options: WorkspaceConnectionsViewOptions<M>) => {
+  const { workspace } = options;
+  const connectLinks = workspace.connectLinks ?? [];
+  if (connectLinks.length === 0) {
+    return false;
+  }
+
+  return PealSettingsGroup(h, {
+    children: connectLinks.map((link) => {
+      const copyUrl =
+        connectLinks.length === 1 && workspace.clientConnectLink.trim().length > 0
+          ? workspace.clientConnectLink
+          : null;
+
+      return PealSettingsGroupItem(h, {
+        children: [
+          h.div.class("flex flex-wrap items-center gap-2").children(
+            PealBadge(h, {
+              label: `${String(link.uses)}/${String(link.maxUses)} uses`,
+              tone: "blue",
+            }),
+            copyUrl !== null &&
+              options.onCopyConnectLink !== undefined &&
+              PealCopyButton(h, {
+                ariaLabel: `Copy connect link for ${link.label}`,
+                copied: options.copiedFieldId === `connect-link-${link.id}`,
+                onCopy: options.onCopyConnectLink(link.id, copyUrl),
+              }),
+            options.onRevokeConnectLink !== undefined &&
+              PealButton(h, {
+                children: ["Revoke"],
+                onPress: options.onRevokeConnectLink(link.id),
+                size: "sm",
+                variant: "danger",
+              }),
+          ),
+        ],
+        description: `Expires ${link.expiresAtLabel}`,
+        key: `connect-link-${link.id}`,
+        layout: "inline",
+        title: link.label,
+      });
+    }),
+    description: "Links that let a client connect accounts without a Peal login.",
+    key: "active-connect-links-group",
+    title: "Active client connect links",
+  });
+};
+
 /** `/:workspace/settings/connections` — Filterable/sortable social account connections table. */
 export const WorkspaceConnectionsSettingsView = <M>(
   h: Html.H<M>,
@@ -707,373 +1128,34 @@ export const WorkspaceConnectionsSettingsView = <M>(
     tier: workspace.planTier,
     xBillingMode: workspace.xBillingMode,
   });
-  const query = options.searchQuery.trim().toLowerCase();
-
-  const filtered = workspace.connections.filter((connection) => {
-    if (options.onlyExpiring && connection.health === "connected") {
-      return false;
-    }
-
-    if (options.platformFilter !== "all" && connection.platform !== options.platformFilter) {
-      return false;
-    }
-
-    if (options.healthFilter !== "all" && connection.health !== options.healthFilter) {
-      return false;
-    }
-
-    if (query.length > 0) {
-      const haystack = `${connection.name} ${connection.handle} ${connectionPlatformLabel(connection)}`;
-
-      if (!haystack.toLowerCase().includes(query)) {
-        return false;
-      }
-    }
-
-    return true;
-  });
-
-  const sorted = filtered.toSorted((left, right) => {
-    if (options.sort === "expiry") {
-      return expiryScore(left) - expiryScore(right);
-    }
-
-    if (options.sort === "platform") {
-      return left.platform.localeCompare(right.platform) || left.name.localeCompare(right.name);
-    }
-
-    return left.name.localeCompare(right.name);
-  });
-
-  const showHandle = options.displayProps.includes("handle");
-  const showRenewal = options.displayProps.includes("renewal");
+  const sorted = filterAndSortConnections(options);
   const displayDirty =
     options.sort !== "name" ||
     options.onlyExpiring ||
     options.displayProps.length !== defaultConnectionsDisplayProps.length;
-
-  const platformCount = (platform: SocialPlatform): number =>
-    workspace.connections.filter((c) => c.platform === platform).length;
-  const healthCount = (health: ConnectionHealth): number =>
-    workspace.connections.filter((c) => c.health === health).length;
-
   const paused = workspace.connections.filter((connection) => connection.paused === true);
   const activeCount = activeConnections(workspace).length;
   const limit = accountLimitOnPlan(workspace, workspace.planTier);
   const canResume = limit === null || activeCount < limit;
   const canResumeAll = limit === null || workspace.connections.length <= limit;
-  const notice = accountLimitNotice({ activeCount, limit, pausedCount: paused.length, workspace });
 
   return h.div.class("space-y-4").children(
-    notice !== null &&
-      PealCallout(h, {
-        action: [
-          canResumeAll && paused.length > 0
-            ? PealButton(h, {
-                children: ["Resume all"],
-                onPress: options.onResumeConnections(paused.map((connection) => connection.id)),
-                size: "sm",
-                variant: "primary",
-              })
-            : PealButton(h, {
-                children: ["See plans"],
-                onPress: options.onSeePlans,
-                size: "sm",
-                variant: "primary",
-              }),
-        ],
-        body: notice.body,
-        key: "account-limit-notice",
-        title: notice.title,
-        tone: "warning",
-      }),
-    PealFilterSortBar(h, {
-      activeFilterCategory: options.activeFilterCategory,
-      display: {
-        isDirty: displayDirty,
-        onReset: options.onResetDisplay,
-        ordering: {
-          id: "conn-sort",
-          label: "Ordering",
-          onChange: (value) => options.onChangeSort(isConnectionsSort(value) ? value : "name"),
-          options: [
-            { label: "Name A–Z", value: "name" },
-            { label: "Token expiry", value: "expiry" },
-            { label: "Platform", value: "platform" },
-          ],
-          value: options.sort,
-        },
-        properties: connectionsPropertyLabels.map((prop) => ({
-          active: options.displayProps.includes(prop.id),
-          id: prop.id,
-          label: prop.label,
-          onToggle: options.onToggleDisplayProp(prop.id),
-        })),
-        toggles: [
-          {
-            checked: options.onlyExpiring,
-            id: "only-expiring",
-            label: "Show only expiring tokens",
-            onToggle: options.onToggleOnlyExpiring,
-          },
-        ],
-      },
-      filterQuery: options.filterQuery,
-      filters: [
-        {
-          ...(options.platformFilter !== "all"
-            ? { activeLabel: socialPlatformMeta[options.platformFilter].label }
-            : {}),
-          icon: pealIcons.globe,
-          id: "conn-platform-filter",
-          label: "Platform",
-          onChange: (value) =>
-            options.onChangePlatformFilter(isPlatformFilter(value) ? value : "all"),
-          onClear: options.onChangePlatformFilter("all"),
-          options: [
-            { count: workspace.connections.length, label: "All platforms", value: "all" },
-            ...allSocialPlatforms.map((platform) => ({
-              count: platformCount(platform),
-              label: socialPlatformMeta[platform].label,
-              value: platform,
-            })),
-          ],
-          value: options.platformFilter,
-        },
-        {
-          ...(options.healthFilter !== "all"
-            ? { activeLabel: healthLabel[options.healthFilter] }
-            : {}),
-          icon: pealIcons.clock,
-          id: "conn-health-filter",
-          label: "Health",
-          onChange: (value) =>
-            options.onChangeHealthFilter(isConnectionHealthFilter(value) ? value : "all"),
-          onClear: options.onChangeHealthFilter("all"),
-          options: [
-            { count: workspace.connections.length, label: "All statuses", value: "all" },
-            {
-              count: healthCount("connected"),
-              dotClass: healthDotClass.connected,
-              label: "Connected",
-              value: "connected",
-            },
-            {
-              count: healthCount("expiringSoon"),
-              dotClass: healthDotClass.expiringSoon,
-              label: "Expiring soon",
-              value: "expiringSoon",
-            },
-            {
-              count: healthCount("reconnectRequired"),
-              dotClass: healthDotClass.reconnectRequired,
-              label: "Reconnect required",
-              value: "reconnectRequired",
-            },
-          ],
-          value: options.healthFilter,
-        },
-      ],
-      onBackFilterCategory: options.onBackFilterCategory,
-      onChangeFilterQuery: options.onChangeFilterQuery,
-      onChangeSearch: options.onChangeSearch,
-      onClearAll: options.onClearFilters,
-      onCloseMenu: options.onCloseMenus,
-      onOpenFilterCategory: options.onOpenFilterCategory,
-      onToggleMenu: options.onToggleFilterBarMenu,
-      openMenu: options.openFilterBarMenu,
-      searchAriaLabel: "Search connections",
-      searchPlaceholder: "Search handle or account…",
-      searchValue: options.searchQuery,
+    renderConnectionsPausedCallout(h, options, paused, activeCount, limit, canResumeAll),
+    renderConnectionsFilterBar(h, options, displayDirty),
+    renderConnectionsListBody(h, options, sorted, {
+      canResume,
+      showHandle: options.displayProps.includes("handle"),
+      showRenewal: options.displayProps.includes("renewal"),
+      xStatsUnavailable,
     }),
-    sorted.length === 0 &&
-      PealEmptyState(h, {
-        action: [
-          PealButton(h, {
-            children: ["Add connection"],
-            onPress: options.onOpenAddConnectionModal,
-            size: "sm",
-            variant: "primary",
-          }),
-        ],
-        description:
-          options.workspace.connections.length === 0
-            ? "Connect your first social account across LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, or Bluesky."
-            : "Try clearing filters or connect a new social account.",
-        title:
-          options.workspace.connections.length === 0
-            ? "No connections yet"
-            : "No matching connections",
-        variant: "connections",
-      }),
-    sorted.length > 0 &&
-      PealSettingsListCard(h, {
-        children: sorted.map((connection) =>
-          h.div
-            .key(connection.id)
-            .class(
-              "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-5 py-3.5 transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40 md:grid-cols-12 md:gap-4",
-            )
-            .children(
-              h.div
-                .class("flex min-w-0 items-center gap-3 md:col-span-4")
-                .children(
-                  PealPlatformAvatar(h, { platform: connection.platform }),
-                  h.div
-                    .class("min-w-0")
-                    .children(
-                      h.p
-                        .class("truncate text-[13.5px] font-medium text-foreground")
-                        .children(connection.name),
-                      showHandle &&
-                        h.p
-                          .class("truncate text-xs text-muted-foreground")
-                          .children(connection.handle),
-                    ),
-                ),
-              h.div
-                .class("hidden items-center gap-2 md:col-span-2 md:flex")
-                .children(
-                  h.span
-                    .class("text-[13px] text-foreground")
-                    .children(connectionPlatformLabel(connection)),
-                ),
-              h.div
-                .class(
-                  "order-3 col-span-2 flex flex-wrap items-center gap-2 pl-11 md:order-none md:col-span-3 md:pl-0",
-                )
-                .children(
-                  PealBadge(h, {
-                    label: connectionBadgeLabel(connection),
-                    tone: connection.paused === true ? "neutral" : healthTone[connection.health],
-                  }),
-                  showRenewal &&
-                    connection.expiresInDays !== null &&
-                    connection.health === "connected" &&
-                    connection.paused !== true &&
-                    h.span
-                      .class("text-xs tabular-nums text-muted-foreground")
-                      .children(
-                        connection.expiresInDays <= 0
-                          ? "Auto-renews"
-                          : `Renews in ${String(connection.expiresInDays)}d`,
-                      ),
-                ),
-              h.div
-                .class("order-2 flex items-center justify-end gap-2 md:order-none md:col-span-3")
-                .children(
-                  connection.platform === "youtube" &&
-                    h.a
-                      .attrs({
-                        href: "https://myaccount.google.com/permissions",
-                        rel: "noopener noreferrer",
-                        target: "_blank",
-                      })
-                      .class(
-                        "text-xs text-muted-foreground underline decoration-border underline-offset-2 transition-colors hover:text-foreground",
-                      )
-                      .children("Google permissions"),
-                  connection.platform === "x" &&
-                    PealSwitch(h, {
-                      checked: connection.xAnalyticsOptIn,
-                      ...(xStatsUnavailable
-                        ? {
-                            description: "Needs a paid plan or your own X app",
-                            disabled: !connection.xAnalyticsOptIn,
-                          }
-                        : {}),
-                      label: "X stats",
-                      name: `x-analytics-${connection.id}`,
-                      onToggle: (enabled) =>
-                        options.onToggleXAnalyticsOptIn(connection.id, enabled),
-                    }),
-                  connection.paused === true &&
-                    canResume &&
-                    PealButton(h, {
-                      ariaLabel: `Resume ${connection.name}`,
-                      children: ["Resume"],
-                      onPress: options.onResumeConnections([connection.id]),
-                      size: "sm",
-                      variant: "secondary",
-                    }),
-                  connection.health !== "connected" &&
-                    PealButton(h, {
-                      children: ["Reconnect"],
-                      onPress: options.onReconnectConnection(connection.id),
-                      size: "sm",
-                      variant: "secondary",
-                    }),
-                  PealActionMenu(h, {
-                    ariaLabel: `Actions for ${connection.name}`,
-                    items: [
-                      {
-                        id: "copy-handle",
-                        label: "Copy handle",
-                        onSelect: options.onCopyHandle(connection.handle),
-                      },
-                      {
-                        id: "reconnect",
-                        label: "Reconnect OAuth",
-                        onSelect: options.onReconnectConnection(connection.id),
-                      },
-                      {
-                        danger: true,
-                        id: "disconnect",
-                        label: "Disconnect",
-                        onSelect: options.onDisconnectConnection(connection.id),
-                      },
-                    ],
-                    onClose: options.onCloseMenus,
-                    onToggle: options.onToggleRowMenu(`conn-${connection.id}`),
-                    open: options.openRowMenuId === `conn-${connection.id}`,
-                  }),
-                ),
-            ),
-        ),
-        columns: [
-          { className: "md:col-span-4", label: "Account" },
-          { className: "md:col-span-2", label: "Platform" },
-          { className: "md:col-span-3", label: "Health" },
-          { align: "right", className: "md:col-span-3", label: "" },
-        ],
-        footerText: formatViewingCount(sorted.length, workspace.connections.length, "connection"),
-        headerClassName: "md:grid-cols-12",
-      }),
-    (workspace.connectLinks ?? []).length > 0 &&
-      PealSettingsGroup(h, {
-        children: (workspace.connectLinks ?? []).map((link) =>
-          PealSettingsGroupItem(h, {
-            children: [
-              h.div.class("flex items-center gap-2").children(
-                PealBadge(h, {
-                  label: `${String(link.uses)}/${String(link.maxUses)} uses`,
-                  tone: "blue",
-                }),
-                options.onRevokeConnectLink !== undefined &&
-                  PealButton(h, {
-                    children: ["Revoke"],
-                    onPress: options.onRevokeConnectLink(link.id),
-                    size: "sm",
-                    variant: "danger",
-                  }),
-              ),
-            ],
-            description: `Expires ${link.expiresAtLabel}`,
-            key: `connect-link-${link.id}`,
-            layout: "inline",
-            title: link.label,
-          }),
-        ),
-        description: "Links that let a client connect accounts without a Peal login.",
-        key: "active-connect-links-group",
-        title: "Active client connect links",
-      }),
+    renderConnectLinksCard(h, options),
   );
 };
 
 interface WorkspaceMembersViewOptions<M> {
   readonly activeFilterCategory: string | null;
   readonly activeTab: MembersTab;
+  readonly copiedFieldId?: string | null;
   readonly displayProps: readonly string[];
   readonly filterQuery: string;
   readonly onBackFilterCategory: M;
@@ -1208,6 +1290,29 @@ export const WorkspaceMembersSettingsView = <M>(
         searchValue: options.searchQuery,
       }),
     options.activeTab === "members" &&
+      sortedMembers.length === 0 &&
+      PealEmptyState(h, {
+        ...(workspace.members.length > 0
+          ? {
+              action: [
+                PealButton(h, {
+                  children: ["Clear filters"],
+                  onPress: options.onClearFilters,
+                  size: "sm",
+                  variant: "secondary",
+                }),
+              ],
+            }
+          : {}),
+        description:
+          workspace.members.length > 0
+            ? "Try clearing filters or searching by a different name or email."
+            : "Invite teammates to collaborate in this workspace.",
+        title: workspace.members.length > 0 ? "No matching members" : "No members yet",
+        variant: "invitations",
+      }),
+    options.activeTab === "members" &&
+      sortedMembers.length > 0 &&
       PealSettingsListCard(h, {
         children: sortedMembers.map((member) => {
           const isSoleOwner = member.role === "owner" && ownerCount <= 1;
@@ -1222,7 +1327,7 @@ export const WorkspaceMembersSettingsView = <M>(
               h.div
                 .class(
                   cx(
-                    "flex min-w-0 items-center gap-3",
+                    "flex w-full min-w-0 items-center gap-3 md:w-auto",
                     showMfa ? "md:col-span-6" : "md:col-span-8",
                   ),
                 )
@@ -1324,7 +1429,12 @@ export const WorkspaceMembersSettingsView = <M>(
                   h.p.class("text-xs text-muted-foreground").children(invite.validity),
                 ),
               h.div.class("flex items-center gap-2").children(
-                PealBadge(h, { label: invite.role, tone: "neutral" }),
+                PealBadge(h, { label: memberRoleLabels[invite.role], tone: "neutral" }),
+                PealCopyButton(h, {
+                  ariaLabel: `Copy invite link for ${invite.email}`,
+                  copied: options.copiedFieldId === `invite-${invite.id}`,
+                  onCopy: options.onCopyInviteLink(invite.id, invite.email),
+                }),
                 PealActionMenu(h, {
                   ariaLabel: `Actions for ${invite.email}`,
                   items: [
@@ -1764,7 +1874,9 @@ export const WorkspaceBillingSettingsView = <M>(
                       onPress: options.onChangePlanTier(tier),
                       size: "sm",
                       variant:
-                        planRank(tier) > planRank(workspace.planTier) ? "primary" : "secondary",
+                        planRank(tier) === planRank(workspace.planTier) + 1
+                          ? "primary"
+                          : "secondary",
                     }),
                   ),
                 );
@@ -1776,7 +1888,7 @@ export const WorkspaceBillingSettingsView = <M>(
                 "mt-4 border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground",
               )
               .children(
-                "Paid plans are billed monthly in USD (excl. tax) by Sold through Link, LLC (merchant of record), which adds applicable sales tax or VAT at checkout. Consumers keep a 14-day right of withdrawal and free consumer mediation. See our ",
+                "Paid plans are billed monthly in USD (excl. tax). Sold through Link, LLC (merchant of record), which adds applicable sales tax or VAT at checkout. Consumers keep a 14-day right of withdrawal and free consumer mediation. See our ",
                 h.a
                   .attrs({
                     href: "https://peal.social/legal/terms-of-service",
@@ -1925,30 +2037,38 @@ export const WorkspaceBillingSettingsView = <M>(
                     }),
                 ),
             workspace.invoices.length > 0 &&
-              PealSettingsListCard(h, {
-                children: workspace.invoices.map((invoice) =>
-                  h.div
-                    .key(invoice.id)
-                    .class("flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-xs")
-                    .children(
-                      h.div.children(
-                        h.p.class("font-medium text-foreground").children(invoice.period),
-                        h.p.class("text-muted-foreground").children(invoice.date),
+              h.div.class("border-t border-border pt-4").children(
+                h.div
+                  .class("mb-2 flex items-center justify-between gap-2")
+                  .children(
+                    h.h3.class("text-[13.5px] font-medium text-foreground").children("Invoices"),
+                    h.span
+                      .class("text-xs tabular-nums text-muted-foreground")
+                      .children(`${String(workspace.invoices.length)} records`),
+                  ),
+                h.div.class("divide-y divide-border").children(
+                  workspace.invoices.map((invoice) =>
+                    h.div
+                      .key(invoice.id)
+                      .class("flex flex-wrap items-center justify-between gap-3 py-3 text-xs")
+                      .children(
+                        h.div.children(
+                          h.p.class("font-medium text-foreground").children(invoice.period),
+                          h.p.class("text-muted-foreground").children(invoice.date),
+                        ),
+                        h.div.class("flex items-center gap-2.5").children(
+                          h.span
+                            .class("font-mono font-medium tabular-nums text-foreground")
+                            .children(formatUsdCents(invoice.amountCents)),
+                          PealBadge(h, {
+                            label: invoice.status === "paid" ? "Paid" : "Upcoming",
+                            tone: invoice.status === "paid" ? "success" : "neutral",
+                          }),
+                        ),
                       ),
-                      h.div.class("flex items-center gap-2.5").children(
-                        h.span
-                          .class("font-mono font-medium tabular-nums text-foreground")
-                          .children(formatUsdCents(invoice.amountCents)),
-                        PealBadge(h, {
-                          label: invoice.status === "paid" ? "Paid" : "Upcoming",
-                          tone: invoice.status === "paid" ? "success" : "neutral",
-                        }),
-                      ),
-                    ),
+                  ),
                 ),
-                listHeader: "Invoices",
-                listHeaderMeta: `${String(workspace.invoices.length)} records`,
-              }),
+              ),
           ),
         ],
         description: "Your card, your invoices, and a cancel button.",
@@ -2384,9 +2504,22 @@ export const WorkspaceSecuritySettingsView = <M>(
       PealSettingsListCard(h, {
         children: [
           sortedLogs.length === 0 &&
-            h.div
-              .class("px-5 py-8 text-center text-xs text-muted-foreground")
-              .children("No matching audit events."),
+            h.div.class("flex flex-col items-center gap-3 px-5 py-8 text-center").children(
+              h.p
+                .class("text-xs text-muted-foreground")
+                .children(
+                  workspace.auditLogs.length === 0
+                    ? "No audit events recorded yet."
+                    : "No matching audit events.",
+                ),
+              workspace.auditLogs.length > 0 &&
+                PealButton(h, {
+                  children: ["Clear filters"],
+                  onPress: options.onClearAuditFilters,
+                  size: "sm",
+                  variant: "secondary",
+                }),
+            ),
           ...sortedLogs.map((entry) =>
             h.div
               .key(entry.id)

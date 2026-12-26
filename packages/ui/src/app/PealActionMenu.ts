@@ -79,22 +79,26 @@ export const PealActionMenu = <M>(h: Html.H<M>, options: PealActionMenuOptions<M
                   "data-slot": "menu-popup",
                 })
                 .class(
-                  "w-44 overflow-hidden rounded-2xl border border-gray-200 bg-white p-1 shadow-xl shadow-black/10 outline-none dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/60",
+                  "min-w-44 max-w-64 overflow-hidden rounded-2xl border border-gray-200 bg-white p-1 shadow-xl shadow-black/10 outline-none dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/60",
                 ),
             )
             .children(
               options.items.map((item) =>
                 menu
                   .item({
-                    element: h.div.class(
-                      cx(
-                        "flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium select-none transition-colors outline-none",
-                        item.disabled === true ? "cursor-not-allowed opacity-45" : "cursor-pointer",
-                        item.danger === true
-                          ? "text-red-600 hover:bg-red-50 data-[highlighted]:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40 dark:data-[highlighted]:bg-red-950/40"
-                          : "text-foreground hover:bg-muted data-[highlighted]:bg-muted",
+                    element: h.div
+                      .attr("data-slot", "menu-item")
+                      .class(
+                        cx(
+                          "flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium select-none transition-colors outline-none",
+                          item.disabled === true
+                            ? "cursor-not-allowed opacity-45"
+                            : "cursor-pointer",
+                          item.danger === true
+                            ? "text-red-700 hover:bg-red-50 data-[highlighted]:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40 dark:data-[highlighted]:bg-red-950/40"
+                            : "text-foreground hover:bg-muted data-[highlighted]:bg-muted",
+                        ),
                       ),
-                    ),
                     value: item.id,
                   })
                   .children(item.label),

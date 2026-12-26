@@ -7,6 +7,7 @@ import {
   PealInput,
   PealMarkSvg,
   PealPlatformLabel,
+  PealTextarea,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import type { ReviewPart, ReviewTarget } from "../../state/ReviewContent.ts";
@@ -118,7 +119,11 @@ const renderRecordedDecision = <M>(h: Html.H<M>, decision: SampleReviewDecision)
   const comment = decision.comment.length > 0 ? ` — "${decision.comment}"` : "";
 
   return h.p
-    .class("text-xs text-emerald-700 dark:text-emerald-400")
+    .class(
+      decision.decision === "changesRequested"
+        ? "text-xs text-amber-700 dark:text-amber-400"
+        : "text-xs text-emerald-700 dark:text-emerald-400",
+    )
     .children(
       `Recorded by ${decision.reviewerName ?? ""}${when}: ${decisionLabel[decision.decision]}${comment}`,
     );
@@ -143,27 +148,98 @@ const renderReviewNotices = <M>(
     }),
 ];
 
-const renderReviewPost = <M>(h: Html.H<M>, context: ReviewPostContext<M>) => {
+const buildReviewPostMediaMap = (
+  workspaceMediaById: ReadonlyMap<string, ReviewMediaItem>,
+  postMedia: readonly ReviewMediaItem[] | undefined,
+): ReadonlyMap<string, ReviewMediaItem> =>
+  new Map<string, ReviewMediaItem>([
+    ...workspaceMediaById,
+    ...(postMedia ?? []).map((item) => [item.id, item] as const),
+  ]);
+
+const hasMissingReviewMedia = (
+  parts: readonly ReviewPart[],
+  targets: readonly ReviewTarget[] | undefined,
+  mediaById: ReadonlyMap<string, ReviewMediaItem>,
+): boolean => targets !== undefined && missingReviewMedia(parts, targets, mediaById).length > 0;
+
+const resolveReviewCommentValue = (
+  draft: string | undefined,
+  decision: SampleReviewDecision | undefined,
+): string => draft ?? decision?.comment ?? "";
+
+const resolveReviewPostState = <M>(context: ReviewPostContext<M>) => {
   const { nameValid, options, post, workspaceMediaById } = context;
   const decision = options.decisions.find((d) => d.postId === post.id);
-  const currentStatus = decision?.decision ?? "pending";
   const isBusy = options.submittingPostId === post.id;
   const parts = resolveReviewParts(post, options.postPartsById?.[post.id]);
   const targets = options.postTargetsById?.[post.id];
-  const mediaById = new Map<string, ReviewMediaItem>([
-    ...workspaceMediaById,
-    ...(options.postMediaById?.[post.id] ?? []).map((item) => [item.id, item] as const),
-  ]);
+  const mediaById = buildReviewPostMediaMap(workspaceMediaById, options.postMediaById?.[post.id]);
   const isUnavailable = options.unavailablePostIds?.includes(post.id) === true;
-  const isMediaMissing =
-    targets !== undefined && missingReviewMedia(parts, targets, mediaById).length > 0;
-  const cannotAnswer = !nameValid || isBusy || isUnavailable;
+
+  return {
+    cannotAnswer: !nameValid || isBusy || isUnavailable,
+    commentValue: resolveReviewCommentValue(options.commentDrafts[post.id], decision),
+    currentStatus: decision?.decision ?? "pending",
+    decision,
+    isBusy,
+    isMediaMissing: hasMissingReviewMedia(parts, targets, mediaById),
+    isUnavailable,
+    mediaById,
+    parts,
+    targets,
+  };
+};
+
+const renderReviewActionButtons = <M>(
+  h: Html.H<M>,
+  params: {
+    readonly cannotAnswer: boolean;
+    readonly isBusy: boolean;
+    readonly isMediaMissing: boolean;
+    readonly nameValid: boolean;
+    readonly onRecordDecision: ExternalReviewViewOptions<M>["onRecordDecision"];
+    readonly postId: string;
+  },
+) => {
+  const buttonLabel = params.isBusy ? "Saving…" : "Request changes";
+  const approveLabel = params.isBusy ? "Saving…" : "Approve";
+
+  return h.div.class("flex flex-wrap items-center justify-end gap-2 pt-1").children(
+    params.cannotAnswer &&
+      !params.nameValid &&
+      h.span
+        .class("mr-auto text-xs text-muted-foreground")
+        .children("Enter your name above to respond"),
+    PealButton(h, {
+      children: [buttonLabel],
+      disabled: params.cannotAnswer,
+      focusableWhenDisabled: true,
+      onPress: params.onRecordDecision(params.postId, "changesRequested"),
+      size: "sm",
+      variant: "secondary",
+    }),
+    PealButton(h, {
+      children: [approveLabel],
+      disabled: params.cannotAnswer || params.isMediaMissing,
+      focusableWhenDisabled: true,
+      onPress: params.onRecordDecision(params.postId, "approved"),
+      size: "sm",
+      variant: "primary",
+    }),
+  );
+};
+
+const renderReviewPost = <M>(h: Html.H<M>, context: ReviewPostContext<M>) => {
+  const { nameValid, options, post } = context;
+  const state = resolveReviewPostState(context);
+  const { decision, isMediaMissing, isUnavailable } = state;
 
   return PealCard(h, {
     action: [
       PealBadge(h, {
-        label: decisionLabel[currentStatus],
-        tone: decisionTone[currentStatus],
+        label: decisionLabel[state.currentStatus],
+        tone: decisionTone[state.currentStatus],
       }),
     ],
     children: [
@@ -179,41 +255,32 @@ const renderReviewPost = <M>(h: Html.H<M>, context: ReviewPostContext<M>) => {
           renderPostVersions(h, {
             explicitXParts: options.postXPartsById?.[post.id],
             keyPrefix: `rev-${post.id}`,
-            mediaById,
+            mediaById: state.mediaById,
             post,
-            shared: parts,
-            targets,
+            shared: state.parts,
+            targets: state.targets,
           }),
-        renderReviewFirstComments(h, post, targets),
-        PealInput(h, {
+        renderReviewFirstComments(h, post, state.targets),
+        PealTextarea(h, {
           id: `review-note-${post.id}`,
           label: "Comment",
           onInput: (value) => options.onChangeComment(post.id, value),
           placeholder: "Optional feedback…",
-          value: options.commentDrafts[post.id] ?? decision?.comment ?? "",
+          rows: 2,
+          value: state.commentValue,
         }),
         decision !== undefined &&
           decision.reviewerName !== null &&
           renderRecordedDecision(h, decision),
         ...renderReviewNotices(h, { isMediaMissing, isUnavailable }),
-        h.div.class("flex flex-wrap items-center justify-end gap-2 pt-1").children(
-          PealButton(h, {
-            children: [isBusy ? "Saving…" : "Request changes"],
-            disabled: cannotAnswer,
-            focusableWhenDisabled: true,
-            onPress: options.onRecordDecision(post.id, "changesRequested"),
-            size: "sm",
-            variant: "secondary",
-          }),
-          PealButton(h, {
-            children: [isBusy ? "Saving…" : "Approve"],
-            disabled: cannotAnswer || isMediaMissing,
-            focusableWhenDisabled: true,
-            onPress: options.onRecordDecision(post.id, "approved"),
-            size: "sm",
-            variant: "primary",
-          }),
-        ),
+        renderReviewActionButtons(h, {
+          cannotAnswer: state.cannotAnswer,
+          isBusy: state.isBusy,
+          isMediaMissing,
+          nameValid,
+          onRecordDecision: options.onRecordDecision,
+          postId: post.id,
+        }),
       ),
     ],
     description: post.scheduledAtLabel,
@@ -255,7 +322,7 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
   );
 
   return h.main
-    .class("min-h-screen bg-gray-100 px-4 py-8 dark:bg-obsidian-950 dark:text-white")
+    .class("min-h-dvh bg-gray-100 px-4 py-8 dark:bg-obsidian-950 dark:text-white")
     .children(
       h.div.class("mx-auto max-w-2xl space-y-5").children(
         h.header

@@ -47,7 +47,7 @@ export const PealCard = <M, C extends View.Children<M> = [], A extends View.Chil
               .children(
                 options.title !== undefined &&
                   h.h2
-                    .class("truncate text-[15px] font-medium text-gray-950 dark:text-white")
+                    .class("text-[15px] font-medium text-balance text-gray-950 dark:text-white")
                     .children(options.title),
                 options.description !== undefined &&
                   h.p
@@ -55,7 +55,7 @@ export const PealCard = <M, C extends View.Children<M> = [], A extends View.Chil
                     .children(options.description),
               ),
             options.action !== undefined &&
-              h.div.class("flex shrink-0 items-center gap-2").children(options.action),
+              h.div.class("flex shrink-0 flex-wrap items-center gap-2").children(options.action),
           ),
       h.div.class(hasHeader ? "px-6 pt-4 pb-6" : "p-6").children(options.children),
     );

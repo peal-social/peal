@@ -4,7 +4,7 @@ import { cx } from "../tokens/cx.ts";
 import { PealIcon, pealIcons } from "./PealIcon.ts";
 
 /**
- * Soft container surface (`rounded-2xl lg:rounded-3xl bg-gray-50 dark:bg-obsidian-900`).
+ * Soft container surface (`rounded-2xl bg-gray-50 dark:bg-obsidian-900`).
  */
 export const PealShadowBox = <M, C extends View.Children<M> = []>(
   h: Html.H<M>,
@@ -19,7 +19,7 @@ export const PealShadowBox = <M, C extends View.Children<M> = []>(
   return root
     .class(
       cx(
-        "w-full rounded-2xl border border-transparent bg-gray-50 p-6 lg:rounded-3xl dark:border-obsidian-700 dark:bg-obsidian-900",
+        "w-full rounded-2xl border border-transparent bg-gray-50 p-6 dark:border-obsidian-700 dark:bg-obsidian-900",
         options.className,
       ),
     )
@@ -96,7 +96,7 @@ export const PealWidgetContainer = <
           h.div
             .class("flex items-center justify-between gap-3")
             .children(
-              h.h3
+              h.h2
                 .class("min-w-0 truncate text-sm font-medium text-gray-900 dark:text-white")
                 .children(options.title),
               options.action !== undefined && h.div.class("shrink-0").children(options.action),
@@ -119,6 +119,7 @@ export const PealWidgetLink = <M>(
   h.button
     .attrs({
       "aria-label": options.ariaLabel,
+      "data-slot": "icon-button",
       type: "button",
     })
     .class(
@@ -157,7 +158,7 @@ export const PealListRow = <M, C extends View.Children<M> = [], T extends View.C
       ? h.button
           .attrs({ type: "button" })
           .class(
-            "flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 rounded-md py-2.5 text-left transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 rounded-md py-2.5 text-left transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
           )
           .on("click", options.onPress)
           .children(lines)
@@ -210,7 +211,7 @@ export const PealMonthlyBars = <M>(
 ) => {
   const high = Math.max(1, options.max ?? Math.max(0, ...options.bars.map((b) => b.value)));
 
-  return h.div.class("grid grid-cols-[auto_minmax(0,1fr)_auto]").children(
+  return h.div.class("grid grid-cols-[minmax(0,auto)_minmax(3rem,1fr)_auto]").children(
     options.bars.map((bar, index) => {
       const share = Math.max(0, Math.min(1, bar.value / high));
       const highlighted = bar.highlighted === true;
@@ -222,16 +223,19 @@ export const PealMonthlyBars = <M>(
       const cells = [
         h.div
           .class(
-            "flex items-center border-t border-gray-100 py-2.5 text-xs dark:border-obsidian-800",
+            "flex min-w-0 max-w-[45vw] items-center border-t border-gray-100 py-2.5 text-xs sm:max-w-48 dark:border-obsidian-800",
           )
           .children(
             h.span
-              .class(cx("inline-flex items-center gap-2", labelColor))
-              .children(bar.icon !== undefined && bar.icon, bar.label),
+              .class(cx("inline-flex min-w-0 items-center gap-2", labelColor))
+              .children(
+                bar.icon !== undefined && bar.icon,
+                h.span.class("truncate").children(bar.label),
+              ),
           ),
         h.div
           .class(
-            "flex items-center border-t border-gray-100 px-3.5 py-2.5 dark:border-obsidian-800",
+            "flex min-w-12 items-center border-t border-gray-100 px-3.5 py-2.5 dark:border-obsidian-800",
           )
           .children(
             h.div
@@ -355,7 +359,7 @@ export const PealSettingsGroupItem = <M, C extends View.Children<M> = []>(
     labelClass = "flex w-full flex-col gap-1";
     controlClass = "flex w-full flex-col gap-2";
   } else if (layout === "inline") {
-    rowClass = "flex flex-row items-center justify-between gap-4 px-6 py-4";
+    rowClass = "flex flex-row flex-wrap items-center justify-between gap-4 px-6 py-4";
     labelClass = "flex min-w-0 flex-1 flex-col gap-0.5";
     controlClass = "flex shrink-0 items-center justify-end gap-2";
   }
@@ -419,7 +423,7 @@ export const PealListItem = <M, C extends View.Children<M> = []>(
   return root
     .class(
       cx(
-        "flex flex-row items-center justify-between gap-4 transition-colors",
+        "flex flex-row flex-wrap items-center justify-between gap-4 transition-colors",
         options.selected === true
           ? "bg-gray-50 dark:bg-obsidian-800"
           : "hover:bg-gray-50/80 dark:hover:bg-obsidian-800/70",

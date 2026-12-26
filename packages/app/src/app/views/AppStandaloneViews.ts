@@ -96,6 +96,7 @@ const renderOnboardingView = (
   return OnboardingWelcomeView(h, {
     email: account.email,
     helpOpen: model.welcomeHelpOpen,
+    isSelfHosted: model.serverBillingEnabled === false,
     ...(needsWorkspaceName
       ? {
           onChangeWorkspaceName: (name: string) =>
@@ -245,9 +246,9 @@ const renderConnectView = (
 };
 
 const renderSessionLoadingCard = (h: Html.H<AppMessage>) =>
-  h.div
+  h.main
     .class(
-      "min-h-screen flex items-center justify-center bg-gray-100 text-foreground dark:bg-obsidian-950",
+      "min-h-dvh flex items-center justify-center bg-gray-100 text-foreground dark:bg-obsidian-950",
     )
     .children(
       h.div
@@ -255,9 +256,9 @@ const renderSessionLoadingCard = (h: Html.H<AppMessage>) =>
           "rounded-2xl border border-gray-200 bg-white px-8 py-6 text-center shadow-xs dark:border-obsidian-800 dark:bg-obsidian-900",
         )
         .children(
-          h.p
+          h.h1
             .class("text-sm font-medium text-gray-950 dark:text-white")
-            .children("Loading your Peal workspace…"),
+            .children("Loading workspace…"),
           h.p
             .class("mt-1 text-xs text-gray-500 dark:text-obsidian-400")
             .children("Verifying session and configuration."),
@@ -265,9 +266,9 @@ const renderSessionLoadingCard = (h: Html.H<AppMessage>) =>
     );
 
 const renderSessionErrorCard = (h: Html.H<AppMessage>, error: string) =>
-  h.div
+  h.main
     .class(
-      "min-h-screen flex items-center justify-center bg-gray-100 px-4 text-foreground dark:bg-obsidian-950",
+      "min-h-dvh flex items-center justify-center bg-gray-100 px-4 text-foreground dark:bg-obsidian-950",
     )
     .children(
       h.div
@@ -275,7 +276,7 @@ const renderSessionErrorCard = (h: Html.H<AppMessage>, error: string) =>
           "max-w-md rounded-2xl border border-gray-200 bg-white px-8 py-6 text-center shadow-xs dark:border-obsidian-800 dark:bg-obsidian-900",
         )
         .children(
-          h.p
+          h.h1
             .class("text-sm font-medium text-gray-950 dark:text-white")
             .children("Unable to verify your session"),
           h.p.class("mt-1.5 text-xs text-gray-500 dark:text-obsidian-400").children(error),
@@ -328,7 +329,7 @@ export const renderStandaloneView = (
   const { account } = model.snapshot;
   const { route } = model;
   const wrap = <C extends View.Children<AppMessage>>(...body: C) =>
-    h.div.class(cx("min-h-screen", isDark && "dark")).children(
+    h.div.class(cx("min-h-dvh", isDark && "dark")).children(
       ...body,
       PealToastStack(h, {
         onDismiss: (id) => AppMessage.DismissedToast({ id }),
@@ -348,6 +349,7 @@ export const renderStandaloneView = (
         invitationSlug: route.params.slug,
         onAccept: AppMessage.AcceptedInvitation(),
         onGoToLogin: AppMessage.NavigatedToLogin(),
+        onSignOut: AppMessage.SignedOut(),
         showLegalLinks: model.serverBillingEnabled === true,
         submitting: model.authSubmitting,
         userEmail: account.email,

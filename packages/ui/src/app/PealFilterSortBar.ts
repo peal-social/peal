@@ -159,6 +159,7 @@ export const PealFilterSortBar = <
       .key(`${filter.id}-${opt.value}`)
       .attrs({
         "aria-selected": selected ? "true" : "false",
+        "data-slot": "filter-option",
         role: "option",
         type: "button",
       })
@@ -178,7 +179,7 @@ export const PealFilterSortBar = <
             opt.dotClass !== undefined &&
               h.span
                 .attr("aria-hidden", "true")
-                .class(`h-2 w-2 shrink-0 rounded-full ${opt.dotClass}`),
+                .class(cx("h-2 w-2 shrink-0 rounded-full", opt.dotClass)),
             h.span.class("truncate").children(opt.label),
           ),
         h.span
@@ -285,7 +286,7 @@ export const PealFilterSortBar = <
           h.kbd
             .attr("aria-hidden", "true")
             .class(
-              "inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-sidebar px-1 font-mono text-[11px] text-muted-foreground",
+              "inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-sidebar px-1 font-mono text-[11px] text-muted-foreground max-sm:hidden pointer-coarse:hidden",
             )
             .children("F"),
         ),
@@ -417,8 +418,9 @@ export const PealFilterSortBar = <
             openMenu === "filter" &&
               h.div
                 .attrs({ "aria-label": "Filter options", role: "dialog" })
+                .attr("data-viewport-cap", "help-popover")
                 .class(
-                  "absolute top-full right-0 z-40 mt-1.5 max-w-[calc(100vw-2rem)] rounded-2xl border border-gray-200 bg-white shadow-xl shadow-black/10 dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/60",
+                  "absolute top-full right-0 z-40 mt-1.5 rounded-2xl border border-gray-200 bg-white shadow-xl shadow-black/10 dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/60",
                 )
                 .children(renderFilterPopoverBody()),
           ),
@@ -460,8 +462,9 @@ export const PealFilterSortBar = <
             openMenu === "display" &&
               h.div
                 .attrs({ "aria-label": "Display options", role: "dialog" })
+                .attr("data-viewport-cap", "popover-scroll help-popover")
                 .class(
-                  "absolute top-full right-0 z-40 mt-1.5 w-80 max-w-[calc(100vw-2rem)] divide-y divide-gray-200 overflow-hidden rounded-2xl border border-gray-200 bg-white text-[13px] shadow-xl shadow-black/10 dark:divide-obsidian-700 dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/60",
+                  "absolute top-full right-0 z-40 mt-1.5 w-80 divide-y divide-gray-200 rounded-2xl border border-gray-200 bg-white text-[13px] shadow-xl shadow-black/10 dark:divide-obsidian-700 dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/60",
                 )
                 .children(
                   // Section 1: Visual View Mode Cards
@@ -613,7 +616,7 @@ export const PealFilterSortBar = <
             return h.span
               .key(`chip-${chip.id}`)
               .class(
-                "inline-flex items-center rounded-lg border border-border bg-card text-xs shadow-2xs",
+                "inline-flex max-w-full items-center rounded-lg border border-border bg-card text-xs shadow-2xs",
               )
               .children(
                 h.span
@@ -639,7 +642,7 @@ export const PealFilterSortBar = <
                       })
                       .class(
                         cx(
-                          "px-2.5 py-1.5 font-medium text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer",
+                          "min-w-0 truncate px-2.5 py-1.5 font-medium text-foreground transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer",
                           !hasClear && "rounded-r-[7px]",
                         ),
                       )
@@ -648,7 +651,7 @@ export const PealFilterSortBar = <
                   : h.span
                       .class(
                         cx(
-                          "px-2.5 py-1.5 font-medium text-foreground",
+                          "min-w-0 truncate px-2.5 py-1.5 font-medium text-foreground",
                           !hasClear && "rounded-r-[7px]",
                         ),
                       )

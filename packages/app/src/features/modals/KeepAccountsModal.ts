@@ -32,7 +32,7 @@ export const KeepAccountsModal = <M>(h: Html.H<M>, options: KeepAccountsModalOpt
         ),
       h.div
         .attrs({ "aria-label": "Accounts to keep active", role: "group" })
-        .class("max-h-72 space-y-1 overflow-y-auto rounded-xl border border-border p-1.5")
+        .class("space-y-1 rounded-xl border border-border p-1.5")
         .children(
           connections.map((connection) => {
             const kept = options.keptAccountIds.includes(connection.id);
@@ -83,7 +83,7 @@ export const KeepAccountsModal = <M>(h: Html.H<M>, options: KeepAccountsModalOpt
         .class("text-xs tabular-nums text-muted-foreground")
         .children(
           full
-            ? `${String(options.keptAccountIds.length)} of ${String(limit)} chosen`
+            ? `${String(options.keptAccountIds.length)} of ${String(limit)} chosen. Uncheck one to select another.`
             : `${String(options.keptAccountIds.length)} of ${String(limit)} chosen. Peal fills the rest with your busiest accounts.`,
         ),
     ],
@@ -106,6 +106,7 @@ export const KeepAccountsModal = <M>(h: Html.H<M>, options: KeepAccountsModalOpt
     ],
     onClose: options.onClose,
     open: true,
+    submitting: options.submitting === true,
     title: "Choose the accounts to keep",
   });
 };

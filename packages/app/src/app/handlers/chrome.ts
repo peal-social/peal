@@ -677,7 +677,7 @@ export const chromeHandlers = {
 
   RemoteActionCompleted: (
     $: AppUpdate<"RemoteActionCompleted">,
-    { error, ok, successMessage }: AppMsg<"RemoteActionCompleted">,
+    { closeModal, error, ok, successMessage }: AppMsg<"RemoteActionCompleted">,
   ) => {
     const seq = $.model.nextSeq;
     const workspace = activeWorkspaceOf($.model.snapshot);
@@ -706,6 +706,7 @@ export const chromeHandlers = {
     }
 
     const basePatch = {
+      ...(closeModal === true ? modalClosePatch : {}),
       authSubmitting: false,
       modalSubmitting: false,
       submittingModalWorkspaceId: null,

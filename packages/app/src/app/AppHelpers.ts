@@ -197,6 +197,7 @@ export const isMemberRole = (value: string): value is SampleTeamMember["role"] =
 export const hasOpenOverlay = (model: {
   readonly commandPaletteOpen: boolean;
   readonly identityMediaMenuOpen: boolean;
+  readonly mobileMenuOpen?: boolean;
   readonly openFilterBarMenu: string | null;
   readonly openRowMenuId: string | null;
   readonly userMenuOpen: boolean;
@@ -205,6 +206,7 @@ export const hasOpenOverlay = (model: {
 }): boolean =>
   model.commandPaletteOpen ||
   model.identityMediaMenuOpen ||
+  model.mobileMenuOpen === true ||
   model.openFilterBarMenu !== null ||
   model.openRowMenuId !== null ||
   model.userMenuOpen ||
@@ -238,19 +240,30 @@ export const isStandaloneRoute = (route: AppRoute): boolean =>
 export const modalClosePatch = {
   activeModal: "none" as const,
   blueskyAppPassword: "",
+  blueskyIdentifier: "",
   checkoutTermsAccepted: false,
   deleteAccountConfirm: "",
   deleteAccountPassword: "",
   deleteWorkspacePhrase: "",
   deleteWorkspaceSlugConfirm: "",
+  inviteEmail: "",
+  newApiKeyName: "",
+  newOAuthAppName: "",
+  newOAuthRedirectUri: "",
   newWebhookEvents: defaultWebhookEvents,
   newWebhookUrl: "",
+  newWorkspaceName: "",
+  newWorkspaceSlug: "",
   pendingMfaBackupCodes: [],
   pendingMfaTotpUri: "",
+  recoveryCodes: [],
   revealTokenLabel: "",
   revealTokenValue: "",
   twoFactorSetupCode: "",
   twoFactorSetupError: null,
+  uploadAltText: "",
+  uploadFilename: "",
+  uploadMediaType: "image/jpeg" as const,
   withdrawConsumerEmail: "",
   withdrawConsumerName: "",
   withdrawError: null,
@@ -262,6 +275,7 @@ export const overlayClosePatch = {
   commandQuery: "",
   filterPopoverQuery: "",
   identityMediaMenuOpen: false,
+  mobileMenuOpen: false,
   openFilterBarMenu: null,
   openRowMenuId: null,
   userMenuOpen: false,

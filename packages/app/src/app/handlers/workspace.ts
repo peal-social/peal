@@ -620,6 +620,10 @@ export const workspaceHandlers = {
         });
       }
 
+      if (tier === "free" && workspace.planTier !== "free" && isLiveMutating($.model)) {
+        return $.evolve({ activeModal: "cancelPlan" as const });
+      }
+
       return changePlan($, tier);
     }
 

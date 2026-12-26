@@ -15,6 +15,8 @@ import {
   PealSettingsListCard,
   PealTabs,
 } from "@peal/ui/app";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import type { Html } from "effect/ui/html";
 import type { OAuthGrantRemote } from "../../api/PealBackendClient.ts";
 import { formatUtcDateBucket, parseLogTimestampMs } from "../../app/AppHelpers.ts";
@@ -42,6 +44,14 @@ const devLogKindLabels: Readonly<Record<SampleDeveloperLog["kind"], string>> = {
 const devLogStatusLabels: Readonly<Record<"2xx" | "errors", string>> = {
   "2xx": "2xx Success",
   errors: "4xx / 5xx Errors",
+};
+
+const decodeJsonPayload = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
+
+const formatJsonPayload = (raw: string): string => {
+  const decoded = decodeJsonPayload(raw);
+
+  return Option.isSome(decoded) ? JSON.stringify(decoded.value, null, 2) : raw;
 };
 
 const mcpEndpointUrl = "https://api.peal.social/api/mcp";
@@ -475,6 +485,9 @@ export const DeveloperMcpSettingsView = <M>(h: Html.H<M>, options: DeveloperMcpV
             code: snippets[options.activeClient],
             lang: mcpSnippetLangs[options.activeClient],
           }),
+          h.p
+            .class("min-w-0 break-all font-mono text-xs text-muted-foreground")
+            .children(`Endpoint: ${endpointUrl} · 18 tools`),
         ),
       ],
       description:
@@ -487,7 +500,7 @@ export const DeveloperMcpSettingsView = <M>(h: Html.H<M>, options: DeveloperMcpV
           onCopy: options.onCopyEndpoint,
         }),
       ],
-      footerHint: `Endpoint: ${endpointUrl} · 18 tools`,
+      footerHint: "18 tools available over Streamable HTTP.",
       fullWidth: true,
       headerAction: [
         PealBadge(h, { label: "Streamable HTTP", tone: "blue" }),
@@ -639,12 +652,13 @@ export const DeveloperWebhooksSettingsView = <M>(
                     ),
                 ),
               h.div.class("flex items-center justify-end gap-1.5 md:col-span-2").children(
-                hook.signingSecret.length > 0 &&
-                  PealCopyButton(h, {
-                    ariaLabel: `Copy signing secret for ${hook.url}`,
-                    copied: options.copiedFieldId === `wh-${hook.id}`,
-                    onCopy: options.onCopySigningSecret(hook.id),
-                  }),
+                hook.signingSecret.length > 0
+                  ? PealCopyButton(h, {
+                      ariaLabel: `Copy signing secret for ${hook.url}`,
+                      copied: options.copiedFieldId === `wh-${hook.id}`,
+                      onCopy: options.onCopySigningSecret(hook.id),
+                    })
+                  : h.span.class("text-xs text-muted-foreground").children("Hidden"),
                 PealActionMenu(h, {
                   ariaLabel: `Actions for ${hook.url}`,
                   items: [
@@ -812,6 +826,14 @@ export const DeveloperLogsSettingsView = <M>(
     (entry) => entry.statusCode >= 400,
   ).length;
 
+  const activeDisplayProps = new Set(options.displayProps);
+  const displayProperties = devLogsPropertyLabels.map(({ id, label }) => ({
+    active: activeDisplayProps.has(id),
+    id,
+    label,
+    onToggle: options.onToggleDisplayProp(id),
+  }));
+
   return h.div.class("space-y-4").children(
     PealFilterSortBar(h, {
       activeFilterCategory: options.activeFilterCategory,
@@ -828,12 +850,7 @@ export const DeveloperLogsSettingsView = <M>(
           ],
           value: options.sort,
         },
-        properties: devLogsPropertyLabels.map((prop) => ({
-          active: options.displayProps.includes(prop.id),
-          id: prop.id,
-          label: prop.label,
-          onToggle: options.onToggleDisplayProp(prop.id),
-        })),
+        properties: displayProperties,
         toggles: [
           {
             checked: options.showVolumeChart,
@@ -899,58 +916,104 @@ export const DeveloperLogsSettingsView = <M>(
     // Calm compact stacked delivery volume chart
     options.showVolumeChart &&
       volumeBars.length > 0 &&
-      h.div
-        .attr("aria-hidden", "true")
-        .class("rounded-2xl border border-border bg-card px-5 py-5")
-        .children(
-          h.div.class("flex h-20 items-end gap-2 border-b border-border").children(
-            volumeBars.map((bar) => {
-              const rawTotal = bar.ok + bar.errors;
-              const totalHeight =
-                rawTotal > 0 ? Math.max(6, Math.round((rawTotal / maxBar) * 64)) : 0;
-              const errHeight =
-                bar.errors > 0
-                  ? Math.min(
-                      totalHeight,
-                      Math.max(4, Math.round((bar.errors / rawTotal) * totalHeight)),
-                    )
-                  : 0;
-              const okHeight = bar.ok > 0 ? Math.max(0, totalHeight - errHeight) : 0;
+      (() => {
+        const totalOk = volumeBars.reduce((sum, bar) => sum + bar.ok, 0);
+        const totalErrors = volumeBars.reduce((sum, bar) => sum + bar.errors, 0);
 
-              return h.div
-                .key(bar.label)
-                .class("flex flex-1 flex-col items-center justify-end gap-0.5")
-                .children(
-                  errHeight > 0 &&
-                    h.div
-                      .attr("style", `height:${String(errHeight)}px`)
-                      .class("w-full max-w-5 rounded-t-xs bg-red-500"),
-                  okHeight > 0 &&
-                    h.div
-                      .attr("style", `height:${String(okHeight)}px`)
-                      .class(
-                        errHeight > 0
-                          ? "w-full max-w-5 bg-emerald-500"
-                          : "w-full max-w-5 rounded-t-xs bg-emerald-500",
+        return h.div
+          .attrs({
+            "aria-label": `Delivery volume across ${String(volumeBars.length)} ${volumeBars.length === 1 ? "day" : "days"}: ${String(totalOk)} successful (2xx), ${String(totalErrors)} errors (4xx–5xx)`,
+            role: "img",
+          })
+          .class("rounded-2xl border border-border bg-card px-5 py-4")
+          .children(
+            h.div
+              .class("mb-3 flex flex-wrap items-center justify-between gap-2 text-xs")
+              .children(
+                h.span
+                  .class("font-medium tabular-nums text-muted-foreground")
+                  .children(`Peak ${String(maxBar)} / day`),
+                h.div
+                  .class("flex items-center gap-3 text-muted-foreground")
+                  .children(
+                    h.span
+                      .class("inline-flex items-center gap-1.5")
+                      .children(
+                        h.span
+                          .attr("aria-hidden", "true")
+                          .class("h-2 w-2 rounded-full bg-emerald-500"),
+                        "2xx",
                       ),
-                );
-            }),
-          ),
-          h.div.class("mt-2 flex gap-2 text-[11px] tabular-nums text-muted-foreground").children(
-            volumeBars.map((bar, index) =>
-              h.span
-                .key(`vol-label-${bar.label}`)
-                .class("min-w-0 flex-1 text-center whitespace-nowrap")
-                .children(index % volumeLabelStride === 0 ? bar.label : ""),
+                    h.span
+                      .class("inline-flex items-center gap-1.5")
+                      .children(
+                        h.span.attr("aria-hidden", "true").class("h-2 w-2 rounded-full bg-red-500"),
+                        "4xx–5xx",
+                      ),
+                  ),
+              ),
+            h.div.class("flex h-20 items-end gap-2 border-b border-border").children(
+              volumeBars.map((bar) => {
+                const rawTotal = bar.ok + bar.errors;
+                const totalHeight =
+                  rawTotal > 0 ? Math.max(6, Math.round((rawTotal / maxBar) * 64)) : 0;
+                const errHeight =
+                  bar.errors > 0
+                    ? Math.min(
+                        totalHeight,
+                        Math.max(4, Math.round((bar.errors / rawTotal) * totalHeight)),
+                      )
+                    : 0;
+                const okHeight = bar.ok > 0 ? Math.max(0, totalHeight - errHeight) : 0;
+
+                return h.div
+                  .key(bar.label)
+                  .class("flex flex-1 flex-col items-center justify-end gap-0.5")
+                  .children(
+                    errHeight > 0 &&
+                      h.div
+                        .attr("style", `height:${String(errHeight)}px`)
+                        .class("w-full max-w-5 rounded-t-xs bg-red-500"),
+                    okHeight > 0 &&
+                      h.div
+                        .attr("style", `height:${String(okHeight)}px`)
+                        .class(
+                          errHeight > 0
+                            ? "w-full max-w-5 bg-emerald-500"
+                            : "w-full max-w-5 rounded-t-xs bg-emerald-500",
+                        ),
+                  );
+              }),
             ),
-          ),
-        ),
+            h.div.class("mt-2 flex gap-2 text-[11px] tabular-nums text-muted-foreground").children(
+              volumeBars.map((bar, index) =>
+                h.span
+                  .key(`vol-label-${bar.label}`)
+                  .class("min-w-0 flex-1 text-center whitespace-nowrap")
+                  .children(index % volumeLabelStride === 0 ? bar.label : ""),
+              ),
+            ),
+          );
+      })(),
     PealSettingsListCard(h, {
       children: [
         sorted.length === 0 &&
-          h.div
-            .class("px-5 py-8 text-center text-xs text-muted-foreground")
-            .children("No logs match the active filters."),
+          h.div.class("flex flex-col items-center gap-3 px-5 py-8 text-center").children(
+            h.p
+              .class("text-xs text-muted-foreground")
+              .children(
+                options.workspace.developerLogs.length === 0
+                  ? "No API or webhook logs yet."
+                  : "No logs match the active filters.",
+              ),
+            options.workspace.developerLogs.length > 0 &&
+              PealButton(h, {
+                children: ["Clear filters"],
+                onPress: options.onClearFilters,
+                size: "sm",
+                variant: "secondary",
+              }),
+          ),
         ...sorted.map((entry) => {
           const expanded = options.expandedLogId === entry.id;
           const isError = entry.statusCode >= 400;
@@ -1005,7 +1068,7 @@ export const DeveloperLogsSettingsView = <M>(
                   "grid grid-cols-1 gap-3 border-t border-border bg-sidebar px-5 py-3.5 md:grid-cols-2",
                 )
                 .children(
-                  h.div.class("space-y-1.5").children(
+                  h.div.class("min-w-0 space-y-1.5").children(
                     h.div.class("flex items-center justify-between gap-2").children(
                       h.p
                         .class("text-xs font-medium text-muted-foreground")
@@ -1022,12 +1085,12 @@ export const DeveloperLogsSettingsView = <M>(
                     ),
                     PealCodeBlock(h, {
                       className: "rounded-md",
-                      code: entry.requestSummary,
+                      code: formatJsonPayload(entry.requestSummary),
                       lang: "json",
                       surface: "adaptive",
                     }),
                   ),
-                  h.div.class("space-y-1.5").children(
+                  h.div.class("min-w-0 space-y-1.5").children(
                     h.div.class("flex items-center justify-between gap-2").children(
                       h.p
                         .class("text-xs font-medium text-muted-foreground")
@@ -1044,7 +1107,7 @@ export const DeveloperLogsSettingsView = <M>(
                     ),
                     PealCodeBlock(h, {
                       className: "rounded-md",
-                      code: entry.responseSummary,
+                      code: formatJsonPayload(entry.responseSummary),
                       lang: "json",
                       surface: "adaptive",
                     }),

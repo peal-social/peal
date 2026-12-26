@@ -9,7 +9,7 @@ const calloutClasses: Readonly<Record<PealCalloutTone, string>> = {
     "border-red-200/80 bg-red-50/60 text-gray-950 dark:border-red-500/30 dark:bg-red-950/35 dark:text-white",
   info: "border-gray-200 bg-gray-50/80 text-gray-950 dark:border-obsidian-700 dark:bg-obsidian-800/80 dark:text-white",
   lavender:
-    "border-gray-200 bg-gray-50/80 text-gray-950 dark:border-obsidian-700 dark:bg-obsidian-800/80 dark:text-white",
+    "border-peal-lavender-200 bg-peal-lavender-50 text-gray-950 dark:border-peal-lavender-500/30 dark:bg-peal-lavender-600/15 dark:text-white",
   success:
     "border-emerald-200/80 bg-emerald-50/60 text-gray-950 dark:border-emerald-500/30 dark:bg-emerald-950/35 dark:text-white",
   warning:
@@ -68,6 +68,6 @@ export const PealCallout = <M, A extends View.Children<M> = []>(
             ),
         ),
       options.action !== undefined &&
-        h.div.class("flex shrink-0 items-center gap-1.5").children(options.action),
+        h.div.class("flex shrink-0 flex-wrap items-center gap-1.5").children(options.action),
     );
 };

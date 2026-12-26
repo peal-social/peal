@@ -13,11 +13,14 @@ export interface PealModalOptions<
 > {
   readonly children: C;
   readonly description?: string;
+  readonly dismissOnEscape?: boolean;
+  readonly dismissOnOutsidePress?: boolean;
   readonly footer?: F;
   readonly key?: string;
   readonly onClose: M;
   readonly open: boolean;
   readonly size?: PealModalSize;
+  readonly submitting?: boolean;
   readonly title: string;
 }
 
@@ -42,15 +45,30 @@ export const PealModal = <
 ) => {
   const size = options.size ?? "md";
   const hasFooter = options.footer !== undefined && options.footer.length > 0;
+  const isSubmitting = options.submitting === true;
+  const dismissOnOutsidePress = options.dismissOnOutsidePress ?? true;
+  const dismissOnEscape = options.dismissOnEscape ?? true;
 
   return Dialog(h, {
     key: options.key ?? "peal-modal",
     onEmit: {
-      RequestedClose: ({ reason }) => (reason === "close-press" ? undefined : options.onClose),
+      RequestedClose: ({ reason }) => {
+        if (reason === "close-press" || isSubmitting) {
+          return undefined;
+        }
+        if (!dismissOnOutsidePress && reason === "outside-press") {
+          return undefined;
+        }
+        if (!dismissOnEscape && (reason === "escape-key" || reason === "close-watcher")) {
+          return undefined;
+        }
+        return options.onClose;
+      },
       RequestedOpen: () => undefined,
       Settled: () => undefined,
     },
     props: {
+      disablePointerDismissal: isSubmitting || !dismissOnOutsidePress,
       modal: true,
       open: options.open,
     },
@@ -61,28 +79,32 @@ export const PealModal = <
         ),
         dialog
           .viewport(
-            h.div.class(
-              "pointer-events-none fixed inset-0 z-50 flex items-end justify-center p-2 sm:items-center sm:p-4",
-            ),
+            h.div
+              .attr("data-viewport-cap", "modal-safe-bottom")
+              .class(
+                "pointer-events-none fixed inset-0 z-50 flex items-end justify-center p-2 sm:items-center sm:p-4",
+              ),
           )
           .children(
             dialog
               .popup(
-                h.div.class(
-                  cx(
-                    "pointer-events-auto relative flex max-h-[90vh] w-full flex-col gap-y-1 overflow-hidden rounded-3xl bg-gray-100 p-1 shadow-xl focus:outline-none dark:border dark:border-obsidian-800 dark:bg-obsidian-950 dark:shadow-black/70",
-                    modalWidthClasses[size],
+                h.div
+                  .attr("data-viewport-cap", "modal-panel")
+                  .class(
+                    cx(
+                      "pointer-events-auto relative flex w-full flex-col gap-y-1 overflow-hidden rounded-3xl bg-gray-100 p-1 shadow-xl focus:outline-none dark:border dark:border-obsidian-800 dark:bg-obsidian-950 dark:shadow-black/70",
+                      modalWidthClasses[size],
+                    ),
                   ),
-                ),
               )
               .children(
                 h.header
-                  .class("flex items-center justify-between gap-3 pt-1.5 pr-1.5 pb-1 pl-4")
+                  .class("flex items-start justify-between gap-3 pt-1.5 pr-1.5 pb-1 pl-4")
                   .children(
                     dialog
                       .title(
                         h.h2.class(
-                          "truncate text-sm font-medium text-gray-600 dark:text-obsidian-300",
+                          "min-w-0 py-1 text-sm leading-snug font-medium text-balance text-gray-600 dark:text-obsidian-300",
                         ),
                       )
                       .children(options.title),
@@ -90,13 +112,20 @@ export const PealModal = <
                       .close(
                         h.button
                           .attrs({
+                            "aria-busy": isSubmitting ? "true" : undefined,
                             "aria-label": "Close modal",
                             "data-slot": "dialog-close",
+                            disabled: isSubmitting ? "" : undefined,
                           })
                           .class(
-                            "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-200/80 hover:text-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-400 dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
+                            cx(
+                              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-400",
+                              isSubmitting
+                                ? "cursor-not-allowed opacity-50"
+                                : "cursor-pointer hover:bg-gray-200/80 hover:text-gray-800 dark:hover:bg-obsidian-800 dark:hover:text-white",
+                            ),
                           )
-                          .on("click", options.onClose),
+                          .on("click", () => (isSubmitting ? undefined : options.onClose)),
                       )
                       .children(PealIcon(h, pealIcons.x, "h-4 w-4")),
                   ),

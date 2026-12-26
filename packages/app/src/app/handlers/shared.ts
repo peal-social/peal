@@ -572,6 +572,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   RegeneratedRecoveryCodes: {},
   RejectedAdProposal: { proposalId: Schema.String },
   RemoteActionCompleted: {
+    closeModal: Schema.optional(Schema.Boolean),
     error: Schema.NullOr(Schema.String),
     ok: Schema.Boolean,
     successMessage: Schema.NullOr(Schema.String),

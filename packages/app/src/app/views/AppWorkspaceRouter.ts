@@ -89,11 +89,12 @@ export const buildHeaderActions = (
         .key("hdr-connect-link-icon")
         .attrs({
           "aria-label": "Client connect link",
+          "data-slot": "icon-button",
           title: "Client connect link",
           type: "button",
         })
         .class(
-          "inline-flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-300 dark:hover:text-white cursor-pointer",
+          "inline-flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-300 dark:hover:text-white cursor-pointer",
         )
         .on("click", AppMessage.OpenedModal({ modal: "clientConnectLink" }))
         .children(PealIcon(h, pealIcons.link2, "h-4 w-4 shrink-0")),
@@ -211,6 +212,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         onTogglePlatform: (platform) => AppMessage.ToggledComposerPlatform({ platform }),
         onToggleXLinkCapConfirmed: (confirmed) => AppMessage.ToggledComposerXLinkCap({ confirmed }),
         isLiveMode: isLiveMutating(model),
+        isSaving: model.savingComposerWorkspaceId === workspace.id,
         previewPlatform: model.composerPreviewPlatform,
         savedNotice: model.composerSavedNotice,
         ...(model.oauthProviders?.social.threads.locationTaggingEnabled === true

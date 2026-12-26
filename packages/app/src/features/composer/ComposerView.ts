@@ -211,6 +211,7 @@ export interface ComposerViewOptions<M> {
   readonly onTogglePlatform: (platform: SocialPlatform) => M;
   readonly onToggleXLinkCapConfirmed: (confirmed: boolean) => M;
   readonly isLiveMode?: boolean;
+  readonly isSaving?: boolean;
   readonly previewPlatform: SocialPlatform | null;
   readonly savedNotice: string | null;
   /** Set on a server that can tag places on Threads. */
@@ -798,6 +799,85 @@ const renderOtherVersions = <M>(
 
 const formatCheckCountLabel = (count: number): string =>
   count === 1 ? "1 check" : `${String(count)} checks`;
+
+const hasTrailingXLinkIssue = (evaluation: ComposerDraftEvaluation): boolean =>
+  evaluation.platformValidations.some((entry) =>
+    entry.issues.some((issue) => issue.code === "trailing_part_x_link"),
+  );
+
+const countComposerChecks = (
+  evaluation: ComposerDraftEvaluation,
+  scheduleBlocked = false,
+): number => {
+  const addXLinkCheck = evaluation.xLinkBlocked && !hasTrailingXLinkIssue(evaluation);
+
+  return Math.max(1, evaluation.issueCount + (addXLinkCheck ? 1 : 0) + (scheduleBlocked ? 1 : 0));
+};
+
+const firstComposerBlockerReason = (
+  draft: ComposerDraft,
+  evaluation: ComposerDraftEvaluation,
+  scheduleValidation: ReturnType<typeof validateScheduleForPublish>,
+  xLinkPostsBlockedOnCloud: boolean,
+): string | null => {
+  if (draft.platforms.length === 0) {
+    return "Select at least one channel.";
+  }
+
+  if (evaluation.xPlanBlocked) {
+    return "The Free plan doesn't include X posts.";
+  }
+
+  if (evaluation.xLinkBlocked && !hasTrailingXLinkIssue(evaluation)) {
+    return xLinkPostsBlockedOnCloud
+      ? "Remove links for X to schedule on Peal Cloud."
+      : "Confirm X link post on your own X App.";
+  }
+
+  for (const entry of evaluation.platformValidations) {
+    const firstIssue = entry.issues[0];
+    if (firstIssue !== undefined) {
+      return firstIssue.message;
+    }
+  }
+
+  if (!scheduleValidation.ok) {
+    return scheduleValidation.message;
+  }
+
+  return null;
+};
+
+const tightestTextLimit = (
+  platforms: readonly SocialPlatform[],
+): {
+  readonly maximum: number;
+  readonly platform: SocialPlatform;
+  readonly unit: Parameters<typeof measureText>[1];
+} | null => {
+  let tightest: {
+    readonly maximum: number;
+    readonly platform: SocialPlatform;
+    readonly unit: Parameters<typeof measureText>[1];
+  } | null = null;
+
+  for (const platform of platforms) {
+    const primaryLimit = platformRules[platform].textLimits[0];
+    if (primaryLimit === undefined) {
+      continue;
+    }
+
+    if (tightest === null || primaryLimit.maximum < tightest.maximum) {
+      tightest = {
+        maximum: primaryLimit.maximum,
+        platform,
+        unit: primaryLimit.unit,
+      };
+    }
+  }
+
+  return tightest;
+};
 
 const platformSupportsFirstComment = (
   platform: SocialPlatform,
@@ -1524,6 +1604,143 @@ export const evaluateComposerDraft = (
 
 type ComposerDraftEvaluation = ReturnType<typeof evaluateComposerDraft>;
 
+export const evaluateComposerFromOptions = <M>(
+  options: ComposerViewOptions<M>,
+): ComposerDraftEvaluation =>
+  evaluateComposerDraft(
+    options.draft,
+    options.mediaAssets,
+    options.xLinkPostsBlockedOnCloud,
+    options.connections,
+    options.youtubeFirstCommentEnabled,
+    options.xPostsUnavailableOnPlan,
+    options.tiktokCreatorInfo,
+    {
+      ...(options.isLiveMode !== undefined ? { isLiveMode: options.isLiveMode } : {}),
+      ...(options.tiktokCreatorInfoError !== undefined
+        ? { tiktokCreatorInfoError: options.tiktokCreatorInfoError }
+        : {}),
+      ...(options.tiktokCreatorInfoStatus !== undefined
+        ? { tiktokCreatorInfoStatus: options.tiktokCreatorInfoStatus }
+        : {}),
+    },
+  );
+
+const resolveFooterStatusBadge = (isSaving: boolean, hasIssues: boolean, totalChecks: number) => {
+  if (isSaving) {
+    return { label: "Saving…", tone: "neutral" } as const;
+  }
+
+  if (hasIssues) {
+    return { label: formatCheckCountLabel(totalChecks), tone: "yellow" } as const;
+  }
+
+  return { label: "Ready", tone: "success" } as const;
+};
+
+type FooterStatusBadge = ReturnType<typeof resolveFooterStatusBadge>;
+
+const renderFooterScheduleGroup = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  scheduleInputValue: string,
+  scheduleError: string | null,
+  statusBadge: FooterStatusBadge,
+) =>
+  h.div.class("flex flex-wrap items-center gap-2").children(
+    h.div.class("flex w-full min-w-0 items-start gap-2 sm:w-auto sm:flex-initial").children(
+      PealInput(h, {
+        className: "min-w-44 flex-1 sm:w-52 sm:flex-initial",
+        error: scheduleError,
+        hideLabel: true,
+        id: "composer-schedule-at",
+        label: `Schedule time (${options.timeZone})`,
+        onInput: options.onChangeScheduledAt,
+        type: "datetime-local",
+        value: scheduleInputValue,
+      }),
+      h.span
+        .attr("title", options.timeZone)
+        .class(
+          "flex h-10 max-w-28 shrink-0 items-center truncate text-xs text-gray-500 sm:max-w-32 dark:text-obsidian-400",
+        )
+        .children(options.timeZone),
+    ),
+    h.div.class("flex min-h-8 shrink-0 items-center gap-2 sm:min-h-10").children(
+      options.onPickNextQueueSlot !== undefined &&
+        PealButton(h, {
+          children: ["Next queue slot"],
+          key: "composer-next-queue-slot",
+          onPress: options.onPickNextQueueSlot,
+          size: "sm",
+          variant: "secondary",
+        }),
+      PealBadge(h, statusBadge),
+    ),
+  );
+
+const blockerDescribedByAttr = (
+  disabled: boolean,
+  hasBlockerHint: boolean,
+): { readonly ariaDescribedBy?: string } =>
+  disabled && hasBlockerHint ? { ariaDescribedBy: "composer-blocker-reason" } : {};
+
+const renderFooterActionButtons = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  state: {
+    readonly blockerReason: string | null;
+    readonly hasBlockingIssues: boolean;
+    readonly isSaving: boolean;
+    readonly scheduleBlocked: boolean;
+  },
+) => {
+  const { blockerReason, hasBlockingIssues, isSaving, scheduleBlocked } = state;
+  const reviewDisabled = isSaving || hasBlockingIssues;
+  const scheduleDisabled = reviewDisabled || scheduleBlocked;
+  const hasBlockerHint = blockerReason !== null;
+
+  return h.div.class("flex min-w-0 flex-col gap-1.5 lg:items-end").children(
+    h.div
+      .class("flex w-full flex-wrap items-center justify-end gap-1.5 sm:w-auto sm:gap-2")
+      .children(
+        PealButton(h, {
+          children: ["Save draft"],
+          disabled: isSaving || options.draft.platforms.length === 0,
+          focusableWhenDisabled: true,
+          onPress: options.onSaveDraft,
+          size: "sm",
+          variant: "secondary",
+        }),
+        PealButton(h, {
+          ...blockerDescribedByAttr(reviewDisabled, hasBlockerHint),
+          children: ["Send for review"],
+          disabled: reviewDisabled,
+          focusableWhenDisabled: true,
+          onPress: options.onSubmitForReview,
+          size: "sm",
+          variant: "secondary",
+        }),
+        PealButton(h, {
+          ...blockerDescribedByAttr(scheduleDisabled, hasBlockerHint),
+          children: [isSaving ? "Saving…" : "Schedule"],
+          disabled: scheduleDisabled,
+          focusableWhenDisabled: true,
+          onPress: options.onSchedulePost,
+          size: "sm",
+          variant: "primary",
+        }),
+      ),
+    hasBlockerHint &&
+      h.p
+        .attr("id", "composer-blocker-reason")
+        .class(
+          "w-full truncate text-left text-[11px] text-amber-800 sm:text-right dark:text-amber-300",
+        )
+        .children(blockerReason),
+  );
+};
+
 /** Sticky Composer footer bar keeping scheduling & submit actions always above the fold. */
 export const ComposerStickyFooter = <M>(
   h: Html.H<M>,
@@ -1531,26 +1748,9 @@ export const ComposerStickyFooter = <M>(
   precomputed?: ComposerDraftEvaluation,
 ) => {
   const { draft } = options;
-  const { hasBlockingIssues, issueCount, xLinkBlocked } =
-    precomputed ??
-    evaluateComposerDraft(
-      draft,
-      options.mediaAssets,
-      options.xLinkPostsBlockedOnCloud,
-      options.connections,
-      options.youtubeFirstCommentEnabled,
-      options.xPostsUnavailableOnPlan,
-      options.tiktokCreatorInfo,
-      {
-        ...(options.isLiveMode !== undefined ? { isLiveMode: options.isLiveMode } : {}),
-        ...(options.tiktokCreatorInfoError !== undefined
-          ? { tiktokCreatorInfoError: options.tiktokCreatorInfoError }
-          : {}),
-        ...(options.tiktokCreatorInfoStatus !== undefined
-          ? { tiktokCreatorInfoStatus: options.tiktokCreatorInfoStatus }
-          : {}),
-      },
-    );
+  const evaluation = precomputed ?? evaluateComposerFromOptions(options);
+  const { hasBlockingIssues } = evaluation;
+  const isSaving = options.isSaving === true;
   const scheduleInputValue =
     draft.scheduledAtLocal ?? utcToLocalDateTimeInput(draft.scheduledAt, options.timeZone);
   const scheduleValidation = validateScheduleForPublish({
@@ -1559,70 +1759,40 @@ export const ComposerStickyFooter = <M>(
     timeZone: options.timeZone,
   });
   const scheduleBlocked = !scheduleValidation.ok;
-  const totalChecks = Math.max(1, issueCount + (xLinkBlocked ? 1 : 0) + (scheduleBlocked ? 1 : 0));
+  const totalChecks = countComposerChecks(evaluation, scheduleBlocked);
+  const blockerReason = isSaving
+    ? null
+    : firstComposerBlockerReason(
+        draft,
+        evaluation,
+        scheduleValidation,
+        options.xLinkPostsBlockedOnCloud,
+      );
+  const statusBadge = resolveFooterStatusBadge(
+    isSaving,
+    hasBlockingIssues || scheduleBlocked,
+    totalChecks,
+  );
 
   return h.footer
     .class(
-      "sticky bottom-0 z-10 shrink-0 border-t border-gray-200 bg-gray-50/95 px-4 py-3 backdrop-blur-xs md:px-7 dark:border-obsidian-800 dark:bg-obsidian-950/95 lg:static",
+      "sticky bottom-0 z-10 shrink-0 border-t border-gray-200 bg-gray-50/95 px-3 py-2.5 backdrop-blur-xs sm:px-6 sm:py-3.5 dark:border-obsidian-800 dark:bg-obsidian-950/95 lg:static",
     )
     .children(
-      h.div.class("flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between").children(
-        h.div.class("flex flex-wrap items-start gap-2").children(
-          PealInput(h, {
-            className: "w-full sm:w-56",
-            error: scheduleValidation.ok ? null : scheduleValidation.message,
-            hideLabel: true,
-            id: "composer-schedule-at",
-            label: `Schedule time (${options.timeZone})`,
-            onInput: options.onChangeScheduledAt,
-            type: "datetime-local",
-            value: scheduleInputValue,
-          }),
-          h.div.class("flex min-h-10 flex-wrap items-center gap-2").children(
-            options.onPickNextQueueSlot !== undefined &&
-              PealButton(h, {
-                children: ["Next queue slot"],
-                key: "composer-next-queue-slot",
-                onPress: options.onPickNextQueueSlot,
-                size: "sm",
-                variant: "secondary",
-              }),
-            h.span
-              .class("px-1 text-xs text-gray-500 dark:text-obsidian-400")
-              .children(options.timeZone),
-            PealBadge(h, {
-              label:
-                hasBlockingIssues || scheduleBlocked ? formatCheckCountLabel(totalChecks) : "Ready",
-              tone: hasBlockingIssues || scheduleBlocked ? "yellow" : "success",
-            }),
-          ),
+      h.div.class("flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between").children(
+        renderFooterScheduleGroup(
+          h,
+          options,
+          scheduleInputValue,
+          scheduleValidation.ok ? null : scheduleValidation.message,
+          statusBadge,
         ),
-        h.div.class("flex flex-wrap items-center justify-end gap-2").children(
-          PealButton(h, {
-            children: ["Save draft"],
-            disabled: draft.platforms.length === 0,
-            focusableWhenDisabled: true,
-            onPress: options.onSaveDraft,
-            size: "sm",
-            variant: "secondary",
-          }),
-          PealButton(h, {
-            children: ["Send for review"],
-            disabled: hasBlockingIssues,
-            focusableWhenDisabled: true,
-            onPress: options.onSubmitForReview,
-            size: "sm",
-            variant: "secondary",
-          }),
-          PealButton(h, {
-            children: ["Schedule"],
-            disabled: hasBlockingIssues || scheduleBlocked,
-            focusableWhenDisabled: true,
-            onPress: options.onSchedulePost,
-            size: "sm",
-            variant: "primary",
-          }),
-        ),
+        renderFooterActionButtons(h, options, {
+          blockerReason,
+          hasBlockingIssues,
+          isSaving,
+          scheduleBlocked,
+        }),
       ),
     );
 };
@@ -1704,39 +1874,19 @@ export const ComposerView = <M>(
   precomputed?: ComposerDraftEvaluation,
 ) => {
   const { draft } = options;
+  const evaluation = precomputed ?? evaluateComposerFromOptions(options);
   const {
     hasBlockingIssues,
-    issueCount,
     platformValidations,
     selectedMedia,
     xDetectedLinks,
     xHasLink,
-    xLinkBlocked,
     xMainHasLink,
     xPlanBlocked,
     xSelected,
     xUsesComposer,
-  } =
-    precomputed ??
-    evaluateComposerDraft(
-      draft,
-      options.mediaAssets,
-      options.xLinkPostsBlockedOnCloud,
-      options.connections,
-      options.youtubeFirstCommentEnabled,
-      options.xPostsUnavailableOnPlan,
-      options.tiktokCreatorInfo,
-      {
-        ...(options.isLiveMode !== undefined ? { isLiveMode: options.isLiveMode } : {}),
-        ...(options.tiktokCreatorInfoError !== undefined
-          ? { tiktokCreatorInfoError: options.tiktokCreatorInfoError }
-          : {}),
-        ...(options.tiktokCreatorInfoStatus !== undefined
-          ? { tiktokCreatorInfoStatus: options.tiktokCreatorInfoStatus }
-          : {}),
-      },
-    );
-  const checkCount = Math.max(1, issueCount + (xLinkBlocked ? 1 : 0));
+  } = evaluation;
+  const checkCount = countComposerChecks(evaluation);
   const connectedPlatforms = new Set(options.connections.map((item) => item.platform));
 
   const youtubeFirstCommentEnabled = options.youtubeFirstCommentEnabled ?? false;
@@ -1793,6 +1943,32 @@ export const ComposerView = <M>(
   const selfReplyLabel = `Self-reply (2/${String(2 + sharedTrailingCount)})`;
   const preservedPartsNotice = formatPreservedPartsNotice(draft.preservedParts);
   const ownVersionNotice = formatOwnVersionNotice(draft, options.connections);
+  const allTargetsHaveOwnVersions =
+    draft.platforms.length > 0 &&
+    draft.platforms.every(
+      (platform) => !platformSummaryOf(draft, platform, options.connections).usesSharedContent,
+    );
+  const sharedPlatforms =
+    draft.xOverrideText.trim().length > 0 && draft.platforms.length > 1
+      ? draft.platforms.filter((platform) => platform !== "x")
+      : draft.platforms;
+  const postCopyLimit = tightestTextLimit(sharedPlatforms) ?? tightestTextLimit(draft.platforms);
+  const postCopyHint =
+    postCopyLimit !== null
+      ? `${String(measureText(draft.text, postCopyLimit.unit))} / ${String(postCopyLimit.maximum)} (${socialPlatformMeta[postCopyLimit.platform].label})`
+      : undefined;
+  const xPrimaryLimit = platformRules.x.textLimits[0];
+  const xOverrideHint =
+    xPrimaryLimit !== undefined
+      ? `${String(measureText(draft.xOverrideText, xPrimaryLimit.unit))} / ${String(xPrimaryLimit.maximum)}`
+      : undefined;
+  const threadLimit = tightestTextLimit(
+    draft.platforms.filter((platform) => platform === "x" || platform === "bluesky"),
+  );
+  const selfReplyHint =
+    draft.threadFollowUp.trim().length > 0 && threadLimit !== null
+      ? `${String(measureText(draft.threadFollowUp, threadLimit.unit))} / ${String(threadLimit.maximum)} (${socialPlatformMeta[threadLimit.platform].label})`
+      : undefined;
   const keptSettingsNotice = formatKeptSettingsNotice(draft, options.connections);
   const accountChanges = targetAccountChanges({ connections: options.connections, ...draft });
   const {
@@ -1864,14 +2040,24 @@ export const ComposerView = <M>(
                 .children("No social accounts connected yet. Add one in Settings → Connections."),
           ),
           PealInput(h, {
+            ...(youtubeSelected ? { hint: "Required for YouTube" } : {}),
             id: "composer-title",
             label: "Title",
             onInput: options.onChangeTitle,
             placeholder: "Q4 Benchmark Carousel",
             value: draft.title,
           }),
+          ownVersionNotice !== null &&
+            allTargetsHaveOwnVersions &&
+            PealCallout(h, {
+              body: ownVersionNotice.body,
+              key: "composer-own-version",
+              title: ownVersionNotice.title,
+              tone: "info",
+            }),
           PealTextarea(h, {
             autofocus: true,
+            ...(postCopyHint !== undefined ? { hint: postCopyHint } : {}),
             id: "composer-body",
             label: "Post copy",
             onInput: options.onChangeText,
@@ -1945,6 +2131,7 @@ export const ComposerView = <M>(
             ),
           xUsesComposer &&
             PealTextarea(h, {
+              ...(xOverrideHint !== undefined ? { hint: xOverrideHint } : {}),
               id: "composer-x-override",
               label: "X override",
               onInput: options.onChangeXOverride,
@@ -1991,6 +2178,7 @@ export const ComposerView = <M>(
               ),
           supportsThread &&
             PealTextarea(h, {
+              ...(selfReplyHint !== undefined ? { hint: selfReplyHint } : {}),
               id: "composer-thread-followup",
               label: selfReplyLabel,
               onInput: options.onChangeThreadFollowUp,
@@ -2017,6 +2205,7 @@ export const ComposerView = <M>(
               tone: "info",
             }),
           ownVersionNotice !== null &&
+            !allTargetsHaveOwnVersions &&
             PealCallout(h, {
               body: ownVersionNotice.body,
               key: "composer-own-version",
@@ -2190,7 +2379,7 @@ export const ComposerView = <M>(
                   h.span
                     .attr("aria-hidden", "true")
                     .class(
-                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#415eee] text-[11px] font-semibold text-white",
+                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-900 text-[11px] font-semibold text-white dark:bg-white dark:text-obsidian-950",
                     )
                     .children(initialsOf(previewConnection?.name ?? "Peal")),
                   h.div
@@ -2294,7 +2483,9 @@ export const ComposerView = <M>(
         children: [
           h.div.class("space-y-3").children(
             platformValidations.length === 0 &&
-              h.p.class("text-xs text-gray-500").children("Select at least one connection."),
+              h.p
+                .class("text-xs text-gray-500 dark:text-obsidian-400")
+                .children("Select at least one connection."),
             platformValidations.map((entry) =>
               h.div
                 .key(entry.platform)

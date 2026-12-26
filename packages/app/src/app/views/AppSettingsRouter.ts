@@ -186,6 +186,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
     SettingsConnections: () =>
       WorkspaceConnectionsSettingsView(h, {
         activeFilterCategory: model.activeFilterCategory,
+        copiedFieldId: model.copiedFieldId,
         displayProps: model.connectionsDisplayProps,
         filterQuery: model.filterPopoverQuery,
         healthFilter: model.connectionsHealthFilter,
@@ -197,6 +198,12 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         onChangeSort: (sort) => AppMessage.ChangedConnectionsSort({ sort }),
         onClearFilters: AppMessage.ClearedConnectionsFilters(),
         onCloseMenus: AppMessage.ClosedOverlays(),
+        onCopyConnectLink: (linkId, url) =>
+          AppMessage.CopiedValue({
+            fieldId: `connect-link-${linkId}`,
+            label: "Client connect link",
+            value: url,
+          }),
         onCopyHandle: (handle) =>
           AppMessage.CopiedValue({
             fieldId: `handle-${handle}`,
@@ -312,6 +319,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
       WorkspaceMembersSettingsView(h, {
         activeFilterCategory: model.activeFilterCategory,
         activeTab: model.membersTab,
+        copiedFieldId: model.copiedFieldId,
         displayProps: model.membersDisplayProps,
         filterQuery: model.filterPopoverQuery,
         onBackFilterCategory: AppMessage.BackedFilterCategory(),

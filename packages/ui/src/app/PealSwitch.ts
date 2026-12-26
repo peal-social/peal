@@ -55,13 +55,16 @@ export const PealSwitch = <M>(h: Html.H<M>, options: PealSwitchOptions<M>) => {
       const control = parts
         .root(
           h.button
-            .attr("data-slot", "switch")
+            .attrs({
+              "aria-label": options.label,
+              "data-slot": "switch",
+            })
             .class(
               cx(
                 "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border-0 p-0.5 transition-colors duration-150",
                 !rightAligned && described && "mt-0.5",
-                parts.checked ? "bg-[#415eee]" : "bg-gray-200 dark:bg-obsidian-700",
-                "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring",
+                parts.checked ? "bg-[#415eee]" : "bg-gray-300 dark:bg-obsidian-600",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
               ),
             ),
         )

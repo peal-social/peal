@@ -97,33 +97,116 @@ const formatMegabytes = (bytes: number): string => {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-const renderMediaPreview = <M>(h: Html.H<M>, asset: SampleMediaAsset) => {
-  const kind = mediaKindOf(asset.contentType);
-  const source = asset.publicUrl ?? "";
-  const frame = h.div.class(
-    "flex aspect-video items-center justify-center overflow-hidden border-b border-border bg-gray-50 dark:bg-obsidian-950",
-  );
+const renderMediaImage = <M>(h: Html.H<M>, asset: SampleMediaAsset, source: string) =>
+  h.img
+    .attrs({ alt: asset.altText || asset.filename, loading: "lazy", src: source })
+    .class("h-full w-full object-cover");
 
-  if (source.length > 0 && kind === "image") {
-    return frame.children(
-      h.img
-        .attrs({ alt: asset.altText || asset.filename, loading: "lazy", src: source })
-        .class("h-full w-full object-cover"),
-    );
+const renderMediaOpenPdfAction = <M>(
+  h: Html.H<M>,
+  asset: SampleMediaAsset,
+  source: string,
+  variant: "card" | "thumb",
+) =>
+  variant === "card"
+    ? h.a
+        .attrs({ href: source, rel: "noopener noreferrer", target: "_blank" })
+        .class(
+          "inline-flex flex-col items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium text-gray-700 transition-colors hover:text-gray-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-200 dark:hover:text-white",
+        )
+        .children(
+          PealIcon(
+            h,
+            mediaKindIcons.document,
+            "h-7 w-7 text-gray-400 dark:text-obsidian-400",
+            1.25,
+          ),
+          "Open PDF",
+        )
+    : h.a
+        .attrs({
+          "aria-label": `Open PDF ${asset.filename}`,
+          href: source,
+          rel: "noopener noreferrer",
+          target: "_blank",
+          title: "Open PDF",
+        })
+        .class(
+          "inline-flex h-full w-full items-center justify-center text-gray-500 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-400 dark:hover:text-white",
+        )
+        .children(PealIcon(h, mediaKindIcons.document, "h-4 w-4"));
+
+const renderMediaFallbackIcon = <M>(h: Html.H<M>, kind: MediaKind, variant: "card" | "thumb") =>
+  variant === "card"
+    ? PealIcon(h, mediaKindIcons[kind], "h-7 w-7 text-gray-300 dark:text-obsidian-600", 1.25)
+    : PealIcon(h, mediaKindIcons[kind], "h-4 w-4 text-gray-400 dark:text-obsidian-500");
+
+const renderMediaThumbnailContent = <M>(
+  h: Html.H<M>,
+  asset: SampleMediaAsset,
+  kind: MediaKind,
+  source: string,
+  variant: "card" | "thumb",
+) => {
+  if (source.length === 0) {
+    return renderMediaFallbackIcon(h, kind, variant);
   }
 
-  if (source.length > 0 && kind === "video") {
-    return frame.children(
-      h.video
-        .attrs({ muted: "", playsinline: "", preload: "metadata", src: source })
-        .class("h-full w-full object-cover"),
-    );
+  if (kind === "image") {
+    return renderMediaImage(h, asset, source);
   }
 
-  return frame.children(
-    PealIcon(h, mediaKindIcons[kind], "h-7 w-7 text-gray-300 dark:text-obsidian-600", 1.25),
-  );
+  if (kind === "document") {
+    return renderMediaOpenPdfAction(h, asset, source, variant);
+  }
+
+  if (variant === "card" && kind === "video") {
+    return h.video
+      .attrs({ controls: "", muted: "", playsinline: "", preload: "metadata", src: source })
+      .class("h-full w-full bg-black object-contain");
+  }
+
+  return renderMediaFallbackIcon(h, kind, variant);
 };
+
+const renderMediaThumbnail = <M>(
+  h: Html.H<M>,
+  asset: SampleMediaAsset,
+  variant: "card" | "thumb",
+) => {
+  const kind = mediaKindOf(asset.contentType);
+  const frameClass =
+    variant === "card"
+      ? "flex aspect-video items-center justify-center overflow-hidden border-b border-border bg-gray-50 dark:bg-obsidian-950"
+      : "flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-gray-50 dark:bg-obsidian-950";
+
+  return h.div
+    .class(frameClass)
+    .children(renderMediaThumbnailContent(h, asset, kind, asset.publicUrl ?? "", variant));
+};
+
+const renderMediaItemActions = <M>(
+  h: Html.H<M>,
+  asset: SampleMediaAsset,
+  onAttachToComposer: (assetId: string) => M,
+  onDeleteAsset: (assetId: string) => M,
+  className: string,
+) =>
+  h.div.class(className).children(
+    PealButton(h, {
+      children: ["Use in post"],
+      onPress: onAttachToComposer(asset.id),
+      size: "sm",
+      variant: "secondary",
+    }),
+    PealButton(h, {
+      ariaLabel: `Delete ${asset.filename}`,
+      children: ["Delete"],
+      onPress: onDeleteAsset(asset.id),
+      size: "sm",
+      variant: "ghost",
+    }),
+  );
 
 const formatMediaDetails = (asset: SampleMediaAsset): string =>
   [
@@ -206,7 +289,7 @@ const renderMediaGridCard = <M>(
     .key(asset.id)
     .class("flex flex-col overflow-hidden rounded-2xl border border-border bg-card")
     .children(
-      showPreview && renderMediaPreview(h, asset),
+      showPreview && renderMediaThumbnail(h, asset, "card"),
       h.div.class("flex flex-1 flex-col gap-4 p-5").children(
         h.div
           .class("min-w-0 space-y-1")
@@ -228,20 +311,12 @@ const renderMediaGridCard = <M>(
             placeholder: "Describe it for screen readers",
             value: asset.altText,
           }),
-        h.div.class("mt-auto flex items-center gap-1.5").children(
-          PealButton(h, {
-            children: ["Use in post"],
-            onPress: onAttachToComposer(asset.id),
-            size: "sm",
-            variant: "secondary",
-          }),
-          PealButton(h, {
-            ariaLabel: `Delete ${asset.filename}`,
-            children: ["Delete"],
-            onPress: onDeleteAsset(asset.id),
-            size: "sm",
-            variant: "ghost",
-          }),
+        renderMediaItemActions(
+          h,
+          asset,
+          onAttachToComposer,
+          onDeleteAsset,
+          "mt-auto flex items-center gap-1.5",
         ),
       ),
     );
@@ -313,47 +388,66 @@ const renderMediaListRow = <M>(
   asset: SampleMediaAsset,
   onAttachToComposer: (assetId: string) => M,
   onDeleteAsset: (assetId: string) => M,
+  onUpdateAltText: (assetId: string, altText: string) => M,
+  showPreview: boolean,
   showAltText: boolean,
   showFileInfo: boolean,
-) =>
-  h.div
+) => {
+  const kind = mediaKindOf(asset.contentType);
+  const hasPdfLink = kind === "document" && (asset.publicUrl ?? "").length > 0;
+
+  return h.div
     .key(`media-row-${asset.id}`)
     .class(
       "flex flex-col gap-3 px-5 py-3.5 text-[13px] transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40 md:grid md:grid-cols-12 md:items-center md:gap-4",
     )
     .children(
-      h.div
-        .class("min-w-0 md:col-span-4")
-        .children(
-          h.p.class("truncate font-medium text-foreground").children(asset.filename),
+      h.div.class("flex min-w-0 items-start gap-3 md:col-span-5").children(
+        showPreview && renderMediaThumbnail(h, asset, "thumb"),
+        h.div.class("min-w-0 flex-1 space-y-1.5").children(
+          h.div.class("flex min-w-0 items-center gap-2").children(
+            h.p
+              .attr("title", asset.filename)
+              .class("truncate font-medium text-foreground")
+              .children(asset.filename),
+            hasPdfLink &&
+              h.a
+                .attrs({
+                  href: asset.publicUrl,
+                  rel: "noopener noreferrer",
+                  target: "_blank",
+                })
+                .class(
+                  "shrink-0 text-xs font-medium text-gray-600 underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-300 dark:hover:text-white",
+                )
+                .children("Open PDF"),
+          ),
           showAltText &&
-            h.p.class("truncate text-xs text-muted-foreground").children(asset.altText),
+            PealInput(h, {
+              hideLabel: true,
+              id: `alt-text-${asset.id}`,
+              label: `Alt text for ${asset.filename}`,
+              onInput: (altText) => onUpdateAltText(asset.id, altText),
+              placeholder: "Describe it for screen readers",
+              value: asset.altText,
+            }),
         ),
+      ),
       h.div
         .class("md:col-span-2")
         .children(PealBadge(h, { label: formatMediaType(asset.contentType), tone: "neutral" })),
       h.div
-        .class("text-xs tabular-nums text-muted-foreground md:col-span-3")
-        .children(
-          showFileInfo
-            ? `${asset.dimensions} · ${formatMegabytes(asset.byteSize)}`
-            : asset.dimensions,
-        ),
-      h.div.class("flex flex-wrap items-center justify-end gap-2 md:col-span-3").children(
-        PealButton(h, {
-          children: ["Use in post"],
-          onPress: onAttachToComposer(asset.id),
-          size: "sm",
-          variant: "secondary",
-        }),
-        PealButton(h, {
-          children: ["Delete"],
-          onPress: onDeleteAsset(asset.id),
-          size: "sm",
-          variant: "ghost",
-        }),
+        .class("text-xs tabular-nums text-muted-foreground md:col-span-2")
+        .children(showFileInfo ? `${asset.dimensions} · ${formatMegabytes(asset.byteSize)}` : ""),
+      renderMediaItemActions(
+        h,
+        asset,
+        onAttachToComposer,
+        onDeleteAsset,
+        "flex flex-wrap items-center justify-end gap-2 md:col-span-3",
       ),
     );
+};
 
 const renderMediaListSection = <M>(
   h: Html.H<M>,
@@ -364,6 +458,8 @@ const renderMediaListSection = <M>(
   pinnedAssetId: string | null,
   onAttachToComposer: (assetId: string) => M,
   onDeleteAsset: (assetId: string) => M,
+  onUpdateAltText: (assetId: string, altText: string) => M,
+  showPreview: boolean,
   showAltText: boolean,
   showFileInfo: boolean,
   onLoadMore: M | undefined,
@@ -378,14 +474,16 @@ const renderMediaListSection = <M>(
         asset,
         onAttachToComposer,
         onDeleteAsset,
+        onUpdateAltText,
+        showPreview,
         showAltText,
         showFileInfo,
       ),
     ),
     columns: [
-      { className: "md:col-span-4", label: "File" },
+      { className: "md:col-span-5", label: "File" },
       { className: "md:col-span-2", label: "Type" },
-      { className: "md:col-span-3", label: "Specs" },
+      { className: "md:col-span-2", label: showFileInfo ? "Specs" : "" },
       { align: "right", className: "md:col-span-3", label: "" },
     ],
     ...(hasMore && onLoadMore !== undefined
@@ -567,6 +665,8 @@ export const MediaView = <M>(h: Html.H<M>, options: MediaViewOptions<M>) => {
         pinnedAssetId,
         options.onAttachToComposer,
         options.onDeleteAsset,
+        options.onUpdateAltText,
+        showPreview,
         showAltText,
         showFileInfo,
         options.onLoadMore,

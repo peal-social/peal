@@ -55,7 +55,7 @@ export const PealMeter = <M>(h: Html.H<M>, options: PealMeterOptions) =>
           meter
             .track(
               h.div.class(
-                "h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-obsidian-700",
+                "h-1.5 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-obsidian-700",
               ),
             )
             .children(

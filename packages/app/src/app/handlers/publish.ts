@@ -759,7 +759,12 @@ export const publishHandlers = {
 
     const existing = workspace.queueSlots ?? [];
     if (existing.some((slot) => slot.dayOfWeek === dayOfWeek && slot.time === time)) {
-      return $.model;
+      const seq = $.model.nextSeq;
+
+      return $.evolve({
+        nextSeq: seq + 1,
+        toasts: appendToast($.model.toasts, seq, `Queue slot already exists (${time})`, "warning"),
+      });
     }
 
     const nextSlots = [...existing, { dayOfWeek, time }].toSorted((a, b) =>
@@ -1086,6 +1091,7 @@ export const publishHandlers = {
       pinnedPublishPostId: null,
       publishPlatformFilter: "all" as const,
       publishSearchQuery: "",
+      publishShowPublished: true,
       publishStatusFilter: "all" as const,
       publishVisibleCount: PUBLISH_PAGE_SIZE,
     }),

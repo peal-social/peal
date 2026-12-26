@@ -31,7 +31,7 @@ export const OnboardingBanner = <M>(h: Html.H<M>, options: OnboardingBannerOptio
   return h.div.class("space-y-2.5").children(
     h.div
       .class(
-        "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl bg-gray-50 py-2 pr-2 pl-4 dark:bg-obsidian-800",
+        "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl bg-gray-50 px-3 py-2 sm:pr-2 sm:pl-4 dark:bg-obsidian-800",
       )
       .children(
         h.div
@@ -87,7 +87,7 @@ export const OnboardingBanner = <M>(h: Html.H<M>, options: OnboardingBannerOptio
           h.div
             .class("flex items-center justify-between gap-2 text-[11px] text-obsidian-400")
             .children(
-              h.span.children(`MCP · OAuth 2.1 · ${displayEndpoint}`),
+              h.span.class("min-w-0 truncate").children(`MCP · OAuth 2.1 · ${displayEndpoint}`),
               options.onCopyMcpSnippet !== undefined &&
                 PealCopyButton(h, {
                   ariaLabel: "Copy MCP JSON config",

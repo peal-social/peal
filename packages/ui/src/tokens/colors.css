@@ -112,11 +112,16 @@
   }
 
   [data-slot="switch"]::after,
-  [data-slot="checkbox"]::after,
-  [data-slot="filter-chip-remove"]::after {
+  [data-slot="checkbox"]::after {
     content: "";
     position: absolute;
     inset: -0.75rem;
+  }
+
+  [data-slot="filter-chip-remove"]::after {
+    content: "";
+    position: absolute;
+    inset: -0.5rem -0.5rem -0.5rem 0;
   }
 
   [data-slot="icon-button"],
@@ -129,7 +134,10 @@
 
   [data-slot="button"],
   [data-slot="tab"],
-  [data-slot="sidebar-link"] {
+  [data-slot="sidebar-link"],
+  [data-slot="segment"],
+  [data-slot="menu-item"],
+  [data-slot="filter-option"] {
     min-height: 2.75rem;
   }
 
@@ -144,4 +152,26 @@
     font-size: 1rem;
     min-height: 2.75rem;
   }
+}
+
+/* Named viewport-cap utilities (keeps dynamic calc()/env() expressions out of TypeScript class strings) */
+[data-viewport-cap~="modal-panel"] {
+  max-height: calc(100dvh - 1.5rem);
+}
+
+[data-viewport-cap~="modal-safe-bottom"] {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+[data-viewport-cap~="palette-panel"] {
+  max-height: calc(100dvh - 2.5rem);
+}
+
+[data-viewport-cap~="popover-scroll"] {
+  max-height: min(70dvh, 30rem);
+  overflow-y: auto;
+}
+
+[data-viewport-cap~="help-popover"] {
+  max-width: calc(100vw - 2rem);
 }

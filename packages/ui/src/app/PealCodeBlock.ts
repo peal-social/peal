@@ -581,7 +581,7 @@ const buildPreClass = (surface: PealCodeSurface, className: string | undefined):
   }
 
   return cx(
-    "overflow-x-auto font-mono leading-relaxed",
+    "overflow-x-auto font-mono leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
     !hasRadius && "rounded-lg",
     !hasBorderWidth && "border",
     !hasBorderColor && "border-border",
@@ -602,7 +602,7 @@ export const PealCodeBlock = <M>(h: Html.H<M>, options: PealCodeBlockOptions) =>
   const lines = tokenizeCode(options.code, options.lang, surface);
 
   return h.pre
-    .attrs({ "data-language": options.lang })
+    .attrs({ "data-language": options.lang, tabindex: "0" })
     .class(buildPreClass(surface, options.className))
     .children(
       h.code.class("block").children(

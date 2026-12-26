@@ -64,14 +64,21 @@ const resolveActiveId = (
   return props.itemIds[0] ?? null;
 };
 
-const navigationKeys = new Set(["ArrowDown", "ArrowUp", "Home", "End"]);
+const arrowNavigationKeys = new Set(["ArrowDown", "ArrowUp"]);
+const boundaryNavigationKeys = new Set(["Home", "End"]);
 
-const handlePaletteKeyDown = (event: Html.KeyPayload) => {
-  if (event.composing || event.meta || event.ctrl || event.alt) {
+const isPaletteMoveKey = (key: string, allowHomeEnd: boolean): boolean =>
+  arrowNavigationKeys.has(key) || (allowHomeEnd && boundaryNavigationKeys.has(key));
+
+const hasCommandModifier = (event: Html.KeyPayload): boolean =>
+  event.composing || event.meta || event.ctrl || event.alt;
+
+const handlePaletteKeyDown = (event: Html.KeyPayload, allowHomeEnd: boolean) => {
+  if (hasCommandModifier(event)) {
     return undefined;
   }
 
-  if (navigationKeys.has(event.key)) {
+  if (isPaletteMoveKey(event.key, allowHomeEnd)) {
     return CommandPaletteMessage.Moved({ key: event.key });
   }
 
@@ -100,8 +107,12 @@ const CommandPaletteNavigator = Html.component({
     const listboxId = p.id("listbox");
     const optionIdOf = (id: string) => p.id("option", id);
 
+    const allowHomeEnd = p.props.query.length === 0;
+
     const container = p.part("div", (builder) =>
-      builder.on("keydown", handlePaletteKeyDown, { preventDefault: true }),
+      builder.on("keydown", (event) => handlePaletteKeyDown(event, allowHomeEnd), {
+        preventDefault: true,
+      }),
     );
 
     const input = p.part("input", (builder) =>
@@ -278,16 +289,19 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
         dialog
           .viewport(
             h.div.class(
-              "pointer-events-none fixed inset-0 z-50 flex items-start justify-center px-4 pt-[15vh]",
+              "pointer-events-none fixed inset-0 z-50 flex items-start justify-center px-4 pt-4 pb-4 sm:pt-[15vh] sm:pb-6",
             ),
           )
           .children(
             dialog
               .popup(
                 h.div
-                  .attr("aria-label", "Command menu")
+                  .attrs({
+                    "aria-label": "Command menu",
+                    "data-viewport-cap": "palette-panel",
+                  })
                   .class(
-                    "pointer-events-auto relative w-full max-w-2xl overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-2xl ring-1 ring-black/5 focus:outline-none dark:border-obsidian-800 dark:bg-obsidian-950 dark:ring-white/5",
+                    "pointer-events-auto relative flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-2xl ring-1 ring-black/5 focus:outline-none dark:border-obsidian-800 dark:bg-obsidian-950 dark:ring-white/5",
                   ),
               )
               .children(
@@ -302,10 +316,10 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                     query: options.query,
                   },
                   view: (nav) =>
-                    nav.container(h.div).children(
+                    nav.container(h.div.class("flex min-h-0 flex-1 flex-col")).children(
                       h.div
                         .class(
-                          "flex items-center gap-3 border-b border-gray-200 px-4 py-3.5 dark:border-obsidian-800",
+                          "flex shrink-0 items-center gap-3 border-b border-gray-200 px-4 py-3.5 dark:border-obsidian-800",
                         )
                         .children(
                           PealIcon(
@@ -331,9 +345,20 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                             )
                             .value(options.query)
                             .on("input", ({ value }) => options.onChangeQuery(value)),
-                          PealKbd(h, { keys: "Esc" }),
+                          PealKbd(h, {
+                            className: "max-sm:hidden pointer-coarse:hidden",
+                            keys: "Esc",
+                          }),
                         ),
-                      nav.listbox(h.div.class("max-h-[400px] overflow-y-auto p-2")).children(
+                      h.span
+                        .attr("role", "status")
+                        .class("sr-only")
+                        .children(
+                          itemIds.length === 0
+                            ? "No matching commands."
+                            : `${String(itemIds.length)} ${itemIds.length === 1 ? "command" : "commands"} available.`,
+                        ),
+                      nav.listbox(h.div.class("min-h-0 flex-1 overflow-y-auto p-2")).children(
                         itemIds.length === 0 &&
                           h.p
                             .class(
@@ -391,7 +416,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                       ),
                       h.div
                         .class(
-                          "flex items-center justify-between border-t border-gray-200 bg-gray-50/70 px-4 py-2.5 text-[11px] text-gray-500 dark:border-obsidian-800 dark:bg-obsidian-900 dark:text-obsidian-400",
+                          "flex shrink-0 items-center justify-between border-t border-gray-200 bg-gray-50/70 px-4 py-2.5 text-[11px] text-gray-500 max-sm:hidden pointer-coarse:hidden dark:border-obsidian-800 dark:bg-obsidian-900 dark:text-obsidian-400",
                         )
                         .children(
                           h.div

@@ -70,6 +70,91 @@ import {
   syncDraftsForWorkspace,
 } from "./shared.ts";
 
+interface OAuthProviderToggleState {
+  readonly configured: boolean;
+  readonly connected: boolean;
+  readonly connectedCount: number;
+  readonly label: "Google" | "GitHub";
+}
+
+const resolveProviderAccountState = (
+  account: WorkspaceSnapshot["account"],
+  provider: "google" | "github",
+  googleAuthEnabled: boolean,
+  githubAuthEnabled: boolean,
+): OAuthProviderToggleState => ({
+  configured: provider === "google" ? googleAuthEnabled : githubAuthEnabled,
+  connected: provider === "google" ? account.googleConnected : account.githubConnected,
+  connectedCount: (account.googleConnected ? 1 : 0) + (account.githubConnected ? 1 : 0),
+  label: provider === "google" ? "Google" : "GitHub",
+});
+
+const handleLiveOAuthProviderToggle = (
+  $: AppUpdate<"ToggledAccountOAuthProvider">,
+  provider: "google" | "github",
+  state: OAuthProviderToggleState,
+  seq: number,
+) => {
+  if (state.connected) {
+    return $.evolve({
+      nextSeq: seq + 1,
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        `${state.label} is already connected to this account`,
+        "info",
+      ),
+    });
+  }
+
+  if (!state.configured) {
+    return $.evolve({
+      nextSeq: seq + 1,
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        `${state.label} OAuth is not configured on this server`,
+        "info",
+      ),
+    });
+  }
+
+  return $.evolve({}).run(
+    StartSocialAuthCommand.make({
+      callbackPath: "/account/settings/security",
+      provider,
+    }).pipe(
+      Command.map((res) =>
+        AppMessage.RemoteActionCompleted({
+          error: res.ok ? null : res.error,
+          ok: res.ok,
+          successMessage: null,
+        }),
+      ),
+    ),
+  );
+};
+
+const buildDemoOAuthTogglePatch = (
+  account: WorkspaceSnapshot["account"],
+  provider: "google" | "github",
+  state: OAuthProviderToggleState,
+): { readonly account: WorkspaceSnapshot["account"]; readonly toastMessage: string } | null => {
+  if (state.connected && state.connectedCount <= 1) {
+    return null;
+  }
+
+  const nextConnected = !state.connected;
+
+  return {
+    account:
+      provider === "google"
+        ? { ...account, googleConnected: nextConnected }
+        : { ...account, githubConnected: nextConnected },
+    toastMessage: `${state.label} OAuth ${nextConnected ? "connected" : "disconnected"}`,
+  };
+};
+
 const startLiveSignOut = (
   $: AppUpdate<"SignedOut"> | AppUpdate<"SwitchedWelcomeAccount">,
   welcomeSwitch: boolean,
@@ -1732,7 +1817,7 @@ export const authHandlers = {
 
     return $.evolve({ authError: null, authNotice: null, authSubmitting: true }).run(
       VerifyTwoFactorCommand.make({
-        code: $.model.authTwoFactorCode.trim(),
+        code: $.model.authTwoFactorCode.replaceAll(/\s+/gu, ""),
         ...($.model.pendingOAuthQuery.length > 0
           ? { pendingOAuthQuery: $.model.pendingOAuthQuery }
           : {}),
@@ -1861,81 +1946,28 @@ export const authHandlers = {
     $: AppUpdate<"ToggledAccountOAuthProvider">,
     { provider }: AppMsg<"ToggledAccountOAuthProvider">,
   ) => {
-    const acct = $.model.snapshot.account;
-    const connectedCount = (acct.googleConnected ? 1 : 0) + (acct.githubConnected ? 1 : 0);
+    const account = $.model.snapshot.account;
+    const state = resolveProviderAccountState(
+      account,
+      provider,
+      $.model.googleAuthEnabled,
+      $.model.githubAuthEnabled,
+    );
     const seq = $.model.nextSeq;
 
     if (isLiveMutating($.model)) {
-      const providerConfigured =
-        provider === "google" ? $.model.googleAuthEnabled : $.model.githubAuthEnabled;
-      if (!providerConfigured) {
-        return $.evolve({
-          nextSeq: seq + 1,
-          toasts: appendToast(
-            $.model.toasts,
-            seq,
-            `${provider === "google" ? "Google" : "GitHub"} OAuth is not configured on this server`,
-            "info",
-          ),
-        });
-      }
-
-      return $.evolve({}).run(
-        StartSocialAuthCommand.make({
-          callbackPath: "/account/settings/security",
-          provider,
-        }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
-          ),
-        ),
-      );
+      return handleLiveOAuthProviderToggle($, provider, state, seq);
     }
 
-    if (provider === "google") {
-      if (acct.googleConnected && connectedCount <= 1) {
-        return $.model;
-      }
-
-      const nextConnected = !acct.googleConnected;
-
-      return $.evolve({
-        nextSeq: seq + 1,
-        snapshot: {
-          ...$.model.snapshot,
-          account: { ...acct, googleConnected: nextConnected },
-        },
-        toasts: appendToast(
-          $.model.toasts,
-          seq,
-          nextConnected ? "Google OAuth connected" : "Google OAuth disconnected",
-          "info",
-        ),
-      });
-    }
-
-    if (acct.githubConnected && connectedCount <= 1) {
+    const patch = buildDemoOAuthTogglePatch(account, provider, state);
+    if (patch === null) {
       return $.model;
     }
 
-    const nextConnected = !acct.githubConnected;
-
     return $.evolve({
       nextSeq: seq + 1,
-      snapshot: {
-        ...$.model.snapshot,
-        account: { ...acct, githubConnected: nextConnected },
-      },
-      toasts: appendToast(
-        $.model.toasts,
-        seq,
-        nextConnected ? "GitHub OAuth connected" : "GitHub OAuth disconnected",
-        "info",
-      ),
+      snapshot: { ...$.model.snapshot, account: patch.account },
+      toasts: appendToast($.model.toasts, seq, patch.toastMessage, "info"),
     });
   },
 

@@ -4,10 +4,12 @@ import { allSocialPlatforms } from "@peal/shared/Platforms";
 import {
   adNetworkMeta,
   PealBadge,
+  PealBrandLogo,
   PealButton,
   PealCallout,
   PealCard,
   PealMarkSvg,
+  PealPlatformAvatar,
   socialPlatformMeta,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
@@ -38,6 +40,13 @@ interface ClientConnectPlatformOption {
   readonly title: string;
 }
 
+const adNetworkLogoId = {
+  google: "google-ads",
+  meta: "meta",
+  tiktok: "tiktok",
+  x: "x",
+} as const;
+
 const buildPlatformOptions = (
   platforms: readonly SocialPlatform[],
   oauthProviders: OAuthProvidersStatus | null | undefined,
@@ -60,7 +69,7 @@ const buildPlatformOptions = (
       result.push(
         {
           configured: profileConfigured,
-          description: profileConfigured ? "Personal profile · OAuth" : "Not configured on server",
+          description: profileConfigured ? "Personal profile · OAuth" : "Unavailable right now",
           key: "connect-linkedin-profile",
           loginKind: "linkedinProfile",
           platform: "linkedin",
@@ -68,7 +77,7 @@ const buildPlatformOptions = (
         },
         {
           configured: pagesConfigured,
-          description: pagesConfigured ? "Organization page · OAuth" : "Not configured on server",
+          description: pagesConfigured ? "Organization page · OAuth" : "Unavailable right now",
           key: "connect-linkedin-page",
           loginKind: "linkedinPage",
           platform: "linkedin",
@@ -80,7 +89,7 @@ const buildPlatformOptions = (
       const configured = providerInfo !== undefined ? providerInfo.configured : true;
       result.push({
         configured,
-        description: configured ? "Not connected" : "Not configured on server",
+        description: configured ? "Not connected" : "Unavailable right now",
         key: `connect-${platform}`,
         platform,
         title: socialPlatformMeta[platform].label,
@@ -103,7 +112,7 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
   const hasError = options.error !== undefined && options.error !== null;
 
   return h.main
-    .class("min-h-screen bg-gray-100 px-4 py-8 dark:bg-obsidian-950 dark:text-white")
+    .class("min-h-dvh bg-gray-100 px-4 py-8 dark:bg-obsidian-950 dark:text-white")
     .children(
       h.div.class("mx-auto max-w-2xl space-y-5").children(
         h.header
@@ -161,7 +170,7 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
                   let badgeLabel = "Ready";
                   let badgeTone: "success" | "neutral" = "neutral";
                   if (!option.configured) {
-                    badgeLabel = "Not configured";
+                    badgeLabel = "Unavailable";
                   } else if (connected) {
                     badgeLabel = "Connected";
                     badgeTone = "success";
@@ -175,28 +184,39 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
                   }
 
                   return PealCard(h, {
-                    action: [
-                      PealBadge(h, {
-                        label: badgeLabel,
-                        tone: badgeTone,
-                      }),
-                    ],
                     children: [
-                      h.div.class("flex items-center justify-between gap-2").children(
-                        h.span
-                          .class("text-xs text-gray-500 dark:text-obsidian-400")
-                          .children(connected ? "Connected" : option.description),
-                        PealButton(h, {
-                          children: [connectButtonLabel],
-                          disabled: !option.configured,
-                          onPress: options.onConnectPlatform(option.platform, option.loginKind),
-                          size: "sm",
-                          variant: connected ? "secondary" : "primary",
+                      h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+                        h.div
+                          .class("flex min-w-0 items-center gap-2.5")
+                          .children(
+                            PealPlatformAvatar(h, { platform: option.platform }),
+                            h.h2
+                              .class(
+                                "truncate text-[15px] font-medium text-gray-950 dark:text-white",
+                              )
+                              .children(option.title),
+                          ),
+                        PealBadge(h, {
+                          label: badgeLabel,
+                          tone: badgeTone,
                         }),
                       ),
+                      h.div
+                        .class("mt-4 flex flex-wrap items-center justify-between gap-2")
+                        .children(
+                          h.span
+                            .class("min-w-0 text-xs text-gray-500 dark:text-obsidian-400")
+                            .children(connected ? "Connected" : option.description),
+                          PealButton(h, {
+                            children: [connectButtonLabel],
+                            disabled: !option.configured,
+                            onPress: options.onConnectPlatform(option.platform, option.loginKind),
+                            size: "sm",
+                            variant: connected ? "secondary" : "primary",
+                          }),
+                        ),
                     ],
                     key: option.key,
-                    title: option.title,
                   });
                 }),
               ),
@@ -210,29 +230,48 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
                     const connected = connectedAds.includes(network);
 
                     return PealCard(h, {
-                      action: [
-                        PealBadge(h, {
-                          label: connected ? "Connected" : "Read-only",
-                          tone: connected ? "success" : "neutral",
-                        }),
-                      ],
                       children: [
-                        h.div.class("flex items-center justify-between gap-2").children(
-                          h.span
-                            .class("text-xs text-gray-500 dark:text-obsidian-400")
-                            .children(
-                              "Connects in read-only mode (0 spend caps in account currency)",
-                            ),
-                          PealButton(h, {
-                            children: [connected ? "Reconnect" : "Connect"],
-                            onPress: onConnectAd(network),
-                            size: "sm",
-                            variant: connected ? "secondary" : "primary",
+                        h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+                          h.div.class("flex min-w-0 items-center gap-2.5").children(
+                            h.span
+                              .attr("aria-hidden", "true")
+                              .class(
+                                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-700 dark:bg-obsidian-700 dark:text-obsidian-100",
+                              )
+                              .children(
+                                PealBrandLogo(h, {
+                                  className: "h-3.5 w-3.5",
+                                  logo: adNetworkLogoId[network],
+                                }),
+                              ),
+                            h.h2
+                              .class(
+                                "truncate text-[15px] font-medium text-gray-950 dark:text-white",
+                              )
+                              .children(adNetworkMeta[network].label),
+                          ),
+                          PealBadge(h, {
+                            label: connected ? "Connected" : "Read-only",
+                            tone: connected ? "success" : "neutral",
                           }),
                         ),
+                        h.div
+                          .class("mt-4 flex flex-wrap items-center justify-between gap-2")
+                          .children(
+                            h.span
+                              .class("min-w-0 text-xs text-gray-500 dark:text-obsidian-400")
+                              .children(
+                                "Connects in read-only mode (0 spend caps in account currency)",
+                              ),
+                            PealButton(h, {
+                              children: [connected ? "Reconnect" : "Connect"],
+                              onPress: onConnectAd(network),
+                              size: "sm",
+                              variant: connected ? "secondary" : "primary",
+                            }),
+                          ),
                       ],
                       key: `connect-ad-${network}`,
-                      title: adNetworkMeta[network].label,
                     });
                   }),
                 );

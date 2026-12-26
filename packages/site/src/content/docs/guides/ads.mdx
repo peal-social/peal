@@ -24,6 +24,8 @@ To act on campaigns from Peal, an owner does this once per account, on any plan:
 1. In **Ads > Accounts**, set a **Daily cap** and a **Monthly ceiling**.
 2. Turn on **Allow approved writes** and select **Save caps**.
 
+Both amounts must be zero or higher, and the daily cap can't exceed the monthly ceiling. **Save caps** stays off until they're valid and changed.
+
 Peal refuses any change that would go past either limit, even if an owner approves it. Campaigns that already run count toward the monthly ceiling, including the ones you started outside Peal. Peal reads their daily budgets each time it syncs your results. Lifetime budgets count only once they're spent, and TikTok GMV Max campaigns aren't read, so leave room for those.
 
 Peal needs that first sync before anyone can approve a change that adds spend. After you connect an account, it can take up to 30 minutes. You can pause a campaign or lower its budget right away.
@@ -61,6 +63,7 @@ Each proposal is a **Change Sheet**. It shows:
 
 - the daily budget now, which Peal reads from the ad network
 - the daily budget after approval, in the ad account's currency
+- the daily spend change (with a `+` or `-` sign), when the proposal raises or lowers spend
 - the campaign or post it applies to
 - who proposed it: a team member, or an agent and its API key or app
 - the reason the proposer gave

@@ -1,7 +1,7 @@
 import { currencyOffset, exceedsSpendCeiling, majorDecimalToMinorUnits } from "@peal/shared/Ads";
 import { formatMinorCurrency } from "@peal/ui/app";
 import { Command } from "effect/ui";
-import { adChangeAddsSpend } from "../../features/ads/AdsView.ts";
+import { adChangeAddsSpend, validateAdAccountCapDrafts } from "../../features/ads/AdsView.ts";
 import { ANALYTICS_PAGE_SIZE, buildOrganicCsv } from "../../features/analytics/AnalyticsView.ts";
 import { workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
 import type { SampleChangeProposal, SampleWorkspace } from "../../state/WorkspaceData.ts";
@@ -23,7 +23,7 @@ import {
   updateActiveWorkspace,
 } from "../AppHelpers.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
-import { AppMessage, isLiveMutating, triggerCsvBlobDownload } from "./shared.ts";
+import { AppMessage, isLiveMutating, mapRemoteAction, triggerCsvBlobDownload } from "./shared.ts";
 
 const defaultBoostDailyMinorUnits = (currency: string): number =>
   majorDecimalToMinorUnits(currencyOffset(currency) === 1 ? 5000 : 50, currency);
@@ -75,6 +75,127 @@ const resolveApprovalBlockerToast = (
   }
 
   return null;
+};
+
+type ValidatedAdAccountCapsResult =
+  | {
+      readonly description?: string;
+      readonly ok: false;
+      readonly title: string;
+    }
+  | {
+      readonly dailyBudgetCapCents: number;
+      readonly monthlySpendCeilingCents: number;
+      readonly ok: true;
+    };
+
+const extractCapDraftError = (
+  validation: ReturnType<typeof validateAdAccountCapDrafts>,
+): string | null => {
+  if (!validation.valid || validation.dailyResult === null || validation.monthlyResult === null) {
+    return validation.dailyError ?? validation.monthlyError ?? "Enter valid spend caps";
+  }
+
+  return null;
+};
+
+const extractCapParseError = (
+  dailyResult: NonNullable<ReturnType<typeof validateAdAccountCapDrafts>["dailyResult"]>,
+  monthlyResult: NonNullable<ReturnType<typeof validateAdAccountCapDrafts>["monthlyResult"]>,
+): string | null => {
+  if (!dailyResult.ok) {
+    return dailyResult.error;
+  }
+
+  if (!monthlyResult.ok) {
+    return monthlyResult.error;
+  }
+
+  return null;
+};
+
+const resolveValidatedAdAccountCaps = (
+  account: SampleWorkspace["adAccounts"][number],
+  dailyDraft: string | undefined,
+  monthlyDraft: string | undefined,
+): ValidatedAdAccountCapsResult => {
+  if (account.currency === null) {
+    return {
+      description: "Reconnect this ad account before configuring spend caps.",
+      ok: false,
+      title: "Currency unknown — reconnect this account",
+    };
+  }
+
+  const validation = validateAdAccountCapDrafts(account, dailyDraft, monthlyDraft);
+  const { dailyResult, monthlyResult } = validation;
+  const draftError = extractCapDraftError(validation);
+  if (draftError !== null || dailyResult === null || monthlyResult === null) {
+    return {
+      description:
+        "Spend caps were not saved. Enter non-negative amounts where daily cap does not exceed monthly ceiling.",
+      ok: false,
+      title: draftError ?? "Enter valid spend caps",
+    };
+  }
+
+  return parseMinorUnitCaps(dailyResult, monthlyResult);
+};
+
+const parseMinorUnitCaps = (
+  dailyResult: NonNullable<ReturnType<typeof validateAdAccountCapDrafts>["dailyResult"]>,
+  monthlyResult: NonNullable<ReturnType<typeof validateAdAccountCapDrafts>["monthlyResult"]>,
+): ValidatedAdAccountCapsResult => {
+  const parseError = extractCapParseError(dailyResult, monthlyResult);
+  if (parseError !== null || !dailyResult.ok || !monthlyResult.ok) {
+    return { ok: false, title: parseError ?? "Enter valid spend caps" };
+  }
+
+  return {
+    dailyBudgetCapCents: dailyResult.minorUnits,
+    monthlySpendCeilingCents: monthlyResult.minorUnits,
+    ok: true,
+  };
+};
+
+const applyUpdatedAdAccountCaps = (
+  $: AppUpdate<"SavedAdAccountCaps">,
+  workspaceId: string,
+  account: SampleWorkspace["adAccounts"][number],
+  dailyBudgetCapCents: number,
+  monthlySpendCeilingCents: number,
+) => {
+  const seq = $.model.nextSeq;
+  const { [account.id]: _clearedDaily, ...remainingDailyCapDrafts } = $.model.adDailyCapDrafts;
+  const { [account.id]: _clearedMonthly, ...remainingMonthlyCeilingDrafts } =
+    $.model.adMonthlyCeilingDrafts;
+
+  const next = $.evolve({
+    adDailyCapDrafts: remainingDailyCapDrafts,
+    adMonthlyCeilingDrafts: remainingMonthlyCeilingDrafts,
+    nextSeq: seq + 1,
+    snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
+      ...ws,
+      adAccounts: ws.adAccounts.map((item) =>
+        item.id === account.id ? { ...item, dailyBudgetCapCents, monthlySpendCeilingCents } : item,
+      ),
+    })),
+    toasts: appendToast($.model.toasts, seq, "Ad spend caps updated", "success"),
+  });
+
+  if (isLiveMutating($.model)) {
+    return next.run(
+      ConfigureAdAccountWritesCommand.make({
+        adAccountId: account.id,
+        dailyBudgetCapCents,
+        enableWrites: account.status === "writesApproved",
+        monthlySpendCeilingCents,
+        workspaceId,
+      }).pipe(Command.map((res) => mapRemoteAction(res))),
+    );
+  }
+
+  return next;
 };
 
 export const adsHandlers = {
@@ -535,88 +656,27 @@ export const adsHandlers = {
       return $.model;
     }
 
-    const seq = $.model.nextSeq;
-    if (account.currency === null) {
-      return $.evolve({
-        nextSeq: seq + 1,
-        toasts: appendToast(
-          $.model.toasts,
-          seq,
-          "Currency unknown — reconnect this account",
-          "warning",
-          "Reconnect this ad account before configuring spend caps.",
-        ),
-      });
-    }
-
-    const accountCurrency = account.currency;
-    const resolveCapMinorUnits = (
-      draft: string | undefined,
-      existingMinorUnits: number,
-    ): number => {
-      if (draft === undefined) {
-        return existingMinorUnits;
-      }
-      const parsed = Number(draft.trim());
-
-      return Number.isFinite(parsed) && parsed >= 0
-        ? majorDecimalToMinorUnits(parsed, accountCurrency)
-        : 0;
-    };
-
-    const dailyBudgetCapCents = resolveCapMinorUnits(
+    const resolved = resolveValidatedAdAccountCaps(
+      account,
       $.model.adDailyCapDrafts[accountId],
-      account.dailyBudgetCapCents,
-    );
-    const monthlySpendCeilingCents = resolveCapMinorUnits(
       $.model.adMonthlyCeilingDrafts[accountId],
-      account.monthlySpendCeilingCents,
     );
+    if (!resolved.ok) {
+      const seq = $.model.nextSeq;
 
-    if (dailyBudgetCapCents > monthlySpendCeilingCents) {
       return $.evolve({
         nextSeq: seq + 1,
-        toasts: appendToast(
-          $.model.toasts,
-          seq,
-          "Daily cap cannot exceed monthly ceiling",
-          "warning",
-        ),
+        toasts: appendToast($.model.toasts, seq, resolved.title, "warning", resolved.description),
       });
     }
 
-    const next = $.evolve({
-      nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        adAccounts: ws.adAccounts.map((item) =>
-          item.id === accountId ? { ...item, dailyBudgetCapCents, monthlySpendCeilingCents } : item,
-        ),
-      })),
-      toasts: appendToast($.model.toasts, seq, "Ad spend caps updated", "success"),
-    });
-
-    if (isLiveMutating($.model)) {
-      return next.run(
-        ConfigureAdAccountWritesCommand.make({
-          adAccountId: accountId,
-          dailyBudgetCapCents,
-          enableWrites: account.status === "writesApproved",
-          monthlySpendCeilingCents,
-          workspaceId: workspace.id,
-        }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
-          ),
-        ),
-      );
-    }
-
-    return next;
+    return applyUpdatedAdAccountCaps(
+      $,
+      workspace.id,
+      account,
+      resolved.dailyBudgetCapCents,
+      resolved.monthlySpendCeilingCents,
+    );
   },
 
   ToggledAdAccountWrites: (
@@ -626,18 +686,6 @@ export const adsHandlers = {
     const seq = $.model.nextSeq;
     const workspace = activeWorkspaceOf($.model.snapshot);
     const account = workspace.adAccounts.find((item) => item.id === accountId);
-    if (account?.currency === null) {
-      return $.evolve({
-        nextSeq: seq + 1,
-        toasts: appendToast(
-          $.model.toasts,
-          seq,
-          "Currency unknown — reconnect this account",
-          "warning",
-          "Reconnect this ad account before changing write permissions.",
-        ),
-      });
-    }
     if (account?.currency === null) {
       return $.evolve({
         nextSeq: seq + 1,

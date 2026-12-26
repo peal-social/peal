@@ -21,6 +21,7 @@ export const AnalyticsConsentBanner = <M>(
         options.showCookiePolicyLink &&
           h.a
             .attrs({
+              "aria-describedby": "analytics-consent-cookie-new-tab",
               href: "https://peal.social/legal/cookie-policy",
               rel: "noopener noreferrer",
               target: "_blank",
@@ -29,6 +30,11 @@ export const AnalyticsConsentBanner = <M>(
               "inline-flex h-8 items-center rounded-full px-2.5 text-xs font-medium text-gray-600 underline-offset-4 hover:text-gray-950 hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring dark:text-obsidian-300 dark:hover:text-white",
             )
             .children("Cookie Policy"),
+        options.showCookiePolicyLink &&
+          h.span
+            .attr("id", "analytics-consent-cookie-new-tab")
+            .class("sr-only")
+            .children(" (opens in new tab)"),
         PealButton(h, {
           children: ["Decline"],
           onPress: options.onDecline,

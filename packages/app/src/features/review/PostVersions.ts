@@ -25,6 +25,23 @@ const mediaKindLabel = (contentType: string | undefined): "image" | "video" | "o
   return "other";
 };
 
+const formatFriendlyMediaType = (contentType: string): string => {
+  const normalized = contentType.toLowerCase();
+  if (normalized.startsWith("image/")) {
+    return "Image";
+  }
+
+  if (normalized.startsWith("video/")) {
+    return "Video";
+  }
+
+  if (normalized === "application/pdf") {
+    return "PDF";
+  }
+
+  return "File";
+};
+
 const formatAttachmentMeta = (resolved: ReviewMediaItem | undefined): string | null => {
   if (resolved === undefined) {
     return null;
@@ -32,7 +49,7 @@ const formatAttachmentMeta = (resolved: ReviewMediaItem | undefined): string | n
 
   const parts: string[] = [];
   if (resolved.contentType !== undefined && resolved.contentType.length > 0) {
-    parts.push(resolved.contentType);
+    parts.push(formatFriendlyMediaType(resolved.contentType));
   }
   if (
     resolved.dimensions !== undefined &&
@@ -63,7 +80,7 @@ const renderAttachmentVisual = <M>(
         loading: "lazy",
         src: publicUrl,
       })
-      .class("max-h-64 w-full object-cover");
+      .class("max-h-64 w-full bg-gray-100 object-contain dark:bg-obsidian-950");
   }
 
   if (kind === "video") {

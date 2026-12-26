@@ -226,6 +226,7 @@ export const AccountGeneralSettingsView = <M>(
           .key(`avatar-${preset}`)
           .attrs({
             "aria-pressed": selected ? "true" : "false",
+            "data-slot": "icon-button",
             type: "button",
           })
           .class(
@@ -299,7 +300,10 @@ export const AccountGeneralSettingsView = <M>(
           variant: "primary",
         }),
       ],
-      footerHint: `Current redirect target: /${account.defaultWorkspaceSlug}/publish`,
+      footerHint:
+        account.defaultWorkspaceSlug.trim().length > 0
+          ? `Opens /${account.defaultWorkspaceSlug}/publish when you sign in.`
+          : "Choose a workspace to open when you sign in.",
       key: "acct-default-ws-card",
       title: "Your default workspace",
     }),
@@ -372,180 +376,210 @@ interface AccountSecurityViewOptions<M> {
   readonly onToggleOAuthProvider: (provider: "google" | "github") => M;
 }
 
-/** `/account/settings/security` — Passwordless OAuth sign-in methods, MFA with inline pill, and Active Sessions. */
-export const AccountSecuritySettingsView = <M>(
-  h: Html.H<M>,
-  options: AccountSecurityViewOptions<M>,
-) => {
+interface OAuthProviderRowParams<M> {
+  readonly configured: boolean;
+  readonly connected: boolean;
+  readonly connectedCount: number;
+  readonly detail: string;
+  readonly envHint: string;
+  readonly isLive: boolean;
+  readonly label: string;
+  readonly onToggle: M;
+  readonly rowKey: string;
+}
+
+const resolveOAuthProviderStatus = <M>(params: OAuthProviderRowParams<M>): string => {
+  if (params.connected) {
+    return `Connected · ${params.detail}`;
+  }
+
+  return params.configured ? "Not connected" : `Not configured on this server (${params.envHint})`;
+};
+
+const renderOAuthProviderAction = <M>(h: Html.H<M>, params: OAuthProviderRowParams<M>) => {
+  if (params.isLive && params.connected) {
+    return PealBadge(h, { label: "Connected", tone: "success" });
+  }
+
+  const disabled = params.connected ? params.connectedCount <= 1 : !params.configured;
+
+  return PealButton(h, {
+    children: [params.connected ? "Disconnect" : "Connect"],
+    disabled,
+    focusableWhenDisabled: true,
+    onPress: params.onToggle,
+    size: "sm",
+    variant: params.connected ? "secondary" : "primary",
+  });
+};
+
+const renderOAuthProviderRow = <M>(h: Html.H<M>, params: OAuthProviderRowParams<M>) =>
+  h.div
+    .key(params.rowKey)
+    .class("flex flex-wrap items-center justify-between gap-3 px-4 py-3.5")
+    .children(
+      h.div
+        .class("space-y-0.5")
+        .children(
+          h.p.class("text-[13.5px] font-medium text-foreground").children(params.label),
+          h.p.class("text-xs text-muted-foreground").children(resolveOAuthProviderStatus(params)),
+        ),
+      renderOAuthProviderAction(h, params),
+    );
+
+const renderOAuthMethodsCard = <M>(h: Html.H<M>, options: AccountSecurityViewOptions<M>) => {
   const { account } = options;
   const isLive = options.isLiveMode === true;
   const googleConfigured = !isLive || options.googleEnabled === true;
   const githubConfigured = !isLive || options.githubEnabled === true;
-  const connectedProviderCount =
-    (account.googleConnected ? 1 : 0) + (account.githubConnected ? 1 : 0);
+  const connectedCount = (account.googleConnected ? 1 : 0) + (account.githubConnected ? 1 : 0);
+
+  let footerHint = `${String(connectedCount)} OAuth sign-in methods linked.`;
+  if (isLive && !googleConfigured && !githubConfigured) {
+    footerHint = "Social sign-in is not enabled on this workspace server.";
+  } else if (connectedCount <= 1) {
+    footerHint = "At least one OAuth sign-in method must remain connected.";
+  }
+
+  return PealSettingsFormCard(h, {
+    children: [
+      PealSettingsListCard(h, {
+        children: [
+          renderOAuthProviderRow(h, {
+            configured: googleConfigured,
+            connected: account.googleConnected,
+            connectedCount,
+            detail: account.googleEmail,
+            envHint: "set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET",
+            isLive,
+            label: "Google",
+            onToggle: options.onToggleOAuthProvider("google"),
+            rowKey: "provider-google",
+          }),
+          renderOAuthProviderRow(h, {
+            configured: githubConfigured,
+            connected: account.githubConnected,
+            connectedCount,
+            detail: account.githubHandle,
+            envHint: "set GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET",
+            isLive,
+            label: "GitHub",
+            onToggle: options.onToggleOAuthProvider("github"),
+            rowKey: "provider-github",
+          }),
+        ],
+      }),
+    ],
+    description: "Passwordless OAuth sign-in methods linked to your Peal account.",
+    footerHint,
+    fullWidth: true,
+    key: "acct-oauth-methods-card",
+    title: "Sign-in methods",
+  });
+};
+
+const renderMfaSection = <M>(h: Html.H<M>, options: AccountSecurityViewOptions<M>) => {
+  const { account } = options;
+
+  return PealSettingsFormCard(h, {
+    children: [
+      h.div.class("space-y-4").children(
+        options.onChangeMfaPasswordDraft !== undefined &&
+          h.div.class("space-y-1.5").children(
+            h.label
+              .attr("for", "account-mfa-password")
+              .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
+              .children("Confirm current password (required to change MFA or regenerate codes)"),
+            h.input
+              .attrs({
+                autocomplete: "current-password",
+                id: "account-mfa-password",
+                placeholder: "Enter current password",
+                type: "password",
+              })
+              .class(
+                "h-10 w-full max-w-sm rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 shadow-xs transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue-400 focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-white dark:placeholder:text-obsidian-400",
+              )
+              .value(options.mfaPasswordDraft ?? "")
+              .on("input", ({ value }) => options.onChangeMfaPasswordDraft?.(value)),
+          ),
+        PealSwitch(h, {
+          align: "right",
+          checked: account.mfaEnabled,
+          description: "Require a TOTP authenticator code when signing in to your Peal account.",
+          label: "Authenticator app (TOTP)",
+          name: "account-mfa-totp",
+          onToggle: options.onToggleMfa,
+        }),
+        account.mfaEnabled &&
+          h.div
+            .class(
+              "flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gray-50 px-4 py-3 text-xs dark:bg-obsidian-800",
+            )
+            .children(
+              h.span
+                .class("text-muted-foreground")
+                .children(
+                  `Single-use recovery codes remaining: ${String(account.mfaRecoveryRemaining)} of 10`,
+                ),
+              PealButton(h, {
+                children: ["Regenerate codes"],
+                onPress: options.onRegenerateRecoveryCodes,
+                size: "sm",
+                variant: "secondary",
+              }),
+            ),
+      ),
+    ],
+    description: "Protect your account by adding an extra layer of security.",
+    footerHint: account.mfaEnabled
+      ? "TOTP verified on this account."
+      : "Recommended for all workspace owners.",
+    fullWidth: true,
+    key: "acct-mfa-card",
+    title: "Multi-factor authentication",
+    titleBadge: [
+      PealBadge(h, {
+        label: account.mfaEnabled ? "Enabled" : "Off",
+        tone: account.mfaEnabled ? "success" : "neutral",
+      }),
+    ],
+  });
+};
+
+const formatSessionMeta = (
+  session: AccountSecurityViewOptions<unknown>["account"]["sessions"][number],
+): string =>
+  Array.from(
+    new Set(
+      [session.location, session.ip, formatSessionTimestamp(session.lastActive)].flatMap((part) => {
+        const trimmed = part.trim();
+        return trimmed.length > 0 ? [trimmed] : [];
+      }),
+    ),
+  ).join(" · ");
+
+const renderSessionsSection = <M>(h: Html.H<M>, options: AccountSecurityViewOptions<M>) => {
+  const { account } = options;
   const otherSessionsCount = account.sessions.filter((session) => !session.current).length;
 
-  return h.div.class("space-y-6").children(
-    PealSettingsFormCard(h, {
-      children: [
-        PealSettingsListCard(h, {
-          children: [
-            h.div
-              .key("provider-google")
-              .class("flex flex-wrap items-center justify-between gap-3 px-4 py-3.5")
-              .children(
-                h.div.class("space-y-0.5").children(
-                  h.p.class("text-[13.5px] font-medium text-foreground").children("Google"),
-                  h.p.class("text-xs text-muted-foreground").children(
-                    (() => {
-                      if (account.googleConnected) {
-                        return `Connected · ${account.googleEmail}`;
-                      }
-
-                      return googleConfigured
-                        ? "Not connected"
-                        : "Not configured on this server (set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET)";
-                    })(),
-                  ),
-                ),
-                PealButton(h, {
-                  children: [account.googleConnected ? "Disconnect" : "Connect"],
-                  disabled:
-                    (account.googleConnected && connectedProviderCount <= 1) ||
-                    (!account.googleConnected && !googleConfigured),
-                  focusableWhenDisabled: true,
-                  onPress: options.onToggleOAuthProvider("google"),
-                  size: "sm",
-                  variant: account.googleConnected ? "secondary" : "primary",
-                }),
-              ),
-            h.div
-              .key("provider-github")
-              .class("flex flex-wrap items-center justify-between gap-3 px-4 py-3.5")
-              .children(
-                h.div.class("space-y-0.5").children(
-                  h.p.class("text-[13.5px] font-medium text-foreground").children("GitHub"),
-                  h.p.class("text-xs text-muted-foreground").children(
-                    (() => {
-                      if (account.githubConnected) {
-                        return `Connected · ${account.githubHandle}`;
-                      }
-
-                      return githubConfigured
-                        ? "Not connected"
-                        : "Not configured on this server (set GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET)";
-                    })(),
-                  ),
-                ),
-                PealButton(h, {
-                  children: [account.githubConnected ? "Disconnect" : "Connect"],
-                  disabled:
-                    (account.githubConnected && connectedProviderCount <= 1) ||
-                    (!account.githubConnected && !githubConfigured),
-                  focusableWhenDisabled: true,
-                  onPress: options.onToggleOAuthProvider("github"),
-                  size: "sm",
-                  variant: account.githubConnected ? "secondary" : "primary",
-                }),
-              ),
-          ],
-        }),
-      ],
-      description: "Passwordless OAuth sign-in methods linked to your Peal account.",
-      footerHint: (() => {
-        if (isLive && !googleConfigured && !githubConfigured) {
-          return "Configure Google or GitHub OAuth environment variables on your server to enable social sign-in.";
-        }
-
-        return connectedProviderCount <= 1
-          ? "At least one OAuth sign-in method must remain connected."
-          : `${String(connectedProviderCount)} OAuth sign-in methods linked.`;
-      })(),
-      fullWidth: true,
-      key: "acct-oauth-methods-card",
-      title: "Sign-in methods",
-    }),
-
-    PealSettingsFormCard(h, {
-      children: [
-        h.div.class("space-y-4").children(
-          options.onChangeMfaPasswordDraft !== undefined &&
-            h.div.class("space-y-1.5").children(
-              h.label
-                .attr("for", "account-mfa-password")
-                .class("block text-xs font-medium text-zinc-700 dark:text-zinc-300")
-                .children("Confirm current password (required to change MFA or regenerate codes)"),
-              h.input
-                .attrs({
-                  autocomplete: "current-password",
-                  id: "account-mfa-password",
-                  placeholder: "••••••••••••",
-                  type: "password",
-                })
+  return PealSettingsFormCard(h, {
+    children: [
+      account.sessions.length === 0
+        ? h.p
+            .class("text-xs text-muted-foreground")
+            .children("No active sessions found for this account.")
+        : PealSettingsListCard(h, {
+            children: account.sessions.map((session) =>
+              h.div
+                .key(session.id)
                 .class(
-                  "h-10 w-full max-w-sm rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 shadow-xs transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue-400 focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-white dark:placeholder:text-obsidian-400",
+                  "flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-xs transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40",
                 )
-                .value(options.mfaPasswordDraft ?? "")
-                .on("input", ({ value }) => options.onChangeMfaPasswordDraft?.(value)),
-            ),
-          PealSwitch(h, {
-            align: "right",
-            checked: account.mfaEnabled,
-            description: "Require a TOTP authenticator code when signing in to your Peal account.",
-            label: "Authenticator app (TOTP)",
-            name: "account-mfa-totp",
-            onToggle: options.onToggleMfa,
-          }),
-          account.mfaEnabled &&
-            h.div
-              .class(
-                "flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gray-50 px-4 py-3 text-xs dark:bg-obsidian-800",
-              )
-              .children(
-                h.span
-                  .class("text-muted-foreground")
-                  .children(
-                    `Single-use recovery codes remaining: ${String(account.mfaRecoveryRemaining)} of 10`,
-                  ),
-                PealButton(h, {
-                  children: ["Regenerate codes"],
-                  onPress: options.onRegenerateRecoveryCodes,
-                  size: "sm",
-                  variant: "secondary",
-                }),
-              ),
-        ),
-      ],
-      description: "Protect your account by adding an extra layer of security.",
-      footerHint: account.mfaEnabled
-        ? "TOTP verified on this account."
-        : "Recommended for all workspace owners.",
-      fullWidth: true,
-      key: "acct-mfa-card",
-      title: "Multi-factor authentication",
-      titleBadge: [
-        PealBadge(h, {
-          label: account.mfaEnabled ? "Enabled" : "Off",
-          tone: account.mfaEnabled ? "success" : "neutral",
-        }),
-      ],
-    }),
-
-    PealSettingsFormCard(h, {
-      children: [
-        account.sessions.length === 0
-          ? h.p
-              .class("text-xs text-muted-foreground")
-              .children("No active sessions found for this account.")
-          : PealSettingsListCard(h, {
-              children: account.sessions.map((session) =>
-                h.div
-                  .key(session.id)
-                  .class(
-                    "flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-xs transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40",
-                  )
-                  .children(
-                    h.div.class("space-y-0.5").children(
+                .children(
+                  h.div
+                    .class("space-y-0.5")
+                    .children(
                       h.div
                         .class("flex items-center gap-2")
                         .children(
@@ -555,48 +589,45 @@ export const AccountSecuritySettingsView = <M>(
                           session.current &&
                             PealBadge(h, { label: "This device", tone: "success" }),
                         ),
-                      h.p.class("text-muted-foreground").children(
-                        Array.from(
-                          new Set(
-                            [
-                              session.location,
-                              session.ip,
-                              formatSessionTimestamp(session.lastActive),
-                            ].flatMap((part) => {
-                              const trimmed = part.trim();
-                              return trimmed.length > 0 ? [trimmed] : [];
-                            }),
-                          ),
-                        ).join(" · "),
-                      ),
+                      h.p.class("text-muted-foreground").children(formatSessionMeta(session)),
                     ),
-                    !session.current &&
-                      PealButton(h, {
-                        children: ["Sign out"],
-                        onPress: options.onRevokeSession(session.id),
-                        size: "sm",
-                        variant: "secondary",
-                      }),
-                  ),
-              ),
-            }),
-      ],
-      description:
-        "Browsers and CLI sessions signed in to your Peal account. Signing one out also clears your trusted browsers, but doesn't revoke API keys.",
-      fullWidth: true,
-      headerAction: [
-        otherSessionsCount > 0 &&
-          PealButton(h, {
-            children: ["Sign out all other sessions"],
-            onPress: options.onRevokeAllOtherSessions,
-            size: "sm",
-            variant: "primary",
+                  !session.current &&
+                    PealButton(h, {
+                      children: ["Sign out"],
+                      onPress: options.onRevokeSession(session.id),
+                      size: "sm",
+                      variant: "secondary",
+                    }),
+                ),
+            ),
           }),
-      ],
-      key: "acct-sessions-card",
-      title: "Active sessions",
-    }),
+    ],
+    description:
+      "Browsers and CLI sessions signed in to your Peal account. Signing one out also clears your trusted browsers, but doesn't revoke API keys.",
+    fullWidth: true,
+    headerAction: [
+      otherSessionsCount > 0 &&
+        PealButton(h, {
+          children: ["Sign out all other sessions"],
+          onPress: options.onRevokeAllOtherSessions,
+          size: "sm",
+          variant: "secondary",
+        }),
+    ],
+    key: "acct-sessions-card",
+    title: "Active sessions",
+  });
+};
 
+/** `/account/settings/security` — Passwordless OAuth sign-in methods, MFA with inline pill, and Active Sessions. */
+export const AccountSecuritySettingsView = <M>(
+  h: Html.H<M>,
+  options: AccountSecurityViewOptions<M>,
+) =>
+  h.div.class("space-y-6").children(
+    renderOAuthMethodsCard(h, options),
+    renderMfaSection(h, options),
+    renderSessionsSection(h, options),
     options.connectedApps !== undefined &&
       ConnectedAppsCard(h, {
         description:
@@ -610,7 +641,6 @@ export const AccountSecuritySettingsView = <M>(
           options.connectedApps?.workspaceName(grant.workspaceId) ?? grant.workspaceId,
       }),
   );
-};
 
 interface AccountAppearanceViewOptions<M> {
   readonly onChangeTheme: (theme: PealThemeMode) => M;
@@ -732,7 +762,7 @@ export const AccountAppearanceSettingsView = <M>(
                 })
                 .class(
                   cx(
-                    "flex flex-col gap-3 rounded-2xl border p-3.5 text-left transition-colors cursor-pointer",
+                    "flex flex-col gap-3 rounded-2xl border p-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                     selected
                       ? "border-[#415eee] bg-gray-50 ring-1 ring-[#415eee] dark:bg-obsidian-800"
                       : "border-gray-200 bg-white hover:border-gray-300 dark:border-obsidian-700 dark:bg-obsidian-900 dark:hover:border-obsidian-600",
@@ -762,7 +792,7 @@ export const AccountAppearanceSettingsView = <M>(
       footerHint:
         options.theme === "system"
           ? `Currently resolving to ${options.systemDark ? "dark" : "light"} mode from your OS.`
-          : `Persisted locally as ${options.theme} mode.`,
+          : `Saved in this browser as ${options.theme} mode.`,
       fullWidth: true,
       key: "acct-appearance-card",
       title: "Theme",

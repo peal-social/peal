@@ -14,9 +14,9 @@ export type PealButtonSize = "sm" | "md" | "lg";
 
 const variantClasses: Readonly<Record<PealButtonVariant, string>> = {
   danger:
-    "border-red-200 bg-white text-red-600 shadow-xs hover:bg-red-50 hover:border-red-300 focus-visible:ring-ring dark:border-red-500/30 dark:bg-obsidian-800 dark:text-red-400 dark:hover:bg-red-950/60 dark:hover:border-red-500/50",
+    "border-red-200 bg-white text-red-700 shadow-xs hover:bg-red-50 hover:border-red-300 focus-visible:ring-ring dark:border-red-500/30 dark:bg-obsidian-800 dark:text-red-400 dark:hover:bg-red-950/60 dark:hover:border-red-500/50",
   dangerSolid:
-    "border-red-600 bg-red-600 text-white shadow-xs hover:bg-red-700 hover:border-red-700 focus-visible:ring-ring dark:border-red-600 dark:bg-red-600 dark:text-white dark:hover:bg-red-500",
+    "border-red-600 bg-red-600 text-white shadow-xs hover:bg-red-700 hover:border-red-700 focus-visible:ring-ring dark:border-red-600 dark:bg-red-600 dark:text-white dark:hover:bg-red-700",
   ghost:
     "border-transparent bg-transparent text-gray-700 hover:bg-gray-200/75 hover:text-black focus-visible:ring-ring dark:text-obsidian-200 dark:hover:bg-obsidian-700 dark:hover:text-white",
   outline:
@@ -34,13 +34,13 @@ const sizeClasses: Readonly<Record<PealButtonSize, string>> = {
 };
 
 const shortcutBadgeBase =
-  "inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1.5 font-mono text-[10.5px] font-medium leading-none pointer-coarse:hidden";
+  "inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1.5 font-mono text-[10.5px] font-medium leading-none max-sm:hidden pointer-coarse:hidden";
 
 const shortcutBadgeClasses = (variant: PealButtonVariant, disabled: boolean): string => {
   if (disabled) {
     return cx(
       shortcutBadgeBase,
-      "bg-gray-200/80 text-gray-400 dark:bg-obsidian-800 dark:text-obsidian-400",
+      "bg-gray-200/80 text-gray-500 dark:bg-obsidian-800 dark:text-obsidian-400",
     );
   }
 
@@ -59,6 +59,8 @@ const shortcutBadgeClasses = (variant: PealButtonVariant, disabled: boolean): st
 };
 
 export interface PealButtonOptions<M, C extends View.Children<M> = []> {
+  readonly ariaBusy?: boolean;
+  readonly ariaDescribedBy?: string;
   readonly ariaLabel?: string;
   readonly children: C;
   readonly className?: string;
@@ -68,6 +70,7 @@ export interface PealButtonOptions<M, C extends View.Children<M> = []> {
   readonly onPress?: M;
   readonly shortcut?: string;
   readonly size?: PealButtonSize;
+  readonly title?: string;
   readonly type?: "button" | "submit" | "reset";
   readonly variant?: PealButtonVariant;
 }
@@ -89,8 +92,12 @@ export const PealButton = <M, C extends View.Children<M> = []>(
     },
   })
     .attrs({
+      "aria-busy": options.ariaBusy === true ? "true" : undefined,
+      "aria-describedby": options.ariaDescribedBy,
+      "aria-label": options.ariaLabel,
       "data-size": size,
       "data-slot": "button",
+      title: options.title,
     })
     .class(
       cx(
@@ -104,12 +111,8 @@ export const PealButton = <M, C extends View.Children<M> = []>(
       ),
     );
   const keyedButton = options.key === undefined ? baseButton : baseButton.key(options.key);
-  const labelled =
-    options.ariaLabel === undefined
-      ? keyedButton
-      : keyedButton.attr("aria-label", options.ariaLabel);
 
-  return labelled.children(
+  return keyedButton.children(
     options.children,
     options.shortcut !== undefined &&
       h.kbd

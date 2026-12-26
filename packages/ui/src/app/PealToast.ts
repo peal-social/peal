@@ -90,7 +90,7 @@ const PealToastViewport = Html.component({
   parts: (p) => ({
     viewport: p.part("div", (builder) =>
       builder
-        .attrs({ "aria-live": "polite", "data-slot": "toaster", role: "status" })
+        .attrs({ "aria-label": "Notifications", "data-slot": "toaster", role: "region" })
         .popover("manual", true)
         .onMount(KeepToastOnTop()),
     ),
@@ -141,13 +141,13 @@ export const PealToastStack = <M>(h: Html.H<M>, options: PealToastStackOptions<M
     view: ({ viewport }) =>
       viewport(
         h.div.class(
-          "pointer-events-none fixed right-5 bottom-5 z-[60] flex w-[calc(100vw-2.5rem)] max-w-sm flex-col items-end gap-2 max-sm:left-1/2 max-sm:right-auto max-sm:-translate-x-1/2 max-sm:items-center",
+          "pointer-events-none fixed top-3 right-5 bottom-auto z-[60] flex w-[calc(100vw-2.5rem)] max-w-sm flex-col items-end gap-2 max-sm:right-auto max-sm:left-1/2 max-sm:-translate-x-1/2 max-sm:items-center sm:top-auto sm:bottom-5",
         ),
       ).children(
         options.toasts.map((toast) =>
           h.div
             .key(toast.id)
-            .attrs({ role: toast.tone === "danger" ? "alert" : undefined })
+            .attrs({ role: toast.tone === "danger" ? "alert" : "status" })
             .class(
               "pointer-events-auto flex w-full items-start gap-2.5 rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-lg shadow-black/10 dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/60",
             )

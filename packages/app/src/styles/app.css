@@ -242,7 +242,7 @@
 
 @layer base {
   html {
-    color-scheme: light dark;
+    color-scheme: light;
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -307,7 +307,7 @@
   --peal-ui-bg-elevated: hsl(0, 0%, 90%);
   --peal-ui-text: #111111;
   --peal-ui-text-subtle: hsl(0, 0%, 46%);
-  --peal-ui-text-disabled: hsl(0, 0%, 32%);
+  --peal-ui-text-disabled: var(--color-gray-400);
   --peal-ui-destructive: var(--color-red-500);
 
   --color-graphic-stroke: #000000;

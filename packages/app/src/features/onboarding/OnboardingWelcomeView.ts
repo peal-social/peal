@@ -1,9 +1,10 @@
-import { PealBadge, PealButton, PealIcon, pealIcons, PealInput, PealMarkSvg } from "@peal/ui/app";
+import { PealBadge, PealButton, PealIcon, pealIcons, PealMarkSvg } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 
 interface OnboardingWelcomeViewOptions<M> {
   readonly email: string;
   readonly helpOpen: boolean;
+  readonly isSelfHosted?: boolean;
   readonly onChangeWorkspaceName?: (value: string) => M;
   readonly onDeleteAccount?: M;
   readonly onSelectAgency: M;
@@ -25,7 +26,7 @@ const onboardingSteps = [
   },
   {
     active: false,
-    description: "Link up to 8 social channels or issue client OAuth links.",
+    description: "Connect channels across 8 supported networks or issue client OAuth links.",
     number: "2",
     title: "Connect channels",
   },
@@ -84,13 +85,35 @@ export const OnboardingWelcomeView = <M>(h: Html.H<M>, options: OnboardingWelcom
             ),
 
           options.onChangeWorkspaceName !== undefined &&
-            PealInput(h, {
-              id: "onboarding-workspace-name",
-              label: "Workspace name",
-              onInput: options.onChangeWorkspaceName,
-              placeholder: "My Studio",
-              value: options.workspaceName ?? "",
-            }),
+            (() => {
+              const onChangeName = options.onChangeWorkspaceName;
+
+              return h.div.class("space-y-1.5").children(
+                h.label
+                  .attr("for", "onboarding-workspace-name")
+                  .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
+                  .children("Workspace name"),
+                h.input
+                  .attrs({
+                    "aria-describedby": "onboarding-workspace-name-hint",
+                    "data-slot": "input",
+                    id: "onboarding-workspace-name",
+                    maxlength: "48",
+                    name: "onboarding-workspace-name",
+                    placeholder: "My Studio",
+                    type: "text",
+                  })
+                  .class(
+                    "block h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 shadow-xs placeholder:text-gray-500 transition-[border-color,box-shadow] duration-150 focus:border-blue-400 focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-white dark:placeholder:text-obsidian-400 dark:focus:border-obsidian-500 dark:focus:ring-obsidian-500/20",
+                  )
+                  .value(options.workspaceName ?? "")
+                  .on("input", ({ value }) => onChangeName(value)),
+                h.p
+                  .attr("id", "onboarding-workspace-name-hint")
+                  .class("text-xs text-gray-500 dark:text-obsidian-400")
+                  .children("Optional — you can rename this later (max 48 characters)."),
+              );
+            })(),
 
           h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-2").children(
             h.section
@@ -194,7 +217,7 @@ export const OnboardingWelcomeView = <M>(h: Html.H<M>, options: OnboardingWelcom
                       .class("font-medium text-gray-900 dark:text-white")
                       .children(options.email),
                   ),
-              h.div.class("flex flex-wrap items-center gap-2").children(
+              h.div.class("flex flex-wrap items-center gap-3").children(
                 PealButton(h, {
                   children: ["Sign in as a different user"],
                   onPress: options.onSwitchAccount,
@@ -202,12 +225,16 @@ export const OnboardingWelcomeView = <M>(h: Html.H<M>, options: OnboardingWelcom
                   variant: "secondary",
                 }),
                 options.onDeleteAccount !== undefined &&
-                  PealButton(h, {
-                    children: ["Delete account"],
-                    onPress: options.onDeleteAccount,
-                    size: "sm",
-                    variant: "secondary",
-                  }),
+                  h.span.class("border-l border-gray-200 pl-3 dark:border-obsidian-800").children(
+                    PealButton(h, {
+                      children: ["Delete account"],
+                      className:
+                        "text-gray-500 hover:text-red-600 dark:text-obsidian-400 dark:hover:text-red-400",
+                      onPress: options.onDeleteAccount,
+                      size: "sm",
+                      variant: "ghost",
+                    }),
+                  ),
                 options.switchAccountNotice &&
                   h.span
                     .class("text-xs text-gray-500 dark:text-obsidian-400")
@@ -219,7 +246,7 @@ export const OnboardingWelcomeView = <M>(h: Html.H<M>, options: OnboardingWelcom
                 h.div
                   .attrs({ "aria-label": "Onboarding help", role: "dialog" })
                   .class(
-                    "absolute right-0 bottom-full z-20 mb-2 w-72 rounded-2xl border border-gray-200 bg-white p-4 text-xs shadow-xl dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/60",
+                    "absolute left-0 bottom-full z-20 mb-2 w-64 rounded-2xl border border-gray-200 bg-white p-4 text-xs shadow-xl sm:left-auto sm:right-0 sm:w-72 dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/60",
                   )
                   .children(
                     h.p
@@ -230,14 +257,19 @@ export const OnboardingWelcomeView = <M>(h: Html.H<M>, options: OnboardingWelcom
                       .children(
                         "You can switch between creator and agency workflows or add workspaces anytime from the sidebar switcher.",
                       ),
-                    h.p
-                      .class("mt-2 font-mono text-[11px] text-gray-500 dark:text-obsidian-400")
-                      .children("Self-hosted AGPL-3.0 · $0 · Unlimited seats"),
+                    options.isSelfHosted === true &&
+                      (options.selectedPlan === undefined ||
+                        options.selectedPlan === null ||
+                        options.selectedPlan.trim().length === 0) &&
+                      h.p
+                        .class("mt-2 font-mono text-[11px] text-gray-500 dark:text-obsidian-400")
+                        .children("Self-hosted AGPL-3.0 · $0 · Unlimited seats"),
                   ),
               h.button
                 .attrs({
                   "aria-expanded": options.helpOpen ? "true" : "false",
                   "aria-label": "Onboarding help",
+                  "data-slot": "icon-button",
                   title: "Help",
                   type: "button",
                 })
