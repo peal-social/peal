@@ -279,6 +279,7 @@ const resolveLinkedInOrganizationProfile = (
           LINKEDIN_ALLOWED_ORG_ROLES.has(entry.role.trim().toUpperCase())),
     );
     let orgNumericId: string | null = null;
+    let roleAssignee: string | null = null;
     for (const entry of approvedElements) {
       const candidate =
         nonEmptyTrimmed(entry.organization) ?? nonEmptyTrimmed(entry.organizationTarget);
@@ -286,6 +287,7 @@ const resolveLinkedInOrganizationProfile = (
         const extracted = extractLinkedInOrgId(candidate);
         if (extracted !== null) {
           orgNumericId = extracted;
+          roleAssignee = nonEmptyTrimmed(entry.roleAssignee);
           break;
         }
       }
@@ -335,6 +337,7 @@ const resolveLinkedInOrganizationProfile = (
       displayName,
       externalAccountId: orgUrn,
       handle: rawHandle.startsWith("@") ? rawHandle : `@${rawHandle.replace(/^@/u, "")}`,
+      ...(roleAssignee !== null ? { providerUserId: roleAssignee } : {}),
     };
   });
 
@@ -553,13 +556,20 @@ export const resolveSocialProfile = (
         ? `urn:li:person:${rawExtId}`
         : rawExtId;
     const rawHandle = nonEmptyTrimmed(parsed.username) ?? nonEmptyTrimmed(parsed.name) ?? rawExtId;
+    let providerUserId: string | undefined;
+    if (platform === "threads") {
+      providerUserId = rawExtId;
+    } else if (platform === "linkedin") {
+      providerUserId = extId;
+    }
+
     return {
       displayName: nonEmptyTrimmed(parsed.name) ?? rawHandle,
       externalAccountId: extId,
       handle: rawHandle.startsWith("@")
         ? rawHandle
         : `@${rawHandle.replace(/\s+/gu, "").toLowerCase()}`,
-      ...(platform === "threads" ? { providerUserId: rawExtId } : {}),
+      ...(providerUserId !== undefined ? { providerUserId } : {}),
     };
   });
 

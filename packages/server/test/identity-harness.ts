@@ -205,6 +205,7 @@ export const makeIdentityApp = (
 
     return {
       ...flows,
+      betterAuth,
       eraseWorkspace: (workspaceId: string) =>
         eraseWorkspaceCascade({ workspaceId }).pipe(Effect.provideContext(context)),
       store,

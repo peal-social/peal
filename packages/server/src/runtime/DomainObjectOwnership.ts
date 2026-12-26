@@ -313,6 +313,7 @@ export const listUnscrubbedDisconnectedSocialAccounts = (
                 OR ev.value LIKE '%"_tag":"AccountMarkedNeedsReconnect"%'
                 OR ev.value LIKE '%"_tag":"TokenMarkedExpiringSoon"%'
                 OR ev.value LIKE '%"_tag":"SocialAccountTokenRefreshed"%'
+                OR ev.value LIKE '%"_tag":"SocialAccountProfileRefreshed"%'
                 OR ev.value LIKE '%"_tag":"SocialAccountPaused"%'
                 OR ev.value LIKE '%"_tag":"SocialAccountResumed"%'
                 OR ev.value LIKE '%"_tag":"XAnalyticsOptInUpdated"%'

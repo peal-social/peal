@@ -1,10 +1,12 @@
 import {
   AdoptAdAccountChangeLimits,
   DisconnectAdAccount,
+  DisplayHandle,
   PealApi,
   PostMetricKey,
   RecordOrganicPostMetrics,
   RecordPaidCampaignSnapshot,
+  RefreshSocialAccountProfile,
   SyncAdAccountMonthSpend,
 } from "@peal/domain";
 import type { AttributionWindow, Iso4217Currency } from "@peal/shared/Ads";
@@ -30,9 +32,13 @@ import type {
   DailyAdCampaignMetricRow,
 } from "../adapters/ads/AdAdapter.ts";
 import { AdAdapterRegistry, normalizeAdCurrency } from "../adapters/ads/AdAdapter.ts";
-import type { NativePostMetricRow } from "../adapters/social/SocialAdapter.ts";
+import type {
+  NativePostMetricRow,
+  RefreshedSocialProfile,
+} from "../adapters/social/SocialAdapter.ts";
 import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
+import type { StoredSocialCredential } from "../auth/TokenVault.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { SocialServerScope } from "../db/OperationalStore.ts";
@@ -1160,6 +1166,106 @@ const areXReadsUnavailableOnPlan = (input: {
     });
   });
 
+const syncRefreshedSocialProfile = (input: {
+  readonly accountRefId: string;
+  readonly currentDisplayName: string | undefined;
+  readonly currentDomainHandle: string | undefined;
+  readonly currentVaultHandle: string;
+  readonly headers: Headers.Headers;
+  readonly peal: (typeof PealApi.Client)["Service"];
+  readonly profile: RefreshedSocialProfile | null;
+  readonly vault: TokenVault["Service"];
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<void> =>
+  Option.match(
+    input.profile === null
+      ? Option.none()
+      : Option.all([
+          Schema.decodeOption(DisplayHandle)(input.profile.displayName.trim().slice(0, 160)),
+          Schema.decodeOption(DisplayHandle)(input.profile.handle.trim().slice(0, 160)),
+        ]),
+    {
+      onNone: () => Effect.void,
+      onSome: ([displayName, handle]) =>
+        Effect.gen(function* () {
+          if (handle !== input.currentVaultHandle) {
+            yield* input.vault
+              .updateSocialAccountHandle(input.workspaceId, input.accountRefId, handle)
+              .pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: input.accountRefId,
+                  message: "Failed to refresh social account handle in token vault",
+                  operation: "update_social_account_handle",
+                  worker: "metrics-sync",
+                  workspaceId: input.workspaceId,
+                }),
+              );
+          }
+
+          if (input.currentDisplayName !== displayName || input.currentDomainHandle !== handle) {
+            yield* input.peal
+              .RefreshSocialAccountProfile(
+                new RefreshSocialAccountProfile({
+                  displayName,
+                  handle,
+                  socialAccountId: SocialAccountId.make(input.accountRefId),
+                  workspaceId: input.workspaceId,
+                }),
+                { headers: input.headers },
+              )
+              .pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: input.accountRefId,
+                  message: "Failed to refresh social account profile metadata in domain",
+                  operation: "refresh_social_account_profile",
+                  worker: "metrics-sync",
+                  workspaceId: input.workspaceId,
+                }),
+              );
+          }
+        }),
+    },
+  );
+
+const fetchNativePostsWithProfile = (input: {
+  readonly accountRefId: string;
+  readonly adapter: SocialAdapterRegistry["Service"]["get"] extends (p: never) => infer A
+    ? A
+    : never;
+  readonly credentials: StoredSocialCredential["credentials"];
+  readonly effectiveXOptIn: boolean;
+  readonly platform: SocialPlatform;
+  readonly workspaceId: string;
+}) =>
+  Effect.gen(function* () {
+    let profile: RefreshedSocialProfile | null = null;
+    const posts = yield* input.adapter
+      .fetchNativePosts(input.credentials, 25, {
+        onProfileRefreshed: (next) => {
+          profile = next;
+        },
+        xAnalyticsOptIn: input.effectiveXOptIn,
+      })
+      .pipe(
+        Effect.timeout(
+          isIndependentBlueskyServer(input.credentials.serviceUrl)
+            ? FETCH_INDEPENDENT_POSTS_TIMEOUT
+            : FETCH_ORGANIC_POSTS_TIMEOUT,
+        ),
+        Effect.map((rows) => rows.slice(0, MAX_ORGANIC_POSTS_PER_ACCOUNT)),
+        orElseWarnWorkerFailure({
+          entityId: input.accountRefId,
+          fallback: () => null,
+          message: `Failed to fetch native ${input.platform} posts during metrics sync`,
+          operation: "fetch_native_posts",
+          worker: "metrics-sync",
+          workspaceId: input.workspaceId,
+        }),
+      );
+
+    return { posts, profile };
+  });
+
 const verifySocialConnectionAfterFetch = (input: {
   readonly accountRefId: string;
   readonly fallbackProfileId: ProfileId | undefined;
@@ -1589,25 +1695,14 @@ export const syncWorkspaceMetricsUnserialized = (
               );
           }
 
-          const adapter = socialRegistry.get(stored.platform);
-          const posts = yield* adapter
-            .fetchNativePosts(stored.credentials, 25, { xAnalyticsOptIn: effectiveXOptIn })
-            .pipe(
-              Effect.timeout(
-                isIndependentBlueskyServer(stored.credentials.serviceUrl)
-                  ? FETCH_INDEPENDENT_POSTS_TIMEOUT
-                  : FETCH_ORGANIC_POSTS_TIMEOUT,
-              ),
-              Effect.map((rows) => rows.slice(0, MAX_ORGANIC_POSTS_PER_ACCOUNT)),
-              orElseWarnWorkerFailure({
-                entityId: stored.accountRefId,
-                fallback: () => null,
-                message: `Failed to fetch native ${stored.platform} posts during metrics sync`,
-                operation: "fetch_native_posts",
-                worker: "metrics-sync",
-                workspaceId: input.workspaceId,
-              }),
-            );
+          const { posts, profile: refreshedProfile } = yield* fetchNativePostsWithProfile({
+            accountRefId: stored.accountRefId,
+            adapter: socialRegistry.get(stored.platform),
+            credentials: stored.credentials,
+            effectiveXOptIn,
+            platform: stored.platform,
+            workspaceId: input.workspaceId,
+          });
 
           if (posts === null) {
             return;
@@ -1639,6 +1734,18 @@ export const syncWorkspaceMetricsUnserialized = (
             newestPostAtFromPosts(posts),
             socialServerScopeForServiceUrl(stored.credentials.serviceUrl),
           );
+
+          yield* syncRefreshedSocialProfile({
+            accountRefId: stored.accountRefId,
+            currentDisplayName: domainConnection?.displayName,
+            currentDomainHandle: domainConnection?.handle,
+            currentVaultHandle: stored.credentials.handle,
+            headers,
+            peal,
+            profile: refreshedProfile,
+            vault,
+            workspaceId,
+          });
 
           if (posts.length > 0) {
             organicPostsSynced += yield* recordDomainOrganicPosts({

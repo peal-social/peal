@@ -23,12 +23,14 @@ import {
   MarkNeedsReconnect,
   MarkTokenExpiringSoon,
   PauseSocialAccount,
+  RefreshSocialAccountProfile,
   RefreshSocialAccountToken,
   ResumeSocialAccount,
   SetXAnalyticsOptIn,
   SocialAccountConnected,
   SocialAccountDisconnected,
   SocialAccountPaused,
+  SocialAccountProfileRefreshed,
   SocialAccountResumed,
   SocialAccountTokenRefreshed,
   TokenMarkedExpiringSoon,
@@ -88,6 +90,7 @@ const requireFreeAccountSlot = (actor: Actor): Effect.Effect<void, Forbidden> =>
 export class SocialAccount extends Domain.Aggregate("SocialAccount", {
   commands: [
     ConnectSocialAccount,
+    RefreshSocialAccountProfile,
     RefreshSocialAccountToken,
     MarkTokenExpiringSoon,
     MarkNeedsReconnect,
@@ -229,6 +232,27 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
         }),
       ];
     }),
+    RefreshSocialAccountProfile: Effect.fn(function* (state, cmd) {
+      yield* requireSystem("refresh a social account profile");
+      const connection = yield* connectedInWorkspace(state, cmd.workspaceId);
+
+      if (connection.status === "disconnected") {
+        return yield* new ConnectionDisconnected();
+      }
+
+      if (connection.displayName === cmd.displayName && connection.handle === cmd.handle) {
+        return [];
+      }
+
+      return [
+        new SocialAccountProfileRefreshed({
+          displayName: cmd.displayName,
+          handle: cmd.handle,
+          socialAccountId: cmd.socialAccountId,
+          workspaceId: cmd.workspaceId,
+        }),
+      ];
+    }),
     RefreshSocialAccountToken: Effect.fn(function* (state, cmd) {
       yield* requireWorkspaceAccess(cmd.workspaceId, "connections:manage");
       const connection = yield* connectedInWorkspace(state, cmd.workspaceId);
@@ -308,6 +332,14 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
         : state,
     SocialAccountPaused: (state) =>
       state._tag === "Connected" ? { ...state, paused: true } : state,
+    SocialAccountProfileRefreshed: (state, event) =>
+      state._tag === "Connected"
+        ? {
+            ...state,
+            displayName: event.displayName,
+            handle: event.handle,
+          }
+        : state,
     SocialAccountResumed: (state) =>
       state._tag === "Connected" ? { ...state, paused: false } : state,
     SocialAccountTokenRefreshed: (state, event) =>
@@ -376,6 +408,7 @@ export class ScrubDisconnectedSocialAccount extends Domain.Rewrite(
               workspaceId: event.workspaceId,
             }),
       SocialAccountPaused: () => null,
+      SocialAccountProfileRefreshed: () => null,
       SocialAccountResumed: () => null,
       SocialAccountTokenRefreshed: () => null,
       TokenMarkedExpiringSoon: () => null,

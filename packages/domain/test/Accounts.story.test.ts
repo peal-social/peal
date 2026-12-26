@@ -31,16 +31,19 @@ import {
 } from "../src/accounts/SocialAccount.aggregate.ts";
 import {
   AccountMarkedNeedsReconnect,
+  ConnectionDisconnected,
   ConnectSocialAccount,
   DisconnectSocialAccount,
   MarkNeedsReconnect,
   MarkTokenExpiringSoon,
   PauseSocialAccount,
+  RefreshSocialAccountProfile,
   ResumeSocialAccount,
   SetXAnalyticsOptIn,
   SocialAccountConnected,
   SocialAccountDisconnected,
   SocialAccountPaused,
+  SocialAccountProfileRefreshed,
   SocialAccountResumed,
   TokenMarkedExpiringSoon,
   XAnalyticsOptInUpdated,
@@ -1118,6 +1121,210 @@ describe("Accounts model", () => {
           );
           expect(second.changed).toBe(0);
         }
+      }).pipe(Effect.provide(layer), Effect.scoped);
+    },
+  );
+
+  it.effect(
+    "refreshes connected social account profile metadata for system workers, skips no-ops, and rejects disconnected accounts",
+    () => {
+      const ytId = SocialAccountId.make("sa_yt_profile_1");
+      const ytRef = SocialAccount.ref(ytId);
+      const expiresAt = DateTime.makeUnsafe("2026-12-20T00:00:00Z");
+
+      return story(
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new ConnectSocialAccount({
+            displayName: "Northstar Old",
+            externalAccountId: "UCnorthstar001",
+            handle: "@northstar_old",
+            loginKind: null,
+            platform: "youtube",
+            socialAccountId: ytId,
+            tokenExpiresAt: expiresAt,
+            vaultRef: "vault:yt:001",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ytRef,
+          new SocialAccountConnected({
+            displayName: "Northstar Old",
+            externalAccountId: "UCnorthstar001",
+            handle: "@northstar_old",
+            loginKind: null,
+            platform: "youtube",
+            reconnected: false,
+            socialAccountId: ytId,
+            tokenExpiresAt: expiresAt,
+            vaultRef: "vault:yt:001",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.replied({ socialAccountId: ytId }),
+        ...expectAccountWebhooks(ytId),
+        // Non-system human owner is rejected
+        Story.when(
+          new RefreshSocialAccountProfile({
+            displayName: "Spoofed",
+            handle: "@spoofed",
+            socialAccountId: ytId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(
+          new Forbidden({
+            reason: "Only system workers may refresh a social account profile.",
+          }),
+        ),
+        // System worker updates when only displayName changes
+        Story.provide(CurrentActor, system("metrics-sync")),
+        Story.when(
+          new RefreshSocialAccountProfile({
+            displayName: "Northstar Renamed",
+            handle: "@northstar_old",
+            socialAccountId: ytId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ytRef,
+          new SocialAccountProfileRefreshed({
+            displayName: "Northstar Renamed",
+            handle: "@northstar_old",
+            socialAccountId: ytId,
+            workspaceId: wsId,
+          }),
+        ),
+        // System worker updates when only handle changes
+        Story.when(
+          new RefreshSocialAccountProfile({
+            displayName: "Northstar Renamed",
+            handle: "@northstar_new",
+            socialAccountId: ytId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          ytRef,
+          new SocialAccountProfileRefreshed({
+            displayName: "Northstar Renamed",
+            handle: "@northstar_new",
+            socialAccountId: ytId,
+            workspaceId: wsId,
+          }),
+        ),
+        // Unchanged displayName & handle emits zero events (Story fails if any unexpected event fires)
+        Story.when(
+          new RefreshSocialAccountProfile({
+            displayName: "Northstar Renamed",
+            handle: "@northstar_new",
+            socialAccountId: ytId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.view(WorkspaceConnections, wsId, (view) => {
+          const yt = view.connections[ytId];
+
+          return (
+            yt?.displayName === "Northstar Renamed" &&
+            yt.handle === "@northstar_new" &&
+            yt.status === "active"
+          );
+        }),
+        // Disconnected account rejects profile refresh
+        Story.when(new DisconnectSocialAccount({ socialAccountId: ytId, workspaceId: wsId })),
+        Story.then(
+          ytRef,
+          new SocialAccountDisconnected({
+            platform: "youtube",
+            socialAccountId: ytId,
+            workspaceId: wsId,
+          }),
+        ),
+        ...expectAccountWebhooks(ytId),
+        Story.provide(CurrentActor, system("metrics-sync")),
+        Story.when(
+          new RefreshSocialAccountProfile({
+            displayName: "After Disconnect",
+            handle: "@after_disconnect",
+            socialAccountId: ytId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rejected(new ConnectionDisconnected()),
+      );
+    },
+  );
+
+  it.effect(
+    "ScrubDisconnectedSocialAccount drops SocialAccountProfileRefreshed events so refreshed names and handles do not remain in the log",
+    () => {
+      const ytId = SocialAccountId.make("sa_yt_scrub_refreshed");
+      const expiresAt = DateTime.makeUnsafe("2026-12-30T00:00:00Z");
+      const inMemory = DomainInMemory.make({ manual: true });
+      const NoopReconnectAlerts = ReconnectAlerts.toLayer(
+        Effect.succeed({
+          notifyReconnectRequired: () => Effect.succeed({ delivered: true }),
+        }),
+      );
+      const layer = Accounts.layer(AccountsHandlers).pipe(
+        Layer.provide(Layer.mergeAll(NoopPublishDispatcher, NoopReconnectAlerts)),
+        Layer.provide(inMemory.layer),
+      );
+
+      return Effect.gen(function* () {
+        const socialAccounts = yield* SocialAccount;
+
+        yield* socialAccounts
+          .send(
+            new ConnectSocialAccount({
+              displayName: "Northstar Initial",
+              externalAccountId: "UCnorthstar_scrub",
+              handle: "@northstar_initial",
+              loginKind: null,
+              platform: "youtube",
+              socialAccountId: ytId,
+              tokenExpiresAt: expiresAt,
+              vaultRef: `vault:${wsId}:${ytId}`,
+              workspaceId: wsId,
+            }),
+          )
+          .pipe(Effect.provideService(CurrentActor, humanMember(wsId, ownerId, "owner")));
+
+        yield* socialAccounts
+          .send(
+            new RefreshSocialAccountProfile({
+              displayName: "Northstar Refreshed",
+              handle: "@northstar_refreshed",
+              socialAccountId: ytId,
+              workspaceId: wsId,
+            }),
+          )
+          .pipe(Effect.provideService(CurrentActor, system("metrics-sync")));
+
+        yield* socialAccounts
+          .send(new DisconnectSocialAccount({ socialAccountId: ytId, workspaceId: wsId }))
+          .pipe(Effect.provideService(CurrentActor, humanMember(wsId, ownerId, "owner")));
+        yield* inMemory.control.drain;
+
+        const first = yield* socialAccounts.rewrite(ytId, new ScrubDisconnectedSocialAccount());
+        // Both SocialAccountConnected (rewritten) and SocialAccountProfileRefreshed (dropped) change
+        expect(first.changed).toBe(2);
+
+        const state = yield* socialAccounts.get(ytId);
+        expect(state._tag).toBe("Connected");
+        if (state._tag === "Connected") {
+          expect(state.displayName).toBe(scrubbedSocialDisplayName);
+          expect(state.handle).toBe(scrubbedSocialHandle);
+          expect(state.externalAccountId).toBe(scrubbedSocialExternalAccountId);
+          expect(state.status).toBe("disconnected");
+        }
+
+        const second = yield* socialAccounts.rewrite(ytId, new ScrubDisconnectedSocialAccount());
+        expect(second.changed).toBe(0);
       }).pipe(Effect.provide(layer), Effect.scoped);
     },
   );

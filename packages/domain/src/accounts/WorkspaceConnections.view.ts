@@ -136,6 +136,23 @@ export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
       connections: Record.remove(view.connections, event.socialAccountId),
     }),
     SocialAccountPaused: (view, event) => setPaused(view, event.socialAccountId, true),
+    SocialAccountProfileRefreshed: (view, event) => {
+      const existing = view.connections[event.socialAccountId];
+
+      return existing === undefined
+        ? view
+        : {
+            ...view,
+            connections: {
+              ...view.connections,
+              [event.socialAccountId]: {
+                ...existing,
+                displayName: event.displayName,
+                handle: event.handle,
+              },
+            },
+          };
+    },
     SocialAccountResumed: (view, event) => setPaused(view, event.socialAccountId, false),
     SocialAccountTokenRefreshed: (view, event) => {
       const existing = view.connections[event.socialAccountId];
@@ -196,6 +213,7 @@ export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
     SocialAccountConnected: ({ event }) => event.workspaceId,
     SocialAccountDisconnected: ({ event }) => event.workspaceId,
     SocialAccountPaused: ({ event }) => event.workspaceId,
+    SocialAccountProfileRefreshed: ({ event }) => event.workspaceId,
     SocialAccountResumed: ({ event }) => event.workspaceId,
     SocialAccountTokenRefreshed: ({ event }) => event.workspaceId,
     TokenMarkedExpiringSoon: ({ event }) => event.workspaceId,

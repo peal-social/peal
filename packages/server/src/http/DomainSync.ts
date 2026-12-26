@@ -82,7 +82,11 @@ import { compositeKey } from "../shared/CompositeKey.ts";
 import { scheduleMediaDeletion } from "../workers/JobIds.ts";
 import { forgetSocialAccountPollingState } from "../workers/SocialAccountPollingCadence.ts";
 import { revokeTikTokAdsTokenIfUnused } from "./oauth/tiktokAdsToken.ts";
-import { revokeGoogleOAuthToken, revokeSocialTokenUpstream } from "./oauth/tokenRevocation.ts";
+import {
+  revokeGoogleOAuthToken,
+  revokeLinkedInCredentialTokensIfUnused,
+  revokeSocialTokenUpstream,
+} from "./oauth/tokenRevocation.ts";
 
 export class DomainSyncError extends Schema.TaggedError<
   DomainSyncError,
@@ -416,30 +420,57 @@ const revokeDisconnectedSocialTokenUpstream = (input: {
     readonly clientSecret: Redacted.Redacted<string>;
   } | null;
   readonly config: ServerConfig["Service"];
+  readonly excludeAccountRefId: string;
+  readonly loginKind: "linkedinPage" | "linkedinProfile" | null;
   readonly maybePublicHttp: Option.Option<PublicHttp["Service"]>;
+  readonly store: OperationalStore["Service"];
   readonly stored: Option.Option<{
     readonly credentials: {
       readonly accessToken: Redacted.Redacted<string>;
+      readonly externalAccountId: string;
       readonly serviceUrl?: string;
     };
     readonly oauthClientId?: string | null;
-    readonly platform: string;
+    readonly platform: SocialPlatform;
+    readonly providerUserId?: string | null;
     readonly refreshToken: Redacted.Redacted<string> | null;
+    readonly scopes: string;
   }>;
-}): Effect.Effect<void> =>
-  Option.isSome(input.stored) && Option.isSome(input.maybePublicHttp)
-    ? revokeSocialTokenUpstream({
-        byoXApp: input.byoXApp,
-        config: input.config,
-        credentials: input.stored.value.credentials,
-        ...(input.stored.value.oauthClientId !== undefined
-          ? { oauthClientId: input.stored.value.oauthClientId }
-          : {}),
-        platform: input.stored.value.platform,
-        publicHttp: input.maybePublicHttp.value,
-        refreshToken: input.stored.value.refreshToken,
-      }).pipe(Effect.asVoid)
-    : Effect.void;
+  readonly vault: TokenVault["Service"];
+  readonly workspaceId: string;
+}): Effect.Effect<void> => {
+  if (Option.isNone(input.stored) || Option.isNone(input.maybePublicHttp)) {
+    return Effect.void;
+  }
+
+  const stored = input.stored.value;
+  if (stored.platform === "linkedin") {
+    return revokeLinkedInCredentialTokensIfUnused({
+      accessToken: stored.credentials.accessToken,
+      config: input.config,
+      excludeAccountRefId: input.excludeAccountRefId,
+      externalAccountId: stored.credentials.externalAccountId,
+      loginKind: input.loginKind,
+      providerUserId: stored.providerUserId ?? null,
+      publicHttp: input.maybePublicHttp.value,
+      refreshToken: stored.refreshToken,
+      scopes: stored.scopes,
+      store: input.store,
+      vault: input.vault,
+      workspaceId: input.workspaceId,
+    });
+  }
+
+  return revokeSocialTokenUpstream({
+    byoXApp: input.byoXApp,
+    config: input.config,
+    credentials: stored.credentials,
+    ...(stored.oauthClientId !== undefined ? { oauthClientId: stored.oauthClientId } : {}),
+    platform: stored.platform,
+    publicHttp: input.maybePublicHttp.value,
+    refreshToken: stored.refreshToken,
+  }).pipe(Effect.asVoid);
+};
 
 /** The record of one member of a workspace, as the domain sync marks name it. */
 export const workspaceMemberMarkKey = (workspaceId: string, userId: string): string =>
@@ -811,11 +842,20 @@ const syncCommandCore = (input: {
             ),
           );
           if (deleted) {
+            const linkedinLoginKind =
+              state.loginKind === "linkedinPage" || state.loginKind === "linkedinProfile"
+                ? state.loginKind
+                : null;
             yield* revokeDisconnectedSocialTokenUpstream({
               byoXApp,
               config,
+              excludeAccountRefId: socialAccountId,
+              loginKind: linkedinLoginKind,
               maybePublicHttp,
+              store,
               stored,
+              vault,
+              workspaceId,
             });
           }
         }),

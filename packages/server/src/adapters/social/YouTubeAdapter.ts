@@ -162,6 +162,52 @@ const setYouTubeThumbnail = (input: {
         }),
       );
 
+const parseYouTubeStat = (raw: string | undefined): number | null => {
+  if (raw === undefined) {
+    return null;
+  }
+  const parsed = Number.parseInt(raw, 10);
+
+  return Number.isNaN(parsed) ? null : parsed;
+};
+
+const formatYouTubeHandle = (customUrl: string | undefined, channelId: string): string => {
+  const trimmed = customUrl?.trim() ?? "";
+  const raw = trimmed.length > 0 ? trimmed : `@${channelId}`;
+
+  return raw.startsWith("@") ? raw : `@${raw}`;
+};
+
+const notifyYouTubeChannelProfile = (input: {
+  readonly channel:
+    | {
+        readonly id?: string | undefined;
+        readonly snippet?:
+          | {
+              readonly customUrl?: string | undefined;
+              readonly title?: string | undefined;
+            }
+          | undefined;
+      }
+    | undefined;
+  readonly fallbackChannelId: string;
+  readonly onProfileRefreshed?:
+    | ((profile: { readonly displayName: string; readonly handle: string }) => void)
+    | undefined;
+}): void => {
+  const snippet = input.channel?.snippet;
+  const channelTitle = snippet?.title?.trim() ?? "";
+  if (channelTitle.length === 0) {
+    return;
+  }
+
+  const channelId = input.channel?.id?.trim() || input.fallbackChannelId;
+  input.onProfileRefreshed?.({
+    displayName: channelTitle,
+    handle: formatYouTubeHandle(snippet?.customUrl, channelId),
+  });
+};
+
 /**
  * YouTube adapter powered by `@distilled.cloud/gcp/youtube_v3`:
  * - Uploads Shorts (`#Shorts` metadata) & standard videos (`insertVideos` via `youtube.upload`)
@@ -170,7 +216,7 @@ const setYouTubeThumbnail = (input: {
  * - Fetches Day-1 video statistics (`views`, `likes`, `comments` via `youtube.readonly` — zero unverified Analytics claims)
  */
 export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
-  fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
+  fetchNativePosts: Effect.fn(function* (credentials, limit = 20, options) {
     const creds = GcpCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });
@@ -183,11 +229,18 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         ...(credentials.externalAccountId.startsWith("UC")
           ? { id: [credentials.externalAccountId] }
           : { mine: true }),
-        part: ["contentDetails"],
+        part: ["snippet", "contentDetails"],
       }),
     );
 
-    const uploadsPlaylistId = channels.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
+    const channel = channels.items?.[0];
+    notifyYouTubeChannelProfile({
+      channel,
+      fallbackChannelId: credentials.externalAccountId,
+      onProfileRefreshed: options?.onProfileRefreshed,
+    });
+
+    const uploadsPlaylistId = channel?.contentDetails?.relatedPlaylists?.uploads;
 
     if (uploadsPlaylistId === undefined || uploadsPlaylistId.length === 0) {
       return [];
@@ -234,22 +287,13 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         return [];
       }
 
-      const parseStat = (raw: string | undefined): number | null => {
-        if (raw === undefined) {
-          return null;
-        }
-        const parsed = Number.parseInt(raw, 10);
-
-        return Number.isNaN(parsed) ? null : parsed;
-      };
-
       return [
         {
           clicks: null,
-          comments: parseStat(video.statistics?.commentCount),
+          comments: parseYouTubeStat(video.statistics?.commentCount),
           externalPostId: id,
           impressions: null,
-          likes: parseStat(video.statistics?.likeCount),
+          likes: parseYouTubeStat(video.statistics?.likeCount),
           permalink: `https://www.youtube.com/watch?v=${id}`,
           platform: "youtube" as const,
           publishedAtIso: video.snippet?.publishedAt ?? fallbackPublishedAtIso,
@@ -257,7 +301,7 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
           saves: null,
           shares: null,
           source: "native" as const,
-          views: parseStat(video.statistics?.viewCount),
+          views: parseYouTubeStat(video.statistics?.viewCount),
         },
       ];
     });

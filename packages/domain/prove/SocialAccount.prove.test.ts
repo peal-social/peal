@@ -23,6 +23,7 @@ describe("SocialAccount formal SMT proofs (Prove)", () => {
             report,
             ["DisconnectedHasNoVaultRef", "NonXAccountNeverOptsIntoXAnalytics"],
             [
+              "RefreshSocialAccountProfile",
               "RefreshSocialAccountToken",
               "MarkTokenExpiringSoon",
               "MarkNeedsReconnect",

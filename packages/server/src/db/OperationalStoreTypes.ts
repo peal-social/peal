@@ -586,6 +586,11 @@ export interface OperationalStoreShape {
     accountRefId: string,
     currency: string,
   ) => Effect.Effect<void, OperationalStoreError>;
+  readonly updateTokenHandle: (
+    workspaceId: string,
+    accountRefId: string,
+    handle: string,
+  ) => Effect.Effect<void, OperationalStoreError>;
   readonly updateTokenXAnalyticsOptIn: (
     workspaceId: string,
     accountRefId: string,

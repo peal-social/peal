@@ -121,7 +121,13 @@ export interface NativePostMetricRow {
   readonly watchTimeMs?: number | null;
 }
 
+export interface RefreshedSocialProfile {
+  readonly displayName: string;
+  readonly handle: string;
+}
+
 export interface FetchNativePostsOptions {
+  readonly onProfileRefreshed?: (profile: RefreshedSocialProfile) => void;
   readonly xAnalyticsOptIn?: boolean;
 }
 
