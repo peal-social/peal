@@ -83,6 +83,48 @@ export const workspaceAddressOfRoute = (route: AppRoute): string | null =>
 export const isDemoRoute = (route: AppRoute): boolean =>
   route._tag === "Demo" || workspaceAddressOfRoute(route) === "demo";
 
+/**
+ * Resolves which workspace a signed-in user lands on:
+ * 1. Explicit workspace ID or slug in the route (`routeAddress`)
+ * 2. Saved default workspace preference (`defaultAddress`)
+ * 3. Last-used workspace in the current browser session (`sessionWorkspaceId`)
+ * 4. First joined workspace (`workspaces[0]`)
+ */
+export const selectBootWorkspace = (
+  workspaces: readonly SampleWorkspace[],
+  options: {
+    readonly defaultAddress?: string | null;
+    readonly routeAddress?: string | null;
+    readonly sessionWorkspaceId?: string | null;
+  },
+): SampleWorkspace | undefined => {
+  const routeAddress = options.routeAddress?.trim() ?? "";
+  if (routeAddress.length > 0) {
+    const byRoute = findWorkspaceByAddress(workspaces, routeAddress);
+    if (byRoute !== undefined) {
+      return byRoute;
+    }
+  }
+
+  const defaultAddress = options.defaultAddress?.trim() ?? "";
+  if (defaultAddress.length > 0) {
+    const byDefault = findWorkspaceByAddress(workspaces, defaultAddress);
+    if (byDefault !== undefined) {
+      return byDefault;
+    }
+  }
+
+  const sessionWorkspaceId = options.sessionWorkspaceId?.trim() ?? "";
+  if (sessionWorkspaceId.length > 0) {
+    const bySession = workspaces.find((ws) => ws.id === sessionWorkspaceId);
+    if (bySession !== undefined) {
+      return bySession;
+    }
+  }
+
+  return workspaces[0];
+};
+
 export const syncSnapshotWorkspace = (
   snapshot: WorkspaceSnapshot,
   route: AppRoute,
