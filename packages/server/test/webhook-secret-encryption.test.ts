@@ -161,6 +161,7 @@ describe("Webhook signing secret encryption before domain persistence", () => {
             apiKey: () => Effect.die("unused"),
             connectLink: () => Effect.die("unused"),
             mediaAsset: () => Effect.die("unused"),
+            post: () => Effect.die("unused"),
             reviewBatch: () => Effect.die("unused"),
             socialAccount: () => Effect.die("unused"),
             webhookEndpoint: (id) =>

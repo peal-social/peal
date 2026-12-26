@@ -115,6 +115,7 @@ export const LIVE_POSTGRES_TEST_FILES = [
   "packages/e2e/test/postgres-persistence.test.ts",
   "packages/server/test/emptied-logs.test.ts",
   "packages/server/test/emptied-logs-postgres.test.ts",
+  "packages/server/test/one-post-reads-postgres.test.ts",
   "packages/server/test/postgres-platform-store.test.ts",
   "packages/server/test/auth-2fa-and-delete-user.test.ts",
   "packages/server/test/publish-lapsed-logins-postgres.test.ts",
