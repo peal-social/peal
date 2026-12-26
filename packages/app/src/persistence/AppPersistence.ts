@@ -458,12 +458,111 @@ export const readWorkspaceLocalMeta = (
 /** Entries that belong to one user and workspace, as opposed to preferences of the browser. */
 const USER_ENTRY_RE = /^peal:[^:]+:[^:]+:/u;
 
+const QueryPersistenceKeyJson = Schema.fromJsonString(Schema.Array(Schema.Unknown));
+
+/**
+ * Extracts the logical `peal:<user>:<workspace>:` prefix for both raw metadata keys
+ * (`peal:u:w:meta`) and Effect UI `QueryPersistence.layerKvs` keys
+ * (`["peal:u:w:","queryName","argsJson"]`).
+ */
+const persistenceKeyPrefixOf = (key: string): string => {
+  if (!key.startsWith("[")) {
+    return key;
+  }
+
+  const decoded = Schema.decodeOption(QueryPersistenceKeyJson)(key);
+  if (Option.isSome(decoded) && decoded.value.length > 0 && Predicate.isString(decoded.value[0])) {
+    return decoded.value[0];
+  }
+
+  return key;
+};
+
+interface StorageEvictionState {
+  all: number;
+  readonly users: Map<string, number>;
+  readonly workspaces: Map<string, number>;
+}
+
+const storageEvictionStates = new WeakMap<Storage, StorageEvictionState>();
+
+const evictionStateFor = (storage: Storage): StorageEvictionState => {
+  const existing = storageEvictionStates.get(storage);
+  if (existing !== undefined) {
+    return existing;
+  }
+
+  const created: StorageEvictionState = {
+    all: 0,
+    users: new Map(),
+    workspaces: new Map(),
+  };
+  storageEvictionStates.set(storage, created);
+  return created;
+};
+
+const markAllPersistenceEvicted = (storage: Storage): void => {
+  evictionStateFor(storage).all += 1;
+};
+
+const markUserPersistenceEvicted = (storage: Storage, userId: string): void => {
+  const state = evictionStateFor(storage);
+  state.users.set(userId, (state.users.get(userId) ?? 0) + 1);
+};
+
+const markWorkspacePersistenceEvicted = (storage: Storage, prefix: string): void => {
+  const state = evictionStateFor(storage);
+  state.workspaces.set(prefix, (state.workspaces.get(prefix) ?? 0) + 1);
+};
+
+const isPersistableSessionScope = (userId: string, workspaceId: string): boolean => {
+  const trimmedUser = userId.trim();
+  const trimmedWorkspace = workspaceId.trim();
+  return (
+    trimmedUser.length > 0 &&
+    trimmedWorkspace.length > 0 &&
+    trimmedUser !== "anonymous" &&
+    trimmedWorkspace !== "pending"
+  );
+};
+
+const wrapEvictionGuardedStorage = (storage: Storage, userId: string, prefix: string): Storage => {
+  const state = evictionStateFor(storage);
+  const baselineAll = state.all;
+  const baselineUser = state.users.get(userId) ?? 0;
+  const baselineWorkspace = state.workspaces.get(prefix) ?? 0;
+  const isEvicted = (): boolean =>
+    state.all !== baselineAll ||
+    (state.users.get(userId) ?? 0) !== baselineUser ||
+    (state.workspaces.get(prefix) ?? 0) !== baselineWorkspace;
+
+  return {
+    clear: () => {
+      storage.clear();
+    },
+    getItem: (key) => (isEvicted() ? null : storage.getItem(key)),
+    key: (index) => storage.key(index),
+    get length(): number {
+      return storage.length;
+    },
+    removeItem: (key) => {
+      storage.removeItem(key);
+    },
+    setItem: (key, value) => {
+      if (isEvicted()) {
+        return;
+      }
+      storage.setItem(key, value);
+    },
+  };
+};
+
 const userEntryKeys = (target: Storage): readonly string[] => {
   const keys: string[] = [];
   try {
     for (let index = 0; index < target.length; index += 1) {
       const key = target.key(index);
-      if (key !== null && USER_ENTRY_RE.test(key)) {
+      if (key !== null && USER_ENTRY_RE.test(persistenceKeyPrefixOf(key))) {
         keys.push(key);
       }
     }
@@ -509,6 +608,8 @@ export const clearAllUserPersistence = (storage?: Storage): void => {
     return;
   }
 
+  markAllPersistenceEvicted(target);
+
   for (const key of userEntryKeys(target)) {
     safeRemoveItem(target, key);
   }
@@ -549,19 +650,23 @@ const resolveWritableLocalStorage = (storage?: Storage): Storage | undefined => 
 };
 
 /**
- * Provides Effect UI `QueryPersistence` backed by browser `localStorage` when available and writable,
- * falling back cleanly to in-memory `KeyValueStore` in SSR/tests/sandboxed iframes.
+ * Provides Effect UI `QueryPersistence` backed by browser `localStorage` when available, writable,
+ * and scoped to a real user+workspace, falling back cleanly to in-memory `KeyValueStore` in
+ * unauthenticated boots, SSR/tests, and sandboxed iframes.
  */
 export const makeAppPersistenceLayer = (userId: string, workspaceId: string, storage?: Storage) => {
-  const browserStorage = resolveWritableLocalStorage(storage);
+  const prefix = persistencePrefixFor(userId, workspaceId);
+  const browserStorage = isPersistableSessionScope(userId, workspaceId)
+    ? resolveWritableLocalStorage(storage)
+    : undefined;
   const storageLayer =
     browserStorage !== undefined
-      ? KeyValueStore.layerStorage(() => browserStorage)
+      ? KeyValueStore.layerStorage(() => wrapEvictionGuardedStorage(browserStorage, userId, prefix))
       : KeyValueStore.layerMemory;
 
   return QueryPersistence.layerKvs({
     maxAge: "7 days",
-    prefix: persistencePrefixFor(userId, workspaceId),
+    prefix,
     version: APP_CACHE_VERSION,
   }).pipe(Layer.provide(storageLayer));
 };
@@ -577,6 +682,8 @@ export const clearUserPersistence = (userId: string, storage?: Storage): number 
     return 0;
   }
 
+  markUserPersistenceEvicted(target, userId);
+
   const userPrefix = `peal:${userId}:`;
   const keysToRemove: string[] = [];
 
@@ -584,7 +691,7 @@ export const clearUserPersistence = (userId: string, storage?: Storage): number 
     for (let index = 0; index < target.length; index += 1) {
       const key = target.key(index);
 
-      if (key !== null && key.startsWith(userPrefix)) {
+      if (key !== null && persistenceKeyPrefixOf(key).startsWith(userPrefix)) {
         keysToRemove.push(key);
       }
     }
@@ -612,13 +719,14 @@ export const clearWorkspacePersistence = (
   }
 
   const prefix = persistencePrefixFor(userId, workspaceId);
+  markWorkspacePersistenceEvicted(target, prefix);
   const keysToRemove: string[] = [];
 
   try {
     for (let index = 0; index < target.length; index += 1) {
       const key = target.key(index);
 
-      if (key !== null && key.startsWith(prefix)) {
+      if (key !== null && persistenceKeyPrefixOf(key).startsWith(prefix)) {
         keysToRemove.push(key);
       }
     }
