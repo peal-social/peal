@@ -6,14 +6,21 @@ import * as Stream from "effect/Stream";
 import type { AnalyticsConsentRecord } from "../persistence/AppPersistence.ts";
 import {
   ANALYTICS_CONSENT_STORAGE_KEY,
+  ANALYTICS_CONSENT_VALID_DAYS,
+  ANALYTICS_NOTICE_VERSION,
+  isAnalyticsConsentRecordCurrent,
   purgePostHogBrowserStorage,
   readAnalyticsConsentRecord,
 } from "../persistence/AppPersistence.ts";
 import { isPostHogConfigured, startPostHog, stopPostHog } from "./PostHogClient.ts";
 
-export const ANALYTICS_NOTICE_VERSION = 1;
-export const ANALYTICS_CONSENT_VALID_DAYS = 180;
-const ANALYTICS_CONSENT_VALID_MS = ANALYTICS_CONSENT_VALID_DAYS * 24 * 60 * 60 * 1000;
+declare global {
+  interface Navigator {
+    readonly globalPrivacyControl?: boolean;
+  }
+}
+
+export { ANALYTICS_CONSENT_VALID_DAYS, ANALYTICS_NOTICE_VERSION };
 
 export const AnalyticsConsent = Schema.Literals([
   "unavailable",
@@ -23,29 +30,40 @@ export const AnalyticsConsent = Schema.Literals([
 ]);
 export type AnalyticsConsent = typeof AnalyticsConsent.Type;
 
-/** Pure. A record from another user, another notice version, or 180 days ago counts as no choice. */
+/** Returns true when the browser sends a Global Privacy Control or Do Not Track signal. */
+export const browserRefusesTracking = (): boolean => {
+  try {
+    if (!("navigator" in globalThis)) {
+      return false;
+    }
+
+    return (
+      globalThis.navigator.globalPrivacyControl === true || globalThis.navigator.doNotTrack === "1"
+    );
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Pure. A record from another user, another notice version, or 180 days ago counts as no choice.
+ * When no valid choice exists for `userId`, a browser GPC or DNT signal resolves to `"declined"`.
+ */
 export const resolveAnalyticsConsent = (input: {
+  readonly browserRefusesTracking?: boolean;
   readonly nowMs: number;
   readonly record: AnalyticsConsentRecord | null;
   readonly userId: string;
 }): "undecided" | "granted" | "declined" => {
-  const { nowMs, record, userId } = input;
+  const { browserRefusesTracking: refuses = false, nowMs, record, userId } = input;
   const trimmedUserId = userId.trim();
 
   if (
-    record === null ||
     trimmedUserId.length === 0 ||
-    record.userId !== trimmedUserId ||
-    record.noticeVersion !== ANALYTICS_NOTICE_VERSION ||
-    !Number.isFinite(nowMs) ||
-    !Number.isFinite(record.decidedAtMs)
+    !isAnalyticsConsentRecordCurrent(record, nowMs) ||
+    record.userId !== trimmedUserId
   ) {
-    return "undecided";
-  }
-
-  const ageMs = nowMs - record.decidedAtMs;
-  if (ageMs < 0 || ageMs >= ANALYTICS_CONSENT_VALID_MS) {
-    return "undecided";
+    return refuses ? "declined" : "undecided";
   }
 
   return record.choice;
@@ -56,6 +74,7 @@ const readAndResolveConsent = (userId: string): Effect.Effect<AnalyticsConsent> 
     const nowMs = yield* Clock.currentTimeMillis;
 
     const consent = resolveAnalyticsConsent({
+      browserRefusesTracking: browserRefusesTracking(),
       nowMs,
       record: readAnalyticsConsentRecord(),
       userId,

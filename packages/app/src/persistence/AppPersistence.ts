@@ -10,14 +10,14 @@ export const APP_CACHE_VERSION = "2.3.0";
 export const THEME_STORAGE_KEY = "peal:theme";
 export const ONBOARDING_STORAGE_KEY = "peal:onboarding";
 export const DEFAULT_WORKSPACE_STORAGE_KEY = "peal:default-workspace";
-export const LAST_LOGIN_METHOD_COOKIE_NAME = "better-auth.last_used_login_method";
-export const LAST_LOGIN_METHOD_STORAGE_KEY = "peal:last-login-method";
 export const ANALYTICS_CONSENT_STORAGE_KEY = "peal:analytics-consent";
+export const ANALYTICS_NOTICE_VERSION = 1;
+export const ANALYTICS_CONSENT_VALID_DAYS = 180;
+const ANALYTICS_CONSENT_VALID_MS = ANALYTICS_CONSENT_VALID_DAYS * 24 * 60 * 60 * 1000;
 const SESSION_USER_STORAGE_KEY = "peal:session:userId";
 const SESSION_WORKSPACE_STORAGE_KEY = "peal:session:workspaceId";
 const POSTHOG_STORAGE_PREFIX_RE = /^(?:ph_|__ph_)/u;
 
-export type LastLoginMethod = "google" | "github" | "saml" | "email";
 export type PersistedTheme = "system" | "light" | "dark";
 export type PersistedOnboardingRole = "creator" | "agency";
 
@@ -153,56 +153,9 @@ export const saveDefaultWorkspaceSlug = (slug: string, storage?: Storage): void 
   }
 };
 
-const parseLastLoginMethod = (raw: string | null | undefined): LastLoginMethod | null => {
-  const normalized = raw?.trim().toLowerCase() ?? "";
-  if (
-    normalized === "google" ||
-    normalized === "github" ||
-    normalized === "saml" ||
-    normalized === "email"
-  ) {
-    return normalized;
-  }
-
-  return null;
-};
-
-const readCookieValue = (name: string): string | null => {
-  if (!("document" in globalThis)) {
-    return null;
-  }
-
-  const rawCookies = globalThis.document.cookie;
-  if (rawCookies.length === 0) {
-    return null;
-  }
-
-  const prefix = `${name}=`;
-  for (const part of rawCookies.split(";")) {
-    const trimmed = part.trim();
-    if (trimmed.startsWith(prefix)) {
-      return decodeURIComponent(trimmed.slice(prefix.length));
-    }
-  }
-
-  return null;
-};
-
-/** Reads the user's last used sign-in method from Better Auth's `lastLoginMethod` cookie (or localStorage fallback). */
-export const readLastLoginMethod = (storage?: Storage): LastLoginMethod | null => {
-  const fromCookie = parseLastLoginMethod(readCookieValue(LAST_LOGIN_METHOD_COOKIE_NAME));
-  if (fromCookie !== null) {
-    return fromCookie;
-  }
-
-  return parseLastLoginMethod(
-    safeGetItem(resolveLocalStorage(storage), LAST_LOGIN_METHOD_STORAGE_KEY),
-  );
-};
-
-/** Mirrors the user's last used sign-in method in `localStorage` for split-origin deployments alongside Better Auth's cookie. */
-export const saveLastLoginMethod = (method: LastLoginMethod, storage?: Storage): void => {
-  safeSetItem(resolveLocalStorage(storage), LAST_LOGIN_METHOD_STORAGE_KEY, method);
+/** Removes any legacy unconsented `peal:last-login-method` entry written by older builds. */
+export const purgeLegacyLastLoginMethodStorage = (storage?: Storage): void => {
+  safeRemoveItem(resolveLocalStorage(storage), "peal:last-login-method");
 };
 
 export const AnalyticsConsentRecordSchema = Schema.Struct({
@@ -213,6 +166,25 @@ export const AnalyticsConsentRecordSchema = Schema.Struct({
 });
 export type AnalyticsConsentRecord = typeof AnalyticsConsentRecordSchema.Type;
 const AnalyticsConsentRecordJson = Schema.fromJsonString(AnalyticsConsentRecordSchema);
+
+/** Returns true when `record` matches the current notice version and is within the 180-day window. */
+export const isAnalyticsConsentRecordCurrent = (
+  record: AnalyticsConsentRecord | null,
+  nowMs: number,
+): record is AnalyticsConsentRecord => {
+  if (
+    record === null ||
+    record.userId.trim().length === 0 ||
+    record.noticeVersion !== ANALYTICS_NOTICE_VERSION ||
+    !Number.isFinite(nowMs) ||
+    !Number.isFinite(record.decidedAtMs)
+  ) {
+    return false;
+  }
+
+  const ageMs = nowMs - record.decidedAtMs;
+  return ageMs >= 0 && ageMs < ANALYTICS_CONSENT_VALID_MS;
+};
 
 /** Reads the browser's persisted PostHog analytics consent choice, failing closed (`null`) on missing/corrupt/blocked storage. */
 export const readAnalyticsConsentRecord = (storage?: Storage): AnalyticsConsentRecord | null => {
@@ -311,7 +283,8 @@ const expireCookieSafely = (name: string, domain?: string): void => {
   }
 };
 
-const purgePostHogCookies = (): void => {
+/** Expires every `ph_*` and `__ph_*` cookie on the current host and parent domains (such as `.peal.social`). */
+export const purgePostHogCookies = (): void => {
   let rawCookies = "";
   try {
     if (!("document" in globalThis)) {
@@ -342,10 +315,17 @@ export const purgePostHogBrowserStorage = (): void => {
   purgePostHogCookies();
 };
 
-/** Purges any legacy or unconsented PostHog browser storage unless an explicit `granted` record exists. */
-export const purgeUnconsentedPostHogStorage = (): void => {
+const currentNowMs = (): number => Math.trunc(performance.timeOrigin + performance.now());
+
+/**
+ * Purges any legacy or unconsented PostHog browser storage unless an unexpired `granted` record
+ * matching the current notice version exists. Always expires legacy `ph_*` / `__ph_*` cookies
+ * because app analytics uses host-scoped `localStorage` instead of cross-subdomain cookies.
+ */
+export const purgeUnconsentedPostHogStorage = (nowMs: number = currentNowMs()): void => {
   const record = readAnalyticsConsentRecord();
-  if (record?.choice === "granted") {
+  if (isAnalyticsConsentRecordCurrent(record, nowMs) && record.choice === "granted") {
+    purgePostHogCookies();
     return;
   }
 

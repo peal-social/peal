@@ -11,7 +11,6 @@ import { OnboardingWelcomeView } from "../../features/onboarding/OnboardingWelco
 import { ClientConnectView } from "../../features/review/ClientConnectView.ts";
 import { ExternalReviewView } from "../../features/review/ExternalReviewView.ts";
 import type { ReviewMediaItem } from "../../features/review/PostVersions.ts";
-import { readLastLoginMethod } from "../../persistence/AppPersistence.ts";
 import type { ReviewPart, ReviewTarget } from "../../state/ReviewContent.ts";
 import type { SamplePost, SampleWorkspace } from "../../state/WorkspaceData.ts";
 import type { AppModel } from "../handlers/shared.ts";
@@ -31,7 +30,6 @@ const renderAuthView = (h: Html.H<AppMessage>, model: AppModel) => {
     authSubmitting: model.authSubmitting,
     githubEnabled: !live || model.githubAuthEnabled,
     googleEnabled: !live || model.googleAuthEnabled,
-    lastLoginMethod: readLastLoginMethod(),
     mode: model.route._tag === "Signup" ? "signup" : "login",
     onCancelTwoFactor: AppMessage.CancelledTwoFactor(),
     onChangeEmail: (value) => AppMessage.ChangedAuthEmail({ value }),

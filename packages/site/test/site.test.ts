@@ -1280,7 +1280,7 @@ describe("@peal/site documentation and marketing invariants", () => {
       /\bconst\s+[A-Z0-9_]+_(?:STORAGE_KEY|COOKIE_NAME)\s*=\s*"(?<key>[^"]+)"/gu
     );
 
-    expect(appPersistenceKeys.length).toBeGreaterThanOrEqual(7);
+    expect(appPersistenceKeys.length).toBeGreaterThanOrEqual(6);
 
     const backendClientSource = readFileSync(
       path.join(repoRoot, "packages/app/src/api/PealBackendClient.ts"),
@@ -1383,6 +1383,10 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(cookiePolicySource).toContain(
       "<code>__ph_opt_in_out_&lt;project key&gt;</code>"
     );
+    expect(cookiePolicySource).not.toContain(
+      "better-auth.last_used_login_method"
+    );
+    expect(cookiePolicySource).not.toContain("peal:last-login-method");
 
     const auditedBrowserStorageFiles = new Set([
       path.join(repoRoot, "packages/app/src/persistence/AppPersistence.ts"),
@@ -1631,6 +1635,8 @@ describe("@peal/site documentation and marketing invariants", () => {
     );
 
     const analytics = readRepo("packages/site/src/lib/site-analytics.ts");
+    const appPostHog = readRepo("packages/app/src/telemetry/PostHogClient.ts");
+    const supportChat = readRepo("packages/site/src/lib/support-chat.ts");
 
     expect(cookiePolicy).toContain(
       `We ask again after ${String(ANALYTICS_CHOICE_DAYS)} days`
@@ -1638,6 +1644,8 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(cookiePolicy).toContain(`Cookie: ${String(CHAT_COOKIE_DAYS)} days`);
     expect(cookiePolicy).toContain("advertising features are turned off");
     expect(cookiePolicy).toContain("The website never records your screen");
+    expect(cookiePolicy).toContain("local storage on app.peal.social");
+    expect(cookiePolicy).not.toContain("Cookie: 365 days");
 
     // What those sentences promise.
     expect(analytics).toContain("allow_google_signals: false");
@@ -1651,6 +1659,11 @@ describe("@peal/site documentation and marketing invariants", () => {
     expect(analytics).toContain("disable_session_recording: true");
     expect(analytics).toContain('persistence: "localStorage"');
     expect(analytics).not.toContain("identify(");
+    expect(appPostHog).toContain('persistence: "localStorage"');
+    expect(appPostHog).toContain("cross_subdomain_cookie: false");
+    expect(supportChat).toContain(
+      "window.CRISP_COOKIE_DOMAIN = window.location.hostname"
+    );
   });
 
   it("starts analytics and the support chat from one place each, never from a page's own markup", () => {

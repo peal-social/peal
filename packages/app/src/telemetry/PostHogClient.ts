@@ -7,7 +7,7 @@ import type {
   PostHog,
   Properties,
 } from "posthog-js";
-import { purgePostHogBrowserStorage } from "../persistence/AppPersistence.ts";
+import { purgePostHogBrowserStorage, purgePostHogCookies } from "../persistence/AppPersistence.ts";
 
 type PostHogClientEvent =
   | "ad_change_approved"
@@ -546,12 +546,14 @@ const initializePostHogSdk = (sdk: PostHogSdk, target: PostHogTarget): void => {
       event !== null && phase._tag === "On" ? scrubPostHogEvent(event) : null,
     capture_pageleave: true,
     capture_pageview: false,
+    cross_subdomain_cookie: false,
     disable_surveys: true,
     enable_recording_console_log: false,
     mask_all_element_attributes: true,
     mask_all_text: true,
     opt_out_capturing_by_default: true,
     opt_out_persistence_by_default: true,
+    persistence: "localStorage",
     person_profiles: "identified_only",
     session_recording: {
       blockSelector: "img, video, audio, canvas",
@@ -617,6 +619,7 @@ const activateLoadedSdk = (
 
     phase = { _tag: "On", client: loaded.sdk };
     loaded.sdk.opt_in_capturing({ captureEventName: false });
+    purgePostHogCookies();
     if (loaded.reused) {
       loaded.sdk.startSessionRecording();
     }

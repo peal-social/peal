@@ -22,6 +22,7 @@ import {
   ANALYTICS_CONSENT_STORAGE_KEY,
   clearAnalyticsConsentRecord,
   makeAppPersistenceLayer,
+  purgeLegacyLastLoginMethodStorage,
   purgePostHogBrowserStorage,
   purgeUnconsentedPostHogStorage,
   readAnalyticsConsentRecord,
@@ -38,6 +39,7 @@ import {
 import {
   ANALYTICS_CONSENT_VALID_DAYS,
   ANALYTICS_NOTICE_VERSION,
+  browserRefusesTracking,
   postHogWhileGranted,
   resolveAnalyticsConsent,
   watchAnalyticsConsent,
@@ -248,6 +250,7 @@ type MockableBrowserGlobalKey =
   | "location"
   | "document"
   | "localStorage"
+  | "navigator"
   | "sessionStorage";
 
 const restoreBrowserGlobal = (
@@ -259,6 +262,7 @@ const restoreBrowserGlobal = (
       document?: Document;
       localStorage?: Storage;
       location?: Location;
+      navigator?: Navigator;
       sessionStorage?: Storage;
       window?: Window & typeof globalThis;
     } = globalThis;
@@ -503,6 +507,8 @@ describe("PostHog opt-in analytics consent (Client)", () => {
     assert.isTrue(fake.initConfig?.opt_out_persistence_by_default === true);
     assert.isTrue(fake.initConfig?.advanced_disable_feature_flags === true);
     assert.isTrue(fake.initConfig?.disable_surveys === true);
+    assert.equal(fake.initConfig?.persistence, "localStorage");
+    assert.isTrue(fake.initConfig?.cross_subdomain_cookie === false);
 
     captureAppEvent("post_scheduled", { platformCount: 1 });
     assert.equal(fake.acceptedEvents.length, 1);
@@ -726,7 +732,7 @@ describe("PostHog opt-in analytics consent (Storage)", () => {
         cookieNames: [
           "ph_phc_synthetic_posthog",
           "__ph_opt_in_out_phc_synthetic",
-          "better-auth.last_used_login_method",
+          "peal_oauth_state",
         ],
         hostname: "app.peal.social",
         localStorage: local,
@@ -768,9 +774,7 @@ describe("PostHog opt-in analytics consent (Storage)", () => {
         assert.isTrue(
           cookieWrites.some((write) => write.startsWith("__ph_opt_in_out_phc_synthetic=;")),
         );
-        assert.isFalse(
-          cookieWrites.some((write) => write.startsWith("better-auth.last_used_login_method=")),
-        );
+        assert.isFalse(cookieWrites.some((write) => write.startsWith("peal_oauth_state=")));
       },
     );
 
@@ -790,7 +794,7 @@ describe("PostHog opt-in analytics consent (Storage)", () => {
     );
   });
 
-  it("8. purgeUnconsentedPostHogStorage removes legacy ph_* data without a record and keeps it when granted", () => {
+  it("8. purgeUnconsentedPostHogStorage enforces 180-day expiry and noticeVersion and always clears legacy PostHog cookies", () => {
     const localWithoutRecord = makeMemoryStorage();
     const sessionWithoutRecord = makeMemoryStorage();
     localWithoutRecord.setItem("ph_legacy_posthog", '{"distinct_id":"legacy"}');
@@ -803,13 +807,14 @@ describe("PostHog opt-in analytics consent (Storage)", () => {
         sessionStorage: sessionWithoutRecord,
       },
       ({ cookieWrites }) => {
-        purgeUnconsentedPostHogStorage();
+        purgeUnconsentedPostHogStorage(BASE_NOW_MS);
         assert.isNull(localWithoutRecord.getItem("ph_legacy_posthog"));
         assert.isNull(sessionWithoutRecord.getItem("ph_legacy_window_id"));
         assert.isTrue(cookieWrites.some((write) => write.startsWith("ph_legacy_posthog=;")));
       },
     );
 
+    // Valid, unexpired grant keeps localStorage/sessionStorage but still clears legacy .peal.social cookies.
     const localGranted = makeMemoryStorage();
     const sessionGranted = makeMemoryStorage();
     saveAnalyticsConsentRecord(
@@ -827,16 +832,88 @@ describe("PostHog opt-in analytics consent (Storage)", () => {
     withMockBrowserEnv(
       {
         cookieNames: ["ph_active_posthog"],
+        hostname: "app.peal.social",
         localStorage: localGranted,
         sessionStorage: sessionGranted,
       },
       ({ cookieWrites }) => {
-        purgeUnconsentedPostHogStorage();
+        purgeUnconsentedPostHogStorage(BASE_NOW_MS + VALID_WINDOW_MS - 1);
         assert.equal(localGranted.getItem("ph_active_posthog"), '{"distinct_id":"user_granted"}');
         assert.equal(sessionGranted.getItem("ph_active_window_id"), "win_active");
-        assert.deepStrictEqual(cookieWrites, []);
+        assert.isTrue(
+          cookieWrites.some(
+            (write) =>
+              write.startsWith("ph_active_posthog=;") && write.includes("domain=.peal.social"),
+          ),
+        );
       },
     );
+
+    // Expired (>= 180 days) granted record is purged completely.
+    const localExpired = makeMemoryStorage();
+    const sessionExpired = makeMemoryStorage();
+    saveAnalyticsConsentRecord(
+      {
+        choice: "granted",
+        decidedAtMs: BASE_NOW_MS,
+        noticeVersion: ANALYTICS_NOTICE_VERSION,
+        userId: "user_expired",
+      },
+      localExpired,
+    );
+    localExpired.setItem("ph_expired_posthog", '{"distinct_id":"user_expired"}');
+    sessionExpired.setItem("ph_expired_window_id", "win_expired");
+
+    withMockBrowserEnv(
+      {
+        cookieNames: ["ph_expired_posthog"],
+        localStorage: localExpired,
+        sessionStorage: sessionExpired,
+      },
+      ({ cookieWrites }) => {
+        purgeUnconsentedPostHogStorage(BASE_NOW_MS + VALID_WINDOW_MS);
+        assert.isNull(localExpired.getItem("ph_expired_posthog"));
+        assert.isNull(sessionExpired.getItem("ph_expired_window_id"));
+        assert.isTrue(cookieWrites.some((write) => write.startsWith("ph_expired_posthog=;")));
+      },
+    );
+
+    // Older noticeVersion granted record is purged completely.
+    const localOldVersion = makeMemoryStorage();
+    const sessionOldVersion = makeMemoryStorage();
+    saveAnalyticsConsentRecord(
+      {
+        choice: "granted",
+        decidedAtMs: BASE_NOW_MS,
+        noticeVersion: ANALYTICS_NOTICE_VERSION - 1,
+        userId: "user_old_notice",
+      },
+      localOldVersion,
+    );
+    localOldVersion.setItem("ph_old_notice_posthog", '{"distinct_id":"user_old_notice"}');
+    sessionOldVersion.setItem("ph_old_notice_window_id", "win_old_notice");
+
+    withMockBrowserEnv(
+      {
+        cookieNames: ["ph_old_notice_posthog"],
+        localStorage: localOldVersion,
+        sessionStorage: sessionOldVersion,
+      },
+      ({ cookieWrites }) => {
+        purgeUnconsentedPostHogStorage(BASE_NOW_MS);
+        assert.isNull(localOldVersion.getItem("ph_old_notice_posthog"));
+        assert.isNull(sessionOldVersion.getItem("ph_old_notice_window_id"));
+        assert.isTrue(cookieWrites.some((write) => write.startsWith("ph_old_notice_posthog=;")));
+      },
+    );
+
+    // Legacy unconsented peal:last-login-method is removed while keeping other app keys.
+    const localLegacyLogin = makeMemoryStorage();
+    localLegacyLogin.setItem("peal:last-login-method", "google");
+    localLegacyLogin.setItem(THEME_STORAGE_KEY, "dark");
+    purgeLegacyLastLoginMethodStorage(localLegacyLogin);
+    assert.isNull(localLegacyLogin.getItem("peal:last-login-method"));
+    assert.equal(localLegacyLogin.getItem(THEME_STORAGE_KEY), "dark");
   });
 });
 
@@ -952,6 +1029,74 @@ describe("PostHog opt-in analytics consent (Resolver & Property)", () => {
     assert.isNull(readAnalyticsConsentRecord(storage));
     storage.setItem(ANALYTICS_CONSENT_STORAGE_KEY, JSON.stringify({ choice: "maybe" }));
     assert.isNull(readAnalyticsConsentRecord(storage));
+  });
+
+  it("9a. honors browser GPC and DNT signals when no explicit valid grant exists", () => {
+    // Without a record, GPC/DNT resolves directly to "declined" so the app does not prompt.
+    assert.equal(
+      resolveAnalyticsConsent({
+        browserRefusesTracking: true,
+        nowMs: BASE_NOW_MS,
+        record: null,
+        userId: "user_1",
+      }),
+      "declined",
+    );
+
+    // An expired grant under GPC/DNT also falls back to "declined" rather than prompting.
+    assert.equal(
+      resolveAnalyticsConsent({
+        browserRefusesTracking: true,
+        nowMs: BASE_NOW_MS + VALID_WINDOW_MS,
+        record: {
+          choice: "granted",
+          decidedAtMs: BASE_NOW_MS,
+          noticeVersion: ANALYTICS_NOTICE_VERSION,
+          userId: "user_1",
+        },
+        userId: "user_1",
+      }),
+      "declined",
+    );
+
+    // An explicit, unexpired grant for the same user still takes precedence over GPC/DNT.
+    assert.equal(
+      resolveAnalyticsConsent({
+        browserRefusesTracking: true,
+        nowMs: BASE_NOW_MS + 1000,
+        record: {
+          choice: "granted",
+          decidedAtMs: BASE_NOW_MS,
+          noticeVersion: ANALYTICS_NOTICE_VERSION,
+          userId: "user_1",
+        },
+        userId: "user_1",
+      }),
+      "granted",
+    );
+
+    const prevNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+    try {
+      Object.defineProperty(globalThis, "navigator", {
+        configurable: true,
+        value: { doNotTrack: null, globalPrivacyControl: true },
+      });
+      assert.isTrue(browserRefusesTracking());
+
+      Object.defineProperty(globalThis, "navigator", {
+        configurable: true,
+        value: { doNotTrack: "1", globalPrivacyControl: false },
+      });
+      assert.isTrue(browserRefusesTracking());
+
+      Object.defineProperty(globalThis, "navigator", {
+        configurable: true,
+        value: { doNotTrack: "0", globalPrivacyControl: false },
+      });
+      assert.isFalse(browserRefusesTracking());
+    } finally {
+      restoreBrowserGlobal("navigator", prevNavigator);
+    }
   });
 
   propTest(
@@ -1833,6 +1978,44 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
           restoreBrowserGlobal("window", prevWindow);
           restoreBrowserGlobal("localStorage", prevLocal);
           restoreBrowserGlobal("sessionStorage", prevSession);
+          resetPostHogOnSignOut();
+          configurePostHog({ apiKey: undefined });
+        }
+      }),
+  );
+
+  it.effect(
+    "18. watchAnalyticsConsent emits declined and purges PostHog storage when GPC or DNT is set and no explicit grant exists",
+    () =>
+      Effect.gen(function* () {
+        resetPostHogOnSignOut();
+        configurePostHog({ apiKey: "phc_synthetic_gpc" });
+        const local = makeMemoryStorage();
+        const session = makeMemoryStorage();
+        local.setItem("ph_gpc_posthog", '{"distinct_id":"legacy"}');
+        session.setItem("ph_gpc_window_id", "win_gpc");
+
+        const prevNavigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+        Object.defineProperty(globalThis, "navigator", {
+          configurable: true,
+          value: { doNotTrack: null, globalPrivacyControl: true },
+        });
+
+        try {
+          yield* withMockBrowserEnvEffect(
+            { localStorage: local, sessionStorage: session },
+            Effect.gen(function* () {
+              const first = yield* watchAnalyticsConsent("user_gpc").pipe(
+                Stream.take(1),
+                Stream.runCollect,
+              );
+              assert.deepStrictEqual(first, ["declined"]);
+              assert.isNull(local.getItem("ph_gpc_posthog"));
+              assert.isNull(session.getItem("ph_gpc_window_id"));
+            }),
+          );
+        } finally {
+          restoreBrowserGlobal("navigator", prevNavigator);
           resetPostHogOnSignOut();
           configurePostHog({ apiKey: undefined });
         }
