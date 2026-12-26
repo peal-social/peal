@@ -88,14 +88,20 @@ const sections: readonly LegalTocItem[] = [
   <h2 id="licensing">Dual Open-Source Boundary</h2>
   <ul>
     <li>
-      <strong>AGPL-3.0-only</strong>: Core server, web app, domain engine, CLI,
-      email templates, infrastructure stacks, and marketing/docs site.
+      <strong>AGPL-3.0-only</strong>: The server, domain engine, web app, UI
+      library, CLI (<code>@peal-social/cli</code>), email templates, SDK
+      generation tooling, infrastructure stacks, lint rules, utilities, test
+      suites, and site (every workspace package except the Apache-2.0 packages
+      below, subject to third-party notices in the root <code>NOTICE</code>{" "}
+      file).
     </li>
     <li>
-      <strong>Apache-2.0</strong>: Integration packages (
-      <code>packages/shared</code>, <code>packages/skills</code>) and external
-      TypeScript &amp; Python SDK repositories so commercial and open-source
-      clients integrate without copyleft friction.
+      <strong>Apache-2.0</strong>: The integration packages{" "}
+      <code>@peal/shared</code> (<code>packages/shared</code>) and{" "}
+      <code>@peal-social/skills</code> (<code>packages/skills</code>), the
+      hand-written SDK helpers in <code>packages/sdk/fern/custom</code>, and the
+      external TypeScript and Python SDK repositories. None of these packages
+      depend on any <strong>AGPL-3.0-only</strong> package.
     </li>
   </ul>
 

@@ -24,6 +24,7 @@ interface ClientConnectViewOptions<M> {
   readonly oauthProviders?: OAuthProvidersStatus | null;
   readonly onConnectAdNetwork?: (network: AdNetwork) => M;
   readonly onConnectPlatform: (platform: SocialPlatform, loginKind?: LinkedInLoginKind) => M;
+  readonly showCloudLegalLinks?: boolean;
   readonly token: string;
   readonly workspaceName: string;
 }
@@ -241,38 +242,41 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
                 "space-y-1.5 rounded-xl border border-gray-200/80 bg-white/80 px-4 py-3 text-[11px] leading-relaxed text-gray-500 dark:border-obsidian-800 dark:bg-obsidian-900/70 dark:text-obsidian-400",
               )
               .children(
+                options.showCloudLegalLinks === true &&
+                  h.p.children(
+                    "By connecting an account you agree to Peal's ",
+                    h.a
+                      .attrs({
+                        href: "https://peal.social/legal/terms-of-service",
+                        rel: "noopener noreferrer",
+                        target: "_blank",
+                      })
+                      .class("underline hover:text-gray-900 dark:hover:text-white")
+                      .children("Terms of Service"),
+                    ", ",
+                    h.a
+                      .attrs({
+                        href: "https://peal.social/legal/privacy-policy",
+                        rel: "noopener noreferrer",
+                        target: "_blank",
+                      })
+                      .class("underline hover:text-gray-900 dark:hover:text-white")
+                      .children("Privacy Policy"),
+                    ", and ",
+                    h.a
+                      .attrs({
+                        href: "https://peal.social/legal/data-deletion",
+                        rel: "noopener noreferrer",
+                        target: "_blank",
+                      })
+                      .class("underline hover:text-gray-900 dark:hover:text-white")
+                      .children("User Data Deletion"),
+                    " instructions.",
+                  ),
                 h.p.children(
-                  "By connecting an account you agree to Peal's ",
-                  h.a
-                    .attrs({
-                      href: "https://peal.social/legal/terms-of-service",
-                      rel: "noopener noreferrer",
-                      target: "_blank",
-                    })
-                    .class("underline hover:text-gray-900 dark:hover:text-white")
-                    .children("Terms of Service"),
-                  ", ",
-                  h.a
-                    .attrs({
-                      href: "https://peal.social/legal/privacy-policy",
-                      rel: "noopener noreferrer",
-                      target: "_blank",
-                    })
-                    .class("underline hover:text-gray-900 dark:hover:text-white")
-                    .children("Privacy Policy"),
-                  ", and ",
-                  h.a
-                    .attrs({
-                      href: "https://peal.social/legal/data-deletion",
-                      rel: "noopener noreferrer",
-                      target: "_blank",
-                    })
-                    .class("underline hover:text-gray-900 dark:hover:text-white")
-                    .children("User Data Deletion"),
-                  " instructions.",
-                ),
-                h.p.children(
-                  "YouTube and Google Ads connections are also governed by the ",
+                  options.showCloudLegalLinks === true
+                    ? "YouTube and Google Ads connections are also governed by the "
+                    : "YouTube and Google Ads connections are governed by the ",
                   h.a
                     .attrs({
                       href: "https://www.youtube.com/t/terms",

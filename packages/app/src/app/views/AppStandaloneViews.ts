@@ -45,6 +45,7 @@ const renderAuthView = (h: Html.H<AppMessage>, model: AppModel) => {
     onSubmitTwoFactor: AppMessage.SubmittedTwoFactor(),
     onToggleTwoFactorBackup: AppMessage.ToggledTwoFactorBackupMode(),
     onToggleTwoFactorTrustDevice: AppMessage.ToggledTwoFactorTrustDevice(),
+    showCloudTermsNotice: model.serverBillingEnabled === true,
     twoFactorCode: model.authTwoFactorCode,
     twoFactorRequired: model.authTwoFactorRequired,
     twoFactorTrustDevice: model.authTwoFactorTrustDevice,
@@ -234,6 +235,7 @@ const renderConnectView = (
         ...(loginKind !== undefined ? { loginKind } : {}),
         platform,
       }),
+    showCloudLegalLinks: model.serverBillingEnabled === true,
     token,
     workspaceName: publicConn !== null ? publicConn.label : workspace.name,
   });

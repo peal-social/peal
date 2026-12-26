@@ -408,7 +408,7 @@ describe("Platform compliance UI and branding invariants", () => {
         assert.include(analyticsHtml.html, "YouTube Data API v3");
         assert.include(analyticsHtml.html, "Video views");
 
-        // ClientConnectView uses official TikTok label, currency-agnostic caps text, and legal links
+        // ClientConnectView uses official TikTok label, currency-agnostic caps text, and Cloud-gated legal links
         const ClientConnectProbe = Html.component({
           message: ProbeMessage,
           model: Schema.Null,
@@ -423,6 +423,7 @@ describe("Platform compliance UI and branding invariants", () => {
               connectedPlatforms: [],
               onConnectAdNetwork: () => ProbeMessage.Noop(),
               onConnectPlatform: () => ProbeMessage.Noop(),
+              showCloudLegalLinks: true,
               token: "tok_test",
               workspaceName: "Northstar",
             }),
@@ -435,11 +436,41 @@ describe("Platform compliance UI and branding invariants", () => {
           "Connects in read-only mode (0 spend caps in account currency)",
         );
         assert.notInclude(connectHtml.html, "$0 caps");
+        assert.include(connectHtml.html, "https://peal.social/legal/terms-of-service");
         assert.include(connectHtml.html, "https://peal.social/legal/privacy-policy");
+        assert.include(connectHtml.html, "https://peal.social/legal/data-deletion");
         assert.include(connectHtml.html, "https://www.youtube.com/t/terms");
         assert.include(connectHtml.html, "https://myaccount.google.com/permissions");
 
-        // AuthScreenView hides unconfigured Google & GitHub providers
+        // Self-hosted ClientConnectView omits Peal Cloud legal links while keeping YouTube/Google terms
+        const SelfHostedConnectProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "ComplianceSelfHostedConnectProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            ClientConnectView(h, {
+              allowedAdNetworks: ["google"],
+              allowedPlatforms: ["youtube"],
+              connectedPlatforms: [],
+              onConnectAdNetwork: () => ProbeMessage.Noop(),
+              onConnectPlatform: () => ProbeMessage.Noop(),
+              showCloudLegalLinks: false,
+              token: "tok_self_hosted",
+              workspaceName: "Northstar Self-Hosted",
+            }),
+        });
+
+        const selfHostedConnectHtml = yield* HtmlServer.renderToHtml(SelfHostedConnectProbe, {});
+        assert.notInclude(selfHostedConnectHtml.html, "https://peal.social/legal/terms-of-service");
+        assert.notInclude(selfHostedConnectHtml.html, "https://peal.social/legal/privacy-policy");
+        assert.notInclude(selfHostedConnectHtml.html, "https://peal.social/legal/data-deletion");
+        assert.include(selfHostedConnectHtml.html, "https://www.youtube.com/t/terms");
+        assert.include(selfHostedConnectHtml.html, "https://myaccount.google.com/permissions");
+
+        // AuthScreenView hides unconfigured Google & GitHub providers and omits Cloud terms on self-hosted
         const AuthHiddenProbe = Html.component({
           message: ProbeMessage,
           model: Schema.Null,
@@ -472,6 +503,7 @@ describe("Platform compliance UI and branding invariants", () => {
               onSubmitTwoFactor: ProbeMessage.Noop(),
               onToggleTwoFactorBackup: ProbeMessage.Noop(),
               onToggleTwoFactorTrustDevice: ProbeMessage.Noop(),
+              showCloudTermsNotice: false,
               twoFactorCode: "",
               twoFactorRequired: false,
               twoFactorTrustDevice: false,
@@ -482,6 +514,53 @@ describe("Platform compliance UI and branding invariants", () => {
         const authHiddenHtml = yield* HtmlServer.renderToHtml(AuthHiddenProbe, {});
         assert.notInclude(authHiddenHtml.html, "Sign in with Google");
         assert.notInclude(authHiddenHtml.html, "Sign in with GitHub");
+        assert.notInclude(authHiddenHtml.html, "https://peal.social/terms");
+        assert.notInclude(authHiddenHtml.html, "https://peal.social/privacy");
+
+        // AuthScreenView displays Peal Cloud terms notice when showCloudTermsNotice is true
+        const AuthCloudTermsProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "ComplianceAuthCloudTermsProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            AuthScreenView(h, {
+              authEmail: "",
+              authError: null,
+              authName: "",
+              authPassword: "",
+              authSamlDomain: "",
+              authSubmitting: false,
+              githubEnabled: false,
+              googleEnabled: false,
+              mode: "login",
+              onCancelTwoFactor: ProbeMessage.Noop(),
+              onChangeEmail: () => ProbeMessage.Noop(),
+              onChangeName: () => ProbeMessage.Noop(),
+              onChangePassword: () => ProbeMessage.Noop(),
+              onChangeSamlDomain: () => ProbeMessage.Noop(),
+              onChangeTwoFactorCode: () => ProbeMessage.Noop(),
+              onContinueDemo: ProbeMessage.Noop(),
+              onNavigateMode: () => ProbeMessage.Noop(),
+              onStartSocialAuth: () => ProbeMessage.Noop(),
+              onSubmitEmailAuth: ProbeMessage.Noop(),
+              onSubmitSamlSso: ProbeMessage.Noop(),
+              onSubmitTwoFactor: ProbeMessage.Noop(),
+              onToggleTwoFactorBackup: ProbeMessage.Noop(),
+              onToggleTwoFactorTrustDevice: ProbeMessage.Noop(),
+              showCloudTermsNotice: true,
+              twoFactorCode: "",
+              twoFactorRequired: false,
+              twoFactorTrustDevice: false,
+              twoFactorUseBackup: false,
+            }),
+        });
+
+        const authCloudHtml = yield* HtmlServer.renderToHtml(AuthCloudTermsProbe, {});
+        assert.include(authCloudHtml.html, "https://peal.social/terms");
+        assert.include(authCloudHtml.html, "https://peal.social/privacy");
 
         // Billing page renders French statutory online right-of-withdrawal button & modal confirmation
         const demoWorkspace = makeDemoWorkspaceSnapshot().workspaces[0];

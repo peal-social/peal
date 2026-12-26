@@ -644,4 +644,26 @@ describe("@peal/site legal operator identity", () => {
       "https://support.link.com/questions/sold-through-link-refunds"
     );
   });
+
+  it("documents the exact AGPL-3.0-only vs Apache-2.0 package boundary in Terms and Security", () => {
+    const terms = readRepo(
+      "packages/site/src/pages/legal/terms-of-service.astro"
+    );
+
+    const security = readRepo("packages/site/src/pages/legal/security.astro");
+
+    for (const [name, content] of [
+      ["terms-of-service.astro", terms],
+      ["security.astro", security],
+    ] as const) {
+      expect(content, name).not.toContain("@peal/skills");
+      expect(content, name).toContain("@peal-social/skills");
+      expect(content, name).toContain("@peal-social/cli");
+      expect(content, name).toContain("@peal/shared");
+      expect(content, name).toContain("packages/sdk/fern/custom");
+      expect(content, name).toContain("AGPL-3.0-only");
+      expect(content, name).toContain("Apache-2.0");
+      expect(content, name).toContain("NOTICE");
+    }
+  });
 });

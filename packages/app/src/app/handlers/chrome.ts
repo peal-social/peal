@@ -268,14 +268,15 @@ export const chromeHandlers = {
       const token = route.params.token;
       commands.push(
         LoadPublicConnectCommand.make({ token }).pipe(
-          Command.map(({ link, oauthProviders }) =>
+          Command.map(({ billingEnabled, link, oauthProviders }) =>
             link.ok
               ? AppMessage.PublicConnectLoaded(
-                  mapPublicConnectPayload(token, link.data, oauthProviders),
+                  mapPublicConnectPayload(token, link.data, oauthProviders, billingEnabled),
                 )
               : AppMessage.PublicConnectLoaded({
                   allowedAdNetworks: [],
                   allowedPlatforms: [],
+                  ...(billingEnabled !== undefined ? { billingEnabled } : {}),
                   error: link.error,
                   label: "Client Connect",
                   oauthProviders,

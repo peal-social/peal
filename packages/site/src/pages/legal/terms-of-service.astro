@@ -473,11 +473,19 @@ const sections: readonly LegalTocItem[] = [
 
   <h2 id="open-source-licensing">Open-Source Licensing</h2>
   <p>
-    The Peal server, web app, CLI, and site are licensed under{" "}
-    <strong>AGPL-3.0-only</strong>. Integration packages (
-    <code>@peal/shared</code>, <code>@peal/skills</code>, and the external
-    TypeScript &amp; Python SDK repositories) are licensed under{" "}
-    <strong>Apache-2.0</strong>.
+    Peal&apos;s source code is licensed under <strong>AGPL-3.0-only</strong>{" "}
+    across the repository, including the server, domain engine, web app, UI
+    library, CLI (<code>@peal-social/cli</code>), email templates, SDK
+    generation tooling, infrastructure stacks, lint rules, utilities, test
+    suites, and site, except where a directory carries its own license as listed
+    in the root <code>NOTICE</code> file.
+  </p>
+  <p>
+    The integration packages (<code>@peal/shared</code> and{" "}
+    <code>@peal-social/skills</code>), the hand-written SDK helpers in{" "}
+    <code>packages/sdk/fern/custom</code>, and the external TypeScript and
+    Python SDK repositories are licensed under <strong>Apache-2.0</strong>.
+    Permissive packages never depend on <strong>AGPL-3.0-only</strong> packages.
   </p>
 
   <h2 id="governing-law">Governing Law &amp; Disputes</h2>

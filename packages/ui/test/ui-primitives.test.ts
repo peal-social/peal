@@ -247,6 +247,29 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
       assert.isFalse(play.root.model()?.mobileOpen);
     }).pipe(Effect.provide(TestHost.layer())),
   );
+
+  it.effect("renders an AGPL-3.0 Corresponding Source link in the AppShell sidebar footer", () =>
+    Effect.gen(function* () {
+      const workspaceScene = yield* HtmlScene.make(ShellHarness, {
+        sidebarMode: "workspace",
+      });
+      const workspaceSourceLink = HtmlLocator.role("link", {
+        name: "AGPL-3.0 · Source",
+      });
+      workspaceScene
+        .expect(workspaceSourceLink)
+        .toHaveAttribute("href", "https://github.com/peal-social/peal");
+      workspaceScene.expect(workspaceSourceLink).toHaveAttribute("target", "_blank");
+      workspaceScene.expect(workspaceSourceLink).toHaveAttribute("rel", "noopener noreferrer");
+
+      const settingsScene = yield* HtmlScene.make(ShellHarness, {
+        sidebarMode: "settings",
+      });
+      settingsScene
+        .expect(HtmlLocator.role("link", { name: "AGPL-3.0 · Source" }))
+        .toHaveAttribute("href", "https://github.com/peal-social/peal");
+    }),
+  );
 });
 
 describe("@peal/ui PealCommandPalette keyboard navigation and ARIA", () => {

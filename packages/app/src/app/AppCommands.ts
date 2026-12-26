@@ -1896,15 +1896,25 @@ export const LoadPublicConnectCommand = Command.make(
   "LoadPublicConnect",
   { args: Schema.Struct({ token: Schema.String }) },
   ({ token }) =>
-    Effect.promise(async () => {
-      await bootRuntimeConfig();
-      const [link, oauthProviders] = await Promise.all([
-        fetchPublicConnectLinkRemote(token),
-        fetchOAuthProvidersRemote(),
-      ]);
+    Effect.promise(
+      async (): Promise<{
+        readonly billingEnabled?: boolean | null;
+        readonly link: Awaited<ReturnType<typeof fetchPublicConnectLinkRemote>>;
+        readonly oauthProviders: OAuthProvidersStatus | null;
+      }> => {
+        const runtimeConfig = await bootRuntimeConfig();
+        const [link, oauthProviders] = await Promise.all([
+          fetchPublicConnectLinkRemote(token),
+          fetchOAuthProvidersRemote(),
+        ]);
 
-      return { link, oauthProviders };
-    }),
+        return {
+          billingEnabled: runtimeConfig?.billingEnabled ?? null,
+          link,
+          oauthProviders,
+        };
+      },
+    ),
 );
 
 export const StartPublicConnectSocialCommand = Command.make(

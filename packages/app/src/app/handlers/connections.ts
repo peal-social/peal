@@ -597,6 +597,7 @@ export const connectionsHandlers = {
     {
       allowedAdNetworks,
       allowedPlatforms,
+      billingEnabled,
       error,
       label,
       oauthProviders,
@@ -611,6 +612,7 @@ export const connectionsHandlers = {
     const fromUrl = parseConnectedFromLocationSearch();
 
     return $.evolve({
+      ...(billingEnabled !== undefined ? { serverBillingEnabled: billingEnabled } : {}),
       ...(oauthProviders !== undefined ? { oauthProviders } : {}),
       publicConnect: {
         allowedAdNetworks: [...allowedAdNetworks],

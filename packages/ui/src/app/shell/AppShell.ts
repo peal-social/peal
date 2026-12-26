@@ -860,6 +860,20 @@ export const AppShell = <
         user: options.user,
         workspaces: options.workspaces,
       }),
+      h.div
+        .class("mt-1.5 flex items-center px-2 text-[11px] text-gray-500 dark:text-obsidian-400")
+        .children(
+          h.a
+            .attrs({
+              href: "https://github.com/peal-social/peal",
+              rel: "noopener noreferrer",
+              target: "_blank",
+            })
+            .class(
+              "transition-colors hover:text-gray-900 hover:underline underline-offset-4 dark:hover:text-obsidian-200",
+            )
+            .children("AGPL-3.0 · Source"),
+        ),
     ),
   ];
 

@@ -537,6 +537,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   PublicConnectLoaded: {
     allowedAdNetworks: Schema.Array(AdNetwork),
     allowedPlatforms: Schema.Array(SocialPlatform),
+    billingEnabled: Schema.optional(Schema.NullOr(Schema.Boolean)),
     error: Schema.NullOr(Schema.String),
     label: Schema.String,
     oauthProviders: Schema.optional(Schema.NullOr(OAuthProvidersModelSchema)),
@@ -2343,9 +2344,11 @@ export const mapPublicConnectPayload = (
   token: string,
   payload: PublicConnectLinkPayload,
   oauthProviders?: OAuthProvidersStatus | null,
+  billingEnabled?: boolean | null,
 ) => ({
   allowedAdNetworks: [...payload.allowedAdNetworks],
   allowedPlatforms: [...payload.allowedPlatforms],
+  ...(billingEnabled !== undefined ? { billingEnabled } : {}),
   error: null as string | null,
   label: payload.label,
   ...(oauthProviders !== undefined ? { oauthProviders } : {}),
