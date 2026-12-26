@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS deps
+FROM oven/bun:1.4.5-slim@sha256:b780593f3e10918cbdaec3d5a08d52224b9198069a65eb47812085c2ec007643 AS manifests
 WORKDIR /app
 
 COPY package.json bun.lock bunfig.toml ./
@@ -21,13 +21,15 @@ COPY packages/utils/package.json ./packages/utils/package.json
 # The changes bun.lock makes to third-party packages (`patchedDependencies`).
 COPY packages/server/patches ./packages/server/patches
 
-# Populate both node_modules and /root/.bun/install/cache once from the exact
-# lockfile with --ignore-scripts (skipping TypeScript/Oxlint patching).
-# Manifests are copied before source so code edits hit Docker layer cache.
-RUN bun install --frozen-lockfile --ignore-scripts
-
-FROM deps AS app-builder
+# The two stages below each install only what they need, at the same time, from
+# the exact lockfile. The manifests come before the sources, so a code edit
+# keeps both installs in the Docker layer cache, and a build that uses that
+# cache downloads only the layers its own stage needs.
+FROM manifests AS app-builder
 WORKDIR /app
+
+RUN bun install --frozen-lockfile --ignore-scripts --filter @peal/app \
+    && rm -rf /root/.bun/install/cache
 
 COPY tsconfig.base.json ./
 COPY packages/shared ./packages/shared
@@ -39,18 +41,16 @@ COPY packages/app ./packages/app
 RUN (cd packages/app && ./node_modules/.bin/vite build) \
     && find /app/packages/app/dist -name '*.map' -delete
 
-FROM deps AS prod-deps
+FROM manifests AS prod-deps
 WORKDIR /app
 
-# Reuse /root/.bun/install/cache already present on the same filesystem from
-# `deps` (zero cross-stage cache COPY), install the server's production
-# dependencies at the exact versions and hashes in bun.lock, and prune
-# test/bundler-only transitive artifacts in a single layer. Peer dependencies
-# the server needs are its own direct dependencies; the rest is test and build
-# tooling, so they are left out.
-RUN rm -rf node_modules packages/*/node_modules \
-    && bun install --frozen-lockfile --production --omit=peer --ignore-scripts --linker=hoisted --filter @peal/server \
+# Install the server's production dependencies at the exact versions and hashes
+# in bun.lock, and prune test/bundler-only transitive artifacts and Bun's
+# download cache in a single layer. Peer dependencies the server needs are its own
+# direct dependencies; the rest is test and build tooling, so they are left out.
+RUN bun install --frozen-lockfile --production --omit=peer --ignore-scripts --linker=hoisted --filter @peal/server \
     && rm -rf \
+      /root/.bun/install/cache \
       node_modules/z3-solver \
       node_modules/oxc-parser \
       node_modules/@oxc-parser \
