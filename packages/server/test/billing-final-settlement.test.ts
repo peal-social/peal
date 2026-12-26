@@ -1487,7 +1487,8 @@ describe("Withdrawal and Stripe", () => {
       state.outage = (request) => request.startsWith("DELETE /v1/invoiceitems/");
       const interrupted = yield* withdraw;
       expect(interrupted).toBe(502);
-      expect(state.subscriptionStatus).toBe("active");
+      // Subscription is canceled BEFORE balance cleanup so a cleanup outage never leaves it active.
+      expect(state.subscriptionStatus).toBe("canceled");
       state.outage = () => false;
       const status = yield* withdraw;
 

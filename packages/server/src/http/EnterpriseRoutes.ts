@@ -32,6 +32,7 @@ import type {
 } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { makeMemoryPlatformStore, PlatformStore } from "../db/PlatformStore.ts";
+import { Mailer } from "../mail/Mailer.ts";
 import { getLocalMedia, putLocalMedia } from "../media/LocalMedia.ts";
 import { withIngestSlot } from "../media/MediaIngest.ts";
 import {
@@ -443,6 +444,7 @@ export const EnterpriseRoutes = HttpRouter.use(
     const peal = yield* PealApi.Client;
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
     const maybePostHog = yield* Effect.serviceOption(PostHogService);
+    const maybeMailer = yield* Effect.serviceOption(Mailer);
     const maybePlatformStore = yield* Effect.serviceOption(PlatformStore);
     const maybeSql = yield* Effect.serviceOption(SqlClient);
     const uploadSessions = Option.getOrElse(maybePlatformStore, () => fallbackUploadSessions);
@@ -587,6 +589,9 @@ export const EnterpriseRoutes = HttpRouter.use(
         }
         if (Option.isSome(maybePostHog)) {
           webhookEffect = Effect.provideService(webhookEffect, PostHogService, maybePostHog.value);
+        }
+        if (Option.isSome(maybeMailer)) {
+          webhookEffect = Effect.provideService(webhookEffect, Mailer, maybeMailer.value);
         }
 
         return yield* webhookEffect.pipe(

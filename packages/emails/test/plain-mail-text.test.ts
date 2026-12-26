@@ -10,8 +10,9 @@ const withdrawalReceipt = (consumerName: string) =>
     kind: "contractWithdrawalAcknowledged",
     planTier: "team",
     referenceId: "wdr_1",
-    refundedUsd: "$29.00",
+    refundedAmount: "$29.00 USD",
     settingsUrl: "https://app.peal.social/ws_1/settings/billing",
+    subscriptionId: "sub_1",
     withdrawnAtIso: "2026-12-23T12:00:00.000Z",
     workspaceName: "ws_1",
   });

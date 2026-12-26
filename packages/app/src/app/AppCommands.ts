@@ -1501,6 +1501,7 @@ export const WithdrawBillingContractCommand = Command.make(
           error: res.error,
           ok: false as const,
           referenceId: null as string | null,
+          refundedAmountFormatted: null as string | null,
           refundedCents: 0,
         };
       }
@@ -1511,6 +1512,7 @@ export const WithdrawBillingContractCommand = Command.make(
         error: null as string | null,
         ok: true as const,
         referenceId: res.data.referenceId,
+        refundedAmountFormatted: res.data.refundedAmountFormatted ?? null,
         refundedCents: res.data.refundedCents,
       };
     }),

@@ -1,5 +1,5 @@
 import type { StripeOpContext, StripeOpError } from "@distilled.cloud/stripe";
-import type { Invoice, InvoicePayment } from "@distilled.cloud/stripe/stripe";
+import type { Invoice, InvoicePayment, Refund } from "@distilled.cloud/stripe/stripe";
 import {
   CreateRefund,
   DeleteSubscription,
@@ -17,10 +17,111 @@ import {
   REFUNDED_AS_EXTRA,
 } from "./StripeSettlement.ts";
 
+export interface RefundCurrencyAmount {
+  readonly amount: number;
+  readonly currency: string;
+}
+
 export interface StripeSubscriptionRefund {
+  readonly refundedAmounts: readonly RefundCurrencyAmount[];
   readonly refundedCents: number;
   readonly refundIds: readonly string[];
 }
+
+/** Stripe zero-decimal ISO-4217 currencies (amounts are whole units, not hundredths). */
+const STRIPE_ZERO_DECIMAL_CURRENCIES = new Set([
+  "BIF",
+  "CLP",
+  "DJF",
+  "GNF",
+  "JPY",
+  "KMF",
+  "KRW",
+  "MGA",
+  "PYG",
+  "RWF",
+  "UGX",
+  "VND",
+  "VUV",
+  "XAF",
+  "XOF",
+  "XPF",
+]);
+
+/** Stripe three-decimal ISO-4217 currencies (amounts are thousandths). */
+const STRIPE_THREE_DECIMAL_CURRENCIES = new Set(["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]);
+
+const normalizeCurrencyCode = (raw: string | null | undefined, fallback = "USD"): string => {
+  const normalized = raw?.trim().toUpperCase() ?? "";
+
+  return normalized.length === 3 ? normalized : fallback;
+};
+
+const formatSingleRefundAmount = ({ amount, currency }: RefundCurrencyAmount): string => {
+  const code = normalizeCurrencyCode(currency);
+
+  if (STRIPE_ZERO_DECIMAL_CURRENCIES.has(code)) {
+    return `${code} ${String(Math.round(amount))}`;
+  }
+
+  if (STRIPE_THREE_DECIMAL_CURRENCIES.has(code)) {
+    return `${code} ${(amount / 1000).toFixed(3)}`;
+  }
+
+  if (code === "USD") {
+    return `$${(amount / 100).toFixed(2)} USD`;
+  }
+
+  return `${code} ${(amount / 100).toFixed(2)}`;
+};
+
+/**
+ * Formats refunded Stripe minor-unit amounts deterministically per ISO-4217 currency
+ * (avoiding locale/ICU drift while handling zero-decimal currencies like JPY/KRW accurately).
+ */
+export const formatRefundAmountsForEmail = (amounts: readonly RefundCurrencyAmount[]): string => {
+  if (amounts.length === 0) {
+    return "$0.00 USD";
+  }
+
+  return amounts.map(formatSingleRefundAmount).join(" + ");
+};
+
+const mergeRefundAmounts = (
+  amounts: readonly RefundCurrencyAmount[],
+): readonly RefundCurrencyAmount[] => {
+  const totals = new Map<string, number>();
+
+  for (const entry of amounts) {
+    const code = normalizeCurrencyCode(entry.currency);
+    totals.set(code, (totals.get(code) ?? 0) + entry.amount);
+  }
+
+  return Array.from(totals.entries(), ([currency, amount]) => ({ amount, currency }));
+};
+
+const refundCurrencyAmountOf = (
+  refund: Pick<Refund, "amount" | "currency" | "presentment_details">,
+  fallbackCurrency: string,
+): RefundCurrencyAmount => {
+  const presentment = refund.presentment_details;
+  if (
+    presentment !== undefined &&
+    Number.isFinite(presentment.presentment_amount) &&
+    presentment.presentment_amount > 0 &&
+    presentment.presentment_currency.trim().length === 3
+  ) {
+    return {
+      amount: presentment.presentment_amount,
+      currency: normalizeCurrencyCode(presentment.presentment_currency, fallbackCurrency),
+    };
+  }
+
+  return {
+    amount: refund.amount,
+    currency: normalizeCurrencyCode(refund.currency, fallbackCurrency),
+  };
+};
 
 const isStripeAlreadyRefundedError = (error: StripeOpError): boolean => {
   if (error._tag === "InvalidRequestError" && error.code === "charge_already_refunded") {
@@ -30,8 +131,21 @@ const isStripeAlreadyRefundedError = (error: StripeOpError): boolean => {
   return String(error).toLowerCase().includes("already been refunded");
 };
 
+/**
+ * Stripe Managed Payments (merchant of record) can reject direct balance or invoice mutations with
+ * a non-retryable 4xx error. Once payment is refunded and the subscription is deleted, those
+ * cleanup errors must not block withdrawal completion or leave the subscription active.
+ */
+const isNonFatalStripeBalanceCleanupError = (error: StripeOpError): boolean =>
+  error._tag === "InvalidRequestError" ||
+  error._tag === "BadRequest" ||
+  error._tag === "Forbidden" ||
+  error._tag === "UnprocessableEntity" ||
+  error._tag === "NotFound";
+
 interface RefundTarget {
   readonly amountPaid: number;
+  readonly currency: string;
   readonly kind: "charge" | "payment_intent";
   readonly ref: string;
 }
@@ -39,6 +153,7 @@ interface RefundTarget {
 const extractRefundTargets = (
   payments: readonly InvoicePayment[],
   fallbackInvoiceAmountPaid: number,
+  fallbackInvoiceCurrency: string,
 ): readonly RefundTarget[] => {
   const seen = new Set<string>();
   const targets: RefundTarget[] = [];
@@ -49,11 +164,12 @@ const extractRefundTargets = (
     }
 
     const amountPaid = item.amount_paid ?? fallbackInvoiceAmountPaid;
+    const currency = normalizeCurrencyCode(item.currency, fallbackInvoiceCurrency);
     const pi = idOf(item.payment.payment_intent);
     if (pi !== null) {
       if (!seen.has(`pi:${pi}`)) {
         seen.add(`pi:${pi}`);
-        targets.push({ amountPaid, kind: "payment_intent", ref: pi });
+        targets.push({ amountPaid, currency, kind: "payment_intent", ref: pi });
       }
       continue;
     }
@@ -61,7 +177,7 @@ const extractRefundTargets = (
     const ch = idOf(item.payment.charge);
     if (ch !== null && !seen.has(`ch:${ch}`)) {
       seen.add(`ch:${ch}`);
-      targets.push({ amountPaid, kind: "charge", ref: ch });
+      targets.push({ amountPaid, currency, kind: "charge", ref: ch });
     }
   }
 
@@ -81,13 +197,24 @@ const listRefundTotals = (
       );
 
       return succeeded.length === 0
-        ? { refundedCents: target.amountPaid, refundIds: [] }
+        ? {
+            refundedAmounts: [{ amount: target.amountPaid, currency: target.currency }],
+            refundedCents: target.amountPaid,
+            refundIds: [],
+          }
         : {
+            refundedAmounts: mergeRefundAmounts(
+              succeeded.map((refund) => refundCurrencyAmountOf(refund, target.currency)),
+            ),
             refundedCents: succeeded.reduce((sum, refund) => sum + refund.amount, 0),
             refundIds: succeeded.map((refund) => refund.id),
           };
     }),
-    Effect.orElseSucceed(() => ({ refundedCents: target.amountPaid, refundIds: [] })),
+    Effect.orElseSucceed(() => ({
+      refundedAmounts: [{ amount: target.amountPaid, currency: target.currency }],
+      refundedCents: target.amountPaid,
+      refundIds: [],
+    })),
   );
 
 interface RefundedSubscription {
@@ -121,6 +248,7 @@ const listPaymentsToRefund = (
       extractRefundTargets(
         listed.length > 0 ? listed : (invoice.payments?.data ?? []),
         invoice.amount_paid,
+        normalizeCurrencyCode(invoice.currency),
       ),
     ),
   );
@@ -145,7 +273,11 @@ const refundPayment = (
     },
     reason,
   }).pipe(
-    Effect.map((refund) => ({ refundedCents: refund.amount, refundIds: [refund.id] })),
+    Effect.map((refund) => ({
+      refundedAmounts: [refundCurrencyAmountOf(refund, target.currency)],
+      refundedCents: refund.amount,
+      refundIds: [refund.id],
+    })),
     Effect.catchIf(isStripeAlreadyRefundedError, () => listRefundTotals(target)),
   );
 };
@@ -171,14 +303,16 @@ const refundPayments = (
     );
 
     return {
+      refundedAmounts: mergeRefundAmounts(refunds.flatMap((refund) => refund.refundedAmounts)),
       refundedCents: refunds.reduce((sum, refund) => sum + refund.refundedCents, 0),
       refundIds: refunds.flatMap((refund) => refund.refundIds),
     };
   });
 
 /**
- * Undoes a subscription: gives back every payment, leaves nothing to charge or to use on a later
- * invoice, and ends it. Safe to repeat after a failure.
+ * Undoes a subscription: gives back every payment, ends the subscription immediately so it can
+ * never stay active after a refund, and then cleans up any unpaid invoices or balance credits.
+ * Safe to repeat after a failure.
  */
 export const undoStripeSubscription = (
   input: RefundInput & {
@@ -191,9 +325,6 @@ export const undoStripeSubscription = (
   Effect.gen(function* () {
     const { customerId, subscribedAt, subscriptionId } = input;
     const refund = yield* refundPayments(input);
-    if (customerId !== null) {
-      yield* dropStripeBalance({ customerId, subscribedAt, subscriptionId });
-    }
     if (!input.isEnded) {
       yield* DeleteSubscription({
         ...(input.reason === "extra_subscription"
@@ -201,6 +332,21 @@ export const undoStripeSubscription = (
           : {}),
         subscription_exposed_id: subscriptionId,
       }).pipe(Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void));
+    }
+    if (customerId !== null) {
+      yield* dropStripeBalance({ customerId, subscribedAt, subscriptionId }).pipe(
+        Effect.catchIf(isNonFatalStripeBalanceCleanupError, (err) =>
+          Effect.logWarning(
+            "Skipping non-fatal Stripe balance cleanup error after subscription cancellation and refund",
+          ).pipe(
+            Effect.annotateLogs({
+              error: String(err),
+              subscriptionId,
+              workspaceId: input.workspaceId,
+            }),
+          ),
+        ),
+      );
     }
 
     return refund;

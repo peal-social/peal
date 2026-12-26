@@ -176,16 +176,54 @@ describe("Peal transactional emails", () => {
       kind: "contractWithdrawalAcknowledged",
       planTier: "pro",
       referenceId: "wdr_20261223_abc123",
-      refundedUsd: "$29.00 USD",
+      refundedAmount: "EUR 34.80",
       settingsUrl: "https://app.peal.social/ws_1/settings/billing",
+      subscriptionId: "sub_20261223_abc",
       withdrawnAtIso: "2026-12-23T12:00:00.000Z",
       workspaceName: "Northwind Studio",
     });
 
     expect(rendered.subject).toContain("wdr_20261223_abc123");
+    expect(rendered.subject).toContain("Northwind Studio");
     expect(rendered.text).toContain("2026-12-23T12:00:00.000Z");
     expect(rendered.text).toContain("Claire Martin");
-    expect(rendered.text).toContain("$29.00 USD");
+    expect(rendered.text).toContain("sub_20261223_abc");
+    expect(rendered.text).toContain("EUR 34.80");
     expect(rendered.html).toContain("Articles L221-18 and L221-21");
+  });
+
+  it("renders durable cancellation confirmation email with plan tier, end date, and effects", () => {
+    const withDate = renderEmail({
+      effectiveEndAtIso: "2027-01-23T12:00:00.000Z",
+      kind: "subscriptionCancellationConfirmed",
+      planTier: "agency",
+      settingsUrl: "https://app.peal.social/ws_1/settings/billing",
+      subscriptionId: "sub_cancel_1",
+      workspaceName: "Northwind Studio",
+    });
+
+    expect(withDate.subject).toBe("Cancellation confirmed — Northwind Studio");
+    expect(withDate.text).toContain("Agency");
+    expect(withDate.text).toContain("sub_cancel_1");
+    expect(withDate.text).toContain("2027-01-23T12:00:00.000Z");
+    expect(withDate.text).toContain("moves to the Free plan");
+    expect(withDate.text).toContain("will not renew");
+    expect(withDate.text).toContain("extra Scale accounts");
+    expect(withDate.html).toContain(
+      "https://app.peal.social/ws_1/settings/billing"
+    );
+
+    const withoutDate = renderEmail({
+      effectiveEndAtIso: null,
+      kind: "subscriptionCancellationConfirmed",
+      planTier: "pro",
+      settingsUrl: "https://app.peal.social/ws_1/settings/billing",
+      subscriptionId: "sub_cancel_2",
+      workspaceName: "Northwind Studio",
+    });
+
+    expect(withoutDate.text).toContain("Pro");
+    expect(withoutDate.text).toContain("end of your current billing period");
+    expect(withoutDate.text).not.toContain("null");
   });
 });

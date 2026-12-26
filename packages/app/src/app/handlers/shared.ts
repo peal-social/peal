@@ -395,6 +395,7 @@ export const AppMessage = UiSchema.TaggedEnum({
     error: Schema.NullOr(Schema.String),
     ok: Schema.Boolean,
     referenceId: Schema.NullOr(Schema.String),
+    refundedAmountFormatted: Schema.optional(Schema.NullOr(Schema.String)),
     refundedCents: Schema.Finite,
     workspaceId: Schema.String,
   },

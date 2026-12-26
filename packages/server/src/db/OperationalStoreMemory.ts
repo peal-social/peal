@@ -1389,6 +1389,20 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
       getScimConfig: (workspaceId) =>
         Ref.get(stateRef).pipe(Effect.map((state) => state.scimConfigs.get(workspaceId) ?? null)),
 
+      findWorkspaceBillingByCustomerId: (stripeCustomerId) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) => {
+            for (const workspaceId of state.workspaceBilling.keys()) {
+              const billing = billingSnapshotOf(state, workspaceId);
+              if (billing?.stripeCustomerId === stripeCustomerId) {
+                return billing;
+              }
+            }
+
+            return null;
+          }),
+        ),
+
       getWorkspaceBilling: (workspaceId) =>
         Ref.get(stateRef).pipe(Effect.map((state) => billingSnapshotOf(state, workspaceId))),
 

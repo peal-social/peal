@@ -470,6 +470,7 @@ export const renderWorkspaceModals = (h: Html.H<AppMessage>, ctx: WorkspaceRende
   const { model, runtimeHostPrefix, workspace } = ctx;
 
   return AppModals(h, {
+    accountEmail: model.snapshot.account.email,
     activeModal: model.activeModal,
     apiKeyName: model.newApiKeyName,
     apiKeyPreset: model.apiKeyPreset,
