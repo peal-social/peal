@@ -1,14 +1,25 @@
 import { describe, expect, it } from "@effect/vitest";
-import { ConnectAdAccount, ConnectSocialAccount, Forbidden, PealApi } from "@peal/domain";
+import {
+  ConnectAdAccount,
+  ConnectSocialAccount,
+  Forbidden,
+  PealApi,
+  SocialAccount,
+} from "@peal/domain";
 import { AdAccountId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import { AuthService } from "../src/auth/AuthService.ts";
 import { TokenVault } from "../src/auth/TokenVault.ts";
 import type { OperationalStoreShape } from "../src/db/OperationalStore.ts";
 import { OperationalStore, OperationalStoreError } from "../src/db/OperationalStore.ts";
+import { PlatformStore, PlatformStoreError, PlatformStoreMemory } from "../src/db/PlatformStore.ts";
 import { signMetaSignedRequest } from "../src/http/MetaDataDeletionRoutes.ts";
+import { runScheduledJobRetentionOnce } from "../src/workers/WorkerSupervisor.ts";
 import { makeConnectionHarness, seedConnectionWorkspace } from "./connection-harness.ts";
 
 const META_SECRET = "meta_deletion_synthetic_secret";
@@ -126,7 +137,9 @@ const setUp = (prefix: string, provider: Provider, wraps: Harness = {}) =>
         headers,
         peal,
         recordLaterEvents,
+        req,
         runtime,
+        sharedLayer,
         socialAccountId,
         store,
         vault,
@@ -330,4 +343,510 @@ describe("a deauthorize callback", () => {
       ),
     );
   }
+});
+
+const DeletionPostBodySchema = Schema.Struct({
+  confirmation_code: Schema.String,
+  url: Schema.String,
+});
+
+const DeletionStatusFoundSchema = Schema.Struct({
+  accounts_disconnected: Schema.Finite,
+  completed_at: Schema.NullOr(Schema.String),
+  confirmation_code: Schema.String,
+  ok: Schema.Literal(true),
+  provider: Schema.Literals(["facebook", "threads"]),
+  received_at: Schema.String,
+  status: Schema.Literals(["pending_purge", "completed"]),
+  url: Schema.String,
+});
+
+const DeletionStatusNotFoundSchema = Schema.Struct({
+  confirmation_code: Schema.String,
+  ok: Schema.Literal(false),
+  provider: Schema.optional(Schema.Literals(["facebook", "threads"])),
+  status: Schema.Literal("not_found"),
+});
+
+const readJsonAs = <S extends Schema.Decoder<unknown, never>>(
+  res: Response,
+  schema: S,
+): Effect.Effect<S["Type"]> =>
+  Effect.promise(() => res.json()).pipe(Effect.map((raw) => Schema.decodeUnknownSync(schema)(raw)));
+
+describe("Meta & Threads data deletion status tracking and lookup", () => {
+  it.live(
+    "tracks pending_purge -> completed across retention sweep, completes 0-account requests immediately, and returns 404 for unknown codes",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { req, runtime, store } = yield* setUp("statustrack", providers[0]);
+
+          // 1. Unknown confirmation codes return 404 (never fake "received")
+          for (const path of [
+            "/api/data-deletion/status?code=unknown_code_9999",
+            "/api/data-deletion/facebook?code=unknown_code_9999",
+            "/api/data-deletion/threads?code=unknown_code_9999",
+            "/api/data-deletion/status?code=bad!!chars",
+          ]) {
+            const unknownRes = yield* req(path);
+            expect(unknownRes.status).toBe(404);
+            expect(unknownRes.headers.get("cache-control")).toBe("no-store");
+            const unknownBody = yield* readJsonAs(unknownRes, DeletionStatusNotFoundSchema);
+            expect(unknownBody.ok).toBe(false);
+            expect(unknownBody.status).toBe("not_found");
+          }
+
+          const missingCodeRes = yield* req("/api/data-deletion/status");
+          expect(missingCodeRes.status).toBe(400);
+
+          // 2. Verified deletion with >0 active accounts records pending_purge
+          const signedWithAccount = yield* signMetaSignedRequest(
+            { user_id: "person_statustrack" },
+            META_SECRET,
+          );
+          const delWithAccountRes = yield* req("/api/data-deletion/facebook", {
+            body: JSON.stringify({ signed_request: signedWithAccount }),
+            headers: { "content-type": "application/json" },
+            method: "POST",
+          });
+          expect(delWithAccountRes.status).toBe(200);
+          const delWithAccount = yield* readJsonAs(delWithAccountRes, DeletionPostBodySchema);
+          yield* runtime.control.drain;
+
+          // Stored row contains no raw Meta ASID or personal identifiers
+          const storedRow = yield* store.getMetaDeletionRequest(delWithAccount.confirmation_code);
+          expect(storedRow).not.toBeNull();
+          expect(JSON.stringify(storedRow)).not.toContain("person_statustrack");
+
+          // Unified status endpoint + provider-scoped endpoint return pending_purge
+          const pendingRes = yield* req(
+            `/api/data-deletion/status?code=${encodeURIComponent(delWithAccount.confirmation_code)}`,
+          );
+          expect(pendingRes.status).toBe(200);
+          expect(pendingRes.headers.get("cache-control")).toBe("no-store");
+          const pendingBody = yield* readJsonAs(pendingRes, DeletionStatusFoundSchema);
+          expect(pendingBody.accounts_disconnected).toBe(1);
+          expect(pendingBody.completed_at).toBeNull();
+          expect(pendingBody.provider).toBe("facebook");
+          expect(pendingBody.status).toBe("pending_purge");
+
+          // Provider-scoped Threads endpoint rejects Facebook confirmation code with 404
+          const wrongProviderRes = yield* req(
+            `/api/data-deletion/threads?code=${encodeURIComponent(delWithAccount.confirmation_code)}`,
+          );
+          expect(wrongProviderRes.status).toBe(404);
+
+          // 3. Verified deletion with 0 active accounts records pending_purge until next clean sweep
+          const signedZeroAccounts = yield* signMetaSignedRequest(
+            { user_id: "person_already_disconnected" },
+            THREADS_SECRET,
+          );
+          const delZeroRes = yield* req("/api/data-deletion/threads", {
+            body: JSON.stringify({ signed_request: signedZeroAccounts }),
+            headers: { "content-type": "application/json" },
+            method: "POST",
+          });
+          expect(delZeroRes.status).toBe(200);
+          const delZero = yield* readJsonAs(delZeroRes, DeletionPostBodySchema);
+
+          const zeroStatusRes = yield* req(
+            `/api/data-deletion/status?code=${encodeURIComponent(delZero.confirmation_code)}`,
+          );
+          expect(zeroStatusRes.status).toBe(200);
+          const zeroStatus = yield* readJsonAs(zeroStatusRes, DeletionStatusFoundSchema);
+          expect(zeroStatus.accounts_disconnected).toBe(0);
+          expect(zeroStatus.completed_at).toBeNull();
+          expect(zeroStatus.provider).toBe("threads");
+          expect(zeroStatus.status).toBe("pending_purge");
+
+          // 4. Insert a future-dated pending_purge row to prove retention sweep only completes
+          //    requests created at or before the sweep starts
+          const nowMs = yield* Clock.currentTimeMillis;
+          yield* store.recordMetaDeletionRequest({
+            accountsDisconnected: 1,
+            completedAtIso: null,
+            confirmationCode: "delfb_future_in_flight_0001",
+            createdAtIso: new Date(nowMs + 60_000).toISOString(),
+            provider: "facebook",
+            status: "pending_purge",
+          });
+
+          // 5a. If analytics snapshot pruning fails, pending_purge stays pending until a clean sweep
+          const failingPlatformStore = yield* Effect.map(PlatformStore, (base) => ({
+            ...base,
+            pruneAnalyticsSnapshots: () =>
+              Effect.fail(new PlatformStoreError({ reason: "synthetic snapshot purge outage" })),
+          })).pipe(Effect.provide(PlatformStoreMemory));
+
+          const failedPurgeSummary = yield* runScheduledJobRetentionOnce().pipe(
+            Effect.provideService(OperationalStore, store),
+            Effect.provideService(PlatformStore, failingPlatformStore),
+          );
+          expect(failedPurgeSummary.metaDeletionRequestsCompleted).toBe(0);
+          const stillPendingRow = yield* store.getMetaDeletionRequest(
+            delWithAccount.confirmation_code,
+          );
+          expect(stillPendingRow?.status).toBe("pending_purge");
+
+          // 5b. Clean retention sweep marks both prior pending_purge requests completed
+          const summary = yield* runScheduledJobRetentionOnce().pipe(
+            Effect.provideService(OperationalStore, store),
+          );
+          expect(summary.metaDeletionRequestsCompleted).toBe(2);
+
+          const zeroCompletedRes = yield* req(
+            `/api/data-deletion/threads?code=${encodeURIComponent(delZero.confirmation_code)}`,
+          );
+          expect(zeroCompletedRes.status).toBe(200);
+          const zeroCompletedBody = yield* readJsonAs(zeroCompletedRes, DeletionStatusFoundSchema);
+          expect(zeroCompletedBody.status).toBe("completed");
+          expect(zeroCompletedBody.completed_at).not.toBeNull();
+          expect(zeroCompletedBody.accounts_disconnected).toBe(0);
+
+          const completedRes = yield* req(
+            `/api/data-deletion/facebook?code=${encodeURIComponent(delWithAccount.confirmation_code)}`,
+          );
+          expect(completedRes.status).toBe(200);
+          const completedBody = yield* readJsonAs(completedRes, DeletionStatusFoundSchema);
+          expect(completedBody.status).toBe("completed");
+          expect(completedBody.completed_at).not.toBeNull();
+          expect(completedBody.accounts_disconnected).toBe(1);
+
+          // Future row remains pending_purge until a sweep starts after its created_at
+          const futureRow = yield* store.getMetaDeletionRequest("delfb_future_in_flight_0001");
+          expect(futureRow?.status).toBe("pending_purge");
+          expect(futureRow?.completedAtIso).toBeNull();
+        }),
+      ),
+  );
+
+  it.live(
+    "allows public non-credentialed CORS from https://peal.social on data-deletion status GET/OPTIONS without widening other routes",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { req } = yield* setUp("statuscors", providers[0]);
+
+          const signed = yield* signMetaSignedRequest(
+            { user_id: "person_statuscors" },
+            META_SECRET,
+          );
+          const postRes = yield* req("/api/data-deletion/facebook", {
+            body: JSON.stringify({ signed_request: signed }),
+            headers: { "content-type": "application/json" },
+            method: "POST",
+          });
+          const postBody = yield* readJsonAs(postRes, DeletionPostBodySchema);
+
+          const statusPath = `/api/data-deletion/status?code=${encodeURIComponent(postBody.confirmation_code)}`;
+
+          const getFromSite = yield* req(statusPath, {
+            headers: { origin: "https://peal.social" },
+            method: "GET",
+          });
+          expect(getFromSite.status).toBe(200);
+          expect(getFromSite.headers.get("access-control-allow-origin")).toBe(
+            "https://peal.social",
+          );
+          expect(getFromSite.headers.get("access-control-allow-credentials")).toBeNull();
+
+          const preflightFromSite = yield* req("/api/data-deletion/status", {
+            headers: {
+              "access-control-request-method": "GET",
+              origin: "https://peal.social",
+            },
+            method: "OPTIONS",
+          });
+          expect(preflightFromSite.status).toBe(204);
+          expect(preflightFromSite.headers.get("access-control-allow-origin")).toBe(
+            "https://peal.social",
+          );
+          expect(preflightFromSite.headers.get("access-control-allow-credentials")).toBeNull();
+
+          const getFromEvil = yield* req(statusPath, {
+            headers: { origin: "https://evil.example" },
+            method: "GET",
+          });
+          expect(getFromEvil.headers.get("access-control-allow-origin")).toBeNull();
+
+          // Non-GET/OPTIONS mutations on /api/data-deletion/* do NOT get public site CORS
+          const postFromSite = yield* req("/api/data-deletion/facebook", {
+            body: JSON.stringify({ signed_request: signed }),
+            headers: { "content-type": "application/json", origin: "https://peal.social" },
+            method: "POST",
+          });
+          expect(postFromSite.headers.get("access-control-allow-origin")).toBeNull();
+
+          // Non-deletion endpoints keep strict appUrl/apiUrl CORS allowlist
+          const healthFromSite = yield* req("/healthz", {
+            headers: { origin: "https://peal.social" },
+            method: "GET",
+          });
+          expect(healthFromSite.headers.get("access-control-allow-origin")).toBeNull();
+        }),
+      ),
+  );
+
+  it.live(
+    "returns 503 if persisting the confirmation code fails without deleting credentials so Meta's retry records pending_purge",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          let failPersist = true;
+          const { expectAnswer, req, socialAccountId, store } = yield* setUp(
+            "persistfail",
+            providers[0],
+            {
+              wrapStore: (base) => ({
+                ...base,
+                recordMetaDeletionRequest: (...args) =>
+                  failPersist ? outage : base.recordMetaDeletionRequest(...args),
+              }),
+            },
+          );
+
+          // First attempt fails atomically without deleting tokens so retry still finds the account
+          yield* expectAnswer("delete", { confirmed: false, status: 503 });
+          const tokenStillPresent = yield* store.getEncryptedToken(socialAccountId);
+          expect(tokenStillPresent).not.toBeNull();
+
+          // No orphaned pending_purge row was left behind by the failed request
+          const sweptAfterFail = yield* store.completePendingMetaDeletionRequests(
+            Date.now() + 60_000,
+            Date.now() + 60_000,
+          );
+          expect(sweptAfterFail).toBe(0);
+
+          // Retry after outage clears atomically deletes the token and records pending_purge
+          failPersist = false;
+          const signed = yield* signMetaSignedRequest(
+            { user_id: "person_persistfail" },
+            META_SECRET,
+          );
+          const retryRes = yield* req("/api/data-deletion/facebook", {
+            body: JSON.stringify({ signed_request: signed }),
+            headers: { "content-type": "application/json" },
+            method: "POST",
+          });
+          expect(retryRes.status).toBe(200);
+          const retryBody = yield* readJsonAs(retryRes, DeletionPostBodySchema);
+
+          const statusRes = yield* req(
+            `/api/data-deletion/status?code=${encodeURIComponent(retryBody.confirmation_code)}`,
+          );
+          expect(statusRes.status).toBe(200);
+          const statusBody = yield* readJsonAs(statusRes, DeletionStatusFoundSchema);
+          expect(statusBody.status).toBe("pending_purge");
+          expect(statusBody.accounts_disconnected).toBe(1);
+          expect(statusBody.completed_at).toBeNull();
+
+          const tokenAfterRetry = yield* store.getEncryptedToken(socialAccountId);
+          expect(tokenAfterRetry).toBeNull();
+        }),
+      ),
+  );
+
+  it.live(
+    "keeps pending_purge on retry even if activateMetaDeletionRequest fails after credentials were revoked",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          let failActivate = true;
+          const { expectAnswer, req, store } = yield* setUp("activatefail", providers[0], {
+            wrapStore: (base) => ({
+              ...base,
+              activateMetaDeletionRequest: (...args) =>
+                failActivate ? outage : base.activateMetaDeletionRequest(...args),
+            }),
+          });
+
+          // First attempt revokes credentials then fails activation with 503
+          yield* expectAnswer("delete", { confirmed: false, status: 503 });
+
+          // Retry sees 0 remaining tokens, but MUST still record pending_purge (not completed)
+          failActivate = false;
+          const signed = yield* signMetaSignedRequest(
+            { user_id: "person_activatefail" },
+            META_SECRET,
+          );
+          const retryRes = yield* req("/api/data-deletion/facebook", {
+            body: JSON.stringify({ signed_request: signed }),
+            headers: { "content-type": "application/json" },
+            method: "POST",
+          });
+          expect(retryRes.status).toBe(200);
+          const retryBody = yield* readJsonAs(retryRes, DeletionPostBodySchema);
+
+          const statusRes = yield* req(
+            `/api/data-deletion/status?code=${encodeURIComponent(retryBody.confirmation_code)}`,
+          );
+          expect(statusRes.status).toBe(200);
+          const statusBody = yield* readJsonAs(statusRes, DeletionStatusFoundSchema);
+          expect(statusBody.status).toBe("pending_purge");
+          expect(statusBody.completed_at).toBeNull();
+
+          // Only completes after a clean retention sweep
+          const sweepSummary = yield* runScheduledJobRetentionOnce().pipe(
+            Effect.provideService(OperationalStore, store),
+          );
+          expect(sweepSummary.metaDeletionRequestsCompleted).toBe(1);
+          const afterSweep = yield* store.getMetaDeletionRequest(retryBody.confirmation_code);
+          expect(afterSweep?.status).toBe("completed");
+        }),
+      ),
+  );
+
+  it.live(
+    "does not create an orphaned pending_purge row or mark deletion completed when a sweep starts before disconnect finishes",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          let failDisconnect = true;
+          let midDisconnectSweepCompleted = -1;
+          let sweepStore: OperationalStoreShape | null = null;
+          const { expectAnswer, req, store } = yield* setUp("norace", providers[0], {
+            wrapPeal: (base) => ({
+              ...base,
+              DisconnectSocialAccount: (command, options) => {
+                if (failDisconnect) {
+                  return Effect.fail(new Forbidden({ reason: "synthetic disconnect outage" }));
+                }
+
+                return Effect.gen(function* () {
+                  const res = yield* base.DisconnectSocialAccount(command, options);
+                  // Simulate a retention sweep that runs while revocation is in flight
+                  const sweepStartMs = Date.now() + 60_000;
+                  if (sweepStore !== null) {
+                    midDisconnectSweepCompleted = yield* sweepStore
+                      .completePendingMetaDeletionRequests(sweepStartMs, Date.now())
+                      .pipe(Effect.orDie);
+                  }
+
+                  return res;
+                });
+              },
+            }),
+          });
+          sweepStore = store;
+
+          // Failed disconnect returns 503 and creates zero pending_purge rows
+          yield* expectAnswer("delete", { confirmed: false, status: 503 });
+          const completedAfterFailedDisconnect = yield* store.completePendingMetaDeletionRequests(
+            Date.now() + 60_000,
+            Date.now() + 60_000,
+          );
+          expect(completedAfterFailedDisconnect).toBe(0);
+
+          // Successful retry writes pending_purge strictly after disconnect completes
+          failDisconnect = false;
+          const signed = yield* signMetaSignedRequest({ user_id: "person_norace" }, META_SECRET);
+          const res = yield* req("/api/data-deletion/facebook", {
+            body: JSON.stringify({ signed_request: signed }),
+            headers: { "content-type": "application/json" },
+            method: "POST",
+          });
+          expect(res.status).toBe(200);
+          expect(midDisconnectSweepCompleted).toBe(0);
+          const body = yield* readJsonAs(res, DeletionPostBodySchema);
+          const recordAfterRetry = yield* store.getMetaDeletionRequest(body.confirmation_code);
+          expect(recordAfterRetry?.status).toBe("pending_purge");
+        }),
+      ),
+  );
+
+  it.live(
+    "keeps pending_purge when paid, organic, or social domain retention fails and completes only after a clean sweep",
+    () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const { req, sharedLayer, store } = yield* setUp("domainpurgefail", providers[0]);
+          const signed = yield* signMetaSignedRequest(
+            { user_id: "person_domainpurgefail" },
+            META_SECRET,
+          );
+          const postRes = yield* req("/api/data-deletion/facebook", {
+            body: JSON.stringify({ signed_request: signed }),
+            headers: { "content-type": "application/json" },
+            method: "POST",
+          });
+          expect(postRes.status).toBe(200);
+          const postBody = yield* readJsonAs(postRes, DeletionPostBodySchema);
+
+          const { auth, peal, socialAccounts } = yield* Effect.gen(function* () {
+            const authSvc = yield* AuthService;
+            const pealClient = yield* PealApi.Client;
+            const socialAgg = yield* SocialAccount;
+
+            return { auth: authSvc, peal: pealClient, socialAccounts: socialAgg };
+          }).pipe(Effect.provide(sharedLayer));
+
+          // 1. Paid domain retention failure (WorkspaceAds.get fails) keeps request pending_purge
+          const failingAdsPeal: (typeof PealApi.Client)["Service"] = {
+            ...peal,
+            WorkspaceAds: {
+              ...peal.WorkspaceAds,
+              get: () => Effect.fail(new Forbidden({ reason: "synthetic ads outage" })),
+            },
+          };
+          const paidFailSummary = yield* runScheduledJobRetentionOnce().pipe(
+            Effect.provideService(OperationalStore, store),
+            Effect.provideService(AuthService, auth),
+            Effect.provideService(PealApi.Client, failingAdsPeal),
+            Effect.provideService(SocialAccount, socialAccounts),
+          );
+          expect(paidFailSummary.metaDeletionRequestsCompleted).toBe(0);
+          expect((yield* store.getMetaDeletionRequest(postBody.confirmation_code))?.status).toBe(
+            "pending_purge",
+          );
+
+          // 2. Organic domain retention failure (WorkspaceAnalytics.get fails) keeps request pending_purge
+          const failingAnalyticsPeal: (typeof PealApi.Client)["Service"] = {
+            ...peal,
+            WorkspaceAnalytics: {
+              ...peal.WorkspaceAnalytics,
+              get: () => Effect.fail(new Forbidden({ reason: "synthetic analytics outage" })),
+            },
+          };
+          const organicFailSummary = yield* runScheduledJobRetentionOnce().pipe(
+            Effect.provideService(OperationalStore, store),
+            Effect.provideService(AuthService, auth),
+            Effect.provideService(PealApi.Client, failingAnalyticsPeal),
+            Effect.provideService(SocialAccount, socialAccounts),
+          );
+          expect(organicFailSummary.metaDeletionRequestsCompleted).toBe(0);
+          expect((yield* store.getMetaDeletionRequest(postBody.confirmation_code))?.status).toBe(
+            "pending_purge",
+          );
+
+          // 3. Social domain retention failure (listSyncMarksByPrefix fails) keeps request pending_purge
+          const failingSocialStore: OperationalStoreShape = {
+            ...store,
+            listSyncMarksByPrefix: () => outage,
+          };
+          const socialFailSummary = yield* runScheduledJobRetentionOnce().pipe(
+            Effect.provideService(OperationalStore, failingSocialStore),
+            Effect.provideService(AuthService, auth),
+            Effect.provideService(PealApi.Client, peal),
+            Effect.provideService(SocialAccount, socialAccounts),
+          );
+          expect(socialFailSummary.metaDeletionRequestsCompleted).toBe(0);
+          expect((yield* store.getMetaDeletionRequest(postBody.confirmation_code))?.status).toBe(
+            "pending_purge",
+          );
+
+          // 4. Clean sweep marks the request completed
+          const cleanSummary = yield* runScheduledJobRetentionOnce().pipe(
+            Effect.provideService(OperationalStore, store),
+            Effect.provideService(AuthService, auth),
+            Effect.provideService(PealApi.Client, peal),
+            Effect.provideService(SocialAccount, socialAccounts),
+          );
+          expect(cleanSummary.metaDeletionRequestsCompleted).toBe(1);
+          expect((yield* store.getMetaDeletionRequest(postBody.confirmation_code))?.status).toBe(
+            "completed",
+          );
+        }),
+      ),
+  );
 });

@@ -170,7 +170,7 @@ const sweptDatabase = Effect.gen(function* () {
       ({ campaigns, views }) => campaigns.length === 1 && Object.keys(views ?? {}).length === 3,
     );
     const organic = yield* pruneDomainOrganicMetricsOnce(nowMs);
-    expect(organic).toEqual({ eventsTrimmed: 1, forgotten: 1 });
+    expect(organic).toEqual({ eventsTrimmed: 1, forgotten: 1, ok: true });
     const paid = yield* pruneDomainPaidDataOnce(nowMs);
     expect(paid).toMatchObject({
       disconnectedAdAccountsScrubbed: 1,

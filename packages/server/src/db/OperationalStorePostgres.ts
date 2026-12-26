@@ -29,6 +29,8 @@ import type {
   EnterpriseScimRecord,
   MediaAssetRecord,
   MemberAuthContextRecord,
+  MetaDeletionRequestRecord,
+  MetaDeletionStatus,
   OAuthConnectStateRecord,
   PersistedApiKeyRecord,
   ScheduledJobKind,
@@ -101,6 +103,37 @@ class MailAllowanceSpent extends Schema.TaggedError<
 >()("MailAllowanceSpent", {}) {}
 
 const TokenHashRowSchema = Schema.Struct({ token_hash: Schema.String });
+
+const MetaDeletionRequestRowSchema = Schema.Struct({
+  accounts_disconnected: Schema.Finite,
+  completed_at: Schema.NullOr(PgTimestampSchema),
+  confirmation_code: Schema.String,
+  created_at: PgTimestampSchema,
+  provider: Schema.String,
+  status: Schema.String,
+});
+
+const parseMetaDeletionStatus = (status: string): MetaDeletionStatus => {
+  if (status === "completed") {
+    return "completed";
+  }
+  if (status === "revoking") {
+    return "revoking";
+  }
+
+  return "pending_purge";
+};
+
+const mapMetaDeletionRequestRow = (
+  row: typeof MetaDeletionRequestRowSchema.Type,
+): MetaDeletionRequestRecord => ({
+  accountsDisconnected: row.accounts_disconnected,
+  completedAtIso: row.completed_at !== null ? toIso(row.completed_at) : null,
+  confirmationCode: row.confirmation_code,
+  createdAtIso: toIso(row.created_at),
+  provider: row.provider === "threads" ? "threads" : "facebook",
+  status: parseMetaDeletionStatus(row.status),
+});
 
 const ScheduledJobRowSchema = Schema.Struct({
   attempts: Schema.Finite,
@@ -1839,6 +1872,17 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const getMetaDeletionRequestQuery = SqlSchema.findOneOption({
+      Request: Schema.String,
+      Result: MetaDeletionRequestRowSchema,
+      execute: (confirmationCode) =>
+        sql`
+          SELECT confirmation_code, provider, status, accounts_disconnected, created_at, completed_at
+          FROM peal_meta_deletion_requests
+          WHERE confirmation_code = ${confirmationCode}
+        `,
+    });
+
     return {
       // The mark's row lock orders concurrent syncs of one record; the transaction keeps the
       // mark and the writes together, so a failed write leaves nothing behind and can be retried.
@@ -3435,6 +3479,61 @@ export const OperationalStorePostgres: Layer.Layer<
           WHERE peal_workspace_billing.last_stripe_event_created IS NULL
              OR excluded.last_stripe_event_created IS NULL
              OR excluded.last_stripe_event_created >= peal_workspace_billing.last_stripe_event_created
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
+      activateMetaDeletionRequest: (confirmationCode, readyAtIso) =>
+        sql`
+          UPDATE peal_meta_deletion_requests
+          SET
+            status = 'pending_purge',
+            created_at = ${readyAtIso}::timestamptz
+          WHERE confirmation_code = ${confirmationCode}
+            AND status = 'revoking'
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
+      completePendingMetaDeletionRequests: (createdBeforeMs, completedAtMs) =>
+        sql`
+          UPDATE peal_meta_deletion_requests
+          SET
+            status = 'completed',
+            completed_at = ${isoFromMs(completedAtMs)}::timestamptz
+          WHERE status = 'pending_purge'
+            AND created_at <= ${isoFromMs(createdBeforeMs)}::timestamptz
+          RETURNING confirmation_code
+        `.pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) => rows.length,
+          }),
+        ),
+
+      deleteMetaDeletionRequest: (confirmationCode) =>
+        sql`
+          DELETE FROM peal_meta_deletion_requests
+          WHERE confirmation_code = ${confirmationCode}
+            AND status = 'revoking'
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
+      getMetaDeletionRequest: (confirmationCode) =>
+        getMetaDeletionRequestQuery(confirmationCode).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (maybe) =>
+              Option.isSome(maybe) ? mapMetaDeletionRequestRow(maybe.value) : null,
+          }),
+        ),
+
+      recordMetaDeletionRequest: (record) =>
+        sql`
+          INSERT INTO peal_meta_deletion_requests (
+            confirmation_code, provider, status, accounts_disconnected, created_at, completed_at
+          )
+          VALUES (
+            ${record.confirmationCode}, ${record.provider}, ${record.status},
+            ${record.accountsDisconnected}, ${record.createdAtIso}::timestamptz,
+            ${record.completedAtIso}::timestamptz
+          )
+          ON CONFLICT (confirmation_code) DO NOTHING
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
     };
   }),

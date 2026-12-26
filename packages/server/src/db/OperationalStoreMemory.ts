@@ -20,6 +20,7 @@ import type {
   JobShare,
   MediaAssetRecord,
   MemberAuthContextRecord,
+  MetaDeletionRequestRecord,
   OAuthConnectStateRecord,
   PersistedApiKeyRecord,
   ScheduledJobRecord,
@@ -90,6 +91,7 @@ interface MemoryStoreState {
   /** `null` marks a deleted file: its id is never given to another one. */
   readonly mediaAssets: ReadonlyMap<string, MediaAssetRecord | null>;
   readonly memberships: ReadonlyMap<string, WorkspaceMembershipRecord>;
+  readonly metaDeletionRequests: ReadonlyMap<string, MetaDeletionRequestRecord>;
   readonly oauthApps: ReadonlyMap<string, EnterpriseOAuthAppRecord>;
   readonly oauthStates: ReadonlyMap<string, OAuthConnectStateRecord>;
   readonly samlConfigs: ReadonlyMap<string, EnterpriseSamlRecord>;
@@ -138,6 +140,7 @@ const emptyMemoryState: MemoryStoreState = {
   mailAllowances: new Map(),
   mediaAssets: new Map(),
   memberships: new Map(),
+  metaDeletionRequests: new Map(),
   oauthApps: new Map(),
   oauthStates: new Map(),
   samlConfigs: new Map(),
@@ -2281,6 +2284,81 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
       upsertWorkspaceBilling: (snapshot) =>
         Ref.update(stateRef, (state) => withWorkspaceBilling(state, snapshot)),
+
+      activateMetaDeletionRequest: (confirmationCode, readyAtIso) =>
+        Ref.update(stateRef, (state) => {
+          const existing = state.metaDeletionRequests.get(confirmationCode);
+          if (existing === undefined || existing.status !== "revoking") {
+            return state;
+          }
+
+          const next = new Map(state.metaDeletionRequests);
+          next.set(confirmationCode, {
+            ...existing,
+            createdAtIso: readyAtIso,
+            status: "pending_purge",
+          });
+
+          return { ...state, metaDeletionRequests: next };
+        }),
+
+      completePendingMetaDeletionRequests: (createdBeforeMs, completedAtMs) =>
+        Ref.modify(stateRef, (state) => {
+          const completedAtIso = DateTime.formatIso(DateTime.makeUnsafe(completedAtMs));
+          let completed = 0;
+          const next = new Map(state.metaDeletionRequests);
+
+          for (const [code, entry] of state.metaDeletionRequests) {
+            const createdAtMs = Date.parse(entry.createdAtIso);
+            if (
+              entry.status === "pending_purge" &&
+              !Number.isNaN(createdAtMs) &&
+              createdAtMs <= createdBeforeMs
+            ) {
+              next.set(code, {
+                ...entry,
+                completedAtIso,
+                status: "completed",
+              });
+              completed += 1;
+            }
+          }
+
+          return [
+            completed,
+            completed > 0 ? { ...state, metaDeletionRequests: next } : state,
+          ] as const;
+        }),
+
+      deleteMetaDeletionRequest: (confirmationCode) =>
+        Ref.update(stateRef, (state) => {
+          const existing = state.metaDeletionRequests.get(confirmationCode);
+          if (existing === undefined || existing.status !== "revoking") {
+            return state;
+          }
+
+          const next = new Map(state.metaDeletionRequests);
+          next.delete(confirmationCode);
+
+          return { ...state, metaDeletionRequests: next };
+        }),
+
+      getMetaDeletionRequest: (confirmationCode) =>
+        Ref.get(stateRef).pipe(
+          Effect.map((state) => state.metaDeletionRequests.get(confirmationCode) ?? null),
+        ),
+
+      recordMetaDeletionRequest: (record) =>
+        Ref.update(stateRef, (state) => {
+          if (state.metaDeletionRequests.has(record.confirmationCode)) {
+            return state;
+          }
+
+          const next = new Map(state.metaDeletionRequests);
+          next.set(record.confirmationCode, record);
+
+          return { ...state, metaDeletionRequests: next };
+        }),
     };
   }),
 );

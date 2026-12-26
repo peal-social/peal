@@ -107,11 +107,14 @@ const DeauthorizeRespSchema = Schema.Struct({
 });
 
 const DeletionStatusGetSchema = Schema.Struct({
+  accounts_disconnected: Schema.optional(Schema.Finite),
+  completed_at: Schema.optional(Schema.NullOr(Schema.String)),
   confirmation_code: Schema.optional(Schema.String),
   ok: Schema.Boolean,
-  provider: Schema.String,
+  provider: Schema.optional(Schema.String),
+  received_at: Schema.optional(Schema.String),
   status: Schema.String,
-  url: Schema.String,
+  url: Schema.optional(Schema.String),
 });
 
 const readJsonAs = <S extends Schema.Decoder<unknown, never>>(
@@ -1028,18 +1031,27 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
             );
             yield* runtime.control.drain;
 
-            // 1. GET endpoints return 200 JSON (Meta URL validator safe, zero 404s)
-            const getFbRes = yield* req("/api/data-deletion/facebook?code=del_fb_check123");
-            expect(getFbRes.status).toBe(200);
-            const getFb = yield* readJsonAs(getFbRes, DeletionStatusGetSchema);
-            expect(getFb.ok).toBe(true);
-            expect(getFb.confirmation_code).toBe("del_fb_check123");
-            expect(getFb.url).toBe("https://peal.social/legal/data-deletion?code=del_fb_check123");
+            // 1. GET endpoints without ?code return 200 ready (Meta URL validator safe),
+            //    while unknown confirmation codes return 404 not_found instead of false receipt.
+            const getFbReadyRes = yield* req("/api/data-deletion/facebook");
+            expect(getFbReadyRes.status).toBe(200);
+            const getFbReady = yield* readJsonAs(getFbReadyRes, DeletionStatusGetSchema);
+            expect(getFbReady.ok).toBe(true);
+            expect(getFbReady.status).toBe("ready");
+            expect(getFbReady.url).toBe("https://peal.social/legal/data-deletion");
+
+            const getFbUnknownRes = yield* req("/api/data-deletion/facebook?code=del_fb_check123");
+            expect(getFbUnknownRes.status).toBe(404);
+            const getFbUnknown = yield* readJsonAs(getFbUnknownRes, DeletionStatusGetSchema);
+            expect(getFbUnknown.ok).toBe(false);
+            expect(getFbUnknown.status).toBe("not_found");
+            expect(getFbUnknown.confirmation_code).toBe("del_fb_check123");
 
             const getThreadsRes = yield* req("/api/data-deletion/threads");
             expect(getThreadsRes.status).toBe(200);
             const getThreads = yield* readJsonAs(getThreadsRes, DeletionStatusGetSchema);
             expect(getThreads.ok).toBe(true);
+            expect(getThreads.status).toBe("ready");
             expect(getThreads.url).toBe("https://peal.social/legal/data-deletion");
 
             const fbDeauthGetRes = yield* req("/api/data-deletion/facebook/deauthorize");
@@ -1238,6 +1250,16 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
             expect(probeRes.status).toBe(200);
             const probeBody = yield* readJsonAs(probeRes, DeletionRespSchema);
             expect(probeBody.confirmation_code).toMatch(/^delfb/u);
+
+            const probeStatusRes = yield* req(
+              `/api/data-deletion/status?code=${encodeURIComponent(probeBody.confirmation_code)}`,
+            );
+            expect(probeStatusRes.status).toBe(200);
+            const probeStatus = yield* readJsonAs(probeStatusRes, DeletionStatusGetSchema);
+            expect(probeStatus.ok).toBe(true);
+            expect(probeStatus.status).toBe("pending_purge");
+            expect(probeStatus.accounts_disconnected).toBe(0);
+            expect(probeStatus.completed_at).toBeNull();
           }).pipe(Effect.provide(sharedLayer));
         }),
       ),

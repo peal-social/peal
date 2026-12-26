@@ -19,11 +19,13 @@ const sections: readonly LegalTocItem[] = [
   title="User Data Deletion Instructions"
   description="How to disconnect Facebook, Instagram, Threads, Meta Ads, YouTube, Google Ads, TikTok, TikTok Ads, LinkedIn, X, X Ads, Bluesky, and other connected accounts or request full deletion of your data from Peal."
   effectiveDate="December 19, 2026"
-  lastUpdated="December 23, 2026"
+  lastUpdated="December 25, 2026"
   sections={sections}
 >
   <peal-deletion-status
     hidden
+    data-api-base="https://api.peal.social"
+    data-status-state="loading"
     role="status"
     aria-live="polite"
     class="border-border bg-surface-subtle not-prose mb-8 block rounded-lg border p-5"
@@ -31,8 +33,11 @@ const sections: readonly LegalTocItem[] = [
     <p class="text-peal-blue-accent font-mono text-xs font-medium tracking-wider uppercase">
       Deletion Status
     </p>
-    <p class="text-foreground mt-2 text-base font-medium">
-      Meta &amp; Threads Data Deletion Status
+    <p
+      data-deletion-heading
+      class="text-foreground mt-2 text-base font-medium"
+    >
+      Checking deletion status
     </p>
     <p class="text-muted-foreground mt-2 text-sm leading-relaxed">
       Confirmation code:{" "}
@@ -41,21 +46,22 @@ const sections: readonly LegalTocItem[] = [
         class="border-border bg-background text-foreground rounded border px-1.5 py-0.5 font-mono text-xs"
       ></code>
     </p>
-    <p class="text-muted-foreground mt-2 text-sm leading-relaxed">
-      If this code came from Meta or Threads, your deletion request was
-      received. Any stored Facebook Pages, Instagram, Threads, or Meta Ads OAuth
-      credentials linked to this request are deleted from Peal, the accounts are
-      disconnected, and synced organic post analytics and ad campaign results
-      and spend totals for those accounts are purged within an hour. To also
-      delete saved posts in your workspace, delete the workspace or email{" "}
-      <a
-        href="mailto:privacy@peal.social"
-        class="text-foreground underline underline-offset-4"
-      >
-        privacy@peal.social
-      </a>{" "}
-      with this code.
+    <p
+      data-deletion-timestamps
+      hidden
+      class="text-muted-foreground mt-2 font-mono text-xs"
+    ></p>
+    <p
+      data-deletion-body
+      class="text-muted-foreground mt-2 text-sm leading-relaxed"
+    >
+      Looking up confirmation code…
     </p>
+    <p
+      data-deletion-followup
+      hidden
+      class="text-muted-foreground mt-2 text-sm leading-relaxed"
+    ></p>
   </peal-deletion-status>
 
   <h2 id="overview">Overview</h2>
@@ -295,7 +301,53 @@ const sections: readonly LegalTocItem[] = [
 </LegalDocLayout>
 
 <script>
+  import {
+    describeDeletionStatus,
+    fetchDeletionStatus,
+    resolveDeletionStatusApiBase,
+  } from "../../lib/deletion-status.ts";
+
+  const PRIVACY_EMAIL = "privacy@peal.social";
+
+  const setTextWithPrivacyLink = (el: HTMLElement, text: string): void => {
+    el.textContent = "";
+    const [before, after] = text.split(PRIVACY_EMAIL);
+    el.append(document.createTextNode(before ?? ""));
+
+    if (after !== undefined) {
+      const link = document.createElement("a");
+      link.href = `mailto:${PRIVACY_EMAIL}`;
+      link.className = "text-foreground underline underline-offset-4";
+      link.textContent = PRIVACY_EMAIL;
+      el.append(link, document.createTextNode(after));
+    }
+  };
+
+  const updateSlot = (
+    host: HTMLElement,
+    selector: string,
+    text: string | null,
+    withPrivacyLink = false
+  ): void => {
+    const el = host.querySelector<HTMLElement>(selector);
+
+    if (el === null) {
+      return;
+    }
+
+    const value = text ?? "";
+    el.hidden = value.length === 0;
+
+    if (withPrivacyLink) {
+      setTextWithPrivacyLink(el, value);
+    } else {
+      el.textContent = value;
+    }
+  };
+
   class PealDeletionStatus extends HTMLElement {
+    private abortController: AbortController | null = null;
+
     connectedCallback(): void {
       const params = new URLSearchParams(window.location.search);
       const rawCode = params.get("code")?.trim() ?? "";
@@ -305,8 +357,49 @@ const sections: readonly LegalTocItem[] = [
         return;
       }
 
-      codeEl.textContent = rawCode.slice(0, 128);
+      const code = rawCode.slice(0, 128);
+      codeEl.textContent = code;
+      this.dataset["statusState"] = "loading";
       this.hidden = false;
+
+      this.abortController?.abort();
+      const controller = new AbortController();
+      this.abortController = controller;
+
+      const apiBase = resolveDeletionStatusApiBase(
+        this.dataset["apiBase"],
+        window.location.hostname
+      );
+
+      void this.loadStatus(apiBase, code, controller);
+    }
+
+    private async loadStatus(
+      apiBase: string,
+      code: string,
+      controller: AbortController
+    ): Promise<void> {
+      const result = await fetchDeletionStatus({
+        apiBase,
+        code,
+        signal: controller.signal,
+      });
+
+      if (controller.signal.aborted) {
+        return;
+      }
+
+      const copy = describeDeletionStatus(result);
+      this.dataset["statusState"] = result.kind;
+      updateSlot(this, "[data-deletion-heading]", copy.heading);
+      updateSlot(this, "[data-deletion-timestamps]", copy.timestamps);
+      updateSlot(this, "[data-deletion-body]", copy.body, true);
+      updateSlot(this, "[data-deletion-followup]", copy.followUp, true);
+    }
+
+    disconnectedCallback(): void {
+      this.abortController?.abort();
+      this.abortController = null;
     }
   }
 

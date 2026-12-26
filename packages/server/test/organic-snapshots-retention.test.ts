@@ -2520,6 +2520,7 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
           const retentionResult = yield* pruneDomainOrganicMetricsOnce(nowMs).pipe(
             Effect.provide([harness.sharedLayer, legacyRetentionPeal, stubSnapshotsLayer]),
           );
+          expect(retentionResult.ok).toBe(true);
           expect(retentionResult.forgotten).toBe(2);
           expect(purgedKeys.toSorted()).toEqual([missingPrefixKey, expiredKey].toSorted());
           expect(forgottenKeys).toEqual([]);
@@ -2572,8 +2573,33 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
           const noSnapResult = yield* pruneDomainOrganicMetricsOnce(nowMs).pipe(
             Effect.provide(noSnapBaseLayer),
           );
-          expect(noSnapResult).toEqual({ eventsTrimmed: 0, forgotten: 0 });
+          expect(noSnapResult).toEqual({ eventsTrimmed: 0, forgotten: 0, ok: true });
           expect(noSnapshotForgotten).toEqual([]);
+
+          // Failing WorkspaceAnalytics.get reports ok: false so Meta deletion completion holds off.
+          const failingAnalyticsPeal = Layer.succeed(PealApi.Client, {
+            ...harness.peal,
+            WorkspaceAnalytics: {
+              ...harness.peal.WorkspaceAnalytics,
+              get: () => Effect.die(new Error("Simulated WorkspaceAnalytics read failure")),
+            },
+          });
+          const failedAnalyticsResult = yield* pruneDomainOrganicMetricsOnce(nowMs).pipe(
+            Effect.provide([harness.sharedLayer, failingAnalyticsPeal, capture.layer]),
+          );
+          expect(failedAnalyticsResult).toEqual({ eventsTrimmed: 0, forgotten: 0, ok: false });
+
+          // Failing listDistinctWorkspaces reports ok: false so Meta deletion completion holds off.
+          const failingDiscoveryStore = Layer.succeed(OperationalStore, {
+            ...harness.opStore,
+            listDistinctWorkspaces: Effect.fail(
+              new OperationalStoreError({ reason: "Simulated workspace discovery outage" }),
+            ),
+          });
+          const failedDiscoveryResult = yield* pruneDomainOrganicMetricsOnce(nowMs).pipe(
+            Effect.provide([harness.sharedLayer, failingDiscoveryStore, capture.layer]),
+          );
+          expect(failedDiscoveryResult.ok).toBe(false);
         }),
       ),
   );

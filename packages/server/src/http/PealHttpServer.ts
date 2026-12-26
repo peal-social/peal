@@ -62,7 +62,7 @@ import {
 import { EnterpriseRoutes } from "./EnterpriseRoutes.ts";
 import { guardedPathOf, limitedRequestOf, requestPathname } from "./GuardedPaths.ts";
 import { randomTokenHex, readBoundedRequestText } from "./HttpHelpers.ts";
-import { MetaDataDeletionRoutes } from "./MetaDataDeletionRoutes.ts";
+import { MetaDataDeletionRoutes, resolveDataDeletionSiteOrigin } from "./MetaDataDeletionRoutes.ts";
 import { OAuthConnectRoutes } from "./OAuthConnectRoutes.ts";
 import { PublicRestHandlersLive } from "./PublicRestHandlers.ts";
 import { PublicVisitorRoutes } from "./PublicVisitorRoutes.ts";
@@ -603,6 +603,12 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
     if (appOrigin !== null) allowedOrigins.add(appOrigin);
     if (apiOrigin !== null) allowedOrigins.add(apiOrigin);
 
+    const publicDataDeletionCorsOrigins = new Set<string>([
+      ...allowedOrigins,
+      resolveDataDeletionSiteOrigin(config.appUrl),
+      "https://peal.social",
+    ]);
+
     const apiBase = stripTrailingSlashes(config.apiUrl);
     const resourceMetadataUrl = buildOAuthProtectedResourceMetadataUrl(apiBase);
 
@@ -627,6 +633,22 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
       exposedHeaders: ["mcp-session-id", "retry-after", "www-authenticate"],
       maxAge: 86_400,
     });
+
+    const publicDataDeletionCorsMethods = new Set(["GET", "OPTIONS"]);
+
+    const dataDeletionStatusCorsMiddleware = HttpMiddleware.cors({
+      allowedHeaders: ["accept", "content-type"],
+      allowedMethods: ["GET", "OPTIONS"],
+      allowedOrigins: (origin) => publicDataDeletionCorsOrigins.has(origin),
+      credentials: false,
+      maxAge: 86_400,
+    });
+
+    const isPublicDataDeletionStatusRequest = (
+      request: HttpServerRequest.HttpServerRequest,
+    ): boolean =>
+      publicDataDeletionCorsMethods.has(request.method.toUpperCase()) &&
+      requestPathname(request.url).startsWith("/api/data-deletion/");
 
     const limiter = yield* makeRequestLimiter;
     const mcpSessions = yield* makeMcpSessions((sessionId) =>
@@ -859,7 +881,15 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
       }),
     );
 
-    yield* router.addGlobalMiddleware((app) => corsMiddleware(securityMiddleware(app)));
+    yield* router.addGlobalMiddleware((app) =>
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+
+        return yield* isPublicDataDeletionStatusRequest(request)
+          ? dataDeletionStatusCorsMiddleware(securityMiddleware(app))
+          : corsMiddleware(securityMiddleware(app));
+      }),
+    );
   }),
 );
 
