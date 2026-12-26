@@ -68,10 +68,13 @@ import {
 import {
   ChangeQueueSlots,
   ConfigureQueueSlots,
+  isRedactedWebhookSecret,
+  LEGACY_REDACTED_WEBHOOK_SECRET,
   Queue,
   QueueSlotsConfigured,
   RegisterWebhookEndpoint,
   RevokeWebhookEndpoint,
+  ScrubWebhookEndpointSecret,
   WebhookAlreadyExists,
   WebhookEndpoint,
   WebhookEndpointRegistered,
@@ -3539,6 +3542,95 @@ describe("Publishing & Reviews models", () => {
           slots: [fri1800],
           timeZone: tz,
         }),
+      );
+    },
+  );
+
+  it.effect(
+    "scrubs legacy plaintext webhook signing secrets via ScrubWebhookEndpointSecret while keeping active WorkspaceWebhooks intact",
+    () => {
+      const activeId = WebhookEndpointId.make("wh_scrub_active");
+      const revokedId = WebhookEndpointId.make("wh_scrub_revoked");
+      const activeRef = WebhookEndpoint.ref(activeId);
+      const revokedRef = WebhookEndpoint.ref(revokedId);
+      const legacyActiveSecret = "whsec_legacy_active_plain_0123456789";
+      const legacyRevokedSecret = "whsec_legacy_revoked_plain_9876543210";
+
+      expect(isRedactedWebhookSecret(legacyActiveSecret)).toBe(false);
+      expect(isRedactedWebhookSecret(LEGACY_REDACTED_WEBHOOK_SECRET)).toBe(true);
+      expect(isRedactedWebhookSecret(`redacted:${"a".repeat(64)}`)).toBe(true);
+      expect(isRedactedWebhookSecret("redacted:not_hex_secret")).toBe(false);
+
+      return publishingStory(
+        Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
+        Story.when(
+          new RegisterWebhookEndpoint({
+            endpointId: activeId,
+            events: ["post.published"],
+            secret: Redacted.make(legacyActiveSecret),
+            url: "https://hooks.scrub-active.example/peal",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          activeRef,
+          new WebhookEndpointRegistered({
+            endpointId: activeId,
+            events: ["post.published"],
+            secret: Redacted.make(legacyActiveSecret),
+            url: "https://hooks.scrub-active.example/peal",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.when(
+          new RegisterWebhookEndpoint({
+            endpointId: revokedId,
+            events: ["post.failed"],
+            secret: Redacted.make(legacyRevokedSecret),
+            url: "https://hooks.scrub-revoked.example/peal",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          revokedRef,
+          new WebhookEndpointRegistered({
+            endpointId: revokedId,
+            events: ["post.failed"],
+            secret: Redacted.make(legacyRevokedSecret),
+            url: "https://hooks.scrub-revoked.example/peal",
+            workspaceId: wsId,
+          }),
+        ),
+        Story.when(
+          new RevokeWebhookEndpoint({
+            endpointId: revokedId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          revokedRef,
+          new WebhookEndpointRevoked({
+            endpointId: revokedId,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.rewrite(activeRef, new ScrubWebhookEndpointSecret()),
+        Story.rewrite(revokedRef, new ScrubWebhookEndpointSecret()),
+        Story.state(activeRef, (state) => {
+          expect(state._tag).toBe("Active");
+          if (state._tag === "Active") {
+            expect(Redacted.value(state.secret)).toBe(LEGACY_REDACTED_WEBHOOK_SECRET);
+            expect(Redacted.value(state.secret)).not.toContain("whsec_");
+          }
+        }),
+        Story.state(revokedRef, { _tag: "Revoked", workspaceId: wsId }),
+        Story.view(WorkspaceWebhooks, wsId, (view) => {
+          expect(view.endpoints[activeId]?.url).toBe("https://hooks.scrub-active.example/peal");
+          expect(view.endpoints[revokedId]).toBeUndefined();
+        }),
+        // Re-running on already-redacted endpoints is a zero-change no-op.
+        Story.rewrite(activeRef, new ScrubWebhookEndpointSecret()),
+        Story.rewrite(revokedRef, new ScrubWebhookEndpointSecret()),
       );
     },
   );

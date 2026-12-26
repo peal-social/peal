@@ -1142,6 +1142,20 @@ describePostgres(
                   "https://hooks.durable.example/peal"
                 );
 
+                // Plaintext webhook signing secret must NEVER appear in alchemy_domain_objects
+                const sql = yield* SqlClient;
+
+                const leakedDomainRows = yield* sql<{
+                  readonly key: string;
+                  readonly object: string;
+                }>`
+                  SELECT object, key
+                  FROM alchemy_domain_objects
+                  WHERE value LIKE ${`%${escapeLike("whsec_synthetic_pg_durable_0123456789")}%`}
+                `;
+
+                expect(leakedDomainRows).toEqual([]);
+
                 const queueSlotsView = yield* peal.WorkspaceQueueSlots.get(
                   workspaceId,
                   {

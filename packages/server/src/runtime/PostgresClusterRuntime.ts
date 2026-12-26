@@ -108,6 +108,7 @@ const DeletedDomainRowSchema = Schema.Struct({ key: Schema.String, object: Schem
 const StorageRowSchema = Schema.Struct({ key: Schema.String, value: Schema.String });
 const IndexReadyRowSchema = Schema.Struct({ ready: Schema.Boolean });
 const WorkspaceAnalyticsIdRowSchema = Schema.Struct({ workspace_id: Schema.String });
+const WebhookEndpointIdRowSchema = Schema.Struct({ endpoint_id: Schema.String });
 const JsonUnknownSchema = Schema.fromJsonString(Schema.Unknown);
 const encodeJsonUnknown = Schema.encodeEffect(JsonUnknownSchema);
 const decodeJsonUnknown = Schema.decodeEffect(JsonUnknownSchema);
@@ -419,6 +420,34 @@ export const listPostgresWorkspaceAnalyticsIds = (
 
   return query(undefined).pipe(
     Effect.map((rows) => rows.map((row) => row.workspace_id).filter((id) => id.length > 0)),
+  );
+};
+
+/**
+ * Lists up to `limit` `WebhookEndpoint` aggregate IDs in `alchemy_domain_objects` whose
+ * `WebhookEndpointRegistered` event still holds a legacy unredacted signing secret.
+ */
+export const listPostgresLegacyWebhookEndpointIds = (
+  sql: SqlClient,
+  limit = 200,
+): Effect.Effect<readonly string[], SqlError.SqlError | Schema.SchemaError> => {
+  const query = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: WebhookEndpointIdRowSchema,
+    execute: () => sql`
+      SELECT DISTINCT split_part(object, '/', 2) AS endpoint_id
+      FROM alchemy_domain_objects
+      WHERE object >= 'Peal.WebhookEndpointAggregate/'
+        AND object < 'Peal.WebhookEndpointAggregate0'
+        AND key >= 'event:' AND key < 'event;'
+        AND value LIKE '%"_tag":"WebhookEndpointRegistered"%'
+        AND value !~ '"secret":"redacted:(legacy|[0-9a-f]{64})"'
+      LIMIT ${limit}
+    `,
+  });
+
+  return query(undefined).pipe(
+    Effect.map((rows) => rows.map((row) => row.endpoint_id).filter((id) => id.length > 0)),
   );
 };
 
