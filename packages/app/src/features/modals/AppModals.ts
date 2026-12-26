@@ -534,7 +534,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
           PealCallout(h, {
             body: `Your plan includes ${String(plan.includedSocialAccounts ?? 0)}. You're only charged for the days a new account is connected.`,
             key: "extra-account-price",
-            title: `Each new account adds ${formatUsdCents(plan.extraSocialAccountUsdCents ?? 0)} a month`,
+            title: `Each new account adds ${formatUsdCents(plan.extraSocialAccountUsdCents ?? 0)} a month (+ applicable tax)`,
           }),
         h.div.class("grid grid-cols-2 gap-2").children(
           connectionOptions.map((option) => {

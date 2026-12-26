@@ -12,7 +12,10 @@ const sections: readonly LegalTocItem[] = [
   { id: "cancellation", label: "Cancelling a Paid Plan" },
   { id: "right-of-withdrawal", label: "14-Day Right of Withdrawal" },
   { id: "platform-compliance", label: "Connected Platform Rules" },
+  { id: "acceptable-use", label: "Acceptable Use & Illegal Content" },
   { id: "ads-safety", label: "Ads Guardrails & Responsibility" },
+  { id: "switching-and-portability", label: "Switching & Data Portability" },
+  { id: "legal-guarantee", label: "Legal Guarantee of Conformity" },
   { id: "open-source-licensing", label: "Open-Source Licensing" },
   { id: "governing-law", label: "Governing Law & Disputes" },
   { id: "consumer-mediation", label: "Consumer Mediation" },
@@ -22,9 +25,9 @@ const sections: readonly LegalTocItem[] = [
 
 <LegalDocLayout
   title="Terms of Service"
-  description="Terms governing the Peal application, Peal Cloud subscriptions, API/MCP usage, connected platform compliance, YouTube API Services terms, and open-source licensing."
+  description="Terms governing the Peal application, Peal Cloud subscriptions, API/MCP usage, connected platform compliance, YouTube API Services terms, EU Data Act switching, and open-source licensing."
   effectiveDate="December 15, 2026"
-  lastUpdated="December 23, 2026"
+  lastUpdated="December 25, 2026"
   sections={sections}
 >
   <h2 id="acceptance">Acceptance of Terms</h2>
@@ -61,34 +64,77 @@ const sections: readonly LegalTocItem[] = [
     <code>/connect/:token</code>). Team members invited to a Peal Cloud
     workspace carry zero per-seat fees.
   </p>
+  <p>
+    To create a Peal account, you must be at least 15 years old, or have reached
+    the minimum age for digital consent in your country if it is higher. To
+    subscribe to a paid plan, you must have the legal capacity to enter into a
+    contract (18 years old or acting for a business with authority to bind it).
+  </p>
+  <h3>User content and media license</h3>
+  <p>
+    You retain ownership of all posts, drafts, images, videos, PDFs, comments,
+    and other material you upload to or create in Peal (&ldquo;User
+    Content&rdquo;). To run the service, you grant {legalEntity.name} a
+    non-exclusive, worldwide, revocable, royalty-free license strictly limited
+    to storing, copying, serving through <code>media.peal.social</code>,
+    displaying on client review links you create, and transmitting or publishing
+    your User Content to connected networks solely as instructed by your
+    workspace. We do not use your User Content for any other purpose. This
+    license ends when you delete the content or the workspace, subject only to
+    the technical deletion periods stated in our{" "}
+    <a href="/legal/privacy-policy#data-retention">Privacy Policy</a>.
+  </p>
 
   <h2 id="billing-and-plans">Billing &amp; Plans</h2>
   <p>
     Peal Cloud plans are billed monthly in USD ($0 Free, $29 Pro, $49 Agency,
-    $99 Scale). Prices exclude any applicable tax. A paid
-    plan has no fixed term: it renews each month until you cancel it. You may
-    upgrade, downgrade, or{" "}
-    <a href="#cancellation">cancel</a> at any time.
+    $99 Scale). Prices exclude any applicable tax. A paid plan has no fixed
+    term: it renews each month until you cancel it. You may upgrade, downgrade,
+    or <a href="#cancellation">cancel</a> at any time.
   </p>
   <p>
-    You subscribe with {legalEntity.name}. Sold through Link, LLC, a Stripe
-    company, is the merchant of record: it takes your payment, adds any sales
-    tax or VAT due where you live, and sends your receipt and invoice. Checkout
-    shows the total, including tax, before you pay. Outside the United States it
-    may offer your local currency and show the conversion fee.
+    {legalEntity.name} provides the Peal software service under these Terms.
+    Sold through Link, LLC, a Stripe company, is the merchant of record: it
+    handles checkout, takes payment, calculates and remits any sales tax or VAT
+    due where you live, and issues your tax invoice and receipt under the{" "}
+    <a
+      href="https://link.com/terms"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Link Buyer Terms
+    </a>
+    . Checkout shows the total, including tax, before you pay. Outside the
+    United States it may offer your local currency and show any conversion fee.
   </p>
   <p>
     You can also ask Link for a refund under{" "}
-    <a href="https://support.link.com/questions/sold-through-link-refunds"
-      >its refund policy</a
-    >. That policy never limits your rights under these terms, including the{" "}
+    <a
+      href="https://support.link.com/questions/requesting-a-refund-for-a-sold-through-link-payment"
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      its refund policy
+    </a>
+    . That policy never limits your rights under these terms, including the{" "}
     <a href="#right-of-withdrawal">right of withdrawal</a>, or under the law.
   </p>
   <p>
+    When you upgrade to a higher paid plan during a billing period, Stripe
+    invoices the prorated price difference immediately, and the higher limits
+    apply once payment goes through. When you move to a smaller paid plan, the
+    prorated credit for the unused part of the period is added to your Stripe
+    account balance toward future invoices. If an earlier invoice is unpaid, you
+    must pay it in the Stripe billing portal before switching plans.
+  </p>
+  <p>
     The Scale plan includes 100 connected social accounts. Each connected
-    account above 100 costs $1 USD per month. When you connect or disconnect an
-    account during a billing period, the charge or credit is prorated and added
-    to your next invoice.
+    account above 100 costs $1 USD per month (excluding tax). When you connect
+    or disconnect an account during a billing period, the charge or credit is
+    prorated and added to your next invoice. While a renewal invoice remains
+    unpaid, disconnecting or pausing extra accounts does not create a proration
+    credit; once that invoice is paid, the credit for the remaining days of the
+    period applies.
   </p>
   <p>
     If a workspace has more connected accounts than its plan covers, for
@@ -97,6 +143,31 @@ const sections: readonly LegalTocItem[] = [
     choose which accounts stay active. The Free plan&rsquo;s social accounts can
     be used in one Free workspace per person.
   </p>
+  <h3>Payment terms for business customers</h3>
+  <p>
+    For customers contracting for business purposes (<em>professionnels</em>),
+    the following conditions apply under Articles L441-1, L441-10, and D441-5 of
+    the French Commercial Code:
+  </p>
+  <ul>
+    <li>
+      Subscriptions are payable in advance on the billing date by payment card
+      through Sold through Link, LLC.
+    </li>
+    <li>No discount is granted for early payment.</li>
+    <li>
+      Any amount unpaid on its due date bears late-payment interest
+      automatically from the day after the due date, without formal notice, at
+      the European Central Bank&rsquo;s most recent refinancing rate plus 10
+      percentage points.
+    </li>
+    <li>
+      Any business customer in arrears is automatically liable for the statutory
+      fixed recovery indemnity of <strong>€40</strong> (<em>40 euros</em>) per
+      unpaid invoice, without prejudice to additional documented collection
+      costs where they exceed that sum.
+    </li>
+  </ul>
 
   <h2 id="cancellation">Cancelling a Paid Plan</h2>
   <p>
@@ -105,7 +176,9 @@ const sections: readonly LegalTocItem[] = [
     <strong>Cancel plan</strong>, then <strong>Confirm cancellation</strong>.
     The plan stays active until the end of the billing period you have paid for.
     The workspace then moves to the Free plan and keeps its posts and drafts.
-    Accounts above the Free plan&rsquo;s limit are paused.
+    Accounts above the Free plan&rsquo;s limit are paused. On the Scale plan,
+    any extra-account charges above 100 accounts accrued during the final period
+    are settled when the subscription ends.
   </p>
   <p>
     If you cannot sign in, email{" "}
@@ -114,10 +187,11 @@ const sections: readonly LegalTocItem[] = [
     that you own it.
   </p>
   <p>
-    Deleting a workspace also cancels its subscription, without waiting for the
-    end of the billing period. We do not refund the unused part of a period
-    after a cancellation or a deletion, unless you are withdrawing within 14
-    days or the law requires it.
+    Deleting a workspace ends its paid subscription immediately, without waiting
+    for the end of the billing period and without billing pending extra-account
+    or plan-change charges. We do not refund the unused part of a period after a
+    cancellation or a deletion, unless you are withdrawing within 14 days or the
+    law requires it.
   </p>
 
   <h2 id="right-of-withdrawal">14-Day Right of Withdrawal</h2>
@@ -275,6 +349,41 @@ const sections: readonly LegalTocItem[] = [
     foundation models on data retrieved from LinkedIn, X, X Ads, Meta, Google,
     or TikTok.
   </p>
+  <h3>AI-generated content</h3>
+  <p>
+    Workspace owners are solely responsible for complying with legal
+    transparency duties for synthetic or AI-generated content, including Article
+    50(4) of the EU AI Act (Regulation (EU) 2024/1689). Where a connected
+    network requires labeling AI-generated or altered media, you must set the
+    corresponding platform disclosure flag in Peal (<code>aiGenerated</code>,{" "}
+    <code>containsSyntheticMedia</code>, or <code>madeWithAi</code>) before
+    publishing.
+  </p>
+
+  <h2 id="acceptable-use">Acceptable Use &amp; Illegal Content</h2>
+  <p>
+    You may not use Peal to publish, store, or promote illegal content, infringe
+    intellectual property or privacy rights, send spam or deceptive campaigns,
+    distribute malware, bypass platform safety controls, or disrupt Peal&rsquo;s
+    infrastructure.
+  </p>
+  <p>
+    Under Articles 14 and 17 of the EU Digital Services Act (Regulation (EU)
+    2022/2065), anyone may report allegedly illegal content hosted on Peal
+    (including files served on <code>media.peal.social</code> or shared review
+    links) by emailing{" "}
+    <a href="mailto:legal@peal.social">legal@peal.social</a> with the URL, an
+    explanation of why the content is unlawful, and your contact details. Our
+    publisher and single point of contact details appear in our{" "}
+    <a href="/legal/legal-notice">Legal Notice</a>. We review reports without
+    undue delay and may remove or disable access to unlawful content, or suspend
+    a workspace that repeatedly breaches these terms. If we remove content or
+    restrict a workspace, we send the workspace owner a statement of reasons
+    stating the facts, the legal or contractual ground, and the remedies
+    available. Those remedies include internal review by replying to{" "}
+    <a href="mailto:legal@peal.social">legal@peal.social</a>, out-of-court
+    dispute settlement, and judicial redress.
+  </p>
 
   <h2 id="ads-safety">Ads Guardrails &amp; Responsibility</h2>
   <p>
@@ -284,6 +393,83 @@ const sections: readonly LegalTocItem[] = [
     responsible for reviewing and approving every live campaign mutation and all
     ad spend billed directly by Meta, Google, TikTok, or X.
   </p>
+
+  <h2 id="switching-and-portability">
+    Switching &amp; Data Portability (EU Data Act)
+  </h2>
+  <p>
+    Under Chapter VI of the EU Data Act (Regulation (EU) 2023/2854, Articles 25
+    to 29), you may switch from Peal Cloud to another provider or to a
+    self-hosted Peal deployment at any time. You may give notice immediately,
+    within the two-month statutory cap, by cancelling your plan in the app or
+    writing to <a href={`mailto:${legalEntity.email}`}>{legalEntity.email}</a>.
+    We provide up to 30 calendar days of reasonable technical assistance to help
+    you move your workspace.
+  </p>
+  <p>
+    After cancellation or a switching notice, your workspace stays accessible on
+    the Free plan, and remains available for export for at least 30 calendar
+    days before any requested workspace deletion is completed. You can retrieve
+    your posts, drafts, publishing schedules and queue slots, uploaded media
+    assets, client review batches and approval history, organic and ad analytics
+    snapshots within their active retention windows, Ads Change Sheets, and
+    webhook configurations through the Peal app and our documented REST API (
+    <code>api.peal.social</code>, OpenAPI schema at <code>/openapi.json</code>)
+    in standard JSON and original media formats.
+  </p>
+  <p>
+    Peal charges <strong>$0</strong> in switching, export, or data-egress fees.
+  </p>
+
+  <h2 id="legal-guarantee">Legal Guarantee of Conformity (Consumers)</h2>
+  <section
+    aria-labelledby="legal-guarantee-box-title"
+    data-statutory-box="art-d211-4"
+    class="border-border bg-background my-6 border p-5 sm:p-6"
+  >
+    <h3 id="legal-guarantee-box-title" class="!mt-0 text-lg font-medium">
+      Statutory notice: legal guarantee of conformity for continuously supplied
+      digital services (French Consumer Code, Article D211-4)
+    </h3>
+    <p>
+      When you subscribe to a Peal Cloud paid plan as a consumer, you benefit
+      from the legal guarantee of conformity provided by {legalEntity.name} (
+      {legalEntity.registeredOffice},{" "}
+      <a href={`mailto:${legalEntity.email}`}>{legalEntity.email}</a>) under
+      Articles L224-25-12 to L224-25-26 of the French Consumer Code.
+    </p>
+    <p>
+      Because Peal Cloud is a continuously supplied digital service, this
+      guarantee covers any lack of conformity that appears throughout the entire
+      period during which the service is supplied under your contract (each
+      active monthly subscription period). During that period, you do not have
+      to prove the date on which the lack of conformity arose.
+    </p>
+    <p>
+      The legal guarantee of conformity includes the right to receive the
+      updates, including security updates, necessary to maintain the conformity
+      of the digital service throughout the supply period.
+    </p>
+    <p>
+      If the service does not conform, you are entitled to have it brought into
+      conformity free of charge, within a reasonable time and without major
+      inconvenience. You may obtain a price reduction or terminate the contract
+      (with a refund for the period during which the service was not in
+      conformity) if we refuse or fail to bring the service into conformity, if
+      the lack of conformity persists despite an attempt to fix it, or if the
+      lack of conformity is serious enough to justify immediate price reduction
+      or termination. You are not entitled to terminate the contract if the lack
+      of conformity is minor, which we must prove. Any period of unavailability
+      while the service is brought into conformity suspends the remaining
+      guarantee period accordingly.
+    </p>
+    <p class="!mb-0">
+      These rights apply independently of any commercial guarantee and without
+      prejudice to the statutory warranty against hidden defects (French Civil
+      Code, Articles 1641 to 1649), under which you may act within two years of
+      discovering a hidden defect to obtain a refund or a price reduction.
+    </p>
+  </section>
 
   <h2 id="open-source-licensing">Open-Source Licensing</h2>
   <p>
@@ -297,9 +483,9 @@ const sections: readonly LegalTocItem[] = [
   <h2 id="governing-law">Governing Law &amp; Disputes</h2>
   <p>
     These terms are governed by French law. If you are a consumer, you also keep
-    the protection of the mandatory rules of the country where you live, and the
-    legal guarantee of conformity for digital services (French Consumer Code,
-    Articles L224-25-12 and following).
+    the protection of the mandatory rules of the country where you live, and the{" "}
+    <a href="#legal-guarantee">legal guarantee of conformity</a> for digital
+    services (French Consumer Code, Articles L224-25-12 and following).
   </p>
   <p>
     If something goes wrong, write to us first at{" "}
@@ -307,9 +493,26 @@ const sections: readonly LegalTocItem[] = [
     settle it. A consumer can then use{" "}
     <a href="#consumer-mediation">consumer mediation</a> free of charge, or go
     to any court the law allows, including the courts of the place where they
-    live. A dispute with a business customer goes to the courts that have
-    jurisdiction over our registered office.
+    live.
   </p>
+  <div
+    data-jurisdiction-clause="cpc-art-48"
+    class="border-foreground/40 bg-background text-foreground my-6 border-2 p-4 sm:p-5"
+  >
+    <p class="!mb-0">
+      <strong>
+        Jurisdiction clause for merchants (French Code of Civil Procedure,
+        Article 48): Any dispute arising from these Terms with a customer
+        contracting as a merchant (<em>commerçant</em>) that cannot be settled
+        amicably falls under the exclusive jurisdiction of the Commercial Court
+        of La Roche-sur-Yon (
+        <em>Tribunal de commerce de La Roche-sur-Yon</em>), France,
+        notwithstanding multiple defendants or third-party claims.
+      </strong>{" "}
+      This clause does not apply to consumers or non-merchant professionals, who
+      keep full access to the competent courts under applicable law.
+    </p>
+  </div>
 
   <h2 id="consumer-mediation">Consumer Mediation</h2>
   <p>

@@ -1728,4 +1728,70 @@ describe("@peal/site documentation and marketing invariants", () => {
       )
     ).toStrictEqual([]);
   });
+
+  it("discloses Free workspace limits, tax exclusion alongside prices, YouTube approval status, and never calls Peal Cloud Free forever", () => {
+    const freeCard = marketingPricingCards.find((card) => card.tier === "free");
+
+    expect(freeCard?.highlights).toContain("1 Free workspace per person");
+    expect(freeCard?.description).toContain("1 Free workspace per person");
+    expect(freeCard?.billingCadenceLabel).toBe("per month");
+
+    const accountsRow = planComparisonRows.find(
+      (row) => row.feature === "Connected social accounts"
+    );
+
+    expect(accountsRow?.values[0]).toContain("1 Free workspace per person");
+
+    const youtubeSpec = marketingPlatformSpecs.find(
+      (spec) => spec.id === "youtube"
+    );
+
+    expect(youtubeSpec?.notes).toContain("pending Google approval");
+    expect(youtubeSpec?.followUps).toContain("pending Google approval");
+
+    const platformsDoc = readRepo(
+      "packages/site/src/content/docs/platforms.mdx"
+    );
+
+    expect(platformsDoc).toContain(
+      "First comment (pending Google approval on Peal Cloud)"
+    );
+
+    const indexSource = readRepo("packages/site/src/pages/index.astro");
+
+    expect(indexSource).toContain("+ applicable tax");
+
+    const marketingDataSource = readRepo(
+      "packages/site/src/lib/marketing-data.ts"
+    );
+
+    expect(marketingDataSource).toContain("+ applicable tax");
+    expect(marketingDataSource).toContain("excl. tax");
+
+    if (existsSync(path.join(siteRoot, "dist/pricing/index.html"))) {
+      const pricingHtml = readFileSync(
+        path.join(siteRoot, "dist/pricing/index.html"),
+        "utf-8"
+      );
+
+      const freeCardMatch =
+        /<div\b[^>]*data-pricing-card="free"[\s\S]*?<\/div>\s*<\/div>\s*<div\b[^>]*data-pricing-card="pro"/u.exec(
+          pricingHtml
+        );
+
+      expect(freeCardMatch).not.toBeNull();
+      const freeCardText = normalizeMarkupText(freeCardMatch?.[0] ?? "");
+
+      expect(freeCardText).toContain("$0 a month");
+      expect(freeCardText).not.toContain("forever");
+      expect(freeCardText).toContain("1 Free workspace per person");
+
+      const pricingText = normalizeMarkupText(pricingHtml);
+
+      expect(pricingText).toContain("$29 a month excl. tax");
+      expect(pricingText).toContain("$49 a month excl. tax");
+      expect(pricingText).toContain("$99 a month excl. tax");
+      expect(pricingText).toContain("Self-hosted, $0 forever");
+    }
+  });
 });

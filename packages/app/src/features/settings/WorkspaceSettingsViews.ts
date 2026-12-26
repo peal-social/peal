@@ -1711,6 +1711,7 @@ export const WorkspaceBillingSettingsView = <M>(
               const isCurrent = workspace.planTier === tier;
               const features: readonly string[] = [
                 accountAllowanceFeature(tier),
+                ...(tier === "free" ? ["1 Free workspace per person"] : []),
                 xAllowanceFeature(ent.includedMonthlyStandardXPosts),
                 "Unlimited team seats",
                 "Client Connect & Review links",
@@ -1731,14 +1732,18 @@ export const WorkspaceBillingSettingsView = <M>(
                     .class("space-y-3")
                     .children(
                       h.div
-                        .class("flex items-center justify-between")
+                        .class("flex items-center justify-between gap-2")
                         .children(
                           h.span
                             .class("text-sm font-medium text-foreground")
                             .children(planDisplayName[tier]),
                           h.span
                             .class("text-sm tabular-nums text-muted-foreground")
-                            .children(`${formatUsdCents(ent.monthlyPriceUsdCents)}/mo`),
+                            .children(
+                              ent.monthlyPriceUsdCents > 0
+                                ? `${formatUsdCents(ent.monthlyPriceUsdCents)}/mo excl. tax`
+                                : `${formatUsdCents(ent.monthlyPriceUsdCents)}/mo`,
+                            ),
                         ),
                       h.ul
                         .class("space-y-1.5 text-xs text-muted-foreground")
@@ -1765,6 +1770,50 @@ export const WorkspaceBillingSettingsView = <M>(
                 );
             }),
           ),
+          options.serverBillingEnabled === true &&
+            h.p
+              .class(
+                "mt-4 border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground",
+              )
+              .children(
+                "Paid plans are billed monthly in USD (excl. tax) by Sold through Link, LLC (merchant of record), which adds applicable sales tax or VAT at checkout. Consumers keep a 14-day right of withdrawal and free consumer mediation. See our ",
+                h.a
+                  .attrs({
+                    href: "https://peal.social/legal/terms-of-service",
+                    rel: "noopener noreferrer",
+                    target: "_blank",
+                  })
+                  .class("underline hover:text-foreground")
+                  .children("Terms of Service"),
+                ", ",
+                h.a
+                  .attrs({
+                    href: "https://peal.social/legal/privacy-policy",
+                    rel: "noopener noreferrer",
+                    target: "_blank",
+                  })
+                  .class("underline hover:text-foreground")
+                  .children("Privacy Policy"),
+                ", ",
+                h.a
+                  .attrs({
+                    href: "https://peal.social/legal/legal-notice",
+                    rel: "noopener noreferrer",
+                    target: "_blank",
+                  })
+                  .class("underline hover:text-foreground")
+                  .children("Legal Notice"),
+                ", and ",
+                h.a
+                  .attrs({
+                    href: "https://link.com/terms",
+                    rel: "noopener noreferrer",
+                    target: "_blank",
+                  })
+                  .class("underline hover:text-foreground")
+                  .children("Link Buyer Terms"),
+                ".",
+              ),
         ],
         description:
           "Every plan has every feature. Pick one for its accounts and X posts, and change at any time.",

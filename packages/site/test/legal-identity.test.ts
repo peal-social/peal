@@ -378,4 +378,81 @@ describe("@peal/site legal operator identity", () => {
     expect(deletion).toContain("X Ads");
     expect(deletion).toContain("GitHub");
   });
+
+  it("includes mandatory French B2B CGV, Art. D211-4 box, EU Data Act switching, DSA Art. 14, CPC Art. 48, Link Buyer Terms, and footer cancel link", () => {
+    const termsSource = readRepo(
+      "packages/site/src/pages/legal/terms-of-service.astro"
+    );
+
+    const termsText = normalizeHtmlText(termsSource);
+
+    // French Commercial Code Art. L441-1, L441-10, D441-5
+    expect(termsText).toContain("L441-10");
+    expect(termsText).toContain("D441-5");
+    expect(termsText).toContain("€40");
+    expect(termsText).toContain("40 euros");
+    expect(termsText).toContain("10 percentage points");
+    expect(termsText).toContain("early payment");
+
+    // French Consumer Code Art. D211-4 statutory conformity box for continuously supplied digital services
+    expect(termsSource).toContain('data-statutory-box="art-d211-4"');
+    expect(termsText).toContain("Article D211-4");
+    expect(termsText).toContain("L224-25-12");
+    expect(termsText).toContain("1641");
+
+    // EU Data Act Ch. VI (Reg. 2023/2854, Arts. 25-29) & $0 switching fees
+    expect(termsText).toContain("2023/2854");
+    expect(termsText).toContain("30 calendar days");
+    expect(termsText).toContain("$0 in switching, export, or data-egress fees");
+
+    // EU DSA Art. 14 & Art. 17 + EU AI Act Art. 50(4)
+    expect(termsText).toContain("Digital Services Act");
+    expect(termsText).toContain("statement of reasons");
+    expect(termsSource).toContain('href="/legal/legal-notice"');
+    expect(termsText).toContain("50(4)");
+    expect(termsText).toContain("aiGenerated");
+    expect(termsText).toContain("containsSyntheticMedia");
+    expect(termsText).toContain("madeWithAi");
+
+    // Narrow revocable User Content license (French CPI Art. L122-4) & minimum age
+    expect(termsText).toContain("media.peal.social");
+    expect(termsText).toContain("non-exclusive");
+    expect(termsText).toContain("revocable");
+    expect(termsText).toContain("15 years old");
+    expect(termsText).toContain("18 years old");
+
+    // Conspicuous CPC Art. 48 commercial-court clause limited to merchants
+    expect(termsSource).toContain('data-jurisdiction-clause="cpc-art-48"');
+    expect(termsText).toContain("Article 48");
+    expect(termsText).toContain("commerçant");
+    expect(termsText).toContain("Tribunal de commerce de La Roche-sur-Yon");
+
+    // Link Buyer Terms & Stripe Managed Payments alignment
+    expect(termsSource).toContain('href="https://link.com/terms"');
+    expect(termsSource).toContain(
+      'href="https://support.link.com/questions/requesting-a-refund-for-a-sold-through-link-payment"'
+    );
+
+    // Permanent footer "Cancel subscription" link (Art. D215-1)
+    const footerSource = readRepo(
+      "packages/site/src/components/site-footer.astro"
+    );
+
+    expect(footerSource).toContain("/legal/terms-of-service#cancellation");
+    expect(footerSource).toContain("Cancel subscription");
+
+    if (existsSync(path.join(siteRoot, "dist/index.html"))) {
+      const builtIndexHtml = readFileSync(
+        path.join(siteRoot, "dist/index.html"),
+        "utf-8"
+      );
+
+      const builtFooter = /<footer\b[\s\S]*?<\/footer>/u.exec(builtIndexHtml);
+
+      expect(builtFooter?.[0] ?? "").toContain(
+        'href="/legal/terms-of-service#cancellation"'
+      );
+      expect(builtFooter?.[0] ?? "").toContain("Cancel subscription");
+    }
+  });
 });

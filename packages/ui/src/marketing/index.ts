@@ -98,7 +98,7 @@ const tierCopy: Readonly<
     badge: "No card needed",
     ctaHref: "https://app.peal.social/onboarding/welcome",
     ctaLabel: "Start free",
-    description: `Schedule to ${String(allSocialPlatforms.length - 1)} networks, plus X with your own X app. Every feature is included.`,
+    description: `Schedule to ${String(allSocialPlatforms.length - 1)} networks, plus X with your own X app. 1 Free workspace per person. Every feature is included.`,
     featured: false,
     name: "Free",
     shortBadgeLabel: null,
@@ -170,6 +170,7 @@ export const marketingPricingCards: readonly MarketingPricingCard[] = orderedTie
 
   const highlightItems: MarketingPricingHighlight[] = [
     { icon: "globe", text: accountsText },
+    ...(tier === "free" ? [{ icon: "layers" as const, text: "1 Free workspace per person" }] : []),
     { icon: "users", text: "Unlimited teammates" },
     { icon: "bot", text: "MCP server, API, SDKs, and command line" },
     { icon: isSelfHosted ? "server" : "terminal", text: xAllowanceText },
@@ -210,7 +211,7 @@ const platformNotes: Readonly<Record<(typeof allSocialPlatforms)[number], string
   threads: "Posts with up to 20 images and videos.",
   tiktok: "Publish directly or send to drafts. Peal checks that the post went live.",
   x: "Posts and threads. To include links, use your own X app or self-host.",
-  youtube: `Shorts and videos up to ${String(pealMediaUploadLimits.binaryUploadVideoMb)} MB, and a first comment.`,
+  youtube: `Shorts and videos up to ${String(pealMediaUploadLimits.binaryUploadVideoMb)} MB, and a first comment (pending Google approval on Peal Cloud).`,
 };
 
 /** Platform specifications derived directly from `@peal/shared/PostText` (`platformRules`). */
@@ -228,7 +229,10 @@ export const marketingPlatformSpecs: readonly MarketingPlatformSpec[] = allSocia
     if (rules.followUps?.kind === "thread") {
       followUps = `Threads of up to ${String(rules.followUps.maximum + 1)} posts`;
     } else if (rules.followUps?.kind === "comment") {
-      followUps = "First comment";
+      followUps =
+        platform === "youtube"
+          ? "First comment (pending Google approval on Peal Cloud)"
+          : "First comment";
     }
 
     return {

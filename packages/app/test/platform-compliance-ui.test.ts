@@ -514,6 +514,125 @@ describe("Platform compliance UI and branding invariants", () => {
         const billingHtml = yield* HtmlServer.renderToHtml(BillingWithdrawProbe, {});
         assert.include(billingHtml.html, "14-day right of withdrawal");
         assert.include(billingHtml.html, "Withdraw from contract here");
+        assert.include(billingHtml.html, "$29/mo excl. tax");
+        assert.include(billingHtml.html, "$49/mo excl. tax");
+        assert.include(billingHtml.html, "$99/mo excl. tax");
+        assert.include(billingHtml.html, "1 Free workspace per person");
+        assert.include(billingHtml.html, "https://peal.social/legal/terms-of-service");
+        assert.include(billingHtml.html, "https://peal.social/legal/privacy-policy");
+        assert.include(billingHtml.html, "https://peal.social/legal/legal-notice");
+        assert.include(billingHtml.html, "https://link.com/terms");
+        assert.include(billingHtml.html, "Sold through Link, LLC");
+
+        // Self-hosted billing view never renders Peal Cloud pre-contractual legal links
+        const SelfHostedBillingProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "ComplianceSelfHostedBillingProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            WorkspaceBillingSettingsView(h, {
+              onChangePlanTier: () => ProbeMessage.Noop(),
+              onChangeXBillingMode: () => ProbeMessage.Noop(),
+              onOpenCancelPlanModal: ProbeMessage.Noop(),
+              onOpenWithdrawModal: ProbeMessage.Noop(),
+              onRemovePaymentMethod: ProbeMessage.Noop(),
+              serverBillingEnabled: false,
+              workspace: { ...paidWorkspace, planTier: "selfHosted" as const },
+            }),
+        });
+        const selfHostedBillingHtml = yield* HtmlServer.renderToHtml(SelfHostedBillingProbe, {});
+        assert.notInclude(selfHostedBillingHtml.html, "https://link.com/terms");
+        assert.notInclude(selfHostedBillingHtml.html, "https://peal.social/legal/terms-of-service");
+
+        // Scale extra-account callout in Connect Account modal discloses "+ applicable tax"
+        const scaleOverLimitWorkspace = {
+          ...demoWorkspace,
+          connections: Array.from({ length: 100 }, (_, index) => ({
+            expiresInDays: 60,
+            handle: `@scale_${String(index)}`,
+            health: "connected" as const,
+            id: `conn_scale_${String(index)}`,
+            name: `Account ${String(index)}`,
+            platform: "linkedin" as const,
+            xAnalyticsOptIn: false,
+          })),
+          planTier: "scale" as const,
+        };
+        const ScaleConnectModalProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "ComplianceScaleConnectModalProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            h.div.children(
+              AppModals(h, {
+                activeModal: "addConnection",
+                apiKeyName: "",
+                apiKeyPreset: "all",
+                apiKeyScopes: [],
+                copiedFieldId: null,
+                deleteAccountConfirm: "",
+                deleteWorkspacePhrase: "",
+                deleteWorkspaceSlugConfirm: "",
+                inviteEmail: "",
+                inviteRole: "editor",
+                newWorkspaceName: "",
+                newWorkspaceSlug: "",
+                oauthAppName: "",
+                oauthRedirectUri: "",
+                onChangeApiKeyName: () => ProbeMessage.Noop(),
+                onChangeDeleteAccountConfirm: () => ProbeMessage.Noop(),
+                onChangeDeleteWorkspacePhrase: () => ProbeMessage.Noop(),
+                onChangeDeleteWorkspaceSlug: () => ProbeMessage.Noop(),
+                onChangeInviteEmail: () => ProbeMessage.Noop(),
+                onChangeInviteRole: () => ProbeMessage.Noop(),
+                onChangeNewWorkspaceName: () => ProbeMessage.Noop(),
+                onChangeNewWorkspaceSlug: () => ProbeMessage.Noop(),
+                onChangeOAuthAppName: () => ProbeMessage.Noop(),
+                onChangeOAuthRedirectUri: () => ProbeMessage.Noop(),
+                onChangeUploadAltText: () => ProbeMessage.Noop(),
+                onChangeUploadFilename: () => ProbeMessage.Noop(),
+                onChangeUploadMediaType: () => ProbeMessage.Noop(),
+                onChangeWebhookUrl: () => ProbeMessage.Noop(),
+                onClose: ProbeMessage.Noop(),
+                onConfirmCancelPlan: ProbeMessage.Noop(),
+                onConfirmDeleteAccount: ProbeMessage.Noop(),
+                onConfirmDeleteWorkspace: ProbeMessage.Noop(),
+                onConnectPlatform: () => ProbeMessage.Noop(),
+                onCopyValue: () => ProbeMessage.Noop(),
+                onOpenClientConnectPreview: ProbeMessage.Noop(),
+                onResetClientConnectLink: ProbeMessage.Noop(),
+                onSelectApiKeyPreset: () => ProbeMessage.Noop(),
+                onSubmitCreateApiKey: ProbeMessage.Noop(),
+                onSubmitCreateWebhook: ProbeMessage.Noop(),
+                onSubmitCreateWorkspace: ProbeMessage.Noop(),
+                onSubmitInviteMember: ProbeMessage.Noop(),
+                onSubmitRegisterOAuthApp: ProbeMessage.Noop(),
+                onSubmitUploadMedia: ProbeMessage.Noop(),
+                onToggleApiKeyScope: () => ProbeMessage.Noop(),
+                onToggleWebhookEvent: () => ProbeMessage.Noop(),
+                recoveryCodes: [],
+                revealTokenLabel: "",
+                revealTokenValue: "",
+                uploadAltText: "",
+                uploadFilename: "",
+                uploadMediaType: "image/png",
+                webhookEvents: [],
+                webhookUrl: "",
+                workspace: scaleOverLimitWorkspace,
+              }),
+            ),
+        });
+        const scaleConnectModalHtml = yield* HtmlServer.renderToHtml(ScaleConnectModalProbe, {});
+        assert.include(
+          scaleConnectModalHtml.html,
+          "Each new account adds $1 a month (+ applicable tax)",
+        );
 
         const WithdrawModalProbe = Html.component({
           message: ProbeMessage,

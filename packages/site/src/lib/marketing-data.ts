@@ -54,16 +54,22 @@ export const planComparisonRows: readonly ComparisonRow[] = [
   {
     category: "workspace",
     feature: "Connected social accounts",
-    values: perPlan((plan) => {
+    values: comparedTiers.map((tier) => {
+      const plan = planRateCard[tier];
+
       if (plan.includedSocialAccounts === null) {
         return "Unlimited";
       }
 
       const included = formatInteger(plan.includedSocialAccounts);
 
+      if (tier === "free") {
+        return `${included} (1 Free workspace per person)`;
+      }
+
       return plan.extraSocialAccountUsdCents === null
         ? included
-        : `${included}, then ${formatUsdCents(plan.extraSocialAccountUsdCents)} each`;
+        : `${included}, then ${formatUsdCents(plan.extraSocialAccountUsdCents)} each (excl. tax)`;
     }),
   },
   {
@@ -140,11 +146,11 @@ export const marketingFaqItems: readonly FaqEntry[] = [
     question: "Can an agent spend my ad budget?",
   },
   {
-    answer: `No. You pay per workspace and invite as many people as you like. Plans run from ${formatUsdCents(planRateCard.free.monthlyPriceUsdCents)} to ${formatUsdCents(planRateCard.scale.monthlyPriceUsdCents)} a month. Every plan has every feature: only the number of accounts and X posts changes.`,
+    answer: `No. You pay per workspace and invite as many people as you like. Plans run from ${formatUsdCents(planRateCard.free.monthlyPriceUsdCents)} to ${formatUsdCents(planRateCard.scale.monthlyPriceUsdCents)} a month (+ applicable tax). Every plan has every feature: only the number of accounts and X posts changes.`,
     question: "Do you charge per teammate?",
   },
   {
-    answer: `The Scale plan covers ${formatInteger(scaleAccountPricing.includedSocialAccounts)}. After that, each connected account costs ${formatUsdCents(scaleAccountPricing.extraSocialAccountUsdCents)} a month, prorated when you connect or disconnect it. With 500 accounts you pay ${formatUsdCents(monthlyPlanUsdCents("scale", 500))} a month.`,
+    answer: `The Scale plan covers ${formatInteger(scaleAccountPricing.includedSocialAccounts)}. After that, each connected account costs ${formatUsdCents(scaleAccountPricing.extraSocialAccountUsdCents)} a month (excl. tax), prorated when you connect or disconnect it. With 500 accounts you pay ${formatUsdCents(monthlyPlanUsdCents("scale", 500))} a month (+ applicable tax).`,
     question: `What if I need more than ${formatInteger(scaleAccountPricing.includedSocialAccounts)} accounts?`,
   },
   {
@@ -175,7 +181,7 @@ export const legalHubItems: readonly LegalHubItem[] = [
   {
     href: "/legal/terms-of-service",
     icon: "fileText",
-    meta: "Last updated: December 23, 2026",
+    meta: "Last updated: December 25, 2026",
     title: "Terms of service",
   },
   {
