@@ -20,6 +20,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Reactivity from "effect/reactivity/Reactivity";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -29,7 +30,7 @@ import * as SqlError from "effect/sql/SqlError";
 import * as Stream from "effect/Stream";
 import { signStandardWebhook } from "../src/adapters/Registry.ts";
 import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
-import { decryptSecret } from "../src/auth/TokenVault.ts";
+import { decryptSecret, encryptSecret } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import { makeTestServerConfig, ServerConfig } from "../src/config/ServerConfig.ts";
 import { OperationalStore } from "../src/db/OperationalStore.ts";
@@ -472,7 +473,7 @@ describe("Webhook signing secret encryption before domain persistence", () => {
   );
 
   it.live(
-    "scrubLegacyWebhookSecretsOnce skips invalid IDs, rewrites legacy secrets, and counts only changed endpoints",
+    "scrubLegacyWebhookSecretsOnce skips active endpoints without a decryptable encrypted copy, scrubs verified active and revoked endpoints, and skips invalid IDs",
     () =>
       Effect.gen(function* () {
         // Without SqlClient / WebhookEndpoint in context, returns 0 cleanly
@@ -482,8 +483,20 @@ describe("Webhook signing secret encryption before domain persistence", () => {
         const inMemory = DomainInMemory.make();
         const wsId = WorkspaceId.make("ws_worker_scrub");
         const ownerId = UserId.make("usr_worker_scrub_owner");
-        const legacyHookId = WebhookEndpointId.make("wh_worker_legacy_1");
+        const verifiedActiveHookId = WebhookEndpointId.make("wh_worker_legacy_1");
+        const missingRowActiveHookId = WebhookEndpointId.make("wh_worker_missing_row");
+        const corruptCipherActiveHookId = WebhookEndpointId.make("wh_worker_corrupt_ct");
+        const revokedHookId = WebhookEndpointId.make("wh_worker_revoked_1");
         const cleanHookId = WebhookEndpointId.make("wh_worker_clean_1");
+
+        const validCiphertext = yield* encryptSecret(
+          TEST_ENCRYPTION_KEY,
+          "whsec_worker_legacy_plain_123456",
+        );
+        const wrongKeyCiphertext = yield* encryptSecret(
+          "different_wrong_master_encryption_key_32b",
+          "whsec_worker_corrupt_plain_123456",
+        );
 
         const coreInfra = Layer.mergeAll(
           AuthServiceMemory,
@@ -512,14 +525,31 @@ describe("Webhook signing secret encryption before domain persistence", () => {
           }),
         });
         const unsupported = Effect.fail(unsupportedError);
-        const rows = [
+        const legacyIdRows = [
           { endpoint_id: "invalid id with spaces!" },
-          { endpoint_id: legacyHookId },
+          { endpoint_id: verifiedActiveHookId },
+          { endpoint_id: missingRowActiveHookId },
+          { endpoint_id: corruptCipherActiveHookId },
+          { endpoint_id: revokedHookId },
           { endpoint_id: cleanHookId },
         ];
+        const ciphertextById = new Map<string, string>([
+          [verifiedActiveHookId, validCiphertext],
+          [corruptCipherActiveHookId, wrongKeyCiphertext],
+          [cleanHookId, validCiphertext],
+        ]);
+        const queryRows = (sqlText: string, params: ReadonlyArray<unknown>) => {
+          if (sqlText.includes("peal_webhook_endpoints")) {
+            const endpointId = Predicate.isString(params[0]) ? params[0] : "";
+            const workspaceId = Predicate.isString(params[1]) ? params[1] : "";
+            const ct = workspaceId === wsId ? ciphertextById.get(endpointId) : undefined;
+            return Effect.succeed(ct !== undefined ? [{ secret_ciphertext: ct }] : []);
+          }
+          return Effect.succeed(legacyIdRows);
+        };
         const connection: Connection = {
-          execute: () => Effect.succeed(rows),
-          executeRaw: () => Effect.succeed(rows),
+          execute: (sqlText, params) => queryRows(sqlText, params),
+          executeRaw: (sqlText, params) => queryRows(sqlText, params),
           executeStream: () => Stream.fail(unsupportedError),
           executeUnprepared: () => unsupported,
           executeValues: () => unsupported,
@@ -549,10 +579,43 @@ describe("Webhook signing secret encryption before domain persistence", () => {
 
           yield* webhookEndpoints.send(
             new RegisterWebhookEndpoint({
-              endpointId: legacyHookId,
+              endpointId: verifiedActiveHookId,
               events: ["post.published"],
               secret: Redacted.make("whsec_worker_legacy_plain_123456"),
               url: "https://hooks.worker-legacy.example/peal",
+              workspaceId: wsId,
+            }),
+          );
+          yield* webhookEndpoints.send(
+            new RegisterWebhookEndpoint({
+              endpointId: missingRowActiveHookId,
+              events: ["post.published"],
+              secret: Redacted.make("whsec_worker_missing_row_123456"),
+              url: "https://hooks.worker-missing.example/peal",
+              workspaceId: wsId,
+            }),
+          );
+          yield* webhookEndpoints.send(
+            new RegisterWebhookEndpoint({
+              endpointId: corruptCipherActiveHookId,
+              events: ["post.published"],
+              secret: Redacted.make("whsec_worker_corrupt_plain_123456"),
+              url: "https://hooks.worker-corrupt.example/peal",
+              workspaceId: wsId,
+            }),
+          );
+          yield* webhookEndpoints.send(
+            new RegisterWebhookEndpoint({
+              endpointId: revokedHookId,
+              events: ["post.published"],
+              secret: Redacted.make("whsec_worker_revoked_plain_123456"),
+              url: "https://hooks.worker-revoked.example/peal",
+              workspaceId: wsId,
+            }),
+          );
+          yield* webhookEndpoints.send(
+            new RevokeWebhookEndpoint({
+              endpointId: revokedHookId,
               workspaceId: wsId,
             }),
           );
@@ -567,18 +630,45 @@ describe("Webhook signing secret encryption before domain persistence", () => {
           );
           yield* inMemory.control.drain;
 
-          // Only legacyHookId changes (1); invalid ID is skipped and cleanHookId has changed=0
-          const scrubbed = yield* scrubLegacyWebhookSecretsOnce();
-          expect(scrubbed).toBe(1);
-
-          const afterLegacy = yield* webhookEndpoints.get(legacyHookId);
-          expect(afterLegacy._tag).toBe("Active");
-          if (afterLegacy._tag === "Active") {
-            expect(Redacted.value(afterLegacy.secret)).toBe(LEGACY_REDACTED_WEBHOOK_SECRET);
+          // Without ServerConfig, active endpoints fail closed while revoked endpoint still scrubs (1)
+          const withoutConfig = yield* scrubLegacyWebhookSecretsOnce();
+          expect(withoutConfig).toBe(1);
+          const beforeConfigActive = yield* webhookEndpoints.get(verifiedActiveHookId);
+          expect(beforeConfigActive._tag).toBe("Active");
+          if (beforeConfigActive._tag === "Active") {
+            expect(Redacted.value(beforeConfigActive.secret)).toBe(
+              "whsec_worker_legacy_plain_123456",
+            );
           }
 
-          // Re-running counts 0 because all endpoints are already redacted
-          const secondRun = yield* scrubLegacyWebhookSecretsOnce();
+          // With ServerConfig, only verifiedActiveHookId changes (1); missing/corrupt active rows are preserved
+          const scrubbed = yield* scrubLegacyWebhookSecretsOnce().pipe(
+            Effect.provideService(ServerConfig, makeTestServerConfig()),
+          );
+          expect(scrubbed).toBe(1);
+
+          const afterVerified = yield* webhookEndpoints.get(verifiedActiveHookId);
+          expect(afterVerified._tag).toBe("Active");
+          if (afterVerified._tag === "Active") {
+            expect(Redacted.value(afterVerified.secret)).toBe(LEGACY_REDACTED_WEBHOOK_SECRET);
+          }
+
+          const afterMissing = yield* webhookEndpoints.get(missingRowActiveHookId);
+          expect(afterMissing._tag).toBe("Active");
+          if (afterMissing._tag === "Active") {
+            expect(Redacted.value(afterMissing.secret)).toBe("whsec_worker_missing_row_123456");
+          }
+
+          const afterCorrupt = yield* webhookEndpoints.get(corruptCipherActiveHookId);
+          expect(afterCorrupt._tag).toBe("Active");
+          if (afterCorrupt._tag === "Active") {
+            expect(Redacted.value(afterCorrupt.secret)).toBe("whsec_worker_corrupt_plain_123456");
+          }
+
+          // Re-running counts 0 because verified active + revoked endpoints are already redacted and unverified ones stay skipped
+          const secondRun = yield* scrubLegacyWebhookSecretsOnce().pipe(
+            Effect.provideService(ServerConfig, makeTestServerConfig()),
+          );
           expect(secondRun).toBe(0);
         }).pipe(
           Effect.provideService(CurrentActor, ownerActor),
