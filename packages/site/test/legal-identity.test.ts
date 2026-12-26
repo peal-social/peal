@@ -102,6 +102,7 @@ describe("@peal/site legal operator identity", () => {
       "dist/legal/legal-notice/index.html",
       "dist/legal/privacy-policy/index.html",
       "dist/legal/terms-of-service/index.html",
+      "dist/legal/dpa/index.html",
       "dist/legal/cookie-policy/index.html",
       "dist/legal/data-deletion/index.html",
     ] as const;
@@ -454,5 +455,88 @@ describe("@peal/site legal operator identity", () => {
       );
       expect(builtFooter?.[0] ?? "").toContain("Cancel subscription");
     }
+  });
+
+  it("publishes a GDPR Article 28 DPA with all mandatory clauses, truthful architecture details, and full site reachability", () => {
+    const dpaSource = readRepo("packages/site/src/pages/legal/dpa.astro");
+    const dpaText = normalizeHtmlText(dpaSource);
+
+    // Every mandatory GDPR Art. 28(3)(a)-(h), Art. 28(2)/(4), Art. 32, Art. 33, and Ch. V clause
+    for (const token of [
+      "Article 28(3)(a)",
+      "Article 28(3)(b)",
+      "Article 28(3)(c)",
+      "Article 28(2)",
+      "28(3)(d)",
+      "28(4)",
+      "Article 28(3)(e)",
+      "Article 28(3)(f)",
+      "Article 28(3)(g)",
+      "Article 28(3)(h)",
+      "Article 32",
+      "GDPR Article 33",
+      "GDPR Chapter V",
+      "Implementing Decision (EU) 2021/914",
+      "48 hours",
+      "72-hour",
+      "30 days",
+      "5-day lifecycle",
+      "4-day immutable object lock",
+      "AES-256-GCM",
+      "PEAL_ENCRYPTION_KEY",
+      "HumanSessionRequired",
+      "media.peal.social",
+      "80-bit",
+      "Scaleway SAS",
+      "Cloudflare, Inc.",
+      "Axiom EU",
+      "Resend, Inc.",
+      "PostHog EU",
+      "Hetzner Online GmbH",
+      "Sold through Link, LLC",
+      "legal@peal.social",
+      "French law",
+    ]) {
+      expect(dpaText, token).toContain(token);
+    }
+
+    if (!existsSync(path.join(siteRoot, "dist/index.html"))) {
+      return;
+    }
+
+    const indexHtml = readFileSync(
+      path.join(siteRoot, "dist/index.html"),
+      "utf-8"
+    );
+
+    const footerMatch = /<footer\b[\s\S]*?<\/footer>/u.exec(indexHtml);
+
+    expect(footerMatch).not.toBeNull();
+    expect(footerMatch?.[0] ?? "").toContain('href="/legal/dpa"');
+
+    const legalHubHtml = readFileSync(
+      path.join(siteRoot, "dist/legal/index.html"),
+      "utf-8"
+    );
+
+    expect(legalHubHtml).toContain('href="/legal/dpa"');
+
+    const sitemapXml = readFileSync(
+      path.join(siteRoot, "dist/sitemap-0.xml"),
+      "utf-8"
+    );
+
+    expect(sitemapXml).toContain("https://peal.social/legal/dpa/");
+
+    const llmsTxt = readFileSync(path.join(siteRoot, "dist/llms.txt"), "utf-8");
+
+    expect(llmsTxt).toContain("https://peal.social/legal/dpa");
+
+    const searchIndexRaw = readFileSync(
+      path.join(siteRoot, "dist/search-index.json"),
+      "utf-8"
+    );
+
+    expect(searchIndexRaw).toContain('"/legal/dpa"');
   });
 });

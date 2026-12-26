@@ -206,6 +206,22 @@ export const GET: APIRoute = async () => {
       title: "Legal Notice",
     },
     {
+      description:
+        "GDPR Article 28 data processing agreement, sub-processors, international transfers, and security measures for Peal Cloud.",
+      href: "/legal/dpa",
+      keywords: [
+        "dpa",
+        "data processing agreement",
+        "gdpr",
+        "article 28",
+        "sub-processors",
+        "scc",
+        "processor",
+      ],
+      section: "site",
+      title: "Data Processing Agreement",
+    },
+    {
       description: "News from the team, and how we build Peal.",
       href: "/blog",
       keywords: ["articles", "engineering", "blog", "guides"],

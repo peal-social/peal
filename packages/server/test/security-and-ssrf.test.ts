@@ -458,6 +458,33 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
             headers: { authorization: `Bearer ${createdKey.secret}` },
           });
           expect(revokedRes.status).toBe(401);
+
+          // Universal HTTP security headers on 200, 401, 404, and CORS OPTIONS preflight responses
+          const healthRes = yield* req("/healthz", { method: "GET" });
+          const notFoundRes = yield* req("/__nonexistent_security_probe__", { method: "GET" });
+          const preflightRes = yield* req("/healthz", {
+            headers: {
+              "access-control-request-method": "GET",
+              origin: "https://app.peal.example",
+            },
+            method: "OPTIONS",
+          });
+
+          expect(healthRes.status).toBe(200);
+          expect(notFoundRes.status).toBe(404);
+          expect(preflightRes.status).toBe(204);
+          expect(preflightRes.headers.get("access-control-allow-origin")).toBe(
+            "https://app.peal.example",
+          );
+
+          for (const res of [healthRes, revokedRes, notFoundRes, preflightRes]) {
+            expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+            expect(res.headers.get("x-frame-options")).toBe("DENY");
+            expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+            expect(res.headers.get("permissions-policy")).toBe(
+              "camera=(), microphone=(), geolocation=(), interest-cohort=()",
+            );
+          }
         }),
       ),
   );

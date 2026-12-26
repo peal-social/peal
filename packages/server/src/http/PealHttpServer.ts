@@ -69,6 +69,13 @@ import { PublicVisitorRoutes } from "./PublicVisitorRoutes.ts";
 import { callerOf } from "./RequestCallers.ts";
 import { AdmittedRequest, makeRequestLimiter } from "./RequestLimits.ts";
 
+const DEFAULT_SECURITY_HEADERS = {
+  "permissions-policy": "camera=(), microphone=(), geolocation=(), interest-cohort=()",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+} as const;
+
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const MAX_DOMAIN_BODY_BYTES = 2 * 1024 * 1024;
 const MAX_DOMAIN_BODY_SIZE = ByteSize.mebibytes(2);
@@ -881,13 +888,21 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
       }),
     );
 
+    const securityHeadersMiddleware = HttpMiddleware.make((app) =>
+      HttpEffect.appendPreResponseHandler((_request, response) =>
+        Effect.succeed(HttpServerResponse.setHeaders(response, DEFAULT_SECURITY_HEADERS)),
+      ).pipe(Effect.andThen(app)),
+    );
+
     yield* router.addGlobalMiddleware((app) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
 
-        return yield* isPublicDataDeletionStatusRequest(request)
-          ? dataDeletionStatusCorsMiddleware(securityMiddleware(app))
-          : corsMiddleware(securityMiddleware(app));
+        return yield* securityHeadersMiddleware(
+          isPublicDataDeletionStatusRequest(request)
+            ? dataDeletionStatusCorsMiddleware(securityMiddleware(app))
+            : corsMiddleware(securityMiddleware(app)),
+        );
       }),
     );
   }),
