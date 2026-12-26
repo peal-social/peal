@@ -23,7 +23,6 @@ import { ANALYTICS_RETENTION_DAYS, SHORT_ANALYTICS_RETENTION_DAYS } from "../db/
 import { listPostgresWorkspaceAnalyticsIds } from "../runtime/PostgresClusterRuntime.ts";
 import type { PealWorkerName } from "./WorkerMetrics.ts";
 import {
-  catchAndWarnWorkerFailure,
   formatTaggedError,
   isolateWorkerItemDefect,
   orElseWarnWorkerFailure,
@@ -39,6 +38,7 @@ const decodePostMetricKeyOption = Schema.decodeOption(PostMetricKey);
 export interface DomainOrganicRetentionSummary {
   readonly eventsTrimmed: number;
   readonly forgotten: number;
+  readonly ok: boolean;
 }
 
 interface OrganicEntryShape {
@@ -134,10 +134,13 @@ export const forgetAndPurgeOrganicPostMetric = (input: {
       return false;
     }
 
+    let ok = true;
     if (Option.isSome(input.maybeSnapshots)) {
-      yield* input.maybeSnapshots.value.compact(metricKey, CompactPostMetricSnapshot).pipe(
-        catchAndWarnWorkerFailure({
+      ok = yield* input.maybeSnapshots.value.compact(metricKey, CompactPostMetricSnapshot).pipe(
+        Effect.as(true),
+        orElseWarnWorkerFailure({
           entityId: metricKey,
+          fallback: () => false,
           message: "Failed to compact a purged PostMetricSnapshot in domain log",
           operation: "compact_post_metric_snapshot",
           worker: input.worker,
@@ -146,7 +149,7 @@ export const forgetAndPurgeOrganicPostMetric = (input: {
       );
     }
 
-    return true;
+    return ok;
   }).pipe(
     isolateWorkerItemDefect({
       entityId: input.metricKey,
@@ -162,15 +165,15 @@ export const forgetAndPurgeOrganicPostMetric = (input: {
  * Trims historical `OrganicPostMetricsRecorded` events older than `cutoffMs` on an active
  * `PostMetricSnapshot` while keeping newer events and current counts intact.
  */
-export const pruneAgedActiveOrganicPostEvents = (input: {
+const pruneAgedActiveOrganicPostEventsDetailed = (input: {
   readonly cutoffMs: number;
   readonly maybeSnapshots: Option.Option<(typeof PostMetricSnapshot)["Service"]>;
   readonly metricKey: PostMetricKey;
   readonly platform: string;
   readonly workspaceId: WorkspaceId;
-}): Effect.Effect<number> => {
+}): Effect.Effect<{ readonly changed: number; readonly ok: boolean }> => {
   if (Option.isNone(input.maybeSnapshots)) {
-    return Effect.succeed(0);
+    return Effect.succeed({ changed: 0, ok: true });
   }
 
   const cutoff = DateTime.makeUnsafe(input.cutoffMs);
@@ -180,10 +183,10 @@ export const pruneAgedActiveOrganicPostEvents = (input: {
   return input.maybeSnapshots.value
     .rewrite(input.metricKey, new PruneExpiredOrganicPostMetrics({ cutoff }), { rewriteId })
     .pipe(
-      Effect.map((receipt) => receipt.changed),
+      Effect.map((receipt) => ({ changed: receipt.changed, ok: true })),
       orElseWarnWorkerFailure({
         entityId: input.metricKey,
-        fallback: () => 0,
+        fallback: () => ({ changed: 0, ok: false }),
         message: "Failed to trim aged organic post metric events on active snapshot",
         operation: "prune_aged_organic_post_metrics",
         worker: "scheduled-job-prune",
@@ -191,7 +194,7 @@ export const pruneAgedActiveOrganicPostEvents = (input: {
       }),
       isolateWorkerItemDefect({
         entityId: input.metricKey,
-        fallback: () => 0,
+        fallback: () => ({ changed: 0, ok: false }),
         message: "Unexpected defect while trimming aged organic post metric events",
         operation: "prune_aged_organic_post_metrics",
         worker: "scheduled-job-prune",
@@ -199,6 +202,15 @@ export const pruneAgedActiveOrganicPostEvents = (input: {
       }),
     );
 };
+
+export const pruneAgedActiveOrganicPostEvents = (input: {
+  readonly cutoffMs: number;
+  readonly maybeSnapshots: Option.Option<(typeof PostMetricSnapshot)["Service"]>;
+  readonly metricKey: PostMetricKey;
+  readonly platform: string;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<number> =>
+  pruneAgedActiveOrganicPostEventsDetailed(input).pipe(Effect.map((result) => result.changed));
 
 const collectStaleXMetricKeys = (
   organicPosts: Readonly<Record<string, OrganicEntryShape>>,
@@ -295,37 +307,50 @@ export const cleanupStaleXDomainMetrics = (input: {
   );
 };
 
-export const discoverRetentionWorkspaces = (
+export const discoverRetentionWorkspacesDetailed = (
   store: OperationalStore["Service"],
   maybeSql: Option.Option<SqlClient>,
-): Effect.Effect<readonly string[]> =>
+): Effect.Effect<{ readonly ok: boolean; readonly workspaceIds: readonly string[] }> =>
   Effect.gen(function* () {
-    const storeWorkspaces = yield* store.listDistinctWorkspaces.pipe(
+    const storeResult = yield* store.listDistinctWorkspaces.pipe(
+      Effect.map((workspaceIds) => ({ ok: true, workspaceIds })),
       orElseWarnWorkerFailure({
-        fallback: () => [] as readonly string[],
+        fallback: () => ({ ok: false, workspaceIds: [] as readonly string[] }),
         message: "Failed to list workspaces from operational store for domain analytics retention",
         operation: "list_domain_analytics_workspaces",
         worker: "scheduled-job-prune",
       }),
     );
 
-    const domainWorkspaces = Option.isSome(maybeSql)
+    const domainResult = Option.isSome(maybeSql)
       ? yield* listPostgresWorkspaceAnalyticsIds(maybeSql.value).pipe(
+          Effect.map((workspaceIds) => ({ ok: true, workspaceIds })),
           orElseWarnWorkerFailure({
-            fallback: () => [] as readonly string[],
+            fallback: () => ({ ok: false, workspaceIds: [] as readonly string[] }),
             message:
               "Failed to list WorkspaceAnalytics workspaces from Postgres for domain retention",
             operation: "list_postgres_analytics_workspaces",
             worker: "scheduled-job-prune",
           }),
         )
-      : [];
+      : { ok: true, workspaceIds: [] as readonly string[] };
 
-    const unique = new Set<string>([...storeWorkspaces, ...domainWorkspaces]);
+    const unique = new Set<string>([...storeResult.workspaceIds, ...domainResult.workspaceIds]);
     unique.delete("");
 
-    return Array.from(unique).toSorted();
+    return {
+      ok: storeResult.ok && domainResult.ok,
+      workspaceIds: Array.from(unique).toSorted(),
+    };
   });
+
+export const discoverRetentionWorkspaces = (
+  store: OperationalStore["Service"],
+  maybeSql: Option.Option<SqlClient>,
+): Effect.Effect<readonly string[]> =>
+  discoverRetentionWorkspacesDetailed(store, maybeSql).pipe(
+    Effect.map((result) => result.workspaceIds),
+  );
 
 const resolveOrganicEntryMetadata = (input: {
   readonly entry: OrganicEntryShape;
@@ -334,6 +359,7 @@ const resolveOrganicEntryMetadata = (input: {
   readonly rawMetricKey: string;
   readonly workspaceId: WorkspaceId;
 }): Effect.Effect<{
+  readonly ok: boolean;
   readonly socialAccountId: string | undefined;
   readonly syncedAtMs: number | undefined;
 }> =>
@@ -341,15 +367,17 @@ const resolveOrganicEntryMetadata = (input: {
     let socialAccountId = input.entry.socialAccountId;
     let syncedAtMs =
       input.entry.syncedAt !== undefined ? DateTime.toEpochMillis(input.entry.syncedAt) : undefined;
+    let ok = true;
 
     if (
       (socialAccountId === undefined || syncedAtMs === undefined) &&
       Option.isSome(input.maybeSnapshots)
     ) {
-      const aggState = yield* input.maybeSnapshots.value.get(input.metricKey).pipe(
+      const aggResult = yield* input.maybeSnapshots.value.get(input.metricKey).pipe(
+        Effect.map((state) => ({ ok: true, state })),
         orElseWarnWorkerFailure({
           entityId: input.metricKey,
-          fallback: () => null,
+          fallback: () => ({ ok: false, state: null }),
           message: "Failed to read PostMetricSnapshot aggregate during domain retention",
           operation: "read_post_metric_snapshot_for_retention",
           worker: "scheduled-job-prune",
@@ -357,13 +385,15 @@ const resolveOrganicEntryMetadata = (input: {
         }),
       );
 
-      if (aggState?._tag === "Recorded") {
-        socialAccountId ??= aggState.socialAccountId;
-        syncedAtMs ??= DateTime.toEpochMillis(aggState.syncedAt);
+      ok = aggResult.ok;
+      if (aggResult.state?._tag === "Recorded") {
+        socialAccountId ??= aggResult.state.socialAccountId;
+        syncedAtMs ??= DateTime.toEpochMillis(aggResult.state.syncedAt);
       }
     }
 
     return {
+      ok,
       socialAccountId: socialAccountId ?? parseAccountIdFromMetricKey(input.rawMetricKey),
       syncedAtMs,
     };
@@ -433,11 +463,12 @@ const loadWorkspaceRetentionContext = (input: {
   readonly workspaceId: WorkspaceId;
 }) =>
   Effect.gen(function* () {
-    const analyticsView = yield* input.peal.WorkspaceAnalytics.get(input.workspaceId, {
+    const analyticsResult = yield* input.peal.WorkspaceAnalytics.get(input.workspaceId, {
       headers: input.headers,
     }).pipe(
+      Effect.map((view) => ({ ok: true, view })),
       orElseWarnWorkerFailure({
-        fallback: () => null,
+        fallback: () => ({ ok: false, view: null }),
         message: "Failed to read WorkspaceAnalytics during domain organic metrics retention",
         operation: "read_workspace_analytics_for_retention",
         worker: "scheduled-job-prune",
@@ -445,9 +476,14 @@ const loadWorkspaceRetentionContext = (input: {
       }),
     );
 
-    const entries = analyticsView !== null ? Object.entries(analyticsView.organicPosts) : [];
+    if (!analyticsResult.ok) {
+      return { _tag: "Failed" as const };
+    }
+
+    const entries =
+      analyticsResult.view !== null ? Object.entries(analyticsResult.view.organicPosts) : [];
     if (entries.length === 0) {
-      return null;
+      return { _tag: "Empty" as const };
     }
 
     // Abort this workspace if token lookup fails so a transient DB error never
@@ -466,14 +502,15 @@ const loadWorkspaceRetentionContext = (input: {
         workspaceId: input.workspaceId,
       });
 
-      return null;
+      return { _tag: "Failed" as const };
     }
 
-    const connectionsView = yield* input.peal.WorkspaceConnections.get(input.workspaceId, {
+    const connectionsResult = yield* input.peal.WorkspaceConnections.get(input.workspaceId, {
       headers: input.headers,
     }).pipe(
+      Effect.map((view) => ({ ok: true, view })),
       orElseWarnWorkerFailure({
-        fallback: () => null,
+        fallback: () => ({ ok: false, view: null }),
         message: "Failed to read WorkspaceConnections during domain organic metrics retention",
         operation: "read_workspace_connections_for_retention",
         worker: "scheduled-job-prune",
@@ -482,7 +519,9 @@ const loadWorkspaceRetentionContext = (input: {
     );
 
     return {
-      connections: connectionsView !== null ? connectionsView.connections : null,
+      _tag: "Ready" as const,
+      connections: connectionsResult.view !== null ? connectionsResult.view.connections : null,
+      connectionsOk: connectionsResult.ok,
       entries,
       tokensByAccountId: new Map(
         tokensResult.success.map((token) => [token.accountRefId, token] as const),
@@ -493,7 +532,91 @@ const loadWorkspaceRetentionContext = (input: {
 const EMPTY_RETENTION_SUMMARY: DomainOrganicRetentionSummary = {
   eventsTrimmed: 0,
   forgotten: 0,
+  ok: true,
 };
+
+const FAILED_RETENTION_SUMMARY: DomainOrganicRetentionSummary = {
+  eventsTrimmed: 0,
+  forgotten: 0,
+  ok: false,
+};
+
+const processOrganicMetricRetentionEntry = (input: {
+  readonly connections: Readonly<Record<string, DomainConnectionShape>> | null;
+  readonly defaultCutoffMs: number;
+  readonly entry: OrganicEntryShape;
+  readonly headers: Headers.Headers;
+  readonly maybeSnapshots: Option.Option<(typeof PostMetricSnapshot)["Service"]>;
+  readonly overLimit: ReadonlySet<string>;
+  readonly peal: (typeof PealApi.Client)["Service"];
+  readonly rawMetricKey: string;
+  readonly shortCutoffMs: number;
+  readonly tokensByAccountId: ReadonlyMap<string, EncryptedOAuthTokenRecord>;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<DomainOrganicRetentionSummary> =>
+  Effect.gen(function* () {
+    const decodedKey = decodePostMetricKeyOption(input.rawMetricKey);
+    if (Option.isNone(decodedKey)) {
+      return EMPTY_RETENTION_SUMMARY;
+    }
+
+    const metricKey = decodedKey.value;
+    const meta = yield* resolveOrganicEntryMetadata({
+      entry: input.entry,
+      maybeSnapshots: input.maybeSnapshots,
+      metricKey,
+      rawMetricKey: input.rawMetricKey,
+      workspaceId: input.workspaceId,
+    });
+
+    const retentionCutoffMs = retentionCutoffForPlatform(
+      input.entry.platform,
+      input.shortCutoffMs,
+      input.defaultCutoffMs,
+    );
+
+    const shouldForget =
+      input.overLimit.has(input.rawMetricKey) ||
+      shouldForgetOrganicMetric({
+        connections: input.connections,
+        platform: input.entry.platform,
+        retentionCutoffMs,
+        socialAccountId: meta.socialAccountId,
+        syncedAtMs: meta.syncedAtMs,
+        tokensByAccountId: input.tokensByAccountId,
+      });
+
+    if (shouldForget) {
+      const purged = yield* forgetAndPurgeOrganicPostMetric({
+        headers: input.headers,
+        maybeSnapshots: input.maybeSnapshots,
+        metricKey,
+        peal: input.peal,
+        worker: "scheduled-job-prune",
+        workspaceId: input.workspaceId,
+      });
+
+      return {
+        eventsTrimmed: 0,
+        forgotten: purged ? 1 : 0,
+        ok: meta.ok && purged,
+      };
+    }
+
+    const trimResult = yield* pruneAgedActiveOrganicPostEventsDetailed({
+      cutoffMs: retentionCutoffMs,
+      maybeSnapshots: input.maybeSnapshots,
+      metricKey,
+      platform: input.entry.platform,
+      workspaceId: input.workspaceId,
+    });
+
+    return {
+      eventsTrimmed: trimResult.changed,
+      forgotten: 0,
+      ok: meta.ok && trimResult.ok,
+    };
+  });
 
 const pruneWorkspaceDomainOrganicMetrics = (input: {
   readonly defaultCutoffMs: number;
@@ -517,71 +640,41 @@ const pruneWorkspaceDomainOrganicMetrics = (input: {
       store: input.store,
       workspaceId,
     });
-    if (context === null) {
+    if (context._tag === "Empty") {
       return EMPTY_RETENTION_SUMMARY;
+    }
+    if (context._tag === "Failed") {
+      return FAILED_RETENTION_SUMMARY;
     }
 
     let forgotten = 0;
     let eventsTrimmed = 0;
+    let ok = context.connectionsOk;
     const overLimit = metricKeysOverLimit(context.entries);
 
     for (const [rawMetricKey, entry] of context.entries) {
-      const decodedKey = decodePostMetricKeyOption(rawMetricKey);
-      if (Option.isNone(decodedKey)) {
-        continue;
-      }
-
-      const metricKey = decodedKey.value;
-      const meta = yield* resolveOrganicEntryMetadata({
+      const item = yield* processOrganicMetricRetentionEntry({
+        connections: context.connections,
+        defaultCutoffMs: input.defaultCutoffMs,
         entry,
+        headers: input.headers,
         maybeSnapshots: input.maybeSnapshots,
-        metricKey,
+        overLimit,
+        peal: input.peal,
         rawMetricKey,
+        shortCutoffMs: input.shortCutoffMs,
+        tokensByAccountId: context.tokensByAccountId,
         workspaceId,
       });
-
-      const retentionCutoffMs = retentionCutoffForPlatform(
-        entry.platform,
-        input.shortCutoffMs,
-        input.defaultCutoffMs,
-      );
-
-      const shouldForget =
-        overLimit.has(rawMetricKey) ||
-        shouldForgetOrganicMetric({
-          connections: context.connections,
-          platform: entry.platform,
-          retentionCutoffMs,
-          socialAccountId: meta.socialAccountId,
-          syncedAtMs: meta.syncedAtMs,
-          tokensByAccountId: context.tokensByAccountId,
-        });
-
-      if (shouldForget) {
-        const purged = yield* forgetAndPurgeOrganicPostMetric({
-          headers: input.headers,
-          maybeSnapshots: input.maybeSnapshots,
-          metricKey,
-          peal: input.peal,
-          worker: "scheduled-job-prune",
-          workspaceId,
-        });
-        forgotten += purged ? 1 : 0;
-      } else {
-        eventsTrimmed += yield* pruneAgedActiveOrganicPostEvents({
-          cutoffMs: retentionCutoffMs,
-          maybeSnapshots: input.maybeSnapshots,
-          metricKey,
-          platform: entry.platform,
-          workspaceId,
-        });
-      }
+      forgotten += item.forgotten;
+      eventsTrimmed += item.eventsTrimmed;
+      ok = ok && item.ok;
     }
 
-    return { eventsTrimmed, forgotten };
+    return { eventsTrimmed, forgotten, ok };
   }).pipe(
     isolateWorkerItemDefect({
-      fallback: () => EMPTY_RETENTION_SUMMARY,
+      fallback: () => FAILED_RETENTION_SUMMARY,
       message: "Unexpected defect while pruning domain organic post metrics for workspace",
       operation: "prune_domain_organic_metrics",
       worker: "scheduled-job-prune",
@@ -614,17 +707,17 @@ export const pruneDomainOrganicMetricsOnce = (
     const maybeSnapshots = yield* Effect.serviceOption(PostMetricSnapshot);
     const maybeSql = yield* Effect.serviceOption(SqlClient);
     const headers = yield* maybeAuth.value.internalSystemHeaders("domain-analytics-retention");
-    const workspaceIds = yield* discoverRetentionWorkspaces(store, maybeSql);
+    const discovery = yield* discoverRetentionWorkspacesDetailed(store, maybeSql);
 
-    if (workspaceIds.length === 0) {
-      return EMPTY_RETENTION_SUMMARY;
+    if (discovery.workspaceIds.length === 0) {
+      return { eventsTrimmed: 0, forgotten: 0, ok: discovery.ok };
     }
 
     const shortCutoffMs = nowMs - SHORT_ANALYTICS_RETENTION_DAYS * ANALYTICS_DAY_MS;
     const defaultCutoffMs = nowMs - ANALYTICS_RETENTION_DAYS * ANALYTICS_DAY_MS;
 
     const summaries = yield* Effect.forEach(
-      workspaceIds,
+      discovery.workspaceIds,
       (rawWorkspaceId) =>
         pruneWorkspaceDomainOrganicMetrics({
           defaultCutoffMs,
@@ -640,10 +733,14 @@ export const pruneDomainOrganicMetricsOnce = (
 
     let forgotten = 0;
     let eventsTrimmed = 0;
+    let ok = discovery.ok;
     for (const summary of summaries) {
       forgotten += summary.forgotten;
       eventsTrimmed += summary.eventsTrimmed;
+      if (!summary.ok) {
+        ok = false;
+      }
     }
 
-    return { eventsTrimmed, forgotten };
+    return { eventsTrimmed, forgotten, ok };
   });

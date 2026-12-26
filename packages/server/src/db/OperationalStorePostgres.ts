@@ -30,6 +30,7 @@ import type {
   MediaAssetRecord,
   MemberAuthContextRecord,
   MetaDeletionRequestRecord,
+  MetaDeletionStatus,
   OAuthConnectStateRecord,
   PersistedApiKeyRecord,
   ScheduledJobKind,
@@ -112,6 +113,17 @@ const MetaDeletionRequestRowSchema = Schema.Struct({
   status: Schema.String,
 });
 
+const parseMetaDeletionStatus = (status: string): MetaDeletionStatus => {
+  if (status === "completed") {
+    return "completed";
+  }
+  if (status === "revoking") {
+    return "revoking";
+  }
+
+  return "pending_purge";
+};
+
 const mapMetaDeletionRequestRow = (
   row: typeof MetaDeletionRequestRowSchema.Type,
 ): MetaDeletionRequestRecord => ({
@@ -120,7 +132,7 @@ const mapMetaDeletionRequestRow = (
   confirmationCode: row.confirmation_code,
   createdAtIso: toIso(row.created_at),
   provider: row.provider === "threads" ? "threads" : "facebook",
-  status: row.status === "completed" ? "completed" : "pending_purge",
+  status: parseMetaDeletionStatus(row.status),
 });
 
 const ScheduledJobRowSchema = Schema.Struct({
@@ -3469,6 +3481,16 @@ export const OperationalStorePostgres: Layer.Layer<
              OR excluded.last_stripe_event_created >= peal_workspace_billing.last_stripe_event_created
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
+      activateMetaDeletionRequest: (confirmationCode, readyAtIso) =>
+        sql`
+          UPDATE peal_meta_deletion_requests
+          SET
+            status = 'pending_purge',
+            created_at = ${readyAtIso}::timestamptz
+          WHERE confirmation_code = ${confirmationCode}
+            AND status = 'revoking'
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
       completePendingMetaDeletionRequests: (createdBeforeMs, completedAtMs) =>
         sql`
           UPDATE peal_meta_deletion_requests
@@ -3484,6 +3506,13 @@ export const OperationalStorePostgres: Layer.Layer<
             onSuccess: (rows) => rows.length,
           }),
         ),
+
+      deleteMetaDeletionRequest: (confirmationCode) =>
+        sql`
+          DELETE FROM peal_meta_deletion_requests
+          WHERE confirmation_code = ${confirmationCode}
+            AND status = 'revoking'
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
 
       getMetaDeletionRequest: (confirmationCode) =>
         getMetaDeletionRequestQuery(confirmationCode).pipe(

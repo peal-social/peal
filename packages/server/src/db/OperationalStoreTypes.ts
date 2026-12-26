@@ -17,7 +17,7 @@ export type ScheduledJobKind =
   | "mediaDeletion";
 export type ScheduledJobStatus = "pending" | "running" | "completed" | "failed";
 export type MetaDeletionProvider = "facebook" | "threads";
-export type MetaDeletionStatus = "pending_purge" | "completed";
+export type MetaDeletionStatus = "revoking" | "pending_purge" | "completed";
 
 export interface MetaDeletionRequestRecord {
   readonly accountsDisconnected: number;
@@ -911,10 +911,17 @@ export interface OperationalStoreShape {
   readonly removeAnalyticsOptOut: (subjectId: string) => Effect.Effect<void, OperationalStoreError>;
 
   // Meta & Threads data deletion confirmation status tracking (non-PII)
+  readonly activateMetaDeletionRequest: (
+    confirmationCode: string,
+    readyAtIso: string,
+  ) => Effect.Effect<void, OperationalStoreError>;
   readonly completePendingMetaDeletionRequests: (
     createdBeforeMs: number,
     completedAtMs: number,
   ) => Effect.Effect<number, OperationalStoreError>;
+  readonly deleteMetaDeletionRequest: (
+    confirmationCode: string,
+  ) => Effect.Effect<void, OperationalStoreError>;
   readonly getMetaDeletionRequest: (
     confirmationCode: string,
   ) => Effect.Effect<MetaDeletionRequestRecord | null, OperationalStoreError>;

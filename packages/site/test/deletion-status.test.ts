@@ -122,6 +122,21 @@ describe("Meta & Threads data deletion status lookup", () => {
     expect(copy.body).toContain("No connected Threads accounts");
   });
 
+  it("renders pending_purge status clearly when zero accounts were active", () => {
+    const copy = describeDeletionStatus({
+      accountsDisconnected: 0,
+      confirmationCode: "delth0123456789abcdef012345",
+      kind: "pending_purge",
+      provider: "threads",
+      receivedAt: "2026-12-25T21:15:00.000Z",
+    });
+
+    expect(copy.heading).toBe("Deletion in progress");
+    expect(copy.timestamps).toBe("Received 2026-12-25 21:15 UTC.");
+    expect(copy.body).toContain("No active Threads accounts");
+    expect(copy.body).toContain("within one hour");
+  });
+
   it("renders pending_purge status with one-hour analytics purge explanation", async () => {
     const result = await fetchDeletionStatus({
       apiBase: "https://api.peal.social",

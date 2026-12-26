@@ -1257,9 +1257,9 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
             expect(probeStatusRes.status).toBe(200);
             const probeStatus = yield* readJsonAs(probeStatusRes, DeletionStatusGetSchema);
             expect(probeStatus.ok).toBe(true);
-            expect(probeStatus.status).toBe("completed");
+            expect(probeStatus.status).toBe("pending_purge");
             expect(probeStatus.accounts_disconnected).toBe(0);
-            expect(probeStatus.completed_at).not.toBeNull();
+            expect(probeStatus.completed_at).toBeNull();
           }).pipe(Effect.provide(sharedLayer));
         }),
       ),

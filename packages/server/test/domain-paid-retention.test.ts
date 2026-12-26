@@ -809,9 +809,19 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
           yield* h.drain;
 
           // Failed deleteEncryptedToken does NOT increment leftoverAdTokensDeleted, yet disconnected campaign STILL purges!
+          expect(summary1.ok).toBe(false);
           expect(summary1.leftoverAdTokensDeleted).toBe(0);
           expect(summary1.domainPaidCampaignsPurged).toBe(1);
           expect(summary1.disconnectedAdAccountsScrubbed).toBe(2);
+
+          // Healthy retry sweep succeeds for the previously-failing campaign and returns ok: true.
+          const summaryRetry = yield* pruneDomainPaidDataOnce(nowMs).pipe(
+            Effect.provide(h.sharedLayer),
+          );
+          yield* h.drain;
+          expect(summaryRetry.ok).toBe(true);
+          expect(summaryRetry.domainPaidCampaignsPurged).toBe(1);
+          expect(summaryRetry.leftoverAdTokensDeleted).toBe(1);
 
           // nameAlreadyScrubbed looked scrubbed in view -> received daily rewriteId; extAlreadyScrubbed did not -> undefined rewriteId
           const nameCall = seenRewriteIds.find((c) => c.id === nameAlreadyScrubbed);
@@ -823,6 +833,20 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
           const aggExt = yield* h.adAccounts.get(extAlreadyScrubbed);
           expect(aggName._tag === "Connected" && aggName.externalAccountId).toBe("removed");
           expect(aggExt._tag === "Connected" && aggExt.displayName).toBe("Disconnected ad account");
+
+          // Re-seed a leftover token so the client-only context below verifies token cleanup without aggregates.
+          yield* h.vault.storeAdCredential({
+            accountRefId: extAlreadyScrubbed,
+            credentials: {
+              accessToken: Redacted.make("tok_client_only_del"),
+              currency: "USD",
+              externalAccountId: "removed",
+            },
+            expiresAtMs: null,
+            network: "google",
+            refreshToken: null,
+            workspaceId: h.workspaceId,
+          });
 
           // Client-only context without AdCampaignSnapshot / AdAccount services still deletes the
           // leftover token from OperationalStore while skipping aggregate rewrites cleanly.
@@ -838,6 +862,7 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
             disconnectedAdAccountsScrubbed: 0,
             domainPaidCampaignsPurged: 0,
             leftoverAdTokensDeleted: 1,
+            ok: true,
           });
         }),
       ),

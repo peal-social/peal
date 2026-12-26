@@ -548,18 +548,18 @@ describe("Domain social account scrubbing on disconnect", () => {
 
           const sweep1 = yield* pruneDomainSocialDataOnce.pipe(Effect.provide(failingLayer));
           yield* h.drain;
-          expect(sweep1.disconnectedSocialAccountsScrubbed).toBe(1);
+          expect(sweep1).toEqual({ disconnectedSocialAccountsScrubbed: 1, ok: false });
 
           // Next healthy sweep picks up badId and finishes cleanly
           const sweep2 = yield* pruneDomainSocialDataOnce.pipe(Effect.provide(h.sharedLayer));
           yield* h.drain;
-          expect(sweep2.disconnectedSocialAccountsScrubbed).toBe(1);
+          expect(sweep2).toEqual({ disconnectedSocialAccountsScrubbed: 1, ok: true });
 
           // Without SocialAccount service in context, gracefully returns 0
           const noService = yield* pruneDomainSocialDataOnce.pipe(
             Effect.provide(OperationalStoreMemory),
           );
-          expect(noService).toEqual({ disconnectedSocialAccountsScrubbed: 0 });
+          expect(noService).toEqual({ disconnectedSocialAccountsScrubbed: 0, ok: true });
         }),
       ),
   );

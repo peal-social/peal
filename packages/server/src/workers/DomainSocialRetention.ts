@@ -15,10 +15,12 @@ const decodeSocialAccountIdOption = Schema.decodeOption(SocialAccountId);
 
 export interface DomainSocialRetentionSummary {
   readonly disconnectedSocialAccountsScrubbed: number;
+  readonly ok: boolean;
 }
 
 const EMPTY_SOCIAL_RETENTION_SUMMARY: DomainSocialRetentionSummary = {
   disconnectedSocialAccountsScrubbed: 0,
+  ok: true,
 };
 
 interface SocialScrubCandidate {
@@ -29,11 +31,12 @@ interface SocialScrubCandidate {
 const discoverDisconnectedSocialCandidates = (
   store: OperationalStore["Service"],
   maybeSql: Option.Option<SqlClient>,
-): Effect.Effect<readonly SocialScrubCandidate[]> =>
+): Effect.Effect<{ readonly candidates: readonly SocialScrubCandidate[]; readonly ok: boolean }> =>
   Option.isSome(maybeSql)
     ? listUnscrubbedDisconnectedSocialAccounts(maybeSql.value, SOCIAL_SCRUB_BATCH_LIMIT).pipe(
+        Effect.map((candidates) => ({ candidates, ok: true })),
         orElseWarnWorkerFailure({
-          fallback: () => [] as readonly SocialScrubCandidate[],
+          fallback: () => ({ candidates: [] as readonly SocialScrubCandidate[], ok: false }),
           message:
             "Failed to list unscrubbed disconnected SocialAccount objects from Postgres during retention",
           operation: "list_unscrubbed_disconnected_social_accounts",
@@ -41,14 +44,15 @@ const discoverDisconnectedSocialCandidates = (
         }),
       )
     : store.listSyncMarksByPrefix(SOCIAL_ACCOUNT_MARK_PREFIX).pipe(
-        Effect.map((marks) =>
-          marks.map((mark) => ({
+        Effect.map((marks) => ({
+          candidates: marks.map((mark) => ({
             socialAccountId: mark.key.slice(SOCIAL_ACCOUNT_MARK_PREFIX.length),
             workspaceId: mark.workspaceId,
           })),
-        ),
+          ok: true,
+        })),
         orElseWarnWorkerFailure({
-          fallback: () => [] as readonly SocialScrubCandidate[],
+          fallback: () => ({ candidates: [] as readonly SocialScrubCandidate[], ok: false }),
           message: "Failed to list SocialAccount sync marks during domain social retention",
           operation: "list_social_account_sync_marks",
           worker: "scheduled-job-prune",
@@ -58,18 +62,18 @@ const discoverDisconnectedSocialCandidates = (
 const scrubDisconnectedSocialAccount = (input: {
   readonly candidate: SocialScrubCandidate;
   readonly socialAccounts: (typeof SocialAccount)["Service"];
-}): Effect.Effect<number> => {
+}): Effect.Effect<{ readonly ok: boolean; readonly scrubbed: number }> => {
   const decodedId = decodeSocialAccountIdOption(input.candidate.socialAccountId);
 
   return Option.match(decodedId, {
-    onNone: () => Effect.succeed(0),
+    onNone: () => Effect.succeed({ ok: true, scrubbed: 0 }),
     onSome: (socialAccountId) =>
       Effect.gen(function* () {
         // Re-check live state immediately before rewriting so an active, expiring, needs-reconnect,
         // or paused account (including one reconnected after discovery) is never scrubbed.
         const state = yield* input.socialAccounts.get(socialAccountId);
         if (state._tag !== "Connected" || state.status !== "disconnected") {
-          return 0;
+          return { ok: true, scrubbed: 0 };
         }
 
         const receipt = yield* input.socialAccounts.rewrite(
@@ -77,11 +81,11 @@ const scrubDisconnectedSocialAccount = (input: {
           new ScrubDisconnectedSocialAccount(),
         );
 
-        return receipt.changed > 0 ? 1 : 0;
+        return { ok: true, scrubbed: receipt.changed > 0 ? 1 : 0 };
       }).pipe(
         orElseWarnWorkerFailure({
           entityId: socialAccountId,
-          fallback: () => 0,
+          fallback: () => ({ ok: false, scrubbed: 0 }),
           message: "Failed to scrub disconnected SocialAccount history in domain log",
           operation: "scrub_disconnected_social_account",
           worker: "scheduled-job-prune",
@@ -89,7 +93,7 @@ const scrubDisconnectedSocialAccount = (input: {
         }),
         isolateWorkerItemDefect({
           entityId: socialAccountId,
-          fallback: () => 0,
+          fallback: () => ({ ok: false, scrubbed: 0 }),
           message:
             "Unexpected defect while scrubbing disconnected SocialAccount history in domain log",
           operation: "scrub_disconnected_social_account",
@@ -120,20 +124,26 @@ export const pruneDomainSocialDataOnce: Effect.Effect<
     onSome: (socialAccounts) =>
       Effect.gen(function* () {
         const maybeSql = yield* Effect.serviceOption(SqlClient);
-        const candidates = yield* discoverDisconnectedSocialCandidates(store, maybeSql);
+        const discovery = yield* discoverDisconnectedSocialCandidates(store, maybeSql);
 
-        const counts = yield* Effect.forEach(
-          candidates,
+        const results = yield* Effect.forEach(
+          discovery.candidates,
           (candidate) => scrubDisconnectedSocialAccount({ candidate, socialAccounts }),
           { concurrency: 4 },
         );
 
         let disconnectedSocialAccountsScrubbed = 0;
-        for (const count of counts) {
-          disconnectedSocialAccountsScrubbed += count;
+        let ok =
+          discovery.ok &&
+          (Option.isNone(maybeSql) || discovery.candidates.length < SOCIAL_SCRUB_BATCH_LIMIT);
+        for (const result of results) {
+          disconnectedSocialAccountsScrubbed += result.scrubbed;
+          if (!result.ok) {
+            ok = false;
+          }
         }
 
-        return { disconnectedSocialAccountsScrubbed };
+        return { disconnectedSocialAccountsScrubbed, ok };
       }),
   });
 });

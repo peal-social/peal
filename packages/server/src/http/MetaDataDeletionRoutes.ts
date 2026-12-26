@@ -10,6 +10,7 @@ import * as Mac from "effect/crypto/Mac";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import type * as Headers from "effect/http/Headers";
 import * as HttpRouter from "effect/http/HttpRouter";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -460,7 +461,7 @@ interface DeletionStatusRecordResponse {
   readonly ok: true;
   readonly provider: MetaComplianceProvider;
   readonly received_at: string;
-  readonly status: MetaDeletionStatus;
+  readonly status: "pending_purge" | "completed";
   readonly url: string;
 }
 
@@ -640,17 +641,12 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
         return found;
       });
 
-    const revokeMatchedCredentials = (input: {
+    const collectComplianceAccounts = (input: {
       readonly action: "data_deletion" | "deauthorize";
       readonly asidHash: string;
-      readonly confirmationCode?: string;
       readonly provider: MetaComplianceProvider;
       readonly userId: string;
-    }): Effect.Effect<
-      number,
-      HttpServerResponse.HttpServerResponse,
-      OperationalStore | TokenVault | AuthService | typeof PealApi.Client.Identifier
-    > =>
+    }): Effect.Effect<readonly ComplianceAccount[], HttpServerResponse.HttpServerResponse> =>
       Effect.gen(function* () {
         const matched = yield* collectMatchedTokens(input);
         const handledKeys = new Set(
@@ -665,7 +661,108 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
               })
             : [];
 
-        if (matched.length === 0 && priorDeauthorized.length === 0) {
+        return [...matched, ...priorDeauthorized];
+      });
+
+    const recordComplianceAudit = (input: {
+      readonly action: "data_deletion" | "deauthorize";
+      readonly asidHash: string;
+      readonly confirmationCode?: string;
+      readonly createdAtIso: string;
+      readonly entry: ComplianceAccount;
+      readonly provider: MetaComplianceProvider;
+    }) =>
+      Effect.gen(function* () {
+        const auditAction = resolveComplianceAuditAction(input.provider, input.action);
+        const metadataJson = yield* Schema.encodeEffect(MetaComplianceAuditMetadataJson)({
+          accountKind: input.entry.accountKind,
+          action: input.action,
+          ...(input.action === "deauthorize" ? { asidHash: input.asidHash } : {}),
+          ...(input.confirmationCode !== undefined
+            ? { confirmationCode: input.confirmationCode }
+            : {}),
+          platform: input.entry.platform,
+          provider: input.provider,
+        }).pipe(Effect.orElseSucceed(() => "{}"));
+
+        const randomBytes = yield* SecureRandom.SecureRandom.pipe(
+          Effect.flatMap((rng) => rng.randomBytes(8)),
+          Effect.provide(SecureRandom.layerWebCrypto),
+          Effect.orDie,
+        );
+
+        yield* store.recordAuditEvent({
+          action: auditAction,
+          actorId: `system:${input.provider}-compliance`,
+          actorKind: "system",
+          actorLabel:
+            input.provider === "threads"
+              ? "Threads Compliance Callback"
+              : "Meta Compliance Callback",
+          category: "connections",
+          createdAtIso: input.createdAtIso,
+          id: `aud_meta_${bytesToHex(randomBytes)}`,
+          ipAddress: `${input.provider}-callback`,
+          metadataJson,
+          targetId: input.entry.accountRefId,
+          workspaceId: input.entry.workspaceId,
+        });
+      });
+
+    /** Takes the account out of use. One the workspace doesn't have is out of use already. */
+    const detachComplianceAccount = (input: {
+      readonly action: "data_deletion" | "deauthorize";
+      readonly entry: ComplianceAccount;
+      readonly provider: MetaComplianceProvider;
+      readonly sysHeaders: Headers.Headers;
+    }) => {
+      const workspaceId = WorkspaceId.make(input.entry.workspaceId);
+      const options = { headers: input.sysHeaders };
+
+      if (input.entry.accountKind === "ad") {
+        const adAccountId = AdAccountId.make(input.entry.accountRefId);
+
+        return peal
+          .DisconnectAdAccount(new DisconnectAdAccount({ adAccountId, workspaceId }), options)
+          .pipe(Effect.catchTag("AdAccountNotFound", () => Effect.void));
+      }
+
+      const socialAccountId = SocialAccountId.make(input.entry.accountRefId);
+      const reconnectReason =
+        input.provider === "threads"
+          ? "Revoked via Threads deauthorize callback"
+          : "Revoked via Meta deauthorize callback";
+
+      return input.action === "data_deletion"
+        ? peal
+            .DisconnectSocialAccount(
+              new DisconnectSocialAccount({ socialAccountId, workspaceId }),
+              options,
+            )
+            .pipe(Effect.catchTag("ConnectionNotFound", () => Effect.void))
+        : peal
+            .MarkNeedsReconnect(
+              new MarkNeedsReconnect({ reason: reconnectReason, socialAccountId, workspaceId }),
+              options,
+            )
+            .pipe(
+              Effect.catchTag(["ConnectionDisconnected", "ConnectionNotFound"], () => Effect.void),
+            );
+    };
+
+    const revokeComplianceAccounts = (input: {
+      readonly accounts: readonly ComplianceAccount[];
+      readonly action: "data_deletion" | "deauthorize";
+      readonly asidHash: string;
+      readonly confirmationCode?: string;
+      readonly provider: MetaComplianceProvider;
+    }): Effect.Effect<
+      number,
+      HttpServerResponse.HttpServerResponse,
+      OperationalStore | TokenVault | AuthService | typeof PealApi.Client.Identifier
+    > =>
+      Effect.gen(function* () {
+        if (input.accounts.length === 0) {
           return 0;
         }
 
@@ -676,100 +773,43 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
         );
         const nowMs = yield* Clock.currentTimeMillis;
         const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
-        const auditAction = resolveComplianceAuditAction(input.provider, input.action);
-        const reconnectReason =
-          input.provider === "threads"
-            ? "Revoked via Threads deauthorize callback"
-            : "Revoked via Meta deauthorize callback";
-
-        const recordComplianceAudit = (entry: ComplianceAccount) =>
-          Effect.gen(function* () {
-            const metadataJson = yield* Schema.encodeEffect(MetaComplianceAuditMetadataJson)({
-              accountKind: entry.accountKind,
-              action: input.action,
-              ...(input.action === "deauthorize" ? { asidHash: input.asidHash } : {}),
-              ...(input.confirmationCode !== undefined
-                ? { confirmationCode: input.confirmationCode }
-                : {}),
-              platform: entry.platform,
-              provider: input.provider,
-            }).pipe(Effect.orElseSucceed(() => "{}"));
-
-            const randomBytes = yield* SecureRandom.SecureRandom.pipe(
-              Effect.flatMap((rng) => rng.randomBytes(8)),
-              Effect.provide(SecureRandom.layerWebCrypto),
-              Effect.orDie,
-            );
-
-            yield* store.recordAuditEvent({
-              action: auditAction,
-              actorId: `system:${input.provider}-compliance`,
-              actorKind: "system",
-              actorLabel:
-                input.provider === "threads"
-                  ? "Threads Compliance Callback"
-                  : "Meta Compliance Callback",
-              category: "connections",
-              createdAtIso,
-              id: `aud_meta_${bytesToHex(randomBytes)}`,
-              ipAddress: `${input.provider}-callback`,
-              metadataJson,
-              targetId: entry.accountRefId,
-              workspaceId: entry.workspaceId,
-            });
-          });
-
-        /** Takes the account out of use. One the workspace doesn't have is out of use already. */
-        const detachAccount = (entry: ComplianceAccount) => {
-          const workspaceId = WorkspaceId.make(entry.workspaceId);
-          const options = { headers: sysHeaders };
-
-          if (entry.accountKind === "ad") {
-            const adAccountId = AdAccountId.make(entry.accountRefId);
-
-            return peal
-              .DisconnectAdAccount(new DisconnectAdAccount({ adAccountId, workspaceId }), options)
-              .pipe(Effect.catchTag("AdAccountNotFound", () => Effect.void));
-          }
-
-          const socialAccountId = SocialAccountId.make(entry.accountRefId);
-
-          return input.action === "data_deletion"
-            ? peal
-                .DisconnectSocialAccount(
-                  new DisconnectSocialAccount({ socialAccountId, workspaceId }),
-                  options,
-                )
-                .pipe(Effect.catchTag("ConnectionNotFound", () => Effect.void))
-            : peal
-                .MarkNeedsReconnect(
-                  new MarkNeedsReconnect({ reason: reconnectReason, socialAccountId, workspaceId }),
-                  options,
-                )
-                .pipe(
-                  Effect.catchTag(
-                    ["ConnectionDisconnected", "ConnectionNotFound"],
-                    () => Effect.void,
-                  ),
-                );
-        };
 
         // The login goes last: until then, a repeated callback finds the account by it. After a
         // deauthorization only the audit event leads there, so that is written first.
         const revokeAccount = (entry: ComplianceAccount) =>
           Effect.gen(function* () {
             if (input.action === "deauthorize") {
-              yield* recordComplianceAudit(entry);
+              yield* recordComplianceAudit({
+                action: "deauthorize",
+                asidHash: input.asidHash,
+                createdAtIso,
+                entry,
+                provider: input.provider,
+              });
             }
-            yield* detachAccount(entry);
+            yield* detachComplianceAccount({
+              action: input.action,
+              entry,
+              provider: input.provider,
+              sysHeaders,
+            });
             yield* vault.deleteCredential(entry.workspaceId, entry.accountRefId);
             if (input.action === "data_deletion") {
-              yield* recordComplianceAudit(entry).pipe(Effect.ignore);
+              yield* recordComplianceAudit({
+                action: "data_deletion",
+                asidHash: input.asidHash,
+                ...(input.confirmationCode !== undefined
+                  ? { confirmationCode: input.confirmationCode }
+                  : {}),
+                createdAtIso,
+                entry,
+                provider: input.provider,
+              }).pipe(Effect.ignore);
             }
           });
 
         let unfinished = 0;
-        for (const entry of [...matched, ...priorDeauthorized]) {
+        for (const entry of input.accounts) {
           yield* revokeAccount(entry).pipe(
             Effect.catch((err) => {
               unfinished += 1;
@@ -790,7 +830,7 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
           );
         }
 
-        return matched.length + priorDeauthorized.length;
+        return input.accounts.length;
       });
 
     const handleSignedPost = (
@@ -822,11 +862,17 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
         const asidHash = yield* computeKeyedAsidHash(rawSecret, provider, verified.userId);
 
         if (action === "deauthorize") {
-          const affectedCount = yield* revokeMatchedCredentials({
+          const accounts = yield* collectComplianceAccounts({
             action: "deauthorize",
             asidHash,
             provider,
             userId: verified.userId,
+          });
+          const affectedCount = yield* revokeComplianceAccounts({
+            accounts,
+            action: "deauthorize",
+            asidHash,
+            provider,
           });
           yield* Effect.logInfo(
             `Processed ${provider} deauthorize callback (revoked=${String(affectedCount)})`,
@@ -836,27 +882,33 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
         }
 
         const confirmationCode = yield* generateConfirmationCode(provider);
-        const affectedCount = yield* revokeMatchedCredentials({
+        const accounts = yield* collectComplianceAccounts({
           action: "data_deletion",
           asidHash,
-          confirmationCode,
           provider,
           userId: verified.userId,
         });
         const recordedAtMs = yield* Clock.currentTimeMillis;
         const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(recordedAtMs));
-        const deletionStatus: MetaDeletionStatus =
-          affectedCount === 0 ? "completed" : "pending_purge";
-        const completedAtIso = affectedCount === 0 ? createdAtIso : null;
+        const initialStatus: MetaDeletionStatus =
+          accounts.length === 0 ? "pending_purge" : "revoking";
 
+        // 1. Persist the confirmation row BEFORE revoking credentials:
+        //    - If the DB write fails, we return 503 with zero accounts disconnected and zero
+        //      tokens deleted, so Meta's retry still discovers every account.
+        //    - Writing `status: "revoking"` when accounts must be revoked ensures no concurrent
+        //      retention sweep can mark the row `"completed"` while revocation is still in flight.
+        //    - Recording zero-account requests as `"pending_purge"` (rather than `"completed"`
+        //      immediately) ensures a retry after a crash/activation outage or a duplicate request
+        //      before the hourly sweep never reports `"completed"` before remaining data is purged.
         yield* store
           .recordMetaDeletionRequest({
-            accountsDisconnected: affectedCount,
-            completedAtIso,
+            accountsDisconnected: accounts.length,
+            completedAtIso: null,
             confirmationCode,
             createdAtIso,
             provider,
-            status: deletionStatus,
+            status: initialStatus,
           })
           .pipe(
             Effect.catch((err) =>
@@ -874,8 +926,49 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
               ),
             ),
           );
+
+        if (accounts.length > 0) {
+          // 2. Disconnect all matched accounts and delete stored credentials. On failure, clean up
+          //    the unconfirmed `revoking` row (which is never eligible for sweep completion) and
+          //    return 503 so Meta retries.
+          yield* revokeComplianceAccounts({
+            accounts,
+            action: "data_deletion",
+            asidHash,
+            confirmationCode,
+            provider,
+          }).pipe(
+            Effect.tapError(() =>
+              store.deleteMetaDeletionRequest(confirmationCode).pipe(Effect.ignore),
+            ),
+          );
+
+          // 3. Promote to `pending_purge` with a post-revocation timestamp so only a retention
+          //    sweep that starts strictly AFTER revocation completed can mark it `completed`.
+          const readyAtMs = yield* Clock.currentTimeMillis;
+          const readyAtIso = DateTime.formatIso(DateTime.makeUnsafe(readyAtMs));
+          yield* store
+            .activateMetaDeletionRequest(confirmationCode, readyAtIso)
+            .pipe(
+              Effect.catch((err) =>
+                Effect.logWarning(
+                  `Failed activating ${provider} data deletion status for ${confirmationCode}: ${err.reason}`,
+                ).pipe(
+                  Effect.andThen(
+                    Effect.fail(
+                      HttpServerResponse.jsonUnsafe(
+                        { error: "Unable to finalize data deletion confirmation; please retry" },
+                        { status: 503 },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+        }
+
         yield* Effect.logInfo(
-          `Processed ${provider} data deletion callback (code=${confirmationCode}, revoked=${String(affectedCount)}, status=${deletionStatus})`,
+          `Processed ${provider} data deletion callback (code=${confirmationCode}, revoked=${String(accounts.length)}, status=pending_purge)`,
         );
 
         const statusUrl = `${siteOrigin}/legal/data-deletion?code=${encodeURIComponent(confirmationCode)}`;
@@ -911,7 +1004,11 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
     const lookupStatusResponse = (rawCode: string, provider: MetaComplianceProvider | null) =>
       store.getMetaDeletionRequest(rawCode).pipe(
         Effect.map((record) => {
-          if (record === null || (provider !== null && record.provider !== provider)) {
+          if (
+            record === null ||
+            record.status === "revoking" ||
+            (provider !== null && record.provider !== provider)
+          ) {
             return notFoundStatusResponse(rawCode, provider);
           }
 

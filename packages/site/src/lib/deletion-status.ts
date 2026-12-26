@@ -239,6 +239,15 @@ const describeCompletedStatus = (
     result.completedAt === null ? null : formatUtcTimestamp(result.completedAt);
 
   if (result.accountsDisconnected === 0) {
+    if (received !== null && completed !== null && received !== completed) {
+      return {
+        body: `No active ${providerDisplayName(result.provider)} accounts were connected when this request arrived, and the retention sweep confirmed no remaining synced analytics or campaign metrics.`,
+        followUp: WORKSPACE_FOLLOW_UP,
+        heading: "Deletion complete",
+        timestamps: formatCompletedTimestamps(received, completed),
+      };
+    }
+
     const when = completed ?? received;
 
     return {
@@ -261,6 +270,15 @@ const describePendingStatus = (
   result: Extract<DeletionLookupResult, { readonly kind: "pending_purge" }>
 ): DeletionStatusCopy => {
   const received = formatUtcTimestamp(result.receivedAt);
+
+  if (result.accountsDisconnected === 0) {
+    return {
+      body: `No active ${providerDisplayName(result.provider)} accounts were connected when this request arrived. Peal is confirming that any previously disconnected organic analytics or ad campaign metrics are purged within one hour.`,
+      followUp: `Refresh this page later to confirm completion. ${WORKSPACE_FOLLOW_UP}`,
+      heading: "Deletion in progress",
+      timestamps: received === null ? null : `Received ${received}.`,
+    };
+  }
 
   return {
     body: `Peal has disconnected ${formatAccountCount(result.accountsDisconnected, result.provider)} and deleted the stored OAuth credentials. Synced organic post analytics and ad campaign metrics for those accounts purge within one hour.`,

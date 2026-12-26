@@ -21,7 +21,7 @@ import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import { AuthService } from "../auth/AuthService.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
-import { discoverRetentionWorkspaces } from "./DomainAnalyticsRetention.ts";
+import { discoverRetentionWorkspacesDetailed } from "./DomainAnalyticsRetention.ts";
 import {
   formatTaggedError,
   isolateWorkerItemDefect,
@@ -36,12 +36,21 @@ export interface DomainPaidRetentionSummary {
   readonly disconnectedAdAccountsScrubbed: number;
   readonly domainPaidCampaignsPurged: number;
   readonly leftoverAdTokensDeleted: number;
+  readonly ok: boolean;
 }
 
 const EMPTY_PAID_RETENTION_SUMMARY: DomainPaidRetentionSummary = {
   disconnectedAdAccountsScrubbed: 0,
   domainPaidCampaignsPurged: 0,
   leftoverAdTokensDeleted: 0,
+  ok: true,
+};
+
+const FAILED_PAID_RETENTION_SUMMARY: DomainPaidRetentionSummary = {
+  disconnectedAdAccountsScrubbed: 0,
+  domainPaidCampaignsPurged: 0,
+  leftoverAdTokensDeleted: 0,
+  ok: false,
 };
 
 const purgePaidCampaignSnapshot = (input: {
@@ -93,7 +102,7 @@ const scrubDisconnectedAdAccount = (input: {
   /** Set once the list shows the account as cleaned up. */
   readonly rewriteId?: string;
   readonly workspaceId: WorkspaceId;
-}): Effect.Effect<number> =>
+}): Effect.Effect<{ readonly ok: boolean; readonly scrubbed: number }> =>
   input.adAccounts
     .rewrite(
       input.adAccountId,
@@ -112,10 +121,10 @@ const scrubDisconnectedAdAccount = (input: {
             )
           : Effect.void,
       ),
-      Effect.map((receipt) => (receipt.changed > 0 ? 1 : 0)),
+      Effect.map((receipt) => ({ ok: true, scrubbed: receipt.changed > 0 ? 1 : 0 })),
       orElseWarnWorkerFailure({
         entityId: input.adAccountId,
-        fallback: () => 0,
+        fallback: () => ({ ok: false, scrubbed: 0 }),
         message: "Failed to scrub disconnected AdAccount history in domain log",
         operation: "scrub_disconnected_ad_account",
         worker: "scheduled-job-prune",
@@ -123,7 +132,7 @@ const scrubDisconnectedAdAccount = (input: {
       }),
       isolateWorkerItemDefect({
         entityId: input.adAccountId,
-        fallback: () => 0,
+        fallback: () => ({ ok: false, scrubbed: 0 }),
         message: "Unexpected defect while scrubbing disconnected AdAccount history in domain log",
         operation: "scrub_disconnected_ad_account",
         worker: "scheduled-job-prune",
@@ -162,9 +171,10 @@ const repairLeftoverAdTokens = (input: {
   readonly store: OperationalStore["Service"];
   readonly tokenAccountIds: readonly string[];
   readonly workspaceId: WorkspaceId;
-}): Effect.Effect<number> =>
+}): Effect.Effect<{ readonly deletedCount: number; readonly ok: boolean }> =>
   Effect.gen(function* () {
     let deletedCount = 0;
+    let ok = true;
     for (const accountRefId of input.tokenAccountIds) {
       if (!input.isDisconnected(accountRefId)) {
         continue;
@@ -178,10 +188,12 @@ const repairLeftoverAdTokens = (input: {
       if (deleted) {
         input.activeTokenAccountIds.delete(accountRefId);
         deletedCount += 1;
+      } else {
+        ok = false;
       }
     }
 
-    return deletedCount;
+    return { deletedCount, ok };
   });
 
 const purgeDisconnectedCampaignSnapshots = (input: {
@@ -194,14 +206,15 @@ const purgeDisconnectedCampaignSnapshots = (input: {
   >;
   readonly peal: (typeof PealApi.Client)["Service"];
   readonly workspaceId: WorkspaceId;
-}): Effect.Effect<number> =>
+}): Effect.Effect<{ readonly ok: boolean; readonly purgedCount: number }> =>
   Effect.gen(function* () {
     if (Option.isNone(input.maybeCampaignSnapshots)) {
-      return 0;
+      return { ok: true, purgedCount: 0 };
     }
 
     const campaignSnapshots = input.maybeCampaignSnapshots.value;
     let purgedCount = 0;
+    let ok = true;
     for (const row of Object.values(input.paidCampaigns)) {
       if (
         input.activeTokenAccountIds.has(row.adAccountId) &&
@@ -221,10 +234,12 @@ const purgeDisconnectedCampaignSnapshots = (input: {
       });
       if (purged) {
         purgedCount += 1;
+      } else {
+        ok = false;
       }
     }
 
-    return purgedCount;
+    return { ok, purgedCount };
   });
 
 const scrubDisconnectedAdAccounts = (input: {
@@ -243,10 +258,10 @@ const scrubDisconnectedAdAccounts = (input: {
   readonly peal: (typeof PealApi.Client)["Service"];
   readonly utcDay: string;
   readonly workspaceId: WorkspaceId;
-}): Effect.Effect<number> =>
+}): Effect.Effect<{ readonly ok: boolean; readonly scrubbedCount: number }> =>
   Effect.gen(function* () {
     if (Option.isNone(input.maybeAdAccounts)) {
-      return 0;
+      return { ok: true, scrubbedCount: 0 };
     }
 
     const adAccounts = input.maybeAdAccounts.value;
@@ -255,6 +270,7 @@ const scrubDisconnectedAdAccounts = (input: {
       ([, account]) => account.status === "disconnected",
     );
     let scrubbedCount = 0;
+    let ok = true;
 
     for (const [rawAdAccountId, account] of disconnected) {
       const decodedAccountId = decodeAdAccountIdOption(rawAdAccountId);
@@ -265,7 +281,7 @@ const scrubDisconnectedAdAccounts = (input: {
       // Only rate-limit receipts with the daily key once the view already looks scrubbed;
       // an account that still shows spend or a real name (e.g. reconnected and disconnected
       // again on the same UTC day) must always scrub immediately.
-      scrubbedCount += yield* scrubDisconnectedAdAccount({
+      const res = yield* scrubDisconnectedAdAccount({
         adAccountId: decodedAccountId.value,
         adAccounts,
         headers: input.headers,
@@ -273,9 +289,13 @@ const scrubDisconnectedAdAccounts = (input: {
         ...(isCleanedUpAdAccount(account) ? { rewriteId: dailyRewriteId } : {}),
         workspaceId: input.workspaceId,
       });
+      scrubbedCount += res.scrubbed;
+      if (!res.ok) {
+        ok = false;
+      }
     }
 
-    return scrubbedCount;
+    return { ok, scrubbedCount };
   });
 
 const pruneWorkspaceDomainPaidData = (input: {
@@ -311,14 +331,15 @@ const pruneWorkspaceDomainPaidData = (input: {
         workspaceId,
       });
 
-      return EMPTY_PAID_RETENTION_SUMMARY;
+      return FAILED_PAID_RETENTION_SUMMARY;
     }
 
-    const [adsView, analyticsView] = yield* Effect.all(
+    const [adsResult, analyticsResult] = yield* Effect.all(
       [
         input.peal.WorkspaceAds.get(workspaceId, { headers: input.headers }).pipe(
+          Effect.map((view) => ({ ok: true, view })),
           orElseWarnWorkerFailure({
-            fallback: () => null,
+            fallback: () => ({ ok: false, view: null }),
             message: "Failed to read WorkspaceAds during domain paid retention",
             operation: "read_workspace_ads_for_retention",
             worker: "scheduled-job-prune",
@@ -326,8 +347,9 @@ const pruneWorkspaceDomainPaidData = (input: {
           }),
         ),
         input.peal.WorkspaceAnalytics.get(workspaceId, { headers: input.headers }).pipe(
+          Effect.map((view) => ({ ok: true, view })),
           orElseWarnWorkerFailure({
-            fallback: () => null,
+            fallback: () => ({ ok: false, view: null }),
             message: "Failed to read WorkspaceAnalytics during domain paid retention",
             operation: "read_workspace_analytics_for_paid_retention",
             worker: "scheduled-job-prune",
@@ -338,6 +360,8 @@ const pruneWorkspaceDomainPaidData = (input: {
       { concurrency: 2 },
     );
 
+    const adsView = adsResult.view;
+    const analyticsView = analyticsResult.view;
     const isDisconnected = (adAccountId: string): boolean =>
       adsView?.accounts[adAccountId]?.status === "disconnected";
 
@@ -346,7 +370,7 @@ const pruneWorkspaceDomainPaidData = (input: {
 
     // Step 1: Repair disconnected accounts whose OAuth token deletion failed earlier so
     // `pruneAnalyticsSnapshots` (which runs next) also drops their `paid_ad` rows in this run.
-    const leftoverAdTokensDeleted = yield* repairLeftoverAdTokens({
+    const leftoverResult = yield* repairLeftoverAdTokens({
       activeTokenAccountIds,
       isDisconnected,
       store: input.store,
@@ -355,7 +379,7 @@ const pruneWorkspaceDomainPaidData = (input: {
     });
 
     // Step 2: Purge paid campaign snapshots whose ad account has no token or is disconnected.
-    const domainPaidCampaignsPurged =
+    const purgeResult =
       analyticsView !== null
         ? yield* purgeDisconnectedCampaignSnapshots({
             activeTokenAccountIds,
@@ -366,10 +390,10 @@ const pruneWorkspaceDomainPaidData = (input: {
             peal: input.peal,
             workspaceId,
           })
-        : 0;
+        : { ok: true, purgedCount: 0 };
 
     // Step 3: Scrub month spend totals, names, and external IDs from disconnected ad accounts.
-    const disconnectedAdAccountsScrubbed =
+    const scrubResult =
       adsView !== null
         ? yield* scrubDisconnectedAdAccounts({
             accounts: adsView.accounts,
@@ -379,16 +403,18 @@ const pruneWorkspaceDomainPaidData = (input: {
             utcDay: input.utcDay,
             workspaceId,
           })
-        : 0;
+        : { ok: true, scrubbedCount: 0 };
 
     return {
-      disconnectedAdAccountsScrubbed,
-      domainPaidCampaignsPurged,
-      leftoverAdTokensDeleted,
+      disconnectedAdAccountsScrubbed: scrubResult.scrubbedCount,
+      domainPaidCampaignsPurged: purgeResult.purgedCount,
+      leftoverAdTokensDeleted: leftoverResult.deletedCount,
+      ok:
+        adsResult.ok && analyticsResult.ok && leftoverResult.ok && purgeResult.ok && scrubResult.ok,
     };
   }).pipe(
     isolateWorkerItemDefect({
-      fallback: () => EMPTY_PAID_RETENTION_SUMMARY,
+      fallback: () => FAILED_PAID_RETENTION_SUMMARY,
       message: "Unexpected defect while pruning domain paid data for workspace",
       operation: "prune_domain_paid_data",
       worker: "scheduled-job-prune",
@@ -420,16 +446,21 @@ export const pruneDomainPaidDataOnce = (
     const maybeAdAccounts = yield* Effect.serviceOption(AdAccount);
     const maybeSql = yield* Effect.serviceOption(SqlClient);
     const headers = yield* maybeAuth.value.internalSystemHeaders("domain-paid-retention");
-    const workspaceIds = yield* discoverRetentionWorkspaces(store, maybeSql);
+    const discovery = yield* discoverRetentionWorkspacesDetailed(store, maybeSql);
 
-    if (workspaceIds.length === 0) {
-      return EMPTY_PAID_RETENTION_SUMMARY;
+    if (discovery.workspaceIds.length === 0) {
+      return {
+        disconnectedAdAccountsScrubbed: 0,
+        domainPaidCampaignsPurged: 0,
+        leftoverAdTokensDeleted: 0,
+        ok: discovery.ok,
+      };
     }
 
     const utcDay = DateTime.formatIso(DateTime.makeUnsafe(nowMs)).slice(0, 10);
 
     const summaries = yield* Effect.forEach(
-      workspaceIds,
+      discovery.workspaceIds,
       (rawWorkspaceId) =>
         pruneWorkspaceDomainPaidData({
           headers,
@@ -446,15 +477,20 @@ export const pruneDomainPaidDataOnce = (
     let domainPaidCampaignsPurged = 0;
     let disconnectedAdAccountsScrubbed = 0;
     let leftoverAdTokensDeleted = 0;
+    let ok = discovery.ok;
     for (const summary of summaries) {
       domainPaidCampaignsPurged += summary.domainPaidCampaignsPurged;
       disconnectedAdAccountsScrubbed += summary.disconnectedAdAccountsScrubbed;
       leftoverAdTokensDeleted += summary.leftoverAdTokensDeleted;
+      if (!summary.ok) {
+        ok = false;
+      }
     }
 
     return {
       disconnectedAdAccountsScrubbed,
       domainPaidCampaignsPurged,
       leftoverAdTokensDeleted,
+      ok,
     };
   });

@@ -2285,6 +2285,23 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
       upsertWorkspaceBilling: (snapshot) =>
         Ref.update(stateRef, (state) => withWorkspaceBilling(state, snapshot)),
 
+      activateMetaDeletionRequest: (confirmationCode, readyAtIso) =>
+        Ref.update(stateRef, (state) => {
+          const existing = state.metaDeletionRequests.get(confirmationCode);
+          if (existing === undefined || existing.status !== "revoking") {
+            return state;
+          }
+
+          const next = new Map(state.metaDeletionRequests);
+          next.set(confirmationCode, {
+            ...existing,
+            createdAtIso: readyAtIso,
+            status: "pending_purge",
+          });
+
+          return { ...state, metaDeletionRequests: next };
+        }),
+
       completePendingMetaDeletionRequests: (createdBeforeMs, completedAtMs) =>
         Ref.modify(stateRef, (state) => {
           const completedAtIso = DateTime.formatIso(DateTime.makeUnsafe(completedAtMs));
@@ -2311,6 +2328,19 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             completed,
             completed > 0 ? { ...state, metaDeletionRequests: next } : state,
           ] as const;
+        }),
+
+      deleteMetaDeletionRequest: (confirmationCode) =>
+        Ref.update(stateRef, (state) => {
+          const existing = state.metaDeletionRequests.get(confirmationCode);
+          if (existing === undefined || existing.status !== "revoking") {
+            return state;
+          }
+
+          const next = new Map(state.metaDeletionRequests);
+          next.delete(confirmationCode);
+
+          return { ...state, metaDeletionRequests: next };
         }),
 
       getMetaDeletionRequest: (confirmationCode) =>

@@ -260,7 +260,7 @@ export const pealMetaDeletionRequests = pgTable("peal_meta_deletion_requests", {
   confirmationCode: text("confirmation_code").primaryKey(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   provider: text("provider").notNull(), // "facebook" | "threads"
-  status: text("status").notNull(), // "pending_purge" | "completed"
+  status: text("status").notNull(), // "revoking" | "pending_purge" | "completed"
 });
 
 /** The Stripe webhook events that were processed to their end, so a repeated one is skipped. */
