@@ -58,6 +58,7 @@ import type {
 import { isEmailOnDomain, syncDirectoryMember } from "./DirectoryMembers.ts";
 import {
   checkConfirmationLink,
+  chosenPasswordIdentifier,
   confirmationLinkSent,
   confirmWithPassword,
   dropUnconfirmedAccess,
@@ -863,11 +864,15 @@ const buildBetterAuthInstance = (input: {
         survivingOwnersByWorkspace: Readonly<Record<string, readonly string[]>>,
       ) => Promise<void>)
     | null = null;
-  let cleanupDeletedUserPluginData: ((userId: string) => Promise<void>) | null = null;
+  let cleanupDeletedUserPluginData: ((userId: string, email: string) => Promise<void>) | null =
+    null;
   let dropAccessBeforeConfirmation: ((userId: string) => Promise<void>) | null = null;
   let isGrantActive: ((key: OAuthGrantKey) => Promise<boolean>) | null = null;
 
   const auth = betterAuth({
+    account: {
+      encryptOAuthTokens: true,
+    },
     advanced: {
       disableCSRFCheck: false,
       disableOriginCheck: false,
@@ -1103,7 +1108,7 @@ const buildBetterAuthInstance = (input: {
         afterDelete: async (deletedUser) => {
           await Effect.runPromise(cleanupDeletedUserOperationalData(store, deletedUser.id));
           if (cleanupDeletedUserPluginData !== null) {
-            await cleanupDeletedUserPluginData(deletedUser.id);
+            await cleanupDeletedUserPluginData(deletedUser.id, deletedUser.email);
           }
         },
         beforeDelete: async (targetUser) => {
@@ -1307,7 +1312,7 @@ const buildBetterAuthInstance = (input: {
   isGrantActive = async (key) =>
     (await findOAuthGrant((await auth.$context).adapter, key)) !== null;
 
-  cleanupDeletedUserPluginData = async (userId: string) => {
+  cleanupDeletedUserPluginData = async (userId: string, email: string) => {
     const ctx = await auth.$context;
     for (const model of [
       "oauthAccessToken",
@@ -1328,6 +1333,24 @@ const buildBetterAuthInstance = (input: {
         });
       } catch {
         // Table may already be empty or cascaded by Postgres foreign-key constraints.
+      }
+    }
+
+    const verificationSelectors: readonly Where[] = [
+      { field: "value", value: userId },
+      { field: "identifier", value: chosenPasswordIdentifier(userId) },
+      ...(email !== ""
+        ? [{ field: "identifier", mode: "insensitive" as const, value: email }]
+        : []),
+    ];
+    for (const selector of verificationSelectors) {
+      try {
+        await ctx.adapter.deleteMany({
+          model: "verification",
+          where: [selector],
+        });
+      } catch {
+        // Table may already be empty.
       }
     }
   };

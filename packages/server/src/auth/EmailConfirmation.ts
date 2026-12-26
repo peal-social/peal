@@ -22,7 +22,7 @@ const CHOSEN_PASSWORD_SECONDS = 60 * 60;
  * directory or a sign-in provider created it. It is not a password anyone can sign in with: it
  * only lets another browser that opens the link ask for it.
  */
-const chosenPasswordIdentifier = (userId: string) => `signup-password-${userId}`;
+export const chosenPasswordIdentifier = (userId: string) => `signup-password-${userId}`;
 
 /** Shows that this browser opened a confirmation link and still has to enter the password. */
 const OPENED_LINK_COOKIE_NAME = "confirm_email";
