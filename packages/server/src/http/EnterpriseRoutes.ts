@@ -404,8 +404,24 @@ const oauthGrantsResponse = (
     })),
   });
 
-const clientIpHeader = (request: HttpServerRequest.HttpServerRequest): string =>
-  request.headers["x-forwarded-for"] ?? "127.0.0.1";
+/**
+ * Resolves the visitor IP forwarded to PostHog behind Cloudflare Tunnel, matching `RequestCallers`:
+ * prefer `cf-connecting-ip`, then the proxy-appended rightmost `x-forwarded-for` entry, then the
+ * socket remote address.
+ */
+const clientIpHeader = (request: HttpServerRequest.HttpServerRequest): string => {
+  const cfIp = request.headers["cf-connecting-ip"]?.trim();
+  if (cfIp !== undefined && cfIp.length > 0) {
+    return cfIp;
+  }
+
+  const forwarded = request.headers["x-forwarded-for"]?.split(",").at(-1)?.trim();
+  if (forwarded !== undefined && forwarded.length > 0) {
+    return forwarded;
+  }
+
+  return Option.getOrElse(request.remoteAddress, () => "127.0.0.1");
+};
 
 /**
  * Enterprise HTTP routes layer:

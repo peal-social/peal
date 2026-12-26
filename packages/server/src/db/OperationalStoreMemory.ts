@@ -61,6 +61,7 @@ const TERMINAL_SCHEDULED_JOB_STATUSES: ReadonlySet<string> = new Set([
 ]);
 
 interface MemoryStoreState {
+  readonly analyticsOptOuts: ReadonlySet<string>;
   readonly apiKeys: ReadonlyMap<string, PersistedApiKeyRecord>;
   readonly auditEvents: readonly AuditEventRecord[];
   readonly byoXApps: ReadonlyMap<string, ByoXAppRecord>;
@@ -125,6 +126,7 @@ const withToken = (
 };
 
 const emptyMemoryState: MemoryStoreState = {
+  analyticsOptOuts: new Set(),
   apiKeys: new Map(),
   auditEvents: [],
   byoXApps: new Map(),
@@ -223,10 +225,14 @@ const removeUserFromMemoryState = (state: MemoryStoreState, userId: string) => {
     }
   }
 
+  const nextAnalyticsOptOuts = new Set(state.analyticsOptOuts);
+  nextAnalyticsOptOuts.delete(userId);
+
   return {
     deletedMemberships,
     nextState: {
       ...state,
+      analyticsOptOuts: nextAnalyticsOptOuts,
       apiKeys: nextApiKeys,
       memberships: nextMemberships,
     },
@@ -1056,11 +1062,14 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           nextByoXApps.delete(workspaceId);
           const nextBilling = new Map(state.workspaceBilling);
           nextBilling.delete(workspaceId);
+          const nextAnalyticsOptOuts = new Set(state.analyticsOptOuts);
+          nextAnalyticsOptOuts.delete(workspaceId);
 
           return [
             { purgedTables: 18 },
             {
               ...state,
+              analyticsOptOuts: nextAnalyticsOptOuts,
               apiKeys: nextApiKeys,
               auditEvents: state.auditEvents.filter((e) => e.workspaceId !== workspaceId),
               byoXApps: nextByoXApps,
@@ -2225,6 +2234,50 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
           return [nextState !== state, nextState] as const;
         }),
+
+      isAnalyticsOptedOut: (subjectIds) =>
+        Effect.map(Ref.get(stateRef), (state) =>
+          subjectIds.some((id) => {
+            const trimmed = id.trim();
+            return trimmed.length > 0 && state.analyticsOptOuts.has(trimmed);
+          }),
+        ),
+
+      recordAnalyticsOptOut: (subjectId) => {
+        const trimmed = subjectId.trim();
+        if (trimmed.length === 0) {
+          return Effect.void;
+        }
+
+        return Ref.update(stateRef, (state) => {
+          if (state.analyticsOptOuts.has(trimmed)) {
+            return state;
+          }
+
+          const next = new Set(state.analyticsOptOuts);
+          next.add(trimmed);
+
+          return { ...state, analyticsOptOuts: next };
+        });
+      },
+
+      removeAnalyticsOptOut: (subjectId) => {
+        const trimmed = subjectId.trim();
+        if (trimmed.length === 0) {
+          return Effect.void;
+        }
+
+        return Ref.update(stateRef, (state) => {
+          if (!state.analyticsOptOuts.has(trimmed)) {
+            return state;
+          }
+
+          const next = new Set(state.analyticsOptOuts);
+          next.delete(trimmed);
+
+          return { ...state, analyticsOptOuts: next };
+        });
+      },
 
       upsertWorkspaceBilling: (snapshot) =>
         Ref.update(stateRef, (state) => withWorkspaceBilling(state, snapshot)),

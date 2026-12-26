@@ -2267,6 +2267,7 @@ export const OperationalStorePostgres: Layer.Layer<
                 WHERE user_id = ${userId} AND revoked = false
                 RETURNING id
               `;
+              yield* sql`DELETE FROM peal_analytics_opt_outs WHERE subject_id = ${userId}`;
 
               return {
                 deletedMemberships: deletedMembershipRows.length,
@@ -2303,6 +2304,7 @@ export const OperationalStorePostgres: Layer.Layer<
               yield* sql`DELETE FROM peal_workspace_memberships WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_domain_sync_marks WHERE workspace_id = ${workspaceId}`;
               yield* sql`DELETE FROM peal_job_turns WHERE workspace_id = ${workspaceId}`;
+              yield* sql`DELETE FROM peal_analytics_opt_outs WHERE subject_id = ${workspaceId}`;
               yield* deletePlatformWorkspaceTables(sql, workspaceId);
 
               return { purgedTables: 18 + PLATFORM_STORE_TABLE_COUNT };
@@ -3355,6 +3357,52 @@ export const OperationalStorePostgres: Layer.Layer<
             onSuccess: (rows) => rows.length > 0,
           }),
         ),
+
+      isAnalyticsOptedOut: (subjectIds) => {
+        const normalized = Array.from(
+          new Set(subjectIds.map((id) => id.trim()).filter((id) => id.length > 0)),
+        );
+        if (normalized.length === 0) {
+          return Effect.succeed(false);
+        }
+
+        return sql`
+          SELECT subject_id
+          FROM peal_analytics_opt_outs
+          WHERE ${sql.in("subject_id", normalized)}
+          LIMIT 1
+        `.pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) => rows.length > 0,
+          }),
+        );
+      },
+
+      recordAnalyticsOptOut: (subjectId) => {
+        const trimmed = subjectId.trim();
+        if (trimmed.length === 0) {
+          return Effect.void;
+        }
+
+        return sql`
+          INSERT INTO peal_analytics_opt_outs (subject_id)
+          VALUES (${trimmed})
+          ON CONFLICT (subject_id) DO NOTHING
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError));
+      },
+
+      removeAnalyticsOptOut: (subjectId) => {
+        const trimmed = subjectId.trim();
+        if (trimmed.length === 0) {
+          return Effect.void;
+        }
+
+        return sql`
+          DELETE FROM peal_analytics_opt_outs
+          WHERE subject_id = ${trimmed}
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError));
+      },
 
       upsertWorkspaceBilling: (snapshot) =>
         sql`

@@ -891,6 +891,13 @@ export interface OperationalStoreShape {
     readonly cooldownMs: number;
     readonly workspaceId: string;
   }) => Effect.Effect<boolean, OperationalStoreError>;
+
+  // GDPR Art. 21 server-side analytics opt-out suppression
+  readonly isAnalyticsOptedOut: (
+    subjectIds: readonly string[],
+  ) => Effect.Effect<boolean, OperationalStoreError>;
+  readonly recordAnalyticsOptOut: (subjectId: string) => Effect.Effect<void, OperationalStoreError>;
+  readonly removeAnalyticsOptOut: (subjectId: string) => Effect.Effect<void, OperationalStoreError>;
 }
 
 /**
