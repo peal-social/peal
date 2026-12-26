@@ -31,7 +31,10 @@ import { prunePostgresDomainRetentionOnce } from "../runtime/PostgresClusterRunt
 import type { PostHogService } from "../telemetry/PostHogService.ts";
 import { runAccountBillingOnce } from "./AccountBillingWorker.ts";
 import { runAccountLimitsOnce } from "./AccountLimitsWorker.ts";
-import { pruneDomainOrganicMetricsOnce } from "./DomainAnalyticsRetention.ts";
+import {
+  discoverPostgresRetentionWorkspaces,
+  pruneDomainOrganicMetricsOnce,
+} from "./DomainAnalyticsRetention.ts";
 import { pruneDomainPaidDataOnce } from "./DomainPaidRetention.ts";
 import { pruneDomainSocialDataOnce } from "./DomainSocialRetention.ts";
 import { scrubLegacyWebhookSecretsOnce } from "./DomainWebhookRetention.ts";
@@ -433,9 +436,15 @@ export const runScheduledJobRetentionOnce = (
         }),
       );
 
+    const discovered = Option.isSome(maybeSql)
+      ? yield* discoverPostgresRetentionWorkspaces(maybeSql.value)
+      : undefined;
+    const discoveredWorkspaces = discovered?.workspaces;
+    const discoveredWorkspacesOk = discovered?.ok ?? true;
+
     // Run domain paid retention BEFORE `pruneAnalyticsSnapshots` so leftover tokens for
     // disconnected ad accounts are deleted first and their `paid_ad` snapshot rows go in the same run.
-    const domainPaidRetention = yield* pruneDomainPaidDataOnce(nowMs);
+    const domainPaidRetention = yield* pruneDomainPaidDataOnce(nowMs, discoveredWorkspaces);
     const domainPaidCampaignsPurged = domainPaidRetention.domainPaidCampaignsPurged;
     const disconnectedAdAccountsScrubbed = domainPaidRetention.disconnectedAdAccountsScrubbed;
     const leftoverAdTokensDeleted = domainPaidRetention.leftoverAdTokensDeleted;
@@ -582,7 +591,10 @@ export const runScheduledJobRetentionOnce = (
       domainDedupeRowsPruned = domainSummary.totalPruned;
     }
 
-    const domainOrganicRetention = yield* pruneDomainOrganicMetricsOnce(nowMs);
+    const domainOrganicRetention = yield* pruneDomainOrganicMetricsOnce(
+      nowMs,
+      discoveredWorkspaces?.analyticsWorkspaces,
+    );
     const domainOrganicMetricsForgotten = domainOrganicRetention.forgotten;
     const domainOrganicEventsTrimmed = domainOrganicRetention.eventsTrimmed;
     const legacyWebhookSecretsScrubbed = yield* scrubLegacyWebhookSecretsOnce();
@@ -593,6 +605,7 @@ export const runScheduledJobRetentionOnce = (
 
     let metaDeletionRequestsCompleted = 0;
     if (
+      discoveredWorkspacesOk &&
       analyticsSnapshotsPurgeOk &&
       domainPaidRetention.ok &&
       domainOrganicRetention.ok &&

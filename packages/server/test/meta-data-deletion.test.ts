@@ -1,3 +1,4 @@
+import { PgClient } from "@effect/sql-pg";
 import { describe, expect, it } from "@effect/vitest";
 import {
   ConnectAdAccount,
@@ -11,8 +12,11 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
+import * as Reactivity from "effect/reactivity/Reactivity";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import * as SqlError from "effect/sql/SqlError";
 import { AuthService } from "../src/auth/AuthService.ts";
 import { TokenVault } from "../src/auth/TokenVault.ts";
 import type { OperationalStoreShape } from "../src/db/OperationalStore.ts";
@@ -831,6 +835,42 @@ describe("Meta & Threads data deletion status tracking and lookup", () => {
             Effect.provideService(SocialAccount, socialAccounts),
           );
           expect(socialFailSummary.metaDeletionRequestsCompleted).toBe(0);
+          expect((yield* store.getMetaDeletionRequest(postBody.confirmation_code))?.status).toBe(
+            "pending_purge",
+          );
+
+          // 3b. Postgres workspace discovery failure keeps request pending_purge even when per-step lists are empty
+          // (omit SocialAccount so pruneDomainSocialDataOnce short-circuits ok: true and only discoveredWorkspacesOk gates completion)
+          const sqlOutage = Effect.fail(
+            new SqlError.SqlError({
+              reason: new SqlError.ConnectionError({
+                cause: new Error("synthetic discovery outage"),
+                message: "synthetic discovery outage",
+              }),
+            }),
+          );
+          const failingSql = yield* SqlClient.make({
+            acquirer: Effect.succeed({
+              execute: () => sqlOutage,
+              executeRaw: () => sqlOutage,
+              executeStream: () => {
+                throw new Error("unused");
+              },
+              executeUnprepared: () => sqlOutage,
+              executeValues: () => sqlOutage,
+              executeValuesUnprepared: () => sqlOutage,
+            }),
+            compiler: PgClient.makeCompiler(),
+            driver: "pg",
+            spanAttributes: [],
+          }).pipe(Effect.provide(Reactivity.layer));
+          const discoveryFailSummary = yield* runScheduledJobRetentionOnce().pipe(
+            Effect.provideService(OperationalStore, store),
+            Effect.provideService(AuthService, auth),
+            Effect.provideService(PealApi.Client, peal),
+            Effect.provideService(SqlClient.SqlClient, failingSql),
+          );
+          expect(discoveryFailSummary.metaDeletionRequestsCompleted).toBe(0);
           expect((yield* store.getMetaDeletionRequest(postBody.confirmation_code))?.status).toBe(
             "pending_purge",
           );
