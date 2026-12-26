@@ -1,0 +1,60 @@
+---
+title: n8n community node
+description: Schedule posts, upload media, sync analytics, propose ad Change Sheets, and trigger n8n workflows from Peal webhooks.
+sources: []
+---
+
+Install the official MIT-licensed package `@peal-social/n8n-nodes-peal` in n8n Cloud or self-hosted n8n (Node.js 24+ and n8n 2.x+).
+
+1. Open **Settings → Community Nodes** in n8n.
+2. Select **Install a community node**.
+3. Enter `@peal-social/n8n-nodes-peal` and confirm.
+
+## Connect your workspace
+
+The package includes two credentials for calling the Peal API and one for verifying webhooks.
+
+### Peal API (API key)
+
+1. In Peal, open **Settings → API Keys → Create API key** as a workspace owner.
+2. Pick the scopes your workflow needs (`workspace:read`, `workspace:write`, `workspace:publish`, `ads:read`, `ads:propose`).
+3. In n8n, create a **Peal API** credential with your `peal_sk_...` key and leave **API Base URL** set to `https://api.peal.social` (or your self-hosted origin without `/v1`).
+
+Leave **Workspace ID** empty to discover it automatically from `GET /v1/usage`. Fill in **Workspace ID** if your key omits `workspace:read` (for example, an `ads:read`-only key).
+
+### Peal OAuth2 API (OAuth 2.1 with PKCE)
+
+1. Copy the **OAuth Redirect URL** from n8n's **Peal OAuth2 API** credential screen.
+2. In Peal, open **Settings → OAuth** and register an app with that exact redirect URL. Apps created in Settings receive `workspace:read` and `workspace:write`, matching the credential's default scopes.
+3. Choose **Confidential (HTTPS Redirect)** for hosted n8n (`https://...`) and paste the Client ID and Client Secret, or **Public / Localhost (PKCE Only)** for local loopback URLs (`http://localhost:5678/...`).
+4. If your OAuth client was registered via the enterprise OAuth API or Dynamic Client Registration (`POST /api/auth/oauth2/register`) with additional scopes such as `offline_access`, `workspace:publish`, `ads:read`, or `ads:propose`, turn on **Use Custom Scopes** and list the scopes allowed by that client.
+5. Connect the credential and pick one workspace on Peal's consent page.
+
+## Receive webhooks with Peal Trigger
+
+Peal requires a signed-in workspace owner to register or remove webhook endpoints, so **Peal Trigger** does not call the registration API.
+
+1. Add **Peal Trigger** to a workflow and copy its Production (or Test) Webhook URL.
+2. In Peal, open **Settings → Webhooks**, register that HTTPS URL, and copy the signing secret (`whsec_...`).
+3. Save the secret in a **Peal Webhook API** credential in n8n.
+4. Pick **All Events** or any of Peal's 23 subscribable event types under **Specific Events**.
+
+Every request is verified with Standard Webhooks HMAC-SHA256 (`webhook-id`, `webhook-timestamp`, `webhook-signature`). Invalid or stale deliveries receive `401`. Valid deliveries for unselected events receive `200` so Peal does not retry them. Turn on **Accept Test Events** (enabled by default) to receive synthetic test deliveries from Peal Settings or **Webhook → Send Test Event**.
+
+## What the Peal node can do
+
+The **Peal** action node works in regular workflows and as an AI Agent tool (`usableAsTool: true`):
+
+- **Post**: create (draft, publish now, or schedule), update, get, get many (with optional `profileId` join and `Simplified` / `Raw` / `Selected Fields` output), validate, schedule, cancel, submit for review, and retry a failed target.
+- **Media**: upload binary files directly to presigned storage (single-PUT up to 90 MiB and S3 multipart above 90 MiB with SHA-256 verification and automatic abort on interruption), import from a public HTTPS URL, delete, abort an upload, and renew multipart part URLs.
+- **Connection & Profile**: list or inspect connected accounts, connect Bluesky with an app password, run hosted or headless customer connect sessions, and create, upsert, get, or list customer profiles.
+- **Queue & Review**: read or replace recurring queue slots, and create, list, or revoke client review batches.
+- **Analytics**: list organic account metrics, organic post metrics (including `202` backfill-pending status), paid ad metrics, incremental deltas, and workspace summaries.
+- **Ad**: inspect ad accounts and proposals, get a Change Sheet, propose a Change Sheet, or propose a linked ad change (`linkedPostId` / `campaignId`) for owner approval.
+- **Webhook & Workspace**: list webhook endpoints, send test events, replay failed deliveries, and read usage, entitlements, members, API keys, OAuth apps, and platform capabilities.
+
+Actions that always require a person in the browser (approving posts, approving or undoing ad Change Sheets, managing billing or team roles, and registering webhooks) stay out of the node. See [What always needs a person](/docs/agents/permissions#what-always-needs-a-person).
+
+## Source and license
+
+The source code lives at [github.com/peal-social/peal-n8n](https://github.com/peal-social/peal-n8n) under the MIT licence.

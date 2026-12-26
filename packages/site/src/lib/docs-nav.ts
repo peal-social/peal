@@ -187,11 +187,15 @@ export const docsNav: readonly DocsNavSection[] = [
           { icon: "terminal", id: "developers/cli" },
         ],
       },
+      {
+        label: "Integrations",
+        pages: [{ icon: "package", id: "developers/n8n", label: "n8n" }],
+      },
     ],
     id: "developers",
     label: "Developers",
     summary:
-      "Authentication, retries, errors, publishing, media uploads, webhooks, live updates, SDKs, and the CLI.",
+      "Authentication, retries, errors, publishing, media uploads, webhooks, live updates, SDKs, the CLI, and n8n.",
   },
   {
     groups: [],
