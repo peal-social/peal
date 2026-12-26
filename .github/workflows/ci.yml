@@ -540,11 +540,26 @@ jobs:
           key: ms-playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/e2e/package.json', 'bun.lock') }}
 
   prove:
-    name: Formal SMT Proofs (Z3 via Node Vitest)
+    name: Formal SMT Proofs (${{ matrix.name }})
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The three slowest proofs run away from the rest and from each other. Whatever these two
+          # do not name is in the last one, so a new proof always runs.
+          - name: Ad approval
+            key: approval
+            args: ApproveAdChangeDecision.prove
+          - name: Ad account
+            key: account
+            args: AdAccount
+          - name: Everything else
+            key: rest
+            args: --exclude **/ApproveAdChangeDecision.prove.test.ts --exclude **/AdAccount*.prove.test.ts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -555,20 +570,32 @@ jobs:
             packages
           sparse-checkout-cone-mode: true
 
-      - id: setup
-        uses: ./.github/actions/setup-peal
+      - uses: ./.github/actions/setup-peal
         with:
           install-args: "--frozen-lockfile --filter peal --filter @peal/domain --ignore-scripts"
-          cache-key-prefix: vp-prove
 
-      - name: Run all 10 formal SMT proofs in parallel (cached when domain/shared unchanged)
-        run: bun run test:prove
+      # Without bun.lock in the key: the task compares the installed files the proofs read, so a
+      # dependency they do not use leaves their results valid (`prove` in vite.config.ts).
+      - id: proofs
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.vite/task-cache
+          key: vp-prove-${{ matrix.key }}-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: |
+            vp-prove-${{ matrix.key }}-${{ runner.os }}-${{ runner.arch }}-
 
-      - if: github.ref == 'refs/heads/main' && steps.setup.outputs.cache-hit != 'true'
+      - name: Run the proofs (cached while nothing they read changes)
+        env:
+          PROOFS: ${{ matrix.args }}
+        run: |
+          read -ra proofs <<< "$PROOFS"
+          ./node_modules/.bin/vp run prove "${proofs[@]}"
+
+      - if: github.ref == 'refs/heads/main' && steps.proofs.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: node_modules/.vite/task-cache
-          key: vp-prove-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-${{ github.sha }}
+          key: vp-prove-${{ matrix.key }}-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
 
   postgres-persistence:
     name: PostgreSQL 18 Persistence E2E

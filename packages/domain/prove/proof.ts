@@ -1,3 +1,4 @@
+import type * as Aggregate from "@alchemy.run/domain/Aggregate";
 import type * as Prove from "@alchemy.run/domain/Prove";
 
 /**
@@ -59,6 +60,26 @@ export const holdsFor = (
   }
 
   return problems;
+};
+
+/**
+ * The same aggregate with only these commands, to prove them apart from the others. A command is
+ * proved from every state the rules allow, so the proof of one takes nothing from the proof of
+ * another. `holdsFor` reports a command that is not among them.
+ */
+export const onlyCommands = (
+  aggregate: Aggregate.Any,
+  commands: readonly string[],
+): Aggregate.Any => {
+  const definition = {
+    ...aggregate.definition,
+    commands: aggregate.definition.commands.filter((command) => commands.includes(command.tag)),
+  };
+
+  return new Proxy(aggregate, {
+    get: (target, key: keyof Aggregate.Any): unknown =>
+      key === "definition" ? definition : target[key],
+  });
 };
 
 /** The ad account and approval proofs take over two minutes each on a busy machine. */
