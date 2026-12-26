@@ -91,11 +91,15 @@ export const docsNav: readonly DocsNavSection[] = [
           { icon: "wrench", id: "guides/troubleshooting" },
         ],
       },
+      {
+        label: "Integrations",
+        pages: [{ icon: "zap", id: "guides/zapier", label: "Zapier" }],
+      },
     ],
     id: "guides",
     label: "Guides",
     summary:
-      "Step-by-step guides to the Peal app: connecting accounts, scheduling, approvals, analytics, ads, roles, and billing.",
+      "Step-by-step guides to the Peal app: connecting accounts, scheduling, approvals, analytics, ads, roles, billing, and Zapier.",
   },
   {
     groups: [
