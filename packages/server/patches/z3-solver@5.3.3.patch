@@ -1,0 +1,14 @@
+diff --git a/build/z3-built.js b/build/z3-built.js
+index 33800f7..ddc92b9 100644
+--- a/build/z3-built.js
++++ b/build/z3-built.js
+@@ -1812,8 +1812,7 @@ var ASM_CONSTS = {
+         /** @suppress {checkTypes} */
+         wasmTableMirror[funcPtr] = func = wasmTable.get(funcPtr);
+       }
+-      /** @suppress {checkTypes} */
+-      assert(wasmTable.get(funcPtr) == func, 'JavaScript-side Wasm function table mirror is out of date!');
++      // (Changed by Peal: a debug check that read the table again on every call is gone.)
+       return func;
+     };
+   var invokeEntryPoint = (ptr, arg) => {
