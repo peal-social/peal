@@ -1728,7 +1728,7 @@ const startPublishing = (input: {
   });
 
 /** How many scheduled posts go out at the same time. */
-const PUBLISH_SLOTS = 64;
+const PUBLISH_SLOTS = 32;
 
 /**
  * No workspace takes every slot, and neither do the accounts on servers that anyone can run, whose

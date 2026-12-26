@@ -62,6 +62,10 @@ export const makeJobWake = <Kind extends string = string>(): JobWake<Kind> => {
         if (runAtMs <= nowMs) {
           state.lastDueSeq = state.seq;
           signalWaiters(state);
+        } else if (state.nextRunAtMs !== null && state.nextRunAtMs <= nowMs) {
+          state.lastDueSeq = state.seq;
+          state.nextRunAtMs = runAtMs;
+          signalWaiters(state);
         } else if (state.nextRunAtMs === null || runAtMs < state.nextRunAtMs) {
           state.nextRunAtMs = runAtMs;
           signalWaiters(state);

@@ -212,6 +212,41 @@ describe("JobWake coordinator", () => {
       yield* Fiber.join(futureWaiter);
     }),
   );
+
+  it.effect(
+    "promotes an already-due nextRunAtMs when a later future job is notified while the worker is busy",
+    () =>
+      Effect.gen(function* () {
+        const wake = makeJobWake<"publishPost">();
+        const startMs = yield* Clock.currentTimeMillis;
+
+        // Job A scheduled for +2s while worker is busy (wait() has not cleared nextRunAtMs yet).
+        yield* wake.notify("publishPost", startMs + 2_000);
+        const markBeforeJobB = wake.snapshot("publishPost");
+
+        // Clock advances past Job A (+3s) and Job B is scheduled for +5s.
+        yield* TestClock.adjust("3 seconds");
+        yield* wake.notify("publishPost", startMs + 5_000);
+
+        // First wait wakes immediately because Job A was already due.
+        const firstWaiter = yield* Effect.forkChild(
+          wake.wait("publishPost", "10 minutes", markBeforeJobB),
+        );
+        yield* yieldTurns(4);
+        expect(firstWaiter.pollUnsafe()).toBeDefined();
+        yield* Fiber.join(firstWaiter);
+
+        // Second wait MUST still wake at +5s for Job B (not sleep 10 minutes).
+        const markAfterJobA = wake.snapshot("publishPost");
+        const secondWaiter = yield* Effect.forkChild(
+          wake.wait("publishPost", "10 minutes", markAfterJobA),
+        );
+        yield* TestClock.adjust("1 second");
+        expect(secondWaiter.pollUnsafe()).toBeUndefined();
+        yield* TestClock.adjust("1 second");
+        yield* Fiber.join(secondWaiter);
+      }),
+  );
 });
 
 describe("immediate worker wake on enqueue", () => {
@@ -896,7 +931,7 @@ describe("immediate worker wake on enqueue", () => {
             }).pipe(Layer.provide(withoutWakeLayer)),
           );
           yield* Deferred.await(firstClaimFinished);
-          yield* yieldTurns();
+          yield* yieldTurns(32);
 
           const nowMs = yield* Clock.currentTimeMillis;
           yield* store.enqueueJob({

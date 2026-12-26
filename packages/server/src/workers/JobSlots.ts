@@ -22,10 +22,17 @@ const renewActiveLeases = (
 ): Effect.Effect<void> =>
   Effect.gen(function* () {
     const nowMs = yield* Clock.currentTimeMillis;
+    const dueJobs: ScheduledJobRecord[] = [];
     for (const [job, renewedMs] of renewedAtMs) {
       if (nowMs - renewedMs >= DEFAULT_JOB_LEASE_MS / 5) {
         renewedAtMs.set(job, nowMs);
-        yield* store.renewJobLease(job.workspaceId, job.id, job.attempts).pipe(
+        dueJobs.push(job);
+      }
+    }
+    yield* Effect.forEach(
+      dueJobs,
+      (job) =>
+        store.renewJobLease(job.workspaceId, job.id, job.attempts).pipe(
           catchAndWarnWorkerFailure({
             entityId: job.id,
             message: `Failed to renew the lease of a running ${job.kind} job`,
@@ -33,9 +40,9 @@ const renewActiveLeases = (
             worker,
             workspaceId: job.workspaceId,
           }),
-        );
-      }
-    }
+        ),
+      { concurrency: 4, discard: true },
+    );
   });
 
 /**

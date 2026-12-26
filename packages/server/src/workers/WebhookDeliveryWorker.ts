@@ -230,7 +230,7 @@ const persistWebhookAttempt = (input: {
 };
 
 /** How many deliveries are under way at the same time, and how many of them for one workspace. */
-const WEBHOOK_SLOTS = 64;
+const WEBHOOK_SLOTS = 32;
 const WEBHOOK_JOB_SHARE: JobShare = { ...UNLIMITED_JOB_SHARE, perWorkspace: 4 };
 
 const UNREADABLE_ENDPOINT_REASON = "Peal couldn't read this endpoint's signing secret";

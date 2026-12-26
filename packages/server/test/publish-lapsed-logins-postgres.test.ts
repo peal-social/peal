@@ -275,15 +275,18 @@ describe.skipIf(postgresUrl.length === 0)(
               );
 
               // Wait until all 40 scheduled publish jobs are persisted by the domain saga.
-              for (let attempt = 0; attempt < 200; attempt += 1) {
+              let persistedJobs = 0;
+              for (let attempt = 0; attempt < 400; attempt += 1) {
                 const rows = yield* sql`
                   SELECT count(*)::int AS total FROM peal_scheduled_jobs WHERE kind = 'publishPost'
                 `;
-                if (Number(rows[0]?.["total"] ?? 0) >= WORKSPACE_COUNT) {
+                persistedJobs = Number(rows[0]?.["total"] ?? 0);
+                if (persistedJobs >= WORKSPACE_COUNT) {
                   break;
                 }
                 yield* Effect.sleep("25 millis");
               }
+              expect(persistedJobs).toBeGreaterThanOrEqual(WORKSPACE_COUNT);
 
               // Probe unrelated SQL queries on the same 24-connection pool throughout the renewal burst.
               const done = yield* Deferred.make<void>();
