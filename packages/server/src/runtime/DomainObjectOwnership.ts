@@ -1,3 +1,8 @@
+import {
+  scrubbedSocialDisplayName,
+  scrubbedSocialExternalAccountId,
+  scrubbedSocialHandle,
+} from "@peal/domain";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -134,7 +139,7 @@ const escapeLikePattern = (value: string): string =>
  */
 const storedField = (
   sql: SqlClient,
-  path: readonly ["event" | "state", "_tag" | "members" | "workspaceId"],
+  path: readonly ["event" | "state", "_tag" | "members" | "status" | "workspaceId"],
   text: string,
 ) => sql`
   CASE WHEN value LIKE ${`%${escapeLikePattern(text)}%`} ESCAPE '\\' THEN
@@ -254,6 +259,75 @@ export const listUnfollowedMediaDeletions = (
   })(undefined).pipe(
     Effect.map((rows) =>
       rows.map((row) => ({ mediaId: row.media_id, workspaceId: row.workspace_id })),
+    ),
+  );
+
+const SOCIAL_ACCOUNT_OBJECT_PREFIX = "Peal.SocialAccountAggregate/";
+const UnscrubbedSocialAccountRow = Schema.Struct({
+  social_account_id: Schema.String,
+  workspace_id: Schema.String,
+});
+
+const SCRUBBED_SOCIAL_DISPLAY_NAME_PATTERN = `%${escapeLikePattern(`"displayName":${JSON.stringify(scrubbedSocialDisplayName)}`)}%`;
+const SCRUBBED_SOCIAL_HANDLE_PATTERN = `%${escapeLikePattern(`"handle":${JSON.stringify(scrubbedSocialHandle)}`)}%`;
+const SCRUBBED_SOCIAL_EXTERNAL_ID_PATTERN = `%${escapeLikePattern(`"externalAccountId":${JSON.stringify(scrubbedSocialExternalAccountId)}`)}%`;
+
+/**
+ * Lists disconnected `SocialAccount` aggregates in PostgreSQL `alchemy_domain_objects` that
+ * still hold unscrubbed `SocialAccountConnected` identifiers or intermediate lifecycle events
+ * in their `event:*` log, including accounts disconnected before this rewrite existed.
+ */
+export const listUnscrubbedDisconnectedSocialAccounts = (
+  sql: SqlClient,
+  limit: number,
+): Effect.Effect<
+  readonly { readonly socialAccountId: string; readonly workspaceId: string }[],
+  SqlError.SqlError | Schema.SchemaError
+> =>
+  SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: UnscrubbedSocialAccountRow,
+    execute: () => sql`
+      SELECT * FROM (
+        SELECT
+          substr(object, ${SOCIAL_ACCOUNT_OBJECT_PREFIX.length + 1}::int) AS social_account_id,
+          ${storedField(sql, ["state", "workspaceId"], OWNER_TEXT)} AS workspace_id
+        FROM alchemy_domain_objects
+        WHERE starts_with(object, ${SOCIAL_ACCOUNT_OBJECT_PREFIX})
+          AND key = 'meta'
+          AND (${storedField(sql, ["state", "status"], '"status":"disconnected"')}) = 'disconnected'
+          AND EXISTS (
+            SELECT 1 FROM alchemy_domain_objects AS ev
+            WHERE ev.object = alchemy_domain_objects.object
+              AND ev.key >= 'event:' AND ev.key < 'event;'
+              AND (
+                (
+                  ev.value LIKE '%"_tag":"SocialAccountConnected"%'
+                  AND NOT (
+                    ev.value LIKE ${SCRUBBED_SOCIAL_DISPLAY_NAME_PATTERN} ESCAPE '\\'
+                    AND ev.value LIKE ${SCRUBBED_SOCIAL_HANDLE_PATTERN} ESCAPE '\\'
+                    AND ev.value LIKE ${SCRUBBED_SOCIAL_EXTERNAL_ID_PATTERN} ESCAPE '\\'
+                    AND ev.value LIKE '%"tokenExpiresAt":null%'
+                  )
+                )
+                OR ev.value LIKE '%"_tag":"AccountMarkedNeedsReconnect"%'
+                OR ev.value LIKE '%"_tag":"TokenMarkedExpiringSoon"%'
+                OR ev.value LIKE '%"_tag":"SocialAccountTokenRefreshed"%'
+                OR ev.value LIKE '%"_tag":"SocialAccountPaused"%'
+                OR ev.value LIKE '%"_tag":"SocialAccountResumed"%'
+                OR ev.value LIKE '%"_tag":"XAnalyticsOptInUpdated"%'
+              )
+          )
+      ) AS disconnected
+      WHERE workspace_id IS NOT NULL
+      LIMIT ${limit}
+    `,
+  })(undefined).pipe(
+    Effect.map((rows) =>
+      rows.map((row) => ({
+        socialAccountId: row.social_account_id,
+        workspaceId: row.workspace_id,
+      })),
     ),
   );
 

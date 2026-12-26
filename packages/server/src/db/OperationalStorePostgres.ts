@@ -1803,6 +1803,16 @@ export const OperationalStorePostgres: Layer.Layer<
       `,
     });
 
+    const listSyncMarksByPrefixQuery = SqlSchema.findAll({
+      Request: Schema.String,
+      Result: Schema.Struct({ mark_key: Schema.String, workspace_id: Schema.String }),
+      execute: (prefix) => sql`
+        SELECT mark_key, workspace_id
+        FROM peal_domain_sync_marks
+        WHERE starts_with(mark_key, ${prefix})
+      `,
+    });
+
     const insertMediaAssetQuery = SqlSchema.findAll({
       Request: Schema.Struct({
         byteSize: Schema.Finite,
@@ -2750,6 +2760,15 @@ export const OperationalStorePostgres: Layer.Layer<
           Effect.mapBoth({
             onFailure: mapSqlError,
             onSuccess: (rows) => rows.map((row) => row.email),
+          }),
+        ),
+
+      listSyncMarksByPrefix: (prefix) =>
+        listSyncMarksByPrefixQuery(prefix).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) =>
+              rows.map((row) => ({ key: row.mark_key, workspaceId: row.workspace_id })),
           }),
         ),
 

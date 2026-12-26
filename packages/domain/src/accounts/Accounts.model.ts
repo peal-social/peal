@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import * as Layer from "effect/Layer";
 import { AccountWebhooks, AccountWebhooksLive } from "./AccountWebhooks.policy.ts";
 import { ConnectLink } from "./ConnectLink.aggregate.ts";
-import { SocialAccount } from "./SocialAccount.aggregate.ts";
+import { ScrubDisconnectedSocialAccount, SocialAccount } from "./SocialAccount.aggregate.ts";
 import { TokenExpiryAlerting, TokenExpiryAlertingLive } from "./TokenExpiryAlerting.policy.ts";
 import { WorkspaceConnections, WorkspaceConnectionsLive } from "./WorkspaceConnections.view.ts";
 
@@ -10,6 +10,7 @@ import { WorkspaceConnections, WorkspaceConnectionsLive } from "./WorkspaceConne
 export class Accounts extends Domain.Model("Accounts", {
   aggregates: [SocialAccount, ConnectLink],
   policies: [TokenExpiryAlerting, AccountWebhooks],
+  rewrites: [ScrubDisconnectedSocialAccount],
   views: [WorkspaceConnections],
 }) {}
 

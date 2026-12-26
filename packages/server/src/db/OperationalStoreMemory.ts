@@ -1494,6 +1494,13 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           ),
         ),
 
+      listSyncMarksByPrefix: (prefix) =>
+        Effect.sync(() =>
+          Array.from(syncMarks.values())
+            .filter((mark) => mark.key.startsWith(prefix))
+            .map((mark) => ({ key: mark.key, workspaceId: mark.workspaceId })),
+        ),
+
       listWorkspaceMembers: (workspaceId) =>
         Ref.get(stateRef).pipe(
           Effect.map((state) =>
