@@ -1,0 +1,182 @@
+---
+title: Connect Peal to Zapier
+description: Automate posts, client reviews, media uploads, organic analytics, and paid ad proposals in Zapier using OAuth 2.1.
+sources: []
+---
+
+Connect your Peal workspace to Zapier to trigger workflows from workspace activity and run publishing, review, profile, media, and ad proposal actions from other apps.
+
+You can automate:
+
+- **Publishing:** create, update, review, schedule, and cancel posts across LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, and Bluesky. See [Write and schedule posts](/docs/guides/write-and-schedule).
+- **Client reviews:** create no-login review links and track client approvals or change requests. See [Review and approval](/docs/guides/review-and-approval).
+- **Media uploads:** send images, videos, and PDFs from another app into your [media library](/docs/guides/media) before attaching them to a post.
+- **Customer onboarding:** create customer profiles and single-use OAuth connect links for your clients or end users.
+- **Organic analytics:** watch for new organic post performance updates without mixing them with paid results. See [Analytics](/docs/guides/analytics).
+- **Paid ad proposals:** submit draft Change Sheets and track approval outcomes. See [Manage ads](/docs/guides/ads).
+
+Peal's safety boundaries apply to every Zap. Zapier cannot schedule an unapproved YouTube post, execute paid ad spend without a workspace owner's approval in Peal, register webhooks, or change billing and team settings. See [What always needs a person](/docs/agents/permissions#what-always-needs-a-person).
+
+The official Zapier integration is open source under Apache-2.0 at [github.com/peal-social/peal-zapier](https://github.com/peal-social/peal-zapier). It connects to Peal Cloud (`https://api.peal.social`).
+
+## Connect your Peal workspace
+
+1. In Zapier, add a Peal trigger or action and select **Sign in**.
+2. Sign in to Peal in the browser window that opens.
+3. Review the requested permissions, choose the one workspace this connection can use, and select **Allow access**.
+
+Zapier connects over OAuth 2.1 with PKCE (`S256`) and refreshes tokens automatically using single-use refresh-token rotation (`offline_access`). Each connection asks for these scopes:
+
+`openid` · `offline_access` · `workspace:read` · `workspace:write` · `workspace:publish` · `ads:read` · `ads:propose`
+
+### One workspace per connection
+
+Each Zapier connection is scoped to the single workspace you choose on the consent page. Zapier reads your workspace details automatically and labels the connection as `Workspace Name (Plan)`. To automate another workspace, add a second Peal connection in Zapier and choose that workspace.
+
+### Workspace role requirements
+
+Your Zapier connection acts with your Peal [role](/docs/guides/team-and-roles):
+
+| Role     | What Zapier can do                                                                 |
+| -------- | ---------------------------------------------------------------------------------- |
+| Owner    | Every trigger, search, and action, including **Create Connect Session**            |
+| Editor   | Every trigger, search, and action except **Create Connect Session**                |
+| Approver | Read-only triggers and searches only; cannot write posts, upload media, or propose |
+
+### Disconnect Zapier
+
+- **Your own connections:** in Peal, open **Account settings > Security**, find Zapier under **Connected apps**, and select **Revoke access**.
+- **Any member's connection (owners):** open **Settings > OAuth** and revoke the connection.
+
+Access stops right away. Removing someone from a workspace also revokes their Zapier connections.
+
+## Triggers
+
+Peal requires a signed-in browser session to create or delete webhook endpoints, so all six Zapier triggers use polling. Zapier checks for updates on your Zapier plan's polling interval (typically every 1 to 15 minutes).
+
+Each poll returns up to 100 items in reverse-chronological order (newest first) with a stable deduplication key so unchanged records do not fire your Zap twice.
+
+| Trigger                               | Fires when                                                                                                                                                            | Optional filters          | Deduplication key                                       |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- | ------------------------------------------------------- |
+| **New Post**                          | A new post is created in the workspace                                                                                                                                | Status, Platform          | Post ID                                                 |
+| **Post Status Changed**               | A post reaches a chosen status (`published`, `failed`, `partialFailure`, `scheduled`, `inReview`, `approved`, `unconfirmed`, or `cancelled`; defaults to `published`) | Platform                  | Post ID, status, and revision                           |
+| **Review Batch Status Changed**       | A client review batch changes status (`open`, `completed`, `revoked`) or receives new decisions or re-review answers                                                  | Status                    | Batch ID, status, decided count, and answered revisions |
+| **Social Account Status Changed**     | A connected account is in `needsReconnect`, `expiringSoon`, `paused`, or `active` (disconnected accounts are excluded)                                                | Status, Platform, Profile | Account ID, status, and pause state                     |
+| **Ad Change Proposal Status Changed** | A paid ad Change Sheet is created or moves to `pendingApproval`, `approved`, `executing`, `verified`, `failed`, `rejected`, or `rolledBack`                           | Status, Ad Account        | Proposal ID and status                                  |
+| **New Organic Post Analytics Update** | Peal records new organic post metrics (`impressions`, `views`, `likes`, `comments`, `shares`, `saves`)                                                                | Platform, Social Account  | Analytics row key and sync timestamp                    |
+
+- **Post Status Changed** includes the post's revision in its deduplication key, so a post that is edited and later reaches the same status triggers again.
+- **Social Account Status Changed** puts accounts needing attention (`needsReconnect`, `expiringSoon`, and `paused`) ahead of `active` accounts on each poll.
+- **New Organic Post Analytics Update** returns organic metrics only; organic and paid ad results are never blended.
+
+## Actions
+
+| Action                     | What it does                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Create Post**            | Creates a post for 1 to 100 connected accounts, with optional internal title (up to 200 characters), up to 24 follow-up thread parts, existing **Media IDs**, inline **Media File** or **Media URL** upload, **Media Alt Text**, **First Comment**, and collapsed **Platform-Specific Options**. Set **Publish Action** to **Save as Draft** (default), **Submit for Review**, or **Schedule Immediately**. |
+| **Update Post**            | Updates an editable post and resets it to draft. Leaving **Social Accounts**, **Internal Title**, **Media IDs**, or **First Comment** blank keeps the post's existing values and platform options.                                                                                                                                                                                                          |
+| **Schedule Post**          | Schedules an existing post at an ISO-8601 **Scheduled At** timestamp with an optional IANA **Time Zone** (defaults to your Zapier account time zone or UTC) and optional **Revision** check.                                                                                                                                                                                                                |
+| **Submit Post for Review** | Moves a draft post into **In review** for team approval.                                                                                                                                                                                                                                                                                                                                                    |
+| **Cancel Post**            | Permanently cancels a draft, in-review, approved, or scheduled post before publishing starts. Halts cleanly if the post is already published.                                                                                                                                                                                                                                                               |
+| **Upload Media**           | Uploads an image, video, or PDF from a **File** or public HTTPS **Source URL**, with optional file name, MIME type, and customer profile, and returns a **Media ID**.                                                                                                                                                                                                                                       |
+| **Create Review Batch**    | Creates a shareable, no-login client review link for 1 to 100 posts, expiring in 1 to 30 days (defaults to 7 days).                                                                                                                                                                                                                                                                                         |
+| **Create Profile**         | Creates or updates a customer profile by **External Key** (up to 128 characters), with **Display Name** (up to 160 characters), optional IANA **Time Zone**, and up to 50 key-value **Metadata** pairs.                                                                                                                                                                                                     |
+| **Create Connect Session** | Generates a single-use OAuth connect link for one profile and one platform, redirecting to your HTTPS **Redirect URL**. Expires in 60 to 3,600 seconds (defaults to 900). Requires a workspace **Owner** connection.                                                                                                                                                                                        |
+| **Propose Ad Change**      | Submits a draft paid ad Change Sheet (`pauseCampaign`, `resumeCampaign`, `updateBudget`, `createPausedCampaign`, `boostOrganicPost`, or `addNegativeKeyword`) with target reference, field, current value, proposed value, rationale, and optional daily budgets in currency minor units.                                                                                                                   |
+
+### Platform-specific options in Create Post
+
+Expand **Platform-Specific Options** in **Create Post** to set network fields when needed:
+
+- **YouTube:** title, privacy (`public`, `unlisted`, `private`)
+- **TikTok:** delivery mode (`directPost`, `draftInbox`), privacy level
+- **Instagram:** format (`feed`, `story`)
+- **Facebook:** format (`feed`, `story`, `reel`)
+- **LinkedIn:** visibility (`public`, `connections`, `loggedIn`)
+- **X:** reply settings (`following`, `mentionedUsers`, `subscribers`, `verified`)
+- **Threads:** reply control (`everyone`, `accounts_you_follow`, `mentioned_only`, `parent_post_author_only`, `followers_only`)
+- **Bluesky:** replies (`everyone`, `nobody`, `limited`)
+
+### Media formats and size limits
+
+Both **Upload Media** and the inline media fields on **Create Post** accept JPEG, PNG, WebP, GIF, MP4, MOV, and PDF files. Direct file uploads check magic bytes and reject AVIF, HEIC/HEIF, HTML, XML, and plain text files.
+
+| Upload method                                     | Accepted types                | Maximum size |
+| ------------------------------------------------- | ----------------------------- | ------------ |
+| Direct file upload (**File** / **Media File**)    | Images (JPEG, PNG, WebP, GIF) | 50 MiB       |
+| Direct file upload (**File** / **Media File**)    | Videos (MP4, MOV) and PDFs    | 80 MiB       |
+| Public HTTPS URL (**Source URL** / **Media URL**) | Images                        | 50 MiB       |
+| Public HTTPS URL (**Source URL** / **Media URL**) | Videos (MP4, MOV) and PDFs    | 100 MiB      |
+
+URL imports must use a public `https://` address; `localhost` and loopback addresses are rejected. For videos larger than 100 MiB (up to 1 GB), upload them directly in Peal's [media library](/docs/guides/media).
+
+### YouTube posts require human approval
+
+Google requires a person to approve every automated YouTube upload before it publishes. See [YouTube](/docs/platforms/youtube).
+
+In Zapier, **Create Post** blocks **Schedule Immediately** when any target is a YouTube channel, before uploading media. Calling **Schedule Post** on an unapproved YouTube post returns `HumanSessionRequired`.
+
+To publish YouTube posts through Zapier:
+
+1. Run **Create Post** with **Publish Action** set to **Submit for Review** (or create a draft and run **Submit Post for Review**).
+2. Have an owner or approver open **Publish** in Peal and approve the post.
+3. Schedule the post in Peal, or run a second Zap triggered by **Post Status Changed** (watching `approved` on YouTube) that calls **Schedule Post**.
+
+Editing an approved YouTube post resets it to draft and requires approval again.
+
+### Paid ad proposals require owner approval
+
+**Propose Ad Change** only creates a pending Change Sheet in **Ads > Approvals**. It never modifies a live campaign or executes spend on its own.
+
+A workspace owner signed in to Peal must review and approve each Change Sheet in the browser, within the ad account's configured daily cap, monthly ceiling, and 24-hour budget change limit. Enter budget figures in integer currency minor units (for example, `5000` for $50.00 USD) using the ad account's native currency.
+
+To react when an owner approves or rejects a proposal, trigger a Zap from **Ad Change Proposal Status Changed**.
+
+## Searches and Find-or-Create pairs
+
+Every search requires at least one query or filter. Leaving all search fields empty returns no results so Zapier never picks an arbitrary record.
+
+| Search                      | Matches on                                                                                          | Optional filters                              |
+| --------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| **Find Post**               | Post title, post text, or post ID (exact ID or title matches rank first, then newest posts)         | Publishing Status, Platform                   |
+| **Find Profile**            | **External ID** (also accepts Peal `prof_...` IDs) or **Display Name** (scans up to 1,000 profiles) | None                                          |
+| **Find Social Account**     | Handle (with or without `@`), display name, or account ID (active accounts rank ahead of paused)    | Platform, Customer Profile, Connection Status |
+| **Find Ad Change Proposal** | Target reference, campaign ID, field, rationale, values, ad account name, or proposal ID            | Ad Account, Proposal Status                   |
+
+Two searches pair with an action as **Find-or-Create** steps:
+
+- **Find or Create Post:** runs **Find Post**, and creates a new draft via **Create Post** if no post matches.
+- **Find or Create Profile:** runs **Find Profile**, and creates a customer profile via **Create Profile** if none matches.
+
+## Troubleshooting
+
+### Account is paused or disconnected
+
+- **Paused account:** scheduling to a paused account fails pre-flight before media uploads because your workspace has more accounts than its plan covers. [Resume the account](/docs/guides/connect-accounts#resume-a-paused-account) in **Settings > Connections**, or set **Publish Action** to **Save as Draft**.
+- **Disconnected account:** reconnect the account in Peal under **Settings > Connections** before creating or updating posts for it.
+
+### YouTube post cannot be scheduled
+
+You see an error that YouTube posts require human approval, or `HumanSessionRequired`. Change **Publish Action** to **Submit for Review** (or add **Submit Post for Review**), approve the post in Peal, and schedule it afterward.
+
+### X links or Free plan X limits
+
+On Peal Cloud, the Free plan includes no X posts, and paid plans block links in X posts (including thread parts) unless you connect your own X app. Remove the link from the X post, upgrade your plan, or configure your own X app in **Settings > Billing** and reconnect your X account. See [X links and costs](/docs/guides/x-links-and-costs).
+
+### Expired or revoked OAuth connection
+
+Peal rotates refresh tokens on every refresh with no reuse window. If your Zap stops with an expired authentication error, the token expired, was revoked in **Account settings > Security** or **Settings > OAuth**, or the user who connected Zapier left the workspace. Reconnect your Peal account in Zapier's **Apps** settings and choose the workspace again.
+
+### Media upload rejected for size or format
+
+- Keep images at **50 MiB** or smaller, direct file uploads at **80 MiB** or smaller, and public HTTPS URL imports at **100 MiB** or smaller.
+- Convert AVIF or HEIC/HEIF images to JPEG, PNG, WebP, or GIF.
+- Make sure a **Source URL** or **Media URL** is a direct, publicly reachable `https://` file link that returns binary media rather than an HTML login or preview page.
+
+### Permission denied (`Forbidden`)
+
+The connected Peal user's workspace role does not allow that action, for example an Editor running **Create Connect Session** or an Approver running **Create Post**. Reconnect Zapier with an account that has the required [role](/docs/guides/team-and-roles).
+
+### Rate limits and delivery errors
+
+Zapier automatically retries `429`, `503`, and `408` responses using Peal's `Retry-After` header. If a post fails after publishing starts, open it in Peal or check **Settings > Logs**, and see [Troubleshooting](/docs/guides/troubleshooting).
