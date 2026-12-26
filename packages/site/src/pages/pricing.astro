@@ -17,8 +17,12 @@ import {
 >
   <PageHero
     compact
+    maxWidth="wide"
     title="One price for the whole team"
-    subtitle="You pay per workspace, however many people you invite. Prices exclude any applicable tax."
+    subtitle="You pay per workspace, however many people you invite."
+    metaLines={[
+      "Prices exclude any applicable tax. Sales tax or VAT is calculated from your billing address (for example, 20% VAT for French consumers), and the tax-inclusive total is shown at checkout before you pay.",
+    ]}
   />
 
   <PricingTiersGrid id="plans" />

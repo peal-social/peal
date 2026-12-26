@@ -582,4 +582,66 @@ describe("@peal/site legal operator identity", () => {
 
     expect(searchIndexRaw).toContain('"/legal/dpa"');
   });
+
+  it("discloses French Art. 85 post-mortem directives, UK GDPR/ICO, CCPA/CPRA, qualified youtube.force-ssl, pricing VAT calculation, and canonical Link refund URL", () => {
+    const privacyRaw = readRepo(
+      "packages/site/src/pages/legal/privacy-policy.astro"
+    );
+
+    const privacy = normalizeHtmlText(privacyRaw);
+
+    const termsRaw = readRepo(
+      "packages/site/src/pages/legal/terms-of-service.astro"
+    );
+
+    const pricing = readRepo(
+      "packages/site/src/pages/pricing.astro"
+    ).replaceAll(/\s+/gu, " ");
+
+    const serverConfig = readRepo("packages/server/src/config/ServerConfig.ts");
+
+    // French Data Protection Act Art. 85 post-mortem directives
+    expect(privacy).toContain("Article 85 of the French Data Protection Act");
+    expect(privacy).toContain("Loi Informatique et Libert");
+    expect(privacy).toContain(
+      "general or specific directives on the retention, erasure, and communication of your personal data after your death"
+    );
+
+    // UK GDPR and ICO complaint right
+    expect(privacy).toContain("UK GDPR");
+    expect(privacy).toContain("Data Protection Act 2018");
+    expect(privacyRaw).toContain('href="https://ico.org.uk"');
+
+    // CCPA / CPRA rights, no sale/sharing, GPC, and non-discrimination
+    expect(privacy).toContain("CCPA/CPRA");
+    expect(privacy).toContain("right to know");
+    expect(privacy).toContain("correct inaccurate personal information");
+    expect(privacy).toContain("delete their personal information");
+    expect(privacy).toContain("do not sell personal information");
+    expect(privacy).toContain("cross-context behavioral advertising");
+    expect(privacy).toContain("Global Privacy Control (GPC)");
+    expect(privacy).toContain("will not discriminate against you");
+
+    // youtube.force-ssl is qualified to match ServerConfig default (false)
+    expect(serverConfig).toMatch(
+      /Config\.Boolean\("YOUTUBE_FIRST_COMMENT_ENABLED"\)\.pipe\(\s*Config\.withDefault\(false\)/u
+    );
+    expect(privacy).toContain("youtube.force-ssl");
+    expect(privacy).toContain("omitted by default on Peal Cloud");
+    expect(privacy).toContain("YOUTUBE_FIRST_COMMENT_ENABLED=true");
+
+    // /pricing explains VAT calculation by billing address and tax-inclusive checkout total
+    expect(pricing).toContain("Prices exclude any applicable tax");
+    expect(pricing).toContain("billing address");
+    expect(pricing).toContain("20% VAT for French consumers");
+    expect(pricing).toContain("tax-inclusive total is shown at checkout");
+
+    // Canonical Link refund URL (no redirect)
+    expect(termsRaw).toContain(
+      "https://support.link.com/questions/requesting-a-refund-for-a-sold-through-link-payment"
+    );
+    expect(termsRaw).not.toContain(
+      "https://support.link.com/questions/sold-through-link-refunds"
+    );
+  });
 });
