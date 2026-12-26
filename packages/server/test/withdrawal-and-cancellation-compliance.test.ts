@@ -52,6 +52,7 @@ interface StripeScenario {
   >;
   readonly invoiceCurrency: string;
   readonly invoiceAmountPaid: number;
+  readonly failGetSubscription?: boolean;
   readonly onGetSubscription?: () => Effect.Effect<void>;
   readonly priceId?: string;
   readonly refundAmount: number;
@@ -95,6 +96,12 @@ const makeComplianceHarness = (scenario: StripeScenario) => {
         ) {
           if (scenario.onGetSubscription !== undefined) {
             yield* scenario.onGetSubscription();
+          }
+          if (scenario.failGetSubscription === true) {
+            return {
+              body: JSON.stringify({ error: { message: "Stripe temporarily unavailable" } }),
+              status: 503,
+            };
           }
 
           return {
@@ -490,7 +497,7 @@ describe("Withdrawal receipt currency, ordering, locking, and audit hygiene", ()
   );
 
   it.effect(
-    "does NOT write billing.contract_withdrawal_requested audit event when 14-day window has expired",
+    "persists billing.contract_withdrawal_requested before calling Stripe so Day-14 Stripe outages keep durable proof, while still rejecting expired windows with 422",
     () => {
       const nowSec = Math.floor(Date.now() / 1000);
       const scenario: StripeScenario = {
@@ -511,7 +518,39 @@ describe("Withdrawal receipt currency, ordering, locking, and audit hygiene", ()
             expect(sentEmails).toHaveLength(0);
             expect(
               audits.some((event) => event.action === "billing.contract_withdrawal_requested"),
-            ).toBe(false);
+            ).toBe(true);
+          }),
+        ),
+        Effect.provide(harness.layer),
+        StripeRetry.none,
+      );
+    },
+  );
+
+  it.effect(
+    "persists durable withdrawal declaration before Stripe GetSubscription so a 502 outage preserves proof of timely dispatch",
+    () => {
+      const nowSec = Math.floor(Date.now() / 1000);
+      const scenario: StripeScenario = {
+        failGetSubscription: true,
+        invoiceAmountPaid: 2900,
+        invoiceCurrency: "usd",
+        refundAmount: 2900,
+        refundCurrency: "usd",
+        subscriptionCreatedSec: nowSec - 13 * 86_400,
+        subscriptionId: "sub_day14_outage",
+      };
+      const harness = makeComplianceHarness(scenario);
+
+      return runWithdrawalScenario(scenario, harness.runtime.control.drain).pipe(
+        Effect.tap(({ audits, sentEmails, status }) =>
+          Effect.sync(() => {
+            expect(status).toBe(502);
+            expect(harness.isSubscriptionCanceled()).toBe(false);
+            expect(sentEmails).toHaveLength(0);
+            expect(
+              audits.some((event) => event.action === "billing.contract_withdrawal_requested"),
+            ).toBe(true);
           }),
         ),
         Effect.provide(harness.layer),

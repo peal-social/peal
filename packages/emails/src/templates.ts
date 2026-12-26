@@ -272,8 +272,8 @@ const renderSubscriptionCancellationConfirmed = (
     bodyParagraphs: [
       `We confirm your request to cancel the Peal Cloud ${planLabel} subscription (${email.subscriptionId}) for ${workspaceName}.`,
       email.effectiveEndAtIso === null
-        ? "Your paid plan remains active until the end of your current billing period, after which it will not renew and no further charges will be billed."
-        : `Your paid plan remains active until the end of your current billing period on ${email.effectiveEndAtIso}, after which it will not renew and no further charges will be billed.`,
+        ? "Your paid plan remains active until the end of your current billing period, after which it will not renew. Any extra Scale accounts not yet billed for the final period are charged when the plan ends."
+        : `Your paid plan remains active until the end of your current billing period on ${email.effectiveEndAtIso}, after which it will not renew. Any extra Scale accounts not yet billed for the final period are charged when the plan ends.`,
       `When the billing period ends, ${workspaceName} moves to the Free plan. Your posts, drafts, and analytics exports stay accessible, and any connected social accounts above the Free plan limit are paused (connected with their history kept, without publishing).`,
       "Keep this email as durable confirmation of your cancellation.",
     ],

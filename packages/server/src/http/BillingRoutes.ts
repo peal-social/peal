@@ -1211,18 +1211,8 @@ export const BillingRoutes = HttpRouter.use(
                 workspaceId,
               });
 
-              // Verify 14-day statutory eligibility BEFORE persisting a withdrawal declaration so
-              // expired or ended requests never pollute the audit log.
-              const { alreadyCanceledInStripe, customerId, subscribedAt } =
-                yield* verifyEligibleWithdrawalSubscription({
-                  declarationTimeMs: target.declarationTimeMs,
-                  existingSubscriptionId: target.existingSubscriptionId,
-                  publicHttp,
-                  stripeCredsLayer: activeStripeCreds,
-                });
-
-              // Persist the timely withdrawal declaration durably BEFORE any mutating Stripe call
-              // (fails with 500 on store error) so proof of dispatch survives Stripe outages and retries.
+              // Persist the timely withdrawal declaration durably BEFORE any Stripe call (fails with
+              // 500 on store error) so proof of dispatch survives Day-14 Stripe outages and retries.
               if (!target.hasExistingPending) {
                 yield* recordDurableWithdrawalDeclaration({
                   consumerEmail,
@@ -1236,6 +1226,14 @@ export const BillingRoutes = HttpRouter.use(
                   workspaceId,
                 });
               }
+
+              const { alreadyCanceledInStripe, customerId, subscribedAt } =
+                yield* verifyEligibleWithdrawalSubscription({
+                  declarationTimeMs: target.declarationTimeMs,
+                  existingSubscriptionId: target.existingSubscriptionId,
+                  publicHttp,
+                  stripeCredsLayer: activeStripeCreds,
+                });
 
               const { refundedAmounts, refundedCents, refundIds } = yield* undoStripeSubscription({
                 customerId,

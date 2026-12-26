@@ -207,7 +207,8 @@ describe("Peal transactional emails", () => {
     expect(withDate.text).toContain("sub_cancel_1");
     expect(withDate.text).toContain("2027-01-23T12:00:00.000Z");
     expect(withDate.text).toContain("moves to the Free plan");
-    expect(withDate.text).toContain("no further charges");
+    expect(withDate.text).toContain("will not renew");
+    expect(withDate.text).toContain("extra Scale accounts");
     expect(withDate.html).toContain(
       "https://app.peal.social/ws_1/settings/billing"
     );
