@@ -3,7 +3,6 @@ import { mediaKindOf } from "@peal/shared/Platforms";
 import type { PealFilterBarMenu, PealIconNode } from "@peal/ui/app";
 import {
   formatMediaType,
-  formatViewingCount,
   PealBadge,
   PealButton,
   PealEmptyState,
@@ -14,7 +13,16 @@ import {
   PealSettingsListCard,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
+import {
+  DEFAULT_LIST_PAGE_SIZE,
+  formatWindowedFooterText,
+  memoizeLast,
+  selectListWindow,
+  showMoreLabel,
+} from "../../app/ListWindow.ts";
 import type { SampleMediaAsset } from "../../state/WorkspaceData.ts";
+
+export const MEDIA_PAGE_SIZE = DEFAULT_LIST_PAGE_SIZE;
 
 type MediaFilter = "all" | MediaKind;
 type MediaLayout = "grid" | "list";
@@ -62,6 +70,7 @@ interface MediaViewOptions<M> {
   readonly onClearFilters: M;
   readonly onCloseMenus: M;
   readonly onDeleteAsset: (assetId: string) => M;
+  readonly onLoadMore?: M;
   readonly onOpenFilterCategory: (categoryId: string) => M;
   readonly onOpenUploadModal: M;
   readonly onResetDisplay: M;
@@ -70,8 +79,10 @@ interface MediaViewOptions<M> {
   readonly onToggleFilterBarMenu: (menu: PealFilterBarMenu) => M;
   readonly onUpdateAltText: (assetId: string, altText: string) => M;
   readonly openFilterBarMenu: PealFilterBarMenu | null;
+  readonly pinnedAssetId?: string | null;
   readonly searchQuery: string;
   readonly sort: MediaSort;
+  readonly visibleCount?: number;
 }
 
 const formatMegabytes = (bytes: number): string => {
@@ -122,37 +133,296 @@ const formatMediaDetails = (asset: SampleMediaAsset): string =>
     formatMegabytes(asset.byteSize),
   ].join(" · ");
 
+const mediaKindCountsCache = new WeakMap<
+  readonly SampleMediaAsset[],
+  Readonly<Record<MediaKind, number>>
+>();
+
+const countMediaByKind = (
+  assets: readonly SampleMediaAsset[],
+): Readonly<Record<MediaKind, number>> => {
+  const cached = mediaKindCountsCache.get(assets);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const counts: Record<MediaKind, number> = { document: 0, image: 0, video: 0 };
+  for (const asset of assets) {
+    counts[mediaKindOf(asset.contentType)] += 1;
+  }
+  mediaKindCountsCache.set(assets, counts);
+
+  return counts;
+};
+
+const selectVisibleMediaAssets = memoizeLast(
+  (
+    assets: readonly SampleMediaAsset[],
+    query: string,
+    activeFilter: MediaFilter,
+    sort: MediaSort,
+  ): readonly SampleMediaAsset[] => {
+    const filtered = assets.filter((asset) => {
+      if (activeFilter !== "all" && mediaKindOf(asset.contentType) !== activeFilter) {
+        return false;
+      }
+
+      if (query.length > 0) {
+        const text = `${asset.filename} ${asset.altText} ${asset.contentType}`.toLowerCase();
+
+        if (!text.includes(query)) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+
+    return filtered.toSorted((left, right) => {
+      if (sort === "largest") {
+        return right.byteSize - left.byteSize;
+      }
+
+      if (sort === "smallest") {
+        return left.byteSize - right.byteSize;
+      }
+
+      return left.filename.localeCompare(right.filename);
+    });
+  },
+);
+
+const renderMediaGridCard = <M>(
+  h: Html.H<M>,
+  asset: SampleMediaAsset,
+  onAttachToComposer: (assetId: string) => M,
+  onDeleteAsset: (assetId: string) => M,
+  onUpdateAltText: (assetId: string, altText: string) => M,
+  showPreview: boolean,
+  showFileInfo: boolean,
+  showAltText: boolean,
+) =>
+  h.article
+    .key(asset.id)
+    .class("flex flex-col overflow-hidden rounded-2xl border border-border bg-card")
+    .children(
+      showPreview && renderMediaPreview(h, asset),
+      h.div.class("flex flex-1 flex-col gap-4 p-5").children(
+        h.div
+          .class("min-w-0 space-y-1")
+          .children(
+            h.h2
+              .attr("title", asset.filename)
+              .class("truncate text-sm font-medium text-foreground")
+              .children(asset.filename),
+            showFileInfo &&
+              h.p
+                .class("truncate text-xs tabular-nums text-muted-foreground")
+                .children(formatMediaDetails(asset)),
+          ),
+        showAltText &&
+          PealInput(h, {
+            id: `alt-text-${asset.id}`,
+            label: "Alt text",
+            onInput: (altText) => onUpdateAltText(asset.id, altText),
+            placeholder: "Describe it for screen readers",
+            value: asset.altText,
+          }),
+        h.div.class("mt-auto flex items-center gap-1.5").children(
+          PealButton(h, {
+            children: ["Use in post"],
+            onPress: onAttachToComposer(asset.id),
+            size: "sm",
+            variant: "secondary",
+          }),
+          PealButton(h, {
+            ariaLabel: `Delete ${asset.filename}`,
+            children: ["Delete"],
+            onPress: onDeleteAsset(asset.id),
+            size: "sm",
+            variant: "ghost",
+          }),
+        ),
+      ),
+    );
+
+const renderMediaGridSection = <M>(
+  h: Html.H<M>,
+  _cacheKey: string,
+  sorted: readonly SampleMediaAsset[],
+  visibleCount: number,
+  totalAssets: number,
+  pinnedAssetId: string | null,
+  onAttachToComposer: (assetId: string) => M,
+  onDeleteAsset: (assetId: string) => M,
+  onUpdateAltText: (assetId: string, altText: string) => M,
+  showPreview: boolean,
+  showFileInfo: boolean,
+  showAltText: boolean,
+  onLoadMore: M | undefined,
+) => {
+  const visible = selectListWindow(sorted, visibleCount, pinnedAssetId);
+  const hasMore = visible.length < sorted.length;
+
+  return h.div.class("space-y-4").children(
+    h.div
+      .class("grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3")
+      .children(
+        visible.map((asset) =>
+          h.lazy(
+            renderMediaGridCard<M>,
+            asset,
+            onAttachToComposer,
+            onDeleteAsset,
+            onUpdateAltText,
+            showPreview,
+            showFileInfo,
+            showAltText,
+          ),
+        ),
+      ),
+    hasMore &&
+      h.div
+        .class(
+          "flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-5 py-3 text-xs text-muted-foreground",
+        )
+        .children(
+          h.span.class("tabular-nums").children(
+            formatWindowedFooterText({
+              matched: sorted.length,
+              noun: "asset",
+              shown: visible.length,
+              suffix: " · Original quality",
+              total: totalAssets,
+            }),
+          ),
+          onLoadMore !== undefined &&
+            PealButton(h, {
+              children: [showMoreLabel(visible.length, sorted.length)],
+              key: "media-grid-show-more",
+              onPress: onLoadMore,
+              size: "sm",
+              variant: "secondary",
+            }),
+        ),
+  );
+};
+
+const renderMediaListRow = <M>(
+  h: Html.H<M>,
+  asset: SampleMediaAsset,
+  onAttachToComposer: (assetId: string) => M,
+  onDeleteAsset: (assetId: string) => M,
+  showAltText: boolean,
+  showFileInfo: boolean,
+) =>
+  h.div
+    .key(`media-row-${asset.id}`)
+    .class(
+      "flex flex-col gap-3 px-5 py-3.5 text-[13px] transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40 md:grid md:grid-cols-12 md:items-center md:gap-4",
+    )
+    .children(
+      h.div
+        .class("min-w-0 md:col-span-4")
+        .children(
+          h.p.class("truncate font-medium text-foreground").children(asset.filename),
+          showAltText &&
+            h.p.class("truncate text-xs text-muted-foreground").children(asset.altText),
+        ),
+      h.div
+        .class("md:col-span-2")
+        .children(PealBadge(h, { label: formatMediaType(asset.contentType), tone: "neutral" })),
+      h.div
+        .class("text-xs tabular-nums text-muted-foreground md:col-span-3")
+        .children(
+          showFileInfo
+            ? `${asset.dimensions} · ${formatMegabytes(asset.byteSize)}`
+            : asset.dimensions,
+        ),
+      h.div.class("flex flex-wrap items-center justify-end gap-2 md:col-span-3").children(
+        PealButton(h, {
+          children: ["Use in post"],
+          onPress: onAttachToComposer(asset.id),
+          size: "sm",
+          variant: "secondary",
+        }),
+        PealButton(h, {
+          children: ["Delete"],
+          onPress: onDeleteAsset(asset.id),
+          size: "sm",
+          variant: "ghost",
+        }),
+      ),
+    );
+
+const renderMediaListSection = <M>(
+  h: Html.H<M>,
+  _cacheKey: string,
+  sorted: readonly SampleMediaAsset[],
+  visibleCount: number,
+  totalAssets: number,
+  pinnedAssetId: string | null,
+  onAttachToComposer: (assetId: string) => M,
+  onDeleteAsset: (assetId: string) => M,
+  showAltText: boolean,
+  showFileInfo: boolean,
+  onLoadMore: M | undefined,
+) => {
+  const visible = selectListWindow(sorted, visibleCount, pinnedAssetId);
+  const hasMore = visible.length < sorted.length;
+
+  return PealSettingsListCard(h, {
+    children: visible.map((asset) =>
+      h.lazy(
+        renderMediaListRow<M>,
+        asset,
+        onAttachToComposer,
+        onDeleteAsset,
+        showAltText,
+        showFileInfo,
+      ),
+    ),
+    columns: [
+      { className: "md:col-span-4", label: "File" },
+      { className: "md:col-span-2", label: "Type" },
+      { className: "md:col-span-3", label: "Specs" },
+      { align: "right", className: "md:col-span-3", label: "" },
+    ],
+    ...(hasMore && onLoadMore !== undefined
+      ? {
+          footerAction: [
+            PealButton(h, {
+              children: [showMoreLabel(visible.length, sorted.length)],
+              key: "media-list-show-more",
+              onPress: onLoadMore,
+              size: "sm",
+              variant: "secondary",
+            }),
+          ],
+        }
+      : {}),
+    footerText: formatWindowedFooterText({
+      matched: sorted.length,
+      noun: "asset",
+      shown: visible.length,
+      suffix: " · Original quality",
+      total: totalAssets,
+    }),
+    headerClassName: "md:grid-cols-12",
+  });
+};
+
 /** Zero-recompression Media Library with shared Filter + Display toolbar (Grid / List, Ordering, Properties). */
 export const MediaView = <M>(h: Html.H<M>, options: MediaViewOptions<M>) => {
   const query = options.searchQuery.trim().toLowerCase();
-  const filtered = options.assets.filter((asset) => {
-    if (options.activeFilter !== "all" && mediaKindOf(asset.contentType) !== options.activeFilter) {
-      return false;
-    }
-
-    if (query.length > 0) {
-      const text = `${asset.filename} ${asset.altText} ${asset.contentType}`.toLowerCase();
-
-      if (!text.includes(query)) {
-        return false;
-      }
-    }
-
-    return true;
-  });
-
-  const sorted = filtered.toSorted((left, right) => {
-    if (options.sort === "largest") {
-      return right.byteSize - left.byteSize;
-    }
-
-    if (options.sort === "smallest") {
-      return left.byteSize - right.byteSize;
-    }
-
-    return left.filename.localeCompare(right.filename);
-  });
-
+  const sorted = selectVisibleMediaAssets(
+    options.assets,
+    query,
+    options.activeFilter,
+    options.sort,
+  );
+  const visibleCount = options.visibleCount ?? MEDIA_PAGE_SIZE;
+  const pinnedAssetId = options.pinnedAssetId ?? null;
   const showPreview = options.displayProps.includes("preview");
   const showAltText = options.displayProps.includes("altText");
   const showFileInfo = options.displayProps.includes("fileInfo");
@@ -161,8 +431,8 @@ export const MediaView = <M>(h: Html.H<M>, options: MediaViewOptions<M>) => {
     options.sort !== "name" ||
     options.displayProps.length !== defaultMediaDisplayProps.length;
 
-  const countByKind = (kind: MediaKind): number =>
-    options.assets.filter((asset) => mediaKindOf(asset.contentType) === kind).length;
+  const countsByKind = countMediaByKind(options.assets);
+  const countByKind = (kind: MediaKind): number => countsByKind[kind];
 
   return h.div.class("space-y-4").children(
     PealFilterSortBar(h, {
@@ -269,108 +539,37 @@ export const MediaView = <M>(h: Html.H<M>, options: MediaViewOptions<M>) => {
     // Grid layout
     sorted.length > 0 &&
       options.layout === "grid" &&
-      h.div.class("grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3").children(
-        sorted.map((asset) =>
-          h.article
-            .key(asset.id)
-            .class("flex flex-col overflow-hidden rounded-2xl border border-border bg-card")
-            .children(
-              showPreview && renderMediaPreview(h, asset),
-              h.div.class("flex flex-1 flex-col gap-4 p-5").children(
-                h.div
-                  .class("min-w-0 space-y-1")
-                  .children(
-                    h.h2
-                      .attr("title", asset.filename)
-                      .class("truncate text-sm font-medium text-foreground")
-                      .children(asset.filename),
-                    showFileInfo &&
-                      h.p
-                        .class("truncate text-xs tabular-nums text-muted-foreground")
-                        .children(formatMediaDetails(asset)),
-                  ),
-                showAltText &&
-                  PealInput(h, {
-                    id: `alt-text-${asset.id}`,
-                    label: "Alt text",
-                    onInput: (altText) => options.onUpdateAltText(asset.id, altText),
-                    placeholder: "Describe it for screen readers",
-                    value: asset.altText,
-                  }),
-                h.div.class("mt-auto flex items-center gap-1.5").children(
-                  PealButton(h, {
-                    children: ["Use in post"],
-                    onPress: options.onAttachToComposer(asset.id),
-                    size: "sm",
-                    variant: "secondary",
-                  }),
-                  PealButton(h, {
-                    ariaLabel: `Delete ${asset.filename}`,
-                    children: ["Delete"],
-                    onPress: options.onDeleteAsset(asset.id),
-                    size: "sm",
-                    variant: "ghost",
-                  }),
-                ),
-              ),
-            ),
-        ),
+      h.lazy(
+        renderMediaGridSection<M>,
+        "media-grid",
+        sorted,
+        visibleCount,
+        options.assets.length,
+        pinnedAssetId,
+        options.onAttachToComposer,
+        options.onDeleteAsset,
+        options.onUpdateAltText,
+        showPreview,
+        showFileInfo,
+        showAltText,
+        options.onLoadMore,
       ),
 
     // List layout
     sorted.length > 0 &&
       options.layout === "list" &&
-      PealSettingsListCard(h, {
-        children: sorted.map((asset) =>
-          h.div
-            .key(`media-row-${asset.id}`)
-            .class(
-              "flex flex-col gap-3 px-5 py-3.5 text-[13px] transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40 md:grid md:grid-cols-12 md:items-center md:gap-4",
-            )
-            .children(
-              h.div
-                .class("min-w-0 md:col-span-4")
-                .children(
-                  h.p.class("truncate font-medium text-foreground").children(asset.filename),
-                  showAltText &&
-                    h.p.class("truncate text-xs text-muted-foreground").children(asset.altText),
-                ),
-              h.div
-                .class("md:col-span-2")
-                .children(
-                  PealBadge(h, { label: formatMediaType(asset.contentType), tone: "neutral" }),
-                ),
-              h.div
-                .class("text-xs tabular-nums text-muted-foreground md:col-span-3")
-                .children(
-                  showFileInfo
-                    ? `${asset.dimensions} · ${formatMegabytes(asset.byteSize)}`
-                    : asset.dimensions,
-                ),
-              h.div.class("flex flex-wrap items-center justify-end gap-2 md:col-span-3").children(
-                PealButton(h, {
-                  children: ["Use in post"],
-                  onPress: options.onAttachToComposer(asset.id),
-                  size: "sm",
-                  variant: "secondary",
-                }),
-                PealButton(h, {
-                  children: ["Delete"],
-                  onPress: options.onDeleteAsset(asset.id),
-                  size: "sm",
-                  variant: "ghost",
-                }),
-              ),
-            ),
-        ),
-        columns: [
-          { className: "md:col-span-4", label: "File" },
-          { className: "md:col-span-2", label: "Type" },
-          { className: "md:col-span-3", label: "Specs" },
-          { align: "right", className: "md:col-span-3", label: "" },
-        ],
-        footerText: `${formatViewingCount(sorted.length, options.assets.length, "asset")} · Original quality`,
-        headerClassName: "md:grid-cols-12",
-      }),
+      h.lazy(
+        renderMediaListSection<M>,
+        "media-list",
+        sorted,
+        visibleCount,
+        options.assets.length,
+        pinnedAssetId,
+        options.onAttachToComposer,
+        options.onDeleteAsset,
+        showAltText,
+        showFileInfo,
+        options.onLoadMore,
+      ),
   );
 };

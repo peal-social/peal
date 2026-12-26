@@ -75,6 +75,7 @@ import {
   modalClosePatch,
   overlayClosePatch,
 } from "../AppHelpers.ts";
+import { DEFAULT_LIST_PAGE_SIZE } from "../ListWindow.ts";
 import { formatDateTimeInZone, resolveTimeZoneName } from "../ScheduleTime.ts";
 
 const SettingsNavLiteral = Schema.Literals([
@@ -452,6 +453,10 @@ export const AppMessage = UiSchema.TaggedEnum({
     workspaceId: Schema.String,
   },
   InvitedMember: {},
+  LoadedMoreAnalyticsRows: {},
+  LoadedMoreComposerMedia: {},
+  LoadedMoreMediaAssets: {},
+  LoadedMorePublishPosts: {},
   MediaFileUploadFailed: {
     error: Schema.String,
     filename: Schema.String,
@@ -792,6 +797,7 @@ export const AppModel = Schema.Struct({
   analyticsCsvOpen: Schema.Boolean,
   analyticsMetric: Schema.Literals(["impressions", "engagements", "views"]),
   analyticsOriginFilter: Schema.Literals(["all", "peal", "native"]),
+  analyticsVisibleCount: Schema.Int,
   apiKeyPreset: Schema.Literals(["all", "readOnly", "restricted"]),
   apiKeyScopes: Schema.Array(Schema.String),
   auditCategory: Schema.Literals(["all", "ads", "auth", "keys", "connections", "workspace"]),
@@ -823,6 +829,7 @@ export const AppModel = Schema.Struct({
   commandQuery: Schema.String,
   composerBaselineDraft: ComposerDraft,
   composerDraft: ComposerDraft,
+  composerMediaVisibleCount: Schema.Int,
   composerPreviewPlatform: Schema.NullOr(SocialPlatform),
   composerSavedNotice: Schema.NullOr(Schema.String),
   composerThreadsPlaceQuery: Schema.String,
@@ -879,6 +886,7 @@ export const AppModel = Schema.Struct({
   mediaLayout: Schema.Literals(["grid", "list"]),
   mediaSearch: Schema.String,
   mediaSort: Schema.Literals(["name", "largest", "smallest"]),
+  mediaVisibleCount: Schema.Int,
   membersDisplayProps: Schema.Array(Schema.String),
   membersRoleFilter: Schema.Literals(["all", "owner", "editor", "approver"]),
   membersSearch: Schema.String,
@@ -912,6 +920,8 @@ export const AppModel = Schema.Struct({
   pendingMfaBackupCodes: Schema.Array(Schema.String),
   pendingMfaTotpUri: Schema.String,
   pendingOAuthQuery: Schema.String,
+  pinnedMediaAssetId: Schema.NullOr(Schema.String),
+  pinnedPublishPostId: Schema.NullOr(Schema.String),
   publicConnect: Schema.NullOr(PublicConnectStateSchema),
   publicReview: Schema.NullOr(PublicReviewStateSchema),
   publishDensity: Schema.Literals(["cards", "rows"]),
@@ -930,6 +940,7 @@ export const AppModel = Schema.Struct({
     "failed",
   ]),
   publishViewMode: Schema.Literals(["list", "calendar", "queue"]),
+  publishVisibleCount: Schema.Int,
   queueSlotDayDraft: Schema.Int,
   queueSlotTimeDraft: Schema.String,
   recoveryCodes: Schema.Array(Schema.String),
@@ -1905,6 +1916,15 @@ export const syncDraftsForWorkspace = (workspace: SampleWorkspace) => ({
   wsTimezoneDraft: workspace.timezone,
 });
 
+export const resetListWindowsPatch = {
+  analyticsVisibleCount: DEFAULT_LIST_PAGE_SIZE,
+  composerMediaVisibleCount: DEFAULT_LIST_PAGE_SIZE,
+  mediaVisibleCount: DEFAULT_LIST_PAGE_SIZE,
+  pinnedMediaAssetId: null,
+  pinnedPublishPostId: null,
+  publishVisibleCount: DEFAULT_LIST_PAGE_SIZE,
+} as const;
+
 /**
  * Shared session-boundary reset patch applied across sign-out, account deletion,
  * and welcome account switching to wipe drafts, secrets, overlays, in-flight flags,
@@ -1913,6 +1933,7 @@ export const syncDraftsForWorkspace = (workspace: SampleWorkspace) => ({
 export const resetSessionStatePatch = (model: AppModel) => ({
   ...modalClosePatch,
   ...overlayClosePatch,
+  ...resetListWindowsPatch,
   accountDeleted: false,
   acctAvatarDraft: "",
   acctDefaultWorkspaceDraft: "",

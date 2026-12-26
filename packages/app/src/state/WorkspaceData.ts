@@ -454,11 +454,25 @@ export const SampleWorkspace = Schema.Struct({
 });
 export type SampleWorkspace = typeof SampleWorkspace.Type;
 
+const activeConnectionsCache = new WeakMap<
+  readonly SampleConnection[],
+  readonly SampleConnection[]
+>();
+
 /** Accounts that can publish: every connection except the ones paused by the plan limit. */
 export const activeConnections = (
   workspace: Pick<SampleWorkspace, "connections">,
-): readonly SampleConnection[] =>
-  workspace.connections.filter((connection) => connection.paused !== true);
+): readonly SampleConnection[] => {
+  const cached = activeConnectionsCache.get(workspace.connections);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const active = workspace.connections.filter((connection) => connection.paused !== true);
+  activeConnectionsCache.set(workspace.connections, active);
+
+  return active;
+};
 
 /** How many accounts this workspace could use on a plan, or `null` for no limit. */
 export const accountLimitOnPlan = (

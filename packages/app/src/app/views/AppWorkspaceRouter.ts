@@ -8,9 +8,15 @@ import { AnalyticsView, buildOrganicCsv } from "../../features/analytics/Analyti
 import { MediaView } from "../../features/media/MediaView.ts";
 import { AppModals } from "../../features/modals/AppModals.ts";
 import { OverviewView } from "../../features/overview/OverviewView.ts";
+import type { PublishRowActions } from "../../features/publish/PublishView.ts";
 import { PublishView } from "../../features/publish/PublishView.ts";
 import { AppRoute } from "../../routes.ts";
-import type { SampleWorkspace } from "../../state/WorkspaceData.ts";
+import type {
+  SampleMediaAsset,
+  SampleQueueSlot,
+  SampleReviewBatchSummary,
+  SampleWorkspace,
+} from "../../state/WorkspaceData.ts";
 import { activeConnections } from "../../state/WorkspaceData.ts";
 import { isOverviewRoute } from "../AppHelpers.ts";
 import type { AppModel } from "../handlers/shared.ts";
@@ -135,6 +141,34 @@ export const buildHeaderActions = (
   ];
 };
 
+const EMPTY_MEDIA_ASSETS: readonly SampleMediaAsset[] = [];
+const EMPTY_QUEUE_SLOTS: readonly SampleQueueSlot[] = [];
+const EMPTY_REVIEW_BATCHES: readonly SampleReviewBatchSummary[] = [];
+
+const publishRowActions: PublishRowActions<AppMessage> = {
+  onBoostPost: (postId) => AppMessage.OpenedBoostForPost({ postId }),
+  onCloseMenus: AppMessage.ClosedOverlays(),
+  onDeletePost: (postId) => AppMessage.DeletedPost({ postId }),
+  onDuplicatePost: (postId) => AppMessage.DuplicatedPost({ postId }),
+  onOpenPost: (postId) => AppMessage.OpenedPostInComposer({ postId }),
+  onRetryFailedPost: (postId) => AppMessage.RetriedFailedPost({ postId }),
+  onReviewPost: (postId, decision) => AppMessage.ReviewedPost({ decision, postId }),
+  onToggleRowMenu: (rowId) => AppMessage.ToggledRowMenu({ rowId }),
+};
+
+const onCalendarStep = (delta: -1 | 0 | 1) => AppMessage.SteppedCalendarPeriod({ delta });
+const onCreateForDate = (date: string) => AppMessage.OpenedNewPostForDate({ date });
+const onToggleComposerMedia = (mediaId: string) => AppMessage.ToggledComposerMedia({ mediaId });
+const onLoadMoreComposerMedia = AppMessage.LoadedMoreComposerMedia();
+const onLoadMorePublishPosts = AppMessage.LoadedMorePublishPosts();
+const onLoadMoreMediaAssets = AppMessage.LoadedMoreMediaAssets();
+const onLoadMoreAnalyticsRows = AppMessage.LoadedMoreAnalyticsRows();
+const onAttachMediaToComposer = (assetId: string) =>
+  AppMessage.AttachedMediaToComposer({ assetId });
+const onDeleteMediaAsset = (assetId: string) => AppMessage.DeletedMediaAsset({ assetId });
+const onUpdateMediaAltText = (assetId: string, altText: string) =>
+  AppMessage.UpdatedMediaAltText({ altText, assetId });
+
 /** Renders the active route body inside the rounded-2xl workspace canvas. */
 export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRenderContext) => {
   const { model, workspace } = ctx;
@@ -151,6 +185,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         connections: activeConnections(workspace),
         draft: model.composerDraft,
         mediaAssets: workspace.mediaAssets,
+        mediaVisibleCount: model.composerMediaVisibleCount,
         onChangeFirstComment: (value) => AppMessage.ChangedComposerFirstComment({ value }),
         onChangeInstagramFormat: (format) => AppMessage.ChangedComposerInstagramFormat({ format }),
         onChangeScheduledAt: (value) => AppMessage.ChangedComposerScheduledAt({ value }),
@@ -161,8 +196,9 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         onChangeTitle: (value) => AppMessage.ChangedComposerTitle({ value }),
         onChangeXOverride: (value) => AppMessage.ChangedComposerXOverride({ value }),
         onChangeYoutubeOptions: (options) => AppMessage.ChangedComposerYoutubeOptions({ options }),
+        onLoadMoreMedia: onLoadMoreComposerMedia,
         onMoveXLinkToReply: AppMessage.MovedXLinkToSelfReply(),
-        ...((workspace.queueSlots ?? []).length > 0
+        ...((workspace.queueSlots ?? EMPTY_QUEUE_SLOTS).length > 0
           ? { onPickNextQueueSlot: AppMessage.PickedNextQueueSlot() }
           : {}),
         onRemoveXLinksForCloud: AppMessage.RemovedXLinksForCloud(),
@@ -171,7 +207,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         onSchedulePost: AppMessage.SavedComposerPost({ status: "scheduled" }),
         onSelectPreviewPlatform: (platform) => AppMessage.ChangedPreviewPlatform({ platform }),
         onSubmitForReview: AppMessage.SavedComposerPost({ status: "inReview" }),
-        onToggleMedia: (mediaId) => AppMessage.ToggledComposerMedia({ mediaId }),
+        onToggleMedia: onToggleComposerMedia,
         onTogglePlatform: (platform) => AppMessage.ToggledComposerPlatform({ platform }),
         onToggleXLinkCapConfirmed: (confirmed) => AppMessage.ToggledComposerXLinkCap({ confirmed }),
         isLiveMode: isLiveMutating(model),
@@ -211,8 +247,8 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       filterQuery: model.filterPopoverQuery,
       onAddQueueSlot: AppMessage.AddedQueueSlot(),
       onBackFilterCategory: AppMessage.BackedFilterCategory(),
-      onBoostPost: (postId) => AppMessage.OpenedBoostForPost({ postId }),
-      onCalendarStep: (delta) => AppMessage.SteppedCalendarPeriod({ delta }),
+      onBoostPost: publishRowActions.onBoostPost,
+      onCalendarStep,
       onChangeDensity: (density) => AppMessage.ChangedPublishDensity({ density }),
       onChangeFilterQuery: (query) => AppMessage.ChangedFilterPopoverQuery({ query }),
       onChangePlatformFilter: (filter) => AppMessage.ChangedPublishPlatformFilter({ filter }),
@@ -223,35 +259,40 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       onChangeStatusFilter: (filter) => AppMessage.ChangedPublishStatusFilter({ filter }),
       onClearFilters: AppMessage.ClearedPublishFilters(),
       onCloseComposer: AppMessage.ClosedComposer(),
-      onCloseMenus: AppMessage.ClosedOverlays(),
-      onCreateForDate: (date) => AppMessage.OpenedNewPostForDate({ date }),
+      onCloseMenus: publishRowActions.onCloseMenus,
+      onCreateForDate,
       onCreatePost: AppMessage.OpenedNewPost(),
-      onDeletePost: (postId) => AppMessage.DeletedPost({ postId }),
-      onDuplicatePost: (postId) => AppMessage.DuplicatedPost({ postId }),
+      onDeletePost: publishRowActions.onDeletePost,
+      onDuplicatePost: publishRowActions.onDuplicatePost,
+      onLoadMore: onLoadMorePublishPosts,
       onOpenFilterCategory: (categoryId) => AppMessage.OpenedFilterCategory({ categoryId }),
-      onOpenPost: (postId) => AppMessage.OpenedPostInComposer({ postId }),
+      onOpenPost: publishRowActions.onOpenPost,
       onRemoveQueueSlot: (dayOfWeek, time) => AppMessage.RemovedQueueSlot({ dayOfWeek, time }),
       onRequestComposerDismiss: AppMessage.RequestedComposerDismiss(),
       onResetDisplay: AppMessage.ResetPublishDisplay(),
-      onRetryFailedPost: (postId) => AppMessage.RetriedFailedPost({ postId }),
-      onReviewPost: (postId, decision) => AppMessage.ReviewedPost({ decision, postId }),
+      onRetryFailedPost: publishRowActions.onRetryFailedPost,
+      ...(publishRowActions.onReviewPost !== undefined
+        ? { onReviewPost: publishRowActions.onReviewPost }
+        : {}),
       onRevokeReviewBatch: (reviewBatchId) => AppMessage.RevokedReviewBatch({ reviewBatchId }),
       onSelectCalendarRange: (range) => AppMessage.ChangedCalendarRange({ range }),
       onSelectViewMode: (view) => AppMessage.ChangedPublishViewMode({ view }),
       onShareReviewBatch: AppMessage.OpenedReviewBatchPreview(),
       onToggleDisplayProp: (propId) => AppMessage.ToggledPublishDisplayProp({ propId }),
       onToggleFilterBarMenu: (menu: PealFilterBarMenu) => AppMessage.ToggledFilterBarMenu({ menu }),
-      onToggleRowMenu: (rowId) => AppMessage.ToggledRowMenu({ rowId }),
+      onToggleRowMenu: publishRowActions.onToggleRowMenu,
       onToggleShowPublished: (show) => AppMessage.ToggledPublishShowPublished({ show }),
       openFilterBarMenu: model.openFilterBarMenu,
       openRowMenuId: model.openRowMenuId,
+      pinnedPostId: model.pinnedPublishPostId,
       platformFilter: model.publishPlatformFilter,
       posts: workspace.posts,
       queueSlotDayDraft: model.queueSlotDayDraft,
       queueSlotTimeDraft: model.queueSlotTimeDraft,
-      queueSlots: workspace.queueSlots ?? [],
-      reviewBatches: workspace.reviewBatches ?? [],
-      reviewMedia: workspace.reviewMedia ?? [],
+      queueSlots: workspace.queueSlots ?? EMPTY_QUEUE_SLOTS,
+      reviewBatches: workspace.reviewBatches ?? EMPTY_REVIEW_BATCHES,
+      reviewMedia: workspace.reviewMedia ?? EMPTY_MEDIA_ASSETS,
+      rowActions: publishRowActions,
       searchQuery: model.publishSearchQuery,
       showPublished: model.publishShowPublished,
       sort: model.publishSort,
@@ -259,6 +300,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       timezone: workspace.timezone,
       useCurrentDate: isLiveMutating(model),
       viewMode: model.publishViewMode,
+      visibleCount: model.publishVisibleCount,
     });
   };
 
@@ -339,12 +381,14 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         }),
         onDownloadCsv: AppMessage.DownloadedAnalyticsCsv(),
         onHoverChartPoint: (index) => AppMessage.HoveredChartPoint({ index }),
+        onLoadMore: onLoadMoreAnalyticsRows,
         onOpenConnections: AppMessage.NavigatedToSettings({ page: "connections" }),
         onSelectChartRange: (range) => AppMessage.ChangedChartRange({ range }),
         onSelectMetric: (metric) => AppMessage.ChangedAnalyticsMetric({ metric }),
         onSelectOriginFilter: (filter) => AppMessage.ChangedAnalyticsOriginFilter({ filter }),
         onToggleCsvPreview: AppMessage.ToggledAnalyticsCsvPreview(),
         originFilter: model.analyticsOriginFilter,
+        visibleCount: model.analyticsVisibleCount,
       });
     },
     Connect: () => null,
@@ -360,7 +404,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         displayProps: model.mediaDisplayProps,
         filterQuery: model.filterPopoverQuery,
         layout: model.mediaLayout,
-        onAttachToComposer: (assetId) => AppMessage.AttachedMediaToComposer({ assetId }),
+        onAttachToComposer: onAttachMediaToComposer,
         onBackFilterCategory: AppMessage.BackedFilterCategory(),
         onChangeFilterQuery: (query) => AppMessage.ChangedFilterPopoverQuery({ query }),
         onChangeLayout: (layout) => AppMessage.ChangedMediaLayout({ layout }),
@@ -368,17 +412,20 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         onChangeSort: (sort) => AppMessage.ChangedMediaSort({ sort }),
         onClearFilters: AppMessage.ClearedMediaFilters(),
         onCloseMenus: AppMessage.ClosedOverlays(),
-        onDeleteAsset: (assetId) => AppMessage.DeletedMediaAsset({ assetId }),
+        onDeleteAsset: onDeleteMediaAsset,
+        onLoadMore: onLoadMoreMediaAssets,
         onOpenFilterCategory: (categoryId) => AppMessage.OpenedFilterCategory({ categoryId }),
         onOpenUploadModal: AppMessage.OpenedModal({ modal: "uploadMedia" }),
         onResetDisplay: AppMessage.ResetMediaDisplay(),
         onSelectFilter: (filter) => AppMessage.ChangedMediaFilter({ filter }),
         onToggleDisplayProp: (propId) => AppMessage.ToggledMediaDisplayProp({ propId }),
         onToggleFilterBarMenu: (menu) => AppMessage.ToggledFilterBarMenu({ menu }),
-        onUpdateAltText: (assetId, altText) => AppMessage.UpdatedMediaAltText({ altText, assetId }),
+        onUpdateAltText: onUpdateMediaAltText,
         openFilterBarMenu: model.openFilterBarMenu,
+        pinnedAssetId: model.pinnedMediaAssetId,
         searchQuery: model.mediaSearch,
         sort: model.mediaSort,
+        visibleCount: model.mediaVisibleCount,
       }),
     NotFound: () =>
       PealCard(h, {

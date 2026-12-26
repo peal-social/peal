@@ -26,6 +26,13 @@ import * as Effect from "effect/Effect";
 import type { Html } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
 import {
+  DEFAULT_LIST_PAGE_SIZE,
+  formatWindowedFooterText,
+  memoizeLast,
+  selectListWindow,
+  showMoreLabel,
+} from "../../app/ListWindow.ts";
+import {
   addCalendarDays,
   daysInCalendarMonth,
   formatDateKey,
@@ -34,6 +41,8 @@ import {
   scheduledEpochMsOf,
   zonedPartsOfEpochMs,
 } from "../../app/ScheduleTime.ts";
+
+export const PUBLISH_PAGE_SIZE = DEFAULT_LIST_PAGE_SIZE;
 import type { ReviewPart, ReviewTarget } from "../../state/ReviewContent.ts";
 import type {
   PostStatus,
@@ -115,11 +124,47 @@ const MONTH_SHORT_NAMES = [
   "Dec",
 ] as const;
 
-const computeWeekModel = (offsetWeeks: number, useCurrentDate: boolean, timezone: string) => {
+const resolveCalendarTodayKey = (useCurrentDate: boolean, timezone: string): string => {
   const anchorMs = useCurrentDate
     ? Effect.runSync(Clock.currentTimeMillis)
     : DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-16T12:00:00Z"));
   const todayParts = zonedPartsOfEpochMs(anchorMs, timezone);
+
+  return formatDateKey(todayParts.year, todayParts.month, todayParts.day);
+};
+
+const parseCalendarTodayParts = (todayDateKey: string) => {
+  const [yearPart, monthPart, dayPart] = todayDateKey.split("-");
+  const year = Number(yearPart);
+  const month = Number(monthPart);
+  const day = Number(dayPart);
+  const valid =
+    Number.isInteger(year) &&
+    Number.isInteger(month) &&
+    Number.isInteger(day) &&
+    month >= 1 &&
+    month <= 12 &&
+    day >= 1 &&
+    day <= 31;
+  const resolvedYear = valid ? year : 2026;
+  const resolvedMonth = valid ? month : 12;
+  const resolvedDay = valid ? day : 16;
+  const { weekDay } = DateTime.toPartsUtc(
+    DateTime.makeUnsafe({
+      day: resolvedDay,
+      hour: 12,
+      minute: 0,
+      month: resolvedMonth,
+      second: 0,
+      year: resolvedYear,
+    }),
+  );
+
+  return { day: resolvedDay, month: resolvedMonth, weekDay, year: resolvedYear };
+};
+
+const computeWeekModel = (offsetWeeks: number, todayDateKey: string) => {
+  const todayParts = parseCalendarTodayParts(todayDateKey);
   const monday = addCalendarDays(
     todayParts.year,
     todayParts.month,
@@ -159,11 +204,8 @@ const computeWeekModel = (offsetWeeks: number, useCurrentDate: boolean, timezone
   return { days, rangeLabel };
 };
 
-const computeMonthModel = (offsetMonths: number, useCurrentDate: boolean, timezone: string) => {
-  const anchorMs = useCurrentDate
-    ? Effect.runSync(Clock.currentTimeMillis)
-    : DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-16T12:00:00Z"));
-  const todayParts = zonedPartsOfEpochMs(anchorMs, timezone);
+const computeMonthModel = (offsetMonths: number, todayDateKey: string) => {
+  const todayParts = parseCalendarTodayParts(todayDateKey);
   const totalMonths = todayParts.year * 12 + (todayParts.month - 1) + offsetMonths;
   const year = Math.floor(totalMonths / 12);
   const month = (((totalMonths % 12) + 12) % 12) + 1;
@@ -267,6 +309,17 @@ const displayScheduleLabel = (post: SamplePost, timezone: string): string => {
 const scheduleTimeLabel = (post: SamplePost, timezone: string): string =>
   displayScheduleLabel(post, timezone).split(" · ").at(-1) ?? "";
 
+export interface PublishRowActions<M> {
+  readonly onBoostPost: (postId: string) => M;
+  readonly onCloseMenus: M;
+  readonly onDeletePost: (postId: string) => M;
+  readonly onDuplicatePost: (postId: string) => M;
+  readonly onOpenPost: (postId: string) => M;
+  readonly onRetryFailedPost: (postId: string) => M;
+  readonly onReviewPost?: (postId: string, decision: "approved" | "changesRequested") => M;
+  readonly onToggleRowMenu: (rowId: string) => M;
+}
+
 interface PublishViewOptions<M> {
   readonly activeFilterCategory: string | null;
   readonly calendarPeriodOffset?: number;
@@ -295,6 +348,7 @@ interface PublishViewOptions<M> {
   readonly onCreatePost: M;
   readonly onDeletePost: (postId: string) => M;
   readonly onDuplicatePost: (postId: string) => M;
+  readonly onLoadMore?: M;
   readonly onOpenFilterCategory: (categoryId: string) => M;
   readonly onOpenPost: (postId: string) => M;
   readonly onRemoveQueueSlot?: (dayOfWeek: number, time: string) => M;
@@ -312,6 +366,7 @@ interface PublishViewOptions<M> {
   readonly onToggleShowPublished: (show: boolean) => M;
   readonly openFilterBarMenu: PealFilterBarMenu | null;
   readonly openRowMenuId: string | null;
+  readonly pinnedPostId?: string | null;
   readonly platformFilter: PublishPlatformFilter;
   readonly posts: readonly SamplePost[];
   readonly queueSlotDayDraft?: number;
@@ -320,6 +375,8 @@ interface PublishViewOptions<M> {
   readonly reviewBatches?: readonly SampleReviewBatchSummary[];
   /** Files that posts in review use and the media library list left out. */
   readonly reviewMedia?: readonly SampleMediaAsset[];
+  /** Optional stable action table for `h.lazy` row memoization across renders. */
+  readonly rowActions?: PublishRowActions<M>;
   readonly searchQuery: string;
   readonly showPublished: boolean;
   readonly sort: PublishSort;
@@ -327,6 +384,7 @@ interface PublishViewOptions<M> {
   readonly timezone: string;
   readonly useCurrentDate?: boolean;
   readonly viewMode: PublishViewMode;
+  readonly visibleCount?: number;
 }
 
 const isPublishStatusFilter = (value: string): value is PublishStatusFilter =>
@@ -465,8 +523,10 @@ const sortPosts = (posts: readonly SamplePost[], sort: PublishSort): readonly Sa
 
 const renderPostCardActions = <M>(
   h: Html.H<M>,
-  options: PublishViewOptions<M>,
+  actions: PublishRowActions<M>,
   post: SamplePost,
+  timezone: string,
+  menuOpen: boolean,
   showSchedule: boolean,
   menuItems: readonly PealActionMenuItem<M>[],
   review: PostReview | null,
@@ -474,17 +534,17 @@ const renderPostCardActions = <M>(
   const canBoost =
     post.status === "published" &&
     (post.platforms.includes("instagram") || post.platforms.includes("facebook"));
-  const reviewHandler = post.status === "inReview" ? options.onReviewPost : undefined;
+  const reviewHandler = post.status === "inReview" ? actions.onReviewPost : undefined;
 
   return h.div.class("flex shrink-0 flex-wrap items-center gap-2").children(
     showSchedule &&
       h.span
         .class("mr-1 text-xs tabular-nums text-gray-500 dark:text-obsidian-300")
-        .children(displayScheduleLabel(post, options.timezone)),
+        .children(displayScheduleLabel(post, timezone)),
     post.status === "approved" &&
       PealButton(h, {
         children: ["Schedule"],
-        onPress: options.onOpenPost(post.id),
+        onPress: actions.onOpenPost(post.id),
         size: "sm",
         variant: "secondary",
       }),
@@ -502,7 +562,7 @@ const renderPostCardActions = <M>(
       review === null &&
       PealButton(h, {
         children: ["Review"],
-        onPress: options.onOpenPost(post.id),
+        onPress: actions.onOpenPost(post.id),
         size: "sm",
         variant: "secondary",
       }),
@@ -516,7 +576,7 @@ const renderPostCardActions = <M>(
     canBoost &&
       PealButton(h, {
         children: ["Boost"],
-        onPress: options.onBoostPost(post.id),
+        onPress: actions.onBoostPost(post.id),
         size: "sm",
         variant: "secondary",
       }),
@@ -525,9 +585,9 @@ const renderPostCardActions = <M>(
       items: menuItems,
       // Two posts can have the same title.
       key: `post-menu-${post.id}`,
-      onClose: options.onCloseMenus,
-      onToggle: options.onToggleRowMenu(`post-${post.id}`),
-      open: options.openRowMenuId === `post-${post.id}`,
+      onClose: actions.onCloseMenus,
+      onToggle: actions.onToggleRowMenu(`post-${post.id}`),
+      open: menuOpen,
     }),
   );
 };
@@ -641,7 +701,7 @@ const UNCONFIRMED_RETRY_NOTICE = "Check the platform before reposting to avoid d
 
 const renderPostCardFailure = <M>(
   h: Html.H<M>,
-  options: PublishViewOptions<M>,
+  actions: PublishRowActions<M>,
   post: SamplePost,
 ) => {
   if (post.status !== "failed") {
@@ -677,35 +737,66 @@ const renderPostCardFailure = <M>(
       canRetry &&
         PealButton(h, {
           children: ["Retry"],
-          onPress: options.onRetryFailedPost(post.id),
+          onPress: actions.onRetryFailedPost(post.id),
           size: "sm",
           variant: "secondary",
         }),
     );
 };
 
-const renderPostCardRow = <M>(
-  h: Html.H<M>,
-  options: PublishViewOptions<M>,
+const EMPTY_CONNECTIONS: readonly SampleConnection[] = [];
+const EMPTY_MEDIA_ASSETS: readonly SampleMediaAsset[] = [];
+
+const buildPostMenuItems = <M>(
+  actions: PublishRowActions<M>,
   post: SamplePost,
-  flags: {
-    readonly buildMenuItems: (post: SamplePost) => readonly PealActionMenuItem<M>[];
-    readonly showPlatforms: boolean;
-    readonly showPreview: boolean;
-    readonly showSchedule: boolean;
-    readonly showVerification: boolean;
-  },
+): readonly PealActionMenuItem<M>[] => {
+  const canBoost =
+    post.status === "published" &&
+    (post.platforms.includes("instagram") || post.platforms.includes("facebook"));
+
+  return [
+    ...(post.status === "approved"
+      ? [{ id: "schedule", label: "Schedule post", onSelect: actions.onOpenPost(post.id) }]
+      : []),
+    { id: "edit", label: "Edit post", onSelect: actions.onOpenPost(post.id) },
+    {
+      id: "duplicate",
+      label: "Duplicate as draft",
+      onSelect: actions.onDuplicatePost(post.id),
+    },
+    ...(canBoost
+      ? [{ id: "boost", label: "Boost as Meta Ad", onSelect: actions.onBoostPost(post.id) }]
+      : []),
+    {
+      danger: true,
+      id: "delete",
+      label: "Delete post",
+      onSelect: actions.onDeletePost(post.id),
+    },
+  ];
+};
+
+const renderLazyPostCard = <M>(
+  h: Html.H<M>,
+  post: SamplePost,
+  actions: PublishRowActions<M>,
+  menuOpen: boolean,
+  timezone: string,
+  connections: readonly SampleConnection[],
+  reviewMedia: readonly SampleMediaAsset[],
+  mediaAssets: readonly SampleMediaAsset[],
+  showPlatforms: boolean,
+  showPreview: boolean,
+  showSchedule: boolean,
+  showVerification: boolean,
 ) => {
   // The footer note already says when the post was verified, so the badge stands in only without it.
-  const showVerifiedBadge =
-    flags.showVerification && post.liveVerified && post.liveVerifiedNote === null;
+  const showVerifiedBadge = showVerification && post.liveVerified && post.liveVerifiedNote === null;
   // Approving needs the whole post on screen, so a card without previews opens the post instead.
   const review =
-    post.status === "inReview" && flags.showPreview
-      ? resolvePostReview(post, options.composer.connections, [
-          ...(options.reviewMedia ?? []),
-          ...options.composer.mediaAssets,
-        ])
+    post.status === "inReview" && showPreview
+      ? resolvePostReview(post, connections, [...reviewMedia, ...mediaAssets])
       : null;
 
   return h.article
@@ -720,7 +811,7 @@ const renderPostCardRow = <M>(
           .class(
             "group/title min-w-0 flex-1 cursor-pointer space-y-1 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:py-1",
           )
-          .on("click", options.onOpenPost(post.id))
+          .on("click", actions.onOpenPost(post.id))
           .children(
             h.span.class("flex flex-wrap items-center gap-2").children(
               h.span
@@ -736,7 +827,7 @@ const renderPostCardRow = <M>(
               post.linkedAdCampaignId !== null &&
                 PealBadge(h, { label: "Meta Ad", tone: "lavender" }),
             ),
-            flags.showPreview &&
+            showPreview &&
               review === null &&
               h.span
                 .class("line-clamp-1 text-[13px] leading-relaxed text-muted-foreground")
@@ -744,63 +835,261 @@ const renderPostCardRow = <M>(
           ),
         renderPostCardActions(
           h,
-          options,
+          actions,
           post,
-          flags.showSchedule,
-          flags.buildMenuItems(post),
+          timezone,
+          menuOpen,
+          showSchedule,
+          buildPostMenuItems(actions, post),
           review,
         ),
       ),
       review !== null && renderPostCardReview(h, post, review),
-      renderPostCardFirstComment(h, post, options.composer.connections),
-      renderPostCardFooterMeta(h, post, flags.showPlatforms, flags.showVerification),
-      renderPostCardFailure(h, options, post),
+      renderPostCardFirstComment(h, post, connections),
+      renderPostCardFooterMeta(h, post, showPlatforms, showVerification),
+      renderPostCardFailure(h, actions, post),
     );
 };
 
-/**
- * Unified `Publish` screen combining reusable 2-level searchable Filter, Display popover
- * (`Cards` / `Rows` density, Ordering, Published toggle, Display Properties), hairline
- * Week/Month Calendar, and wide slide-over Composer drawer.
- */
-export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => {
-  const query = options.searchQuery.trim().toLowerCase();
-  const filtered = options.posts.filter((post) => {
-    if (!options.showPublished && options.statusFilter === "all" && post.status === "published") {
-      return false;
-    }
+const renderLazyPostCards = <M>(
+  h: Html.H<M>,
+  _cacheKey: string,
+  sorted: readonly SamplePost[],
+  visibleCount: number,
+  totalPosts: number,
+  pinnedPostId: string | null,
+  actions: PublishRowActions<M>,
+  openRowMenuId: string | null,
+  timezone: string,
+  connections: readonly SampleConnection[],
+  reviewMedia: readonly SampleMediaAsset[],
+  mediaAssets: readonly SampleMediaAsset[],
+  showPlatforms: boolean,
+  showPreview: boolean,
+  showSchedule: boolean,
+  showVerification: boolean,
+  onLoadMore: M | undefined,
+) => {
+  const visible = selectListWindow(sorted, visibleCount, pinnedPostId);
+  const hasMore = visible.length < sorted.length;
 
-    if (options.statusFilter !== "all" && post.status !== options.statusFilter) {
-      return false;
-    }
+  return PealSettingsListCard(h, {
+    children: visible.map((post) => {
+      const isInReview = post.status === "inReview";
 
-    if (options.platformFilter !== "all" && !post.platforms.includes(options.platformFilter)) {
-      return false;
-    }
-
-    if (query.length > 0) {
-      const platformText = post.platforms.map((p) => socialPlatformMeta[p].label).join(" ");
-      const haystack = `${post.title} ${post.text} ${platformText} ${statusLabel[post.status]}`;
-
-      if (!haystack.toLowerCase().includes(query)) {
-        return false;
-      }
-    }
-
-    return true;
+      return h.lazy(
+        renderLazyPostCard<M>,
+        post,
+        actions,
+        openRowMenuId === `post-${post.id}`,
+        timezone,
+        isInReview ? connections : EMPTY_CONNECTIONS,
+        isInReview ? reviewMedia : EMPTY_MEDIA_ASSETS,
+        isInReview ? mediaAssets : EMPTY_MEDIA_ASSETS,
+        showPlatforms,
+        showPreview,
+        showSchedule,
+        showVerification,
+      );
+    }),
+    ...(hasMore && onLoadMore !== undefined
+      ? {
+          footerAction: [
+            PealButton(h, {
+              children: [showMoreLabel(visible.length, sorted.length)],
+              key: "publish-cards-show-more",
+              onPress: onLoadMore,
+              size: "sm",
+              variant: "secondary",
+            }),
+          ],
+        }
+      : {}),
+    footerText: formatWindowedFooterText({
+      matched: sorted.length,
+      noun: "post",
+      shown: visible.length,
+      suffix: ` · ${timezone}`,
+      total: totalPosts,
+    }),
   });
+};
 
-  const sorted = sortPosts(filtered, options.sort);
-  const showPreview = options.displayProps.includes("preview");
-  const showPlatforms = options.displayProps.includes("platforms");
-  const showSchedule = options.displayProps.includes("schedule");
-  const showVerification = options.displayProps.includes("verification");
-  const displayDirty =
-    options.viewMode !== "list" ||
-    options.density !== "cards" ||
-    options.sort !== "soonest" ||
-    !options.showPublished ||
-    options.displayProps.length !== defaultPublishDisplayProps.length;
+const renderLazyPostCompactRow = <M>(
+  h: Html.H<M>,
+  post: SamplePost,
+  actions: PublishRowActions<M>,
+  menuOpen: boolean,
+  timezone: string,
+  showPlatforms: boolean,
+  showPreview: boolean,
+  showSchedule: boolean,
+  showVerification: boolean,
+) => {
+  const canBoost =
+    post.status === "published" &&
+    (post.platforms.includes("instagram") || post.platforms.includes("facebook"));
+
+  return h.div
+    .key(`row-${post.id}`)
+    .class(
+      "flex flex-col gap-2 px-5 py-3 text-[13px] transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40 md:grid md:grid-cols-12 md:items-center md:gap-4",
+    )
+    .children(
+      h.button
+        .attrs({ type: "button" })
+        .class(
+          "min-w-0 cursor-pointer rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:col-span-5",
+        )
+        .on("click", actions.onOpenPost(post.id))
+        .children(
+          h.p.class("truncate font-medium text-foreground hover:underline").children(post.title),
+          showPreview && h.p.class("truncate text-xs text-muted-foreground").children(post.text),
+        ),
+      h.div.class("flex flex-wrap items-center gap-1.5 md:col-span-2").children(
+        PealBadge(h, {
+          label: statusLabel[post.status],
+          tone: statusTone[post.status],
+        }),
+        showVerification &&
+          post.liveVerified &&
+          PealBadge(h, { label: "Verified", tone: "success" }),
+      ),
+      h.div.class("flex flex-wrap items-center gap-1 md:col-span-2").children(
+        showPlatforms &&
+          post.platforms.map((platform) =>
+            h.span
+              .key(`row-plat-${post.id}-${platform}`)
+              .attrs({
+                "aria-label": socialPlatformMeta[platform].label,
+                role: "img",
+                title: socialPlatformMeta[platform].label,
+              })
+              .class(
+                "inline-flex h-6 w-6 items-center justify-center text-gray-600 dark:text-obsidian-200",
+              )
+              .children(PealPlatformIcon(h, platform)),
+          ),
+      ),
+      h.div.class("flex items-center justify-between gap-2 md:col-span-3 md:justify-end").children(
+        showSchedule &&
+          h.span
+            .class("text-xs tabular-nums text-muted-foreground")
+            .children(displayScheduleLabel(post, timezone)),
+        post.status === "approved" &&
+          PealButton(h, {
+            children: ["Schedule"],
+            onPress: actions.onOpenPost(post.id),
+            size: "sm",
+            variant: "secondary",
+          }),
+        post.status === "failed" &&
+          post.canRetry !== false &&
+          PealButton(h, {
+            children: ["Retry"],
+            onPress: actions.onRetryFailedPost(post.id),
+            size: "sm",
+            variant: "secondary",
+          }),
+        post.status === "failed" &&
+          post.canRetry === false &&
+          h.span.class("text-xs text-red-700 dark:text-red-300").children(UNCONFIRMED_RETRY_NOTICE),
+        canBoost &&
+          PealButton(h, {
+            children: ["Boost"],
+            onPress: actions.onBoostPost(post.id),
+            size: "sm",
+            variant: "secondary",
+          }),
+        PealActionMenu(h, {
+          ariaLabel: `Actions for ${post.title}`,
+          items: buildPostMenuItems(actions, post),
+          // Two posts can have the same title.
+          key: `post-menu-${post.id}`,
+          onClose: actions.onCloseMenus,
+          onToggle: actions.onToggleRowMenu(`post-${post.id}`),
+          open: menuOpen,
+        }),
+      ),
+    );
+};
+
+const renderLazyPostRows = <M>(
+  h: Html.H<M>,
+  _cacheKey: string,
+  sorted: readonly SamplePost[],
+  visibleCount: number,
+  totalPosts: number,
+  pinnedPostId: string | null,
+  actions: PublishRowActions<M>,
+  openRowMenuId: string | null,
+  timezone: string,
+  showPlatforms: boolean,
+  showPreview: boolean,
+  showSchedule: boolean,
+  showVerification: boolean,
+  onLoadMore: M | undefined,
+) => {
+  const visible = selectListWindow(sorted, visibleCount, pinnedPostId);
+  const hasMore = visible.length < sorted.length;
+
+  return PealSettingsListCard(h, {
+    children: visible.map((post) =>
+      h.lazy(
+        renderLazyPostCompactRow<M>,
+        post,
+        actions,
+        openRowMenuId === `post-${post.id}`,
+        timezone,
+        showPlatforms,
+        showPreview,
+        showSchedule,
+        showVerification,
+      ),
+    ),
+    columns: [
+      { className: "md:col-span-5", label: "Post" },
+      { className: "md:col-span-2", label: "Status" },
+      { className: "md:col-span-2", label: "Platforms" },
+      { align: "right", className: "md:col-span-3", label: "Schedule" },
+    ],
+    ...(hasMore && onLoadMore !== undefined
+      ? {
+          footerAction: [
+            PealButton(h, {
+              children: [showMoreLabel(visible.length, sorted.length)],
+              key: "publish-rows-show-more",
+              onPress: onLoadMore,
+              size: "sm",
+              variant: "secondary",
+            }),
+          ],
+        }
+      : {}),
+    footerText: formatWindowedFooterText({
+      matched: sorted.length,
+      noun: "post",
+      shown: visible.length,
+      suffix: ` · ${timezone}`,
+      total: totalPosts,
+    }),
+    headerClassName: "md:grid-cols-12",
+  });
+};
+
+const postFacetCountsCache = new WeakMap<
+  readonly SamplePost[],
+  {
+    readonly platformCounts: Readonly<Record<SocialPlatform, number>>;
+    readonly statusCounts: Readonly<Record<PostStatus, number>>;
+  }
+>();
+
+const countPostFacets = (posts: readonly SamplePost[]) => {
+  const cached = postFacetCountsCache.get(posts);
+  if (cached !== undefined) {
+    return cached;
+  }
 
   const statusCounts: Record<PostStatus, number> = {
     approved: 0,
@@ -820,41 +1109,337 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
     x: 0,
     youtube: 0,
   };
-  for (const post of options.posts) {
+  for (const post of posts) {
     statusCounts[post.status] += 1;
     for (const platform of post.platforms) {
       platformCounts[platform] += 1;
     }
   }
+  const counts = { platformCounts, statusCounts };
+  postFacetCountsCache.set(posts, counts);
+
+  return counts;
+};
+
+const selectVisiblePosts = memoizeLast(
+  (
+    posts: readonly SamplePost[],
+    query: string,
+    showPublished: boolean,
+    statusFilter: PublishStatusFilter,
+    platformFilter: PublishPlatformFilter,
+    sort: PublishSort,
+  ): readonly SamplePost[] => {
+    const filtered = posts.filter((post) => {
+      if (!showPublished && statusFilter === "all" && post.status === "published") {
+        return false;
+      }
+
+      if (statusFilter !== "all" && post.status !== statusFilter) {
+        return false;
+      }
+
+      if (platformFilter !== "all" && !post.platforms.includes(platformFilter)) {
+        return false;
+      }
+
+      if (query.length > 0) {
+        const platformText = post.platforms.map((p) => socialPlatformMeta[p].label).join(" ");
+        const haystack = `${post.title} ${post.text} ${platformText} ${statusLabel[post.status]}`;
+
+        if (!haystack.toLowerCase().includes(query)) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+
+    return sortPosts(filtered, sort);
+  },
+);
+
+const groupPostsByLocalDateMemo = memoizeLast(groupPostsByLocalDate);
+
+const renderLazyCalendarWeek = <M>(
+  h: Html.H<M>,
+  _cacheKey: string,
+  sorted: readonly SamplePost[],
+  calendarPeriodOffset: number,
+  todayDateKey: string,
+  timezone: string,
+  showSchedule: boolean,
+  showPlatforms: boolean,
+  onCalendarStep: ((delta: -1 | 0 | 1) => M) | undefined,
+  onCreateForDate: (dateIso: string) => M,
+  onOpenPost: (postId: string) => M,
+) => {
+  const weekModel = computeWeekModel(calendarPeriodOffset, todayDateKey);
+  const postsByDate = groupPostsByLocalDateMemo(sorted, timezone);
+
+  return h.div.class("space-y-2").children(
+    renderCalendarToolbar(h, {
+      groupAriaLabel: "Navigate weeks",
+      nextAriaLabel: "Next week",
+      onCalendarStep,
+      prevAriaLabel: "Previous week",
+      rightLabel: timezone,
+      title: weekModel.rangeLabel,
+    }),
+    h.div
+      .class(
+        "grid grid-cols-1 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card lg:min-h-[max(28rem,calc(100dvh-20rem))] lg:grid-cols-7 lg:divide-x lg:divide-y-0",
+      )
+      .children(
+        weekModel.days.map(({ dateKey, dateNumber, day, isToday }) => {
+          const dayPosts = postsByDate.get(dateKey) ?? [];
+
+          return h.section
+            .key(dateKey)
+            .attrs(isToday ? { "aria-current": "date" } : {})
+            .class(
+              cx(
+                "group/day flex min-w-0 flex-col p-2.5",
+                isToday && "bg-gray-50 dark:bg-obsidian-800/50",
+              ),
+            )
+            .children(
+              h.header.class("flex items-center justify-between px-1 lg:mb-2.5").children(
+                h.div
+                  .class("flex items-center gap-1.5")
+                  .children(
+                    h.span
+                      .class(
+                        cx(
+                          "text-xs font-medium",
+                          isToday ? "text-foreground" : "text-muted-foreground",
+                        ),
+                      )
+                      .children(day),
+                    h.span
+                      .class(
+                        cx(
+                          "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-medium tabular-nums",
+                          isToday ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+                        ),
+                      )
+                      .children(dateNumber),
+                  ),
+                h.button
+                  .attrs({ "aria-label": `Schedule post on ${dateKey}`, type: "button" })
+                  .class(
+                    "inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-gray-200/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-obsidian-700",
+                  )
+                  .on("click", onCreateForDate(dateKey))
+                  .children(PealIcon(h, pealIcons.plus, "h-3.5 w-3.5")),
+              ),
+              dayPosts.length === 0 &&
+                h.button
+                  .attrs({ "aria-label": `Add post on ${dateKey}`, type: "button" })
+                  .class(
+                    "hidden flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg text-xs text-muted-foreground opacity-0 transition-opacity group-hover/day:opacity-100 hover:bg-gray-50 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:flex dark:hover:bg-obsidian-800",
+                  )
+                  .on("click", onCreateForDate(dateKey))
+                  .children(PealIcon(h, pealIcons.plus, "h-3 w-3"), "Add post"),
+              dayPosts.length > 0 &&
+                h.div.class("mt-2 space-y-2 lg:mt-0").children(
+                  dayPosts.map((post) =>
+                    h.button
+                      .key(post.id)
+                      .attrs({ type: "button" })
+                      .class(
+                        "w-full cursor-pointer rounded-xl border border-border bg-card p-2.5 text-left shadow-xs transition-colors hover:border-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:border-obsidian-500",
+                      )
+                      .on("click", onOpenPost(post.id))
+                      .children(
+                        h.span
+                          .class(
+                            "flex items-center justify-between gap-2 text-[11px] text-muted-foreground",
+                          )
+                          .children(
+                            h.span
+                              .class("inline-flex min-w-0 items-center gap-1.5")
+                              .children(
+                                h.span
+                                  .attr("aria-hidden", "true")
+                                  .class(
+                                    `h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass[post.status]}`,
+                                  ),
+                                h.span
+                                  .class("truncate lg:max-xl:sr-only")
+                                  .children(statusLabel[post.status]),
+                              ),
+                            showSchedule &&
+                              h.span
+                                .class("shrink-0 tabular-nums")
+                                .children(scheduleTimeLabel(post, timezone)),
+                          ),
+                        h.span
+                          .class(
+                            "mt-1.5 line-clamp-2 text-xs leading-snug font-medium text-foreground",
+                          )
+                          .children(post.title),
+                        showPlatforms &&
+                          h.span.class("mt-2 flex flex-wrap gap-2 text-muted-foreground").children(
+                            post.platforms.map((platform) =>
+                              h.span
+                                .key(`cal-${post.id}-${platform}`)
+                                .attrs({
+                                  "aria-label": socialPlatformMeta[platform].label,
+                                  role: "img",
+                                  title: socialPlatformMeta[platform].label,
+                                })
+                                .children(PealPlatformIcon(h, platform, "h-3 w-3")),
+                            ),
+                          ),
+                      ),
+                  ),
+                ),
+            );
+        }),
+      ),
+  );
+};
+
+const renderLazyCalendarMonth = <M>(
+  h: Html.H<M>,
+  _cacheKey: string,
+  sorted: readonly SamplePost[],
+  totalPosts: number,
+  calendarPeriodOffset: number,
+  todayDateKey: string,
+  timezone: string,
+  onCalendarStep: ((delta: -1 | 0 | 1) => M) | undefined,
+  onCreateForDate: (dateIso: string) => M,
+  onOpenPost: (postId: string) => M,
+) => {
+  const monthModel = computeMonthModel(calendarPeriodOffset, todayDateKey);
+  const postsByDate = groupPostsByLocalDateMemo(sorted, timezone);
+
+  return h.div.class("space-y-2").children(
+    renderCalendarToolbar(h, {
+      groupAriaLabel: "Navigate months",
+      nextAriaLabel: "Next month",
+      onCalendarStep,
+      prevAriaLabel: "Previous month",
+      rightLabel: `${formatViewingCount(sorted.length, totalPosts, "post")} · ${timezone}`,
+      title: monthModel.monthTitle,
+    }),
+    h.div.class("overflow-hidden rounded-2xl border border-border bg-card").children(
+      h.div
+        .class(
+          "grid grid-cols-7 border-b border-border bg-gray-50/70 text-xs font-medium text-muted-foreground dark:bg-obsidian-950/40",
+        )
+        .children(
+          DAY_ORDER.map((day) => h.div.key(`month-hdr-${day}`).class("px-3 py-2.5").children(day)),
+        ),
+      h.div.class("grid grid-cols-7 gap-px bg-border").children(
+        monthModel.cells.map((cell) => {
+          const cellDateNumber = cell.dateNumber;
+          const cellDateKey = cell.dateKey;
+          if (cellDateNumber === null || cellDateKey === null) {
+            return h.div.key(cell.key).class("min-h-28 bg-gray-50 p-2 dark:bg-obsidian-950");
+          }
+
+          const matchingPosts = postsByDate.get(cellDateKey) ?? [];
+
+          return h.div
+            .key(cell.key)
+            .attrs(cell.isToday ? { "aria-current": "date" } : {})
+            .class(
+              cx(
+                "group/cell flex min-h-28 min-w-0 flex-col gap-1 bg-card p-2",
+                cell.isToday && "bg-blue-50 dark:bg-obsidian-800",
+              ),
+            )
+            .children(
+              h.div.class("flex items-center justify-between").children(
+                h.span
+                  .class(
+                    cx(
+                      "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-medium tabular-nums",
+                      cell.isToday ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+                    ),
+                  )
+                  .children(String(cellDateNumber)),
+                h.button
+                  .attrs({
+                    "aria-label": `Add post on ${monthModel.monthTitle} ${String(cellDateNumber)}`,
+                    type: "button",
+                  })
+                  .class(
+                    "inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover/cell:opacity-100 hover:bg-gray-200/70 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:hidden pointer-coarse:opacity-100 dark:hover:bg-obsidian-700",
+                  )
+                  .on("click", onCreateForDate(cellDateKey))
+                  .children(PealIcon(h, pealIcons.plus, "h-3 w-3")),
+              ),
+              ...matchingPosts.slice(0, 3).map((post) =>
+                h.button
+                  .key(`mcell-${cell.key}-${post.id}`)
+                  .attrs({ type: "button" })
+                  .class(
+                    "flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md max-sm:h-6 max-sm:justify-center bg-gray-100 px-1.5 py-1 text-left text-[11px] text-foreground transition-colors hover:bg-gray-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-obsidian-700 dark:hover:bg-obsidian-600",
+                  )
+                  .on("click", onOpenPost(post.id))
+                  .children(
+                    h.span
+                      .attr("aria-hidden", "true")
+                      .class(`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass[post.status]}`),
+                    h.span.class("truncate max-sm:sr-only").children(post.title),
+                  ),
+              ),
+              matchingPosts.length > 3 &&
+                h.span
+                  .class("text-[10px] text-muted-foreground")
+                  .children(`+${String(matchingPosts.length - 3)} more`),
+            );
+        }),
+      ),
+    ),
+  );
+};
+
+/**
+ * Unified `Publish` screen combining reusable 2-level searchable Filter, Display popover
+ * (`Cards` / `Rows` density, Ordering, Published toggle, Display Properties), hairline
+ * Week/Month Calendar, and wide slide-over Composer drawer.
+ */
+export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => {
+  const query = options.searchQuery.trim().toLowerCase();
+  const sorted = selectVisiblePosts(
+    options.posts,
+    query,
+    options.showPublished,
+    options.statusFilter,
+    options.platformFilter,
+    options.sort,
+  );
+  const visibleCount = options.visibleCount ?? PUBLISH_PAGE_SIZE;
+  const pinnedPostId = options.pinnedPostId ?? null;
+  const rowActions: PublishRowActions<M> = options.rowActions ?? {
+    onBoostPost: options.onBoostPost,
+    onCloseMenus: options.onCloseMenus,
+    onDeletePost: options.onDeletePost,
+    onDuplicatePost: options.onDuplicatePost,
+    onOpenPost: options.onOpenPost,
+    onRetryFailedPost: options.onRetryFailedPost,
+    ...(options.onReviewPost !== undefined ? { onReviewPost: options.onReviewPost } : {}),
+    onToggleRowMenu: options.onToggleRowMenu,
+  };
+  const showPreview = options.displayProps.includes("preview");
+  const showPlatforms = options.displayProps.includes("platforms");
+  const showSchedule = options.displayProps.includes("schedule");
+  const showVerification = options.displayProps.includes("verification");
+  const displayDirty =
+    options.viewMode !== "list" ||
+    options.density !== "cards" ||
+    options.sort !== "soonest" ||
+    !options.showPublished ||
+    options.displayProps.length !== defaultPublishDisplayProps.length;
+
+  const { platformCounts, statusCounts } = countPostFacets(options.posts);
   const statusCount = (status: PostStatus): number => statusCounts[status];
   const platformCount = (platform: SocialPlatform): number => platformCounts[platform];
-
-  const buildMenuItems = (post: SamplePost): readonly PealActionMenuItem<M>[] => {
-    const canBoost =
-      post.status === "published" &&
-      (post.platforms.includes("instagram") || post.platforms.includes("facebook"));
-
-    return [
-      ...(post.status === "approved"
-        ? [{ id: "schedule", label: "Schedule post", onSelect: options.onOpenPost(post.id) }]
-        : []),
-      { id: "edit", label: "Edit post", onSelect: options.onOpenPost(post.id) },
-      {
-        id: "duplicate",
-        label: "Duplicate as draft",
-        onSelect: options.onDuplicatePost(post.id),
-      },
-      ...(canBoost
-        ? [{ id: "boost", label: "Boost as Meta Ad", onSelect: options.onBoostPost(post.id) }]
-        : []),
-      {
-        danger: true,
-        id: "delete",
-        label: "Delete post",
-        onSelect: options.onDeletePost(post.id),
-      },
-    ];
-  };
 
   return h.div.class("space-y-4").children(
     PealFilterSortBar(h, {
@@ -1058,365 +1643,79 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
     options.viewMode === "list" &&
       sorted.length > 0 &&
       options.density === "rows" &&
-      PealSettingsListCard(h, {
-        children: sorted.map((post) => {
-          const canBoost =
-            post.status === "published" &&
-            (post.platforms.includes("instagram") || post.platforms.includes("facebook"));
-
-          return h.div
-            .key(`row-${post.id}`)
-            .class(
-              "flex flex-col gap-2 px-5 py-3 text-[13px] transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40 md:grid md:grid-cols-12 md:items-center md:gap-4",
-            )
-            .children(
-              h.button
-                .attrs({ type: "button" })
-                .class(
-                  "min-w-0 cursor-pointer rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:col-span-5",
-                )
-                .on("click", options.onOpenPost(post.id))
-                .children(
-                  h.p
-                    .class("truncate font-medium text-foreground hover:underline")
-                    .children(post.title),
-                  showPreview &&
-                    h.p.class("truncate text-xs text-muted-foreground").children(post.text),
-                ),
-              h.div.class("flex flex-wrap items-center gap-1.5 md:col-span-2").children(
-                PealBadge(h, {
-                  label: statusLabel[post.status],
-                  tone: statusTone[post.status],
-                }),
-                showVerification &&
-                  post.liveVerified &&
-                  PealBadge(h, { label: "Verified", tone: "success" }),
-              ),
-              h.div.class("flex flex-wrap items-center gap-1 md:col-span-2").children(
-                showPlatforms &&
-                  post.platforms.map((platform) =>
-                    h.span
-                      .key(`row-plat-${post.id}-${platform}`)
-                      .attrs({
-                        "aria-label": socialPlatformMeta[platform].label,
-                        role: "img",
-                        title: socialPlatformMeta[platform].label,
-                      })
-                      .class(
-                        "inline-flex h-6 w-6 items-center justify-center text-gray-600 dark:text-obsidian-200",
-                      )
-                      .children(PealPlatformIcon(h, platform)),
-                  ),
-              ),
-              h.div
-                .class("flex items-center justify-between gap-2 md:col-span-3 md:justify-end")
-                .children(
-                  showSchedule &&
-                    h.span
-                      .class("text-xs tabular-nums text-muted-foreground")
-                      .children(displayScheduleLabel(post, options.timezone)),
-                  post.status === "approved" &&
-                    PealButton(h, {
-                      children: ["Schedule"],
-                      onPress: options.onOpenPost(post.id),
-                      size: "sm",
-                      variant: "secondary",
-                    }),
-                  post.status === "failed" &&
-                    post.canRetry !== false &&
-                    PealButton(h, {
-                      children: ["Retry"],
-                      onPress: options.onRetryFailedPost(post.id),
-                      size: "sm",
-                      variant: "secondary",
-                    }),
-                  post.status === "failed" &&
-                    post.canRetry === false &&
-                    h.span
-                      .class("text-xs text-red-700 dark:text-red-300")
-                      .children(UNCONFIRMED_RETRY_NOTICE),
-                  canBoost &&
-                    PealButton(h, {
-                      children: ["Boost"],
-                      onPress: options.onBoostPost(post.id),
-                      size: "sm",
-                      variant: "secondary",
-                    }),
-                  PealActionMenu(h, {
-                    ariaLabel: `Actions for ${post.title}`,
-                    items: buildMenuItems(post),
-                    // Two posts can have the same title.
-                    key: `post-menu-${post.id}`,
-                    onClose: options.onCloseMenus,
-                    onToggle: options.onToggleRowMenu(`post-${post.id}`),
-                    open: options.openRowMenuId === `post-${post.id}`,
-                  }),
-                ),
-            );
-        }),
-        columns: [
-          { className: "md:col-span-5", label: "Post" },
-          { className: "md:col-span-2", label: "Status" },
-          { className: "md:col-span-2", label: "Platforms" },
-          { align: "right", className: "md:col-span-3", label: "Schedule" },
-        ],
-        footerText: `${formatViewingCount(sorted.length, options.posts.length, "post")} · ${options.timezone}`,
-        headerClassName: "md:grid-cols-12",
-      }),
+      h.lazy(
+        renderLazyPostRows<M>,
+        "publish-rows",
+        sorted,
+        visibleCount,
+        options.posts.length,
+        pinnedPostId,
+        rowActions,
+        options.openRowMenuId,
+        options.timezone,
+        showPlatforms,
+        showPreview,
+        showSchedule,
+        showVerification,
+        options.onLoadMore,
+      ),
 
     // List view: Spacious Cards density (default)
     options.viewMode === "list" &&
       sorted.length > 0 &&
       options.density === "cards" &&
-      PealSettingsListCard(h, {
-        children: sorted.map((post) =>
-          renderPostCardRow(h, options, post, {
-            buildMenuItems,
-            showPlatforms,
-            showPreview,
-            showSchedule,
-            showVerification,
-          }),
-        ),
-        footerText: `${formatViewingCount(sorted.length, options.posts.length, "post")} · ${options.timezone}`,
-      }),
+      h.lazy(
+        renderLazyPostCards<M>,
+        "publish-cards",
+        sorted,
+        visibleCount,
+        options.posts.length,
+        pinnedPostId,
+        rowActions,
+        options.openRowMenuId,
+        options.timezone,
+        options.composer.connections,
+        options.reviewMedia ?? EMPTY_MEDIA_ASSETS,
+        options.composer.mediaAssets,
+        showPlatforms,
+        showPreview,
+        showSchedule,
+        showVerification,
+        options.onLoadMore,
+      ),
 
     // Calendar Week view
     options.viewMode === "calendar" &&
       options.calendarRange === "week" &&
-      (() => {
-        const weekModel = computeWeekModel(
-          options.calendarPeriodOffset ?? 0,
-          options.useCurrentDate === true,
-          options.timezone,
-        );
-        const postsByDate = groupPostsByLocalDate(sorted, options.timezone);
-
-        return h.div.class("space-y-2").children(
-          renderCalendarToolbar(h, {
-            groupAriaLabel: "Navigate weeks",
-            nextAriaLabel: "Next week",
-            onCalendarStep: options.onCalendarStep,
-            prevAriaLabel: "Previous week",
-            rightLabel: options.timezone,
-            title: weekModel.rangeLabel,
-          }),
-          h.div
-            .class(
-              "grid grid-cols-1 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card lg:min-h-[max(28rem,calc(100dvh-20rem))] lg:grid-cols-7 lg:divide-x lg:divide-y-0",
-            )
-            .children(
-              weekModel.days.map(({ dateKey, dateNumber, day, isToday }) => {
-                const dayPosts = postsByDate.get(dateKey) ?? [];
-
-                return h.section
-                  .key(dateKey)
-                  .class(
-                    cx(
-                      "group/day flex min-w-0 flex-col p-2.5",
-                      isToday && "bg-gray-50 dark:bg-obsidian-800/50",
-                    ),
-                  )
-                  .children(
-                    h.header.class("flex items-center justify-between px-1 lg:mb-2.5").children(
-                      h.div
-                        .class("flex items-center gap-1.5")
-                        .children(
-                          h.span
-                            .class(
-                              cx(
-                                "text-xs font-medium",
-                                isToday ? "text-foreground" : "text-muted-foreground",
-                              ),
-                            )
-                            .children(day),
-                          h.span
-                            .class(
-                              cx(
-                                "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-medium tabular-nums",
-                                isToday
-                                  ? "bg-primary text-primary-foreground"
-                                  : "text-muted-foreground",
-                              ),
-                            )
-                            .children(dateNumber),
-                        ),
-                      h.button
-                        .attrs({ "aria-label": `Schedule post on ${dateKey}`, type: "button" })
-                        .class(
-                          "inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-gray-200/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-obsidian-700",
-                        )
-                        .on("click", options.onCreateForDate(dateKey))
-                        .children(PealIcon(h, pealIcons.plus, "h-3.5 w-3.5")),
-                    ),
-                    dayPosts.length === 0 &&
-                      h.button
-                        .attrs({ "aria-label": `Add post on ${dateKey}`, type: "button" })
-                        .class(
-                          "hidden flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg text-xs text-muted-foreground opacity-0 transition-opacity group-hover/day:opacity-100 hover:bg-gray-50 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:flex dark:hover:bg-obsidian-800",
-                        )
-                        .on("click", options.onCreateForDate(dateKey))
-                        .children(PealIcon(h, pealIcons.plus, "h-3 w-3"), "Add post"),
-                    dayPosts.length > 0 &&
-                      h.div.class("mt-2 space-y-2 lg:mt-0").children(
-                        dayPosts.map((post) =>
-                          h.button
-                            .key(post.id)
-                            .attrs({ type: "button" })
-                            .class(
-                              "w-full cursor-pointer rounded-xl border border-border bg-card p-2.5 text-left shadow-xs transition-colors hover:border-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:border-obsidian-500",
-                            )
-                            .on("click", options.onOpenPost(post.id))
-                            .children(
-                              h.span
-                                .class(
-                                  "flex items-center justify-between gap-2 text-[11px] text-muted-foreground",
-                                )
-                                .children(
-                                  h.span
-                                    .class("inline-flex min-w-0 items-center gap-1.5")
-                                    .children(
-                                      h.span
-                                        .attr("aria-hidden", "true")
-                                        .class(
-                                          `h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass[post.status]}`,
-                                        ),
-                                      h.span
-                                        .class("truncate lg:max-xl:sr-only")
-                                        .children(statusLabel[post.status]),
-                                    ),
-                                  showSchedule &&
-                                    h.span
-                                      .class("shrink-0 tabular-nums")
-                                      .children(scheduleTimeLabel(post, options.timezone)),
-                                ),
-                              h.span
-                                .class(
-                                  "mt-1.5 line-clamp-2 text-xs leading-snug font-medium text-foreground",
-                                )
-                                .children(post.title),
-                              showPlatforms &&
-                                h.span
-                                  .class("mt-2 flex flex-wrap gap-2 text-muted-foreground")
-                                  .children(
-                                    post.platforms.map((platform) =>
-                                      h.span
-                                        .key(`cal-${post.id}-${platform}`)
-                                        .attrs({
-                                          "aria-label": socialPlatformMeta[platform].label,
-                                          role: "img",
-                                          title: socialPlatformMeta[platform].label,
-                                        })
-                                        .children(PealPlatformIcon(h, platform, "h-3 w-3")),
-                                    ),
-                                  ),
-                            ),
-                        ),
-                      ),
-                  );
-              }),
-            ),
-        );
-      })(),
+      h.lazy(
+        renderLazyCalendarWeek<M>,
+        "publish-calendar-week",
+        sorted,
+        options.calendarPeriodOffset ?? 0,
+        resolveCalendarTodayKey(options.useCurrentDate === true, options.timezone),
+        options.timezone,
+        showSchedule,
+        showPlatforms,
+        options.onCalendarStep,
+        options.onCreateForDate,
+        options.onOpenPost,
+      ),
 
     // Calendar Month view (7-column calendar grid)
     options.viewMode === "calendar" &&
       options.calendarRange === "month" &&
-      (() => {
-        const monthModel = computeMonthModel(
-          options.calendarPeriodOffset ?? 0,
-          options.useCurrentDate === true,
-          options.timezone,
-        );
-        const postsByDate = groupPostsByLocalDate(sorted, options.timezone);
-
-        return h.div.class("space-y-2").children(
-          renderCalendarToolbar(h, {
-            groupAriaLabel: "Navigate months",
-            nextAriaLabel: "Next month",
-            onCalendarStep: options.onCalendarStep,
-            prevAriaLabel: "Previous month",
-            rightLabel: `${formatViewingCount(sorted.length, options.posts.length, "post")} · ${options.timezone}`,
-            title: monthModel.monthTitle,
-          }),
-          h.div.class("overflow-hidden rounded-2xl border border-border bg-card").children(
-            h.div
-              .class(
-                "grid grid-cols-7 border-b border-border bg-gray-50/70 text-xs font-medium text-muted-foreground dark:bg-obsidian-950/40",
-              )
-              .children(
-                DAY_ORDER.map((day) =>
-                  h.div.key(`month-hdr-${day}`).class("px-3 py-2.5").children(day),
-                ),
-              ),
-            h.div.class("grid grid-cols-7 gap-px bg-border").children(
-              monthModel.cells.map((cell) => {
-                const cellDateNumber = cell.dateNumber;
-                const cellDateKey = cell.dateKey;
-                if (cellDateNumber === null || cellDateKey === null) {
-                  return h.div.key(cell.key).class("min-h-28 bg-gray-50 p-2 dark:bg-obsidian-950");
-                }
-
-                const matchingPosts = postsByDate.get(cellDateKey) ?? [];
-
-                return h.div
-                  .key(cell.key)
-                  .class(
-                    cx(
-                      "group/cell flex min-h-28 min-w-0 flex-col gap-1 bg-card p-2",
-                      cell.isToday && "bg-blue-50 dark:bg-obsidian-800",
-                    ),
-                  )
-                  .children(
-                    h.div.class("flex items-center justify-between").children(
-                      h.span
-                        .class(
-                          cx(
-                            "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-medium tabular-nums",
-                            cell.isToday
-                              ? "bg-primary text-primary-foreground"
-                              : "text-muted-foreground",
-                          ),
-                        )
-                        .children(String(cellDateNumber)),
-                      h.button
-                        .attrs({
-                          "aria-label": `Add post on ${monthModel.monthTitle} ${String(cellDateNumber)}`,
-                          type: "button",
-                        })
-                        .class(
-                          "inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover/cell:opacity-100 hover:bg-gray-200/70 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:hidden pointer-coarse:opacity-100 dark:hover:bg-obsidian-700",
-                        )
-                        .on("click", options.onCreateForDate(cellDateKey))
-                        .children(PealIcon(h, pealIcons.plus, "h-3 w-3")),
-                    ),
-                    ...matchingPosts.slice(0, 3).map((post) =>
-                      h.button
-                        .key(`mcell-${cell.key}-${post.id}`)
-                        .attrs({ type: "button" })
-                        .class(
-                          "flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md max-sm:h-6 max-sm:justify-center bg-gray-100 px-1.5 py-1 text-left text-[11px] text-foreground transition-colors hover:bg-gray-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-obsidian-700 dark:hover:bg-obsidian-600",
-                        )
-                        .on("click", options.onOpenPost(post.id))
-                        .children(
-                          h.span
-                            .attr("aria-hidden", "true")
-                            .class(
-                              `h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass[post.status]}`,
-                            ),
-                          h.span.class("truncate max-sm:sr-only").children(post.title),
-                        ),
-                    ),
-                    matchingPosts.length > 3 &&
-                      h.span
-                        .class("text-[10px] text-muted-foreground")
-                        .children(`+${String(matchingPosts.length - 3)} more`),
-                  );
-              }),
-            ),
-          ),
-        );
-      })(),
+      h.lazy(
+        renderLazyCalendarMonth<M>,
+        "publish-calendar-month",
+        sorted,
+        options.posts.length,
+        options.calendarPeriodOffset ?? 0,
+        resolveCalendarTodayKey(options.useCurrentDate === true, options.timezone),
+        options.timezone,
+        options.onCalendarStep,
+        options.onCreateForDate,
+        options.onOpenPost,
+      ),
 
     // Queue Schedule & Review Batches mode (bound to ConfigureQueueSlots + RevokeReviewBatch)
     options.viewMode === "queue" &&

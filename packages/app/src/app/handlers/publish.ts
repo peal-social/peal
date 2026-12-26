@@ -8,6 +8,7 @@ import * as Record from "effect/Record";
 import { Command } from "effect/ui";
 import type { ComposerDraft } from "../../features/composer/ComposerView.ts";
 import {
+  COMPOSER_MEDIA_PAGE_SIZE,
   evaluateComposerDraft,
   makeDefaultComposerDraft,
   targetAccountChanges,
@@ -15,6 +16,7 @@ import {
 import {
   compareScheduledOrder,
   defaultPublishDisplayProps,
+  PUBLISH_PAGE_SIZE,
 } from "../../features/publish/PublishView.ts";
 import {
   copyTargetIds,
@@ -691,6 +693,7 @@ export const dismissComposerOrWarn = (
   return $.evolve({
     composerBaselineDraft: freshDraft,
     composerDraft: freshDraft,
+    composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
     composerPreviewPlatform: null,
     composerSavedNotice: null,
   }).run(
@@ -792,6 +795,7 @@ export const publishHandlers = {
     const nextState = $.evolve({
       ...(startingFresh ? { composerBaselineDraft: baseDraft } : {}),
       composerDraft: nextDraft,
+      composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
       composerSavedNotice: null,
       ...tiktokLoad.patch,
     });
@@ -999,18 +1003,30 @@ export const publishHandlers = {
       activeFilterCategory: null,
       filterPopoverQuery: "",
       openFilterBarMenu: null,
+      pinnedPublishPostId: null,
       publishPlatformFilter: filter,
+      publishVisibleCount: PUBLISH_PAGE_SIZE,
     }),
 
   ChangedPublishSearchQuery: (
     $: AppUpdate<"ChangedPublishSearchQuery">,
     { query }: AppMsg<"ChangedPublishSearchQuery">,
-  ) => $.evolve({ publishSearchQuery: query }),
+  ) =>
+    $.evolve({
+      pinnedPublishPostId: null,
+      publishSearchQuery: query,
+      publishVisibleCount: PUBLISH_PAGE_SIZE,
+    }),
 
   ChangedPublishSort: (
     $: AppUpdate<"ChangedPublishSort">,
     { sort }: AppMsg<"ChangedPublishSort">,
-  ) => $.evolve({ publishSort: sort }),
+  ) =>
+    $.evolve({
+      pinnedPublishPostId: null,
+      publishSort: sort,
+      publishVisibleCount: PUBLISH_PAGE_SIZE,
+    }),
 
   ChangedPublishStatusFilter: (
     $: AppUpdate<"ChangedPublishStatusFilter">,
@@ -1020,7 +1036,9 @@ export const publishHandlers = {
       activeFilterCategory: null,
       filterPopoverQuery: "",
       openFilterBarMenu: null,
+      pinnedPublishPostId: null,
       publishStatusFilter: filter,
+      publishVisibleCount: PUBLISH_PAGE_SIZE,
     }),
 
   ChangedPublishViewMode: (
@@ -1065,9 +1083,11 @@ export const publishHandlers = {
       activeFilterCategory: null,
       filterPopoverQuery: "",
       openFilterBarMenu: null,
+      pinnedPublishPostId: null,
       publishPlatformFilter: "all" as const,
       publishSearchQuery: "",
       publishStatusFilter: "all" as const,
+      publishVisibleCount: PUBLISH_PAGE_SIZE,
     }),
 
   ClosedComposer: ($: AppUpdate<"ClosedComposer">) => {
@@ -1077,6 +1097,7 @@ export const publishHandlers = {
     return $.evolve({
       composerBaselineDraft: freshDraft,
       composerDraft: freshDraft,
+      composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
       composerPreviewPlatform: null,
       composerSavedNotice: null,
     }).run(
@@ -1094,6 +1115,7 @@ export const publishHandlers = {
     const next = $.evolve({
       nextSeq: seq + 1,
       openRowMenuId: null,
+      ...($.model.pinnedPublishPostId === postId ? { pinnedPublishPostId: null } : {}),
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
         ...ws,
         posts: ws.posts.filter((post) => post.id !== postId),
@@ -1166,6 +1188,7 @@ export const publishHandlers = {
     const next = $.evolve({
       nextSeq: seq + 1,
       openRowMenuId: null,
+      pinnedPublishPostId: copy.id,
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
         ...ws,
         posts: [copy, ...ws.posts],
@@ -1246,6 +1269,16 @@ export const publishHandlers = {
     });
   },
 
+  LoadedMoreComposerMedia: ($: AppUpdate<"LoadedMoreComposerMedia">) =>
+    $.evolve({
+      composerMediaVisibleCount: $.model.composerMediaVisibleCount + COMPOSER_MEDIA_PAGE_SIZE,
+    }),
+
+  LoadedMorePublishPosts: ($: AppUpdate<"LoadedMorePublishPosts">) =>
+    $.evolve({
+      publishVisibleCount: $.model.publishVisibleCount + PUBLISH_PAGE_SIZE,
+    }),
+
   OpenedNewPost: ($: AppUpdate<"OpenedNewPost">) => {
     const workspace = activeWorkspaceOf($.model.snapshot);
     const freshDraft = makeDefaultComposerDraft(activeConnections(workspace), workspace.timezone);
@@ -1260,6 +1293,7 @@ export const publishHandlers = {
       commandQuery: "",
       composerBaselineDraft: freshDraft,
       composerDraft: freshDraft,
+      composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
       composerPreviewPlatform: activeConnections(workspace)[0]?.platform ?? null,
       composerSavedNotice: null,
       ...tiktokLoad.patch,
@@ -1291,6 +1325,7 @@ export const publishHandlers = {
       commandPaletteOpen: false,
       composerBaselineDraft: nextDraft,
       composerDraft: nextDraft,
+      composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
       composerPreviewPlatform: base.platforms[0] ?? null,
       composerSavedNotice: null,
       ...tiktokLoad.patch,
@@ -1324,6 +1359,7 @@ export const publishHandlers = {
       commandQuery: "",
       composerBaselineDraft: nextDraft,
       composerDraft: nextDraft,
+      composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
       composerPreviewPlatform: found.platforms[0] ?? null,
       composerSavedNotice: null,
       ...tiktokLoad.patch,
@@ -1519,6 +1555,7 @@ export const publishHandlers = {
 
     const nextState = $.evolve({
       ...clearSaving,
+      pinnedPublishPostId: postId,
       ...(matchesCurrentDraft
         ? {
             composerBaselineDraft: {
@@ -1767,11 +1804,13 @@ export const publishHandlers = {
 
   ResetPublishDisplay: ($: AppUpdate<"ResetPublishDisplay">) => {
     const next = $.evolve({
+      pinnedPublishPostId: null,
       publishDensity: "cards" as const,
       publishDisplayProps: [...defaultPublishDisplayProps],
       publishShowPublished: true,
       publishSort: "soonest" as const,
       publishViewMode: "list" as const,
+      publishVisibleCount: PUBLISH_PAGE_SIZE,
     });
 
     if ($.model.publishViewMode !== "list") {
@@ -2151,6 +2190,7 @@ export const publishHandlers = {
       composerDraft: savedDraft,
       composerSavedNotice: `${statusPhrase}: "${nextPost.title}".`,
       nextSeq: seq + 1,
+      pinnedPublishPostId: postId,
       snapshot: nextSnapshot,
       toasts: appendToast($.model.toasts, seq, statusPhrase, "success", nextPost.title),
     });
@@ -2284,7 +2324,12 @@ export const publishHandlers = {
   ToggledPublishShowPublished: (
     $: AppUpdate<"ToggledPublishShowPublished">,
     { show }: AppMsg<"ToggledPublishShowPublished">,
-  ) => $.evolve({ publishShowPublished: show }),
+  ) =>
+    $.evolve({
+      pinnedPublishPostId: null,
+      publishShowPublished: show,
+      publishVisibleCount: PUBLISH_PAGE_SIZE,
+    }),
 
   RemovedQueueSlot: (
     $: AppUpdate<"RemovedQueueSlot">,
