@@ -117,34 +117,33 @@ const ensureObjectRows = (
   return map;
 };
 
-const KEY_CONDITION = /key (>=|<|>|=) \$(\d+)|starts_with\(key, \$(\d+)\)|"key" IN \(([^)]*)\)/gu;
+const KEY_CONDITION =
+  /key (>=|<|>|=) (?:\$(\d+)|'([^']*)')|starts_with\(key, \$(\d+)\)|"key" IN \(([^)]*)\)/gu;
 
 /** Whether `key` passes the conditions a statement of the domain runtime puts on it. */
 const matchesKeyConditions = (sqlText: string, params: FakeSqlParams, key: string): boolean => {
   const param = (position: string | undefined): string =>
     readParamString(params, Number(position) - 1);
   const holds = (text: string): boolean =>
-    [...text.matchAll(KEY_CONDITION)].every(([, operator, bound, prefix, list]) => {
+    [...text.matchAll(KEY_CONDITION)].every(([, operator, bound, literalBound, prefix, list]) => {
       if (list !== undefined) {
         return list.split(",").some((item) => param(item.trim().slice(1)) === key);
       }
       if (prefix !== undefined) {
         return key.startsWith(param(prefix));
       }
+      const expected = literalBound ?? param(bound);
       if (operator === "=") {
-        return key === param(bound);
+        return key === expected;
       }
       if (operator === ">=") {
-        return key >= param(bound);
+        return key >= expected;
       }
 
-      return operator === "<" ? key < param(bound) : key > param(bound);
+      return operator === "<" ? key < expected : key > expected;
     });
-  const excluded = sqlText.split("AND NOT (")[1];
 
-  return excluded === undefined
-    ? holds(sqlText)
-    : excluded.split(" OR ").every((range) => !holds(range));
+  return sqlText.split(" UNION ALL ").some(holds);
 };
 
 interface DomainSqlMutation {
@@ -882,7 +881,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
             : Layer.succeed(MaxCachedLength, maxCachedLength),
         ),
       );
-      const loads = () => fake.executedSql.filter((text) => text.includes("AND NOT (")).length;
+      const loads = () => fake.executedSql.filter((text) => text.includes(" UNION ALL ")).length;
 
       return Effect.runPromise(
         Effect.gen(function* () {
