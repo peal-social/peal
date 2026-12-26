@@ -43,6 +43,7 @@ import {
   activeWorkspaceOf,
   appendToast,
   AppNavigation,
+  CURRENT_TERMS_VERSION,
   generateRecoveryCodes,
   postToDraft,
   selectBootWorkspace,
@@ -183,6 +184,7 @@ const completeEmailAuthWithoutWorkspace = (
     authPassword: "",
     authStatus: "authenticated" as const,
     authSubmitting: false,
+    authTermsAccepted: false,
     authTwoFactorCode: "",
     authTwoFactorRequired: false,
     githubAuthEnabled: input.githubEnabled,
@@ -915,6 +917,7 @@ export const authHandlers = {
         authPassword: "",
         authStatus: "unauthenticated" as const,
         authSubmitting: false,
+        authTermsAccepted: false,
         authTwoFactorCode: "",
         authTwoFactorRequired: false,
         githubAuthEnabled: githubEnabled,
@@ -1009,6 +1012,7 @@ export const authHandlers = {
       authPassword: "",
       authStatus: "authenticated" as const,
       authSubmitting: false,
+      authTermsAccepted: false,
       authTwoFactorCode: "",
       authTwoFactorRequired: false,
       composerBaselineDraft: initialSignedInDraft,
@@ -1095,6 +1099,7 @@ export const authHandlers = {
     return $.evolve({
       authError: null,
       authNotice: null,
+      authTermsAccepted: false,
       authTwoFactorCode: "",
       authTwoFactorRequired: false,
     }).run(
@@ -1639,6 +1644,12 @@ export const authHandlers = {
     }
 
     const mode = $.model.route._tag === "Signup" ? "signup" : "login";
+    if (mode === "signup" && $.model.serverBillingEnabled === true && !$.model.authTermsAccepted) {
+      return $.evolve({
+        authError:
+          "Please accept the Terms of Service and acknowledge the Privacy Policy to create an account.",
+      });
+    }
 
     return $.evolve({ authError: null, authNotice: null, authSubmitting: true }).run(
       SubmitEmailAuthCommand.make({
@@ -1648,6 +1659,9 @@ export const authHandlers = {
         password: $.model.authPassword,
         ...($.model.pendingOAuthQuery.length > 0
           ? { pendingOAuthQuery: $.model.pendingOAuthQuery }
+          : {}),
+        ...(mode === "signup" && $.model.serverBillingEnabled === true && $.model.authTermsAccepted
+          ? { termsAcceptedVersion: CURRENT_TERMS_VERSION }
           : {}),
       }).pipe(
         Command.map((res) =>
@@ -1922,6 +1936,15 @@ export const authHandlers = {
         nextConnected ? "GitHub OAuth connected" : "GitHub OAuth disconnected",
         "info",
       ),
+    });
+  },
+
+  ToggledAuthTermsAccepted: ($: AppUpdate<"ToggledAuthTermsAccepted">) => {
+    const nextAccepted = !$.model.authTermsAccepted;
+
+    return $.evolve({
+      ...(nextAccepted ? { authError: null } : {}),
+      authTermsAccepted: nextAccepted,
     });
   },
 

@@ -34,6 +34,9 @@ import {
 
 export const AppNavigation = Router.navigable(AppRoute);
 
+/** Canonical version identifier of the Peal Cloud Terms of Service accepted via clickwrap. */
+export const CURRENT_TERMS_VERSION = "2026-12-25";
+
 const FALLBACK_EMPTY_WORKSPACE = makeEmptyWorkspaceRecord({
   id: "",
   name: "Workspace",
@@ -235,6 +238,7 @@ export const isStandaloneRoute = (route: AppRoute): boolean =>
 export const modalClosePatch = {
   activeModal: "none" as const,
   blueskyAppPassword: "",
+  checkoutTermsAccepted: false,
   deleteAccountConfirm: "",
   deleteAccountPassword: "",
   deleteWorkspacePhrase: "",

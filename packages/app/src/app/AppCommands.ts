@@ -889,9 +889,10 @@ export const SubmitEmailAuthCommand = Command.make(
       name: Schema.String,
       password: Schema.String,
       pendingOAuthQuery: Schema.optional(Schema.String),
+      termsAcceptedVersion: Schema.optional(Schema.String),
     }),
   },
-  ({ email, mode, name, password, pendingOAuthQuery }) =>
+  ({ email, mode, name, password, pendingOAuthQuery, termsAcceptedVersion }) =>
     Effect.promise(async () => {
       const oauthQuery = pendingOAuthQuery?.trim() || undefined;
       const result =
@@ -902,6 +903,7 @@ export const SubmitEmailAuthCommand = Command.make(
               password,
               appUrl("/onboarding/welcome"),
               oauthQuery,
+              termsAcceptedVersion,
             )
           : await signInWithEmailRemote(email, password, oauthQuery);
 
@@ -1426,16 +1428,18 @@ export const StartBillingCheckoutCommand = Command.make(
   "StartBillingCheckout",
   {
     args: Schema.Struct({
+      termsAcceptedVersion: Schema.optional(Schema.String),
       tier: Schema.Literals(["pro", "agency", "scale"]),
       workspaceAddress: Schema.String,
       workspaceId: Schema.String,
     }),
   },
-  ({ tier, workspaceAddress, workspaceId }) =>
+  ({ termsAcceptedVersion, tier, workspaceAddress, workspaceId }) =>
     Effect.promise(async () => {
       const res = await startBillingCheckoutRemote(workspaceId, {
         cancelUrl: appUrl(`/${workspaceAddress}/settings/billing?checkout=cancelled`),
         successUrl: appUrl(`/${workspaceAddress}/settings/billing?checkout=success`),
+        ...(termsAcceptedVersion !== undefined ? { termsAcceptedVersion } : {}),
         tier,
       });
 

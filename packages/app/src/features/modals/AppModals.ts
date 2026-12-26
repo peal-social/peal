@@ -1,7 +1,7 @@
 import type { MediaType, SocialPlatform } from "@peal/shared/Platforms";
 import { allSocialPlatforms } from "@peal/shared/Platforms";
 import type { PlanTier } from "@peal/shared/Pricing";
-import { extraSocialAccounts, planRateCard } from "@peal/shared/Pricing";
+import { extraSocialAccounts, monthlyPlanUsdCents, planRateCard } from "@peal/shared/Pricing";
 import {
   cx,
   formatUsdCents,
@@ -42,6 +42,7 @@ type ActiveModalKind =
   | "deleteWorkspace"
   | "deleteAccount"
   | "cancelPlan"
+  | "confirmCheckout"
   | "keepAccounts"
   | "withdrawContract"
   | "recoveryCodes"
@@ -62,6 +63,8 @@ interface AppModalsOptions<M> {
   readonly apiKeyScopes: readonly string[];
   readonly blueskyAppPassword?: string;
   readonly blueskyIdentifier?: string;
+  readonly checkoutConfirmTier?: "pro" | "agency" | "scale";
+  readonly checkoutTermsAccepted?: boolean;
   readonly copiedFieldId: string | null;
   readonly deleteAccountConfirm: string;
   readonly deleteAccountPassword?: string;
@@ -100,7 +103,9 @@ interface AppModalsOptions<M> {
   readonly keptAccountIds?: readonly string[];
   readonly onChooseAccountsToKeep?: M;
   readonly onConfirmCancelPlan: M;
+  readonly onConfirmCheckoutPlan?: M;
   readonly onConfirmKeptAccounts?: M;
+  readonly onToggleCheckoutTermsAccepted?: M;
   readonly onToggleKeptAccount?: (connectionId: string) => M;
   readonly onConfirmDeleteAccount: M;
   readonly onConfirmDeleteWorkspace: M;
@@ -1119,6 +1124,127 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
       submitting: busy,
       tier,
       workspace,
+    });
+  }
+
+  if (activeModal === "confirmCheckout") {
+    const tier = options.checkoutConfirmTier ?? "pro";
+    const planName = planDisplayName[tier];
+    const ent = planRateCard[tier];
+    const connectedCount = activeConnections(workspace).length;
+    const extraCount = extraSocialAccounts(tier, connectedCount);
+    const totalMonthlyCents = monthlyPlanUsdCents(tier, connectedCount);
+    const accepted = options.checkoutTermsAccepted === true;
+    const canContinue = !busy && accepted;
+    const checkboxButton = h.button
+      .attrs({
+        "aria-checked": accepted ? "true" : "false",
+        "aria-label": "I accept Peal's Terms of Service and acknowledge the Privacy Policy",
+        id: "modal-checkout-terms",
+        role: "checkbox",
+        type: "button",
+      })
+      .class(
+        cx(
+          "mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+          accepted
+            ? "border-[#415eee] bg-[#415eee] text-white"
+            : "border-border bg-background text-transparent",
+        ),
+      );
+
+    return PealModal(h, {
+      children: [
+        h.div
+          .class(
+            "space-y-2 rounded-xl border border-border bg-gray-50/70 px-4 py-3 text-xs leading-relaxed text-muted-foreground dark:bg-obsidian-800/80",
+          )
+          .children(
+            h.div
+              .class("flex items-baseline justify-between gap-3")
+              .children(
+                h.span
+                  .class("text-[13px] font-semibold text-foreground")
+                  .children(`${planName} plan`),
+                h.span
+                  .class("font-mono text-[13px] font-semibold tabular-nums text-foreground")
+                  .children(`${formatUsdCents(totalMonthlyCents)}/month USD`),
+              ),
+            extraCount > 0 &&
+              ent.extraSocialAccountUsdCents !== null &&
+              h.p.children(
+                `Includes ${String(ent.includedSocialAccounts ?? 0)} social accounts (${formatUsdCents(ent.monthlyPriceUsdCents)}/mo) plus ${String(extraCount)} extra at ${formatUsdCents(ent.extraSocialAccountUsdCents)}/mo each.`,
+              ),
+            h.p.children(
+              "Plus applicable tax. Sold through Link, LLC (a Stripe company) as merchant of record — checkout shows the final total including tax before you pay.",
+            ),
+            h.p.children(
+              "Monthly auto-renewal with no fixed term. Cancel anytime online in Settings → Billing (stops renewal at period end).",
+            ),
+            h.p.children(
+              "14-day consumer right of withdrawal: consumers can withdraw within 14 days of subscribing for an immediate end and full refund with no fee (French Consumer Code, Art. L221-18). Using Peal during those 14 days does not waive this right.",
+            ),
+          ),
+        h.div
+          .class(
+            "flex items-start gap-2.5 rounded-xl border border-border bg-card p-3 text-xs leading-relaxed text-foreground",
+          )
+          .children(
+            (options.onToggleCheckoutTermsAccepted !== undefined
+              ? checkboxButton.on("click", options.onToggleCheckoutTermsAccepted)
+              : checkboxButton
+            ).children("✓"),
+            h.label
+              .attr("for", "modal-checkout-terms")
+              .class("min-w-0 cursor-pointer select-none")
+              .children(
+                "I accept Peal's ",
+                h.a
+                  .attrs({
+                    href: "https://peal.social/legal/terms-of-service",
+                    rel: "noopener noreferrer",
+                    target: "_blank",
+                  })
+                  .class(
+                    "font-medium underline underline-offset-2 transition-colors hover:text-[#415eee] dark:hover:text-blue-300",
+                  )
+                  .children("Terms of Service"),
+                " and acknowledge the ",
+                h.a
+                  .attrs({
+                    href: "https://peal.social/legal/privacy-policy",
+                    rel: "noopener noreferrer",
+                    target: "_blank",
+                  })
+                  .class(
+                    "font-medium underline underline-offset-2 transition-colors hover:text-[#415eee] dark:hover:text-blue-300",
+                  )
+                  .children("Privacy Policy"),
+                ".",
+              ),
+          ),
+      ],
+      description: `Review your ${planName} subscription terms for ${workspace.name} before continuing to Stripe Checkout.`,
+      footer: [
+        PealButton(h, {
+          children: ["Cancel"],
+          onPress: options.onClose,
+          size: "sm",
+          variant: "secondary",
+        }),
+        PealButton(h, {
+          children: ["Continue to payment"],
+          disabled: !canContinue,
+          ...(options.onConfirmCheckoutPlan !== undefined
+            ? { onPress: options.onConfirmCheckoutPlan }
+            : {}),
+          size: "sm",
+          variant: "primary",
+        }),
+      ],
+      onClose: options.onClose,
+      open: true,
+      title: `Subscribe to ${planName}`,
     });
   }
 

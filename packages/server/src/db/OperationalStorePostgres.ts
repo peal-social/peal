@@ -2447,6 +2447,10 @@ export const OperationalStorePostgres: Layer.Layer<
                 RETURNING id
               `;
               yield* sql`DELETE FROM peal_analytics_opt_outs WHERE subject_id = ${userId}`;
+              yield* sql`
+                DELETE FROM peal_audit_events
+                WHERE workspace_id = '_account' AND actor_id = ${userId}
+              `;
 
               return {
                 deletedMemberships: deletedMembershipRows.length,

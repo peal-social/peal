@@ -57,6 +57,7 @@ type PaidPlanTier = typeof PaidPlanTierSchema.Type;
 const CheckoutRequestSchema = Schema.Struct({
   cancelUrl: Schema.optional(Schema.String),
   successUrl: Schema.optional(Schema.String),
+  termsAcceptedVersion: Schema.optional(Schema.NonEmptyString.check(Schema.isMaxLength(64))),
   tier: PaidPlanTierSchema,
 });
 
@@ -787,6 +788,8 @@ const tryStartPlanSwitchPortalSession = (input: {
   readonly stripeCredsLayer: Layer.Layer<StripeCredentials.Credentials>;
   readonly successUrl: string;
   readonly targetPriceId: string;
+  readonly termsAcceptedAtIso?: string;
+  readonly termsAcceptedVersion?: string;
   readonly tier: PaidPlanTier;
   readonly workspaceId: string;
 }): Effect.Effect<
@@ -896,6 +899,12 @@ const tryStartPlanSwitchPortalSession = (input: {
         flow: auditFlow,
         sessionId: portalSession.id,
         subscriptionId: input.existingSubscriptionId,
+        ...(input.termsAcceptedVersion !== undefined && input.termsAcceptedAtIso !== undefined
+          ? {
+              termsAcceptedAtIso: input.termsAcceptedAtIso,
+              termsAcceptedVersion: input.termsAcceptedVersion,
+            }
+          : {}),
         tier: input.tier,
       },
       store: input.store,
@@ -949,6 +958,21 @@ export const BillingRoutes = HttpRouter.use(
         });
 
         const body = yield* readBoundedJsonBody(request, CheckoutRequestSchema);
+        const rawTermsVersion = body.termsAcceptedVersion?.trim();
+        const termsAcceptedVersion =
+          rawTermsVersion !== undefined && rawTermsVersion.length > 0 ? rawTermsVersion : undefined;
+        const nowMs = yield* Clock.currentTimeMillis;
+        const termsAcceptedAtIso =
+          termsAcceptedVersion !== undefined
+            ? DateTime.formatIso(DateTime.makeUnsafe(nowMs))
+            : undefined;
+        const termsAcceptanceMeta =
+          termsAcceptedVersion !== undefined && termsAcceptedAtIso !== undefined
+            ? {
+                termsAcceptedAtIso,
+                termsAcceptedVersion,
+              }
+            : {};
         const priceIdOpt = resolveStripePriceId(config, body.tier);
 
         if (Option.isNone(priceIdOpt)) {
@@ -1009,6 +1033,7 @@ export const BillingRoutes = HttpRouter.use(
             stripeCredsLayer: activeStripeCreds,
             successUrl,
             targetPriceId: priceIdOpt.value,
+            ...termsAcceptanceMeta,
             tier: body.tier,
             workspaceId,
           });
@@ -1054,12 +1079,14 @@ export const BillingRoutes = HttpRouter.use(
               managed_payments: { enabled: true },
               metadata: {
                 planTier: body.tier,
+                ...termsAcceptanceMeta,
                 workspaceId,
               },
               mode: "subscription",
               subscription_data: {
                 metadata: {
                   planTier: body.tier,
+                  ...termsAcceptanceMeta,
                   workspaceId,
                 },
               },
@@ -1078,7 +1105,11 @@ export const BillingRoutes = HttpRouter.use(
             yield* recordOwnerAudit({
               action: CHECKOUT_STARTED_ACTION,
               category: "workspace",
-              metadata: { sessionId: created.id, tier: body.tier },
+              metadata: {
+                sessionId: created.id,
+                ...termsAcceptanceMeta,
+                tier: body.tier,
+              },
               store,
               targetId: workspaceId,
               userId: owner.userId,
