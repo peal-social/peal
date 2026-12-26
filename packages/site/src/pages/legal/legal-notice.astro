@@ -11,6 +11,7 @@ import {
 const sections: readonly LegalTocItem[] = [
   { id: "publisher", label: "Publisher" },
   { id: "hosting", label: "Hosting" },
+  { id: "dsa", label: "Digital Services Act" },
   { id: "consumer-mediation", label: "Consumer mediation" },
   { id: "intellectual-property", label: "Intellectual property" },
   { id: "personal-data", label: "Personal data" },
@@ -19,17 +20,18 @@ const sections: readonly LegalTocItem[] = [
 
 <LegalDocLayout
   title="Legal Notice"
-  description="Who publishes and hosts peal.social and the Peal app, and which consumer mediator handles disputes."
+  description="Who publishes and hosts peal.social and the Peal app, Digital Services Act contact points, and consumer mediation details."
   effectiveDate="December 22, 2026"
-  lastUpdated="December 22, 2026"
+  lastUpdated="December 25, 2026"
   sections={sections}
 >
   <h2 id="publisher">Publisher</h2>
   <p>
-    French law asks every online service to say who publishes and hosts it
+    French law requires every online service to state who publishes and hosts it
     (Article 1-1 of law no. 2004-575 of 21 June 2004). This page covers{" "}
-    <code>peal.social</code>, <code>app.peal.social</code> and{" "}
-    <code>api.peal.social</code>.
+    <code>peal.social</code>, <code>app.peal.social</code>,{" "}
+    <code>api.peal.social</code>, <code>media.peal.social</code>, and{" "}
+    <code>status.peal.social</code>.
   </p>
   <p>
     They are published by {legalEntity.name}, a {legalEntity.legalForm} (
@@ -44,20 +46,82 @@ const sections: readonly LegalTocItem[] = [
 
   <h2 id="hosting">Hosting</h2>
   <p>
-    The app, the API and the database (<code>app.peal.social</code>,{" "}
+    The app, the API, and the database (<code>app.peal.social</code> and{" "}
     <code>api.peal.social</code>) run on servers of{" "}
     {hostingProviders.scaleway.name}, {hostingProviders.scaleway.address},{" "}
     {hostingProviders.scaleway.phone}, in Paris.
   </p>
   <p>
-    The website (<code>peal.social</code>) is hosted by{" "}
+    The website (<code>peal.social</code>) and media delivery (
+    <code>media.peal.social</code>) are hosted by{" "}
     {hostingProviders.cloudflare.name}, {hostingProviders.cloudflare.address},{" "}
-    {hostingProviders.cloudflare.phone}. Cloudflare also stores the media files
-    uploaded to Peal, in its European Union jurisdiction.
+    {hostingProviders.cloudflare.phone}. Cloudflare stores uploaded media files
+    and encrypted PostgreSQL backups in its European Union jurisdiction.
+  </p>
+  <p>
+    The public status page (<code>status.peal.social</code>) is hosted on
+    servers of {hostingProviders.hetzner.name},{" "}
+    {hostingProviders.hetzner.address}, {hostingProviders.hetzner.phone}, in
+    Germany.
   </p>
   <p>
     The <a href="/legal/privacy-policy#sub-processors">Privacy Policy</a> lists
     every provider we use.
+  </p>
+
+  <h2 id="dsa">Digital Services Act</h2>
+  <p>
+    Under Regulation (EU) 2022/2065 (the Digital Services Act, DSA), Peal
+    designates the following points of contact and notice procedure for Peal
+    Cloud:
+  </p>
+  <ul>
+    <li>
+      <strong>Single point of contact for authorities (Article 11):</strong>{" "}
+      Member State authorities, the European Commission, and the European Board
+      for Digital Services may write directly to{" "}
+      <a href={`mailto:${legalEntity.legalEmail}`}>{legalEntity.legalEmail}</a>.
+      Communications are accepted in French and English.
+    </li>
+    <li>
+      <strong>Single point of contact for recipients (Article 12):</strong>{" "}
+      Users and third parties may contact us directly by email at{" "}
+      <a href={`mailto:${legalEntity.legalEmail}`}>{legalEntity.legalEmail}</a>{" "}
+      for legal or DSA matters, or at{" "}
+      <a href={`mailto:${legalEntity.email}`}>{legalEntity.email}</a> for
+      general enquiries.
+    </li>
+  </ul>
+  <h3>Reporting illegal content (Article 16)</h3>
+  <p>
+    Anyone who believes that content hosted on Peal Cloud, including a file
+    served from <code>media.peal.social</code> or a draft shared through a{" "}
+    <code>/review/:token</code> page, is illegal may notify us by email at{" "}
+    <a href={`mailto:${legalEntity.legalEmail}`}>{legalEntity.legalEmail}</a>.
+    Please include:
+  </p>
+  <ol>
+    <li>
+      a sufficiently substantiated explanation of why you consider the content
+      illegal;
+    </li>
+    <li>
+      the exact electronic location of the content (such as the{" "}
+      <code>media.peal.social</code> or <code>/review/:token</code> URL);
+    </li>
+    <li>
+      your name and email address (not required for notices concerning offences
+      referred to in Articles 3 to 7 of Directive 2011/93/EU); and
+    </li>
+    <li>
+      a statement confirming your bona fide belief that the information and
+      allegations in the notice are accurate and complete.
+    </li>
+  </ol>
+  <p>
+    We acknowledge receipt of notices by email, review them without undue delay,
+    and inform the notifier (and, where applicable, the workspace owner) of our
+    decision and the redress options available.
   </p>
 
   <h2 id="consumer-mediation">Consumer mediation</h2>

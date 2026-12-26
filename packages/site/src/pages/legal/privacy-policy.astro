@@ -16,7 +16,9 @@ const sections: readonly LegalTocItem[] = [
   { id: "x-api-services", label: "X API & X Ads" },
   { id: "bluesky-github-services", label: "Bluesky & GitHub Sign-In" },
   { id: "how-we-share-your-information", label: "How We Share Your Information" },
+  { id: "legal-bases", label: "Purposes & GDPR Legal Bases" },
   { id: "sub-processors", label: "Sub-Processors" },
+  { id: "international-transfers", label: "International Data Transfers" },
   { id: "data-retention", label: "Data Retention" },
   { id: "your-rights", label: "Your Rights & Data Deletion" },
   { id: "cookies", label: "Cookies" },
@@ -31,14 +33,15 @@ const sections: readonly LegalTocItem[] = [
   title="Privacy Policy"
   description="How Peal collects, encrypts, uses, and retains personal and workspace data across the Peal application, peal.social, and Peal Cloud, including Google and YouTube API Services disclosures."
   effectiveDate="December 15, 2026"
-  lastUpdated="December 23, 2026"
+  lastUpdated="December 25, 2026"
   sections={sections}
 >
   <h2 id="introduction">Introduction</h2>
   <p>
     This Privacy Policy applies to the <strong>Peal</strong> application and
-    website (<strong>peal.social</strong>, <strong>app.peal.social</strong>,
-    and <strong>api.peal.social</strong>, including Peal Cloud). In this Privacy
+    website (<strong>peal.social</strong>, <strong>app.peal.social</strong>,{" "}
+    <strong>api.peal.social</strong>, <strong>media.peal.social</strong>, and{" "}
+    <strong>status.peal.social</strong>, including Peal Cloud). In this Privacy
     Policy, &ldquo;we,&rdquo; &ldquo;us,&rdquo; and &ldquo;our&rdquo; refer to{" "}
     {legalEntity.name}, a {legalEntity.legalForm} (
     <em>{legalEntity.legalFormFrench}</em>) registered at{" "}
@@ -47,17 +50,30 @@ const sections: readonly LegalTocItem[] = [
     <strong>Peal</strong> application.
   </p>
   <p>
-    We are committed to protecting your privacy and workspace data. This Privacy
-    Policy explains what data we collect when you use the{" "}
-    <strong>Peal</strong> application and website, how we use and safeguard it,
-    and the rights available to you.
+    This Privacy Policy explains what personal data we collect when you use the{" "}
+    <strong>Peal</strong> application and website, why we process it, who we
+    share it with, how long we keep it, and the rights available to you.
   </p>
 
   <h2 id="controller">Who Is Responsible</h2>
   <p>
     {legalEntity.name} (&ldquo;we,&rdquo; &ldquo;us,&rdquo; and
-    &ldquo;our&rdquo;) is the controller of the personal data this policy
-    describes.
+    &ldquo;our&rdquo;) acts as the <strong>data controller</strong> for Peal
+    Cloud account registration and authentication, workspace and billing
+    administration, the website (<code>peal.social</code>), customer support,
+    product analytics, and platform security.
+  </p>
+  <p>
+    When a business or agency customer uses Peal Cloud to store and publish
+    workspace content, share client review (<code>/review/:token</code>) or
+    connect (<code>/connect/:token</code>) links, or provision team members via
+    SCIM directory sync, that customer acts as the data controller and{" "}
+    {legalEntity.name} acts as its <strong>processor</strong> under GDPR Article
+    28, processing that data only on the workspace&apos;s instructions. Business
+    customers can review our{" "}
+    <a href="/legal/dpa">Data Processing Agreement (DPA)</a> or request a
+    countersigned copy by emailing{" "}
+    <a href={`mailto:${legalEntity.legalEmail}`}>{legalEntity.legalEmail}</a>.
   </p>
   <OperatorIdentity variant="controller" />
   <p>
@@ -85,12 +101,18 @@ const sections: readonly LegalTocItem[] = [
     </li>
     <li>
       Connected social media OAuth tokens and ad account credentials (Meta Ads,
-      Google Ads, and TikTok Ads) encrypted at rest with{" "}
+      Google Ads, TikTok Ads, and X Ads) encrypted at rest with{" "}
       <code>PEAL_ENCRYPTION_KEY</code>.
     </li>
     <li>
       Draft posts, media assets uploaded to S3/R2 storage, client review
-      comments, and Ads Change Sheet approval records.
+      comments, and Ads Change Sheet approval records. On Peal Cloud, uploaded
+      files (including unpublished draft attachments and LinkedIn PDFs) are
+      served from public unauthenticated capability URLs on{" "}
+      <code>media.peal.social</code> containing a random 80-bit identifier so
+      connected social networks can retrieve them; files cannot be listed, but
+      anyone with the URL can open them until deleted and briefly afterwards
+      while Cloudflare edge caches expire.
     </li>
     <li>
       Billing metadata for paid Peal Cloud USD plans (card details are processed
@@ -153,8 +175,8 @@ const sections: readonly LegalTocItem[] = [
     </li>
     <li>
       Enforce workspace spend caps, human-session approval gates, live
-      read-back verification, and 1-click rollback on Meta Ads, Google Ads, and
-      TikTok Ads.
+      read-back verification, and 1-click rollback on Meta Ads, Google Ads,
+      TikTok Ads, and X Ads.
     </li>
     <li>
       Maintain security audit trails for team members, client{" "}
@@ -232,7 +254,13 @@ const sections: readonly LegalTocItem[] = [
       public video counts (views, likes, and comment counts) for up to 29 days
       (purged within an hour of disconnecting). Peal does not request YouTube
       Analytics watch-time scopes and does not access or store watch-time
-      analytics metrics.
+      analytics metrics. When a workspace owner authorizes an external API or
+      Remote MCP client under its scoped workspace token, connected YouTube
+      channel details and basic video counts (along with other connected
+      platform data for that workspace) may be returned to that workspace&apos;s
+      own authorized client at the user&apos;s direction, subject to the Limited
+      Use rules. Peal never transfers YouTube data across workspaces or uses it
+      to train AI models.
     </li>
     <li>
       <code>https://www.googleapis.com/auth/youtube.force-ssl</code>: Used only
@@ -276,11 +304,12 @@ const sections: readonly LegalTocItem[] = [
     calls Google&apos;s OAuth revocation endpoint, stops publishing and syncing,
     and purges synced YouTube post metrics and Google Ads campaign results
     within an hour. Because Google&apos;s revocation endpoint revokes all OAuth
-    grants authorized by that Google account for Peal&apos;s Google Cloud OAuth
-    client, disconnecting one YouTube channel or Google Ads account may require
-    reconnecting other YouTube channels or Google Ads accounts authorized by the
-    same Google account. Saved posts remain in the workspace until you delete
-    the workspace or ask us to remove them. You can also revoke Peal&apos;s
+    grants authorized by that Google account for Peal&apos;s shared Google Cloud
+    OAuth client, disconnecting one YouTube channel or Google Ads account can
+    also revoke Google Sign-In tokens or other YouTube channels and Google Ads
+    accounts authorized by the same Google account, which may require signing in
+    or reconnecting those accounts. Saved posts remain in the workspace until
+    you delete the workspace or ask us to remove them. You can also revoke Peal&apos;s
     access directly in your{" "}
     <a
       href="https://myaccount.google.com/permissions"
@@ -353,6 +382,15 @@ const sections: readonly LegalTocItem[] = [
     <li>
       <code>instagram_manage_insights</code>: reads post-level views, reach,
       saves, and shares for up to 90 days.
+    </li>
+    <li>
+      <code>pages_show_list</code>: lists the Facebook Pages you manage so Peal
+      can identify the linked Instagram professional account during connection.
+    </li>
+    <li>
+      <code>pages_read_engagement</code>: reads linked Page and Instagram
+      professional account metadata required by Meta&apos;s Graph API when
+      connecting your Instagram account.
     </li>
   </ul>
 
@@ -506,8 +544,9 @@ const sections: readonly LegalTocItem[] = [
   <h3>X Ads API v12</h3>
   <p>
     When X Ads is configured with approved X Ads partner credentials and you
-    connect an X Ads account via OAuth 1.0a (<code>ads.read</code> and{" "}
-    <code>ads.write</code>; note X retires OAuth 1.0a on March 31, 2027), Peal
+    connect an X Ads account via OAuth 1.0a (which uses app-level Read and Write
+    Ads API permissions configured on the X Ads partner app rather than OAuth
+    2.0 scope parameters; note X retires OAuth 1.0a on March 31, 2027), Peal
     reads your funding instrument IDs and account currency, campaign list, and
     month-to-date campaign performance statistics (impressions, clicks, and
     billed spend in the account&apos;s native currency, retained for up to 90
@@ -576,38 +615,78 @@ const sections: readonly LegalTocItem[] = [
 
   <h2 id="legal-bases">Purposes &amp; GDPR Legal Bases</h2>
   <p>
-    Under GDPR Article 6 and Article 13(1)(c), we process personal data only on
-    a valid legal basis:
+    Under GDPR Articles 6, 13, and 14, we process personal data only where a
+    valid legal basis applies:
   </p>
   <ul>
     <li>
       <strong>Performance of a contract (Art. 6(1)(b))</strong>: account
       authentication, workspace and team management, connecting social and ad
       accounts, scheduling and publishing content, executing human-approved Ads
-      Change Sheets, and providing API/MCP access.
+      Change Sheets, and providing API and Remote MCP access.
     </li>
     <li>
       <strong>Legal obligation (Art. 6(1)(c))</strong>: billing invoices, tax
-      and accounting records, and statutory compliance requests.
+      and accounting records, consumer withdrawal records, and statutory
+      compliance requests.
     </li>
     <li>
-      <strong>Legitimate interest (Art. 6(1)(f))</strong>: service security,
-      abuse and fraud prevention, operational logging, and audit trails for
-      workspace actions.
+      <strong>Legitimate interest (Art. 6(1)(f) and Art. 13(1)(d))</strong>:
+      service security, abuse and fraud prevention, operational logging, and
+      workspace audit trails (our interest in protecting accounts, tokens, and
+      ad budgets); server-side product lifecycle events sent to PostHog EU
+      (sign-up, account-connection, and billing events keyed by user or
+      workspace ID without reading or writing browser storage, based on our
+      interest in measuring onboarding and reliability); and answering support
+      conversations initiated through Crisp on <code>peal.social</code> (our
+      interest in assisting people who contact us). You may object to processing
+      based on legitimate interest under Article 21 by emailing{" "}
+      <a href="mailto:privacy@peal.social">privacy@peal.social</a>.
     </li>
     <li>
       <strong>Consent (Art. 6(1)(a))</strong>: optional in-app product analytics
-      via PostHog EU on Peal Cloud (opt-in only; withdrawable at any time in
-      Account settings).
+      via PostHog EU on <code>app.peal.social</code> and website analytics via
+      PostHog EU and Google Analytics on <code>peal.social</code>. Both are
+      opt-in only and withdrawable at any time in Account settings (under
+      Privacy) or via &ldquo;Analytics settings&rdquo; in the website footer.
     </li>
   </ul>
+  <p>
+    <strong>Requirement to provide data (Art. 13(2)(e)):</strong> Providing an
+    email address and authentication credentials (and, for paid plans, billing
+    and tax details) is necessary to enter into and perform the Peal Cloud
+    contract and meet statutory accounting duties. Without that information, we
+    cannot create an account, maintain a workspace, or issue a paid
+    subscription. Optional data, including analytics consent, reviewer comments,
+    and support chat messages, is not required to use Peal.
+  </p>
+  <p>
+    <strong>Automated decision-making (Art. 13(2)(f)):</strong> Peal does not
+    carry out solely automated decision-making, including profiling, that
+    produces legal effects or similarly significant effects within the meaning
+    of GDPR Article 22.
+  </p>
+  <p>
+    <strong>Data received indirectly from third parties (Art. 14):</strong> We
+    may receive your email address, name, or workspace role from a workspace
+    member or administrator rather than directly from you when (1) a workspace
+    member invites you to join a workspace, (2) a workspace member enters your
+    email address to send a <code>/review/:token</code> client review batch, or
+    (3) an enterprise workspace administrator provisions accounts through SCIM
+    directory sync. In each case, the source is that workspace. We use the data
+    solely to deliver the invitation, share the review batch, or manage
+    workspace access, and you hold all GDPR rights set out in this policy
+    (including erasure or objection via{" "}
+    <a href="mailto:privacy@peal.social">privacy@peal.social</a>).
+  </p>
 
   <h2 id="sub-processors">Sub-Processors (Peal Cloud)</h2>
   <p>
     Peal Cloud uses the following infrastructure and telemetry sub-processors to
-    run <strong>peal.social</strong> and <strong>app.peal.social</strong>. Peal
-    Cloud receives no data from self-hosted deployments. Services you configure
-    yourself do.
+    run <strong>peal.social</strong>, <strong>app.peal.social</strong>,{" "}
+    <strong>api.peal.social</strong>, <strong>media.peal.social</strong>, and{" "}
+    <strong>status.peal.social</strong>. Peal Cloud receives no data from
+    self-hosted deployments. Services you configure yourself do.
   </p>
   <ul>
     <li>
@@ -617,8 +696,15 @@ const sections: readonly LegalTocItem[] = [
     </li>
     <li>
       <strong>Cloudflare</strong>: DNS, TLS, traffic routing for the app and
-      API, website hosting, and media storage in the EU (R2,{" "}
-      <code>weur</code>).
+      API, website hosting, EU-resident R2 object storage (<code>weur</code>) for
+      uploaded media served via <code>media.peal.social</code>, and automated{" "}
+      <code>age</code>-encrypted PostgreSQL backups stored in R2 EU (
+      <code>weur</code>) for 5 days with a 4-day immutable object lock.
+    </li>
+    <li>
+      <strong>Hetzner Online GmbH</strong> (Germany, EU): Hosting for the
+      public status page (<code>status.peal.social</code>) and internal uptime
+      monitoring.
     </li>
     <li>
       <strong>Axiom EU</strong> (<code>cloud.eu-central-1.aws</code>):
@@ -633,17 +719,21 @@ const sections: readonly LegalTocItem[] = [
       Act; withdrawable under Privacy in Account settings). While active, it
       receives page views, clicks, scrubbed client error metadata, and session
       recordings in which all on-screen text and typed input is masked and images
-      and videos are left out, tied to your user ID, name, email address, workspace, and
-      forwarded IP address. Separately, Peal&apos;s servers emit sign-up,
-      account-connection and billing events keyed by user or workspace ID
-      without reading or writing browser storage; email{" "}
+      and videos are left out, tied to your user ID, name, email address,
+      workspace, and forwarded IP address. On <code>peal.social</code>, PostHog
+      EU also runs directly in the browser only after you accept, with session
+      recording disabled and without linking visits to a Peal account.
+      Separately, Peal&apos;s servers emit sign-up, account-connection and
+      billing events keyed by user or workspace ID without reading or writing
+      browser storage; email{" "}
       <a href="mailto:privacy@peal.social">privacy@peal.social</a> to object.
     </li>
     <li>
-      <strong>Google Analytics</strong> (Google Ireland Limited): Page views and
-      visits on <code>peal.social</code>, only after you accept, with advertising
-      features and Google signals turned off. Google may process this data in the
-      United States under the EU-US Data Privacy Framework.
+      <strong>Google Analytics</strong> (Google Ireland Limited / Google LLC):
+      Page views and visits on <code>peal.social</code>, only after you accept,
+      with advertising features and Google signals turned off. Google may
+      process this data in the United States under the EU-US Data Privacy
+      Framework.
     </li>
     <li>
       <strong>Crisp</strong> (Crisp IM SAS, France): Support chat on{" "}
@@ -654,26 +744,48 @@ const sections: readonly LegalTocItem[] = [
       <strong>Resend</strong>: Transactional email delivery for authentication,
       team invitations, review-batch notifications, and reconnect alerts.
     </li>
-    <li>
-      <strong>Stripe</strong>, with its affiliate Sold through Link, LLC:
-      Checkout, payment, sales tax and VAT, invoices, receipts, refunds and
-      disputes for paid plans. They receive the name, email address, billing
-      address and tax ID you enter at checkout, and handle card details
-      directly, so those never touch Peal servers. As merchant of record, Link
-      also uses this data for its own legal obligations, under{" "}
-      <a href="https://link.com/privacy">its privacy policy</a>.
-    </li>
   </ul>
+  <p>
+    <strong>
+      Payment processing and Merchant of Record (independent data controller):
+    </strong>{" "}
+    Paid Peal Cloud subscriptions are billed through <strong>Stripe</strong> and
+    its affiliate <strong>Sold through Link, LLC</strong>, acting as Merchant of
+    Record and an independent data controller for checkout, payment collection,
+    sales tax and VAT calculation, invoicing, receipts, refunds, and disputes.
+    They receive the name, email address, billing address, and tax ID you enter
+    at checkout and handle card details directly so card numbers never touch
+    Peal servers. They do not process customer workspace content on Peal&apos;s
+    behalf, and Sold through Link, LLC handles billing data for its own tax,
+    accounting, and legal obligations under{" "}
+    <a href="https://link.com/privacy">its privacy policy</a>.
+  </p>
 
   <h2 id="international-transfers">International Data Transfers</h2>
   <p>
-    Primary Peal Cloud compute, PostgreSQL storage (Scaleway France), media
-    object storage (Cloudflare R2 <code>weur</code>), operational logs (Axiom
-    EU), and optional product analytics (PostHog EU) are hosted in the European
-    Union. Where US-based sub-processors (Cloudflare, Resend, or Stripe) process
-    personal data outside the EEA, transfers rely on EU Standard Contractual
-    Clauses (SCCs) and, where applicable, the EU-U.S. Data Privacy Framework
-    (GDPR Article 45 and Article 46).
+    Primary Peal Cloud compute and PostgreSQL storage (Scaleway France), media
+    object storage and encrypted PostgreSQL backups (Cloudflare R2{" "}
+    <code>weur</code>), status page hosting (Hetzner Germany), operational logs
+    (Axiom EU), support chat storage (Crisp EU), and optional product analytics
+    (PostHog EU) are hosted in the European Union.
+  </p>
+  <p>
+    Where personal data is transferred outside the EEA to US-based recipients
+    (including Cloudflare, Resend, Stripe, Sold through Link, LLC as independent
+    controller and Merchant of Record, or Google LLC when you consent to Google
+    Analytics on <code>peal.social</code>), transfers rely on the EU-U.S. Data
+    Privacy Framework where certified (GDPR Article 45) and on EU Standard
+    Contractual Clauses (SCCs) with supplementary safeguards (GDPR Article 46).
+    When you connect non-EEA social or advertising platforms (such as Meta,
+    Google/YouTube, TikTok, LinkedIn, X, Bluesky, or GitHub), posts, media, and
+    authorized API requests are sent to those platforms at your direction to
+    perform the contract (GDPR Article 49(1)(b)) and under each platform&apos;s
+    own transfer mechanisms.
+  </p>
+  <p>
+    To obtain a copy of the relevant transfer safeguards (including applicable
+    Standard Contractual Clauses) under GDPR Article 13(1)(f), email{" "}
+    <a href="mailto:privacy@peal.social">privacy@peal.social</a>.
   </p>
 
   <h2 id="data-retention">Data Retention</h2>
@@ -683,7 +795,17 @@ const sections: readonly LegalTocItem[] = [
     subscription and deletes the stored tokens, posts, media, analytics, logs
     and audit records for that workspace from our live systems. We complete this
     within 30 days. One marker containing no personal data stays, so the deleted
-    workspace cannot be recreated by mistake.
+    workspace cannot be recreated by mistake. Deleted media files are removed
+    from Cloudflare R2 immediately, though cached copies served from{" "}
+    <code>media.peal.social</code> may remain in Cloudflare&apos;s edge cache
+    for a few hours until they expire.
+  </p>
+  <p>
+    Peal Cloud takes automated PostgreSQL backups every 6 hours, encrypted
+    client-side with <code>age</code> and stored in Cloudflare R2 (EU) for 5
+    days with a 4-day immutable object lock (synced organic post and ad
+    analytics are excluded from backups). Data deleted from live systems expires
+    automatically from backups within 5 days.
   </p>
   <p>
     When you delete your personal account, we delete your profile, sign-in data
@@ -773,9 +895,31 @@ const sections: readonly LegalTocItem[] = [
     secrets are encrypted with AES-256-GCM before they are stored. One
     encryption key protects all workspaces on Peal Cloud. Peal checks that a
     stored credential belongs to the workspace using it. Live paid ad mutations
-    require an authenticated human browser session (
-    <code>HumanSessionRequired</code>) and cannot be executed by API or MCP
-    bearer tokens alone.
+    across Meta Ads, Google Ads, TikTok Ads, and X Ads require an authenticated
+    human browser session (<code>HumanSessionRequired</code>) and cannot be
+    executed by API or MCP bearer tokens alone.
+  </p>
+  <p>
+    On Peal Cloud, automated PostgreSQL backups run every 6 hours, are encrypted
+    client-side with <code>age</code> using a dedicated backup key separate from{" "}
+    <code>PEAL_ENCRYPTION_KEY</code>, and are stored in Cloudflare R2 (EU) for 5
+    days with a 4-day immutable object lock. Uploaded media files (including
+    draft attachments and LinkedIn PDFs) are served via unauthenticated
+    capability URLs on <code>media.peal.social</code> containing a random 80-bit
+    ID so social networks can fetch them; files cannot be listed, and deleted
+    files remain in Cloudflare&apos;s edge cache only until cache expiry.
+  </p>
+  <h3>Data breach notification</h3>
+  <p>
+    If a personal data breach affects Peal Cloud, we assess its scope and risk
+    without delay. Where Peal acts as controller, we notify the CNIL within 72
+    hours of becoming aware of the breach unless it is unlikely to result in a
+    risk to individuals&apos; rights and freedoms (GDPR Article 33), and notify
+    affected individuals without undue delay where the breach is likely to
+    result in a high risk to them (GDPR Article 34). Where Peal acts as
+    processor for a business or agency workspace, we notify the affected
+    workspace owners without undue delay so they can meet their own notification
+    obligations (GDPR Article 33(2)).
   </p>
 
   <h2 id="self-hosted-deployments">Self-Hosted Deployments</h2>

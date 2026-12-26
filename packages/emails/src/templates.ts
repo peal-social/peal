@@ -133,6 +133,27 @@ const AD_NETWORK_LABELS: Readonly<Record<AdNetwork, string>> = {
 
 export type EmailTemplateName = (typeof emailTemplateNames)[number];
 
+export interface EmailOperatorFooter {
+  readonly legalLine: string;
+  readonly legalNoticeUrl?: string;
+  readonly privacyUrl: string;
+}
+
+export interface RenderEmailOptions {
+  readonly operatorFooter?: EmailOperatorFooter;
+}
+
+/**
+ * Mandatory French Commercial Code (Art. R123-237 & Art. L224-1) corporate identity
+ * and legal links for emails sent by Peal Cloud. Never attach this on self-hosted instances.
+ */
+export const PEAL_CLOUD_OPERATOR_FOOTER: EmailOperatorFooter = {
+  legalLine:
+    "Peal, SASU (share capital €1,000) · 15 rue Paul Verlaine, 85710 La Garnache, France · RCS La Roche-sur-Yon, SIREN 133 102 822",
+  legalNoticeUrl: "https://peal.social/legal/legal-notice",
+  privacyUrl: "https://peal.social/legal/privacy-policy",
+};
+
 interface FrameInput {
   readonly accentColor: string;
   readonly badgeText: string;
@@ -140,6 +161,8 @@ interface FrameInput {
   readonly ctaLabel: string;
   readonly ctaUrl: string;
   readonly heading: string;
+  readonly operatorFooter?: EmailOperatorFooter | undefined;
+  readonly privacyNotice?: string | undefined;
   readonly subject: string;
 }
 
@@ -158,6 +181,23 @@ const renderFrame = (input: FrameInput): RenderedEmail => {
     )
     .join("");
 
+  const privacyNoticeHtml =
+    input.privacyNotice === undefined
+      ? ""
+      : `<p style="margin:18px 0 0;color:#6b7280;font-size:12px;line-height:1.5;">${escapeHtml(input.privacyNotice)}</p>`;
+
+  const operatorFooterHtml =
+    input.operatorFooter === undefined
+      ? ""
+      : [
+          `<p style="margin:6px 0 0;color:#6b7280;font-size:11px;line-height:1.5;">${escapeHtml(input.operatorFooter.legalLine)}</p>`,
+          `<p style="margin:6px 0 0;color:#6b7280;font-size:11px;line-height:1.5;"><a href="${safeHttpUrl(input.operatorFooter.privacyUrl)}" style="color:#4b5563;text-decoration:underline;">Privacy Policy</a>${
+            input.operatorFooter.legalNoticeUrl === undefined
+              ? ""
+              : ` · <a href="${safeHttpUrl(input.operatorFooter.legalNoticeUrl)}" style="color:#4b5563;text-decoration:underline;">Legal Notice</a>`
+          }</p>`,
+        ].join("");
+
   const html = [
     "<!doctype html>",
     '<html lang="en"><body style="margin:0;padding:32px 16px;background:#f9fafb;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;">',
@@ -168,9 +208,24 @@ const renderFrame = (input: FrameInput): RenderedEmail => {
     `<h1 style="margin:0 0 14px;color:#111827;font-size:20px;line-height:1.3;">${safeHeading}</h1>`,
     bodyHtml,
     `<p style="margin:24px 0 8px;"><a href="${safeHref}" style="display:inline-block;padding:11px 18px;border-radius:8px;background:#415eee;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;">${safeCta}</a></p>`,
+    privacyNoticeHtml,
     '<p style="margin:20px 0 0;color:#6b7280;font-size:12px;">Peal · Open-source social media &amp; ads control plane</p>',
+    operatorFooterHtml,
     "</td></tr></table></body></html>",
   ].join("");
+
+  const operatorFooterText =
+    input.operatorFooter === undefined
+      ? []
+      : [
+          input.operatorFooter.legalLine,
+          `Privacy Policy: ${safePlainHttpUrl(input.operatorFooter.privacyUrl)}`,
+          ...(input.operatorFooter.legalNoticeUrl === undefined
+            ? []
+            : [
+                `Legal Notice: ${safePlainHttpUrl(input.operatorFooter.legalNoticeUrl)}`,
+              ]),
+        ];
 
   const text = [
     input.heading,
@@ -178,8 +233,10 @@ const renderFrame = (input: FrameInput): RenderedEmail => {
     ...input.bodyParagraphs,
     "",
     `${input.ctaLabel}: ${safePlainHref}`,
+    ...(input.privacyNotice === undefined ? [] : ["", input.privacyNotice]),
     "",
     "Peal — https://peal.social",
+    ...operatorFooterText,
   ].join("\n");
 
   return { html, subject: safeSubject, text };
@@ -228,7 +285,8 @@ const listPostFailures = (
 };
 
 const renderPostFailure = (
-  email: Extract<PealEmail, { readonly kind: "postPublishFailed" }>
+  email: Extract<PealEmail, { readonly kind: "postPublishFailed" }>,
+  options?: RenderEmailOptions
 ): RenderedEmail => {
   const [first, ...others] = email.failures;
   const platforms = new Set(email.failures.map(({ platform }) => platform));
@@ -258,6 +316,7 @@ const renderPostFailure = (
     heading: isOnePlatform
       ? `Scheduled ${first.platform} post needs review`
       : "Scheduled post needs review",
+    operatorFooter: options?.operatorFooter,
     subject: `Publishing alert${onPlatform}: ${email.workspaceName}`,
   });
 };
@@ -266,7 +325,8 @@ const renderSubscriptionCancellationConfirmed = (
   email: Extract<
     PealEmail,
     { readonly kind: "subscriptionCancellationConfirmed" }
-  >
+  >,
+  operatorFooter?: EmailOperatorFooter
 ): RenderedEmail => {
   const workspaceName =
     plainMailText(email.workspaceName, 80) || email.workspaceName;
@@ -290,12 +350,14 @@ const renderSubscriptionCancellationConfirmed = (
     ctaLabel: "Open billing settings",
     ctaUrl: email.settingsUrl,
     heading: `Your ${planLabel} plan cancellation is confirmed`,
+    operatorFooter,
     subject: `Cancellation confirmed — ${workspaceName}`,
   });
 };
 
 const renderSubscriptionContractConfirmed = (
-  email: Extract<PealEmail, { readonly kind: "subscriptionContractConfirmed" }>
+  email: Extract<PealEmail, { readonly kind: "subscriptionContractConfirmed" }>,
+  operatorFooter?: EmailOperatorFooter
 ): RenderedEmail => {
   const workspaceName =
     plainMailText(email.workspaceName, 80) || "your workspace";
@@ -322,12 +384,45 @@ const renderSubscriptionContractConfirmed = (
     ctaLabel: "Open billing settings",
     ctaUrl: email.settingsUrl,
     heading: `Your Peal Cloud ${planTier} subscription is confirmed`,
+    operatorFooter,
     subject: `Subscription confirmation — ${workspaceName}`,
   });
 };
 
-/** Renders any of the core Peal V2 transactional emails into escaped HTML + plain text. */
-export const renderEmail = (email: PealEmail): RenderedEmail => {
+const renderContractWithdrawalAcknowledged = (
+  email: Extract<
+    PealEmail,
+    { readonly kind: "contractWithdrawalAcknowledged" }
+  >,
+  operatorFooter?: EmailOperatorFooter
+): RenderedEmail => {
+  const workspaceName =
+    plainMailText(email.workspaceName, 80) || email.workspaceName;
+
+  return renderFrame({
+    accentColor: "#415eee",
+    badgeText: "Withdrawal Acknowledgment",
+    bodyParagraphs: [
+      `We confirm receipt of your 14-day right-of-withdrawal notice (French Consumer Code, Articles L221-18 and L221-21) submitted online on ${email.withdrawnAtIso}.`,
+      `Reference: ${email.referenceId} · Subscription: ${email.subscriptionId} · Consumer: ${plainMailText(email.consumerName, 200)} (${email.consumerEmail}) · Workspace: ${workspaceName} · Plan: ${email.planTier}`,
+      `Your paid subscription has been ended immediately and your workspace moved to the Free plan (your posts and drafts remain intact). Total refund issued to your original payment method with no fee: ${email.refundedAmount}.`,
+      "Keep this email as durable proof of your withdrawal request.",
+    ],
+    ctaLabel: "Open billing settings",
+    ctaUrl: email.settingsUrl,
+    heading: "Your withdrawal request is confirmed",
+    operatorFooter,
+    subject: `Withdrawal confirmation (${email.referenceId}) — ${workspaceName}`,
+  });
+};
+
+/** Renders Peal transactional emails into escaped HTML + plain text. */
+export const renderEmail = (
+  email: PealEmail,
+  options?: RenderEmailOptions
+): RenderedEmail => {
+  const operatorFooter = options?.operatorFooter;
+
   switch (email.kind) {
     case "verifyEmail": {
       return renderFrame({
@@ -340,6 +435,7 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
         ctaLabel: "Verify email address",
         ctaUrl: email.verifyUrl,
         heading: "Confirm your email address",
+        operatorFooter,
         subject: "Verify your Peal email address",
       });
     }
@@ -354,6 +450,11 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
         ? email.inviterName
         : plainMailText(email.inviterName, 80);
 
+      const privacyNotice =
+        operatorFooter === undefined
+          ? `You received this email because ${inviterName} entered your email address to invite you to ${workspaceName} on this Peal instance. If you do not wish to join, you can ignore this message or contact the workspace administrator.`
+          : `You received this email because ${inviterName} entered your email address to invite you to ${workspaceName} on Peal. If you do not wish to join, you can ignore this message. For how your data is handled and your rights, see the Privacy Policy below or write to privacy@peal.social.`;
+
       return renderFrame({
         accentColor: "#415eee",
         badgeText: "Team Invitation",
@@ -364,6 +465,8 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
         ctaLabel: "Accept invitation",
         ctaUrl: email.inviteUrl,
         heading: `Join ${workspaceName} on Peal`,
+        operatorFooter,
+        privacyNotice,
         subject: `You're invited to ${workspaceName} on Peal`,
       });
     }
@@ -379,6 +482,7 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
         ctaLabel: "Reconnect account",
         ctaUrl: email.reconnectUrl,
         heading: `Reconnect ${email.connectionHandle} on ${email.platform}`,
+        operatorFooter,
         subject: `Action required: reconnect ${email.connectionHandle} (${email.platform})`,
       });
     }
@@ -399,26 +503,36 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
         ctaLabel: "See paused accounts",
         ctaUrl: email.connectionsUrl,
         heading: `${accounts} paused in ${workspaceName}`,
+        operatorFooter,
         subject: `${accounts} paused in ${workspaceName}`,
       });
     }
 
     case "postPublishFailed": {
-      return renderPostFailure(email);
+      return renderPostFailure(email, options);
     }
 
     case "reviewBatchReady": {
+      const workspaceName = plainMailText(email.workspaceName, 80);
+
+      const privacyNotice =
+        operatorFooter === undefined
+          ? `You received this email because a member of ${workspaceName} entered your email address to share posts for review on this Peal instance. No account is required, and if you were not expecting this request you can ignore this message or contact the sender.`
+          : `You received this email because a member of ${workspaceName} entered your email address to share posts for review on Peal. No account is required, and if you were not expecting this request you can ignore this message. For how your data is handled and your rights, see the Privacy Policy below or write to privacy@peal.social.`;
+
       return renderFrame({
         accentColor: "#b9a6ff",
         badgeText: "Zero-Login Client Review",
         bodyParagraphs: [
-          `${plainMailText(email.workspaceName, 80)} shared ${String(email.postCount)} post(s) for your review: "${plainMailText(email.batchTitle, 80)}".`,
+          `${workspaceName} shared ${String(email.postCount)} post(s) for your review: "${plainMailText(email.batchTitle, 80)}".`,
           "No account or password is required—approve or leave comments directly from your phone or desktop.",
         ],
         ctaLabel: "Review posts now",
         ctaUrl: email.reviewUrl,
         // Fixed, so a sender can't write the first thing the recipient reads.
         heading: "Posts are ready for your review",
+        operatorFooter,
+        privacyNotice,
         subject: "Posts are ready for your review on Peal",
       });
     }
@@ -441,36 +555,21 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
         ctaLabel: "Inspect Change Sheet",
         ctaUrl: email.reviewUrl,
         heading: `Approve ${networkLabel} Change Sheet proposal`,
+        operatorFooter,
         subject: `Approval needed: ${networkLabel} change in ${email.workspaceName}`,
       });
     }
 
     case "contractWithdrawalAcknowledged": {
-      const workspaceName =
-        plainMailText(email.workspaceName, 80) || email.workspaceName;
-
-      return renderFrame({
-        accentColor: "#415eee",
-        badgeText: "Withdrawal Acknowledgment",
-        bodyParagraphs: [
-          `We confirm receipt of your 14-day right-of-withdrawal notice (French Consumer Code, Articles L221-18 and L221-21) submitted online on ${email.withdrawnAtIso}.`,
-          `Reference: ${email.referenceId} · Subscription: ${email.subscriptionId} · Consumer: ${plainMailText(email.consumerName, 200)} (${email.consumerEmail}) · Workspace: ${workspaceName} · Plan: ${email.planTier}`,
-          `Your paid subscription has been ended immediately and your workspace moved to the Free plan (your posts and drafts remain intact). Total refund issued to your original payment method with no fee: ${email.refundedAmount}.`,
-          "Keep this email as durable proof of your withdrawal request.",
-        ],
-        ctaLabel: "Open billing settings",
-        ctaUrl: email.settingsUrl,
-        heading: "Your withdrawal request is confirmed",
-        subject: `Withdrawal confirmation (${email.referenceId}) — ${workspaceName}`,
-      });
+      return renderContractWithdrawalAcknowledged(email, operatorFooter);
     }
 
     case "subscriptionCancellationConfirmed": {
-      return renderSubscriptionCancellationConfirmed(email);
+      return renderSubscriptionCancellationConfirmed(email, operatorFooter);
     }
 
     case "subscriptionContractConfirmed": {
-      return renderSubscriptionContractConfirmed(email);
+      return renderSubscriptionContractConfirmed(email, operatorFooter);
     }
 
     default: {

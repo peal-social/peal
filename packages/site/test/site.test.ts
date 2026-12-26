@@ -1168,9 +1168,26 @@ describe("@peal/site documentation and marketing invariants", () => {
       expect(normalizedLegalText, legalRelPath).not.toMatch(
         /\b90[- ]days?\b.{0,60}backups/iu
       );
-      expect(normalizedLegalText, legalRelPath).not.toMatch(
-        /\bencrypted\b.{0,40}\bbackups?\b/iu
+    }
+
+    // Encrypted PostgreSQL backups (added in packages/stacks/src/postgres-backup.ts) must match real retention & lock windows.
+    const backupStackSource = readRepo(
+      "packages/stacks/src/postgres-backup.ts"
+    );
+
+    expect(backupStackSource).toContain("BACKUP_RETENTION_DAYS = 5");
+    expect(backupStackSource).toContain("BACKUP_LOCK_DAYS = 4");
+
+    for (const backupDocPath of [
+      "src/pages/legal/privacy-policy.astro",
+      "src/pages/legal/security.astro",
+    ]) {
+      const normalizedBackupText = normalizeMarkupText(
+        readFileSync(path.join(siteRoot, backupDocPath), "utf-8")
       );
+
+      expect(normalizedBackupText, backupDocPath).toContain("5 days");
+      expect(normalizedBackupText, backupDocPath).toContain("4-day immutable");
     }
 
     const normalizedTermsText = normalizeMarkupText(

@@ -183,11 +183,22 @@ describe("@peal/site legal operator identity", () => {
     for (const host of [
       hostingProviders.scaleway,
       hostingProviders.cloudflare,
+      hostingProviders.hetzner,
     ]) {
       expect(noticeText).toContain(host.name);
       expect(noticeText).toContain(host.address);
       expect(noticeText).toContain(host.phone);
     }
+
+    expect(noticeText).toContain("media.peal.social");
+    expect(noticeText).toContain("status.peal.social");
+    expect(noticeText).toContain("Digital Services Act");
+    expect(noticeText).toContain("Article 11");
+    expect(noticeText).toContain("Article 12");
+    expect(noticeText).toContain("Article 16");
+    expect(noticeText).toContain("French and English");
+    expect(noticeText).toContain("/review/:token");
+    expect(noticeHtml).toContain(`href="mailto:${legalEntity.legalEmail}"`);
 
     expect(noticeText).toContain(consumerMediator.name);
     expect(noticeText).toContain(consumerMediator.membership);
@@ -350,15 +361,47 @@ describe("@peal/site legal operator identity", () => {
     expect(privacy).toContain("LinkedIn");
     expect(privacy).toContain("X API");
     expect(privacy).toContain("X Ads API v12");
-    expect(privacy).toContain("ads.read");
+    expect(privacy).toContain("app-level Read and Write");
+    expect(privacy).not.toContain("<code>ads.read</code>");
     expect(privacy).toContain("Bluesky");
     expect(privacy).toContain("GitHub");
     expect(privacy).toContain("https://myaccount.google.com/permissions");
     expect(privacy).toContain("Purposes &amp; GDPR Legal Bases");
     expect(privacy).toContain("International Data Transfers");
+    expect(privacy).toContain('{ id: "legal-bases"');
+    expect(privacy).toContain('{ id: "international-transfers"');
     expect(privacy).toContain("object to");
     expect(privacy).toContain("data portability");
     expect(privacy).toContain("Connected social and ad account");
+    expect(privacy).toMatch(/GDPR Article\s+28/u);
+    expect(privacy).toContain("Data Processing Agreement (DPA)");
+    expect(privacy).toContain("media.peal.social");
+    expect(privacy).toContain("status.peal.social");
+    expect(privacy).toContain("Hetzner Online GmbH");
+    expect(privacy).toContain("independent data controller");
+    expect(privacy).toContain("Art. 13(1)(d)");
+    expect(privacy).toContain("Art. 13(2)(e)");
+    expect(privacy).toContain("Art. 13(2)(f)");
+    expect(privacy).toContain("Article 22");
+    expect(privacy).toContain("Art. 14");
+    expect(privacy).toContain("Article 13(1)(f)");
+    expect(privacy).toContain("Article 33");
+    expect(privacy).toContain("Article 34");
+    expect(privacy).toMatch(/72\s+hours/u);
+
+    const security = readRepo("packages/site/src/pages/legal/security.astro");
+
+    expect(security).toContain("X Ads");
+    expect(security).toContain("GDPR Article 33");
+    expect(security).toContain("GDPR Article 34");
+    expect(security).toContain("72 hours");
+    expect(security).toContain(
+      "https://github.com/peal-social/peal/security/advisories/new"
+    );
+
+    const securityMd = readRepo("SECURITY.md");
+
+    expect(securityMd).not.toContain(".env.example");
 
     // Terms of Service links upstream platform terms without YouTube edit contradictions
     expect(terms).toContain("https://www.youtube.com/t/terms");

@@ -93,4 +93,49 @@ describe("email idempotency keys", () => {
       expect(other).not.toBe(first);
     }),
   );
+
+  it.effect(
+    "attaches Peal Cloud corporate footer only when billingEnabled is true and omits it on self-hosted",
+    () =>
+      Effect.gen(function* () {
+        const client = HttpClient.make((request) =>
+          Effect.succeed(HttpClientResponse.fromWeb(request, Response.json({ id: "mail_1" }))),
+        );
+
+        const renderForBilling = (billingEnabled: boolean) =>
+          Mailer.use((mailer) =>
+            mailer.send({
+              email: {
+                inviterName: "dana@northstar.example",
+                inviteUrl: "https://app.peal.example/invite/inv_1",
+                kind: "workspaceInvitation",
+                role: "editor",
+                workspaceName: "Northstar Studio",
+              },
+              to: "invitee@northstar.example",
+            }),
+          ).pipe(
+            Effect.provide(
+              MailerLive.pipe(
+                Layer.provide(
+                  Layer.mergeAll(
+                    Layer.succeed(HttpClient.HttpClient, client),
+                    ServerConfigTest({ billingEnabled }),
+                  ),
+                ),
+              ),
+            ),
+          );
+
+        const cloudSent = yield* renderForBilling(true);
+        expect(cloudSent.rendered.html).toContain("SIREN 133 102 822");
+        expect(cloudSent.rendered.html).toContain("https://peal.social/legal/privacy-policy");
+        expect(cloudSent.rendered.text).toContain("RCS La Roche-sur-Yon");
+
+        const selfHostedSent = yield* renderForBilling(false);
+        expect(selfHostedSent.rendered.html).not.toContain("133 102 822");
+        expect(selfHostedSent.rendered.html).not.toContain("La Garnache");
+        expect(selfHostedSent.rendered.text).not.toContain("privacy@peal.social");
+      }),
+  );
 });

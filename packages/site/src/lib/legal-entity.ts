@@ -5,6 +5,7 @@ export const legalEntity = {
   director: "Maxime Bourmaud",
   directorRole: "President of Peal",
   email: "hello@peal.social",
+  legalEmail: "legal@peal.social",
   legalForm: "French simplified joint-stock company with a single shareholder",
   legalFormFrench: "société par actions simplifiée unipersonnelle, SASU",
   name: "Peal",
@@ -32,6 +33,11 @@ export const hostingProviders = {
     address: "101 Townsend Street, San Francisco, CA 94107, United States",
     name: "Cloudflare, Inc.",
     phone: "+1 650 319 8930",
+  },
+  hetzner: {
+    address: "Industriestr. 25, 91710 Gunzenhausen, Germany",
+    name: "Hetzner Online GmbH",
+    phone: "+49 9831 505-0",
   },
   scaleway: {
     address: "8 rue de la Ville-l'Évêque, 75008 Paris, France",

@@ -33,10 +33,19 @@ credit you in the published advisory unless you ask us not to.
 Peal has not been released yet: security fixes land on `main`, and in a new
 release of each affected SDK.
 
+## Personal Data Breaches
+
+For Peal Cloud, confirmed personal data breaches are handled under GDPR Articles
+33 and 34: notification to the CNIL within 72 hours where required, notice
+without undue delay to affected users for high-risk breaches, and notice without
+undue delay to affected business workspace owners where Peal acts as processor.
+See [Security & Licensing](https://peal.social/legal/security#data-breaches) for
+details.
+
 ## Example and Sample Code
 
 > [!WARNING]
 > Unless otherwise specified, example and sample code in this repository
-> (fixtures, examples in the docs, `.env.example` files) is unmaintained. It may
+> (fixtures and examples in the docs) is unmaintained. It may
 > contain insecure values, should never be used in production, and exists only
 > for illustrative purposes.
