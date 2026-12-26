@@ -8,8 +8,10 @@ import {
   ResetBillingPeriod,
   StripeId,
 } from "@peal/domain";
+import { SingleEmailAddress } from "@peal/shared/EmailAddress";
 import { WorkspaceId } from "@peal/shared/Ids";
 import type { PlanTier } from "@peal/shared/Pricing";
+import { planRateCard } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -31,6 +33,8 @@ import { Mailer } from "../mail/Mailer.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { timingSafeEqualHex } from "../shared/ServerHelpers.ts";
 import { PostHogService } from "../telemetry/PostHogService.ts";
+import { contractConfirmationEmailRetryJobId } from "../workers/JobIds.ts";
+import { scheduleContractConfirmationEmailRetry } from "../workers/WithdrawalEmailWorker.ts";
 import { undoExtraStripeSubscription } from "./StripeRefund.ts";
 import {
   idOf,
@@ -284,10 +288,12 @@ const StripeWebhookObjectSchema = Schema.Struct({
   customer_details: Schema.optional(
     Schema.NullOr(
       Schema.Struct({
+        email: Schema.optional(Schema.NullOr(Schema.String)),
         tax_ids: Schema.optional(Schema.NullOr(Schema.Array(StripeCheckoutTaxIdSchema))),
       }),
     ),
   ),
+  customer_email: Schema.optional(Schema.NullOr(Schema.String)),
   id: Schema.optional(Schema.NullOr(Schema.String)),
   items: Schema.optional(
     Schema.NullOr(
@@ -612,6 +618,263 @@ const sendCancellationConfirmationEmails = (input: {
     );
   });
 
+const isSingleEmailAddress = Schema.is(SingleEmailAddress);
+
+type PaidPlanTier = "pro" | "agency" | "scale";
+
+const isPaidPlanTier = (tier: PlanTier | null): tier is PaidPlanTier =>
+  tier === "pro" || tier === "agency" || tier === "scale";
+
+const PLAN_TIER_LABELS: Readonly<Record<PaidPlanTier, string>> = {
+  agency: "Agency",
+  pro: "Pro",
+  scale: "Scale",
+};
+
+const formatMonthlyPriceForContractEmail = (tier: PaidPlanTier): string => {
+  const plan = planRateCard[tier];
+  const base = `$${(plan.monthlyPriceUsdCents / 100).toFixed(2)} USD/month`;
+
+  return plan.extraSocialAccountUsdCents !== null && plan.includedSocialAccounts !== null
+    ? `${base} (plus $${(plan.extraSocialAccountUsdCents / 100).toFixed(2)} USD/month per connected social account above ${String(plan.includedSocialAccounts)})`
+    : base;
+};
+
+const resolveContractConfirmationRecipient = (input: {
+  readonly obj: StripeWebhookObject;
+  readonly store: OperationalStore["Service"];
+  readonly workspaceId: string;
+}): Effect.Effect<string | null> =>
+  Effect.gen(function* () {
+    const directCandidates = [input.obj.customer_details?.email, input.obj.customer_email];
+    for (const raw of directCandidates) {
+      const trimmed = raw?.trim();
+      if (trimmed !== undefined && trimmed.length > 0 && isSingleEmailAddress(trimmed)) {
+        return trimmed;
+      }
+    }
+
+    const ownerEmails = yield* input.store
+      .listOwnerEmails(input.workspaceId)
+      .pipe(Effect.orElseSucceed(() => []));
+
+    for (const candidate of ownerEmails) {
+      const trimmed = candidate.trim();
+      if (trimmed.length > 0 && isSingleEmailAddress(trimmed)) {
+        return trimmed;
+      }
+    }
+
+    return null;
+  });
+
+const enqueueContractConfirmationRetryWithWarning = (input: {
+  readonly idempotencyKey: string;
+  readonly monthlyPriceUsd: string;
+  readonly planTier: string;
+  readonly recipientEmail: string;
+  readonly settingsUrl: string;
+  readonly startedAtIso: string;
+  readonly store: OperationalStore["Service"];
+  readonly subscriptionId: string;
+  readonly workspaceId: WorkspaceId;
+  readonly workspaceName: string;
+}): Effect.Effect<void> =>
+  scheduleContractConfirmationEmailRetry(input.store, {
+    idempotencyKey: input.idempotencyKey,
+    monthlyPriceUsd: input.monthlyPriceUsd,
+    planTier: input.planTier,
+    recipientEmail: input.recipientEmail,
+    settingsUrl: input.settingsUrl,
+    startedAtIso: input.startedAtIso,
+    subscriptionId: input.subscriptionId,
+    workspaceId: input.workspaceId,
+    workspaceName: input.workspaceName,
+  }).pipe(
+    Effect.catch((scheduleErr) =>
+      Effect.logWarning(
+        "Failed to enqueue durable retry for subscription contract confirmation email",
+      ).pipe(
+        Effect.annotateLogs({
+          error: scheduleErr.reason,
+          subscriptionId: input.subscriptionId,
+          workspaceId: input.workspaceId,
+        }),
+      ),
+    ),
+  );
+
+const ContractConfirmationDeliveredAuditSchema = Schema.fromJsonString(
+  Schema.Struct({
+    attempt: Schema.Finite,
+    recipientEmail: Schema.String,
+    startedAtIso: Schema.String,
+    subscriptionId: Schema.String,
+  }),
+);
+
+const hasExistingContractConfirmation = (input: {
+  readonly store: OperationalStore["Service"];
+  readonly subscriptionId: string;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<boolean> =>
+  Effect.gen(function* () {
+    const existingJob = yield* input.store
+      .getJob(contractConfirmationEmailRetryJobId(input.workspaceId, input.subscriptionId))
+      .pipe(Effect.orElseSucceed(() => null));
+    if (existingJob !== null) {
+      return true;
+    }
+
+    const recentAudits = yield* input.store
+      .listAuditEvents(input.workspaceId, 50)
+      .pipe(Effect.orElseSucceed(() => []));
+
+    return recentAudits.some(
+      (event) =>
+        event.action === "billing.contract_confirmation_email_delivered" &&
+        event.id.startsWith(`aud_ctr_mail_${input.subscriptionId}_`),
+    );
+  });
+
+const sendContractConfirmationEmail = (input: {
+  readonly config: ServerConfigValues;
+  readonly eventCreatedSec: number | undefined;
+  readonly headers: Headers.Headers;
+  readonly maybeMailer: Option.Option<Mailer["Service"]>;
+  readonly nowMs: number;
+  readonly obj: StripeWebhookObject;
+  readonly peal: typeof PealApi.Client.Service;
+  readonly store: OperationalStore["Service"];
+  readonly subscriptionId: string;
+  readonly tier: PaidPlanTier;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const alreadyConfirmed = yield* hasExistingContractConfirmation({
+      store: input.store,
+      subscriptionId: input.subscriptionId,
+      workspaceId: input.workspaceId,
+    });
+    if (alreadyConfirmed) {
+      return;
+    }
+
+    const recipient = yield* resolveContractConfirmationRecipient({
+      obj: input.obj,
+      store: input.store,
+      workspaceId: input.workspaceId,
+    });
+
+    if (recipient === null) {
+      yield* Effect.logWarning(
+        "Skipping subscription contract confirmation email because no recipient email was available",
+      ).pipe(
+        Effect.annotateLogs({
+          subscriptionId: input.subscriptionId,
+          workspaceId: input.workspaceId,
+        }),
+      );
+
+      return;
+    }
+
+    const workspace = yield* input.peal.WorkspaceMembers.get(input.workspaceId, {
+      headers: input.headers,
+    }).pipe(Effect.orElseSucceed(() => null));
+    const workspaceName = nonEmpty(workspace?.name) ?? input.workspaceId;
+    const appOrigin = input.config.appUrl.replace(/\/+$/u, "");
+    const startedAtMs =
+      input.eventCreatedSec !== undefined ? input.eventCreatedSec * 1000 : input.nowMs;
+    const startedAtIso = DateTime.formatIso(DateTime.makeUnsafe(startedAtMs));
+    const monthlyPriceUsd = formatMonthlyPriceForContractEmail(input.tier);
+    const planTier = PLAN_TIER_LABELS[input.tier];
+    const settingsUrl = `${appOrigin}/${encodeURIComponent(input.workspaceId)}/settings/billing`;
+    const idempotencyKey = `contract-confirmed:${input.subscriptionId}`;
+
+    const retryInput = {
+      idempotencyKey,
+      monthlyPriceUsd,
+      planTier,
+      recipientEmail: recipient,
+      settingsUrl,
+      startedAtIso,
+      store: input.store,
+      subscriptionId: input.subscriptionId,
+      workspaceId: input.workspaceId,
+      workspaceName,
+    };
+
+    if (Option.isNone(input.maybeMailer)) {
+      yield* Effect.logWarning(
+        "Mailer unavailable during subscription contract confirmation; scheduling durable retry",
+      ).pipe(
+        Effect.annotateLogs({
+          subscriptionId: input.subscriptionId,
+          workspaceId: input.workspaceId,
+        }),
+      );
+      yield* enqueueContractConfirmationRetryWithWarning(retryInput);
+
+      return;
+    }
+
+    yield* input.maybeMailer.value
+      .send({
+        email: {
+          kind: "subscriptionContractConfirmed",
+          monthlyPriceUsd,
+          planTier,
+          settingsUrl,
+          startedAtIso,
+          subscriptionId: input.subscriptionId,
+          workspaceName,
+        },
+        idempotencyKey,
+        to: recipient,
+      })
+      .pipe(
+        Effect.andThen(
+          Schema.encodeEffect(ContractConfirmationDeliveredAuditSchema)({
+            attempt: 0,
+            recipientEmail: recipient,
+            startedAtIso,
+            subscriptionId: input.subscriptionId,
+          }).pipe(
+            Effect.orElseSucceed(() => "{}"),
+            Effect.flatMap((metadataJson) =>
+              input.store.recordAuditEvent({
+                action: "billing.contract_confirmation_email_delivered",
+                actorId: "system:stripe",
+                actorKind: "system",
+                actorLabel: "Stripe Billing Webhook",
+                category: "workspace",
+                createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(input.nowMs)),
+                id: `aud_ctr_mail_${input.subscriptionId}_0`,
+                ipAddress: "stripe-webhook",
+                metadataJson,
+                targetId: input.workspaceId,
+                workspaceId: input.workspaceId,
+              }),
+            ),
+            Effect.ignore,
+          ),
+        ),
+        Effect.catch((err) =>
+          Effect.logWarning(
+            "Failed to deliver subscription contract confirmation email; scheduling durable retry",
+          ).pipe(
+            Effect.annotateLogs({
+              error: err.reason,
+              subscriptionId: input.subscriptionId,
+              workspaceId: input.workspaceId,
+            }),
+            Effect.andThen(enqueueContractConfirmationRetryWithWarning(retryInput)),
+          ),
+        ),
+      );
+  });
+
 export interface StripeWebhookOutcome {
   readonly deduplicated?: boolean;
   readonly eventId: string;
@@ -637,9 +900,9 @@ export const processStripeWebhook = (input: {
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
     const store = yield* OperationalStore;
+    const maybeMailer = yield* Effect.serviceOption(Mailer);
     const maybePostHog = yield* Effect.serviceOption(PostHogService);
     const maybePublicHttp = yield* Effect.serviceOption(PublicHttp);
-    const maybeMailer = yield* Effect.serviceOption(Mailer);
     const nowMs = yield* Clock.currentTimeMillis;
     const stripeApiKey = Option.getOrNull(config.stripeApiKey);
     const stripeHttp = Option.getOrNull(maybePublicHttp);
@@ -909,6 +1172,32 @@ export const processStripeWebhook = (input: {
             existingBilling?.lastStripeEventCreated !== undefined &&
             event.created < existingBilling.lastStripeEventCreated
           ) {
+            // An out-of-order checkout.session.completed arriving after customer.subscription.updated
+            // still needs to deliver the Art. L221-13 contract confirmation email for the active subscription.
+            if (
+              event.type === "checkout.session.completed" &&
+              config.billingEnabled &&
+              nonEmpty(obj.payment_status) !== "unpaid" &&
+              subscriptionIdRaw !== null &&
+              existingBilling.stripeSubscriptionId === subscriptionIdRaw &&
+              isPaidPlanTier(existingBilling.tier)
+            ) {
+              const staleHeaders = yield* auth.internalSystemHeaders("stripe-webhook");
+              yield* sendContractConfirmationEmail({
+                config,
+                eventCreatedSec: event.created,
+                headers: staleHeaders,
+                maybeMailer,
+                nowMs,
+                obj,
+                peal,
+                store,
+                subscriptionId: subscriptionIdRaw,
+                tier: existingBilling.tier,
+                workspaceId,
+              });
+            }
+
             return {
               eventId: event.id,
               eventType: event.type,
@@ -1007,6 +1296,8 @@ export const processStripeWebhook = (input: {
 
           let handled = false;
           let syncedTier: PlanTier | null = null;
+          let initialPaidGrantFromInvoice = false;
+          let initialPaidGrantStartedSec: number | undefined = undefined;
           let emittedFunnelEvent: "plan_upgraded" | "plan_canceled" | null = null;
           let cancellationConfirmation: {
             readonly effectiveEndAtIso: string | null;
@@ -1334,6 +1625,12 @@ export const processStripeWebhook = (input: {
                   return skipped;
                 }
                 syncedTier = paidTier;
+                if (lowestRank < 0) {
+                  initialPaidGrantFromInvoice = true;
+                  initialPaidGrantStartedSec = Predicate.isNumber(liveSub.created)
+                    ? liveSub.created
+                    : event.created;
+                }
                 emittedFunnelEvent = "plan_upgraded";
               }
             }
@@ -1497,6 +1794,37 @@ export const processStripeWebhook = (input: {
                   event_type: event.type,
                   ...(syncedTier !== null ? { tier: syncedTier } : {}),
                 },
+                workspaceId,
+              });
+            }
+
+            // French Consumer Code Art. L221-13: send durable-medium contract confirmation once
+            // per subscription after paid checkout or initial delayed-payment settlement (free -> paid).
+            const confirmedSubscriptionId =
+              event.type === "invoice.paid"
+                ? subscriptionIdRaw
+                : (subscriptionIdRaw ?? nonEmpty(obj.id));
+            const shouldConfirmContract =
+              event.type === "checkout.session.completed" || initialPaidGrantFromInvoice;
+            if (
+              shouldConfirmContract &&
+              config.billingEnabled &&
+              isPaidPlanTier(syncedTier) &&
+              confirmedSubscriptionId !== null
+            ) {
+              yield* sendContractConfirmationEmail({
+                config,
+                eventCreatedSec: initialPaidGrantFromInvoice
+                  ? initialPaidGrantStartedSec
+                  : event.created,
+                headers,
+                maybeMailer,
+                nowMs,
+                obj,
+                peal,
+                store,
+                subscriptionId: confirmedSubscriptionId,
+                tier: syncedTier,
                 workspaceId,
               });
             }

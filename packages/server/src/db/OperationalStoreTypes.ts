@@ -15,7 +15,8 @@ export type ScheduledJobKind =
   | "webhookDelivery"
   | "erasure"
   | "userCleanup"
-  | "mediaDeletion";
+  | "mediaDeletion"
+  | "withdrawalEmailRetry";
 export type ScheduledJobStatus = "pending" | "running" | "completed" | "failed";
 export type MetaDeletionProvider = "facebook" | "threads";
 export type MetaDeletionStatus = "revoking" | "pending_purge" | "completed";

@@ -74,4 +74,5 @@ export * from "./workers/MetricsSyncWorker.ts";
 export * from "./workers/PostDispatchWorker.ts";
 export * from "./workers/TokenHealthWorker.ts";
 export * from "./workers/WebhookDeliveryWorker.ts";
+export * from "./workers/WithdrawalEmailWorker.ts";
 export * from "./workers/WorkerSupervisor.ts";

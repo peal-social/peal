@@ -53,6 +53,14 @@ export const webhookJobId = (input: {
 
 export const erasureJobId = (workspaceId: string): string => compositeKey("erase", workspaceId);
 
+export const withdrawalEmailRetryJobId = (workspaceId: string, referenceId: string): string =>
+  compositeKey("withdraw-email", workspaceId, referenceId);
+
+export const contractConfirmationEmailRetryJobId = (
+  workspaceId: string,
+  subscriptionId: string,
+): string => compositeKey("contract-email", workspaceId, subscriptionId);
+
 /** This workspace's job stored under either id. */
 export const findJob = (
   store: OperationalStoreShape,

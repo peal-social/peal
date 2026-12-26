@@ -101,6 +101,15 @@ export type PealEmail =
       readonly settingsUrl: string;
       readonly subscriptionId: string;
       readonly workspaceName: string;
+    }
+  | {
+      readonly kind: "subscriptionContractConfirmed";
+      readonly monthlyPriceUsd: string;
+      readonly planTier: string;
+      readonly settingsUrl: string;
+      readonly startedAtIso: string;
+      readonly subscriptionId: string;
+      readonly workspaceName: string;
     };
 
 export const emailTemplateNames = [
@@ -112,6 +121,7 @@ export const emailTemplateNames = [
   "adChangePendingApproval",
   "contractWithdrawalAcknowledged",
   "subscriptionCancellationConfirmed",
+  "subscriptionContractConfirmed",
 ] as const;
 
 const AD_NETWORK_LABELS: Readonly<Record<AdNetwork, string>> = {
@@ -284,6 +294,38 @@ const renderSubscriptionCancellationConfirmed = (
   });
 };
 
+const renderSubscriptionContractConfirmed = (
+  email: Extract<PealEmail, { readonly kind: "subscriptionContractConfirmed" }>
+): RenderedEmail => {
+  const workspaceName =
+    plainMailText(email.workspaceName, 80) || "your workspace";
+
+  const planTier = plainMailText(email.planTier, 40);
+  const monthlyPriceUsd = plainMailText(email.monthlyPriceUsd, 160);
+  const subscriptionId = plainMailText(email.subscriptionId, 120);
+  const startedAtIso = plainMailText(email.startedAtIso, 60);
+
+  return renderFrame({
+    accentColor: "#415eee",
+    badgeText: "Contract Confirmation",
+    bodyParagraphs: [
+      "Keep this email on a durable medium as confirmation of your Peal Cloud subscription contract (French Consumer Code, Article L221-13).",
+      "Operator: Peal, a French simplified joint-stock company with a single shareholder (société par actions simplifiée unipersonnelle, SASU), registered at 15 rue Paul Verlaine, 85710 La Garnache, France — RCS La Roche-sur-Yon, SIREN 133 102 822, SIRET 133 102 822 00011, VAT FR24 133 102 822. Contact: hello@peal.social · +33 7 66 90 46 73.",
+      `Subscription summary: Workspace: ${workspaceName} · Plan: ${planTier} · Price: ${monthlyPriceUsd} (excluding applicable tax; Sold through Link, LLC, a Stripe company, acts as merchant of record, collects any applicable sales tax or VAT, and issues your receipt and invoice) · Subscription ID: ${subscriptionId} · Started on: ${startedAtIso} · Term & renewal: open-ended monthly subscription with no fixed term, renewing automatically each month until you cancel.`,
+      "Cancellation: You may cancel online at any time with no notice period and no fee in Settings > Billing > Cancel plan (then Confirm cancellation), or by emailing hello@peal.social from the address on your account if you cannot sign in. Your paid plan stays active until the end of the billing period you paid for, then your workspace moves to the Free plan (posts and drafts remain intact; any extra Scale accounts not yet billed for the final period are charged when the plan ends).",
+      "14-day right of withdrawal (consumers): If you subscribed as a consumer (not for business purposes), you may withdraw from this contract within 14 calendar days of the day you subscribed without giving a reason (French Consumer Code, Articles L221-18 and L221-21). Using Peal during those 14 days does not waive this right. To withdraw online, open Settings > Billing, select Withdraw from contract here, enter your name and email address, and select Confirm withdrawal. You can also withdraw by emailing hello@peal.social or writing to Peal, 15 rue Paul Verlaine, 85710 La Garnache, France (using the model form below if you wish). Cancel plan is not a withdrawal: it ends future renewals without a refund. Upon withdrawal, we end the paid plan immediately, move your workspace to the Free plan (keeping your posts and drafts), and refund everything you paid within 14 days via your original payment method with no fee.",
+      "Model withdrawal form (complete and return this form only if you wish to withdraw from the contract):",
+      "To Peal, 15 rue Paul Verlaine, 85710 La Garnache, France, hello@peal.social: I/We (*) hereby give notice that I/We (*) withdraw from my/our (*) contract for the provision of the following service: a Peal Cloud paid plan. Ordered on (*)/received on (*): ____ · Name of consumer(s): ____ · Address of consumer(s): ____ · Signature of consumer(s) (only if this form is notified on paper): ____ · Date: ____ · (*) Delete as appropriate.",
+      "Legal guarantee & consumer mediation: If you are a consumer, you benefit from the legal guarantee of conformity for digital services (French Consumer Code, Articles L224-25-12 and following) and any mandatory consumer protection rules of your country of residence. After a prior written complaint to legal@peal.social, a consumer may refer an unresolved dispute free of charge to our consumer mediator: SAS Médiation Solution (membership MS/26/F10D6096), 222 chemin de la Bergerie, 01800 Saint-Jean-de-Niost, France — mediation@sasmediationsolution-conso.fr — https://www.sasmediationsolution-conso.fr.",
+      "Legal documents: Terms of Service: https://peal.social/legal/terms-of-service · Privacy Policy: https://peal.social/legal/privacy-policy · Legal Notice: https://peal.social/legal/legal-notice",
+    ],
+    ctaLabel: "Open billing settings",
+    ctaUrl: email.settingsUrl,
+    heading: `Your Peal Cloud ${planTier} subscription is confirmed`,
+    subject: `Subscription confirmation — ${workspaceName}`,
+  });
+};
+
 /** Renders any of the core Peal V2 transactional emails into escaped HTML + plain text. */
 export const renderEmail = (email: PealEmail): RenderedEmail => {
   switch (email.kind) {
@@ -425,6 +467,10 @@ export const renderEmail = (email: PealEmail): RenderedEmail => {
 
     case "subscriptionCancellationConfirmed": {
       return renderSubscriptionCancellationConfirmed(email);
+    }
+
+    case "subscriptionContractConfirmed": {
+      return renderSubscriptionContractConfirmed(email);
     }
 
     default: {

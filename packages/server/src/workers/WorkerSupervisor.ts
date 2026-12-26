@@ -46,6 +46,7 @@ import { runPostDispatchOnce } from "./PostDispatchWorker.ts";
 import type { TokenHealthServers } from "./TokenHealthWorker.ts";
 import { runTokenHealthOnce } from "./TokenHealthWorker.ts";
 import { runWebhookDeliveryOnce } from "./WebhookDeliveryWorker.ts";
+import { runWithdrawalEmailRetryOnce } from "./WithdrawalEmailWorker.ts";
 import type { PealWorkerName } from "./WorkerMetrics.ts";
 import {
   orElseWarnWorkerFailure,
@@ -318,6 +319,7 @@ export interface WorkerIntervals {
   readonly scheduledJobPruneInterval?: Duration.Input;
   readonly tokenHealthInterval?: Duration.Input;
   readonly webhookDeliveryInterval?: Duration.Input;
+  readonly withdrawalEmailInterval?: Duration.Input;
 }
 
 /**
@@ -999,6 +1001,22 @@ export const makePealWorkersLive = (
             failed: summary.failed,
             processed: summary.updated,
             retried: 0,
+          }),
+        );
+        yield* register(
+          "withdrawal-email",
+          intervals.withdrawalEmailInterval ?? "60 seconds",
+          runWithdrawalEmailRetryOnce(),
+          (summary) => ({
+            annotations: {
+              withdrawalEmailsDelivered: summary.delivered,
+              withdrawalEmailsFailed: summary.failed,
+              withdrawalEmailsRetried: summary.retried,
+            },
+            expired: 0,
+            failed: summary.failed,
+            processed: summary.delivered,
+            retried: summary.retried,
           }),
         );
         yield* register(

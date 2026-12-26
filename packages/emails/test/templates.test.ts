@@ -226,4 +226,80 @@ describe("Peal transactional emails", () => {
     expect(withoutDate.text).toContain("end of your current billing period");
     expect(withoutDate.text).not.toContain("null");
   });
+
+  it("renders mandatory Art. L221-5 / L221-13 post-purchase contract confirmation with model withdrawal form", () => {
+    const rendered = renderEmail({
+      kind: "subscriptionContractConfirmed",
+      monthlyPriceUsd: "$29.00 USD/month",
+      planTier: "Pro",
+      settingsUrl: "https://app.peal.social/ws_1/settings/billing",
+      startedAtIso: "2026-12-25T10:30:00.000Z",
+      subscriptionId: "sub_synthetic_123",
+      workspaceName: "Northstar Coffee",
+    });
+
+    expect(rendered.subject).toBe(
+      "Subscription confirmation — Northstar Coffee"
+    );
+
+    for (const required of [
+      "Article L221-13",
+      "15 rue Paul Verlaine, 85710 La Garnache, France",
+      "RCS La Roche-sur-Yon",
+      "SIREN 133 102 822",
+      "SIRET 133 102 822 00011",
+      "FR24 133 102 822",
+      "hello@peal.social",
+      "+33 7 66 90 46 73",
+      "Northstar Coffee",
+      "Pro",
+      "$29.00 USD/month",
+      "Sold through Link, LLC",
+      "sub_synthetic_123",
+      "2026-12-25T10:30:00.000Z",
+      "Settings > Billing > Cancel plan",
+      "Confirm cancellation",
+      "Articles L221-18 and L221-21",
+      "Withdraw from contract here",
+      "Confirm withdrawal",
+      "Model withdrawal form",
+      "I/We (*) hereby give notice that I/We (*) withdraw",
+      "Ordered on (*)/received on (*):",
+      "Name of consumer(s):",
+      "Address of consumer(s):",
+      "Signature of consumer(s) (only if this form is notified on paper):",
+      "Articles L224-25-12",
+      "SAS Médiation Solution",
+      "MS/26/F10D6096",
+      "https://www.sasmediationsolution-conso.fr",
+      "https://peal.social/legal/terms-of-service",
+      "https://peal.social/legal/privacy-policy",
+      "https://peal.social/legal/legal-notice",
+    ]) {
+      expect(rendered.text, `plain text missing: ${required}`).toContain(
+        required
+      );
+    }
+
+    expect(rendered.html).toContain("Article L221-13");
+    expect(rendered.html).toContain("SAS M");
+    expect(rendered.html).toContain("Model withdrawal form");
+    expect(rendered.html).toContain(
+      "https://app.peal.social/ws_1/settings/billing"
+    );
+    expect(rendered.text).not.toMatch(/Peal SAS/iu);
+
+    const hostile = renderEmail({
+      kind: "subscriptionContractConfirmed",
+      monthlyPriceUsd: "$29.00 USD/month",
+      planTier: "Pro",
+      settingsUrl: "https://app.peal.social/ws_1/settings/billing",
+      startedAtIso: "2026-12-25T10:30:00.000Z",
+      subscriptionId: "sub_synthetic_123",
+      workspaceName: "<script>alert(1)</script> https://evil.example/phish",
+    });
+
+    expect(hostile.html).not.toContain("<script>");
+    expect(`${hostile.text}${hostile.html}`).not.toContain("evil.example");
+  });
 });
