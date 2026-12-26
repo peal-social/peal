@@ -51,13 +51,20 @@ Closes #
 
 <!--
 
-  Peal's maintainers can delete or ignore the following.
+  Peal employees and maintainers whose contributions are already assigned to Peal can delete or ignore the following.
 
 -->
 
-### Legal Boilerplate
+### Contributor License
 
-Look, I get it. Peal, the copyright holder named in this repository's notices, is gonna need some rights from me in order to utilize my contributions in this here PR. So here's the deal: I retain all rights, title and interest in and to my contributions, and by keeping this boilerplate intact I confirm that Peal can use, modify, copy, and redistribute my contributions, under Peal's choice of terms. That includes this repository's open source licences and the commercial licences Peal sells.
+- [ ] I confirm the contributor license grant below
+
+I retain copyright ownership of my contribution. By checking the box above, I grant Peal (the copyright holder named in `NOTICE`) and its successors and assigns the rights below:
+
+1. Copyright (French Intellectual Property Code, Art. L131-3): for the full statutory term of copyright (including renewals and extensions), an irrevocable, worldwide, non-exclusive, royalty-free, sublicensable license to use, run, reproduce, copy, modify, adapt, translate, distribute, sell, rent, publicly display, publicly perform, communicate and make available to the public, sublicense, and relicense my contribution, in source or object form, alone or as part of Peal, for any commercial or non-commercial purpose, including distribution under this repository's open-source licenses (`AGPL-3.0-only` and `Apache-2.0`) or any other open-source license Peal chooses, under Peal's commercial licenses, and the use and operation of Peal's hosted services.
+2. Patents: for the full statutory term of any applicable patent, an irrevocable, worldwide, non-exclusive, royalty-free, sublicensable patent license to make, have made, use, offer to sell, sell, import, and otherwise transfer my contribution and this project, including later versions that contain it, covering any patent claims I own or can license that are necessarily infringed by the contribution alone or in combination with this project.
+3. Moral rights (French Intellectual Property Code, Art. L121-7): to the fullest extent permitted by French law, including Article L121-7, I agree not to assert moral rights against the modification, adaptation, or integration of my contribution into Peal.
+4. Authority (French Intellectual Property Code, Art. L113-9): this contribution is my original work (or I am authorized to submit it for the rights holder), and I have the legal authority to grant these rights, including any employer clearance required by law (such as Article L113-9). Any third-party material is identified in this pull request with its source and license, and stays under that license.
 
 <!--
   A coding agent that writes this description ends it here with the agent's note:
