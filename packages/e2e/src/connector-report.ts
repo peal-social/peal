@@ -1,7 +1,7 @@
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import { allSocialPlatforms } from "@peal/shared/Platforms";
 
-export type Verdict = "fail" | "ok" | "skip";
+type Verdict = "fail" | "ok" | "skip";
 
 export interface ConnectorLine {
   readonly detail: string;
