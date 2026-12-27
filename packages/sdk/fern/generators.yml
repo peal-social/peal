@@ -18,11 +18,13 @@ auth-schemes:
       name: token
       env: PEAL_API_KEY
 
+# Fern still reads this block, but its README isn't used: the README.md of each SDK
+# repository is hand-written. Its source is `custom/<language>/README.md.template`.
 readme:
   apiName: Peal
   apiReferenceLink: https://peal.social/docs/sdk-and-api
   introduction: |
-    Official Apache-2.0 SDK for **Peal** — the open-source social media scheduling (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) and Meta/Google Ads control plane for teams and AI agents.
+    Schedule social media posts and manage Meta and Google Ads with the [Peal](https://peal.social) API. Peal is the modern marketing infrastructure for teams and agents.
 
     Set `PEAL_API_KEY` in your environment (or pass `token` to the client constructor), and point `baseUrl` / `base_url` at your own instance when self-hosting.
   defaultEndpoint:

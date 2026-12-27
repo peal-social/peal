@@ -4,6 +4,7 @@
 .fernignore
 AGENTS.md
 LICENSE
+README.md
 # Fern's copy has a redundant escape that CodeQL reports.
 scripts/rename-to-esm-files.js
 src/index.ts
