@@ -108,6 +108,7 @@ const BROWSER_TEAR_E2E_FILES: ReadonlySet<string> = new Set([
   "packages/e2e/tsconfig.json",
   "packages/e2e/test/app-browser.system.ts",
   "packages/e2e/test/app-bundle.browser.ts",
+  "packages/e2e/test/app-server.browser.ts",
   "packages/e2e/test/replay-masking.browser.ts",
 ]);
 
