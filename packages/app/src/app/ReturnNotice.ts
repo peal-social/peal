@@ -46,6 +46,7 @@ const CONNECT_ERRORS = new Map<string, string>([
     "Your plan has no room for another account. Change it in Settings > Billing.",
   ],
   ["user_cancelled_authorize", NOTHING_CHANGED],
+  ["user_cancelled_login", NOTHING_CHANGED],
 ]);
 
 const connectErrorCopy = (code: string): string =>

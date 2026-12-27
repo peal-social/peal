@@ -52,6 +52,19 @@ const suite = (postgres: string | undefined) => {
     }).pipe(Effect.scoped),
   );
 
+  it.live("brings people back to the app when a sign-in at Google or GitHub expired", () =>
+    Effect.gen(function* () {
+      const { app } = yield* confirmationApp(postgres);
+      yield* Effect.promise(async () => {
+        const res = await app
+          .newBrowser()
+          .send("/api/auth/callback/google?code=synthetic&state=expired");
+        expect(res.status).toBe(302);
+        expect(res.headers.get("location")).toBe(`${APP_URL}/login?error=state_mismatch`);
+      });
+    }).pipe(Effect.scoped),
+  );
+
   it.live("asks for the password when the link opens in another browser", () =>
     Effect.gen(function* () {
       const { app, openMail, signIn, signUp } = yield* confirmationApp(postgres);
