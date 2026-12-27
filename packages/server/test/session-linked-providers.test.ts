@@ -686,6 +686,34 @@ describe("a caller Peal can't look up", () => {
   );
 });
 
+describe("a directory's token that can't be looked up", () => {
+  it.live("is asked for again, and only an unknown one is refused", () =>
+    Effect.gen(function* () {
+      const srv = yield* makeOutageServer;
+      const list = srv.request("/api/auth/scim/v2/Users", {
+        authorization: "Bearer peal_scim_synthetic_unread",
+      });
+
+      srv.broken.add("findScimByTokenHash");
+      const unread = yield* list;
+      expect(unread.status).toBe(503);
+      expect(unread.headers.get("www-authenticate")).toBeNull();
+      expect(unread.headers.get("content-type")).toContain("application/scim+json");
+      expect(JSON.parse(unread.text)).toEqual({
+        detail: "Peal couldn't check this token. Try again in a moment.",
+        schemas: ["urn:ietf:params:scim:api:messages:2.0:Error"],
+        status: "503",
+      });
+      srv.broken.clear();
+
+      const unknown = yield* list;
+      expect(unknown.status).toBe(401);
+      expect(unknown.headers.get("www-authenticate")).toContain("SCIM");
+      expect(unknown.text).toContain("Invalid SCIM bearer token");
+    }).pipe(Effect.scoped),
+  );
+});
+
 describe("the enterprise settings of a workspace", () => {
   it.live("fail as a whole when one of their reads fails, instead of showing it as empty", () =>
     Effect.gen(function* () {

@@ -621,13 +621,13 @@ const amountMismatchError = () =>
     },
   });
 
-/** Logs why a Change Sheet couldn't be read, or its stored copy updated, after the domain changed it. */
+/** Logs why a Change Sheet couldn't be read, or its stored copy saved, after the domain changed it. */
 const logReadBackFailure =
   (changeSheetId: string) =>
   <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
       Effect.tapError((err) =>
-        Effect.logWarning("Could not read back a changed Change Sheet").pipe(
+        Effect.logWarning("Could not read or save a Change Sheet the domain changed").pipe(
           Effect.annotateLogs({
             changeSheetId,
             errorTag: err._tag,
@@ -3343,13 +3343,19 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 targetRef: payload.targetRef,
               };
 
-              const created = yield* store
-                .createAdChangeSheet({
-                  proposedDailyBudgetMinorUnits: payload.proposedDailyBudgetMinorUnits ?? null,
-                  sheet,
-                  workspaceId,
-                })
-                .pipe(orStoreUnavailable);
+              const save = store.createAdChangeSheet({
+                proposedDailyBudgetMinorUnits: payload.proposedDailyBudgetMinorUnits ?? null,
+                sheet,
+                workspaceId,
+              });
+              // The domain has the proposal by now, and everything after this reads it there. A failure
+              // here would have the caller propose it again, and an owner could approve both.
+              const created = yield* Option.isSome(maybePealClient)
+                ? save.pipe(
+                    logReadBackFailure(id),
+                    Effect.orElseSucceed(() => sheet),
+                  )
+                : save.pipe(orStoreUnavailable);
 
               return { data: created };
             }),

@@ -76,11 +76,12 @@ const makeReadBackOutage = () => {
 const makeHarness = () =>
   Effect.gen(function* () {
     const readBackOutage = makeReadBackOutage();
+    const brokenStoreMethods = new Set<string>();
     const auth = yield* AuthService;
     const workingStore = yield* PlatformStore;
     const platformStore = breakableStore(
       workingStore,
-      () => readBackOutage.state.active,
+      (method) => readBackOutage.state.active || brokenStoreMethods.has(method),
       Effect.fail(new PlatformStoreError({ reason: "SqlError: SELECT secret" })),
     );
     const opStore = yield* OperationalStore;
@@ -166,16 +167,27 @@ const makeHarness = () =>
     );
     const { dispose, handler } = HttpRouter.toWebHandler(routes);
 
-    const call = (path: string, token: string, body?: Schema.Json, method = "POST") =>
+    const call = (
+      path: string,
+      token: string,
+      body?: Schema.Json,
+      method = "POST",
+      headers: Readonly<Record<string, string>> = {},
+    ) =>
       handler(
         new Request(`${API}${path}`, {
           ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-          headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+            ...headers,
+          },
           method,
         }),
       );
 
     return {
+      brokenStoreMethods,
       call,
       dispose,
       executor,
@@ -250,20 +262,30 @@ const configure = (harness: Harness, extra: Readonly<Record<string, Schema.Json>
     "PATCH",
   );
 
-const proposeSheet = (harness: Harness, extra: Readonly<Record<string, Schema.Json>> = {}) =>
-  harness.call("/v1/ads/change-sheets", PROPOSE_ONLY, {
-    adAccountId: "ad_approval",
-    currency: "EUR",
-    currentValue: "€5/day",
-    field: "daily_budget",
-    kind: "updateBudget",
-    network: "meta",
-    proposedDailyBudgetMinorUnits: 14_000,
-    proposedValue: "€6/day",
-    rationale: "Synthetic rationale",
-    targetRef: "camp_approval",
-    ...extra,
-  });
+const proposeSheet = (
+  harness: Harness,
+  extra: Readonly<Record<string, Schema.Json>> = {},
+  headers: Readonly<Record<string, string>> = {},
+) =>
+  harness.call(
+    "/v1/ads/change-sheets",
+    PROPOSE_ONLY,
+    {
+      adAccountId: "ad_approval",
+      currency: "EUR",
+      currentValue: "€5/day",
+      field: "daily_budget",
+      kind: "updateBudget",
+      network: "meta",
+      proposedDailyBudgetMinorUnits: 14_000,
+      proposedValue: "€6/day",
+      rationale: "Synthetic rationale",
+      targetRef: "camp_approval",
+      ...extra,
+    },
+    "POST",
+    headers,
+  );
 
 const readSheet = async (response: Response) =>
   Schema.decodeUnknownSync(SheetEnvelope)(await response.json()).data;
@@ -558,6 +580,53 @@ describe("paid results need ads:read", () => {
       expect(await read("WorkspaceAnalytics", ORGANIC_ONLY)).toBe(403);
       expect(await read("WorkspaceAnalytics", ADS_READER)).not.toBe(403);
       expect(await read("WorkspaceOrganicAnalytics", ORGANIC_ONLY)).not.toBe(403);
+    }));
+});
+
+describe("a proposed change whose stored copy can't be saved", () => {
+  test("is answered as proposed, so that nobody proposes it twice, and can still be answered", () =>
+    withHarness(async (harness) => {
+      await configure(harness);
+      harness.brokenStoreMethods.add("createAdChangeSheet");
+      const key = { "idempotency-key": "synthetic-proposal" };
+
+      const proposed = await proposeSheet(harness, {}, key);
+      expect(proposed.status).toBe(200);
+      const { id, status } = await readSheet(proposed);
+      expect(status).toBe("pendingApproval");
+      const again = await proposeSheet(harness, {}, key);
+      expect(again.status).toBe(200);
+      expect((await readSheet(again)).id).toBe(id);
+
+      // The domain holds one proposal, and it is the one that was answered.
+      expect(await waitForCurrentBudget(harness.handler, sheetUrl(id), OWNER)).toBe(10_000);
+      const listed = new Set((await listedInApp(harness)).match(/acs_prop_[0-9a-f]+/gu));
+      expect([...listed]).toEqual([id]);
+      expect(await getSheet(harness, id)).toMatchObject({
+        proposedBy: ownerId,
+        proposedByCredentialId: "key_propose",
+        proposedDailyBudgetMinorUnits: 14_000,
+        status: "pendingApproval",
+      });
+
+      const approval = await harness.call(`/v1/ads/change-sheets/${id}/approve`, OWNER, {
+        expectedDailyBudgetMinorUnits: 14_000,
+      });
+      expect(approval.status).toBe(200);
+      await waitForStatus(harness, id, "verified");
+      const rollback = await harness.call(`/v1/ads/change-sheets/${id}/rollback`, OWNER);
+      expect(rollback.status).toBe(200);
+      await waitForStatus(harness, id, "rolledBack");
+    }));
+
+  test("can still be rejected", () =>
+    withHarness(async (harness) => {
+      harness.brokenStoreMethods.add("createAdChangeSheet");
+      const { id } = await readSheet(await proposeSheet(harness));
+
+      const rejection = await harness.call(`/v1/ads/change-sheets/${id}/reject`, OWNER, {});
+      expect(rejection.status).toBe(200);
+      expect((await getSheet(harness, id)).status).toBe("rejected");
     }));
 });
 

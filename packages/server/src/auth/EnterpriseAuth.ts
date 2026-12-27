@@ -827,9 +827,25 @@ const buildBetterAuthInstance = (input: {
     authentication: {
       verifyBearerToken: async ({ token }) => {
         const tokenHash = await Effect.runPromise(sha256Hex(token));
-        const record = await Effect.runPromise(
-          store.findScimByTokenHash(tokenHash).pipe(Effect.orElseSucceed(() => null)),
+        const lookup = await Effect.runPromise(
+          store.findScimByTokenHash(tokenHash).pipe(
+            Effect.tapError(({ reason }) =>
+              Effect.logError("Could not check a directory's token").pipe(
+                Effect.annotateLogs({ reason }),
+              ),
+            ),
+            Effect.result,
+          ),
         );
+        // An identity provider told that its token is wrong can stop syncing until someone replaces it.
+        if (Result.isFailure(lookup)) {
+          throw new APIError("SERVICE_UNAVAILABLE", {
+            detail: "Peal couldn't check this token. Try again in a moment.",
+            schemas: ["urn:ietf:params:scim:api:messages:2.0:Error"],
+            status: "503",
+          });
+        }
+        const record = lookup.success;
 
         if (record === null) {
           return null;
