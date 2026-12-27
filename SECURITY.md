@@ -30,8 +30,8 @@ credit you in the published advisory unless you ask us not to.
 
 ## Supported Versions
 
-Peal has not been released yet: security fixes land on `main`, and in a new
-release of each affected SDK.
+Security fixes land on `main`, then ship in a new release of Peal and of each
+affected SDK. Run the latest release to have them.
 
 ## Personal Data Breaches
 
