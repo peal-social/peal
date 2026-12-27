@@ -1,7 +1,9 @@
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import { pipe } from "effect/Function";
 
 /**
  * The most a request that starts an MCP session may weigh. The server keeps what it says about the
@@ -61,7 +63,11 @@ export const makeMcpSessions = Effect.fnUntraced(function* (
     Effect.flatMap((nowMs) => {
       const oldestKeptMs = nowMs - Duration.toMillis(limits.idle);
       return forget(
-        [...sessions].flatMap(([id, { usedAtMs }]) => (usedAtMs < oldestKeptMs ? [id] : [])),
+        pipe(
+          [...sessions],
+          Array.filter(([, { usedAtMs }]) => usedAtMs < oldestKeptMs),
+          Array.map(([id]) => id),
+        ),
       );
     }),
     Effect.forever,
@@ -73,8 +79,10 @@ export const makeMcpSessions = Effect.fnUntraced(function* (
     add: (sessionId: string, owner: string) =>
       use(sessionId, owner).pipe(
         Effect.flatMap(() => {
-          const own = [...sessions].flatMap(([id, session]) =>
-            session.owner === owner ? [id] : [],
+          const own = pipe(
+            [...sessions],
+            Array.filter(([, session]) => session.owner === owner),
+            Array.map(([id]) => id),
           );
 
           return forget(own.slice(0, Math.max(0, own.length - limits.perPerson)));

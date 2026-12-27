@@ -16,6 +16,7 @@ import { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { coverMediaIdOf } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -57,7 +58,7 @@ import {
 } from "./HttpHelpers.ts";
 import {
   enforceSocialStartPlanLimit,
-  setOAuthStateCookie,
+  oauthStartedResponse,
   startAdOAuthFlow,
   startSocialOAuthFlow,
 } from "./OAuthConnectRoutes.ts";
@@ -265,8 +266,7 @@ const addUniqueId = (list: string[], seen: Set<string>, id: string): void => {
 
 const setFirstNonEmptyAlt = (
   map: Map<string, string>,
-  id: string,
-  rawAlt: string | undefined,
+  { id, rawAlt }: { readonly id: string; readonly rawAlt: string | undefined },
 ): void => {
   const alt = rawAlt?.trim() ?? "";
   if (alt.length > 0 && !map.has(id)) {
@@ -280,7 +280,7 @@ const setFirstNonEmptyAlt = (
  */
 const publishedMediaIds = ({ parts, targets }: ReviewPostSummaryRef): ReadonlySet<string> => {
   const effectiveParts =
-    targets === undefined || targets.length === 0
+    targets === undefined || Array.isReadonlyArrayEmpty(targets)
       ? (parts ?? [])
       : targets.flatMap(({ overrideParts }) =>
           overrideParts !== undefined && overrideParts.length > 0 ? overrideParts : (parts ?? []),
@@ -309,8 +309,8 @@ const collectPostMediaRefs = (
       addUniqueId(mediaIds, seenPostIds, mediaId);
       addUniqueId(distinctBatchIds, seenBatchIds, mediaId);
       const rawAlt = part.altTextByMediaId?.[mediaId];
-      setFirstNonEmptyAlt(altTextByMediaId, mediaId, rawAlt);
-      setFirstNonEmptyAlt(batchAltMap, mediaId, rawAlt);
+      setFirstNonEmptyAlt(altTextByMediaId, { id: mediaId, rawAlt });
+      setFirstNonEmptyAlt(batchAltMap, { id: mediaId, rawAlt });
     }
   }
 
@@ -472,8 +472,10 @@ export const PublicVisitorRoutes = HttpRouter.use(
     const mailer = yield* Mailer;
     const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
 
-    const withServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      effect.pipe(
+    /** Runs a handler, whose failures are the responses it answers. */
+    const answerRequest = <A, E, R>(handler: Effect.Effect<A, E, R>) =>
+      handler.pipe(
+        Effect.catch((response) => Effect.succeed(response)),
         Effect.provideService(ServerConfig, config),
         Effect.provideService(OperationalStore, store),
         Effect.provideService(TokenVault, vault),
@@ -506,9 +508,9 @@ export const PublicVisitorRoutes = HttpRouter.use(
             { headers: request.headers },
           )
           .pipe(
-            Effect.mapError((err) =>
+            Effect.mapError((error) =>
               HttpServerResponse.jsonUnsafe(
-                { error: `Could not create workspace: ${String(err)}` },
+                { error: `Could not create workspace: ${String(error)}` },
                 { status: 400 },
               ),
             ),
@@ -603,10 +605,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
           },
           { status: 201 },
         );
-      }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
-        withServices,
-      ),
+      }).pipe(answerRequest),
     );
 
     // 2. Owner/Editor creates a Review Batch + durable hashed capability token + optional reviewBatchReady email
@@ -648,9 +647,9 @@ export const PublicVisitorRoutes = HttpRouter.use(
             { headers: Headers.set(request.headers, "x-peal-workspace-id", workspaceId) },
           )
           .pipe(
-            Effect.mapError((err) =>
+            Effect.mapError((error) =>
               HttpServerResponse.jsonUnsafe(
-                { error: `Failed to create review batch: ${String(err)}` },
+                { error: `Failed to create review batch: ${String(error)}` },
                 { status: 400 },
               ),
             ),
@@ -718,10 +717,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
           },
           { status: 201 },
         );
-      }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
-        withServices,
-      ),
+      }).pipe(answerRequest),
     );
 
     // 3. Owner creates a Client Connect Link + durable hashed capability token
@@ -751,8 +747,8 @@ export const PublicVisitorRoutes = HttpRouter.use(
             { headers: Headers.set(request.headers, "x-peal-workspace-id", workspaceId) },
           )
           .pipe(
-            Effect.mapError((err) => {
-              const errText = String(err);
+            Effect.mapError((error) => {
+              const errText = String(error);
               const status = errText.includes("Forbidden") ? 403 : 400;
               return HttpServerResponse.jsonUnsafe(
                 { error: `Failed to create client connect link: ${errText}` },
@@ -787,10 +783,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
           },
           { status: 201 },
         );
-      }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
-        withServices,
-      ),
+      }).pipe(answerRequest),
     );
 
     // 4. Public read endpoint for external reviewers (`/api/public/review/:token`)
@@ -899,10 +892,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
             title: meta.title,
             workspaceId: record.workspaceId,
           });
-        }).pipe(
-          Effect.catch((res) => Effect.succeed(res)),
-          withServices,
-        ),
+        }).pipe(answerRequest),
       { redactedParams: ["token"] },
     );
 
@@ -991,21 +981,21 @@ export const PublicVisitorRoutes = HttpRouter.use(
               { headers: visitorHeaders },
             )
             .pipe(
-              Effect.mapError((err) => {
-                if (err._tag === "PostContentChanged") {
+              Effect.mapError((error) => {
+                if (error._tag === "PostContentChanged") {
                   return contentChangedResponse;
                 }
                 // The domain looks the link up again before it records anything.
-                if (err._tag === "SignInCheckUnavailable") {
+                if (error._tag === "SignInCheckUnavailable") {
                   return unavailableResponse(LINK_UNAVAILABLE);
                 }
 
                 return HttpServerResponse.jsonUnsafe(
                   {
                     error:
-                      err._tag === "ReviewBatchClosed"
+                      error._tag === "ReviewBatchClosed"
                         ? "Every post in this review has an answer, so it's closed."
-                        : `Could not record review decision: ${String(err)}`,
+                        : `Could not record review decision: ${String(error)}`,
                   },
                   { status: 400 },
                 );
@@ -1018,10 +1008,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
             recorded: true,
             reviewBatchId: record.resourceId,
           });
-        }).pipe(
-          Effect.catch((res) => Effect.succeed(res)),
-          withServices,
-        ),
+        }).pipe(answerRequest),
       { redactedParams: ["token"] },
     );
 
@@ -1076,10 +1063,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
             maxUses: meta.maxUses,
             workspaceId: record.workspaceId,
           });
-        }).pipe(
-          Effect.catch((res) => Effect.succeed(res)),
-          withServices,
-        ),
+        }).pipe(answerRequest),
       { redactedParams: ["token"] },
     );
 
@@ -1092,8 +1076,8 @@ export const PublicVisitorRoutes = HttpRouter.use(
           const params = yield* HttpRouter.params;
           const rawToken = params["token"] ?? "";
           const rawPlatform = params["platform"] ?? "";
-          const platformOpt = Schema.decodeUnknownOption(SocialPlatform)(rawPlatform);
-          if (Option.isNone(platformOpt)) {
+          const maybePlatform = Schema.decodeUnknownOption(SocialPlatform)(rawPlatform);
+          if (Option.isNone(maybePlatform)) {
             return HttpServerResponse.jsonUnsafe(
               { error: "Invalid social platform" },
               { status: 400 },
@@ -1119,9 +1103,9 @@ export const PublicVisitorRoutes = HttpRouter.use(
           const meta = yield* Schema.decodeEffect(ConnectVisitorMetadataSchema)(
             record.metadataJson,
           ).pipe(Effect.orElseSucceed(() => null));
-          if (meta === null || !meta.allowedPlatforms.includes(platformOpt.value)) {
+          if (meta === null || !meta.allowedPlatforms.includes(maybePlatform.value)) {
             return HttpServerResponse.jsonUnsafe(
-              { error: `Platform "${platformOpt.value}" is not enabled on this connect link` },
+              { error: `Platform "${maybePlatform.value}" is not enabled on this connect link` },
               { status: 403 },
             );
           }
@@ -1133,9 +1117,9 @@ export const PublicVisitorRoutes = HttpRouter.use(
               : yield* Schema.decodeEffect(
                   Schema.fromJsonString(StartPublicConnectSocialBodySchema),
                 )(rawStartBody).pipe(
-                  Effect.mapError((err) =>
+                  Effect.mapError((error) =>
                     HttpServerResponse.jsonUnsafe(
-                      { error: `Invalid OAuth start payload: ${String(err)}` },
+                      { error: `Invalid OAuth start payload: ${String(error)}` },
                       { status: 400 },
                     ),
                   ),
@@ -1152,7 +1136,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
             auth,
             maxSocialAccounts,
             peal,
-            platform: platformOpt.value,
+            platform: maybePlatform.value,
             planLimitErrorMessage:
               "This workspace can't take more accounts right now. Ask the person who sent you this link to make room.",
             ...(body.reconnectAccountId !== undefined
@@ -1168,28 +1152,20 @@ export const PublicVisitorRoutes = HttpRouter.use(
           const started = yield* startSocialOAuthFlow({
             connectTokenHash: tokenHash,
             ...(body.loginKind !== undefined ? { loginKind: body.loginKind } : {}),
-            platform: platformOpt.value,
+            platform: maybePlatform.value,
             ...resolveConnectStartRedirect({
               appUrl: config.appUrl,
               expectedSessionKind: "social_connect_session",
               meta,
-              provider: platformOpt.value,
+              provider: maybePlatform.value,
               rawToken,
             }),
             userId: `visitor:${record.resourceId}`,
             workspaceId: record.workspaceId,
           });
 
-          return setOAuthStateCookie(
-            HttpServerResponse.jsonUnsafe(started),
-            started.state,
-            config.appUrl,
-            config.apiUrl,
-          );
-        }).pipe(
-          Effect.catch((res) => Effect.succeed(res)),
-          withServices,
-        ),
+          return oauthStartedResponse(started, config);
+        }).pipe(answerRequest),
       { redactedParams: ["token"] },
     );
 
@@ -1202,8 +1178,8 @@ export const PublicVisitorRoutes = HttpRouter.use(
           const params = yield* HttpRouter.params;
           const rawToken = params["token"] ?? "";
           const rawNetwork = params["network"] ?? "";
-          const networkOpt = Schema.decodeUnknownOption(AdNetwork)(rawNetwork);
-          if (Option.isNone(networkOpt)) {
+          const maybeNetwork = Schema.decodeUnknownOption(AdNetwork)(rawNetwork);
+          if (Option.isNone(maybeNetwork)) {
             return HttpServerResponse.jsonUnsafe({ error: "Invalid ad network" }, { status: 400 });
           }
 
@@ -1226,37 +1202,29 @@ export const PublicVisitorRoutes = HttpRouter.use(
           const meta = yield* Schema.decodeEffect(ConnectVisitorMetadataSchema)(
             record.metadataJson,
           ).pipe(Effect.orElseSucceed(() => null));
-          if (meta === null || !meta.allowedAdNetworks.includes(networkOpt.value)) {
+          if (meta === null || !meta.allowedAdNetworks.includes(maybeNetwork.value)) {
             return HttpServerResponse.jsonUnsafe(
-              { error: `Ad network "${networkOpt.value}" is not enabled on this connect link` },
+              { error: `Ad network "${maybeNetwork.value}" is not enabled on this connect link` },
               { status: 403 },
             );
           }
 
           const started = yield* startAdOAuthFlow({
             connectTokenHash: tokenHash,
-            network: networkOpt.value,
+            network: maybeNetwork.value,
             ...resolveConnectStartRedirect({
               appUrl: config.appUrl,
               expectedSessionKind: "ad_connect_session",
               meta,
-              provider: networkOpt.value,
+              provider: maybeNetwork.value,
               rawToken,
             }),
             userId: `visitor:${record.resourceId}`,
             workspaceId: record.workspaceId,
           });
 
-          return setOAuthStateCookie(
-            HttpServerResponse.jsonUnsafe(started),
-            started.state,
-            config.appUrl,
-            config.apiUrl,
-          );
-        }).pipe(
-          Effect.catch((res) => Effect.succeed(res)),
-          withServices,
-        ),
+          return oauthStartedResponse(started, config);
+        }).pipe(answerRequest),
       { redactedParams: ["token"] },
     );
   }),

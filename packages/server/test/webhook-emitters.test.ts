@@ -553,7 +553,7 @@ describe("PR D: domain and REST webhook emitters", () => {
         );
         yield* runtime.control.drain;
 
-        const jobs = yield* store.claimDueJobs("webhookDelivery", 200);
+        const jobs = yield* store.claimDueJobs("webhookDelivery", { limit: 200 });
         const decodedByType = new Map<
           string,
           Array<{
@@ -648,8 +648,8 @@ describe("PR D: domain and REST webhook emitters", () => {
         }
 
         // Check PostCancelled emitted NO post.finished or post.partial
-        const finishedPostIds = (decodedByType.get("post.finished") ?? []).map((j) =>
-          j.envelope.type === "post.finished" ? j.envelope.data.postId : "",
+        const finishedPostIds = (decodedByType.get("post.finished") ?? []).map((job) =>
+          job.envelope.type === "post.finished" ? job.envelope.data.postId : "",
         );
         expect(finishedPostIds).toEqual([postId]);
         expect(finishedPostIds).not.toContain(cancelledPostId);
@@ -682,7 +682,7 @@ describe("PR D: domain and REST webhook emitters", () => {
         // No `webhook.queued.*` audit rows written for the 18 new event types
         const audits = yield* store.listAuditEvents(wsId, 200);
         const newAuditActions = audits
-          .map((a) => a.action)
+          .map((audit) => audit.action)
           .filter(
             (action) =>
               action.startsWith("webhook.queued.") &&
@@ -786,16 +786,18 @@ describe("PR D: domain and REST webhook emitters", () => {
         );
         yield* runtime.control.drain;
 
-        const jobs = yield* store.claimDueJobs("webhookDelivery", 50);
-        const mediaJobs = jobs.filter((j) => j.id.includes("media.ready"));
-        const disconnectedJobs = jobs.filter((j) => j.id.includes("social_account.disconnected"));
-        const revokedJobs = jobs.filter((j) => j.id.includes("connection.revoked"));
+        const jobs = yield* store.claimDueJobs("webhookDelivery", { limit: 50 });
+        const mediaJobs = jobs.filter((job) => job.id.includes("media.ready"));
+        const disconnectedJobs = jobs.filter((job) =>
+          job.id.includes("social_account.disconnected"),
+        );
+        const revokedJobs = jobs.filter((job) => job.id.includes("connection.revoked"));
 
         expect(mediaJobs.length).toBe(1);
         expect(disconnectedJobs.length).toBe(2);
-        expect(new Set(disconnectedJobs.map((j) => j.id)).size).toBe(2);
+        expect(new Set(disconnectedJobs.map((job) => job.id)).size).toBe(2);
         expect(revokedJobs.length).toBe(2);
-        expect(new Set(revokedJobs.map((j) => j.id)).size).toBe(2);
+        expect(new Set(revokedJobs.map((job) => job.id)).size).toBe(2);
       }).pipe(Effect.provide(layer));
     },
   );
@@ -887,15 +889,21 @@ describe("PR D: domain and REST webhook emitters", () => {
         );
         yield* runtime.control.drain;
 
-        const round1Jobs = yield* store.claimDueJobs("webhookDelivery", 50);
-        const round1Decoded = round1Jobs.map((j) => ({
-          id: j.id,
-          ...decodeJobEnvelope(j.payloadJson),
+        const round1Jobs = yield* store.claimDueJobs("webhookDelivery", { limit: 50 });
+        const round1Decoded = round1Jobs.map((job) => ({
+          id: job.id,
+          ...decodeJobEnvelope(job.payloadJson),
         }));
 
-        const r1Finished = round1Decoded.filter((d) => d.envelope.type === "post.finished");
-        const r1Partial = round1Decoded.filter((d) => d.envelope.type === "post.partial");
-        const r1Failed = round1Decoded.filter((d) => d.envelope.type === "post.failed");
+        const r1Finished = round1Decoded.filter(
+          (delivery) => delivery.envelope.type === "post.finished",
+        );
+        const r1Partial = round1Decoded.filter(
+          (delivery) => delivery.envelope.type === "post.partial",
+        );
+        const r1Failed = round1Decoded.filter(
+          (delivery) => delivery.envelope.type === "post.failed",
+        );
 
         expect(r1Finished.length).toBe(1);
         expect(r1Partial.length).toBe(1);
@@ -937,15 +945,21 @@ describe("PR D: domain and REST webhook emitters", () => {
         );
         yield* runtime.control.drain;
 
-        const round2Jobs = yield* store.claimDueJobs("webhookDelivery", 50);
-        const round2Decoded = round2Jobs.map((j) => ({
-          id: j.id,
-          ...decodeJobEnvelope(j.payloadJson),
+        const round2Jobs = yield* store.claimDueJobs("webhookDelivery", { limit: 50 });
+        const round2Decoded = round2Jobs.map((job) => ({
+          id: job.id,
+          ...decodeJobEnvelope(job.payloadJson),
         }));
 
-        const r2Finished = round2Decoded.filter((d) => d.envelope.type === "post.finished");
-        const r2Partial = round2Decoded.filter((d) => d.envelope.type === "post.partial");
-        const r2Published = round2Decoded.filter((d) => d.envelope.type === "post.published");
+        const r2Finished = round2Decoded.filter(
+          (delivery) => delivery.envelope.type === "post.finished",
+        );
+        const r2Partial = round2Decoded.filter(
+          (delivery) => delivery.envelope.type === "post.partial",
+        );
+        const r2Published = round2Decoded.filter(
+          (delivery) => delivery.envelope.type === "post.published",
+        );
 
         expect(r2Finished.length).toBe(1);
         expect(r2Partial.length).toBe(0);
@@ -956,7 +970,9 @@ describe("PR D: domain and REST webhook emitters", () => {
         if (finished2?.type === "post.finished") {
           expect(finished2.data.round).toBe(2);
           expect(finished2.data.outcome).toBe("published");
-          expect(finished2.data.targets.every((t) => t.status === "published")).toBe(true);
+          expect(finished2.data.targets.every((target) => target.status === "published")).toBe(
+            true,
+          );
         }
       }).pipe(Effect.provide(layer));
     },
@@ -1025,11 +1041,11 @@ describe("PR D: domain and REST webhook emitters", () => {
         );
         yield* runtime.control.drain;
 
-        const jobs = yield* store.claimDueJobs("webhookDelivery", 50);
+        const jobs = yield* store.claimDueJobs("webhookDelivery", { limit: 50 });
         expect(jobs).toEqual([]);
 
         const auditsA = yield* store.listAuditEvents(wsA, 50);
-        expect(auditsA.filter((a) => a.action.startsWith("webhook.queued."))).toEqual([]);
+        expect(auditsA.filter((audit) => audit.action.startsWith("webhook.queued."))).toEqual([]);
       }).pipe(Effect.provide(layer));
     },
   );
@@ -1150,7 +1166,7 @@ describe("PR D: domain and REST webhook emitters", () => {
         yield* runtime.control.drain;
 
         const sentEmails = yield* mailer.getSentEmails;
-        expect(sentEmails.some((m) => m.to === "owner@peal.test")).toBe(true);
+        expect(sentEmails.some((sent) => sent.to === "owner@peal.test")).toBe(true);
 
         const adsView = yield* peal.WorkspaceAds.get(wsId, ownerHeaders);
         expect(adsView?.proposals[proposalId]?.status).toBe("verified");
@@ -1367,7 +1383,7 @@ describe("PR D: domain and REST webhook emitters", () => {
         );
         yield* runtime.control.drain;
 
-        const jobs = yield* store.claimDueJobs("webhookDelivery", 20);
+        const jobs = yield* store.claimDueJobs("webhookDelivery", { limit: 20 });
         expect(jobs.length).toBe(1);
         const firstJob = jobs[0];
         expect(firstJob).toBeDefined();
@@ -1438,8 +1454,8 @@ describe("PR D: domain and REST webhook emitters", () => {
           workspaceId: wsId,
         });
 
-        const extraJobs = yield* store.claimDueJobs("webhookDelivery", 20);
-        const noReasonJob = extraJobs.find((j) => j.id.includes("prop_no_reason"));
+        const extraJobs = yield* store.claimDueJobs("webhookDelivery", { limit: 20 });
+        const noReasonJob = extraJobs.find((job) => job.id.includes("prop_no_reason"));
         expect(noReasonJob).toBeDefined();
         if (noReasonJob !== undefined) {
           const decoded = decodeJobEnvelope(noReasonJob.payloadJson).envelope;
@@ -1448,7 +1464,7 @@ describe("PR D: domain and REST webhook emitters", () => {
             expect(decoded.data.reason).toBeUndefined();
           }
         }
-        const postFinishedJob = extraJobs.find((j) => j.id.includes("post_redact_1"));
+        const postFinishedJob = extraJobs.find((job) => job.id.includes("post_redact_1"));
         expect(postFinishedJob).toBeDefined();
         if (postFinishedJob !== undefined) {
           const decoded = decodeJobEnvelope(postFinishedJob.payloadJson);
@@ -1622,12 +1638,12 @@ describe("PR D: domain and REST webhook emitters", () => {
       }
       const jobs = await Effect.runPromise(
         capturedStore
-          .claimDueJobs("webhookDelivery", 50)
+          .claimDueJobs("webhookDelivery", { limit: 50 })
           .pipe(Effect.provide(Clock.currentTimeMillis.pipe(Effect.asVoid, Layer.effectDiscard))),
       );
 
       const uploadedJob = jobs.find(
-        (j) => j.id === `wh:${wsId}:wh_ep_rest:${uploadedMediaId}:media.ready:ready`,
+        (job) => job.id === `wh:${wsId}:wh_ep_rest:${uploadedMediaId}:media.ready:ready`,
       );
       expect(uploadedJob).toBeDefined();
       if (uploadedJob !== undefined) {
@@ -1635,16 +1651,16 @@ describe("PR D: domain and REST webhook emitters", () => {
       }
 
       const fromUrlJob = jobs.find(
-        (j) => j.id === `wh:${wsId}:wh_ep_rest:${fromUrlMediaId}:media.ready:ready`,
+        (job) => job.id === `wh:${wsId}:wh_ep_rest:${fromUrlMediaId}:media.ready:ready`,
       );
       expect(fromUrlJob).toBeDefined();
       if (fromUrlJob !== undefined) {
         expect(decodeJobEnvelope(fromUrlJob.payloadJson).envelope.type).toBe("media.ready");
       }
 
-      expect(jobs.filter((j) => j.id.endsWith(":media.ready:ready"))).toHaveLength(2);
+      expect(jobs.filter((job) => job.id.endsWith(":media.ready:ready"))).toHaveLength(2);
 
-      const testJob = jobs.find((j) => j.id === testWhJson.data.deliveryId);
+      const testJob = jobs.find((job) => job.id === testWhJson.data.deliveryId);
       expect(testJob).toBeDefined();
       if (testJob === undefined) {
         return;
@@ -1822,7 +1838,7 @@ describe("PR D: domain and REST webhook emitters", () => {
       }
       const jobs = await Effect.runPromise(
         capturedStore
-          .claimDueJobs("webhookDelivery", 50)
+          .claimDueJobs("webhookDelivery", { limit: 50 })
           .pipe(Effect.provide(Clock.currentTimeMillis.pipe(Effect.asVoid, Layer.effectDiscard))),
       );
       expect(jobs.length).toBe(0);

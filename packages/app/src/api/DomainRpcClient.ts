@@ -66,9 +66,11 @@ import { TimeZone } from "@peal/shared/TimeZone";
 import { LocalTime } from "@peal/shared/WallClock";
 import type { SubscribableEventType } from "@peal/shared/WebhookEvents";
 import { initialsOf, socialPlatformMeta } from "@peal/ui/app";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { pipe } from "effect/Function";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as Layer from "effect/Layer";
@@ -146,7 +148,7 @@ import {
 
 const generateClientWebhookSecret = (): string => {
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const hex = globalThis.Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
   return `whsec_${hex}`;
 };
@@ -240,29 +242,29 @@ const WithResponseStatusSchema = Schema.Struct({
   response: Schema.Struct({ status: Schema.Finite }),
 });
 
-const classifyRpcFailure = <E>(err: E): ClassifiedRpcFailure => {
-  if (isRpcClientError(err)) {
-    const { reason } = err;
+const classifyRpcFailure = <E>(error: E): ClassifiedRpcFailure => {
+  if (isRpcClientError(error)) {
+    const { reason } = error;
     if (reason._tag === "RpcClientDefect") {
       return { error: "Something went wrong on our side. Try again.", status: 500 };
     }
 
-    const answered = Schema.decodeUnknownOption(WithResponseStatusSchema)(reason.cause);
+    const maybeAnswer = Schema.decodeUnknownOption(WithResponseStatusSchema)(reason.cause);
 
-    return Option.isSome(answered)
-      ? failureOfStatus(answered.value.response.status)
+    return Option.isSome(maybeAnswer)
+      ? failureOfStatus(maybeAnswer.value.response.status)
       : { error: NETWORK_RPC_ERROR, status: 0 };
   }
 
-  if (HttpClientError.isHttpClientError(err)) {
-    return formatHttpTransportFailure(err);
+  if (HttpClientError.isHttpClientError(error)) {
+    return formatHttpTransportFailure(error);
   }
 
-  const parsed = Schema.decodeUnknownOption(RpcRejectionSchema)(err);
-  const tag = Option.isSome(parsed) ? parsed.value._tag?.trim() : undefined;
+  const maybeRejection = Schema.decodeUnknownOption(RpcRejectionSchema)(error);
+  const tag = Option.isSome(maybeRejection) ? maybeRejection.value._tag?.trim() : undefined;
 
   return {
-    error: formatRpcError(parsed),
+    error: formatRpcError(maybeRejection),
     status: statusForRpcTag(tag),
   };
 };
@@ -358,8 +360,8 @@ const runRpc = <A, E>(
 
   const program = effect.pipe(
     Effect.map((data) => ({ data, ok: true as const })),
-    Effect.catch((err) => {
-      const classified = classifyRpcFailure(err);
+    Effect.catch((error) => {
+      const classified = classifyRpcFailure(error);
 
       return Effect.succeed({
         error: classified.error,
@@ -414,8 +416,8 @@ const sendUntilFinished = <A, E>(
     Effect.retry({
       schedule: Schedule.exponential("500 millis"),
       times: 4,
-      while: (err) => {
-        const { status } = classifyRpcFailure(err);
+      while: (error) => {
+        const { status } = classifyRpcFailure(error);
 
         return status === 0 || status === 429 || status >= 500;
       },
@@ -531,19 +533,21 @@ const resolveTiktokOptions = (
   if (tiktokTarget === undefined) {
     return existing?.tiktokOptions;
   }
-  const opts = tiktokTarget.options;
-  if (opts?.platform !== "tiktok") {
+  const options = tiktokTarget.options;
+  if (options?.platform !== "tiktok") {
     return undefined;
   }
 
   const resolved: ComposerTikTokOptions = {
-    ...(opts.disableComment !== undefined ? { allowComment: !opts.disableComment } : {}),
-    ...(opts.disableDuet !== undefined ? { allowDuet: !opts.disableDuet } : {}),
-    ...(opts.disableStitch !== undefined ? { allowStitch: !opts.disableStitch } : {}),
-    ...(opts.brandContent !== undefined ? { brandContent: opts.brandContent } : {}),
-    ...(opts.brandOrganic !== undefined ? { brandOrganic: opts.brandOrganic } : {}),
-    ...(opts.commercialContent !== undefined ? { commercialContent: opts.commercialContent } : {}),
-    ...(opts.privacyLevel !== undefined ? { privacyLevel: opts.privacyLevel } : {}),
+    ...(options.disableComment !== undefined ? { allowComment: !options.disableComment } : {}),
+    ...(options.disableDuet !== undefined ? { allowDuet: !options.disableDuet } : {}),
+    ...(options.disableStitch !== undefined ? { allowStitch: !options.disableStitch } : {}),
+    ...(options.brandContent !== undefined ? { brandContent: options.brandContent } : {}),
+    ...(options.brandOrganic !== undefined ? { brandOrganic: options.brandOrganic } : {}),
+    ...(options.commercialContent !== undefined
+      ? { commercialContent: options.commercialContent }
+      : {}),
+    ...(options.privacyLevel !== undefined ? { privacyLevel: options.privacyLevel } : {}),
   };
 
   return Object.keys(resolved).length > 0 ? resolved : undefined;
@@ -557,14 +561,14 @@ const resolveYoutubeOptions = (
   if (youtubeTarget === undefined) {
     return existing?.youtubeOptions;
   }
-  const opts = youtubeTarget.options;
-  if (opts?.platform !== "youtube") {
+  const options = youtubeTarget.options;
+  if (options?.platform !== "youtube") {
     return undefined;
   }
 
   const resolved: ComposerYouTubeOptions = {
-    ...(opts.madeForKids !== undefined ? { madeForKids: opts.madeForKids } : {}),
-    ...(opts.privacy !== undefined ? { privacy: opts.privacy } : {}),
+    ...(options.madeForKids !== undefined ? { madeForKids: options.madeForKids } : {}),
+    ...(options.privacy !== undefined ? { privacy: options.privacy } : {}),
   };
 
   return Object.keys(resolved).length > 0 ? resolved : undefined;
@@ -578,14 +582,14 @@ const resolveThreadsOptions = (
   if (threadsTarget === undefined) {
     return existing?.threadsOptions;
   }
-  const opts = threadsTarget.options;
-  if (opts?.platform !== "threads" || opts.locationId === undefined) {
+  const options = threadsTarget.options;
+  if (options?.platform !== "threads" || options.locationId === undefined) {
     return undefined;
   }
 
-  return existing?.threadsOptions?.locationId === opts.locationId
+  return existing?.threadsOptions?.locationId === options.locationId
     ? existing.threadsOptions
-    : { locationId: opts.locationId };
+    : { locationId: options.locationId };
 };
 
 const resolveOptionalPostPlatformOptions = (
@@ -636,7 +640,7 @@ const resolvePostCopy = (summary: DomainPostSummaryEntry, existing: SamplePost |
 const resolvePostSchedule = (
   summary: DomainPostSummaryEntry,
   existing: SamplePost | undefined,
-  idx: number,
+  index: number,
   status: PostStatus,
   timeZone: string,
 ) => {
@@ -653,7 +657,7 @@ const resolvePostSchedule = (
     dayOfWeek: existing?.dayOfWeek ?? "Mon",
     scheduledAt: null,
     scheduledAtLabel: status === "approved" ? "Not scheduled" : "Draft",
-    sortOrder: existing?.sortOrder ?? idx + 1,
+    sortOrder: existing?.sortOrder ?? index + 1,
   };
 };
 
@@ -678,7 +682,7 @@ const collectTargetFirstComments = (
       : [];
   });
 
-  return collected.length > 0 ? collected : undefined;
+  return Array.match(collected, { onEmpty: () => undefined, onNonEmpty: () => collected });
 };
 
 const resolveFirstComment = (
@@ -794,7 +798,10 @@ const networkNamesWithStatus = (
     return null;
   }
 
-  return names.length > 0 ? `${names.join(", ")} and ${last}` : last;
+  return Array.match(names, {
+    onEmpty: () => last,
+    onNonEmpty: () => `${names.join(", ")} and ${last}`,
+  });
 };
 
 const failureReasonForSummary = (summary: DomainPostSummaryEntry): string | null => {
@@ -810,14 +817,21 @@ const failureReasonForSummary = (summary: DomainPostSummaryEntry): string | null
   return null;
 };
 
+type DomainPostTarget = NonNullable<DomainPostSummaryEntry["targets"]>[number];
+
 /** Only web addresses: the page turns them into links. */
+const isPublishedWithWebAddress = (
+  target: DomainPostTarget,
+): target is DomainPostTarget & { readonly permalink: string } =>
+  target.status === "published" && target.permalink?.startsWith("https://") === true;
+
 const collectLiveLinks = (
-  targets: NonNullable<DomainPostSummaryEntry["targets"]>,
+  targets: readonly DomainPostTarget[],
 ): NonNullable<SamplePost["liveLinks"]> =>
-  targets.flatMap(({ permalink, platform, status }) =>
-    status === "published" && permalink?.startsWith("https://") === true
-      ? [{ platform, url: permalink }]
-      : [],
+  pipe(
+    targets,
+    Array.filter(isPublishedWithWebAddress),
+    Array.map(({ permalink, platform }) => ({ platform, url: permalink })),
   );
 
 const optionalPostSyncFlags = (
@@ -869,15 +883,15 @@ const savedPostContent = (
 const mapDomainPostEntry = (
   id: string,
   summary: DomainPostSummaryEntry,
-  idx: number,
+  index: number,
   existing: SamplePost | undefined,
   timeZone: string,
 ): SamplePost => {
   const targets = summary.targets ?? [];
-  const platforms = Array.from(new Set(targets.map((target) => target.platform)));
+  const platforms = globalThis.Array.from(new Set(targets.map((target) => target.platform)));
   const status = normalizePostStatus(summary.status);
   const copy = resolvePostCopy(summary, existing);
-  const schedule = resolvePostSchedule(summary, existing, idx, status, timeZone);
+  const schedule = resolvePostSchedule(summary, existing, index, status, timeZone);
   const xOverrides = resolveXOverrides(summary.parts ?? [], targets, existing);
   const altTextByMediaId = resolvePostAltTextByMediaId(summary, existing);
   const targetFirstComments = collectTargetFirstComments(summary.targets, existing);
@@ -906,7 +920,10 @@ const mapDomainPostEntry = (
     liveVerified: summary.status === "published" || existing?.liveVerified === true,
     liveVerifiedNote: existing?.liveVerifiedNote ?? null,
     mediaIds: copy.mediaIds,
-    platforms: platforms.length > 0 ? platforms : (existing?.platforms ?? []),
+    platforms: Array.match(platforms, {
+      onEmpty: () => existing?.platforms ?? [],
+      onNonEmpty: () => platforms,
+    }),
     scheduledAt: schedule.scheduledAt,
     scheduledAtLabel: schedule.scheduledAtLabel,
     sortOrder: schedule.sortOrder,
@@ -930,8 +947,8 @@ export const mapDomainPostsViewToSamplePosts = (
 
   return Object.entries(postsById)
     .filter(([, summary]) => summary.status !== "cancelled")
-    .map(([id, summary], idx) =>
-      mapDomainPostEntry(id, summary, idx, existingPostsById.get(id), timeZone),
+    .map(([id, summary], index) =>
+      mapDomainPostEntry(id, summary, index, existingPostsById.get(id), timeZone),
     );
 };
 
@@ -955,9 +972,9 @@ const captureViewRead = <A, E, R>(
   effect.pipe(
     Effect.timeout(HYDRATION_READ_TIMEOUT),
     Effect.map((data): CapturedViewRead<A> => ({ data, ok: true })),
-    Effect.catch((err) =>
+    Effect.catch((error) =>
       Effect.succeed<CapturedViewRead<A>>({
-        error: classifyRpcFailure(err).error,
+        error: classifyRpcFailure(error).error,
         ok: false,
       }),
     ),
@@ -977,19 +994,25 @@ type ViewSuccessOf<E> =
 type MembersViewData = ViewSuccessOf<
   ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceMembers"]["get"]>
 >;
+
 type ConnectionsViewData = ViewSuccessOf<
   ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceConnections"]["get"]>
 >;
+
 type AdsViewData = ViewSuccessOf<ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceAds"]["get"]>>;
+
 type AnalyticsViewData = ViewSuccessOf<
   ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceAnalytics"]["get"]>
 >;
+
 type EntitlementsViewData = ViewSuccessOf<
   ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceEntitlements"]["get"]>
 >;
+
 type QueueSlotsViewData = ViewSuccessOf<
   ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceQueueSlots"]["get"]>
 >;
+
 type WebhooksViewData = ViewSuccessOf<
   ReturnType<Api.ClientOf<typeof PealApi>["WorkspaceWebhooks"]["get"]>
 >;
@@ -1075,25 +1098,25 @@ const applyConnectionsViewData = (
   connectionsData: ConnectionsViewData,
 ): SampleWorkspace => {
   const connections: SampleConnection[] = Object.entries(connectionsData.connections).map(
-    ([id, conn]) => {
+    ([id, connection]) => {
       const expiresInDays =
-        conn.tokenExpiresAt !== null
+        connection.tokenExpiresAt !== null
           ? Math.max(
               0,
-              Math.round((DateTime.toEpochMillis(conn.tokenExpiresAt) - nowMs) / 86_400_000),
+              Math.round((DateTime.toEpochMillis(connection.tokenExpiresAt) - nowMs) / 86_400_000),
             )
           : null;
 
       return {
         expiresInDays,
-        handle: conn.handle,
-        health: mapConnectionHealth(conn.status),
+        handle: connection.handle,
+        health: mapConnectionHealth(connection.status),
         id,
-        ...(conn.loginKind !== undefined ? { loginKind: conn.loginKind } : {}),
-        name: conn.displayName,
-        paused: conn.paused === true,
-        platform: conn.platform,
-        xAnalyticsOptIn: conn.xAnalyticsOptIn,
+        ...(connection.loginKind !== undefined ? { loginKind: connection.loginKind } : {}),
+        name: connection.displayName,
+        paused: connection.paused === true,
+        platform: connection.platform,
+        xAnalyticsOptIn: connection.xAnalyticsOptIn,
       };
     },
   );
@@ -1312,7 +1335,8 @@ const applyWebhooksViewData = (
   ...workspace,
   webhooks: Object.entries(data?.endpoints ?? {})
     .toSorted(
-      ([, a], [, b]) => DateTime.toEpochMillis(b.createdAt) - DateTime.toEpochMillis(a.createdAt),
+      ([, left], [, right]) =>
+        DateTime.toEpochMillis(right.createdAt) - DateTime.toEpochMillis(left.createdAt),
     )
     .map(([id, endpoint]) => ({
       active: true,
@@ -1360,8 +1384,10 @@ const toMediaAssets = (
   const altTextByMediaId = collectHydratedAltTextByMediaId(posts);
 
   return remoteMedia.map((item) => {
-    const parsedType = Schema.decodeUnknownOption(MediaType)(item.contentType);
-    const contentType: MediaType = Option.isSome(parsedType) ? parsedType.value : "image/jpeg";
+    const maybeContentType = Schema.decodeUnknownOption(MediaType)(item.contentType);
+    const contentType: MediaType = Option.isSome(maybeContentType)
+      ? maybeContentType.value
+      : "image/jpeg";
     const resolvedUrl = item.publicUrl.startsWith("/") ? apiUrl(item.publicUrl) : item.publicUrl;
 
     return {
@@ -1406,7 +1432,9 @@ const loadReviewMedia = async (
       ),
     ),
   ].filter((mediaId) => !listedIds.has(mediaId));
-  const found = missingIds.length === 0 ? [] : await fetchMediaByIdRemote(workspaceId, missingIds);
+  const found = Array.isReadonlyArrayEmpty(missingIds)
+    ? []
+    : await fetchMediaByIdRemote(workspaceId, missingIds);
 
   return found === null
     ? workspace
@@ -1450,7 +1478,7 @@ const applyCoreRead = <T>(
   acc: SectionAccum,
   section: WorkspaceHydrationSection,
   read: CapturedViewRead<T | null>,
-  apply: (ws: SampleWorkspace, data: T) => SampleWorkspace,
+  apply: (workspace: SampleWorkspace, data: T) => SampleWorkspace,
 ): SectionAccum => {
   if (!read.ok) {
     return {
@@ -1471,7 +1499,7 @@ const applyQuietRead = <T>(
   acc: SectionAccum,
   section: WorkspaceHydrationSection,
   read: CapturedViewRead<T | null>,
-  apply: (ws: SampleWorkspace, data: T | null) => SampleWorkspace,
+  apply: (workspace: SampleWorkspace, data: T | null) => SampleWorkspace,
 ): SectionAccum =>
   read.ok
     ? {
@@ -1485,7 +1513,7 @@ const applyOptionalRead = <T>(
   acc: SectionAccum,
   section: WorkspaceHydrationSection,
   data: T | null,
-  apply: (ws: SampleWorkspace, value: T) => SampleWorkspace,
+  apply: (workspace: SampleWorkspace, value: T) => SampleWorkspace,
 ): SectionAccum => {
   if (data === null) {
     return { ...acc, failedSections: [...acc.failedSections, section] };
@@ -1588,23 +1616,30 @@ export const hydrateLiveWorkspaceDetailed = async (
     workspace: { ...baseWorkspace },
   };
 
-  acc = applyCoreRead(acc, "members", views.membersView, (ws, data) =>
-    applyMembersViewData(ws, baseWorkspace, sessionUser, data, enterpriseState?.members, nowMs),
+  acc = applyCoreRead(acc, "members", views.membersView, (workspace, data) =>
+    applyMembersViewData(
+      workspace,
+      baseWorkspace,
+      sessionUser,
+      data,
+      enterpriseState?.members,
+      nowMs,
+    ),
   );
-  acc = applyCoreRead(acc, "connections", views.connectionsView, (ws, data) =>
-    applyConnectionsViewData(ws, nowMs, data),
+  acc = applyCoreRead(acc, "connections", views.connectionsView, (workspace, data) =>
+    applyConnectionsViewData(workspace, nowMs, data),
   );
-  acc = applyCoreRead(acc, "reviews", views.reviewsView, (ws, data) => ({
-    ...ws,
+  acc = applyCoreRead(acc, "reviews", views.reviewsView, (workspace, data) => ({
+    ...workspace,
     reviewBatches: toReviewBatchSummaries(
       data.batches,
       views.postsView.ok ? (views.postsView.data?.posts ?? {}) : {},
-      ws.timezone,
+      workspace.timezone,
     ),
   }));
-  acc = applyCoreRead(acc, "keys", views.keysView, (ws, data) => {
-    if (ws.apiKeys.length > 0) {
-      return ws;
+  acc = applyCoreRead(acc, "keys", views.keysView, (workspace, data) => {
+    if (workspace.apiKeys.length > 0) {
+      return workspace;
     }
     const domainKeys = Object.entries(data.apiKeys).map(([id, key]) => ({
       createdAt: "Synced",
@@ -1615,26 +1650,29 @@ export const hydrateLiveWorkspaceDetailed = async (
       scopes: [...key.scopes],
     }));
 
-    return domainKeys.length > 0 ? { ...ws, apiKeys: domainKeys } : ws;
+    return Array.match(domainKeys, {
+      onEmpty: () => workspace,
+      onNonEmpty: () => ({ ...workspace, apiKeys: domainKeys }),
+    });
   });
-  acc = applyCoreRead(acc, "posts", views.postsView, (ws, data) => ({
-    ...ws,
-    posts: mapDomainPostsViewToSamplePosts(data.posts, baseWorkspace.posts, ws.timezone),
+  acc = applyCoreRead(acc, "posts", views.postsView, (workspace, data) => ({
+    ...workspace,
+    posts: mapDomainPostsViewToSamplePosts(data.posts, baseWorkspace.posts, workspace.timezone),
     postsSynced: true,
   }));
-  acc = applyCoreRead(acc, "ads", views.adsView, (ws, data) =>
-    applyAdsViewData(ws, baseWorkspace, data),
+  acc = applyCoreRead(acc, "ads", views.adsView, (workspace, data) =>
+    applyAdsViewData(workspace, baseWorkspace, data),
   );
-  acc = applyCoreRead(acc, "analytics", views.analyticsView, (ws, data) =>
-    applyAnalyticsViewData(ws, data),
+  acc = applyCoreRead(acc, "analytics", views.analyticsView, (workspace, data) =>
+    applyAnalyticsViewData(workspace, data),
   );
-  acc = applyCoreRead(acc, "entitlements", views.entitlementsView, (ws, data) =>
-    applyEntitlementsViewData(ws, data),
+  acc = applyCoreRead(acc, "entitlements", views.entitlementsView, (workspace, data) =>
+    applyEntitlementsViewData(workspace, data),
   );
   acc = applyQuietRead(acc, "queueSlots", views.queueSlotsView, applyQueueSlotsViewData);
   acc = applyQuietRead(acc, "webhooks", views.webhooksView, applyWebhooksViewData);
-  acc = applyOptionalRead(acc, "byoXApp", byoXApp, (ws, data) => ({
-    ...ws,
+  acc = applyOptionalRead(acc, "byoXApp", byoXApp, (workspace, data) => ({
+    ...workspace,
     byoXAppClientId: data.clientId ?? null,
     byoXAppConfigured: data.configured,
     ...(data.connectionsOnOtherClient !== undefined
@@ -1777,12 +1815,19 @@ const buildXOverrideParts = (input: {
 
 const resolveTargetFirstComment = (
   platform: SocialPlatform,
-  socialAccountId: string,
-  trimmedFirstComment: string,
-  targetFirstComments: readonly TargetFirstComment[] | undefined,
-  usedFallbackConnection: boolean,
+  {
+    socialAccountId,
+    targetFirstComments,
+    trimmedFirstComment,
+    usedFallbackConnection,
+  }: {
+    readonly socialAccountId: string;
+    readonly targetFirstComments: readonly TargetFirstComment[] | undefined;
+    readonly trimmedFirstComment: string;
+    readonly usedFallbackConnection: boolean;
+  },
 ): string | undefined => {
-  if (targetFirstComments !== undefined && targetFirstComments.length > 0) {
+  if (targetFirstComments !== undefined && Array.isReadonlyArrayNonEmpty(targetFirstComments)) {
     return firstCommentForTarget(
       platform,
       socialAccountId,
@@ -1892,13 +1937,12 @@ const buildPostPartsAndTargets = (input: {
         targetedIds,
         usedFallbackConnection,
       });
-      const targetFirstComment = resolveTargetFirstComment(
-        platform,
-        accountId,
+      const targetFirstComment = resolveTargetFirstComment(platform, {
+        socialAccountId: accountId,
+        targetFirstComments: input.targetFirstComments,
         trimmedFirstComment,
-        input.targetFirstComments,
         usedFallbackConnection,
-      );
+      });
       const overrideParts = resolveTargetOverrideParts({
         ...input,
         accountId,
@@ -1917,7 +1961,9 @@ const buildPostPartsAndTargets = (input: {
         ...(overrideParts !== undefined ? { overrideParts } : {}),
         platform,
         socialAccountId: SocialAccountId.make(accountId),
-        targetId: PostTargetId.make(targetIdFor(platform, accountId, input.existingTargetIdByKey)),
+        targetId: PostTargetId.make(
+          targetIdFor(platform, { accountId, existing: input.existingTargetIdByKey }),
+        ),
       };
     });
   });
@@ -2142,8 +2188,7 @@ export const resumeSocialAccountsRpc = (
 
 export const setXAnalyticsOptInRpc = (
   workspaceId: string,
-  socialAccountId: string,
-  enabled: boolean,
+  { enabled, socialAccountId }: { readonly enabled: boolean; readonly socialAccountId: string },
 ): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
     Effect.asVoid(
@@ -2344,8 +2389,7 @@ export const configureXGuardrailRpc = (
 
 export const renameWorkspaceRpc = (
   workspaceId: string,
-  name: string,
-  timeZone: string,
+  { name, timeZone }: { readonly name: string; readonly timeZone: string },
 ): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
     Effect.asVoid(
@@ -2424,8 +2468,7 @@ export const revokeInvitationRpc = (
 
 export const changeMemberRoleRpc = (
   workspaceId: string,
-  userId: string,
-  role: WorkspaceRole,
+  { role, userId }: { readonly role: WorkspaceRole; readonly userId: string },
 ): Promise<RemoteResult<void>> =>
   runWorkspaceRpc(workspaceId, (client, wsId, headers) =>
     sendUntilFinished((commandId) =>
@@ -2556,7 +2599,7 @@ export const rotateWebhookEndpointRpc = (input: {
         ),
       ).pipe(
         Effect.as(true),
-        Effect.catch((err) => Effect.succeed(classifyRpcFailure(err).status === 404)),
+        Effect.catch((error) => Effect.succeed(classifyRpcFailure(error).status === 404)),
         Effect.catchDefect(() => Effect.succeed(false)),
       );
 
@@ -2566,9 +2609,9 @@ export const rotateWebhookEndpointRpc = (input: {
 };
 
 const normalizeMediaType = (mimeType: string): MediaType => {
-  const decoded = Schema.decodeUnknownOption(MediaType)(mimeType);
+  const maybeMediaType = Schema.decodeUnknownOption(MediaType)(mimeType);
 
-  return Option.isSome(decoded) ? decoded.value : "image/png";
+  return Option.isSome(maybeMediaType) ? maybeMediaType.value : "image/png";
 };
 
 export const recordUploadedMediaRpc = (input: {

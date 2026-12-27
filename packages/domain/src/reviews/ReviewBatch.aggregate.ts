@@ -1,5 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
 import { PostId, ReviewBatchId, WorkspaceId } from "@peal/shared/Ids";
+import * as Array from "effect/Array";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -33,6 +34,7 @@ export const maxReviewBatchPosts = 100;
 export const ReviewTokenDigest = Schema.Redacted(
   Schema.NonEmptyString.check(Schema.isMaxLength(256)),
 );
+
 export const ReviewDecisionKind = Schema.Literals(["approved", "changesRequested"]);
 export type ReviewDecisionKind = typeof ReviewDecisionKind.Type;
 
@@ -147,12 +149,14 @@ export class RevokeReviewBatch extends Domain.Command("RevokeReviewBatch", {
 
 export const matchesReviewToken = (
   expectedDigest: Redacted.Redacted<string>,
-  cmdTokenDigest: string | null,
-  visitorTokenDigest: string,
+  {
+    commandTokenDigest,
+    visitorTokenDigest,
+  }: { readonly commandTokenDigest: string | null; readonly visitorTokenDigest: string },
 ): boolean => {
   const expected = Redacted.value(expectedDigest);
 
-  return cmdTokenDigest === expected && visitorTokenDigest === expected;
+  return commandTokenDigest === expected && visitorTokenDigest === expected;
 };
 
 export const isFirstReviewDecision = (
@@ -207,14 +211,19 @@ export type ReviewBatchState = typeof ReviewBatchState.Type;
 /** Who may answer for a batch: whoever holds its link, or a member who may review posts. */
 export const requireReviewAccess = (
   batch: Extract<ReviewBatchState, { readonly _tag: "Active" }>,
-  cmd: Pick<RecordReviewDecision, "tokenDigest">,
+  command: Pick<RecordReviewDecision, "tokenDigest">,
 ) =>
   Effect.gen(function* () {
     const actor = yield* CurrentActor;
 
     if (actor._tag !== "Visitor") {
       yield* requireWorkspaceAccess(batch.workspaceId, "posts:review");
-    } else if (!matchesReviewToken(batch.tokenDigest, cmd.tokenDigest, actor.tokenDigest)) {
+    } else if (
+      !matchesReviewToken(batch.tokenDigest, {
+        commandTokenDigest: command.tokenDigest,
+        visitorTokenDigest: actor.tokenDigest,
+      })
+    ) {
       return yield* new InvalidReviewToken();
     }
   });
@@ -222,37 +231,37 @@ export const requireReviewAccess = (
 export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
   commands: [CreateReviewBatch, RevokeReviewBatch],
   decide: {
-    CreateReviewBatch: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:write", "workspace:write");
+    CreateReviewBatch: Effect.fn(function* (state, command) {
+      yield* requireWorkspaceAccess(command.workspaceId, "workspace:write", "workspace:write");
 
       if (state._tag !== "Absent") {
         return yield* new ReviewBatchAlreadyExists();
       }
 
-      const uniquePostIds = [...new Set(cmd.postIds)];
+      const uniquePostIds = [...new Set(command.postIds)];
 
-      if (uniquePostIds.length === 0) {
+      if (Array.isReadonlyArrayEmpty(uniquePostIds)) {
         return yield* new ReviewBatchEmpty();
       }
 
-      yield* requireShareLinkExpiry(cmd.expiresAt);
+      yield* requireShareLinkExpiry(command.expiresAt);
       const link = yield* IssuedShareLink;
 
       return [
         new ReviewBatchCreated({
-          expiresAt: cmd.expiresAt,
+          expiresAt: command.expiresAt,
           postIds: uniquePostIds,
-          reviewBatchId: cmd.reviewBatchId,
-          title: cmd.title,
+          reviewBatchId: command.reviewBatchId,
+          title: command.title,
           tokenDigest: Redacted.make(link.digest),
-          workspaceId: cmd.workspaceId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    RevokeReviewBatch: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:write", "workspace:write");
+    RevokeReviewBatch: Effect.fn(function* (state, command) {
+      yield* requireWorkspaceAccess(command.workspaceId, "workspace:write", "workspace:write");
 
-      if (state._tag === "Absent" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag === "Absent" || state.workspaceId !== command.workspaceId) {
         return yield* new ReviewBatchNotFound();
       }
 
@@ -262,8 +271,8 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
 
       return [
         new ReviewBatchRevoked({
-          reviewBatchId: cmd.reviewBatchId,
-          workspaceId: cmd.workspaceId,
+          reviewBatchId: command.reviewBatchId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
@@ -307,7 +316,7 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
   invariants: {
     BatchHasAtLeastOnePost: (state) => state._tag !== "Active" || state.postIds.length >= 1,
   },
-  keyOf: (cmd) => cmd.reviewBatchId,
+  keyOf: (command) => command.reviewBatchId,
   reply: {
     CreateReviewBatch: (state) => ({
       reviewBatchId: state._tag === "Active" ? state.reviewBatchId : ReviewBatchId.make("absent"),
@@ -330,8 +339,8 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
  */
 export class RecordReviewDecisionDecision extends Domain.Decision(RecordReviewDecision, {
   reads: { batch: ReviewBatch, post: Post },
-  keyOf: (cmd) => ({ batch: cmd.reviewBatchId, post: cmd.postId }),
-  decide: ({ batch, post }, cmd) =>
+  keyOf: (command) => ({ batch: command.reviewBatchId, post: command.postId }),
+  decide: ({ batch, post }, command) =>
     Effect.gen(function* () {
       const { state } = batch;
 
@@ -339,7 +348,7 @@ export class RecordReviewDecisionDecision extends Domain.Decision(RecordReviewDe
         return yield* new ReviewBatchNotFound();
       }
 
-      yield* requireReviewAccess(state, cmd);
+      yield* requireReviewAccess(state, command);
 
       if (state.status === "revoked") {
         return yield* new ReviewBatchClosed();
@@ -351,7 +360,7 @@ export class RecordReviewDecisionDecision extends Domain.Decision(RecordReviewDe
         return yield* new ReviewBatchExpired();
       }
 
-      if (!state.postIds.includes(cmd.postId)) {
+      if (!state.postIds.includes(command.postId)) {
         return yield* new PostNotInReviewBatch();
       }
 
@@ -359,11 +368,11 @@ export class RecordReviewDecisionDecision extends Domain.Decision(RecordReviewDe
         return yield* new PostNotFound();
       }
 
-      yield* requireReviewedRevision(post.state, cmd.revision);
+      yield* requireReviewedRevision(post.state, command.revision);
 
       if (
         state.status === "completed" &&
-        hasReviewDecisionFor(state.decisions, cmd.postId, cmd.revision)
+        hasReviewDecisionFor(state.decisions, command.postId, command.revision)
       ) {
         return yield* new ReviewBatchClosed();
       }
@@ -371,19 +380,19 @@ export class RecordReviewDecisionDecision extends Domain.Decision(RecordReviewDe
       return [
         batch.record(
           new ReviewDecisionRecorded({
-            comment: cmd.comment,
+            comment: command.comment,
             completedBatch: isReviewBatchCompletedAfterDecision(
               state.decisions,
-              cmd.postId,
+              command.postId,
               state.postIds.length,
             ),
             decidedAt: now,
-            decision: cmd.decision,
-            isFirstDecisionForPost: isFirstReviewDecision(state.decisions, cmd.postId),
-            postId: cmd.postId,
-            reviewBatchId: cmd.reviewBatchId,
-            reviewerName: cmd.reviewerName,
-            revision: cmd.revision,
+            decision: command.decision,
+            isFirstDecisionForPost: isFirstReviewDecision(state.decisions, command.postId),
+            postId: command.postId,
+            reviewBatchId: command.reviewBatchId,
+            reviewerName: command.reviewerName,
+            revision: command.revision,
             workspaceId: state.workspaceId,
           }),
         ),

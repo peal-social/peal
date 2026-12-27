@@ -10,6 +10,7 @@ import {
 } from "@distilled.cloud/gcp/youtube_v3";
 import { youTubeRecordingTime } from "@peal/shared/PostText";
 import { maxYouTubeThumbnailByteSize, youTubeThumbnailTypes } from "@peal/shared/TargetOptions";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -217,13 +218,13 @@ const notifyYouTubeChannelProfile = (input: {
  */
 export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
   fetchNativePosts: Effect.fn(function* (credentials, limit = 20, options) {
-    const creds = GcpCredentials.fromAccessToken({
+    const credentialsLayer = GcpCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });
 
     const channels = yield* runDistilled(
       "youtube",
-      creds,
+      credentialsLayer,
       httpClient,
       listChannels({
         ...(credentials.externalAccountId.startsWith("UC")
@@ -248,7 +249,7 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
 
     const playlistItems = yield* runDistilled(
       "youtube",
-      creds,
+      credentialsLayer,
       httpClient,
       listPlaylistItems({
         maxResults: limit,
@@ -261,13 +262,13 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       .map((item) => item.contentDetails?.videoId)
       .filter((id): id is string => id !== undefined && id.length > 0);
 
-    if (videoIds.length === 0) {
+    if (Array.isReadonlyArrayEmpty(videoIds)) {
       return [];
     }
 
     const response = yield* runDistilled(
       "youtube",
-      creds,
+      credentialsLayer,
       httpClient,
       listVideos({
         id: videoIds,
@@ -320,7 +321,7 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       });
     }
 
-    const creds = GcpCredentials.fromAccessToken({
+    const credentials = GcpCredentials.fromAccessToken({
       accessToken: input.credentials.accessToken,
     });
 
@@ -362,7 +363,7 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
 
     const inserted = yield* runDistilled(
       "youtube",
-      creds,
+      credentials,
       httpClient,
       insertVideos({
         media: videoBytes,
@@ -400,13 +401,13 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     }
 
     const thumbnailWarnings = yield* setYouTubeThumbnail({
-      creds,
+      creds: credentials,
       httpClient,
       thumbnail,
       videoId,
     });
     const { firstCommentId, warnings } = yield* publishYouTubeFirstComment({
-      creds,
+      creds: credentials,
       firstComment: input.firstComment,
       httpClient,
       madeForKids,
@@ -429,13 +430,13 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
   }),
 
   verifyLive: Effect.fn(function* (credentials, externalPostId, options) {
-    const creds = GcpCredentials.fromAccessToken({
+    const credentialsLayer = GcpCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });
 
     const listed = yield* runDistilled(
       "youtube",
-      creds,
+      credentialsLayer,
       httpClient,
       listVideos({
         id: [externalPostId],

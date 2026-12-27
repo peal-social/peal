@@ -21,23 +21,23 @@ import {
   formatMediaDimensions,
   probeMediaFileMetadata,
 } from "../src/app/MediaProbe.ts";
-import { AdsView } from "../src/features/ads/AdsView.ts";
-import { AnalyticsView, buildOrganicCsv } from "../src/features/analytics/AnalyticsView.ts";
-import { AuthScreenView } from "../src/features/auth/AuthViews.ts";
+import { adsView } from "../src/features/ads/AdsView.ts";
+import { analyticsView, buildOrganicCsv } from "../src/features/analytics/AnalyticsView.ts";
+import { authScreenView } from "../src/features/auth/AuthViews.ts";
 import {
   evaluateComposerDraft,
   makeDefaultComposerDraft,
 } from "../src/features/composer/ComposerView.ts";
-import { overviewStatusesOf, OverviewView } from "../src/features/overview/OverviewView.ts";
-import { PublishView } from "../src/features/publish/PublishView.ts";
-import { ClientConnectView } from "../src/features/review/ClientConnectView.ts";
-import { ExternalReviewView } from "../src/features/review/ExternalReviewView.ts";
+import { overviewStatusesOf, overviewView } from "../src/features/overview/OverviewView.ts";
+import { publishView } from "../src/features/publish/PublishView.ts";
+import { clientConnectView } from "../src/features/review/ClientConnectView.ts";
+import { externalReviewView } from "../src/features/review/ExternalReviewView.ts";
 import {
-  AccountGeneralSettingsView,
+  accountGeneralSettingsView,
   formatSessionDeviceLabel,
 } from "../src/features/settings/AccountSettingsViews.ts";
-import { DeveloperLogsSettingsView } from "../src/features/settings/DeveloperSettingsViews.ts";
-import { WorkspaceMembersSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
+import { developerLogsSettingsView } from "../src/features/settings/DeveloperSettingsViews.ts";
+import { workspaceMembersSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import {
@@ -55,7 +55,7 @@ const makeTestAppLayer = (initialPath: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_test", "ws_test"),
+    makeAppPersistenceLayer({ userId: "user_test", workspaceId: "ws_test" }),
   );
 
 describe("PR-13 audit regressions: live analytics/ads, currency/caps, media probe, dialog, review & display", () => {
@@ -75,7 +75,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
             Noop: ($) => $.model,
           },
           view: (h) =>
-            AnalyticsView(h, {
+            analyticsView(h, {
               activeMetric: "views",
               chartRange: "14d",
               hoveredChartIndex: null,
@@ -142,7 +142,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
             Noop: ($) => $.model,
           },
           view: (h) =>
-            AdsView(h, {
+            adsView(h, {
               accounts: [
                 {
                   currency: "JPY",
@@ -275,14 +275,14 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
         const fractionalWs = {
           ...northstar,
           adAccounts: [
-            ...northstar.adAccounts.map((acct) =>
-              acct.id === firstAccount.id
+            ...northstar.adAccounts.map((account) =>
+              account.id === firstAccount.id
                 ? {
-                    ...acct,
+                    ...account,
                     dailyBudgetCapCents: 4950,
                     monthlySpendCeilingCents: 100_000,
                   }
-                : acct,
+                : account,
             ),
             {
               currency: "JPY",
@@ -328,7 +328,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
         story.send(AppMessage.SavedAdAccountCaps({ accountId: firstAccount.id }));
 
         const updatedUsd = story.model.snapshot.workspaces[0]?.adAccounts.find(
-          (acct) => acct.id === firstAccount.id,
+          (account) => account.id === firstAccount.id,
         );
         assert.strictEqual(updatedUsd?.dailyBudgetCapCents, 4950);
         assert.strictEqual(updatedUsd?.monthlySpendCeilingCents, 120_050);
@@ -342,12 +342,12 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
         );
         story.send(AppMessage.SavedAdAccountCaps({ accountId: "ad_jpy_northstar" }));
         const updatedJpy = story.model.snapshot.workspaces[0]?.adAccounts.find(
-          (acct) => acct.id === "ad_jpy_northstar",
+          (account) => account.id === "ad_jpy_northstar",
         );
         assert.strictEqual(updatedJpy?.dailyBudgetCapCents, 5000);
         assert.strictEqual(updatedJpy?.monthlySpendCeilingCents, 60_000);
 
-        // Also verify AdsView renders exact 49.5 (not rounded 50) in the cap input
+        // Also verify adsView renders exact 49.5 (not rounded 50) in the cap input
         const CapsInputProbe = Html.component({
           message: ProbeMessage,
           model: Schema.Null,
@@ -360,7 +360,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
             Noop: ($) => $.model,
           },
           view: (h) =>
-            AdsView(h, {
+            adsView(h, {
               accounts: fractionalWs.adAccounts,
               activeMetric: "spend",
               activeTab: "accounts",
@@ -540,7 +540,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
   });
 
   it.live(
-    "renders PublishView composer drawer on effect/ui/kit Dialog with modal semantics and closes via close button",
+    "renders publishView composer drawer on effect/ui/kit Dialog with modal semantics and closes via close button",
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
@@ -559,7 +559,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
             Noop: ($) => $.model,
           },
           view: (h, model) =>
-            PublishView(h, {
+            publishView(h, {
               calendarRange: "week",
               composer: {
                 connections: northstar.connections,
@@ -698,7 +698,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
             Noop: ($) => $.model,
           },
           view: (h) =>
-            ExternalReviewView(h, {
+            externalReviewView(h, {
               commentDrafts: {},
               decisions: [],
               onChangeComment: () => ProbeMessage.Noop(),
@@ -779,7 +779,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
 
         // 2. Overview with 12 channels and Meta/Google/TikTok/X accounts in mixed currencies
         const baseWs = makeEmptyWorkspaceRecord({ id: "ws_live", name: "Acme", slug: "acme" });
-        const ws = {
+        const workspace = {
           ...baseWs,
           adAccounts: [
             {
@@ -813,12 +813,12 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
               status: "connectedReadOnly" as const,
             },
           ],
-          connections: Array.from({ length: 12 }, (_, idx) => ({
+          connections: Array.from({ length: 12 }, (_, index) => ({
             expiresInDays: 30,
-            handle: `@acme_${String(idx)}`,
+            handle: `@acme_${String(index)}`,
             health: "connected" as const,
-            id: `conn_${String(idx)}`,
-            name: `Acme Channel ${String(idx)}`,
+            id: `conn_${String(index)}`,
+            name: `Acme Channel ${String(index)}`,
             platform: "linkedin" as const,
             xAnalyticsOptIn: false,
           })),
@@ -838,7 +838,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
           },
           view: (h) =>
             h.div.children(
-              OverviewView(h, {
+              overviewView(h, {
                 loadFailureShown: false,
                 onRetryLoad: ProbeMessage.Noop(),
                 onCreatePost: ProbeMessage.Noop(),
@@ -849,10 +849,10 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
                 onOpenPublish: ProbeMessage.Noop(),
                 onOpenReviews: ProbeMessage.Noop(),
                 onOpenSecurity: ProbeMessage.Noop(),
-                statuses: overviewStatusesOf(ws, undefined),
-                workspace: ws,
+                statuses: overviewStatusesOf(workspace, undefined),
+                workspace: workspace,
               }),
-              AccountGeneralSettingsView(h, {
+              accountGeneralSettingsView(h, {
                 account: {
                   avatarInitials: "JD",
                   defaultWorkspaceSlug: "acme",
@@ -886,7 +886,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
                 onOpenDeleteAccountModal: ProbeMessage.Noop(),
                 onSaveAccountDefaultWorkspace: ProbeMessage.Noop(),
                 onSaveAccountIdentity: ProbeMessage.Noop(),
-                workspaces: [ws],
+                workspaces: [workspace],
               }),
             ),
         });
@@ -909,7 +909,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
   );
 
   it.effect(
-    "shows Connect TikTok Ads in AdsView and ClientConnectView only when ads.tiktok.configured is true",
+    "shows Connect TikTok Ads in adsView and clientConnectView only when ads.tiktok.configured is true",
     () =>
       Effect.gen(function* () {
         const baseProviders = {
@@ -974,7 +974,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
             },
             view: (h) =>
               h.div.children(
-                AdsView(h, {
+                adsView(h, {
                   accounts: [],
                   activeMetric: "spend",
                   activeTab: "accounts",
@@ -997,7 +997,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
                   proposals: [],
                   tiktokAdsConfigured,
                 }),
-                ClientConnectView(h, {
+                clientConnectView(h, {
                   allowedAdNetworks: ["meta", "google", "tiktok"],
                   allowedPlatforms: [],
                   connectedAdNetworks: [],
@@ -1023,7 +1023,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
               Noop: ($) => $.model,
             },
             view: (h) =>
-              AdsView(h, {
+              adsView(h, {
                 accounts: [],
                 activeMetric: "spend",
                 activeTab: "overview",
@@ -1135,15 +1135,15 @@ describe("Webapp UX audit & live reproduction regressions", () => {
 
         const seededWs = {
           ...northstar,
-          adAccounts: northstar.adAccounts.map((acct) =>
-            acct.id === firstAccount.id
+          adAccounts: northstar.adAccounts.map((account) =>
+            account.id === firstAccount.id
               ? {
-                  ...acct,
+                  ...account,
                   currency: "USD",
                   dailyBudgetCapCents: 4950,
                   monthlySpendCeilingCents: 100_000,
                 }
-              : acct,
+              : account,
           ),
         };
 
@@ -1199,7 +1199,7 @@ describe("Webapp UX audit & live reproduction regressions", () => {
           story.send(AppMessage.SavedAdAccountCaps({ accountId: firstAccount.id }));
 
           const unchanged = story.model.snapshot.workspaces[0]?.adAccounts.find(
-            (acct) => acct.id === firstAccount.id,
+            (account) => account.id === firstAccount.id,
           );
           assert.strictEqual(
             unchanged?.dailyBudgetCapCents,
@@ -1234,7 +1234,7 @@ describe("Webapp UX audit & live reproduction regressions", () => {
   );
 
   it.live(
-    "shows a filtered empty state with Clear filter in AnalyticsView when metrics exist for another origin",
+    "shows a filtered empty state with Clear filter in analyticsView when metrics exist for another origin",
     () =>
       Effect.gen(function* () {
         const FilterMsg = UiSchema.TaggedEnum({
@@ -1255,7 +1255,7 @@ describe("Webapp UX audit & live reproduction regressions", () => {
             Noop: ($) => $.model,
           },
           view: (h, model) =>
-            AnalyticsView(h, {
+            analyticsView(h, {
               activeMetric: "impressions",
               chartRange: "14d",
               hoveredChartIndex: null,
@@ -1366,7 +1366,7 @@ describe("Webapp UX audit & live reproduction regressions", () => {
             Noop: ($) => $.model,
           },
           view: (h) =>
-            PublishView(h, {
+            publishView(h, {
               calendarRange: "week",
               composer: {
                 connections: [tiktokConnection],
@@ -1457,7 +1457,7 @@ describe("Webapp UX audit & live reproduction regressions", () => {
           Noop: ($) => $.model,
         },
         view: (h) =>
-          AuthScreenView(h, {
+          authScreenView(h, {
             authEmail: "",
             authError: null,
             authName: "",
@@ -1516,7 +1516,7 @@ describe("Webapp UX audit & live reproduction regressions", () => {
             Noop: ($) => $.model,
           },
           view: (h) =>
-            PublishView(h, {
+            publishView(h, {
               calendarRange: "week",
               composer: {
                 connections: northstar.connections,
@@ -1617,7 +1617,7 @@ describe("Webapp UX audit & live reproduction regressions", () => {
             Noop: ($) => $.model,
           },
           view: (h, model) =>
-            WorkspaceMembersSettingsView(h, {
+            workspaceMembersSettingsView(h, {
               onChangeSearch: () => MembersMsg.Noop(),
               onClearFilters: MembersMsg.ClearFilters(),
               onCloseMenus: MembersMsg.Noop(),
@@ -1645,7 +1645,7 @@ describe("Webapp UX audit & live reproduction regressions", () => {
   );
 
   it.effect(
-    "shows Add your name above to answer, disables actions, uses PealTextarea, and renders changesRequested status in ExternalReviewView",
+    "shows Add your name above to answer, disables actions, uses pealTextarea, and renders changesRequested status in externalReviewView",
     () =>
       Effect.gen(function* () {
         const ReviewHarness = Html.component({
@@ -1660,7 +1660,7 @@ describe("Webapp UX audit & live reproduction regressions", () => {
             Noop: ($) => $.model,
           },
           view: (h) =>
-            ExternalReviewView(h, {
+            externalReviewView(h, {
               commentDrafts: {},
               decisions: [
                 {
@@ -1751,7 +1751,7 @@ describe("Webapp UX audit & live reproduction regressions", () => {
     () =>
       Effect.gen(function* () {
         const baseWs = makeEmptyWorkspaceRecord({ id: "ws_logs", name: "Acme", slug: "acme" });
-        const ws = {
+        const workspace = {
           ...baseWs,
           developerLogs: [
             {
@@ -1780,7 +1780,7 @@ describe("Webapp UX audit & live reproduction regressions", () => {
             Noop: ($) => $.model,
           },
           view: (h) =>
-            DeveloperLogsSettingsView(h, {
+            developerLogsSettingsView(h, {
               copiedFieldId: null,
               expandedLogId: "log_json_1",
               kindFilter: "all",
@@ -1793,7 +1793,7 @@ describe("Webapp UX audit & live reproduction regressions", () => {
               onToggleExpandLog: () => ProbeMessage.Noop(),
               searchQuery: "",
               statusFilter: "all",
-              workspace: ws,
+              workspace: workspace,
             }),
         });
 

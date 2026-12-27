@@ -32,10 +32,12 @@ import { buildPostgresRuntime } from "./support/postgres-runtime.ts";
 const workspaceId = WorkspaceId.make("ws_removal");
 const connected = SocialAccountId.make("sa_connected");
 const disconnected = SocialAccountId.make("sa_disconnected");
+
 const VIEWS = [
   `Peal.WorkspaceAnalyticsViewV1/${workspaceId}`,
   `Peal.WorkspaceOrganicAnalyticsView/${workspaceId}`,
 ];
+
 const LOGGED = 10_000;
 /** How many posts the workspace removed before. */
 const REMOVED = 40_000;

@@ -301,19 +301,19 @@ const makePealSpy = (
 
   const layer = Layer.succeed(PealApi.Client, {
     ...peal,
-    RecordOrganicPostMetrics: (cmd, opts) => {
-      recordedCommands.push(cmd);
+    RecordOrganicPostMetrics: (command, options) => {
+      recordedCommands.push(command);
 
-      return peal.RecordOrganicPostMetrics(cmd, opts);
+      return peal.RecordOrganicPostMetrics(command, options);
     },
     WorkspaceOrganicAnalytics: {
       ...peal.WorkspaceOrganicAnalytics,
-      get: (id, opts) => {
+      get: (id, options) => {
         organicViewReads += 1;
 
         return overrides?.workspaceOrganicAnalyticsGet !== undefined
-          ? overrides.workspaceOrganicAnalyticsGet(id, opts)
-          : peal.WorkspaceOrganicAnalytics.get(id, opts);
+          ? overrides.workspaceOrganicAnalyticsGet(id, options)
+          : peal.WorkspaceOrganicAnalytics.get(id, options);
       },
     },
   });
@@ -335,16 +335,18 @@ describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics
     () =>
       Effect.scoped(
         Effect.gen(function* () {
-          let currentPosts: readonly NativePostMetricRow[] = Array.from({ length: 10 }, (_, idx) =>
-            makeOrganicPost(`ig_post_${String(idx + 1)}`, {
-              comments: idx + 1,
-              impressions: null,
-              likes: 20 + idx,
-              reach: 100 + idx,
-              saves: 2 + idx,
-              shares: 1 + idx,
-              views: 300 + idx,
-            }),
+          let currentPosts: readonly NativePostMetricRow[] = Array.from(
+            { length: 10 },
+            (_, index) =>
+              makeOrganicPost(`ig_post_${String(index + 1)}`, {
+                comments: index + 1,
+                impressions: null,
+                likes: 20 + index,
+                reach: 100 + index,
+                saves: 2 + index,
+                shares: 1 + index,
+                views: 300 + index,
+              }),
           );
 
           const harness = yield* makeHarness(() => Effect.succeed(currentPosts));
@@ -371,14 +373,16 @@ describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics
           expect(spy.recordedCommands).toHaveLength(10);
           const sweep1ViewReads = spy.organicViewReads();
 
-          const initialWebhookJobs = yield* harness.opStore.claimDueJobs("webhookDelivery", 20);
+          const initialWebhookJobs = yield* harness.opStore.claimDueJobs("webhookDelivery", {
+            limit: 20,
+          });
           expect(initialWebhookJobs).toHaveLength(1);
 
           // Sweep 2: exact same 10 posts (except snapshot-only `reach` changes on post 1)
           // Domain commands must drop to 0, while snapshots & analytics.synced webhook still update.
           spy.reset();
-          currentPosts = currentPosts.map((post, idx) =>
-            idx === 0 ? { ...post, reach: (post.reach ?? 0) + 50 } : post,
+          currentPosts = currentPosts.map((post, index) =>
+            index === 0 ? { ...post, reach: (post.reach ?? 0) + 50 } : post,
           );
           const summary2 = yield* syncWorkspaceMetricsOnce({
             workspaceId: harness.workspaceId,
@@ -406,13 +410,15 @@ describe("W2 — Skip unchanged RecordOrganicPostMetrics commands during metrics
           )(firstSnap?.payloadJson ?? "{}");
           expect(decodedSnap.reach).toBe(150);
 
-          const secondWebhookJobs = yield* harness.opStore.claimDueJobs("webhookDelivery", 20);
+          const secondWebhookJobs = yield* harness.opStore.claimDueJobs("webhookDelivery", {
+            limit: 20,
+          });
           expect(secondWebhookJobs).toHaveLength(1);
 
           // Sweep 3: 1 post's likes increments by +1 -> only 1 command sent, all 10 counted as synced
           spy.reset();
-          currentPosts = currentPosts.map((post, idx) =>
-            idx === 4 ? { ...post, likes: (post.likes ?? 0) + 1 } : post,
+          currentPosts = currentPosts.map((post, index) =>
+            index === 4 ? { ...post, likes: (post.likes ?? 0) + 1 } : post,
           );
           const summary3 = yield* syncWorkspaceMetricsOnce({
             workspaceId: harness.workspaceId,

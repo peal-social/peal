@@ -67,8 +67,8 @@ import { runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
 
 const utf8Decoder = new TextDecoder();
 
-const decodeRequestBody = (req: HttpClientRequest.HttpClientRequest): string =>
-  req.body._tag === "Uint8Array" ? utf8Decoder.decode(req.body.body) : "";
+const decodeRequestBody = (request: HttpClientRequest.HttpClientRequest): string =>
+  request.body._tag === "Uint8Array" ? utf8Decoder.decode(request.body.body) : "";
 
 const StartRespSchema = Schema.Struct({
   authorizationUrl: Schema.String,
@@ -118,10 +118,12 @@ const DeletionStatusGetSchema = Schema.Struct({
 });
 
 const readJsonAs = <S extends Schema.Decoder<unknown, never>>(
-  res: Response,
+  response: Response,
   schema: S,
 ): Effect.Effect<S["Type"]> =>
-  Effect.promise(() => res.json()).pipe(Effect.map((raw) => Schema.decodeUnknownSync(schema)(raw)));
+  Effect.promise(() => response.json()).pipe(
+    Effect.map((raw) => Schema.decodeUnknownSync(schema)(raw)),
+  );
 
 const makeHarness = (input: {
   readonly config?: Partial<ServerConfigValues>;
@@ -130,7 +132,7 @@ const makeHarness = (input: {
 }) =>
   Effect.gen(function* () {
     const fakeHttp = PublicHttpFake(input.onOutbound ?? (() => ({ body: "{}", status: 200 })));
-    const cfg = ServerConfigTest({
+    const config = ServerConfigTest({
       apiUrl: "https://api.peal.social",
       appUrl: "https://app.peal.social",
       ...input.config,
@@ -145,14 +147,14 @@ const makeHarness = (input: {
           )
         : OperationalStoreMemory;
     const baseInfra = Layer.mergeAll(
-      cfg,
+      config,
       fakeHttp,
       storeLayer,
       MailerMemory,
       PostHogServiceMemory,
       MediaStorageMemory,
       SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-      AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+      AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, config))),
     );
     const authAndVault = Layer.mergeAll(
       PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
@@ -184,10 +186,10 @@ const makeHarness = (input: {
     const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
     yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-    const req = (path: string, init?: RequestInit) =>
+    const request = (path: string, init?: RequestInit) =>
       Effect.promise(() => handler(new Request(`https://api.peal.social${path}`, init)));
 
-    return { req, runtime, sharedLayer };
+    return { req: request, runtime, sharedLayer };
   });
 
 const seedOwnerWorkspace = (wsId: WorkspaceId, ownerId: UserId, tokenPrefix: string) =>
@@ -293,13 +295,13 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
               `/api/oauth/${wsId}/social/instagram/start`,
               `/api/oauth/${wsId}/ads/meta/start`,
             ]) {
-              const res = yield* req(path, {
+              const response = yield* req(path, {
                 body: "{}",
                 headers: ownerAuth,
                 method: "POST",
               });
-              expect(res.status).toBe(200);
-              const started = yield* readJsonAs(res, StartRespSchema);
+              expect(response.status).toBe(200);
+              const started = yield* readJsonAs(response, StartRespSchema);
               const authUrl = new URL(started.authorizationUrl);
               expect(authUrl.protocol).toBe("https:");
               expect(authUrl.hostname).toBe("www.facebook.com");
@@ -811,15 +813,15 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
             // Verify token exchange & LinkedIn REST version headers
             const callsAfterConnect = yield* Ref.get(outboundCalls);
             const tokenExchangeCalls = callsAfterConnect.filter(
-              (c) => c.url === "https://www.linkedin.com/oauth/v2/accessToken",
+              (call) => call.url === "https://www.linkedin.com/oauth/v2/accessToken",
             );
             expect(tokenExchangeCalls[0]?.body).toContain("client_id=li_personal_cid");
             expect(tokenExchangeCalls[0]?.body).toContain("client_secret=li_personal_sec");
             expect(tokenExchangeCalls[1]?.body).toContain("client_id=li_pages_cid");
             expect(tokenExchangeCalls[1]?.body).toContain("client_secret=li_pages_sec");
 
-            const aclCall = callsAfterConnect.find((c) =>
-              c.url.includes("/rest/organizationAcls?q=roleAssignee"),
+            const aclCall = callsAfterConnect.find((call) =>
+              call.url.includes("/rest/organizationAcls?q=roleAssignee"),
             );
             expect(aclCall?.linkedinVersion).toBe(DISTILLED_LINKEDIN_VERSION);
             expect(aclCall?.restliVersion).toBe("2.0.0");
@@ -853,14 +855,14 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
     "fails closed for linkedinPage when LINKEDIN_PAGES_* is unset (separate app required) and when no administered org is returned",
     () =>
       Effect.gen(function* () {
-        const fakeEmptyOrgHttp = PublicHttpFake((req) => {
-          if (req.url.includes("/rest/organizationAcls")) {
+        const fakeEmptyOrgHttp = PublicHttpFake((request) => {
+          if (request.url.includes("/rest/organizationAcls")) {
             return { body: JSON.stringify({ elements: [] }), status: 200 };
           }
           return { body: "{}", status: 404 };
         });
 
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           linkedinClientId: Option.some("li_shared_cid"),
           linkedinClientSecret: Option.some(Redacted.make("li_shared_sec")),
           linkedinPagesClientId: Option.none(),
@@ -868,22 +870,22 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
         });
 
         const layer = Layer.mergeAll(
-          cfg,
+          config,
           fakeEmptyOrgHttp,
-          TokenVaultLive.pipe(Layer.provide(Layer.mergeAll(cfg, OperationalStoreMemory))),
+          TokenVaultLive.pipe(Layer.provide(Layer.mergeAll(config, OperationalStoreMemory))),
         );
 
         yield* Effect.gen(function* () {
           const publicHttp = yield* PublicHttp;
 
-          const err = yield* resolveSocialProfile(
+          const error = yield* resolveSocialProfile(
             publicHttp,
             "linkedin",
             "tok_page",
             {},
             "linkedinPage",
           ).pipe(Effect.flip);
-          expect(err.code).toBe("no_linkedin_organization");
+          expect(error.code).toBe("no_linkedin_organization");
 
           // Must NOT fall back to LINKEDIN_CLIENT_ID when refreshing an organization token.
           const refreshErr = yield* refreshSocialOAuthToken({
@@ -1981,11 +1983,11 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
               googleAdsClientSecret: Option.some(Redacted.make("gads_gcp_secret")),
               googleAdsDeveloperToken: Option.none(),
             },
-            onOutbound: (req) => {
-              const parsed = new URL(req.url);
+            onOutbound: (request) => {
+              const parsed = new URL(request.url);
               seenHeaders.push({
-                hasDevToken: req.headers["developer-token"] !== undefined,
-                url: req.url,
+                hasDevToken: request.headers["developer-token"] !== undefined,
+                url: request.url,
               });
 
               if (parsed.hostname === "oauth2.googleapis.com" && parsed.pathname === "/token") {
@@ -2017,7 +2019,9 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
                 parsed.pathname === "/v26/customers/4171460697/googleAds:search"
               ) {
                 const bodyText =
-                  req.body._tag === "Uint8Array" ? new TextDecoder().decode(req.body.body) : "";
+                  request.body._tag === "Uint8Array"
+                    ? new TextDecoder().decode(request.body.body)
+                    : "";
                 if (bodyText.includes("customer.currency_code")) {
                   return {
                     body: JSON.stringify({
@@ -2098,7 +2102,7 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
               headers: Headers.fromInput({ authorization: "Bearer gadsnodev_owner" }),
             });
             const connected = Object.values(adsView?.accounts ?? {}).find(
-              (a) => a.network === "google",
+              (account) => account.network === "google",
             );
             expect(connected?.displayName).toContain("4171460697");
             expect(connected?.currency).toBe("USD");
@@ -2108,9 +2112,9 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
             const adCreds = yield* vault.listWorkspaceAdCredentials(wsId);
             expect(
               adCreds.some(
-                (c) =>
-                  c.credentials.externalAccountId === "4171460697" &&
-                  c.credentials.currency === "USD",
+                (credential) =>
+                  credential.credentials.externalAccountId === "4171460697" &&
+                  credential.credentials.currency === "USD",
               ),
             ).toBe(true);
 

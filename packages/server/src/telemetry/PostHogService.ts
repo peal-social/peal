@@ -389,20 +389,20 @@ export const PostHogServiceLive: Layer.Layer<
         timestamp: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
       };
 
-      const request = yield* HttpClientRequest.post(captureUrl).pipe(
+      const maybeRequest = yield* HttpClientRequest.post(captureUrl).pipe(
         HttpClientRequest.bodyJson(payload),
         Effect.option,
       );
-      if (Option.isNone(request)) {
+      if (Option.isNone(maybeRequest)) {
         return;
       }
 
       // Telemetry capture must never fail or delay product mutations. The send starts before
       // `capture` returns: a fork that starts later sends nothing if the layer closes right after.
-      yield* publicHttp.execute(request.value).pipe(
-        Effect.tapError((err) =>
+      yield* publicHttp.execute(maybeRequest.value).pipe(
+        Effect.tapError((error) =>
           Effect.logWarning("PostHog funnel event was not sent").pipe(
-            Effect.annotateLogs({ errorTag: err._tag, event: input.event }),
+            Effect.annotateLogs({ errorTag: error._tag, event: input.event }),
           ),
         ),
         Effect.ignoreCause,
@@ -452,7 +452,8 @@ export const PostHogServiceLive: Layer.Layer<
         Effect.provide(posthogCredsLayer),
         Effect.provideService(HttpClient.HttpClient, httpClient),
         Effect.mapError(
-          (err) => new ErasureDeliveryFailed({ reason: `PostHog erasure failed: ${String(err)}` }),
+          (error) =>
+            new ErasureDeliveryFailed({ reason: `PostHog erasure failed: ${String(error)}` }),
         ),
       );
 
@@ -478,21 +479,21 @@ export const PostHogServiceLive: Layer.Layer<
           return buildCapabilitiesFromConfig(config, cached.flags);
         }
 
-        const request = yield* HttpClientRequest.post(flagsUrl).pipe(
+        const maybeRequest = yield* HttpClientRequest.post(flagsUrl).pipe(
           HttpClientRequest.bodyJson({
             api_key: config.posthogPublicKey.value,
             distinct_id: cacheKey,
           }),
           Effect.option,
         );
-        if (Option.isNone(request)) {
+        if (Option.isNone(maybeRequest)) {
           return buildCapabilitiesFromConfig(
             config,
             cached !== undefined && nowMs < cached.staleUntilMs ? cached.flags : undefined,
           );
         }
 
-        const fetched = yield* publicHttp.execute(request.value).pipe(
+        const fetched = yield* publicHttp.execute(maybeRequest.value).pipe(
           Effect.flatMap((response) =>
             response.status >= 200 && response.status < 300
               ? response.json.pipe(

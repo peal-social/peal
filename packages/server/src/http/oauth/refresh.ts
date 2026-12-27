@@ -101,9 +101,11 @@ const resolveXRefreshCredentials = (input: {
         ? { clientId: byoXApp.clientId, clientSecret: Redacted.value(byoXApp.clientSecret) }
         : null;
 
-    const creds = resolveIssuingXApp(input.config, storedClientId, byoCreds);
+    const credentials = resolveIssuingXApp(input.config, storedClientId, byoCreds);
 
-    return creds !== null ? { _tag: "ok" as const, creds } : { _tag: "unconfigured" as const };
+    return credentials !== null
+      ? { _tag: "ok" as const, creds: credentials }
+      : { _tag: "unconfigured" as const };
   });
 
 const resolveSocialRefreshCredentials = (input: {
@@ -122,10 +124,17 @@ const resolveSocialRefreshCredentials = (input: {
           scopes: input.stored.scopes,
         })
       : null;
-  const creds = resolveSocialAppCredentials(input.config, input.stored.platform, null, loginKind);
+  const credentials = resolveSocialAppCredentials(
+    input.config,
+    input.stored.platform,
+    null,
+    loginKind,
+  );
 
   return Effect.succeed(
-    creds !== null ? { _tag: "ok" as const, creds } : { _tag: "unconfigured" as const },
+    credentials !== null
+      ? { _tag: "ok" as const, creds: credentials }
+      : { _tag: "unconfigured" as const },
   );
 };
 
@@ -137,10 +146,10 @@ const executeTokenRefreshRequest = (
   Effect.gen(function* () {
     const response = yield* publicHttp.execute(request).pipe(
       Effect.mapError(
-        (err) =>
+        (error) =>
           new OAuthTokenRefreshError({
-            code: err._tag === "SsrfBlockedError" ? "http_error" : "unavailable",
-            reason: `OAuth token refresh request failed for "${providerLabel}" (${err._tag})`,
+            code: error._tag === "SsrfBlockedError" ? "http_error" : "unavailable",
+            reason: `OAuth token refresh request failed for "${providerLabel}" (${error._tag})`,
           }),
       ),
     );
@@ -177,10 +186,10 @@ const parseOAuthRefreshResponse = (input: {
     rawText: input.rawText,
   }).pipe(
     Effect.mapBoth({
-      onFailure: (err) =>
+      onFailure: (error) =>
         new OAuthTokenRefreshError({
-          code: err.code === "provider_rejected" ? "http_error" : "invalid_response",
-          reason: err.reason,
+          code: error.code === "provider_rejected" ? "http_error" : "invalid_response",
+          reason: error.reason,
         }),
       onSuccess: (parsed) => {
         let nextRefreshToken = input.existingRefreshToken;
@@ -290,8 +299,8 @@ const resolveMetaPageAccessToken = (input: {
     );
     const rawText = yield* executeTokenRefreshRequest(input.publicHttp, input.platform, request);
     const parsed = yield* decodeJsonResponse(rawText, ProfileLookupSchema);
-    const dataList = Schema.decodeUnknownOption(ProfileDataListSchema)(parsed?.data);
-    if (Option.isNone(dataList)) {
+    const maybeDataList = Schema.decodeUnknownOption(ProfileDataListSchema)(parsed?.data);
+    if (Option.isNone(maybeDataList)) {
       return yield* new OAuthTokenRefreshError({
         code: "invalid_response",
         reason: `Meta /me/accounts lookup for "${input.platform}" returned an unexpected payload`,
@@ -300,10 +309,10 @@ const resolveMetaPageAccessToken = (input: {
 
     const matchingPage =
       input.platform === "instagram"
-        ? dataList.value.find(
+        ? maybeDataList.value.find(
             (page) => page.instagram_business_account?.id === input.externalAccountId,
           )
-        : dataList.value.find((page) => page.id === input.externalAccountId);
+        : maybeDataList.value.find((page) => page.id === input.externalAccountId);
     const pageToken = matchingPage?.access_token?.trim();
 
     if (pageToken === undefined || pageToken.length === 0) {
@@ -323,14 +332,14 @@ const executeTokenUpgradeRequest = (input: {
   readonly request: HttpClientRequest.HttpClientRequest;
 }) =>
   Effect.gen(function* () {
-    const res = yield* input.publicHttp
+    const response = yield* input.publicHttp
       .execute(input.request)
       .pipe(Effect.orElseSucceed(() => null));
-    if (res === null || res.status < 200 || res.status >= 300) {
+    if (response === null || response.status < 200 || response.status >= 300) {
       return null;
     }
 
-    const rawText = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
+    const rawText = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
 
     return yield* parseOAuthTokenResponse({
       nowMs: input.nowMs,
@@ -524,8 +533,8 @@ export const canAutoRefreshAdToken = (
 ): Effect.Effect<boolean, never, ServerConfig> =>
   Effect.gen(function* () {
     const config = yield* ServerConfig;
-    const creds = resolveAdAppCredentials(config, stored.network);
-    if (creds === null) {
+    const credentials = resolveAdAppCredentials(config, stored.network);
+    if (credentials === null) {
       return false;
     }
 
@@ -582,7 +591,7 @@ export const refreshSocialOAuthToken = (
         reason: `OAuth client credentials for "${stored.platform}" are not configured`,
       });
     }
-    const creds = resolved.creds;
+    const credentials = resolved.creds;
 
     if (stored.platform === "threads") {
       const exchangeToken = resolveSelfExchangeToken({
@@ -616,12 +625,12 @@ export const refreshSocialOAuthToken = (
       });
     }
 
-    const desc = SOCIAL_OAUTH_DESCRIPTORS[stored.platform];
+    const descriptor = SOCIAL_OAUTH_DESCRIPTORS[stored.platform];
     if (stored.platform === "facebook" || stored.platform === "instagram") {
       const rotated = yield* refreshMetaLongLivedToken({
         accessToken: stored.credentials.accessToken,
-        clientId: creds.clientId,
-        clientSecret: creds.clientSecret,
+        clientId: credentials.clientId,
+        clientSecret: credentials.clientSecret,
         existingProviderUserId: stored.providerUserId ?? null,
         existingRefreshToken: stored.refreshToken,
         expiresAtMs: stored.expiresAtMs,
@@ -629,7 +638,7 @@ export const refreshSocialOAuthToken = (
         providerLabel: stored.platform,
         publicHttp,
         rawRefresh,
-        tokenUrl: desc.tokenUrl,
+        tokenUrl: descriptor.tokenUrl,
       });
 
       const rawAccess = Redacted.value(stored.credentials.accessToken).trim();
@@ -665,21 +674,21 @@ export const refreshSocialOAuthToken = (
     form.set("grant_type", "refresh_token");
     form.set("refresh_token", rawRefresh);
     if (stored.platform === "tiktok") {
-      form.set("client_key", creds.clientId);
-      form.set("client_secret", creds.clientSecret);
+      form.set("client_key", credentials.clientId);
+      form.set("client_secret", credentials.clientSecret);
     } else {
-      form.set("client_id", creds.clientId);
-      if (creds.clientSecret.length > 0 && stored.platform !== "x") {
-        form.set("client_secret", creds.clientSecret);
+      form.set("client_id", credentials.clientId);
+      if (credentials.clientSecret.length > 0 && stored.platform !== "x") {
+        form.set("client_secret", credentials.clientSecret);
       }
     }
 
-    let request = HttpClientRequest.post(desc.tokenUrl).pipe(
+    let request = HttpClientRequest.post(descriptor.tokenUrl).pipe(
       HttpClientRequest.setHeader("accept", "application/json"),
       HttpClientRequest.bodyText(form.toString(), "application/x-www-form-urlencoded"),
     );
-    if (stored.platform === "x" && creds.clientSecret.length > 0) {
-      const basic = encodeBasicAuth(creds.clientId, creds.clientSecret);
+    if (stored.platform === "x" && credentials.clientSecret.length > 0) {
+      const basic = encodeBasicAuth(credentials.clientId, credentials.clientSecret);
       request = HttpClientRequest.setHeader(request, "authorization", `Basic ${basic}`);
     }
 
@@ -694,7 +703,9 @@ export const refreshSocialOAuthToken = (
       selfExtendingToken: false,
     });
 
-    return stored.platform === "x" ? { ...refreshed, oauthClientId: creds.clientId } : refreshed;
+    return stored.platform === "x"
+      ? { ...refreshed, oauthClientId: credentials.clientId }
+      : refreshed;
   });
 
 /**
@@ -709,8 +720,8 @@ export const refreshAdOAuthToken = (
     const publicHttp = yield* PublicHttp;
     const nowMs = yield* Clock.currentTimeMillis;
 
-    const creds = resolveAdAppCredentials(config, stored.network);
-    if (creds === null) {
+    const credentials = resolveAdAppCredentials(config, stored.network);
+    if (credentials === null) {
       return yield* new OAuthTokenRefreshError({
         code: "unconfigured_credentials",
         reason: `OAuth client credentials for "${stored.network}" Ads are not configured`,
@@ -719,14 +730,14 @@ export const refreshAdOAuthToken = (
 
     const rawRefresh =
       stored.refreshToken !== null ? Redacted.value(stored.refreshToken).trim() : "";
-    const desc = AD_OAUTH_DESCRIPTORS[stored.network];
+    const descriptor = AD_OAUTH_DESCRIPTORS[stored.network];
     const providerLabel = `${stored.network} ads`;
 
     if (stored.network === "meta") {
       return yield* refreshMetaLongLivedToken({
         accessToken: stored.credentials.accessToken,
-        clientId: creds.clientId,
-        clientSecret: creds.clientSecret,
+        clientId: credentials.clientId,
+        clientSecret: credentials.clientSecret,
         existingProviderUserId: stored.providerUserId ?? null,
         existingRefreshToken: stored.refreshToken,
         expiresAtMs: stored.expiresAtMs,
@@ -734,7 +745,7 @@ export const refreshAdOAuthToken = (
         providerLabel,
         publicHttp,
         rawRefresh,
-        tokenUrl: desc.tokenUrl,
+        tokenUrl: descriptor.tokenUrl,
       });
     }
 
@@ -748,10 +759,10 @@ export const refreshAdOAuthToken = (
     const form = new URLSearchParams();
     form.set("grant_type", "refresh_token");
     form.set("refresh_token", rawRefresh);
-    form.set("client_id", creds.clientId);
-    form.set("client_secret", creds.clientSecret);
+    form.set("client_id", credentials.clientId);
+    form.set("client_secret", credentials.clientSecret);
 
-    const request = HttpClientRequest.post(desc.tokenUrl).pipe(
+    const request = HttpClientRequest.post(descriptor.tokenUrl).pipe(
       HttpClientRequest.setHeader("accept", "application/json"),
       HttpClientRequest.bodyText(form.toString(), "application/x-www-form-urlencoded"),
     );

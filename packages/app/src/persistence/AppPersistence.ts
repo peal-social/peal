@@ -193,8 +193,8 @@ export const readAnalyticsConsentRecord = (storage?: Storage): AnalyticsConsentR
     return null;
   }
 
-  const decoded = Schema.decodeOption(AnalyticsConsentRecordJson)(raw);
-  return Option.isSome(decoded) ? decoded.value : null;
+  const maybeRecord = Schema.decodeOption(AnalyticsConsentRecordJson)(raw);
+  return Option.isSome(maybeRecord) ? maybeRecord.value : null;
 };
 
 /** Persists the signed-in user's analytics consent choice in browser `localStorage`. */
@@ -202,9 +202,9 @@ export const saveAnalyticsConsentRecord = (
   record: AnalyticsConsentRecord,
   storage?: Storage,
 ): void => {
-  const encoded = Schema.encodeOption(AnalyticsConsentRecordJson)(record);
-  if (Option.isSome(encoded)) {
-    safeSetItem(resolveLocalStorage(storage), ANALYTICS_CONSENT_STORAGE_KEY, encoded.value);
+  const maybeRecordJson = Schema.encodeOption(AnalyticsConsentRecordJson)(record);
+  if (Option.isSome(maybeRecordJson)) {
+    safeSetItem(resolveLocalStorage(storage), ANALYTICS_CONSENT_STORAGE_KEY, maybeRecordJson.value);
   }
 };
 
@@ -423,8 +423,7 @@ const workspaceMetaKey = (userId: string, workspaceId: string): string =>
  * isolated per user+workspace. Review and connect links are secrets: they stay in memory only.
  */
 export const readWorkspaceLocalMeta = (
-  userId: string,
-  workspaceId: string,
+  { userId, workspaceId }: PersistedSessionScope,
   storage?: Storage,
 ): WorkspaceLocalMeta | null => {
   if (userId.trim().length === 0 || workspaceId.trim().length === 0) {
@@ -438,19 +437,19 @@ export const readWorkspaceLocalMeta = (
     return null;
   }
 
-  const decoded = Schema.decodeOption(WorkspaceLocalMetaJson)(raw);
-  if (Option.isNone(decoded)) {
+  const maybeLocalMeta = Schema.decodeOption(WorkspaceLocalMetaJson)(raw);
+  if (Option.isNone(maybeLocalMeta)) {
     return null;
   }
 
   if (holdsLegacySecret(raw)) {
-    const resaved = Schema.encodeOption(WorkspaceLocalMetaJson)(decoded.value);
-    if (Option.isSome(resaved)) {
-      safeSetItem(target, key, resaved.value);
+    const maybeLocalMetaJson = Schema.encodeOption(WorkspaceLocalMetaJson)(maybeLocalMeta.value);
+    if (Option.isSome(maybeLocalMetaJson)) {
+      safeSetItem(target, key, maybeLocalMetaJson.value);
     }
   }
 
-  return decoded.value;
+  return maybeLocalMeta.value;
 };
 
 /** Entries that belong to one user and workspace, as opposed to preferences of the browser. */
@@ -468,9 +467,13 @@ const persistenceKeyPrefixOf = (key: string): string => {
     return key;
   }
 
-  const decoded = Schema.decodeOption(QueryPersistenceKeyJson)(key);
-  if (Option.isSome(decoded) && decoded.value.length > 0 && Predicate.isString(decoded.value[0])) {
-    return decoded.value[0];
+  const maybeQueryKeyParts = Schema.decodeOption(QueryPersistenceKeyJson)(key);
+  if (
+    Option.isSome(maybeQueryKeyParts) &&
+    maybeQueryKeyParts.value.length > 0 &&
+    Predicate.isString(maybeQueryKeyParts.value[0])
+  ) {
+    return maybeQueryKeyParts.value[0];
   }
 
   return key;
@@ -524,7 +527,10 @@ const isPersistableSessionScope = (userId: string, workspaceId: string): boolean
   );
 };
 
-const wrapEvictionGuardedStorage = (storage: Storage, userId: string, prefix: string): Storage => {
+const wrapEvictionGuardedStorage = (
+  storage: Storage,
+  { prefix, userId }: { readonly prefix: string; readonly userId: string },
+): Storage => {
   const state = evictionStateFor(storage);
   const baselineAll = state.all;
   const baselineUser = state.users.get(userId) ?? 0;
@@ -587,12 +593,12 @@ export const purgeStoredSecrets = (storage?: Storage): void => {
       continue;
     }
 
-    const cleaned = Option.flatMap(
+    const maybeCleanedJson = Option.flatMap(
       Schema.decodeOption(WorkspaceLocalMetaJson)(raw),
       Schema.encodeOption(WorkspaceLocalMetaJson),
     );
-    if (Option.isSome(cleaned)) {
-      safeSetItem(target, key, cleaned.value);
+    if (Option.isSome(maybeCleanedJson)) {
+      safeSetItem(target, key, maybeCleanedJson.value);
     } else {
       safeRemoveItem(target, key);
     }
@@ -615,8 +621,7 @@ export const clearAllUserPersistence = (storage?: Storage): void => {
 
 /** Persists user+workspace-scoped client-retained metadata (never storing webhook signing secrets or share links; evicted on sign-out/erasure). */
 export const saveWorkspaceLocalMeta = (
-  userId: string,
-  workspaceId: string,
+  { userId, workspaceId }: PersistedSessionScope,
   meta: WorkspaceLocalMeta,
   storage?: Storage,
 ): void => {
@@ -624,9 +629,13 @@ export const saveWorkspaceLocalMeta = (
     return;
   }
 
-  const encoded = Schema.encodeOption(WorkspaceLocalMetaJson)(meta);
-  if (Option.isSome(encoded)) {
-    safeSetItem(resolveLocalStorage(storage), workspaceMetaKey(userId, workspaceId), encoded.value);
+  const maybeLocalMetaJson = Schema.encodeOption(WorkspaceLocalMetaJson)(meta);
+  if (Option.isSome(maybeLocalMetaJson)) {
+    safeSetItem(
+      resolveLocalStorage(storage),
+      workspaceMetaKey(userId, workspaceId),
+      maybeLocalMetaJson.value,
+    );
   }
 };
 
@@ -652,14 +661,19 @@ const resolveWritableLocalStorage = (storage?: Storage): Storage | undefined => 
  * and scoped to a real user+workspace, falling back cleanly to in-memory `KeyValueStore` in
  * unauthenticated boots, SSR/tests, and sandboxed iframes.
  */
-export const makeAppPersistenceLayer = (userId: string, workspaceId: string, storage?: Storage) => {
+export const makeAppPersistenceLayer = (
+  { userId, workspaceId }: PersistedSessionScope,
+  storage?: Storage,
+) => {
   const prefix = persistencePrefixFor(userId, workspaceId);
   const browserStorage = isPersistableSessionScope(userId, workspaceId)
     ? resolveWritableLocalStorage(storage)
     : undefined;
   const storageLayer =
     browserStorage !== undefined
-      ? KeyValueStore.layerStorage(() => wrapEvictionGuardedStorage(browserStorage, userId, prefix))
+      ? KeyValueStore.layerStorage(() =>
+          wrapEvictionGuardedStorage(browserStorage, { prefix, userId }),
+        )
       : KeyValueStore.layerMemory;
 
   return QueryPersistence.layerKvs({
@@ -706,8 +720,7 @@ export const clearUserPersistence = (userId: string, storage?: Storage): number 
 
 /** Evicts persisted Effect UI query entries for a single workspace belonging to `userId`. */
 export const clearWorkspacePersistence = (
-  userId: string,
-  workspaceId: string,
+  { userId, workspaceId }: PersistedSessionScope,
   storage?: Storage,
 ): number => {
   const target = resolveLocalStorage(storage);

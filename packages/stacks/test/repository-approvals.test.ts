@@ -27,12 +27,14 @@ describe("GitHub approvals", () => {
       for (const [logicalId, resource] of Object.entries(resources)) {
         if (
           resource.Type !== "GitHub.Secret" ||
-          readProp(resources, logicalId, "name") !== "CLOUDFLARE_API_TOKEN"
+          readProp(resources, { key: "name", logicalId }) !== "CLOUDFLARE_API_TOKEN"
         ) {
           continue;
         }
 
-        const environmentIds = upstreamResourceIds(readProp(resources, logicalId, "environment"));
+        const environmentIds = upstreamResourceIds(
+          readProp(resources, { key: "environment", logicalId }),
+        );
         assert.equal(environmentIds.length, 1, `${logicalId} must name an environment`);
 
         for (const environmentId of environmentIds) {
@@ -44,11 +46,11 @@ describe("GitHub approvals", () => {
       const mainOnly: string[] = [];
 
       for (const environmentId of environmentsWithCredentials) {
-        const reviewers = readProp(resources, environmentId, "reviewers");
+        const reviewers = readProp(resources, { key: "reviewers", logicalId: environmentId });
 
         if (reviewers === undefined) {
           assert.deepEqual(
-            readProp(resources, environmentId, "deploymentBranchPolicy"),
+            readProp(resources, { key: "deploymentBranchPolicy", logicalId: environmentId }),
             { customBranchPolicies: ["main"] },
             `${environmentId} needs the owner's approval or must be limited to main`,
           );
@@ -67,14 +69,20 @@ describe("GitHub approvals", () => {
     Effect.gen(function* () {
       const { resources } = yield* compileGlobalStack;
 
-      assert.equal(readProp(resources, "PealMainRuleset", "enforcement"), "active");
-      assert.deepEqual(readProp(resources, "PealMainRuleset", "requiredStatusChecks"), {
-        checks: [{ context: "ci", integrationId: 15368 }],
-        strictRequiredStatusChecksPolicy: false,
-      });
-      assert.isDefined(readProp(resources, "PealMainRuleset", "mergeQueue"));
+      assert.equal(
+        readProp(resources, { key: "enforcement", logicalId: "PealMainRuleset" }),
+        "active",
+      );
+      assert.deepEqual(
+        readProp(resources, { key: "requiredStatusChecks", logicalId: "PealMainRuleset" }),
+        {
+          checks: [{ context: "ci", integrationId: 15368 }],
+          strictRequiredStatusChecksPolicy: false,
+        },
+      );
+      assert.isDefined(readProp(resources, { key: "mergeQueue", logicalId: "PealMainRuleset" }));
       // 5 is GitHub's admin repository role. It can only skip the checks of a pull request.
-      assert.deepEqual(readProp(resources, "PealMainRuleset", "bypassActors"), [
+      assert.deepEqual(readProp(resources, { key: "bypassActors", logicalId: "PealMainRuleset" }), [
         { actorId: 5, actorType: "RepositoryRole", bypassMode: "pull_request" },
       ]);
     }),
@@ -83,18 +91,24 @@ describe("GitHub approvals", () => {
   it.live("keeps the publishing tokens to main and release tags", () =>
     Effect.gen(function* () {
       const { resources } = yield* compileGlobalStack;
-      assert.equal(readProp(resources, "PealPublishEnv", "name"), "publish");
-      assert.deepEqual(readProp(resources, "PealPublishEnv", "deploymentBranchPolicy"), {
-        customBranchPolicies: ["main"],
-        customTagPolicies: ["v*"],
-      });
+      assert.equal(readProp(resources, { key: "name", logicalId: "PealPublishEnv" }), "publish");
+      assert.deepEqual(
+        readProp(resources, { key: "deploymentBranchPolicy", logicalId: "PealPublishEnv" }),
+        {
+          customBranchPolicies: ["main"],
+          customTagPolicies: ["v*"],
+        },
+      );
     }),
   );
 
   it.live("asks the owner to approve npm releases", () =>
     Effect.gen(function* () {
       const { resources } = yield* compileGlobalStack;
-      assert.deepEqual(readProp(resources, "PealNpmReleaseEnv", "reviewers"), OWNER_REVIEW);
+      assert.deepEqual(
+        readProp(resources, { key: "reviewers", logicalId: "PealNpmReleaseEnv" }),
+        OWNER_REVIEW,
+      );
     }),
   );
 
@@ -103,22 +117,25 @@ describe("GitHub approvals", () => {
       const { resources } = yield* compileGlobalStack;
       const tagRulesets = Object.keys(resources).filter(
         (id) =>
-          resources[id]?.Type === "GitHub.Ruleset" && readProp(resources, id, "target") === "tag",
+          resources[id]?.Type === "GitHub.Ruleset" &&
+          readProp(resources, { key: "target", logicalId: id }) === "tag",
       );
       assert.equal(tagRulesets.length, 1);
       const [ruleset = ""] = tagRulesets;
 
-      assert.equal(readProp(resources, ruleset, "repository"), "peal");
-      assert.equal(readProp(resources, ruleset, "enforcement"), "active");
-      assert.deepEqual(readProp(resources, ruleset, "conditions"), {
+      assert.equal(readProp(resources, { key: "repository", logicalId: ruleset }), "peal");
+      assert.equal(readProp(resources, { key: "enforcement", logicalId: ruleset }), "active");
+      assert.deepEqual(readProp(resources, { key: "conditions", logicalId: ruleset }), {
         include: ["refs/tags/v*", "refs/tags/v*/**/*"],
       });
       assert.deepEqual(
-        ["creation", "update", "deletion"].map((rule) => readProp(resources, ruleset, rule)),
+        ["creation", "update", "deletion"].map((rule) =>
+          readProp(resources, { key: rule, logicalId: ruleset }),
+        ),
         [true, true, true],
       );
       // 5 is GitHub's admin repository role.
-      assert.deepEqual(readProp(resources, ruleset, "bypassActors"), [
+      assert.deepEqual(readProp(resources, { key: "bypassActors", logicalId: ruleset }), [
         { actorId: 5, actorType: "RepositoryRole", bypassMode: "always" },
       ]);
     }),

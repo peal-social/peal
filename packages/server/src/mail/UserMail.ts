@@ -39,10 +39,10 @@ const takeAllowances = (
 const refuseWithoutCounter = (
   taken: Effect.Effect<boolean, OperationalStoreError>,
 ): Effect.Effect<boolean> =>
-  Effect.catch(taken, (err) =>
+  Effect.catch(taken, (error) =>
     Effect.as(
       Effect.logError("Could not check the daily mail allowance").pipe(
-        Effect.annotateLogs({ reason: err.reason }),
+        Effect.annotateLogs({ reason: error.reason }),
       ),
       false,
     ),

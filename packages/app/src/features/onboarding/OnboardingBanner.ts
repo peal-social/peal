@@ -1,4 +1,4 @@
-import { PealButton } from "@peal/ui/app";
+import { pealButton } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 
 interface OnboardingBannerOptions<M> {
@@ -8,7 +8,7 @@ interface OnboardingBannerOptions<M> {
 }
 
 /** One line that says the content isn't real: the public demo, or the sample week of a new workspace. */
-export const OnboardingBanner = <M>(h: Html.H<M>, options: OnboardingBannerOptions<M>) =>
+export const onboardingBanner = <M>(h: Html.H<M>, options: OnboardingBannerOptions<M>) =>
   h.div
     .attr("role", "note")
     .class(
@@ -21,13 +21,13 @@ export const OnboardingBanner = <M>(h: Html.H<M>, options: OnboardingBannerOptio
           : "These are sample posts. They go away when you dismiss this.",
       ),
       options.demoMode
-        ? PealButton(h, {
+        ? pealButton(h, {
             children: ["Sign in"],
             onPress: options.onSignIn,
             size: "sm",
             variant: "secondary",
           })
-        : PealButton(h, {
+        : pealButton(h, {
             children: ["Dismiss"],
             onPress: options.onDismissSampleBanner,
             size: "sm",

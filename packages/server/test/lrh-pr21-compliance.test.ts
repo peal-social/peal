@@ -79,13 +79,13 @@ const makeRecordingPublicHttp = (
       for (const [key, value] of Object.entries(request.headers)) {
         headersRecord[key.toLowerCase()] = value;
       }
-      const res = handler(request.url, request.method, bodyText, headersRecord);
+      const response = handler(request.url, request.method, bodyText, headersRecord);
 
       return HttpClientResponse.fromWeb(
         request,
-        new Response(res.body, {
+        new Response(response.body, {
           headers: { "content-type": "application/json" },
-          status: res.status,
+          status: response.status,
         }),
       );
     }),
@@ -846,21 +846,24 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
       "deletes unclaimed SCIM user, scimSubject, and tombstone on DELETE /Users/:id while preserving claimed, soft-deactivated, multi-workspace, and account-linked users",
       () =>
         Effect.gen(function* () {
-          const ws = yield* scimWorkspace(undefined);
-          const { app, create, domain, findUser, issueToken, owner, verifyDomain } = ws;
+          const workspace = yield* scimWorkspace(undefined);
+          const { app, create, domain, findUser, issueToken, owner, verifyDomain } = workspace;
 
           const { claimedUserId, deactivatedUserId } = yield* Effect.promise(async () => {
             await verifyDomain();
             const token = await issueToken();
 
             // A) Unclaimed user with externalId -> DELETE removes user, scimSubject, and tombstone immediately
-            const unclaimed = await create(token, `unclaimed@${domain}`, {
-              externalId: "emp-unclaimed-1",
+            const unclaimed = await create(`unclaimed@${domain}`, {
+              extra: {
+                externalId: "emp-unclaimed-1",
+              },
+              token,
             });
             expect(await findUser(`unclaimed@${domain}`)).not.toBeNull();
-            expect((await app.scim(token, "DELETE", `/Users/${unclaimed.scimId}`)).status).toBe(
-              204,
-            );
+            expect(
+              (await app.scim(`/Users/${unclaimed.scimId}`, { method: "DELETE", token })).status,
+            ).toBe(204);
             expect(await findUser(`unclaimed@${domain}`)).toBeNull();
             expect(
               await app.adapter.count({
@@ -876,11 +879,16 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
             ).toBe(0);
 
             // B) Claimed user (emailVerified = true) -> DELETE preserves user and tombstone
-            const claimed = await create(token, `claimed@${domain}`, {
-              externalId: "emp-claimed-1",
+            const claimed = await create(`claimed@${domain}`, {
+              extra: {
+                externalId: "emp-claimed-1",
+              },
+              token,
             });
             await app.openVerificationMail(`claimed@${domain}`, app.newBrowser());
-            expect((await app.scim(token, "DELETE", `/Users/${claimed.scimId}`)).status).toBe(204);
+            expect(
+              (await app.scim(`/Users/${claimed.scimId}`, { method: "DELETE", token })).status,
+            ).toBe(204);
             expect(await findUser(`claimed@${domain}`)).not.toBeNull();
             expect(
               await app.adapter.count({
@@ -890,8 +898,11 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
             ).toBe(1);
 
             // C) Unverified user with another workspace membership -> preserved on DELETE
-            const multiWs = await create(token, `multiws@${domain}`, {
-              externalId: "emp-multiws-1",
+            const multiWs = await create(`multiws@${domain}`, {
+              extra: {
+                externalId: "emp-multiws-1",
+              },
+              token,
             });
             await app.saveMembership({
               email: `multiws@${domain}`,
@@ -901,12 +912,17 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
               userId: multiWs.userId,
               workspaceId: "ws_other_tenant",
             });
-            expect((await app.scim(token, "DELETE", `/Users/${multiWs.scimId}`)).status).toBe(204);
+            expect(
+              (await app.scim(`/Users/${multiWs.scimId}`, { method: "DELETE", token })).status,
+            ).toBe(204);
             expect(await findUser(`multiws@${domain}`)).not.toBeNull();
 
             // D) Unverified user with an account sign-in method -> preserved on DELETE
-            const withAccount = await create(token, `withacct@${domain}`, {
-              externalId: "emp-withacct-1",
+            const withAccount = await create(`withacct@${domain}`, {
+              extra: {
+                externalId: "emp-withacct-1",
+              },
+              token,
             });
             await app.adapter.create({
               data: {
@@ -918,17 +934,23 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
               },
               model: "account",
             });
-            expect((await app.scim(token, "DELETE", `/Users/${withAccount.scimId}`)).status).toBe(
-              204,
-            );
+            expect(
+              (await app.scim(`/Users/${withAccount.scimId}`, { method: "DELETE", token })).status,
+            ).toBe(204);
             expect(await findUser(`withacct@${domain}`)).not.toBeNull();
 
             // E) Soft deactivation (PATCH active=false) on unclaimed user -> preserves user & scimSubject for reactivation
-            const deactivated = await create(token, `softoff@${domain}`);
+            const deactivated = await create(`softoff@${domain}`, { token });
             const offPatch = patch({ op: "replace", path: "active", value: false });
             const onPatch = patch({ op: "replace", path: "active", value: true });
             expect(
-              (await app.scim(token, "PATCH", `/Users/${deactivated.scimId}`, offPatch)).status,
+              (
+                await app.scim(`/Users/${deactivated.scimId}`, {
+                  body: offPatch,
+                  method: "PATCH",
+                  token,
+                })
+              ).status,
             ).toBe(200);
             expect(await findUser(`softoff@${domain}`)).not.toBeNull();
             expect(
@@ -939,7 +961,13 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
             ).toBe(1);
             // Reactivating works cleanly
             expect(
-              (await app.scim(token, "PATCH", `/Users/${deactivated.scimId}`, onPatch)).status,
+              (
+                await app.scim(`/Users/${deactivated.scimId}`, {
+                  body: onPatch,
+                  method: "PATCH",
+                  token,
+                })
+              ).status,
             ).toBe(200);
             expect(await app.membershipOf(owner.workspaceId, deactivated.userId)).not.toBeNull();
 
@@ -966,8 +994,8 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
       "runScheduledJobRetentionOnce prunes scimIdentityTombstone rows older than 90 days and preserves newer ones",
       () =>
         Effect.gen(function* () {
-          const ws = yield* scimWorkspace(undefined);
-          const { app, create, domain, issueToken, owner, verifyDomain } = ws;
+          const workspace = yield* scimWorkspace(undefined);
+          const { app, create, domain, issueToken, owner, verifyDomain } = workspace;
 
           const nowMs = yield* Clock.currentTimeMillis;
 
@@ -976,18 +1004,26 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
             const token = await issueToken();
 
             // Create two claimed users and delete both so both produce tombstones
-            const oldLeft = await create(token, `old-left@${domain}`, {
-              externalId: "emp-old-91d",
+            const oldLeft = await create(`old-left@${domain}`, {
+              extra: {
+                externalId: "emp-old-91d",
+              },
+              token,
             });
-            const recentLeft = await create(token, `recent-left@${domain}`, {
-              externalId: "emp-recent-10d",
+            const recentLeft = await create(`recent-left@${domain}`, {
+              extra: {
+                externalId: "emp-recent-10d",
+              },
+              token,
             });
             await app.openVerificationMail(`old-left@${domain}`, app.newBrowser());
             await app.openVerificationMail(`recent-left@${domain}`, app.newBrowser());
-            expect((await app.scim(token, "DELETE", `/Users/${oldLeft.scimId}`)).status).toBe(204);
-            expect((await app.scim(token, "DELETE", `/Users/${recentLeft.scimId}`)).status).toBe(
-              204,
-            );
+            expect(
+              (await app.scim(`/Users/${oldLeft.scimId}`, { method: "DELETE", token })).status,
+            ).toBe(204);
+            expect(
+              (await app.scim(`/Users/${recentLeft.scimId}`, { method: "DELETE", token })).status,
+            ).toBe(204);
 
             // Age the first tombstone to 91 days ago; keep the second at 10 days ago
             await app.adapter.updateMany({

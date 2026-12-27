@@ -43,8 +43,8 @@ import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
 
 const utf8Decoder = new TextDecoder();
 
-const decodeRequestBody = (req: HttpClientRequest.HttpClientRequest): string =>
-  req.body._tag === "Uint8Array" ? utf8Decoder.decode(req.body.body) : "";
+const decodeRequestBody = (request: HttpClientRequest.HttpClientRequest): string =>
+  request.body._tag === "Uint8Array" ? utf8Decoder.decode(request.body.body) : "";
 
 const StartRespSchema = Schema.Struct({
   authorizationUrl: Schema.String,
@@ -94,13 +94,15 @@ const TikTokRevokeBodySchema = Schema.fromJsonString(
 const StringArrayJson = Schema.fromJsonString(Schema.Array(Schema.String));
 
 const readJsonAs = <S extends Schema.Decoder<unknown, never>>(
-  res: Response,
+  response: Response,
   schema: S,
 ): Effect.Effect<S["Type"]> =>
-  Effect.promise(() => res.json()).pipe(Effect.map((raw) => Schema.decodeUnknownSync(schema)(raw)));
+  Effect.promise(() => response.json()).pipe(
+    Effect.map((raw) => Schema.decodeUnknownSync(schema)(raw)),
+  );
 
-const extractStateCookie = (res: Response): string => {
-  const raw = res.headers.get("set-cookie") ?? "";
+const extractStateCookie = (response: Response): string => {
+  const raw = response.headers.get("set-cookie") ?? "";
   const pair = raw.split(";")[0]?.trim() ?? "";
 
   return pair;
@@ -293,7 +295,7 @@ const makeHarness = (input: {
 }) =>
   Effect.gen(function* () {
     const fakeHttp = PublicHttpFake(input.onOutbound ?? (() => ({ body: "{}", status: 200 })));
-    const cfg = ServerConfigTest({
+    const config = ServerConfigTest({
       apiUrl: "https://api.peal.social",
       appUrl: "https://app.peal.social",
       ...input.config,
@@ -308,14 +310,14 @@ const makeHarness = (input: {
           )
         : OperationalStoreMemory;
     const baseInfra = Layer.mergeAll(
-      cfg,
+      config,
       fakeHttp,
       storeLayer,
       MailerMemory,
       PostHogServiceMemory,
       MediaStorageMemory,
       SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-      AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+      AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, config))),
     );
     const authAndVault = Layer.mergeAll(
       PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
@@ -347,10 +349,10 @@ const makeHarness = (input: {
     const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
     yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-    const req = (path: string, init?: RequestInit) =>
+    const request = (path: string, init?: RequestInit) =>
       Effect.promise(() => handler(new Request(`https://api.peal.social${path}`, init)));
 
-    return { req, runtime, sharedLayer };
+    return { req: request, runtime, sharedLayer };
   });
 
 const seedOwnerWorkspace = (wsId: WorkspaceId, ownerId: UserId, tokenPrefix: string) =>
@@ -392,12 +394,12 @@ const seedOwnerWorkspace = (wsId: WorkspaceId, ownerId: UserId, tokenPrefix: str
   });
 
 const startTikTokAdAuth = (
-  req: (path: string, init?: RequestInit) => Effect.Effect<Response>,
+  request: (path: string, init?: RequestInit) => Effect.Effect<Response>,
   wsId: WorkspaceId,
   bearerToken: string,
 ) =>
   Effect.gen(function* () {
-    const res = yield* req(`/api/oauth/${wsId}/ads/tiktok/start`, {
+    const response = yield* request(`/api/oauth/${wsId}/ads/tiktok/start`, {
       body: JSON.stringify({ returnTo: `https://app.peal.social/ws-${wsId}/ads` }),
       headers: {
         authorization: `Bearer ${bearerToken}`,
@@ -405,9 +407,9 @@ const startTikTokAdAuth = (
       },
       method: "POST",
     });
-    expect(res.status).toBe(200);
-    const body = yield* readJsonAs(res, StartRespSchema);
-    const cookie = extractStateCookie(res);
+    expect(response.status).toBe(200);
+    const body = yield* readJsonAs(response, StartRespSchema);
+    const cookie = extractStateCookie(response);
 
     return { authorizationUrl: body.authorizationUrl, cookie, state: body.state };
   });
@@ -819,10 +821,10 @@ describe("TikTok Ads OAuth connect, sibling repair, and disconnect revocation", 
               { headers: ownerHeaders },
             );
             expect(fake.state.revokeCalls).toHaveLength(1);
-            const afterErr = yield* vault
+            const maybeCredentialAfterError = yield* vault
               .getAdCredential(acc1 ?? "", { workspaceId: wsId })
               .pipe(Effect.option);
-            expect(Option.isNone(afterErr)).toBe(true);
+            expect(Option.isNone(maybeCredentialAfterError)).toBe(true);
 
             // Now connect a second account and make the cross-workspace check fail: never revoke!
             const start2 = yield* startTikTokAdAuth(req, wsId, "tterr_owner");
@@ -841,10 +843,10 @@ describe("TikTok Ads OAuth connect, sibling repair, and disconnect revocation", 
               { headers: ownerHeaders },
             );
             expect(fake.state.revokeCalls).toHaveLength(1);
-            const afterScanFail = yield* vault
+            const maybeCredentialAfterScanFailure = yield* vault
               .getAdCredential(acc2 ?? "", { workspaceId: wsId })
               .pipe(Effect.option);
-            expect(Option.isNone(afterScanFail)).toBe(true);
+            expect(Option.isNone(maybeCredentialAfterScanFailure)).toBe(true);
           }).pipe(Effect.provide(sharedLayer));
         }),
       ),
@@ -928,10 +930,10 @@ describe("TikTok Ads OAuth connect, sibling repair, and disconnect revocation", 
             expect(disconnectFiber.pollUnsafe()).toBeDefined();
             yield* Fiber.join(disconnectFiber);
 
-            const after = yield* vault
+            const maybeCredential = yield* vault
               .getAdCredential(accId, { workspaceId: wsId })
               .pipe(Effect.option);
-            expect(Option.isNone(after)).toBe(true);
+            expect(Option.isNone(maybeCredential)).toBe(true);
           }).pipe(Effect.provide(sharedLayer));
         }),
       ),

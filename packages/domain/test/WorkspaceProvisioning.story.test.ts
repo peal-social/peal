@@ -37,6 +37,7 @@ const workspaceFields = {
   timeZone: TimeZone.make("UTC"),
   workspaceId: wsId,
 };
+
 const createWorkspace = [
   Story.provide(CurrentActor, person(ownerId)),
   Story.when(new CreateWorkspace(workspaceFields)),

@@ -169,10 +169,17 @@ const makeHarness = () =>
 
     const call = (
       path: string,
-      token: string,
-      body?: Schema.Json,
-      method = "POST",
-      headers: Readonly<Record<string, string>> = {},
+      {
+        body,
+        headers = {},
+        method = "POST",
+        token,
+      }: {
+        readonly body?: Schema.Json;
+        readonly headers?: Readonly<Record<string, string>>;
+        readonly method?: string;
+        readonly token: string;
+      },
     ) =>
       handler(
         new Request(`${API}${path}`, {
@@ -215,17 +222,20 @@ const withHarness = async (
 ): Promise<void> => {
   const harness = await Effect.runPromise(makeHarness());
   try {
-    const connected = await harness.call("/v1/ConnectAdAccount", OWNER, {
-      input: {
-        adAccountId: "ad_approval",
-        currency: "EUR",
-        defaultAttributionWindow: "7d_click",
-        displayName: "Synthetic Ads",
-        externalAccountId: "act_approval",
-        network: "meta",
-        vaultRef: "vault:ad_approval",
-        workspaceId,
+    const connected = await harness.call("/v1/ConnectAdAccount", {
+      body: {
+        input: {
+          adAccountId: "ad_approval",
+          currency: "EUR",
+          defaultAttributionWindow: "7d_click",
+          displayName: "Synthetic Ads",
+          externalAccountId: "act_approval",
+          network: "meta",
+          vaultRef: "vault:ad_approval",
+          workspaceId,
+        },
       },
+      token: OWNER,
     });
     expect(connected.status).toBe(200);
     if (options?.unread !== true) {
@@ -236,7 +246,10 @@ const withHarness = async (
       );
     }
     for (let attempt = 0; attempt < 50; attempt += 1) {
-      const view = await harness.call(`/v1/WorkspaceAds/${workspaceId}`, OWNER, undefined, "GET");
+      const view = await harness.call(`/v1/WorkspaceAds/${workspaceId}`, {
+        method: "GET",
+        token: OWNER,
+      });
       if ((await view.text()).includes("ad_approval")) {
         break;
       }
@@ -249,28 +262,25 @@ const withHarness = async (
 };
 
 const configure = (harness: Harness, extra: Readonly<Record<string, Schema.Json>> = {}) =>
-  harness.call(
-    "/v1/ads/accounts/ad_approval",
-    OWNER,
-    {
+  harness.call("/v1/ads/accounts/ad_approval", {
+    body: {
       currency: "EUR",
       dailyBudgetCapMinorUnits: 100_000,
       enableWrites: true,
       monthlySpendCeilingMinorUnits: 10_000_000,
       ...extra,
     },
-    "PATCH",
-  );
+    method: "PATCH",
+    token: OWNER,
+  });
 
 const proposeSheet = (
   harness: Harness,
   extra: Readonly<Record<string, Schema.Json>> = {},
   headers: Readonly<Record<string, string>> = {},
 ) =>
-  harness.call(
-    "/v1/ads/change-sheets",
-    PROPOSE_ONLY,
-    {
+  harness.call("/v1/ads/change-sheets", {
+    body: {
       adAccountId: "ad_approval",
       currency: "EUR",
       currentValue: "€5/day",
@@ -283,9 +293,10 @@ const proposeSheet = (
       targetRef: "camp_approval",
       ...extra,
     },
-    "POST",
     headers,
-  );
+    method: "POST",
+    token: PROPOSE_ONLY,
+  });
 
 const readSheet = async (response: Response) =>
   Schema.decodeUnknownSync(SheetEnvelope)(await response.json()).data;
@@ -294,23 +305,26 @@ const sheetUrl = (id: string) => `${API}/v1/ads/change-sheets/${id}`;
 
 /** The same change through the domain route that MCP, the CLI, and `/rpc` share. */
 const proposeThroughDomain = (harness: Harness, proposalId: string, dailyBudget: number) =>
-  harness.call("/v1/ProposeAdChange", PROPOSE_ONLY, {
-    input: {
-      adAccountId: "ad_approval",
-      campaignId: null,
-      currentValue: "€5/day",
-      estimatedDailySpendDeltaCents: 1,
-      field: "daily_budget",
-      kind: "updateBudget",
-      linkedPostId: null,
-      network: "meta",
-      proposalId,
-      proposedDailyBudgetCents: dailyBudget,
-      proposedValue: "€6/day",
-      rationale: "Synthetic rationale",
-      targetRef: "camp_approval",
-      workspaceId,
+  harness.call("/v1/ProposeAdChange", {
+    body: {
+      input: {
+        adAccountId: "ad_approval",
+        campaignId: null,
+        currentValue: "€5/day",
+        estimatedDailySpendDeltaCents: 1,
+        field: "daily_budget",
+        kind: "updateBudget",
+        linkedPostId: null,
+        network: "meta",
+        proposalId,
+        proposedDailyBudgetCents: dailyBudget,
+        proposedValue: "€6/day",
+        rationale: "Synthetic rationale",
+        targetRef: "camp_approval",
+        workspaceId,
+      },
     },
+    token: PROPOSE_ONLY,
   });
 
 describe("ad change approval over HTTP", () => {
@@ -323,9 +337,14 @@ describe("ad change approval over HTTP", () => {
       expect(created.proposedValue).toBe("140.00 EUR/day");
       expect(created.proposedDailyBudgetMinorUnits).toBe(14_000);
 
-      expect(await waitForCurrentBudget(harness.handler, sheetUrl(created.id), OWNER)).toBe(10_000);
+      expect(
+        await waitForCurrentBudget(harness.handler, {
+          changeSheetUrl: sheetUrl(created.id),
+          token: OWNER,
+        }),
+      ).toBe(10_000);
       const sheet = await readSheet(
-        await harness.call(`/v1/ads/change-sheets/${created.id}`, OWNER, undefined, "GET"),
+        await harness.call(`/v1/ads/change-sheets/${created.id}`, { method: "GET", token: OWNER }),
       );
       expect(sheet).toMatchObject({
         currency: "EUR",
@@ -343,10 +362,13 @@ describe("ad change approval over HTTP", () => {
     withHarness(async (harness) => {
       await configure(harness);
       const { id } = await readSheet(await proposeSheet(harness));
-      await waitForCurrentBudget(harness.handler, sheetUrl(id), OWNER);
+      await waitForCurrentBudget(harness.handler, { changeSheetUrl: sheetUrl(id), token: OWNER });
       const approve = (expectedDailyBudgetMinorUnits: number) =>
-        harness.call(`/v1/ads/change-sheets/${id}/approve`, OWNER, {
-          expectedDailyBudgetMinorUnits,
+        harness.call(`/v1/ads/change-sheets/${id}/approve`, {
+          body: {
+            expectedDailyBudgetMinorUnits,
+          },
+          token: OWNER,
         });
 
       expect((await approve(600)).status).toBe(409);
@@ -359,9 +381,12 @@ describe("ad change approval over HTTP", () => {
       async (harness) => {
         await configure(harness);
         const { id } = await readSheet(await proposeSheet(harness));
-        await waitForCurrentBudget(harness.handler, sheetUrl(id), OWNER);
-        const refused = await harness.call(`/v1/ads/change-sheets/${id}/approve`, OWNER, {
-          expectedDailyBudgetMinorUnits: 14_000,
+        await waitForCurrentBudget(harness.handler, { changeSheetUrl: sheetUrl(id), token: OWNER });
+        const refused = await harness.call(`/v1/ads/change-sheets/${id}/approve`, {
+          body: {
+            expectedDailyBudgetMinorUnits: 14_000,
+          },
+          token: OWNER,
         });
 
         expect(refused.status).toBe(409);
@@ -378,14 +403,20 @@ describe("ad change approval over HTTP", () => {
       expect((await configure(harness, { max24hBudgetDeltaPct: 10 })).status).toBe(200);
       const approve = async (proposalId: string, dailyBudget: number) => {
         expect((await proposeThroughDomain(harness, proposalId, dailyBudget)).status).toBe(200);
-        await waitForCurrentBudget(harness.handler, sheetUrl(proposalId), OWNER);
-        const response = await harness.call("/v1/ApproveAdChange", OWNER, {
-          input: {
-            adAccountId: "ad_approval",
-            expectedDailyBudgetCents: dailyBudget,
-            proposalId,
-            workspaceId,
+        await waitForCurrentBudget(harness.handler, {
+          changeSheetUrl: sheetUrl(proposalId),
+          token: OWNER,
+        });
+        const response = await harness.call("/v1/ApproveAdChange", {
+          body: {
+            input: {
+              adAccountId: "ad_approval",
+              expectedDailyBudgetCents: dailyBudget,
+              proposalId,
+              workspaceId,
+            },
           },
+          token: OWNER,
         });
 
         return { body: await response.text(), status: response.status };
@@ -419,9 +450,15 @@ describe("ad change approval over HTTP", () => {
       });
       // The ad account enforces them from now on, without waiting for a metrics sync.
       await proposeThroughDomain(harness, "prop_over", 11_100);
-      await waitForCurrentBudget(harness.handler, sheetUrl("prop_over"), OWNER);
-      const approval = await harness.call("/v1/ads/change-sheets/prop_over/approve", OWNER, {
-        expectedDailyBudgetMinorUnits: 11_100,
+      await waitForCurrentBudget(harness.handler, {
+        changeSheetUrl: sheetUrl("prop_over"),
+        token: OWNER,
+      });
+      const approval = await harness.call("/v1/ads/change-sheets/prop_over/approve", {
+        body: {
+          expectedDailyBudgetMinorUnits: 11_100,
+        },
+        token: OWNER,
       });
       expect(approval.status).toBeGreaterThanOrEqual(400);
       expect(await Effect.runPromise(harness.executor.getExecutions())).toEqual([]);
@@ -447,13 +484,16 @@ describe("ad change approval over HTTP", () => {
     withHarness(async (harness) => {
       await configure(harness);
       const { id } = await readSheet(await proposeSheet(harness));
-      await waitForCurrentBudget(harness.handler, sheetUrl(id), OWNER);
-      await harness.call(`/v1/ads/change-sheets/${id}/approve`, OWNER, {
-        expectedDailyBudgetMinorUnits: 14_000,
+      await waitForCurrentBudget(harness.handler, { changeSheetUrl: sheetUrl(id), token: OWNER });
+      await harness.call(`/v1/ads/change-sheets/${id}/approve`, {
+        body: {
+          expectedDailyBudgetMinorUnits: 14_000,
+        },
+        token: OWNER,
       });
       for (let attempt = 0; attempt < 50; attempt += 1) {
         const { status } = await readSheet(
-          await harness.call(`/v1/ads/change-sheets/${id}`, OWNER, undefined, "GET"),
+          await harness.call(`/v1/ads/change-sheets/${id}`, { method: "GET", token: OWNER }),
         );
         if (status === "verified") {
           break;
@@ -462,15 +502,18 @@ describe("ad change approval over HTTP", () => {
       }
       await configure(harness, { enableWrites: false });
 
-      const rollback = await harness.call(`/v1/ads/change-sheets/${id}/rollback`, OWNER);
+      const rollback = await harness.call(`/v1/ads/change-sheets/${id}/rollback`, { token: OWNER });
       expect(rollback.status).toBe(403);
     }));
 });
 
 /** An owner's answer in the app, which goes to the domain and not through the REST route. */
 const rejectInApp = (harness: Harness, proposalId: string) =>
-  harness.call("/v1/RejectAdChange", OWNER, {
-    input: { proposalId, reason: "Synthetic reason", workspaceId },
+  harness.call("/v1/RejectAdChange", {
+    body: {
+      input: { proposalId, reason: "Synthetic reason", workspaceId },
+    },
+    token: OWNER,
   });
 
 /** Proposes and rejects as many changes as the list holds, so that every one before leaves it. */
@@ -483,15 +526,21 @@ const fillTheList = async (harness: Harness) => {
 };
 
 const getSheet = async (harness: Harness, id: string) =>
-  readSheet(await harness.call(`/v1/ads/change-sheets/${id}`, OWNER, undefined, "GET"));
+  readSheet(await harness.call(`/v1/ads/change-sheets/${id}`, { method: "GET", token: OWNER }));
 
 const listedInApp = async (harness: Harness) => {
-  const view = await harness.call(`/v1/WorkspaceAds/${workspaceId}`, OWNER, undefined, "GET");
+  const view = await harness.call(`/v1/WorkspaceAds/${workspaceId}`, {
+    method: "GET",
+    token: OWNER,
+  });
 
   return view.text();
 };
 
-const waitForStatus = async (harness: Harness, id: string, status: string) => {
+const waitForStatus = async (
+  harness: Harness,
+  { id, status }: { readonly id: string; readonly status: string },
+) => {
   for (let attempt = 0; attempt < 100; attempt += 1) {
     if ((await getSheet(harness, id)).status === status) {
       return;
@@ -513,21 +562,27 @@ describe("an ad change that left the list of the workspace", () => {
         expect((await proposeThroughDomain(harness, "prop_app", 13_000)).status).toBe(200);
         expect((await proposeThroughDomain(harness, "prop_ran", 14_000)).status).toBe(200);
         for (const id of [rejected, verified, "prop_app", "prop_ran"]) {
-          await waitForCurrentBudget(harness.handler, sheetUrl(id), OWNER);
+          await waitForCurrentBudget(harness.handler, {
+            changeSheetUrl: sheetUrl(id),
+            token: OWNER,
+          });
         }
         expect((await rejectInApp(harness, rejected)).status).toBe(200);
         expect((await rejectInApp(harness, "prop_app")).status).toBe(200);
         for (const proposalId of [verified, "prop_ran"]) {
-          const approval = await harness.call("/v1/ApproveAdChange", OWNER, {
-            input: {
-              adAccountId: "ad_approval",
-              expectedDailyBudgetCents: 14_000,
-              proposalId,
-              workspaceId,
+          const approval = await harness.call("/v1/ApproveAdChange", {
+            body: {
+              input: {
+                adAccountId: "ad_approval",
+                expectedDailyBudgetCents: 14_000,
+                proposalId,
+                workspaceId,
+              },
             },
+            token: OWNER,
           });
           expect(approval.status).toBe(200);
-          await waitForStatus(harness, proposalId, "verified");
+          await waitForStatus(harness, { id: proposalId, status: "verified" });
         }
 
         const ids = [rejected, verified, "prop_app", "prop_ran"];
@@ -547,13 +602,18 @@ describe("an ad change that left the list of the workspace", () => {
         ]);
 
         // Answered already: it is found, and says so.
-        const approval = await harness.call("/v1/ads/change-sheets/prop_app/approve", OWNER, {
-          expectedDailyBudgetMinorUnits: 13_000,
+        const approval = await harness.call("/v1/ads/change-sheets/prop_app/approve", {
+          body: {
+            expectedDailyBudgetMinorUnits: 13_000,
+          },
+          token: OWNER,
         });
         expect(approval.status).toBe(409);
-        const rollback = await harness.call("/v1/ads/change-sheets/prop_ran/rollback", OWNER);
+        const rollback = await harness.call("/v1/ads/change-sheets/prop_ran/rollback", {
+          token: OWNER,
+        });
         expect(rollback.status).toBe(200);
-        await waitForStatus(harness, "prop_ran", "rolledBack");
+        await waitForStatus(harness, { id: "prop_ran", status: "rolledBack" });
       }),
     60_000,
   );
@@ -561,12 +621,10 @@ describe("an ad change that left the list of the workspace", () => {
   test("is not found from another workspace", () =>
     withHarness(async (harness) => {
       await proposeThroughDomain(harness, "prop_theirs", 12_000);
-      const other = await harness.call(
-        "/v1/ads/change-sheets/prop_theirs",
-        OTHER_OWNER,
-        undefined,
-        "GET",
-      );
+      const other = await harness.call("/v1/ads/change-sheets/prop_theirs", {
+        method: "GET",
+        token: OTHER_OWNER,
+      });
       expect(other.status).toBe(404);
     }));
 });
@@ -575,7 +633,7 @@ describe("paid results need ads:read", () => {
   test("a key without it reads post results only", () =>
     withHarness(async (harness) => {
       const read = async (view: string, token: string) =>
-        (await harness.call(`/v1/${view}/${workspaceId}`, token, undefined, "GET")).status;
+        (await harness.call(`/v1/${view}/${workspaceId}`, { method: "GET", token })).status;
 
       expect(await read("WorkspaceAnalytics", ORGANIC_ONLY)).toBe(403);
       expect(await read("WorkspaceAnalytics", ADS_READER)).not.toBe(403);
@@ -599,7 +657,9 @@ describe("a proposed change whose stored copy can't be saved", () => {
       expect((await readSheet(again)).id).toBe(id);
 
       // The domain holds one proposal, and it is the one that was answered.
-      expect(await waitForCurrentBudget(harness.handler, sheetUrl(id), OWNER)).toBe(10_000);
+      expect(
+        await waitForCurrentBudget(harness.handler, { changeSheetUrl: sheetUrl(id), token: OWNER }),
+      ).toBe(10_000);
       const listed = new Set((await listedInApp(harness)).match(/acs_prop_[0-9a-f]+/gu));
       expect([...listed]).toEqual([id]);
       expect(await getSheet(harness, id)).toMatchObject({
@@ -609,14 +669,17 @@ describe("a proposed change whose stored copy can't be saved", () => {
         status: "pendingApproval",
       });
 
-      const approval = await harness.call(`/v1/ads/change-sheets/${id}/approve`, OWNER, {
-        expectedDailyBudgetMinorUnits: 14_000,
+      const approval = await harness.call(`/v1/ads/change-sheets/${id}/approve`, {
+        body: {
+          expectedDailyBudgetMinorUnits: 14_000,
+        },
+        token: OWNER,
       });
       expect(approval.status).toBe(200);
-      await waitForStatus(harness, id, "verified");
-      const rollback = await harness.call(`/v1/ads/change-sheets/${id}/rollback`, OWNER);
+      await waitForStatus(harness, { id, status: "verified" });
+      const rollback = await harness.call(`/v1/ads/change-sheets/${id}/rollback`, { token: OWNER });
       expect(rollback.status).toBe(200);
-      await waitForStatus(harness, id, "rolledBack");
+      await waitForStatus(harness, { id, status: "rolledBack" });
     }));
 
   test("can still be rejected", () =>
@@ -624,7 +687,10 @@ describe("a proposed change whose stored copy can't be saved", () => {
       harness.brokenStoreMethods.add("createAdChangeSheet");
       const { id } = await readSheet(await proposeSheet(harness));
 
-      const rejection = await harness.call(`/v1/ads/change-sheets/${id}/reject`, OWNER, {});
+      const rejection = await harness.call(`/v1/ads/change-sheets/${id}/reject`, {
+        body: {},
+        token: OWNER,
+      });
       expect(rejection.status).toBe(200);
       expect((await getSheet(harness, id)).status).toBe("rejected");
     }));
@@ -636,7 +702,8 @@ describe("an answered change that can't be read back", () => {
     id: string,
     answer: "reject" | "rollback",
   ) => {
-    const send = () => harness.call(`/v1/ads/change-sheets/${id}/${answer}`, OWNER, {});
+    const send = () =>
+      harness.call(`/v1/ads/change-sheets/${id}/${answer}`, { body: {}, token: OWNER });
     harness.readBackOutage.armed = true;
     const unread = await send();
     harness.readBackOutage.armed = false;
@@ -658,7 +725,7 @@ describe("an answered change that can't be read back", () => {
       expect(text).toContain('"retryable":true');
       expect(text).not.toContain("SELECT");
 
-      await waitForStatus(harness, "prop_reject_unread", "rejected");
+      await waitForStatus(harness, { id: "prop_reject_unread", status: "rejected" });
       expect((await send()).status).toBe(409);
     }));
 
@@ -666,11 +733,17 @@ describe("an answered change that can't be read back", () => {
     withHarness(async (harness) => {
       await configure(harness);
       await proposeThroughDomain(harness, "prop_rollback_unread", 14_000);
-      await waitForCurrentBudget(harness.handler, sheetUrl("prop_rollback_unread"), OWNER);
-      await harness.call("/v1/ads/change-sheets/prop_rollback_unread/approve", OWNER, {
-        expectedDailyBudgetMinorUnits: 14_000,
+      await waitForCurrentBudget(harness.handler, {
+        changeSheetUrl: sheetUrl("prop_rollback_unread"),
+        token: OWNER,
       });
-      await waitForStatus(harness, "prop_rollback_unread", "verified");
+      await harness.call("/v1/ads/change-sheets/prop_rollback_unread/approve", {
+        body: {
+          expectedDailyBudgetMinorUnits: 14_000,
+        },
+        token: OWNER,
+      });
+      await waitForStatus(harness, { id: "prop_rollback_unread", status: "verified" });
 
       const { send, status, text } = await answerDuringOutage(
         harness,
@@ -681,7 +754,7 @@ describe("an answered change that can't be read back", () => {
       expect(text).toContain("is being rolled back");
       expect(text).not.toContain("SELECT");
 
-      await waitForStatus(harness, "prop_rollback_unread", "rolledBack");
+      await waitForStatus(harness, { id: "prop_rollback_unread", status: "rolledBack" });
       expect((await send()).status).toBe(409);
     }));
 });

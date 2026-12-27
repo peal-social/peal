@@ -11,6 +11,7 @@ const MAX_STORED_BYTES = 4 * maxAdProposalsLength;
 const PART_LENGTH = 8 * 1024 * 1024;
 
 const JsonText = Schema.fromJsonString(Schema.Unknown);
+
 const isStoredAds = Schema.is(
   Schema.Struct({
     state: Schema.Struct({

@@ -124,13 +124,13 @@ describe("Production dogfooding regressions", () => {
     "routes private S3/R2 browser previews through authenticated /api/media/view redirect, lists workspace media, and removes deleted assets via DomainSync",
     () =>
       Effect.gen(function* () {
-        const srv = yield* makeTestServer();
+        const server = yield* makeTestServer();
         const wsId = "ws_media_priv";
         const otherWsId = "ws_media_other";
         const ownerKey = "peal_sk_owner_media_test_key";
         const otherKey = "peal_sk_other_media_test_key";
 
-        yield* srv.auth.registerApiKey({
+        yield* server.auth.registerApiKey({
           apiKeyId: ApiKeyId.make("key_owner_media"),
           revoked: false,
           role: "owner",
@@ -139,7 +139,7 @@ describe("Production dogfooding regressions", () => {
           userId: UserId.make("user_owner_media"),
           workspaceId: WorkspaceId.make(wsId),
         });
-        yield* srv.auth.registerApiKey({
+        yield* server.auth.registerApiKey({
           apiKeyId: ApiKeyId.make("key_other_media"),
           revoked: false,
           role: "owner",
@@ -150,7 +150,7 @@ describe("Production dogfooding regressions", () => {
         });
 
         const presignRes = yield* Effect.promise(() =>
-          srv.handler(
+          server.handler(
             new Request("https://api.peal.example/api/media/presign", {
               body: JSON.stringify({
                 byteSize: 128,
@@ -178,12 +178,12 @@ describe("Production dogfooding regressions", () => {
 
         // Unauthenticated and cross-tenant preview requests fail closed.
         const unauthView = yield* Effect.promise(() =>
-          srv.handler(new Request(presigned.publicUrl, { method: "GET" })),
+          server.handler(new Request(presigned.publicUrl, { method: "GET" })),
         );
         expect(unauthView.status).toBe(401);
 
         const crossTenantView = yield* Effect.promise(() =>
-          srv.handler(
+          server.handler(
             new Request(presigned.publicUrl, {
               headers: { authorization: `Bearer ${otherKey}` },
               method: "GET",
@@ -194,7 +194,7 @@ describe("Production dogfooding regressions", () => {
 
         // Authorized workspace member receives a 302 redirect to a SigV4 presigned GET URL.
         const okView = yield* Effect.promise(() =>
-          srv.handler(
+          server.handler(
             new Request(presigned.publicUrl, {
               headers: { authorization: `Bearer ${ownerKey}` },
               method: "GET",
@@ -208,7 +208,7 @@ describe("Production dogfooding regressions", () => {
         expect(okView.headers.get("cache-control")).toBe("private, max-age=600");
 
         // Legacy unsigned private R2 URLs in peal_media_assets are normalized on list.
-        yield* srv.store.saveMediaAsset({
+        yield* server.store.saveMediaAsset({
           byteSize: 256,
           contentType: "image/jpeg",
           createdAtIso: "2026-12-20T00:00:00.000Z",
@@ -220,7 +220,7 @@ describe("Production dogfooding regressions", () => {
         });
 
         const listRes = yield* Effect.promise(() =>
-          srv.handler(
+          server.handler(
             new Request(`https://api.peal.example/api/media/${wsId}`, {
               headers: { authorization: `Bearer ${ownerKey}` },
               method: "GET",
@@ -230,14 +230,14 @@ describe("Production dogfooding regressions", () => {
         expect(listRes.status).toBe(200);
         const listJson = yield* Effect.promise(() => listRes.json());
         const listed = Schema.decodeUnknownSync(MediaListResSchema)(listJson);
-        expect(listed.mediaAssets.map((a) => a.id)).toContain(mediaId);
-        expect(listed.mediaAssets.find((a) => a.id === "med_legacy_02")?.publicUrl).toBe(
+        expect(listed.mediaAssets.map((asset) => asset.id)).toContain(mediaId);
+        expect(listed.mediaAssets.find((asset) => asset.id === "med_legacy_02")?.publicUrl).toBe(
           `https://api.peal.example/api/media/view/${wsId}/med_legacy_02`,
         );
 
         // Reserve + Delete via /v1/DeleteMediaAsset removes the row from OperationalStore via DomainSync.
         const reserveRes = yield* Effect.promise(() =>
-          srv.handler(
+          server.handler(
             new Request("https://api.peal.example/v1/ReserveMediaUpload", {
               body: JSON.stringify({
                 commandId: "cmd_res_01",
@@ -262,7 +262,7 @@ describe("Production dogfooding regressions", () => {
         expect(reserveRes.status).toBe(200);
 
         const deleteRes = yield* Effect.promise(() =>
-          srv.handler(
+          server.handler(
             new Request("https://api.peal.example/v1/DeleteMediaAsset", {
               body: JSON.stringify({
                 commandId: "cmd_del_01",
@@ -283,7 +283,7 @@ describe("Production dogfooding regressions", () => {
         expect(deleteRes.status).toBe(200);
 
         const listAfterDelete = yield* Effect.promise(() =>
-          srv.handler(
+          server.handler(
             new Request(`https://api.peal.example/api/media/${wsId}`, {
               headers: { authorization: `Bearer ${ownerKey}` },
               method: "GET",
@@ -292,7 +292,7 @@ describe("Production dogfooding regressions", () => {
         );
         const afterJson = yield* Effect.promise(() => listAfterDelete.json());
         const after = Schema.decodeUnknownSync(MediaListResSchema)(afterJson);
-        expect(after.mediaAssets.map((a) => a.id)).not.toContain(mediaId);
+        expect(after.mediaAssets.map((asset) => asset.id)).not.toContain(mediaId);
       }).pipe(Effect.scoped),
   );
 
@@ -300,9 +300,9 @@ describe("Production dogfooding regressions", () => {
     "returns currentSessionId, currentSessionToken, and linked OAuth providers from /api/session",
     () =>
       Effect.gen(function* () {
-        const srv = yield* makeTestServer();
+        const server = yield* makeTestServer();
         const signUpRes = yield* Effect.promise(() =>
-          srv.handler(
+          server.handler(
             new Request("https://api.peal.example/api/auth/sign-up/email", {
               body: JSON.stringify({
                 email: "linked-owner@peal.example",
@@ -332,8 +332,8 @@ describe("Production dogfooding regressions", () => {
         expect(userId.length).toBeGreaterThan(0);
 
         yield* Effect.promise(async () => {
-          const ctx = await srv.betterAuth.auth.$context;
-          await ctx.adapter.create({
+          const context = await server.betterAuth.auth.$context;
+          await context.adapter.create({
             data: {
               accountId: "google-sub-123",
               createdAt: new Date(),
@@ -346,7 +346,7 @@ describe("Production dogfooding regressions", () => {
         });
 
         const sessionRes = yield* Effect.promise(() =>
-          srv.handler(
+          server.handler(
             new Request("https://api.peal.example/api/session", {
               headers: { cookie: cookiePair },
               method: "GET",
@@ -376,10 +376,10 @@ describe("Production dogfooding regressions", () => {
     () =>
       Effect.gen(function* () {
         let requestsMade = 0;
-        const client = HttpClient.make((req) => {
+        const client = HttpClient.make((request) => {
           requestsMade += 1;
           return Effect.succeed(
-            HttpClientResponse.fromWeb(req, new Response("Forbidden", { status: 403 })),
+            HttpClientResponse.fromWeb(request, new Response("Forbidden", { status: 403 })),
           );
         });
 

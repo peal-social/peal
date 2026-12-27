@@ -16,6 +16,7 @@ import type { ProfileId } from "@peal/shared/Ids";
 import { AdAccountId, AdCampaignId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import { isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -183,7 +184,11 @@ const resolveAdAccountSyncCurrency = (input: {
 
     if (normalizeAdCurrency(input.credentials.currency) !== resolvedCurrency) {
       yield* input.vault
-        .updateAdAccountCurrency(input.workspaceId, input.accountRefId, resolvedCurrency)
+        .updateAdAccountCurrency({
+          workspaceId: input.workspaceId,
+          adAccountId: input.accountRefId,
+          currency: resolvedCurrency,
+        })
         .pipe(
           catchAndWarnWorkerFailure({
             entityId: input.accountRefId,
@@ -332,12 +337,12 @@ const handleTikTokUpstreamRevocation = (input: {
     }
 
     // A reconnect during this sweep replaces the token. Never disconnect over a stale one.
-    const current = yield* input.vault
+    const maybeCurrentCredential = yield* input.vault
       .getAdCredential(input.accountRefId, { workspaceId: input.workspaceId })
       .pipe(Effect.option);
     if (
-      Option.isNone(current) ||
-      Redacted.value(current.value.credentials.accessToken) !==
+      Option.isNone(maybeCurrentCredential) ||
+      Redacted.value(maybeCurrentCredential.value.credentials.accessToken) !==
         Redacted.value(input.credentials.accessToken)
     ) {
       return false;
@@ -530,7 +535,7 @@ const recordSnapshotsSafely = (input: {
   readonly rows: readonly RecordAnalyticsSnapshotInput[];
   readonly workspaceId: WorkspaceId;
 }): Effect.Effect<RecordAnalyticsSnapshotsResult> => {
-  if (input.rows.length === 0) {
+  if (Array.isReadonlyArrayEmpty(input.rows)) {
     return Effect.succeed(EMPTY_SNAPSHOT_WRITE);
   }
 
@@ -1190,7 +1195,11 @@ const syncRefreshedSocialProfile = (input: {
         Effect.gen(function* () {
           if (handle !== input.currentVaultHandle) {
             yield* input.vault
-              .updateSocialAccountHandle(input.workspaceId, input.accountRefId, handle)
+              .updateSocialAccountHandle({
+                workspaceId: input.workspaceId,
+                socialAccountId: input.accountRefId,
+                handle,
+              })
               .pipe(
                 catchAndWarnWorkerFailure({
                   entityId: input.accountRefId,
@@ -1229,7 +1238,7 @@ const syncRefreshedSocialProfile = (input: {
 
 const fetchNativePostsWithProfile = (input: {
   readonly accountRefId: string;
-  readonly adapter: SocialAdapterRegistry["Service"]["get"] extends (p: never) => infer A
+  readonly adapter: SocialAdapterRegistry["Service"]["get"] extends (platform: never) => infer A
     ? A
     : never;
   readonly credentials: StoredSocialCredential["credentials"];
@@ -1368,14 +1377,14 @@ export const evaluateMetaUsageHeader = (
   if (rawHeader === null || rawHeader === undefined || rawHeader.trim().length === 0) {
     return { action: "normal", maxPct: 0 };
   }
-  const decoded = Schema.decodeOption(MetaAppUsageSchema)(rawHeader);
-  if (decoded._tag === "None") {
+  const maybeUsage = Schema.decodeOption(MetaAppUsageSchema)(rawHeader);
+  if (maybeUsage._tag === "None") {
     return { action: "normal", maxPct: 0 };
   }
   const maxPct = Math.max(
-    decoded.value.call_count ?? 0,
-    decoded.value.total_cputime ?? 0,
-    decoded.value.total_time ?? 0,
+    maybeUsage.value.call_count ?? 0,
+    maybeUsage.value.total_cputime ?? 0,
+    maybeUsage.value.total_time ?? 0,
   );
   if (maxPct >= 85) {
     return { action: "pause", maxPct };
@@ -1619,7 +1628,7 @@ export const syncWorkspaceMetricsUnserialized = (
           : "platforms",
       ),
     );
-    if (socialCreds.length === 0 && adCreds.length === 0) {
+    if (Array.isReadonlyArrayEmpty(socialCreds) && adCreds.length === 0) {
       return EMPTY_METRICS_SYNC_SUMMARY;
     }
 
@@ -1627,7 +1636,7 @@ export const syncWorkspaceMetricsUnserialized = (
     const [connectionsView, adsView] = yield* loadMetricsSyncViews({
       headers,
       needAds: adCreds.length > 0,
-      needConnections: socialCreds.length > 0,
+      needConnections: Array.isReadonlyArrayNonEmpty(socialCreds),
       peal,
       workspaceId,
     });
@@ -1641,7 +1650,10 @@ export const syncWorkspaceMetricsUnserialized = (
             stored.paused === true ||
             (connectionsView !== null && domainConnection === undefined)
           ) {
-            forgetSocialAccountPollingState(vault, input.workspaceId, stored.accountRefId);
+            forgetSocialAccountPollingState(vault, {
+              workspaceId: input.workspaceId,
+              accountRefId: stored.accountRefId,
+            });
             return;
           }
 
@@ -1651,7 +1663,10 @@ export const syncWorkspaceMetricsUnserialized = (
               : stored.xAnalyticsOptIn;
 
           if (stored.platform === "x" && !effectiveXOptIn) {
-            forgetSocialAccountPollingState(vault, input.workspaceId, stored.accountRefId);
+            forgetSocialAccountPollingState(vault, {
+              workspaceId: input.workspaceId,
+              accountRefId: stored.accountRefId,
+            });
             xAccountsSkippedOptOut += 1;
             return;
           }
@@ -1666,13 +1681,12 @@ export const syncWorkspaceMetricsUnserialized = (
             return;
           }
           if (
-            !shouldSyncSocialAccountNow(
-              vault,
-              input.workspaceId,
-              stored.accountRefId,
+            !shouldSyncSocialAccountNow(vault, {
+              workspaceId: input.workspaceId,
+              accountRefId: stored.accountRefId,
               nowMs,
-              input.respectPollingCadence,
-            )
+              respectPollingCadence: input.respectPollingCadence,
+            })
           ) {
             return;
           }
@@ -1683,7 +1697,11 @@ export const syncWorkspaceMetricsUnserialized = (
             domainConnection.xAnalyticsOptIn !== stored.xAnalyticsOptIn
           ) {
             yield* vault
-              .updateXAnalyticsOptIn(input.workspaceId, stored.accountRefId, effectiveXOptIn)
+              .updateXAnalyticsOptIn({
+                workspaceId: input.workspaceId,
+                socialAccountId: stored.accountRefId,
+                enabled: effectiveXOptIn,
+              })
               .pipe(
                 catchAndWarnWorkerFailure({
                   entityId: stored.accountRefId,
@@ -1722,18 +1740,20 @@ export const syncWorkspaceMetricsUnserialized = (
             workspaceId,
           });
           if (!verification.active) {
-            forgetSocialAccountPollingState(vault, input.workspaceId, stored.accountRefId);
+            forgetSocialAccountPollingState(vault, {
+              workspaceId: input.workspaceId,
+              accountRefId: stored.accountRefId,
+            });
             return;
           }
 
-          recordSocialAccountSyncSuccess(
-            vault,
-            input.workspaceId,
-            stored.accountRefId,
-            nowMs,
-            newestPostAtFromPosts(posts),
-            socialServerScopeForServiceUrl(stored.credentials.serviceUrl),
-          );
+          recordSocialAccountSyncSuccess(vault, {
+            workspaceId: input.workspaceId,
+            accountRefId: stored.accountRefId,
+            lastSyncedAt: nowMs,
+            newestPostAt: newestPostAtFromPosts(posts),
+            serverScope: socialServerScopeForServiceUrl(stored.credentials.serviceUrl),
+          });
 
           yield* syncRefreshedSocialProfile({
             accountRefId: stored.accountRefId,

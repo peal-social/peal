@@ -113,6 +113,7 @@ const AuthTablesPresentRowSchema = Schema.Struct({
   has_session: Schema.Boolean,
   has_verification: Schema.Boolean,
 });
+
 const AuthDeletedIdRowSchema = Schema.Struct({ id: Schema.String });
 
 export interface AuthRetentionSummary {
@@ -131,8 +132,7 @@ const drainExpiredAuthBatches = (
     readonly { readonly id: string }[],
     SqlError.SqlError | Schema.SchemaError
   >,
-  batchSize: number,
-  maxBatches: number,
+  { batchSize, maxBatches }: { readonly batchSize: number; readonly maxBatches: number },
 ): Effect.Effect<number, SqlError.SqlError | Schema.SchemaError> =>
   Effect.gen(function* () {
     let total = 0;
@@ -195,11 +195,10 @@ export const pruneExpiredAuthRowsOnce = (
         `,
       });
 
-      authSessionsPruned = yield* drainExpiredAuthBatches(
-        deleteSessionBatch(undefined),
+      authSessionsPruned = yield* drainExpiredAuthBatches(deleteSessionBatch(undefined), {
         batchSize,
         maxBatches,
-      );
+      });
     }
 
     let authVerificationsPruned = 0;
@@ -219,11 +218,10 @@ export const pruneExpiredAuthRowsOnce = (
         `,
       });
 
-      authVerificationsPruned = yield* drainExpiredAuthBatches(
-        deleteVerificationBatch(undefined),
+      authVerificationsPruned = yield* drainExpiredAuthBatches(deleteVerificationBatch(undefined), {
         batchSize,
         maxBatches,
-      );
+      });
     }
 
     return { authSessionsPruned, authVerificationsPruned };
@@ -783,6 +781,7 @@ const TOKEN_HEALTH_LOOPS: ReadonlyArray<readonly [PealWorkerName, TokenHealthSer
   ["token-health", "platforms"],
   ["token-health-independent", "independent"],
 ];
+
 const METRICS_SYNC_LOOPS: ReadonlyArray<readonly [PealWorkerName, MetricsSyncPart]> = [
   ["metrics-sync", "platforms"],
   ["metrics-sync-ads", "ads"],

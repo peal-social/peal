@@ -68,36 +68,36 @@ const makeCountingPostgresSqlLayer = (databaseUrl: string) => {
   const executedSql: string[] = [];
   const rawSqlLayer = makePostgresSqlLayer(Redacted.make(databaseUrl), 1);
 
-  const wrapConnection = (conn: Connection): Connection => ({
+  const wrapConnection = (connection: Connection): Connection => ({
     execute: (query, params, transformRows) => {
       executedSql.push(query);
 
-      return conn.execute(query, params, transformRows);
+      return connection.execute(query, params, transformRows);
     },
     executeRaw: (query, params) => {
       executedSql.push(query);
 
-      return conn.executeRaw(query, params);
+      return connection.executeRaw(query, params);
     },
     executeStream: (query, params, transformRows) => {
       executedSql.push(query);
 
-      return conn.executeStream(query, params, transformRows);
+      return connection.executeStream(query, params, transformRows);
     },
     executeUnprepared: (query, params, transformRows) => {
       executedSql.push(query);
 
-      return conn.executeUnprepared(query, params, transformRows);
+      return connection.executeUnprepared(query, params, transformRows);
     },
     executeValues: (query, params) => {
       executedSql.push(query);
 
-      return conn.executeValues(query, params);
+      return connection.executeValues(query, params);
     },
     executeValuesUnprepared: (query, params) => {
       executedSql.push(query);
 
-      return conn.executeValuesUnprepared(query, params);
+      return connection.executeValuesUnprepared(query, params);
     },
   });
 
@@ -192,18 +192,18 @@ const signUpWithCookie = async (
   handler: (request: Request) => Promise<Response>,
   email: string,
 ) => {
-  const res = await handler(
+  const response = await handler(
     new Request(`${API_URL}/api/auth/sign-up/email`, {
       body: JSON.stringify({ email, name: "Synthetic Owner", password: PASSWORD }),
       headers: { "content-type": "application/json", origin: APP_URL },
       method: "POST",
     }),
   );
-  expect(res.status).toBe(200);
-  const rawCookie = res.headers.get("set-cookie") ?? "";
+  expect(response.status).toBe(200);
+  const rawCookie = response.headers.get("set-cookie") ?? "";
   const cookie = rawCookie.split(";")[0] ?? "";
   expect(cookie.length).toBeGreaterThan(0);
-  const parsed = Schema.decodeUnknownSync(SignUpBodySchema)(await res.json());
+  const parsed = Schema.decodeUnknownSync(SignUpBodySchema)(await response.json());
 
   return { cookie, userId: parsed.user.id };
 };
@@ -213,15 +213,15 @@ describe("Deferred linkedProviders lookup", () => {
     "skips Better Auth account queries during cookie auth and loads linkedProviders only on /api/session",
     () =>
       Effect.gen(function* () {
-        const srv = yield* makeTestServer();
+        const server = yield* makeTestServer();
         const { cookie, userId } = yield* Effect.promise(() =>
-          signUpWithCookie(srv.handler, "linked-defer@peal.example"),
+          signUpWithCookie(server.handler, "linked-defer@peal.example"),
         );
         const { userId: otherUserId } = yield* Effect.promise(() =>
-          signUpWithCookie(srv.handler, "linked-other@peal.example"),
+          signUpWithCookie(server.handler, "linked-other@peal.example"),
         );
 
-        yield* srv.store.upsertMembership({
+        yield* server.store.upsertMembership({
           email: "linked-defer@peal.example",
           mfaEnabled: false,
           name: "Synthetic Owner",
@@ -230,10 +230,10 @@ describe("Deferred linkedProviders lookup", () => {
           workspaceId: "ws_linked_defer",
         });
 
-        const ctx = yield* Effect.promise(() => srv.betterAuth.auth.$context);
+        const context = yield* Effect.promise(() => server.betterAuth.auth.$context);
         yield* Effect.promise(async () => {
           const now = new Date();
-          await ctx.adapter.create({
+          await context.adapter.create({
             data: {
               accessToken: "synthetic_oauth_access_token_google",
               accountId: "google-sub-defer-1",
@@ -244,7 +244,7 @@ describe("Deferred linkedProviders lookup", () => {
             },
             model: "account",
           });
-          await ctx.adapter.create({
+          await context.adapter.create({
             data: {
               accessToken: "synthetic_oauth_access_token_google_dup",
               accountId: "google-sub-defer-2",
@@ -255,7 +255,7 @@ describe("Deferred linkedProviders lookup", () => {
             },
             model: "account",
           });
-          await ctx.adapter.create({
+          await context.adapter.create({
             data: {
               accessToken: "synthetic_oauth_access_token_github",
               accountId: "github-sub-defer",
@@ -266,7 +266,7 @@ describe("Deferred linkedProviders lookup", () => {
             },
             model: "account",
           });
-          await ctx.adapter.create({
+          await context.adapter.create({
             data: {
               accountId: "blank-provider-defer",
               createdAt: now,
@@ -276,7 +276,7 @@ describe("Deferred linkedProviders lookup", () => {
             },
             model: "account",
           });
-          await ctx.adapter.create({
+          await context.adapter.create({
             data: {
               accountId: "other-user-saml",
               createdAt: now,
@@ -289,8 +289,8 @@ describe("Deferred linkedProviders lookup", () => {
         });
 
         const accountFindManyCalls: { readonly select: readonly string[] | undefined }[] = [];
-        const originalFindMany = ctx.adapter.findMany.bind(ctx.adapter);
-        ctx.adapter.findMany = (params) => {
+        const originalFindMany = context.adapter.findMany.bind(context.adapter);
+        context.adapter.findMany = (params) => {
           if (params.model === "account") {
             accountFindManyCalls.push({ select: params.select });
           }
@@ -299,12 +299,12 @@ describe("Deferred linkedProviders lookup", () => {
         };
 
         // Normal cookie-authenticated request check via AuthService.resolveHeaders
-        const actor = yield* srv.auth.resolveHeaders(HttpHeaders.fromInput({ cookie }));
+        const actor = yield* server.auth.resolveHeaders(HttpHeaders.fromInput({ cookie }));
         expect(actor._tag).toBe("Member");
         const accountReadsDuringAuth = accountFindManyCalls.length;
 
         // Direct getSession check
-        const session = yield* srv.betterAuth.getSession(new globalThis.Headers({ cookie }));
+        const session = yield* server.betterAuth.getSession(new globalThis.Headers({ cookie }));
         expect(session?.userId).toBe(userId);
         const accountReadsDuringGetSession = accountFindManyCalls.length - accountReadsDuringAuth;
 
@@ -314,7 +314,7 @@ describe("Deferred linkedProviders lookup", () => {
         // /api/session loads normalized, deduplicated non-credential linkedProviders for this user only
         accountFindManyCalls.length = 0;
         const sessionRes = yield* Effect.promise(() =>
-          srv.handler(
+          server.handler(
             new Request(`${API_URL}/api/session`, {
               headers: { cookie },
               method: "GET",
@@ -334,14 +334,14 @@ describe("Deferred linkedProviders lookup", () => {
 
   it.effect("falls back to linkedProviders: [] on /api/session when account lookup fails", () =>
     Effect.gen(function* () {
-      const srv = yield* makeTestServer();
+      const server = yield* makeTestServer();
       const { cookie, userId } = yield* Effect.promise(() =>
-        signUpWithCookie(srv.handler, "linked-fallback@peal.example"),
+        signUpWithCookie(server.handler, "linked-fallback@peal.example"),
       );
 
-      const ctx = yield* Effect.promise(() => srv.betterAuth.auth.$context);
+      const context = yield* Effect.promise(() => server.betterAuth.auth.$context);
       yield* Effect.promise(async () => {
-        await ctx.adapter.create({
+        await context.adapter.create({
           data: {
             accountId: "google-sub-fallback",
             createdAt: new Date(),
@@ -353,8 +353,8 @@ describe("Deferred linkedProviders lookup", () => {
         });
       });
 
-      const originalFindMany = ctx.adapter.findMany.bind(ctx.adapter);
-      ctx.adapter.findMany = (params) => {
+      const originalFindMany = context.adapter.findMany.bind(context.adapter);
+      context.adapter.findMany = (params) => {
         if (params.model === "account") {
           return Promise.reject(new Error("synthetic account read failure"));
         }
@@ -362,11 +362,11 @@ describe("Deferred linkedProviders lookup", () => {
         return originalFindMany(params);
       };
 
-      const directExit = yield* Effect.exit(srv.betterAuth.listLinkedProviders(userId));
+      const directExit = yield* Effect.exit(server.betterAuth.listLinkedProviders(userId));
       expect(Exit.isFailure(directExit)).toBe(true);
 
       const sessionRes = yield* Effect.promise(() =>
-        srv.handler(
+        server.handler(
           new Request(`${API_URL}/api/session`, {
             headers: { cookie },
             method: "GET",
@@ -388,13 +388,13 @@ describe("Deferred linkedProviders lookup", () => {
       Effect.gen(function* () {
         const dbUrl = yield* ownDatabase;
         const counting = makeCountingPostgresSqlLayer(dbUrl);
-        const srv = yield* makeTestServer(counting.layer);
+        const server = yield* makeTestServer(counting.layer);
 
         const { cookie, userId } = yield* Effect.promise(() =>
-          signUpWithCookie(srv.handler, "pg-linked-defer@peal.example"),
+          signUpWithCookie(server.handler, "pg-linked-defer@peal.example"),
         );
 
-        yield* srv.store.upsertMembership({
+        yield* server.store.upsertMembership({
           email: "pg-linked-defer@peal.example",
           mfaEnabled: false,
           name: "Synthetic Owner",
@@ -403,9 +403,9 @@ describe("Deferred linkedProviders lookup", () => {
           workspaceId: "ws_pg_linked_defer",
         });
 
-        const ctx = yield* Effect.promise(() => srv.betterAuth.auth.$context);
+        const context = yield* Effect.promise(() => server.betterAuth.auth.$context);
         yield* Effect.promise(async () => {
-          await ctx.adapter.create({
+          await context.adapter.create({
             data: {
               accessToken: "synthetic_pg_oauth_access_token",
               accountId: "google-pg-sub-123",
@@ -420,25 +420,29 @@ describe("Deferred linkedProviders lookup", () => {
 
         // Direct getSession: 2 SQL statements (session + user), 0 account queries
         counting.executedSql.length = 0;
-        const session = yield* srv.betterAuth.getSession(new globalThis.Headers({ cookie }));
+        const session = yield* server.betterAuth.getSession(new globalThis.Headers({ cookie }));
         expect(session?.userId).toBe(userId);
         const getSessionQueries = [...counting.executedSql];
-        expect(getSessionQueries.filter((q) => /\bfrom\s+"?account"?\b/iu.test(q))).toHaveLength(0);
+        expect(
+          getSessionQueries.filter((query) => /\bfrom\s+"?account"?\b/iu.test(query)),
+        ).toHaveLength(0);
         expect(getSessionQueries).toHaveLength(2);
 
         // Normal cookie-authenticated check: 3 SQL statements (session + user + member/billing), 0 account queries
         counting.executedSql.length = 0;
-        const actor = yield* srv.auth.resolveHeaders(HttpHeaders.fromInput({ cookie }));
+        const actor = yield* server.auth.resolveHeaders(HttpHeaders.fromInput({ cookie }));
         expect(actor._tag).toBe("Member");
         const authQueries = [...counting.executedSql];
-        const authAccountQueries = authQueries.filter((q) => /\bfrom\s+"?account"?\b/iu.test(q));
+        const authAccountQueries = authQueries.filter((query) =>
+          /\bfrom\s+"?account"?\b/iu.test(query),
+        );
         expect(authAccountQueries).toHaveLength(0);
         expect(authQueries).toHaveLength(3);
 
         // GET /api/session: loads linkedProviders via providerId-only projection
         counting.executedSql.length = 0;
         const sessionRes = yield* Effect.promise(() =>
-          srv.handler(
+          server.handler(
             new Request(`${API_URL}/api/session`, {
               headers: { cookie },
               method: "GET",
@@ -449,8 +453,8 @@ describe("Deferred linkedProviders lookup", () => {
         const sessionJson = yield* Effect.promise(() => sessionRes.json());
         const sessionBody = Schema.decodeUnknownSync(SessionBodySchema)(sessionJson);
         const sessionQueries = [...counting.executedSql];
-        const sessionAccountQueries = sessionQueries.filter((q) =>
-          /\bfrom\s+"?account"?\b/iu.test(q),
+        const sessionAccountQueries = sessionQueries.filter((query) =>
+          /\bfrom\s+"?account"?\b/iu.test(query),
         );
 
         expect(sessionBody.authenticated).toBe(true);
@@ -471,7 +475,7 @@ const SQL_REASON = "SqlError: SELECT * FROM peal_synthetic: connection refused";
 /** A signed-up owner of `ws_outage`, on a server whose store and Better Auth tables can break. */
 const makeOutageServer = Effect.gen(function* () {
   const broken = new Set<string>();
-  const srv = yield* makeTestServer(undefined, (inner) =>
+  const server = yield* makeTestServer(undefined, (inner) =>
     breakableStore(
       inner,
       (method) => broken.has(method),
@@ -479,9 +483,9 @@ const makeOutageServer = Effect.gen(function* () {
     ),
   );
   const { cookie, userId } = yield* Effect.promise(() =>
-    signUpWithCookie(srv.handler, "outage@peal.example"),
+    signUpWithCookie(server.handler, "outage@peal.example"),
   );
-  yield* srv.store.upsertMembership({
+  yield* server.store.upsertMembership({
     email: "outage@peal.example",
     mfaEnabled: false,
     name: "Synthetic Owner",
@@ -490,7 +494,7 @@ const makeOutageServer = Effect.gen(function* () {
     workspaceId: "ws_outage",
   });
 
-  const { adapter } = yield* Effect.promise(() => srv.betterAuth.auth.$context);
+  const { adapter } = yield* Effect.promise(() => server.betterAuth.auth.$context);
   const brokenModels = new Set<string>();
   const findOne = adapter.findOne.bind(adapter);
   adapter.findOne = (params) =>
@@ -503,7 +507,7 @@ const makeOutageServer = Effect.gen(function* () {
     method = body === undefined ? "GET" : "POST",
   ) =>
     Effect.promise(async () => {
-      const res = await srv.handler(
+      const response = await server.handler(
         new Request(`${API_URL}${path}`, {
           headers: { "content-type": "application/json", origin: APP_URL, ...headers },
           method,
@@ -511,35 +515,35 @@ const makeOutageServer = Effect.gen(function* () {
         }),
       );
 
-      return { headers: res.headers, status: res.status, text: await res.text() };
+      return { headers: response.headers, status: response.status, text: await response.text() };
     });
 
-  return { ...srv, broken, brokenModels, cookie, request };
+  return { ...server, broken, brokenModels, cookie, request };
 });
 
 describe("a caller Peal can't look up", () => {
   it.live("is asked to try again by /api/session, and is only signed out without a session", () =>
     Effect.gen(function* () {
-      const srv = yield* makeOutageServer;
-      const session = (cookie: string) => srv.request("/api/session", { cookie });
+      const server = yield* makeOutageServer;
+      const session = (cookie: string) => server.request("/api/session", { cookie });
 
       const forged = yield* session("better-auth.session_token=unknown.signature");
       expect(forged.status).toBe(200);
       expect(forged.text).toContain('"authenticated":false');
 
-      srv.brokenModels.add("session");
-      const unread = yield* session(srv.cookie);
+      server.brokenModels.add("session");
+      const unread = yield* session(server.cookie);
       expect(unread.status).toBe(503);
       expect(unread.text).not.toContain("SELECT");
-      srv.brokenModels.clear();
+      server.brokenModels.clear();
 
-      srv.broken.add("listMembershipsForUser");
-      const withoutWorkspaces = yield* session(srv.cookie);
+      server.broken.add("listMembershipsForUser");
+      const withoutWorkspaces = yield* session(server.cookie);
       expect(withoutWorkspaces.status).toBe(503);
       expect(withoutWorkspaces.text).not.toContain("SELECT");
-      srv.broken.clear();
+      server.broken.clear();
 
-      const recovered = yield* session(srv.cookie);
+      const recovered = yield* session(server.cookie);
       expect(recovered.status).toBe(200);
       expect(recovered.text).toContain("ws_outage");
     }).pipe(Effect.scoped),
@@ -547,8 +551,8 @@ describe("a caller Peal can't look up", () => {
 
   it.live("is signed out once their session has expired", () =>
     Effect.gen(function* () {
-      const srv = yield* makeOutageServer;
-      const { adapter } = yield* Effect.promise(() => srv.betterAuth.auth.$context);
+      const server = yield* makeOutageServer;
+      const { adapter } = yield* Effect.promise(() => server.betterAuth.auth.$context);
       yield* Effect.promise(() =>
         adapter.updateMany({
           model: "session",
@@ -557,15 +561,15 @@ describe("a caller Peal can't look up", () => {
         }),
       );
 
-      const res = yield* srv.request("/api/session", { cookie: srv.cookie });
-      expect(res.status).toBe(200);
-      expect(res.text).toContain('"authenticated":false');
+      const response = yield* server.request("/api/session", { cookie: server.cookie });
+      expect(response.status).toBe(200);
+      expect(response.text).toContain('"authenticated":false');
     }).pipe(Effect.scoped),
   );
 
   it.live("gets a retryable answer on REST, RPC and MCP instead of a refusal", () =>
     Effect.gen(function* () {
-      const srv = yield* makeOutageServer;
+      const server = yield* makeOutageServer;
       const key = { authorization: "Bearer peal_sk_synthetic_unread" };
       const rpc = `${JSON.stringify({
         _tag: "Request",
@@ -586,28 +590,28 @@ describe("a caller Peal can't look up", () => {
       });
 
       // The same key is refused while the store works: it doesn't know it.
-      expect((yield* srv.request("/v1/profiles", key)).status).toBe(401);
-      expect((yield* srv.request("/v1/WorkspaceMembers/ws_outage", key)).status).toBe(401);
-      expect((yield* srv.request("/rpc", key, rpc)).text).toContain("NotSignedIn");
-      const refused = yield* srv.request("/api/mcp", key, initialize);
+      expect((yield* server.request("/v1/profiles", key)).status).toBe(401);
+      expect((yield* server.request("/v1/WorkspaceMembers/ws_outage", key)).status).toBe(401);
+      expect((yield* server.request("/rpc", key, rpc)).text).toContain("NotSignedIn");
+      const refused = yield* server.request("/api/mcp", key, initialize);
       expect(refused.status).toBe(401);
       expect(refused.headers.get("www-authenticate")).toContain("Bearer");
 
-      srv.broken.add("resolveApiKeyAuthContext");
-      const rest = yield* srv.request("/v1/profiles", key);
+      server.broken.add("resolveApiKeyAuthContext");
+      const rest = yield* server.request("/v1/profiles", key);
       expect(rest.status).toBe(503);
       expect(rest.text).toContain('"code":"UPSTREAM_UNAVAILABLE"');
       expect(rest.text).toContain('"retryable":true');
 
-      const domain = yield* srv.request("/v1/WorkspaceMembers/ws_outage", key);
+      const domain = yield* server.request("/v1/WorkspaceMembers/ws_outage", key);
       expect(domain.status).toBe(503);
       expect(domain.text).toContain("SignInCheckUnavailable");
 
-      const overRpc = yield* srv.request("/rpc", key, rpc);
+      const overRpc = yield* server.request("/rpc", key, rpc);
       expect(overRpc.text).toContain("SignInCheckUnavailable");
       expect(overRpc.text).not.toContain("NotSignedIn");
 
-      const mcp = yield* srv.request("/api/mcp", key, initialize);
+      const mcp = yield* server.request("/api/mcp", key, initialize);
       expect(mcp.status).toBe(503);
       expect(mcp.headers.get("www-authenticate")).toBeNull();
 
@@ -619,40 +623,40 @@ describe("a caller Peal can't look up", () => {
 
   it.live("is never taken for a person without a workspace, or for a stranger", () =>
     Effect.gen(function* () {
-      const srv = yield* makeOutageServer;
+      const server = yield* makeOutageServer;
       const answerTo = (headers: Readonly<Record<string, string>>) =>
-        srv.auth.resolveHeaders(HttpHeaders.fromInput(headers)).pipe(
+        server.auth.resolveHeaders(HttpHeaders.fromInput(headers)).pipe(
           Effect.result,
           Effect.map((outcome) =>
             Result.isFailure(outcome) ? outcome.failure._tag : outcome.success._tag,
           ),
         );
 
-      const member = yield* answerTo({ cookie: srv.cookie });
+      const member = yield* answerTo({ cookie: server.cookie });
       expect(member).toBe("Member");
 
-      srv.broken.add("resolveMemberAuthContext");
-      const withoutMembership = yield* answerTo({ cookie: srv.cookie });
+      server.broken.add("resolveMemberAuthContext");
+      const withoutMembership = yield* answerTo({ cookie: server.cookie });
       expect(withoutMembership).toBe("SignInCheckUnavailable");
-      srv.broken.clear();
+      server.broken.clear();
 
-      srv.brokenModels.add("session");
-      const withoutSession = yield* answerTo({ cookie: srv.cookie });
+      server.brokenModels.add("session");
+      const withoutSession = yield* answerTo({ cookie: server.cookie });
       expect(withoutSession).toBe("SignInCheckUnavailable");
-      srv.brokenModels.clear();
+      server.brokenModels.clear();
 
       const oauth = { authorization: "Bearer opaque_synthetic_token" };
       const unknownToken = yield* answerTo(oauth);
       expect(unknownToken).toBe("NotSignedIn");
-      srv.brokenModels.add("oauthAccessToken");
+      server.brokenModels.add("oauthAccessToken");
       const unreadToken = yield* answerTo(oauth);
       expect(unreadToken).toBe("SignInCheckUnavailable");
-      srv.brokenModels.clear();
+      server.brokenModels.clear();
 
       const link = { "x-peal-review-token": "rev_synthetic_unread" };
       const unknownLink = yield* answerTo(link);
       expect(unknownLink).toBe("NotSignedIn");
-      srv.broken.add("findVisitorTokenByHash");
+      server.broken.add("findVisitorTokenByHash");
       const unreadLink = yield* answerTo(link);
       expect(unreadLink).toBe("SignInCheckUnavailable");
     }).pipe(Effect.scoped),
@@ -660,7 +664,7 @@ describe("a caller Peal can't look up", () => {
 
   it.live("is told apart from a forged signed token when the signing keys can't be read", () =>
     Effect.gen(function* () {
-      const srv = yield* makeOutageServer;
+      const server = yield* makeOutageServer;
       const encode = (value: Schema.Json) =>
         Buffer.from(JSON.stringify(value)).toString("base64url");
       const forged = [
@@ -668,7 +672,7 @@ describe("a caller Peal can't look up", () => {
         encode({ sub: "usr_forged" }),
         Buffer.from("synthetic signature").toString("base64url"),
       ].join(".");
-      const { adapter } = yield* Effect.promise(() => srv.betterAuth.auth.$context);
+      const { adapter } = yield* Effect.promise(() => server.betterAuth.auth.$context);
       const findMany = adapter.findMany.bind(adapter);
       let keysBroken = true;
       adapter.findMany = (params) =>
@@ -676,11 +680,11 @@ describe("a caller Peal can't look up", () => {
           ? Promise.reject(new Error(SQL_REASON))
           : findMany(params);
 
-      const unread = yield* srv.betterAuth.verifyOAuthBearer(forged).pipe(Effect.flip);
+      const unread = yield* server.betterAuth.verifyOAuthBearer(forged).pipe(Effect.flip);
       expect(unread._tag).toBe("CredentialReadError");
 
       keysBroken = false;
-      const refused = yield* srv.betterAuth.verifyOAuthBearer(forged);
+      const refused = yield* server.betterAuth.verifyOAuthBearer(forged);
       expect(refused.active).toBe(false);
     }).pipe(Effect.scoped),
   );
@@ -689,12 +693,12 @@ describe("a caller Peal can't look up", () => {
 describe("a directory's token that can't be looked up", () => {
   it.live("is asked for again, and only an unknown one is refused", () =>
     Effect.gen(function* () {
-      const srv = yield* makeOutageServer;
-      const list = srv.request("/api/auth/scim/v2/Users", {
+      const server = yield* makeOutageServer;
+      const list = server.request("/api/auth/scim/v2/Users", {
         authorization: "Bearer peal_scim_synthetic_unread",
       });
 
-      srv.broken.add("findScimByTokenHash");
+      server.broken.add("findScimByTokenHash");
       const unread = yield* list;
       expect(unread.status).toBe(503);
       expect(unread.headers.get("www-authenticate")).toBeNull();
@@ -704,7 +708,7 @@ describe("a directory's token that can't be looked up", () => {
         schemas: ["urn:ietf:params:scim:api:messages:2.0:Error"],
         status: "503",
       });
-      srv.broken.clear();
+      server.broken.clear();
 
       const unknown = yield* list;
       expect(unknown.status).toBe(401);
@@ -717,8 +721,8 @@ describe("a directory's token that can't be looked up", () => {
 describe("the enterprise settings of a workspace", () => {
   it.live("fail as a whole when one of their reads fails, instead of showing it as empty", () =>
     Effect.gen(function* () {
-      const srv = yield* makeOutageServer;
-      const state = srv.request("/api/enterprise/ws_outage/state", { cookie: srv.cookie });
+      const server = yield* makeOutageServer;
+      const state = server.request("/api/enterprise/ws_outage/state", { cookie: server.cookie });
       expect((yield* state).status).toBe(200);
 
       for (const read of [
@@ -731,11 +735,11 @@ describe("the enterprise settings of a workspace", () => {
         "listOAuthApps",
         "listWorkspaceMembers",
       ]) {
-        srv.broken.add(read);
-        const res = yield* state;
-        expect({ read, status: res.status }).toEqual({ read, status: 503 });
-        expect(res.text).not.toContain("SELECT");
-        srv.broken.clear();
+        server.broken.add(read);
+        const response = yield* state;
+        expect({ read, status: response.status }).toEqual({ read, status: 503 });
+        expect(response.text).not.toContain("SELECT");
+        server.broken.clear();
       }
     }).pipe(Effect.scoped),
   );
@@ -779,28 +783,28 @@ describe("workspace settings and files that can't be read or saved", () => {
 
   it.live("are answered with a retryable 503 that tells nothing about the store", () =>
     Effect.gen(function* () {
-      const srv = yield* makeOutageServer;
+      const server = yield* makeOutageServer;
 
       for (const [method, verb, path, body] of calls) {
-        srv.broken.add(method);
-        const res = yield* srv.request(path, { cookie: srv.cookie }, body, verb);
-        srv.broken.clear();
-        expect({ method, path, status: res.status }).toEqual({ method, path, status: 503 });
-        expect(res.text).toContain("Try again in a moment.");
-        expect(res.text).not.toContain("SELECT");
+        server.broken.add(method);
+        const response = yield* server.request(path, { cookie: server.cookie }, body, verb);
+        server.broken.clear();
+        expect({ method, path, status: response.status }).toEqual({ method, path, status: 503 });
+        expect(response.text).toContain("Try again in a moment.");
+        expect(response.text).not.toContain("SELECT");
       }
 
       // The same requests are answered for what they are once the store works.
       const statuses = yield* Effect.forEach(
         [
-          srv.request(
+          server.request(
             `${settings}/api-keys/key_unread`,
-            { cookie: srv.cookie },
+            { cookie: server.cookie },
             undefined,
             "DELETE",
           ),
-          srv.request(`${settings}/api-keys`, { cookie: srv.cookie }, newKey),
-          srv.request("/api/media/view/ws_outage/med_unread", { cookie: srv.cookie }),
+          server.request(`${settings}/api-keys`, { cookie: server.cookie }, newKey),
+          server.request("/api/media/view/ws_outage/med_unread", { cookie: server.cookie }),
         ],
         Effect.map(({ status }) => status),
         { concurrency: 1 },
@@ -811,16 +815,16 @@ describe("workspace settings and files that can't be read or saved", () => {
 
   it.live("don't tell why Better Auth couldn't list or remove a connected app", () =>
     Effect.gen(function* () {
-      const srv = yield* makeOutageServer;
-      const { adapter } = yield* Effect.promise(() => srv.betterAuth.auth.$context);
+      const server = yield* makeOutageServer;
+      const { adapter } = yield* Effect.promise(() => server.betterAuth.auth.$context);
       adapter.findMany = () => Promise.reject(new Error(SQL_REASON));
-      srv.brokenModels.add("oauthConsent");
+      server.brokenModels.add("oauthConsent");
 
       const answers = [
-        yield* srv.request(`${settings}/oauth-grants`, { cookie: srv.cookie }),
-        yield* srv.request(
+        yield* server.request(`${settings}/oauth-grants`, { cookie: server.cookie }),
+        yield* server.request(
           `${settings}/oauth-grants/grant_unread`,
-          { cookie: srv.cookie },
+          { cookie: server.cookie },
           undefined,
           "DELETE",
         ),

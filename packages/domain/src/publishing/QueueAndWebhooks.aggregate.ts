@@ -53,7 +53,9 @@ export const applyQueueSlotChange = (
     byMinute.set(minuteOfWeek(slot), slot);
   }
 
-  return [...byMinute.values()].toSorted((a, b) => minuteOfWeek(a) - minuteOfWeek(b));
+  return [...byMinute.values()].toSorted(
+    (first, second) => minuteOfWeek(first) - minuteOfWeek(second),
+  );
 };
 
 export class ChangeQueueSlots extends Domain.Command("ChangeQueueSlots", {
@@ -76,25 +78,25 @@ export const QueueState = Schema.Struct({
 export class Queue extends Domain.Aggregate("Queue", {
   commands: [ConfigureQueueSlots, ChangeQueueSlots],
   decide: {
-    ChangeQueueSlots: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:write", "workspace:write");
+    ChangeQueueSlots: Effect.fn(function* (state, command) {
+      yield* requireWorkspaceAccess(command.workspaceId, "workspace:write", "workspace:write");
 
       return [
         new QueueSlotsConfigured({
-          slots: applyQueueSlotChange(state.slots, cmd.add, cmd.remove),
-          timeZone: cmd.timeZone,
-          workspaceId: cmd.workspaceId,
+          slots: applyQueueSlotChange(state.slots, command.add, command.remove),
+          timeZone: command.timeZone,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    ConfigureQueueSlots: Effect.fn(function* (_state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:write", "workspace:write");
+    ConfigureQueueSlots: Effect.fn(function* (_state, command) {
+      yield* requireWorkspaceAccess(command.workspaceId, "workspace:write", "workspace:write");
 
       return [
         new QueueSlotsConfigured({
-          slots: cmd.slots,
-          timeZone: cmd.timeZone,
-          workspaceId: cmd.workspaceId,
+          slots: command.slots,
+          timeZone: command.timeZone,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
@@ -107,7 +109,7 @@ export class Queue extends Domain.Aggregate("Queue", {
   },
   id: WorkspaceId,
   initial: { slots: [], timeZone: null },
-  keyOf: (cmd) => cmd.workspaceId,
+  keyOf: (command) => command.workspaceId,
   state: QueueState,
 }) {}
 
@@ -183,31 +185,31 @@ export const WebhookEndpointState = Schema.Union([
 export class WebhookEndpoint extends Domain.Aggregate("WebhookEndpoint", {
   commands: [RegisterWebhookEndpoint, RevokeWebhookEndpoint],
   decide: {
-    RegisterWebhookEndpoint: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "register a webhook endpoint");
+    RegisterWebhookEndpoint: Effect.fn(function* (state, command) {
+      yield* requireHumanOwner(command.workspaceId, "register a webhook endpoint");
 
       if (state._tag !== "Absent") {
         return yield* new WebhookAlreadyExists();
       }
 
-      if (cmd.events.length === 0) {
+      if (command.events.length === 0) {
         return yield* new EmptyWebhookEvents();
       }
 
       return [
         new WebhookEndpointRegistered({
-          endpointId: cmd.endpointId,
-          events: [...new Set(cmd.events)],
-          secret: cmd.secret,
-          url: cmd.url,
-          workspaceId: cmd.workspaceId,
+          endpointId: command.endpointId,
+          events: [...new Set(command.events)],
+          secret: command.secret,
+          url: command.url,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    RevokeWebhookEndpoint: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "revoke a webhook endpoint");
+    RevokeWebhookEndpoint: Effect.fn(function* (state, command) {
+      yield* requireHumanOwner(command.workspaceId, "revoke a webhook endpoint");
 
-      if (state._tag === "Absent" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag === "Absent" || state.workspaceId !== command.workspaceId) {
         return yield* new WebhookNotFound();
       }
 
@@ -217,8 +219,8 @@ export class WebhookEndpoint extends Domain.Aggregate("WebhookEndpoint", {
 
       return [
         new WebhookEndpointRevoked({
-          endpointId: cmd.endpointId,
-          workspaceId: cmd.workspaceId,
+          endpointId: command.endpointId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
@@ -239,7 +241,7 @@ export class WebhookEndpoint extends Domain.Aggregate("WebhookEndpoint", {
   },
   id: WebhookEndpointId,
   initial: { _tag: "Absent" },
-  keyOf: (cmd) => cmd.endpointId,
+  keyOf: (command) => command.endpointId,
   reply: {
     RegisterWebhookEndpoint: (state) => ({
       endpointId: state._tag === "Active" ? state.endpointId : WebhookEndpointId.make("absent"),

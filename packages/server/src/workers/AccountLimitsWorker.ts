@@ -68,10 +68,10 @@ export const accountsOverLimit = (
 ): readonly EncryptedOAuthTokenRecord[] =>
   accounts
     .toSorted(
-      (a, b) =>
-        Number(b.keepOnDowngrade === true) - Number(a.keepOnDowngrade === true) ||
-        (activity.get(b.accountRefId) ?? 0) - (activity.get(a.accountRefId) ?? 0) ||
-        a.accountRefId.localeCompare(b.accountRefId),
+      (left, right) =>
+        Number(right.keepOnDowngrade === true) - Number(left.keepOnDowngrade === true) ||
+        (activity.get(right.accountRefId) ?? 0) - (activity.get(left.accountRefId) ?? 0) ||
+        left.accountRefId.localeCompare(right.accountRefId),
     )
     .slice(limit);
 
@@ -186,7 +186,11 @@ export const runAccountLimitsOnce: Effect.Effect<
           ),
           Effect.flatMap((recorded) =>
             recorded === null
-              ? store.setTokenPaused(token.workspaceId, token.accountRefId, paused)
+              ? store.setTokenPaused({
+                  workspaceId: token.workspaceId,
+                  accountRefId: token.accountRefId,
+                  paused,
+                })
               : followAccountPause(store, {
                   paused,
                   socialAccountId: token.accountRefId,

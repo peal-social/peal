@@ -29,11 +29,15 @@ const dropOldest = (prefix: string, maxBytes: number): void => {
 };
 
 /** Keeps a file, in place of the workspace's oldest ones, then anyone's, when there is no room. */
-export const putLocalMedia = (
-  workspaceId: string,
-  mediaAssetId: string,
-  entry: LocalMediaObject,
-): void => {
+export const putLocalMedia = ({
+  workspaceId,
+  mediaAssetId,
+  entry,
+}: {
+  readonly workspaceId: string;
+  readonly mediaAssetId: string;
+  readonly entry: LocalMediaObject;
+}): void => {
   const { byteLength } = entry.bytes;
   dropOldest(`${workspaceId}/`, MAX_LOCAL_MEDIA_WORKSPACE_BYTES - byteLength);
   dropOldest("", MAX_LOCAL_MEDIA_TOTAL_BYTES - byteLength);

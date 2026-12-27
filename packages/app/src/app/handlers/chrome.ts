@@ -1,4 +1,5 @@
 import type { PealThemeMode } from "@peal/ui/app";
+import * as Array from "effect/Array";
 import { Command } from "effect/ui";
 import { isLiveBrowserSession, setActiveBackendWorkspaceId } from "../../api/PealBackendClient.ts";
 import {
@@ -419,7 +420,7 @@ export const chromeHandlers = {
       ...syncDraftsForWorkspace(workspace),
     });
 
-    return commands.length > 0 ? nextState.run(...commands) : nextState;
+    return Array.isReadonlyArrayNonEmpty(commands) ? nextState.run(...commands) : nextState;
   },
 
   ChangedSystemTheme: (

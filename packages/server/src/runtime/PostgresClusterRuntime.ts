@@ -16,6 +16,7 @@ import type {
 } from "alchemy/Workers/ObjectHost";
 import { callOnce, ObjectState, parseObjectName } from "alchemy/Workers/ObjectHost";
 import { storageCallbacks } from "alchemy/Workers/StorageCallbacks";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as ClusterWorkflowEngine from "effect/cluster/ClusterWorkflowEngine";
 import * as SingleRunner from "effect/cluster/SingleRunner";
@@ -49,10 +50,12 @@ import {
 import { isUnkeptInput, UNLOGGED_VIEW_OBJECTS, withRecentSources } from "./ViewStorage.ts";
 
 const MAX_CACHED_INSTANCES = 4096;
+
 /** Characters of stored text the cached objects keep in memory together: 256 MiB at two bytes each. */
 export const MaxCachedLength = Context.Reference<number>("Peal/MaxCachedLength", {
   defaultValue: () => 128 * 1024 * 1024,
 });
+
 /**
  * The largest message PostgreSQL may send, in bytes. A row above it cannot be read any more, so it
  * stays well above the largest value the server stores (see `maxWorkspacePostsLength`). The driver
@@ -64,11 +67,13 @@ const ALARMS_INDEX_NAME = "alchemy_domain_objects_alarms";
 const CALLBACKS_INDEX_NAME = "alchemy_domain_objects_callbacks";
 const DOMAIN_RETENTION_BATCH_SIZE = 1000;
 const DOMAIN_RETENTION_MAX_BATCHES_PER_KIND = 50;
+
 /** How long work the database refused waits before it is tried again: 1 second, doubling to a minute. */
 const RECOVERY_SCHEDULE = Schedule.min([
   Schedule.exponential("1 second"),
   Schedule.spaced("1 minute"),
 ]).pipe(Schedule.jittered);
+
 const CANCELLED_SCHEDULED_VALUE = JSON.stringify("cancelled");
 
 /** Default retention windows for `alchemy_domain_objects` dedupe rows (matching upstream EffectCluster defaults). */
@@ -118,10 +123,12 @@ const AgedPostMetricKeyRowSchema = Schema.Struct({ metric_key: Schema.String });
 const POST_METRIC_SNAPSHOT_OBJECT_PREFIX = "Peal.PostMetricSnapshotAggregate/";
 const ISO_TIMESTAMP_PATTERN =
   "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$";
+
 const RetentionWorkspaceRowSchema = Schema.Struct({
   view_kind: Schema.Literals(["ads", "analytics"]),
   workspace_id: Schema.String,
 });
+
 const JsonUnknownSchema = Schema.fromJsonString(Schema.Unknown);
 const encodeJsonUnknown = Schema.encodeEffect(JsonUnknownSchema);
 const decodeJsonUnknown = Schema.decodeEffect(JsonUnknownSchema);
@@ -134,7 +141,9 @@ const isFiniteNumber = Schema.is(Schema.Finite);
  * key space around them.
  */
 const LOG_PREFIXES = ["entry:", "event:", "in:"] as const;
+
 const isLogKey = (key: string): boolean => LOG_PREFIXES.some((prefix) => key.startsWith(prefix));
+
 /**
  * Single-node queue drain leases kept in memory only.
  * `PostgresClusterRuntime` runs one `RunningObjectInstance` per `fullId` on a single node
@@ -146,9 +155,12 @@ const EPHEMERAL_STORAGE_KEYS: ReadonlySet<string> = new Set([
   "inbox-lease",
   "drain-lease",
 ]);
+
 const isEphemeralKey = (key: string): boolean => EPHEMERAL_STORAGE_KEYS.has(key);
+
 /** Where a prefix ends, in the `C` order the keys are stored in. */
 const endOfPrefix = (prefix: string): string => `${prefix.slice(0, -1)};`;
+
 /** SQL string literal for a compile-time `LOG_PREFIXES` boundary. */
 const keyLiteral = (bound: string): string => `'${bound.replaceAll("'", "''")}'`;
 
@@ -319,6 +331,7 @@ const isPropertyKeyString = Schema.is(Schema.String);
 const workspaceCacheInvalidators = new Set<
   (workspaceId: string, deletedObjects: ReadonlySet<string>) => Effect.Effect<void>
 >();
+
 const domainKeyPruners = new Set<(rows: readonly DeletedDomainRow[]) => void>();
 
 /**
@@ -369,7 +382,7 @@ const backfillMissingDomainTimestamps = (sql: SqlClient, now: number, kind: Doma
       `;
 
 const notifyPrunedDomainRows = (rows: readonly DeletedDomainRow[]): void => {
-  if (rows.length === 0) {
+  if (Array.isReadonlyArrayEmpty(rows)) {
     return;
   }
   for (const prune of domainKeyPruners) {
@@ -379,7 +392,7 @@ const notifyPrunedDomainRows = (rows: readonly DeletedDomainRow[]): void => {
 
 const sweepDomainRetentionKind = (
   sql: SqlClient,
-  deleteBatchQuery: (req: {
+  deleteBatchQuery: (request: {
     readonly cutoff: number;
     readonly mode: DomainRetentionMode;
     readonly prefix: string;
@@ -452,8 +465,8 @@ export const listPostgresRetentionWorkspaces = (
       }
 
       return {
-        adsWorkspaces: Array.from(ads).toSorted(),
-        analyticsWorkspaces: Array.from(analytics).toSorted(),
+        adsWorkspaces: globalThis.Array.from(ads).toSorted(),
+        analyticsWorkspaces: globalThis.Array.from(analytics).toSorted(),
       };
     }),
   );
@@ -474,7 +487,7 @@ export const listPostgresAgedPostMetricKeys = (
   sql: SqlClient,
   candidates: readonly PostMetricRetentionCandidate[],
 ): Effect.Effect<ReadonlySet<string>, SqlError.SqlError | Schema.SchemaError> => {
-  if (candidates.length === 0) {
+  if (Array.isReadonlyArrayEmpty(candidates)) {
     return Effect.succeed(new Set<string>());
   }
 
@@ -574,7 +587,7 @@ export const listPostgresWorkspaceAnalyticsIds = (
 ): Effect.Effect<readonly string[], SqlError.SqlError | Schema.SchemaError> =>
   listPostgresRetentionWorkspaces(sql).pipe(
     Effect.map(({ adsWorkspaces, analyticsWorkspaces }) =>
-      Array.from(new Set([...adsWorkspaces, ...analyticsWorkspaces])).toSorted(),
+      globalThis.Array.from(new Set([...adsWorkspaces, ...analyticsWorkspaces])).toSorted(),
     ),
   );
 
@@ -615,30 +628,30 @@ export const prunePostgresDomainRetentionOnce = (
         prefix: Schema.String,
       }),
       Result: DeletedDomainRowSchema,
-      execute: (req) => {
-        if (req.mode === "cancelled_scheduled") {
+      execute: (request) => {
+        if (request.mode === "cancelled_scheduled") {
           return sql`
             DELETE FROM alchemy_domain_objects
             WHERE (object, key) IN (
               SELECT object, key FROM alchemy_domain_objects
-              WHERE at < ${req.cutoff}
-                AND starts_with(key, ${req.prefix})
+              WHERE at < ${request.cutoff}
+                AND starts_with(key, ${request.prefix})
                 AND value = ${CANCELLED_SCHEDULED_VALUE}
               LIMIT ${DOMAIN_RETENTION_BATCH_SIZE}
             )
-              AND at < ${req.cutoff}
+              AND at < ${request.cutoff}
               AND value = ${CANCELLED_SCHEDULED_VALUE}
             RETURNING object, key
           `;
         }
 
-        if (req.mode === "completed_rewrite") {
+        if (request.mode === "completed_rewrite") {
           return sql`
             DELETE FROM alchemy_domain_objects
             WHERE (object, key) IN (
               SELECT o.object, o.key FROM alchemy_domain_objects AS o
-              WHERE o.at < ${req.cutoff}
-                AND starts_with(o.key, ${req.prefix})
+              WHERE o.at < ${request.cutoff}
+                AND starts_with(o.key, ${request.prefix})
                 AND o.value LIKE '%"done":true%'
                 AND NOT EXISTS (
                   SELECT 1 FROM alchemy_domain_objects AS j
@@ -646,18 +659,18 @@ export const prunePostgresDomainRetentionOnce = (
                 )
               LIMIT ${DOMAIN_RETENTION_BATCH_SIZE}
             )
-              AND at < ${req.cutoff}
+              AND at < ${request.cutoff}
             RETURNING object, key
           `;
         }
 
-        if (req.mode === "settled_revision") {
+        if (request.mode === "settled_revision") {
           return sql`
             DELETE FROM alchemy_domain_objects
             WHERE (object, key) IN (
               SELECT o.object, o.key FROM alchemy_domain_objects AS o
-              WHERE o.at < ${req.cutoff}
-                AND starts_with(o.key, ${req.prefix})
+              WHERE o.at < ${request.cutoff}
+                AND starts_with(o.key, ${request.prefix})
                 AND NOT EXISTS (
                   SELECT 1 FROM alchemy_domain_objects AS w
                   WHERE w.object = o.object
@@ -665,12 +678,12 @@ export const prunePostgresDomainRetentionOnce = (
                 )
               LIMIT ${DOMAIN_RETENTION_BATCH_SIZE}
             )
-              AND at < ${req.cutoff}
+              AND at < ${request.cutoff}
             RETURNING object, key
           `;
         }
 
-        const ofView = Match.value(req.mode).pipe(
+        const ofView = Match.value(request.mode).pipe(
           Match.when(
             "unkept_input",
             () => sql`AND object ~ ${sql.literal(`'${UNLOGGED_VIEW_OBJECTS}'`)}`,
@@ -683,12 +696,12 @@ export const prunePostgresDomainRetentionOnce = (
           DELETE FROM alchemy_domain_objects
           WHERE (object, key) IN (
             SELECT object, key FROM alchemy_domain_objects
-            WHERE at < ${req.cutoff}
-              AND starts_with(key, ${req.prefix})
+            WHERE at < ${request.cutoff}
+              AND starts_with(key, ${request.prefix})
               ${ofView}
             LIMIT ${DOMAIN_RETENTION_BATCH_SIZE}
           )
-            AND at < ${req.cutoff}
+            AND at < ${request.cutoff}
           RETURNING object, key
         `;
       },
@@ -836,8 +849,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
 
       /** The rows of one log in a range. Only these, and at most `limit` of them, are read. */
       const loadLogRange = (
-        object: string,
-        log: string,
+        { object, log }: { readonly object: string; readonly log: string },
         { end, limit, prefix, reverse, start, startAfter }: ListOptions,
       ) =>
         SqlSchema.findAll({
@@ -909,19 +921,19 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
         overlay: ReadonlyMap<string, string | null>,
         currentCache: ReadonlyMap<string, string>,
       ) => {
-        const puts: Array<readonly [string, string]> = [];
+        const puts: globalThis.Array<readonly [string, string]> = [];
         const deletes: string[] = [];
 
-        for (const [key, val] of overlay) {
+        for (const [key, value] of overlay) {
           if (isEphemeralKey(key)) {
             continue;
           }
-          if (val === null) {
+          if (value === null) {
             if (isLogKey(key) || currentCache.has(key)) {
               deletes.push(key);
             }
-          } else if (currentCache.get(key) !== val) {
-            puts.push([key, val]);
+          } else if (currentCache.get(key) !== value) {
+            puts.push([key, value]);
           }
         }
 
@@ -1060,25 +1072,25 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           }
         };
 
-        const applyOverlayEntry = (key: string, val: string | null): void => {
+        const applyOverlayEntry = (key: string, value: string | null): void => {
           if (isEphemeralKey(key)) {
-            if (val === null) {
+            if (value === null) {
               ephemeral.delete(key);
             } else {
-              ephemeral.set(key, val);
+              ephemeral.set(key, value);
             }
             return;
           }
           if (isLogKey(key)) {
-            if (val !== null && key.startsWith("event:") && !cache.has(OWNER_EVENT_KEY)) {
-              rememberOwner(val);
+            if (value !== null && key.startsWith("event:") && !cache.has(OWNER_EVENT_KEY)) {
+              rememberOwner(value);
             }
             return;
           }
-          if (val === null) {
+          if (value === null) {
             forget(key);
           } else {
-            remember(key, val);
+            remember(key, value);
           }
         };
 
@@ -1090,8 +1102,8 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
                   if (isInvalidated()) {
                     return;
                   }
-                  for (const [key, val] of overlay) {
-                    applyOverlayEntry(key, val);
+                  for (const [key, value] of overlay) {
+                    applyOverlayEntry(key, value);
                   }
                 }),
               ),
@@ -1178,7 +1190,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               }
             }
             const stored =
-              logKeys.length === 0 || disposed
+              Array.isReadonlyArrayEmpty(logKeys) || disposed
                 ? []
                 : yield* findLogKeysQuery({ keys: logKeys, object: fullId });
 
@@ -1187,7 +1199,9 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
 
         /** Standalone ephemeral operations bypass `ensureLoaded` so `Effect.ensuring(delete(lease))` still runs while Postgres is down. */
         const ensureLoadedUnlessEphemeral = (keys: readonly string[]): Effect.Effect<void> =>
-          activeTx === undefined && keys.length > 0 && keys.every(isEphemeralKey)
+          activeTx === undefined &&
+          Array.isReadonlyArrayNonEmpty(keys) &&
+          keys.every(isEphemeralKey)
             ? Effect.void
             : ensureLoaded;
 
@@ -1231,15 +1245,19 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               if (isInvalidated()) {
                 return;
               }
-              const encodedEntries: Array<readonly [string, string]> = [];
+              const encodedEntries: globalThis.Array<readonly [string, string]> = [];
               for (const [entryKey, entryValue] of entries) {
                 if (!isUnkeptInput(fullId, entryKey)) {
-                  const kept = withRecentSources(fullId, entryKey, entryValue ?? null);
+                  const kept = withRecentSources({
+                    object: fullId,
+                    key: entryKey,
+                    value: entryValue ?? null,
+                  });
                   encodedEntries.push([entryKey, yield* encodeJsonUnknown(kept)]);
                 }
               }
 
-              if (encodedEntries.length === 0 || isInvalidated()) {
+              if (Array.isReadonlyArrayEmpty(encodedEntries) || isInvalidated()) {
                 return;
               }
 
@@ -1309,11 +1327,14 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             let live = 0;
             while (true) {
               const after = options.reverse === true ? "end" : "startAfter";
-              const page = yield* loadLogRange(fullId, log, {
-                ...options,
-                ...(limit === undefined ? {} : { limit }),
-                ...(readThrough === undefined ? {} : { [after]: readThrough }),
-              });
+              const page = yield* loadLogRange(
+                { object: fullId, log },
+                {
+                  ...options,
+                  ...(limit === undefined ? {} : { limit }),
+                  ...(readThrough === undefined ? {} : { [after]: readThrough }),
+                },
+              );
               rows = rows.concat(page);
               live += countLive(page, tx, fromStart && live === 0 ? log : null);
               const last = page.at(-1);
@@ -1404,8 +1425,8 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
 
                 if (parentTx !== undefined) {
                   parentTx.staged.clear();
-                  for (const [key, val] of overlay) {
-                    parentTx.staged.set(key, val);
+                  for (const [key, value] of overlay) {
+                    parentTx.staged.set(key, value);
                   }
                   return result;
                 }
@@ -1523,7 +1544,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
               toDispose.push(instance);
             }
           }
-          if (toDispose.length > 0) {
+          if (Array.isReadonlyArrayNonEmpty(toDispose)) {
             yield* Effect.forEach(toDispose, (instance) => instance.dispose(), {
               concurrency: "unbounded",
               discard: true,

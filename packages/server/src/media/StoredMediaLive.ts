@@ -28,6 +28,7 @@ const PostContentRequest = Schema.Struct({
     }),
   ),
 });
+
 const decodePostContentRequest = Schema.decodeUnknownOption(PostContentRequest);
 
 const mediaIdsOf = (input: typeof PostContentRequest.Type.input): ReadonlySet<MediaAssetId> =>
@@ -67,9 +68,9 @@ export const StoredMediaLive: Layer.Layer<StoredMedia> = Layer.effect(
         const { config, store } = maybeLibrary.value;
         const uniqueIds = [...mediaIds];
         const assets = yield* store.listMediaAssetsByIds(workspaceId, uniqueIds).pipe(
-          Effect.catch((err) =>
+          Effect.catch((error) =>
             Effect.logWarning("Could not check that a post's media is stored").pipe(
-              Effect.annotateLogs({ mediaIds: uniqueIds, reason: err.reason, workspaceId }),
+              Effect.annotateLogs({ mediaIds: uniqueIds, reason: error.reason, workspaceId }),
               Effect.andThen(
                 new MediaCheckUnavailable({
                   reason: "Peal can't reach media storage right now. Try again in a moment.",
@@ -114,10 +115,10 @@ export const StoredMediaLive: Layer.Layer<StoredMedia> = Layer.effect(
               }
             }).pipe(
               Effect.catchIf(
-                (err) => err._tag !== "MediaFileMissing",
-                (err) =>
+                (error) => error._tag !== "MediaFileMissing",
+                (error) =>
                   Effect.logWarning("Could not check that a post's media is stored").pipe(
-                    Effect.annotateLogs({ mediaId, reason: err.reason, workspaceId }),
+                    Effect.annotateLogs({ mediaId, reason: error.reason, workspaceId }),
                     Effect.andThen(
                       new MediaCheckUnavailable({
                         reason: "Peal can't reach media storage right now. Try again in a moment.",

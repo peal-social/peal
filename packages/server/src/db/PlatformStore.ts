@@ -211,11 +211,11 @@ export interface PlatformStoreShape {
     readonly targetStatus: "completing" | "aborting";
     readonly workspaceId: string;
   }) => Effect.Effect<ClaimUploadSessionResult, PlatformStoreError>;
-  readonly claimWebhookDlqForReplay: (
-    workspaceId: string,
-    endpointId: string,
-    deliveryId: string,
-  ) => Effect.Effect<
+  readonly claimWebhookDlqForReplay: (input: {
+    readonly workspaceId: string;
+    readonly endpointId: string;
+    readonly deliveryId: string;
+  }) => Effect.Effect<
     | { readonly kind: "claimed"; readonly entry: WebhookDlqRecord; readonly replayedAt: string }
     | { readonly kind: "not_found" }
     | { readonly kind: "already_replayed"; readonly replayedAt: string },
@@ -288,11 +288,11 @@ export interface PlatformStoreShape {
     workspaceId: string,
     mediaId: string,
   ) => Effect.Effect<Option.Option<UploadSessionRecord>, PlatformStoreError>;
-  readonly getWebhookDlqEntry: (
-    workspaceId: string,
-    endpointId: string,
-    deliveryId: string,
-  ) => Effect.Effect<Option.Option<WebhookDlqRecord>, PlatformStoreError>;
+  readonly getWebhookDlqEntry: (input: {
+    readonly workspaceId: string;
+    readonly endpointId: string;
+    readonly deliveryId: string;
+  }) => Effect.Effect<Option.Option<WebhookDlqRecord>, PlatformStoreError>;
   readonly listAnalyticsSnapshots: (input: {
     readonly adAccountId?: string;
     readonly connectionId?: string;
@@ -393,12 +393,12 @@ export interface PlatformStoreShape {
     readonly path: string;
     readonly workspaceId: string;
   }) => Effect.Effect<void, PlatformStoreError>;
-  readonly releaseWebhookDlqReplayClaim: (
-    workspaceId: string,
-    endpointId: string,
-    deliveryId: string,
-    expectedReplayedAt: string,
-  ) => Effect.Effect<void, PlatformStoreError>;
+  readonly releaseWebhookDlqReplayClaim: (input: {
+    readonly workspaceId: string;
+    readonly endpointId: string;
+    readonly deliveryId: string;
+    readonly expectedReplayedAt: string;
+  }) => Effect.Effect<void, PlatformStoreError>;
   readonly reserveIdempotencyKey: (input: {
     readonly key: string;
     readonly method: string;
@@ -455,11 +455,13 @@ export class PlatformStore extends Context.Service<PlatformStore, PlatformStoreS
 const StringRecordSchema = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
 const StringArraySchema = Schema.fromJsonString(Schema.Array(Schema.String));
 const JsonFromString = Schema.fromJsonString(Schema.Json);
+
 const PlatformPostIdPayloadSchema = Schema.fromJsonString(
   Schema.Struct({
     platformPostId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   }),
 );
+
 const AnalyticsSnapshotBatchRowSchema = Schema.Struct({
   ad_account_id: Schema.NullOr(Schema.String),
   connection_id: Schema.NullOr(Schema.String),
@@ -470,9 +472,11 @@ const AnalyticsSnapshotBatchRowSchema = Schema.Struct({
   scope: Schema.Literals(["organic_post", "organic_account", "paid_ad"]),
   synced_at: Schema.String,
 });
+
 const AnalyticsSnapshotBatchJson = Schema.fromJsonString(
   Schema.Array(AnalyticsSnapshotBatchRowSchema),
 );
+
 const CandidateArraySchema = Schema.fromJsonString(
   Schema.Array(
     Schema.Struct({
@@ -510,21 +514,21 @@ const canonicalizeJson = (value: Schema.Json, stripSyncedAt = false): Schema.Jso
 };
 
 const canonicalPayloadWithoutSyncedAt = (rawJson: string): string => {
-  const decoded = Schema.decodeOption(JsonFromString)(rawJson);
-  if (Option.isNone(decoded)) {
+  const maybePayload = Schema.decodeOption(JsonFromString)(rawJson);
+  if (Option.isNone(maybePayload)) {
     return rawJson;
   }
 
   return Option.getOrElse(
-    Schema.encodeOption(JsonFromString)(canonicalizeJson(decoded.value, true)),
+    Schema.encodeOption(JsonFromString)(canonicalizeJson(maybePayload.value, true)),
     () => rawJson,
   );
 };
 
 const extractPlatformPostId = (rawJson: string): string | null => {
-  const decoded = Schema.decodeOption(PlatformPostIdPayloadSchema)(rawJson);
+  const maybePayload = Schema.decodeOption(PlatformPostIdPayloadSchema)(rawJson);
 
-  return Option.isSome(decoded) ? (decoded.value.platformPostId ?? null) : null;
+  return Option.isSome(maybePayload) ? (maybePayload.value.platformPostId ?? null) : null;
 };
 
 const deduplicateSnapshotInputs = (
@@ -611,21 +615,21 @@ const encodeStringArray = (value: readonly string[]): string =>
   Option.getOrElse(Schema.encodeOption(StringArraySchema)([...value]), () => "[]");
 
 const decodeMetadata = (raw: string): Readonly<Record<string, string>> => {
-  const decoded = Schema.decodeOption(StringRecordSchema)(raw);
+  const maybeMetadata = Schema.decodeOption(StringRecordSchema)(raw);
 
-  return Option.isSome(decoded) ? decoded.value : {};
+  return Option.isSome(maybeMetadata) ? maybeMetadata.value : {};
 };
 
 const decodeStringArray = (raw: string): readonly string[] => {
-  const decoded = Schema.decodeOption(StringArraySchema)(raw);
+  const maybeStrings = Schema.decodeOption(StringArraySchema)(raw);
 
-  return Option.isSome(decoded) ? decoded.value : [];
+  return Option.isSome(maybeStrings) ? maybeStrings.value : [];
 };
 
 const decodeCandidates = (raw: string): readonly ConnectSessionCandidate[] => {
-  const decoded = Schema.decodeOption(CandidateArraySchema)(raw);
+  const maybeCandidates = Schema.decodeOption(CandidateArraySchema)(raw);
 
-  return Option.isSome(decoded) ? decoded.value : [];
+  return Option.isSome(maybeCandidates) ? maybeCandidates.value : [];
 };
 
 const isoNow = Effect.map(Clock.currentTimeMillis, (ms) =>
@@ -633,6 +637,7 @@ const isoNow = Effect.map(Clock.currentTimeMillis, (ms) =>
 );
 
 const PgTimestamp = Schema.Union([Schema.Date, Schema.String]);
+
 const toIsoString = (value: Date | string): string =>
   value instanceof Date ? value.toISOString() : value;
 
@@ -930,9 +935,15 @@ const mapAdChangeSheetRow = (
 
 const evaluateChangeSheetSpendSafety = (
   safety: AdAccountSafetyDto | undefined,
-  proposedDailyBudgetMinorUnits: number | null,
-  currentMonthSpendMinorUnits: number,
-  nowMs: number,
+  {
+    proposedDailyBudgetMinorUnits,
+    currentMonthSpendMinorUnits,
+    nowMs,
+  }: {
+    readonly proposedDailyBudgetMinorUnits: number | null;
+    readonly currentMonthSpendMinorUnits: number;
+    readonly nowMs: number;
+  },
 ): "ok" | "read_only" | "spend_ceiling_exceeded" => {
   if (safety === undefined || !safety.enableWrites || safety.status !== "writesApproved") {
     return "read_only";
@@ -946,9 +957,11 @@ const evaluateChangeSheetSpendSafety = (
         dailyBudgetCapCents: safety.dailyBudgetCapMinorUnits,
         monthlySpendCeilingCents: safety.monthlySpendCeilingMinorUnits,
       },
-      proposedDailyBudgetMinorUnits,
-      currentMonthSpendMinorUnits,
-      remainingDays,
+      {
+        currentMonthSpendCents: currentMonthSpendMinorUnits,
+        proposedDailyBudgetCents: proposedDailyBudgetMinorUnits,
+        remainingDaysInMonth: remainingDays,
+      },
     );
     if (exceeded) {
       return "spend_ceiling_exceeded";
@@ -959,8 +972,8 @@ const evaluateChangeSheetSpendSafety = (
 };
 
 const mapError = (
-  err: SqlError.SqlError | Schema.SchemaError | Cause.NoSuchElementError,
-): PlatformStoreError => new PlatformStoreError({ reason: String(err) });
+  error: SqlError.SqlError | Schema.SchemaError | Cause.NoSuchElementError,
+): PlatformStoreError => new PlatformStoreError({ reason: String(error) });
 
 interface MemoryIdempotencyEntry {
   readonly expiresAtMs: number;
@@ -1085,9 +1098,9 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
       matching.push(candidate);
     }
 
-    matching.sort((a, b) => a.id.localeCompare(b.id));
+    matching.sort((left, right) => left.id.localeCompare(right.id));
     const cursor = input.cursor;
-    const offset = cursor !== undefined ? matching.findIndex((p) => p.id > cursor) : 0;
+    const offset = cursor !== undefined ? matching.findIndex((profile) => profile.id > cursor) : 0;
     const start = offset < 0 ? matching.length : offset;
     const page = matching.slice(start, start + input.limit);
     const hasMore = start + page.length < matching.length;
@@ -1341,7 +1354,9 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
           return [{ latestSeq: null, written: 0 }, state] as const;
         }
 
-        const nextRows = Array.from(byKey.values()).toSorted((a, b) => a.deltaSeq - b.deltaSeq);
+        const nextRows = Array.from(byKey.values()).toSorted(
+          (left, right) => left.deltaSeq - right.deltaSeq,
+        );
 
         return [
           { latestSeq, written },
@@ -1424,7 +1439,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
         for (const refId of accountRefs) {
           const token = yield* maybeOpStore.value
             .getEncryptedToken(refId)
-            .pipe(Effect.mapError((err) => new PlatformStoreError({ reason: String(err) })));
+            .pipe(Effect.mapError((error) => new PlatformStoreError({ reason: String(error) })));
           tokensByRef.set(refId, token);
         }
       }
@@ -1567,18 +1582,20 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     },
   );
 
-  const getWebhookDlqEntry: PlatformStoreShape["getWebhookDlqEntry"] = Effect.fn(
-    function* (workspaceId, endpointId, deliveryId) {
-      const dlq = yield* Ref.get(dlqRef);
-      const found = dlq.get(deliveryId);
+  const getWebhookDlqEntry: PlatformStoreShape["getWebhookDlqEntry"] = Effect.fn(function* ({
+    workspaceId,
+    endpointId,
+    deliveryId,
+  }) {
+    const dlq = yield* Ref.get(dlqRef);
+    const found = dlq.get(deliveryId);
 
-      return found !== undefined &&
-        found.workspaceId === workspaceId &&
-        found.endpointId === endpointId
-        ? Option.some(found)
-        : Option.none();
-    },
-  );
+    return found !== undefined &&
+      found.workspaceId === workspaceId &&
+      found.endpointId === endpointId
+      ? Option.some(found)
+      : Option.none();
+  });
 
   const listWebhookDlq: PlatformStoreShape["listWebhookDlq"] = Effect.fn(
     function* (workspaceId, endpointId) {
@@ -1627,7 +1644,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
   );
 
   const claimWebhookDlqForReplay: PlatformStoreShape["claimWebhookDlqForReplay"] = Effect.fn(
-    function* (workspaceId, endpointId, deliveryId) {
+    function* ({ workspaceId, endpointId, deliveryId }) {
       const now = yield* isoNow;
 
       return yield* Ref.modify<
@@ -1666,7 +1683,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
   );
 
   const releaseWebhookDlqReplayClaim: PlatformStoreShape["releaseWebhookDlqReplayClaim"] =
-    Effect.fn(function* (workspaceId, endpointId, deliveryId, expectedReplayedAt) {
+    Effect.fn(function* ({ workspaceId, endpointId, deliveryId, expectedReplayedAt }) {
       yield* Ref.update(dlqRef, (current) => {
         const existing = current.get(deliveryId);
         if (
@@ -1828,12 +1845,11 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
         }
 
         const safety = safetyMap.get(`${input.workspaceId}:${found.sheet.adAccountId}`)?.safety;
-        const safetyCheck = evaluateChangeSheetSpendSafety(
-          safety,
-          found.proposedDailyBudgetMinorUnits,
-          input.currentMonthSpendMinorUnits ?? 0,
+        const safetyCheck = evaluateChangeSheetSpendSafety(safety, {
+          proposedDailyBudgetMinorUnits: found.proposedDailyBudgetMinorUnits,
+          currentMonthSpendMinorUnits: input.currentMonthSpendMinorUnits ?? 0,
           nowMs,
-        );
+        });
         if (safetyCheck === "read_only") {
           return [{ kind: "read_only" }, current];
         }
@@ -2229,20 +2245,20 @@ export const makePostgresPlatformStore = (
     const findProfileById = SqlSchema.findOneOption({
       Request: Schema.Struct({ id: Schema.String, workspaceId: Schema.String }),
       Result: ProfileRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         SELECT id, workspace_id, external_id, display_name, time_zone, ${profileMetadata}, created_at, updated_at
         FROM peal_profiles
-        WHERE workspace_id = ${req.workspaceId} AND id = ${req.id}
+        WHERE workspace_id = ${request.workspaceId} AND id = ${request.id}
       `,
     });
 
     const findProfileByExt = SqlSchema.findOneOption({
       Request: Schema.Struct({ externalId: Schema.String, workspaceId: Schema.String }),
       Result: ProfileRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         SELECT id, workspace_id, external_id, display_name, time_zone, ${profileMetadata}, created_at, updated_at
         FROM peal_profiles
-        WHERE workspace_id = ${req.workspaceId} AND external_id = ${req.externalId}
+        WHERE workspace_id = ${request.workspaceId} AND external_id = ${request.externalId}
       `,
     });
 
@@ -2259,17 +2275,17 @@ export const makePostgresPlatformStore = (
         workspaceId: Schema.String,
       }),
       Result: UpsertedProfileRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         INSERT INTO peal_profiles (
           id, workspace_id, external_id, display_name, time_zone, metadata_json, created_at, updated_at
         ) VALUES (
-          ${req.id}, ${req.workspaceId}, ${req.externalId}, ${req.displayName},
-          ${req.timeZone}, ${req.metadataJson}, ${req.now}::timestamptz, ${req.now}::timestamptz
+          ${request.id}, ${request.workspaceId}, ${request.externalId}, ${request.displayName},
+          ${request.timeZone}, ${request.metadataJson}, ${request.now}::timestamptz, ${request.now}::timestamptz
         )
         ON CONFLICT (workspace_id, external_id) DO UPDATE
         SET display_name = EXCLUDED.display_name,
-            time_zone = CASE WHEN ${req.hasTimeZone} THEN EXCLUDED.time_zone ELSE peal_profiles.time_zone END,
-            metadata_json = CASE WHEN ${req.hasMetadata} THEN EXCLUDED.metadata_json ELSE peal_profiles.metadata_json END,
+            time_zone = CASE WHEN ${request.hasTimeZone} THEN EXCLUDED.time_zone ELSE peal_profiles.time_zone END,
+            metadata_json = CASE WHEN ${request.hasMetadata} THEN EXCLUDED.metadata_json ELSE peal_profiles.metadata_json END,
             updated_at = EXCLUDED.updated_at
         RETURNING id, workspace_id, external_id, display_name, time_zone, ${profileMetadata}, created_at, updated_at,
                   (xmax = 0) AS created
@@ -2284,32 +2300,32 @@ export const makePostgresPlatformStore = (
         workspaceId: Schema.String,
       }),
       Result: ProfileRowSchema,
-      execute: (req) =>
-        req.externalId !== null
+      execute: (request) =>
+        request.externalId !== null
           ? sql`
               SELECT id, workspace_id, external_id, display_name, time_zone, ${profileMetadata}, created_at, updated_at
               FROM peal_profiles
-              WHERE workspace_id = ${req.workspaceId} AND external_id = ${req.externalId} AND id > ${req.cursor}
+              WHERE workspace_id = ${request.workspaceId} AND external_id = ${request.externalId} AND id > ${request.cursor}
               ORDER BY id ASC
-              LIMIT ${req.limitPlusOne}
+              LIMIT ${request.limitPlusOne}
             `
           : sql`
               SELECT id, workspace_id, external_id, display_name, time_zone, ${profileMetadata}, created_at, updated_at
               FROM peal_profiles
-              WHERE workspace_id = ${req.workspaceId} AND id > ${req.cursor}
+              WHERE workspace_id = ${request.workspaceId} AND id > ${request.cursor}
               ORDER BY id ASC
-              LIMIT ${req.limitPlusOne}
+              LIMIT ${request.limitPlusOne}
             `,
     });
 
     const findSessionById = SqlSchema.findOneOption({
       Request: Schema.Struct({ id: Schema.String, workspaceId: Schema.String }),
       Result: ConnectSessionRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         SELECT id, workspace_id, profile_id, platform, credentials_mode, scopes_json, redirect_url,
                headless, status, candidates_json, selected_json, connect_url, expires_at, created_at, updated_at
         FROM peal_connect_sessions
-        WHERE workspace_id = ${req.workspaceId} AND id = ${req.id}
+        WHERE workspace_id = ${request.workspaceId} AND id = ${request.id}
       `,
     });
 
@@ -2321,15 +2337,15 @@ export const makePostgresPlatformStore = (
         workspaceId: Schema.String,
       }),
       Result: ConnectSessionRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         UPDATE peal_connect_sessions
         SET status = 'completed',
-            selected_json = ${req.selectedJson},
-            updated_at = ${req.now}::timestamptz
-        WHERE workspace_id = ${req.workspaceId}
-          AND id = ${req.id}
+            selected_json = ${request.selectedJson},
+            updated_at = ${request.now}::timestamptz
+        WHERE workspace_id = ${request.workspaceId}
+          AND id = ${request.id}
           AND status IN ('pending', 'awaiting_selection')
-          AND expires_at > ${req.now}::timestamptz
+          AND expires_at > ${request.now}::timestamptz
         RETURNING id, workspace_id, profile_id, platform, credentials_mode, scopes_json, redirect_url,
                   headless, status, candidates_json, selected_json, connect_url, expires_at, created_at, updated_at
       `,
@@ -2343,13 +2359,13 @@ export const makePostgresPlatformStore = (
         workspaceId: Schema.String,
       }),
       Result: IdempotencyRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         SELECT request_hash, state, status_code, response_json, expires_at
         FROM peal_idempotency_keys
-        WHERE workspace_id = ${req.workspaceId}
-          AND idempotency_key = ${req.key}
-          AND method = ${req.method}
-          AND path = ${req.path}
+        WHERE workspace_id = ${request.workspaceId}
+          AND idempotency_key = ${request.key}
+          AND method = ${request.method}
+          AND path = ${request.path}
       `,
     });
 
@@ -2364,12 +2380,12 @@ export const makePostgresPlatformStore = (
         workspaceId: Schema.String,
       }),
       Result: Schema.Struct({ state: Schema.String }),
-      execute: (req) => sql`
+      execute: (request) => sql`
         INSERT INTO peal_idempotency_keys (
           workspace_id, idempotency_key, method, path, request_hash, state, status_code, response_json, expires_at
         ) VALUES (
-          ${req.workspaceId}, ${req.key}, ${req.method}, ${req.path},
-          ${req.requestHash}, 'in_flight', 0, '', ${req.expiresAt}::timestamptz
+          ${request.workspaceId}, ${request.key}, ${request.method}, ${request.path},
+          ${request.requestHash}, 'in_flight', 0, '', ${request.expiresAt}::timestamptz
         )
         ON CONFLICT (workspace_id, idempotency_key, method, path) DO UPDATE
         SET request_hash = EXCLUDED.request_hash,
@@ -2377,7 +2393,7 @@ export const makePostgresPlatformStore = (
             status_code = 0,
             response_json = '',
             expires_at = EXCLUDED.expires_at
-        WHERE peal_idempotency_keys.expires_at <= ${req.now}::timestamptz
+        WHERE peal_idempotency_keys.expires_at <= ${request.now}::timestamptz
         RETURNING state
       `,
     });
@@ -2394,19 +2410,19 @@ export const makePostgresPlatformStore = (
         workspaceId: Schema.String,
       }),
       Result: AnalyticsSnapshotRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         SELECT delta_seq, workspace_id, scope, profile_id, connection_id, ad_account_id,
                platform_or_network, entity_key, payload_json, synced_at
         FROM peal_analytics_snapshots
-        WHERE workspace_id = ${req.workspaceId}
-          AND scope = ${req.scope}
-          AND delta_seq > ${req.cursor}
-          ${req.profileId !== null ? sql`AND profile_id = ${req.profileId}` : sql``}
-          ${req.connectionId !== null ? sql`AND connection_id = ${req.connectionId}` : sql``}
-          ${req.adAccountId !== null ? sql`AND ad_account_id = ${req.adAccountId}` : sql``}
-          ${req.platformOrNetwork !== null ? sql`AND platform_or_network = ${req.platformOrNetwork}` : sql``}
+        WHERE workspace_id = ${request.workspaceId}
+          AND scope = ${request.scope}
+          AND delta_seq > ${request.cursor}
+          ${request.profileId !== null ? sql`AND profile_id = ${request.profileId}` : sql``}
+          ${request.connectionId !== null ? sql`AND connection_id = ${request.connectionId}` : sql``}
+          ${request.adAccountId !== null ? sql`AND ad_account_id = ${request.adAccountId}` : sql``}
+          ${request.platformOrNetwork !== null ? sql`AND platform_or_network = ${request.platformOrNetwork}` : sql``}
         ORDER BY delta_seq ASC
-        LIMIT ${req.limitPlusOne}
+        LIMIT ${request.limitPlusOne}
       `,
     });
 
@@ -2421,18 +2437,18 @@ export const makePostgresPlatformStore = (
         workspaceId: Schema.String,
       }),
       Result: AnalyticsSnapshotRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         SELECT delta_seq, workspace_id, scope, profile_id, connection_id, ad_account_id,
                platform_or_network, entity_key, payload_json, synced_at
         FROM peal_analytics_snapshots
-        WHERE workspace_id = ${req.workspaceId}
-          AND delta_seq > ${req.sinceSeq}
-          ${req.includePaidAds ? sql`` : sql`AND scope <> 'paid_ad'`}
-          ${req.profileId !== null ? sql`AND profile_id = ${req.profileId}` : sql``}
-          ${req.connectionId !== null ? sql`AND connection_id = ${req.connectionId}` : sql``}
-          ${req.adAccountId !== null ? sql`AND ad_account_id = ${req.adAccountId}` : sql``}
+        WHERE workspace_id = ${request.workspaceId}
+          AND delta_seq > ${request.sinceSeq}
+          ${request.includePaidAds ? sql`` : sql`AND scope <> 'paid_ad'`}
+          ${request.profileId !== null ? sql`AND profile_id = ${request.profileId}` : sql``}
+          ${request.connectionId !== null ? sql`AND connection_id = ${request.connectionId}` : sql``}
+          ${request.adAccountId !== null ? sql`AND ad_account_id = ${request.adAccountId}` : sql``}
         ORDER BY delta_seq ASC
-        LIMIT ${req.limitPlusOne}
+        LIMIT ${request.limitPlusOne}
       `,
     });
 
@@ -2443,13 +2459,13 @@ export const makePostgresPlatformStore = (
         workspaceId: Schema.String,
       }),
       Result: AnalyticsSnapshotRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         SELECT delta_seq, workspace_id, scope, profile_id, connection_id, ad_account_id,
                platform_or_network, entity_key, payload_json, synced_at
         FROM peal_analytics_snapshots
-        WHERE workspace_id = ${req.workspaceId}
-          AND scope = ${req.scope}
-          AND entity_key = ${req.entityKey}
+        WHERE workspace_id = ${request.workspaceId}
+          AND scope = ${request.scope}
+          AND entity_key = ${request.entityKey}
       `,
     });
 
@@ -2459,15 +2475,15 @@ export const makePostgresPlatformStore = (
         workspaceId: Schema.String,
       }),
       Result: Schema.Struct({ delta_seq: PgSafeInt }),
-      execute: (req) => sql`
+      execute: (request) => sql`
         INSERT INTO peal_analytics_snapshots AS t (
           workspace_id, scope, profile_id, connection_id, ad_account_id,
           platform_or_network, entity_key, payload_json, synced_at
         )
         SELECT
-          ${req.workspaceId}, r.scope, r.profile_id, r.connection_id, r.ad_account_id,
+          ${request.workspaceId}, r.scope, r.profile_id, r.connection_id, r.ad_account_id,
           r.platform_or_network, r.entity_key, r.payload_json, r.synced_at::timestamptz
-        FROM jsonb_to_recordset(${req.rowsJson}::jsonb) AS r(
+        FROM jsonb_to_recordset(${request.rowsJson}::jsonb) AS r(
           scope TEXT,
           profile_id TEXT,
           connection_id TEXT,
@@ -2479,7 +2495,7 @@ export const makePostgresPlatformStore = (
         )
         WHERE NOT EXISTS (
           SELECT 1 FROM peal_analytics_snapshots s
-          WHERE s.workspace_id = ${req.workspaceId}
+          WHERE s.workspace_id = ${request.workspaceId}
             AND s.scope = r.scope
             AND s.entity_key = r.entity_key
             AND (s.payload_json::jsonb - 'syncedAt') = (r.payload_json::jsonb - 'syncedAt')
@@ -2500,15 +2516,15 @@ export const makePostgresPlatformStore = (
         workspaceId: Schema.String,
       }),
       Result: Schema.Struct({ deleted_count: Schema.Finite }),
-      execute: (req) => sql`
+      execute: (request) => sql`
         WITH deleted AS (
           DELETE FROM peal_analytics_snapshots
-          WHERE workspace_id = ${req.workspaceId}
+          WHERE workspace_id = ${request.workspaceId}
             AND scope = 'organic_post'
-            AND connection_id = ${req.connectionId}
+            AND connection_id = ${request.connectionId}
             AND NOT EXISTS (
               SELECT 1
-              FROM jsonb_array_elements_text(${req.keepIdsJson}::jsonb) AS keep(id)
+              FROM jsonb_array_elements_text(${request.keepIdsJson}::jsonb) AS keep(id)
               WHERE keep.id = (peal_analytics_snapshots.payload_json::jsonb ->> 'platformPostId')
             )
           RETURNING delta_seq
@@ -2524,7 +2540,7 @@ export const makePostgresPlatformStore = (
         shortCutoffIso: Schema.String,
       }),
       Result: Schema.Struct({ deleted_count: Schema.Finite }),
-      execute: (req) => sql`
+      execute: (request) => sql`
         WITH deleted AS (
           DELETE FROM peal_analytics_snapshots
           WHERE delta_seq IN (
@@ -2538,14 +2554,14 @@ export const makePostgresPlatformStore = (
                 s.platform_or_network = 'youtube'
                 OR (s.platform_or_network = 'x' AND s.scope <> 'paid_ad')
               )
-              AND s.synced_at < ${req.shortCutoffIso}::timestamptz
+              AND s.synced_at < ${request.shortCutoffIso}::timestamptz
             )
             OR (
               NOT (
                 s.platform_or_network = 'youtube'
                 OR (s.platform_or_network = 'x' AND s.scope <> 'paid_ad')
               )
-              AND s.synced_at < ${req.defaultCutoffIso}::timestamptz
+              AND s.synced_at < ${request.defaultCutoffIso}::timestamptz
             )
             OR t.account_ref_id IS NULL
             OR (
@@ -2553,7 +2569,7 @@ export const makePostgresPlatformStore = (
               AND s.scope <> 'paid_ad'
               AND t.x_analytics_opt_in = false
             )
-            LIMIT ${req.batchSize}
+            LIMIT ${request.batchSize}
           )
           RETURNING delta_seq
         )
@@ -2618,10 +2634,10 @@ export const makePostgresPlatformStore = (
         workspaceId: Schema.String,
       }),
       Result: BackfillJobRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         SELECT id, workspace_id, scope, account_ref_id, status, estimated_ready_in_seconds
         FROM peal_backfill_jobs
-        WHERE workspace_id = ${req.workspaceId} AND scope = ${req.scope} AND account_ref_id = ${req.accountRefId}
+        WHERE workspace_id = ${request.workspaceId} AND scope = ${request.scope} AND account_ref_id = ${request.accountRefId}
       `,
     });
 
@@ -2632,11 +2648,11 @@ export const makePostgresPlatformStore = (
         workspaceId: Schema.String,
       }),
       Result: WebhookDlqRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         SELECT delivery_id, workspace_id, endpoint_id, endpoint_url, event_id, event_type,
                payload_json, last_status_code, last_error, attempts, quarantined_at, replayed_at
         FROM peal_webhook_dlq
-        WHERE workspace_id = ${req.workspaceId} AND endpoint_id = ${req.endpointId} AND delivery_id = ${req.deliveryId}
+        WHERE workspace_id = ${request.workspaceId} AND endpoint_id = ${request.endpointId} AND delivery_id = ${request.deliveryId}
       `,
     });
 
@@ -2648,12 +2664,12 @@ export const makePostgresPlatformStore = (
         workspaceId: Schema.String,
       }),
       Result: WebhookDlqRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         UPDATE peal_webhook_dlq
-        SET replayed_at = ${req.now}::timestamptz
-        WHERE workspace_id = ${req.workspaceId}
-          AND endpoint_id = ${req.endpointId}
-          AND delivery_id = ${req.deliveryId}
+        SET replayed_at = ${request.now}::timestamptz
+        WHERE workspace_id = ${request.workspaceId}
+          AND endpoint_id = ${request.endpointId}
+          AND delivery_id = ${request.deliveryId}
           AND replayed_at IS NULL
         RETURNING delivery_id, workspace_id, endpoint_id, endpoint_url, event_id, event_type,
                   payload_json, last_status_code, last_error, attempts, quarantined_at, replayed_at
@@ -2666,20 +2682,20 @@ export const makePostgresPlatformStore = (
         workspaceId: Schema.String,
       }),
       Result: WebhookDlqRowSchema,
-      execute: (req) =>
-        req.endpointId !== null
+      execute: (request) =>
+        request.endpointId !== null
           ? sql`
               SELECT delivery_id, workspace_id, endpoint_id, endpoint_url, event_id, event_type,
                      payload_json, last_status_code, last_error, attempts, quarantined_at, replayed_at
               FROM peal_webhook_dlq
-              WHERE workspace_id = ${req.workspaceId} AND endpoint_id = ${req.endpointId}
+              WHERE workspace_id = ${request.workspaceId} AND endpoint_id = ${request.endpointId}
               ORDER BY quarantined_at DESC
             `
           : sql`
               SELECT delivery_id, workspace_id, endpoint_id, endpoint_url, event_id, event_type,
                      payload_json, last_status_code, last_error, attempts, quarantined_at, replayed_at
               FROM peal_webhook_dlq
-              WHERE workspace_id = ${req.workspaceId}
+              WHERE workspace_id = ${request.workspaceId}
               ORDER BY quarantined_at DESC
             `,
     });
@@ -2700,11 +2716,11 @@ export const makePostgresPlatformStore = (
     const findUploadSession = SqlSchema.findOneOption({
       Request: Schema.Struct({ mediaId: Schema.String, workspaceId: Schema.String }),
       Result: UploadSessionRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         SELECT media_id, workspace_id, object_key, public_url, upload_id, file_name, mime_type, byte_size,
                part_size_bytes, status
         FROM peal_upload_sessions
-        WHERE workspace_id = ${req.workspaceId} AND media_id = ${req.mediaId}
+        WHERE workspace_id = ${request.workspaceId} AND media_id = ${request.mediaId}
       `,
     });
 
@@ -2716,10 +2732,10 @@ export const makePostgresPlatformStore = (
         workspaceId: Schema.String,
       }),
       Result: UploadSessionRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         UPDATE peal_upload_sessions
-        SET status = ${req.targetStatus}, updated_at = ${req.now}::timestamptz
-        WHERE workspace_id = ${req.workspaceId} AND media_id = ${req.mediaId} AND status = 'open'
+        SET status = ${request.targetStatus}, updated_at = ${request.now}::timestamptz
+        WHERE workspace_id = ${request.workspaceId} AND media_id = ${request.mediaId} AND status = 'open'
         RETURNING media_id, workspace_id, object_key, public_url, upload_id, file_name, mime_type, byte_size,
                   part_size_bytes, status
       `,
@@ -2728,25 +2744,25 @@ export const makePostgresPlatformStore = (
     const findAdSafetyRow = SqlSchema.findOneOption({
       Request: Schema.Struct({ adAccountId: Schema.String, workspaceId: Schema.String }),
       Result: AdAccountSafetyRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         SELECT workspace_id, ad_account_id, currency, enable_writes, status,
                daily_budget_cap_minor_units, monthly_spend_ceiling_minor_units,
                learning_phase_warn_delta_pct, max_24h_budget_delta_pct, max_campaigns_created_per_24h
         FROM peal_ad_account_safety
-        WHERE workspace_id = ${req.workspaceId} AND ad_account_id = ${req.adAccountId}
+        WHERE workspace_id = ${request.workspaceId} AND ad_account_id = ${request.adAccountId}
       `,
     });
 
     const findAdChangeSheetRow = SqlSchema.findOneOption({
       Request: Schema.Struct({ id: Schema.String, workspaceId: Schema.String }),
       Result: AdChangeSheetRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         SELECT id, workspace_id, ad_account_id, network, kind, target_ref, field,
                current_value, proposed_value, currency, proposed_daily_budget_minor_units,
                budget_delta_pct, learning_phase_warning, rationale, proposed_by,
                proposed_by_kind, approved_by, status, created_at
         FROM peal_ad_change_sheets
-        WHERE workspace_id = ${req.workspaceId} AND id = ${req.id}
+        WHERE workspace_id = ${request.workspaceId} AND id = ${request.id}
       `,
     });
 
@@ -2758,10 +2774,10 @@ export const makePostgresPlatformStore = (
         workspaceId: Schema.String,
       }),
       Result: AdChangeSheetRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         UPDATE peal_ad_change_sheets
-        SET status = 'approved', approved_by = ${req.approvedBy}, updated_at = ${req.now}::timestamptz
-        WHERE workspace_id = ${req.workspaceId} AND id = ${req.id} AND status = 'pendingApproval'
+        SET status = 'approved', approved_by = ${request.approvedBy}, updated_at = ${request.now}::timestamptz
+        WHERE workspace_id = ${request.workspaceId} AND id = ${request.id} AND status = 'pendingApproval'
         RETURNING id, workspace_id, ad_account_id, network, kind, target_ref, field,
                   current_value, proposed_value, currency, proposed_daily_budget_minor_units,
                   budget_delta_pct, learning_phase_warning, rationale, proposed_by,
@@ -2776,10 +2792,10 @@ export const makePostgresPlatformStore = (
         workspaceId: Schema.String,
       }),
       Result: AdChangeSheetRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         UPDATE peal_ad_change_sheets
-        SET status = 'rejected', updated_at = ${req.now}::timestamptz
-        WHERE workspace_id = ${req.workspaceId} AND id = ${req.id} AND status = 'pendingApproval'
+        SET status = 'rejected', updated_at = ${request.now}::timestamptz
+        WHERE workspace_id = ${request.workspaceId} AND id = ${request.id} AND status = 'pendingApproval'
         RETURNING id, workspace_id, ad_account_id, network, kind, target_ref, field,
                   current_value, proposed_value, currency, proposed_daily_budget_minor_units,
                   budget_delta_pct, learning_phase_warning, rationale, proposed_by,
@@ -2794,11 +2810,11 @@ export const makePostgresPlatformStore = (
         workspaceId: Schema.String,
       }),
       Result: AdChangeSheetRowSchema,
-      execute: (req) => sql`
+      execute: (request) => sql`
         UPDATE peal_ad_change_sheets
-        SET status = 'rolledBack', updated_at = ${req.now}::timestamptz
-        WHERE workspace_id = ${req.workspaceId}
-          AND id = ${req.id}
+        SET status = 'rolledBack', updated_at = ${request.now}::timestamptz
+        WHERE workspace_id = ${request.workspaceId}
+          AND id = ${request.id}
           AND status IN ('approved', 'verified')
         RETURNING id, workspace_id, ad_account_id, network, kind, target_ref, field,
                   current_value, proposed_value, currency, proposed_daily_budget_minor_units,
@@ -2845,12 +2861,11 @@ export const makePostgresPlatformStore = (
               const safety = Option.isSome(safetyRow)
                 ? mapAdAccountSafetyRow(safetyRow.value)
                 : undefined;
-              const safetyCheck = evaluateChangeSheetSpendSafety(
-                safety,
-                stored.proposedDailyBudgetMinorUnits,
-                input.currentMonthSpendMinorUnits ?? 0,
+              const safetyCheck = evaluateChangeSheetSpendSafety(safety, {
+                proposedDailyBudgetMinorUnits: stored.proposedDailyBudgetMinorUnits,
+                currentMonthSpendMinorUnits: input.currentMonthSpendMinorUnits ?? 0,
                 nowMs,
-              );
+              });
               if (safetyCheck === "read_only") {
                 return { kind: "read_only" as const };
               }
@@ -2936,7 +2951,7 @@ export const makePostgresPlatformStore = (
           ? { kind: "not_found" as const }
           : { kind: "conflict" as const, status: existing.value.status };
       }),
-      claimWebhookDlqForReplay: Effect.fn(function* (workspaceId, endpointId, deliveryId) {
+      claimWebhookDlqForReplay: Effect.fn(function* ({ workspaceId, endpointId, deliveryId }) {
         const now = yield* isoNow;
         const claimed = yield* claimDlqRow({
           deliveryId,
@@ -2970,7 +2985,7 @@ export const makePostgresPlatformStore = (
       }),
       createAdChangeSheet: Effect.fn(function* (input) {
         const now = yield* isoNow;
-        const s = input.sheet;
+        const sheet = input.sheet;
         yield* sql`
           INSERT INTO peal_ad_change_sheets (
             id, workspace_id, ad_account_id, network, kind, target_ref, field,
@@ -2978,15 +2993,15 @@ export const makePostgresPlatformStore = (
             budget_delta_pct, learning_phase_warning, rationale, proposed_by,
             proposed_by_kind, approved_by, status, created_at, updated_at
           ) VALUES (
-            ${s.id}, ${input.workspaceId}, ${s.adAccountId}, ${s.network}, ${s.kind},
-            ${s.targetRef}, ${s.field}, ${s.currentValue}, ${s.proposedValue}, ${s.currency},
-            ${input.proposedDailyBudgetMinorUnits}, ${s.budgetDeltaPct}, ${s.learningPhaseWarning},
-            ${s.rationale}, ${s.proposedBy}, ${s.proposedByKind}, ${s.approvedBy}, ${s.status},
-            ${s.createdAt}::timestamptz, ${now}::timestamptz
+            ${sheet.id}, ${input.workspaceId}, ${sheet.adAccountId}, ${sheet.network}, ${sheet.kind},
+            ${sheet.targetRef}, ${sheet.field}, ${sheet.currentValue}, ${sheet.proposedValue}, ${sheet.currency},
+            ${input.proposedDailyBudgetMinorUnits}, ${sheet.budgetDeltaPct}, ${sheet.learningPhaseWarning},
+            ${sheet.rationale}, ${sheet.proposedBy}, ${sheet.proposedByKind}, ${sheet.approvedBy}, ${sheet.status},
+            ${sheet.createdAt}::timestamptz, ${now}::timestamptz
           )
         `.pipe(Effect.mapError(mapError));
 
-        return s;
+        return sheet;
       }),
       createConnectSession: Effect.fn(function* (input) {
         const nowMs = yield* Clock.currentTimeMillis;
@@ -3148,7 +3163,7 @@ export const makePostgresPlatformStore = (
 
         return Option.map(found, mapUploadSessionRow);
       }),
-      getWebhookDlqEntry: Effect.fn(function* (workspaceId, endpointId, deliveryId) {
+      getWebhookDlqEntry: Effect.fn(function* ({ workspaceId, endpointId, deliveryId }) {
         const found = yield* findDlqOne({ deliveryId, endpointId, workspaceId }).pipe(
           Effect.mapError(mapError),
         );
@@ -3374,9 +3389,13 @@ export const makePostgresPlatformStore = (
             AND state = 'in_flight'
         `.pipe(Effect.mapError(mapError));
       }),
-      releaseWebhookDlqReplayClaim: Effect.fn(
-        function* (workspaceId, endpointId, deliveryId, expectedReplayedAt) {
-          yield* sql`
+      releaseWebhookDlqReplayClaim: Effect.fn(function* ({
+        workspaceId,
+        endpointId,
+        deliveryId,
+        expectedReplayedAt,
+      }) {
+        yield* sql`
             UPDATE peal_webhook_dlq
             SET replayed_at = NULL
             WHERE workspace_id = ${workspaceId}
@@ -3384,8 +3403,7 @@ export const makePostgresPlatformStore = (
               AND delivery_id = ${deliveryId}
               AND replayed_at = ${expectedReplayedAt}::timestamptz
           `.pipe(Effect.asVoid, Effect.mapError(mapError));
-        },
-      ),
+      }),
       reserveIdempotencyKey: Effect.fn(function* (input) {
         const nowMs = yield* Clock.currentTimeMillis;
         const now = DateTime.formatIso(DateTime.makeUnsafe(nowMs));

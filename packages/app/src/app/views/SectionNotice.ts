@@ -1,9 +1,9 @@
-import { PealCallout, PealSettingsGroup, PealSettingsGroupRow } from "@peal/ui/app";
+import { pealCallout, pealSettingsGroup, pealSettingsGroupRow } from "@peal/ui/app";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { SectionStatus } from "../../state/WorkspaceSections.ts";
 import { AppMessage } from "../handlers/shared.ts";
-import { NotLoaded, NotLoadedPlaceholder } from "./NotLoaded.ts";
+import { notLoaded, notLoadedPlaceholder } from "./NotLoaded.ts";
 
 /** What a page shows where its content would go, or `null` once that content has loaded. */
 export type SectionNoticeContent<M> = View.Content<M, never> | null;
@@ -19,7 +19,7 @@ interface SectionNoticeOptions {
 }
 
 /** Says that a page's data is loading, didn't load, or is for other roles. */
-export const SectionNotice = (
+export const sectionNotice = (
   h: Html.H<AppMessage>,
   { forbidden, loadFailureShown, status, subject }: SectionNoticeOptions,
 ): SectionNoticeContent<AppMessage> => {
@@ -27,13 +27,13 @@ export const SectionNotice = (
   const label = `${subject.charAt(0).toUpperCase()}${subject.slice(1)}`;
   const noticeByStatus: Readonly<Record<SectionStatus, () => SectionNoticeContent<AppMessage>>> = {
     failed: () =>
-      PealSettingsGroup(h, {
+      pealSettingsGroup(h, {
         children: [
-          PealSettingsGroupRow(h, {
+          pealSettingsGroupRow(h, {
             children: [
               loadFailureShown
-                ? NotLoadedPlaceholder(h, label)
-                : NotLoaded(h, {
+                ? notLoadedPlaceholder(h, label)
+                : notLoaded(h, {
                     label: `${label} didn't load`,
                     onRetry: AppMessage.RetriedWorkspaceLoad(),
                   }),
@@ -42,12 +42,12 @@ export const SectionNotice = (
         ],
         key,
       }),
-    forbidden: () => PealCallout(h, { key, title: forbidden ?? `Your role can't see ${subject}` }),
+    forbidden: () => pealCallout(h, { key, title: forbidden ?? `Your role can't see ${subject}` }),
     loaded: () => null,
     loading: () =>
-      PealSettingsGroup(h, {
+      pealSettingsGroup(h, {
         children: [
-          PealSettingsGroupRow(h, {
+          pealSettingsGroupRow(h, {
             children: [
               h.p
                 .attr("role", "status")

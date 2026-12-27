@@ -692,9 +692,15 @@ const alertsForGroup = (
 
 const buildCertificateCheck = (
   alerts: MonitorAlertConfig,
-  group: "production" | "uptime",
-  host: string,
-  description: string,
+  {
+    description,
+    group,
+    host,
+  }: {
+    readonly description: string;
+    readonly group: "production" | "uptime";
+    readonly host: string;
+  },
 ): Json => ({
   alerts: alertsForGroup(alerts, group, {
     description,
@@ -743,23 +749,21 @@ export const buildMonitorConfig = (alerts: MonitorAlertConfig): string => {
       url: UPTIME_DNS_RESOLVER,
     });
     endpoints.push(
-      buildCertificateCheck(
-        alerts,
-        "production",
+      buildCertificateCheck(alerts, {
+        description: `TLS certificate for ${host} expires within ${String(UPTIME_CERT_HOURS)} hours or cannot be read.`,
+        group: "production",
         host,
-        `TLS certificate for ${host} expires within ${String(UPTIME_CERT_HOURS)} hours or cannot be read.`,
-      ),
+      }),
     );
   }
 
   for (const host of [UPTIME_MONITOR_HOST, UPTIME_STATUS_HOST]) {
     endpoints.push(
-      buildCertificateCheck(
-        alerts,
-        "uptime",
+      buildCertificateCheck(alerts, {
+        description: `TLS certificate for ${host} (managed by Caddy on peal-sandbox) expires within ${String(UPTIME_CERT_HOURS)} hours or cannot be read.`,
+        group: "uptime",
         host,
-        `TLS certificate for ${host} (managed by Caddy on peal-sandbox) expires within ${String(UPTIME_CERT_HOURS)} hours or cannot be read.`,
-      ),
+      }),
     );
   }
 

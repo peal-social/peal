@@ -1,4 +1,6 @@
 import * as Domain from "@alchemy.run/domain";
+import * as Array from "effect/Array";
+import { pipe } from "effect/Function";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 
@@ -32,7 +34,11 @@ export const withoutOldest = <Entry>(
     return list;
   }
 
-  const over = Object.entries(list).flatMap(([id, entry]) => (isOver(entry, id) ? [id] : []));
+  const over = pipe(
+    Object.entries(list),
+    Array.filter(([id, entry]) => isOver(entry, id)),
+    Array.map(([id]) => id),
+  );
   const leaving = new Set(over.slice(0, excess));
 
   return Record.filter(list, (_, id) => !leaving.has(id));

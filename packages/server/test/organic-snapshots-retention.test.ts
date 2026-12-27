@@ -461,8 +461,8 @@ describe("PR C — Organic post snapshots persistence, delta cursor semantics, X
           const postsBody = Schema.decodeUnknownSync(PostsResponseSchema)(postsJson);
           expect(postsBody.data).toHaveLength(2);
 
-          const fresh = postsBody.data.find((p) => p.platformPostId === "ig_post_1");
-          const old = postsBody.data.find((p) => p.platformPostId === "ig_post_old");
+          const fresh = postsBody.data.find((post) => post.platformPostId === "ig_post_1");
+          const old = postsBody.data.find((post) => post.platformPostId === "ig_post_old");
           expect(fresh?.views).toBe(1850);
           expect(fresh?.impressions).toBeNull();
           expect(fresh?.clicks).toBeNull();
@@ -643,7 +643,7 @@ describe("PR C — Organic post snapshots persistence, delta cursor semantics, X
             workspaceId: harness.workspaceId,
           });
           expect(listNextDay.items).toHaveLength(2);
-          expect(listNextDay.items.map((r) => r.entityKey)).toEqual([
+          expect(listNextDay.items.map((row) => row.entityKey)).toEqual([
             `${igAccountId}:ig_post_same:2026-12-18`,
             `${igAccountId}:ig_post_same:2026-12-19`,
           ]);
@@ -706,7 +706,7 @@ describe("PR C — Organic post snapshots persistence, delta cursor semantics, X
             wrapPlatformStore: (inner) => ({
               ...inner,
               recordAnalyticsSnapshots: (wsId, rows) => {
-                if (rows.some((r) => r.connectionId === igAccountId)) {
+                if (rows.some((row) => row.connectionId === igAccountId)) {
                   if (mode === "throw") {
                     throw new Error("unexpected synchronous snapshot store defect");
                   }
@@ -905,7 +905,7 @@ describe("PR C — Organic post snapshots persistence, delta cursor semantics, X
             scope: "organic_post",
             workspaceId: harness.workspaceId,
           });
-          expect(snapsBoth.items.map((r) => r.entityKey).toSorted()).toEqual([
+          expect(snapsBoth.items.map((row) => row.entityKey).toSorted()).toEqual([
             `${xAccountId}:x_1:2026-12-18`,
             `${xAccountId}:x_2:2026-12-18`,
           ]);
@@ -921,7 +921,9 @@ describe("PR C — Organic post snapshots persistence, delta cursor semantics, X
             scope: "organic_post",
             workspaceId: harness.workspaceId,
           });
-          expect(snapsOne.items.map((r) => r.entityKey)).toEqual([`${xAccountId}:x_1:2026-12-18`]);
+          expect(snapsOne.items.map((row) => row.entityKey)).toEqual([
+            `${xAccountId}:x_1:2026-12-18`,
+          ]);
 
           // 4. Failed fetch -> deletes NOTHING (x_1 survives)
           xFetchResult = { kind: "fail" };
@@ -934,7 +936,7 @@ describe("PR C — Organic post snapshots persistence, delta cursor semantics, X
             scope: "organic_post",
             workspaceId: harness.workspaceId,
           });
-          expect(snapsAfterFail.items.map((r) => r.entityKey)).toEqual([
+          expect(snapsAfterFail.items.map((row) => row.entityKey)).toEqual([
             `${xAccountId}:x_1:2026-12-18`,
           ]);
 
@@ -962,7 +964,7 @@ describe("PR C — Organic post snapshots persistence, delta cursor semantics, X
           const harness = yield* makeHarness({
             fetchNativePosts: () => Effect.succeed([]),
           });
-          const ws = harness.workspaceId;
+          const workspace = harness.workspaceId;
           const otherWs = WorkspaceId.make("ws_other_retention");
           const nowMs = harness.baseMs;
 
@@ -990,27 +992,35 @@ describe("PR C — Organic post snapshots persistence, delta cursor semantics, X
             });
 
           // Seed active tokens
-          yield* storeToken({ accountRefId: "conn_yt", platform: "youtube", workspaceId: ws });
+          yield* storeToken({
+            accountRefId: "conn_yt",
+            platform: "youtube",
+            workspaceId: workspace,
+          });
           yield* storeToken({
             accountRefId: "conn_x_in",
             platform: "x",
-            workspaceId: ws,
+            workspaceId: workspace,
             xAnalyticsOptIn: true,
           });
           yield* storeToken({
             accountRefId: "conn_x_out",
             platform: "x",
-            workspaceId: ws,
+            workspaceId: workspace,
             xAnalyticsOptIn: false,
           });
           yield* storeToken({
             accountKind: "ad",
             accountRefId: "ad_x_paid",
             platform: "x",
-            workspaceId: ws,
+            workspaceId: workspace,
             xAnalyticsOptIn: false,
           });
-          yield* storeToken({ accountRefId: "conn_ig", platform: "instagram", workspaceId: ws });
+          yield* storeToken({
+            accountRefId: "conn_ig",
+            platform: "instagram",
+            workspaceId: workspace,
+          });
           yield* storeToken({
             accountRefId: "conn_other_ig",
             platform: "instagram",
@@ -1021,7 +1031,7 @@ describe("PR C — Organic post snapshots persistence, delta cursor semantics, X
           const shortLimitMs = nowMs - SHORT_ANALYTICS_RETENTION_DAYS * DAY_MS;
           const defaultLimitMs = nowMs - ANALYTICS_RETENTION_DAYS * DAY_MS;
 
-          yield* harness.platformStore.recordAnalyticsSnapshots(ws, [
+          yield* harness.platformStore.recordAnalyticsSnapshots(workspace, [
             // YouTube 29d boundary: 1s inside (keep) vs 1s past (prune)
             {
               connectionId: "conn_yt",
@@ -1122,9 +1132,9 @@ describe("PR C — Organic post snapshots persistence, delta cursor semantics, X
           const remainingOrganic = yield* harness.platformStore.listAnalyticsSnapshots({
             limit: 50,
             scope: "organic_post",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
-          expect(remainingOrganic.items.map((r) => r.entityKey).toSorted()).toEqual([
+          expect(remainingOrganic.items.map((row) => row.entityKey).toSorted()).toEqual([
             "ig_keep",
             "x_keep",
             "yt_keep",
@@ -1133,16 +1143,16 @@ describe("PR C — Organic post snapshots persistence, delta cursor semantics, X
           const remainingPaid = yield* harness.platformStore.listAnalyticsSnapshots({
             limit: 50,
             scope: "paid_ad",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
-          expect(remainingPaid.items.map((r) => r.entityKey)).toEqual(["x_paid_keep"]);
+          expect(remainingPaid.items.map((row) => row.entityKey)).toEqual(["x_paid_keep"]);
 
           const remainingOtherWs = yield* harness.platformStore.listAnalyticsSnapshots({
             limit: 50,
             scope: "organic_post",
             workspaceId: otherWs,
           });
-          expect(remainingOtherWs.items.map((r) => r.entityKey)).toEqual(["other_ws_keep"]);
+          expect(remainingOtherWs.items.map((row) => row.entityKey)).toEqual(["other_ws_keep"]);
         }),
       ),
   );
@@ -1415,7 +1425,7 @@ describe("PR C — Organic post snapshots persistence, delta cursor semantics, X
             scope: "organic_post",
             workspaceId: harness.workspaceId,
           });
-          expect(igSnapsAfterEmpty.items.map((r) => r.entityKey)).toEqual([
+          expect(igSnapsAfterEmpty.items.map((row) => row.entityKey)).toEqual([
             `${igAccountId}:ig_keep_1:2026-12-18`,
           ]);
 
@@ -1449,7 +1459,7 @@ describe("PR C — Organic post snapshots persistence, delta cursor semantics, X
             scope: "organic_post",
             workspaceId: harness.workspaceId,
           });
-          expect(igSnapsAfterVaultDelete.items.map((r) => r.entityKey)).toEqual([
+          expect(igSnapsAfterVaultDelete.items.map((row) => row.entityKey)).toEqual([
             `${igAccountId}:ig_keep_1:2026-12-18`,
           ]);
         }),
@@ -1534,7 +1544,7 @@ describe("PR C — Organic post snapshots persistence, delta cursor semantics, X
             scope: "organic_post",
             workspaceId: harness.workspaceId,
           });
-          expect(snaps.items.map((r) => r.entityKey)).toEqual([
+          expect(snaps.items.map((row) => row.entityKey)).toEqual([
             `${igAccountId}:ig_domfail_1:2026-12-18`,
           ]);
         }),
@@ -1552,7 +1562,7 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             fetchNativePosts: () => Effect.succeed([]),
           });
           const sysHeaders = yield* harness.auth.internalSystemHeaders("pr-h-test");
-          const ws = harness.workspaceId;
+          const workspace = harness.workspaceId;
           const otherWs = WorkspaceId.make("ws_pr_h_other");
           const otherOwner = UserId.make("usr_pr_h_other");
 
@@ -1630,11 +1640,11 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
               });
             });
 
-          yield* connect(ws, harness.ownerHeaders, ytAccount, "youtube");
-          yield* connect(ws, harness.ownerHeaders, xInAccount, "x", true);
-          yield* connect(ws, harness.ownerHeaders, xOutAccount, "x", false);
-          yield* connect(ws, harness.ownerHeaders, igAccount, "instagram");
-          yield* connect(ws, harness.ownerHeaders, discAccount, "linkedin");
+          yield* connect(workspace, harness.ownerHeaders, ytAccount, "youtube");
+          yield* connect(workspace, harness.ownerHeaders, xInAccount, "x", true);
+          yield* connect(workspace, harness.ownerHeaders, xOutAccount, "x", false);
+          yield* connect(workspace, harness.ownerHeaders, igAccount, "instagram");
+          yield* connect(workspace, harness.ownerHeaders, discAccount, "linkedin");
           yield* connect(otherWs, otherOwnerHeaders, otherIgAccount, "instagram");
           yield* harness.drain;
 
@@ -1642,11 +1652,11 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
           yield* harness.peal.DisconnectSocialAccount(
             new DisconnectSocialAccount({
               socialAccountId: discAccount,
-              workspaceId: ws,
+              workspaceId: workspace,
             }),
             { headers: harness.ownerHeaders },
           );
-          yield* harness.vault.deleteCredential(ws, discAccount);
+          yield* harness.vault.deleteCredential(workspace, discAccount);
           yield* harness.drain;
 
           const nowMs = yield* Clock.currentTimeMillis;
@@ -1690,14 +1700,14 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             extId: "yt_keep",
             platform: "youtube",
             syncedAtMs: shortBoundary + 1000,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           yield* recordPost({
             account: ytAccount,
             extId: "yt_expired",
             platform: "youtube",
             syncedAtMs: shortBoundary - 1000,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           // X 29d boundary + opted-out X account
           yield* recordPost({
@@ -1705,21 +1715,21 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             extId: "x_keep",
             platform: "x",
             syncedAtMs: shortBoundary + 1000,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           yield* recordPost({
             account: xInAccount,
             extId: "x_expired",
             platform: "x",
             syncedAtMs: shortBoundary - 1000,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           yield* recordPost({
             account: xOutAccount,
             extId: "x_optout",
             platform: "x",
             syncedAtMs: nowMs - 1000,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           // Instagram 90d boundary: 1s inside (keep) vs 1s past (forget)
           yield* recordPost({
@@ -1727,14 +1737,14 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             extId: "ig_keep",
             platform: "instagram",
             syncedAtMs: defaultBoundary + 1000,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           yield* recordPost({
             account: igAccount,
             extId: "ig_expired",
             platform: "instagram",
             syncedAtMs: defaultBoundary - 1000,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           // Disconnected account (fresh timestamp, still forgotten)
           yield* recordPost({
@@ -1742,7 +1752,7 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             extId: "li_disconnected",
             platform: "linkedin",
             syncedAtMs: nowMs - 1000,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           // Other workspace active account (must remain untouched)
           yield* recordPost({
@@ -1761,7 +1771,7 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
 
           expect(retentionSummary.domainOrganicMetricsForgotten).toBe(5);
 
-          const wsView = yield* harness.peal.WorkspaceAnalytics.get(ws, {
+          const wsView = yield* harness.peal.WorkspaceAnalytics.get(workspace, {
             headers: harness.ownerHeaders,
           });
           expect(Object.keys(wsView?.organicPosts ?? {}).toSorted()).toEqual(
@@ -1781,11 +1791,11 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             extId: "yt_expired",
             platform: "youtube",
             syncedAtMs: nowMs,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           yield* harness.drain;
 
-          const afterRerecord = yield* harness.peal.WorkspaceAnalytics.get(ws, {
+          const afterRerecord = yield* harness.peal.WorkspaceAnalytics.get(workspace, {
             headers: harness.ownerHeaders,
           });
           expect(afterRerecord?.organicPosts[`${ytAccount}:yt_expired`]?.views).toBe(250);
@@ -2125,7 +2135,7 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
           });
           const capture = makeLogCapture();
           const sysHeaders = yield* harness.auth.internalSystemHeaders("pr-h-legacy");
-          const ws = harness.workspaceId;
+          const workspace = harness.workspaceId;
           const nowMs = yield* Clock.currentTimeMillis;
           const ytAccount = SocialAccountId.make("soc_prh_legacy_yt");
           const xAccount = SocialAccountId.make("soc_prh_legacy_x");
@@ -2144,7 +2154,7 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
               socialAccountId: ytAccount,
               tokenExpiresAt: null,
               vaultRef: "vault/leg_yt",
-              workspaceId: ws,
+              workspaceId: workspace,
             }),
             { headers: harness.ownerHeaders },
           );
@@ -2159,7 +2169,7 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             platform: "youtube",
             refreshToken: null,
             scopes: "youtube.readonly",
-            workspaceId: ws,
+            workspaceId: workspace,
             xAnalyticsOptIn: false,
           });
           yield* harness.drain;
@@ -2187,7 +2197,7 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             metricKey: expiredKey,
             peal: failingForgetPeal,
             worker: "scheduled-job-prune",
-            workspaceId: ws,
+            workspaceId: workspace,
           }).pipe(Effect.provide(capture.layer));
           expect(failedPurge).toBe(false);
           expect(forgetFallbackCalls).toBe(0);
@@ -2203,7 +2213,7 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             metricKey: expiredKey,
             peal: failingForgetPeal,
             worker: "scheduled-job-prune",
-            workspaceId: ws,
+            workspaceId: workspace,
           }).pipe(Effect.provide(capture.layer));
           expect(failedForget).toBe(false);
           expect(forgetFallbackCalls).toBe(1);
@@ -2216,9 +2226,9 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
           let rewriteCalls = 0;
           const spySnapshots: (typeof PostMetricSnapshot)["Service"] = {
             ...realSnapshots,
-            rewrite: (target, rewrite, opts) => {
+            rewrite: (target, rewrite, options) => {
               rewriteCalls += 1;
-              return realSnapshots.rewrite(target, rewrite, opts);
+              return realSnapshots.rewrite(target, rewrite, options);
             },
           };
 
@@ -2228,7 +2238,7 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             metricKey: expiredKey,
             peal: harness.peal,
             worker: "scheduled-job-prune",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           expect(okWithSnapshots).toBe(true);
           expect(rewriteCalls).toBe(1);
@@ -2239,7 +2249,7 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             metricKey: expiredKey,
             peal: harness.peal,
             worker: "scheduled-job-prune",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           expect(okWithoutSnapshots).toBe(true);
           expect(rewriteCalls).toBe(1);
@@ -2251,7 +2261,7 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             maybeSnapshots: Option.none(),
             metricKey: freshKey,
             platform: "youtube",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           expect(trimmedNone).toBe(0);
 
@@ -2260,7 +2270,7 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             maybeSnapshots: Option.some(failingPurgeSnapshots),
             metricKey: freshKey,
             platform: "youtube",
-            workspaceId: ws,
+            workspaceId: workspace,
           }).pipe(Effect.provide(capture.layer));
           expect(trimmedFailure).toBe(0);
           expect(
@@ -2272,9 +2282,9 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
           const seenRewriteIds: Array<string | undefined> = [];
           const hourSpySnapshots: (typeof PostMetricSnapshot)["Service"] = {
             ...realSnapshots,
-            rewrite: (target, rewrite, opts) => {
-              seenRewriteIds.push(opts?.rewriteId);
-              return realSnapshots.rewrite(target, rewrite, opts);
+            rewrite: (target, rewrite, options) => {
+              seenRewriteIds.push(options?.rewriteId);
+              return realSnapshots.rewrite(target, rewrite, options);
             },
           };
 
@@ -2285,14 +2295,14 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             maybeSnapshots: Option.some(hourSpySnapshots),
             metricKey: freshKey,
             platform: "youtube",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           yield* pruneAgedActiveOrganicPostEvents({
             cutoffMs: hour2CutoffMs,
             maybeSnapshots: Option.some(hourSpySnapshots),
             metricKey: freshKey,
             platform: "youtube",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           expect(seenRewriteIds).toEqual([
             "prune_aged:youtube:2026-11-23T10",
@@ -2334,7 +2344,7 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             peal: legacyXPeal,
             platform: "instagram",
             platformPostIds: [],
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           expect(nonXCount).toBe(0);
           expect(analyticsReadCount).toBe(0);
@@ -2353,7 +2363,7 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             peal: nullViewPeal,
             platform: "x",
             platformPostIds: [],
-            workspaceId: ws,
+            workspaceId: workspace,
           }).pipe(Effect.provide(nullViewCapture.layer));
           expect(nullViewCount).toBe(0);
           expect(nullViewCapture.entries).toEqual([]);
@@ -2364,7 +2374,7 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
             peal: legacyXPeal,
             platform: "x",
             platformPostIds: [],
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           expect(legacyXForgotten).toBe(1);
 
@@ -2377,14 +2387,14 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
           const snapshotGetIds: string[] = [];
           const legacyRetentionPeal = Layer.succeed(PealApi.Client, {
             ...harness.peal,
-            ForgetOrganicPostMetrics: (cmd) => {
-              forgottenKeys.push(cmd.metricKey);
-              return harness.peal.ForgetOrganicPostMetrics(cmd, { headers: sysHeaders });
+            ForgetOrganicPostMetrics: (command) => {
+              forgottenKeys.push(command.metricKey);
+              return harness.peal.ForgetOrganicPostMetrics(command, { headers: sysHeaders });
             },
             WorkspaceAnalytics: {
               ...harness.peal.WorkspaceAnalytics,
               get: (key) =>
-                key === ws
+                key === workspace
                   ? Effect.succeed({
                       organicPosts: {
                         // Complete row -> MUST NOT trigger PostMetricSnapshot.get backfill
@@ -2484,7 +2494,7 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
                     nowMs - (SHORT_ANALYTICS_RETENTION_DAYS + 1) * DAY_MS,
                   ),
                   views: 50,
-                  workspaceId: ws,
+                  workspaceId: workspace,
                 });
               }
               if (id === freshKey || id === missingAccountOnlyKey) {
@@ -2504,19 +2514,19 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
                   source: "native" as const,
                   syncedAt: DateTime.makeUnsafe(nowMs - 1_000),
                   views: 50,
-                  workspaceId: ws,
+                  workspaceId: workspace,
                 });
               }
               return Effect.succeed({ _tag: "Absent" as const });
             },
-            rewrite: (target, rewrite, opts) => {
+            rewrite: (target, rewrite, options) => {
               const id = Schema.is(Schema.String)(target) ? target : target.id;
               if (rewrite._tag === "PurgePostMetricSnapshot") {
                 purgedKeys.push(id);
               } else if (rewrite._tag === "PruneExpiredOrganicPostMetrics") {
                 prunedKeys.push(id);
               }
-              return realSnapshots.rewrite(target, rewrite, opts);
+              return realSnapshots.rewrite(target, rewrite, options);
             },
           });
 
@@ -2540,14 +2550,14 @@ describe("PR H — Domain organic metrics retention, stale X cleanup & failure i
           const noSnapshotForgotten: string[] = [];
           const noSnapPealLayer = Layer.succeed(PealApi.Client, {
             ...harness.peal,
-            ForgetOrganicPostMetrics: (cmd) => {
-              noSnapshotForgotten.push(cmd.metricKey);
-              return harness.peal.ForgetOrganicPostMetrics(cmd, { headers: sysHeaders });
+            ForgetOrganicPostMetrics: (command) => {
+              noSnapshotForgotten.push(command.metricKey);
+              return harness.peal.ForgetOrganicPostMetrics(command, { headers: sysHeaders });
             },
             WorkspaceAnalytics: {
               ...harness.peal.WorkspaceAnalytics,
               get: (key) =>
-                key === ws
+                key === workspace
                   ? Effect.succeed({
                       organicPosts: {
                         [freshKey]: {

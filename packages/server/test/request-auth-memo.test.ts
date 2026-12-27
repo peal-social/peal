@@ -48,7 +48,7 @@ describe("RequestAuthMemo in-flight coalescing", () => {
 
       const resolve = resolveOncePerTurn(() =>
         Effect.gen(function* () {
-          yield* Ref.update(lookups, (n) => n + 1);
+          yield* Ref.update(lookups, (count) => count + 1);
           yield* Deferred.succeed(started, undefined);
           yield* Deferred.await(gate);
 
@@ -92,7 +92,7 @@ describe("RequestAuthMemo in-flight coalescing", () => {
 
       const resolve = resolveOncePerTurn(() =>
         Effect.gen(function* () {
-          yield* Ref.update(lookups, (n) => n + 1);
+          yield* Ref.update(lookups, (count) => count + 1);
           yield* Deferred.succeed(started, undefined);
           yield* Deferred.await(gate);
 
@@ -145,7 +145,7 @@ describe("RequestAuthMemo in-flight coalescing", () => {
 
         const resolve = resolveOncePerTurn(() =>
           Effect.gen(function* () {
-            yield* Ref.update(lookups, (n) => n + 1);
+            yield* Ref.update(lookups, (count) => count + 1);
             if (yield* Ref.get(hang)) {
               yield* Deferred.succeed(started, undefined);
 
@@ -193,7 +193,7 @@ describe("RequestAuthMemo in-flight coalescing", () => {
       const lookups = yield* Ref.make(0);
       const resolve = resolveOncePerTurn((headers) =>
         Effect.gen(function* () {
-          yield* Ref.update(lookups, (n) => n + 1);
+          yield* Ref.update(lookups, (count) => count + 1);
           const workspaceId = headers["x-peal-workspace-id"] ?? "ws_default";
           const userId =
             headers["authorization"] === "Bearer session_synthetic_b" ? "usr_b" : "usr_a";
@@ -230,7 +230,7 @@ describe("RequestAuthMemo in-flight coalescing", () => {
 
       const resolve = resolveOncePerTurn(() =>
         Effect.gen(function* () {
-          yield* Ref.update(lookups, (n) => n + 1);
+          yield* Ref.update(lookups, (count) => count + 1);
           if (yield* Ref.get(revoked)) {
             return yield* new NotSignedIn();
           }
@@ -278,14 +278,14 @@ describe("RequestAuthMemo in-flight coalescing", () => {
   it.live("resolves auth once inside a batched 10-read /rpc HTTP turn", () =>
     Effect.gen(function* () {
       const lookups = yield* Ref.make(0);
-      const ws = "ws_rpc_coalesce";
+      const workspace = "ws_rpc_coalesce";
 
       const countingAuthLayer = Layer.effect(
         AuthService,
         Effect.map(AuthService, (inner) => ({
           ...inner,
           resolveHeaders: resolveOncePerTurn((headers) =>
-            Ref.update(lookups, (n) => n + 1).pipe(
+            Ref.update(lookups, (count) => count + 1).pipe(
               Effect.andThen(Effect.sleep("10 millis")),
               Effect.andThen(inner.resolveHeaders(headers)),
             ),
@@ -295,14 +295,18 @@ describe("RequestAuthMemo in-flight coalescing", () => {
 
       const server = yield* startMemoryServer({ authLayer: countingAuthLayer });
       yield* server.signIn("person", "usr_owner");
-      yield* server.signIn("owner", "usr_owner", { id: ws, role: "owner" });
-      yield* server.createWorkspace("person", { id: ws, name: "Coalesce", ownerId: "usr_owner" });
+      yield* server.signIn("owner", "usr_owner", { id: workspace, role: "owner" });
+      yield* server.createWorkspace("person", {
+        id: workspace,
+        name: "Coalesce",
+        ownerId: "usr_owner",
+      });
 
       // Reset counter after workspace setup.
       yield* Ref.set(lookups, 0);
 
       const batch = Array.from({ length: 10 }, (_, index) =>
-        rpcRequest("WorkspaceMembers.get", { key: ws }, String(index)),
+        rpcRequest("WorkspaceMembers.get", { key: workspace }, String(index)),
       );
       const response = yield* server.rpc("owner", batch);
 

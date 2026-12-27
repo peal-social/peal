@@ -9,7 +9,7 @@ import { Locator, Story } from "effect/ui/testing";
 import { App } from "../src/App.ts";
 import { appendToast, buildChartDateLabels } from "../src/app/AppHelpers.ts";
 import { AppMessage } from "../src/app/handlers/shared.ts";
-import { AdsView } from "../src/features/ads/AdsView.ts";
+import { adsView } from "../src/features/ads/AdsView.ts";
 import {
   clearUserPersistence,
   makeAppPersistenceLayer,
@@ -29,7 +29,7 @@ const makeTestAppLayer = (initialPath: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_test", "ws_northstar"),
+    makeAppPersistenceLayer({ userId: "user_test", workspaceId: "ws_northstar" }),
   );
 
 describe("toast text", () => {
@@ -227,10 +227,10 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
 
         assert.isDefined(northstar);
 
-        const zeroCapAccounts = northstar.adAccounts.map((acct) =>
-          acct.id === "ad_meta_northstar"
-            ? { ...acct, dailyBudgetCapCents: 0, monthlySpendCeilingCents: 0 }
-            : acct,
+        const zeroCapAccounts = northstar.adAccounts.map((account) =>
+          account.id === "ad_meta_northstar"
+            ? { ...account, dailyBudgetCapCents: 0, monthlySpendCeilingCents: 0 }
+            : account,
         );
         const ProbeMessage = UiSchema.TaggedEnum({ Noop: {} });
         const AdsZeroCapProbe = Html.component({
@@ -243,7 +243,7 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
             Noop: ($) => $.model,
           },
           view: (h) =>
-            AdsView(h, {
+            adsView(h, {
               accounts: zeroCapAccounts,
               activeMetric: "spend",
               activeTab: "queue",
@@ -273,7 +273,7 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
   );
 
   it.effect(
-    "renders standalone zero-login /review/:token without AppShell and records client sign-off",
+    "renders standalone zero-login /review/:token without appShell and records client sign-off",
     () =>
       Effect.gen(function* () {
         const rendered = yield* HtmlServer.renderToHtml(App, {

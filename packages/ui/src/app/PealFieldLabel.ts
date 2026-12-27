@@ -1,7 +1,7 @@
 import type { Html } from "effect/ui/html";
 
 /** Label shared by every form field. A hidden one stays available to screen readers. */
-export const PealFieldLabel = <M>(
+export const pealFieldLabel = <M>(
   h: Html.H<M>,
   field: { readonly hideLabel?: boolean; readonly id: string; readonly label: string },
 ) =>

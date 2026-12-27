@@ -108,13 +108,13 @@ const makeRecordingPublicHttp = (
       for (const [key, value] of Object.entries(request.headers)) {
         headersRecord[key.toLowerCase()] = value;
       }
-      const res = handler(request.url, request.method, bodyText, headersRecord);
+      const response = handler(request.url, request.method, bodyText, headersRecord);
 
       return HttpClientResponse.fromWeb(
         request,
-        new Response(res.body, {
+        new Response(response.body, {
           headers: { "content-type": "application/json" },
-          status: res.status,
+          status: response.status,
         }),
       );
     }),
@@ -462,7 +462,9 @@ describe("Platform compliance backend regressions", () => {
       deliveryMode: "directPost",
       platform: "tiktok",
     });
-    expect(missingPrivacy.some((i) => i.code === "tiktok_privacy_level_required")).toBe(true);
+    expect(missingPrivacy.some((issue) => issue.code === "tiktok_privacy_level_required")).toBe(
+      true,
+    );
 
     const draftInbox = validateTikTokDisclosures({
       deliveryMode: "draftInbox",
@@ -626,8 +628,10 @@ describe("Platform compliance backend regressions", () => {
             new DisconnectSocialAccount({ socialAccountId, workspaceId }),
             { headers },
           );
-          const left = yield* vault.getSocialCredential(id, { workspaceId }).pipe(Effect.option);
-          expect(Option.isNone(left)).toBe(true);
+          const maybeCredential = yield* vault
+            .getSocialCredential(id, { workspaceId })
+            .pipe(Effect.option);
+          expect(Option.isNone(maybeCredential)).toBe(true);
         });
         const disconnectAdAccount = Effect.fn(function* (id: string, network: AdNetwork) {
           const adAccountId = AdAccountId.make(id);
@@ -647,8 +651,10 @@ describe("Platform compliance backend regressions", () => {
           yield* peal.DisconnectAdAccount(new DisconnectAdAccount({ adAccountId, workspaceId }), {
             headers,
           });
-          const left = yield* vault.getAdCredential(id, { workspaceId }).pipe(Effect.option);
-          expect(Option.isNone(left)).toBe(true);
+          const maybeCredential = yield* vault
+            .getAdCredential(id, { workspaceId })
+            .pipe(Effect.option);
+          expect(Option.isNone(maybeCredential)).toBe(true);
         });
 
         yield* vault.storeByoXAppCredentials({
@@ -1290,14 +1296,24 @@ describe("Platform compliance backend regressions", () => {
 
         // Re-arm and run attempt 2 (2 < 3) -> transient retry
         const now2 = yield* Clock.currentTimeMillis;
-        yield* store.failJob(wsId, errPost.jobId, "re-arm attempt 2", now2 - 1_000);
+        yield* store.failJob({
+          workspaceId: wsId,
+          jobId: errPost.jobId,
+          reason: "re-arm attempt 2",
+          retryAtMs: now2 - 1_000,
+        });
         const attempt2 = yield* runPostDispatchOnce(10);
         expect(attempt2.retriedJobs).toBe(1);
         expect(attempt2.failedTargets).toBe(0);
 
         // Re-arm and run final attempt 3 (3 === 3) -> fails target permanently
         const now3 = yield* Clock.currentTimeMillis;
-        yield* store.failJob(wsId, errPost.jobId, "re-arm attempt 3", now3 - 1_000);
+        yield* store.failJob({
+          workspaceId: wsId,
+          jobId: errPost.jobId,
+          reason: "re-arm attempt 3",
+          retryAtMs: now3 - 1_000,
+        });
         const attempt3 = yield* runPostDispatchOnce(10);
         expect(attempt3.retriedJobs).toBe(0);
         expect(attempt3.failedTargets).toBe(1);
@@ -1435,14 +1451,14 @@ describe("Platform compliance backend regressions", () => {
           Layer.succeed(PublicHttp, publicHttp),
           Layer.succeed(HttpClient.HttpClient, publicHttp.client),
         );
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           apiUrl: "https://api.peal.example",
           appUrl: "https://app.peal.example",
           xAdsConsumerKey: Option.some("x_ads_ck"),
           xAdsConsumerSecret: Option.some(Redacted.make("x_ads_cs")),
           xAdsEnabled: true,
         });
-        const infra = Layer.mergeAll(cfg, OperationalStoreMemory, publicHttpLayer);
+        const infra = Layer.mergeAll(config, OperationalStoreMemory, publicHttpLayer);
 
         return yield* Effect.gen(function* () {
           const started = yield* startAdOAuthFlow({
@@ -1954,7 +1970,7 @@ describe("Platform compliance backend regressions", () => {
             Layer.succeed(PublicHttp, publicHttp),
             Layer.succeed(HttpClient.HttpClient, publicHttp.client),
           );
-          const cfg = ServerConfigTest({
+          const config = ServerConfigTest({
             apiUrl: "https://api.peal.example",
             appUrl: "https://app.peal.example",
             billingEnabled: true,
@@ -1987,7 +2003,7 @@ describe("Platform compliance backend regressions", () => {
             send: () => Effect.fail(new MailDeliveryError({ reason: "Resend temporary outage" })),
           });
           const infra = Layer.mergeAll(
-            cfg,
+            config,
             storeLayer,
             PlatformStoreMemory,
             failingMailerLayer,
@@ -2007,7 +2023,7 @@ describe("Platform compliance backend regressions", () => {
               BillingRoutes.pipe(
                 Layer.provide(
                   Layer.mergeAll(
-                    cfg,
+                    config,
                     Layer.succeed(AuthService, auth),
                     Layer.succeed(OperationalStore, store),
                     Layer.succeed(Mailer, mailer),
@@ -2088,7 +2104,7 @@ describe("Platform compliance backend regressions", () => {
               subCreatedSec = Math.floor(Date.now() / 1000) - 20 * 24 * 60 * 60;
               const eventsBefore3 = yield* store.listAuditEvents(wsId, 20);
               const reqEvent = eventsBefore3.find(
-                (e) => e.action === "billing.contract_withdrawal_requested",
+                (event) => event.action === "billing.contract_withdrawal_requested",
               );
               const parsedReqMeta = Option.getOrNull(
                 Schema.decodeOption(
@@ -2126,11 +2142,17 @@ describe("Platform compliance backend regressions", () => {
 
               const auditEvents = yield* store.listAuditEvents(wsId, 20);
               expect(
-                auditEvents.some((e) => e.action === "billing.contract_withdrawal_requested"),
+                auditEvents.some(
+                  (event) => event.action === "billing.contract_withdrawal_requested",
+                ),
               ).toBe(true);
-              expect(auditEvents.some((e) => e.action === "billing.contract_withdrawn")).toBe(true);
               expect(
-                auditEvents.some((e) => e.action === "billing.contract_withdrawal_email_failed"),
+                auditEvents.some((event) => event.action === "billing.contract_withdrawn"),
+              ).toBe(true);
+              expect(
+                auditEvents.some(
+                  (event) => event.action === "billing.contract_withdrawal_email_failed",
+                ),
               ).toBe(true);
 
               // Late-retry test: a withdrawal declared on day 14 (within deadline) that retries
@@ -2315,14 +2337,14 @@ describe("Platform compliance backend regressions", () => {
             Layer.succeed(PublicHttp, publicHttp),
             Layer.succeed(HttpClient.HttpClient, publicHttp.client),
           );
-          const cfg = ServerConfigTest({
+          const config = ServerConfigTest({
             apiUrl: "https://api.peal.example",
             appUrl: "https://app.peal.example",
             billingEnabled: true,
             stripeApiKey: Option.some(Redacted.make("sk_test_synthetic_withdraw")),
           });
           const infra = Layer.mergeAll(
-            cfg,
+            config,
             OperationalStoreMemory,
             PlatformStoreMemory,
             MailerMemory,
@@ -2342,7 +2364,7 @@ describe("Platform compliance backend regressions", () => {
               BillingRoutes.pipe(
                 Layer.provide(
                   Layer.mergeAll(
-                    cfg,
+                    config,
                     Layer.succeed(AuthService, auth),
                     Layer.succeed(OperationalStore, store),
                     Layer.succeed(Mailer, mailer),
@@ -2391,9 +2413,9 @@ describe("Platform compliance backend regressions", () => {
               );
               expect(expiredRes.status).toBe(422);
               expect(
-                stripeCalls.some((c) => c.method === "POST" && c.url.includes("/refunds")),
+                stripeCalls.some((call) => call.method === "POST" && call.url.includes("/refunds")),
               ).toBe(false);
-              expect(stripeCalls.some((c) => c.method === "DELETE")).toBe(false);
+              expect(stripeCalls.some((call) => call.method === "DELETE")).toBe(false);
 
               // 2. Invalid email -> 400
               const badEmailRes = yield* Effect.promise(() =>

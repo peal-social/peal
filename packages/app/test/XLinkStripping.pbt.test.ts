@@ -72,14 +72,14 @@ describe("X link stripping & enterprise state merge invariants (@anomaly/tear)",
   );
 
   it("clears seeded developerLogs when live workspace state is authoritative and empty (BUG-038)", () => {
-    const ws = makeInitialWorkspaceSnapshot().workspaces[0];
-    expect(ws).toBeDefined();
-    if (ws === undefined) {
+    const workspace = makeInitialWorkspaceSnapshot().workspaces[0];
+    expect(workspace).toBeDefined();
+    if (workspace === undefined) {
       return;
     }
 
     const merged = mergeEnterpriseStateIntoWorkspace(
-      ws,
+      workspace,
       {
         auditLogs: [],
         developerLogs: [],

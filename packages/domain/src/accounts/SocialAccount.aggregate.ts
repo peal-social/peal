@@ -100,10 +100,10 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
     SetXAnalyticsOptIn,
   ],
   decide: {
-    ConnectSocialAccount: Effect.fn(function* (state, cmd) {
-      const actor = yield* requireHumanOwner(cmd.workspaceId, "connect a social account");
+    ConnectSocialAccount: Effect.fn(function* (state, command) {
+      const actor = yield* requireHumanOwner(command.workspaceId, "connect a social account");
 
-      if (state._tag === "Connected" && state.workspaceId !== cmd.workspaceId) {
+      if (state._tag === "Connected" && state.workspaceId !== command.workspaceId) {
         return yield* new Forbidden({
           reason: "Social connection belongs to a different workspace.",
         });
@@ -117,23 +117,23 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
 
       return [
         new SocialAccountConnected({
-          displayName: cmd.displayName,
-          externalAccountId: cmd.externalAccountId,
-          handle: cmd.handle,
-          loginKind: cmd.loginKind,
-          platform: cmd.platform,
-          ...(cmd.profileId !== undefined ? { profileId: cmd.profileId } : {}),
+          displayName: command.displayName,
+          externalAccountId: command.externalAccountId,
+          handle: command.handle,
+          loginKind: command.loginKind,
+          platform: command.platform,
+          ...(command.profileId !== undefined ? { profileId: command.profileId } : {}),
           reconnected,
-          socialAccountId: cmd.socialAccountId,
-          tokenExpiresAt: cmd.tokenExpiresAt,
-          vaultRef: cmd.vaultRef,
-          workspaceId: cmd.workspaceId,
+          socialAccountId: command.socialAccountId,
+          tokenExpiresAt: command.tokenExpiresAt,
+          vaultRef: command.vaultRef,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    DisconnectSocialAccount: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "disconnect a social account");
-      const connection = yield* connectedInWorkspace(state, cmd.workspaceId);
+    DisconnectSocialAccount: Effect.fn(function* (state, command) {
+      yield* requireHumanOwner(command.workspaceId, "disconnect a social account");
+      const connection = yield* connectedInWorkspace(state, command.workspaceId);
 
       if (connection.status === "disconnected") {
         return [];
@@ -143,14 +143,14 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
         new SocialAccountDisconnected({
           platform: connection.platform,
           ...(connection.profileId !== undefined ? { profileId: connection.profileId } : {}),
-          socialAccountId: cmd.socialAccountId,
-          workspaceId: cmd.workspaceId,
+          socialAccountId: command.socialAccountId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    MarkNeedsReconnect: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "connections:manage");
-      const connection = yield* connectedInWorkspace(state, cmd.workspaceId);
+    MarkNeedsReconnect: Effect.fn(function* (state, command) {
+      yield* requireWorkspaceAccess(command.workspaceId, "connections:manage");
+      const connection = yield* connectedInWorkspace(state, command.workspaceId);
 
       if (connection.status === "disconnected") {
         return yield* new ConnectionDisconnected();
@@ -164,15 +164,15 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
         new AccountMarkedNeedsReconnect({
           platform: connection.platform,
           ...(connection.profileId !== undefined ? { profileId: connection.profileId } : {}),
-          reason: cmd.reason,
-          socialAccountId: cmd.socialAccountId,
-          workspaceId: cmd.workspaceId,
+          reason: command.reason,
+          socialAccountId: command.socialAccountId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    MarkTokenExpiringSoon: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "connections:manage");
-      const connection = yield* connectedInWorkspace(state, cmd.workspaceId);
+    MarkTokenExpiringSoon: Effect.fn(function* (state, command) {
+      yield* requireWorkspaceAccess(command.workspaceId, "connections:manage");
+      const connection = yield* connectedInWorkspace(state, command.workspaceId);
 
       if (connection.status === "disconnected") {
         return yield* new ConnectionDisconnected();
@@ -184,17 +184,17 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
 
       return [
         new TokenMarkedExpiringSoon({
-          expiresAt: cmd.expiresAt,
+          expiresAt: command.expiresAt,
           platform: connection.platform,
           ...(connection.profileId !== undefined ? { profileId: connection.profileId } : {}),
-          socialAccountId: cmd.socialAccountId,
-          workspaceId: cmd.workspaceId,
+          socialAccountId: command.socialAccountId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    PauseSocialAccount: Effect.fn(function* (state, cmd) {
+    PauseSocialAccount: Effect.fn(function* (state, command) {
       yield* requireSystem("pause a social account");
-      const connection = yield* connectedInWorkspace(state, cmd.workspaceId);
+      const connection = yield* connectedInWorkspace(state, command.workspaceId);
 
       if (connection.status === "disconnected") {
         return yield* new ConnectionDisconnected();
@@ -206,14 +206,14 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
 
       return [
         new SocialAccountPaused({
-          socialAccountId: cmd.socialAccountId,
-          workspaceId: cmd.workspaceId,
+          socialAccountId: command.socialAccountId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    ResumeSocialAccount: Effect.fn(function* (state, cmd) {
-      const actor = yield* requireHumanOwner(cmd.workspaceId, "resume a social account");
-      const connection = yield* connectedInWorkspace(state, cmd.workspaceId);
+    ResumeSocialAccount: Effect.fn(function* (state, command) {
+      const actor = yield* requireHumanOwner(command.workspaceId, "resume a social account");
+      const connection = yield* connectedInWorkspace(state, command.workspaceId);
 
       if (connection.status === "disconnected") {
         return yield* new ConnectionDisconnected();
@@ -227,35 +227,35 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
 
       return [
         new SocialAccountResumed({
-          socialAccountId: cmd.socialAccountId,
-          workspaceId: cmd.workspaceId,
+          socialAccountId: command.socialAccountId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    RefreshSocialAccountProfile: Effect.fn(function* (state, cmd) {
+    RefreshSocialAccountProfile: Effect.fn(function* (state, command) {
       yield* requireSystem("refresh a social account profile");
-      const connection = yield* connectedInWorkspace(state, cmd.workspaceId);
+      const connection = yield* connectedInWorkspace(state, command.workspaceId);
 
       if (connection.status === "disconnected") {
         return yield* new ConnectionDisconnected();
       }
 
-      if (connection.displayName === cmd.displayName && connection.handle === cmd.handle) {
+      if (connection.displayName === command.displayName && connection.handle === command.handle) {
         return [];
       }
 
       return [
         new SocialAccountProfileRefreshed({
-          displayName: cmd.displayName,
-          handle: cmd.handle,
-          socialAccountId: cmd.socialAccountId,
-          workspaceId: cmd.workspaceId,
+          displayName: command.displayName,
+          handle: command.handle,
+          socialAccountId: command.socialAccountId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    RefreshSocialAccountToken: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "connections:manage");
-      const connection = yield* connectedInWorkspace(state, cmd.workspaceId);
+    RefreshSocialAccountToken: Effect.fn(function* (state, command) {
+      yield* requireWorkspaceAccess(command.workspaceId, "connections:manage");
+      const connection = yield* connectedInWorkspace(state, command.workspaceId);
 
       if (connection.status === "disconnected") {
         return yield* new ConnectionDisconnected();
@@ -263,16 +263,16 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
 
       return [
         new SocialAccountTokenRefreshed({
-          socialAccountId: cmd.socialAccountId,
-          tokenExpiresAt: cmd.tokenExpiresAt,
-          vaultRef: cmd.vaultRef,
-          workspaceId: cmd.workspaceId,
+          socialAccountId: command.socialAccountId,
+          tokenExpiresAt: command.tokenExpiresAt,
+          vaultRef: command.vaultRef,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    SetXAnalyticsOptIn: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "update X analytics opt-in");
-      const connection = yield* connectedInWorkspace(state, cmd.workspaceId);
+    SetXAnalyticsOptIn: Effect.fn(function* (state, command) {
+      yield* requireHumanOwner(command.workspaceId, "update X analytics opt-in");
+      const connection = yield* connectedInWorkspace(state, command.workspaceId);
 
       if (connection.status === "disconnected") {
         return yield* new ConnectionDisconnected();
@@ -282,15 +282,15 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
         return yield* new XPlatformOnly();
       }
 
-      if (connection.xAnalyticsOptIn === cmd.enabled) {
+      if (connection.xAnalyticsOptIn === command.enabled) {
         return [];
       }
 
       return [
         new XAnalyticsOptInUpdated({
-          enabled: cmd.enabled,
-          socialAccountId: cmd.socialAccountId,
-          workspaceId: cmd.workspaceId,
+          enabled: command.enabled,
+          socialAccountId: command.socialAccountId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
@@ -366,7 +366,7 @@ export class SocialAccount extends Domain.Aggregate("SocialAccount", {
     NonXAccountNeverOptsIntoXAnalytics: (state) =>
       state._tag !== "Connected" || state.platform === "x" || !state.xAnalyticsOptIn,
   },
-  keyOf: (cmd) => cmd.socialAccountId,
+  keyOf: (command) => command.socialAccountId,
   reply: {
     ConnectSocialAccount: (state) => ({
       socialAccountId:

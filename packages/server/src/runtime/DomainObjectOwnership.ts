@@ -40,12 +40,15 @@ const RUN_CLASS = /^Peal\.\w+Run$/u;
 const SCAN_PREFIX = "~scan/";
 
 const OWNER_TEXT = '"workspaceId":"';
+
 const ownerText = (workspaceId: string): string => `${OWNER_TEXT}${workspaceId}"`;
 
 const OwnerRecord = Schema.Struct({ workspaceId: Schema.String });
+
 const decodeState = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ state: OwnerRecord })),
 );
+
 const decodeEvent = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ event: OwnerRecord })),
 );
@@ -59,8 +62,7 @@ const stateOwner = (meta: string | undefined): string | undefined =>
 
 const someEventOf = (
   rows: ReadonlyMap<string, string>,
-  prefix: string,
-  workspaceId: string,
+  { prefix, workspaceId }: { readonly prefix: string; readonly workspaceId: string },
 ): boolean => {
   for (const [key, value] of rows) {
     if (
@@ -92,7 +94,7 @@ export const domainObjectBelongsToWorkspace = (
   }
 
   if (POLICY_CLASS.test(className)) {
-    return isWorkspaceKeyedSource(key) || someEventOf(rows, "inbox:", workspaceId);
+    return isWorkspaceKeyedSource(key) || someEventOf(rows, { prefix: "inbox:", workspaceId });
   }
 
   if (RUN_CLASS.test(className)) {
@@ -114,7 +116,7 @@ export const domainObjectBelongsToWorkspace = (
   if (meta?.includes(ownerText(workspaceId)) === true && stateOwner(meta) === workspaceId) {
     return true;
   }
-  return someEventOf(rows, "event:", workspaceId) && stateOwner(meta) === undefined;
+  return someEventOf(rows, { prefix: "event:", workspaceId }) && stateOwner(meta) === undefined;
 };
 
 /** Whether only its events can tell whose the object named `object`, holding `rows`, is. */
@@ -263,6 +265,7 @@ export const listUnfollowedMediaDeletions = (
   );
 
 const SOCIAL_ACCOUNT_OBJECT_PREFIX = "Peal.SocialAccountAggregate/";
+
 const UnscrubbedSocialAccountRow = Schema.Struct({
   social_account_id: Schema.String,
   workspace_id: Schema.String,

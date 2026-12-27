@@ -16,8 +16,8 @@ export const timingSafeEqualString = (left: string, right: string): boolean => {
 
   let diff = 0;
 
-  for (let idx = 0; idx < left.length; idx += 1) {
-    diff |= (left.codePointAt(idx) ?? 0) ^ (right.codePointAt(idx) ?? 0);
+  for (let index = 0; index < left.length; index += 1) {
+    diff |= (left.codePointAt(index) ?? 0) ^ (right.codePointAt(index) ?? 0);
   }
 
   return diff === 0;

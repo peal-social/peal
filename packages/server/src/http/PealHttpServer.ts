@@ -82,6 +82,7 @@ const MAX_DOMAIN_BODY_BYTES = 2 * 1024 * 1024;
 const MAX_DOMAIN_BODY_SIZE = ByteSize.mebibytes(2);
 const MAX_RESEND_WEBHOOK_BYTES = 256 * 1024;
 const SAFE_V1_SEGMENT_RE = /^[A-Z][A-Za-z0-9]{1,63}$/u;
+
 const EXACT_METRIC_ROUTES = new Set([
   "/.well-known/oauth-authorization-server",
   OAUTH_PROTECTED_RESOURCE_ROOT_PATH,
@@ -102,6 +103,7 @@ const EXACT_METRIC_ROUTES = new Set([
   "/rpc",
   "/webhooks/stripe",
 ]);
+
 const ENTERPRISE_ROUTE_SECTIONS = new Set([
   "api-keys",
   "audit-logs",
@@ -540,20 +542,20 @@ const FINISHING_ADVICE: ReadonlyMap<string, string> = new Map([
  * The caller learns that the change was kept and how to finish it, or what to correct when their
  * own input stands in the way and sending it again cannot help.
  */
-const buildStrictSyncErrorResponse = (err: DomainSyncError) => {
+const buildStrictSyncErrorResponse = (error: DomainSyncError) => {
   const ifRefused =
-    FINISHING_ADVICE.get(err.commandName) ??
+    FINISHING_ADVICE.get(error.commandName) ??
     "If Peal then says it already exists, create it again under a new ID.";
 
   return HttpServerResponse.jsonUnsafe(
     {
-      commandName: err.commandName,
+      commandName: error.commandName,
       error: "DomainSyncError",
       reason:
-        err.callerReason ??
+        error.callerReason ??
         `Your change was saved, but Peal couldn't finish applying it. Send the same request again, with the same commandId if you gave one. ${ifRefused}`,
     },
-    { status: err.callerReason === undefined ? 500 : 422 },
+    { status: error.callerReason === undefined ? 500 : 422 },
   );
 };
 
@@ -709,7 +711,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           const requestStartedAtMs = yield* Clock.currentTimeMillis;
 
           const finishWithMetrics = (
-            res: HttpServerResponse.HttpServerResponse,
+            outgoingResponse: HttpServerResponse.HttpServerResponse,
           ): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
             Effect.gen(function* () {
               const endedAtMs = yield* Clock.currentTimeMillis;
@@ -717,10 +719,10 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
                 durationMs: endedAtMs - requestStartedAtMs,
                 method,
                 route: metricRoute,
-                status: res.status,
+                status: outgoingResponse.status,
               });
 
-              return res;
+              return outgoingResponse;
             });
 
           // 1. CSRF origin/Sec-Fetch-Site validation on cookie-authenticated mutations
@@ -964,13 +966,13 @@ const ResendWebhookRoute = HttpRouter.use(
         }).pipe(
           Effect.provideService(ServerConfig, config),
           Effect.map((outcome) => HttpServerResponse.jsonUnsafe(outcome)),
-          Effect.catchTag("ResendWebhookError", (err) =>
+          Effect.catchTag("ResendWebhookError", (error) =>
             Effect.succeed(
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: err.status }),
+              HttpServerResponse.jsonUnsafe({ error: error.reason }, { status: error.status }),
             ),
           ),
         );
-      }).pipe(Effect.catch((res) => Effect.succeed(res))),
+      }).pipe(Effect.catch((response) => Effect.succeed(response))),
     );
   }),
 );

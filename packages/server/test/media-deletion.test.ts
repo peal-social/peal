@@ -23,20 +23,24 @@ import {
 } from "./media-harness.ts";
 
 const pngUpload = { byteSize: PNG_BYTES.byteLength, fileName: "leak.png", mimeType: "image/png" };
+
 const PresignBody = Schema.Struct({
   mediaAssetId: Schema.String,
   objectKey: Schema.String,
   publicUrl: Schema.String,
   uploadUrl: Schema.String,
 });
+
 const InitiateBody = Schema.Struct({
   data: Schema.Struct({ mediaId: Schema.String, objectKey: Schema.String }),
 });
 
 const FromUrlBody = Schema.Struct({ data: Schema.Struct({ mediaId: Schema.String }) });
+
 const LibraryBody = Schema.Struct({
   mediaAssets: Schema.Array(Schema.Struct({ id: Schema.String })),
 });
+
 const SOURCE_URL = "https://files.example.com/leak.png";
 
 const bodyOf = <S extends Schema.Decoder<unknown>>(response: Response, schema: S) =>
@@ -65,7 +69,8 @@ const startServer = (name: string, config: typeof withS3 | typeof withoutS3 = wi
     }).pipe(Effect.provide(server.services));
 
     const store = yield* OperationalStore.pipe(Effect.provide(server.services));
-    const post = (path: string, body: Schema.Json) => server.request("POST", path, apiKey, body);
+    const post = (path: string, body: Schema.Json) =>
+      server.request(path, { body, key: apiKey, method: "POST" });
     const send = (command: string, input: Record<string, string | number>) =>
       post(`/v1/${command}`, {
         consistency: "strong",
@@ -121,8 +126,8 @@ describe("erasing a workspace", () => {
   it.effect("drops the files it kept in the server's memory, and no other workspace's", () =>
     Effect.gen(function* () {
       const file = { bytes: PNG_BYTES, contentType: "image/png" };
-      putLocalMedia("ws_erased", "med_1", file);
-      putLocalMedia("ws_erased_not", "med_1", file);
+      putLocalMedia({ workspaceId: "ws_erased", mediaAssetId: "med_1", entry: file });
+      putLocalMedia({ workspaceId: "ws_erased_not", mediaAssetId: "med_1", entry: file });
 
       yield* eraseWorkspaceCascade({
         actorUserId: "usr_1",
@@ -275,7 +280,7 @@ const uploadOverRest = (server: Effect.Success<ReturnType<typeof startServer>>) 
 
 describe("deleting a file that no domain command registered", () => {
   const libraryOf = (server: Effect.Success<ReturnType<typeof startServer>>) =>
-    server.request("GET", `/api/media/${server.wsId}`, server.apiKey).pipe(
+    server.request(`/api/media/${server.wsId}`, { key: server.apiKey, method: "GET" }).pipe(
       Effect.flatMap((response) => bodyOf(response, LibraryBody)),
       Effect.map(({ mediaAssets }) => mediaAssets.map((asset) => asset.id)),
     );
@@ -340,8 +345,12 @@ describe("deleting a file that no domain command registered", () => {
       }).pipe(Effect.provide(server.services));
       const sendAsOther = (command: string, input: Record<string, string | number>) =>
         server
-          .request("POST", `/v1/${command}`, other.apiKey, {
-            input: { mediaId, workspaceId: other.wsId, ...input },
+          .request(`/v1/${command}`, {
+            body: {
+              input: { mediaId, workspaceId: other.wsId, ...input },
+            },
+            key: other.apiKey,
+            method: "POST",
           })
           .pipe(Effect.map((response) => response.status));
 
@@ -376,7 +385,7 @@ describe("deleting a file that no domain command registered", () => {
 
 describe("aborting an upload", () => {
   const abort = (server: Effect.Success<ReturnType<typeof startServer>>, mediaId: string) =>
-    server.request("DELETE", `/v1/media/uploads/${mediaId}`, server.apiKey);
+    server.request(`/v1/media/uploads/${mediaId}`, { key: server.apiKey, method: "DELETE" });
 
   it.effect("removes a file that was already sent", () =>
     Effect.gen(function* () {

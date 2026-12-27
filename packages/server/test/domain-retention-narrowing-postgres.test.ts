@@ -44,8 +44,8 @@ describe.skipIf(postgresUrl.length === 0)(
           const workspaces: readonly WorkspaceId[] = [
             analyticsWs,
             adsWs,
-            ...Array.from({ length: WORKSPACE_COUNT - 2 }, (_, i) =>
-              WorkspaceId.make(`ws_narrow_${String(i + 2)}`),
+            ...Array.from({ length: WORKSPACE_COUNT - 2 }, (_, index) =>
+              WorkspaceId.make(`ws_narrow_${String(index + 2)}`),
             ),
           ];
           const socialAcctForAnalytics = SocialAccountId.make("sa_narrow_0");
@@ -177,17 +177,17 @@ describe.skipIf(postgresUrl.length === 0)(
             };
 
             const countingSql = yield* SqlClient.make({
-              acquirer: Effect.map(baseSql.reserve, (conn) => ({
-                ...conn,
+              acquirer: Effect.map(baseSql.reserve, (connection) => ({
+                ...connection,
                 execute: (sql, params, transformRows) => {
                   recordDiscoveryQuery(sql);
 
-                  return conn.execute(sql, params, transformRows);
+                  return connection.execute(sql, params, transformRows);
                 },
                 executeRaw: (sql, params) => {
                   recordDiscoveryQuery(sql);
 
-                  return conn.executeRaw(sql, params);
+                  return connection.executeRaw(sql, params);
                 },
               })),
               compiler: PgClient.makeCompiler(),
@@ -222,28 +222,28 @@ describe.skipIf(postgresUrl.length === 0)(
                 ...basePeal.WorkspaceAds,
                 get: (
                   wsId: Parameters<typeof basePeal.WorkspaceAds.get>[0],
-                  opts?: Parameters<typeof basePeal.WorkspaceAds.get>[1],
+                  options?: Parameters<typeof basePeal.WorkspaceAds.get>[1],
                 ) => {
                   counts.workspaceAdsGets += 1;
                   if (wsId !== adsWs) {
                     counts.workspaceAdsGetsOnEmpty += 1;
                   }
 
-                  return basePeal.WorkspaceAds.get(wsId, opts);
+                  return basePeal.WorkspaceAds.get(wsId, options);
                 },
               },
               WorkspaceAnalytics: {
                 ...basePeal.WorkspaceAnalytics,
                 get: (
                   wsId: Parameters<typeof basePeal.WorkspaceAnalytics.get>[0],
-                  opts?: Parameters<typeof basePeal.WorkspaceAnalytics.get>[1],
+                  options?: Parameters<typeof basePeal.WorkspaceAnalytics.get>[1],
                 ) => {
                   counts.workspaceAnalyticsGets += 1;
                   if (wsId !== analyticsWs) {
                     counts.workspaceAnalyticsGetsOnEmpty += 1;
                   }
 
-                  return basePeal.WorkspaceAnalytics.get(wsId, opts);
+                  return basePeal.WorkspaceAnalytics.get(wsId, options);
                 },
               },
             };

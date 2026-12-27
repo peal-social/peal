@@ -96,15 +96,20 @@ export const revokeLinkedInOAuthToken = (input: {
       externalAccountId: input.externalAccountId ?? "",
       scopes: input.scopes ?? "",
     });
-  const creds = resolveSocialAppCredentials(input.config, "linkedin", null, resolvedLoginKind);
+  const credentials = resolveSocialAppCredentials(
+    input.config,
+    "linkedin",
+    null,
+    resolvedLoginKind,
+  );
   const rawToken = Redacted.value(input.token).trim();
-  if (creds === null || rawToken.length === 0) {
+  if (credentials === null || rawToken.length === 0) {
     return Effect.succeed("unconfigured" as const);
   }
 
   const form = new URLSearchParams();
-  form.set("client_id", creds.clientId);
-  form.set("client_secret", creds.clientSecret);
+  form.set("client_id", credentials.clientId);
+  form.set("client_secret", credentials.clientSecret);
   form.set("token", rawToken);
 
   return postRevokeForm({
@@ -117,8 +122,10 @@ export const revokeLinkedInOAuthToken = (input: {
 
 const resolveLinkedInMemberGrantId = (
   loginKind: "linkedinPage" | "linkedinProfile",
-  providerUserId: string | null | undefined,
-  externalAccountId: string,
+  {
+    providerUserId,
+    externalAccountId,
+  }: { readonly providerUserId: string | null | undefined; readonly externalAccountId: string },
 ): string => {
   const trimmedProviderUserId = (providerUserId ?? "").trim();
   if (trimmedProviderUserId.length > 0) {
@@ -213,9 +220,9 @@ const inspectLinkedInWorkspaceRows = (input: {
       const stored = yield* input.vault
         .getSocialCredential(row.accountRefId, { workspaceId: input.workspaceId })
         .pipe(
-          Effect.tapError((err) =>
+          Effect.tapError((error) =>
             Effect.logWarning(
-              `Failed inspecting sibling linkedin credential ${row.accountRefId} in workspace ${input.workspaceId}: ${err.reason}`,
+              `Failed inspecting sibling linkedin credential ${row.accountRefId} in workspace ${input.workspaceId}: ${error.reason}`,
             ),
           ),
         );
@@ -223,11 +230,10 @@ const inspectLinkedInWorkspaceRows = (input: {
         externalAccountId: stored.credentials.externalAccountId,
         scopes: stored.scopes,
       });
-      const otherMemberGrantId = resolveLinkedInMemberGrantId(
-        otherLoginKind,
-        row.providerUserId ?? stored.providerUserId,
-        stored.credentials.externalAccountId,
-      );
+      const otherMemberGrantId = resolveLinkedInMemberGrantId(otherLoginKind, {
+        providerUserId: row.providerUserId ?? stored.providerUserId,
+        externalAccountId: stored.credentials.externalAccountId,
+      });
 
       if (
         matchesSharedLinkedInGrant({
@@ -252,11 +258,15 @@ const inspectLinkedInWorkspaceRows = (input: {
     }
   });
 
-const collectUnusedLinkedInTokens = (
-  rawAccess: string,
-  rawRefresh: string,
-  usage: LinkedInUsageState,
-): readonly Redacted.Redacted<string>[] => {
+const collectUnusedLinkedInTokens = ({
+  rawAccess,
+  rawRefresh,
+  usage,
+}: {
+  readonly rawAccess: string;
+  readonly rawRefresh: string;
+  readonly usage: LinkedInUsageState;
+}): readonly Redacted.Redacted<string>[] => {
   const tokens: Redacted.Redacted<string>[] = [];
   if (rawRefresh.length > 0 && !usage.refreshInUse) {
     tokens.push(Redacted.make(rawRefresh));
@@ -302,11 +312,10 @@ export const revokeLinkedInCredentialTokensIfUnused = (input: {
       return;
     }
 
-    const targetMemberGrantId = resolveLinkedInMemberGrantId(
-      resolvedLoginKind,
-      input.providerUserId,
-      input.externalAccountId,
-    );
+    const targetMemberGrantId = resolveLinkedInMemberGrantId(resolvedLoginKind, {
+      providerUserId: input.providerUserId,
+      externalAccountId: input.externalAccountId,
+    });
 
     const inspectUsage = Effect.gen(function* () {
       const state: LinkedInUsageState = {
@@ -355,7 +364,11 @@ export const revokeLinkedInCredentialTokensIfUnused = (input: {
       return;
     }
 
-    const tokensToRevoke = collectUnusedLinkedInTokens(rawAccess, rawRefresh, usageOpt.value);
+    const tokensToRevoke = collectUnusedLinkedInTokens({
+      rawAccess,
+      rawRefresh,
+      usage: usageOpt.value,
+    });
 
     yield* Effect.forEach(
       tokensToRevoke,
@@ -413,15 +426,15 @@ export const revokeTikTokOrganicToken = (input: {
   readonly config: ServerConfig["Service"];
   readonly publicHttp: PublicHttpShape;
 }): Effect.Effect<OAuthRevokeOutcome> => {
-  const creds = resolveSocialAppCredentials(input.config, "tiktok", null);
+  const credentials = resolveSocialAppCredentials(input.config, "tiktok", null);
   const rawToken = Redacted.value(input.accessToken).trim();
-  if (creds === null || rawToken.length === 0) {
+  if (credentials === null || rawToken.length === 0) {
     return Effect.succeed("unconfigured" as const);
   }
 
   const form = new URLSearchParams();
-  form.set("client_key", creds.clientId);
-  form.set("client_secret", creds.clientSecret);
+  form.set("client_key", credentials.clientId);
+  form.set("client_secret", credentials.clientSecret);
   form.set("token", rawToken);
 
   return postRevokeForm({
@@ -442,22 +455,22 @@ export const revokeXOAuthToken = (input: {
   readonly token: Redacted.Redacted<string>;
   readonly tokenTypeHint: "access_token" | "refresh_token";
 }): Effect.Effect<OAuthRevokeOutcome> => {
-  const creds = resolveIssuingXApp(input.config, input.oauthClientId, input.byoXApp ?? null);
+  const credentials = resolveIssuingXApp(input.config, input.oauthClientId, input.byoXApp ?? null);
   const rawToken = Redacted.value(input.token).trim();
-  if (creds === null || rawToken.length === 0) {
+  if (credentials === null || rawToken.length === 0) {
     return Effect.succeed("unconfigured" as const);
   }
 
   const form = new URLSearchParams();
   form.set("token", rawToken);
   form.set("token_type_hint", input.tokenTypeHint);
-  if (creds.clientSecret.length === 0) {
-    form.set("client_id", creds.clientId);
+  if (credentials.clientSecret.length === 0) {
+    form.set("client_id", credentials.clientId);
   }
 
   return postRevokeForm({
-    ...(creds.clientSecret.length > 0
-      ? { authHeader: `Basic ${encodeBasicAuth(creds.clientId, creds.clientSecret)}` }
+    ...(credentials.clientSecret.length > 0
+      ? { authHeader: `Basic ${encodeBasicAuth(credentials.clientId, credentials.clientSecret)}` }
       : {}),
     form,
     providerLabel: "x",
@@ -511,8 +524,8 @@ export const revokeBlueskySession = (input: {
     const rawService = stripTrailingSlashes(
       trimmedService.length > 0 ? trimmedService : "https://bsky.social",
     );
-    const validated = yield* validateOutboundUrl(rawService).pipe(Effect.option);
-    if (Option.isNone(validated)) {
+    const maybeSafeUrl = yield* validateOutboundUrl(rawService).pipe(Effect.option);
+    if (Option.isNone(maybeSafeUrl)) {
       yield* Effect.logWarning(
         "bluesky session was deleted in Peal but not revoked upstream because serviceUrl is unsafe",
       ).pipe(Effect.annotateLogs({ outcome: "failed", provider: "bluesky" }));
@@ -524,7 +537,7 @@ export const revokeBlueskySession = (input: {
       authHeader: `Bearer ${rawRefresh}`,
       providerLabel: "bluesky",
       publicHttp: input.publicHttp,
-      url: `${validated.value.origin}/xrpc/com.atproto.server.deleteSession`,
+      url: `${maybeSafeUrl.value.origin}/xrpc/com.atproto.server.deleteSession`,
     });
   });
 

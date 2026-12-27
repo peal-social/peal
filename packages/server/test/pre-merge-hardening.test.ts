@@ -25,11 +25,13 @@ import {
   WorkspaceId,
 } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import { pipe } from "effect/Function";
 import * as Headers from "effect/http/Headers";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -143,8 +145,8 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
 
         // 4. ServerConfig fail-closed secret validation in production or with DATABASE_URL
         const weakProdExit = yield* Effect.gen(function* () {
-          const cfg = yield* ServerConfig;
-          return yield* validateServerConfigSecrets(cfg);
+          const config = yield* ServerConfig;
+          return yield* validateServerConfigSecrets(config);
         }).pipe(
           Effect.provide(
             ServerConfigTest({
@@ -159,8 +161,8 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
         expect(Exit.isFailure(weakProdExit)).toBe(true);
 
         const strongProdOk = yield* Effect.gen(function* () {
-          const cfg = yield* ServerConfig;
-          return yield* validateServerConfigSecrets(cfg);
+          const config = yield* ServerConfig;
+          return yield* validateServerConfigSecrets(config);
         }).pipe(
           Effect.provide(
             ServerConfigTest({
@@ -208,9 +210,9 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
         ).toBe("https://eu.posthog.com");
 
         const capturedUrls = yield* Ref.make<readonly string[]>([]);
-        const phHttp = PublicHttpFake((req) =>
+        const phHttp = PublicHttpFake((request) =>
           Effect.gen(function* () {
-            yield* Ref.update(capturedUrls, (urls) => [...urls, req.url]);
+            yield* Ref.update(capturedUrls, (urls) => [...urls, request.url]);
 
             return { body: "{}", status: 200 };
           }),
@@ -230,8 +232,8 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
         expect(erased).toBe(true);
         const phUrls = yield* Ref.get(capturedUrls);
         expect(
-          phUrls.some((u) =>
-            u.startsWith("https://eu.posthog.com/api/projects/42/persons/bulk_delete/"),
+          phUrls.some((url) =>
+            url.startsWith("https://eu.posthog.com/api/projects/42/persons/bulk_delete/"),
           ),
         ).toBe(true);
       }),
@@ -313,11 +315,11 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
 
         // 3. Google Ads injects developer-token header and blocks MCC cross-customer IDOR
         const seenGoogleHeaders = yield* Ref.make<readonly (string | undefined)[]>([]);
-        const googleHttp = PublicHttpFake((req) =>
+        const googleHttp = PublicHttpFake((request) =>
           Effect.gen(function* () {
             yield* Ref.update(seenGoogleHeaders, (items) => [
               ...items,
-              req.headers["developer-token"],
+              request.headers["developer-token"],
             ]);
 
             return {
@@ -353,7 +355,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
         yield* Effect.gen(function* () {
           const adReg = yield* AdAdapterRegistry;
           const google = adReg.get("google");
-          const creds = {
+          const credentials = {
             accessToken: Redacted.make("g_tok"),
             currency: "USD",
             externalAccountId: "123-456-7890",
@@ -362,14 +364,14 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const rows = yield* google.fetchCampaignSnapshots({
             attributionWindow: "30d_click",
             conversionAction: "purchase",
-            credentials: creds,
+            credentials: credentials,
           });
           expect(rows.length).toBe(1);
 
           // Cross-customer MCC IDOR must fail closed before any Google Ads mutation
           const mccIdorExit = yield* google
             .applyAndVerify({
-              credentials: creds,
+              credentials: credentials,
               field: "status",
               kind: "pauseCampaign",
               proposedValue: "PAUSED",
@@ -384,12 +386,12 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
         );
         const devTokens = yield* Ref.get(seenGoogleHeaders);
         expect(devTokens.length).toBeGreaterThan(0);
-        expect(devTokens.every((t) => t === "dev_tok_google_123")).toBe(true);
+        expect(devTokens.every((token) => token === "dev_tok_google_123")).toBe(true);
 
         // 4. XAdapter allows self-host/BYO link posts without guardrail flag & preserves root on mid-thread failure
         let xTweetCount = 0;
-        const xHttp = PublicHttpFake((req) => {
-          if (req.url.includes("api.x.com/2/tweets") && req.method === "POST") {
+        const xHttp = PublicHttpFake((request) => {
+          if (request.url.includes("api.x.com/2/tweets") && request.method === "POST") {
             xTweetCount += 1;
             if (xTweetCount === 2) {
               return { body: JSON.stringify({ detail: "Reply rejected" }), status: 400 };
@@ -417,7 +419,9 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             threadParts: ["Second thread tweet that fails mid-thread"],
           });
           expect(result.externalPostId).toBe("tweet_1");
-          expect(result.warnings?.some((w) => w.includes("reply #2 failed"))).toBe(true);
+          expect(result.warnings?.some((warning) => warning.includes("reply #2 failed"))).toBe(
+            true,
+          );
         }).pipe(Effect.provide(SocialAdapterRegistryLive.pipe(Layer.provide(xHttp))));
       }),
   );
@@ -436,10 +440,10 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
         const deliveredWebhooks = yield* Ref.make<readonly string[]>([]);
         const seenGoogleOAuthDevTokens = yield* Ref.make<readonly (string | undefined)[]>([]);
 
-        const fakeHttp = PublicHttpFake((req) =>
+        const fakeHttp = PublicHttpFake((request) =>
           Effect.gen(function* () {
             // Social OAuth token exchange + profile mocks
-            if (req.url === "https://www.linkedin.com/oauth/v2/accessToken") {
+            if (request.url === "https://www.linkedin.com/oauth/v2/accessToken") {
               return {
                 body: JSON.stringify({
                   access_token: "li_access_1",
@@ -450,13 +454,13 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
                 status: 200,
               };
             }
-            if (req.url === "https://api.linkedin.com/v2/userinfo") {
+            if (request.url === "https://api.linkedin.com/v2/userinfo") {
               return {
                 body: JSON.stringify({ name: "Northstar LinkedIn", sub: "li_urn_1" }),
                 status: 200,
               };
             }
-            const identity = blueskyIdentityReply(req, [
+            const identity = blueskyIdentityReply(request, [
               {
                 did: "did:plc:northstar123",
                 handle: "northstar.bsky.social",
@@ -466,7 +470,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             if (identity !== null) {
               return identity;
             }
-            if (req.url === "https://bsky.social/xrpc/com.atproto.server.createSession") {
+            if (request.url === "https://bsky.social/xrpc/com.atproto.server.createSession") {
               return {
                 body: JSON.stringify({
                   accessJwt: "bsky_jwt_1",
@@ -477,7 +481,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
                 status: 200,
               };
             }
-            if (req.url === "https://oauth2.googleapis.com/token") {
+            if (request.url === "https://oauth2.googleapis.com/token") {
               return {
                 body: JSON.stringify({
                   access_token: "gads_access_1",
@@ -488,11 +492,12 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               };
             }
             if (
-              req.url === "https://googleads.googleapis.com/v26/customers:listAccessibleCustomers"
+              request.url ===
+              "https://googleads.googleapis.com/v26/customers:listAccessibleCustomers"
             ) {
               yield* Ref.update(seenGoogleOAuthDevTokens, (items) => [
                 ...items,
-                req.headers["developer-token"],
+                request.headers["developer-token"],
               ]);
               return {
                 body: JSON.stringify({ resourceNames: ["customers/5556667777"] }),
@@ -500,7 +505,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               };
             }
             // Stripe Checkout & Customer Portal mocks
-            if (req.url.includes("api.stripe.com/v1/checkout/sessions")) {
+            if (request.url.includes("api.stripe.com/v1/checkout/sessions")) {
               return {
                 body: JSON.stringify({
                   id: "cs_test_123",
@@ -510,7 +515,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
                 status: 200,
               };
             }
-            if (req.url.includes("api.stripe.com/v1/billing_portal/sessions")) {
+            if (request.url.includes("api.stripe.com/v1/billing_portal/sessions")) {
               return {
                 body: JSON.stringify({
                   id: "bps_test_123",
@@ -520,7 +525,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
                 status: 200,
               };
             }
-            if (req.url.includes("api.stripe.com/v1/subscriptions/sub_hard_1")) {
+            if (request.url.includes("api.stripe.com/v1/subscriptions/sub_hard_1")) {
               return {
                 body: JSON.stringify({
                   cancel_at_period_end: true,
@@ -536,16 +541,16 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               };
             }
             // Outbound Standard Webhooks receiver
-            if (req.url === "https://hooks.partner.example/peal-events") {
+            if (request.url === "https://hooks.partner.example/peal-events") {
               yield* Ref.update(deliveredWebhooks, (items) => [
                 ...items,
-                req.headers["webhook-id"] ?? "",
+                request.headers["webhook-id"] ?? "",
               ]);
 
               return { body: '{"ok":true}', status: 200 };
             }
             // LinkedIn publish mock
-            if (req.url.includes("api.linkedin.com/rest/posts") && req.method === "POST") {
+            if (request.url.includes("api.linkedin.com/rest/posts") && request.method === "POST") {
               return {
                 body: "{}",
                 headers: {
@@ -556,10 +561,10 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               };
             }
             // TikTok live verify mock
-            if (req.url.includes("open.tiktokapis.com/v2/post/publish/video/init/")) {
+            if (request.url.includes("open.tiktokapis.com/v2/post/publish/video/init/")) {
               return { body: JSON.stringify({ data: { publish_id: "tt_pub_77" } }), status: 200 };
             }
-            if (req.url.includes("open.tiktokapis.com/v2/post/publish/status/fetch/")) {
+            if (request.url.includes("open.tiktokapis.com/v2/post/publish/status/fetch/")) {
               return {
                 body: JSON.stringify({
                   data: {
@@ -575,7 +580,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           }),
         );
 
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           apiUrl: "https://api.peal.example",
           appUrl: "https://app.peal.example",
           billingEnabled: true,
@@ -606,14 +611,14 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
         const executor = makeAdExecutorMemory();
 
         const baseInfra = Layer.mergeAll(
-          cfg,
+          config,
           fakeHttp,
           OperationalStoreMemory,
           MailerMemory,
           PostHogServiceMemory,
           MediaStorageMemory,
           SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-          AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+          AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, config))),
         );
         const authAndVault = Layer.mergeAll(
           PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
@@ -645,7 +650,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
         const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
         yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-        const req = (path: string, init?: RequestInit) =>
+        const request = (path: string, init?: RequestInit) =>
           Effect.promise(() => handler(new Request(`https://api.peal.example${path}`, init)));
 
         yield* Effect.gen(function* () {
@@ -708,7 +713,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           });
 
           // 1. Split-origin CORS preflight + untrusted origin rejection
-          const corsOk = yield* req("/api/config", {
+          const corsOk = yield* request("/api/config", {
             headers: {
               "access-control-request-method": "POST",
               origin: "https://app.peal.example",
@@ -720,14 +725,14 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           );
           expect(corsOk.headers.get("access-control-allow-credentials")).toBe("true");
 
-          const corsEvil = yield* req("/api/config", {
+          const corsEvil = yield* request("/api/config", {
             headers: { origin: "https://evil.example" },
             method: "GET",
           });
           expect(corsEvil.headers.get("access-control-allow-origin")).toBeNull();
 
           // 2. CSRF protection on cookie-authenticated mutations
-          const csrfBlocked = yield* req(`/api/enterprise/${wsA}/scim/toggle`, {
+          const csrfBlocked = yield* request(`/api/enterprise/${wsA}/scim/toggle`, {
             body: '{"enabled":true}',
             headers: {
               "content-type": "application/json",
@@ -738,7 +743,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           });
           expect(csrfBlocked.status).toBe(403);
 
-          const csrfCrossSiteBlocked = yield* req(`/api/enterprise/${wsA}/scim/toggle`, {
+          const csrfCrossSiteBlocked = yield* request(`/api/enterprise/${wsA}/scim/toggle`, {
             body: '{"enabled":true}',
             headers: {
               "content-type": "application/json",
@@ -749,7 +754,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           });
           expect(csrfCrossSiteBlocked.status).toBe(403);
 
-          const csrfAllowed = yield* req(`/api/enterprise/${wsA}/scim/toggle`, {
+          const csrfAllowed = yield* request(`/api/enterprise/${wsA}/scim/toggle`, {
             body: '{"enabled":false}',
             headers: {
               "content-type": "application/json",
@@ -761,7 +766,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(csrfAllowed.status).toBe(200);
 
           // 3. P0 #1: Unprivileged `/api/auth/sso/register` blocked with 403
-          const ssoHijack = yield* req("/api/auth/sso/register", {
+          const ssoHijack = yield* request("/api/auth/sso/register", {
             body: JSON.stringify({
               domain: "victim.example",
               issuer: "https://evil.idp",
@@ -773,7 +778,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(ssoHijack.status).toBe(403);
 
           // 4. P0 #2: SAML ACS URL, domainVerified=false, and partial toggle preserves stored cert/issuer/domain
-          const samlSave = yield* req(`/api/enterprise/${wsA}/saml`, {
+          const samlSave = yield* request(`/api/enterprise/${wsA}/saml`, {
             body: JSON.stringify({
               certificate: "-----BEGIN CERTIFICATE-----\nREALCERT\n-----END CERTIFICATE-----",
               domain: "hard.example",
@@ -804,7 +809,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(samlBody.saml.domainVerified).toBe(false);
           expect(samlBody.saml.verificationToken).toContain("peal-sso-verify=");
 
-          const samlPartialToggle = yield* req(`/api/enterprise/${wsA}/saml`, {
+          const samlPartialToggle = yield* request(`/api/enterprise/${wsA}/saml`, {
             body: JSON.stringify({ enabled: false }),
             headers: { authorization: "Bearer hard_owner_a", "content-type": "application/json" },
             method: "PUT",
@@ -827,7 +832,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(samlAfterToggle.saml.issuer).toBe("https://idp.hard.example/issuer");
 
           // 5. P1 RBAC + Local Media HMAC contentType/byteSize binding + Bounded body 413
-          const approverPresign = yield* req("/api/media/presign", {
+          const approverPresign = yield* request("/api/media/presign", {
             body: JSON.stringify({
               byteSize: 16,
               filename: "x.png",
@@ -842,12 +847,12 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           });
           expect(approverPresign.status).toBe(403);
 
-          const approverState = yield* req(`/api/enterprise/${wsA}/state`, {
+          const approverState = yield* request(`/api/enterprise/${wsA}/state`, {
             headers: { authorization: "Bearer hard_approver_a" },
           });
           expect(approverState.status).toBe(403);
 
-          const ownerPresign = yield* req("/api/media/presign", {
+          const ownerPresign = yield* request("/api/media/presign", {
             body: JSON.stringify({
               byteSize: 8,
               filename: "tiny.png",
@@ -864,7 +869,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           );
 
           // Wrong Content-Type rejected despite valid signature
-          const wrongCtPut = yield* req(presigned.uploadUrl, {
+          const wrongCtPut = yield* request(presigned.uploadUrl, {
             body: new Uint8Array([1, 2, 3, 4]),
             headers: { "content-type": "video/mp4" },
             method: "PUT",
@@ -872,7 +877,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(wrongCtPut.status).toBe(400);
 
           // Oversized body (> signed 8 bytes) rejected with 413
-          const oversizePut = yield* req(presigned.uploadUrl, {
+          const oversizePut = yield* request(presigned.uploadUrl, {
             body: new Uint8Array(64),
             headers: { "content-type": "image/png" },
             method: "PUT",
@@ -880,7 +885,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(oversizePut.status).toBe(413);
 
           // Oversized Stripe webhook body (> 256 KiB) rejected with 413
-          const hugeStripe = yield* req("/webhooks/stripe", {
+          const hugeStripe = yield* request("/webhooks/stripe", {
             body: "a".repeat(300 * 1024),
             headers: { "stripe-signature": "t=1,v1=abc" },
             method: "POST",
@@ -888,14 +893,14 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(hugeStripe.status).toBe(413);
 
           // 6. GET /llms.txt returns plain text & GET /openapi.json is enriched OpenAPI 3.1.0
-          const llmsRes = yield* req("/llms.txt");
+          const llmsRes = yield* request("/llms.txt");
           expect(llmsRes.status).toBe(200);
           expect(llmsRes.headers.get("content-type")).toContain("text/plain");
           const llmsText = yield* Effect.promise(() => llmsRes.text());
           expect(llmsText).toContain("/api/mcp");
           expect(llmsText).toContain("Meta, Google, TikTok, and X Ads");
 
-          const openApiRes = yield* req("/openapi.json");
+          const openApiRes = yield* request("/openapi.json");
           expect(openApiRes.status).toBe(200);
           const openApiText = yield* Effect.promise(() => openApiRes.text());
           expect(openApiText).not.toContain('"Infinity"');
@@ -903,7 +908,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(openApiText).toContain('"identifier":"Apache-2.0"');
 
           // 7. Atomic Workspace Bootstrap + Connect Link on Free + Stripe Checkout & Portal
-          const bootRes = yield* req("/api/workspaces/bootstrap", {
+          const bootRes = yield* request("/api/workspaces/bootstrap", {
             body: JSON.stringify({
               name: "Hardened Corp",
               slug: "hardened-corp",
@@ -925,7 +930,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           );
 
           // The Free plan includes Client Connect Links
-          const freeConnectLink = yield* req(`/api/workspaces/${wsA}/connect-links`, {
+          const freeConnectLink = yield* request(`/api/workspaces/${wsA}/connect-links`, {
             body: JSON.stringify({
               allowedAdNetworks: ["meta"],
               allowedPlatforms: ["linkedin"],
@@ -937,7 +942,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(freeConnectLink.status).toBe(201);
 
           // Stripe Checkout blocks open redirects and creates real Checkout session
-          const openRedirectCheckout = yield* req(`/api/billing/${wsA}/checkout`, {
+          const openRedirectCheckout = yield* request(`/api/billing/${wsA}/checkout`, {
             body: JSON.stringify({
               successUrl: "https://evil.example/phish",
               tier: "pro",
@@ -947,7 +952,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           });
           expect(openRedirectCheckout.status).toBe(400);
 
-          const okCheckout = yield* req(`/api/billing/${wsA}/checkout`, {
+          const okCheckout = yield* request(`/api/billing/${wsA}/checkout`, {
             body: JSON.stringify({ tier: "agency" }),
             headers: { authorization: "Bearer hard_owner_a", "content-type": "application/json" },
             method: "POST",
@@ -973,9 +978,12 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             id: "evt_hard_agency_1",
             type: "checkout.session.completed",
           });
-          const agencySig = yield* signStripeWebhookPayload(agencyPayload, stripeSecret, nowSec);
+          const agencySig = yield* signStripeWebhookPayload(agencyPayload, {
+            secret: stripeSecret,
+            timestampSeconds: nowSec,
+          });
           expect(
-            (yield* req("/webhooks/stripe", {
+            (yield* request("/webhooks/stripe", {
               body: agencyPayload,
               headers: { "stripe-signature": agencySig },
               method: "POST",
@@ -983,7 +991,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           ).toBe(200);
           yield* runtime.control.drain;
 
-          const portalRes = yield* req(`/api/billing/${wsA}/portal`, {
+          const portalRes = yield* request(`/api/billing/${wsA}/portal`, {
             body: JSON.stringify({}),
             headers: { authorization: "Bearer hard_owner_a", "content-type": "application/json" },
             method: "POST",
@@ -1009,12 +1017,11 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             id: "evt_hard_cancel_pending_1",
             type: "customer.subscription.updated",
           });
-          const cancelPendingSig = yield* signStripeWebhookPayload(
-            cancelPendingPayload,
-            stripeSecret,
-            nowSec,
-          );
-          yield* req("/webhooks/stripe", {
+          const cancelPendingSig = yield* signStripeWebhookPayload(cancelPendingPayload, {
+            secret: stripeSecret,
+            timestampSeconds: nowSec,
+          });
+          yield* request("/webhooks/stripe", {
             body: cancelPendingPayload,
             headers: { "stripe-signature": cancelPendingSig },
             method: "POST",
@@ -1025,7 +1032,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(entPending?.cancelAtPeriodEnd).toBe(true);
 
           // 8. Day-1 Social & Ads OAuth onboarding + Bluesky + BYO X App
-          const providersRes = yield* req("/api/oauth/providers");
+          const providersRes = yield* request("/api/oauth/providers");
           expect(providersRes.status).toBe(200);
           const providersRaw = yield* Effect.promise(() => providersRes.json());
           const providersBody = Schema.decodeUnknownSync(
@@ -1048,7 +1055,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(providersBody.social.linkedin.configured).toBe(true);
 
           // LinkedIn start + callback
-          const liStartRes = yield* req(`/api/oauth/${wsA}/social/linkedin/start`, {
+          const liStartRes = yield* request(`/api/oauth/${wsA}/social/linkedin/start`, {
             body: "{}",
             headers: { authorization: "Bearer hard_owner_a", "content-type": "application/json" },
             method: "POST",
@@ -1060,10 +1067,10 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           )(liStartRaw);
           expect(liStart.authorizationUrl).toContain("linkedin.com/oauth/v2/authorization");
 
-          const oauthStateCookie = (res: Response): string =>
-            (res.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+          const oauthStateCookie = (response: Response): string =>
+            (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
 
-          const liCbRes = yield* req(
+          const liCbRes = yield* request(
             `/api/oauth/social/linkedin/callback?code=auth_code_li&state=${encodeURIComponent(liStart.state)}`,
             { headers: { cookie: oauthStateCookie(liStartRes) } },
           );
@@ -1071,7 +1078,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           yield* runtime.control.drain;
 
           // Bluesky App Password direct connect
-          const bskyRes = yield* req(`/api/oauth/${wsA}/social/bluesky/connect`, {
+          const bskyRes = yield* request(`/api/oauth/${wsA}/social/bluesky/connect`, {
             body: JSON.stringify({
               appPassword: "xxxx-xxxx-xxxx-xxxx",
               identifier: "northstar.bsky.social",
@@ -1082,7 +1089,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(bskyRes.status).toBe(201);
 
           // BYO X App credentials CRUD
-          const putByo = yield* req(`/api/oauth/${wsA}/social/x/byo-app`, {
+          const putByo = yield* request(`/api/oauth/${wsA}/social/x/byo-app`, {
             body: JSON.stringify({
               clientId: "byo_x_client_99",
               clientSecret: "byo_x_secret_super_long",
@@ -1092,7 +1099,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           });
           expect(putByo.status).toBe(200);
 
-          const getByo = yield* req(`/api/oauth/${wsA}/social/x/byo-app`, {
+          const getByo = yield* request(`/api/oauth/${wsA}/social/x/byo-app`, {
             headers: { authorization: "Bearer hard_owner_a" },
           });
           expect(getByo.status).toBe(200);
@@ -1100,7 +1107,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(getByoText).toContain("byo_x_client_99");
 
           // Google Ads OAuth start + callback (sends developer-token & connects read-only!)
-          const gadsStartRes = yield* req(`/api/oauth/${wsA}/ads/google/start`, {
+          const gadsStartRes = yield* request(`/api/oauth/${wsA}/ads/google/start`, {
             body: "{}",
             headers: { authorization: "Bearer hard_owner_a", "content-type": "application/json" },
             method: "POST",
@@ -1110,7 +1117,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const gadsStart = Schema.decodeUnknownSync(Schema.Struct({ state: Schema.String }))(
             gadsStartRaw,
           );
-          const gadsCbRes = yield* req(
+          const gadsCbRes = yield* request(
             `/api/oauth/ads/google/callback?code=gads_code&state=${encodeURIComponent(gadsStart.state)}`,
             { headers: { cookie: oauthStateCookie(gadsStartRes) } },
           );
@@ -1119,7 +1126,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
 
           // 9. Public Visitor Review Batch + Connect Link durable routes
           const conns = yield* vault.listWorkspaceSocialCredentials(wsA);
-          const liAccount = conns.find((c) => c.platform === "linkedin");
+          const liAccount = conns.find((connection) => connection.platform === "linkedin");
           expect(liAccount).toBeDefined();
           const liAccountId = SocialAccountId.make(liAccount?.accountRefId ?? "soc_missing");
 
@@ -1146,7 +1153,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           );
           yield* runtime.control.drain;
 
-          const createReviewRes = yield* req(`/api/workspaces/${wsA}/review-batches`, {
+          const createReviewRes = yield* request(`/api/workspaces/${wsA}/review-batches`, {
             body: JSON.stringify({
               postIds: [postId],
               recipientEmail: "client-reviewer@external.example",
@@ -1161,7 +1168,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             Schema.Struct({ reviewBatchId: Schema.String, token: Schema.String }),
           )(reviewCreatedRaw);
 
-          const publicReviewGet = yield* req(`/api/public/review/${reviewCreated.token}`);
+          const publicReviewGet = yield* request(`/api/public/review/${reviewCreated.token}`);
           expect(publicReviewGet.status).toBe(200);
           const publicReviewText = yield* Effect.promise(() => publicReviewGet.text());
           expect(publicReviewText).toContain("Week 1 Review");
@@ -1173,7 +1180,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             ),
           )(publicReviewText);
 
-          const publicDecisionRes = yield* req(
+          const publicDecisionRes = yield* request(
             `/api/public/review/${reviewCreated.token}/decisions`,
             {
               body: JSON.stringify({
@@ -1189,7 +1196,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           );
           expect(publicDecisionRes.status).toBe(200);
 
-          const createConnectRes = yield* req(`/api/workspaces/${wsA}/connect-links`, {
+          const createConnectRes = yield* request(`/api/workspaces/${wsA}/connect-links`, {
             body: JSON.stringify({
               allowedAdNetworks: ["google"],
               allowedPlatforms: ["linkedin"],
@@ -1204,9 +1211,9 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             connectCreatedRaw,
           );
 
-          const publicConnectGet = yield* req(`/api/public/connect/${connectCreated.token}`);
+          const publicConnectGet = yield* request(`/api/public/connect/${connectCreated.token}`);
           expect(publicConnectGet.status).toBe(200);
-          const publicConnectStart = yield* req(
+          const publicConnectStart = yield* request(
             `/api/public/connect/${connectCreated.token}/social/linkedin/start`,
             { method: "POST" },
           );
@@ -1214,7 +1221,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(publicConnectStart.headers.get("set-cookie") ?? "").toContain("peal_oauth_state=");
 
           // 10. Wired Webhook + Scheduled Publish + LiveVerification + Cancel + TokenHealth dedupe + API logs + DomainSync
-          const regWebhookRes = yield* req("/v1/RegisterWebhookEndpoint", {
+          const regWebhookRes = yield* request("/v1/RegisterWebhookEndpoint", {
             body: JSON.stringify({
               input: {
                 endpointId: "wh_hard_1",
@@ -1233,7 +1240,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const apiDevLogs = yield* store.listDeveloperLogs(wsA);
           expect(
             apiDevLogs.some(
-              (l) => l.kind === "api" && l.endpoint === "/v1/RegisterWebhookEndpoint",
+              (log) => log.kind === "api" && log.endpoint === "/v1/RegisterWebhookEndpoint",
             ),
           ).toBe(true);
 
@@ -1422,7 +1429,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(liveRes.verifiedPublicCount).toBe(1);
 
           // DomainSync InviteMember sends workspaceInvitation email + RemoveMember deletes membership
-          const inviteRes = yield* req("/v1/InviteMember", {
+          const inviteRes = yield* request("/v1/InviteMember", {
             body: JSON.stringify({
               input: {
                 email: "new-teammate@hard.example",
@@ -1436,16 +1443,19 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           });
           expect(inviteRes.status).toBe(200);
           const emails = yield* mailer.getSentEmails;
-          expect(emails.some((e) => e.email.kind === "reviewBatchReady")).toBe(true);
+          expect(emails.some((sent) => sent.email.kind === "reviewBatchReady")).toBe(true);
           expect(
-            emails.flatMap(({ email }) =>
-              email.kind === "reviewBatchReady" ? [email.workspaceName] : [],
+            pipe(
+              emails,
+              Array.map(({ email }) => email),
+              Array.filter((email) => email.kind === "reviewBatchReady"),
+              Array.map((email) => email.workspaceName),
             ),
           ).toEqual(["Hardened Corp"]);
-          expect(emails.some((e) => e.email.kind === "workspaceInvitation")).toBe(true);
+          expect(emails.some((sent) => sent.email.kind === "workspaceInvitation")).toBe(true);
 
           // DomainSync parity on POST /rpc: succeeded RPC InviteMember sends email, rejected RPC does NOT
-          const rpcInviteOk = yield* req("/rpc", {
+          const rpcInviteOk = yield* request("/rpc", {
             body: `${JSON.stringify({
               _tag: "Request",
               headers: [],
@@ -1470,7 +1480,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const rpcOkText = yield* Effect.promise(() => rpcInviteOk.text());
           expect(rpcOkText).toContain('"Success"');
 
-          const rpcInviteRejected = yield* req("/rpc", {
+          const rpcInviteRejected = yield* request("/rpc", {
             body: `${JSON.stringify({
               _tag: "Request",
               headers: [],
@@ -1498,13 +1508,16 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const emailsAfterRpc = yield* mailer.getSentEmails;
           expect(
             emailsAfterRpc.some(
-              (e) => e.email.kind === "workspaceInvitation" && e.to === "rpc-invitee@hard.example",
+              (sent) =>
+                sent.email.kind === "workspaceInvitation" && sent.to === "rpc-invitee@hard.example",
             ),
           ).toBe(true);
-          expect(emailsAfterRpc.some((e) => e.to === "rpc-rejected@hard.example")).toBe(false);
+          expect(emailsAfterRpc.some((sent) => sent.to === "rpc-rejected@hard.example")).toBe(
+            false,
+          );
 
           // DomainSync parity on POST /api/mcp: Peal_ProposeAdChange_send notifies workspace owners
-          const mcpInitRes = yield* req("/api/mcp", {
+          const mcpInitRes = yield* request("/api/mcp", {
             body: JSON.stringify({
               id: 1,
               jsonrpc: "2.0",
@@ -1527,7 +1540,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           yield* Effect.promise(() => mcpInitRes.text());
 
           const mcpProposeFiber = yield* Effect.forkChild(
-            req("/api/mcp", {
+            request("/api/mcp", {
               body: JSON.stringify({
                 id: 2,
                 jsonrpc: "2.0",
@@ -1573,7 +1586,8 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const emailsAfterMcp = yield* mailer.getSentEmails;
           expect(
             emailsAfterMcp.some(
-              (e) => e.email.kind === "adChangePendingApproval" && e.to === "owner-a@hard.example",
+              (sent) =>
+                sent.email.kind === "adChangePendingApproval" && sent.to === "owner-a@hard.example",
             ),
           ).toBe(true);
 
@@ -1602,7 +1616,9 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
       Effect.gen(function* () {
         const fakeHttp = PublicHttpFake((request) => {
           const parsedUrl = new URL(request.url);
-          if (matchesRoute(parsedUrl, "googleads.googleapis.com", "search")) {
+          if (
+            matchesRoute(parsedUrl, { host: "googleads.googleapis.com", pathFragment: "search" })
+          ) {
             const bodyStr =
               request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
             // Filtered conversion_action query returns 0 matching rows
@@ -1675,12 +1691,12 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               status: 200,
             };
           }
-          if (matchesRoutePrefix(parsedUrl, "api.x.com", "/2/tweets")) {
+          if (matchesRoutePrefix(parsedUrl, { host: "api.x.com", pathPrefix: "/2/tweets" })) {
             return { body: JSON.stringify({ data: { id: "x_tw_1" } }), status: 201 };
           }
           if (
             parsedUrl.hostname === "upload.twitter.com" ||
-            matchesRoutePrefix(parsedUrl, "api.x.com", "/2/media")
+            matchesRoutePrefix(parsedUrl, { host: "api.x.com", pathPrefix: "/2/media" })
           ) {
             return {
               body: JSON.stringify({ data: { id: "x_media_1" }, media_id_string: "x_media_1" }),
@@ -1748,7 +1764,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
         const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
         yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-        const req = (path: string, init?: RequestInit) =>
+        const send = (path: string, init?: RequestInit) =>
           Effect.promise(() => handler(new Request(`https://api.peal.example${path}`, init)));
 
         yield* Effect.gen(function* () {
@@ -1784,7 +1800,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             token: "tok_reg_owner",
             userId: ownerId,
           });
-          const bootRes = yield* req("/api/workspaces/bootstrap", {
+          const bootRes = yield* send("/api/workspaces/bootstrap", {
             body: JSON.stringify({
               name: "Acme Social Corp",
               slug: "acme-social-corp",
@@ -1856,7 +1872,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(Exit.isFailure(removedExit)).toBe(true);
 
           // 3. Bug #4: CSRF + Authorization: Basic bypass & invalid header cookie fallthrough MUST fail closed!
-          const csrfBypassAttempt = yield* req(`/api/enterprise/${wsId}/scim`, {
+          const csrfBypassAttempt = yield* send(`/api/enterprise/${wsId}/scim`, {
             body: JSON.stringify({ enabled: true }),
             headers: {
               authorization: "Basic ZHVtbXk6ZHVtbXk=",
@@ -1869,7 +1885,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(csrfBypassAttempt.status).toBe(403);
 
           // Even with a trusted origin, bogus Authorization: Basic must NOT fall through to session cookie!
-          const basicFallthrough = yield* req(`/api/enterprise/${wsId}/state`, {
+          const basicFallthrough = yield* send(`/api/enterprise/${wsId}/state`, {
             headers: {
               authorization: "Basic ZHVtbXk6ZHVtbXk=",
               cookie: "better-auth.session_token=tok_reg_owner",
@@ -1890,7 +1906,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(visitorFallthroughExit._tag).toBe("Failure");
 
           // 4. Bug #5: Split-origin OAuth 2.1 authorize redirects to appUrl (not relative) + Date revoked rejected!
-          const dcrRes = yield* req("/api/auth/oauth2/register", {
+          const dcrRes = yield* send("/api/auth/oauth2/register", {
             body: JSON.stringify({
               client_name: "Split Origin MCP",
               grant_types: ["authorization_code"],
@@ -1906,7 +1922,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const dcrData = Schema.decodeUnknownSync(Schema.Struct({ client_id: Schema.String }))(
             dcrJson,
           );
-          const authzRes = yield* req(
+          const authzRes = yield* send(
             `/api/auth/oauth2/authorize?client_id=${encodeURIComponent(dcrData.client_id)}&redirect_uri=${encodeURIComponent("https://client.example/cb")}&response_type=code&scope=workspace:read&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256`,
           );
           expect(authzRes.status).toBe(302);
@@ -1917,9 +1933,9 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const rawOpaque = "opaque_revoked_date_tok_123";
           const hashedOpaque = yield* sha256Base64UrlUnpadded(rawOpaque);
           yield* Effect.promise(async () => {
-            const ctx = await betterAuth.auth.$context;
+            const context = await betterAuth.auth.$context;
             const grantedAt = new Date();
-            await ctx.adapter.create({
+            await context.adapter.create({
               data: {
                 clientId: dcrData.client_id,
                 createdAt: grantedAt,
@@ -1930,7 +1946,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               },
               model: "oauthConsent",
             });
-            await ctx.adapter.create({
+            await context.adapter.create({
               data: {
                 clientId: dcrData.client_id,
                 createdAt: grantedAt,
@@ -1949,20 +1965,20 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
 
           // 5. Bug #6: SAML txtHost matches `_peal-sso-verify.<domain>`, entryPoint doesn't copy metadataUrl,
           // and case/slash/encoded SSO bypasses are blocked (403)
-          const ssoSlashBypass = yield* req("/api/auth/sso//Register", {
+          const ssoSlashBypass = yield* send("/api/auth/sso//Register", {
             body: JSON.stringify({ domain: "evil.example", providerId: "evil" }),
             headers: { "content-type": "application/json" },
             method: "POST",
           });
           expect(ssoSlashBypass.status).toBe(403);
-          const ssoVerifyBypass = yield* req("/api/auth/sso/verify-domain", {
+          const ssoVerifyBypass = yield* send("/api/auth/sso/verify-domain", {
             body: JSON.stringify({ providerId: "evil" }),
             headers: { "content-type": "application/json" },
             method: "POST",
           });
           expect(ssoVerifyBypass.status).toBe(403);
 
-          const samlPut = yield* req(`/api/enterprise/${wsId}/saml`, {
+          const samlPut = yield* send(`/api/enterprise/${wsId}/saml`, {
             body: JSON.stringify({
               certificate: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----",
               domain: "reg-corp.example",
@@ -1983,7 +1999,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           )(samlPutJson);
           expect(samlPutBody.registrationWarning).toContain("entryPoint");
 
-          const verifyDom = yield* req(`/api/enterprise/${wsId}/saml/verify-domain`, {
+          const verifyDom = yield* send(`/api/enterprise/${wsId}/saml/verify-domain`, {
             headers: {
               cookie: "better-auth.session_token=tok_reg_owner",
               origin: "https://app.peal.example",
@@ -2009,7 +2025,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             tier: "free",
             workspaceId: wsId,
           });
-          const clCreate = yield* req(`/api/workspaces/${wsId}/connect-links`, {
+          const clCreate = yield* send(`/api/workspaces/${wsId}/connect-links`, {
             body: JSON.stringify({
               allowedAdNetworks: [],
               allowedPlatforms: ["linkedin", "instagram"],
@@ -2028,18 +2044,18 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const clData = Schema.decodeUnknownSync(Schema.Struct({ token: Schema.String }))(clJson);
 
           const StateRespSchema = Schema.Struct({ state: Schema.String });
-          const oauthStateCookie = (res: Response): string =>
-            (res.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+          const oauthStateCookie = (response: Response): string =>
+            (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
 
           // Start two concurrent visitor OAuth flows before completing either
-          const visStart1Res = yield* req(
+          const visStart1Res = yield* send(
             `/api/public/connect/${clData.token}/social/instagram/start`,
             { method: "POST" },
           );
           expect(visStart1Res.headers.get("set-cookie") ?? "").toContain("peal_oauth_state=");
           const visStart1Json = yield* Effect.promise(() => visStart1Res.json());
           const visStart1 = Schema.decodeUnknownSync(StateRespSchema)(visStart1Json);
-          const visStart2Res = yield* req(
+          const visStart2Res = yield* send(
             `/api/public/connect/${clData.token}/social/linkedin/start`,
             { method: "POST" },
           );
@@ -2048,7 +2064,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const visStart2 = Schema.decodeUnknownSync(StateRespSchema)(visStart2Json);
 
           // 1st callback succeeds -> IG Business Account resolved + Page access_token stored + accountId appended!
-          const cb1 = yield* req(
+          const cb1 = yield* send(
             `/api/oauth/social/instagram/callback?code=ig_code_1&state=${encodeURIComponent(visStart1.state)}`,
             { headers: { cookie: oauthStateCookie(visStart1Res) } },
           );
@@ -2064,7 +2080,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(Redacted.value(igCred.credentials.accessToken)).toBe("ig_page_tok_real");
 
           // 2nd callback hits maxUses=1 -> redirected with oauth_error=connect_link_exhausted & NO 2nd token stored!
-          const cb2 = yield* req(
+          const cb2 = yield* send(
             `/api/oauth/social/linkedin/callback?code=li_code_2&state=${encodeURIComponent(visStart2.state)}`,
             { headers: { cookie: oauthStateCookie(visStart2Res) } },
           );
@@ -2074,7 +2090,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(socialCount).toBe(1);
 
           // Owner LinkedIn callback prefixes `urn:li:person:` and error callback consumes state + redirects 302
-          const liErrStartRes = yield* req(`/api/oauth/${wsId}/social/linkedin/start`, {
+          const liErrStartRes = yield* send(`/api/oauth/${wsId}/social/linkedin/start`, {
             headers: {
               cookie: "better-auth.session_token=tok_reg_owner",
               origin: "https://app.peal.example",
@@ -2084,14 +2100,14 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const liErrStartJson = yield* Effect.promise(() => liErrStartRes.json());
           const liErrStart = Schema.decodeUnknownSync(StateRespSchema)(liErrStartJson);
 
-          const liErrCb = yield* req(
+          const liErrCb = yield* send(
             `/api/oauth/social/linkedin/callback?error=access_denied&state=${encodeURIComponent(liErrStart.state)}`,
             { headers: { cookie: oauthStateCookie(liErrStartRes) } },
           );
           expect(liErrCb.status).toBe(302);
           expect(liErrCb.headers.get("location") ?? "").toContain("oauth_error=access_denied");
 
-          const liOkStartRes = yield* req(`/api/oauth/${wsId}/social/linkedin/start`, {
+          const liOkStartRes = yield* send(`/api/oauth/${wsId}/social/linkedin/start`, {
             headers: {
               cookie: "better-auth.session_token=tok_reg_owner",
               origin: "https://app.peal.example",
@@ -2100,7 +2116,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           });
           const liOkStartJson = yield* Effect.promise(() => liOkStartRes.json());
           const liOkStart = Schema.decodeUnknownSync(StateRespSchema)(liOkStartJson);
-          const liOkCb = yield* req(
+          const liOkCb = yield* send(
             `/api/oauth/social/linkedin/callback?code=li_code_ok&state=${encodeURIComponent(liOkStart.state)}`,
             { headers: { cookie: oauthStateCookie(liOkStartRes) } },
           );
@@ -2115,7 +2131,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
 
           // 7. Bug #8: Presigned media persisted to peal_media_assets -> resolved by PostDispatchWorker,
           // AND cross-tenant local media URL is blocked in fetchMediaBytes!
-          const presignRes = yield* req("/api/media/presign", {
+          const presignRes = yield* send("/api/media/presign", {
             body: JSON.stringify({
               byteSize: 12,
               filename: "photo.png",
@@ -2138,7 +2154,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               uploadUrl: Schema.String,
             }),
           )(presignJson);
-          const putMedia = yield* req(presigned.uploadUrl, {
+          const putMedia = yield* send(presigned.uploadUrl, {
             body: new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]),
             headers: { "content-type": "image/png" },
             method: "PUT",
@@ -2244,7 +2260,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
 
           // 8. Bug #11: >2 MiB body on /v1/* returns 413; unauthenticated x-peal-workspace-id never floods dev logs;
           // `/api/mcp/` trailing slash still enforces RFC 9728 HTTP 401!
-          const oversizedRes = yield* req("/v1/CreatePost", {
+          const oversizedRes = yield* send("/v1/CreatePost", {
             body: "a".repeat(16),
             headers: {
               "content-length": String(3 * 1024 * 1024),
@@ -2255,14 +2271,14 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(oversizedRes.status).toBe(413);
 
           const logsBeforeFlood = yield* store.listDeveloperLogs(wsId);
-          yield* req(`/v1/WorkspacePosts/${wsId}`, {
+          yield* send(`/v1/WorkspacePosts/${wsId}`, {
             headers: { "x-peal-workspace-id": wsId },
             method: "GET",
           });
           const logsAfterFlood = yield* store.listDeveloperLogs(wsId);
           expect(logsAfterFlood.length).toBe(logsBeforeFlood.length);
 
-          const mcpTrailing = yield* req("/api/mcp/", { method: "POST" });
+          const mcpTrailing = yield* send("/api/mcp/", { method: "POST" });
           expect(mcpTrailing.status).toBe(401);
           expect(mcpTrailing.headers.get("www-authenticate")).toContain("resource_metadata=");
 
@@ -2312,7 +2328,10 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             id: "evt_retry_unlock_1",
             type: "customer.subscription.created",
           });
-          const failSig = yield* signStripeWebhookPayload(failPayload, "whsec_reg_test", nowMs);
+          const failSig = yield* signStripeWebhookPayload(failPayload, {
+            secret: "whsec_reg_test",
+            timestampSeconds: nowMs,
+          });
           const firstStripeExit = yield* Effect.exit(
             processStripeWebhook({ rawBody: failPayload, signatureHeader: failSig }),
           );
@@ -2492,7 +2511,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           }),
         );
 
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           googleAdsClientId: Option.some("gads_cid_rot"),
           googleAdsClientSecret: Option.some(Redacted.make("gads_sec_rot")),
           linkedinClientId: Option.some("li_cid_rot"),
@@ -2513,14 +2532,14 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
         const payments = makePaymentProviderMemory();
         const executor = makeAdExecutorMemory();
         const baseInfra = Layer.mergeAll(
-          cfg,
+          config,
           fakeHttp,
           OperationalStoreMemory,
           MailerMemory,
           PostHogServiceMemory,
           MediaStorageMemory,
           SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-          AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+          AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, config))),
         );
         const authAndVault = Layer.mergeAll(
           PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
@@ -2919,33 +2938,35 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
 
           // Verify outbound wire details: X BYO Basic auth, TikTok client_key, Threads th_refresh_token, Meta fb_exchange_token, Bluesky refreshSession
           const calls = yield* Ref.get(capturedCalls);
-          const xCall = calls.find((c) => c.url === "https://api.x.com/2/oauth2/token");
+          const xCall = calls.find((call) => call.url === "https://api.x.com/2/oauth2/token");
           expect(xCall?.authHeader).toBe(
             `Basic ${globalThis.btoa("byo_x_cid_rot:byo_x_secret_rot_1234")}`,
           );
           expect(xCall?.body).toContain("grant_type=refresh_token");
           expect(xCall?.body).toContain("client_id=byo_x_cid_rot");
 
-          const ttCall = calls.find((c) => c.url === "https://open.tiktokapis.com/v2/oauth/token/");
+          const ttCall = calls.find(
+            (call) => call.url === "https://open.tiktokapis.com/v2/oauth/token/",
+          );
           expect(ttCall?.body).toContain("client_key=tt_key_rot");
           expect(ttCall?.body).toContain("grant_type=refresh_token");
 
-          const thCall = calls.find((c) =>
-            c.url.startsWith("https://graph.threads.net/refresh_access_token"),
+          const thCall = calls.find((call) =>
+            call.url.startsWith("https://graph.threads.net/refresh_access_token"),
           );
           expect(thCall?.method).toBe("GET");
           expect(thCall?.url).toContain("grant_type=th_refresh_token");
           expect(thCall?.url).toContain("access_token=th_acc_old");
 
           const metaCall = calls.find(
-            (c) =>
-              c.url === "https://graph.facebook.com/v27.0/oauth/access_token" &&
-              c.body.includes("fb_exchange_token=meta_ad_old"),
+            (call) =>
+              call.url === "https://graph.facebook.com/v27.0/oauth/access_token" &&
+              call.body.includes("fb_exchange_token=meta_ad_old"),
           );
           expect(metaCall?.body).toContain("grant_type=fb_exchange_token");
 
           const bskyCall = calls.find(
-            (c) => c.url === "https://bsky.social/xrpc/com.atproto.server.refreshSession",
+            (call) => call.url === "https://bsky.social/xrpc/com.atproto.server.refreshSession",
           );
           expect(bskyCall?.method).toBe("POST");
           expect(bskyCall?.authHeader).toBe("Bearer bsky_ref_old");
@@ -3092,7 +3113,9 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(connsFail?.connections[xNoRefId]?.status).toBe("expiringSoon");
 
           const failCalls = yield* Ref.get(capturedCalls);
-          expect(failCalls.some((c) => c.url === "https://api.x.com/2/oauth2/token")).toBe(false);
+          expect(failCalls.some((call) => call.url === "https://api.x.com/2/oauth2/token")).toBe(
+            false,
+          );
 
           const newEmails = (yield* mailer.getSentEmails).slice(emailsBeforeFail);
           expect(newEmails.length).toBeGreaterThanOrEqual(4);
@@ -3139,7 +3162,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               ),
               PublicHttpFake(() =>
                 Effect.gen(function* () {
-                  yield* Ref.update(unconfCalls, (n) => n + 1);
+                  yield* Ref.update(unconfCalls, (count) => count + 1);
 
                   return { body: "{}", status: 200 };
                 }),
@@ -3175,7 +3198,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               ),
               PublicHttpFake(() =>
                 Effect.gen(function* () {
-                  yield* Ref.update(ssrfBskyCalls, (n) => n + 1);
+                  yield* Ref.update(ssrfBskyCalls, (count) => count + 1);
 
                   return { body: "{}", status: 200 };
                 }),
@@ -3208,8 +3231,8 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             xAnalyticsOptIn: false,
           }).pipe(
             Effect.provide([
-              cfg,
-              TokenVaultLive.pipe(Layer.provide(Layer.mergeAll(cfg, OperationalStoreMemory))),
+              config,
+              TokenVaultLive.pipe(Layer.provide(Layer.mergeAll(config, OperationalStoreMemory))),
               PublicHttpFake((request) => {
                 if (request.url === "https://graph.facebook.com/v27.0/oauth/access_token") {
                   return {
@@ -3239,10 +3262,10 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             workspaceId: wsId,
           }).pipe(
             Effect.provide([
-              cfg,
+              config,
               PublicHttpFake(() =>
                 Effect.gen(function* () {
-                  yield* Ref.update(expiredMetaCalls, (n) => n + 1);
+                  yield* Ref.update(expiredMetaCalls, (count) => count + 1);
 
                   return { body: "{}", status: 200 };
                 }),
@@ -3273,8 +3296,8 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             xAnalyticsOptIn: false,
           }).pipe(
             Effect.provide([
-              cfg,
-              TokenVaultLive.pipe(Layer.provide(Layer.mergeAll(cfg, OperationalStoreMemory))),
+              config,
+              TokenVaultLive.pipe(Layer.provide(Layer.mergeAll(config, OperationalStoreMemory))),
               PublicHttpFake(() => ({
                 body: JSON.stringify({
                   access_token: "stale_should_ignore",
@@ -3338,24 +3361,32 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
 
                 // Instagram pull-based media container + publish
                 const parsedUrl = new URL(request.url);
-                if (matchesRoute(parsedUrl, "graph.facebook.com", "/media_publish")) {
+                if (
+                  matchesRoute(parsedUrl, {
+                    host: "graph.facebook.com",
+                    pathFragment: "/media_publish",
+                  })
+                ) {
                   return { body: JSON.stringify({ id: "ig_pub_priv_1" }), status: 200 };
                 }
 
                 if (
-                  matchesRoute(parsedUrl, "graph.facebook.com", "/media") &&
+                  matchesRoute(parsedUrl, { host: "graph.facebook.com", pathFragment: "/media" }) &&
                   request.method === "POST"
                 ) {
                   let imageUrl = parsedUrl.searchParams.get("image_url");
                   if (imageUrl === null && body.length > 0) {
                     if (body.trim().startsWith("{")) {
-                      const decoded = Schema.decodeOption(
+                      const maybePayload = Schema.decodeOption(
                         Schema.fromJsonString(
                           Schema.Struct({ image_url: Schema.optional(Schema.String) }),
                         ),
                       )(body);
-                      if (Option.isSome(decoded) && decoded.value.image_url !== undefined) {
-                        imageUrl = decoded.value.image_url;
+                      if (
+                        Option.isSome(maybePayload) &&
+                        maybePayload.value.image_url !== undefined
+                      ) {
+                        imageUrl = maybePayload.value.image_url;
                       }
                     } else {
                       imageUrl = new URLSearchParams(body).get("image_url");
@@ -3373,7 +3404,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
                   request.url.includes("open.tiktokapis.com/v2/post/publish/video/init/") &&
                   request.method === "POST"
                 ) {
-                  const decoded = Schema.decodeOption(
+                  const maybePayload = Schema.decodeOption(
                     Schema.fromJsonString(
                       Schema.Struct({
                         source_info: Schema.Struct({
@@ -3384,12 +3415,12 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
                     ),
                   )(body);
                   if (
-                    Option.isSome(decoded) &&
-                    decoded.value.source_info.source === "PULL_FROM_URL"
+                    Option.isSome(maybePayload) &&
+                    maybePayload.value.source_info.source === "PULL_FROM_URL"
                   ) {
                     yield* Ref.update(ttVideoUrls, (urls) => [
                       ...urls,
-                      decoded.value.source_info.video_url,
+                      maybePayload.value.source_info.video_url,
                     ]);
                   }
 
@@ -3418,7 +3449,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               }),
             );
 
-            const cfg = ServerConfigTest({
+            const config = ServerConfigTest({
               s3AccessKeyId: Option.some(Redacted.make("AKIAIOSFODNN7EXAMPLE")),
               s3Bucket: "peal-priv",
               s3Endpoint: Option.some("https://acct.r2.cloudflarestorage.com"),
@@ -3433,14 +3464,14 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             const payments = makePaymentProviderMemory();
             const executor = makeAdExecutorMemory();
             const baseInfra = Layer.mergeAll(
-              cfg,
+              config,
               fakeHttp,
               OperationalStoreMemory,
               MailerMemory,
               PostHogServiceMemory,
-              MediaStorageLive.pipe(Layer.provide(cfg)),
+              MediaStorageLive.pipe(Layer.provide(config)),
               SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-              AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+              AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, config))),
             );
             const authAndVault = Layer.mergeAll(
               PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
@@ -3785,7 +3816,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               ] as const;
 
               let maliciousPublished = 0;
-              for (const [idx, item] of maliciousKeys.entries()) {
+              for (const [index, item] of maliciousKeys.entries()) {
                 yield* store.saveMediaAsset({
                   byteSize: 16,
                   contentType: "image/png",
@@ -3796,10 +3827,10 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
                   publicUrl: item.publicUrl,
                   workspaceId: input.workspaceId,
                 });
-                const malPost = PostId.make(`post_s3_mal_${String(idx)}_${input.workspaceId}`);
+                const malPost = PostId.make(`post_s3_mal_${String(index)}_${input.workspaceId}`);
                 yield* peal.CreatePost(
                   new CreatePost({
-                    idempotencyKey: `s3_key_mal_${String(idx)}_${input.workspaceId}`,
+                    idempotencyKey: `s3_key_mal_${String(index)}_${input.workspaceId}`,
                     parts: [{ mediaIds: [MediaAssetId.make(item.id)], text: item.text }],
                     postId: malPost,
                     targets: [
@@ -3807,7 +3838,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
                         platform: "instagram",
                         socialAccountId: igAccId,
                         targetId: PostTargetId.make(
-                          `tgt_ig_mal_${String(idx)}_${input.workspaceId}`,
+                          `tgt_ig_mal_${String(index)}_${input.workspaceId}`,
                         ),
                       },
                     ],
@@ -3818,15 +3849,15 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
                 yield* peal.SchedulePost(
                   new SchedulePost({
                     postId: malPost,
-                    scheduledAt: DateTime.makeUnsafe(nowMs - 3_000 + idx * 100),
+                    scheduledAt: DateTime.makeUnsafe(nowMs - 3_000 + index * 100),
                     timeZone: TimeZone.make("UTC"),
                     workspaceId: input.workspaceId,
                   }),
                   { headers: ownerHeaders },
                 );
                 yield* runtime.control.drain;
-                const d = yield* runPostDispatchOnce();
-                maliciousPublished += d.publishedTargets;
+                const dispatch = yield* runPostDispatchOnce();
+                maliciousPublished += dispatch.publishedTargets;
               }
               const dispatchCross = { publishedTargets: maliciousPublished };
 
@@ -4082,7 +4113,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           return { body: "{}", status: 200 };
         });
 
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           apiUrl: "https://api.peal.example",
           appUrl: "https://app.peal.example",
           metaAppId: Option.some("meta_ll_id"),
@@ -4095,14 +4126,14 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
         const payments = makePaymentProviderMemory();
         const executor = makeAdExecutorMemory();
         const baseInfra = Layer.mergeAll(
-          cfg,
+          config,
           fakeHttp,
           OperationalStoreMemory,
           MailerMemory,
           PostHogServiceMemory,
           MediaStorageMemory,
           SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-          AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+          AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, config))),
         );
         const authAndVault = Layer.mergeAll(
           PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
@@ -4134,7 +4165,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
         const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
         yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-        const req = (path: string, init?: RequestInit) =>
+        const send = (path: string, init?: RequestInit) =>
           Effect.promise(() => handler(new Request(`https://api.peal.example${path}`, init)));
 
         yield* Effect.gen(function* () {
@@ -4178,16 +4209,16 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const StateSchema = Schema.Struct({ state: Schema.String });
 
           // 1. Instagram callback upgrades User token to 60d, derives never-expiring Page token, and preserves User token in refreshToken
-          const igStartRes = yield* req(`/api/oauth/${wsId}/social/instagram/start`, {
+          const igStartRes = yield* send(`/api/oauth/${wsId}/social/instagram/start`, {
             headers: { authorization: "Bearer tok_ll_owner" },
             method: "POST",
           });
           const igStartJson = yield* Effect.promise(() => igStartRes.json());
           const igStart = Schema.decodeUnknownSync(StateSchema)(igStartJson);
-          const oauthStateCookie = (res: Response): string =>
-            (res.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+          const oauthStateCookie = (response: Response): string =>
+            (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
 
-          const igCb = yield* req(
+          const igCb = yield* send(
             `/api/oauth/social/instagram/callback?code=ig_code&state=${encodeURIComponent(igStart.state)}`,
             { headers: { cookie: oauthStateCookie(igStartRes) } },
           );
@@ -4205,13 +4236,13 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(igCred.expiresAtMs).toBeNull();
 
           // 2. Threads callback upgrades short-lived 1h token via th_exchange_token to 60d long-lived token
-          const thStartRes = yield* req(`/api/oauth/${wsId}/social/threads/start`, {
+          const thStartRes = yield* send(`/api/oauth/${wsId}/social/threads/start`, {
             headers: { authorization: "Bearer tok_ll_owner" },
             method: "POST",
           });
           const thStartJson = yield* Effect.promise(() => thStartRes.json());
           const thStart = Schema.decodeUnknownSync(StateSchema)(thStartJson);
-          const thCb = yield* req(
+          const thCb = yield* send(
             `/api/oauth/social/threads/callback?code=th_code&state=${encodeURIComponent(thStart.state)}`,
             { headers: { cookie: oauthStateCookie(thStartRes) } },
           );
@@ -4226,13 +4257,13 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect((thCred.expiresAtMs ?? 0) > Date.now() + 50 * 86_400_000).toBe(true);
 
           // 3. Meta Ads callback upgrades short-lived 1h token via fb_exchange_token to 60d long-lived token
-          const mAdStartRes = yield* req(`/api/oauth/${wsId}/ads/meta/start`, {
+          const mAdStartRes = yield* send(`/api/oauth/${wsId}/ads/meta/start`, {
             headers: { authorization: "Bearer tok_ll_owner" },
             method: "POST",
           });
           const mAdStartJson = yield* Effect.promise(() => mAdStartRes.json());
           const mAdStart = Schema.decodeUnknownSync(StateSchema)(mAdStartJson);
-          const mAdCb = yield* req(
+          const mAdCb = yield* send(
             `/api/oauth/ads/meta/callback?code=mad_code&state=${encodeURIComponent(mAdStart.state)}`,
             { headers: { cookie: oauthStateCookie(mAdStartRes) } },
           );
@@ -4247,7 +4278,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect((mAdCred.expiresAtMs ?? 0) > Date.now() + 50 * 86_400_000).toBe(true);
 
           // 4. Bluesky App Password connect decodes JWT exp claim into expiresAtMs so TokenHealthWorker tracks it!
-          const bskyRes = yield* req(`/api/oauth/${wsId}/social/bluesky/connect`, {
+          const bskyRes = yield* send(`/api/oauth/${wsId}/social/bluesky/connect`, {
             body: JSON.stringify({
               appPassword: "xxxx-xxxx-xxxx-xxxx",
               identifier: "cbjwt.bsky.social",
@@ -4296,7 +4327,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               return { body: "{}", status: 200 };
             });
 
-            const cfg = ServerConfigTest({
+            const config = ServerConfigTest({
               billingEnabled,
               xClientId: Option.some("x_plat_cost_leak"),
               xClientSecret: Option.some(Redacted.make("x_plat_cost_secret")),
@@ -4304,14 +4335,14 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             const runtime = makePealRuntimeInMemory({ manual: true });
             const payments = makePaymentProviderMemory();
             const baseInfra = Layer.mergeAll(
-              cfg,
+              config,
               fakeHttp,
               OperationalStoreMemory,
               MailerMemory,
               PostHogServiceMemory,
               MediaStorageMemory,
               SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-              AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+              AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, config))),
             );
             const authAndVault = Layer.mergeAll(
               PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
@@ -4743,7 +4774,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             return { body: "{}", status: 200 };
           });
 
-          const cfg = ServerConfigTest({
+          const config = ServerConfigTest({
             billingEnabled: true,
             xClientId: Option.some("x_plat_transient"),
             xClientSecret: Option.some(Redacted.make("x_plat_transient_secret")),
@@ -4762,14 +4793,14 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           ).pipe(Layer.provide(OperationalStoreMemory));
 
           const baseInfra = Layer.mergeAll(
-            cfg,
+            config,
             fakeHttp,
             faultableStoreLayer,
             MailerMemory,
             PostHogServiceMemory,
             MediaStorageMemory,
             SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-            AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+            AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, config))),
           );
           const authAndVault = Layer.mergeAll(
             PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
@@ -5080,7 +5111,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
             return { body: "{}", status: 200 };
           });
 
-          const cfg = ServerConfigTest({
+          const config = ServerConfigTest({
             billingEnabled: true,
             xClientId: Option.some("x_plat_corrupt_pub"),
             xClientSecret: Option.some(Redacted.make("x_plat_corrupt_pub_secret")),
@@ -5088,14 +5119,14 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const runtime = makePealRuntimeInMemory({ manual: true });
           const payments = makePaymentProviderMemory();
           const baseInfra = Layer.mergeAll(
-            cfg,
+            config,
             fakeHttp,
             OperationalStoreMemory,
             MailerMemory,
             PostHogServiceMemory,
             MediaStorageMemory,
             SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-            AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+            AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, config))),
           );
           const authAndVault = Layer.mergeAll(
             PealBetterAuthLive.pipe(Layer.provide(baseInfra)),

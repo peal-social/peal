@@ -1,6 +1,7 @@
+import * as Array from "effect/Array";
 import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
-import { PealFieldLabel } from "./PealFieldLabel.ts";
+import { pealFieldLabel } from "./PealFieldLabel.ts";
 
 export interface PealInputOptions<M> {
   readonly ariaDescribedBy?: string;
@@ -32,7 +33,7 @@ const joinDescribedBy = (
   const parts = [primary, extra].filter(
     (part): part is string => part !== undefined && part.trim().length > 0,
   );
-  return parts.length > 0 ? parts.join(" ") : undefined;
+  return Array.match(parts, { onEmpty: () => undefined, onNonEmpty: () => parts.join(" ") });
 };
 
 interface FieldFeedback {
@@ -106,14 +107,14 @@ export const renderFieldFeedback = <M>(
 };
 
 /** Rounded-xl text input with accessible hint/error wiring. */
-export const PealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
+export const pealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
   const feedback = resolveFieldFeedback(options);
 
   return h.div
     .key(options.id)
     .class(cx("space-y-2", options.className))
     .children(
-      PealFieldLabel(h, options),
+      pealFieldLabel(h, options),
       h.input
         .attrs({
           "aria-describedby": feedback.describedBy,
@@ -171,14 +172,14 @@ export interface PealTextareaOptions<M> {
 }
 
 /** Rounded-xl multi-line textarea for post drafts and review feedback. */
-export const PealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) => {
+export const pealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) => {
   const feedback = resolveFieldFeedback(options);
 
   return h.div
     .key(options.id)
     .class(cx("space-y-2", options.className))
     .children(
-      PealFieldLabel(h, options),
+      pealFieldLabel(h, options),
       h.textarea
         .attrs({
           "aria-describedby": feedback.describedBy,

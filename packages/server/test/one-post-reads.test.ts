@@ -61,14 +61,14 @@ const startServer = Effect.gen(function* () {
   return {
     ...server,
     approve: (postId: string, token = "owner_a") =>
-      server.post(`/v1/posts/${postId}/approve`, token, '{"revision":0}'),
+      server.post(`/v1/posts/${postId}/approve`, { body: '{"revision":0}', token }),
     clock,
     drain,
     headers,
     key,
     ours: postsOf(server.peal, headers, OURS),
     retry: (postId: string, targetId = "tgt_0", token = "owner_a") =>
-      server.post(`/v1/posts/${postId}/targets/${targetId}/retry`, token, ""),
+      server.post(`/v1/posts/${postId}/targets/${targetId}/retry`, { body: "", token }),
     theirs: postsOf(server.peal, headers, THEIRS),
     usage: (token = "owner_a") =>
       Effect.promise(async () => {
@@ -237,7 +237,10 @@ describe("the posts published in a month", () => {
       const { create, publish, schedule } = server.ours;
       const count = (now: string) =>
         server.storedPosts.countPublishedInUtcMonth(ourId, DateTime.makeUnsafe(now));
-      const publishAt = (id: string, at: string, outcomes: Parameters<typeof publish>[1]) =>
+      const publishAt = (
+        id: string,
+        { at, outcomes }: { readonly at: string; readonly outcomes: Parameters<typeof publish>[1] },
+      ) =>
         Effect.gen(function* () {
           yield* create(id, outcomes.length);
           yield* schedule(id, "2027-01-31T22:00:00.000Z");
@@ -248,12 +251,21 @@ describe("the posts published in a month", () => {
       const initialCount = yield* count("2027-01-31T12:00:00.000Z");
       expect(initialCount).toBe(0);
 
-      yield* publishAt("post_last", "2027-01-31T23:59:59.999Z", ["published"]);
-      yield* publishAt("post_first", "2027-02-01T00:00:00.000Z", ["published"]);
-      yield* publishAt("post_partial", "2027-02-28T23:59:59.999Z", ["published", "failed"]);
-      yield* publishAt("post_failed", "2027-02-10T00:00:00.000Z", ["failed"]);
-      yield* publishAt("post_unknown", "2027-02-10T00:00:00.000Z", ["unconfirmed"]);
-      yield* publishAt("post_under_way", "2027-02-10T00:00:00.000Z", ["published", null]);
+      yield* publishAt("post_last", { at: "2027-01-31T23:59:59.999Z", outcomes: ["published"] });
+      yield* publishAt("post_first", { at: "2027-02-01T00:00:00.000Z", outcomes: ["published"] });
+      yield* publishAt("post_partial", {
+        at: "2027-02-28T23:59:59.999Z",
+        outcomes: ["published", "failed"],
+      });
+      yield* publishAt("post_failed", { at: "2027-02-10T00:00:00.000Z", outcomes: ["failed"] });
+      yield* publishAt("post_unknown", {
+        at: "2027-02-10T00:00:00.000Z",
+        outcomes: ["unconfirmed"],
+      });
+      yield* publishAt("post_under_way", {
+        at: "2027-02-10T00:00:00.000Z",
+        outcomes: ["published", null],
+      });
       yield* create("post_draft");
       yield* create("post_planned");
       yield* schedule("post_planned", "2027-02-20T00:00:00.000Z");
@@ -290,7 +302,7 @@ describe("the posts published in a month", () => {
       expect(marAfterRetry).toBe(0);
 
       // A new post published in March invalidates the cached monthly counts immediately.
-      yield* publishAt("post_march", "2027-03-05T12:00:00.000Z", ["published"]);
+      yield* publishAt("post_march", { at: "2027-03-05T12:00:00.000Z", outcomes: ["published"] });
       const marAfterNew = yield* count("2027-03-15T00:00:00.000Z");
       expect(marAfterNew).toBe(1);
     }).pipe(Effect.scoped),
@@ -301,8 +313,13 @@ describe("the posts published in a month", () => {
       const server = yield* startServer;
       const post = (
         status: string,
-        scheduledAt: string | null,
-        rest: Readonly<Record<string, string | null>> = {},
+        {
+          rest = {},
+          scheduledAt,
+        }: {
+          readonly rest?: Readonly<Record<string, string | null>>;
+          readonly scheduledAt: string | null;
+        },
       ) => ({
         partCount: 1,
         previewText: "Synthetic",
@@ -314,14 +331,23 @@ describe("the posts published in a month", () => {
       });
       const february = "2027-02-10T00:00:00.000Z";
       const posts = {
-        post_never_published: post("scheduled", february),
-        post_no_time: post("published", null),
-        post_null_time: post("partialFailure", february, { publishedAt: null }),
-        post_offset_feb_utc: post("published", february, {
-          publishedAt: "2027-01-31T23:30:00-02:00",
+        post_never_published: post("scheduled", { scheduledAt: february }),
+        post_no_time: post("published", { scheduledAt: null }),
+        post_null_time: post("partialFailure", {
+          rest: { publishedAt: null },
+          scheduledAt: february,
         }),
-        post_old: post("published", february),
-        post_other_month: post("published", february, { publishedAt: "2027-03-01T00:00:00.000Z" }),
+        post_offset_feb_utc: post("published", {
+          rest: {
+            publishedAt: "2027-01-31T23:30:00-02:00",
+          },
+          scheduledAt: february,
+        }),
+        post_old: post("published", { scheduledAt: february }),
+        post_other_month: post("published", {
+          rest: { publishedAt: "2027-03-01T00:00:00.000Z" },
+          scheduledAt: february,
+        }),
       };
       const service = yield* StoredPosts.pipe(
         Effect.provide(

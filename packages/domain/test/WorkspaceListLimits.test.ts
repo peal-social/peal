@@ -55,10 +55,12 @@ const envelopeOf = (id: string) => ({
   seq: 1,
   stream: `Any/${id}`,
 });
+
 const idsOf = (count: number, prefix: string) =>
   Array.from({ length: count }, (_, index) => `${prefix}_${String(index)}`);
 
 type Ads = (typeof WorkspaceAds)["~state"];
+
 /** The input the view is given for an event of an ad change. */
 const inputOf = <Event extends { readonly proposalId: AdChangeProposalId }>(event: Event) => ({
   envelope: envelopeOf(event.proposalId),
@@ -66,8 +68,10 @@ const inputOf = <Event extends { readonly proposalId: AdChangeProposalId }>(even
   name: "AdChangeProposal" as const,
   source: AdChangeProposal.ref(event.proposalId),
 });
+
 const applyToAds = (view: Ads | null, input: Parameters<(typeof WorkspaceAds)["evolve"]>[1]): Ads =>
   WorkspaceAds.evolve(view, input) ?? { accounts: {}, proposals: {} };
+
 const proposed = (proposalId: string, text = "Short") =>
   inputOf(
     new AdChangeProposed({
@@ -88,6 +92,7 @@ const proposed = (proposalId: string, text = "Short") =>
       workspaceId,
     }),
   );
+
 const rejected = (proposalId: string) =>
   inputOf(
     new AdChangeRejected({
@@ -105,6 +110,7 @@ const accountInputOf = <Event extends { readonly adAccountId: AdAccountId }>(eve
   name: "AdAccount" as const,
   source: AdAccount.ref(event.adAccountId),
 });
+
 const connected = (id: string, displayName = "Synthetic") =>
   accountInputOf(
     new AdAccountConnected({
@@ -117,6 +123,7 @@ const connected = (id: string, displayName = "Synthetic") =>
       workspaceId,
     }),
   );
+
 const disconnected = (id: string) =>
   accountInputOf(new AdAccountDisconnected({ adAccountId: AdAccountId.make(id), workspaceId }));
 

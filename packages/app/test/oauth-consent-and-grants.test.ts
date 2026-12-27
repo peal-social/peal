@@ -70,7 +70,7 @@ const testLayer = (url: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_1", "ws_a"),
+    makeAppPersistenceLayer({ userId: "user_1", workspaceId: "ws_a" }),
   );
 
 const signedInSession = (firstWorkspace: SampleWorkspace = wsA) => ({
@@ -121,6 +121,7 @@ const details = (overrides: Partial<OAuthConsentDetails> = {}): OAuthConsentDeta
 const consentRoute = AppRoute.OAuthConsent({
   search: { client_id: "cl_1", scope: "workspace:read workspace:publish" },
 });
+
 const consentKey = `oauthConsentDetails:${JSON.stringify(CONSENT_QUERY)}`;
 const allow = HtmlLocator.role("button", { name: "Allow access" });
 

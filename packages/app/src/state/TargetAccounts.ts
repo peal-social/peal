@@ -1,4 +1,6 @@
 import type { SocialPlatform } from "@peal/shared/Platforms";
+import * as Array from "effect/Array";
+import { pipe } from "effect/Function";
 import * as Record from "effect/Record";
 import type { PreservedPostParts } from "./PreservedPostParts.ts";
 import { overridePartsForTarget } from "./PreservedPostParts.ts";
@@ -12,14 +14,21 @@ const targetedAccountIds = (
   targetFirstComments: readonly TargetFirstComment[] | undefined,
 ): readonly string[] => {
   const prefix = `${platform}:`;
-  const ids = [
-    ...Object.keys(targetIdByKey ?? {}).flatMap((key) =>
-      key.startsWith(prefix) ? [key.slice(prefix.length)] : [],
-    ),
-    ...(targetFirstComments ?? []).flatMap((entry) =>
-      entry.platform === platform ? [entry.socialAccountId] : [],
-    ),
-  ].flatMap((id) => (id.trim().length > 0 ? [id.trim()] : []));
+  const idsWithTarget = pipe(
+    Object.keys(targetIdByKey ?? {}),
+    Array.filter((key) => key.startsWith(prefix)),
+    Array.map((key) => key.slice(prefix.length)),
+  );
+  const idsWithFirstComment = pipe(
+    targetFirstComments ?? [],
+    Array.filter((entry) => entry.platform === platform),
+    Array.map((entry) => entry.socialAccountId),
+  );
+  const ids = pipe(
+    [...idsWithTarget, ...idsWithFirstComment],
+    Array.map((id) => id.trim()),
+    Array.filter((id) => id.length > 0),
+  );
 
   return [...new Set(ids)];
 };
@@ -37,7 +46,7 @@ export const resolveTargetAccountsForPlatform = (
   const live = connections.filter((item) => item.platform === platform);
   const targetedIds = targetedAccountIds(platform, existingTargetIdByKey, targetFirstComments);
   const keptIds = targetedIds.filter((id) => live.some((item) => item.id === id));
-  if (keptIds.length > 0) {
+  if (Array.isReadonlyArrayNonEmpty(keptIds)) {
     return { accountIds: keptIds, targetedIds, usedFallbackConnection: false };
   }
 
@@ -53,8 +62,13 @@ export const resolveTargetAccountsForPlatform = (
 /** The ID of this account's target: the one the post already has, or a new one. */
 export const targetIdFor = (
   platform: string,
-  accountId: string,
-  existing?: Readonly<Record<string, string>>,
+  {
+    accountId,
+    existing,
+  }: {
+    readonly accountId: string;
+    readonly existing?: Readonly<Record<string, string>> | undefined;
+  },
 ): string => {
   const current = (existing?.[`${platform}:${accountId}`] ?? existing?.[platform])?.trim() ?? "";
   const safeAccountId = accountId.replaceAll(/[^A-Za-z0-9_-]/gu, "_");
@@ -69,10 +83,15 @@ export const copyTargetIds = (
   const entries = Object.keys(targetIdByKey ?? {}).flatMap((key) => {
     const [platform = "", ...accountId] = key.split(":");
 
-    return accountId.length > 0 ? [[key, targetIdFor(platform, accountId.join(":"))] as const] : [];
+    return accountId.length > 0
+      ? [[key, targetIdFor(platform, { accountId: accountId.join(":") })] as const]
+      : [];
   });
 
-  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+  return Array.match(entries, {
+    onEmpty: () => undefined,
+    onNonEmpty: () => Object.fromEntries(entries),
+  });
 };
 
 /**

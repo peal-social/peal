@@ -1,16 +1,16 @@
 import type { PealThemeMode } from "@peal/ui/app";
 import {
   initialsOf,
-  PealButton,
-  PealCallout,
-  PealCopyField,
-  PealInput,
-  PealSegmented,
-  PealSelect,
-  PealSettingsGroup,
-  PealSettingsGroupItem,
-  PealSettingsGroupRow,
-  PealSwitch,
+  pealButton,
+  pealCallout,
+  pealCopyField,
+  pealInput,
+  pealSegmented,
+  pealSelect,
+  pealSettingsGroup,
+  pealSettingsGroupItem,
+  pealSettingsGroupRow,
+  pealSwitch,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import type { OAuthGrantRemote } from "../../api/PealBackendClient.ts";
@@ -21,8 +21,8 @@ import type {
   SampleWorkspace,
 } from "../../state/WorkspaceData.ts";
 import type { AnalyticsConsent } from "../../telemetry/AnalyticsConsent.ts";
-import { ConnectedAppsCard } from "./ConnectedAppsCard.ts";
-import { SettingsSaveRow } from "./SettingsSaveRow.ts";
+import { connectedAppsCard } from "./ConnectedAppsCard.ts";
+import { settingsSaveRow } from "./SettingsSaveRow.ts";
 
 const demoAvatarPresets: readonly string[] = ["AR", "PL", "MC", "NR"];
 
@@ -46,12 +46,17 @@ const collectNameInitials = (name: string): readonly string[] => {
   ];
 };
 
-const deriveAvatarPresets = (
-  name: string,
-  email: string,
-  currentInitials: string,
-  isDemoMode: boolean,
-): readonly string[] => {
+const deriveAvatarPresets = ({
+  currentInitials,
+  email,
+  isDemoMode,
+  name,
+}: {
+  readonly currentInitials: string;
+  readonly email: string;
+  readonly isDemoMode: boolean;
+  readonly name: string;
+}): readonly string[] => {
   if (isDemoMode) {
     return demoAvatarPresets;
   }
@@ -180,7 +185,7 @@ interface AccountGeneralViewOptions<M> {
 }
 
 /** `/account/settings` — Unified Account identity card (Name, Email, ID, Avatar) shared with Workspace General. */
-export const AccountGeneralSettingsView = <M>(
+export const accountGeneralSettingsView = <M>(
   h: Html.H<M>,
   options: AccountGeneralViewOptions<M>,
 ) => {
@@ -192,19 +197,19 @@ export const AccountGeneralSettingsView = <M>(
     options.workspaces,
     options.defaultWorkspaceDraft,
   );
-  const avatarPresets = deriveAvatarPresets(
-    options.nameDraft || account.name,
-    account.email,
-    options.avatarDraft || account.avatarInitials,
-    options.isDemoMode === true,
-  );
+  const avatarPresets = deriveAvatarPresets({
+    currentInitials: options.avatarDraft || account.avatarInitials,
+    email: account.email,
+    isDemoMode: options.isDemoMode === true,
+    name: options.nameDraft || account.name,
+  });
 
   return h.div.class("space-y-8").children(
-    PealSettingsGroup(h, {
+    pealSettingsGroup(h, {
       children: [
-        PealSettingsGroupItem(h, {
+        pealSettingsGroupItem(h, {
           children: [
-            PealInput(h, {
+            pealInput(h, {
               autocomplete: "name",
               hideLabel: true,
               id: "account-name",
@@ -215,16 +220,16 @@ export const AccountGeneralSettingsView = <M>(
           ],
           title: "Name",
         }),
-        PealSettingsGroupItem(h, {
+        pealSettingsGroupItem(h, {
           children: [
             h.p.class("text-sm break-all text-gray-950 dark:text-white").children(account.email),
           ],
           title: "Email",
         }),
         avatarPresets.length > 1 &&
-          PealSettingsGroupItem(h, {
+          pealSettingsGroupItem(h, {
             children: [
-              PealSegmented(h, {
+              pealSegmented(h, {
                 ariaLabel: "Avatar initials",
                 items: avatarPresets.map((preset) => ({ children: [preset], id: preset })),
                 onSelect: options.onChangeAvatarDraft,
@@ -234,21 +239,21 @@ export const AccountGeneralSettingsView = <M>(
             layout: "inline",
             title: "Initials",
           }),
-        SettingsSaveRow(h, {
+        settingsSaveRow(h, {
           dirty: nameDirty || avatarDirty,
           key: "acct-identity-save",
           onSave: options.onSaveAccountIdentity,
         }),
-        PealSettingsGroupItem(h, {
+        pealSettingsGroupItem(h, {
           children: [
-            PealSelect(h, {
+            pealSelect(h, {
               hideLabel: true,
               id: "account-default-workspace",
               label: "Default workspace",
               onChange: options.onChangeDefaultWorkspaceDraft,
-              options: options.workspaces.map((ws) => ({
-                label: ws.name,
-                value: workspaceAddressOf(options, ws),
+              options: options.workspaces.map((workspace) => ({
+                label: workspace.name,
+                value: workspaceAddressOf(options, workspace),
               })),
               value:
                 defaultWorkspace !== undefined
@@ -259,7 +264,7 @@ export const AccountGeneralSettingsView = <M>(
           description: "Opens when you sign in",
           title: "Default workspace",
         }),
-        SettingsSaveRow(h, {
+        settingsSaveRow(h, {
           dirty: options.defaultWorkspaceDraft !== account.defaultWorkspaceSlug,
           key: "acct-workspace-save",
           onSave: options.onSaveAccountDefaultWorkspace,
@@ -267,9 +272,9 @@ export const AccountGeneralSettingsView = <M>(
         analyticsConsent !== undefined &&
           analyticsConsent !== "unavailable" &&
           onChooseAnalyticsConsent !== undefined &&
-          PealSettingsGroupRow(h, {
+          pealSettingsGroupRow(h, {
             children: [
-              PealSwitch(h, {
+              pealSwitch(h, {
                 align: "right",
                 checked: analyticsConsent === "granted",
                 description:
@@ -282,9 +287,9 @@ export const AccountGeneralSettingsView = <M>(
           }),
         account.id !== undefined &&
           account.id.length > 0 &&
-          PealSettingsGroupItem(h, {
+          pealSettingsGroupItem(h, {
             children: [
-              PealCopyField(h, {
+              pealCopyField(h, {
                 copied: options.copiedFieldId === "acct-user-id",
                 hideLabel: true,
                 id: "account-user-id",
@@ -298,16 +303,16 @@ export const AccountGeneralSettingsView = <M>(
       ],
       key: "acct-general-group",
     }),
-    PealSettingsGroup(h, {
+    pealSettingsGroup(h, {
       children: [
         options.accountDeleted
-          ? PealSettingsGroupItem(h, {
+          ? pealSettingsGroupItem(h, {
               description: "Your account and its data are being deleted.",
               title: "Deletion started",
             })
-          : PealSettingsGroupItem(h, {
+          : pealSettingsGroupItem(h, {
               children: [
-                PealButton(h, {
+                pealButton(h, {
                   ariaLabel: "Delete account",
                   children: ["Delete"],
                   onPress: options.onOpenDeleteAccountModal,
@@ -367,11 +372,11 @@ const renderOAuthProviderRow = <M>(h: Html.H<M>, params: OAuthProviderRowParams<
     description = params.detail;
   }
 
-  return PealSettingsGroupItem(h, {
+  return pealSettingsGroupItem(h, {
     children: [
       params.isLive && params.connected
         ? h.span.class("text-sm text-gray-500 dark:text-obsidian-400").children("Connected")
-        : PealButton(h, {
+        : pealButton(h, {
             ariaLabel: `${params.connected ? "Disconnect" : "Connect"} ${params.label}`,
             children: [params.connected ? "Disconnect" : "Connect"],
             disabled: params.connected ? isLastMethod : !params.configured,
@@ -393,7 +398,7 @@ const renderSignInMethods = <M>(h: Html.H<M>, options: AccountSecurityViewOption
   const isLive = options.isLiveMode === true;
   const connectedCount = (account.googleConnected ? 1 : 0) + (account.githubConnected ? 1 : 0);
 
-  return PealSettingsGroup(h, {
+  return pealSettingsGroup(h, {
     children: [
       renderOAuthProviderRow(h, {
         configured: !isLive || options.googleEnabled === true,
@@ -424,11 +429,11 @@ const renderSignInMethods = <M>(h: Html.H<M>, options: AccountSecurityViewOption
 const renderMfaSection = <M>(h: Html.H<M>, options: AccountSecurityViewOptions<M>) => {
   const { account, onChangeMfaPasswordDraft } = options;
 
-  return PealSettingsGroup(h, {
+  return pealSettingsGroup(h, {
     children: [
-      PealSettingsGroupRow(h, {
+      pealSettingsGroupRow(h, {
         children: [
-          PealSwitch(h, {
+          pealSwitch(h, {
             align: "right",
             checked: account.mfaEnabled,
             description: "Asks for a code when you sign in.",
@@ -439,9 +444,9 @@ const renderMfaSection = <M>(h: Html.H<M>, options: AccountSecurityViewOptions<M
         ],
       }),
       account.mfaEnabled &&
-        PealSettingsGroupItem(h, {
+        pealSettingsGroupItem(h, {
           children: [
-            PealButton(h, {
+            pealButton(h, {
               children: ["Get new codes"],
               onPress: options.onRegenerateRecoveryCodes,
               size: "sm",
@@ -454,9 +459,9 @@ const renderMfaSection = <M>(h: Html.H<M>, options: AccountSecurityViewOptions<M
           title: "Recovery codes",
         }),
       onChangeMfaPasswordDraft !== undefined &&
-        PealSettingsGroupItem(h, {
+        pealSettingsGroupItem(h, {
           children: [
-            PealInput(h, {
+            pealInput(h, {
               autocomplete: "current-password",
               hideLabel: true,
               id: "account-mfa-password",
@@ -492,11 +497,11 @@ const renderSessionsSection = <M>(h: Html.H<M>, options: AccountSecurityViewOpti
 
   return (
     sessions.length > 0 &&
-    PealSettingsGroup(h, {
+    pealSettingsGroup(h, {
       ...(sessions.some((session) => !session.current)
         ? {
             action: [
-              PealButton(h, {
+              pealButton(h, {
                 children: ["Sign out all others"],
                 onPress: options.onRevokeAllOtherSessions,
                 size: "sm",
@@ -506,11 +511,11 @@ const renderSessionsSection = <M>(h: Html.H<M>, options: AccountSecurityViewOpti
           }
         : {}),
       children: sessions.map((session) =>
-        PealSettingsGroupItem(h, {
+        pealSettingsGroupItem(h, {
           children: [
             session.current
               ? h.span.class("text-sm text-gray-500 dark:text-obsidian-400").children("This device")
-              : PealButton(h, {
+              : pealButton(h, {
                   ariaLabel: `Sign out ${formatSessionDeviceLabel(session.device)}`,
                   children: ["Sign out"],
                   onPress: options.onRevokeSession(session.id),
@@ -531,7 +536,7 @@ const renderSessionsSection = <M>(h: Html.H<M>, options: AccountSecurityViewOpti
 };
 
 /** `/account/settings/security`: ways to sign in, the second factor, and where you are signed in. */
-export const AccountSecuritySettingsView = <M>(
+export const accountSecuritySettingsView = <M>(
   h: Html.H<M>,
   options: AccountSecurityViewOptions<M>,
 ) =>
@@ -540,7 +545,7 @@ export const AccountSecuritySettingsView = <M>(
     renderMfaSection(h, options),
     renderSessionsSection(h, options),
     options.connectedApps !== undefined &&
-      ConnectedAppsCard(h, {
+      connectedAppsCard(h, {
         emptyText: "No app or agent can act for you.",
         error: options.connectedApps.error,
         grants: options.connectedApps.grants,
@@ -557,15 +562,15 @@ interface AccountAppearanceViewOptions<M> {
 }
 
 /** `/account/settings/appearance`: light, dark, or whatever the device uses. */
-export const AccountAppearanceSettingsView = <M>(
+export const accountAppearanceSettingsView = <M>(
   h: Html.H<M>,
   options: AccountAppearanceViewOptions<M>,
 ) =>
-  PealSettingsGroup(h, {
+  pealSettingsGroup(h, {
     children: [
-      PealSettingsGroupItem(h, {
+      pealSettingsGroupItem(h, {
         children: [
-          PealSegmented(h, {
+          pealSegmented(h, {
             ariaLabel: "Theme",
             items: [
               { children: ["System"], id: "system" },
@@ -611,21 +616,21 @@ const notificationRows: readonly {
 ];
 
 /** `/account/settings/notifications`: the emails Peal sends you. */
-export const AccountNotificationsSettingsView = <M>(
+export const accountNotificationsSettingsView = <M>(
   h: Html.H<M>,
   options: AccountNotificationsViewOptions<M>,
 ) =>
   options.isLiveMode === true
-    ? PealCallout(h, {
+    ? pealCallout(h, {
         body: "Security and billing emails are always sent.",
         title: "Email notification preferences unavailable",
         tone: "info",
       })
-    : PealSettingsGroup(h, {
+    : pealSettingsGroup(h, {
         children: notificationRows.map((row) =>
-          PealSettingsGroupRow(h, {
+          pealSettingsGroupRow(h, {
             children: [
-              PealSwitch(h, {
+              pealSwitch(h, {
                 align: "right",
                 checked: options.notifications[row.key],
                 ...(row.description !== undefined ? { description: row.description } : {}),

@@ -135,7 +135,7 @@ describe("Domain webhook policies (AdChangeWebhooks)", () => {
           workspaceId: wsId,
         }),
         at,
-      )?.map((e) => e.type),
+      )?.map((event) => event.type),
     ).toEqual(["ad_change.rejected", "ad_change.updated"]);
 
     // Legacy AdChangeExecutionFailed: missing network or missing adAccountId -> null
@@ -171,7 +171,7 @@ describe("Domain webhook policies (AdChangeWebhooks)", () => {
           workspaceId: wsId,
         }),
         at,
-      )?.map((e) => e.type),
+      )?.map((event) => event.type),
     ).toEqual(["ad_change.failed", "ad_change.updated"]);
 
     // Legacy AdChangeVerified, AdChangeRolledBack, AdChangeRollbackFailed missing metadata -> null

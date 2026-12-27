@@ -91,46 +91,48 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
     CloseBillingAccount,
   ],
   decide: {
-    CancelSubscription: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "cancel the subscription");
+    CancelSubscription: Effect.fn(function* (state, command) {
+      yield* requireHumanOwner(command.workspaceId, "cancel the subscription");
       const active = yield* activeBilling(state);
 
       if (active.tier === "free" || active.tier === "selfHosted") {
         return [];
       }
 
-      if (!cmd.cancelImmediately && active.cancelAtPeriodEnd) {
+      if (!command.cancelImmediately && active.cancelAtPeriodEnd) {
         return [];
       }
 
       return [
         new SubscriptionCanceled({
-          cancelImmediately: cmd.cancelImmediately,
+          cancelImmediately: command.cancelImmediately,
           stripeSubscriptionId: active.stripeSubscriptionId,
-          workspaceId: cmd.workspaceId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    ChangePlanTier: Effect.fn(function* (state, cmd) {
+    ChangePlanTier: Effect.fn(function* (state, command) {
       yield* requireSystem("change billing tier");
       const active = yield* activeBilling(state);
-      const nextTier: PlanTier = active.billingEnabled ? cmd.tier : "selfHosted";
+      const nextTier: PlanTier = active.billingEnabled ? command.tier : "selfHosted";
 
       return [
         new PlanTierChanged({
-          ...(cmd.cancelAtPeriodEnd !== undefined
-            ? { cancelAtPeriodEnd: cmd.cancelAtPeriodEnd }
+          ...(command.cancelAtPeriodEnd !== undefined
+            ? { cancelAtPeriodEnd: command.cancelAtPeriodEnd }
             : {}),
-          hasPaymentMethod: cmd.hasPaymentMethod,
-          ...(cmd.paymentOverdue !== undefined ? { paymentOverdue: cmd.paymentOverdue } : {}),
-          stripeCustomerId: cmd.stripeCustomerId,
-          stripeSubscriptionId: cmd.stripeSubscriptionId,
+          hasPaymentMethod: command.hasPaymentMethod,
+          ...(command.paymentOverdue !== undefined
+            ? { paymentOverdue: command.paymentOverdue }
+            : {}),
+          stripeCustomerId: command.stripeCustomerId,
+          stripeSubscriptionId: command.stripeSubscriptionId,
           tier: nextTier,
-          workspaceId: cmd.workspaceId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    CloseBillingAccount: Effect.fn(function* (state, cmd) {
+    CloseBillingAccount: Effect.fn(function* (state, command) {
       yield* requireSystem("close billing account");
 
       if (state._tag === "Closed") {
@@ -143,19 +145,22 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
         new BillingAccountClosed({
           stripeCustomerId: active.stripeCustomerId,
           stripeSubscriptionId: active.stripeSubscriptionId,
-          workspaceId: cmd.workspaceId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    ConfigureXGuardrail: Effect.fn(function* (state, cmd) {
-      const actor = yield* requireHumanOwner(cmd.workspaceId, "configure X API spend guardrails");
+    ConfigureXGuardrail: Effect.fn(function* (state, command) {
+      const actor = yield* requireHumanOwner(
+        command.workspaceId,
+        "configure X API spend guardrails",
+      );
       const active = yield* activeBilling(state);
 
       if (
         actor._tag !== "System" &&
         active.billingEnabled &&
         active.tier !== "selfHosted" &&
-        cmd.mode === "byoApp" &&
+        command.mode === "byoApp" &&
         active.byoXAppConfigured !== true
       ) {
         return yield* new Forbidden({
@@ -165,58 +170,61 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
       }
 
       // Under Managed Payments, Stripe never bills a charge added next to the subscription.
-      if (cmd.mode === "atCostCapped") {
+      if (command.mode === "atCostCapped") {
         return yield* new Forbidden({
           reason:
             "Peal doesn't sell extra X posts. To post more, choose a bigger plan or use your own X app.",
         });
       }
 
-      if (active.xBillingMode === cmd.mode && active.xMonthlyCapCents === cmd.monthlyCapCents) {
+      if (
+        active.xBillingMode === command.mode &&
+        active.xMonthlyCapCents === command.monthlyCapCents
+      ) {
         return [];
       }
 
       return [
         new XGuardrailConfigured({
-          mode: cmd.mode,
-          monthlyCapCents: cmd.monthlyCapCents,
-          workspaceId: cmd.workspaceId,
+          mode: command.mode,
+          monthlyCapCents: command.monthlyCapCents,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    SetByoXAppConfigured: Effect.fn(function* (state, cmd) {
+    SetByoXAppConfigured: Effect.fn(function* (state, command) {
       yield* requireSystem("update BYO X App credential status");
       yield* activeBilling(state);
 
       return [
         new ByoXAppStatusUpdated({
-          configured: cmd.configured,
-          workspaceId: cmd.workspaceId,
+          configured: command.configured,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    InitializeBilling: Effect.fn(function* (state, cmd) {
+    InitializeBilling: Effect.fn(function* (state, command) {
       yield* requireSystem("initialize billing");
 
       if (state._tag !== "Absent") {
         return yield* new BillingAlreadyInitialized();
       }
 
-      const tier: PlanTier = cmd.billingEnabled ? "free" : "selfHosted";
+      const tier: PlanTier = command.billingEnabled ? "free" : "selfHosted";
 
       return [
         new BillingInitialized({
-          billingEnabled: cmd.billingEnabled,
+          billingEnabled: command.billingEnabled,
           tier,
-          workspaceId: cmd.workspaceId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    RecordXPostUsage: Effect.fn(function* (state, cmd) {
+    RecordXPostUsage: Effect.fn(function* (state, command) {
       yield* requireSystem("record X post usage");
       const active = yield* activeBilling(state);
 
-      if (cmd.hasLink && isXLinkPostBlocked(active)) {
+      if (command.hasLink && isXLinkPostBlocked(active)) {
         return yield* new XLinkPostBlockedOnCloud();
       }
 
@@ -233,7 +241,7 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
         baseStandardPostsUsed = 0;
       }
 
-      if (cmd.hasLink) {
+      if (command.hasLink) {
         return [
           new XPostUsageRecorded({
             billedCents: 0,
@@ -241,12 +249,12 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
             monthSpendAfterCents: baseMonthSpendCents,
             standardPostsUsedAfter: baseStandardPostsUsed,
             usageMonth: currentMonth,
-            workspaceId: cmd.workspaceId,
+            workspaceId: command.workspaceId,
           }),
         ];
       }
 
-      const postCount = cmd.postCount ?? 1;
+      const postCount = command.postCount ?? 1;
       const chargeCents = computeXPostUsageChargeCents({
         billingEnabled: active.billingEnabled,
         postCount,
@@ -269,15 +277,15 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
           standardPostsUsedAfter: baseStandardPostsUsed + postCount,
           stripeCustomerId: active.stripeCustomerId ?? "",
           usageMonth: currentMonth,
-          workspaceId: cmd.workspaceId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    ReleaseXPostUsage: Effect.fn(function* (state, cmd) {
+    ReleaseXPostUsage: Effect.fn(function* (state, command) {
       yield* requireSystem("release X post usage");
       const active = yield* activeBilling(state);
 
-      if (active.usageMonth !== cmd.usageMonth) {
+      if (active.usageMonth !== command.usageMonth) {
         return [];
       }
 
@@ -286,14 +294,14 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
           billedCents: 0,
           hasLink: false,
           monthSpendAfterCents: active.xMonthSpendCents,
-          standardPostsUsedAfter: Math.max(0, active.xStandardPostsUsed - cmd.postCount),
-          usageMonth: cmd.usageMonth,
-          workspaceId: cmd.workspaceId,
+          standardPostsUsedAfter: Math.max(0, active.xStandardPostsUsed - command.postCount),
+          usageMonth: command.usageMonth,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    RemovePaymentMethod: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "remove payment method");
+    RemovePaymentMethod: Effect.fn(function* (state, command) {
+      yield* requireHumanOwner(command.workspaceId, "remove payment method");
       const active = yield* activeBilling(state);
 
       if (!active.hasPaymentMethod) {
@@ -310,11 +318,11 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
       return [
         new PaymentMethodRemoved({
           stripeCustomerId: active.stripeCustomerId,
-          workspaceId: cmd.workspaceId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    ResetBillingPeriod: Effect.fn(function* (state, cmd) {
+    ResetBillingPeriod: Effect.fn(function* (state, command) {
       yield* requireSystem("reset billing period");
       const active = yield* activeBilling(state);
       const now = yield* DateTime.now;
@@ -331,7 +339,7 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
       return [
         new BillingPeriodReset({
           usageMonth: currentMonth,
-          workspaceId: cmd.workspaceId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
@@ -416,7 +424,7 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
       state._tag !== "Active" || state.billingEnabled || state.tier === "selfHosted",
     XMonthSpendNeverNegative: (state) => state._tag !== "Active" || state.xMonthSpendCents >= 0,
   },
-  keyOf: (cmd) => cmd.workspaceId,
+  keyOf: (command) => command.workspaceId,
   state: BillingAccountState,
   transitions: {
     ClosedAccountStaysClosed: ({ after, before }) =>

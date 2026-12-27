@@ -3,8 +3,8 @@ import type { Html } from "effect/ui/html";
 import { Dialog, DialogTrigger } from "effect/ui/kit";
 import { cx } from "../../tokens/cx.ts";
 import type { PealIconNode } from "../PealIcon.ts";
-import { PealIcon, pealIcons } from "../PealIcon.ts";
-import { PealMarkSvg } from "../PealMarkSvg.ts";
+import { pealIcon, pealIcons } from "../PealIcon.ts";
+import { pealMarkSvg } from "../PealMarkSvg.ts";
 
 /** Top-level workspace navigation items in the Peal dashboard shell. */
 export type PealNavId = "overview" | "publish" | "media" | "analytics" | "ads" | "settings";
@@ -154,7 +154,7 @@ const renderSidebarLink = <M>(
       preventDefault: true,
     })
     .children(
-      PealIcon(h, options.icon, "h-[15px] w-[15px] shrink-0"),
+      pealIcon(h, options.icon, "h-[15px] w-[15px] shrink-0"),
       h.span.class("min-w-0 flex-1 truncate").children(options.label),
       options.badge !== undefined &&
         h.span
@@ -192,7 +192,7 @@ const renderSidebarBrandHeader = <M>(
           "inline-flex items-center gap-2 rounded-lg px-1 py-0.5 text-left transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
         )
         .on("click", options.onNavigateHome)
-        .children(PealMarkSvg(h, { idPrefix: options.brandIdPrefix, size: 24 })),
+        .children(pealMarkSvg(h, { idPrefix: options.brandIdPrefix, size: 24 })),
       h.div.class("flex items-center gap-1").children(
         options.onOpenConnectionsHealth !== undefined &&
           expiring > 0 &&
@@ -211,7 +211,7 @@ const renderSidebarBrandHeader = <M>(
                 .attr("aria-hidden", "true")
                 .class("relative inline-flex")
                 .children(
-                  PealIcon(h, pealIcons.bell, "h-4 w-4"),
+                  pealIcon(h, pealIcons.bell, "h-4 w-4"),
                   h.span.class(
                     "absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-gray-100 dark:ring-obsidian-950",
                   ),
@@ -229,7 +229,7 @@ const renderSidebarBrandHeader = <M>(
               "inline-flex h-8 w-8 items-center justify-center rounded-full text-black transition-colors hover:bg-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-white dark:hover:bg-obsidian-700 cursor-pointer",
             )
             .on("click", options.onOpenCommandPalette)
-            .children(PealIcon(h, pealIcons.search, "h-4 w-4")),
+            .children(pealIcon(h, pealIcons.search, "h-4 w-4")),
         options.onCloseMobileMenu !== undefined &&
           h.button
             .attrs({
@@ -241,7 +241,7 @@ const renderSidebarBrandHeader = <M>(
               "inline-flex h-8 w-8 items-center justify-center rounded-full text-black transition-colors hover:bg-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-white dark:hover:bg-obsidian-700 cursor-pointer",
             )
             .on("click", options.onCloseMobileMenu)
-            .children(PealIcon(h, pealIcons.x, "h-4 w-4")),
+            .children(pealIcon(h, pealIcons.x, "h-4 w-4")),
       ),
     );
 };
@@ -307,7 +307,7 @@ const renderWorkspaceMenu = <M>(
       .children(
         renderWorkspaceAvatar(h, options.activeWorkspace),
         h.span.class("min-w-0 flex-1 truncate").children(options.activeWorkspace.name),
-        PealIcon(h, pealIcons.chevronDown, "h-4 w-4 shrink-0"),
+        pealIcon(h, pealIcons.chevronDown, "h-4 w-4 shrink-0"),
       ),
     options.open &&
       h.div
@@ -362,7 +362,7 @@ const renderExternalLink = <M>(
     })
     .class(externalLinkClass)
     .children(
-      PealIcon(h, pealIcons.arrowUpRight, "h-[15px] w-[15px] shrink-0"),
+      pealIcon(h, pealIcons.arrowUpRight, "h-[15px] w-[15px] shrink-0"),
       h.span.class("truncate").children(options.label),
     );
 
@@ -465,7 +465,7 @@ const renderSidebarInner = <M, C extends View.Children<M>, A extends View.Childr
             { preventDefault: true },
           )
           .children(
-            PealIcon(h, pealIcons.arrowLeft, "h-[15px] w-[15px] shrink-0"),
+            pealIcon(h, pealIcons.arrowLeft, "h-[15px] w-[15px] shrink-0"),
             h.span.class("truncate").children("Settings"),
           ),
       ),
@@ -591,7 +591,7 @@ const renderMobileTopBar = <M, C extends View.Children<M>, A extends View.Childr
     .children(
       h.div
         .class("flex min-w-0 flex-1 items-center gap-2.5")
-        .children(PealMarkSvg(h, { idPrefix: "shell-mobile-mark", size: 28 })),
+        .children(pealMarkSvg(h, { idPrefix: "shell-mobile-mark", size: 28 })),
       h.div.class("flex shrink-0 items-center gap-1").children(
         expiring > 0 &&
           options.onOpenConnectionsHealth !== undefined &&
@@ -610,7 +610,7 @@ const renderMobileTopBar = <M, C extends View.Children<M>, A extends View.Childr
                 .attr("aria-hidden", "true")
                 .class("relative inline-flex")
                 .children(
-                  PealIcon(h, pealIcons.bell, "h-4 w-4"),
+                  pealIcon(h, pealIcons.bell, "h-4 w-4"),
                   h.span.class(
                     "absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-gray-50 dark:ring-obsidian-900",
                   ),
@@ -627,7 +627,7 @@ const renderMobileTopBar = <M, C extends View.Children<M>, A extends View.Childr
               "inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-600 hover:bg-gray-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-300 dark:hover:bg-obsidian-800 cursor-pointer",
             )
             .on("click", options.onOpenCommandPalette)
-            .children(PealIcon(h, pealIcons.search, "h-4 w-4")),
+            .children(pealIcon(h, pealIcons.search, "h-4 w-4")),
         DialogTrigger(h, {
           onPress: options.onToggleMobileMenu,
           props: { open: options.mobileMenuOpen, popupId: mobileDrawerId },
@@ -640,7 +640,7 @@ const renderMobileTopBar = <M, C extends View.Children<M>, A extends View.Childr
           .class(
             "inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-700 hover:bg-gray-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-200 dark:hover:bg-obsidian-800 cursor-pointer",
           )
-          .children(PealIcon(h, pealIcons.panelLeft, "h-4.5 w-4.5")),
+          .children(pealIcon(h, pealIcons.panelLeft, "h-4.5 w-4.5")),
       ),
     );
 
@@ -685,7 +685,7 @@ const renderMainCanvas = <M, C extends View.Children<M>, A extends View.Children
  * Dashboard shell: a gray frame, a 224px sidebar, and the page on a rounded white canvas.
  * Below `lg` the sidebar moves into a drawer behind a top bar.
  */
-export const AppShell = <M, C extends View.Children<M> = [], A extends View.Children<M> = []>(
+export const appShell = <M, C extends View.Children<M> = [], A extends View.Children<M> = []>(
   h: Html.H<M>,
   options: AppShellOptions<M, C, A>,
 ) => {

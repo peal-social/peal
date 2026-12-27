@@ -239,11 +239,13 @@ const openPage = (path: string) =>
     let followUpHydrations = 0;
     if (reload !== undefined && Predicate.isTagged(reload.command, "Effect")) {
       followUpHydrations += 1;
-      const decoded = Schema.decodeUnknownOption(HydrateWorkspaceArgs)(reload.command.args);
-      if (Option.isSome(decoded)) {
-        const cmd = HydrateWorkspaceCommand.make(decoded.value);
-        if (Predicate.isTagged(cmd, "Effect")) {
-          yield* cmd.effect;
+      const maybeHydrateArguments = Schema.decodeUnknownOption(HydrateWorkspaceArgs)(
+        reload.command.args,
+      );
+      if (Option.isSome(maybeHydrateArguments)) {
+        const command = HydrateWorkspaceCommand.make(maybeHydrateArguments.value);
+        if (Predicate.isTagged(command, "Effect")) {
+          yield* command.effect;
         }
       }
     }
@@ -401,8 +403,12 @@ describe("boot workspace hydration", () => {
         const { model, story } = yield* openPage(publishPath(beta.slug));
         assert.strictEqual(model.snapshot.activeWorkspaceId, beta.id);
         assert.deepStrictEqual(api.loadedInFull, [beta.id]);
-        assert.isTrue(model.snapshot.workspaces.find((ws) => ws.id === alpha.id)?.summaryOnly);
-        assert.isFalse(model.snapshot.workspaces.find((ws) => ws.id === beta.id)?.summaryOnly);
+        assert.isTrue(
+          model.snapshot.workspaces.find((workspace) => workspace.id === alpha.id)?.summaryOnly,
+        );
+        assert.isFalse(
+          model.snapshot.workspaces.find((workspace) => workspace.id === beta.id)?.summaryOnly,
+        );
 
         api.reset();
         story.loaded("persistedWorkspace", model.snapshot);
@@ -422,19 +428,21 @@ describe("boot workspace hydration", () => {
           switchHydration !== undefined &&
           Predicate.isTagged(switchHydration.command, "Effect")
         ) {
-          const decoded = Schema.decodeUnknownOption(HydrateWorkspaceArgs)(
+          const maybeHydrateArguments = Schema.decodeUnknownOption(HydrateWorkspaceArgs)(
             switchHydration.command.args,
           );
-          if (Option.isSome(decoded)) {
-            const cmd = HydrateWorkspaceCommand.make(decoded.value);
-            if (Predicate.isTagged(cmd, "Effect")) {
-              yield* cmd.effect;
+          if (Option.isSome(maybeHydrateArguments)) {
+            const command = HydrateWorkspaceCommand.make(maybeHydrateArguments.value);
+            if (Predicate.isTagged(command, "Effect")) {
+              yield* command.effect;
             }
           }
         }
 
         assert.deepStrictEqual(api.loadedInFull, [alpha.id]);
-        const alphaBefore = story.model.snapshot.workspaces.find((ws) => ws.id === alpha.id);
+        const alphaBefore = story.model.snapshot.workspaces.find(
+          (workspace) => workspace.id === alpha.id,
+        );
         assert.isDefined(alphaBefore);
         story.loaded("persistedWorkspace", story.model.snapshot);
         story.resolve(HydrateWorkspaceCommand, {
@@ -449,7 +457,8 @@ describe("boot workspace hydration", () => {
         });
         assert.strictEqual(story.model.snapshot.activeWorkspaceId, alpha.id);
         assert.isFalse(
-          story.model.snapshot.workspaces.find((ws) => ws.id === alpha.id)?.summaryOnly,
+          story.model.snapshot.workspaces.find((workspace) => workspace.id === alpha.id)
+            ?.summaryOnly,
         );
       }),
   );
@@ -725,9 +734,7 @@ describe("data that hasn't loaded", () => {
           members: [{ email: "maya@northstar.example", id: USER_ID, name: "Maya", role }],
           ...(sections !== undefined ? { sections } : {}),
         },
-        USER_ID,
-        capability,
-        "enterprise",
+        { capability, section: "enterprise", userId: USER_ID },
       );
     const loaded = { failed: [], loaded: everySection };
     const failed = { failed: ["enterprise" as const], loaded: ["members" as const] };
@@ -741,9 +748,7 @@ describe("data that hasn't loaded", () => {
     assert.strictEqual(
       restrictedSectionStatus(
         { members: [], sections: { failed: ["members"], loaded: ["enterprise"] } },
-        USER_ID,
-        "workspace:manage",
-        "enterprise",
+        { capability: "workspace:manage", section: "enterprise", userId: USER_ID },
       ),
       "failed",
     );

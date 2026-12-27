@@ -28,8 +28,7 @@ const CurrentBudgetEnvelope = Schema.Struct({
 /** Waits until the server has read the campaign's live budget, as a person opening the page does. */
 export const waitForCurrentBudget = async (
   handler: (request: Request) => Promise<Response>,
-  changeSheetUrl: string,
-  token: string,
+  { changeSheetUrl, token }: { readonly changeSheetUrl: string; readonly token: string },
 ): Promise<number> => {
   for (let attempt = 0; attempt < 50; attempt += 1) {
     const response = await handler(

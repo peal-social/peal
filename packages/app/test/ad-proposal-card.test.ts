@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import { UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
 import { applyAdsViewData } from "../src/api/DomainRpcClient.ts";
-import { AdsView } from "../src/features/ads/AdsView.ts";
+import { adsView } from "../src/features/ads/AdsView.ts";
 import type {
   SampleAdAccount,
   SampleChangeProposal,
@@ -56,7 +56,7 @@ const renderCard = (shown: SampleChangeProposal, shownAccount = account) => {
     init: ($) => $.set(null),
     update: { Noop: ($) => $.model },
     view: (h) =>
-      AdsView(h, {
+      adsView(h, {
         accounts: [shownAccount],
         activeMetric: "spend",
         activeTab: "queue",

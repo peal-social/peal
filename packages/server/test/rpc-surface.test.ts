@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 import { startMemoryServer } from "./support/memory-server.ts";
 
-const ws = "ws_rpc";
+const workspaceId = "ws_rpc";
 const served: ReadonlySet<string> = new Set(pealRpcExpose);
 const everyCall = operationsOf(PealApi.serves).map((operation) => operation.rpc._tag);
 
@@ -21,8 +21,8 @@ const request = (tag: string, payload: Schema.JsonObject, id = tag): Schema.Json
 const startWithWorkspace = Effect.gen(function* () {
   const server = yield* startMemoryServer();
   yield* server.signIn("person", "usr_owner");
-  yield* server.signIn("owner", "usr_owner", { id: ws, role: "owner" });
-  yield* server.createWorkspace("person", { id: ws, name: "RPC", ownerId: "usr_owner" });
+  yield* server.signIn("owner", "usr_owner", { id: workspaceId, role: "owner" });
+  yield* server.createWorkspace("person", { id: workspaceId, name: "RPC", ownerId: "usr_owner" });
 
   return server;
 });
@@ -39,7 +39,9 @@ describe("/rpc", () => {
       expect(unlisted).toContain("WorkspaceMembers.list");
 
       for (const call of unlisted) {
-        const response = yield* server.rpc("owner", [request(call, { input: {}, key: ws })]);
+        const response = yield* server.rpc("owner", [
+          request(call, { input: {}, key: workspaceId }),
+        ]);
         expect({ call, status: response.status }).toEqual({ call, status: 404 });
       }
     }).pipe(Effect.scoped),
@@ -50,13 +52,15 @@ describe("/rpc", () => {
       const server = yield* startWithWorkspace;
       const response = yield* server.rpc("owner", [
         request("RenameWorkspace", {
-          input: { name: "Hidden", timeZone: "UTC", workspaceId: ws },
+          input: { name: "Hidden", timeZone: "UTC", workspaceId },
         }),
-        request("WorkspaceMembers.list", { key: ws }),
+        request("WorkspaceMembers.list", { key: workspaceId }),
       ]);
 
       expect(response.status).toBe(404);
-      const view = yield* server.rpc("owner", [request("WorkspaceMembers.get", { key: ws })]);
+      const view = yield* server.rpc("owner", [
+        request("WorkspaceMembers.get", { key: workspaceId }),
+      ]);
       expect(view.text).toContain('"RPC"');
       expect(view.text).not.toContain("Hidden");
     }).pipe(Effect.scoped),
@@ -65,7 +69,9 @@ describe("/rpc", () => {
   it.live("answers a listed read without any command id", () =>
     Effect.gen(function* () {
       const server = yield* startWithWorkspace;
-      const view = yield* server.rpc("owner", [request("WorkspaceMembers.get", { key: ws })]);
+      const view = yield* server.rpc("owner", [
+        request("WorkspaceMembers.get", { key: workspaceId }),
+      ]);
 
       expect(view.status).toBe(200);
       expect(view.text).toContain("usr_owner");
@@ -79,7 +85,7 @@ describe("/rpc", () => {
       const response = yield* server.rpc(
         "owner",
         Array.from({ length: maxRpcCallsPerRequest }, (_, index) =>
-          request("WorkspaceMembers.get", { key: ws }, String(index)),
+          request("WorkspaceMembers.get", { key: workspaceId }, String(index)),
         ),
       );
 
@@ -92,9 +98,9 @@ describe("/rpc", () => {
     Effect.gen(function* () {
       const server = yield* startWithWorkspace;
       const rename = request("RenameWorkspace", {
-        input: { name: "Renamed", timeZone: "UTC", workspaceId: ws },
+        input: { name: "Renamed", timeZone: "UTC", workspaceId },
       });
-      const read = request("WorkspaceMembers.get", { key: ws });
+      const read = request("WorkspaceMembers.get", { key: workspaceId });
 
       // A message that names no call counts as well.
       for (const message of [read, { _tag: "Ping" }, 1]) {
@@ -146,7 +152,7 @@ describe("/rpc", () => {
   it.live("refuses a live read named in the URL", () =>
     Effect.gen(function* () {
       const server = yield* startWithWorkspace;
-      const read = JSON.stringify(request("WorkspaceMembers.events", { key: ws }));
+      const read = JSON.stringify(request("WorkspaceMembers.events", { key: workspaceId }));
       const response = yield* Effect.promise(() =>
         server.handler(
           new Request(`https://api.peal.example/rpc?read=${encodeURIComponent(read)}`, {
@@ -172,7 +178,7 @@ describe("/rpc", () => {
       const server = yield* startWithWorkspace;
       const headers = yield* server.auth.internalSystemHeaders("test");
       const receipt = yield* server.peal.SetByoXAppConfigured(
-        new SetByoXAppConfigured({ configured: true, workspaceId: WorkspaceId.make(ws) }),
+        new SetByoXAppConfigured({ configured: true, workspaceId: WorkspaceId.make(workspaceId) }),
         { headers },
       );
 

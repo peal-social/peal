@@ -1,15 +1,15 @@
-import { cx, PealButton, PealStandaloneCard, PealToastStack } from "@peal/ui/app";
+import { cx, pealButton, pealStandaloneCard, pealToastStack } from "@peal/ui/app";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { isLiveBrowserSession } from "../../api/PealBackendClient.ts";
 import {
-  AuthScreenView,
-  InviteAcceptView,
-  OAuthConsentView,
+  authScreenView,
+  inviteAcceptView,
+  oAuthConsentView,
 } from "../../features/auth/AuthViews.ts";
-import { OnboardingWelcomeView } from "../../features/onboarding/OnboardingWelcomeView.ts";
-import { ClientConnectView } from "../../features/review/ClientConnectView.ts";
-import { ExternalReviewView } from "../../features/review/ExternalReviewView.ts";
+import { onboardingWelcomeView } from "../../features/onboarding/OnboardingWelcomeView.ts";
+import { clientConnectView } from "../../features/review/ClientConnectView.ts";
+import { externalReviewView } from "../../features/review/ExternalReviewView.ts";
 import type { ReviewMediaItem } from "../../features/review/PostVersions.ts";
 import type { ReviewPart, ReviewTarget } from "../../state/ReviewContent.ts";
 import type { SamplePost, SampleWorkspace } from "../../state/WorkspaceData.ts";
@@ -20,7 +20,7 @@ import { renderWorkspaceModals } from "./AppWorkspaceRouter.ts";
 const renderAuthView = (h: Html.H<AppMessage>, model: AppModel) => {
   const live = isLiveBrowserSession();
 
-  return AuthScreenView(h, {
+  return authScreenView(h, {
     authEmail: model.authEmail,
     authError: model.authError,
     authName: model.authName,
@@ -66,9 +66,9 @@ const renderOAuthView = (
   },
 ) => {
   const details = model.oauthConsentDetails;
-  const scopes = (search.scope ?? "").split(/\s+/u).filter((s) => s.length > 0);
+  const scopes = (search.scope ?? "").split(/\s+/u).filter((scope) => scope.length > 0);
 
-  return OAuthConsentView(h, {
+  return oAuthConsentView(h, {
     clientId: search.client_id ?? "",
     details,
     error: model.authError,
@@ -80,7 +80,7 @@ const renderOAuthView = (
     submitting: model.authSubmitting,
     workspaces: (details?.workspaceIds ?? []).map((id) => ({
       id,
-      name: model.snapshot.workspaces.find((ws) => ws.id === id)?.name ?? id,
+      name: model.snapshot.workspaces.find((workspace) => workspace.id === id)?.name ?? id,
     })),
   });
 };
@@ -93,7 +93,7 @@ const renderOnboardingView = (
   const { account } = model.snapshot;
   const needsWorkspaceName = isLiveMutating(model) && model.snapshot.workspaces.length === 0;
 
-  return OnboardingWelcomeView(h, {
+  return onboardingWelcomeView(h, {
     email: account.email,
     ...(needsWorkspaceName
       ? {
@@ -114,7 +114,7 @@ const renderOnboardingView = (
 
 const mapPublicReviewPost = (
   post: NonNullable<AppModel["publicReview"]>["posts"][number],
-  idx: number,
+  index: number,
 ): SamplePost => ({
   dayOfWeek: "Mon",
   draftPreservedOnFailure: false,
@@ -129,7 +129,7 @@ const mapPublicReviewPost = (
   platforms: [...post.platforms],
   ...(post.scheduledAt !== undefined ? { scheduledAt: post.scheduledAt } : {}),
   scheduledAtLabel: post.scheduledAtLabel,
-  sortOrder: idx + 1,
+  sortOrder: index + 1,
   status: "inReview",
   ...(post.targetFirstComments !== undefined && post.targetFirstComments.length > 0
     ? { targetFirstComments: [...post.targetFirstComments] }
@@ -191,7 +191,7 @@ const renderReviewView = (
         }
       : {};
 
-  return ExternalReviewView(h, {
+  return externalReviewView(h, {
     commentDrafts: model.reviewCommentDrafts,
     decisions: publicRev !== null ? publicRev.decisions : workspace.reviewDecisions,
     mediaAssets: workspace.mediaAssets,
@@ -215,7 +215,7 @@ const renderConnectView = (
 ) => {
   const publicConn = model.publicConnect;
 
-  return ClientConnectView(h, {
+  return clientConnectView(h, {
     ...(publicConn !== null
       ? {
           allowedAdNetworks: publicConn.allowedAdNetworks,
@@ -254,9 +254,9 @@ const renderSessionLoading = (h: Html.H<AppMessage>) =>
     .children(h.h1.attr("role", "status").class("text-sm").children("Loading…"));
 
 const renderSessionErrorCard = (h: Html.H<AppMessage>, error: string) =>
-  PealStandaloneCard(h, {
+  pealStandaloneCard(h, {
     children: [
-      PealButton(h, {
+      pealButton(h, {
         children: ["Try again"],
         className: "w-full",
         onPress: AppMessage.RetriedSessionCheck(),
@@ -269,9 +269,9 @@ const renderSessionErrorCard = (h: Html.H<AppMessage>, error: string) =>
   });
 
 const renderNotFoundCard = (h: Html.H<AppMessage>) =>
-  PealStandaloneCard(h, {
+  pealStandaloneCard(h, {
     children: [
-      PealButton(h, {
+      pealButton(h, {
         children: ["Go to sign in"],
         className: "w-full",
         onPress: AppMessage.NavigatedToLogin(),
@@ -305,7 +305,7 @@ const renderSessionCard = (h: Html.H<AppMessage>, model: AppModel) => {
 
 /**
  * Renders standalone routes (`Login`, `Signup`, `OAuthConsent`, `Invite`, `OnboardingWelcome`,
- * `Review`, `Connect`) and the live auth-check loading/error screens outside `AppShell`.
+ * `Review`, `Connect`) and the live auth-check loading/error screens outside `appShell`.
  * Returns `null` when the active route should render inside the main workspace shell.
  */
 export const renderStandaloneView = (
@@ -319,7 +319,7 @@ export const renderStandaloneView = (
   const wrap = <C extends View.Children<AppMessage>>(...body: C) =>
     h.div.class(cx("min-h-dvh", isDark && "dark")).children(
       ...body,
-      PealToastStack(h, {
+      pealToastStack(h, {
         onDismiss: (id) => AppMessage.DismissedToast({ id }),
         toasts: model.toasts,
       }),
@@ -331,7 +331,7 @@ export const renderStandaloneView = (
 
   if (route._tag === "Invite") {
     return wrap(
-      InviteAcceptView(h, {
+      inviteAcceptView(h, {
         authenticated: model.authStatus === "authenticated" && account.email.length > 0,
         error: model.authError,
         onAccept: AppMessage.AcceptedInvitation(),

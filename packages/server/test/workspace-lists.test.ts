@@ -70,6 +70,7 @@ const proposal = (text: string) =>
   });
 
 type Command = Parameters<typeof requireRoomInList>[1];
+
 interface Case {
   readonly command: Command;
   readonly list: string;

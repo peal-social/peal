@@ -60,8 +60,7 @@ export interface WebhookRetryDecision {
  */
 export const classifyWebhookDeliveryFailure = (
   statusCode: number | null,
-  attempt: number,
-  maxAttempts: number,
+  { attempt, maxAttempts }: { readonly attempt: number; readonly maxAttempts: number },
 ): WebhookRetryDecision => {
   if (statusCode !== null && NON_RETRYABLE_WEBHOOK_STATUSES.has(statusCode)) {
     return { backoffMs: null, quarantineToDlq: true, retryable: false };
@@ -106,7 +105,10 @@ const buildWebhookAttemptOutcome = (
     const ok = status >= 200 && status < 300;
     const decision = ok
       ? { backoffMs: null, quarantineToDlq: false, retryable: false }
-      : classifyWebhookDeliveryFailure(status, job.attempts, job.maxAttempts);
+      : classifyWebhookDeliveryFailure(status, {
+          attempt: job.attempts,
+          maxAttempts: job.maxAttempts,
+        });
 
     return {
       backoffMs: decision.backoffMs,
@@ -124,11 +126,10 @@ const buildWebhookAttemptOutcome = (
 
   const reason = sanitizeWebhookFailureText(String(responseExit.failure));
   const isSsrfBlocked = responseExit.failure._tag === "SsrfBlockedError";
-  const decision = classifyWebhookDeliveryFailure(
-    isSsrfBlocked ? 403 : null,
-    job.attempts,
-    job.maxAttempts,
-  );
+  const decision = classifyWebhookDeliveryFailure(isSsrfBlocked ? 403 : null, {
+    attempt: job.attempts,
+    maxAttempts: job.maxAttempts,
+  });
 
   return {
     backoffMs: decision.backoffMs,
@@ -245,11 +246,10 @@ const buildUnsentOutcome = (job: {
   readonly attempts: number;
   readonly maxAttempts: number;
 }): WebhookAttemptOutcome => {
-  const { backoffMs, quarantineToDlq, retryable } = classifyWebhookDeliveryFailure(
-    null,
-    job.attempts,
-    job.maxAttempts,
-  );
+  const { backoffMs, quarantineToDlq, retryable } = classifyWebhookDeliveryFailure(null, {
+    attempt: job.attempts,
+    maxAttempts: job.maxAttempts,
+  });
 
   return {
     backoffMs,
@@ -324,15 +324,17 @@ const settleWebhookJob = (input: {
 }): Effect.Effect<void> => {
   const { attemptResult, finishedAt, job, store } = input;
   if (attemptResult.ok) {
-    return store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
-      catchAndWarnWorkerFailure({
-        entityId: job.id,
-        message: "Failed to complete delivered webhookDelivery job",
-        operation: "complete_job",
-        worker: "webhook-delivery",
-        workspaceId: job.workspaceId,
-      }),
-    );
+    return store
+      .completeJob({ workspaceId: job.workspaceId, jobId: job.id, expectedAttempts: job.attempts })
+      .pipe(
+        catchAndWarnWorkerFailure({
+          entityId: job.id,
+          message: "Failed to complete delivered webhookDelivery job",
+          operation: "complete_job",
+          worker: "webhook-delivery",
+          workspaceId: job.workspaceId,
+        }),
+      );
   }
 
   const nextRetryAtMs =
@@ -341,13 +343,13 @@ const settleWebhookJob = (input: {
       : null;
 
   return store
-    .failJob(
-      job.workspaceId,
-      job.id,
-      attemptResult.lastError ?? "Webhook delivery failed",
-      nextRetryAtMs,
-      job.attempts,
-    )
+    .failJob({
+      workspaceId: job.workspaceId,
+      jobId: job.id,
+      reason: attemptResult.lastError ?? "Webhook delivery failed",
+      retryAtMs: nextRetryAtMs,
+      expectedAttempts: job.attempts,
+    })
     .pipe(
       catchAndWarnWorkerFailure({
         entityId: job.id,
@@ -429,31 +431,45 @@ export const runWebhookDeliveryOnce = (
 
     yield* runInSlots({
       claim: (limit) =>
-        store.claimDueJobs("webhookDelivery", limit, DEFAULT_JOB_LEASE_MS, WEBHOOK_JOB_SHARE).pipe(
-          orElseWarnWorkerFailure({
-            fallback: () => [],
-            message: "Failed to claim due webhookDelivery jobs",
-            operation: "claim_due_jobs",
-            worker: "webhook-delivery",
-          }),
-        ),
+        store
+          .claimDueJobs("webhookDelivery", {
+            limit,
+            leaseMs: DEFAULT_JOB_LEASE_MS,
+            share: WEBHOOK_JOB_SHARE,
+          })
+          .pipe(
+            orElseWarnWorkerFailure({
+              fallback: () => [],
+              message: "Failed to claim due webhookDelivery jobs",
+              operation: "claim_due_jobs",
+              worker: "webhook-delivery",
+            }),
+          ),
       run: (job) =>
         Effect.gen(function* () {
           const endJob = (reason: string) =>
-            store.failJob(job.workspaceId, job.id, reason, null, job.attempts).pipe(
-              catchAndWarnWorkerFailure({
-                entityId: job.id,
-                message: `Failed to end a webhookDelivery job: ${reason}`,
-                operation: "fail_job",
-                worker: "webhook-delivery",
+            store
+              .failJob({
                 workspaceId: job.workspaceId,
-              }),
-              Effect.andThen(
-                Effect.sync(() => {
-                  failed += 1;
+                jobId: job.id,
+                reason,
+                retryAtMs: null,
+                expectedAttempts: job.attempts,
+              })
+              .pipe(
+                catchAndWarnWorkerFailure({
+                  entityId: job.id,
+                  message: `Failed to end a webhookDelivery job: ${reason}`,
+                  operation: "fail_job",
+                  worker: "webhook-delivery",
+                  workspaceId: job.workspaceId,
                 }),
-              ),
-            );
+                Effect.andThen(
+                  Effect.sync(() => {
+                    failed += 1;
+                  }),
+                ),
+              );
           const payload = yield* Schema.decodeEffect(WebhookDeliveryPayloadSchema)(
             job.payloadJson,
           ).pipe(

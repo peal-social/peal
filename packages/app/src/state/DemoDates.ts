@@ -15,6 +15,7 @@ import type { SamplePost, SampleWorkspace } from "./WorkspaceData.ts";
 const SAMPLE_TODAY = { day: 16, month: 12, year: 2026 } as const;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+
 const MONTHS = [
   "Jan",
   "Feb",
@@ -47,8 +48,7 @@ const POST_DAYS_FROM_TODAY: ReadonlyMap<string, number> = new Map([
 
 type CalendarDay = ReturnType<typeof addCalendarDays>;
 
-const moveDay = (date: CalendarDay, days: number): CalendarDay =>
-  addCalendarDays(date.year, date.month, date.day, days);
+const moveDay = (date: CalendarDay, days: number): CalendarDay => addCalendarDays(date, days);
 
 const noonUtcOf = (date: CalendarDay): DateTime.Utc =>
   DateTime.makeUnsafe({ ...date, hour: 12, minute: 0, second: 0 });
@@ -100,7 +100,7 @@ const moveLogTime = (label: string, days: number, timeZone: string): string => {
   const hour =
     time[4] === undefined ? Number(time[1]) : (Number(time[1]) % 12) + (time[4] === "PM" ? 12 : 0);
   const utc = parseLocalDateTimeInput(
-    `${formatDateKey(moved.year, moved.month, moved.day)}T${String(hour).padStart(2, "0")}:${time[2] ?? "00"}:${time[3] ?? "00"}`,
+    `${formatDateKey(moved)}T${String(hour).padStart(2, "0")}:${time[2] ?? "00"}:${time[3] ?? "00"}`,
     timeZone,
   );
 
@@ -115,10 +115,7 @@ const movePost = (post: SamplePost, today: CalendarDay, timeZone: string): Sampl
   }
 
   const date = moveDay(today, daysFromToday);
-  const utc = parseLocalDateTimeInput(
-    `${formatDateKey(date.year, date.month, date.day)}T${time}`,
-    timeZone,
-  );
+  const utc = parseLocalDateTimeInput(`${formatDateKey(date)}T${time}`, timeZone);
   if (utc === null) {
     return post;
   }

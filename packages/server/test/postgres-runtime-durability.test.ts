@@ -12,6 +12,7 @@ import {
 } from "@peal/domain";
 import { PostId, PostTargetId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -217,7 +218,7 @@ const makeDomainSqlLayer = (
           }
         }
 
-        return Array.from(matched, (object) => ({ object }));
+        return globalThis.Array.from(matched, (object) => ({ object }));
       }
 
       if (
@@ -230,7 +231,7 @@ const makeDomainSqlLayer = (
             ? undefined
             : (readParamNumber(params, Number(limitMatch[1]) - 1) ?? undefined);
         const descending = normalized.includes("ORDER BY key DESC");
-        const sorted = Array.from(kv.entries())
+        const sorted = globalThis.Array.from(kv.entries())
           .filter(([key]) => matchesKeyConditions(normalized, params, key))
           .toSorted(([left], [right]) =>
             descending ? compareStringsAsc(right, left) : compareStringsAsc(left, right),
@@ -243,31 +244,31 @@ const makeDomainSqlLayer = (
       }
 
       if (upper.startsWith("INSERT INTO ALCHEMY_DOMAIN_OBJECTS")) {
-        const pending: Array<{
+        const pending: globalThis.Array<{
           readonly at: number | null;
           readonly key: string;
           readonly object: string;
           readonly value: string;
         }> = [];
         const rawParams = params ?? [];
-        for (let idx = 0; idx + 3 < rawParams.length; idx += 4) {
+        for (let index = 0; index + 3 < rawParams.length; index += 4) {
           pending.push({
-            at: readParamNumber(rawParams, idx),
-            key: readParamString(rawParams, idx + 1),
-            object: readParamString(rawParams, idx + 2),
-            value: readParamString(rawParams, idx + 3),
+            at: readParamNumber(rawParams, index),
+            key: readParamString(rawParams, index + 1),
+            object: readParamString(rawParams, index + 2),
+            value: readParamString(rawParams, index + 3),
           });
         }
         const inserted = pending.map(({ key, object }) => ({ key, object }));
 
-        if (hooks?.onBeforeInsert !== undefined && inserted.length > 0) {
+        if (hooks?.onBeforeInsert !== undefined && Array.isReadonlyArrayNonEmpty(inserted)) {
           yield* hooks.onBeforeInsert(inserted);
         }
 
         for (const row of pending) {
           ensureObjectRows(rows, row.object).set(row.key, { at: row.at, value: row.value });
         }
-        if (inserted.length > 0) {
+        if (Array.isReadonlyArrayNonEmpty(inserted)) {
           mutations.push({
             keys: inserted.map((row) => row.key),
             kind: "insert",
@@ -275,7 +276,7 @@ const makeDomainSqlLayer = (
           });
         }
 
-        if (hooks?.onAfterInsert !== undefined && inserted.length > 0) {
+        if (hooks?.onAfterInsert !== undefined && Array.isReadonlyArrayNonEmpty(inserted)) {
           yield* hooks.onAfterInsert(inserted);
         }
 
@@ -315,7 +316,7 @@ const makeDomainSqlLayer = (
         const expectedValue = cancelledOnly ? readParamString(params, 2) : null;
         const limitParamIndex = cancelledOnly ? 3 : 2;
         const limit = readParamNumber(params, limitParamIndex) ?? 1000;
-        const deleted: Array<{ readonly key: string; readonly object: string }> = [];
+        const deleted: globalThis.Array<{ readonly key: string; readonly object: string }> = [];
 
         const ofObjects = /AND object ~ '([^']+)'/u.exec(normalized)?.[1];
 
@@ -323,7 +324,7 @@ const makeDomainSqlLayer = (
           if (ofObjects !== undefined && !new RegExp(ofObjects, "u").test(objectName)) {
             continue;
           }
-          for (const [key, row] of Array.from(kv.entries())) {
+          for (const [key, row] of globalThis.Array.from(kv.entries())) {
             if (deleted.length >= limit) {
               break;
             }
@@ -349,13 +350,13 @@ const makeDomainSqlLayer = (
         const deletedKeys: string[] = [];
         const kv = rows.get(objectName);
         if (params !== undefined) {
-          for (let idx = 1; idx < params.length; idx += 1) {
-            const key = readParamString(params, idx);
+          for (let index = 1; index < params.length; index += 1) {
+            const key = readParamString(params, index);
             deletedKeys.push(key);
             kv?.delete(key);
           }
         }
-        if (deletedKeys.length > 0) {
+        if (Array.isReadonlyArrayNonEmpty(deletedKeys)) {
           mutations.push({
             keys: deletedKeys,
             kind: "delete",
@@ -551,7 +552,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const ctx = yield* Layer.build(run1Layer);
+          const context = yield* Layer.build(run1Layer);
           yield* Effect.gen(function* () {
             yield* seedWorkspaceAndPost("post_d1");
             const peal = yield* PealApi.Client;
@@ -566,7 +567,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
             );
             // Wait until the policy alarm has deleted ~alarm and entered the hanging external dispatcher.
             yield* Deferred.await(enteredDispatcher);
-          }).pipe(Effect.provide(ctx));
+          }).pipe(Effect.provide(context));
         }),
       ),
     );
@@ -574,7 +575,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
     // Confirm at least one object has stranded cb: rows without a ~alarm row after crash/shutdown.
     let strandedObjectsWithoutAlarm = 0;
     for (const kv of rows.values()) {
-      const hasCb = Array.from(kv.keys()).some((key) => key.startsWith("cb:"));
+      const hasCb = globalThis.Array.from(kv.keys()).some((key) => key.startsWith("cb:"));
       if (hasCb && !kv.has("~alarm")) {
         strandedObjectsWithoutAlarm += 1;
       }
@@ -591,7 +592,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
     const dispatches = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const ctx = yield* Layer.build(run2Layer);
+          const context = yield* Layer.build(run2Layer);
 
           return yield* Effect.gen(function* () {
             const recovered = yield* waitUntil(() =>
@@ -609,7 +610,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
             expect(recovered).toBe(true);
 
             return yield* memoryDispatcher.getDispatches();
-          }).pipe(Effect.provide(ctx));
+          }).pipe(Effect.provide(context));
         }),
       ),
     );
@@ -803,7 +804,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const ctx = yield* Layer.build(layer);
+          const context = yield* Layer.build(layer);
           yield* Effect.gen(function* () {
             yield* seedWorkspaceAndPost("post_d2");
             const peal = yield* PealApi.Client;
@@ -865,7 +866,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
             expect(postRows?.get("event:000000000002")?.value).toContain("2027-02-01");
             expect(postRows?.get("event:000000000003")?.value).toContain("2027-03-01");
             expect(postRows?.get("event:000000000004")?.value).toContain("2027-04-01");
-          }).pipe(Effect.provide(ctx));
+          }).pipe(Effect.provide(context));
         }),
       ),
     );
@@ -949,7 +950,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const ctx = yield* Layer.build(layer);
+          const context = yield* Layer.build(layer);
           yield* Effect.gen(function* () {
             yield* seedWorkspaceAndPost("post_d3");
             const peal = yield* PealApi.Client;
@@ -985,7 +986,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
             expect(allFinished).toBe(true);
             expect(interruptedCount).toBe(0);
             expect(completedCount).toBeGreaterThanOrEqual(2);
-          }).pipe(Effect.provide(ctx));
+          }).pipe(Effect.provide(context));
         }),
       ),
     );
@@ -1428,19 +1429,21 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         expect(opResults).toEqual({ fps: 3, logs: 3, states: 3 });
         expect(idempPruned).toBe(3);
         expect(sessionsPruned).toBe(3);
-        expect(executedQueries.some((q) => q.includes("DELETE FROM peal_developer_logs"))).toBe(
-          true,
-        );
-        expect(executedQueries.some((q) => q.includes("DELETE FROM peal_oauth_states"))).toBe(true);
         expect(
-          executedQueries.some((q) => q.includes("DELETE FROM peal_publish_fingerprints")),
+          executedQueries.some((query) => query.includes("DELETE FROM peal_developer_logs")),
         ).toBe(true);
-        expect(executedQueries.some((q) => q.includes("DELETE FROM peal_idempotency_keys"))).toBe(
-          true,
-        );
-        expect(executedQueries.some((q) => q.includes("DELETE FROM peal_connect_sessions"))).toBe(
-          true,
-        );
+        expect(
+          executedQueries.some((query) => query.includes("DELETE FROM peal_oauth_states")),
+        ).toBe(true);
+        expect(
+          executedQueries.some((query) => query.includes("DELETE FROM peal_publish_fingerprints")),
+        ).toBe(true);
+        expect(
+          executedQueries.some((query) => query.includes("DELETE FROM peal_idempotency_keys")),
+        ).toBe(true);
+        expect(
+          executedQueries.some((query) => query.includes("DELETE FROM peal_connect_sessions")),
+        ).toBe(true);
 
         // D9: Re-quarantining a previously replayed webhook delivery must reset replayed_at = NULL.
         yield* platformStore.quarantineWebhookDelivery({
@@ -1457,11 +1460,11 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         });
         yield* platformStore.markWebhookDlqReplayed("ws_dlq", "whd_requeue_1");
 
-        const afterReplay = yield* platformStore.getWebhookDlqEntry(
-          "ws_dlq",
-          "ep_1",
-          "whd_requeue_1",
-        );
+        const afterReplay = yield* platformStore.getWebhookDlqEntry({
+          workspaceId: "ws_dlq",
+          endpointId: "ep_1",
+          deliveryId: "whd_requeue_1",
+        });
         expect(Option.isSome(afterReplay) && afterReplay.value.replayedAt !== null).toBe(true);
 
         yield* platformStore.quarantineWebhookDelivery({
@@ -1477,11 +1480,11 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
           workspaceId: "ws_dlq",
         });
 
-        const afterRequarantine = yield* platformStore.getWebhookDlqEntry(
-          "ws_dlq",
-          "ep_1",
-          "whd_requeue_1",
-        );
+        const afterRequarantine = yield* platformStore.getWebhookDlqEntry({
+          workspaceId: "ws_dlq",
+          endpointId: "ep_1",
+          deliveryId: "whd_requeue_1",
+        });
         expect(Option.isSome(afterRequarantine)).toBe(true);
         if (Option.isSome(afterRequarantine)) {
           expect(afterRequarantine.value.replayedAt).toBeNull();
@@ -1490,7 +1493,9 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         }
         expect(
           executedQueries.some(
-            (q) => q.includes("INSERT INTO peal_webhook_dlq") && q.includes("replayed_at = NULL"),
+            (query) =>
+              query.includes("INSERT INTO peal_webhook_dlq") &&
+              query.includes("replayed_at = NULL"),
           ),
         ).toBe(true);
       }),
@@ -1545,11 +1550,13 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
 
         expect(result).toBe("locked_ok");
         expect(statements[0]).toBe("SELECT pg_advisory_lock(hashtextextended($1, 0))");
-        expect(statements.some((q) => q.includes("pg_advisory_unlock("))).toBe(true);
-        expect(statements.filter((q) => q.includes("pg_advisory_unlock_all()"))).toHaveLength(2);
-        expect(statements.some((q) => q.includes("pg_terminate_backend(pg_backend_pid())"))).toBe(
-          true,
-        );
+        expect(statements.some((query) => query.includes("pg_advisory_unlock("))).toBe(true);
+        expect(
+          statements.filter((query) => query.includes("pg_advisory_unlock_all()")),
+        ).toHaveLength(2);
+        expect(
+          statements.some((query) => query.includes("pg_terminate_backend(pg_backend_pid())")),
+        ).toBe(true);
       }),
   );
 
@@ -1617,7 +1624,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
     const scheduleSummary = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const ctx = yield* Layer.build(pealLayer);
+          const context = yield* Layer.build(pealLayer);
           return yield* Effect.gen(function* () {
             yield* seedWorkspaceAndPost("post_d10");
             const peal = yield* PealApi.Client;
@@ -1663,7 +1670,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
             expect(scheduleSettled).toBe(true);
 
             return summarizeMutations(pealSql.mutations.slice(mutationsBefore));
-          }).pipe(Effect.provide(ctx));
+          }).pipe(Effect.provide(context));
         }),
       ),
     );
@@ -1736,7 +1743,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
     const probeSummary = await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const ctx = yield* Layer.build(makeProbeLayer(probeSql.layer));
+          const context = yield* Layer.build(makeProbeLayer(probeSql.layer));
           return yield* Effect.gen(function* () {
             const probes = yield* LeaseProbe;
             yield* probes.send(new BumpProbe({ probeId: "p_count", seq: 1 }));
@@ -1763,7 +1770,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
             expect(settled).toBe(true);
 
             return summarizeMutations(probeSql.mutations.slice(mutationsBefore));
-          }).pipe(Effect.provide(ctx));
+          }).pipe(Effect.provide(context));
         }),
       ),
     );
@@ -1810,18 +1817,18 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const ctx = yield* Layer.build(legacyBoot1Layer);
+          const context = yield* Layer.build(legacyBoot1Layer);
           yield* Effect.gen(function* () {
             const probes = yield* LeaseProbe;
             yield* probes.send(new BumpProbe({ probeId: "p_legacy", seq: 10 }));
             yield* Deferred.await(firstEntered);
-          }).pipe(Effect.provide(ctx));
+          }).pipe(Effect.provide(context));
         }),
       ),
     );
 
     // Inject pre-upgrade legacy `~alarm` + future `inbox-lease` / `outbox-lease` rows into Postgres.
-    const policyObjectName = Array.from(legacyRows.keys()).find((name) =>
+    const policyObjectName = globalThis.Array.from(legacyRows.keys()).find((name) =>
       name.includes("LeaseProbePolicy"),
     );
     expect(policyObjectName).toBeDefined();
@@ -1830,7 +1837,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
     const futureLeaseAt = Date.now() + 60_000;
     policyKv.set("~alarm", { at: overdueAt, value: String(overdueAt) });
     policyKv.set("inbox-lease", { at: Date.now(), value: String(futureLeaseAt) });
-    const aggObjectName = Array.from(legacyRows.keys()).find((name) =>
+    const aggObjectName = globalThis.Array.from(legacyRows.keys()).find((name) =>
       name.includes("LeaseProbeAggregate"),
     );
     expect(aggObjectName).toBeDefined();
@@ -1860,7 +1867,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const ctx = yield* Layer.build(legacyBoot2Layer);
+          const context = yield* Layer.build(legacyBoot2Layer);
           yield* Effect.gen(function* () {
             // Must recover immediately (ignoring leftover 60s inbox-lease in Postgres) and clean ~alarm once.
             const recovered = yield* waitUntil(
@@ -1871,7 +1878,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
             expect(policyKv.has("~alarm")).toBe(false);
 
             const alarmDeletesAfterCleanup = legacyBoot2Sql.mutations.filter(
-              (m) => m.kind === "delete" && m.keys.includes("~alarm"),
+              (mutation) => mutation.kind === "delete" && mutation.keys.includes("~alarm"),
             ).length;
             expect(alarmDeletesAfterCleanup).toBe(1);
 
@@ -1884,10 +1891,10 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
             expect(secondRecovered).toBe(true);
 
             const alarmDeletesSteadyState = legacyBoot2Sql.mutations.filter(
-              (m) => m.kind === "delete" && m.keys.includes("~alarm"),
+              (mutation) => mutation.kind === "delete" && mutation.keys.includes("~alarm"),
             ).length;
             expect(alarmDeletesSteadyState).toBe(1);
-          }).pipe(Effect.provide(ctx));
+          }).pipe(Effect.provide(context));
         }),
       ),
     );
@@ -1980,7 +1987,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const ctx = yield* Layer.build(layer);
+          const context = yield* Layer.build(layer);
           yield* Effect.gen(function* () {
             const probes = yield* LockProbe;
 
@@ -2042,13 +2049,13 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
             expect(allDrained).toBe(true);
             expect(maxConcurrentHandlers).toBe(1);
 
-            const leaseOrAlarmSql = sqlFake.mutations.filter((m) =>
-              m.keys.some(
+            const leaseOrAlarmSql = sqlFake.mutations.filter((mutation) =>
+              mutation.keys.some(
                 (key) => key === "~alarm" || key === "outbox-lease" || key === "inbox-lease",
               ),
             );
             expect(leaseOrAlarmSql).toHaveLength(0);
-          }).pipe(Effect.provide(ctx));
+          }).pipe(Effect.provide(context));
         }),
       ),
     );
@@ -2133,7 +2140,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const ctx = yield* Layer.build(projLayer);
+          const context = yield* Layer.build(projLayer);
           yield* Effect.gen(function* () {
             const probes = yield* ProjProbe;
             yield* probes.send(new BumpProj({ probeId: "p_proj", seq: 1 }));
@@ -2158,13 +2165,13 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
             );
             expect(recovered).toBe(true);
 
-            const leaseOrAlarmSql = projSql.mutations.filter((m) =>
-              m.keys.some(
+            const leaseOrAlarmSql = projSql.mutations.filter((mutation) =>
+              mutation.keys.some(
                 (key) => key === "~alarm" || key === "outbox-lease" || key === "drain-lease",
               ),
             );
             expect(leaseOrAlarmSql).toHaveLength(0);
-          }).pipe(Effect.provide(ctx));
+          }).pipe(Effect.provide(context));
         }),
       ),
     );
@@ -2200,7 +2207,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
-          const ctx = yield* Layer.build(pealLayer);
+          const context = yield* Layer.build(pealLayer);
           yield* Effect.gen(function* () {
             yield* seedWorkspaceAndPost("post_disp_1");
             const peal = yield* PealApi.Client;
@@ -2254,13 +2261,13 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
             );
             expect(secondDispatched).toBe(true);
 
-            const leaseOrAlarmSql = pealSql.mutations.filter((m) =>
-              m.keys.some(
+            const leaseOrAlarmSql = pealSql.mutations.filter((mutation) =>
+              mutation.keys.some(
                 (key) => key === "~alarm" || key === "outbox-lease" || key === "inbox-lease",
               ),
             );
             expect(leaseOrAlarmSql).toHaveLength(0);
-          }).pipe(Effect.provide(ctx));
+          }).pipe(Effect.provide(context));
         }),
       ),
     );

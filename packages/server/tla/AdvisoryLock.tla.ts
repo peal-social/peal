@@ -19,37 +19,37 @@ let lockCountC1 = 0;
 let lockCountC2 = 0;
 let localSemHeld = false;
 
-export const acquirePinned = (req: RequestId, conn: ConnId) => {
+export const acquirePinned = (request: RequestId, connection: ConnId) => {
   if (localSemHeld) return;
-  if (req === "r1" && phaseR1 !== "idle") return;
-  if (req === "r2" && phaseR2 !== "idle") return;
+  if (request === "r1" && phaseR1 !== "idle") return;
+  if (request === "r2" && phaseR2 !== "idle") return;
   // Connection already reserved by another request cannot be reserved from pool
-  if (connR1 === conn || connR2 === conn) return;
+  if (connR1 === connection || connR2 === connection) return;
   // PostgreSQL session advisory lock blocks if held by another connection
-  if (lockOwner !== "none" && lockOwner !== conn) return;
+  if (lockOwner !== "none" && lockOwner !== connection) return;
 
   localSemHeld = true;
-  lockOwner = conn;
-  if (conn === "c1") {
+  lockOwner = connection;
+  if (connection === "c1") {
     lockCountC1 = lockCountC1 + 1;
   } else {
     lockCountC2 = lockCountC2 + 1;
   }
 
-  if (req === "r1") {
+  if (request === "r1") {
     phaseR1 = "inCS";
-    connR1 = conn;
+    connR1 = connection;
   } else {
     phaseR2 = "inCS";
-    connR2 = conn;
+    connR2 = connection;
   }
 };
 
-export const releasePinned = (req: RequestId) => {
-  if (req === "r1" && phaseR1 !== "inCS") return;
-  if (req === "r2" && phaseR2 !== "inCS") return;
+export const releasePinned = (request: RequestId) => {
+  if (request === "r1" && phaseR1 !== "inCS") return;
+  if (request === "r2" && phaseR2 !== "inCS") return;
 
-  const pinnedConn = req === "r1" ? connR1 : connR2;
+  const pinnedConn = request === "r1" ? connR1 : connR2;
   if (pinnedConn === "c1" && lockCountC1 > 0) {
     lockCountC1 = lockCountC1 - 1;
     if (lockCountC1 === 0) lockOwner = "none";
@@ -58,7 +58,7 @@ export const releasePinned = (req: RequestId) => {
     if (lockCountC2 === 0) lockOwner = "none";
   }
 
-  if (req === "r1") {
+  if (request === "r1") {
     phaseR1 = "done";
     connR1 = "none";
   } else {

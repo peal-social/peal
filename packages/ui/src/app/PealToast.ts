@@ -1,3 +1,4 @@
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -5,9 +6,9 @@ import type { Component } from "effect/ui";
 import { Mount } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
-import { PealButton } from "./PealButton.ts";
+import { pealButton } from "./PealButton.ts";
 import type { PealIconNode } from "./PealIcon.ts";
-import { PealIcon, pealIcons } from "./PealIcon.ts";
+import { pealIcon, pealIcons } from "./PealIcon.ts";
 
 export type PealToastTone = "success" | "info" | "warning" | "danger";
 
@@ -93,8 +94,8 @@ const PealToastViewport = Html.component({
   restore: false,
 }).make({
   init: () => null,
-  parts: (p) => ({
-    viewport: p.part("div", (builder) =>
+  parts: (builders) => ({
+    viewport: builders.part("div", (builder) =>
       builder
         .attrs({ "aria-label": "Notifications", "data-slot": "toaster", role: "region" })
         .popover("manual", true)
@@ -123,10 +124,10 @@ const renderToastIcon = <M>(h: Html.H<M>, tone: PealToastTone) => {
       .class(
         "mt-0.5 inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-foreground text-background",
       )
-      .children(PealIcon(h, pealIcons.check, "h-2.5 w-2.5", 2.5));
+      .children(pealIcon(h, pealIcons.check, "h-2.5 w-2.5", 2.5));
   }
 
-  return PealIcon(
+  return pealIcon(
     h,
     nonSuccessIcon[tone],
     cx("mt-0.5 h-4 w-4 shrink-0", nonSuccessIconColor[tone]),
@@ -141,7 +142,7 @@ const renderToastAction = <M>(
 ) =>
   actionLabel === undefined || onAction === undefined
     ? null
-    : PealButton(h, {
+    : pealButton(h, {
         children: [actionLabel],
         ...(className !== undefined ? { className } : {}),
         onPress: onAction(id),
@@ -151,10 +152,10 @@ const renderToastAction = <M>(
 
 /**
  * Calm non-layout-shifting floating toast notifications rendered in the top layer (`popover="manual"`)
- * so toasts remain visible and interactive above open `PealModal` and `PealCommandPalette` dialogs.
+ * so toasts remain visible and interactive above open `pealModal` and `pealCommandPalette` dialogs.
  */
-export const PealToastStack = <M>(h: Html.H<M>, options: PealToastStackOptions<M>) => {
-  if (options.toasts.length === 0) {
+export const pealToastStack = <M>(h: Html.H<M>, options: PealToastStackOptions<M>) => {
+  if (Array.isReadonlyArrayEmpty(options.toasts)) {
     return null;
   }
 
@@ -204,7 +205,7 @@ export const PealToastStack = <M>(h: Html.H<M>, options: PealToastStackOptions<M
                   "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                 )
                 .on("click", options.onDismiss(toast.id))
-                .children(PealIcon(h, pealIcons.x, "h-3.5 w-3.5")),
+                .children(pealIcon(h, pealIcons.x, "h-3.5 w-3.5")),
             ),
         ),
       ),

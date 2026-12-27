@@ -59,11 +59,11 @@ const makeHarness = () => {
     OperationalStoreMemory,
     MailerMemory,
     PostHogServiceMemory,
-    PublicHttpFake((req) =>
+    PublicHttpFake((request) =>
       Effect.gen(function* () {
         const now = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-        const id = req.url.split("/v1/subscriptions/")[1]?.split("?")[0] ?? "";
-        if (req.method === "DELETE") {
+        const id = request.url.split("/v1/subscriptions/")[1]?.split("?")[0] ?? "";
+        if (request.method === "DELETE") {
           ended.push(id);
         }
 
@@ -134,7 +134,10 @@ describe("Right of withdrawal", () => {
             type,
           });
           const now = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-          const signatureHeader = yield* signStripeWebhookPayload(rawBody, SECRET, now);
+          const signatureHeader = yield* signStripeWebhookPayload(rawBody, {
+            secret: SECRET,
+            timestampSeconds: now,
+          });
           const outcome = yield* processStripeWebhook({ rawBody, signatureHeader });
           expect(outcome.handled).toBe(true);
           yield* runtime.control.drain;

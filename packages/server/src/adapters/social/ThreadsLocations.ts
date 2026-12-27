@@ -20,6 +20,7 @@ export interface ThreadsPlace {
 }
 
 const optionalText = Schema.optional(Schema.NullOr(Schema.String));
+
 const SearchReply = Schema.Struct({
   data: Schema.Array(
     Schema.Struct({
@@ -31,12 +32,14 @@ const SearchReply = Schema.Struct({
     }),
   ),
 });
+
 const ErrorReply = Schema.Struct({
   error: Schema.Struct({ code: Schema.optional(Schema.Finite) }),
 });
 
 const failure = (kind: SocialAdapterError["kind"], reason: string) =>
   new SocialAdapterError({ kind, platform: "threads", reason });
+
 const unreachable = failure("pre_publish_error", "Threads didn't answer. Try the search again.");
 
 const refusal = (status: number, code: number | undefined) => {
@@ -75,13 +78,13 @@ export const searchThreadsPlaces = (
       .pipe(Effect.mapError(() => unreachable));
 
     if (response.status < 200 || response.status >= 300) {
-      const reply = yield* HttpClientResponse.schemaBodyJson(ErrorReply)(response).pipe(
+      const maybeReply = yield* HttpClientResponse.schemaBodyJson(ErrorReply)(response).pipe(
         Effect.option,
       );
 
       return yield* refusal(
         response.status,
-        Option.getOrUndefined(Option.map(reply, ({ error }) => error.code)),
+        Option.getOrUndefined(Option.map(maybeReply, ({ error }) => error.code)),
       );
     }
 

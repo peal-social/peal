@@ -33,15 +33,14 @@ const suite = (postgres: string | undefined) => {
 
   it.live("refuses every write that puts an address outside the verified domain", () =>
     Effect.gen(function* () {
-      const ws = yield* scimWorkspace(postgres);
-      const { app, create, domain, findUser, issueToken, verifyDomain } = ws;
+      const workspace = yield* scimWorkspace(postgres);
+      const { app, create, domain, findUser, issueToken, verifyDomain } = workspace;
       yield* Effect.promise(async () => {
         await verifyDomain();
         const token = await issueToken();
-        const { scimId, userId } = await create(
+        const { scimId, userId } = await create(`Person@${domain.toUpperCase()}`.toLowerCase(), {
           token,
-          `Person@${domain.toUpperCase()}`.toLowerCase(),
-        );
+        });
         const outside = `victim-${userId.slice(0, 8).toLowerCase()}@elsewhere.example`;
 
         const creates = [
@@ -55,8 +54,8 @@ const suite = (postgres: string | undefined) => {
           { ...userResource(outside), userName: `person2@${domain}` },
         ];
         for (const resource of creates) {
-          const res = await app.scim(token, "POST", "/Users", resource);
-          expect([400, 403]).toContain(res.status);
+          const response = await app.scim("/Users", { body: resource, method: "POST", token });
+          expect([400, 403]).toContain(response.status);
         }
         expect(await findUser(outside)).toBeNull();
 
@@ -86,12 +85,12 @@ const suite = (postgres: string | undefined) => {
           ],
         ];
         for (const [method, body] of updates) {
-          const res = await app.scim(token, method, `/Users/${scimId}`, body);
-          expect(res.status).toBe(403);
-          expect((await readJson(res, ScimError)).detail).toContain(domain);
+          const response = await app.scim(`/Users/${scimId}`, { body, method, token });
+          expect(response.status).toBe(403);
+          expect((await readJson(response, ScimError)).detail).toContain(domain);
         }
         expect(await findUser(outside)).toBeNull();
-        expect(await ws.roleOf(userId)).toBe("editor");
+        expect(await workspace.roleOf(userId)).toBe("editor");
       });
     }).pipe(Effect.scoped),
   );
@@ -104,39 +103,39 @@ const suite = (postgres: string | undefined) => {
         await verifyDomain();
         const token = await issueToken();
         const email = `person@${domain}`;
-        const { scimId, userId } = await create(token, email, { externalId: "person-1" });
+        const { scimId, userId } = await create(email, {
+          extra: { externalId: "person-1" },
+          token,
+        });
         await app.newBrowser().send("/api/auth/send-verification-email", { body: { email } });
         await app.openVerificationMail(email, app.newBrowser());
         const expected = { email, emailVerified: true, id: userId };
         expect(await findUser(email)).toEqual(expected);
 
         const renamed = `renamed@${domain}`;
-        const put = await app.scim(
+        const put = await app.scim(`/Users/${scimId}`, {
+          body: userResource(renamed, { externalId: "person-1" }),
+          method: "PUT",
           token,
-          "PUT",
-          `/Users/${scimId}`,
-          userResource(renamed, { externalId: "person-1" }),
-        );
+        });
         expect(put.status).toBe(200);
         expect(await findUser(email)).toEqual(expected);
 
-        const patched = await app.scim(
+        const patched = await app.scim(`/Users/${scimId}`, {
+          body: patch({ op: "replace", path: "emails.value", value: `again@${domain}` }),
+          method: "PATCH",
           token,
-          "PATCH",
-          `/Users/${scimId}`,
-          patch({ op: "replace", path: "emails.value", value: `again@${domain}` }),
-        );
+        });
         expect(patched.status).toBe(200);
         expect(await findUser(email)).toEqual(expected);
 
         // Deleting the directory entry and adding it back under the same external id.
-        expect((await app.scim(token, "DELETE", `/Users/${scimId}`)).status).toBe(204);
-        const readded = await app.scim(
+        expect((await app.scim(`/Users/${scimId}`, { method: "DELETE", token })).status).toBe(204);
+        const readded = await app.scim("/Users", {
+          body: userResource(renamed, { externalId: "person-1" }),
+          method: "POST",
           token,
-          "POST",
-          "/Users",
-          userResource(renamed, { externalId: "person-1" }),
-        );
+        });
         expect(readded.status).toBe(201);
         expect(await findUser(email)).toEqual(expected);
         expect(await findUser(renamed)).toBeNull();
@@ -160,18 +159,17 @@ const suite = (postgres: string | undefined) => {
       yield* Effect.promise(async () => {
         await verifyDomain();
         const token = await issueToken();
-        const { scimId, userId } = await create(token, `person@${domain}`);
+        const { scimId, userId } = await create(`person@${domain}`, { token });
         await expectListedMembers({ [owner.userId]: "owner", [userId]: "editor" });
         expect(await roleOf(userId)).toBe("editor");
 
         expect((await command("ChangeMemberRole", { role: "approver", userId })).status).toBe(200);
         expect(await roleOf(userId)).toBe("approver");
-        const synced = await app.scim(
+        const synced = await app.scim(`/Users/${scimId}`, {
+          body: patch({ op: "replace", path: "displayName", value: "New Name" }),
+          method: "PATCH",
           token,
-          "PATCH",
-          `/Users/${scimId}`,
-          patch({ op: "replace", path: "displayName", value: "New Name" }),
-        );
+        });
         expect(synced.status).toBe(200);
         expect(await roleOf(userId)).toBe("approver");
 
@@ -198,8 +196,8 @@ const suite = (postgres: string | undefined) => {
       yield* Effect.promise(async () => {
         await verifyDomain();
         const token = await issueToken();
-        const first = await create(token, `first@${domain}`);
-        const second = await create(token, `second@${domain}`);
+        const first = await create(`first@${domain}`, { token });
+        const second = await create(`second@${domain}`, { token });
         const off = patch({ op: "replace", path: "active", value: false });
 
         // Removing access keeps working while the domain is waiting for a new check.
@@ -207,25 +205,32 @@ const suite = (postgres: string | undefined) => {
           ...makeIdentityProvider("idp.example").samlSettings,
           enabled: false,
         });
-        const blocked = await app.scim(
+        const blocked = await app.scim(`/Users/${first.scimId}`, {
+          body: patch({ op: "replace", path: "displayName", value: "Still Here" }),
+          method: "PATCH",
           token,
-          "PATCH",
-          `/Users/${first.scimId}`,
-          patch({ op: "replace", path: "displayName", value: "Still Here" }),
-        );
+        });
         expect(blocked.status).toBe(403);
-        expect((await app.scim(token, "PATCH", `/Users/${first.scimId}`, off)).status).toBe(200);
-        expect((await app.scim(token, "DELETE", `/Users/${second.scimId}`)).status).toBe(204);
+        expect(
+          (await app.scim(`/Users/${first.scimId}`, { body: off, method: "PATCH", token })).status,
+        ).toBe(200);
+        expect(
+          (await app.scim(`/Users/${second.scimId}`, { method: "DELETE", token })).status,
+        ).toBe(204);
         await expectListedMembers({ [owner.userId]: "owner" });
         expect(await roleOf(first.userId)).toBeNull();
         expect(await roleOf(second.userId)).toBeNull();
 
         // The directory cannot leave the workspace without an owner.
         await verifyDomain();
-        const last = await create(token, `last@${domain}`);
+        const last = await create(`last@${domain}`, { token });
         await command("ChangeMemberRole", { role: "owner", userId: last.userId });
         await command("ChangeMemberRole", { role: "editor", userId: owner.userId });
-        const refused = await app.scim(token, "PATCH", `/Users/${last.scimId}`, off);
+        const refused = await app.scim(`/Users/${last.scimId}`, {
+          body: off,
+          method: "PATCH",
+          token,
+        });
         expect(refused.status).toBe(409);
         expect(await roleOf(last.userId)).toBe("owner");
       });
@@ -248,7 +253,7 @@ const suite = (postgres: string | undefined) => {
       } = yield* scimWorkspace(postgres);
       const userId = yield* Effect.promise(async () => {
         await verifyDomain();
-        const person = await create(await issueToken(), `earlier@${domain}`);
+        const person = await create(`earlier@${domain}`, { token: await issueToken() });
         // Earlier versions wrote only the membership row, so the workspace itself had no such member.
         const row = await app.membershipOf(owner.workspaceId, person.userId);
         await command("RemoveMember", { userId: person.userId });
@@ -262,7 +267,11 @@ const suite = (postgres: string | undefined) => {
 
       yield* app.startServer();
       yield* Effect.promise(async () => {
-        for (let i = 0; i < 100 && (await listedMembers())[userId] === undefined; i += 1) {
+        for (
+          let index = 0;
+          index < 100 && (await listedMembers())[userId] === undefined;
+          index += 1
+        ) {
           await Bun.sleep(50);
         }
         expect((await listedMembers())[userId]).toBe("editor");

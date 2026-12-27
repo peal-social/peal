@@ -54,25 +54,25 @@ export const withAdvisoryLock = <A, E, R>(
     return yield* localSemaphore.withPermits(1)(
       Effect.scoped(
         Effect.gen(function* () {
-          const conn = yield* sql.reserve.pipe(
+          const connection = yield* sql.reserve.pipe(
             Effect.mapError(
-              (err) =>
+              (error) =>
                 new AdvisoryLockError({
                   lockKey,
-                  reason: `Failed to reserve SQL connection for advisory lock: ${String(err)}`,
+                  reason: `Failed to reserve SQL connection for advisory lock: ${String(error)}`,
                 }),
             ),
           );
           const onConn = <B, E2>(query: Effect.Effect<B, E2>) =>
-            query.pipe(Effect.provideService(sql.transactionService, [conn, 0]));
+            query.pipe(Effect.provideService(sql.transactionService, [connection, 0]));
 
           return yield* Effect.acquireUseRelease(
             onConn(sql`SELECT pg_advisory_lock(hashtextextended(${lockKey}, 0))`).pipe(
               Effect.mapError(
-                (err) =>
+                (error) =>
                   new AdvisoryLockError({
                     lockKey,
-                    reason: `Failed to acquire PostgreSQL advisory lock: ${String(err)}`,
+                    reason: `Failed to acquire PostgreSQL advisory lock: ${String(error)}`,
                   }),
               ),
             ),

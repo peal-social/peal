@@ -117,15 +117,15 @@ export const connectionsHandlers = {
     }
 
     const otherClientCount = configured ? Math.max(0, connectionsOnOtherClient ?? 0) : 0;
-    const target = $.model.snapshot.workspaces.find((ws) => ws.id === workspaceId);
+    const target = $.model.snapshot.workspaces.find((workspace) => workspace.id === workspaceId);
     const isCloud = $.model.serverBillingEnabled ?? target?.planTier !== "selfHosted";
     // Saving an X app for the first time turns `byoApp` on. Rotating credentials keeps the mode.
     const turnsOnByoApp =
       configured && isCloud && target !== undefined && target.byoXAppConfigured !== true;
     // Removing it falls back to the plan's own posts, as the billing aggregate does.
     const turnsOffByoApp = !configured && isCloud && target?.xBillingMode === "byoApp";
-    const nextSnapshot = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
-      ...ws,
+    const nextSnapshot = updateWorkspaceById($.model.snapshot, workspaceId, (workspace) => ({
+      ...workspace,
       byoXAppClientId: clientId,
       byoXAppConfigured: configured,
       byoXConnectionsOnOtherClient: otherClientCount,
@@ -179,10 +179,10 @@ export const connectionsHandlers = {
         monthlyCapCents: target.xMonthlyCapCents,
         workspaceId,
       }).pipe(
-        Command.map((res) =>
+        Command.map((result) =>
           AppMessage.RemoteActionCompleted({
-            error: res.ok ? null : res.error,
-            ok: res.ok,
+            error: result.ok ? null : result.error,
+            ok: result.ok,
             successMessage: null,
           }),
         ),
@@ -267,8 +267,8 @@ export const connectionsHandlers = {
       });
     }
 
-    const nextSnap = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
-      ...ws,
+    const nextSnap = updateWorkspaceById($.model.snapshot, workspaceId, (workspace) => ({
+      ...workspace,
       clientConnectLink: connectUrl,
     }));
     persistTargetWorkspaceIfLive($.model, nextSnap, workspaceId);
@@ -300,11 +300,11 @@ export const connectionsHandlers = {
           network,
           token: $.model.route.params.token,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: res.ok ? `Opening ${network} Ads…` : null,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
+              successMessage: result.ok ? `Opening ${network} Ads…` : null,
             }),
           ),
         ),
@@ -354,11 +354,11 @@ export const connectionsHandlers = {
             platform,
             token: $.model.route.params.token,
           }).pipe(
-            Command.map((res) =>
+            Command.map((result) =>
               AppMessage.RemoteActionCompleted({
-                error: res.ok ? null : res.error,
-                ok: res.ok,
-                successMessage: res.ok ? `Opening ${platformLabel}…` : null,
+                error: result.ok ? null : result.error,
+                ok: result.ok,
+                successMessage: result.ok ? `Opening ${platformLabel}…` : null,
               }),
             ),
           ),
@@ -385,12 +385,12 @@ export const connectionsHandlers = {
           ),
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
+              error: result.ok ? null : result.error,
               failureTitle: `${platformLabel} didn't connect`,
-              ok: res.ok,
-              successMessage: res.ok ? `Opening ${platformLabel}…` : null,
+              ok: result.ok,
+              successMessage: result.ok ? `Opening ${platformLabel}…` : null,
             }),
           ),
         ),
@@ -400,8 +400,8 @@ export const connectionsHandlers = {
     return $.evolve({
       activeModal: "none" as const,
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => {
-        const existing = ws.connections.find(
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => {
+        const existing = workspace.connections.find(
           (connection) =>
             connection.platform === platform &&
             (effectiveLoginKind === undefined ||
@@ -410,16 +410,16 @@ export const connectionsHandlers = {
 
         if (existing !== undefined) {
           return {
-            ...ws,
+            ...workspace,
             ...(platform === "x"
               ? {
                   byoXConnectionsOnOtherClient: Math.max(
                     0,
-                    (ws.byoXConnectionsOnOtherClient ?? 0) - 1,
+                    (workspace.byoXConnectionsOnOtherClient ?? 0) - 1,
                   ),
                 }
               : {}),
-            connections: ws.connections.map((connection) =>
+            connections: workspace.connections.map((connection) =>
               connection.id === existing.id
                 ? { ...connection, expiresInDays: null, health: "connected" as const }
                 : connection,
@@ -428,25 +428,25 @@ export const connectionsHandlers = {
         }
 
         let nameSuffix: string = platform;
-        let handle = `@${ws.slug}_${platform}`;
+        let handle = `@${workspace.slug}_${platform}`;
         if (effectiveLoginKind === "linkedinPage") {
           nameSuffix = "Company Page";
-          handle = `@${ws.slug}_linkedin_page`;
+          handle = `@${workspace.slug}_linkedin_page`;
         } else if (effectiveLoginKind === "linkedinProfile") {
           nameSuffix = "Profile";
         }
 
         return {
-          ...ws,
+          ...workspace,
           connections: [
-            ...ws.connections,
+            ...workspace.connections,
             {
               expiresInDays: null,
               handle,
               health: "connected" as const,
               id: `conn_${effectiveLoginKind ?? platform}_${String(seq)}`,
               ...(effectiveLoginKind !== undefined ? { loginKind: effectiveLoginKind } : {}),
-              name: `${ws.name} (${nameSuffix})`,
+              name: `${workspace.name} (${nameSuffix})`,
               platform,
               xAnalyticsOptIn: false,
             },
@@ -467,17 +467,21 @@ export const connectionsHandlers = {
     const next = $.evolve({
       nextSeq: seq + 1,
       openRowMenuId: null,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => {
-        const removed = ws.connections.find((conn) => conn.id === connectionId);
-        const remaining = ws.connections.filter((conn) => conn.id !== connectionId);
-        const remainingXCount = remaining.filter((conn) => conn.platform === "x").length;
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => {
+        const removed = workspace.connections.find((connection) => connection.id === connectionId);
+        const remaining = workspace.connections.filter(
+          (connection) => connection.id !== connectionId,
+        );
+        const remainingXCount = remaining.filter(
+          (connection) => connection.platform === "x",
+        ).length;
 
         return {
-          ...ws,
+          ...workspace,
           ...(removed?.platform === "x"
             ? {
                 byoXConnectionsOnOtherClient: Math.min(
-                  ws.byoXConnectionsOnOtherClient ?? 0,
+                  workspace.byoXConnectionsOnOtherClient ?? 0,
                   remainingXCount,
                 ),
               }
@@ -494,10 +498,10 @@ export const connectionsHandlers = {
           socialAccountId: connectionId,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               successMessage: null,
             }),
           ),
@@ -519,8 +523,8 @@ export const connectionsHandlers = {
     const next = $.evolve({
       nextSeq: seq + 1,
       openRowMenuId: null,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
         connections: previous.map((connection) =>
           resumed.has(connection.id) ? { ...connection, paused: false } : connection,
         ),
@@ -533,11 +537,11 @@ export const connectionsHandlers = {
             socialAccountIds: connectionIds,
             workspaceId: workspace.id,
           }).pipe(
-            Command.map((res) =>
+            Command.map((result) =>
               AppMessage.RemoteActionCompleted({
-                error: res.ok ? null : res.error,
-                ok: res.ok,
-                successMessage: res.ok ? "Resumed" : null,
+                error: result.ok ? null : result.error,
+                ok: result.ok,
+                successMessage: result.ok ? "Resumed" : null,
               }),
             ),
           ),
@@ -634,12 +638,12 @@ export const connectionsHandlers = {
           ),
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
+              error: result.ok ? null : result.error,
               failureTitle: `${platformLabel} didn't connect`,
-              ok: res.ok,
-              successMessage: res.ok ? `Opening ${platformLabel}…` : null,
+              ok: result.ok,
+              successMessage: result.ok ? `Opening ${platformLabel}…` : null,
             }),
           ),
         ),
@@ -649,14 +653,17 @@ export const connectionsHandlers = {
     return $.evolve({
       nextSeq: seq + 1,
       openRowMenuId: null,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
         ...(found?.platform === "x"
           ? {
-              byoXConnectionsOnOtherClient: Math.max(0, (ws.byoXConnectionsOnOtherClient ?? 0) - 1),
+              byoXConnectionsOnOtherClient: Math.max(
+                0,
+                (workspace.byoXConnectionsOnOtherClient ?? 0) - 1,
+              ),
             }
           : {}),
-        connections: ws.connections.map((connection) =>
+        connections: workspace.connections.map((connection) =>
           connection.id === connectionId
             ? { ...connection, expiresInDays: null, health: "connected" as const }
             : connection,
@@ -671,12 +678,12 @@ export const connectionsHandlers = {
     if (isLiveMutating($.model)) {
       return $.evolve({}).run(
         DeleteByoXAppCommand.make({ workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.ByoXAppUpdatedRemote({
               clientId: null,
               configured: false,
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               workspaceId: workspace.id,
             }),
           ),
@@ -690,8 +697,8 @@ export const connectionsHandlers = {
       byoXClientIdDraft: "",
       byoXClientSecretDraft: "",
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
         byoXAppClientId: null,
         byoXAppConfigured: false,
         byoXConnectionsOnOtherClient: 0,
@@ -737,11 +744,11 @@ export const connectionsHandlers = {
           label: workspace.name,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.ClientConnectLinkCreated({
-              connectUrl: res.ok ? res.data.connectUrl : "",
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              connectUrl: result.ok ? result.data.connectUrl : "",
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               workspaceId: workspace.id,
             }),
           ),
@@ -754,8 +761,8 @@ export const connectionsHandlers = {
     return $.evolve({
       copiedFieldId: null,
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
         clientConnectLink: nextLink,
       })),
       toasts: appendToast($.model.toasts, seq, "New client link ready", "success"),
@@ -777,15 +784,15 @@ export const connectionsHandlers = {
           clientSecret,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.ByoXAppUpdatedRemote({
-              clientId: res.ok ? (res.data.clientId ?? clientId) : null,
-              configured: res.ok ? res.data.configured : false,
-              ...(res.ok && res.data.connectionsOnOtherClient !== undefined
-                ? { connectionsOnOtherClient: res.data.connectionsOnOtherClient }
+              clientId: result.ok ? (result.data.clientId ?? clientId) : null,
+              configured: result.ok ? result.data.configured : false,
+              ...(result.ok && result.data.connectionsOnOtherClient !== undefined
+                ? { connectionsOnOtherClient: result.data.connectionsOnOtherClient }
                 : {}),
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               workspaceId: workspace.id,
             }),
           ),
@@ -798,17 +805,17 @@ export const connectionsHandlers = {
       workspace.byoXAppConfigured === true && workspace.byoXAppClientId === clientId;
     const otherClientCount = isRotatingSameClient
       ? (workspace.byoXConnectionsOnOtherClient ?? 0)
-      : workspace.connections.filter((conn) => conn.platform === "x").length;
+      : workspace.connections.filter((connection) => connection.platform === "x").length;
 
     return $.evolve({
       byoXClientSecretDraft: "",
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
         byoXAppClientId: clientId,
         byoXAppConfigured: true,
         byoXConnectionsOnOtherClient: otherClientCount,
-        ...(ws.byoXAppConfigured === true ? {} : { xBillingMode: "byoApp" as const }),
+        ...(workspace.byoXAppConfigured === true ? {} : { xBillingMode: "byoApp" as const }),
       })),
       toasts:
         otherClientCount > 0
@@ -847,11 +854,11 @@ export const connectionsHandlers = {
         ),
         workspaceId: workspace.id,
       }).pipe(
-        Command.map((res) =>
+        Command.map((result) =>
           AppMessage.RemoteActionCompleted({
-            error: res.ok ? null : res.error,
-            ok: res.ok,
-            successMessage: res.ok ? `Opening ${network} Ads…` : null,
+            error: result.ok ? null : result.error,
+            ok: result.ok,
+            successMessage: result.ok ? `Opening ${network} Ads…` : null,
           }),
         ),
       ),
@@ -890,10 +897,10 @@ export const connectionsHandlers = {
           : {}),
         provider,
       }).pipe(
-        Command.map((res) =>
+        Command.map((result) =>
           AppMessage.RemoteActionCompleted({
-            error: res.ok ? null : res.error,
-            ok: res.ok,
+            error: result.ok ? null : result.error,
+            ok: result.ok,
             successMessage: null,
           }),
         ),
@@ -916,12 +923,14 @@ export const connectionsHandlers = {
           identifier,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              ...(res.ok ? { closeModal: true } : {}),
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: res.ok ? `${res.account?.handle ?? identifier} connected` : null,
+              ...(result.ok ? { closeModal: true } : {}),
+              error: result.ok ? null : result.error,
+              ok: result.ok,
+              successMessage: result.ok
+                ? `${result.account?.handle ?? identifier} connected`
+                : null,
             }),
           ),
         ),
@@ -935,10 +944,10 @@ export const connectionsHandlers = {
       blueskyAppPassword: "",
       blueskyIdentifier: "",
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
         connections: [
-          ...ws.connections,
+          ...workspace.connections,
           {
             expiresInDays: null,
             handle: identifier.startsWith("@") ? identifier : `@${identifier}`,
@@ -959,9 +968,9 @@ export const connectionsHandlers = {
     { connectLinkId }: AppMsg<"RevokedConnectLink">,
   ) => {
     const workspaceId = activeWorkspaceOf($.model.snapshot).id;
-    const filteredSnapshot = updateActiveWorkspace($.model.snapshot, (ws) => ({
-      ...ws,
-      connectLinks: (ws.connectLinks ?? []).filter((link) => link.id !== connectLinkId),
+    const filteredSnapshot = updateActiveWorkspace($.model.snapshot, (workspace) => ({
+      ...workspace,
+      connectLinks: (workspace.connectLinks ?? []).filter((link) => link.id !== connectLinkId),
     }));
     const updated = $.evolve({
       nextSeq: $.model.nextSeq + 1,
@@ -972,7 +981,7 @@ export const connectionsHandlers = {
     return isLiveMutating($.model)
       ? updated.run(
           RevokeConnectLinkCommand.make({ connectLinkId, workspaceId }).pipe(
-            Command.map((res) => mapRemoteAction(res)),
+            Command.map((result) => mapRemoteAction(result)),
           ),
         )
       : updated;
@@ -987,9 +996,9 @@ export const connectionsHandlers = {
 
     const next = $.evolve({
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        connections: ws.connections.map((connection) =>
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        connections: workspace.connections.map((connection) =>
           connection.id === connectionId ? { ...connection, xAnalyticsOptIn: enabled } : connection,
         ),
       })),
@@ -1008,10 +1017,10 @@ export const connectionsHandlers = {
           socialAccountId: connectionId,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               successMessage: null,
             }),
           ),

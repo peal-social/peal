@@ -1,7 +1,7 @@
 import type { Html } from "effect/ui/html";
 import { Menu } from "effect/ui/kit";
 import { cx } from "../tokens/cx.ts";
-import { PealIcon, pealIcons } from "./PealIcon.ts";
+import { pealIcon, pealIcons } from "./PealIcon.ts";
 
 export interface PealActionMenuItem<M> {
   readonly danger?: boolean;
@@ -25,7 +25,7 @@ export interface PealActionMenuOptions<M> {
  * Renders in the browser top layer (`popover="manual"`) so card `overflow-hidden`
  * never clips lower items, with full WAI-ARIA keyboard navigation and focus return.
  */
-export const PealActionMenu = <M>(h: Html.H<M>, options: PealActionMenuOptions<M>) => {
+export const pealActionMenu = <M>(h: Html.H<M>, options: PealActionMenuOptions<M>) => {
   const itemsById = new Map(options.items.map((item) => [item.id, item]));
 
   return Menu(h, {
@@ -69,7 +69,7 @@ export const PealActionMenu = <M>(h: Html.H<M>, options: PealActionMenuOptions<M
                 ),
               ),
           })
-          .children(PealIcon(h, pealIcons.ellipsis, "h-4 w-4")),
+          .children(pealIcon(h, pealIcons.ellipsis, "h-4 w-4")),
         menu.positioner(h.div.attrs({ "data-slot": "menu-positioner" }).class("z-50")).children(
           menu
             .popup(

@@ -140,7 +140,10 @@ const failPostAndDie = (attempts: number) =>
     const auth = yield* AuthService;
     const systemHeaders = yield* auth.internalSystemHeaders("reschedule-test");
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
-      const claimed = yield* store.claimDueJobs("publishPost", 1, EXPIRED_LEASE_MS);
+      const claimed = yield* store.claimDueJobs("publishPost", {
+        limit: 1,
+        leaseMs: EXPIRED_LEASE_MS,
+      });
       expect(claimed.map((job) => job.attempts)).toEqual([attempt]);
     }
     yield* peal.StartPostPublishing(new StartPostPublishing({ postId, workspaceId }), {
@@ -399,7 +402,7 @@ const jobSuite = (name: string, store: Layer.Layer<OperationalStore>) => {
     );
   const claim = Effect.gen(function* () {
     const jobs = yield* OperationalStore;
-    const [job] = yield* jobs.claimDueJobs("publishPost", 1);
+    const [job] = yield* jobs.claimDueJobs("publishPost", { limit: 1 });
 
     return job;
   });
@@ -420,14 +423,26 @@ const jobSuite = (name: string, store: Layer.Layer<OperationalStore>) => {
         });
 
         // A retry belongs to the attempt that is under way.
-        yield* jobs.failJob(workspaceId, jobId, "try again", FIRST_MS + 1, 1);
+        yield* jobs.failJob({
+          workspaceId,
+          jobId,
+          reason: "try again",
+          retryAtMs: FIRST_MS + 1,
+          expectedAttempts: 1,
+        });
         yield* expectJob({
           attempts: 1,
           runAtMs: FIRST_MS + 1,
           status: "pending",
         });
         yield* claim;
-        yield* jobs.failJob(workspaceId, jobId, "refused", null, 2);
+        yield* jobs.failJob({
+          workspaceId,
+          jobId,
+          reason: "refused",
+          retryAtMs: null,
+          expectedAttempts: 2,
+        });
         yield* expectJob({
           attempts: 0,
           lastError: null,
@@ -436,7 +451,13 @@ const jobSuite = (name: string, store: Layer.Layer<OperationalStore>) => {
         });
 
         yield* claim;
-        yield* jobs.failJob(workspaceId, jobId, "refused", null, 1);
+        yield* jobs.failJob({
+          workspaceId,
+          jobId,
+          reason: "refused",
+          retryAtMs: null,
+          expectedAttempts: 1,
+        });
         yield* expectJob({ runAtMs: SECOND_MS, status: "failed" });
       }).pipe(Effect.provide(layer)),
     );
@@ -447,7 +468,13 @@ const jobSuite = (name: string, store: Layer.Layer<OperationalStore>) => {
         yield* deliver("seq_1", FIRST_MS);
         yield* claim;
         yield* deliver("seq_1", FIRST_MS);
-        yield* jobs.failJob(workspaceId, jobId, "refused", null, 1);
+        yield* jobs.failJob({
+          workspaceId,
+          jobId,
+          reason: "refused",
+          retryAtMs: null,
+          expectedAttempts: 1,
+        });
         expect((yield* readJob)?.status).toBe("failed");
         yield* deliver("seq_1", FIRST_MS);
         expect((yield* readJob)?.status).toBe("failed");
@@ -455,7 +482,7 @@ const jobSuite = (name: string, store: Layer.Layer<OperationalStore>) => {
         yield* deliver("seq_2", SECOND_MS);
         yield* claim;
         yield* deliver("seq_3", SECOND_MS);
-        yield* jobs.completeJob(workspaceId, jobId, 1);
+        yield* jobs.completeJob({ workspaceId, jobId, expectedAttempts: 1 });
         expect((yield* readJob)?.status).toBe("completed");
       }).pipe(Effect.provide(layer)),
     );
@@ -478,7 +505,13 @@ const jobSuite = (name: string, store: Layer.Layer<OperationalStore>) => {
         yield* deliver("seq_2", SECOND_MS);
         const newer = yield* readJob;
         expect(newer).toBeNull();
-        yield* jobs.failJob(workspaceId, legacyId, "refused", null, 1);
+        yield* jobs.failJob({
+          workspaceId,
+          jobId: legacyId,
+          reason: "refused",
+          retryAtMs: null,
+          expectedAttempts: 1,
+        });
         const legacy = yield* jobs.getJob(legacyId);
         expect(legacy).toMatchObject({
           runAtMs: SECOND_MS,

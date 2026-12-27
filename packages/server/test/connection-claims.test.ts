@@ -156,7 +156,7 @@ describe("account limit", () => {
                 body: JSON.stringify({ appPassword: "app-pass-valid", identifier: handle }),
                 headers: apiHeaders,
                 method: "POST",
-              }).pipe(Effect.map((res) => res.status)),
+              }).pipe(Effect.map((response) => response.status)),
             { concurrency: "unbounded" },
           );
 
@@ -404,7 +404,10 @@ describe("connect sessions", () => {
           );
           expect(refused.get("oauth_error")).toBe("plan_limit_reached");
 
-          yield* store.deleteEncryptedToken(workspaceId, `soc_filler_${workspaceId}_0`);
+          yield* store.deleteEncryptedToken({
+            workspaceId,
+            accountRefId: `soc_filler_${workspaceId}_0`,
+          });
           const accepted = yield* finishOAuthFlow(
             req,
             { callbackPath: X_CALLBACK, code: "late" },
@@ -815,9 +818,12 @@ describe("a store that fails while an account connects", () => {
             ] as const,
             ([method, path]) =>
               Effect.gen(function* () {
-                const res = yield* req(path, { method });
+                const response = yield* req(path, { method });
 
-                return { status: res.status, text: yield* Effect.promise(() => res.text()) };
+                return {
+                  status: response.status,
+                  text: yield* Effect.promise(() => response.text()),
+                };
               }),
             { concurrency: 1 },
           );

@@ -31,7 +31,7 @@ const makeTestAppLayer = (initialPath: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_test", "ws_northstar"),
+    makeAppPersistenceLayer({ userId: "user_test", workspaceId: "ws_northstar" }),
   );
 
 const makeMemoryStorage = (backing: Map<string, string>): Storage => ({
@@ -100,9 +100,9 @@ const withMockLiveBrowserEffect = <A, E, R>(
       Effect.sync(() => {
         const restore = (
           key: "window" | "location" | "localStorage" | "sessionStorage",
-          desc: PropertyDescriptor | undefined,
+          descriptor: PropertyDescriptor | undefined,
         ) => {
-          if (desc === undefined) {
+          if (descriptor === undefined) {
             const globals: {
               localStorage?: Storage;
               location?: Location;
@@ -111,7 +111,7 @@ const withMockLiveBrowserEffect = <A, E, R>(
             } = globalThis;
             delete globals[key];
           } else {
-            Object.defineProperty(globalThis, key, desc);
+            Object.defineProperty(globalThis, key, descriptor);
           }
         };
         restore("window", origWindow);
@@ -178,8 +178,8 @@ describe("Account deletion on zero-workspace onboarding and PostHog reset orderi
             route: AppRoute.OnboardingWelcome(),
           }).pipe(Effect.provide(makeTestAppLayer("/onboarding/welcome")));
           const initialSnapshot = makeInitialWorkspaceSnapshot();
-          const ws = initialSnapshot.workspaces[0];
-          assert.isDefined(ws);
+          const workspace = initialSnapshot.workspaces[0];
+          assert.isDefined(workspace);
           withWorkspaceScene.loaded("persistedWorkspace", initialSnapshot);
           withWorkspaceScene.resolve(LoadBrowserSessionCommand.make({}), {
             billingEnabled: true,
@@ -193,11 +193,11 @@ describe("Account deletion on zero-workspace onboarding and PostHog reset orderi
                 name: "Workspace Owner",
                 twoFactorEnabled: false,
               },
-              workspaces: [{ id: ws.id, role: "owner" }],
+              workspaces: [{ id: workspace.id, role: "owner" }],
             },
             sessionError: null,
             sessions: [],
-            workspaces: [{ ...ws, sampleDataActive: false }],
+            workspaces: [{ ...workspace, sampleDataActive: false }],
           });
           withWorkspaceScene.loaded("persistedWorkspace", initialSnapshot);
 
@@ -256,8 +256,8 @@ describe("Account deletion on zero-workspace onboarding and PostHog reset orderi
           assert.isNotNull(readAnalyticsConsentRecord());
 
           const snapshot = makeInitialWorkspaceSnapshot();
-          const ws = snapshot.workspaces[0];
-          assert.isDefined(ws);
+          const workspace = snapshot.workspaces[0];
+          assert.isDefined(workspace);
           const story = yield* Story.make(App, {
             route: AppRoute.AccountSettings(),
           }).pipe(Effect.provide(makeTestAppLayer("/account/settings")));
@@ -274,11 +274,11 @@ describe("Account deletion on zero-workspace onboarding and PostHog reset orderi
                 name: "Alice",
                 twoFactorEnabled: false,
               },
-              workspaces: [{ id: ws.id, role: "owner" }],
+              workspaces: [{ id: workspace.id, role: "owner" }],
             },
             sessionError: null,
             sessions: [],
-            workspaces: [{ ...ws, sampleDataActive: false }],
+            workspaces: [{ ...workspace, sampleDataActive: false }],
           });
           story.loaded("persistedWorkspace", snapshot);
 

@@ -1,6 +1,7 @@
 import type { AdNetwork, Iso4217Currency } from "@peal/shared/Ads";
 import { Iso4217Currency as Iso4217CurrencySchema } from "@peal/shared/Ads";
 import type { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -71,9 +72,9 @@ const parseOptionalIso4217Currency = (raw: string | undefined): Iso4217Currency 
     return undefined;
   }
   const normalized = raw.trim().toUpperCase();
-  const decoded = Schema.decodeOption(Iso4217CurrencySchema)(normalized);
+  const maybeCurrency = Schema.decodeOption(Iso4217CurrencySchema)(normalized);
 
-  return Option.isSome(decoded) ? decoded.value : undefined;
+  return Option.isSome(maybeCurrency) ? maybeCurrency.value : undefined;
 };
 
 const SOCIAL_PROFILE_LOOKUP_URLS: Readonly<Record<SocialPlatform, string | null>> = {
@@ -140,20 +141,20 @@ const formatMetaGraphError = (
 };
 
 const describeUpstreamHttpFailure = (
-  res: HttpClientResponse.HttpClientResponse | null,
+  response: HttpClientResponse.HttpClientResponse | null,
 ): Effect.Effect<string> =>
   Effect.gen(function* () {
-    if (res === null) {
+    if (response === null) {
       return "network_error";
     }
 
-    const bodyText = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
+    const bodyText = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
     const parsed = yield* decodeJsonResponse(bodyText, MetaGraphErrorSchema);
     const graphErr = parsed?.error;
 
     return graphErr !== undefined
-      ? formatMetaGraphError(res.status, graphErr)
-      : `HTTP ${String(res.status)}`;
+      ? formatMetaGraphError(response.status, graphErr)
+      : `HTTP ${String(response.status)}`;
   });
 
 const nonEmptyTrimmed = (value: string | undefined): string | null => {
@@ -172,18 +173,24 @@ const makeBearerJsonGetRequest = (url: string, accessToken: string) =>
 
 const fetchBearerJson = <A>(
   publicHttp: PublicHttp["Service"],
-  url: string,
-  accessToken: string,
-  schema: Schema.Decoder<A, never>,
+  {
+    url,
+    accessToken,
+    schema,
+  }: {
+    readonly url: string;
+    readonly accessToken: string;
+    readonly schema: Schema.Decoder<A, never>;
+  },
 ): Effect.Effect<A | null> =>
   Effect.gen(function* () {
-    const req = makeBearerJsonGetRequest(url, accessToken);
-    const res = yield* publicHttp.execute(req).pipe(Effect.orElseSucceed(() => null));
-    if (res === null || res.status < 200 || res.status >= 300) {
+    const request = makeBearerJsonGetRequest(url, accessToken);
+    const response = yield* publicHttp.execute(request).pipe(Effect.orElseSucceed(() => null));
+    if (response === null || response.status < 200 || response.status >= 300) {
       return null;
     }
 
-    const text = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
+    const text = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
 
     return yield* decodeJsonResponse(text, schema);
   });
@@ -197,9 +204,11 @@ export const resolveMetaAppScopedUserId = (
   publicHttp: PublicHttp["Service"],
   userAccessToken: string,
 ): Effect.Effect<string | null> =>
-  fetchBearerJson(publicHttp, META_USER_ID_LOOKUP_URL, userAccessToken, ProfileLookupSchema).pipe(
-    Effect.map((parsed) => nonEmptyTrimmed(parsed?.id)),
-  );
+  fetchBearerJson(publicHttp, {
+    url: META_USER_ID_LOOKUP_URL,
+    accessToken: userAccessToken,
+    schema: ProfileLookupSchema,
+  }).pipe(Effect.map((parsed) => nonEmptyTrimmed(parsed?.id)));
 
 /**
  * Queries Meta `/me/permissions` so Peal records only the scopes actually granted by the user
@@ -209,18 +218,20 @@ export const resolveMetaGrantedPermissions = (
   publicHttp: PublicHttp["Service"],
   userAccessToken: string,
 ): Effect.Effect<string | null> =>
-  fetchBearerJson(
-    publicHttp,
-    META_PERMISSIONS_LOOKUP_URL,
-    userAccessToken,
-    MetaPermissionsResponseSchema,
-  ).pipe(
+  fetchBearerJson(publicHttp, {
+    url: META_PERMISSIONS_LOOKUP_URL,
+    accessToken: userAccessToken,
+    schema: MetaPermissionsResponseSchema,
+  }).pipe(
     Effect.map((parsed) => {
       const granted = (parsed?.data ?? [])
         .filter((entry) => entry.status === "granted" && (entry.permission?.trim().length ?? 0) > 0)
         .map((entry) => entry.permission?.trim() ?? "");
 
-      return granted.length > 0 ? granted.join(",") : null;
+      return Array.match(granted, {
+        onEmpty: () => null,
+        onNonEmpty: (permissions) => permissions.join(","),
+      });
     }),
   );
 
@@ -395,11 +406,11 @@ export const resolveSocialProfile = (
       };
     }
 
-    const req = makeBearerJsonGetRequest(lookupUrl, accessToken);
+    const request = makeBearerJsonGetRequest(lookupUrl, accessToken);
 
-    const res = yield* publicHttp.execute(req).pipe(Effect.orElseSucceed(() => null));
-    if (res === null || res.status < 200 || res.status >= 300) {
-      const detail = yield* describeUpstreamHttpFailure(res);
+    const response = yield* publicHttp.execute(request).pipe(Effect.orElseSucceed(() => null));
+    if (response === null || response.status < 200 || response.status >= 300) {
+      const detail = yield* describeUpstreamHttpFailure(response);
       return yield* new OAuthProfileLookupError({
         code: "profile_lookup_failed",
         provider: platform,
@@ -407,7 +418,7 @@ export const resolveSocialProfile = (
       });
     }
 
-    const rawText = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
+    const rawText = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
     const parsed = yield* decodeJsonResponse(rawText, ProfileLookupSchema);
     if (parsed === null) {
       return yield* new OAuthProfileLookupError({
@@ -473,11 +484,11 @@ export const resolveSocialProfile = (
       };
     }
 
-    const dataList = Schema.decodeUnknownOption(ProfileDataListSchema)(parsed.data);
+    const maybeDataList = Schema.decodeUnknownOption(ProfileDataListSchema)(parsed.data);
 
     if (platform === "instagram") {
-      const pageWithIg = Option.isSome(dataList)
-        ? dataList.value.find(
+      const pageWithIg = Option.isSome(maybeDataList)
+        ? maybeDataList.value.find(
             (page) => nonEmptyTrimmed(page.instagram_business_account?.id) !== null,
           )
         : undefined;
@@ -512,7 +523,7 @@ export const resolveSocialProfile = (
     }
 
     if (platform === "facebook") {
-      const page = Option.isSome(dataList) ? dataList.value[0] : undefined;
+      const page = Option.isSome(maybeDataList) ? maybeDataList.value[0] : undefined;
       const extId = nonEmptyTrimmed(page?.id);
       if (extId === null) {
         return yield* new OAuthProfileLookupError({
@@ -582,12 +593,12 @@ const resolveMetaAdAccountProfile = (
   accessToken: string,
 ): Effect.Effect<ResolvedAdAccountProfile, OAuthProfileLookupError> =>
   Effect.gen(function* () {
-    const req = HttpClientRequest.get(
+    const request = HttpClientRequest.get(
       `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/adaccounts?fields=account_id,id,name,currency`,
     ).pipe(HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`));
-    const res = yield* publicHttp.execute(req).pipe(Effect.orElseSucceed(() => null));
-    if (res === null || res.status < 200 || res.status >= 300) {
-      const detail = yield* describeUpstreamHttpFailure(res);
+    const response = yield* publicHttp.execute(request).pipe(Effect.orElseSucceed(() => null));
+    if (response === null || response.status < 200 || response.status >= 300) {
+      const detail = yield* describeUpstreamHttpFailure(response);
       return yield* new OAuthProfileLookupError({
         code: "profile_lookup_failed",
         provider: "meta",
@@ -595,7 +606,7 @@ const resolveMetaAdAccountProfile = (
       });
     }
 
-    const text = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
+    const text = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
     const parsed = yield* decodeJsonResponse(text, ProfileLookupSchema);
     if (parsed === null) {
       return yield* new OAuthProfileLookupError({
@@ -605,8 +616,8 @@ const resolveMetaAdAccountProfile = (
       });
     }
 
-    const dataList = Schema.decodeUnknownOption(ProfileDataListSchema)(parsed.data);
-    const account = Option.isSome(dataList) ? dataList.value[0] : undefined;
+    const maybeDataList = Schema.decodeUnknownOption(ProfileDataListSchema)(parsed.data);
+    const account = Option.isSome(maybeDataList) ? maybeDataList.value[0] : undefined;
     const externalAccountId =
       nonEmptyTrimmed(account?.account_id) ?? nonEmptyTrimmed(account?.id?.replace(/^act_/u, ""));
     if (externalAccountId === null) {
@@ -646,9 +657,15 @@ const withOptionalGoogleDeveloperToken = (
 
 const lookupGoogleAdsCustomerDetails = (
   publicHttp: PublicHttp["Service"],
-  customerId: string,
-  accessToken: string,
-  developerToken: Option.Option<Redacted.Redacted<string>>,
+  {
+    customerId,
+    accessToken,
+    developerToken,
+  }: {
+    readonly customerId: string;
+    readonly accessToken: string;
+    readonly developerToken: Option.Option<Redacted.Redacted<string>>;
+  },
 ): Effect.Effect<{
   readonly currency?: Iso4217Currency;
   readonly descriptiveName: string | null;
@@ -694,7 +711,7 @@ const resolveGoogleAdAccountProfile = (
 ): Effect.Effect<ResolvedAdAccountProfile, OAuthProfileLookupError> =>
   Effect.gen(function* () {
     // Google Ads accessible customer lookup (developer-token header is optional since Sep 2026)
-    const req = withOptionalGoogleDeveloperToken(
+    const request = withOptionalGoogleDeveloperToken(
       makeBearerJsonGetRequest(
         "https://googleads.googleapis.com/v26/customers:listAccessibleCustomers",
         accessToken,
@@ -702,16 +719,16 @@ const resolveGoogleAdAccountProfile = (
       developerToken,
     );
 
-    const res = yield* publicHttp.execute(req).pipe(Effect.orElseSucceed(() => null));
-    if (res === null || res.status < 200 || res.status >= 300) {
+    const response = yield* publicHttp.execute(request).pipe(Effect.orElseSucceed(() => null));
+    if (response === null || response.status < 200 || response.status >= 300) {
       return yield* new OAuthProfileLookupError({
         code: "profile_lookup_failed",
         provider: "google",
-        reason: `Google Ads accessible customer lookup failed (${res === null ? "network_error" : `HTTP ${String(res.status)}`})`,
+        reason: `Google Ads accessible customer lookup failed (${response === null ? "network_error" : `HTTP ${String(response.status)}`})`,
       });
     }
 
-    const text = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
+    const text = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
     const parsed = yield* decodeJsonResponse(text, ProfileLookupSchema);
     if (parsed === null) {
       return yield* new OAuthProfileLookupError({
@@ -731,12 +748,11 @@ const resolveGoogleAdAccountProfile = (
       });
     }
 
-    const details = yield* lookupGoogleAdsCustomerDetails(
-      publicHttp,
+    const details = yield* lookupGoogleAdsCustomerDetails(publicHttp, {
       customerId,
       accessToken,
       developerToken,
-    );
+    });
 
     return {
       ...(details.currency !== undefined ? { currency: details.currency } : {}),
@@ -767,14 +783,14 @@ export const resolveAdAccountProfile = (
             publicHttp,
           }).pipe(
             Effect.mapError(
-              (err) =>
+              (error) =>
                 new OAuthProfileLookupError({
                   code:
-                    err.code === "no_accessible_ad_account"
+                    error.code === "no_accessible_ad_account"
                       ? "no_accessible_ad_account"
                       : "profile_lookup_failed",
                   provider: "x",
-                  reason: err.reason,
+                  reason: error.reason,
                 }),
             ),
           )

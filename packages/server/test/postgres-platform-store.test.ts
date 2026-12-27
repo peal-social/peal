@@ -33,7 +33,7 @@ describe.skipIf(!postgresUrl)(
       }
 
       const suffix = `${String(Date.now())}_${Math.random().toString(36).slice(2, 8)}`;
-      const ws = `ws_pg_${suffix}`;
+      const workspace = `ws_pg_${suffix}`;
       const sqlLayer = makePostgresSqlLayer(Redacted.make(dbUrl), 4);
       const storesLayer = Layer.mergeAll(
         sqlLayer,
@@ -53,12 +53,12 @@ describe.skipIf(!postgresUrl)(
               platform.upsertProfile({
                 displayName: "Acme A",
                 externalId: `ext_${suffix}`,
-                workspaceId: ws,
+                workspaceId: workspace,
               }),
               platform.upsertProfile({
                 displayName: "Acme B",
                 externalId: `ext_${suffix}`,
-                workspaceId: ws,
+                workspaceId: workspace,
               }),
             ],
             { concurrency: 2 },
@@ -71,22 +71,22 @@ describe.skipIf(!postgresUrl)(
             displayName: "Labelled",
             externalId: `ext_labelled_${suffix}`,
             metadata: { tier: "gold" },
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           yield* sql`
             UPDATE peal_profiles
             SET metadata_json = ${`{"k":"`} || repeat('v', ${70 * 1024 * 1024}::int) || ${`"}`}
-            WHERE workspace_id = ${ws} AND external_id = ${`ext_${suffix}`}
+            WHERE workspace_id = ${workspace} AND external_id = ${`ext_${suffix}`}
           `;
-          const listed = yield* platform.listProfiles({ limit: 100, workspaceId: ws });
+          const listed = yield* platform.listProfiles({ limit: 100, workspaceId: workspace });
           const metadataOf = (externalId: string) =>
             listed.items.find((profile) => profile.externalId === externalId)?.metadata;
           expect(metadataOf(`ext_${suffix}`)).toEqual({});
           expect(metadataOf(`ext_labelled_${suffix}`)).toEqual({ tier: "gold" });
           for (const [deliveryId, workspaceId] of [
-            [`dlq_open_${suffix}`, ws],
-            [`dlq_replayed_${suffix}`, ws],
-            [`dlq_elsewhere_${suffix}`, `${ws}_other`],
+            [`dlq_open_${suffix}`, workspace],
+            [`dlq_replayed_${suffix}`, workspace],
+            [`dlq_elsewhere_${suffix}`, `${workspace}_other`],
           ] as const) {
             yield* platform.quarantineWebhookDelivery({
               attempts: 3,
@@ -101,8 +101,8 @@ describe.skipIf(!postgresUrl)(
               workspaceId,
             });
           }
-          yield* platform.markWebhookDlqReplayed(ws, `dlq_replayed_${suffix}`);
-          const counts = yield* platform.countWebhookDlqAndProfiles(ws);
+          yield* platform.markWebhookDlqReplayed(workspace, `dlq_replayed_${suffix}`);
+          const counts = yield* platform.countWebhookDlqAndProfiles(workspace);
           expect(counts).toEqual({
             openWebhookDlq: 1,
             profiles: 2,
@@ -119,12 +119,12 @@ describe.skipIf(!postgresUrl)(
             redirectUrl: "https://customer.example/cb",
             scopes: ["instagram_basic"],
             ttlSeconds: -10,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           const expFin = yield* platform.finalizeConnectSession({
             selectedAccountIds: ["ig_1"],
             sessionId: `cs_exp_${suffix}`,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           expect(expFin.kind).toBe("expired");
 
@@ -138,19 +138,19 @@ describe.skipIf(!postgresUrl)(
             redirectUrl: "https://customer.example/cb",
             scopes: ["threads_basic"],
             ttlSeconds: 900,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           const [f1, f2] = yield* Effect.all(
             [
               platform.finalizeConnectSession({
                 selectedAccountIds: ["th_1"],
                 sessionId: `cs_ok_${suffix}`,
-                workspaceId: ws,
+                workspaceId: workspace,
               }),
               platform.finalizeConnectSession({
                 selectedAccountIds: ["th_2"],
                 sessionId: `cs_ok_${suffix}`,
-                workspaceId: ws,
+                workspaceId: workspace,
               }),
             ],
             { concurrency: 2 },
@@ -166,14 +166,14 @@ describe.skipIf(!postgresUrl)(
                 method: "POST",
                 path: "/v1/profiles",
                 requestHash: "hash_1",
-                workspaceId: ws,
+                workspaceId: workspace,
               }),
               platform.reserveIdempotencyKey({
                 key: idempKey,
                 method: "POST",
                 path: "/v1/profiles",
                 requestHash: "hash_1",
-                workspaceId: ws,
+                workspaceId: workspace,
               }),
             ],
             { concurrency: 2 },
@@ -185,7 +185,7 @@ describe.skipIf(!postgresUrl)(
             method: "POST",
             path: "/v1/profiles",
             requestHash: "hash_other",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           expect(conflict.kind).toBe("conflict");
 
@@ -196,14 +196,14 @@ describe.skipIf(!postgresUrl)(
             requestHash: "hash_1",
             responseJson: '{"ok":true}',
             statusCode: 200,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           const replayed = yield* platform.reserveIdempotencyKey({
             key: idempKey,
             method: "POST",
             path: "/v1/profiles",
             requestHash: "hash_1",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           expect(replayed.kind).toBe("replay");
 
@@ -211,22 +211,22 @@ describe.skipIf(!postgresUrl)(
           const mediaId = `med_${suffix}`;
           yield* platform.createUploadSession({
             mediaId,
-            objectKey: `${ws}/${mediaId}.mp4`,
+            objectKey: `${workspace}/${mediaId}.mp4`,
             publicUrl: `https://cdn.peal.example/${mediaId}.mp4`,
             uploadId: `up_${suffix}`,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           const [uc1, uc2] = yield* Effect.all(
             [
               platform.claimUploadSessionTransition({
                 mediaId,
                 targetStatus: "completing",
-                workspaceId: ws,
+                workspaceId: workspace,
               }),
               platform.claimUploadSessionTransition({
                 mediaId,
                 targetStatus: "aborting",
-                workspaceId: ws,
+                workspaceId: workspace,
               }),
             ],
             { concurrency: 2 },
@@ -245,12 +245,20 @@ describe.skipIf(!postgresUrl)(
             lastError: "500",
             lastStatusCode: 500,
             payloadJson: "{}",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           const [d1, d2] = yield* Effect.all(
             [
-              platform.claimWebhookDlqForReplay(ws, "ep_pg", dlqId),
-              platform.claimWebhookDlqForReplay(ws, "ep_pg", dlqId),
+              platform.claimWebhookDlqForReplay({
+                workspaceId: workspace,
+                endpointId: "ep_pg",
+                deliveryId: dlqId,
+              }),
+              platform.claimWebhookDlqForReplay({
+                workspaceId: workspace,
+                endpointId: "ep_pg",
+                deliveryId: dlqId,
+              }),
             ],
             { concurrency: 2 },
           );
@@ -282,17 +290,17 @@ describe.skipIf(!postgresUrl)(
               status: "pendingApproval",
               targetRef: "cmp_1",
             },
-            workspaceId: ws,
+            workspaceId: workspace,
           });
 
           const readOnlyRes = yield* platform.approveAdChangeSheet({
             approvedBy: "usr_owner",
             changeSheetId: sheetId,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           expect(readOnlyRes.kind).toBe("read_only");
 
-          yield* platform.upsertAdAccountSafety(ws, {
+          yield* platform.upsertAdAccountSafety(workspace, {
             adAccountId: `ad_${suffix}`,
             currency: "USD",
             dailyBudgetCapMinorUnits: 20_000,
@@ -309,7 +317,7 @@ describe.skipIf(!postgresUrl)(
             approvedBy: "usr_owner",
             changeSheetId: sheetId,
             currentMonthSpendMinorUnits: 495_000,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           expect(overMtd.kind).toBe("spend_ceiling_exceeded");
 
@@ -317,27 +325,27 @@ describe.skipIf(!postgresUrl)(
             approvedBy: "usr_owner",
             changeSheetId: sheetId,
             currentMonthSpendMinorUnits: 0,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           expect(approvedRes.kind).toBe("approved");
 
           const rolledBack = yield* platform.rollbackAdChangeSheet({
             changeSheetId: sheetId,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           expect(rolledBack.kind).toBe("updated");
 
           const reapproveAfterRollback = yield* platform.approveAdChangeSheet({
             approvedBy: "usr_owner",
             changeSheetId: sheetId,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           expect(reapproveAfterRollback.kind).toBe("invalid_status");
 
           // 6b. BIGINT ad money columns (> 2^31 - 1, e.g. COP/IDR budgets) round-trip cleanly
           const bigAdAccountId = `ad_cop_${suffix}`;
           const bigSheetId = `acs_cop_${suffix}`;
-          yield* platform.upsertAdAccountSafety(ws, {
+          yield* platform.upsertAdAccountSafety(workspace, {
             adAccountId: bigAdAccountId,
             currency: "COP",
             dailyBudgetCapMinorUnits: 5_000_000_000,
@@ -348,7 +356,7 @@ describe.skipIf(!postgresUrl)(
             monthlySpendCeilingMinorUnits: 150_000_000_000,
             status: "writesApproved",
           });
-          const bigSafety = yield* platform.getAdAccountSafety(ws, bigAdAccountId);
+          const bigSafety = yield* platform.getAdAccountSafety(workspace, bigAdAccountId);
           expect(Option.isSome(bigSafety)).toBe(true);
           if (Option.isSome(bigSafety)) {
             expect(bigSafety.value.dailyBudgetCapMinorUnits).toBe(5_000_000_000);
@@ -378,39 +386,39 @@ describe.skipIf(!postgresUrl)(
               status: "pendingApproval",
               targetRef: "cmp_cop",
             },
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           const bigApproved = yield* platform.approveAdChangeSheet({
             approvedBy: "usr_owner",
             changeSheetId: bigSheetId,
             currentMonthSpendMinorUnits: 0,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           expect(bigApproved.kind).toBe("approved");
 
           // 6c. Analytics SQL filtering BEFORE LIMIT (matches beyond limit*3)
-          for (let idx = 1; idx <= 12; idx += 1) {
+          for (let index = 1; index <= 12; index += 1) {
             yield* platform.recordAnalyticsSnapshot({
               connectionId: `conn_noise_${suffix}`,
-              entityKey: `noise_${String(idx)}`,
+              entityKey: `noise_${String(index)}`,
               payloadJson: "{}",
               platformOrNetwork: "x",
               profileId: `prf_noise_${suffix}`,
               scope: "organic_post",
               syncedAt: new Date().toISOString(),
-              workspaceId: ws,
+              workspaceId: workspace,
             });
           }
-          for (let idx = 1; idx <= 3; idx += 1) {
+          for (let index = 1; index <= 3; index += 1) {
             yield* platform.recordAnalyticsSnapshot({
               connectionId: `conn_match_${suffix}`,
-              entityKey: `match_${String(idx)}`,
+              entityKey: `match_${String(index)}`,
               payloadJson: "{}",
               platformOrNetwork: "instagram",
               profileId: `prf_match_${suffix}`,
               scope: "organic_post",
               syncedAt: new Date().toISOString(),
-              workspaceId: ws,
+              workspaceId: workspace,
             });
           }
           const filteredPage1 = yield* platform.listAnalyticsSnapshots({
@@ -419,9 +427,9 @@ describe.skipIf(!postgresUrl)(
             platformOrNetwork: "instagram",
             profileId: `prf_match_${suffix}`,
             scope: "organic_post",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
-          expect(filteredPage1.items.map((r) => r.entityKey)).toEqual(["match_1", "match_2"]);
+          expect(filteredPage1.items.map((row) => row.entityKey)).toEqual(["match_1", "match_2"]);
           expect(filteredPage1.nextCursor).not.toBeNull();
           const filteredPage2 = yield* platform.listAnalyticsSnapshots({
             connectionId: `conn_match_${suffix}`,
@@ -430,9 +438,9 @@ describe.skipIf(!postgresUrl)(
             platformOrNetwork: "instagram",
             profileId: `prf_match_${suffix}`,
             scope: "organic_post",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
-          expect(filteredPage2.items.map((r) => r.entityKey)).toEqual(["match_3"]);
+          expect(filteredPage2.items.map((row) => row.entityKey)).toEqual(["match_3"]);
           expect(filteredPage2.nextCursor).toBeNull();
 
           const filteredDelta1 = yield* platform.readAnalyticsDelta({
@@ -441,9 +449,9 @@ describe.skipIf(!postgresUrl)(
             limit: 2,
             profileId: `prf_match_${suffix}`,
             sinceSeq: 0,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
-          expect(filteredDelta1.items.map((r) => r.entityKey)).toEqual(["match_1", "match_2"]);
+          expect(filteredDelta1.items.map((row) => row.entityKey)).toEqual(["match_1", "match_2"]);
           expect(filteredDelta1.hasMore).toBe(true);
           const filteredDelta2 = yield* platform.readAnalyticsDelta({
             connectionId: `conn_match_${suffix}`,
@@ -451,9 +459,9 @@ describe.skipIf(!postgresUrl)(
             limit: 2,
             profileId: `prf_match_${suffix}`,
             sinceSeq: filteredDelta1.nextSeq,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
-          expect(filteredDelta2.items.map((r) => r.entityKey)).toEqual(["match_3"]);
+          expect(filteredDelta2.items.map((row) => row.entityKey)).toEqual(["match_3"]);
           expect(filteredDelta2.hasMore).toBe(false);
 
           // 6d. Transactional workspace erasure deletes all 9 PlatformStore tables without touching siblings
@@ -462,37 +470,37 @@ describe.skipIf(!postgresUrl)(
             accountRefId: `conn_match_${suffix}`,
             scope: "organic_post",
             status: "ready",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           const keepProfile = yield* platform.upsertProfile({
             displayName: "Keep Workspace",
             externalId: `ext_keep_${suffix}`,
             workspaceId: wsKeep,
           });
-          const purged = yield* opStore.deleteWorkspaceData(ws);
+          const purged = yield* opStore.deleteWorkspaceData(workspace);
           expect(purged.purgedTables).toBe(27);
-          const erasedProfile = yield* platform.getProfile(ws, u1.profile.id);
-          const erasedSession = yield* platform.getConnectSession(ws, `cs_ok_${suffix}`);
-          const erasedDlq = yield* platform.listWebhookDlq(ws);
+          const erasedProfile = yield* platform.getProfile(workspace, u1.profile.id);
+          const erasedSession = yield* platform.getConnectSession(workspace, `cs_ok_${suffix}`);
+          const erasedDlq = yield* platform.listWebhookDlq(workspace);
           const erasedIdemp = yield* platform.checkIdempotencyKey({
             key: idempKey,
             method: "POST",
             path: "/v1/profiles",
             requestHash: "hash_1",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
-          const erasedSheet = yield* platform.getAdChangeSheet(ws, bigSheetId);
-          const erasedSafety = yield* platform.getAdAccountSafety(ws, bigAdAccountId);
-          const erasedUpload = yield* platform.getUploadSession(ws, mediaId);
+          const erasedSheet = yield* platform.getAdChangeSheet(workspace, bigSheetId);
+          const erasedSafety = yield* platform.getAdAccountSafety(workspace, bigAdAccountId);
+          const erasedUpload = yield* platform.getUploadSession(workspace, mediaId);
           const erasedSnapshots = yield* platform.listAnalyticsSnapshots({
             limit: 10,
             scope: "organic_post",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           const erasedBackfill = yield* platform.getBackfillJob({
             accountRefId: `conn_match_${suffix}`,
             scope: "organic_post",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
           const keptProfile = yield* platform.getProfile(wsKeep, keepProfile.profile.id);
 
@@ -518,20 +526,26 @@ describe.skipIf(!postgresUrl)(
             maxAttempts: 2,
             payloadJson: "{}",
             runAtMs: nowMs - 5_000,
-            targetRef: ws,
-            workspaceId: ws,
+            targetRef: workspace,
+            workspaceId: workspace,
           });
-          const claimed1 = yield* opStore.claimDueJobs("erasure", 50, -1000);
-          const myJob1 = claimed1.find((j) => j.id === jobId);
+          const claimed1 = yield* opStore.claimDueJobs("erasure", { limit: 50, leaseMs: -1000 });
+          const myJob1 = claimed1.find((job) => job.id === jobId);
           expect(myJob1?.attempts).toBe(1);
 
-          const claimed2 = yield* opStore.claimDueJobs("erasure", 50, 60_000);
-          const myJob2 = claimed2.find((j) => j.id === jobId);
+          const claimed2 = yield* opStore.claimDueJobs("erasure", { limit: 50, leaseMs: 60_000 });
+          const myJob2 = claimed2.find((job) => job.id === jobId);
           expect(myJob2?.attempts).toBe(2);
 
           // Stale attempt=1 failJob must NOT touch attempt=2
-          yield* opStore.failJob(ws, jobId, "stale", nowMs - 5_000, 1);
-          yield* opStore.completeJob(ws, jobId, 2);
+          yield* opStore.failJob({
+            workspaceId: workspace,
+            jobId,
+            reason: "stale",
+            retryAtMs: nowMs - 5_000,
+            expectedAttempts: 1,
+          });
+          yield* opStore.completeJob({ workspaceId: workspace, jobId, expectedAttempts: 2 });
 
           const zombieId = `job_pg_zombie_${suffix}`;
           yield* opStore.enqueueJob({
@@ -541,13 +555,16 @@ describe.skipIf(!postgresUrl)(
             maxAttempts: 1,
             payloadJson: "{}",
             runAtMs: nowMs - 5_000,
-            targetRef: ws,
-            workspaceId: ws,
+            targetRef: workspace,
+            workspaceId: workspace,
           });
-          const z1 = yield* opStore.claimDueJobs("liveVerification", 50, -1000);
-          expect(z1.some((j) => j.id === zombieId)).toBe(true);
-          const z2 = yield* opStore.claimDueJobs("liveVerification", 50, 60_000);
-          expect(z2.some((j) => j.id === zombieId)).toBe(false);
+          const z1 = yield* opStore.claimDueJobs("liveVerification", { limit: 50, leaseMs: -1000 });
+          expect(z1.some((job) => job.id === zombieId)).toBe(true);
+          const z2 = yield* opStore.claimDueJobs("liveVerification", {
+            limit: 50,
+            leaseMs: 60_000,
+          });
+          expect(z2.some((job) => job.id === zombieId)).toBe(false);
 
           const zombieStatusQuery = SqlSchema.findOneOption({
             Request: Schema.String,
@@ -565,10 +582,10 @@ describe.skipIf(!postgresUrl)(
           const criticalSection = withAdvisoryLock(
             lockKey,
             Effect.gen(function* () {
-              const curr = yield* Ref.updateAndGet(activeRef, (n) => n + 1);
-              yield* Ref.update(maxActiveRef, (m) => Math.max(m, curr));
+              const current = yield* Ref.updateAndGet(activeRef, (count) => count + 1);
+              yield* Ref.update(maxActiveRef, (maximum) => Math.max(maximum, current));
               yield* Effect.sleep("25 millis");
-              yield* Ref.update(activeRef, (n) => n - 1);
+              yield* Ref.update(activeRef, (count) => count - 1);
             }),
           );
 
@@ -652,7 +669,7 @@ describe.skipIf(!postgresUrl)(
             refreshTokenCiphertext: "v1:c.d",
             scopes: "tweet.read tweet.write offline.access",
             serviceUrl: null,
-            workspaceId: ws,
+            workspaceId: workspace,
             xAnalyticsOptIn: false,
           });
           // Re-saving without oauthClientId must preserve stored oauthClientId via COALESCE
@@ -670,7 +687,7 @@ describe.skipIf(!postgresUrl)(
             refreshTokenCiphertext: "v1:g.h",
             scopes: "tweet.read tweet.write offline.access",
             serviceUrl: null,
-            workspaceId: ws,
+            workspaceId: workspace,
             xAnalyticsOptIn: false,
           });
           const keptRow = yield* opStore.getEncryptedToken(stampedId);
@@ -690,7 +707,7 @@ describe.skipIf(!postgresUrl)(
             refreshTokenCiphertext: "v1:k.l",
             scopes: "tweet.read tweet.write offline.access",
             serviceUrl: null,
-            workspaceId: ws,
+            workspaceId: workspace,
             xAnalyticsOptIn: false,
           });
           yield* opStore.saveEncryptedToken({
@@ -707,11 +724,11 @@ describe.skipIf(!postgresUrl)(
             refreshTokenCiphertext: "v1:o.p",
             scopes: "openid profile w_member_social",
             serviceUrl: null,
-            workspaceId: ws,
+            workspaceId: workspace,
             xAnalyticsOptIn: false,
           });
 
-          yield* opStore.stampMissingXClientId(ws, "stamped_pg_client");
+          yield* opStore.stampMissingXClientId(workspace, "stamped_pg_client");
           expect((yield* opStore.getEncryptedToken(nullXId))?.oauthClientId).toBe(
             "stamped_pg_client",
           );
@@ -719,7 +736,7 @@ describe.skipIf(!postgresUrl)(
             "byo_pg_client_1",
           );
           expect((yield* opStore.getEncryptedToken(nullLiId))?.oauthClientId).toBeNull();
-          yield* opStore.deleteWorkspaceData(ws);
+          yield* opStore.deleteWorkspaceData(workspace);
         }).pipe(Effect.provide(storesLayer)),
       );
     });
@@ -809,7 +826,7 @@ describe.skipIf(!postgresUrl)("claiming due jobs in PostgreSQL", () => {
       Effect.gen(function* () {
         const store = yield* OperationalStore;
         yield* enqueueJob("last", { maxAttempts: 1 });
-        yield* store.claimDueJobs("webhookDelivery", 1, 0);
+        yield* store.claimDueJobs("webhookDelivery", { limit: 1, leaseMs: 0 });
 
         const claimed = yield* store.claimDueJobs("webhookDelivery");
 
@@ -824,7 +841,7 @@ describe.skipIf(!postgresUrl)("claiming due jobs in PostgreSQL", () => {
       Effect.gen(function* () {
         const store = yield* OperationalStore;
         yield* enqueueJob("retry");
-        yield* store.claimDueJobs("webhookDelivery", 1, 0);
+        yield* store.claimDueJobs("webhookDelivery", { limit: 1, leaseMs: 0 });
 
         const claimed = yield* store.claimDueJobs("webhookDelivery");
 
@@ -839,7 +856,7 @@ describe.skipIf(!postgresUrl)("claiming due jobs in PostgreSQL", () => {
         const ids = Array.from({ length: 20 }, (_, index) => `job_${String(index)}`);
         yield* Effect.forEach(ids, (id) => enqueueJob(id), { concurrency: 1 });
 
-        const claim = store.claimDueJobs("webhookDelivery", 20);
+        const claim = store.claimDueJobs("webhookDelivery", { limit: 20 });
         const claims = yield* Effect.all([claim, claim], { concurrency: 2 });
 
         const claimed = claims.flat().map(({ id }) => id);
@@ -870,7 +887,7 @@ describe.skipIf(!postgresUrl)("reaping expired final-attempt jobs in PostgreSQL"
         });
 
         yield* enqueueJob("pub_healthy", { kind: "publishPost", maxAttempts: 1 });
-        yield* store.claimDueJobs("publishPost", 1, 60_000);
+        yield* store.claimDueJobs("publishPost", { limit: 1, leaseMs: 60_000 });
         const beforeUpdateRow = yield* readUpdatedAt("pub_healthy");
 
         const healthyCheck = yield* withSqlSpans(store.reapExpiredFinalAttemptJobs("publishPost"));
@@ -892,17 +909,20 @@ describe.skipIf(!postgresUrl)("reaping expired final-attempt jobs in PostgreSQL"
         const store = yield* OperationalStore;
 
         yield* enqueueJob("pub_healthy", { kind: "publishPost", maxAttempts: 1 });
-        yield* store.claimDueJobs("publishPost", 1, 60_000);
+        yield* store.claimDueJobs("publishPost", { limit: 1, leaseMs: 60_000 });
 
         yield* enqueueJob("pub_retryable", { kind: "publishPost", maxAttempts: 2 });
         yield* enqueueJob("pub_expired_final", { kind: "publishPost", maxAttempts: 1 });
-        const claimed = yield* store.claimDueJobs("publishPost", 2, 0);
+        const claimed = yield* store.claimDueJobs("publishPost", { limit: 2, leaseMs: 0 });
         expect(claimed.map(({ id }) => id).toSorted()).toEqual([
           "pub_expired_final",
           "pub_retryable",
         ]);
 
-        const reaped = yield* store.reapExpiredFinalAttemptJobs("publishPost", 20, 60_000);
+        const reaped = yield* store.reapExpiredFinalAttemptJobs("publishPost", {
+          limit: 20,
+          leaseMs: 60_000,
+        });
         expect(reaped.map(({ id }) => id)).toEqual(["pub_expired_final"]);
         expect(reaped[0]).toMatchObject({
           attempts: 1,

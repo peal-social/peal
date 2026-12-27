@@ -13,7 +13,7 @@ import { inAWeek, linkDigestIn, startMemoryServer } from "./support/memory-serve
 
 type Store = OperationalStore["Service"];
 
-const ws = "ws_order";
+const testWorkspaceId = "ws_order";
 const owner = "usr_owner";
 const guest = "usr_guest";
 
@@ -26,9 +26,9 @@ const startWithStore = (override: (inner: Store) => Partial<Store>) =>
       ).pipe(Layer.provide(OperationalStoreMemory)),
     });
     yield* server.signIn("person", owner);
-    yield* server.signIn("owner", owner, { id: ws, role: "owner" });
+    yield* server.signIn("owner", owner, { id: testWorkspaceId, role: "owner" });
     yield* server.signIn("guest", guest);
-    yield* server.createWorkspace("person", { id: ws, name: "Order", ownerId: owner });
+    yield* server.createWorkspace("person", { id: testWorkspaceId, name: "Order", ownerId: owner });
     const email = `${guest}@peal.example`;
 
     return {
@@ -37,7 +37,7 @@ const startWithStore = (override: (inner: Store) => Partial<Store>) =>
         server.send(
           "guest",
           "AcceptInvitation",
-          { email, invitationId: "inv_guest", userId: guest, workspaceId: ws },
+          { email, invitationId: "inv_guest", userId: guest, workspaceId: testWorkspaceId },
           commandId,
         ),
       invite: (role: WorkspaceRole) =>
@@ -46,7 +46,7 @@ const startWithStore = (override: (inner: Store) => Partial<Store>) =>
             email,
             invitationId: "inv_guest",
             role,
-            workspaceId: ws,
+            workspaceId: testWorkspaceId,
           })
           .pipe(Effect.map(({ status }) => expect(status).toBe(200))),
     };
@@ -66,15 +66,18 @@ describe("removing a member again", () => {
       }));
       yield* server.invite("editor");
       expect((yield* server.accept()).status).toBe(200);
-      const remove = server.send("owner", "RemoveMember", { userId: guest, workspaceId: ws });
+      const remove = server.send("owner", "RemoveMember", {
+        userId: guest,
+        workspaceId: testWorkspaceId,
+      });
 
       expect((yield* remove).status).toBe(500);
-      expect((yield* server.store.getMembership(ws, guest))?.role).toBe("editor");
+      expect((yield* server.store.getMembership(testWorkspaceId, guest))?.role).toBe("editor");
       failing = false;
       const again = yield* remove;
 
       expect(again.status).toBe(200);
-      const membership = yield* server.store.getMembership(ws, guest);
+      const membership = yield* server.store.getMembership(testWorkspaceId, guest);
       expect(membership).toBeNull();
     }).pipe(Effect.scoped),
   );
@@ -84,11 +87,11 @@ describe("removing a member again", () => {
       const server = yield* startWithStore(() => ({}));
       yield* server.invite("editor");
       expect((yield* server.accept()).status).toBe(200);
-      yield* server.signIn("guest", guest, { id: ws, role: "editor" });
+      yield* server.signIn("guest", guest, { id: testWorkspaceId, role: "editor" });
 
       const refused = yield* server.send("guest", "RemoveMember", {
         userId: "usr_nobody",
-        workspaceId: ws,
+        workspaceId: testWorkspaceId,
       });
 
       expect(refused.status).toBe(403);
@@ -117,14 +120,14 @@ describe("accepting an invitation again", () => {
     Effect.gen(function* () {
       const server = yield* startWithFailingAccept;
       expect((yield* server.accept("accept_inv_guest")).status).toBe(500);
-      const shutOut = yield* server.store.getMembership(ws, guest);
+      const shutOut = yield* server.store.getMembership(testWorkspaceId, guest);
       expect(shutOut).toBeNull();
       yield* server.recover;
 
       const again = yield* server.accept("accept_inv_guest");
 
       expect(again.status).toBe(200);
-      expect((yield* server.store.getMembership(ws, guest))?.role).toBe("editor");
+      expect((yield* server.store.getMembership(testWorkspaceId, guest))?.role).toBe("editor");
     }).pipe(Effect.scoped),
   );
 
@@ -139,13 +142,13 @@ describe("accepting an invitation again", () => {
 
       const removed = yield* server.send("owner", "RemoveMember", {
         userId: guest,
-        workspaceId: ws,
+        workspaceId: testWorkspaceId,
       });
       yield* server.invite("editor");
 
       expect(removed.status).toBe(200);
       expect((yield* server.accept()).status).toBe(200);
-      expect((yield* server.store.getMembership(ws, guest))?.role).toBe("editor");
+      expect((yield* server.store.getMembership(testWorkspaceId, guest))?.role).toBe("editor");
     }).pipe(Effect.scoped),
   );
 });
@@ -175,7 +178,7 @@ describe("two commands synced at once", () => {
               );
         },
       }));
-      const batch = { reviewBatchId: "rvb_race", workspaceId: ws };
+      const batch = { reviewBatchId: "rvb_race", workspaceId: testWorkspaceId };
 
       const creating = yield* server
         .send("owner", "CreateReviewBatch", {
@@ -232,12 +235,12 @@ describe("two commands synced at once", () => {
       const changed = yield* server.send("owner", "ChangeMemberRole", {
         role: "editor",
         userId: guest,
-        workspaceId: ws,
+        workspaceId: testWorkspaceId,
       });
       const accepted = yield* Fiber.join(accepting);
 
       expect([accepted.status, changed.status]).toEqual([200, 200]);
-      expect((yield* server.store.getMembership(ws, guest))?.role).toBe("editor");
+      expect((yield* server.store.getMembership(testWorkspaceId, guest))?.role).toBe("editor");
     }).pipe(Effect.scoped),
   );
 });

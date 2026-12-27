@@ -9,6 +9,7 @@ import {
   UnlistPurgedPostMetrics,
 } from "@peal/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
+import * as Array from "effect/Array";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as Headers from "effect/http/Headers";
@@ -343,7 +344,7 @@ export const discoverRetentionWorkspacesDetailed = (
 
     return {
       ok: result.ok,
-      workspaceIds: Array.from(unique).toSorted(),
+      workspaceIds: globalThis.Array.from(unique).toSorted(),
     };
   });
 
@@ -404,8 +405,10 @@ const resolveOrganicEntryMetadata = (input: {
 
 const retentionCutoffForPlatform = (
   platform: string,
-  shortCutoffMs: number,
-  defaultCutoffMs: number,
+  {
+    shortCutoffMs,
+    defaultCutoffMs,
+  }: { readonly shortCutoffMs: number; readonly defaultCutoffMs: number },
 ): number => (SHORT_RETENTION_PLATFORMS.has(platform) ? shortCutoffMs : defaultCutoffMs);
 
 const shouldForgetOrganicMetric = (input: {
@@ -637,11 +640,10 @@ const processOrganicMetricRetentionEntry = (input: {
       workspaceId: input.workspaceId,
     });
 
-    const retentionCutoffMs = retentionCutoffForPlatform(
-      input.entry.platform,
-      input.shortCutoffMs,
-      input.defaultCutoffMs,
-    );
+    const retentionCutoffMs = retentionCutoffForPlatform(input.entry.platform, {
+      shortCutoffMs: input.shortCutoffMs,
+      defaultCutoffMs: input.defaultCutoffMs,
+    });
 
     const shouldForget =
       input.overLimit.has(input.rawMetricKey) ||
@@ -826,7 +828,7 @@ export const pruneDomainOrganicMetricsOnce = (
       workspaceIds = discovery.workspaceIds;
     }
 
-    if (workspaceIds.length === 0) {
+    if (Array.isReadonlyArrayEmpty(workspaceIds)) {
       return { eventsTrimmed: 0, forgotten: 0, ok: discoveryOk };
     }
 

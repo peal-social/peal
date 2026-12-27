@@ -32,15 +32,21 @@ const renewActiveLeases = (
     yield* Effect.forEach(
       dueJobs,
       (job) =>
-        store.renewJobLease(job.workspaceId, job.id, job.attempts).pipe(
-          catchAndWarnWorkerFailure({
-            entityId: job.id,
-            message: `Failed to renew the lease of a running ${job.kind} job`,
-            operation: "renew_job_lease",
-            worker,
+        store
+          .renewJobLease({
             workspaceId: job.workspaceId,
-          }),
-        ),
+            jobId: job.id,
+            expectedAttempts: job.attempts,
+          })
+          .pipe(
+            catchAndWarnWorkerFailure({
+              entityId: job.id,
+              message: `Failed to renew the lease of a running ${job.kind} job`,
+              operation: "renew_job_lease",
+              worker,
+              workspaceId: job.workspaceId,
+            }),
+          ),
       { concurrency: 4, discard: true },
     );
   });

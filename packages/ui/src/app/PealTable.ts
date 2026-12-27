@@ -31,7 +31,7 @@ export const pealTableRowClass = (gridClassName: string): string =>
   );
 
 /** Bordered table: a tinted header row from `md` up, then hairline-divided rows. */
-export const PealTable = <M, C extends View.Children<M> = [], F extends View.Children<M> = []>(
+export const pealTable = <M, C extends View.Children<M> = [], F extends View.Children<M> = []>(
   h: Html.H<M>,
   options: PealTableOptions<M, C, F>,
 ) => {

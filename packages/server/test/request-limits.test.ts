@@ -20,7 +20,7 @@ import { inAWeek, startMemoryServer } from "./support/memory-server.ts";
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Json));
 const API = "https://api.peal.example";
-const ws = "ws_limits";
+const testWorkspaceId = "ws_limits";
 const other = "ws_other";
 const KIB = 1024;
 const MAX_BODY = 1024 * KIB;
@@ -30,7 +30,10 @@ const lots = { bytes: 1024 * KIB, calls: 16, liveReads: 30, open: 200 };
 const startServer = (options?: Parameters<typeof startMemoryServer>[0]) =>
   Effect.gen(function* () {
     const server = yield* startMemoryServer(options);
-    const createPost = (workspaceId: string, postId: string, text = "x") =>
+    const createPost = (
+      postId: string,
+      { text = "x", workspaceId }: { readonly text?: string; readonly workspaceId: string },
+    ) =>
       server.send(workspaceId, "CreatePost", {
         idempotencyKey: `${workspaceId}_${postId}`,
         parts: Array.from({ length: 5 }, () => ({ mediaIds: [], text: text.repeat(5000) })),
@@ -44,7 +47,7 @@ const startServer = (options?: Parameters<typeof startMemoryServer>[0]) =>
         ],
         workspaceId,
       });
-    for (const id of [ws, other]) {
+    for (const id of [testWorkspaceId, other]) {
       yield* server.signIn(`${id}_person`, `usr_${id}`);
       yield* server.signIn(id, `usr_${id}`, { id, role: "owner" });
       yield* server.createWorkspace(`${id}_person`, {
@@ -52,18 +55,21 @@ const startServer = (options?: Parameters<typeof startMemoryServer>[0]) =>
         name: id.replace("_", "-"),
         ownerId: `usr_${id}`,
       });
-      for (let i = 0; i < 10; i += 1) {
-        expect((yield* createPost(id, `post_${String(i)}`)).status).toBe(200);
+      for (let index = 0; index < 10; index += 1) {
+        expect((yield* createPost(`post_${String(index)}`, { workspaceId: id })).status).toBe(200);
       }
     }
 
     const send = (
       path: string,
-      token: string,
       {
         headers,
+        token,
         ...init
-      }: Omit<RequestInit, "headers"> & { headers?: Record<string, string> } = {},
+      }: Omit<RequestInit, "headers"> & {
+        readonly headers?: Record<string, string>;
+        readonly token: string;
+      },
     ) =>
       Effect.promise(() =>
         server.handler(
@@ -83,13 +89,14 @@ const startServer = (options?: Parameters<typeof startMemoryServer>[0]) =>
       command: server.send,
       createPost,
       /** Asks for a workspace's posts, and leaves the answer unread. */
-      list: (id: string) => send(`/v1/WorkspacePosts/${id}`, id),
+      list: (id: string) => send(`/v1/WorkspacePosts/${id}`, { token: id }),
       send,
-      watch: (id: string) => send(`/v1/WorkspacePosts/${id}/watch`, id),
+      watch: (id: string) => send(`/v1/WorkspacePosts/${id}/watch`, { token: id }),
     };
   });
 
 const textOf = (response: Response) => Effect.promise(() => response.text());
+
 const expectLater = (sent: Effect.Effect<Response>, status: number) =>
   Effect.map(sent, (response) => {
     expect(response.status).toBe(status);
@@ -100,22 +107,22 @@ describe("answers that wait to be read", () => {
   it.live("are limited for each caller, until some are read", () =>
     Effect.gen(function* () {
       const server = yield* startServer({ limits: { caller: { ...lots, bytes: 600 * KIB } } });
-      const first = yield* server.list(ws);
-      const second = yield* server.list(ws);
+      const first = yield* server.list(testWorkspaceId);
+      const second = yield* server.list(testWorkspaceId);
       expect([first.status, second.status]).toEqual([200, 200]);
-      yield* expectLater(server.list(ws), 429);
+      yield* expectLater(server.list(testWorkspaceId), 429);
       // Another caller still has all of their own room.
       expect((yield* server.list(other)).status).toBe(200);
 
       expect((yield* textOf(first)).length).toBeGreaterThan(200 * KIB);
-      expect((yield* server.list(ws)).status).toBe(200);
+      expect((yield* server.list(testWorkspaceId)).status).toBe(200);
     }).pipe(Effect.scoped),
   );
 
   it.live("are limited for all callers together", () =>
     Effect.gen(function* () {
       const server = yield* startServer({ limits: { everyone: { ...lots, bytes: 400 * KIB } } });
-      expect((yield* server.list(ws)).status).toBe(200);
+      expect((yield* server.list(testWorkspaceId)).status).toBe(200);
       yield* expectLater(server.list(other), 503);
     }).pipe(Effect.scoped),
   );
@@ -127,13 +134,13 @@ describe("answers that wait to be read", () => {
         _tag: "Request",
         headers: [],
         id: String(id),
-        payload: { key: ws },
+        payload: { key: testWorkspaceId },
         tag: "WorkspacePosts.get",
       });
       const calls = (count: number) =>
         server.rpc(
-          ws,
-          Array.from({ length: count }, (_, i) => get(i)),
+          testWorkspaceId,
+          Array.from({ length: count }, (_, index) => get(index)),
         );
       const three = yield* calls(3);
       expect(three.status).toBe(200);
@@ -151,11 +158,11 @@ describe("answers that wait to be read", () => {
           slowestReadBytesPerSecond: 1024 * KIB,
         },
       });
-      const unread = yield* server.list(ws);
+      const unread = yield* server.list(testWorkspaceId);
       expect(unread.status).toBe(200);
-      expect((yield* server.list(ws)).status).toBe(429);
+      expect((yield* server.list(testWorkspaceId)).status).toBe(429);
       yield* Effect.sleep("600 millis");
-      const again = yield* server.list(ws);
+      const again = yield* server.list(testWorkspaceId);
       expect(again.status).toBe(200);
       expect((yield* textOf(again)).length).toBeGreaterThan(200 * KIB);
       const late = yield* Effect.promise(() =>
@@ -199,24 +206,30 @@ describe("live reads", () => {
   it.live("are limited for each caller, until one is closed", () =>
     Effect.gen(function* () {
       const server = yield* startServer({ limits: { caller: { ...lots, liveReads: 2 } } });
-      const first = yield* server.watch(ws);
+      const first = yield* server.watch(testWorkspaceId);
       expect(first.status).toBe(200);
-      expect((yield* server.watch(ws)).status).toBe(200);
+      expect((yield* server.watch(testWorkspaceId)).status).toBe(200);
       // However the address is written.
-      yield* expectLater(server.send(`//v1/WorkspacePosts/${ws}/%77atch`, ws), 429);
+      yield* expectLater(
+        server.send(`//v1/WorkspacePosts/${testWorkspaceId}/%77atch`, { token: testWorkspaceId }),
+        429,
+      );
       expect((yield* server.watch(other)).status).toBe(200);
 
       yield* Effect.promise(() => first.body?.cancel() ?? Promise.resolve());
-      expect((yield* server.watch(ws)).status).toBe(200);
+      expect((yield* server.watch(testWorkspaceId)).status).toBe(200);
     }).pipe(Effect.scoped),
   );
 
   it.live("keep only the newest state for a reader that is behind", () =>
     Effect.gen(function* () {
       const server = yield* startServer();
-      const { body } = yield* server.watch(ws);
-      for (let i = 0; i < 12; i += 1) {
-        expect((yield* server.createPost(ws, `late_${String(i)}`)).status).toBe(200);
+      const { body } = yield* server.watch(testWorkspaceId);
+      for (let index = 0; index < 12; index += 1) {
+        expect(
+          (yield* server.createPost(`late_${String(index)}`, { workspaceId: testWorkspaceId }))
+            .status,
+        ).toBe(200);
         yield* Effect.sleep("20 millis");
       }
 
@@ -403,9 +416,10 @@ describe("a key that is revoked before its request runs", () => {
       scopes: ["workspace:read", "workspace:write"],
       secret: "leaked",
       userId: UserId.make("usr_editor"),
-      workspaceId: WorkspaceId.make(ws),
+      workspaceId: WorkspaceId.make(testWorkspaceId),
     });
-    const started = yield* server.send("/api/mcp", "leaked", {
+    const started = yield* server.send("/api/mcp", {
+      token: "leaked",
       body: encodeJson({
         id: 1,
         jsonrpc: "2.0",
@@ -429,7 +443,7 @@ describe("a key that is revoked before its request runs", () => {
       parts: [{ mediaIds, text: "Text" }],
       postId,
       targets: [{ platform: "linkedin", socialAccountId: "soc_1", targetId: `tgt_${postId}` }],
-      workspaceId: ws,
+      workspaceId: testWorkspaceId,
     });
     /** The same command over each way in. */
     const requests = [
@@ -465,7 +479,7 @@ describe("a key that is revoked before its request runs", () => {
     ];
     type Sent = (typeof requests)[number];
     const send = ({ headers, path }: Sent, body: ReadableStream<Uint8Array> | string) =>
-      Effect.flatMap(server.send(path, "leaked", { body, headers, method: "POST" }), textOf);
+      Effect.flatMap(server.send(path, { body, headers, method: "POST", token: "leaked" }), textOf);
 
     return {
       ...server,
@@ -474,14 +488,14 @@ describe("a key that is revoked before its request runs", () => {
       /** Takes the only turn, and keeps it. */
       getInTheWay: Effect.gen(function* () {
         yield* Effect.forkScoped(
-          server.command(ws, "CreatePost", post("in_the_way", ["med_missing"])),
+          server.command(testWorkspaceId, "CreatePost", post("in_the_way", ["med_missing"])),
           { startImmediately: true },
         );
         yield* Deferred.await(lookedUp);
       }),
-      listed: Effect.flatMap(server.list(ws), textOf),
+      listed: Effect.flatMap(server.list(testWorkspaceId), textOf),
       requests,
-      revoke: server.auth.revokeApiKey(WorkspaceId.make(ws), ApiKeyId.make("key_1")),
+      revoke: server.auth.revokeApiKey(WorkspaceId.make(testWorkspaceId), ApiKeyId.make("key_1")),
       send,
       sendAll: Effect.forEach(
         requests,
@@ -570,8 +584,7 @@ describe("callers who aren't signed in", () => {
     });
   const sendUnfinished = (
     server: { readonly handler: (request: Request) => Promise<Response> },
-    path: string,
-    address: string,
+    { address, path }: { readonly address: string; readonly path: string },
   ) =>
     Effect.promise(async () => {
       const response = await server.handler(
@@ -591,12 +604,12 @@ describe("callers who aren't signed in", () => {
     count: number,
   ) =>
     Effect.forEach(
-      Array.from({ length: count }, (_, i) => `rvb_${id}_${String(i)}`),
+      Array.from({ length: count }, (_, index) => `rvb_${id}_${String(index)}`),
       (reviewBatchId) =>
         server
           .command(id, "CreateReviewBatch", {
             expiresAt: inAWeek(),
-            postIds: Array.from({ length: 10 }, (_, i) => `${id}_post_${String(i)}`),
+            postIds: Array.from({ length: 10 }, (_, index) => `${id}_post_${String(index)}`),
             reviewBatchId,
             title: "Posts",
             workspaceId: id,
@@ -612,7 +625,7 @@ describe("callers who aren't signed in", () => {
   it.live("count for the workspace that made their link, however many links it makes", () =>
     Effect.gen(function* () {
       const server = yield* startServer({ limits: { caller: { ...lots, bytes: 600 * KIB } } });
-      const links = yield* makeLinks(server, ws, 3);
+      const links = yield* makeLinks(server, testWorkspaceId, 3);
       const [elsewhere = ""] = yield* makeLinks(server, other, 1);
       const open = (link: string, address: string) =>
         Effect.promise(() =>
@@ -622,12 +635,12 @@ describe("callers who aren't signed in", () => {
         );
       const statuses = yield* Effect.forEach(
         links,
-        (link, i) => Effect.map(open(link, `192.0.2.${String(i)}`), ({ status }) => status),
+        (link, index) => Effect.map(open(link, `192.0.2.${String(index)}`), ({ status }) => status),
         { concurrency: 1 },
       );
       expect(statuses).toEqual([200, 200, 429]);
       // The people of that workspace and the visitors of another one have room of their own.
-      expect((yield* server.list(ws)).status).toBe(200);
+      expect((yield* server.list(testWorkspaceId)).status).toBe(200);
       expect((yield* open(elsewhere, "192.0.2.9")).status).toBe(200);
       // One address counts through all links too.
       expect((yield* open(elsewhere, "192.0.2.10")).status).toBe(200);
@@ -644,15 +657,19 @@ describe("callers who aren't signed in", () => {
           everyone: { ...lots, calls: 1 },
         },
       });
-      const links = yield* makeLinks(server, ws, 3);
+      const links = yield* makeLinks(server, testWorkspaceId, 3);
       const sent = yield* Effect.forEach(
         links.flatMap((link) => [link, link]),
-        (link, i) => sendUnfinished(server, `${link}/decisions`, `192.0.2.${String(i)}`),
+        (link, index) =>
+          sendUnfinished(server, {
+            address: `192.0.2.${String(index)}`,
+            path: `${link}/decisions`,
+          }),
         { concurrency: 1 },
       );
       yield* Effect.sleep("100 millis");
       expect((yield* server.list(other)).status).toBe(200);
-      expect((yield* server.list(ws)).status).toBe(200);
+      expect((yield* server.list(testWorkspaceId)).status).toBe(200);
       const statuses = yield* Effect.forEach(sent, Fiber.join, { concurrency: 1 });
       expect(statuses).toEqual([408, 408, 408, 408, 429, 429]);
     }).pipe(Effect.scoped),
@@ -678,11 +695,11 @@ describe("callers who aren't signed in", () => {
           "2001:db8:1:3::1",
           "2001:db8:1:4::1",
         ],
-        (address) => sendUnfinished(server, "/rpc", address),
+        (address) => sendUnfinished(server, { address, path: "/rpc" }),
         { concurrency: 1 },
       );
       yield* Effect.sleep("100 millis");
-      expect((yield* server.list(ws)).status).toBe(200);
+      expect((yield* server.list(testWorkspaceId)).status).toBe(200);
       const statuses = yield* Effect.forEach(sent, Fiber.join, { concurrency: 1 });
       expect(statuses).toEqual([408, 408, 408, 429, 408, 408, 503]);
     }).pipe(Effect.scoped),
@@ -777,7 +794,7 @@ describe("what is counted", () => {
     Effect.gen(function* () {
       const limiter = yield* makeRequestLimiter;
       const usedMemory = Effect.gen(function* () {
-        for (let i = 0; i < 3; i += 1) {
+        for (let index = 0; index < 3; index += 1) {
           Bun.gc(true);
           yield* Effect.sleep("50 millis");
         }
@@ -787,7 +804,7 @@ describe("what is counted", () => {
       const before = yield* usedMemory;
       const size = 4 * 1024 * KIB;
       const unread = yield* Effect.forEach(
-        Array.from({ length: 12 }, (_, i) => String(i)),
+        Array.from({ length: 12 }, (_, index) => String(index)),
         (text) =>
           answerTo(
             limiter,
@@ -808,7 +825,8 @@ describe("MCP sessions", () => {
     Effect.gen(function* () {
       const server = yield* startServer(mcpSessions);
       const post = (token: string, message: Schema.Json, sessionId?: string) =>
-        server.send("/api/mcp", token, {
+        server.send("/api/mcp", {
+          token,
           body: encodeJson(message),
           headers: {
             accept: "application/json, text/event-stream",
@@ -843,9 +861,11 @@ describe("MCP sessions", () => {
     Effect.gen(function* () {
       const server = yield* startMcp();
       const objects = (count: number) => Array.from({ length: count }, () => ({}));
-      expect((yield* server.start(ws, { a: objects(1000) })).status).toBe(200);
-      const res = yield* server.start(ws, { a: objects(MAX_MCP_INITIALIZE_BYTES / 2) });
-      expect(res.status).toBe(413);
+      expect((yield* server.start(testWorkspaceId, { a: objects(1000) })).status).toBe(200);
+      const response = yield* server.start(testWorkspaceId, {
+        a: objects(MAX_MCP_INITIALIZE_BYTES / 2),
+      });
+      expect(response.status).toBe(413);
     }).pipe(Effect.scoped),
   );
 
@@ -853,14 +873,14 @@ describe("MCP sessions", () => {
     Effect.gen(function* () {
       const server = yield* startMcp({ mcpSessions: { perPerson: 2 } });
       const theirs = yield* server.startedId(other);
-      const first = yield* server.startedId(ws);
-      const second = yield* server.startedId(ws);
-      expect((yield* server.use(ws, first)).status).toBe(200);
-      const third = yield* server.startedId(ws);
+      const first = yield* server.startedId(testWorkspaceId);
+      const second = yield* server.startedId(testWorkspaceId);
+      expect((yield* server.use(testWorkspaceId, first)).status).toBe(200);
+      const third = yield* server.startedId(testWorkspaceId);
 
-      expect((yield* server.use(ws, second)).status).toBe(404);
-      expect((yield* server.use(ws, first)).status).toBe(200);
-      expect((yield* server.use(ws, third)).status).toBe(200);
+      expect((yield* server.use(testWorkspaceId, second)).status).toBe(404);
+      expect((yield* server.use(testWorkspaceId, first)).status).toBe(200);
+      expect((yield* server.use(testWorkspaceId, third)).status).toBe(200);
       expect((yield* server.use(other, theirs)).status).toBe(200);
     }).pipe(Effect.scoped),
   );
@@ -869,8 +889,9 @@ describe("MCP sessions", () => {
     Effect.gen(function* () {
       const server = yield* startMcp();
       const theirs = yield* server.startedId(other);
-      expect((yield* server.use(ws, theirs)).status).toBe(404);
-      const end = yield* server.send("/api/mcp", ws, {
+      expect((yield* server.use(testWorkspaceId, theirs)).status).toBe(404);
+      const end = yield* server.send("/api/mcp", {
+        token: testWorkspaceId,
         headers: { "mcp-session-id": theirs },
         method: "DELETE",
       });
@@ -884,13 +905,13 @@ describe("MCP sessions", () => {
       const server = yield* startMcp({
         mcpSessions: { idle: Duration.millis(300), sweepEvery: Duration.millis(30) },
       });
-      const unused = yield* server.startedId(ws);
-      const used = yield* server.startedId(ws);
-      for (let i = 0; i < 5; i += 1) {
+      const unused = yield* server.startedId(testWorkspaceId);
+      const used = yield* server.startedId(testWorkspaceId);
+      for (let index = 0; index < 5; index += 1) {
         yield* Effect.sleep("100 millis");
-        expect((yield* server.use(ws, used)).status).toBe(200);
+        expect((yield* server.use(testWorkspaceId, used)).status).toBe(200);
       }
-      expect((yield* server.use(ws, unused)).status).toBe(404);
+      expect((yield* server.use(testWorkspaceId, unused)).status).toBe(404);
     }).pipe(Effect.scoped),
   );
 });

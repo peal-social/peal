@@ -31,7 +31,7 @@ const meterFillClass = (value: number, max: number): string => {
 };
 
 /** Calm minimalist measurement meter built on `effect/ui/kit`'s `Meter`. */
-export const PealMeter = <M>(h: Html.H<M>, options: PealMeterOptions) =>
+export const pealMeter = <M>(h: Html.H<M>, options: PealMeterOptions) =>
   Meter(h, {
     key: options.key,
     props: {

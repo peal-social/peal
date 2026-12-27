@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -67,7 +68,11 @@ describe.skipIf(!postgresUrl)(
           });
 
           // Pausing takes an account out of every count, and a new sign-in doesn't undo it.
-          yield* store.setTokenPaused(workspace("full"), `social_full_1_${suffix}`, true);
+          yield* store.setTokenPaused({
+            workspaceId: workspace("full"),
+            accountRefId: `social_full_1_${suffix}`,
+            paused: true,
+          });
           yield* connect("full", "social", 1);
           const active = yield* store.countWorkspaceTokens(workspace("full"), "social");
           expect(active).toBe(1);
@@ -130,12 +135,18 @@ describe.skipIf(!postgresUrl)(
           const store = yield* OperationalStore;
           for (const index of [0, 1, 2, 3, 4]) {
             yield* store.saveEncryptedToken(token(index));
-            yield* store.setTokenPaused(workspaceId, id(index), index > 0);
+            yield* store.setTokenPaused({
+              workspaceId,
+              accountRefId: id(index),
+              paused: index > 0,
+            });
           }
 
           const outcomes = yield* Effect.all(
             [
-              ...[1, 2, 3, 4].map((index) => store.resumeToken(workspaceId, id(index), 3)),
+              ...[1, 2, 3, 4].map((index) =>
+                store.resumeToken({ workspaceId, accountRefId: id(index), maxAccounts: 3 }),
+              ),
               ...[5, 6].map((index) =>
                 store
                   .connectEncryptedToken(token(index), 3)
@@ -149,13 +160,25 @@ describe.skipIf(!postgresUrl)(
           expect(active).toBe(3);
 
           // An active account needs no place, and another workspace can't resume this one.
-          const alreadyActive = yield* store.resumeToken(workspaceId, id(0), 0);
+          const alreadyActive = yield* store.resumeToken({
+            workspaceId,
+            accountRefId: id(0),
+            maxAccounts: 0,
+          });
           expect(alreadyActive).toBe(true);
-          yield* store.setTokenPaused(workspaceId, id(0), true);
-          yield* store.resumeToken(`ws_other_${suffix}`, id(0), null);
+          yield* store.setTokenPaused({ workspaceId, accountRefId: id(0), paused: true });
+          yield* store.resumeToken({
+            workspaceId: `ws_other_${suffix}`,
+            accountRefId: id(0),
+            maxAccounts: null,
+          });
           const kept = yield* store.getEncryptedToken(id(0));
           expect(kept?.paused).toBe(true);
-          const unlimited = yield* store.resumeToken(workspaceId, id(0), null);
+          const unlimited = yield* store.resumeToken({
+            workspaceId,
+            accountRefId: id(0),
+            maxAccounts: null,
+          });
           expect(unlimited).toBe(true);
         }).pipe(
           Effect.provide(
@@ -181,8 +204,9 @@ describe.skipIf(!postgresUrl)(
           const seen: (boolean | undefined)[] = [];
           for (const boughtAsBusiness of [undefined, true, undefined, false, undefined, true]) {
             // Stripe events and a withdrawal update the row, and only the first event creates it.
-            const save =
-              seen.length === 0 ? store.upsertWorkspaceBilling : store.updateWorkspaceBilling;
+            const save = Array.isReadonlyArrayEmpty(seen)
+              ? store.upsertWorkspaceBilling
+              : store.updateWorkspaceBilling;
             yield* save({
               billingEnabled: true,
               ...(boughtAsBusiness !== undefined ? { boughtAsBusiness } : {}),

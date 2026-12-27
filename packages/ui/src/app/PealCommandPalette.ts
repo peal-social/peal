@@ -3,8 +3,8 @@ import { Command, UiSchema } from "effect/ui";
 import { Html, HtmlCommand } from "effect/ui/html";
 import { Dialog, ListNavigation } from "effect/ui/kit";
 import { cx } from "../tokens/cx.ts";
-import { PealIcon, pealIcons } from "./PealIcon.ts";
-import { PealKbd } from "./PealKbd.ts";
+import { pealIcon, pealIcons } from "./PealIcon.ts";
+import { pealKbd } from "./PealKbd.ts";
 
 export interface PealCommandItem<M> {
   readonly group: string;
@@ -102,20 +102,20 @@ const CommandPaletteNavigator = Html.component({
   restore: false,
 }).make({
   init: () => ({ activeId: null, lastQuery: "" }),
-  parts: (p, model) => {
-    const activeId = resolveActiveId(model, p.props);
-    const listboxId = p.id("listbox");
-    const optionIdOf = (id: string) => p.id("option", id);
+  parts: (builders, model) => {
+    const activeId = resolveActiveId(model, builders.props);
+    const listboxId = builders.id("listbox");
+    const optionIdOf = (id: string) => builders.id("option", id);
 
-    const allowHomeEnd = p.props.query.length === 0;
+    const allowHomeEnd = builders.props.query.length === 0;
 
-    const container = p.part("div", (builder) =>
+    const container = builders.part("div", (builder) =>
       builder.on("keydown", (event) => handlePaletteKeyDown(event, allowHomeEnd), {
         preventDefault: true,
       }),
     );
 
-    const input = p.part("input", (builder) =>
+    const input = builders.part("input", (builder) =>
       builder.attrs({
         "aria-activedescendant": activeId === null ? undefined : optionIdOf(activeId),
         "aria-autocomplete": "list",
@@ -125,7 +125,7 @@ const CommandPaletteNavigator = Html.component({
       }),
     );
 
-    const listbox = p.part("div", (builder) =>
+    const listbox = builders.part("div", (builder) =>
       builder.attrs({
         "aria-label": "Commands",
         id: listboxId,
@@ -133,7 +133,7 @@ const CommandPaletteNavigator = Html.component({
       }),
     );
 
-    const option = p.part("button", (builder, id: string) =>
+    const option = builders.part("button", (builder, id: string) =>
       builder
         .ref(OptionRef.at(id))
         .attrs({
@@ -266,7 +266,7 @@ const groupFilteredCommandItems = <M>(
  * Supports live search, grouped sections, ArrowUp/ArrowDown/Home/End selection, Enter execution,
  * Escape close, combobox/listbox ARIA semantics, and non-focusable backdrop dismissal.
  */
-export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteOptions<M>) => {
+export const pealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteOptions<M>) => {
   if (!options.open) {
     return Dialog(h, {
       key: "peal-command-palette",
@@ -335,7 +335,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                           "flex shrink-0 items-center gap-3 border-b border-gray-200 px-4 py-3.5 dark:border-obsidian-800",
                         )
                         .children(
-                          PealIcon(
+                          pealIcon(
                             h,
                             pealIcons.search,
                             "h-4.5 w-4.5 shrink-0 text-gray-500 dark:text-obsidian-400",
@@ -358,7 +358,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                             )
                             .value(options.query)
                             .on("input", ({ value }) => options.onChangeQuery(value)),
-                          PealKbd(h, {
+                          pealKbd(h, {
                             className: "max-sm:hidden pointer-coarse:hidden",
                             keys: "Esc",
                           }),
@@ -420,7 +420,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                                               .children(item.meta),
                                         ),
                                       item.shortcut !== undefined &&
-                                        PealKbd(h, { keys: item.shortcut }),
+                                        pealKbd(h, { keys: item.shortcut }),
                                     );
                                 }),
                               ),

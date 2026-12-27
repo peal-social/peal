@@ -29,7 +29,7 @@ const appLayer = (url: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_test", "ws_northstar"),
+    makeAppPersistenceLayer({ userId: "user_test", workspaceId: "ws_northstar" }),
   );
 
 type Fetch = (...args: Parameters<typeof fetch>) => Promise<Response>;
@@ -91,6 +91,7 @@ const codeRequired = {
   requiresEmailVerification: false,
   twoFactorRequired: true,
 };
+
 const codeRefused = {
   bundle: null,
   error: "Invalid code",

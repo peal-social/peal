@@ -94,13 +94,13 @@ describe("8 social platforms", () => {
   });
 
   it("supports TikTok directPost and draftInbox options and requires media", () => {
-    const decoded = Schema.decodeOption(TargetOptionsSchema)({
+    const maybeOptions = Schema.decodeOption(TargetOptionsSchema)({
       deliveryMode: "draftInbox",
       platform: "tiktok",
       privacyLevel: "PUBLIC_TO_EVERYONE",
     });
 
-    expect(Option.isSome(decoded)).toBe(true);
+    expect(Option.isSome(maybeOptions)).toBe(true);
 
     const noMediaIssues = validatePostPart("tiktok", "No video attached", []);
 

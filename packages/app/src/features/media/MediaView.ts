@@ -3,14 +3,15 @@ import { mediaKindOf } from "@peal/shared/Platforms";
 import type { PealIconNode } from "@peal/ui/app";
 import {
   formatMediaType,
-  PealActionMenu,
-  PealButton,
-  PealEmptyState,
-  PealIcon,
+  pealActionMenu,
+  pealButton,
+  pealEmptyState,
+  pealIcon,
   pealIcons,
-  PealInput,
-  PealToolbar,
+  pealInput,
+  pealToolbar,
 } from "@peal/ui/app";
+import * as Array from "effect/Array";
 import type { Html } from "effect/ui/html";
 import {
   DEFAULT_LIST_PAGE_SIZE,
@@ -94,7 +95,7 @@ const renderMediaPreview = <M>(h: Html.H<M>, asset: SampleMediaAsset) => {
       .class("h-full w-full bg-black object-contain");
   }
 
-  const icon = PealIcon(
+  const icon = pealIcon(
     h,
     mediaKindIcons[kind],
     "h-6 w-6 text-gray-400 dark:text-obsidian-400",
@@ -178,7 +179,7 @@ const renderMediaCard = <M>(
               .class("tabular-nums text-gray-500 dark:text-obsidian-400")
               .children(formatMediaDetails(asset)),
           ),
-        PealActionMenu(h, {
+        pealActionMenu(h, {
           ariaLabel: `Actions for ${asset.filename}`,
           items: [
             {
@@ -200,7 +201,7 @@ const renderMediaCard = <M>(
         }),
       ),
       h.div.class("mt-auto").children(
-        PealInput(h, {
+        pealInput(h, {
           hideLabel: true,
           id: `alt-text-${asset.id}`,
           label: `Alt text for ${asset.filename}`,
@@ -234,7 +235,7 @@ const renderMediaGrid = <M>(
     visible.length < sorted.length &&
       onLoadMore !== undefined &&
       h.div.class("flex justify-center").children(
-        PealButton(h, {
+        pealButton(h, {
           children: [showMoreLabel(visible.length, sorted.length)],
           key: "media-grid-show-more",
           onPress: onLoadMore,
@@ -246,18 +247,22 @@ const renderMediaGrid = <M>(
 };
 
 /** Media library: search, one type filter, and a card per file. */
-export const MediaView = <M>(h: Html.H<M>, options: MediaViewOptions<M>) => {
+export const mediaView = <M>(h: Html.H<M>, options: MediaViewOptions<M>) => {
   const query = options.searchQuery.trim().toLowerCase();
   const sorted = selectVisibleMediaAssets(options.assets, query, options.activeFilter);
   const hasFilters = query.length > 0 || options.activeFilter !== "all";
 
-  if (options.assets.length === 0 && options.notice !== undefined && options.notice !== null) {
+  if (
+    Array.isReadonlyArrayEmpty(options.assets) &&
+    options.notice !== undefined &&
+    options.notice !== null
+  ) {
     return options.notice;
   }
 
   return h.div.class("space-y-6").children(
-    options.assets.length > 0 &&
-      PealToolbar(h, {
+    Array.isReadonlyArrayNonEmpty(options.assets) &&
+      pealToolbar(h, {
         filters: [
           {
             id: "media-kind-filter",
@@ -279,15 +284,15 @@ export const MediaView = <M>(h: Html.H<M>, options: MediaViewOptions<M>) => {
         },
       }),
     sorted.length === 0
-      ? PealEmptyState(h, {
+      ? pealEmptyState(h, {
           action: [
             hasFilters
-              ? PealButton(h, {
+              ? pealButton(h, {
                   children: ["Clear filters"],
                   onPress: options.onClearFilters,
                   variant: "secondary",
                 })
-              : PealButton(h, {
+              : pealButton(h, {
                   children: ["Upload media"],
                   onPress: options.onOpenUploadModal,
                   variant: "secondary",

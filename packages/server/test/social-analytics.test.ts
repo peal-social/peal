@@ -26,8 +26,8 @@ const makeStubClient = (
 ): HttpClient.HttpClient =>
   HttpClient.make((request) => {
     const hdrs: Record<string, string> = {};
-    for (const [k, v] of Object.entries(request.headers)) {
-      hdrs[k.toLowerCase()] = String(v);
+    for (const [key, value] of Object.entries(request.headers)) {
+      hdrs[key.toLowerCase()] = String(value);
     }
     const result = handler(request.url, request.method, hdrs);
     return Effect.succeed(
@@ -41,7 +41,7 @@ const makeStubClient = (
     );
   });
 
-const creds = (externalAccountId: string, handle = "peal_test") => ({
+const makeCredentials = (externalAccountId: string, handle = "peal_test") => ({
   accessToken: Redacted.make("test-token"),
   externalAccountId,
   handle,
@@ -80,13 +80,13 @@ describe("PR #6 — Social analytics adapters & strict nullability", () => {
     });
 
     const rows = await Effect.runPromise(
-      makeInstagramAdapter(client).fetchNativePosts(creds("178414001"), 10),
+      makeInstagramAdapter(client).fetchNativePosts(makeCredentials("178414001"), 10),
     );
 
     expect(
-      urls.some((u) => decodeURIComponent(u).includes("metric=views,reach,saved,shares")),
+      urls.some((url) => decodeURIComponent(url).includes("metric=views,reach,saved,shares")),
     ).toBe(true);
-    expect(urls.some((u) => u.includes("impressions") || u.includes("plays"))).toBe(false);
+    expect(urls.some((url) => url.includes("impressions") || url.includes("plays"))).toBe(false);
     expect(rows).toHaveLength(1);
     expect(rows[0]?.views).toBe(1850);
     expect(rows[0]?.reach).toBe(1420);
@@ -127,11 +127,11 @@ describe("PR #6 — Social analytics adapters & strict nullability", () => {
     });
 
     const rows = await Effect.runPromise(
-      makeFacebookAdapter(client).fetchNativePosts(creds("fb_page_1"), 10),
+      makeFacebookAdapter(client).fetchNativePosts(makeCredentials("fb_page_1"), 10),
     );
 
-    expect(urls.some((u) => u.includes("post_media_view"))).toBe(true);
-    expect(urls.some((u) => u.includes("post_impressions"))).toBe(false);
+    expect(urls.some((url) => url.includes("post_media_view"))).toBe(true);
+    expect(urls.some((url) => url.includes("post_impressions"))).toBe(false);
     expect(rows[0]?.views).toBe(3200);
     expect(rows[0]?.reach).toBe(2400);
     expect(rows[0]?.impressions).toBeNull();
@@ -144,7 +144,7 @@ describe("PR #6 — Social analytics adapters & strict nullability", () => {
         const publicHttp = yield* PublicHttp;
         const client = yield* HttpClient.HttpClient;
         return yield* makeTikTokAdapter(publicHttp, client).fetchNativePosts(
-          creds("tt_open_id"),
+          makeCredentials("tt_open_id"),
           10,
         );
       }).pipe(
@@ -208,7 +208,7 @@ describe("PR #6 — Social analytics adapters & strict nullability", () => {
     });
 
     const rows = await Effect.runPromise(
-      makeThreadsAdapter(client).fetchNativePosts(creds("th_user_1"), 10),
+      makeThreadsAdapter(client).fetchNativePosts(makeCredentials("th_user_1"), 10),
     );
 
     expect(rows).toHaveLength(1);
@@ -252,7 +252,7 @@ describe("PR #6 — Social analytics adapters & strict nullability", () => {
     });
 
     const rows = await Effect.runPromise(
-      makeLinkedInAdapter(client).fetchNativePosts(creds("urn:li:organization:42"), 10),
+      makeLinkedInAdapter(client).fetchNativePosts(makeCredentials("urn:li:organization:42"), 10),
     );
 
     expect(seenVersionHeader).toBe("202611");
@@ -289,12 +289,14 @@ describe("PR #6 — Social analytics adapters & strict nullability", () => {
     });
 
     const adapter = makeXAdapter(client);
-    const optedOut = await Effect.runPromise(adapter.fetchNativePosts(creds("x_u_1"), 10));
+    const optedOut = await Effect.runPromise(
+      adapter.fetchNativePosts(makeCredentials("x_u_1"), 10),
+    );
     expect(optedOut).toEqual([]);
     expect(calls).toBe(0);
 
     const optedIn = await Effect.runPromise(
-      adapter.fetchNativePosts(creds("x_u_1", "@peal"), 10, { xAnalyticsOptIn: true }),
+      adapter.fetchNativePosts(makeCredentials("x_u_1", "@peal"), 10, { xAnalyticsOptIn: true }),
     );
     expect(calls).toBe(1);
     expect(optedIn[0]?.impressions).toBe(4200);
@@ -329,7 +331,7 @@ describe("PR #6 — Social analytics adapters & strict nullability", () => {
     });
 
     const ytRows = await Effect.runPromise(
-      makeYouTubeAdapter(ytClient).fetchNativePosts(creds("UC123"), 5),
+      makeYouTubeAdapter(ytClient).fetchNativePosts(makeCredentials("UC123"), 5),
     );
     expect(ytRows[0]?.views).toBe(9876);
     expect(ytRows[0]?.impressions).toBeNull();
@@ -358,7 +360,7 @@ describe("PR #6 — Social analytics adapters & strict nullability", () => {
         apiClient: bskyClient,
         mediaClient: bskyClient,
         uploadClient: bskyClient,
-      }).fetchNativePosts(creds("did:plc:abc", "peal.bsky.social"), 5),
+      }).fetchNativePosts(makeCredentials("did:plc:abc", "peal.bsky.social"), 5),
     );
     expect(bskyRows[0]?.views).toBeNull();
     expect(bskyRows[0]?.impressions).toBeNull();

@@ -22,7 +22,7 @@ const layerAt = (url: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_test", "ws_test"),
+    makeAppPersistenceLayer({ userId: "user_test", workspaceId: "ws_test" }),
   );
 
 /** What the session check answers when nobody is signed in. */
@@ -104,7 +104,7 @@ describe("addresses that lead nowhere", () => {
       scene.keepPending(LoadBrowserSessionCommand.make({}));
       const withPosts = (postsSynced: boolean) => ({
         ...sample,
-        workspaces: sample.workspaces.map((ws) => ({ ...ws, postsSynced })),
+        workspaces: sample.workspaces.map((workspace) => ({ ...workspace, postsSynced })),
       });
 
       scene.given((model) => ({

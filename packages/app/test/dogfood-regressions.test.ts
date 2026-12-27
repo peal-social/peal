@@ -11,12 +11,12 @@ import { hydrateAuthenticatedBundle, mapBetterAuthSessions } from "../src/app/Ap
 import { buildChartDateLabels } from "../src/app/AppHelpers.ts";
 import { mergeHydratedWorkspace } from "../src/app/handlers/shared.ts";
 import {
-  ComposerStickyFooter,
+  composerStickyFooter,
   makeDefaultComposerDraft,
 } from "../src/features/composer/ComposerView.ts";
-import { AppModals } from "../src/features/modals/AppModals.ts";
-import { AccountSecuritySettingsView } from "../src/features/settings/AccountSettingsViews.ts";
-import { WorkspaceConnectionsSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
+import { appModals } from "../src/features/modals/AppModals.ts";
+import { accountSecuritySettingsView } from "../src/features/settings/AccountSettingsViews.ts";
+import { workspaceConnectionsSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
 import {
   makeEmptyWorkspaceRecord,
   makeInitialWorkspaceSnapshot,
@@ -171,8 +171,7 @@ describe("Production dogfooding UI & session regressions", () => {
           userAgent: "Safari/27.2",
         },
       ],
-      "sess_current",
-      "tok_current",
+      { currentSessionId: "sess_current", currentSessionToken: "tok_current" },
     );
 
     expect(mapped[0]?.id).toBe("tok_current");
@@ -338,7 +337,7 @@ describe("Production dogfooding UI & session regressions", () => {
   });
 
   it.effect(
-    "renders deduplicated IP in AccountSecuritySettingsView, disables Save draft with 0 platforms, offers Client Connect Link on Free plan, and distinguishes empty Connections state",
+    "renders deduplicated IP in accountSecuritySettingsView, disables Save draft with 0 platforms, offers Client Connect Link on Free plan, and distinguishes empty Connections state",
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
@@ -348,7 +347,7 @@ describe("Production dogfooding UI & session regressions", () => {
           slug: "free-workspace",
         });
 
-        // 1. AccountSecuritySettingsView: no duplicate IP when location === "" or location === ip
+        // 1. accountSecuritySettingsView: no duplicate IP when location === "" or location === ip
         const SecurityProbe = Html.component({
           message: ProbeMessage,
           model: Schema.Null,
@@ -359,7 +358,7 @@ describe("Production dogfooding UI & session regressions", () => {
             Noop: ($) => $.model,
           },
           view: (h) =>
-            AccountSecuritySettingsView(h, {
+            accountSecuritySettingsView(h, {
               account: {
                 ...snapshot.account,
                 googleConnected: true,
@@ -393,7 +392,7 @@ describe("Production dogfooding UI & session regressions", () => {
         expect(secRendered.html).toContain("2a01:cb05::1 · Dec 21, 2026");
         expect(secRendered.html).not.toContain("2a01:cb05::1 · 2a01:cb05::1");
 
-        // 2. ComposerStickyFooter: Save draft is disabled when 0 platforms are selected
+        // 2. composerStickyFooter: Save draft is disabled when 0 platforms are selected
         const ComposerProbe = Html.component({
           message: ProbeMessage,
           model: Schema.Null,
@@ -404,7 +403,7 @@ describe("Production dogfooding UI & session regressions", () => {
             Noop: ($) => $.model,
           },
           view: (h) =>
-            ComposerStickyFooter(h, {
+            composerStickyFooter(h, {
               connections: [],
               draft: makeDefaultComposerDraft([], "UTC"),
               mediaAssets: [],
@@ -448,7 +447,7 @@ describe("Production dogfooding UI & session regressions", () => {
           },
           view: (h) =>
             h.div.children(
-              AppModals(h, {
+              appModals(h, {
                 activeModal: "clientConnectLink",
                 apiKeyName: "",
                 apiKeyPreset: "all",
@@ -521,7 +520,7 @@ describe("Production dogfooding UI & session regressions", () => {
           .expect(HtmlLocator.role("button", { name: "Generate link" }))
           .toHaveAttribute("aria-disabled", false);
 
-        // 4. WorkspaceConnectionsSettingsView: says "No connections yet" when workspace has 0 connections
+        // 4. workspaceConnectionsSettingsView: says "No connections yet" when workspace has 0 connections
         const ConnectionsProbe = Html.component({
           message: ProbeMessage,
           model: Schema.Null,
@@ -532,7 +531,7 @@ describe("Production dogfooding UI & session regressions", () => {
             Noop: ($) => $.model,
           },
           view: (h) =>
-            WorkspaceConnectionsSettingsView(h, {
+            workspaceConnectionsSettingsView(h, {
               healthFilter: "all",
               onChangeHealthFilter: () => ProbeMessage.Noop(),
               onChangePlatformFilter: () => ProbeMessage.Noop(),

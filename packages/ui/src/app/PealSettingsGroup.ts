@@ -17,7 +17,7 @@ export interface PealSettingsGroupOptions<
 }
 
 /** Titled section whose rows share one bordered box, divided by hairlines. */
-export const PealSettingsGroup = <
+export const pealSettingsGroup = <
   M,
   C extends View.Children<M> = [],
   A extends View.Children<M> = [],
@@ -54,8 +54,8 @@ export const PealSettingsGroup = <
     );
 };
 
-/** Plain padded row of a `PealSettingsGroup`, for content that isn't a title and a control. */
-export const PealSettingsGroupRow = <M, C extends View.Children<M> = []>(
+/** Plain padded row of a `pealSettingsGroup`, for content that isn't a title and a control. */
+export const pealSettingsGroupRow = <M, C extends View.Children<M> = []>(
   h: Html.H<M>,
   options: { readonly children: C; readonly className?: string; readonly key?: string },
 ) => {
@@ -98,8 +98,8 @@ const itemLayouts = {
   },
 } as const;
 
-/** Row of a `PealSettingsGroup`: what the setting is on the left, its control on the right. */
-export const PealSettingsGroupItem = <
+/** Row of a `pealSettingsGroup`: what the setting is on the left, its control on the right. */
+export const pealSettingsGroupItem = <
   M,
   C extends View.Children<M> = [],
   L extends View.Children<M> = [],

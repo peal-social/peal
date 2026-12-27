@@ -23,7 +23,8 @@ export const findWorkspaceByAddress = (
   workspaces: readonly SampleWorkspace[],
   address: string,
 ): SampleWorkspace | undefined =>
-  workspaces.find((ws) => ws.id === address) ?? workspaces.find((ws) => ws.slug === address);
+  workspaces.find((workspace) => workspace.id === address) ??
+  workspaces.find((workspace) => workspace.slug === address);
 
 /**
  * The address of a workspace in links: its slug, or its ID when the slug names another workspace or
@@ -38,13 +39,13 @@ export const workspaceAddressOf = (
     0,
     Math.max(
       0,
-      workspaces.findIndex((ws) => ws.id === id),
+      workspaces.findIndex((workspace) => workspace.id === id),
     ),
   );
   const isTaken =
     (RESERVED_ADDRESSES.has(slug) && id !== DEMO_WORKSPACE_ID) ||
-    older.some((ws) => ws.slug === slug || ws.slug === ws.id) ||
-    workspaces.some((ws) => ws.id === slug);
+    older.some((workspace) => workspace.slug === slug || workspace.slug === workspace.id) ||
+    workspaces.some((workspace) => workspace.id === slug);
 
   return isTaken ? id : slug;
 };

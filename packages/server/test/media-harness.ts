@@ -267,7 +267,14 @@ export const makeMediaServer = (input: {
     );
     yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-    const request = (method: string, path: string, key: string, body?: Schema.Json) =>
+    const request = (
+      path: string,
+      {
+        body,
+        key,
+        method,
+      }: { readonly body?: Schema.Json; readonly key: string; readonly method: string },
+    ) =>
       Effect.promise(() =>
         handler(
           new Request(`https://api.peal.example${path}`, {

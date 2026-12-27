@@ -245,11 +245,11 @@ describe("Webhook & redirect security hardening", () => {
               "https://user:secret@hooks.example.com/hook",
             ];
 
-            for (const [idx, url] of forbiddenUrls.entries()) {
-              const res = yield* peal
+            for (const [index, url] of forbiddenUrls.entries()) {
+              const result = yield* peal
                 .RegisterWebhookEndpoint(
                   new RegisterWebhookEndpoint({
-                    endpointId: WebhookEndpointId.make(`wh_bad_${String(idx)}`),
+                    endpointId: WebhookEndpointId.make(`wh_bad_${String(index)}`),
                     events: ["post.published"],
                     secret: Redacted.make("whsec_synthetic_test_secret_123456"),
                     url,
@@ -259,9 +259,9 @@ describe("Webhook & redirect security hardening", () => {
                 )
                 .pipe(Effect.result);
 
-              expect(Result.isFailure(res)).toBe(true);
-              if (Result.isFailure(res)) {
-                expect(res.failure._tag).toBe("Forbidden");
+              expect(Result.isFailure(result)).toBe(true);
+              if (Result.isFailure(result)) {
+                expect(result.failure._tag).toBe("Forbidden");
               }
             }
 
@@ -380,7 +380,7 @@ describe("Webhook & redirect security hardening", () => {
     () =>
       Effect.scoped(
         Effect.gen(function* () {
-          const cfg = ServerConfigTest({
+          const config = ServerConfigTest({
             apiUrl: "https://api.peal.example",
             appUrl: "https://app.peal.example",
             billingEnabled: false,
@@ -388,7 +388,7 @@ describe("Webhook & redirect security hardening", () => {
           });
           const fakeHttp = PublicHttpFake(() => ({ body: "{}", status: 200 }));
           const baseInfra = Layer.mergeAll(
-            cfg,
+            config,
             fakeHttp,
             MailerMemory,
             PostHogServiceMemory,
@@ -396,7 +396,7 @@ describe("Webhook & redirect security hardening", () => {
             OperationalStoreMemory,
             PlatformStoreMemory,
             SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-            AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+            AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, config))),
           );
           const authAndVault = Layer.mergeAll(PealBetterAuthLive, TokenVaultLive).pipe(
             Layer.provide(baseInfra),
@@ -431,7 +431,7 @@ describe("Webhook & redirect security hardening", () => {
             Effect.gen(function* () {
               const betterAuth = yield* PealBetterAuth;
               const password = "Synthetic-Pass!2026";
-              const res = yield* Effect.promise(() =>
+              const response = yield* Effect.promise(() =>
                 handler(
                   new Request("https://api.peal.example/api/auth/sign-up/email", {
                     body: JSON.stringify({ email, name: email, password }),
@@ -443,8 +443,8 @@ describe("Webhook & redirect security hardening", () => {
                   }),
                 ),
               );
-              expect(res.status).toBe(200);
-              const rawSignUp = yield* Effect.promise(() => res.json());
+              expect(response.status).toBe(200);
+              const rawSignUp = yield* Effect.promise(() => response.json());
               const body = Schema.decodeUnknownSync(
                 Schema.Struct({ user: Schema.Struct({ id: Schema.String }) }),
               )(rawSignUp);
@@ -540,14 +540,18 @@ describe("Webhook & redirect security hardening", () => {
             expect(editorRes.status).toBe(200);
             const rawEditorState = yield* Effect.promise(() => editorRes.json());
             const editorState = Schema.decodeUnknownSync(StateSchema)(rawEditorState);
-            expect(editorState.developerLogs.map((l) => l.endpoint)).toEqual(["/v1/CreatePost"]);
+            expect(editorState.developerLogs.map((log) => log.endpoint)).toEqual([
+              "/v1/CreatePost",
+            ]);
 
             const ownerRes = yield* getState(owner.cookie);
             expect(ownerRes.status).toBe(200);
             const rawOwnerState = yield* Effect.promise(() => ownerRes.json());
             const ownerState = Schema.decodeUnknownSync(StateSchema)(rawOwnerState);
-            expect(ownerState.developerLogs.map((l) => l.endpoint)).toContain("/webhooks/stripe");
-            expect(ownerState.developerLogs.map((l) => l.endpoint)).toContain("/v1/CreatePost");
+            expect(ownerState.developerLogs.map((log) => log.endpoint)).toContain(
+              "/webhooks/stripe",
+            );
+            expect(ownerState.developerLogs.map((log) => log.endpoint)).toContain("/v1/CreatePost");
 
             // Production rejects http://localhost and credentialed/fragment redirect URLs on connect-sessions
             for (const badRedirect of [

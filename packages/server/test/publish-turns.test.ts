@@ -158,11 +158,15 @@ const makePublisher = (
       Effect.gen(function* () {
         const peal = yield* PealApi.Client;
         const { workspaceId } = owner;
-        const reply = yield* server.request("POST", "/api/media/presign", apiKey, {
-          byteSize: LARGE_FILE,
-          filename: "clip.mp4",
-          mimeType: "video/mp4",
-          workspaceId,
+        const reply = yield* server.request("/api/media/presign", {
+          body: {
+            byteSize: LARGE_FILE,
+            filename: "clip.mp4",
+            mimeType: "video/mp4",
+            workspaceId,
+          },
+          key: apiKey,
+          method: "POST",
         });
         const upload = yield* Effect.promise(() => reply.json()).pipe(
           Effect.flatMap(Schema.decodeUnknownEffect(PresignReply)),
@@ -404,14 +408,14 @@ describe("a post that takes long", () => {
           workspaceId: "ws_long",
         });
         const run = yield* runInSlots({
-          claim: (limit) => Effect.orDie(store.claimDueJobs("publishPost", limit)),
+          claim: (limit) => Effect.orDie(store.claimDueJobs("publishPost", { limit })),
           run: () => Effect.never,
           slots: 1,
           worker: "post-dispatch",
         }).pipe(Effect.forkChild);
         yield* passSeconds((3 * DEFAULT_JOB_LEASE_MS) / 1000);
 
-        const claimedByAnother = yield* store.claimDueJobs("publishPost", 1);
+        const claimedByAnother = yield* store.claimDueJobs("publishPost", { limit: 1 });
         expect(claimedByAnother).toEqual([]);
         const job = yield* store.getJob("job_long");
         expect(job).toMatchObject({ attempts: 1, status: "running" });

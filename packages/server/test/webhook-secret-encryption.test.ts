@@ -47,9 +47,11 @@ import { enqueueWorkspaceWebhookEvent } from "../src/workers/WebhookEmitter.ts";
 import { startMemoryServer } from "./support/memory-server.ts";
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+
 const encodePersistedWebhookState = Schema.encodeSync(
   Schema.fromJsonString(Schema.toCodecJson(WebhookEndpointState)),
 );
+
 const isWebhookEndpointState = Schema.is(WebhookEndpointState);
 
 const TEST_ENCRYPTION_KEY = Redacted.value(makeTestServerConfig().encryptionKey);
@@ -110,14 +112,14 @@ describe("Webhook signing secret encryption before domain persistence", () => {
         const { server, wsId } = yield* startOwnerWorkspace();
         const plaintextSecret = `whsec_${btoa("synthetic_rest_webhook_key_32b!")}`;
 
-        const res = yield* server.send("owner_tok", "RegisterWebhookEndpoint", {
+        const response = yield* server.send("owner_tok", "RegisterWebhookEndpoint", {
           endpointId: "wh_rest_enc_1",
           events: ["post.published", "post.failed"],
           secret: plaintextSecret,
           url: "https://hooks.rest-enc.example/peal",
           workspaceId: wsId,
         });
-        expect(res.status).toBe(200);
+        expect(response.status).toBe(200);
         yield* server.runtime.control.drain;
 
         // 1. Domain aggregate state & WorkspaceWebhooks view NEVER contain the plaintext secret
@@ -252,15 +254,15 @@ describe("Webhook signing secret encryption before domain persistence", () => {
         expect(deliverySummary.delivered).toBe(1);
         expect(delivered.length).toBe(1);
 
-        const req = delivered[0];
-        expect(req).toBeDefined();
+        const deliveredRequest = delivered[0];
+        expect(deliveredRequest).toBeDefined();
         const expectedSignature = yield* signStandardWebhook({
-          body: req?.body ?? "",
-          eventId: req?.headers["webhook-id"] ?? "",
+          body: deliveredRequest?.body ?? "",
+          eventId: deliveredRequest?.headers["webhook-id"] ?? "",
           secret: plaintextSecret,
-          timestampSeconds: Number(req?.headers["webhook-timestamp"] ?? "0"),
+          timestampSeconds: Number(deliveredRequest?.headers["webhook-timestamp"] ?? "0"),
         });
-        expect(req?.headers["webhook-signature"]).toBe(expectedSignature);
+        expect(deliveredRequest?.headers["webhook-signature"]).toBe(expectedSignature);
       }).pipe(Effect.scoped),
   );
 
@@ -487,6 +489,7 @@ describe("Webhook signing secret encryption before domain persistence", () => {
         const verifiedActiveHookId = WebhookEndpointId.make("wh_worker_legacy_1");
         const missingRowActiveHookId = WebhookEndpointId.make("wh_worker_missing_row");
         const corruptCipherActiveHookId = WebhookEndpointId.make("wh_worker_corrupt_ct");
+        const blankCopyActiveHookId = WebhookEndpointId.make("wh_worker_blank_copy");
         const revokedHookId = WebhookEndpointId.make("wh_worker_revoked_1");
         const cleanHookId = WebhookEndpointId.make("wh_worker_clean_1");
 
@@ -498,6 +501,8 @@ describe("Webhook signing secret encryption before domain persistence", () => {
           "different_wrong_master_encryption_key_32b",
           "whsec_worker_corrupt_plain_123456",
         );
+
+        const blankCiphertext = yield* encryptSecret(TEST_ENCRYPTION_KEY, " ");
 
         const coreInfra = Layer.mergeAll(
           AuthServiceMemory,
@@ -531,12 +536,14 @@ describe("Webhook signing secret encryption before domain persistence", () => {
           { endpoint_id: verifiedActiveHookId },
           { endpoint_id: missingRowActiveHookId },
           { endpoint_id: corruptCipherActiveHookId },
+          { endpoint_id: blankCopyActiveHookId },
           { endpoint_id: revokedHookId },
           { endpoint_id: cleanHookId },
         ];
         const ciphertextById = new Map<string, string>([
           [verifiedActiveHookId, validCiphertext],
           [corruptCipherActiveHookId, wrongKeyCiphertext],
+          [blankCopyActiveHookId, blankCiphertext],
           [cleanHookId, validCiphertext],
         ]);
         const queryRows = (sqlText: string, params: ReadonlyArray<unknown>) => {
@@ -607,6 +614,15 @@ describe("Webhook signing secret encryption before domain persistence", () => {
           );
           yield* webhookEndpoints.send(
             new RegisterWebhookEndpoint({
+              endpointId: blankCopyActiveHookId,
+              events: ["post.published"],
+              secret: Redacted.make("whsec_worker_blank_plain_123456"),
+              url: "https://hooks.worker-blank.example/peal",
+              workspaceId: wsId,
+            }),
+          );
+          yield* webhookEndpoints.send(
+            new RegisterWebhookEndpoint({
               endpointId: revokedHookId,
               events: ["post.published"],
               secret: Redacted.make("whsec_worker_revoked_plain_123456"),
@@ -665,6 +681,12 @@ describe("Webhook signing secret encryption before domain persistence", () => {
           if (afterCorrupt._tag === "Active") {
             expect(Redacted.value(afterCorrupt.secret)).toBe("whsec_worker_corrupt_plain_123456");
           }
+
+          // An encrypted copy that holds nothing can't replace the secret.
+          const afterBlank = yield* webhookEndpoints.get(blankCopyActiveHookId);
+          expect(afterBlank._tag === "Active" && Redacted.value(afterBlank.secret)).toBe(
+            "whsec_worker_blank_plain_123456",
+          );
 
           // Re-running counts 0 because verified active + revoked endpoints are already redacted and unverified ones stay skipped
           const secondRun = yield* scrubLegacyWebhookSecretsOnce().pipe(

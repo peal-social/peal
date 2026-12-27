@@ -99,7 +99,8 @@ export const encryptSecret = (
   plaintext: string,
 ): Effect.Effect<string, TokenVaultError> =>
   Effect.tryPromise({
-    catch: (err) => new TokenVaultError({ reason: `AES-256-GCM encrypt failed: ${String(err)}` }),
+    catch: (error) =>
+      new TokenVaultError({ reason: `AES-256-GCM encrypt failed: ${String(error)}` }),
     try: async () => {
       const key = await deriveAesKey(masterSecret);
       const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
@@ -121,7 +122,8 @@ export const decryptSecret = (
   envelope: string,
 ): Effect.Effect<string, TokenVaultError> =>
   Effect.tryPromise({
-    catch: (err) => new TokenVaultError({ reason: `AES-256-GCM decrypt failed: ${String(err)}` }),
+    catch: (error) =>
+      new TokenVaultError({ reason: `AES-256-GCM decrypt failed: ${String(error)}` }),
     try: async () => {
       if (!envelope.startsWith(ENVELOPE_PREFIX)) {
         throw new Error("Unsupported ciphertext envelope version");
@@ -224,24 +226,25 @@ export interface TokenVaultShape {
   readonly storeSocialCredential: (
     input: StoredSocialCredential,
   ) => Effect.Effect<void, TokenVaultError>;
-  readonly updateAdAccountCurrency: (
-    workspaceId: string,
-    adAccountId: string,
-    currency: string,
-  ) => Effect.Effect<void, TokenVaultError>;
-  readonly updateSocialAccountHandle: (
-    workspaceId: string,
-    socialAccountId: string,
-    handle: string,
-  ) => Effect.Effect<void, TokenVaultError>;
-  readonly updateXAnalyticsOptIn: (
-    workspaceId: string,
-    socialAccountId: string,
-    enabled: boolean,
-  ) => Effect.Effect<void, TokenVaultError>;
+  readonly updateAdAccountCurrency: (input: {
+    readonly workspaceId: string;
+    readonly adAccountId: string;
+    readonly currency: string;
+  }) => Effect.Effect<void, TokenVaultError>;
+  readonly updateSocialAccountHandle: (input: {
+    readonly workspaceId: string;
+    readonly socialAccountId: string;
+    readonly handle: string;
+  }) => Effect.Effect<void, TokenVaultError>;
+  readonly updateXAnalyticsOptIn: (input: {
+    readonly workspaceId: string;
+    readonly socialAccountId: string;
+    readonly enabled: boolean;
+  }) => Effect.Effect<void, TokenVaultError>;
 }
 
 export class TokenVault extends Context.Service<TokenVault, TokenVaultShape>()("Peal/TokenVault") {}
+
 /**
  * Live AES-256-GCM encrypted OAuth credential vault persisted via `OperationalStore`.
  */
@@ -398,17 +401,17 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
         deleteByoXAppCredentials: (workspaceId) =>
           store
             .deleteByoXApp(workspaceId)
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason }))),
+            .pipe(Effect.mapError((error) => new TokenVaultError({ reason: error.reason }))),
 
         deleteCredential: (workspaceId, accountRefId) =>
           store
-            .deleteEncryptedToken(workspaceId, accountRefId)
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason }))),
+            .deleteEncryptedToken({ workspaceId, accountRefId })
+            .pipe(Effect.mapError((error) => new TokenVaultError({ reason: error.reason }))),
 
         getAdCredential: Effect.fn(function* (adAccountId, expected) {
           const row = yield* store
             .getEncryptedToken(adAccountId)
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
+            .pipe(Effect.mapError((error) => new TokenVaultError({ reason: error.reason })));
 
           if (row === null || row.accountKind !== "ad") {
             return yield* new TokenVaultError({
@@ -434,7 +437,7 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
         getByoXAppCredentials: Effect.fn(function* (workspaceId) {
           const row = yield* store
             .getByoXApp(workspaceId)
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
+            .pipe(Effect.mapError((error) => new TokenVaultError({ reason: error.reason })));
 
           if (row === null) {
             return null;
@@ -453,7 +456,7 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
         getSocialCredential: Effect.fn(function* (socialAccountId, expected) {
           const row = yield* store
             .getEncryptedToken(socialAccountId)
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
+            .pipe(Effect.mapError((error) => new TokenVaultError({ reason: error.reason })));
 
           if (row === null || row.accountKind !== "social") {
             return yield* new TokenVaultError({
@@ -479,7 +482,7 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
         listWorkspaceAdCredentials: Effect.fn(function* (workspaceId) {
           const rows = yield* store
             .listWorkspaceTokens(workspaceId, "ad")
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
+            .pipe(Effect.mapError((error) => new TokenVaultError({ reason: error.reason })));
 
           return yield* Effect.forEach(rows, decodeAd, { concurrency: 4 });
         }),
@@ -490,7 +493,7 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
         ) {
           const rows = yield* store
             .listWorkspaceTokens(workspaceId, "social", serverScope)
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
+            .pipe(Effect.mapError((error) => new TokenVaultError({ reason: error.reason })));
 
           return yield* Effect.forEach(rows, decodeSocial, { concurrency: 4 });
         }),
@@ -521,7 +524,7 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
               updatedAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
               workspaceId: input.workspaceId,
             })
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason })));
+            .pipe(Effect.mapError((error) => new TokenVaultError({ reason: error.reason })));
         }),
 
         storeSocialCredential: (input) =>
@@ -530,20 +533,20 @@ export const TokenVaultLive: Layer.Layer<TokenVault, never, ServerConfig | Opera
             Effect.mapError(asVaultError),
           ),
 
-        updateAdAccountCurrency: (workspaceId, adAccountId, currency) =>
+        updateAdAccountCurrency: ({ workspaceId, adAccountId, currency }) =>
           store
-            .updateTokenCurrency(workspaceId, adAccountId, currency)
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason }))),
+            .updateTokenCurrency({ workspaceId, accountRefId: adAccountId, currency })
+            .pipe(Effect.mapError((error) => new TokenVaultError({ reason: error.reason }))),
 
-        updateSocialAccountHandle: (workspaceId, socialAccountId, handle) =>
+        updateSocialAccountHandle: ({ workspaceId, socialAccountId, handle }) =>
           store
-            .updateTokenHandle(workspaceId, socialAccountId, handle)
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason }))),
+            .updateTokenHandle({ workspaceId, accountRefId: socialAccountId, handle })
+            .pipe(Effect.mapError((error) => new TokenVaultError({ reason: error.reason }))),
 
-        updateXAnalyticsOptIn: (workspaceId, socialAccountId, enabled) =>
+        updateXAnalyticsOptIn: ({ workspaceId, socialAccountId, enabled }) =>
           store
-            .updateTokenXAnalyticsOptIn(workspaceId, socialAccountId, enabled)
-            .pipe(Effect.mapError((err) => new TokenVaultError({ reason: err.reason }))),
+            .updateTokenXAnalyticsOptIn({ workspaceId, accountRefId: socialAccountId, enabled })
+            .pipe(Effect.mapError((error) => new TokenVaultError({ reason: error.reason }))),
       };
     }),
   );
@@ -561,11 +564,11 @@ export const AdCredentialStoreVaultLive: Layer.Layer<AdCredentialStore, never, T
         resolve: (adAccountId, expected) =>
           vault.getAdCredential(adAccountId, expected).pipe(
             Effect.mapBoth({
-              onFailure: (err) =>
+              onFailure: (error) =>
                 new AdAdapterError({
                   kind: "auth_expired",
                   network: expected?.network ?? "meta",
-                  reason: err.reason,
+                  reason: error.reason,
                 }),
               onSuccess: (stored) => stored.credentials,
             }),
@@ -590,11 +593,11 @@ export const resolveSocialCredentials = (
       })
       .pipe(
         Effect.mapError(
-          (err) =>
+          (error) =>
             new SocialAdapterError({
               kind: "auth_expired",
               platform,
-              reason: err.reason,
+              reason: error.reason,
             }),
         ),
       ),

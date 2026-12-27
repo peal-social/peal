@@ -22,6 +22,7 @@ import {
 import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { coverMediaIdOf, TargetOptionsSchema } from "@peal/shared/TargetOptions";
 import { xLinksIn } from "@peal/shared/XLinks";
+import * as Array from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -235,7 +236,7 @@ const resolveTargetMediaAttachments = (
     media,
     ...(mediaLoadError !== undefined ? { mediaLoadError } : {}),
     ...(mediaValidationError !== undefined ? { mediaValidationError } : {}),
-    ...(missingMediaIds.length > 0 ? { missingMediaIds } : {}),
+    ...(Array.isReadonlyArrayNonEmpty(missingMediaIds) ? { missingMediaIds } : {}),
   };
 };
 
@@ -342,15 +343,15 @@ const resolveAssetMedia = (input: {
       },
     })),
     Effect.catchTags({
-      MediaNotStoredError: (err) =>
-        Effect.succeed<MediaLookupOutcome>({ kind: "validation_error", reason: err.reason }),
-      MediaStorageError: (err) =>
+      MediaNotStoredError: (error) =>
+        Effect.succeed<MediaLookupOutcome>({ kind: "validation_error", reason: error.reason }),
+      MediaStorageError: (error) =>
         warnWorkerFailure({
           entityId: asset.mediaAssetId,
-          errorTag: err._tag,
+          errorTag: error._tag,
           message: "Failed to presign media download URL",
           operation: "presign_media_download",
-          reason: err.reason,
+          reason: error.reason,
           worker: "post-dispatch",
           workspaceId: asset.workspaceId,
         }).pipe(
@@ -417,7 +418,7 @@ const resolveNextWebhookOccurrence = (input: {
     for (let occurrence = 1; occurrence <= MAX_WEBHOOK_OCCURRENCE_SCAN; occurrence += 1) {
       const delivery = deliveryOf(occurrence, occurrence === 1 ? undefined : String(occurrence));
       const existing = yield* findJob(input.store, input.workspaceId, delivery.jobId).pipe(
-        Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })),
+        Effect.mapError((error) => new PublishDispatchFailed({ reason: error.reason })),
       );
 
       if (existing === null || existing.status === "pending" || existing.status === "running") {
@@ -641,7 +642,7 @@ const resolveEffectiveParts = (
   spec: TargetSpecLike,
   fallbackParts: readonly TargetPartSpec[] = [],
 ): readonly TargetPartSpec[] =>
-  spec.overrideParts !== undefined && spec.overrideParts.length > 0
+  spec.overrideParts !== undefined && Array.isReadonlyArrayNonEmpty(spec.overrideParts)
     ? spec.overrideParts
     : fallbackParts;
 
@@ -674,7 +675,7 @@ const loadExpiredJobMediaUrls = (
   mediaIds: readonly string[],
 ): Effect.Effect<ExpiredJobMediaLookup> => {
   const uniqueMediaIds = [...new Set(mediaIds)];
-  if (uniqueMediaIds.length === 0) {
+  if (Array.isReadonlyArrayEmpty(uniqueMediaIds)) {
     return Effect.succeed({
       erroredMediaIds: new Set<string>(),
       mediaUrlById: new Map<string, string>(),
@@ -1268,7 +1269,7 @@ const settleExpiredFinalAttemptJobs = (input: {
   readonly peal: typeof PealApi.Client.Service;
   readonly store: OperationalStore["Service"];
 }): Effect.Effect<number, never, OperationalStore> => {
-  if (input.expiredJobs.length === 0) {
+  if (Array.isReadonlyArrayEmpty(input.expiredJobs)) {
     return Effect.succeed(0);
   }
 
@@ -1290,13 +1291,13 @@ const settleExpiredFinalAttemptJobs = (input: {
         );
         if (parsed === null) {
           yield* input.store
-            .failJob(
-              expiredJob.workspaceId,
-              expiredJob.id,
-              "Malformed publishPost payload",
-              null,
-              expiredJob.attempts,
-            )
+            .failJob({
+              workspaceId: expiredJob.workspaceId,
+              jobId: expiredJob.id,
+              reason: "Malformed publishPost payload",
+              retryAtMs: null,
+              expectedAttempts: expiredJob.attempts,
+            })
             .pipe(
               catchAndWarnWorkerFailure({
                 entityId: expiredJob.id,
@@ -1333,13 +1334,13 @@ const settleExpiredFinalAttemptJobs = (input: {
         const postSummary = postsView?.posts[parsed.postId];
         if (postSummary === undefined || postSummary.status !== "publishing") {
           yield* input.store
-            .failJob(
-              expiredJob.workspaceId,
-              expiredJob.id,
-              expiredJob.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
-              null,
-              expiredJob.attempts,
-            )
+            .failJob({
+              workspaceId: expiredJob.workspaceId,
+              jobId: expiredJob.id,
+              reason: expiredJob.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
+              retryAtMs: null,
+              expectedAttempts: expiredJob.attempts,
+            })
             .pipe(
               catchAndWarnWorkerFailure({
                 entityId: expiredJob.id,
@@ -1383,13 +1384,13 @@ const settleExpiredFinalAttemptJobs = (input: {
         const failures = outcomes.flatMap(({ failure }) => failure ?? []);
         if (outcomes.every((item) => item.settled)) {
           yield* input.store
-            .failJob(
-              expiredJob.workspaceId,
-              expiredJob.id,
-              expiredJob.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
-              null,
-              expiredJob.attempts,
-            )
+            .failJob({
+              workspaceId: expiredJob.workspaceId,
+              jobId: expiredJob.id,
+              reason: expiredJob.lastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
+              retryAtMs: null,
+              expectedAttempts: expiredJob.attempts,
+            })
             .pipe(
               catchAndWarnWorkerFailure({
                 entityId: expiredJob.id,
@@ -1557,11 +1558,11 @@ const loadXBilling = (input: {
       [
         peal.WorkspaceEntitlements.get(workspaceId, { headers }).pipe(
           Effect.result,
-          Effect.flatMap((res): Effect.Effect<EntitlementsLoadResult> => {
-            if (Result.isSuccess(res)) {
-              return Effect.succeed({ _tag: "ok", entitlements: res.success ?? null });
+          Effect.flatMap((result): Effect.Effect<EntitlementsLoadResult> => {
+            if (Result.isSuccess(result)) {
+              return Effect.succeed({ _tag: "ok", entitlements: result.success ?? null });
             }
-            const formatted = formatTaggedError(res.failure);
+            const formatted = formatTaggedError(result.failure);
 
             return warnWorkerFailure({
               errorTag: formatted.errorTag,
@@ -1576,11 +1577,11 @@ const loadXBilling = (input: {
         hasXTarget
           ? vault.getByoXAppCredentials(workspaceId).pipe(
               Effect.result,
-              Effect.flatMap((res): Effect.Effect<ByoXLoadResult> => {
-                if (Result.isSuccess(res)) {
-                  return Effect.succeed({ _tag: "ok", byoXApp: res.success });
+              Effect.flatMap((result): Effect.Effect<ByoXLoadResult> => {
+                if (Result.isSuccess(result)) {
+                  return Effect.succeed({ _tag: "ok", byoXApp: result.success });
                 }
-                const formatted = formatTaggedError(res.failure);
+                const formatted = formatTaggedError(result.failure);
 
                 return warnWorkerFailure({
                   errorTag: formatted.errorTag,
@@ -1592,7 +1593,7 @@ const loadXBilling = (input: {
                 }).pipe(
                   Effect.as({
                     _tag: "error",
-                    permanent: isPermanentVaultCredentialError(res.failure),
+                    permanent: isPermanentVaultCredentialError(result.failure),
                     reason: formatted.reason,
                   }),
                 );
@@ -1645,8 +1646,7 @@ const startPublishing = (input: {
   readonly postSummary: typeof PostSummary.Type | undefined;
   readonly retryOrFailJob: (
     job: ScheduledJobRecord,
-    reason: string,
-    warning: string,
+    options: { readonly reason: string; readonly warning: string },
   ) => Effect.Effect<void>;
   readonly store: OperationalStore["Service"];
 }): Effect.Effect<boolean> =>
@@ -1673,22 +1673,21 @@ const startPublishing = (input: {
       // Respect domain rejections such as YouTube human-approval requirement, edit-to-draft, or cancellation.
       const errTag = startResult.failure._tag;
       if (errTag === "PostContentChanged") {
-        yield* input.retryOrFailJob(
-          job,
-          "The post changed while publishing was about to start",
-          "Failed to put back the publishPost job of a post that changed",
-        );
+        yield* input.retryOrFailJob(job, {
+          reason: "The post changed while publishing was about to start",
+          warning: "Failed to put back the publishPost job of a post that changed",
+        });
         return false;
       }
       if (errTag === "HumanSessionRequired") {
         yield* store
-          .failJob(
-            job.workspaceId,
-            job.id,
-            "Publish requires explicit human approval",
-            null,
-            job.attempts,
-          )
+          .failJob({
+            workspaceId: job.workspaceId,
+            jobId: job.id,
+            reason: "Publish requires explicit human approval",
+            retryAtMs: null,
+            expectedAttempts: job.attempts,
+          })
           .pipe(
             catchAndWarnWorkerFailure({
               entityId: job.id,
@@ -1706,13 +1705,13 @@ const startPublishing = (input: {
         postSummary.status !== "publishing"
       ) {
         yield* store
-          .failJob(
-            job.workspaceId,
-            job.id,
-            `StartPostPublishing rejected: ${errTag}`,
-            null,
-            job.attempts,
-          )
+          .failJob({
+            workspaceId: job.workspaceId,
+            jobId: job.id,
+            reason: `StartPostPublishing rejected: ${errTag}`,
+            retryAtMs: null,
+            expectedAttempts: job.attempts,
+          })
           .pipe(
             catchAndWarnWorkerFailure({
               entityId: job.id,
@@ -1874,7 +1873,7 @@ export const runPostDispatchOnce = (
 
     const settleExpired = Effect.gen(function* () {
       const expiredJobs = yield* store
-        .reapExpiredFinalAttemptJobs("publishPost", expiredLimit)
+        .reapExpiredFinalAttemptJobs("publishPost", { limit: expiredLimit })
         .pipe(
           orElseWarnWorkerFailure({
             fallback: () => [],
@@ -1888,28 +1887,37 @@ export const runPostDispatchOnce = (
     });
 
     const claimJobs = (limit: number) =>
-      store.claimDueJobs("publishPost", limit, DEFAULT_JOB_LEASE_MS, PUBLISH_JOB_SHARE).pipe(
-        orElseWarnWorkerFailure({
-          fallback: () => [],
-          message: "Failed to claim due publishPost jobs",
-          operation: "claim_due_jobs",
-          worker: "post-dispatch",
-        }),
-      );
+      store
+        .claimDueJobs("publishPost", {
+          limit,
+          leaseMs: DEFAULT_JOB_LEASE_MS,
+          share: PUBLISH_JOB_SHARE,
+        })
+        .pipe(
+          orElseWarnWorkerFailure({
+            fallback: () => [],
+            message: "Failed to claim due publishPost jobs",
+            operation: "claim_due_jobs",
+            worker: "post-dispatch",
+          }),
+        );
 
     /** Puts a job back for later, or ends it when it has no attempt left. */
-    const retryOrFailJob = (job: ScheduledJobRecord, reason: string, warning: string) =>
+    const retryOrFailJob = (
+      job: ScheduledJobRecord,
+      { reason, warning }: { readonly reason: string; readonly warning: string },
+    ) =>
       Effect.gen(function* () {
         const nowMs = yield* Clock.currentTimeMillis;
         const canRetry = job.attempts < job.maxAttempts;
         yield* store
-          .failJob(
-            job.workspaceId,
-            job.id,
+          .failJob({
+            workspaceId: job.workspaceId,
+            jobId: job.id,
             reason,
-            canRetry ? nowMs + computePostDispatchBackoffMs(job.attempts) : null,
-            job.attempts,
-          )
+            retryAtMs: canRetry ? nowMs + computePostDispatchBackoffMs(job.attempts) : null,
+            expectedAttempts: job.attempts,
+          })
           .pipe(
             catchAndWarnWorkerFailure({
               entityId: job.id,
@@ -1942,22 +1950,20 @@ export const runPostDispatchOnce = (
             worker: "post-dispatch",
             workspaceId: parsed.workspaceId,
           });
-          yield* retryOrFailJob(
-            job,
-            `Transient WorkspacePosts.get error: ${String(postsViewResult.failure)}`,
-            "Failed to update failed publishPost job after view read error",
-          );
+          yield* retryOrFailJob(job, {
+            reason: `Transient WorkspacePosts.get error: ${String(postsViewResult.failure)}`,
+            warning: "Failed to update failed publishPost job after view read error",
+          });
 
           return Option.none();
         }
 
         const postsView = postsViewResult.success;
         if (postsView === null && parsed.targets === undefined) {
-          yield* retryOrFailJob(
-            job,
-            "WorkspacePosts view unavailable for scheduled post",
-            "Failed to reschedule publishPost job while view is unavailable",
-          );
+          yield* retryOrFailJob(job, {
+            reason: "WorkspacePosts view unavailable for scheduled post",
+            warning: "Failed to reschedule publishPost job while view is unavailable",
+          });
 
           return Option.none();
         }
@@ -1977,15 +1983,21 @@ export const runPostDispatchOnce = (
         const isDone =
           status === "cancelled" || (status === "published" && parsed.targets === undefined);
         if (isDone) {
-          yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
-            catchAndWarnWorkerFailure({
-              entityId: job.id,
-              message: `Failed to complete the publishPost job of a ${status} post`,
-              operation: "complete_job",
-              worker: "post-dispatch",
-              workspaceId: parsed.workspaceId,
-            }),
-          );
+          yield* store
+            .completeJob({
+              workspaceId: job.workspaceId,
+              jobId: job.id,
+              expectedAttempts: job.attempts,
+            })
+            .pipe(
+              catchAndWarnWorkerFailure({
+                entityId: job.id,
+                message: `Failed to complete the publishPost job of a ${status} post`,
+                operation: "complete_job",
+                worker: "post-dispatch",
+                workspaceId: parsed.workspaceId,
+              }),
+            );
           completedJobs += 1;
 
           return true;
@@ -2006,13 +2018,13 @@ export const runPostDispatchOnce = (
         // Mark failed (not completed) so another SchedulePost can re-arm the deterministic job ID,
         // even one that arrived while this job was running.
         yield* store
-          .failJob(
-            job.workspaceId,
-            job.id,
-            `Skipped publish: post is ${isMovedLater ? "scheduled for later" : status}`,
-            null,
-            job.attempts,
-          )
+          .failJob({
+            workspaceId: job.workspaceId,
+            jobId: job.id,
+            reason: `Skipped publish: post is ${isMovedLater ? "scheduled for later" : status}`,
+            retryAtMs: null,
+            expectedAttempts: job.attempts,
+          })
           .pipe(
             catchAndWarnWorkerFailure({
               entityId: job.id,
@@ -2040,13 +2052,13 @@ export const runPostDispatchOnce = (
           const nowMs = yield* Clock.currentTimeMillis;
           const backoffMs = computePostDispatchBackoffMs(job.attempts);
           yield* store
-            .failJob(
-              job.workspaceId,
-              job.id,
-              "Post projection not yet visible in WorkspacePosts",
-              nowMs + backoffMs,
-              job.attempts,
-            )
+            .failJob({
+              workspaceId: job.workspaceId,
+              jobId: job.id,
+              reason: "Post projection not yet visible in WorkspacePosts",
+              retryAtMs: nowMs + backoffMs,
+              expectedAttempts: job.attempts,
+            })
             .pipe(
               catchAndWarnWorkerFailure({
                 entityId: job.id,
@@ -2062,13 +2074,13 @@ export const runPostDispatchOnce = (
         }
 
         yield* store
-          .failJob(
-            job.workspaceId,
-            job.id,
-            "No publish targets available for post",
-            null,
-            job.attempts,
-          )
+          .failJob({
+            workspaceId: job.workspaceId,
+            jobId: job.id,
+            reason: "No publish targets available for post",
+            retryAtMs: null,
+            expectedAttempts: job.attempts,
+          })
           .pipe(
             catchAndWarnWorkerFailure({
               entityId: job.id,
@@ -2097,7 +2109,13 @@ export const runPostDispatchOnce = (
 
           if (parsed === null) {
             yield* store
-              .failJob(job.workspaceId, job.id, "Malformed publishPost payload", null, job.attempts)
+              .failJob({
+                workspaceId: job.workspaceId,
+                jobId: job.id,
+                reason: "Malformed publishPost payload",
+                retryAtMs: null,
+                expectedAttempts: job.attempts,
+              })
               .pipe(
                 catchAndWarnWorkerFailure({
                   entityId: job.id,
@@ -2305,7 +2323,7 @@ export const runPostDispatchOnce = (
                       ? { firstComment: target.firstComment }
                       : {}),
                     format: postFormatOf(target.platform, target.targetOptions),
-                    mediaUrls: target.media.map((m) => m.fingerprintUrl),
+                    mediaUrls: target.media.map((asset) => asset.fingerprintUrl),
                     platform: target.platform,
                     socialAccountId: target.socialAccountId,
                     text: target.text,
@@ -2724,12 +2742,11 @@ export const runPostDispatchOnce = (
                   if (Result.isSuccess(publishResult)) {
                     targetPublishPhase = "succeeded";
                     const publishedAtMs = yield* Clock.currentTimeMillis;
-                    markSocialAccountPublished(
-                      vault,
-                      parsed.workspaceId,
-                      target.socialAccountId,
+                    markSocialAccountPublished(vault, {
+                      workspaceId: parsed.workspaceId,
+                      accountRefId: target.socialAccountId,
                       publishedAtMs,
-                    );
+                    });
                     const outcome = publishResult.success;
                     publishedTargets += 1;
                     if (outcome.warnings.length > 0) {
@@ -2744,11 +2761,11 @@ export const runPostDispatchOnce = (
                       });
                     }
                     yield* store
-                      .confirmPublishFingerprint(
-                        parsed.workspaceId,
-                        target.socialAccountId,
+                      .confirmPublishFingerprint({
+                        workspaceId: parsed.workspaceId,
+                        accountRefId: target.socialAccountId,
                         fingerprint,
-                      )
+                      })
                       .pipe(
                         catchAndWarnWorkerFailure({
                           entityId: parsed.postId,
@@ -2844,15 +2861,15 @@ export const runPostDispatchOnce = (
                   }
 
                   targetPublishPhase = "failed_known";
-                  const err = publishResult.failure;
+                  const error = publishResult.failure;
                   // Recorded on the post and emailed, so it must not carry a presigned address.
-                  const failureReason = redactMemberReason(err.reason);
+                  const failureReason = redactMemberReason(error.reason);
                   yield* warnWorkerFailure({
                     entityId: target.targetId,
-                    errorTag: err.kind,
+                    errorTag: error.kind,
                     message: `Social adapter publish failed for ${target.platform}`,
                     operation: "adapter_publish",
-                    reason: err.reason,
+                    reason: error.reason,
                     worker: "post-dispatch",
                     workspaceId: parsed.workspaceId,
                   });
@@ -2860,14 +2877,14 @@ export const runPostDispatchOnce = (
                   // Release the 23h dedupe lock whenever the platform definitively rejected or rate-limited
                   // the request (nothing was published), so retries succeed and users can fix & re-publish.
                   // Keep the lock only on ambiguous `network_error` where the remote platform may have accepted it.
-                  if (err.kind !== "network_error") {
+                  if (error.kind !== "network_error") {
                     yield* releasePublishLocks(
                       "Failed to release publish fingerprint after adapter rejection",
                     );
                     yield* releaseXPosts(0);
                   }
 
-                  if (err.kind === "auth_expired") {
+                  if (error.kind === "auth_expired") {
                     yield* peal
                       .MarkNeedsReconnect(
                         new MarkNeedsReconnect({
@@ -2889,8 +2906,8 @@ export const runPostDispatchOnce = (
                       );
                   }
 
-                  const status = err.kind === "network_error" ? "unconfirmed" : "failed";
-                  (isPermanentAdapterError(err.kind) ? endTarget : retryOrEnd)(failureReason, {
+                  const status = error.kind === "network_error" ? "unconfirmed" : "failed";
+                  (isPermanentAdapterError(error.kind) ? endTarget : retryOrEnd)(failureReason, {
                     status,
                   });
                 }).pipe(
@@ -2947,7 +2964,13 @@ export const runPostDispatchOnce = (
                 putBack(recordedFailures);
                 const nowMs = yield* Clock.currentTimeMillis;
                 yield* store
-                  .restartJob(job.workspaceId, job.id, TURN_OVER_REASON, nowMs, job.attempts)
+                  .restartJob({
+                    workspaceId: job.workspaceId,
+                    jobId: job.id,
+                    reason: TURN_OVER_REASON,
+                    runAtMs: nowMs,
+                    expectedAttempts: job.attempts,
+                  })
                   .pipe(
                     catchAndWarnWorkerFailure({
                       entityId: job.id,
@@ -2975,7 +2998,13 @@ export const runPostDispatchOnce = (
                 // Leave job in terminal `failed` status (not `completed`) so fixing and re-scheduling
                 // the post can re-arm `publishJobId(workspaceId, postId)` instead of being silently ignored.
                 yield* store
-                  .failJob(job.workspaceId, job.id, failureReason, null, job.attempts)
+                  .failJob({
+                    workspaceId: job.workspaceId,
+                    jobId: job.id,
+                    reason: failureReason,
+                    retryAtMs: null,
+                    expectedAttempts: job.attempts,
+                  })
                   .pipe(
                     catchAndWarnWorkerFailure({
                       entityId: job.id,
@@ -2986,15 +3015,21 @@ export const runPostDispatchOnce = (
                     }),
                   );
               } else {
-                yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
-                  catchAndWarnWorkerFailure({
-                    entityId: job.id,
-                    message: "Failed to complete publishPost job",
-                    operation: "complete_job",
-                    worker: "post-dispatch",
-                    workspaceId: parsed.workspaceId,
-                  }),
-                );
+                yield* store
+                  .completeJob({
+                    workspaceId: job.workspaceId,
+                    jobId: job.id,
+                    expectedAttempts: job.attempts,
+                  })
+                  .pipe(
+                    catchAndWarnWorkerFailure({
+                      entityId: job.id,
+                      message: "Failed to complete publishPost job",
+                      operation: "complete_job",
+                      worker: "post-dispatch",
+                      workspaceId: parsed.workspaceId,
+                    }),
+                  );
                 completedJobs += 1;
               }
             });
@@ -3006,13 +3041,13 @@ export const runPostDispatchOnce = (
             const nowMs = yield* Clock.currentTimeMillis;
             const backoffMs = computePostDispatchBackoffMs(job.attempts);
             yield* store
-              .failJob(
-                job.workspaceId,
-                job.id,
-                lastTransientReason,
-                nowMs + backoffMs,
-                job.attempts,
-              )
+              .failJob({
+                workspaceId: job.workspaceId,
+                jobId: job.id,
+                reason: lastTransientReason,
+                retryAtMs: nowMs + backoffMs,
+                expectedAttempts: job.attempts,
+              })
               .pipe(
                 catchAndWarnWorkerFailure({
                   entityId: job.id,
@@ -3129,7 +3164,7 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
         yield* Effect.forEach([id, legacyId], (jobId) => store.cancelJob(args.workspaceId, jobId), {
           concurrency: 1,
           discard: true,
-        }).pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
+        }).pipe(Effect.mapError((error) => new PublishDispatchFailed({ reason: error.reason })));
 
         return { cancelled: true };
       }),
@@ -3152,7 +3187,7 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
 
         const endpoints = yield* store
           .listActiveWebhookEndpoints(args.workspaceId, args.eventType)
-          .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
+          .pipe(Effect.mapError((error) => new PublishDispatchFailed({ reason: error.reason })));
 
         const eventIdentity = args.eventIdentity;
         const endpointDeliveries = yield* Effect.forEach(
@@ -3169,7 +3204,7 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
               const eventId = `evt_${endpoint.id}_${args.postId}_${args.eventType}_${eventIdentity}`;
               return findJob(store, args.workspaceId, jobId).pipe(
                 Effect.mapBoth({
-                  onFailure: (err) => new PublishDispatchFailed({ reason: err.reason }),
+                  onFailure: (error) => new PublishDispatchFailed({ reason: error.reason }),
                   onSuccess: (existing) => ({
                     endpoint,
                     eventId,
@@ -3221,7 +3256,7 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
             targetId: args.postId,
             workspaceId: args.workspaceId,
           })
-          .pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
+          .pipe(Effect.mapError((error) => new PublishDispatchFailed({ reason: error.reason })));
 
         yield* Effect.forEach(
           endpointDeliveries,
@@ -3275,7 +3310,9 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
                 runAtMs: nowMs,
                 targetRef: endpoint.id,
                 workspaceId: args.workspaceId,
-              }).pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
+              }).pipe(
+                Effect.mapError((error) => new PublishDispatchFailed({ reason: error.reason })),
+              );
             }),
           { concurrency: 4, discard: true },
         );
@@ -3285,7 +3322,7 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
       emitWorkspaceEvent: Effect.fn(function* (args) {
         return yield* enqueueWorkspaceWebhookEvent(args).pipe(
           Effect.provideService(OperationalStore, store),
-          Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })),
+          Effect.mapError((error) => new PublishDispatchFailed({ reason: error.reason })),
         );
       }),
       enqueueLiveVerification: Effect.fn(function* (args) {
@@ -3317,7 +3354,7 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
           runAtMs: nowMs + LIVE_VERIFICATION_DELAY_MS,
           targetRef: args.targetId,
           workspaceId: args.workspaceId,
-        }).pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
+        }).pipe(Effect.mapError((error) => new PublishDispatchFailed({ reason: error.reason })));
 
         return { queued: true };
       }),
@@ -3345,7 +3382,7 @@ export const PublishDispatcherLive = PublishDispatcher.toLayer(
           runAtMs,
           targetRef: args.postId,
           workspaceId: args.workspaceId,
-        }).pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: err.reason })));
+        }).pipe(Effect.mapError((error) => new PublishDispatchFailed({ reason: error.reason })));
 
         return { queued: true };
       }),

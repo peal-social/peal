@@ -3,6 +3,7 @@ import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
 import * as Provider from "alchemy/Provider";
 import { Stage } from "alchemy/Stage";
+import * as Array from "effect/Array";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -38,11 +39,11 @@ const HttpsAlertWebhookUrlSchema = Schema.String.pipe(
 const resolveAlertWebhookUrl = (): Config.Config<Option.Option<string>> =>
   Config.option(Config.Redacted("AXIOM_ALERT_WEBHOOK_URL")).pipe(
     Config.flatMap((maybeRaw) => {
-      const trimmed = Option.map(maybeRaw, (raw) => Redacted.value(raw).trim()).pipe(
+      const maybeWebhookUrl = Option.map(maybeRaw, (raw) => Redacted.value(raw).trim()).pipe(
         Option.filter((value) => value.length > 0),
       );
 
-      if (Option.isNone(trimmed)) {
+      if (Option.isNone(maybeWebhookUrl)) {
         return Config.succeed(Option.none<string>());
       }
 
@@ -268,7 +269,9 @@ export const telemetryStackProgram = Effect.gen(function* () {
     ...(opsNotifier !== undefined ? [opsNotifier.id] : []),
     ...(telegramNotifier !== undefined ? [telegramNotifier.id] : []),
   ];
-  const notifierIds = attachedNotifierIds.length > 0 ? attachedNotifierIds : undefined;
+  const notifierIds = Array.isReadonlyArrayNonEmpty(attachedNotifierIds)
+    ? attachedNotifierIds
+    : undefined;
 
   const serverErrorSpansMonitor = yield* Axiom.Monitor("ServerErrorSpansMonitor", {
     alertOnNoData: false,

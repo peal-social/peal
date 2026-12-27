@@ -106,29 +106,37 @@ export const toWebhookDeliveryBody = (
 ): WebhookDeliveryBody =>
   Match.value(event).pipe(
     Match.discriminatorsExhaustive("type")({
-      "ad_change.approved": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "ad_change.failed": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "ad_change.proposed": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "ad_change.rejected": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "ad_change.rolled_back": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "ad_change.updated": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "ad_change.verified": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "analytics.synced": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "connection.connected": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "connection.reauth_required": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "connection.revoked": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "media.ready": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "post.failed": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "post.finished": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "post.partial": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "post.published": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "post.scheduled": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "post.unconfirmed": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "review.batch_created": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "review.decision_recorded": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "social_account.connected": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "social_account.disconnected": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
-      "social_account.reconnect_required": (e): WebhookDeliveryBody => buildDeliveryBody(e, meta),
+      "ad_change.approved": (toldEvent): WebhookDeliveryBody => buildDeliveryBody(toldEvent, meta),
+      "ad_change.failed": (toldEvent): WebhookDeliveryBody => buildDeliveryBody(toldEvent, meta),
+      "ad_change.proposed": (toldEvent): WebhookDeliveryBody => buildDeliveryBody(toldEvent, meta),
+      "ad_change.rejected": (toldEvent): WebhookDeliveryBody => buildDeliveryBody(toldEvent, meta),
+      "ad_change.rolled_back": (toldEvent): WebhookDeliveryBody =>
+        buildDeliveryBody(toldEvent, meta),
+      "ad_change.updated": (toldEvent): WebhookDeliveryBody => buildDeliveryBody(toldEvent, meta),
+      "ad_change.verified": (toldEvent): WebhookDeliveryBody => buildDeliveryBody(toldEvent, meta),
+      "analytics.synced": (toldEvent): WebhookDeliveryBody => buildDeliveryBody(toldEvent, meta),
+      "connection.connected": (toldEvent): WebhookDeliveryBody =>
+        buildDeliveryBody(toldEvent, meta),
+      "connection.reauth_required": (toldEvent): WebhookDeliveryBody =>
+        buildDeliveryBody(toldEvent, meta),
+      "connection.revoked": (toldEvent): WebhookDeliveryBody => buildDeliveryBody(toldEvent, meta),
+      "media.ready": (toldEvent): WebhookDeliveryBody => buildDeliveryBody(toldEvent, meta),
+      "post.failed": (toldEvent): WebhookDeliveryBody => buildDeliveryBody(toldEvent, meta),
+      "post.finished": (toldEvent): WebhookDeliveryBody => buildDeliveryBody(toldEvent, meta),
+      "post.partial": (toldEvent): WebhookDeliveryBody => buildDeliveryBody(toldEvent, meta),
+      "post.published": (toldEvent): WebhookDeliveryBody => buildDeliveryBody(toldEvent, meta),
+      "post.scheduled": (toldEvent): WebhookDeliveryBody => buildDeliveryBody(toldEvent, meta),
+      "post.unconfirmed": (toldEvent): WebhookDeliveryBody => buildDeliveryBody(toldEvent, meta),
+      "review.batch_created": (toldEvent): WebhookDeliveryBody =>
+        buildDeliveryBody(toldEvent, meta),
+      "review.decision_recorded": (toldEvent): WebhookDeliveryBody =>
+        buildDeliveryBody(toldEvent, meta),
+      "social_account.connected": (toldEvent): WebhookDeliveryBody =>
+        buildDeliveryBody(toldEvent, meta),
+      "social_account.disconnected": (toldEvent): WebhookDeliveryBody =>
+        buildDeliveryBody(toldEvent, meta),
+      "social_account.reconnect_required": (toldEvent): WebhookDeliveryBody =>
+        buildDeliveryBody(toldEvent, meta),
     }),
   );
 

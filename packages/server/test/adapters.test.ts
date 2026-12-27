@@ -31,13 +31,16 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
         let igContainerCounter = 0;
         let threadsContainerCounter = 0;
 
-        const fakePlatformHttp = PublicHttpFake((req) =>
+        const fakePlatformHttp = PublicHttpFake((request) =>
           Effect.gen(function* () {
-            yield* Ref.update(requestsRef, (items) => [...items, `${req.method} ${req.url}`]);
-            const parsedUrl = new URL(req.url);
+            yield* Ref.update(requestsRef, (items) => [
+              ...items,
+              `${request.method} ${request.url}`,
+            ]);
+            const parsedUrl = new URL(request.url);
 
             // 0. Synthetic zero-recompression media CDN downloads
-            if (req.url.startsWith("https://cdn.peal.example/") && req.method === "GET") {
+            if (request.url.startsWith("https://cdn.peal.example/") && request.method === "GET") {
               return {
                 body: "%PDF-1.4 synthetic-original-binary-payload",
                 headers: { "content-type": "application/octet-stream" },
@@ -47,8 +50,8 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
 
             // 1. LinkedIn (@distilled.cloud/linkedin) — Document / Image / Video uploads + Posts
             if (
-              req.url.includes("api.linkedin.com/rest/documents") &&
-              req.url.includes("initializeUpload")
+              request.url.includes("api.linkedin.com/rest/documents") &&
+              request.url.includes("initializeUpload")
             ) {
               return {
                 body: JSON.stringify({
@@ -63,8 +66,8 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             }
 
             if (
-              req.url.includes("api.linkedin.com/rest/images") &&
-              req.url.includes("initializeUpload")
+              request.url.includes("api.linkedin.com/rest/images") &&
+              request.url.includes("initializeUpload")
             ) {
               return {
                 body: JSON.stringify({
@@ -78,7 +81,10 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
               };
             }
 
-            if (req.url.startsWith("https://upload.linkedin.example/") && req.method === "PUT") {
+            if (
+              request.url.startsWith("https://upload.linkedin.example/") &&
+              request.method === "PUT"
+            ) {
               return {
                 body: "",
                 headers: { etag: '"etag-part-1"' },
@@ -86,7 +92,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
               };
             }
 
-            if (req.url.includes("api.linkedin.com/rest/posts") && req.method === "POST") {
+            if (request.url.includes("api.linkedin.com/rest/posts") && request.method === "POST") {
               return {
                 body: "{}",
                 headers: {
@@ -97,14 +103,17 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
               };
             }
 
-            if (req.url.includes("api.linkedin.com/rest/socialActions/") && req.method === "POST") {
+            if (
+              request.url.includes("api.linkedin.com/rest/socialActions/") &&
+              request.method === "POST"
+            ) {
               return {
                 body: JSON.stringify({ id: "comment_li_1" }),
                 status: 201,
               };
             }
 
-            if (req.url.includes("api.linkedin.com/rest/posts/urn%3Ali%3Ashare%3A9001")) {
+            if (request.url.includes("api.linkedin.com/rest/posts/urn%3Ali%3Ashare%3A9001")) {
               return {
                 body: JSON.stringify({
                   id: "urn:li:share:9001",
@@ -115,7 +124,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
               };
             }
 
-            if (req.url.includes("api.linkedin.com/rest/posts") && req.method === "GET") {
+            if (request.url.includes("api.linkedin.com/rest/posts") && request.method === "GET") {
               return {
                 body: JSON.stringify({
                   elements: [{ id: "urn:li:share:native_1", publishedAt: 1_765_700_000_000 }],
@@ -125,18 +134,18 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             }
 
             // 2. X (@distilled.cloud/x)
-            if (req.url.includes("api.x.com/2/media/upload") && req.method === "POST") {
+            if (request.url.includes("api.x.com/2/media/upload") && request.method === "POST") {
               return {
                 body: JSON.stringify({ data: { id: "x_media_1", media_key: "3_x_media_1" } }),
                 status: 200,
               };
             }
 
-            if (req.url.includes("api.x.com/2/media/metadata") && req.method === "POST") {
+            if (request.url.includes("api.x.com/2/media/metadata") && request.method === "POST") {
               return { body: JSON.stringify({ data: { id: "x_media_1" } }), status: 200 };
             }
 
-            if (req.url.includes("api.x.com/2/tweets") && req.method === "POST") {
+            if (request.url.includes("api.x.com/2/tweets") && request.method === "POST") {
               xPostCounter += 1;
 
               return {
@@ -147,7 +156,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
               };
             }
 
-            if (req.url.includes("api.x.com/2/tweets/tw_1") && req.method === "GET") {
+            if (request.url.includes("api.x.com/2/tweets/tw_1") && request.method === "GET") {
               return {
                 body: JSON.stringify({ data: { id: "tw_1", text: "ok" } }),
                 status: 200,
@@ -155,11 +164,19 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             }
 
             // 3. Instagram & Facebook (@distilled.cloud/meta-business)
-            if (matchesRoute(parsedUrl, "graph.facebook.com", "/media_publish")) {
+            if (
+              matchesRoute(parsedUrl, {
+                host: "graph.facebook.com",
+                pathFragment: "/media_publish",
+              })
+            ) {
               return { body: JSON.stringify({ id: "ig_media_live_1" }), status: 200 };
             }
 
-            if (matchesRoute(parsedUrl, "graph.facebook.com", "/media") && req.method === "POST") {
+            if (
+              matchesRoute(parsedUrl, { host: "graph.facebook.com", pathFragment: "/media" }) &&
+              request.method === "POST"
+            ) {
               igContainerCounter += 1;
 
               return {
@@ -168,7 +185,12 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
               };
             }
 
-            if (matchesRoute(parsedUrl, "graph.facebook.com", "/ig_media_live_1")) {
+            if (
+              matchesRoute(parsedUrl, {
+                host: "graph.facebook.com",
+                pathFragment: "/ig_media_live_1",
+              })
+            ) {
               return {
                 body: JSON.stringify({
                   id: "ig_media_live_1",
@@ -179,15 +201,26 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
               };
             }
 
-            if (matchesRoute(parsedUrl, "graph.facebook.com", "/photos") && req.method === "POST") {
+            if (
+              matchesRoute(parsedUrl, { host: "graph.facebook.com", pathFragment: "/photos" }) &&
+              request.method === "POST"
+            ) {
               return { body: JSON.stringify({ id: "page_100_photo_77" }), status: 200 };
             }
 
-            if (matchesRoute(parsedUrl, "graph.facebook.com", "/feed") && req.method === "POST") {
+            if (
+              matchesRoute(parsedUrl, { host: "graph.facebook.com", pathFragment: "/feed" }) &&
+              request.method === "POST"
+            ) {
               return { body: JSON.stringify({ id: "page_100_post_55" }), status: 200 };
             }
 
-            if (matchesRoute(parsedUrl, "graph.facebook.com", "/page_100_post_55")) {
+            if (
+              matchesRoute(parsedUrl, {
+                host: "graph.facebook.com",
+                pathFragment: "/page_100_post_55",
+              })
+            ) {
               return {
                 body: JSON.stringify({
                   id: "page_100_post_55",
@@ -199,7 +232,10 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
 
             // 4. TikTok Content Posting API v2 (Direct + Draft/Inbox + 5-min quarantine verify)
             if (
-              matchesRoutePrefix(parsedUrl, "open.tiktokapis.com", "/v2/post/publish/video/init/")
+              matchesRoutePrefix(parsedUrl, {
+                host: "open.tiktokapis.com",
+                pathPrefix: "/v2/post/publish/video/init/",
+              })
             ) {
               return {
                 body: JSON.stringify({ data: { publish_id: "tt_pub_direct_1" } }),
@@ -208,11 +244,10 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             }
 
             if (
-              matchesRoutePrefix(
-                parsedUrl,
-                "open.tiktokapis.com",
-                "/v2/post/publish/inbox/video/init/",
-              )
+              matchesRoutePrefix(parsedUrl, {
+                host: "open.tiktokapis.com",
+                pathPrefix: "/v2/post/publish/inbox/video/init/",
+              })
             ) {
               return {
                 body: JSON.stringify({ data: { publish_id: "tt_pub_inbox_1" } }),
@@ -221,7 +256,10 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             }
 
             if (
-              matchesRoutePrefix(parsedUrl, "open.tiktokapis.com", "/v2/post/publish/status/fetch/")
+              matchesRoutePrefix(parsedUrl, {
+                host: "open.tiktokapis.com",
+                pathPrefix: "/v2/post/publish/status/fetch/",
+              })
             ) {
               // Simulate TikTok private quarantine: PUBLISH_COMPLETE with empty publicaly_available_post_id!
               return {
@@ -239,7 +277,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             if (
               isHostOrSubdomain(parsedUrl, "googleapis.com") &&
               parsedUrl.pathname.includes("/channels") &&
-              req.method === "GET"
+              request.method === "GET"
             ) {
               return {
                 body: JSON.stringify({
@@ -259,7 +297,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             if (
               isHostOrSubdomain(parsedUrl, "googleapis.com") &&
               parsedUrl.pathname.includes("/playlistItems") &&
-              req.method === "GET"
+              request.method === "GET"
             ) {
               return {
                 body: JSON.stringify({
@@ -272,7 +310,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             if (
               isHostOrSubdomain(parsedUrl, "googleapis.com") &&
               parsedUrl.pathname.includes("videos") &&
-              req.method === "POST"
+              request.method === "POST"
             ) {
               return {
                 body: "",
@@ -287,7 +325,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             if (
               isHostOrSubdomain(parsedUrl, "googleapis.com") &&
               parsedUrl.searchParams.get("upload_id") === "yt_sess_1" &&
-              req.method === "PUT"
+              request.method === "PUT"
             ) {
               return { body: JSON.stringify({ id: "yt_short_42" }), status: 200 };
             }
@@ -295,7 +333,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             if (
               isHostOrSubdomain(parsedUrl, "googleapis.com") &&
               parsedUrl.pathname.includes("videos") &&
-              req.method === "GET"
+              request.method === "GET"
             ) {
               return {
                 body: JSON.stringify({
@@ -313,11 +351,19 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             }
 
             // 6. Threads (@distilled.cloud/meta-threads)
-            if (matchesRoute(parsedUrl, "graph.threads.net", "/threads_publish")) {
+            if (
+              matchesRoute(parsedUrl, {
+                host: "graph.threads.net",
+                pathFragment: "/threads_publish",
+              })
+            ) {
               return { body: JSON.stringify({ id: "th_post_7" }), status: 200 };
             }
 
-            if (matchesRoute(parsedUrl, "graph.threads.net", "/threads") && req.method === "POST") {
+            if (
+              matchesRoute(parsedUrl, { host: "graph.threads.net", pathFragment: "/threads" }) &&
+              request.method === "POST"
+            ) {
               threadsContainerCounter += 1;
 
               return {
@@ -333,7 +379,9 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
               return { body: JSON.stringify({ status: "FINISHED" }), status: 200 };
             }
 
-            if (matchesRoute(parsedUrl, "graph.threads.net", "/th_post_7")) {
+            if (
+              matchesRoute(parsedUrl, { host: "graph.threads.net", pathFragment: "/th_post_7" })
+            ) {
               return {
                 body: JSON.stringify({
                   id: "th_post_7",
@@ -344,7 +392,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             }
 
             // 7. Bluesky (@distilled.cloud/bluesky)
-            if (req.url.includes("com.atproto.repo.uploadBlob")) {
+            if (request.url.includes("com.atproto.repo.uploadBlob")) {
               return {
                 body: JSON.stringify({
                   blob: {
@@ -358,7 +406,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
               };
             }
 
-            if (req.url.includes("com.atproto.repo.createRecord")) {
+            if (request.url.includes("com.atproto.repo.createRecord")) {
               return {
                 body: JSON.stringify({
                   cid: "bafyreitestcid1",
@@ -368,7 +416,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
               };
             }
 
-            if (req.url.includes("com.atproto.repo.getRecord")) {
+            if (request.url.includes("com.atproto.repo.getRecord")) {
               return {
                 body: JSON.stringify({
                   cid: "bafyreitestcid1",
@@ -379,7 +427,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
               };
             }
 
-            if (req.url.includes("app.bsky.feed.getAuthorFeed")) {
+            if (request.url.includes("app.bsky.feed.getAuthorFeed")) {
               return {
                 body: JSON.stringify({
                   feed: [
@@ -402,11 +450,11 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             }
 
             // Standard Webhook targets
-            if (req.url.includes("hooks.northwind.example/peal-fail")) {
+            if (request.url.includes("hooks.northwind.example/peal-fail")) {
               return { body: '{"error":"upstream down"}', status: 503 };
             }
 
-            if (req.url.includes("hooks.northwind.example/peal")) {
+            if (request.url.includes("hooks.northwind.example/peal")) {
               return { body: '{"ok":true}', status: 200 };
             }
 
@@ -443,10 +491,10 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
 
           // 2. X guardrail hard-blocks link posts on Peal Cloud (even if xLinkGuardrailApproved is true)
           // and allows approved threads in self-hosted / BYO X App mode
-          const x = registry.get("x");
+          const xAdapter = registry.get("x");
           const xCreds = makeTestCreds("x_user_1", "@northwind");
           const cloudBlockedLink = yield* Effect.exit(
-            x.publish({
+            xAdapter.publish({
               blockXLinkPosts: true,
               credentials: xCreds,
               media: [],
@@ -458,7 +506,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
           expect(Exit.isFailure(cloudBlockedLink)).toBe(true);
 
           const blockedLink = yield* Effect.exit(
-            x.publish({
+            xAdapter.publish({
               credentials: xCreds,
               media: [],
               targetOptions: { platform: "x" },
@@ -468,7 +516,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
           );
           expect(Exit.isFailure(blockedLink)).toBe(true);
 
-          const xThread = yield* x.publish({
+          const xThread = yield* xAdapter.publish({
             credentials: xCreds,
             media: [],
             targetOptions: { platform: "x" },
@@ -477,7 +525,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             xLinkGuardrailApproved: true,
           });
           expect(xThread.threadIds).toEqual(["tw_1", "tw_2"]);
-          const xLive = yield* x.verifyLive(xCreds, "tw_1");
+          const xLive = yield* xAdapter.verifyLive(xCreds, "tw_1");
           expect(xLive.publiclyVisible).toBe(true);
 
           // 3. Instagram Stories (photo) + Reels (video) + Carousel
@@ -657,11 +705,11 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
         let googleBudgetRollbackTarget = "";
         let googleCriterionRemoved = "";
 
-        const fakeAdsHttp = PublicHttpFake((req) => {
-          const parsedUrl = new URL(req.url);
+        const fakeAdsHttp = PublicHttpFake((request) => {
+          const parsedUrl = new URL(request.url);
 
           // Meta Ads (@distilled.cloud/meta-business)
-          if (matchesRoute(parsedUrl, "graph.facebook.com", "/insights")) {
+          if (matchesRoute(parsedUrl, { host: "graph.facebook.com", pathFragment: "/insights" })) {
             return {
               body: JSON.stringify({
                 data: [
@@ -681,34 +729,51 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
           }
 
           if (
-            matchesRoute(parsedUrl, "graph.facebook.com", "/act_555001/campaigns") &&
-            req.method === "POST"
+            matchesRoute(parsedUrl, {
+              host: "graph.facebook.com",
+              pathFragment: "/act_555001/campaigns",
+            }) &&
+            request.method === "POST"
           ) {
             return { body: JSON.stringify({ id: "meta_created_99" }), status: 200 };
           }
 
           if (
-            matchesRoute(parsedUrl, "graph.facebook.com", "/act_555001/adsets") &&
-            req.method === "POST"
+            matchesRoute(parsedUrl, {
+              host: "graph.facebook.com",
+              pathFragment: "/act_555001/adsets",
+            }) &&
+            request.method === "POST"
           ) {
             return { body: JSON.stringify({ id: "meta_adset_99" }), status: 200 };
           }
 
           if (
-            matchesRoute(parsedUrl, "graph.facebook.com", "/act_555001/adcreatives") &&
-            req.method === "POST"
+            matchesRoute(parsedUrl, {
+              host: "graph.facebook.com",
+              pathFragment: "/act_555001/adcreatives",
+            }) &&
+            request.method === "POST"
           ) {
             return { body: JSON.stringify({ id: "meta_creative_99" }), status: 200 };
           }
 
           if (
-            matchesRoute(parsedUrl, "graph.facebook.com", "/act_555001/ads") &&
-            req.method === "POST"
+            matchesRoute(parsedUrl, {
+              host: "graph.facebook.com",
+              pathFragment: "/act_555001/ads",
+            }) &&
+            request.method === "POST"
           ) {
             return { body: JSON.stringify({ id: "meta_ad_99" }), status: 200 };
           }
 
-          if (matchesRoute(parsedUrl, "graph.facebook.com", "/meta_other_acct_camp")) {
+          if (
+            matchesRoute(parsedUrl, {
+              host: "graph.facebook.com",
+              pathFragment: "/meta_other_acct_camp",
+            })
+          ) {
             return {
               body: JSON.stringify({
                 account_id: "999999",
@@ -720,8 +785,13 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
             };
           }
 
-          if (matchesRoute(parsedUrl, "graph.facebook.com", "/meta_created_99")) {
-            if (req.method === "POST") {
+          if (
+            matchesRoute(parsedUrl, {
+              host: "graph.facebook.com",
+              pathFragment: "/meta_created_99",
+            })
+          ) {
+            if (request.method === "POST") {
               metaCreatedDeleted = true;
 
               return { body: JSON.stringify({ success: true }), status: 200 };
@@ -738,9 +808,11 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
             };
           }
 
-          if (matchesRoute(parsedUrl, "graph.facebook.com", "/meta_camp_1")) {
-            if (req.method === "POST") {
-              metaBudget = req.url.includes("5000") ? "5000" : "7500";
+          if (
+            matchesRoute(parsedUrl, { host: "graph.facebook.com", pathFragment: "/meta_camp_1" })
+          ) {
+            if (request.method === "POST") {
+              metaBudget = request.url.includes("5000") ? "5000" : "7500";
 
               return { body: JSON.stringify({ success: true }), status: 200 };
             }
@@ -757,9 +829,14 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
           }
 
           // Google Ads v26 (@distilled.cloud/gcp/googleads_v26)
-          if (matchesRoute(parsedUrl, "googleads.googleapis.com", "googleAds:search")) {
+          if (
+            matchesRoute(parsedUrl, {
+              host: "googleads.googleapis.com",
+              pathFragment: "googleAds:search",
+            })
+          ) {
             const bodyText =
-              req.body._tag === "Uint8Array" ? new TextDecoder().decode(req.body.body) : "";
+              request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
             if (bodyText.includes("FROM campaign_criterion")) {
               return {
                 body: JSON.stringify({
@@ -805,7 +882,12 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
             };
           }
 
-          if (matchesRoute(parsedUrl, "googleads.googleapis.com", "campaignBudgets:mutate")) {
+          if (
+            matchesRoute(parsedUrl, {
+              host: "googleads.googleapis.com",
+              pathFragment: "campaignBudgets:mutate",
+            })
+          ) {
             googleBudgetRollbackTarget = "customers/1234567890/campaignBudgets/445566";
             googleBudgetMicros = googleBudgetMicros === "50000000" ? "75000000" : "50000000";
 
@@ -817,7 +899,12 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
             };
           }
 
-          if (matchesRoute(parsedUrl, "googleads.googleapis.com", "campaignCriteria:mutate")) {
+          if (
+            matchesRoute(parsedUrl, {
+              host: "googleads.googleapis.com",
+              pathFragment: "campaignCriteria:mutate",
+            })
+          ) {
             if (googleCriterionRemoved.length === 0) {
               googleCriterionRemoved = "created";
             } else {
@@ -832,7 +919,12 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
             };
           }
 
-          if (matchesRoute(parsedUrl, "googleads.googleapis.com", "campaigns:mutate")) {
+          if (
+            matchesRoute(parsedUrl, {
+              host: "googleads.googleapis.com",
+              pathFragment: "campaigns:mutate",
+            })
+          ) {
             googleStatus = googleStatus === "ENABLED" ? "PAUSED" : "ENABLED";
 
             return {

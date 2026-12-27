@@ -40,7 +40,7 @@ const renderSwitchCopy = <M>(
     );
 
 /** Toggle switch built on `effect/ui/kit`'s `Switch`. */
-export const PealSwitch = <M>(h: Html.H<M>, options: PealSwitchOptions<M>) => {
+export const pealSwitch = <M>(h: Html.H<M>, options: PealSwitchOptions<M>) => {
   const rightAligned = options.align === "right";
   const described = options.description !== undefined;
 

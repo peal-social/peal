@@ -13,17 +13,17 @@ import {
   LoadTikTokCreatorInfoCommand,
 } from "../src/app/AppCommands.ts";
 import { AppNavigation } from "../src/app/AppHelpers.ts";
-import { AnalyticsView } from "../src/features/analytics/AnalyticsView.ts";
-import { AuthScreenView, InviteAcceptView } from "../src/features/auth/AuthViews.ts";
+import { analyticsView } from "../src/features/analytics/AnalyticsView.ts";
+import { authScreenView, inviteAcceptView } from "../src/features/auth/AuthViews.ts";
 import {
-  ComposerView,
+  composerView,
   evaluateComposerDraft,
   makeDefaultComposerDraft,
 } from "../src/features/composer/ComposerView.ts";
-import { AppModals } from "../src/features/modals/AppModals.ts";
-import { ClientConnectView } from "../src/features/review/ClientConnectView.ts";
-import { ExternalReviewView } from "../src/features/review/ExternalReviewView.ts";
-import { WorkspaceBillingSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
+import { appModals } from "../src/features/modals/AppModals.ts";
+import { clientConnectView } from "../src/features/review/ClientConnectView.ts";
+import { externalReviewView } from "../src/features/review/ExternalReviewView.ts";
+import { workspaceBillingSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import {
@@ -100,8 +100,8 @@ describe("Platform compliance UI and branding invariants", () => {
     ]);
     assert.isTrue(missingPrivacy.hasBlockingIssues);
     assert.isTrue(
-      missingPrivacy.platformValidations.some((v) =>
-        v.issues.some((i) => i.code === "tiktok_privacy_level_required"),
+      missingPrivacy.platformValidations.some((validation) =>
+        validation.issues.some((issue) => issue.code === "tiktok_privacy_level_required"),
       ),
     );
 
@@ -127,8 +127,8 @@ describe("Platform compliance UI and branding invariants", () => {
     assert.isTrue(blockedByCreator.hasBlockingIssues);
     const ttIssueCodes =
       blockedByCreator.platformValidations
-        .find((v) => v.platform === "tiktok")
-        ?.issues.map((i) => i.code) ?? [];
+        .find((validation) => validation.platform === "tiktok")
+        ?.issues.map((issue) => issue.code) ?? [];
     assert.include(ttIssueCodes, "tiktok_creator_cannot_post");
     assert.include(ttIssueCodes, "tiktok_privacy_not_allowed");
     assert.include(ttIssueCodes, "tiktok_video_exceeds_creator_duration");
@@ -196,8 +196,8 @@ describe("Platform compliance UI and branding invariants", () => {
     assert.isTrue(liveLoading.hasBlockingIssues);
     assert.include(
       liveLoading.platformValidations
-        .find((v) => v.platform === "tiktok")
-        ?.issues.map((i) => i.code) ?? [],
+        .find((validation) => validation.platform === "tiktok")
+        ?.issues.map((issue) => issue.code) ?? [],
       "tiktok_creator_info_loading",
     );
 
@@ -218,8 +218,8 @@ describe("Platform compliance UI and branding invariants", () => {
     assert.isTrue(liveError.hasBlockingIssues);
     assert.include(
       liveError.platformValidations
-        .find((v) => v.platform === "tiktok")
-        ?.issues.map((i) => i.code) ?? [],
+        .find((validation) => validation.platform === "tiktok")
+        ?.issues.map((issue) => issue.code) ?? [],
       "tiktok_creator_info_unavailable",
     );
   });
@@ -253,7 +253,7 @@ describe("Platform compliance UI and branding invariants", () => {
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            ComposerView(h, {
+            composerView(h, {
               connections: [tiktokConnection, youtubeConnection],
               draft,
               mediaAssets: [sampleVideo],
@@ -307,7 +307,7 @@ describe("Platform compliance UI and branding invariants", () => {
         // YouTube first comment defaults fail-closed when youtubeFirstCommentEnabled is omitted
         assert.notInclude(composerHtml.html, "composer-first-comment");
 
-        // YouTube-only AnalyticsView hides misleading Impressions 0 / 0% summary chart
+        // YouTube-only analyticsView hides misleading Impressions 0 / 0% summary chart
         const ytOnlyProbe = Html.component({
           message: ProbeMessage,
           model: Schema.Null,
@@ -316,7 +316,7 @@ describe("Platform compliance UI and branding invariants", () => {
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            AnalyticsView(h, {
+            analyticsView(h, {
               activeMetric: "impressions",
               chartRange: "7d",
               hoveredChartIndex: null,
@@ -346,7 +346,7 @@ describe("Platform compliance UI and branding invariants", () => {
         assert.include(ytOnlyHtml.html, "YouTube Data API v3");
         assert.notInclude(ytOnlyHtml.html, "YouTube Data API totals");
 
-        // AnalyticsView separates YouTube Data API v3 metrics from non-YouTube totals
+        // analyticsView separates YouTube Data API v3 metrics from non-YouTube totals
         const mixedMetrics: readonly SampleOrganicMetric[] = [
           {
             comments: 10,
@@ -382,7 +382,7 @@ describe("Platform compliance UI and branding invariants", () => {
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            AnalyticsView(h, {
+            analyticsView(h, {
               activeMetric: "impressions",
               chartRange: "7d",
               hoveredChartIndex: null,
@@ -401,7 +401,7 @@ describe("Platform compliance UI and branding invariants", () => {
         assert.include(analyticsHtml.html, "YouTube Data API v3");
         assert.include(analyticsHtml.html, "Video views");
 
-        // ClientConnectView uses official TikTok label, currency-agnostic caps text, and Cloud-gated legal links
+        // clientConnectView uses official TikTok label, currency-agnostic caps text, and Cloud-gated legal links
         const ClientConnectProbe = Html.component({
           message: ProbeMessage,
           model: Schema.Null,
@@ -410,7 +410,7 @@ describe("Platform compliance UI and branding invariants", () => {
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            ClientConnectView(h, {
+            clientConnectView(h, {
               allowedAdNetworks: ["meta", "google"],
               allowedPlatforms: ["tiktok", "youtube"],
               connectedPlatforms: [],
@@ -432,7 +432,7 @@ describe("Platform compliance UI and branding invariants", () => {
         assert.include(connectHtml.html, "https://www.youtube.com/t/terms");
         assert.include(connectHtml.html, "https://myaccount.google.com/permissions");
 
-        // Self-hosted ClientConnectView omits Peal Cloud legal links while keeping YouTube/Google terms
+        // Self-hosted clientConnectView omits Peal Cloud legal links while keeping YouTube/Google terms
         const SelfHostedConnectProbe = Html.component({
           message: ProbeMessage,
           model: Schema.Null,
@@ -441,7 +441,7 @@ describe("Platform compliance UI and branding invariants", () => {
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            ClientConnectView(h, {
+            clientConnectView(h, {
               allowedAdNetworks: ["google"],
               allowedPlatforms: ["youtube"],
               connectedPlatforms: [],
@@ -460,7 +460,7 @@ describe("Platform compliance UI and branding invariants", () => {
         assert.include(selfHostedConnectHtml.html, "https://www.youtube.com/t/terms");
         assert.include(selfHostedConnectHtml.html, "https://myaccount.google.com/permissions");
 
-        // AuthScreenView hides unconfigured Google & GitHub providers and omits Cloud terms on self-hosted
+        // authScreenView hides unconfigured Google & GitHub providers and omits Cloud terms on self-hosted
         const AuthHiddenProbe = Html.component({
           message: ProbeMessage,
           model: Schema.Null,
@@ -469,7 +469,7 @@ describe("Platform compliance UI and branding invariants", () => {
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            AuthScreenView(h, {
+            authScreenView(h, {
               authEmail: "",
               authError: null,
               authName: "",
@@ -507,7 +507,7 @@ describe("Platform compliance UI and branding invariants", () => {
         assert.notInclude(authHiddenHtml.html, "https://peal.social/legal/terms-of-service");
         assert.notInclude(authHiddenHtml.html, "https://peal.social/legal/privacy-policy");
 
-        // AuthScreenView displays Peal Cloud terms notice when showCloudTermsNotice is true
+        // authScreenView displays Peal Cloud terms notice when showCloudTermsNotice is true
         const AuthCloudTermsProbe = Html.component({
           message: ProbeMessage,
           model: Schema.Null,
@@ -516,7 +516,7 @@ describe("Platform compliance UI and branding invariants", () => {
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            AuthScreenView(h, {
+            authScreenView(h, {
               authEmail: "",
               authError: null,
               authName: "",
@@ -571,7 +571,7 @@ describe("Platform compliance UI and branding invariants", () => {
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            WorkspaceBillingSettingsView(h, {
+            workspaceBillingSettingsView(h, {
               onChangePlanTier: () => ProbeMessage.Noop(),
               onChangeXBillingMode: () => ProbeMessage.Noop(),
               onOpenCancelPlanModal: ProbeMessage.Noop(),
@@ -603,7 +603,7 @@ describe("Platform compliance UI and branding invariants", () => {
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            WorkspaceBillingSettingsView(h, {
+            workspaceBillingSettingsView(h, {
               onChangePlanTier: () => ProbeMessage.Noop(),
               onChangeXBillingMode: () => ProbeMessage.Noop(),
               onOpenCancelPlanModal: ProbeMessage.Noop(),
@@ -640,7 +640,7 @@ describe("Platform compliance UI and branding invariants", () => {
           update: { Noop: ($) => $.model },
           view: (h) =>
             h.div.children(
-              AppModals(h, {
+              appModals(h, {
                 activeModal: "addConnection",
                 apiKeyName: "",
                 apiKeyPreset: "all",
@@ -707,7 +707,7 @@ describe("Platform compliance UI and branding invariants", () => {
           update: { Noop: ($) => $.model },
           view: (h) =>
             h.div.children(
-              AppModals(h, {
+              appModals(h, {
                 activeModal: "withdrawContract",
                 apiKeyName: "",
                 apiKeyPreset: "all",
@@ -780,7 +780,7 @@ describe("Platform compliance UI and branding invariants", () => {
           update: { Noop: ($) => $.model },
           view: (h) =>
             h.div.children(
-              AppModals(h, {
+              appModals(h, {
                 accountEmail: "claire@example.com",
                 activeModal: "cancelPlan",
                 apiKeyName: "",
@@ -841,7 +841,7 @@ describe("Platform compliance UI and branding invariants", () => {
         assert.include(cancelModalHtml.html, "claire@example.com");
 
         // Delete workspace modal warns when an active paid subscription will terminate immediately without refund
-        const makeDeleteWsProbe = (ws: typeof demoWorkspace) =>
+        const makeDeleteWsProbe = (workspace: typeof demoWorkspace) =>
           Html.component({
             message: ProbeMessage,
             model: Schema.Null,
@@ -851,7 +851,7 @@ describe("Platform compliance UI and branding invariants", () => {
             update: { Noop: ($) => $.model },
             view: (h) =>
               h.div.children(
-                AppModals(h, {
+                appModals(h, {
                   activeModal: "deleteWorkspace",
                   apiKeyName: "",
                   apiKeyPreset: "all",
@@ -899,7 +899,7 @@ describe("Platform compliance UI and branding invariants", () => {
                   uploadFilename: "",
                   webhookEvents: [],
                   webhookUrl: "",
-                  workspace: ws,
+                  workspace: workspace,
                 }),
               ),
           });
@@ -923,7 +923,7 @@ describe("Platform compliance UI and branding invariants", () => {
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            ComposerView(h, {
+            composerView(h, {
               connections: [tiktokConnection],
               draft: {
                 ...makeDefaultComposerDraft([tiktokConnection], "UTC"),
@@ -976,7 +976,7 @@ describe("Platform compliance UI and branding invariants", () => {
           Layer.mergeAll(
             Router.memory({ routes: AppRoute, url: initialPath }),
             WorkspaceSnapshotQuery.layerSample,
-            makeAppPersistenceLayer("user_tt_app_test", "ws_tt_a"),
+            makeAppPersistenceLayer({ userId: "user_tt_app_test", workspaceId: "ws_tt_a" }),
           );
 
         const wsA = {
@@ -1245,7 +1245,7 @@ describe("Platform compliance UI and branding invariants", () => {
   );
 
   it.effect(
-    "renders GDPR privacy notices on ExternalReviewView and InviteAcceptView and gates Peal Cloud legal links on showLegalLinks",
+    "renders GDPR privacy notices on externalReviewView and inviteAcceptView and gates Peal Cloud legal links on showLegalLinks",
     () =>
       Effect.gen(function* () {
         const makeReviewProbe = (showLegalLinks: boolean) =>
@@ -1257,7 +1257,7 @@ describe("Platform compliance UI and branding invariants", () => {
             init: ($) => $.set(null),
             update: { Noop: ($) => $.model },
             view: (h) =>
-              ExternalReviewView(h, {
+              externalReviewView(h, {
                 commentDrafts: {},
                 decisions: [],
                 onChangeComment: () => ProbeMessage.Noop(),
@@ -1293,7 +1293,7 @@ describe("Platform compliance UI and branding invariants", () => {
             init: ($) => $.set(null),
             update: { Noop: ($) => $.model },
             view: (h) =>
-              InviteAcceptView(h, {
+              inviteAcceptView(h, {
                 authenticated: false,
                 error: null,
                 onAccept: ProbeMessage.Noop(),

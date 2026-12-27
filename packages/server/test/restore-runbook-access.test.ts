@@ -26,7 +26,10 @@ const runbook = readFileSync(
   "utf-8",
 );
 
-const between = (text: string, start: string, end: string): string => {
+const between = (
+  text: string,
+  { end, start }: { readonly end: string; readonly start: string },
+): string => {
   const from = text.indexOf(start);
   const to = text.indexOf(end, from + start.length);
   if (from === -1 || to === -1) {
@@ -36,17 +39,15 @@ const between = (text: string, start: string, end: string): string => {
   return text.slice(from + start.length, to);
 };
 
-const accessQuery = between(runbook, "cat > access.sql <<'SQL'\n", "\nSQL");
-const rolesQuery = between(runbook, "cat > roles.sql <<'SQL'\n", "\nSQL");
-const auditQuery = between(
-  runbook,
-  "in the audit events of `peal_damaged`:\n\n```sql\n",
-  "\n```",
-).replace("<backup-started-at-utc>", "2026-12-01T00:00:00Z");
+const accessQuery = between(runbook, { end: "\nSQL", start: "cat > access.sql <<'SQL'\n" });
+const rolesQuery = between(runbook, { end: "\nSQL", start: "cat > roles.sql <<'SQL'\n" });
+const auditQuery = between(runbook, {
+  end: "\n```",
+  start: "in the audit events of `peal_damaged`:\n\n```sql\n",
+}).replace("<backup-started-at-utc>", "2026-12-01T00:00:00Z");
 const endAllAccess = between(
   runbook.slice(runbook.indexOf("### If `peal_damaged` cannot be compared")),
-  "```sql\nBEGIN;\n",
-  "\nCOMMIT;\n```",
+  { end: "\nCOMMIT;\n```", start: "```sql\nBEGIN;\n" },
 ).split("\n");
 
 const decodeLines = Schema.decodeUnknownSync(
@@ -235,8 +236,12 @@ const withdrawAccess = Effect.gen(function* () {
 
   yield* store.revokeApiKey(workspaceId, "key_revoked");
   yield* store.revokeWebhookEndpoint(workspaceId, "hook_revoked");
-  yield* store.deleteEncryptedToken(workspaceId, "soc_revoked");
-  yield* store.updateTokenXAnalyticsOptIn(workspaceId, "soc_kept", false);
+  yield* store.deleteEncryptedToken({ workspaceId, accountRefId: "soc_revoked" });
+  yield* store.updateTokenXAnalyticsOptIn({
+    workspaceId,
+    accountRefId: "soc_kept",
+    enabled: false,
+  });
 
   const safety = yield* platform.getAdAccountSafety(workspaceId, "ad_revoked");
   if (Option.isSome(safety)) {

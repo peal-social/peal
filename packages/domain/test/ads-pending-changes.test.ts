@@ -20,7 +20,10 @@ const expectCommitted = (world: World, dailyBudgetCents: number) =>
 const statusOf = (world: World, proposalId: string) =>
   world.view.pipe(Effect.map((ads) => ads.proposals[proposalId]?.status));
 
-const expectStatus = (world: World, proposalId: string, status: string) =>
+const expectStatus = (
+  world: World,
+  { proposalId, status }: { readonly proposalId: string; readonly status: string },
+) =>
   statusOf(world, proposalId).pipe(
     Effect.map((current) => {
       expect(current).toBe(status);
@@ -50,7 +53,13 @@ const expectRollback = (world: World, proposalId: AdChangeProposalId, rejection:
 const setBudget = (world: World, id: string, dailyBudgetCents: number) =>
   world.change({ dailyBudgetCents, id, kind: "updateBudget", targetRef: "camp_1" });
 
-const resume = (id: string, targetRef: string, dailyBudgetCents: number) => ({
+const resume = (
+  id: string,
+  {
+    dailyBudgetCents,
+    targetRef,
+  }: { readonly dailyBudgetCents: number; readonly targetRef: string },
+) => ({
   dailyBudgetCents,
   id,
   kind: "resumeCampaign" as const,
@@ -73,7 +82,9 @@ describe("the room a lower budget or a pause makes", () => {
         kind: "updateBudget",
         targetRef: "camp_a",
       });
-      const other = yield* world.propose(resume("prop_resume", "camp_b", 40_000));
+      const other = yield* world.propose(
+        resume("prop_resume", { dailyBudgetCents: 40_000, targetRef: "camp_b" }),
+      );
       yield* world.outsidePeal("camp_a", { dailyBudgetCents: 85_000 });
 
       const lowered = yield* world.approve(lower, { seenDailyBudgetCents: 50_000 });
@@ -81,7 +92,7 @@ describe("the room a lower budget or a pause makes", () => {
       expect([lowered, resumed]).toEqual([null, "AdSpendCeilingExceeded"]);
 
       yield* world.settle;
-      yield* expectStatus(world, lower, "failed");
+      yield* expectStatus(world, { proposalId: lower, status: "failed" });
       expect(world.network.get("camp_b")?.active).toBe(false);
       yield* expectCommitted(world, 90_000);
     }).pipe(Effect.provide(world.layer));
@@ -106,12 +117,16 @@ describe("the room a lower budget or a pause makes", () => {
       world.hooks.interruptBefore = false;
       expect(pause.rejected).toBeNull();
 
-      const early = yield* world.change(resume("prop_early", "camp_b", 50_000));
+      const early = yield* world.change(
+        resume("prop_early", { dailyBudgetCents: 50_000, targetRef: "camp_b" }),
+      );
       expect(early.rejected).toBe("AdSpendCeilingExceeded");
 
       yield* world.deliverAgain(pause.proposalId);
       yield* expectCommitted(world, 0);
-      const later = yield* world.change(resume("prop_later", "camp_b", 50_000));
+      const later = yield* world.change(
+        resume("prop_later", { dailyBudgetCents: 50_000, targetRef: "camp_b" }),
+      );
       expect(later.rejected).toBeNull();
       yield* expectCommitted(world, 50_000);
     }).pipe(Effect.provide(world.layer));
@@ -140,14 +155,16 @@ describe("the room a lower budget or a pause makes", () => {
       yield* world.settle;
       yield* expectCommitted(world, 90_000);
 
-      const early = yield* world.change(resume("prop_early", "camp_b", 50_000));
+      const early = yield* world.change(
+        resume("prop_early", { dailyBudgetCents: 50_000, targetRef: "camp_b" }),
+      );
       expect(early.rejected).toBe("AdSpendCeilingExceeded");
 
       // Without a clear answer, the campaign may still run on the raised budget.
       yield* world.configure({ ...CEILING, enableWrites: false });
       world.hooks.interruptBefore = false;
       yield* world.deliverAgain(pause);
-      yield* expectStatus(world, pause, "failed");
+      yield* expectStatus(world, { proposalId: pause, status: "failed" });
       yield* expectCommitted(world, 90_000);
     }).pipe(Effect.provide(world.layer));
   });
@@ -161,8 +178,12 @@ describe("the room a lower budget or a pause makes", () => {
     return Effect.gen(function* () {
       yield* world.connect;
       yield* world.configure(CEILING);
-      const started = yield* world.change(resume("prop_go", "camp_a", 90_000));
-      const other = yield* world.propose(resume("prop_other", "camp_b", 50_000));
+      const started = yield* world.change(
+        resume("prop_go", { dailyBudgetCents: 90_000, targetRef: "camp_a" }),
+      );
+      const other = yield* world.propose(
+        resume("prop_other", { dailyBudgetCents: 50_000, targetRef: "camp_b" }),
+      );
 
       const undone = yield* world.rollback(started.proposalId);
       const early = yield* world.approve(other, { seenDailyBudgetCents: 50_000 });
@@ -191,7 +212,7 @@ describe("the room a lower budget or a pause makes", () => {
       yield* expectApproval(world, pause, 0, null);
       yield* world.settle;
 
-      yield* expectStatus(world, pause, "failed");
+      yield* expectStatus(world, { proposalId: pause, status: "failed" });
       yield* expectCommitted(world, 60_000);
     }).pipe(Effect.provide(world.layer));
   });
@@ -207,7 +228,9 @@ describe("the room a lower budget or a pause makes", () => {
       world.hooks.interruptBefore = false;
 
       // Started on its old budget while the new one still waits.
-      const started = yield* world.change(resume("prop_go", "camp_1", 40_000));
+      const started = yield* world.change(
+        resume("prop_go", { dailyBudgetCents: 40_000, targetRef: "camp_1" }),
+      );
       expect([raise.rejected, started.rejected]).toEqual([null, null]);
       yield* world.deliverAgain(raise.proposalId);
 
@@ -231,14 +254,20 @@ describe("two changes to one campaign that wait at the same time", () => {
       world.hooks.interruptBefore = true;
       const raise = yield* setBudget(world, "prop_raise", 60_000);
       world.hooks.interruptBefore = false;
-      const started = yield* world.change(resume("prop_go", "camp_1", 40_000));
+      const started = yield* world.change(
+        resume("prop_go", { dailyBudgetCents: 40_000, targetRef: "camp_1" }),
+      );
       expect([raise.rejected, started.rejected]).toEqual([null, null]);
       yield* expectCommitted(world, 60_000);
 
-      const early = yield* world.change(resume("prop_early", "camp_2", 60_000));
+      const early = yield* world.change(
+        resume("prop_early", { dailyBudgetCents: 60_000, targetRef: "camp_2" }),
+      );
       expect(early.rejected).toBe("AdSpendCeilingExceeded");
       yield* world.sync();
-      const synced = yield* world.change(resume("prop_synced", "camp_2", 60_000));
+      const synced = yield* world.change(
+        resume("prop_synced", { dailyBudgetCents: 60_000, targetRef: "camp_2" }),
+      );
       expect(synced.rejected).toBe("AdSpendCeilingExceeded");
 
       yield* world.deliverAgain(raise.proposalId);
@@ -269,10 +298,12 @@ describe("two changes to one campaign that wait at the same time", () => {
       world.hooks.refusals = 1;
       yield* world.deliverAgain(pause.proposalId);
 
-      yield* expectStatus(world, pause.proposalId, "failed");
+      yield* expectStatus(world, { proposalId: pause.proposalId, status: "failed" });
       expect(world.network.get("camp_1")).toEqual({ active: true, dailyBudgetCents: 60_000 });
       yield* expectCommitted(world, 60_000);
-      const early = yield* world.change(resume("prop_early", "camp_2", 45_000));
+      const early = yield* world.change(
+        resume("prop_early", { dailyBudgetCents: 45_000, targetRef: "camp_2" }),
+      );
       expect(early.rejected).toBe("AdSpendCeilingExceeded");
 
       // Both are over, so the next sync says what runs.
@@ -297,16 +328,24 @@ describe("an account whose running campaigns were never read", () => {
       yield* world.connectUnread;
       yield* world.configure(CEILING);
       for (const change of [
-        resume("prop_resume", "camp_1", 50_000),
-        { ...resume("prop_raise", "camp_2", 95_000), kind: "updateBudget" as const },
-        { ...resume("prop_new", "new", 5000), kind: "createPausedCampaign" as const },
+        resume("prop_resume", { dailyBudgetCents: 50_000, targetRef: "camp_1" }),
+        {
+          ...resume("prop_raise", { dailyBudgetCents: 95_000, targetRef: "camp_2" }),
+          kind: "updateBudget" as const,
+        },
+        {
+          ...resume("prop_new", { dailyBudgetCents: 5000, targetRef: "new" }),
+          kind: "createPausedCampaign" as const,
+        },
       ]) {
         expect((yield* world.change(change)).rejected).toBe("AdRunningBudgetsUnread");
       }
       expect(world.applied).toEqual([]);
 
       yield* world.sync();
-      const over = yield* world.change(resume("prop_after", "camp_1", 50_000));
+      const over = yield* world.change(
+        resume("prop_after", { dailyBudgetCents: 50_000, targetRef: "camp_1" }),
+      );
       expect(over.rejected).toBe("AdSpendCeilingExceeded");
     }).pipe(Effect.provide(world.layer));
   });
@@ -345,11 +384,15 @@ describe("an account whose running campaigns were never read", () => {
       yield* world.connect;
       yield* world.connectUnread;
       yield* world.configure(CEILING);
-      const early = yield* world.change(resume("prop_early", "camp_1", 50_000));
+      const early = yield* world.change(
+        resume("prop_early", { dailyBudgetCents: 50_000, targetRef: "camp_1" }),
+      );
       expect(early.rejected).toBe("AdRunningBudgetsUnread");
 
       yield* world.sync();
-      const later = yield* world.change(resume("prop_later", "camp_1", 50_000));
+      const later = yield* world.change(
+        resume("prop_later", { dailyBudgetCents: 50_000, targetRef: "camp_1" }),
+      );
       expect(later.rejected).toBeNull();
     }).pipe(Effect.provide(world.layer));
   });
@@ -433,7 +476,7 @@ describe("a change that stops before Peal recorded how it ended", () => {
       world.hooks.interruptCommand = "";
       yield* world.deliverAgain(proposalId);
 
-      yield* expectStatus(world, proposalId, "verified");
+      yield* expectStatus(world, { proposalId, status: "verified" });
       expect(world.network.get("camp_1")?.dailyBudgetCents).toBe(12_000);
       yield* expectCommitted(world, 20_000);
     }).pipe(Effect.provide(world.layer));
@@ -498,7 +541,7 @@ describe("a status change that is delivered again after it ran", () => {
 
         yield* expectRollback(world, proposalId, null);
         yield* world.settle;
-        yield* expectStatus(world, proposalId, "rolledBack");
+        yield* expectStatus(world, { proposalId, status: "rolledBack" });
         expect(world.network.get(targetRef)?.active).toBe(startsActive);
       }
       yield* expectCommitted(world, 30_000);

@@ -1,4 +1,7 @@
 import { socialPlatformMeta } from "@peal/ui/app";
+import * as Array from "effect/Array";
+import { pipe } from "effect/Function";
+import * as Predicate from "effect/Predicate";
 import type { Html } from "effect/ui/html";
 import type { ReviewPart, ReviewTarget } from "../../state/ReviewContent.ts";
 import type { SamplePost } from "../../state/WorkspaceData.ts";
@@ -59,7 +62,7 @@ const formatAttachmentMeta = (resolved: ReviewMediaItem | undefined): string | n
     parts.push(resolved.dimensions);
   }
 
-  return parts.length > 0 ? parts.join(" · ") : null;
+  return Array.match(parts, { onEmpty: () => null, onNonEmpty: () => parts.join(" · ") });
 };
 
 const renderAttachmentVisual = <M>(
@@ -102,10 +105,17 @@ const renderAttachmentVisual = <M>(
 
 export const renderMediaAttachment = <M>(
   h: Html.H<M>,
-  mediaId: string,
-  resolved: ReviewMediaItem | undefined,
-  key: string,
-  ownAltText?: string,
+  {
+    key,
+    mediaId,
+    ownAltText,
+    resolved,
+  }: {
+    readonly key: string;
+    readonly mediaId: string;
+    readonly ownAltText?: string | undefined;
+    readonly resolved: ReviewMediaItem | undefined;
+  },
 ) => {
   const title = resolved?.fileName ?? mediaId;
   const altText = ownAltText?.trim() || resolved?.altText;
@@ -158,7 +168,7 @@ const isSamePart = (left: ReviewPart, right: ReviewPart | undefined): boolean =>
   left.text.trim() === right.text.trim() &&
   sameAltText(left, right) &&
   left.mediaIds.length === right.mediaIds.length &&
-  left.mediaIds.every((id, idx) => id === right.mediaIds[idx]);
+  left.mediaIds.every((id, index) => id === right.mediaIds[index]);
 
 /** Rebuilds the X thread for posts that only carry the composer's two override fields. */
 const composerXParts = (post: SamplePost, shared: readonly ReviewPart[]): readonly ReviewPart[] => {
@@ -177,7 +187,10 @@ const composerXParts = (post: SamplePost, shared: readonly ReviewPart[]): readon
   ];
 };
 
-const omittedPartsLabel = (network: string, ownPartCount: number, omittedCount: number): string => {
+const omittedPartsLabel = (
+  network: string,
+  { omittedCount, ownPartCount }: { readonly omittedCount: number; readonly ownPartCount: number },
+): string => {
   if (ownPartCount === 0) {
     return `Post content omitted on ${network}`;
   }
@@ -192,7 +205,7 @@ const visibleParts = (parts: readonly ReviewPart[]): readonly ReviewPart[] =>
   parts.filter((part) => !isBlankPart(part));
 
 const isSameVersion = (left: readonly ReviewPart[], right: readonly ReviewPart[]): boolean =>
-  left.length === right.length && left.every((part, idx) => isSamePart(part, right[idx]));
+  left.length === right.length && left.every((part, index) => isSamePart(part, right[index]));
 
 /** One account as a reviewer knows it, such as `LinkedIn · @acme`. */
 export const reviewTargetLabel = (
@@ -250,11 +263,13 @@ export const missingReviewMedia = (
 ): readonly string[] => {
   const { own, sharedTargets } = groupPostVersions(shared, targets);
   const shown = [
-    ...(sharedTargets.length > 0 || targets.length === 0 ? shared : []),
+    ...(sharedTargets.length > 0 || Array.isReadonlyArrayEmpty(targets) ? shared : []),
     ...own.flatMap((version) => version.parts),
   ].flatMap((part) => part.mediaIds);
-  const covers = targets.flatMap((target) =>
-    target.coverMediaId !== undefined ? [target.coverMediaId] : [],
+  const covers = pipe(
+    targets,
+    Array.map((target) => target.coverMediaId),
+    Array.filter(Predicate.isNotUndefined),
   );
 
   return [...new Set([...shown, ...covers])].filter(
@@ -289,15 +304,15 @@ export const renderOwnVersion = <M>(
     )
     .children(
       h.p.class("font-medium text-gray-700 dark:text-obsidian-200").children(heading),
-      ...parts.map((part, idx) => {
-        const sharedPart = shared[idx];
+      ...parts.map((part, index) => {
+        const sharedPart = shared[index];
         const mediaOmitted = (sharedPart?.mediaIds.length ?? 0) > 0 && part.mediaIds.length === 0;
         const mediaUnchanged =
           sharedPart !== undefined && isSamePart(part, { ...sharedPart, text: part.text });
 
         return h.div
-          .key(`${keyPrefix}-part-${String(idx)}`)
-          .class(idx > 0 ? "space-y-1 border-l-2 border-[#415eee]/40 pl-2" : "space-y-1")
+          .key(`${keyPrefix}-part-${String(index)}`)
+          .class(index > 0 ? "space-y-1 border-l-2 border-[#415eee]/40 pl-2" : "space-y-1")
           .children(
             h.p
               .class("whitespace-pre-wrap wrap-anywhere text-gray-600 dark:text-obsidian-300")
@@ -311,7 +326,7 @@ export const renderOwnVersion = <M>(
               : part.mediaIds.map((mediaId, mediaIdx) =>
                   renderMedia(
                     mediaId,
-                    `${keyPrefix}-part-${String(idx)}-media-${String(mediaIdx)}`,
+                    `${keyPrefix}-part-${String(index)}-media-${String(mediaIdx)}`,
                     part.altTextByMediaId?.[mediaId],
                   ),
                 )),
@@ -320,7 +335,7 @@ export const renderOwnVersion = <M>(
       omittedCount > 0 &&
         h.p
           .class("border-l-2 border-amber-400/60 pl-2 italic text-gray-600 dark:text-obsidian-300")
-          .children(omittedPartsLabel(network, parts.length, omittedCount)),
+          .children(omittedPartsLabel(network, { omittedCount, ownPartCount: parts.length })),
     );
 };
 
@@ -349,9 +364,11 @@ const renderTargetSettings = <M>(
     );
 
 const accountsHeading = (sharedTargets: readonly ReviewTarget[], sent: boolean): string =>
-  sharedTargets.length > 0
-    ? `${sent ? "Sent" : "Goes"} to ${sharedTargets.map(reviewTargetLabel).join(", ")}`
-    : "Not published as is: every account has its own version below";
+  Array.match(sharedTargets, {
+    onEmpty: () => "Not published as is: every account has its own version below",
+    onNonEmpty: () =>
+      `${sent ? "Sent" : "Goes"} to ${sharedTargets.map(reviewTargetLabel).join(", ")}`,
+  });
 
 /**
  * Shows exactly what each account will publish: the shared text with the accounts that use it, then
@@ -371,7 +388,12 @@ export const renderPostVersions = <M>(
 ) => {
   const { keyPrefix, mediaById, post, targets } = input;
   const renderMedia: RenderMedia<M> = (mediaId, key, altText) =>
-    renderMediaAttachment(h, mediaId, mediaById.get(mediaId), key, altText);
+    renderMediaAttachment(h, {
+      key,
+      mediaId,
+      ownAltText: altText,
+      resolved: mediaById.get(mediaId),
+    });
   const shared = visibleParts(input.shared);
   const xParts = visibleParts(input.explicitXParts ?? composerXParts(post, shared));
   const versions =
@@ -417,10 +439,10 @@ export const renderPostVersions = <M>(
         );
     }),
     ...(versions !== null
-      ? versions.own.map((version, idx) =>
+      ? versions.own.map((version, index) =>
           renderOwnVersion(h, {
             heading: `Own version for ${version.targets.map(reviewTargetLabel).join(", ")}`,
-            keyPrefix: `${keyPrefix}-own-${String(idx)}`,
+            keyPrefix: `${keyPrefix}-own-${String(index)}`,
             network: [
               ...new Set(
                 version.targets.map((target) => socialPlatformMeta[target.platform].label),

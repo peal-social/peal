@@ -84,9 +84,15 @@ export const fitAdProposals = <Proposal extends ListedProposal>(
 /** The newest entries that come first, then the newest others, up to `max` and `maxLength`. */
 const newestOf = <Entry extends WeakKey>(
   list: Readonly<Record<string, Entry>>,
-  comesFirst: (entry: Entry) => boolean,
-  max: number,
-  maxLength: number,
+  {
+    comesFirst,
+    max,
+    maxLength,
+  }: {
+    readonly comesFirst: (entry: Entry) => boolean;
+    readonly max: number;
+    readonly maxLength: number;
+  },
 ): Readonly<Record<string, Entry>> => {
   const newestFirst = Object.values(list).toReversed();
   const staying = new Set<Entry>();
@@ -112,7 +118,11 @@ const newestOf = <Entry extends WeakKey>(
 export const shortenAdProposals = <Proposal extends ListedProposal>(
   proposals: Readonly<Record<string, Proposal>>,
 ): Readonly<Record<string, Proposal>> =>
-  newestOf(proposals, isOpenAdProposal, maxListedAdProposals, maxAdProposalsLength);
+  newestOf(proposals, {
+    comesFirst: isOpenAdProposal,
+    max: maxListedAdProposals,
+    maxLength: maxAdProposalsLength,
+  });
 
 /**
  * The same for ad accounts: the newest that are connected, then the newest others. Their number is
@@ -121,9 +131,8 @@ export const shortenAdProposals = <Proposal extends ListedProposal>(
 export const shortenAdAccounts = <Account extends ListedAccount>(
   accounts: Readonly<Record<string, Account>>,
 ): Readonly<Record<string, Account>> =>
-  newestOf(
-    accounts,
-    ({ status }) => status !== "disconnected",
-    Number.POSITIVE_INFINITY,
-    maxAdProposalsLength,
-  );
+  newestOf(accounts, {
+    comesFirst: ({ status }) => status !== "disconnected",
+    max: Number.POSITIVE_INFINITY,
+    maxLength: maxAdProposalsLength,
+  });

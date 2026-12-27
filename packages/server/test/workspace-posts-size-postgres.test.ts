@@ -73,13 +73,19 @@ const rowsOfView = Effect.gen(function* () {
   })(undefined);
 });
 
-const schedule = (server: Server, postId: string, scheduledAt: string) =>
-  server.v1("SchedulePost", "owner_token", {
-    postId,
-    revision: 0,
-    scheduledAt,
-    timeZone: "UTC",
-    workspaceId: reviewWorkspaceId,
+const schedule = (
+  server: Server,
+  { postId, scheduledAt }: { readonly postId: string; readonly scheduledAt: string },
+) =>
+  server.v1("SchedulePost", {
+    input: {
+      postId,
+      revision: 0,
+      scheduledAt,
+      timeZone: "UTC",
+      workspaceId: reviewWorkspaceId,
+    },
+    token: "owner_token",
   });
 
 const partsOf = (count: number, character: string) =>
@@ -94,12 +100,15 @@ const wideParts = partsOf(widePartCount, "\u754c");
 const widePostLength = widePartCount * maxPostTextLength;
 
 const createWidePost = (server: Server, postId: string) =>
-  server.v1("CreatePost", "owner_token", {
-    idempotencyKey: `idem_${postId}`,
-    parts: wideParts,
-    postId,
-    targets: [{ platform: "linkedin", socialAccountId: "sa_li_1", targetId: `tgt_${postId}` }],
-    workspaceId: reviewWorkspaceId,
+  server.v1("CreatePost", {
+    input: {
+      idempotencyKey: `idem_${postId}`,
+      parts: wideParts,
+      postId,
+      targets: [{ platform: "linkedin", socialAccountId: "sa_li_1", targetId: `tgt_${postId}` }],
+      workspaceId: reviewWorkspaceId,
+    },
+    token: "owner_token",
   });
 
 describe.skipIf(postgresUrl.length === 0)("the posts of a workspace on PostgreSQL", () => {
@@ -113,9 +122,14 @@ describe.skipIf(postgresUrl.length === 0)("the posts of a workspace on PostgreSQ
         yield* Effect.scoped(
           Effect.gen(function* () {
             const server = yield* start;
-            expect((yield* server.createPost("post_1", "Synthetic copy")).status).toBe(200);
+            expect((yield* server.createPost("post_1", { text: "Synthetic copy" })).status).toBe(
+              200,
+            );
             for (const day of ["01", "02", "03", "04", "05"]) {
-              const scheduled = yield* schedule(server, "post_1", `2027-03-${day}T10:00:00.000Z`);
+              const scheduled = yield* schedule(server, {
+                postId: "post_1",
+                scheduledAt: `2027-03-${day}T10:00:00.000Z`,
+              });
               expect(scheduled.status).toBe(200);
             }
             yield* postsOnce(server, ({ post_1 }) => post_1?.scheduledAt === lastTime);
@@ -145,7 +159,10 @@ describe.skipIf(postgresUrl.length === 0)("the posts of a workspace on PostgreSQ
             const server = yield* start;
             const posts = yield* readPosts(server);
             expect(posts["post_1"]?.scheduledAt).toBe(lastTime);
-            const again = yield* schedule(server, "post_1", "2027-04-01T10:00:00.000Z");
+            const again = yield* schedule(server, {
+              postId: "post_1",
+              scheduledAt: "2027-04-01T10:00:00.000Z",
+            });
             expect(again.status).toBe(200);
           }),
         );
@@ -179,9 +196,12 @@ describe.skipIf(postgresUrl.length === 0)("the posts of a workspace on PostgreSQ
             const server = yield* start;
             for (const postId of finished) {
               expect((yield* createWidePost(server, postId)).status).toBe(200);
-              const cancelled = yield* server.v1("CancelPost", "owner_token", {
-                postId,
-                workspaceId: reviewWorkspaceId,
+              const cancelled = yield* server.v1("CancelPost", {
+                input: {
+                  postId,
+                  workspaceId: reviewWorkspaceId,
+                },
+                token: "owner_token",
               });
               expect(cancelled.status).toBe(200);
             }
@@ -193,20 +213,26 @@ describe.skipIf(postgresUrl.length === 0)("the posts of a workspace on PostgreSQ
             const refused = yield* createWidePost(server, "post_new");
             expect(refused.status).toBe(409);
             expect(refused.text).toContain("WorkspacePostsFull");
-            const other = yield* server.v1("UpdatePost", "agent_token", {
-              parts: partsOf(maxPostParts, "a"),
-              postId: "post_1",
-              targets: [{ platform: "linkedin", socialAccountId: "sa_li_1", targetId: "tgt_1" }],
-              workspaceId: reviewWorkspaceId,
+            const other = yield* server.v1("UpdatePost", {
+              input: {
+                parts: partsOf(maxPostParts, "a"),
+                postId: "post_1",
+                targets: [{ platform: "linkedin", socialAccountId: "sa_li_1", targetId: "tgt_1" }],
+                workspaceId: reviewWorkspaceId,
+              },
+              token: "agent_token",
             });
             expect(other.text).toContain("WorkspacePostsFull");
             // Someone who may not write here is not told how much the workspace holds.
-            const outsider = yield* server.v1("CreatePost", "person_token", {
-              idempotencyKey: "idem_outsider",
-              parts: wideParts,
-              postId: "post_outsider",
-              targets: [{ platform: "linkedin", socialAccountId: "sa_li_1", targetId: "tgt_1" }],
-              workspaceId: reviewWorkspaceId,
+            const outsider = yield* server.v1("CreatePost", {
+              input: {
+                idempotencyKey: "idem_outsider",
+                parts: wideParts,
+                postId: "post_outsider",
+                targets: [{ platform: "linkedin", socialAccountId: "sa_li_1", targetId: "tgt_1" }],
+                workspaceId: reviewWorkspaceId,
+              },
+              token: "person_token",
             });
             expect(outsider.status).not.toBe(200);
             expect(outsider.text).not.toContain("WorkspacePostsFull");
@@ -223,9 +249,12 @@ describe.skipIf(postgresUrl.length === 0)("the posts of a workspace on PostgreSQ
             expect(posts["post_old_1"]?.parts).toBeUndefined();
 
             // Cancelling a post gives its room back.
-            const cancelled = yield* server.v1("CancelPost", "owner_token", {
-              postId: "post_1",
-              workspaceId: reviewWorkspaceId,
+            const cancelled = yield* server.v1("CancelPost", {
+              input: {
+                postId: "post_1",
+                workspaceId: reviewWorkspaceId,
+              },
+              token: "owner_token",
             });
             expect(cancelled.status).toBe(200);
             yield* postsOnce(server, ({ post_1 }) => post_1?.status === "cancelled");

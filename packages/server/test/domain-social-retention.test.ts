@@ -130,7 +130,14 @@ const makeSocialRetentionHarness = () =>
     const ownerId = UserId.make("usr_soc_ret_owner");
     const otherOwnerId = UserId.make("usr_soc_ret_other");
 
-    const createWs = (wsId: WorkspaceId, userId: UserId, slug: string, tokenPrefix: string) =>
+    const createWs = (
+      wsId: WorkspaceId,
+      {
+        slug,
+        tokenPrefix,
+        userId,
+      }: { readonly slug: string; readonly tokenPrefix: string; readonly userId: UserId },
+    ) =>
       Effect.gen(function* () {
         yield* opStore.upsertMembership({
           email: `${slug}@soc-ret.example`,
@@ -165,13 +172,16 @@ const makeSocialRetentionHarness = () =>
         return ownerHeaders;
       });
 
-    const ownerHeaders = yield* createWs(workspaceId, ownerId, "soc-ret-1", "tok_sr1");
-    const otherOwnerHeaders = yield* createWs(
-      otherWorkspaceId,
-      otherOwnerId,
-      "soc-ret-2",
-      "tok_sr2",
-    );
+    const ownerHeaders = yield* createWs(workspaceId, {
+      slug: "soc-ret-1",
+      tokenPrefix: "tok_sr1",
+      userId: ownerId,
+    });
+    const otherOwnerHeaders = yield* createWs(otherWorkspaceId, {
+      slug: "soc-ret-2",
+      tokenPrefix: "tok_sr2",
+      userId: otherOwnerId,
+    });
     const sysHeaders = yield* auth.internalSystemHeaders("social-retention-test");
 
     const seedSocialAccount = (input: {
@@ -241,7 +251,7 @@ describe("Domain social account scrubbing on disconnect", () => {
     () =>
       Effect.scoped(
         Effect.gen(function* () {
-          const h = yield* makeSocialRetentionHarness();
+          const harness = yield* makeSocialRetentionHarness();
 
           const disconnectedSpecs: readonly {
             readonly displayName: string;
@@ -310,35 +320,35 @@ describe("Domain social account scrubbing on disconnect", () => {
           ];
 
           for (const spec of disconnectedSpecs) {
-            yield* h.seedSocialAccount({
+            yield* harness.seedSocialAccount({
               displayName: spec.displayName,
               externalAccountId: spec.externalAccountId,
               handle: spec.handle,
-              headers: h.ownerHeaders,
+              headers: harness.ownerHeaders,
               loginKind: spec.loginKind,
               platform: spec.platform,
               socialAccountId: spec.id,
-              workspaceId: h.workspaceId,
+              workspaceId: harness.workspaceId,
             });
           }
 
           // Emit intermediate token refresh + needs-reconnect events on Facebook before disconnect
-          yield* h.peal.RefreshSocialAccountToken(
+          yield* harness.peal.RefreshSocialAccountToken(
             new RefreshSocialAccountToken({
               socialAccountId: SocialAccountId.make("sa_disc_fb"),
               tokenExpiresAt: DateTime.makeUnsafe(Date.UTC(2027, 0, 15, 0, 0, 0)),
-              vaultRef: `vault:${h.workspaceId}:sa_disc_fb`,
-              workspaceId: h.workspaceId,
+              vaultRef: `vault:${harness.workspaceId}:sa_disc_fb`,
+              workspaceId: harness.workspaceId,
             }),
-            { headers: h.sysHeaders },
+            { headers: harness.sysHeaders },
           );
-          yield* h.peal.MarkNeedsReconnect(
+          yield* harness.peal.MarkNeedsReconnect(
             new MarkNeedsReconnect({
               reason: "Meta revoked access for @northstarfb",
               socialAccountId: SocialAccountId.make("sa_disc_fb"),
-              workspaceId: h.workspaceId,
+              workspaceId: harness.workspaceId,
             }),
-            { headers: h.sysHeaders },
+            { headers: harness.sysHeaders },
           );
 
           // Active, paused, needsReconnect, and other-workspace accounts must stay untouched
@@ -347,59 +357,62 @@ describe("Domain social account scrubbing on disconnect", () => {
           const reconnectKeep = SocialAccountId.make("sa_keep_reconnect");
           const otherWsKeep = SocialAccountId.make("sa_keep_other_ws");
 
-          yield* h.seedSocialAccount({
+          yield* harness.seedSocialAccount({
             displayName: "Active Bluesky",
             externalAccountId: "did:plc:keepactive",
             handle: "@active.bsky.social",
-            headers: h.ownerHeaders,
+            headers: harness.ownerHeaders,
             loginKind: null,
             platform: "bluesky",
             socialAccountId: activeKeep,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
-          yield* h.seedSocialAccount({
+          yield* harness.seedSocialAccount({
             displayName: "Paused Instagram",
             externalAccountId: "ig_keep_paused",
             handle: "@pausedig",
-            headers: h.ownerHeaders,
+            headers: harness.ownerHeaders,
             loginKind: "instagramLogin",
             platform: "instagram",
             socialAccountId: pausedKeep,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
-          yield* h.peal.PauseSocialAccount(
-            new PauseSocialAccount({ socialAccountId: pausedKeep, workspaceId: h.workspaceId }),
-            { headers: h.sysHeaders },
+          yield* harness.peal.PauseSocialAccount(
+            new PauseSocialAccount({
+              socialAccountId: pausedKeep,
+              workspaceId: harness.workspaceId,
+            }),
+            { headers: harness.sysHeaders },
           );
-          yield* h.seedSocialAccount({
+          yield* harness.seedSocialAccount({
             displayName: "Needs Reconnect YouTube",
             externalAccountId: "UC_keep_reconnect",
             handle: "@reconnectyt",
-            headers: h.ownerHeaders,
+            headers: harness.ownerHeaders,
             loginKind: null,
             platform: "youtube",
             socialAccountId: reconnectKeep,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
-          yield* h.peal.MarkNeedsReconnect(
+          yield* harness.peal.MarkNeedsReconnect(
             new MarkNeedsReconnect({
               reason: "Token expired",
               socialAccountId: reconnectKeep,
-              workspaceId: h.workspaceId,
+              workspaceId: harness.workspaceId,
             }),
-            { headers: h.sysHeaders },
+            { headers: harness.sysHeaders },
           );
-          yield* h.seedSocialAccount({
+          yield* harness.seedSocialAccount({
             displayName: "Other Workspace Threads",
             externalAccountId: "th_other_ws",
             handle: "@otherthreads",
-            headers: h.otherOwnerHeaders,
+            headers: harness.otherOwnerHeaders,
             loginKind: null,
             platform: "threads",
             socialAccountId: otherWsKeep,
-            workspaceId: h.otherWorkspaceId,
+            workspaceId: harness.otherWorkspaceId,
           });
-          yield* h.drain;
+          yield* harness.drain;
 
           // Record sync marks for active, absent, and empty-id candidates to prove the live
           // aggregate state guard never scrubs non-disconnected or missing accounts.
@@ -410,36 +423,38 @@ describe("Domain social account scrubbing on disconnect", () => {
             "SocialAccount/sa_absent_candidate",
             "SocialAccount/",
           ]) {
-            yield* h.opStore.applyAtVersion(
-              { key, version: 1, workspaceId: h.workspaceId },
+            yield* harness.opStore.applyAtVersion(
+              { key, version: 1, workspaceId: harness.workspaceId },
               Effect.void,
             );
           }
 
           // Disconnect all 7 target accounts
           for (const spec of disconnectedSpecs) {
-            yield* h.peal.DisconnectSocialAccount(
+            yield* harness.peal.DisconnectSocialAccount(
               new DisconnectSocialAccount({
                 socialAccountId: spec.id,
-                workspaceId: h.workspaceId,
+                workspaceId: harness.workspaceId,
               }),
-              { headers: h.ownerHeaders },
+              { headers: harness.ownerHeaders },
             );
           }
-          yield* h.drain;
+          yield* harness.drain;
 
-          const dispatchesBeforeScrub = (yield* h.dispatcher.getDispatches()).length;
+          const dispatchesBeforeScrub = (yield* harness.dispatcher.getDispatches()).length;
 
           // Hourly retention sweep scrubs all 7 disconnected social accounts
-          const summary = yield* runScheduledJobRetentionOnce().pipe(Effect.provide(h.sharedLayer));
-          yield* h.drain;
+          const summary = yield* runScheduledJobRetentionOnce().pipe(
+            Effect.provide(harness.sharedLayer),
+          );
+          yield* harness.drain;
 
           expect(summary.disconnectedSocialAccountsScrubbed).toBe(disconnectedSpecs.length);
           // Rewriting history must never re-fire webhooks
-          expect((yield* h.dispatcher.getDispatches()).length).toBe(dispatchesBeforeScrub);
+          expect((yield* harness.dispatcher.getDispatches()).length).toBe(dispatchesBeforeScrub);
 
           for (const spec of disconnectedSpecs) {
-            const state = yield* h.socialAccounts.get(spec.id);
+            const state = yield* harness.socialAccounts.get(spec.id);
             expect(state._tag).toBe("Connected");
             if (state._tag === "Connected") {
               expect(state.status).toBe("disconnected");
@@ -452,8 +467,8 @@ describe("Domain social account scrubbing on disconnect", () => {
           }
 
           // Active, paused, needs-reconnect, and other-workspace accounts stay 100% untouched
-          const connections = yield* h.peal.WorkspaceConnections.get(h.workspaceId, {
-            headers: h.ownerHeaders,
+          const connections = yield* harness.peal.WorkspaceConnections.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
           });
           for (const spec of disconnectedSpecs) {
             expect(connections?.connections[spec.id]).toBeUndefined();
@@ -467,7 +482,7 @@ describe("Domain social account scrubbing on disconnect", () => {
           );
           expect(connections?.connections[reconnectKeep]?.status).toBe("needsReconnect");
 
-          const activeState = yield* h.socialAccounts.get(activeKeep);
+          const activeState = yield* harness.socialAccounts.get(activeKeep);
           expect(activeState._tag).toBe("Connected");
           if (activeState._tag === "Connected") {
             expect(activeState.displayName).toBe("Active Bluesky");
@@ -475,18 +490,21 @@ describe("Domain social account scrubbing on disconnect", () => {
             expect(activeState.externalAccountId).toBe("did:plc:keepactive");
           }
 
-          const otherConnections = yield* h.peal.WorkspaceConnections.get(h.otherWorkspaceId, {
-            headers: h.otherOwnerHeaders,
-          });
+          const otherConnections = yield* harness.peal.WorkspaceConnections.get(
+            harness.otherWorkspaceId,
+            {
+              headers: harness.otherOwnerHeaders,
+            },
+          );
           expect(otherConnections?.connections[otherWsKeep]?.displayName).toBe(
             "Other Workspace Threads",
           );
 
           // Second hourly sweep is a zero-change idempotent no-op
           const summary2 = yield* runScheduledJobRetentionOnce().pipe(
-            Effect.provide(h.sharedLayer),
+            Effect.provide(harness.sharedLayer),
           );
-          yield* h.drain;
+          yield* harness.drain;
           expect(summary2.disconnectedSocialAccountsScrubbed).toBe(0);
         }),
       ),
@@ -497,62 +515,62 @@ describe("Domain social account scrubbing on disconnect", () => {
     () =>
       Effect.scoped(
         Effect.gen(function* () {
-          const h = yield* makeSocialRetentionHarness();
+          const harness = yield* makeSocialRetentionHarness();
 
           const badId = SocialAccountId.make("sa_scrub_bad");
           const goodId = SocialAccountId.make("sa_scrub_good");
 
-          yield* h.seedSocialAccount({
+          yield* harness.seedSocialAccount({
             displayName: "Bad Account",
             externalAccountId: "ext_bad_1",
             handle: "@bad",
-            headers: h.ownerHeaders,
+            headers: harness.ownerHeaders,
             loginKind: "facebookLogin",
             platform: "facebook",
             socialAccountId: badId,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
-          yield* h.seedSocialAccount({
+          yield* harness.seedSocialAccount({
             displayName: "Good Account",
             externalAccountId: "ext_good_1",
             handle: "@good",
-            headers: h.ownerHeaders,
+            headers: harness.ownerHeaders,
             loginKind: null,
             platform: "threads",
             socialAccountId: goodId,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
 
           for (const socialAccountId of [badId, goodId]) {
-            yield* h.peal.DisconnectSocialAccount(
-              new DisconnectSocialAccount({ socialAccountId, workspaceId: h.workspaceId }),
-              { headers: h.ownerHeaders },
+            yield* harness.peal.DisconnectSocialAccount(
+              new DisconnectSocialAccount({ socialAccountId, workspaceId: harness.workspaceId }),
+              { headers: harness.ownerHeaders },
             );
           }
-          yield* h.drain;
+          yield* harness.drain;
 
           const failingLayer = Layer.merge(
-            h.sharedLayer,
+            harness.sharedLayer,
             Layer.succeed(SocialAccount, {
-              ...h.socialAccounts,
-              rewrite: (target, rewrite, opts) => {
+              ...harness.socialAccounts,
+              rewrite: (target, rewrite, options) => {
                 const id = Schema.is(Schema.String)(target) ? target : target.id;
                 if (id === badId) {
                   return Effect.die(new Error("Simulated SocialAccount rewrite crash"));
                 }
 
-                return h.socialAccounts.rewrite(target, rewrite, opts);
+                return harness.socialAccounts.rewrite(target, rewrite, options);
               },
             }),
           );
 
           const sweep1 = yield* pruneDomainSocialDataOnce.pipe(Effect.provide(failingLayer));
-          yield* h.drain;
+          yield* harness.drain;
           expect(sweep1).toEqual({ disconnectedSocialAccountsScrubbed: 1, ok: false });
 
           // Next healthy sweep picks up badId and finishes cleanly
-          const sweep2 = yield* pruneDomainSocialDataOnce.pipe(Effect.provide(h.sharedLayer));
-          yield* h.drain;
+          const sweep2 = yield* pruneDomainSocialDataOnce.pipe(Effect.provide(harness.sharedLayer));
+          yield* harness.drain;
           expect(sweep2).toEqual({ disconnectedSocialAccountsScrubbed: 1, ok: true });
 
           // Without SocialAccount service in context, gracefully returns 0

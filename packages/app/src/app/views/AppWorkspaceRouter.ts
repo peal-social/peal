@@ -1,14 +1,14 @@
-import { PealButton, PealEmptyState, pealIcons } from "@peal/ui/app";
+import { pealButton, pealEmptyState, pealIcons } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import { isTikTokAdsConfigured } from "../../api/PealBackendClient.ts";
-import { AdsView } from "../../features/ads/AdsView.ts";
-import { AnalyticsView } from "../../features/analytics/AnalyticsView.ts";
+import { adsView } from "../../features/ads/AdsView.ts";
+import { analyticsView } from "../../features/analytics/AnalyticsView.ts";
 import type { MediaActions } from "../../features/media/MediaView.ts";
-import { MediaView } from "../../features/media/MediaView.ts";
-import { AppModals } from "../../features/modals/AppModals.ts";
-import { overviewStatusesOf, OverviewView } from "../../features/overview/OverviewView.ts";
+import { mediaView } from "../../features/media/MediaView.ts";
+import { appModals } from "../../features/modals/AppModals.ts";
+import { overviewStatusesOf, overviewView } from "../../features/overview/OverviewView.ts";
 import type { PublishRowActions } from "../../features/publish/PublishView.ts";
-import { PublishView } from "../../features/publish/PublishView.ts";
+import { publishView } from "../../features/publish/PublishView.ts";
 import { AppRoute } from "../../routes.ts";
 import type {
   SampleMediaAsset,
@@ -29,7 +29,7 @@ import {
 } from "../handlers/shared.ts";
 import { isLoadFailureShown } from "../WorkspaceToasts.ts";
 import { renderSettingsRoute } from "./AppSettingsRouter.ts";
-import { SectionNotice } from "./SectionNotice.ts";
+import { sectionNotice } from "./SectionNotice.ts";
 
 interface WorkspaceRenderContext {
   readonly model: AppModel;
@@ -53,55 +53,58 @@ export const buildHeaderActions = (
   const showShareReviewAction = reviewCount > 0 || model.onboardingRole === "agency";
   // Without the page itself, its action would only end in a refusal.
   const isHiddenFromRole = (capability: string, section: WorkspaceHydrationSection) =>
-    restrictedSectionStatus(workspace, model.snapshot.account.id, capability, section) ===
-    "forbidden";
+    restrictedSectionStatus(workspace, {
+      capability,
+      section,
+      userId: model.snapshot.account.id,
+    }) === "forbidden";
 
   return [
     isPublishRoute &&
       showShareReviewAction &&
-      PealButton(h, {
+      pealButton(h, {
         children: ["Share review link"],
         key: "hdr-review-link",
         onPress: AppMessage.OpenedReviewBatchPreview(),
         variant: "secondary",
       }),
     (isPublishRoute || onOverview) &&
-      PealButton(h, {
+      pealButton(h, {
         children: ["New post"],
         key: "hdr-new-post",
         onPress: AppMessage.OpenedNewPost(),
         variant: "primary",
       }),
     model.route._tag === "Media" &&
-      PealButton(h, {
+      pealButton(h, {
         children: ["Upload media"],
         key: "hdr-upload-media",
         onPress: AppMessage.OpenedModal({ modal: "uploadMedia" }),
         variant: "primary",
       }),
     model.route._tag === "SettingsConnections" &&
-      PealButton(h, {
+      pealButton(h, {
         children: ["Client link"],
         key: "hdr-client-connect-link",
         onPress: AppMessage.OpenedModal({ modal: "clientConnectLink" }),
         variant: "secondary",
       }),
     model.route._tag === "SettingsConnections" &&
-      PealButton(h, {
+      pealButton(h, {
         children: ["Add connection"],
         key: "hdr-add-connection",
         onPress: AppMessage.OpenedModal({ modal: "addConnection" }),
         variant: "primary",
       }),
     model.route._tag === "SettingsMembers" &&
-      PealButton(h, {
+      pealButton(h, {
         children: ["Invite member"],
         key: "hdr-invite-member",
         onPress: AppMessage.OpenedModal({ modal: "inviteMember" }),
         variant: "primary",
       }),
     model.route._tag === "SettingsApiKeys" &&
-      PealButton(h, {
+      pealButton(h, {
         children: ["Create API key"],
         key: "hdr-create-api-key",
         onPress: AppMessage.OpenedModal({ modal: "createApiKey" }),
@@ -109,7 +112,7 @@ export const buildHeaderActions = (
       }),
     model.route._tag === "SettingsOAuthApps" &&
       !isHiddenFromRole("workspace:write", "enterprise") &&
-      PealButton(h, {
+      pealButton(h, {
         children: ["Register app"],
         key: "hdr-register-oauth",
         onPress: AppMessage.OpenedModal({ modal: "registerOAuthApp" }),
@@ -117,7 +120,7 @@ export const buildHeaderActions = (
       }),
     model.route._tag === "SettingsWebhooks" &&
       !isHiddenFromRole("webhooks:manage", "webhooks") &&
-      PealButton(h, {
+      pealButton(h, {
         children: ["Create webhook"],
         key: "hdr-create-webhook",
         onPress: AppMessage.OpenedModal({ modal: "createWebhook" }),
@@ -142,12 +145,16 @@ const publishRowActions: PublishRowActions<AppMessage> = {
 };
 
 const onCalendarStep = (delta: -1 | 0 | 1) => AppMessage.SteppedCalendarPeriod({ delta });
+
 const onCreateForDate = (date: string) => AppMessage.OpenedNewPostForDate({ date });
+
 const onToggleComposerMedia = (mediaId: string) => AppMessage.ToggledComposerMedia({ mediaId });
+
 const onLoadMoreComposerMedia = AppMessage.LoadedMoreComposerMedia();
 const onLoadMorePublishPosts = AppMessage.LoadedMorePublishPosts();
 const onLoadMoreMediaAssets = AppMessage.LoadedMoreMediaAssets();
 const onLoadMoreAnalyticsRows = AppMessage.LoadedMoreAnalyticsRows();
+
 const mediaActions: MediaActions<AppMessage> = {
   onAttachToComposer: (assetId) => AppMessage.AttachedMediaToComposer({ assetId }),
   onCloseMenus: publishRowActions.onCloseMenus,
@@ -176,11 +183,14 @@ const postAddressState = (
 };
 
 /** Renders the active route body inside the rounded-2xl workspace canvas. */
-export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRenderContext) => {
-  const { model, workspace } = ctx;
+export const renderMainWorkspaceRoute = (
+  h: Html.H<AppMessage>,
+  context: WorkspaceRenderContext,
+) => {
+  const { model, workspace } = context;
   const loadFailureShown = isLoadFailureShown(model, workspace);
   const noticeFor = (subject: string, ...needed: readonly WorkspaceHydrationSection[]) =>
-    SectionNotice(h, {
+    sectionNotice(h, {
       loadFailureShown,
       status: sectionStatus(workspace, ...needed),
       subject,
@@ -194,7 +204,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
     const activeTikTok = resolveActiveTikTokCreatorInfo(model, workspace, model.composerDraft);
     const xLimits = xPostingLimitsOf(workspace, model.serverBillingEnabled);
 
-    return PublishView(h, {
+    return publishView(h, {
       calendarPeriodOffset: model.calendarPeriodOffset,
       calendarRange: model.calendarRange,
       composer: {
@@ -307,7 +317,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
   };
 
   const renderOverview = () =>
-    OverviewView(h, {
+    overviewView(h, {
       loadFailureShown,
       onCreatePost: AppMessage.OpenedNewPost(),
       onOpenAds: AppMessage.NavigatedToSection({ section: "ads" }),
@@ -322,7 +332,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       workspace,
     });
 
-  const renderSettings = () => renderSettingsRoute(h, ctx);
+  const renderSettings = () => renderSettingsRoute(h, context);
 
   return AppRoute.match(model.route, {
     AccountSettings: renderSettings,
@@ -331,7 +341,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
     AccountSettingsSecurity: renderSettings,
     Ads: () =>
       (workspace.adAccounts.length === 0 ? noticeFor("ads", "ads") : null) ??
-      AdsView(h, {
+      adsView(h, {
         accounts: workspace.adAccounts,
         activeMetric: model.adsMetric,
         activeTab: model.adsTab,
@@ -368,7 +378,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         tiktokAdsConfigured: isTikTokAdsConfigured(model.oauthProviders),
       }),
     Analytics: () =>
-      AnalyticsView(h, {
+      analyticsView(h, {
         activeMetric: model.analyticsMetric,
         chartRange: model.chartRange,
         hasConnections: workspace.connections.length > 0,
@@ -392,7 +402,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
     Invite: () => null,
     Login: () => null,
     Media: () =>
-      MediaView(h, {
+      mediaView(h, {
         actions: mediaActions,
         activeFilter: model.mediaFilter,
         assets: workspace.mediaAssets,
@@ -408,9 +418,9 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         visibleCount: model.mediaVisibleCount,
       }),
     NotFound: () =>
-      PealEmptyState(h, {
+      pealEmptyState(h, {
         action: [
-          PealButton(h, {
+          pealButton(h, {
             children: ["Go to Overview"],
             onPress: AppMessage.NavigatedToSection({ section: "overview" }),
             variant: "secondary",
@@ -425,9 +435,9 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
     PublishNew: renderPublishContent,
     PublishPost: ({ params }) =>
       postAddressState(model, workspace, params.postId) === "missing"
-        ? PealEmptyState(h, {
+        ? pealEmptyState(h, {
             action: [
-              PealButton(h, {
+              pealButton(h, {
                 children: ["Go to Publish"],
                 onPress: AppMessage.NavigatedToSection({ section: "publish" }),
                 variant: "secondary",
@@ -455,10 +465,10 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
 };
 
 /** Renders all global workspace & account modals wired to `AppMessage`. */
-export const renderWorkspaceModals = (h: Html.H<AppMessage>, ctx: WorkspaceRenderContext) => {
-  const { model, runtimeHostPrefix, workspace } = ctx;
+export const renderWorkspaceModals = (h: Html.H<AppMessage>, context: WorkspaceRenderContext) => {
+  const { model, runtimeHostPrefix, workspace } = context;
 
-  return AppModals(h, {
+  return appModals(h, {
     accountEmail: model.snapshot.account.email,
     activeModal: model.activeModal,
     apiKeyName: model.newApiKeyName,
@@ -520,7 +530,7 @@ export const renderWorkspaceModals = (h: Html.H<AppMessage>, ctx: WorkspaceRende
         ...(loginKind !== undefined ? { loginKind } : {}),
         platform,
       }),
-    onCopyValue: (fieldId, label, value) => AppMessage.CopiedValue({ fieldId, label, value }),
+    onCopyValue: ({ fieldId, label, value }) => AppMessage.CopiedValue({ fieldId, label, value }),
     onPickUploadFile: AppMessage.PickedUploadFile(),
     onResetClientConnectLink: AppMessage.ResetClientConnectLink(),
     onSelectApiKeyPreset: (preset) => AppMessage.SelectedApiKeyPreset({ preset }),

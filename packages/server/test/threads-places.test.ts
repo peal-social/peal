@@ -19,6 +19,7 @@ const found = {
   id: "110843418940484",
   name: "Eiffel Tower",
 };
+
 const eiffelTower = {
   address: "5 Av. Anatole France, Paris, FR",
   id: "110843418940484",
@@ -156,9 +157,8 @@ describe("places on Threads, when the server has them", () => {
       const ask = (query: string, options: { account?: string; key?: string } = {}) =>
         server
           .request(
-            "GET",
             `/api/oauth/${wsId}/social/${options.account ?? "sa_1"}/threads/places?q=${query}`,
-            options.key ?? apiKey,
+            { key: options.key ?? apiKey, method: "GET" },
           )
           .pipe(
             Effect.flatMap((response) =>

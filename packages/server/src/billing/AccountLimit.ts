@@ -47,6 +47,10 @@ export const followAccountPause = (
         version: input.version,
         workspaceId: input.workspaceId,
       },
-      store.setTokenPaused(input.workspaceId, input.socialAccountId, input.paused),
+      store.setTokenPaused({
+        workspaceId: input.workspaceId,
+        accountRefId: input.socialAccountId,
+        paused: input.paused,
+      }),
     )
     .pipe(Effect.asVoid);

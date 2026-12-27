@@ -29,13 +29,16 @@ import {
 
 export const matchesConnectToken = (
   expectedDigest: Redacted.Redacted<string>,
-  cmdTokenDigest: string,
-  visitorTokenDigest: string | null,
+  {
+    commandTokenDigest,
+    visitorTokenDigest,
+  }: { readonly commandTokenDigest: string; readonly visitorTokenDigest: string | null },
 ): boolean => {
   const expected = Redacted.value(expectedDigest);
 
   return (
-    cmdTokenDigest === expected && (visitorTokenDigest === null || visitorTokenDigest === expected)
+    commandTokenDigest === expected &&
+    (visitorTokenDigest === null || visitorTokenDigest === expected)
   );
 };
 
@@ -66,30 +69,30 @@ export const eachOnce = <Name extends string>(names: readonly Name[]): readonly 
 export class ConnectLink extends Domain.Aggregate("ConnectLink", {
   commands: [CreateConnectLink, RecordConnectLinkUse, RevokeConnectLink],
   decide: {
-    CreateConnectLink: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "create a client connect link");
+    CreateConnectLink: Effect.fn(function* (state, command) {
+      yield* requireHumanOwner(command.workspaceId, "create a client connect link");
 
       if (state._tag !== "Absent") {
         return yield* new ConnectLinkAlreadyExists();
       }
 
-      yield* requireShareLinkExpiry(cmd.expiresAt);
+      yield* requireShareLinkExpiry(command.expiresAt);
       const link = yield* IssuedShareLink;
 
       return [
         new ConnectLinkCreated({
-          allowedAdNetworks: eachOnce(cmd.allowedAdNetworks),
-          allowedPlatforms: eachOnce(cmd.allowedPlatforms),
-          connectLinkId: cmd.connectLinkId,
-          expiresAt: cmd.expiresAt,
-          label: cmd.label,
-          maxUses: cmd.maxUses,
+          allowedAdNetworks: eachOnce(command.allowedAdNetworks),
+          allowedPlatforms: eachOnce(command.allowedPlatforms),
+          connectLinkId: command.connectLinkId,
+          expiresAt: command.expiresAt,
+          label: command.label,
+          maxUses: command.maxUses,
           tokenDigest: Redacted.make(link.digest),
-          workspaceId: cmd.workspaceId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    RecordConnectLinkUse: Effect.fn(function* (state, cmd) {
+    RecordConnectLinkUse: Effect.fn(function* (state, command) {
       const actor = yield* CurrentActor;
 
       if (actor._tag !== "Visitor" && actor._tag !== "System") {
@@ -107,11 +110,10 @@ export class ConnectLink extends Domain.Aggregate("ConnectLink", {
       }
 
       if (
-        !matchesConnectToken(
-          state.tokenDigest,
-          cmd.tokenDigest,
-          actor._tag === "Visitor" ? actor.tokenDigest : null,
-        )
+        !matchesConnectToken(state.tokenDigest, {
+          commandTokenDigest: command.tokenDigest,
+          visitorTokenDigest: actor._tag === "Visitor" ? actor.tokenDigest : null,
+        })
       ) {
         return yield* new InvalidConnectToken();
       }
@@ -128,17 +130,17 @@ export class ConnectLink extends Domain.Aggregate("ConnectLink", {
 
       return [
         new ConnectLinkUsed({
-          connectedLabel: cmd.connectedLabel,
-          connectLinkId: cmd.connectLinkId,
+          connectedLabel: command.connectedLabel,
+          connectLinkId: command.connectLinkId,
           usesAfter: state.uses + 1,
           workspaceId: state.workspaceId,
         }),
       ];
     }),
-    RevokeConnectLink: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "revoke a client connect link");
+    RevokeConnectLink: Effect.fn(function* (state, command) {
+      yield* requireHumanOwner(command.workspaceId, "revoke a client connect link");
 
-      if (state._tag === "Absent" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag === "Absent" || state.workspaceId !== command.workspaceId) {
         return yield* new ConnectLinkNotFound();
       }
 
@@ -148,8 +150,8 @@ export class ConnectLink extends Domain.Aggregate("ConnectLink", {
 
       return [
         new ConnectLinkRevoked({
-          connectLinkId: cmd.connectLinkId,
-          workspaceId: cmd.workspaceId,
+          connectLinkId: command.connectLinkId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
@@ -179,7 +181,7 @@ export class ConnectLink extends Domain.Aggregate("ConnectLink", {
   invariants: {
     UsesNeverExceedMaxUses: (state) => state._tag !== "Open" || state.uses <= state.maxUses,
   },
-  keyOf: (cmd) => cmd.connectLinkId,
+  keyOf: (command) => command.connectLinkId,
   reply: {
     CreateConnectLink: (state) => ({
       connectLinkId: state._tag === "Open" ? state.connectLinkId : ConnectLinkId.make("absent"),

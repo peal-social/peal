@@ -114,7 +114,7 @@ export const scheduleWithdrawalEmailRetry = (
       userId: input.userId,
       withdrawnAtIso: input.withdrawnAtIso,
       workspaceName: input.workspaceName,
-    }).pipe(Effect.mapError((err) => new OperationalStoreError({ reason: String(err) })));
+    }).pipe(Effect.mapError((error) => new OperationalStoreError({ reason: String(error) })));
 
     yield* store.enqueueJob({
       fingerprint: input.idempotencyKey,
@@ -151,7 +151,7 @@ export const scheduleContractConfirmationEmailRetry = (
       startedAtIso: input.startedAtIso,
       subscriptionId: input.subscriptionId,
       workspaceName: input.workspaceName,
-    }).pipe(Effect.mapError((err) => new OperationalStoreError({ reason: String(err) })));
+    }).pipe(Effect.mapError((error) => new OperationalStoreError({ reason: String(error) })));
 
     yield* store.enqueueJob({
       fingerprint: input.idempotencyKey,
@@ -353,7 +353,7 @@ export const runWithdrawalEmailRetryOnce = (
     const store = yield* OperationalStore;
     const mailer = yield* Mailer;
 
-    const reaped = yield* store.reapExpiredFinalAttemptJobs("withdrawalEmailRetry", limit).pipe(
+    const reaped = yield* store.reapExpiredFinalAttemptJobs("withdrawalEmailRetry", { limit }).pipe(
       orElseWarnWorkerFailure({
         fallback: () => [],
         message: "Failed to reap expired withdrawalEmailRetry jobs",
@@ -362,7 +362,7 @@ export const runWithdrawalEmailRetryOnce = (
       }),
     );
 
-    const jobs = yield* store.claimDueJobs("withdrawalEmailRetry", limit).pipe(
+    const jobs = yield* store.claimDueJobs("withdrawalEmailRetry", { limit }).pipe(
       orElseWarnWorkerFailure({
         fallback: () => [],
         message: "Failed to claim due withdrawalEmailRetry jobs",
@@ -393,7 +393,13 @@ export const runWithdrawalEmailRetryOnce = (
             worker: "withdrawal-email",
             workspaceId: job.workspaceId,
           });
-          yield* store.failJob(job.workspaceId, job.id, reason, null, job.attempts);
+          yield* store.failJob({
+            workspaceId: job.workspaceId,
+            jobId: job.id,
+            reason,
+            retryAtMs: null,
+            expectedAttempts: job.attempts,
+          });
 
           return;
         }
@@ -414,7 +420,13 @@ export const runWithdrawalEmailRetryOnce = (
             worker: "withdrawal-email",
             workspaceId: job.workspaceId,
           });
-          yield* store.failJob(job.workspaceId, job.id, reason, null, job.attempts);
+          yield* store.failJob({
+            workspaceId: job.workspaceId,
+            jobId: job.id,
+            reason,
+            retryAtMs: null,
+            expectedAttempts: job.attempts,
+          });
 
           return;
         }
@@ -425,7 +437,11 @@ export const runWithdrawalEmailRetryOnce = (
 
         if (Result.isSuccess(sendOutcome)) {
           delivered += 1;
-          yield* store.completeJob(job.workspaceId, job.id, job.attempts);
+          yield* store.completeJob({
+            workspaceId: job.workspaceId,
+            jobId: job.id,
+            expectedAttempts: job.attempts,
+          });
           yield* recordRetryDeliveredAudit({ job, payload, store });
 
           return;
@@ -456,7 +472,13 @@ export const runWithdrawalEmailRetryOnce = (
           yield* recordRetryExhaustedAudit({ job, payload, reason, store });
         }
 
-        yield* store.failJob(job.workspaceId, job.id, reason, retryAtMs, job.attempts);
+        yield* store.failJob({
+          workspaceId: job.workspaceId,
+          jobId: job.id,
+          reason,
+          retryAtMs,
+          expectedAttempts: job.attempts,
+        });
       }).pipe(
         catchAndWarnWorkerFailure({
           entityId: job.id,

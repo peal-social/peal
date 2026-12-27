@@ -50,12 +50,16 @@ describe("uploaded media can't be replaced", () => {
         });
         yield* store.saveMediaAsset(approvedAsset(wsId));
 
-        const response = yield* server.request("POST", "/api/media/presign", apiKey, {
-          byteSize: 512,
-          filename: "other.png",
-          mediaAssetId: "med_approved",
-          mimeType: "image/png",
-          workspaceId: wsId,
+        const response = yield* server.request("/api/media/presign", {
+          body: {
+            byteSize: 512,
+            filename: "other.png",
+            mediaAssetId: "med_approved",
+            mimeType: "image/png",
+            workspaceId: wsId,
+          },
+          key: apiKey,
+          method: "POST",
         });
         expect(response.status).toBe(200);
         const presigned = yield* readPresigned(response);
@@ -77,18 +81,26 @@ describe("uploaded media can't be replaced", () => {
           workspaceId: "ws_immutable_put",
         });
         const web = yield* server
-          .request("POST", "/api/media/presign", apiKey, {
-            byteSize: 512,
-            filename: "hero.png",
-            mimeType: "image/png",
-            workspaceId: wsId,
+          .request("/api/media/presign", {
+            body: {
+              byteSize: 512,
+              filename: "hero.png",
+              mimeType: "image/png",
+              workspaceId: wsId,
+            },
+            key: apiKey,
+            method: "POST",
           })
           .pipe(Effect.flatMap(readPresigned));
         const rest = yield* server
-          .request("POST", "/v1/media/uploads", apiKey, {
-            byteSize: 512,
-            fileName: "hero.png",
-            mimeType: "image/png",
+          .request("/v1/media/uploads", {
+            body: {
+              byteSize: 512,
+              fileName: "hero.png",
+              mimeType: "image/png",
+            },
+            key: apiKey,
+            method: "POST",
           })
           .pipe(Effect.flatMap((response) => Effect.promise(() => response.json())));
         const restUpload = Schema.decodeUnknownSync(
@@ -124,11 +136,15 @@ describe("uploaded media can't be replaced", () => {
           workspaceId: "ws_immutable_local",
         });
         const reserve = server
-          .request("POST", "/api/media/presign", apiKey, {
-            byteSize: PNG_BYTES.byteLength,
-            filename: "hero.png",
-            mimeType: "image/png",
-            workspaceId: wsId,
+          .request("/api/media/presign", {
+            body: {
+              byteSize: PNG_BYTES.byteLength,
+              filename: "hero.png",
+              mimeType: "image/png",
+              workspaceId: wsId,
+            },
+            key: apiKey,
+            method: "POST",
           })
           .pipe(Effect.flatMap(readPresigned));
         const put = (url: string, lastByte: number) =>
@@ -195,17 +211,21 @@ describe("uploaded media can't be replaced", () => {
         });
         yield* store.saveMediaAsset(approvedAsset(wsId));
 
-        const response = yield* server.request("POST", "/v1/ReserveMediaUpload", apiKey, {
-          commandId: "cmd_reserve_taken",
-          consistency: "strong",
-          input: {
-            byteSize: 9,
-            contentType: "video/mp4",
-            fileName: "swapped.mp4",
-            mediaId: "med_approved",
-            storageKey: `workspaces/${wsId}/media/med_other/swapped.mp4`,
-            workspaceId: wsId,
+        const response = yield* server.request("/v1/ReserveMediaUpload", {
+          body: {
+            commandId: "cmd_reserve_taken",
+            consistency: "strong",
+            input: {
+              byteSize: 9,
+              contentType: "video/mp4",
+              fileName: "swapped.mp4",
+              mediaId: "med_approved",
+              storageKey: `workspaces/${wsId}/media/med_other/swapped.mp4`,
+              workspaceId: wsId,
+            },
           },
+          key: apiKey,
+          method: "POST",
         });
 
         expect(response.status).toBe(403);

@@ -57,18 +57,22 @@ export class ProposalAlreadyExists extends Domain.Rejection("ProposalAlreadyExis
 export class ProposalNotFound extends Domain.Rejection("ProposalNotFound") {}
 export class ProposalNotPending extends Domain.Rejection("ProposalNotPending") {}
 export class ProposalNotVerified extends Domain.Rejection("ProposalNotVerified") {}
+
 /** The approval was given for another daily budget than the one the proposal would set. */
 export class AdChangeAmountMismatch extends Domain.Rejection("AdChangeAmountMismatch", {
   proposedDailyBudgetCents: AdCents,
 }) {}
+
 /** Peal has not read the campaign's current daily budget from the ad network. */
 export class AdBudgetUnverified extends Domain.Rejection("AdBudgetUnverified") {}
+
 export class AdBudgetChangeLimitExceeded extends Domain.Rejection("AdBudgetChangeLimitExceeded", {
   /** The daily budget 24 hours ago, or now when nothing changed since. */
   baselineDailyBudgetCents: AdCents,
   max24hBudgetDeltaPct: Schema.Int,
   proposedDailyBudgetCents: AdCents,
 }) {}
+
 export class AdCampaignCreationLimitReached extends Domain.Rejection(
   "AdCampaignCreationLimitReached",
   { maxCampaignsCreatedPer24h: Schema.Int },
@@ -361,6 +365,7 @@ const LiveBudget = Schema.Struct({
   /** The same budget while the campaign runs, `0` while it is paused. */
   runningDailyBudgetCents: AdCents,
 });
+
 const UNREAD_BUDGET: typeof LiveBudget.Type = {
   budgetRef: "",
   dailyBudgetCents: 0,
@@ -479,10 +484,10 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
     MarkAdChangeRollbackFailed,
   ],
   decide: {
-    MarkAdChangeFailed: Effect.fn(function* (state, cmd) {
+    MarkAdChangeFailed: Effect.fn(function* (state, command) {
       yield* requireSystem("mark an ad change failed");
 
-      if (state._tag !== "Existing" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag !== "Existing" || state.workspaceId !== command.workspaceId) {
         return yield* new ProposalNotFound();
       }
 
@@ -497,7 +502,7 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
         new AdChangeExecutionFailed({
           adAccountId: state.adAccountId,
           ...(state.commitmentRef !== "" ? { commitmentRef: commitmentRefOf(state) } : {}),
-          errorMessage: cmd.errorMessage,
+          errorMessage: command.errorMessage,
           expectedTargetDailyBudgetCents,
           kind: state.kind,
           network: state.network,
@@ -506,21 +511,21 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
                 // Until a sync tells which one runs, the campaign counts for the higher budget. A
                 // new campaign starts paused, so it spends nothing either way.
                 previousTargetDailyBudgetCents:
-                  cmd.mayHaveRun === true && !createsCampaign(state.kind)
+                  command.mayHaveRun === true && !createsCampaign(state.kind)
                     ? Math.max(state.previousTargetDailyBudgetCents, expectedTargetDailyBudgetCents)
                     : state.previousTargetDailyBudgetCents,
               }
             : {}),
-          proposalId: cmd.proposalId,
+          proposalId: command.proposalId,
           targetRef: state.targetRef,
-          workspaceId: cmd.workspaceId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    MarkAdChangeRollbackFailed: Effect.fn(function* (state, cmd) {
+    MarkAdChangeRollbackFailed: Effect.fn(function* (state, command) {
       yield* requireSystem("mark an ad change rollback failed");
 
-      if (state._tag !== "Existing" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag !== "Existing" || state.workspaceId !== command.workspaceId) {
         return yield* new ProposalNotFound();
       }
 
@@ -531,17 +536,17 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
       return [
         new AdChangeRollbackFailed({
           adAccountId: state.adAccountId,
-          errorMessage: cmd.errorMessage,
+          errorMessage: command.errorMessage,
           network: state.network,
-          proposalId: cmd.proposalId,
-          workspaceId: cmd.workspaceId,
+          proposalId: command.proposalId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    MarkAdChangeRolledBack: Effect.fn(function* (state, cmd) {
+    MarkAdChangeRolledBack: Effect.fn(function* (state, command) {
       yield* requireSystem("mark an ad change rolled back");
 
-      if (state._tag !== "Existing" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag !== "Existing" || state.workspaceId !== command.workspaceId) {
         return yield* new ProposalNotFound();
       }
 
@@ -553,15 +558,15 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
         new AdChangeRolledBack({
           adAccountId: state.adAccountId,
           network: state.network,
-          proposalId: cmd.proposalId,
-          workspaceId: cmd.workspaceId,
+          proposalId: command.proposalId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    MarkAdChangeVerified: Effect.fn(function* (state, cmd) {
+    MarkAdChangeVerified: Effect.fn(function* (state, command) {
       yield* requireSystem("mark an ad change verified");
 
-      if (state._tag !== "Existing" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag !== "Existing" || state.workspaceId !== command.workspaceId) {
         return yield* new ProposalNotFound();
       }
 
@@ -572,22 +577,26 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
       return [
         new AdChangeVerified({
           adAccountId: state.adAccountId,
-          liveVerifiedValue: cmd.liveVerifiedValue,
+          liveVerifiedValue: command.liveVerifiedValue,
           network: state.network,
-          previousValueSnapshot: cmd.previousValueSnapshot,
-          proposalId: cmd.proposalId,
-          workspaceId: cmd.workspaceId,
+          previousValueSnapshot: command.previousValueSnapshot,
+          proposalId: command.proposalId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    ProposeAdChange: Effect.fn(function* (state, cmd) {
-      const actor = yield* requireWorkspaceAccess(cmd.workspaceId, "ads:propose", "ads:propose");
+    ProposeAdChange: Effect.fn(function* (state, command) {
+      const actor = yield* requireWorkspaceAccess(
+        command.workspaceId,
+        "ads:propose",
+        "ads:propose",
+      );
 
       if (state._tag !== "Absent") {
         return yield* new ProposalAlreadyExists();
       }
 
-      const cmdFields: { readonly [K in keyof ProposeAdChange]: ProposeAdChange[K] } = cmd;
+      const cmdFields: { readonly [K in keyof ProposeAdChange]: ProposeAdChange[K] } = command;
 
       return [
         new AdChangeProposed({
@@ -597,10 +606,10 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
         }),
       ];
     }),
-    RecordAdChangeCurrentBudget: Effect.fn(function* (state, cmd) {
+    RecordAdChangeCurrentBudget: Effect.fn(function* (state, command) {
       yield* requireSystem("record an ad campaign's current budget");
 
-      if (state._tag !== "Existing" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag !== "Existing" || state.workspaceId !== command.workspaceId) {
         return yield* new ProposalNotFound();
       }
 
@@ -610,18 +619,18 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
 
       return [
         new AdChangeCurrentBudgetRead({
-          budgetRef: cmd.budgetRef,
-          campaignActive: cmd.campaignActive,
-          currentDailyBudgetCents: cmd.currentDailyBudgetCents,
-          proposalId: cmd.proposalId,
-          workspaceId: cmd.workspaceId,
+          budgetRef: command.budgetRef,
+          campaignActive: command.campaignActive,
+          currentDailyBudgetCents: command.currentDailyBudgetCents,
+          proposalId: command.proposalId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    RejectAdChange: Effect.fn(function* (state, cmd) {
-      const actor = yield* requireHumanOwner(cmd.workspaceId, "reject an ad change proposal");
+    RejectAdChange: Effect.fn(function* (state, command) {
+      const actor = yield* requireHumanOwner(command.workspaceId, "reject an ad change proposal");
 
-      if (state._tag !== "Existing" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag !== "Existing" || state.workspaceId !== command.workspaceId) {
         return yield* new ProposalNotFound();
       }
 
@@ -635,10 +644,10 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
         new AdChangeRejected({
           adAccountId: state.adAccountId,
           network: state.network,
-          proposalId: cmd.proposalId,
-          reason: cmd.reason,
+          proposalId: command.proposalId,
+          reason: command.reason,
           rejectedBy,
-          workspaceId: cmd.workspaceId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
@@ -737,7 +746,7 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
         (state.emergencyCapExempt ||
           state.proposedDailyBudgetCents <= state.approvedDailyCapCents)),
   },
-  keyOf: (cmd) => cmd.proposalId,
+  keyOf: (command) => command.proposalId,
   reply: {
     ProposeAdChange: (state) => ({
       proposalId: state._tag === "Existing" ? state.proposalId : AdChangeProposalId.make("absent"),
@@ -760,12 +769,12 @@ type ExistingProposal = Extract<AdChangeProposalState, { readonly _tag: "Existin
 /** The proposal an owner decides about, as long as it is one of this account and workspace. */
 const requireProposal = Effect.fnUntraced(function* (
   proposal: AdChangeProposalState,
-  cmd: { readonly adAccountId: AdAccountId; readonly workspaceId: WorkspaceId },
+  command: { readonly adAccountId: AdAccountId; readonly workspaceId: WorkspaceId },
 ) {
   if (
     proposal._tag !== "Existing" ||
-    proposal.workspaceId !== cmd.workspaceId ||
-    proposal.adAccountId !== cmd.adAccountId
+    proposal.workspaceId !== command.workspaceId ||
+    proposal.adAccountId !== command.adAccountId
   ) {
     return yield* new ProposalNotFound();
   }
@@ -797,14 +806,15 @@ const requireWithin24hLimit = Effect.fnUntraced(function* (
 ) {
   const { max24hBudgetDeltaPct } = account.changeLimits;
 
-  if (exceeds24hBudgetChange(account.recentBudgetChanges, change, max24hBudgetDeltaPct, nowMs)) {
+  if (
+    exceeds24hBudgetChange(account.recentBudgetChanges, { change, max24hBudgetDeltaPct, nowMs })
+  ) {
     return yield* new AdBudgetChangeLimitExceeded({
-      baselineDailyBudgetCents: budgetBaselineOver24h(
-        account.recentBudgetChanges,
+      baselineDailyBudgetCents: budgetBaselineOver24h(account.recentBudgetChanges, {
         change,
         max24hBudgetDeltaPct,
         nowMs,
-      ),
+      }),
       max24hBudgetDeltaPct,
       proposedDailyBudgetCents: change.toDailyBudgetCents,
     });
@@ -943,7 +953,7 @@ const requireWithinActivityLimits = Effect.fnUntraced(function* (
 
   if (
     createsCampaign(proposal.kind) &&
-    reachedCampaignCreationLimit(account.campaignsCreatedAtMs, maxCampaignsCreatedPer24h, nowMs)
+    reachedCampaignCreationLimit(account.campaignsCreatedAtMs, { maxCampaignsCreatedPer24h, nowMs })
   ) {
     return yield* new AdCampaignCreationLimitReached({ maxCampaignsCreatedPer24h });
   }
@@ -976,25 +986,25 @@ const requireWithinActivityLimits = Effect.fnUntraced(function* (
  */
 export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
   reads: { account: AdAccount, proposal: AdChangeProposal },
-  keyOf: (cmd) => ({ account: cmd.adAccountId, proposal: cmd.proposalId }),
-  decide: ({ account, proposal }, cmd, { now }) =>
+  keyOf: (command) => ({ account: command.adAccountId, proposal: command.proposalId }),
+  decide: ({ account, proposal }, command, { now }) =>
     Effect.gen(function* () {
       // STRICT HUMAN-ONLY OWNER GATE: API keys, MCP agents, and System workers can NEVER approve ad spend!
       const actor = yield* requireInteractiveHumanOwner(
-        cmd.workspaceId,
+        command.workspaceId,
         "approve an ad change proposal",
       );
 
-      const existingProposal = yield* requireProposal(proposal.state, cmd);
+      const existingProposal = yield* requireProposal(proposal.state, command);
 
       if (existingProposal.status !== "pendingApproval") {
         return yield* new ProposalNotPending();
       }
 
-      const connectedAccount = yield* requireWritableAccount(account.state, cmd.workspaceId);
+      const connectedAccount = yield* requireWritableAccount(account.state, command.workspaceId);
       const budgets = committedBudgetsOf(connectedAccount);
 
-      if (cmd.expectedDailyBudgetCents !== existingProposal.proposedDailyBudgetCents) {
+      if (command.expectedDailyBudgetCents !== existingProposal.proposedDailyBudgetCents) {
         return yield* new AdChangeAmountMismatch({
           proposedDailyBudgetCents: existingProposal.proposedDailyBudgetCents,
         });
@@ -1026,11 +1036,11 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
             ...(existingProposal.kind !== "addNegativeKeyword"
               ? { previousTargetDailyBudgetCents }
               : {}),
-            proposalId: cmd.proposalId,
+            proposalId: command.proposalId,
             proposedDailyBudgetCents: existingProposal.proposedDailyBudgetCents,
             proposedValue: existingProposal.proposedValue,
             targetRef: existingProposal.targetRef,
-            workspaceId: cmd.workspaceId,
+            workspaceId: command.workspaceId,
           }),
         );
 
@@ -1048,11 +1058,11 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
           account.record(
             new AdAccountCommittedSpendUpdated({
               adAccountId: existingProposal.adAccountId,
-              changeId: cmd.proposalId,
+              changeId: command.proposalId,
               committedDailyBudgetCents,
               targetDailyBudgetCents: heldDailyBudgetCents,
               targetRef: commitmentRef,
-              workspaceId: cmd.workspaceId,
+              workspaceId: command.workspaceId,
             }),
           ),
         ];
@@ -1086,11 +1096,11 @@ export class ApproveAdChangeDecision extends Domain.Decision(ApproveAdChange, {
                 }
               : {}),
             ...(createsCampaign(existingProposal.kind) ? { campaignCreated: true as const } : {}),
-            changeId: cmd.proposalId,
+            changeId: command.proposalId,
             committedDailyBudgetCents,
             targetDailyBudgetCents: heldDailyBudgetCents,
             targetRef: commitmentRef,
-            workspaceId: cmd.workspaceId,
+            workspaceId: command.workspaceId,
           }),
         ),
       ];
@@ -1147,19 +1157,22 @@ const requireRollbackAllowed = Effect.fnUntraced(function* (
  */
 export class RollbackAdChangeDecision extends Domain.Decision(RollbackAdChange, {
   reads: { account: AdAccount, proposal: AdChangeProposal },
-  keyOf: (cmd) => ({ account: cmd.adAccountId, proposal: cmd.proposalId }),
-  decide: ({ account, proposal }, cmd, { now }) =>
+  keyOf: (command) => ({ account: command.adAccountId, proposal: command.proposalId }),
+  decide: ({ account, proposal }, command, { now }) =>
     Effect.gen(function* () {
-      const actor = yield* requireInteractiveHumanOwner(cmd.workspaceId, "roll back an ad change");
+      const actor = yield* requireInteractiveHumanOwner(
+        command.workspaceId,
+        "roll back an ad change",
+      );
 
-      const existingProposal = yield* requireProposal(proposal.state, cmd);
+      const existingProposal = yield* requireProposal(proposal.state, command);
       const { previousValueSnapshot } = existingProposal;
 
       if (existingProposal.status !== "verified" || previousValueSnapshot === null) {
         return yield* new ProposalNotVerified();
       }
 
-      const connectedAccount = yield* requireWritableAccount(account.state, cmd.workspaceId);
+      const connectedAccount = yield* requireWritableAccount(account.state, command.workspaceId);
       const budgets = committedBudgetsOf(connectedAccount);
       const commitmentRef = commitmentRefOf(existingProposal);
       const budgetRef = budgetRefOf(existingProposal);
@@ -1231,11 +1244,11 @@ export class RollbackAdChangeDecision extends Domain.Decision(RollbackAdChange, 
               ? { previousTargetDailyBudgetCents: dailyBudgetAfterRollback }
               : {}),
             previousValueSnapshot,
-            proposalId: cmd.proposalId,
+            proposalId: command.proposalId,
             requestedBy: actor.userId,
             targetRef: existingProposal.targetRef,
             twoPhase: true,
-            workspaceId: cmd.workspaceId,
+            workspaceId: command.workspaceId,
           }),
         ),
         ...(existingProposal.kind !== "addNegativeKeyword"
@@ -1251,11 +1264,11 @@ export class RollbackAdChangeDecision extends Domain.Decision(RollbackAdChange, 
                         },
                       }
                     : {}),
-                  changeId: rollbackChangeId(cmd.proposalId),
+                  changeId: rollbackChangeId(command.proposalId),
                   committedDailyBudgetCents,
                   targetDailyBudgetCents,
                   targetRef: commitmentRef,
-                  workspaceId: cmd.workspaceId,
+                  workspaceId: command.workspaceId,
                 }),
               ),
             ]

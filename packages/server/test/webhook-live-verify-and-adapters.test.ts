@@ -82,8 +82,8 @@ const makeCreds = (externalAccountId: string, handle: string): SocialCredentials
   handle,
 });
 
-const decodeRequestText = (req: HttpClientRequest.HttpClientRequest): string =>
-  req.body._tag === "Uint8Array" ? new TextDecoder().decode(req.body.body) : "";
+const decodeRequestText = (request: HttpClientRequest.HttpClientRequest): string =>
+  request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
 
 const makeLiveVerifyHarness = (fakeHttpLayer: Layer.Layer<PublicHttp | HttpClient.HttpClient>) => {
   const base = Layer.mergeAll(
@@ -225,12 +225,12 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           }),
         );
 
-        const fakeHttp = PublicHttpFake((req) => {
-          const webhookId = req.headers["webhook-id"] ?? "";
+        const fakeHttp = PublicHttpFake((request) => {
+          const webhookId = request.headers["webhook-id"] ?? "";
           deliveredWebhookIds.push(webhookId);
-          const decoded = Schema.decodeOption(EnvelopeSchema)(decodeRequestText(req));
-          if (decoded._tag === "Some") {
-            deliveredEventIds.push(decoded.value.event_id);
+          const maybeEnvelope = Schema.decodeOption(EnvelopeSchema)(decodeRequestText(request));
+          if (maybeEnvelope._tag === "Some") {
+            deliveredEventIds.push(maybeEnvelope.value.event_id);
           }
           return { body: '{"ok":true}', status: 200 };
         });
@@ -327,8 +327,8 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
         let tiktokStatus = "PROCESSING_UPLOAD";
         let tiktokPublicIds: readonly string[] = [];
 
-        const fakeHttp = PublicHttpFake((req) => {
-          const url = new URL(req.url);
+        const fakeHttp = PublicHttpFake((request) => {
+          const url = new URL(request.url);
           if (
             (url.hostname === "youtube.googleapis.com" || url.hostname === "www.googleapis.com") &&
             url.pathname.endsWith("/videos")
@@ -634,6 +634,7 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           expect(s5a.restrictedCount).toBe(0);
           const procAfterFirst = yield* store.getJob(ttProcJob);
           expect(procAfterFirst?.status).toBe("pending");
+          expect(procAfterFirst?.lastError).toContain("PROCESSING_UPLOAD");
           expect((yield* mailer.getSentEmails).length).toBe(0);
 
           // Advance past retry backoff; still processing on final attempt -> completes without false alert
@@ -755,18 +756,18 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
         );
 
         let sentCommentary = "";
-        const fakeHttp = PublicHttpFake((req) => {
-          const url = new URL(req.url);
+        const fakeHttp = PublicHttpFake((request) => {
+          const url = new URL(request.url);
           if (
             url.hostname === "api.linkedin.com" &&
             url.pathname === "/rest/posts" &&
-            req.method === "POST"
+            request.method === "POST"
           ) {
-            const parsed = Schema.decodeOption(
+            const maybeLinkedInPost = Schema.decodeOption(
               Schema.fromJsonString(Schema.Struct({ commentary: Schema.String })),
-            )(decodeRequestText(req));
-            if (parsed._tag === "Some") {
-              sentCommentary = parsed.value.commentary;
+            )(decodeRequestText(request));
+            if (maybeLinkedInPost._tag === "Some") {
+              sentCommentary = maybeLinkedInPost.value.commentary;
             }
             return {
               body: "{}",
@@ -799,11 +800,11 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
         const clockMs = DateTime.toEpochMillis(DateTime.makeUnsafe("2027-03-10T14:22:00.000Z"));
         yield* TestClock.setTime(clockMs);
 
-        const fakeHttp = PublicHttpFake((req) => {
-          const url = new URL(req.url);
+        const fakeHttp = PublicHttpFake((request) => {
+          const url = new URL(request.url);
           // Instagram publish + permalink fetch + native list without timestamp
           if (url.hostname === "graph.facebook.com" && url.pathname.endsWith("/media")) {
-            if (req.method === "POST") {
+            if (request.method === "POST") {
               return { body: JSON.stringify({ id: "ig_c_1" }), status: 200 };
             }
             return {
@@ -836,7 +837,7 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           }
           if (
             url.hostname === "graph.threads.net" &&
-            req.method === "GET" &&
+            request.method === "GET" &&
             url.pathname.endsWith("/th_user_1/threads")
           ) {
             return {

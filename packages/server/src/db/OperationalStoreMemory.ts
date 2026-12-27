@@ -1,6 +1,8 @@
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { pipe } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
@@ -68,12 +70,12 @@ const TERMINAL_SCHEDULED_JOB_STATUSES: ReadonlySet<string> = new Set([
 const MetadataRecordJson = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Json));
 
 const stripAsidHashFromMetadata = (metadataJson: string): string => {
-  const decoded = Schema.decodeOption(MetadataRecordJson)(metadataJson);
-  if (Option.isNone(decoded)) {
+  const maybeMetadata = Schema.decodeOption(MetadataRecordJson)(metadataJson);
+  if (Option.isNone(maybeMetadata)) {
     return metadataJson;
   }
   const next: Record<string, Schema.Json> = {};
-  for (const [key, value] of Object.entries(decoded.value)) {
+  for (const [key, value] of Object.entries(maybeMetadata.value)) {
     if (key !== "asidHash") {
       next[key] = value;
     }
@@ -191,13 +193,34 @@ const emptyMemoryState: MemoryStoreState = {
 
 const findWorkspaceJob = (
   state: MemoryStoreState,
-  workspaceId: string,
-  jobId: string,
+  { workspaceId, jobId }: { readonly workspaceId: string; readonly jobId: string },
 ): MemoryJobEntry | undefined => {
   const entry = state.jobs.get(jobId);
 
   return entry?.job.workspaceId === workspaceId ? entry : undefined;
 };
+
+/** Whether the attempt that reports on a job no longer holds it. A caller that names no attempt always may. */
+const hasLostClaim = (job: ScheduledJobRecord, expectedAttempts: number | undefined): boolean =>
+  expectedAttempts !== undefined && (job.status !== "running" || job.attempts !== expectedAttempts);
+
+/** Replaces a job of this workspace with what `next` makes of it. A job that isn't there stays absent. */
+const replaceWorkspaceJob = (
+  stateRef: Ref.Ref<MemoryStoreState>,
+  { workspaceId, jobId }: { readonly workspaceId: string; readonly jobId: string },
+  next: (entry: MemoryJobEntry, now: number) => MemoryJobEntry,
+): Effect.Effect<void> =>
+  Effect.gen(function* () {
+    const now = yield* Clock.currentTimeMillis;
+
+    yield* Ref.update(stateRef, (state) => {
+      const entry = findWorkspaceJob(state, { workspaceId, jobId });
+
+      return entry === undefined
+        ? state
+        : { ...state, jobs: new Map(state.jobs).set(jobId, next(entry, now)) };
+    });
+  });
 
 const membershipKey = (workspaceId: string, userId: string): string => `${workspaceId}:${userId}`;
 
@@ -212,8 +235,8 @@ const evaluateMemoryUserDeletionSafety = (
     }
   }
 
-  const workspaceIds = Array.from(userWorkspaceIds).toSorted();
-  if (workspaceIds.length === 0) {
+  const workspaceIds = globalThis.Array.from(userWorkspaceIds).toSorted();
+  if (Array.isReadonlyArrayEmpty(workspaceIds)) {
     return { allowed: true, survivingOwnersByWorkspace: {}, workspaceIds };
   }
 
@@ -225,8 +248,10 @@ const evaluateMemoryUserDeletionSafety = (
   }
 
   const erasingWorkspaceIds = new Set(
-    Array.from(state.jobs.values()).flatMap((rec) =>
-      rec.job.kind === "erasure" ? [rec.job.workspaceId] : [],
+    pipe(
+      Array.fromIterable(state.jobs.values()),
+      Array.filter((rec) => rec.job.kind === "erasure"),
+      Array.map((rec) => rec.job.workspaceId),
     ),
   );
   const safety = evaluateUserDeletionSafety(userId, relevantMembers, erasingWorkspaceIds);
@@ -392,8 +417,10 @@ const shareDueJobs = (input: {
 }): readonly MemoryJobEntry[] => {
   const { due, kind, now, share, state } = input;
   const independent = new Set(
-    Array.from(state.tokens.values()).flatMap((token) =>
-      isIndependentBlueskyServer(token.serviceUrl) ? [token.workspaceId] : [],
+    pipe(
+      Array.fromIterable(state.tokens.values()),
+      Array.filter((token) => isIndependentBlueskyServer(token.serviceUrl)),
+      Array.map((token) => token.workspaceId),
     ),
   );
   const servedAt = new Map<string, number>();
@@ -461,12 +488,17 @@ const firstMembershipOf = (
   return first;
 };
 
+const isLiveScaleSubscription = (
+  billing: WorkspaceBillingSnapshot,
+): billing is WorkspaceBillingSnapshot & { readonly stripeSubscriptionId: string } =>
+  billing.tier === "scale" && billing.billingEnabled && billing.stripeSubscriptionId !== null;
+
 const isActiveSocialToken = (token: EncryptedOAuthTokenRecord, workspaceId: string): boolean =>
   token.workspaceId === workspaceId && token.accountKind === "social" && token.paused !== true;
 
 /** Memberships keep insertion order, which stands in for `created_at`. */
 const founderOf = (state: MemoryStoreState, workspaceId: string): string | undefined =>
-  Array.from(state.memberships.values()).find(
+  globalThis.Array.from(state.memberships.values()).find(
     (membership) => membership.workspaceId === workspaceId && membership.role === "owner",
   )?.userId;
 
@@ -554,7 +586,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
       cancelJob: (workspaceId, jobId) =>
         Ref.update(stateRef, (state) => {
-          const entry = findWorkspaceJob(state, workspaceId, jobId);
+          const entry = findWorkspaceJob(state, { workspaceId, jobId });
           if (entry === undefined || entry.job.status === "completed") {
             return state;
           }
@@ -567,7 +599,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
       deleteCompletedJob: (workspaceId, jobId) =>
         Ref.update(stateRef, (state) => {
-          const entry = findWorkspaceJob(state, workspaceId, jobId);
+          const entry = findWorkspaceJob(state, { workspaceId, jobId });
           if (entry === undefined || entry.job.status !== "completed") {
             return state;
           }
@@ -621,7 +653,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           });
         }),
 
-      confirmPublishFingerprint: (workspaceId, _accountRefId, fingerprint) =>
+      confirmPublishFingerprint: ({ workspaceId, fingerprint }) =>
         Ref.update(stateRef, (state) => {
           const existing = state.fingerprints.get(fingerprint);
           if (existing === undefined || existing.workspaceId !== workspaceId) {
@@ -646,13 +678,13 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { confirmed: existing.confirmed, postId: existing.postId };
         }),
 
-      reapExpiredFinalAttemptJobs: (kind, limit = 20, leaseMs = DEFAULT_JOB_LEASE_MS) =>
+      reapExpiredFinalAttemptJobs: (kind, { limit = 20, leaseMs = DEFAULT_JOB_LEASE_MS } = {}) =>
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
 
           return yield* Ref.modify(stateRef, (state) => {
             const next = new Map(state.jobs);
-            const expired = Array.from(state.jobs.values())
+            const expired = globalThis.Array.from(state.jobs.values())
               .filter((entry) => isExpiredFinalAttemptEntry(entry, kind, now))
               .toSorted(compareDueJobsAsc)
               .slice(0, Math.max(0, limit));
@@ -689,9 +721,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
       claimDueJobs: (
         kind,
-        limit = 20,
-        leaseMs = DEFAULT_JOB_LEASE_MS,
-        share = UNLIMITED_JOB_SHARE,
+        { limit = 20, leaseMs = DEFAULT_JOB_LEASE_MS, share = UNLIMITED_JOB_SHARE } = {},
       ) =>
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
@@ -759,51 +789,24 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
       getShareHolder: (workspaceId) =>
         Effect.map(Ref.get(stateRef), (state) => shareHolderOf(state, workspaceId)),
 
-      renewJobLease: (workspaceId, jobId, expectedAttempts, leaseMs = DEFAULT_JOB_LEASE_MS) =>
-        Effect.gen(function* () {
-          const now = yield* Clock.currentTimeMillis;
+      renewJobLease: ({ workspaceId, jobId, expectedAttempts, leaseMs = DEFAULT_JOB_LEASE_MS }) =>
+        replaceWorkspaceJob(stateRef, { workspaceId, jobId }, (entry, now) =>
+          hasLostClaim(entry.job, expectedAttempts)
+            ? entry
+            : { ...entry, leaseExpiresAtMs: now + leaseMs, updatedAtMs: now },
+        ),
 
-          yield* Ref.update(stateRef, (state) => {
-            const entry = findWorkspaceJob(state, workspaceId, jobId);
-            if (entry?.job.status !== "running" || entry.job.attempts !== expectedAttempts) {
-              return state;
-            }
-            const next = new Map(state.jobs);
-            next.set(jobId, { ...entry, leaseExpiresAtMs: now + leaseMs, updatedAtMs: now });
-
-            return { ...state, jobs: next };
-          });
-        }),
-
-      completeJob: (workspaceId, jobId, expectedAttempts) =>
-        Effect.gen(function* () {
-          const now = yield* Clock.currentTimeMillis;
-
-          yield* Ref.update(stateRef, (state) => {
-            const entry = findWorkspaceJob(state, workspaceId, jobId);
-
-            if (entry === undefined) {
-              return state;
-            }
-
-            if (
-              expectedAttempts !== undefined &&
-              (entry.job.status !== "running" || entry.job.attempts !== expectedAttempts)
-            ) {
-              return state;
-            }
-
-            const next = new Map(state.jobs);
-            next.set(jobId, {
-              createdAtMs: entry.createdAtMs,
-              job: { ...entry.job, lastError: null, status: "completed" },
-              leaseExpiresAtMs: null,
-              updatedAtMs: now,
-            });
-
-            return { ...state, jobs: next };
-          });
-        }),
+      completeJob: ({ workspaceId, jobId, expectedAttempts }) =>
+        replaceWorkspaceJob(stateRef, { workspaceId, jobId }, (entry, now) =>
+          hasLostClaim(entry.job, expectedAttempts)
+            ? entry
+            : {
+                createdAtMs: entry.createdAtMs,
+                job: { ...entry.job, lastError: null, status: "completed" },
+                leaseExpiresAtMs: null,
+                updatedAtMs: now,
+              },
+        ),
 
       consumeOAuthState: (oauthState, expected) =>
         Effect.gen(function* () {
@@ -1000,7 +1003,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, byoXApps: next };
         }),
 
-      deleteEncryptedToken: (workspaceId, accountRefId, expectedAccessTokenCiphertext) =>
+      deleteEncryptedToken: ({ workspaceId, accountRefId, expectedAccessTokenCiphertext }) =>
         Ref.update(stateRef, (state) => {
           const existing = state.tokens.get(accountRefId);
           if (
@@ -1059,55 +1062,57 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           }
 
           const nextMemberships = new Map(
-            Array.from(state.memberships.entries()).filter(
+            globalThis.Array.from(state.memberships.entries()).filter(
               ([, rec]) => rec.workspaceId !== workspaceId,
             ),
           );
           const nextApiKeys = new Map(
-            Array.from(state.apiKeys.entries()).filter(
+            globalThis.Array.from(state.apiKeys.entries()).filter(
               ([, rec]) => rec.workspaceId !== workspaceId,
             ),
           );
           const nextTokens = new Map(
-            Array.from(state.tokens.entries()).filter(([, rec]) => rec.workspaceId !== workspaceId),
+            globalThis.Array.from(state.tokens.entries()).filter(
+              ([, rec]) => rec.workspaceId !== workspaceId,
+            ),
           );
           const nextJobs = new Map(
-            Array.from(state.jobs.entries()).filter(
+            globalThis.Array.from(state.jobs.entries()).filter(
               ([id, rec]) => rec.job.workspaceId !== workspaceId || id === keptJobId,
             ),
           );
           const nextApps = new Map(
-            Array.from(state.oauthApps.entries()).filter(
+            globalThis.Array.from(state.oauthApps.entries()).filter(
               ([, rec]) => rec.workspaceId !== workspaceId,
             ),
           );
           const nextFingerprints = new Map(
-            Array.from(state.fingerprints.entries()).filter(
+            globalThis.Array.from(state.fingerprints.entries()).filter(
               ([, rec]) => rec.workspaceId !== workspaceId,
             ),
           );
           const nextVisitorTokens = new Map(
-            Array.from(state.visitorTokens.entries()).filter(
+            globalThis.Array.from(state.visitorTokens.entries()).filter(
               ([, entry]) => entry.record.workspaceId !== workspaceId,
             ),
           );
           const nextWebhookEndpoints = new Map(
-            Array.from(state.webhookEndpoints.entries()).filter(
+            globalThis.Array.from(state.webhookEndpoints.entries()).filter(
               ([, rec]) => rec.workspaceId !== workspaceId,
             ),
           );
           const nextOAuthStates = new Map(
-            Array.from(state.oauthStates.entries()).filter(
+            globalThis.Array.from(state.oauthStates.entries()).filter(
               ([, rec]) => rec.workspaceId !== workspaceId,
             ),
           );
           const nextTokenAlerts = new Map(
-            Array.from(state.tokenAlerts.entries()).filter(
+            globalThis.Array.from(state.tokenAlerts.entries()).filter(
               ([, rec]) => rec.workspaceId !== workspaceId,
             ),
           );
           const nextMediaAssets = new Map(
-            Array.from(state.mediaAssets.entries()).filter(
+            globalThis.Array.from(state.mediaAssets.entries()).filter(
               ([key]) => !key.startsWith(`${workspaceId}:`),
             ),
           );
@@ -1128,13 +1133,15 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               ...state,
               analyticsOptOuts: nextAnalyticsOptOuts,
               apiKeys: nextApiKeys,
-              auditEvents: state.auditEvents.filter((e) => e.workspaceId !== workspaceId),
+              auditEvents: state.auditEvents.filter((event) => event.workspaceId !== workspaceId),
               byoXApps: nextByoXApps,
-              developerLogs: state.developerLogs.filter((l) => l.workspaceId !== workspaceId),
+              developerLogs: state.developerLogs.filter((log) => log.workspaceId !== workspaceId),
               fingerprints: nextFingerprints,
               jobs: nextJobs,
               jobTurns: new Map(
-                Array.from(state.jobTurns).filter(([, turn]) => turn.workspaceId !== workspaceId),
+                globalThis.Array.from(state.jobTurns).filter(
+                  ([, turn]) => turn.workspaceId !== workspaceId,
+                ),
               ),
               mediaAssets: nextMediaAssets,
               memberships: nextMemberships,
@@ -1203,87 +1210,61 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           }
         }),
 
-      failJob: (workspaceId, jobId, reason, retryAtMs, expectedAttempts) =>
-        Effect.gen(function* () {
-          const now = yield* Clock.currentTimeMillis;
+      failJob: ({ workspaceId, jobId, reason, retryAtMs, expectedAttempts }) =>
+        replaceWorkspaceJob(stateRef, { workspaceId, jobId }, (entry, now) => {
+          const { job } = entry;
+          if (job.status === "completed" || hasLostClaim(job, expectedAttempts)) {
+            return entry;
+          }
 
-          yield* Ref.update(stateRef, (state) => {
-            const entry = findWorkspaceJob(state, workspaceId, jobId);
-
-            if (entry === undefined || entry.job.status === "completed") {
-              return state;
-            }
-
-            if (
-              expectedAttempts !== undefined &&
-              (entry.job.status !== "running" || entry.job.attempts !== expectedAttempts)
-            ) {
-              return state;
-            }
-
-            const job = entry.job;
-            const shouldRetry = retryAtMs !== null && job.attempts < job.maxAttempts;
-            const next = new Map(state.jobs);
-            if (!shouldRetry && entry.nextRunAtMs !== undefined) {
-              next.set(jobId, {
-                createdAtMs: entry.createdAtMs,
-                job: {
-                  ...job,
-                  attempts: 0,
-                  lastError: null,
-                  runAtMs: entry.nextRunAtMs,
-                  status: "pending",
-                },
-                leaseExpiresAtMs: null,
-                updatedAtMs: now,
-              });
-
-              return { ...state, jobs: next };
-            }
-            next.set(jobId, {
-              ...entry,
+          const shouldRetry = retryAtMs !== null && job.attempts < job.maxAttempts;
+          if (!shouldRetry && entry.nextRunAtMs !== undefined) {
+            return {
+              createdAtMs: entry.createdAtMs,
               job: {
                 ...job,
-                lastError: reason,
-                runAtMs: shouldRetry ? retryAtMs : job.runAtMs,
-                status: shouldRetry ? "pending" : "failed",
+                attempts: 0,
+                lastError: null,
+                runAtMs: entry.nextRunAtMs,
+                status: "pending",
               },
               leaseExpiresAtMs: null,
               updatedAtMs: now,
-            });
+            };
+          }
 
-            return { ...state, jobs: next };
-          });
+          return {
+            ...entry,
+            job: {
+              ...job,
+              lastError: reason,
+              runAtMs: shouldRetry ? retryAtMs : job.runAtMs,
+              status: shouldRetry ? "pending" : "failed",
+            },
+            leaseExpiresAtMs: null,
+            updatedAtMs: now,
+          };
         }),
 
-      restartJob: (workspaceId, jobId, reason, runAtMs, expectedAttempts) =>
-        Effect.gen(function* () {
-          const now = yield* Clock.currentTimeMillis;
-
-          yield* Ref.update(stateRef, (state) => {
-            const entry = findWorkspaceJob(state, workspaceId, jobId);
-            if (entry?.job.status !== "running" || entry.job.attempts !== expectedAttempts) {
-              return state;
-            }
-
-            const next = new Map(state.jobs);
-            next.set(jobId, {
-              createdAtMs: entry.createdAtMs,
-              job: { ...entry.job, attempts: 0, lastError: reason, runAtMs, status: "pending" },
-              leaseExpiresAtMs: null,
-              updatedAtMs: now,
-            });
-
-            return { ...state, jobs: next };
-          });
-        }),
+      restartJob: ({ workspaceId, jobId, reason, runAtMs, expectedAttempts }) =>
+        replaceWorkspaceJob(stateRef, { workspaceId, jobId }, (entry, now) =>
+          hasLostClaim(entry.job, expectedAttempts)
+            ? entry
+            : {
+                createdAtMs: entry.createdAtMs,
+                job: { ...entry.job, attempts: 0, lastError: reason, runAtMs, status: "pending" },
+                leaseExpiresAtMs: null,
+                updatedAtMs: now,
+              },
+        ),
 
       findApiKeyByHash: (secretHash) =>
         Ref.get(stateRef).pipe(
           Effect.map(
             (state) =>
-              Array.from(state.apiKeys.values()).find((key) => key.secretHash === secretHash) ??
-              null,
+              globalThis.Array.from(state.apiKeys.values()).find(
+                (key) => key.secretHash === secretHash,
+              ) ?? null,
           ),
         ),
 
@@ -1291,7 +1272,9 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         Ref.get(stateRef).pipe(
           Effect.map(
             (state) =>
-              Array.from(state.oauthApps.values()).find((app) => app.clientId === clientId) ?? null,
+              globalThis.Array.from(state.oauthApps.values()).find(
+                (app) => app.clientId === clientId,
+              ) ?? null,
           ),
         ),
 
@@ -1299,8 +1282,8 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
         Ref.get(stateRef).pipe(
           Effect.map(
             (state) =>
-              Array.from(state.scimConfigs.values()).find(
-                (cfg) => cfg.enabled && cfg.tokenHash === tokenHash,
+              globalThis.Array.from(state.scimConfigs.values()).find(
+                (config) => config.enabled && config.tokenHash === tokenHash,
               ) ?? null,
           ),
         ),
@@ -1362,15 +1345,11 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           }),
         ),
 
-      listMediaAssetsByIds: (workspaceId, mediaAssetIds) => {
-        const uniqueIds = [...new Set(mediaAssetIds)];
-        if (uniqueIds.length === 0) {
-          return Effect.succeed([]);
-        }
-        return Ref.get(stateRef).pipe(
+      listMediaAssetsByIds: (workspaceId, mediaAssetIds) =>
+        Ref.get(stateRef).pipe(
           Effect.map((state) => {
             const found: MediaAssetRecord[] = [];
-            for (const mediaAssetId of uniqueIds) {
+            for (const mediaAssetId of new Set(mediaAssetIds)) {
               const entry = state.mediaAssets.get(`${workspaceId}:${mediaAssetId}`);
               if (entry?._tag === "active") {
                 found.push(entry.record);
@@ -1379,8 +1358,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
             return found;
           }),
-        );
-      },
+        ),
 
       getMembership: (workspaceId, userId) =>
         Ref.get(stateRef).pipe(
@@ -1418,7 +1396,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
       listActiveWebhookEndpoints: (workspaceId, eventType) =>
         Ref.get(stateRef).pipe(
           Effect.map((state) =>
-            Array.from(state.webhookEndpoints.values()).filter(
+            globalThis.Array.from(state.webhookEndpoints.values()).filter(
               (endpoint) =>
                 endpoint.workspaceId === workspaceId &&
                 !endpoint.revoked &&
@@ -1430,7 +1408,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
       listApiKeys: (workspaceId) =>
         Ref.get(stateRef).pipe(
           Effect.map((state) =>
-            Array.from(state.apiKeys.values()).filter(
+            globalThis.Array.from(state.apiKeys.values()).filter(
               (key) => key.workspaceId === workspaceId && !key.revoked,
             ),
           ),
@@ -1484,17 +1462,19 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
       listAllAdTokenAccountRefs: Ref.get(stateRef).pipe(
         Effect.map((state) =>
-          Array.from(state.tokens.values()).flatMap((token) =>
-            token.accountKind === "ad"
-              ? [{ accountRefId: token.accountRefId, workspaceId: token.workspaceId }]
-              : [],
+          pipe(
+            Array.fromIterable(state.tokens.values()),
+            Array.filter((token) => token.accountKind === "ad"),
+            Array.map(({ accountRefId, workspaceId }) => ({ accountRefId, workspaceId })),
           ),
         ),
       ),
 
       listDistinctTokenWorkspaces: Ref.get(stateRef).pipe(
         Effect.map((state) =>
-          Array.from(new Set(Array.from(state.tokens.values()).map((t) => t.workspaceId))),
+          globalThis.Array.from(
+            new Set(globalThis.Array.from(state.tokens.values()).map((token) => token.workspaceId)),
+          ),
         ),
       ),
 
@@ -1521,7 +1501,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
               }
             }
 
-            return Array.from(workspaceIds);
+            return globalThis.Array.from(workspaceIds);
           }),
         );
       },
@@ -1539,19 +1519,19 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             workspaceIds.add(workspaceId);
           }
 
-          return Array.from(workspaceIds);
+          return globalThis.Array.from(workspaceIds);
         }),
       ),
 
       listAccountAllowances: Ref.get(stateRef).pipe(
         Effect.map((state) =>
-          Array.from(state.workspaceBilling.values()).flatMap((billing) => {
-            const social = Array.from(state.tokens.values()).filter(
+          globalThis.Array.from(state.workspaceBilling.values()).flatMap((billing) => {
+            const social = globalThis.Array.from(state.tokens.values()).filter(
               (token) =>
                 token.workspaceId === billing.workspaceId && token.accountKind === "social",
             );
 
-            return billing.billingEnabled && social.length > 0
+            return billing.billingEnabled && Array.isReadonlyArrayNonEmpty(social)
               ? [
                   {
                     activeAccounts: social.filter((token) => token.paused !== true).length,
@@ -1568,20 +1548,16 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
       listScaleSubscriptions: Ref.get(stateRef).pipe(
         Effect.map((state) =>
-          Array.from(state.workspaceBilling.values()).flatMap((billing) =>
-            billing.tier === "scale" &&
-            billing.billingEnabled &&
-            billing.stripeSubscriptionId !== null
-              ? [
-                  {
-                    connectedAccounts: Array.from(state.tokens.values()).filter((token) =>
-                      isActiveSocialToken(token, billing.workspaceId),
-                    ).length,
-                    stripeSubscriptionId: billing.stripeSubscriptionId,
-                    workspaceId: billing.workspaceId,
-                  },
-                ]
-              : [],
+          pipe(
+            Array.fromIterable(state.workspaceBilling.values()),
+            Array.filter(isLiveScaleSubscription),
+            Array.map((billing) => ({
+              connectedAccounts: globalThis.Array.from(state.tokens.values()).filter((token) =>
+                isActiveSocialToken(token, billing.workspaceId),
+              ).length,
+              stripeSubscriptionId: billing.stripeSubscriptionId,
+              workspaceId: billing.workspaceId,
+            })),
           ),
         ),
       ),
@@ -1592,7 +1568,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           const cutoff = now + withinMs;
           const state = yield* Ref.get(stateRef);
 
-          return Array.from(state.tokens.values()).filter(
+          return globalThis.Array.from(state.tokens.values()).filter(
             (token) => token.expiresAtMs !== null && token.expiresAtMs <= cutoff,
           );
         }),
@@ -1600,21 +1576,25 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
       listMembershipsForUser: (userId) =>
         Ref.get(stateRef).pipe(
           Effect.map((state) =>
-            Array.from(state.memberships.values()).filter((member) => member.userId === userId),
+            globalThis.Array.from(state.memberships.values()).filter(
+              (member) => member.userId === userId,
+            ),
           ),
         ),
 
       listOAuthApps: (workspaceId) =>
         Ref.get(stateRef).pipe(
           Effect.map((state) =>
-            Array.from(state.oauthApps.values()).filter((app) => app.workspaceId === workspaceId),
+            globalThis.Array.from(state.oauthApps.values()).filter(
+              (app) => app.workspaceId === workspaceId,
+            ),
           ),
         ),
 
       listOwnerEmails: (workspaceId) =>
         Ref.get(stateRef).pipe(
           Effect.map((state) =>
-            Array.from(state.memberships.values())
+            globalThis.Array.from(state.memberships.values())
               .filter((member) => member.workspaceId === workspaceId && member.role === "owner")
               .map((member) => member.email),
           ),
@@ -1622,7 +1602,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
 
       listSyncMarksByPrefix: (prefix) =>
         Effect.sync(() =>
-          Array.from(syncMarks.values())
+          globalThis.Array.from(syncMarks.values())
             .filter((mark) => mark.key.startsWith(prefix))
             .map((mark) => ({ key: mark.key, workspaceId: mark.workspaceId })),
         ),
@@ -1630,7 +1610,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
       listWorkspaceMembers: (workspaceId) =>
         Ref.get(stateRef).pipe(
           Effect.map((state) =>
-            Array.from(state.memberships.values()).filter(
+            globalThis.Array.from(state.memberships.values()).filter(
               (member) => member.workspaceId === workspaceId,
             ),
           ),
@@ -1639,7 +1619,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
       listWorkspaceTokens: (workspaceId, accountKind, serverScope) =>
         Ref.get(stateRef).pipe(
           Effect.map((state) =>
-            Array.from(state.tokens.values()).filter(
+            globalThis.Array.from(state.tokens.values()).filter(
               (token) =>
                 token.workspaceId === workspaceId &&
                 (accountKind === undefined || token.accountKind === accountKind) &&
@@ -2277,7 +2257,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return changed ? { ...state, tokens: next } : state;
         }),
 
-      updateTokenCurrency: (workspaceId, accountRefId, currency) =>
+      updateTokenCurrency: ({ workspaceId, accountRefId, currency }) =>
         Ref.update(stateRef, (state) => {
           const existing = state.tokens.get(accountRefId);
           if (existing === undefined || existing.workspaceId !== workspaceId) {
@@ -2290,7 +2270,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, tokens: next };
         }),
 
-      updateTokenHandle: (workspaceId, accountRefId, handle) =>
+      updateTokenHandle: ({ workspaceId, accountRefId, handle }) =>
         Ref.update(stateRef, (state) => {
           const existing = state.tokens.get(accountRefId);
           if (existing === undefined || existing.workspaceId !== workspaceId) {
@@ -2316,7 +2296,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, tokens: next };
         }),
 
-      resumeToken: (workspaceId, accountRefId, maxAccounts) =>
+      resumeToken: ({ workspaceId, accountRefId, maxAccounts }) =>
         Ref.modify(stateRef, (state): readonly [boolean, MemoryStoreState] => {
           const existing = state.tokens.get(accountRefId);
           if (
@@ -2328,7 +2308,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
             return [true, state];
           }
 
-          const activeCount = Array.from(state.tokens.values()).filter((token) =>
+          const activeCount = globalThis.Array.from(state.tokens.values()).filter((token) =>
             isActiveSocialToken(token, workspaceId),
           ).length;
           if (maxAccounts !== null && activeCount >= maxAccounts) {
@@ -2341,7 +2321,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return [true, { ...state, tokens: next }];
         }),
 
-      setTokenPaused: (workspaceId, accountRefId, paused) =>
+      setTokenPaused: ({ workspaceId, accountRefId, paused }) =>
         Ref.update(stateRef, (state) => {
           const existing = state.tokens.get(accountRefId);
           if (
@@ -2358,7 +2338,7 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return { ...state, tokens: next };
         }),
 
-      updateTokenXAnalyticsOptIn: (workspaceId, accountRefId, enabled) =>
+      updateTokenXAnalyticsOptIn: ({ workspaceId, accountRefId, enabled }) =>
         Ref.update(stateRef, (state) => {
           const existing = state.tokens.get(accountRefId);
           if (existing === undefined || existing.workspaceId !== workspaceId) {

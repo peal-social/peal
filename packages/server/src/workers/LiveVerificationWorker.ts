@@ -90,6 +90,34 @@ const withLiveVerificationTargetLock = <A, E, R>(
   );
 };
 
+const completeVerificationJob = (
+  store: OperationalStore["Service"],
+  {
+    job,
+    message,
+    workspaceId,
+  }: {
+    readonly job: Pick<ScheduledJobRecord, "attempts" | "id" | "workspaceId">;
+    readonly message: string;
+    readonly workspaceId: string;
+  },
+) =>
+  store
+    .completeJob({
+      workspaceId: job.workspaceId,
+      jobId: job.id,
+      expectedAttempts: job.attempts,
+    })
+    .pipe(
+      catchAndWarnWorkerFailure({
+        entityId: job.id,
+        message,
+        operation: "complete_job",
+        worker: "live-verification",
+        workspaceId,
+      }),
+    );
+
 const handlePendingLiveVerification = (input: {
   readonly headers: Headers.Headers;
   readonly job: Pick<ScheduledJobRecord, "attempts" | "id" | "maxAttempts" | "workspaceId">;
@@ -111,13 +139,13 @@ const handlePendingLiveVerification = (input: {
         MAX_LIVE_VERIFICATION_BACKOFF_MS,
       );
       yield* input.store
-        .failJob(
-          input.job.workspaceId,
-          input.job.id,
-          input.reason ?? `${input.platform} post is still processing`,
-          nowMs + backoffMs,
-          input.job.attempts,
-        )
+        .failJob({
+          workspaceId: input.job.workspaceId,
+          jobId: input.job.id,
+          reason: input.reason ?? `${input.platform} post is still processing`,
+          retryAtMs: nowMs + backoffMs,
+          expectedAttempts: input.job.attempts,
+        })
         .pipe(
           catchAndWarnWorkerFailure({
             entityId: input.job.id,
@@ -150,15 +178,11 @@ const handlePendingLiveVerification = (input: {
           workspaceId: input.workspaceIdRaw,
         }),
       );
-    yield* input.store.completeJob(input.job.workspaceId, input.job.id, input.job.attempts).pipe(
-      catchAndWarnWorkerFailure({
-        entityId: input.job.id,
-        message: "Failed to complete liveVerification job after processing retries",
-        operation: "complete_job",
-        worker: "live-verification",
-        workspaceId: input.workspaceIdRaw,
-      }),
-    );
+    yield* completeVerificationJob(input.store, {
+      job: input.job,
+      message: "Failed to complete liveVerification job after processing retries",
+      workspaceId: input.workspaceIdRaw,
+    });
 
     return null;
   });
@@ -194,13 +218,13 @@ const handleFailedLiveVerification = (input: {
       const nowMs = yield* Clock.currentTimeMillis;
       const backoffMs = Math.min(60_000 * input.job.attempts, MAX_LIVE_VERIFICATION_BACKOFF_MS);
       yield* input.store
-        .failJob(
-          input.job.workspaceId,
-          input.job.id,
-          input.failure.reason,
-          nowMs + backoffMs,
-          input.job.attempts,
-        )
+        .failJob({
+          workspaceId: input.job.workspaceId,
+          jobId: input.job.id,
+          reason: input.failure.reason,
+          retryAtMs: nowMs + backoffMs,
+          expectedAttempts: input.job.attempts,
+        })
         .pipe(
           catchAndWarnWorkerFailure({
             entityId: input.job.id,
@@ -232,15 +256,11 @@ const handleFailedLiveVerification = (input: {
           workspaceId: input.workspaceIdRaw,
         }),
       );
-    yield* input.store.completeJob(input.job.workspaceId, input.job.id, input.job.attempts).pipe(
-      catchAndWarnWorkerFailure({
-        entityId: input.job.id,
-        message: "Failed to complete liveVerification job",
-        operation: "complete_job",
-        worker: "live-verification",
-        workspaceId: input.workspaceIdRaw,
-      }),
-    );
+    yield* completeVerificationJob(input.store, {
+      job: input.job,
+      message: "Failed to complete liveVerification job",
+      workspaceId: input.workspaceIdRaw,
+    });
 
     return null;
   });
@@ -257,8 +277,7 @@ const isCancelledOrTargetDropped = (
       >
     >;
   } | null,
-  postId: string,
-  targetId: string,
+  { postId, targetId }: { readonly postId: string; readonly targetId: string },
 ): boolean => {
   const summary = postsView?.posts[postId];
   if (summary === undefined) {
@@ -313,7 +332,7 @@ export const runLiveVerificationOnce = (
 
     const [jobs, headers] = yield* Effect.all(
       [
-        store.claimDueJobs("liveVerification", limit).pipe(
+        store.claimDueJobs("liveVerification", { limit }).pipe(
           orElseWarnWorkerFailure({
             fallback: () => [],
             message: "Failed to claim due liveVerification jobs",
@@ -354,15 +373,11 @@ export const runLiveVerificationOnce = (
             payload.externalPostId === undefined ||
             payload.socialAccountId === undefined
           ) {
-            yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
-              catchAndWarnWorkerFailure({
-                entityId: job.id,
-                message: "Failed to complete skipped liveVerification job",
-                operation: "complete_job",
-                worker: "live-verification",
-                workspaceId: job.workspaceId,
-              }),
-            );
+            yield* completeVerificationJob(store, {
+              job,
+              message: "Failed to complete skipped liveVerification job",
+              workspaceId: job.workspaceId,
+            });
 
             return;
           }
@@ -386,7 +401,13 @@ export const runLiveVerificationOnce = (
                   MAX_LIVE_VERIFICATION_BACKOFF_MS,
                 );
                 yield* store
-                  .failJob(job.workspaceId, job.id, reason, nowMs + backoffMs, job.attempts)
+                  .failJob({
+                    workspaceId: job.workspaceId,
+                    jobId: job.id,
+                    reason,
+                    retryAtMs: nowMs + backoffMs,
+                    expectedAttempts: job.attempts,
+                  })
                   .pipe(
                     catchAndWarnWorkerFailure({
                       entityId: job.id,
@@ -408,15 +429,23 @@ export const runLiveVerificationOnce = (
                 worker: "live-verification",
                 workspaceId: payload.workspaceId,
               });
-              yield* store.failJob(job.workspaceId, job.id, reason, null, job.attempts).pipe(
-                catchAndWarnWorkerFailure({
-                  entityId: job.id,
-                  message: "Failed to mark exhausted liveVerification job as failed",
-                  operation: "fail_job",
-                  worker: "live-verification",
-                  workspaceId: payload.workspaceId,
-                }),
-              );
+              yield* store
+                .failJob({
+                  workspaceId: job.workspaceId,
+                  jobId: job.id,
+                  reason,
+                  retryAtMs: null,
+                  expectedAttempts: job.attempts,
+                })
+                .pipe(
+                  catchAndWarnWorkerFailure({
+                    entityId: job.id,
+                    message: "Failed to mark exhausted liveVerification job as failed",
+                    operation: "fail_job",
+                    worker: "live-verification",
+                    workspaceId: payload.workspaceId,
+                  }),
+                );
 
               return;
             }
@@ -429,15 +458,11 @@ export const runLiveVerificationOnce = (
               worker: "live-verification",
               workspaceId: payload.workspaceId,
             });
-            yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
-              catchAndWarnWorkerFailure({
-                entityId: job.id,
-                message: "Failed to complete liveVerification job after vault error",
-                operation: "complete_job",
-                worker: "live-verification",
-                workspaceId: payload.workspaceId,
-              }),
-            );
+            yield* completeVerificationJob(store, {
+              job,
+              message: "Failed to complete liveVerification job after vault error",
+              workspaceId: payload.workspaceId,
+            });
 
             return;
           }
@@ -458,16 +483,17 @@ export const runLiveVerificationOnce = (
               workspaceId: payload.workspaceId,
             }),
           );
-          if (isCancelledOrTargetDropped(initialPostsView, payload.postId, payload.targetId)) {
-            yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
-              catchAndWarnWorkerFailure({
-                entityId: job.id,
-                message: "Failed to complete skipped liveVerification job",
-                operation: "complete_job",
-                worker: "live-verification",
-                workspaceId: payload.workspaceId,
-              }),
-            );
+          if (
+            isCancelledOrTargetDropped(initialPostsView, {
+              postId: payload.postId,
+              targetId: payload.targetId,
+            })
+          ) {
+            yield* completeVerificationJob(store, {
+              job,
+              message: "Failed to complete skipped liveVerification job",
+              workspaceId: payload.workspaceId,
+            });
             return;
           }
 
@@ -525,16 +551,17 @@ export const runLiveVerificationOnce = (
                   workspaceId: payload.workspaceId,
                 }),
               );
-              if (isCancelledOrTargetDropped(latestPostsView, payload.postId, payload.targetId)) {
-                yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
-                  catchAndWarnWorkerFailure({
-                    entityId: job.id,
-                    message: "Failed to complete skipped liveVerification job",
-                    operation: "complete_job",
-                    worker: "live-verification",
-                    workspaceId: payload.workspaceId,
-                  }),
-                );
+              if (
+                isCancelledOrTargetDropped(latestPostsView, {
+                  postId: payload.postId,
+                  targetId: payload.targetId,
+                })
+              ) {
+                yield* completeVerificationJob(store, {
+                  job,
+                  message: "Failed to complete skipped liveVerification job",
+                  workspaceId: payload.workspaceId,
+                });
                 return null;
               }
 
@@ -598,15 +625,11 @@ export const runLiveVerificationOnce = (
                 });
               }
 
-              yield* store.completeJob(job.workspaceId, job.id, job.attempts).pipe(
-                catchAndWarnWorkerFailure({
-                  entityId: job.id,
-                  message: "Failed to complete liveVerification job",
-                  operation: "complete_job",
-                  worker: "live-verification",
-                  workspaceId: payload.workspaceId,
-                }),
-              );
+              yield* completeVerificationJob(store, {
+                job,
+                message: "Failed to complete liveVerification job",
+                workspaceId: payload.workspaceId,
+              });
 
               const afterComplete = yield* store.getJob(job.id).pipe(
                 orElseWarnWorkerFailure({

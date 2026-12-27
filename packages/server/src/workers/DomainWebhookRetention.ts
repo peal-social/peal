@@ -19,8 +19,7 @@ const ActiveWebhookSecretRowSchema = Schema.Struct({
 
 const findActiveWebhookSecretCiphertext = (
   sql: SqlClient,
-  endpointId: string,
-  workspaceId: string,
+  { endpointId, workspaceId }: { readonly endpointId: string; readonly workspaceId: string },
 ) => {
   const query = SqlSchema.findOneOption({
     Request: Schema.Void,
@@ -52,7 +51,7 @@ const verifyActiveEncryptedCopy = (
       return false;
     }
 
-    const maybeRow = yield* findActiveWebhookSecretCiphertext(sql, endpointId, workspaceId);
+    const maybeRow = yield* findActiveWebhookSecretCiphertext(sql, { endpointId, workspaceId });
     if (Option.isNone(maybeRow) || maybeRow.value.secret_ciphertext.trim().length === 0) {
       yield* Effect.logWarning(
         "Skipping legacy webhook secret scrub: active endpoint has no encrypted copy in peal_webhook_endpoints",
@@ -60,12 +59,12 @@ const verifyActiveEncryptedCopy = (
       return false;
     }
 
-    const decrypted = yield* decryptSecret(
+    const maybeSecret = yield* decryptSecret(
       Redacted.value(maybeServerConfig.value.encryptionKey),
       maybeRow.value.secret_ciphertext,
     ).pipe(Effect.option);
 
-    if (Option.isNone(decrypted) || decrypted.value.trim().length === 0) {
+    if (Option.isNone(maybeSecret) || maybeSecret.value.trim().length === 0) {
       yield* Effect.logWarning(
         "Skipping legacy webhook secret scrub: encrypted copy in peal_webhook_endpoints is not decryptable",
       ).pipe(Effect.annotateLogs({ endpointId, workspaceId }));
