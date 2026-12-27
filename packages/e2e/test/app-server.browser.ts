@@ -1,81 +1,17 @@
 // The built web app in Chromium against the real server process, on one origin as when self-hosted.
 // It covers what the in-process flows cannot: `main.ts`, the served bundle, real cookies and files.
 import { afterAll, beforeAll, expect, it } from "bun:test";
-import path from "node:path";
 
 import type { Browser } from "playwright-core";
 import { chromium } from "playwright-core";
 
-const repoRoot = path.resolve(import.meta.dirname, "../../..");
-const START_DEADLINE_MS = 30_000;
+import { startServer } from "./support/server-process.ts";
 
 /** A 1 by 1 pixel PNG. */
 const picture = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
   "base64"
 );
-
-const findFreePort = async (): Promise<number> => {
-  const probe = Bun.serve({ fetch: () => new Response(), port: 0 });
-  const { port } = probe;
-  await probe.stop(true);
-
-  if (port === undefined) {
-    throw new Error("No free port");
-  }
-
-  return port;
-};
-
-const isHealthy = async (origin: string): Promise<boolean> => {
-  try {
-    const { ok } = await fetch(`${origin}/healthz`);
-
-    return ok;
-  } catch {
-    return false;
-  }
-};
-
-const startServer = async () => {
-  const port = await findFreePort();
-  const origin = `http://127.0.0.1:${String(port)}`;
-
-  const child = Bun.spawn([process.execPath, "packages/server/src/main.ts"], {
-    cwd: repoRoot,
-    // Only these: a developer's own settings must not reach the server.
-    env: {
-      HOST: "127.0.0.1",
-      PATH: process.env["PATH"] ?? "",
-      PEAL_API_URL: origin,
-      PEAL_APP_DIST_DIR: path.join(repoRoot, "packages/app/dist"),
-      PEAL_APP_URL: origin,
-      PORT: String(port),
-    },
-    stderr: "inherit",
-    stdout: "ignore",
-  });
-
-  const deadline = performance.now() + START_DEADLINE_MS;
-
-  const waitUntilHealthy = async (): Promise<void> => {
-    if (child.exitCode !== null || performance.now() > deadline) {
-      child.kill();
-      throw new Error("The server did not start");
-    }
-
-    if (await isHealthy(origin)) {
-      return;
-    }
-
-    await Bun.sleep(100);
-    await waitUntilHealthy();
-  };
-
-  await waitUntilHealthy();
-
-  return { child, origin };
-};
 
 let browser: Browser;
 let server: Awaited<ReturnType<typeof startServer>>;
