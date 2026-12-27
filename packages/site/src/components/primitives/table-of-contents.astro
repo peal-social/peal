@@ -11,6 +11,8 @@ export interface TocHeading {
 
 export interface Props {
   class?: string;
+  /** Stays a closed disclosure at every width, for a list placed above the content. */
+  collapsed?: boolean;
   headings: readonly TocHeading[];
   maxDepth?: 2 | 3;
   numbered?: boolean;
@@ -19,6 +21,7 @@ export interface Props {
 
 const {
   class: className,
+  collapsed = false,
   headings,
   maxDepth = 3,
   numbered = false,
@@ -59,7 +62,10 @@ const hasFooter = Astro.slots.has("footer");
     {tocItems.length > 0 && (
       <details
         data-toc-mobile
-        class="group border-border bg-surface-subtle mb-6 overflow-hidden border lg:hidden"
+        class={cn(
+          "group border-border bg-surface-subtle mb-6 overflow-hidden border",
+          !collapsed && "lg:hidden"
+        )}
       >
         <summary
           data-slot="button"
@@ -91,7 +97,7 @@ const hasFooter = Astro.slots.has("footer");
                   data-slot="sidebar-link"
                   data-toc-link={item.slug}
                   class={cn(
-                    "peal-toc-link text-muted-foreground hover:bg-surface-pill/60 hover:text-foreground flex items-baseline gap-2 px-3 py-1.5 text-[14.08px] leading-snug tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
+                    "peal-toc-link text-muted-foreground hover:bg-surface-pill/60 hover:text-foreground flex items-center gap-2 px-3 py-1.5 text-[14.08px] leading-snug tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
                     "data-[active=true]:bg-surface-pill data-[active=true]:font-medium data-[active=true]:text-foreground",
                     "focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:outline-none",
                     item.depth >= 3 && "pl-6 text-xs"
@@ -102,7 +108,7 @@ const hasFooter = Astro.slots.has("footer");
                       {item.numberLabel}
                     </span>
                   )}
-                  <span>{item.text}</span>
+                  <span class="min-w-0 [overflow-wrap:anywhere]">{item.text}</span>
                 </a>
               </li>
             ))}
@@ -111,7 +117,13 @@ const hasFooter = Astro.slots.has("footer");
       </details>
     )}
 
-    <div class="hidden lg:sticky lg:top-[94px] lg:block">
+    <div
+      class={cn(
+        "hidden",
+        !collapsed &&
+          "lg:sticky lg:top-[94px] lg:-mx-1 lg:block lg:max-h-[calc(100vh-94px)] lg:overflow-y-auto lg:px-1 lg:pb-6"
+      )}
+    >
       {tocItems.length > 0 && (
         <>
           <p class="peal-toc-heading text-foreground mb-3 text-[15.04px] leading-none font-medium tracking-[-0.02em]">
@@ -137,7 +149,7 @@ const hasFooter = Astro.slots.has("footer");
                         {item.numberLabel}
                       </span>
                     )}
-                    <span>{item.text}</span>
+                    <span class="min-w-0 [overflow-wrap:anywhere]">{item.text}</span>
                   </a>
                 </li>
               ))}
@@ -297,6 +309,15 @@ const hasFooter = Astro.slots.has("footer");
           this.observer.observe(target.element);
         }
       }
+
+      // A fast scroll can jump over every heading without the observer firing.
+      window.addEventListener(
+        "scroll",
+        () => {
+          setActive(resolveActiveSlug());
+        },
+        { passive: true, signal }
+      );
 
       window.addEventListener(
         "hashchange",

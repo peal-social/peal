@@ -121,7 +121,7 @@ export const renderMediaAttachment = <M>(
     .children(
       renderAttachmentVisual(h, resolved, alt),
       h.div
-        .class("flex items-center justify-between gap-2 px-3 py-2 text-xs")
+        .class("flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2 text-xs")
         .children(
           h.div
             .class("min-w-0")

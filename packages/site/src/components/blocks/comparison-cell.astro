@@ -6,20 +6,23 @@ export interface Props {
 }
 
 const { value } = Astro.props;
+
+// Keeps a size on one line: "1 GB" never breaks between the number and the unit.
+const text = String(value).replaceAll(/(?<=\d) (?=[MG]B\b)/gu, "\u00A0");
 ---
 
 {
   value === true ? (
-    <span class="text-foreground inline-flex items-center justify-center">
+    <span class="text-foreground inline-flex align-middle items-center justify-center">
       <Icon name="check" size={17} strokeWidth={2.5} />
       <span class="sr-only">Included</span>
     </span>
   ) : value === false ? (
-    <span class="text-muted-foreground/60 inline-flex items-center justify-center">
+    <span class="text-muted-foreground/60 inline-flex align-middle items-center justify-center">
       <Icon name="x" size={17} strokeWidth={2} />
       <span class="sr-only">Not included</span>
     </span>
   ) : (
-    <span>{value}</span>
+    <span>{text}</span>
   )
 }

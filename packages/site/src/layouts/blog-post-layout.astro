@@ -126,38 +126,45 @@ const articleJsonLd = JSON.stringify({
     innerClass="pt-[120px] pb-[110px]"
   >
     <div class="mx-auto flex w-full max-w-[600px] flex-col items-start gap-[30px] px-gutter">
-      <div class="text-muted-foreground flex min-h-[30px] flex-wrap items-center gap-[10px] text-[15.04px] leading-none font-medium tracking-[-0.02em] tabular-nums">
+      <!-- Each dot sits left of its item, so a wrapped line starts with a dot that the clip path hides. -->
+      <div class="text-muted-foreground -ml-[14px] flex min-h-[30px] flex-wrap items-center gap-x-[10px] [clip-path:inset(-8px_-8px_-8px_6px)] text-[15.04px] leading-none font-medium tracking-[-0.02em] tabular-nums">
         <a
           href="/blog"
-          class="tap hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[30px] items-center gap-[2px] rounded-sm transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
+          class="tap hover:text-foreground focus-visible:ring-peal-blue-accent ml-[14px] inline-flex h-[30px] items-center gap-[2px] rounded-sm transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
         >
           <span class="inline-flex size-5 shrink-0 items-center justify-center">
             <Icon name="chevronLeft" size={16} />
           </span>
           <span>Blog</span>
         </a>
-        <span
-          aria-hidden="true"
-          class="bg-muted-foreground size-1 shrink-0 rounded-full"
-        ></span>
-        <a
-          href={`/blog/category/${category}`}
-          class="tap hover:text-foreground focus-visible:ring-peal-blue-accent rounded-sm transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
-        >
-          {categoryLabel}
-        </a>
-        <span
-          aria-hidden="true"
-          class="bg-muted-foreground size-1 shrink-0 rounded-full"
-        ></span>
-        <time datetime={publishedAt.toISOString().slice(0, 10)}>
-          {formattedDate}
-        </time>
-        <span
-          aria-hidden="true"
-          class="bg-muted-foreground size-1 shrink-0 rounded-full"
-        ></span>
-        <span>{String(readingMinutes)} min read</span>
+        <span class="flex items-center gap-[10px]">
+          <span
+            aria-hidden="true"
+            class="bg-muted-foreground size-1 shrink-0 rounded-full"
+          ></span>
+          <a
+            href={`/blog/category/${category}`}
+            class="tap hover:text-foreground focus-visible:ring-peal-blue-accent rounded-sm transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
+          >
+            {categoryLabel}
+          </a>
+        </span>
+        <span class="flex items-center gap-[10px]">
+          <span
+            aria-hidden="true"
+            class="bg-muted-foreground size-1 shrink-0 rounded-full"
+          ></span>
+          <time datetime={publishedAt.toISOString().slice(0, 10)}>
+            {formattedDate}
+          </time>
+        </span>
+        <span class="flex items-center gap-[10px]">
+          <span
+            aria-hidden="true"
+            class="bg-muted-foreground size-1 shrink-0 rounded-full"
+          ></span>
+          <span>{String(readingMinutes)} min read</span>
+        </span>
       </div>
 
       <h1 class="text-foreground text-[32px] leading-[1.1] font-medium tracking-[-0.02em] text-balance sm:text-[41.6px]">
@@ -291,8 +298,8 @@ const articleJsonLd = JSON.stringify({
             href={prev.href}
             class={
               hasBothNeighbors
-                ? "group border-border hover:bg-surface-subtle/50 focus-visible:ring-peal-blue-accent relative flex min-h-[130px] flex-col items-start justify-center border-b p-5 text-left transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset md:border-r md:border-b-0"
-                : "group hover:bg-surface-subtle/50 focus-visible:ring-peal-blue-accent relative flex min-h-[130px] flex-col items-start justify-center p-5 text-left transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+                ? "group border-border hover:bg-surface-subtle/50 focus-visible:ring-peal-blue-accent relative flex min-h-[130px] flex-col items-start justify-center border-b px-gutter py-5 text-left transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset md:border-r md:border-b-0"
+                : "group hover:bg-surface-subtle/50 focus-visible:ring-peal-blue-accent relative flex min-h-[130px] flex-col items-start justify-center px-gutter py-5 text-left transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
             }
           >
             <span
@@ -317,7 +324,7 @@ const articleJsonLd = JSON.stringify({
         {next !== undefined && (
           <a
             href={next.href}
-            class="group hover:bg-surface-subtle/50 focus-visible:ring-peal-blue-accent relative flex min-h-[130px] flex-col items-end justify-center p-5 text-right transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+            class="group hover:bg-surface-subtle/50 focus-visible:ring-peal-blue-accent relative flex min-h-[130px] flex-col items-end justify-center px-gutter py-5 text-right transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
           >
             <span
               aria-hidden="true"
@@ -445,7 +452,7 @@ const articleJsonLd = JSON.stringify({
     );
   }
 
-  .peal-blog-page-actions :global(button),
+  .peal-blog-page-actions :global(button:not([role="menuitem"])),
   .peal-blog-page-actions :global(summary) {
     height: 2.125rem;
   }
@@ -525,6 +532,10 @@ const articleJsonLd = JSON.stringify({
     margin-top: 2rem;
     margin-bottom: 0;
     padding-left: 1.326rem;
+  }
+
+  .peal-blog-prose :global(.peal-before-after-body > ul:first-child) {
+    margin-top: 0;
   }
 
   .peal-blog-prose :global(ul:not(.peal-cta-footnotes) > li),

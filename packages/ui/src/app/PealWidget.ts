@@ -74,7 +74,7 @@ export const PealWidgetLink = <M>(
   h.button
     .attr("type", "button")
     .class(
-      "inline-flex cursor-pointer items-center gap-1 rounded-sm text-sm text-gray-500 transition-colors hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-400 dark:hover:text-white",
+      "inline-flex cursor-pointer items-center gap-1 rounded-sm text-sm text-gray-500 transition-colors hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:min-h-11 dark:text-obsidian-400 dark:hover:text-white",
     )
     .on("click", options.onPress)
     .children(
@@ -192,7 +192,7 @@ export const PealBars = <M>(
           .key(bar.key)
           .attrs({ type: "button" })
           .class(
-            "col-span-3 grid grid-cols-subgrid text-left transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+            "col-span-3 grid grid-cols-subgrid text-left transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11 cursor-pointer",
           )
           .on("click", bar.onPress)
           .children(...cells);

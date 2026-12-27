@@ -19,7 +19,11 @@ import {
   remainingDaysInCurrentUtcMonth,
   reviewTokenOf,
 } from "../src/app/AppHelpers.ts";
-import { mergeHydratedWorkspace, persistWorkspaceLocalMeta } from "../src/app/handlers/shared.ts";
+import {
+  isPublicUnauthRoute,
+  mergeHydratedWorkspace,
+  persistWorkspaceLocalMeta,
+} from "../src/app/handlers/shared.ts";
 import { localDateTimeInputToIsoUtc, utcToLocalDateTimeInput } from "../src/app/ScheduleTime.ts";
 import { AdsView } from "../src/features/ads/AdsView.ts";
 import { buildOrganicCsv } from "../src/features/analytics/AnalyticsView.ts";
@@ -126,6 +130,16 @@ describe("Production isolation, routes, and demo sandbox", () => {
         assert.include(demoHtml.html, "This is a demo");
         assert.include(demoHtml.html, "Northstar Robotics");
 
+        // An unknown demo address stays in the demo instead of asking its visitor to sign in.
+        const unknownDemoRoute = AppRoute.NotFound({ params: { "*": "demo/nope" } });
+        assert.isTrue(isPublicUnauthRoute(unknownDemoRoute));
+        assert.isFalse(isPublicUnauthRoute(AppRoute.NotFound({ params: { "*": "demos/nope" } })));
+        const unknownDemoHtml = yield* HtmlServer.renderToHtml(App, {
+          route: unknownDemoRoute,
+        }).pipe(Effect.provide(makeTestAppLayer("/demo/nope")));
+        assert.include(unknownDemoHtml.html, "This page doesn't exist");
+        assert.include(unknownDemoHtml.html, 'href="/demo/publish"');
+
         const inviteHtml = yield* HtmlServer.renderToHtml(App, {
           route: AppRoute.Invite({
             params: { slug: "inv_acme_42" },
@@ -146,7 +160,14 @@ describe("Production isolation, routes, and demo sandbox", () => {
           route: AppRoute.OnboardingWelcome({ search: { plan: "agency" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/onboarding/welcome?plan=agency")));
 
-        assert.include(onboardingPlanHtml.html, "Selected plan: agency");
+        assert.include(onboardingPlanHtml.html, "Selected plan: Agency");
+
+        const unknownPlanHtml = yield* HtmlServer.renderToHtml(App, {
+          route: AppRoute.OnboardingWelcome({ search: { plan: "platinum" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/onboarding/welcome?plan=platinum")));
+
+        assert.include(unknownPlanHtml.html, "Welcome to Peal");
+        assert.notInclude(unknownPlanHtml.html, "Selected plan");
 
         // Root `/` renders without RouteMismatch
         const indexHtml = yield* HtmlServer.renderToHtml(App, {

@@ -59,10 +59,10 @@ import {
   currentBrowserRelativePath,
   defaultNotifications,
   isLiveMutating,
-  isPublicUnauthRoute,
   makeHydrateWorkspaceCmd,
   makeSessionHydrateCommand,
   mergeHydratedWorkspace,
+  needsSignIn,
   needsWorkspaceHydration,
   prepareTikTokCreatorInfoForDraft,
   resetSessionStatePatch,
@@ -495,7 +495,7 @@ export const authHandlers = {
       clearPersistedSessionScope();
       setActiveBackendWorkspaceId("");
       const emptySnapshot = makeEmptyWorkspaceSnapshot();
-      const needsLogin = isLiveBrowserSession() && !isPublicUnauthRoute($.model.route);
+      const needsLogin = isLiveBrowserSession() && needsSignIn($.model.route);
       const redirectPath = currentBrowserRelativePath($.model.route);
       const oauthQuery =
         $.model.route._tag === "OAuthConsent"
@@ -1202,10 +1202,12 @@ export const authHandlers = {
 
   NavigatedToLogin: ($: AppUpdate<"NavigatedToLogin">) => {
     const redirectPath = currentBrowserRelativePath($.model.route);
+    const comesBack =
+      $.model.route._tag !== "NotFound" && redirectPath !== "/" && redirectPath !== "/login";
 
     return $.evolve({ authError: null, authNotice: null }).run(
       AppNavigation.Login.push({
-        search: redirectPath !== "/" && redirectPath !== "/login" ? { redirect: redirectPath } : {},
+        search: comesBack ? { redirect: redirectPath } : {},
       }).pipe(Command.asNoop),
     );
   },

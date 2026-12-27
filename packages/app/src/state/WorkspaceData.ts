@@ -10,9 +10,11 @@ import {
 import { MediaType, SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import { PlanTier, socialAccountLimit, XBillingMode } from "@peal/shared/Pricing";
 import { TikTokPrivacyLevelSchema, YouTubePrivacySchema } from "@peal/shared/TargetOptions";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Query } from "effect/ui";
+import { moveDemoDatesToToday } from "./DemoDates.ts";
 import { PreservedPostParts } from "./PreservedPostParts.ts";
 import { ReviewContent } from "./ReviewContent.ts";
 import { TargetOptionsByKey } from "./TargetSettings.ts";
@@ -1462,8 +1464,9 @@ export const makeEmptyWorkspaceSnapshot = (input?: {
 /**
  * Isolated interactive `/demo` sandbox snapshot (Northstar Robotics) with slug `"demo"`
  * so every internal link stays safely inside `/demo/*` with zero backend mutations.
+ * Its dates follow the current day, or the day of `nowMs`.
  */
-export const makeDemoWorkspaceSnapshot = (): WorkspaceSnapshot => {
+export const makeDemoWorkspaceSnapshot = (nowMs?: number): WorkspaceSnapshot => {
   const base = makeInitialWorkspaceSnapshot();
   const primary = base.workspaces[0];
 
@@ -1472,7 +1475,7 @@ export const makeDemoWorkspaceSnapshot = (): WorkspaceSnapshot => {
   }
 
   const demoPrimary: SampleWorkspace = {
-    ...primary,
+    ...moveDemoDatesToToday(primary, nowMs ?? Effect.runSync(Clock.currentTimeMillis)),
     id: "ws_demo",
     slug: "demo",
   };
@@ -1516,7 +1519,7 @@ export class WorkspaceSnapshotQuery extends Query.Service<WorkspaceSnapshotQuery
   static readonly layerLive = this.toLayer(
     Effect.succeed(({ workspaceId }: { readonly workspaceId: string }) => {
       if (workspaceId === "ws_demo" || workspaceId === "demo") {
-        return Effect.succeed(makeDemoWorkspaceSnapshot());
+        return Effect.map(Clock.currentTimeMillis, makeDemoWorkspaceSnapshot);
       }
 
       return Effect.succeed(makeEmptyWorkspaceSnapshot({ workspaceId }));

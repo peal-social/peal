@@ -551,7 +551,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
               h.div
                 .class("min-w-0")
                 .children(
-                  h.p.class("truncate text-sm text-foreground").children(option.label),
+                  h.p.class("text-sm break-words text-foreground").children(option.label),
                   option.subtitle.length > 0 &&
                     h.p.class("truncate text-xs text-muted-foreground").children(option.subtitle),
                 ),
@@ -776,7 +776,7 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
                       .attrs({ "aria-pressed": selected ? "true" : "false", type: "button" })
                       .class(
                         cx(
-                          "cursor-pointer rounded-full border px-3 py-1 font-mono text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          "cursor-pointer rounded-full border px-3 py-1 font-mono text-[11px] font-medium transition-colors pointer-coarse:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           selected
                             ? "border-blue-500 bg-blue-50 text-blue-600 dark:border-blue-400 dark:bg-blue-500/20 dark:text-blue-200"
                             : "border-border bg-card text-muted-foreground hover:text-foreground",

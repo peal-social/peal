@@ -849,8 +849,8 @@ export const publishHandlers = {
 
   ChangedCalendarRange: (
     $: AppUpdate<"ChangedCalendarRange">,
-    { range }: AppMsg<"ChangedCalendarRange">,
-  ) => $.evolve({ calendarPeriodOffset: 0, calendarRange: range }),
+    { periodOffset, range }: AppMsg<"ChangedCalendarRange">,
+  ) => $.evolve({ calendarPeriodOffset: periodOffset, calendarRange: range }),
 
   ChangedComposerFirstComment: (
     $: AppUpdate<"ChangedComposerFirstComment">,
@@ -1417,14 +1417,22 @@ export const publishHandlers = {
     }
 
     const token = reviewTokenOf(workspace.reviewShareLink);
-    if (token.length === 0) {
+    // The demo's review link exists only in this browser, so its public page can't open.
+    if ($.model.isDemoMode || token.length === 0) {
       const seq = $.model.nextSeq;
 
       return $.evolve({
         commandPaletteOpen: false,
         commandQuery: "",
         nextSeq: seq + 1,
-        toasts: appendToast($.model.toasts, seq, "No review link available yet", "info"),
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          $.model.isDemoMode
+            ? "Review links can't be shared in the demo"
+            : "No review link available yet",
+          "info",
+        ),
       });
     }
 
@@ -1699,7 +1707,8 @@ export const publishHandlers = {
 
     const nextDecision: SampleReviewDecision = {
       comment,
-      decidedAt: isLiveMutating($.model) ? formatTodayUtcLabel() : "Dec 16, 2026",
+      decidedAt:
+        isLiveMutating($.model) || $.model.isDemoMode ? formatTodayUtcLabel() : "Dec 16, 2026",
       decision,
       postId,
       reviewerName: reviewer,

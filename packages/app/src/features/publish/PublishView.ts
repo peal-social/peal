@@ -190,6 +190,20 @@ const computeWeekModel = (offsetWeeks: number, todayDateKey: string) => {
   return { days, rangeLabel };
 };
 
+/** Whole weeks between the week holding today and the week holding `dateKey`. */
+const weekOffsetOf = (dateKey: string, todayDateKey: string): number => {
+  const mondayMsOf = (key: string): number => {
+    const { day, month, weekDay, year } = parseCalendarTodayParts(key);
+    const monday = addCalendarDays(year, month, day, -((weekDay + 6) % 7));
+
+    return DateTime.toEpochMillis(
+      DateTime.makeUnsafe({ day: monday.day, month: monday.month, year: monday.year }),
+    );
+  };
+
+  return Math.round((mondayMsOf(dateKey) - mondayMsOf(todayDateKey)) / 604_800_000);
+};
+
 const computeMonthModel = (offsetMonths: number, todayDateKey: string) => {
   const todayParts = parseCalendarTodayParts(todayDateKey);
   const totalMonths = todayParts.year * 12 + (todayParts.month - 1) + offsetMonths;
@@ -323,7 +337,8 @@ interface PublishViewOptions<M> {
   readonly onRetryFailedPost: (postId: string) => M;
   readonly onReviewPost?: (postId: string, decision: "approved" | "changesRequested") => M;
   readonly onRevokeReviewBatch?: (reviewBatchId: string) => M;
-  readonly onSelectCalendarRange: (range: CalendarRange) => M;
+  /** `periodOffset` counts weeks or months from today; it defaults to the current period. */
+  readonly onSelectCalendarRange: (range: CalendarRange, periodOffset?: number) => M;
   readonly onSelectViewMode: (view: PublishViewMode) => M;
   readonly onShareReviewBatch?: M;
   readonly onToggleRowMenu: (rowId: string) => M;
@@ -424,7 +439,9 @@ const renderCalendarToolbar = <M>(
 ) =>
   h.div.class("flex flex-wrap items-center justify-between gap-x-4 gap-y-2").children(
     h.div.class("flex flex-wrap items-center gap-x-3 gap-y-1").children(
-      h.h2.class("text-base tabular-nums text-gray-950 dark:text-white").children(config.title),
+      h.h2
+        .class("min-w-40 text-base tabular-nums text-gray-950 dark:text-white")
+        .children(config.title),
       config.onCalendarStep !== undefined &&
         h.div
           .attrs({ "aria-label": `Change ${config.range}`, role: "group" })
@@ -707,7 +724,7 @@ const renderLazyPostRow = <M>(
         .attrs({ type: "button" })
         .attr("title", post.title)
         .class(
-          "min-w-0 flex-1 cursor-pointer truncate rounded-sm text-left font-medium text-gray-950 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-white",
+          "min-w-0 flex-1 cursor-pointer truncate rounded-sm text-left font-medium text-gray-950 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-3 dark:text-white",
         )
         .on("click", actions.onOpenPost(post.id))
         .children(post.title),
@@ -971,7 +988,7 @@ const renderCalendarDayPostCard = <M>(
                   h.span
                     .attrs({ "aria-hidden": "true", title: label })
                     .class(`h-1.5 w-1.5 shrink-0 rounded-full ${statusDotClass[post.status]}`),
-                  h.span.class("truncate lg:max-xl:sr-only").children(label),
+                  h.span.class("truncate lg:max-[86rem]:sr-only").children(label),
                 )
             : h.span
                 .class("inline-flex items-center gap-1.5")
@@ -986,7 +1003,7 @@ const renderCalendarDayPostCard = <M>(
       h.span
         .class(
           isWeek
-            ? "mt-1.5 line-clamp-2 text-xs leading-snug text-foreground"
+            ? "mt-1.5 line-clamp-2 text-xs leading-snug break-words text-foreground"
             : "text-sm text-foreground",
         )
         .children(post.title),
@@ -1039,7 +1056,7 @@ const renderQueueSlot = <M>(
             type: "button",
           })
           .class(
-            "inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-200 hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-300 dark:hover:bg-obsidian-600 dark:hover:text-white",
+            "relative inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-200 hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 dark:text-obsidian-300 dark:hover:bg-obsidian-600 dark:hover:text-white",
           )
           .on("click", onRemove(slot.dayOfWeek, slot.time))
           .children(PealIcon(h, pealIcons.x, "h-3 w-3")),
@@ -1247,7 +1264,7 @@ const renderSentPost = <M>(h: Html.H<M>, options: PublishViewOptions<M>, post: S
 const renderSentPostFooter = <M>(h: Html.H<M>, options: PublishViewOptions<M>, post: SamplePost) =>
   h.footer
     .class(
-      "flex shrink-0 justify-end border-t border-gray-200 bg-white px-3 py-2.5 sm:px-6 sm:py-3.5 dark:border-obsidian-800 dark:bg-obsidian-900",
+      "flex shrink-0 justify-end border-t border-gray-200 bg-white px-5 py-2.5 sm:py-3.5 md:px-8 dark:border-obsidian-800 dark:bg-obsidian-900",
     )
     .children(
       PealButton(h, {
@@ -1290,7 +1307,7 @@ const renderComposerDrawerContent = <M>(
               })
               .class(
                 cx(
-                  "pointer-events-auto relative z-50 flex h-full w-full flex-col overflow-hidden bg-white shadow-2xl focus:outline-none sm:rounded-2xl sm:border sm:border-gray-200 dark:bg-obsidian-900 dark:sm:border-obsidian-800",
+                  "pointer-events-auto relative z-50 flex h-full w-full flex-col overflow-hidden bg-white shadow-2xl focus:outline-none sm:rounded-2xl sm:border sm:border-gray-200 dark:bg-obsidian-900 dark:sm:border-obsidian-800 max-lg:[@media(max-height:30rem)]:overflow-y-auto",
                   sentPost === undefined ? "max-w-5xl" : "max-w-xl",
                 ),
               ),
@@ -1298,7 +1315,7 @@ const renderComposerDrawerContent = <M>(
           .children(
             h.header
               .class(
-                "flex h-14 shrink-0 items-center justify-between gap-3 border-b border-gray-200 bg-white px-6 dark:border-obsidian-800 dark:bg-obsidian-900",
+                "sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-gray-200 bg-white px-5 md:px-8 dark:border-obsidian-800 dark:bg-obsidian-900",
               )
               .children(
                 dialog
@@ -1320,7 +1337,9 @@ const renderComposerDrawerContent = <M>(
                   .children(PealIcon(h, pealIcons.x, "h-4 w-4")),
               ),
             h.div
-              .class("flex-1 overflow-y-auto px-5 py-6 md:px-8")
+              .class(
+                "flex-1 overflow-y-auto px-5 py-6 md:px-8 max-lg:[@media(max-height:30rem)]:flex-none max-lg:[@media(max-height:30rem)]:overflow-visible",
+              )
               .children(
                 sentPost === undefined
                   ? ComposerView(h, options.composer, composerEvaluation)
@@ -1414,7 +1433,7 @@ const renderLazyCalendarMonth = <M>(
   onCalendarStep: ((delta: -1 | 0 | 1) => M) | undefined,
   onCreateForDate: (dateIso: string) => M,
   onOpenPost: (postId: string) => M,
-  onSelectCalendarRange: (range: CalendarRange) => M,
+  onSelectCalendarRange: (range: CalendarRange, periodOffset?: number) => M,
 ) => {
   const monthModel = computeMonthModel(calendarPeriodOffset, todayDateKey);
   const postsByDate = groupPostsByLocalDateMemo(sorted, timezone);
@@ -1608,9 +1627,12 @@ const renderLazyCalendarMonth = <M>(
                       type: "button",
                     })
                     .class(
-                      "cursor-pointer self-start rounded-sm px-1 text-left text-[10px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "cursor-pointer self-start rounded-sm px-1 text-left text-[10px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-1.5",
                     )
-                    .on("click", onSelectCalendarRange("week"))
+                    .on(
+                      "click",
+                      onSelectCalendarRange("week", weekOffsetOf(cellDateKey, todayDateKey)),
+                    )
                     .children(`+${String(matchingPosts.length - 3)} more`),
               );
           }),

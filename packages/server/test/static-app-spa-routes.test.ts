@@ -7,6 +7,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -47,6 +48,19 @@ interface TestFixture {
   readonly stylesCssBrPath: string;
   readonly stylesCssPath: string;
 }
+
+/** Routes of other modules, as `main.ts` merges them next to the static app. */
+const OtherModuleRoutes = HttpRouter.use(
+  Effect.fn(function* (router) {
+    yield* router.add("GET", "/other/module/page", HttpServerResponse.text("other-module"));
+    yield* router.add("GET", "/other/:kind/:id", HttpServerResponse.text("other-param"));
+    yield* router.add("GET", "/other/refused/page/:id", HttpServerResponse.empty({ status: 404 }));
+    yield* router.add("*", "/files/*", HttpServerResponse.text("other-wildcard"));
+    yield* router.add("POST", "/other/post/only/route", HttpServerResponse.text("posted"));
+  }),
+);
+
+const BROWSER_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
 
 const makeFixture = (): TestFixture => {
   const rootDir = mkdtempSync(path.join(tmpdir(), "peal-static-spa-"));
@@ -99,7 +113,10 @@ const makeFixture = (): TestFixture => {
     ]),
   );
 
-  const { dispose, handler } = HttpRouter.toWebHandler(routesLayer, { disableLogger: true });
+  const { dispose, handler } = HttpRouter.toWebHandler(
+    Layer.mergeAll(OtherModuleRoutes, routesLayer),
+    { disableLogger: true },
+  );
 
   return {
     appJsBrPath,
@@ -116,6 +133,140 @@ const makeFixture = (): TestFixture => {
 };
 
 describe("StaticAppSpaRoutes", () => {
+  it("opens the app with status 404 when a browser asks for an address no route has", async () => {
+    const fixture = makeFixture();
+
+    try {
+      for (const pathname of ["/nope/abc", "/nope/abc/def?x=1", "/acme/settingz/", "/apix/abc"]) {
+        const res = await fixture.handler(
+          new Request(`http://peal.local${pathname}`, { headers: { accept: BROWSER_ACCEPT } }),
+        );
+
+        expect(res.status, pathname).toBe(404);
+        expect(res.headers.get("content-type"), pathname).toContain("text/html");
+        expect(res.headers.get("cache-control"), pathname).toBe("no-store");
+        expect(res.headers.get("x-frame-options"), pathname).toBe("DENY");
+        expect(await res.text(), pathname).toBe(INDEX_HTML);
+      }
+
+      const brRes = await fixture.handler(
+        new Request("http://peal.local/nope/abc", {
+          headers: { accept: BROWSER_ACCEPT, "accept-encoding": "br" },
+        }),
+      );
+      expect(brRes.status).toBe(404);
+      expect(brRes.headers.get("content-encoding")).toBe("br");
+      expect(brotliDecompressSync(Buffer.from(await brRes.arrayBuffer())).toString("utf8")).toBe(
+        INDEX_HTML,
+      );
+
+      // The 404 must not leak into the shell that real pages get.
+      const home = await fixture.handler(new Request("http://peal.local/"));
+      expect(home.status).toBe(200);
+      expect(home.headers.get("cache-control")).toBe("no-cache");
+    } finally {
+      await fixture.dispose();
+      fixture.cleanup();
+    }
+  });
+
+  it("keeps the empty 404 for unknown machine addresses, even for a browser", async () => {
+    const fixture = makeFixture();
+
+    try {
+      const machinePaths = [
+        "/api/nope",
+        "/API/nope",
+        "//api/nope",
+        "/%61pi/nope",
+        "/api%2Fnope/abc",
+        "/api/%zz",
+        `/api/${"x".repeat(500)}`,
+        "/oauth/nope",
+        "/.well-known/nope",
+        "/v1/Nope/key",
+        "/rpc/nope",
+        "/webhooks/nope",
+        "/pulse/site/nope",
+      ];
+
+      for (const pathname of machinePaths) {
+        const res = await fixture.handler(
+          new Request(`http://peal.local${pathname}`, { headers: { accept: BROWSER_ACCEPT } }),
+        );
+
+        expect(res.status, pathname).toBe(404);
+        expect(res.headers.get("content-type"), pathname).toBeNull();
+        expect(await res.text(), pathname).toBe("");
+      }
+
+      const asset = await fixture.handler(
+        new Request("http://peal.local/assets/gone.js", { headers: { accept: BROWSER_ACCEPT } }),
+      );
+      expect(asset.status).toBe(404);
+      expect(await asset.text()).toBe("");
+    } finally {
+      await fixture.dispose();
+      fixture.cleanup();
+    }
+  });
+
+  it("keeps the empty 404 for requests that aren't a browser opening a page", async () => {
+    const fixture = makeFixture();
+
+    try {
+      const requests: ReadonlyArray<RequestInit> = [
+        {},
+        { headers: { accept: "*/*" } },
+        { headers: { accept: "application/json" } },
+        { headers: { accept: "image/avif,image/webp,*/*;q=0.8" } },
+        { headers: { accept: "application/json, text/html;q=0" } },
+        { headers: { accept: BROWSER_ACCEPT }, method: "POST" },
+        { headers: { accept: BROWSER_ACCEPT }, method: "DELETE" },
+      ];
+
+      for (const init of requests) {
+        const res = await fixture.handler(new Request("http://peal.local/nope/abc", init));
+
+        expect(res.status, JSON.stringify(init)).toBe(404);
+        expect(res.headers.get("content-type"), JSON.stringify(init)).toBeNull();
+        expect(await res.text(), JSON.stringify(init)).toBe("");
+      }
+    } finally {
+      await fixture.dispose();
+      fixture.cleanup();
+    }
+  });
+
+  it("never replaces what a route of another module answers", async () => {
+    const fixture = makeFixture();
+
+    try {
+      const answers: ReadonlyArray<readonly [string, string, number, string]> = [
+        ["GET", "/other/module/page", 200, "other-module"],
+        ["GET", "/other/some/thing", 200, "other-param"],
+        ["GET", "/files/a/b/c", 200, "other-wildcard"],
+        ["POST", "/other/post/only/route", 200, "posted"],
+        ["GET", "/other/refused/page/1", 404, ""],
+      ];
+
+      for (const [method, pathname, status, body] of answers) {
+        const res = await fixture.handler(
+          new Request(`http://peal.local${pathname}`, {
+            headers: { accept: BROWSER_ACCEPT },
+            method,
+          }),
+        );
+
+        expect(res.status, pathname).toBe(status);
+        expect(await res.text(), pathname).toBe(body);
+      }
+    } finally {
+      await fixture.dispose();
+      fixture.cleanup();
+    }
+  });
+
   it("returns uncached 404 for missing /assets/* paths with a file extension", async () => {
     const fixture = makeFixture();
 

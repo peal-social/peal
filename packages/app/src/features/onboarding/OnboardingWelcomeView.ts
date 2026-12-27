@@ -1,3 +1,4 @@
+import { PlanTier } from "@peal/shared/Pricing";
 import {
   PealButton,
   PealInput,
@@ -5,7 +6,11 @@ import {
   PealSettingsGroup,
   PealSettingsGroupItem,
 } from "@peal/ui/app";
+import * as Schema from "effect/Schema";
 import type { Html } from "effect/ui/html";
+import { planDisplayName } from "../settings/WorkspaceSettingsViews.ts";
+
+const isPlanTier = Schema.is(PlanTier);
 
 interface OnboardingWelcomeViewOptions<M> {
   readonly email: string;
@@ -26,7 +31,8 @@ export const OnboardingWelcomeView = <M>(
   options: OnboardingWelcomeViewOptions<M>,
 ) => {
   const busy = options.submitting === true;
-  const plan = options.selectedPlan?.trim() ?? "";
+  // The plan comes from the address, so one that isn't sold is left out.
+  const planName = isPlanTier(options.selectedPlan) ? planDisplayName[options.selectedPlan] : null;
   const { onChangeWorkspaceName, onDeleteAccount } = options;
 
   const renderChoice = (choice: {
@@ -63,10 +69,10 @@ export const OnboardingWelcomeView = <M>(
             h.h1
               .class("text-2xl font-medium text-gray-950 dark:text-white")
               .children("Welcome to Peal"),
-            plan.length > 0 &&
+            planName !== null &&
               h.p
                 .class("text-sm text-gray-500 dark:text-obsidian-400")
-                .children(`Selected plan: ${plan}`),
+                .children(`Selected plan: ${planName}`),
           ),
         onChangeWorkspaceName !== undefined &&
           PealInput(h, {

@@ -82,14 +82,14 @@ export interface PealSettingsGroupItemOptions<
 
 const itemLayouts = {
   inline: {
-    control: "flex shrink-0 flex-wrap items-center justify-end gap-2",
+    control: "ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2",
     label: "min-w-0 flex-1 basis-44",
     row: "flex flex-wrap items-center justify-between gap-x-4 gap-y-3 md:gap-x-12",
   },
   split: {
     control: "flex w-full flex-col gap-2 md:max-w-1/2",
     label: "w-full md:max-w-1/2",
-    row: "flex flex-col gap-4 md:flex-row md:items-start md:justify-between md:gap-x-12",
+    row: "flex flex-col gap-4 md:flex-row md:justify-between md:gap-x-12",
   },
   stacked: {
     control: "flex w-full flex-col gap-4",
@@ -109,9 +109,11 @@ export const PealSettingsGroupItem = <
 ) => {
   const layout = itemLayouts[options.layout ?? "split"];
   const row = options.key === undefined ? h.div : h.div.key(options.key);
+  // A title on its own lines up with its field. One with help text starts at the top.
+  const splitAlign = options.description === undefined ? "md:items-center" : "md:items-start";
 
   return row
-    .class(cx("px-4 py-4 sm:px-6", layout.row))
+    .class(cx("px-4 py-4 sm:px-6", layout.row, layout === itemLayouts.split && splitAlign))
     .children(
       h.div
         .class(cx("flex items-center gap-4", layout.label))

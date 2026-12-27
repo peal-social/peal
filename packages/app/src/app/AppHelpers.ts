@@ -84,7 +84,9 @@ export const workspaceAddressOfRoute = (route: AppRoute): string | null =>
   });
 
 export const isDemoRoute = (route: AppRoute): boolean =>
-  route._tag === "Demo" || workspaceAddressOfRoute(route) === "demo";
+  route._tag === "Demo" ||
+  workspaceAddressOfRoute(route) === "demo" ||
+  (route._tag === "NotFound" && route.params["*"].startsWith("demo/"));
 
 /**
  * Resolves which workspace a signed-in user lands on:
@@ -267,6 +269,19 @@ export const overlayClosePatch = {
   openRowMenuId: null,
   workspaceMenuOpen: false,
 };
+
+/** What one Escape or outside press closes: a menu or the palette first, then the drawer behind it. */
+export const topOverlayClosePatch = (model: {
+  readonly commandPaletteOpen: boolean;
+  readonly mobileMenuOpen: boolean;
+  readonly openRowMenuId: string | null;
+  readonly workspaceMenuOpen: boolean;
+}) => ({
+  ...overlayClosePatch,
+  mobileMenuOpen:
+    model.mobileMenuOpen &&
+    (model.commandPaletteOpen || model.openRowMenuId !== null || model.workspaceMenuOpen),
+});
 
 export const copyTextSafely = (text: string): void => {
   if ("navigator" in globalThis && "clipboard" in globalThis.navigator) {
@@ -466,30 +481,14 @@ export const formatUtcDateBucket = (raw: string): string => {
   return raw.slice(0, 10) || "Recent";
 };
 
-const DEMO_CHART_DATE_LABELS: readonly string[] = [
-  "Nov 18",
-  "Nov 21",
-  "Nov 24",
-  "Nov 27",
-  "Nov 30",
-  "Dec 02",
-  "Dec 04",
-  "Dec 06",
-  "Dec 08",
-  "Dec 10",
-  "Dec 12",
-  "Dec 14",
-];
-
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Generates deterministic UTC chart X-axis labels (`MMM DD`) for `7d`, `14d`, and `30d` windows.
- * Uses the fixed demo anchor dates only in `/demo`; live workspaces always end on today's UTC date.
+ * The last label is today's UTC date, or the day of `referenceNowMs`.
  */
 export const buildChartDateLabels = (
   range: "7d" | "14d" | "30d",
-  isDemoMode = false,
   referenceNowMs?: number,
 ): readonly string[] => {
   let windowCount = 12;
@@ -500,10 +499,6 @@ export const buildChartDateLabels = (
   } else if (range === "14d") {
     windowCount = 9;
     stepDays = 2;
-  }
-
-  if (isDemoMode) {
-    return DEMO_CHART_DATE_LABELS.slice(-windowCount);
   }
 
   const endMs = referenceNowMs ?? Effect.runSync(Clock.currentTimeMillis);
@@ -644,8 +639,8 @@ export const pageTitleOfRoute = (route: AppRoute): string =>
     OAuthConsent: () => "Authorize access",
     OnboardingWelcome: () => "Welcome",
     Publish: () => "Publish",
-    PublishNew: () => "New post",
-    PublishPost: () => "Post",
+    PublishNew: () => "Publish",
+    PublishPost: () => "Publish",
     Review: () => "Review",
     SettingsApiKeys: () => "API Keys",
     SettingsBilling: () => "Billing",

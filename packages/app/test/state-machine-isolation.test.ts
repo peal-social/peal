@@ -1278,6 +1278,34 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("closes a menu or the palette before the mobile drawer behind it", () =>
+    Effect.gen(function* () {
+      const wsA = makeInitialWorkspaceSnapshot().workspaces[0];
+      assert.isDefined(wsA);
+
+      const s = yield* Story.make(App, {
+        route: AppRoute.Publish({ params: { workspace: wsA.slug } }),
+      }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/publish`)));
+      s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+
+      for (const close of [AppMessage.PressedEscape(), AppMessage.ClosedOverlays()]) {
+        s.send(AppMessage.ToggledMobileMenu());
+        s.send(AppMessage.ToggledWorkspaceMenu());
+        s.send(close);
+        assert.isFalse(s.model.workspaceMenuOpen);
+        assert.isTrue(s.model.mobileMenuOpen);
+
+        s.send(AppMessage.ToggledCommandPalette());
+        s.send(close);
+        assert.isFalse(s.model.commandPaletteOpen);
+        assert.isTrue(s.model.mobileMenuOpen);
+
+        s.send(close);
+        assert.isFalse(s.model.mobileMenuOpen);
+      }
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "forwards LinkedIn loginKind on workspace OAuth start, reconnect, Pages-only guard, and public connect",
     () =>

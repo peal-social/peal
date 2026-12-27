@@ -321,6 +321,7 @@ export const DeveloperMcpSettingsView = <M>(h: Html.H<M>, options: DeveloperMcpV
             }),
           ),
           PealCodeBlock(h, {
+            className: "dark:bg-obsidian-950",
             code: buildMcpSnippets(endpointUrl)[options.activeClient],
             lang: mcpSnippetLangs[options.activeClient],
           }),
@@ -481,7 +482,8 @@ interface DeveloperLogsViewOptions<M> {
   readonly workspace: SampleWorkspace;
 }
 
-const LOGS_GRID_CLASS = "md:grid-cols-[minmax(0,1fr)_10rem_4rem_5rem_10rem_1rem]";
+const LOGS_GRID_CLASS =
+  "md:grid-cols-[minmax(0,1fr)_9rem_3rem_4rem_8.5rem_1rem] xl:grid-cols-[minmax(0,1fr)_10rem_4rem_5rem_10rem_1rem]";
 
 /** `/:workspace/settings/logs`: API requests and webhook deliveries. A row opens its payloads. */
 export const DeveloperLogsSettingsView = <M>(
@@ -606,21 +608,25 @@ export const DeveloperLogsSettingsView = <M>(
                     .class("tabular-nums text-gray-500 dark:text-obsidian-400")
                     .children(`${String(entry.latencyMs)} ms`),
                   h.span
-                    .class(
-                      "min-w-0 truncate tabular-nums text-gray-500 max-md:flex-1 md:text-right dark:text-obsidian-400",
-                    )
+                    .class("flex flex-1 items-center justify-between gap-3 md:contents")
                     .children(
-                      formatDateTimeInZone(
-                        entry.timestamp,
-                        options.workspace.timezone,
-                        entry.timestamp,
+                      h.span
+                        .class(
+                          "whitespace-nowrap tabular-nums text-gray-500 md:text-right dark:text-obsidian-400",
+                        )
+                        .children(
+                          formatDateTimeInZone(
+                            entry.timestamp,
+                            options.workspace.timezone,
+                            entry.timestamp,
+                          ),
+                        ),
+                      PealIcon(
+                        h,
+                        expanded ? pealIcons.chevronUp : pealIcons.chevronDown,
+                        "h-4 w-4 shrink-0 text-gray-500 dark:text-obsidian-400",
                       ),
                     ),
-                  PealIcon(
-                    h,
-                    expanded ? pealIcons.chevronUp : pealIcons.chevronDown,
-                    "h-4 w-4 text-gray-500 max-md:ml-auto dark:text-obsidian-400",
-                  ),
                 ),
               expanded &&
                 h.div

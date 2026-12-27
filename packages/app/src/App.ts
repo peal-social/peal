@@ -24,6 +24,7 @@ import {
   settingsNavIdOfRoute,
   syncSnapshotWorkspace,
 } from "./app/AppHelpers.ts";
+import { keepFocusOnPage, revealActiveSettingsLink } from "./app/FocusKeeper.ts";
 import { adsHandlers } from "./app/handlers/ads.ts";
 import { authHandlers } from "./app/handlers/auth.ts";
 import { chromeHandlers } from "./app/handlers/chrome.ts";
@@ -422,13 +423,23 @@ export const App = Html.component({
   },
   subscriptions: ({ model }) => {
     const analyticsUserId = analyticsUserIdOf(model);
+    const openSettingsPage = settingsNavIdOfRoute(model.route);
 
     return [
       Router.subscription(AppRoute, model.route, (route) => AppMessage.ChangedRoute({ route })),
       HtmlSubscription.onMediaQuery("(prefers-color-scheme: dark)", (dark) =>
         AppMessage.ChangedSystemTheme({ dark }),
       ),
+      // The drawer only exists below `lg`: close it when the window grows, so the page is usable again.
+      model.mobileMenuOpen &&
+        HtmlSubscription.onMediaQuery("(min-width: 64rem)", (desktop) =>
+          desktop ? AppMessage.ToggledMobileMenu() : undefined,
+        ),
       HtmlSubscription.onConnectivity((online) => AppMessage.ChangedConnectivity({ online })),
+      "document" in globalThis && Subscription.make("keepFocus", "page", () => keepFocusOnPage),
+      "document" in globalThis &&
+        openSettingsPage !== undefined &&
+        Subscription.make("revealSettingsLink", openSettingsPage, () => revealActiveSettingsLink),
       model.toasts[0] !== undefined &&
         isLiveBrowserSession() &&
         Subscription.make("toastAutoDismiss", model.toasts[0].id, (toastId) =>

@@ -154,9 +154,8 @@ const buildAdsSeries = (
   campaigns: readonly SampleAdCampaign[],
   metric: AdsMetricTab,
   range: AdsChartRange,
-  isDemoMode: boolean,
 ): readonly PealAreaChartPoint[] => {
-  const labels = buildChartDateLabels(range, isDemoMode);
+  const labels = buildChartDateLabels(range);
   const rawWeights = adsTrendWeights.slice(-labels.length);
   const weightSum = rawWeights.reduce((sum, weight) => sum + weight, 0) || 1;
   const pick = (campaign: SampleAdCampaign): number => {
@@ -726,7 +725,7 @@ const renderCampaignTable = <M>(
                 .class("line-clamp-2 font-medium text-gray-950 dark:text-white")
                 .children(campaign.name),
               h.p
-                .class("truncate text-gray-500 dark:text-obsidian-400")
+                .class("text-gray-500 dark:text-obsidian-400")
                 .children(
                   [
                     ...(campaign.status === "paused" ? ["Paused"] : []),
@@ -819,7 +818,7 @@ const renderAdAccountCapInputs = <M>(
 
   const fields = resolveAdAccountCapFieldState(account, options);
 
-  return h.div.class("grid grid-cols-1 gap-2.5 sm:grid-cols-2").children(
+  return h.div.class("grid grid-cols-1 gap-2.5 sm:max-md:grid-cols-2 xl:grid-cols-2").children(
     PealInput(h, {
       disabled: fields.currencyUnknown,
       error: capValidation.dailyError,
@@ -942,7 +941,7 @@ const renderAdsOverviewTab = <M>(
         onHoverPoint: options.onHoverChartPoint,
         onSelectRange: options.onSelectChartRange,
         points: showDemoPlot
-          ? buildAdsSeries(options.campaigns, options.activeMetric, options.chartRange, true)
+          ? buildAdsSeries(options.campaigns, options.activeMetric, options.chartRange)
           : [],
         primaryColor: adsChartMetaByMetric[options.activeMetric].color,
         primaryLabel: "Meta Ads",

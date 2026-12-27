@@ -83,22 +83,25 @@ const editUrl = `https://github.com/peal-social/peal/blob/main/packages/site/src
   <SectionFrame
     borderTop
     borderBottom={false}
-    innerClass="flex flex-wrap items-center justify-between gap-3 px-gutter py-4"
+    innerClass="px-gutter py-4"
   >
-    <a
-      href="/changelog"
-      class="text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[30px] items-center gap-1 rounded-xs text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
-    >
-      <Icon name="chevronLeft" size={16} />
-      <span>All updates</span>
-    </a>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <a
+        href="/changelog"
+        class="text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[30px] items-center gap-1 rounded-xs text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+      >
+        <Icon name="chevronLeft" size={16} />
+        <span>All updates</span>
+      </a>
 
-    <PageActions
-      markdownUrl={markdownUrl}
-      canonicalUrl={canonicalUrl}
-      mcpUrl="https://api.peal.social/api/mcp"
-      editUrl={editUrl}
-    />
+      <PageActions
+        class="ml-auto"
+        markdownUrl={markdownUrl}
+        canonicalUrl={canonicalUrl}
+        mcpUrl="https://api.peal.social/api/mcp"
+        editUrl={editUrl}
+      />
+    </div>
   </SectionFrame>
 
   <SectionFrame borderTop={false} borderBottom>

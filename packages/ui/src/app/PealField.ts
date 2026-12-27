@@ -79,7 +79,11 @@ export const resolveFieldFeedback = (options: {
 };
 
 /** @internal Shared error/hint helper paragraph rendering for form fields. */
-export const renderFieldFeedback = <M>(h: Html.H<M>, feedback: FieldFeedback) => {
+export const renderFieldFeedback = <M>(
+  h: Html.H<M>,
+  feedback: FieldFeedback,
+  hintTone: "danger" | "neutral" = "neutral",
+) => {
   if (feedback.error !== undefined) {
     return h.p
       .attrs({ id: feedback.errorId, role: "alert" })
@@ -90,7 +94,11 @@ export const renderFieldFeedback = <M>(h: Html.H<M>, feedback: FieldFeedback) =>
   if (feedback.hint !== undefined) {
     return h.p
       .attr("id", feedback.hintId)
-      .class("text-xs text-gray-500 dark:text-obsidian-400")
+      .class(
+        hintTone === "danger"
+          ? "text-xs text-red-600 dark:text-red-400"
+          : "text-xs text-gray-500 dark:text-obsidian-400",
+      )
       .children(feedback.hint);
   }
 
@@ -151,6 +159,8 @@ export interface PealTextareaOptions<M> {
   readonly error?: string | null;
   readonly hideLabel?: boolean;
   readonly hint?: string;
+  /** "danger" turns the hint red, for a character count over its limit. */
+  readonly hintTone?: "danger" | "neutral";
   readonly id: string;
   readonly label: string;
   readonly maxLength?: number;
@@ -196,6 +206,6 @@ export const PealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) =
         )
         .value(options.value)
         .on("input", ({ value }) => options.onInput(value)),
-      renderFieldFeedback(h, feedback),
+      renderFieldFeedback(h, feedback, options.hintTone),
     );
 };

@@ -274,7 +274,7 @@ export const WorkspaceGeneralSettingsView = <M>(
                     })
                     .class(
                       cx(
-                        "h-6 w-6 cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background pointer-coarse:h-8 pointer-coarse:w-8",
+                        "h-6 w-6 cursor-pointer rounded-full dark:border dark:border-white/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background pointer-coarse:h-8 pointer-coarse:w-8",
                         preset.color,
                         selected &&
                           "ring-2 ring-black ring-offset-2 ring-offset-background dark:ring-white",
