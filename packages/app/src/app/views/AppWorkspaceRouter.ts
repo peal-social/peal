@@ -147,10 +147,32 @@ const mediaActions: MediaActions<AppMessage> = {
   onUpdateAltText: (assetId, altText) => AppMessage.UpdatedMediaAltText({ altText, assetId }),
 };
 
+/**
+ * What a post's address opens. A live post is `missing` only once the workspace's posts are read:
+ * before that the list shows, and the composer opens when the post arrives.
+ */
+const postAddressState = (
+  model: AppModel,
+  workspace: SampleWorkspace,
+  postId: string,
+): "loading" | "missing" | "open" => {
+  if (
+    model.composerDraft.editingPostId === postId ||
+    workspace.posts.some((post) => post.id === postId)
+  ) {
+    return "open";
+  }
+
+  return isLiveMutating(model) && workspace.postsSynced !== true ? "loading" : "missing";
+};
+
 /** Renders the active route body inside the rounded-2xl workspace canvas. */
 export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRenderContext) => {
   const { model, workspace } = ctx;
-  const composerOpen = model.route._tag === "PublishNew" || model.route._tag === "PublishPost";
+  const composerOpen =
+    model.route._tag === "PublishNew" ||
+    (model.route._tag === "PublishPost" &&
+      postAddressState(model, workspace, model.route.params.postId) === "open");
 
   const renderPublishContent = () => {
     const activeTikTok = resolveActiveTikTokCreatorInfo(model, workspace, model.composerDraft);
@@ -245,7 +267,8 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         ? { onReviewPost: publishRowActions.onReviewPost }
         : {}),
       onRevokeReviewBatch: (reviewBatchId) => AppMessage.RevokedReviewBatch({ reviewBatchId }),
-      onSelectCalendarRange: (range) => AppMessage.ChangedCalendarRange({ range }),
+      onSelectCalendarRange: (range, periodOffset = 0) =>
+        AppMessage.ChangedCalendarRange({ periodOffset, range }),
       onSelectViewMode: (view) => AppMessage.ChangedPublishViewMode({ view }),
       onShareReviewBatch: AppMessage.OpenedReviewBatchPreview(),
       onToggleRowMenu: publishRowActions.onToggleRowMenu,
@@ -263,7 +286,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       sort: model.publishSort,
       statusFilter: model.publishStatusFilter,
       timezone: workspace.timezone,
-      useCurrentDate: isLiveMutating(model),
+      useCurrentDate: isLiveMutating(model) || model.isDemoMode,
       viewMode: model.publishViewMode,
       visibleCount: model.publishVisibleCount,
     });
@@ -378,7 +401,21 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
     OnboardingWelcome: () => null,
     Publish: renderPublishContent,
     PublishNew: renderPublishContent,
-    PublishPost: renderPublishContent,
+    PublishPost: ({ params }) =>
+      postAddressState(model, workspace, params.postId) === "missing"
+        ? PealEmptyState(h, {
+            action: [
+              PealButton(h, {
+                children: ["Go to Publish"],
+                onPress: AppMessage.NavigatedToSection({ section: "publish" }),
+                variant: "secondary",
+              }),
+            ],
+            description: "It may have been deleted, or the link may be wrong.",
+            icon: pealIcons.search,
+            title: "This post doesn't exist",
+          })
+        : renderPublishContent(),
     Review: () => null,
     SettingsApiKeys: renderSettings,
     SettingsBilling: renderSettings,

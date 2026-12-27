@@ -7,6 +7,7 @@ import { Html, HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator, Story } from "effect/ui/testing";
 import { App } from "../src/App.ts";
+import { buildChartDateLabels } from "../src/app/AppHelpers.ts";
 import { AppMessage } from "../src/app/handlers/shared.ts";
 import { AdsView } from "../src/features/ads/AdsView.ts";
 import {
@@ -321,7 +322,8 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
           .expect(HtmlLocator.role("button", { name: "7d" }))
           .toHaveAttribute("aria-pressed", "true");
 
-        analyticsScene.click(HtmlLocator.role("button", { name: /^Dec 14:/u }));
+        const today = buildChartDateLabels("7d").at(-1) ?? "";
+        analyticsScene.click(HtmlLocator.role("button", { name: new RegExp(`^${today}:`, "u") }));
         analyticsScene.expect(Locator.text("Peal:")).toExist();
 
         analyticsScene.click(HtmlLocator.role("button", { name: "Export CSV" }));

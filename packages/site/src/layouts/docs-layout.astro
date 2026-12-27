@@ -124,8 +124,9 @@ const breadcrumbItems =
     )}
   >
     <aside
+      data-docs-sidebar
       aria-label="Documentation navigation"
-      class="hidden px-4 py-6 lg:sticky lg:top-[72px] lg:block lg:max-h-[calc(100vh-72px)] lg:self-start lg:overflow-y-auto"
+      class="hidden px-4 pt-6 pb-20 lg:sticky lg:top-[72px] lg:block lg:max-h-[calc(100vh-72px)] lg:self-start lg:overflow-y-auto"
     >
       <DocsSidebar groups={sidebarGroups} currentPath={currentPath} />
     </aside>
@@ -144,7 +145,11 @@ const breadcrumbItems =
 
         {headings.length > 0 && !wide && (
           <div class="mb-6 xl:hidden">
-            <TableOfContents headings={headings} title="On this page" />
+            <TableOfContents
+              collapsed
+              headings={headings}
+              title="On this page"
+            />
           </div>
         )}
 
@@ -169,7 +174,11 @@ const breadcrumbItems =
     {!wide && (
     <aside class="border-border hidden border-l p-6 xl:block">
       {headings.length > 0 && (
-        <TableOfContents headings={headings} title="On this page">
+        <TableOfContents
+          class="h-full"
+          headings={headings}
+          title="On this page"
+        >
           <div slot="footer" class="space-y-2 text-xs">
             <a
               href={markdownUrl}
@@ -192,7 +201,7 @@ const breadcrumbItems =
     aria-label="Documentation navigation"
     class="border-border bg-background text-foreground m-0 h-dvh max-h-none w-[min(20rem,88vw)] max-w-none border-r p-0 shadow-xl backdrop:bg-black/45 backdrop:backdrop-blur-[2px] lg:hidden"
   >
-    <div class="border-border flex h-14 items-center justify-between border-b px-4">
+    <div class="border-border bg-background sticky top-0 z-10 flex h-14 items-center justify-between border-b px-4">
       <span class="text-foreground text-sm font-medium">
         Documentation
       </span>
@@ -224,10 +233,38 @@ const breadcrumbItems =
     "[data-docs-drawer-close]"
   );
 
+  // Long sidebars start scrolled to the page being read when it would be below the fold.
+  const revealCurrentPage = (scroller: HTMLElement): void => {
+    const link = scroller.querySelector<HTMLElement>('[aria-current="page"]');
+
+    if (link === null) {
+      return;
+    }
+
+    const { top } = scroller.getBoundingClientRect();
+    const offset = link.getBoundingClientRect().top - top;
+
+    const visibleHeight = Math.min(
+      scroller.clientHeight,
+      window.innerHeight - top
+    );
+
+    if (offset + link.offsetHeight > visibleHeight) {
+      scroller.scrollTop += offset - visibleHeight / 2;
+    }
+  };
+
+  const sidebar = document.querySelector<HTMLElement>("[data-docs-sidebar]");
+
+  if (sidebar !== null) {
+    revealCurrentPage(sidebar);
+  }
+
   if (dialog !== null && openTrigger !== null) {
     openTrigger.addEventListener("click", () => {
       if (!dialog.open) {
         dialog.showModal();
+        revealCurrentPage(dialog);
       }
     });
 

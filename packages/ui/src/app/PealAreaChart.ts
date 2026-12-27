@@ -173,7 +173,6 @@ interface ChartPlotContext<M> {
   readonly hasSecondary: boolean;
   readonly hasTabs: boolean;
   readonly height: number;
-  readonly hitBandWidth: number;
   readonly lastIndex: number;
   readonly options: PealAreaChartOptions<M>;
   readonly padTop: number;
@@ -222,31 +221,43 @@ const buildAxisLabels = (points: readonly PealAreaChartPoint[]): readonly AxisLa
   });
 };
 
+/** Shifts the tooltip by the same share of its own width, so it never leaves the plot. */
 const computeHorizontalTooltipOffset = (activeLeftPct: number): string => {
-  if (activeLeftPct < 20) {
-    return "left:0;";
-  }
+  const pct = activeLeftPct.toFixed(2);
 
-  if (activeLeftPct > 80) {
-    return "right:0;";
-  }
-
-  return `left:${activeLeftPct.toFixed(2)}%;transform:translateX(-50%);`;
+  return `left:${pct}%;transform:translateX(-${pct}%);`;
 };
 
-const computeTooltipStyle = (coord: Coord | undefined, width: number, height: number): string => {
+/** Puts the tooltip above both points, or where it covers neither when there is no room above. */
+const computeTooltipTopPx = (highestPx: number, lowestPx: number): number => {
+  if (highestPx >= 64) {
+    return highestPx - 72;
+  }
+
+  const fitsBetween = lowestPx - highestPx >= 82;
+
+  return (fitsBetween ? highestPx : lowestPx) + 14;
+};
+
+const computeTooltipStyle = (
+  coord: Coord | undefined,
+  secondaryCoord: Coord | undefined,
+  width: number,
+  height: number,
+): string => {
   if (coord === undefined) {
     return "";
   }
 
   const activeLeftPct = (coord.x / width) * 100;
-  const activeTopPx = (coord.y / height) * PLOT_HEIGHT_PX;
-  const vert =
-    activeTopPx < 64
-      ? `top:${(activeTopPx + 14).toFixed(1)}px;`
-      : `top:${(activeTopPx - 58).toFixed(1)}px;`;
+  const primaryPx = (coord.y / height) * PLOT_HEIGHT_PX;
+  const secondaryPx = ((secondaryCoord ?? coord).y / height) * PLOT_HEIGHT_PX;
+  const topPx = computeTooltipTopPx(
+    Math.min(primaryPx, secondaryPx),
+    Math.max(primaryPx, secondaryPx),
+  );
 
-  return `${computeHorizontalTooltipOffset(activeLeftPct)}${vert}`;
+  return `${computeHorizontalTooltipOffset(activeLeftPct)}top:${topPx.toFixed(1)}px;`;
 };
 
 const CHART_PLOT_HEIGHT = CHART_HEIGHT - CHART_PAD_TOP - CHART_PAD_BOTTOM;
@@ -267,11 +278,9 @@ const buildChartScale = (points: readonly PealAreaChartPoint[]) => {
       : CHART_PAD_X + (index / (count - 1)) * CHART_PLOT_WIDTH;
   const yOf = (value: number): number =>
     CHART_PAD_TOP + CHART_PLOT_HEIGHT - (value / niceMax) * CHART_PLOT_HEIGHT;
-  const hitBandWidth = count === 1 ? CHART_PLOT_WIDTH : CHART_PLOT_WIDTH / Math.max(1, count - 1);
 
   return {
     gridValues: [0, 1, 2, 3, 4].map((step) => step * gridStep),
-    hitBandWidth,
     xOf,
     yOf,
   };
@@ -313,7 +322,7 @@ const buildChartPlotContext = <M>(
   const hasSecondary =
     options.secondaryLabel !== undefined &&
     options.points.some((point) => point.secondary !== undefined);
-  const { gridValues, hitBandWidth, xOf, yOf } = buildChartScale(options.points);
+  const { gridValues, xOf, yOf } = buildChartScale(options.points);
   const primaryCoords: readonly Coord[] = options.points.map((point, index) => ({
     x: xOf(index),
     y: yOf(point.primary),
@@ -349,7 +358,6 @@ const buildChartPlotContext = <M>(
     hasSecondary,
     hasTabs,
     height: CHART_HEIGHT,
-    hitBandWidth,
     lastIndex: options.points.length - 1,
     options,
     padTop: CHART_PAD_TOP,
@@ -362,7 +370,12 @@ const buildChartPlotContext = <M>(
     secondaryReadout,
     singlePrimaryCoord,
     singleSecondaryCoord,
-    tooltipStyle: computeTooltipStyle(activePrimaryCoord, CHART_WIDTH, CHART_HEIGHT),
+    tooltipStyle: computeTooltipStyle(
+      activePrimaryCoord,
+      activeSecondaryCoord,
+      CHART_WIDTH,
+      CHART_HEIGHT,
+    ),
     width: CHART_WIDTH,
     xOf,
     yOf,
@@ -544,13 +557,15 @@ const renderChartHitBand = <M>(
   index: number,
 ) => {
   const isActive = ctx.activeIdx === index;
-  const bandFraction = `${String((ctx.hitBandWidth / ctx.width) * 100)}%`;
+  // Points sit on the plot's edges, so the outer bands are half as wide to stay centred on theirs.
+  const isOuterBand = ctx.lastIndex > 0 && (index === 0 || index === ctx.lastIndex);
+  const bandGrow = isOuterBand ? "0.5" : "1";
 
   return h.button
     .key(`${ctx.options.idPrefix}-hit-${String(index)}-${point.label}`)
     .attrs({
       "aria-label": formatHitBandAriaLabel(ctx, point),
-      style: `flex:1 1 ${bandFraction};`,
+      style: `flex:${bandGrow} 1 0%;`,
       type: "button",
     })
     .class(
@@ -564,7 +579,7 @@ const renderChartHitBand = <M>(
     )
     .on("focus", onHoverPoint(index))
     .on("blur", onHoverPoint(null))
-    .on("click", onHoverPoint(isActive ? null : index));
+    .on("click", onHoverPoint(index));
 };
 
 const renderChartHitBands = <M>(h: Html.H<M>, ctx: ChartPlotContext<M>) => {
@@ -613,7 +628,7 @@ const renderActiveTooltip = <M>(h: Html.H<M>, ctx: ChartPlotContext<M>) => {
   return h.div
     .attrs({ "aria-hidden": "true", style: ctx.tooltipStyle })
     .class(
-      "pointer-events-none absolute z-10 min-w-28 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] leading-snug shadow-md dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/50",
+      "pointer-events-none absolute z-10 min-w-28 whitespace-nowrap rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] leading-snug shadow-md dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/50",
     )
     .children(
       h.p.class("font-medium text-gray-900 dark:text-white").children(ctx.activePoint.label),
@@ -649,7 +664,12 @@ const isAxisTickHiddenOnMobile = (
     return index !== 0 && index !== lastIndex && position !== Math.floor((labelCount - 1) / 2);
   }
 
-  return position % 2 === 1 && index !== lastIndex;
+  if (index === 0 || index === lastIndex) {
+    return false;
+  }
+
+  // The label right before the last one would run into it on a phone.
+  return position % 2 === 1 || position === labelCount - 2;
 };
 
 const renderXAxisTick = <M>(

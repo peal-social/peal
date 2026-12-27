@@ -263,7 +263,10 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedBlueskyIdentifier: { value: Schema.String },
   ChangedByoXClientId: { value: Schema.String },
   ChangedByoXClientSecret: { value: Schema.String },
-  ChangedCalendarRange: { range: Schema.Literals(["week", "month"]) },
+  ChangedCalendarRange: {
+    periodOffset: Schema.Finite,
+    range: Schema.Literals(["week", "month"]),
+  },
   ChangedChartRange: { range: Schema.Literals(["7d", "14d", "30d"]) },
   ChangedCommandQuery: { query: Schema.String },
   ChangedComposerFirstComment: { value: Schema.String },
@@ -1183,6 +1186,10 @@ export const isPublicUnauthRoute = (route: AppRoute): boolean =>
   route._tag === "Connect" ||
   route._tag === "Invite" ||
   isDemoRoute(route);
+
+/** An address no route has goes to the not-found page: signing in wouldn't bring anyone to it. */
+export const needsSignIn = (route: AppRoute): boolean =>
+  route._tag !== "NotFound" && !isPublicUnauthRoute(route);
 
 export const readInitialSystemDark = (): boolean => {
   try {
@@ -2322,10 +2329,14 @@ const isOverlayOrComposerOpen = (model: {
 
 export const keyboardSubscriptionFor = (model: {
   readonly activeModal: string;
+  readonly authStatus: AppModel["authStatus"];
   readonly commandPaletteOpen: boolean;
   readonly route: AppRoute;
 }) => {
-  if (isStandaloneRoute(model.route)) {
+  const signedOutNotFound =
+    model.route._tag === "NotFound" && model.authStatus === "unauthenticated";
+
+  if (isStandaloneRoute(model.route) || signedOutNotFound) {
     return HtmlSubscription.keySequences([
       {
         key: "Escape",

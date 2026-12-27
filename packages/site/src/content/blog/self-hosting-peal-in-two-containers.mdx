@@ -82,13 +82,15 @@ Your server has its own MCP address. Add it to your agent the way you'd add ours
 <CodeBlock
   filename=".cursor/mcp.json"
   lang="json"
-  code={`{
-  "mcpServers": {
-    "peal": {
-      "url": "https://peal.example.com/api/mcp"
-    }
-  }
-}`}
+  code={[
+    "{",
+    '  "mcpServers": {',
+    '    "peal": {',
+    '      "url": "https://peal.example.com/api/mcp"',
+    "    }",
+    "  }",
+    "}",
+  ].join("\n")}
 />
 
 The same rules apply here. An agent can draft, schedule, and suggest ad changes. Approving an ad change still takes an owner who is signed in.

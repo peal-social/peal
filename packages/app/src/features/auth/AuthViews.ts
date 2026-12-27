@@ -135,6 +135,7 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
           .attrs({
             autocapitalize: "none",
             autocomplete: "one-time-code",
+            "data-slot": "input",
             id: "auth-2fa-code",
             inputmode: options.twoFactorUseBackup ? "text" : "numeric",
             placeholder: options.twoFactorUseBackup ? "PEAL-XXXX-XXXX" : "123456",
@@ -154,7 +155,7 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
           type: "button",
         })
         .class(
-          "flex items-center gap-2 rounded text-left text-xs text-gray-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-blue-500/15 dark:text-obsidian-300 cursor-pointer",
+          "flex items-center gap-2 rounded text-left text-xs text-gray-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-blue-500/15 dark:text-obsidian-300 cursor-pointer pointer-coarse:-my-3 pointer-coarse:min-h-11",
         )
         .on("click", options.onToggleTwoFactorTrustDevice)
         .children(
@@ -184,7 +185,7 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
         h.button
           .attr("type", "button")
           .class(
-            "text-gray-500 transition-colors hover:text-gray-950 dark:text-obsidian-400 dark:hover:text-white cursor-pointer",
+            "text-gray-500 transition-colors hover:text-gray-950 dark:text-obsidian-400 dark:hover:text-white cursor-pointer pointer-coarse:-my-3 pointer-coarse:min-h-11",
           )
           .on("click", options.onToggleTwoFactorBackup)
           .children(
@@ -193,7 +194,7 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
         h.button
           .attr("type", "button")
           .class(
-            "text-gray-500 transition-colors hover:text-gray-950 dark:text-obsidian-400 dark:hover:text-white cursor-pointer",
+            "text-gray-500 transition-colors hover:text-gray-950 dark:text-obsidian-400 dark:hover:text-white cursor-pointer pointer-coarse:-my-3 pointer-coarse:min-h-11",
           )
           .on("click", options.onCancelTwoFactor)
           .children("Back to sign in"),
@@ -256,6 +257,7 @@ const renderSsoForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
         h.input
           .attrs({
             autocapitalize: "none",
+            "data-slot": "input",
             id: "auth-saml-domain",
             placeholder: "company.example",
             spellcheck: "false",
@@ -294,6 +296,7 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
           h.input
             .attrs({
               autocomplete: "name",
+              "data-slot": "input",
               id: "auth-name",
               placeholder: "Full name",
               type: "text",
@@ -309,6 +312,7 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
         h.input
           .attrs({
             autocomplete: "email",
+            "data-slot": "input",
             id: "auth-email",
             placeholder: "Email",
             type: "email",
@@ -324,6 +328,7 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
         h.input
           .attrs({
             autocomplete: isSignup ? "new-password" : "current-password",
+            "data-slot": "input",
             id: "auth-password",
             placeholder: "Password",
             type: "password",
@@ -395,7 +400,7 @@ const renderTermsConsent = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
             .attr("for", "auth-signup-terms")
             .class("block cursor-pointer select-none")
             .children("I accept the Terms of Service and acknowledge the Privacy Policy."),
-          h.p.class("flex flex-wrap items-center gap-x-2 gap-y-0.5").children(
+          h.p.class("flex flex-wrap items-center gap-2 pointer-coarse:-mb-2.5").children(
             h.a
               .attrs({
                 href: PEAL_TERMS_URL,
@@ -403,7 +408,7 @@ const renderTermsConsent = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
                 target: "_blank",
               })
               .class(
-                "font-medium text-gray-900 underline underline-offset-2 transition-colors hover:text-[#415eee] dark:text-white dark:hover:text-blue-300",
+                "font-medium text-gray-900 underline underline-offset-2 transition-colors hover:text-[#415eee] dark:text-white dark:hover:text-blue-300 pointer-coarse:py-2.5",
               )
               .children("Terms of Service"),
             h.span.attr("aria-hidden", "true").class("text-gray-400").children("·"),
@@ -414,7 +419,7 @@ const renderTermsConsent = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
                 target: "_blank",
               })
               .class(
-                "font-medium text-gray-900 underline underline-offset-2 transition-colors hover:text-[#415eee] dark:text-white dark:hover:text-blue-300",
+                "font-medium text-gray-900 underline underline-offset-2 transition-colors hover:text-[#415eee] dark:text-white dark:hover:text-blue-300 pointer-coarse:py-2.5",
               )
               .children("Privacy Policy"),
           ),
@@ -535,7 +540,9 @@ export const AuthScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
             .children(
               h.button
                 .attr("type", "button")
-                .class("transition-colors hover:text-gray-950 dark:hover:text-white cursor-pointer")
+                .class(
+                  "transition-colors hover:text-gray-950 dark:hover:text-white cursor-pointer pointer-coarse:-my-3 pointer-coarse:min-h-11",
+                )
                 .on("click", options.onNavigateMode(isSignup ? "login" : "signup"))
                 .children(
                   isSignup ? "Already have an account? Sign in" : "New to Peal? Create account",
@@ -543,7 +550,7 @@ export const AuthScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
               h.button
                 .attr("type", "button")
                 .class(
-                  "inline-flex items-center gap-1 transition-colors hover:text-gray-950 dark:hover:text-white cursor-pointer",
+                  "inline-flex items-center gap-1 transition-colors hover:text-gray-950 dark:hover:text-white cursor-pointer pointer-coarse:-my-3 pointer-coarse:min-h-11",
                 )
                 .on("click", options.onContinueDemo)
                 .children("Interactive demo", PealIcon(h, pealIcons.chevronRight, "h-3 w-3")),

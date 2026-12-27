@@ -25,11 +25,11 @@ import {
   isSettingsRoute,
   workspaceAddressOfRoute,
   modalClosePatch,
-  overlayClosePatch,
   postToDraft,
   pushSettingsPage,
   pushWorkspaceSection,
   syncSnapshotWorkspace,
+  topOverlayClosePatch,
   updateActiveWorkspace,
 } from "../AppHelpers.ts";
 import { dismissComposerOrWarn } from "./publish.ts";
@@ -40,11 +40,11 @@ import {
   AppMessage,
   currentBrowserRelativePath,
   isLiveMutating,
-  isPublicUnauthRoute,
   makeHydrateWorkspaceCmd,
   makeSessionHydrateCommand,
   loadPublicReviewCmd,
   mapPublicConnectPayload,
+  needsSignIn,
   prepareTikTokCreatorInfoForDraft,
   resetListWindowsPatch,
   resetSessionStatePatch,
@@ -184,7 +184,7 @@ export const chromeHandlers = {
       liveBrowser &&
       !nextIsDemo &&
       $.model.authStatus === "unauthenticated" &&
-      !isPublicUnauthRoute(route)
+      needsSignIn(route)
     ) {
       const redirectPath = currentBrowserRelativePath(route);
 
@@ -458,7 +458,7 @@ export const chromeHandlers = {
     }
 
     if (hasOpenOverlay($.model)) {
-      return $.evolve(overlayClosePatch);
+      return $.evolve(topOverlayClosePatch($.model));
     }
 
     const inComposer = $.model.route._tag === "PublishNew" || $.model.route._tag === "PublishPost";
@@ -602,7 +602,7 @@ export const chromeHandlers = {
     }
 
     if (hasOpenOverlay($.model)) {
-      return $.evolve(overlayClosePatch);
+      return $.evolve(topOverlayClosePatch($.model));
     }
 
     const inComposer = $.model.route._tag === "PublishNew" || $.model.route._tag === "PublishPost";
@@ -693,7 +693,7 @@ export const chromeHandlers = {
     }),
 
   ToggledMobileMenu: ($: AppUpdate<"ToggledMobileMenu">) =>
-    $.evolve({ mobileMenuOpen: !$.model.mobileMenuOpen }),
+    $.evolve({ mobileMenuOpen: !$.model.mobileMenuOpen, workspaceMenuOpen: false }),
 
   ToggledRowMenu: ($: AppUpdate<"ToggledRowMenu">, { rowId }: AppMsg<"ToggledRowMenu">) =>
     $.evolve({

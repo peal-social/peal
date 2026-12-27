@@ -185,16 +185,12 @@ describe("Production dogfooding UI & session regressions", () => {
     expect(mapped[2]?.current).toBe(false);
   });
 
-  it("computes live UTC chart date labels ending on reference date while keeping demo labels deterministic", () => {
+  it("computes live UTC chart date labels ending on reference date", () => {
     const refMs = Date.UTC(2026, 11, 21, 10, 0, 0);
-    const live7d = buildChartDateLabels("7d", false, refMs);
+    const live7d = buildChartDateLabels("7d", refMs);
     expect(live7d).toHaveLength(6);
     expect(live7d[live7d.length - 1]).toBe("Dec 21");
     expect(live7d[0]).toBe("Dec 16");
-
-    const demo7d = buildChartDateLabels("7d", true, refMs);
-    expect(demo7d).toHaveLength(6);
-    expect(demo7d[demo7d.length - 1]).toBe("Dec 14");
   });
 
   it("treats server-hydrated empty mediaAssets as authoritative instead of resurrecting deleted items", () => {

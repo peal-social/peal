@@ -232,7 +232,7 @@ export interface ComposerViewOptions<M> {
 const instagramFormatLabels: Readonly<Record<"feed" | "reel" | "story", string>> = {
   feed: "Feed / Carousel",
   reel: "Reel",
-  story: "Story (Photo / Video)",
+  story: "Story",
 };
 
 const sharedTextForPlatform = (draft: ComposerDraft, platform: SocialPlatform): string =>
@@ -861,6 +861,26 @@ const tightestTextLimit = (
   return tightest;
 };
 
+interface CharacterCount {
+  readonly hint: string;
+  readonly hintTone: "danger" | "neutral";
+}
+
+/** A field's character count, red once the text is over the limit. */
+const characterCount = (
+  text: string,
+  limit: { readonly maximum: number; readonly unit: Parameters<typeof measureText>[1] },
+  platform?: SocialPlatform,
+): CharacterCount => {
+  const length = measureText(text, limit.unit);
+  const count = `${String(length)} / ${String(limit.maximum)}`;
+
+  return {
+    hint: platform === undefined ? count : `${count} (${socialPlatformMeta[platform].label})`,
+    hintTone: length > limit.maximum ? "danger" : "neutral",
+  };
+};
+
 const platformSupportsFirstComment = (
   platform: SocialPlatform,
   youtubeFirstCommentEnabled: boolean,
@@ -1163,7 +1183,7 @@ const renderTikTokPrivacySelect = <M>(
         privacyLevel: parseTikTokPrivacyChoice(value),
       }),
     options: [
-      { label: "Select TikTok audience (required)", value: "" },
+      { label: "Select an audience", value: "" },
       ...input.allowedOptions.map((option) => {
         const disabled = option === "SELF_ONLY" && input.brandContentOn;
 
@@ -1522,7 +1542,7 @@ export const evaluateComposerDraft = (
         selectedMedia,
         tiktokCreatorInfo,
         context,
-      ),
+      ).map(plainIssue),
     ];
 
     if (platform === "x" && xPlanBlocked) {
@@ -1614,7 +1634,7 @@ const renderFooterScheduleGroup = <M>(
   h.div.class("flex flex-wrap items-start gap-2").children(
     h.div.class("flex w-full min-w-0 items-start gap-2 sm:w-auto sm:flex-initial").children(
       PealInput(h, {
-        className: "min-w-44 flex-1 sm:w-52 sm:flex-initial",
+        className: "min-w-52 flex-1 sm:w-52 sm:flex-initial",
         error: scheduleError,
         hideLabel: true,
         id: "composer-schedule-at",
@@ -1626,14 +1646,14 @@ const renderFooterScheduleGroup = <M>(
       h.span
         .attr("title", options.timeZone)
         .class(
-          "flex h-10 max-w-28 shrink-0 items-center truncate text-xs text-gray-500 sm:max-w-32 dark:text-obsidian-400",
+          "block h-10 max-w-28 min-w-0 truncate text-xs leading-10 text-gray-500 sm:max-w-32 pointer-coarse:h-11 pointer-coarse:leading-11 dark:text-obsidian-400",
         )
         .children(options.timeZone),
     ),
     options.onPickNextQueueSlot !== undefined &&
       PealButton(h, {
         children: ["Next queue slot"],
-        className: "sm:mt-1",
+        className: "sm:mt-1 pointer-coarse:mt-0",
         key: "composer-next-queue-slot",
         onPress: options.onPickNextQueueSlot,
         size: "sm",
@@ -1707,7 +1727,10 @@ const renderFooterActionButtons = <M>(
   );
 };
 
-/** Sticky Composer footer bar keeping scheduling & submit actions always above the fold. */
+/**
+ * Sticky Composer footer bar keeping scheduling & submit actions always above the fold. On a phone
+ * held sideways it scrolls with the post instead, so the editor keeps the height.
+ */
 export const ComposerStickyFooter = <M>(
   h: Html.H<M>,
   options: ComposerViewOptions<M>,
@@ -1730,7 +1753,7 @@ export const ComposerStickyFooter = <M>(
     : firstComposerBlockerReason(draft, evaluation, options.xLinkPostsBlockedOnCloud);
   return h.footer
     .class(
-      "sticky bottom-0 z-10 shrink-0 border-t border-gray-200 bg-white px-3 py-2.5 sm:px-6 sm:py-3.5 dark:border-obsidian-800 dark:bg-obsidian-900 lg:static",
+      "sticky bottom-0 z-10 shrink-0 border-t border-gray-200 bg-white px-5 py-2.5 sm:py-3.5 md:px-8 dark:border-obsidian-800 dark:bg-obsidian-900 lg:static max-lg:[@media(max-height:30rem)]:static",
     )
     .children(
       h.div.class("flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between").children(
@@ -1899,26 +1922,31 @@ export const ComposerView = <M>(
     draft.platforms.every(
       (platform) => !platformSummaryOf(draft, platform, options.connections).usesSharedContent,
     );
-  const sharedPlatforms =
-    draft.xOverrideText.trim().length > 0 && draft.platforms.length > 1
-      ? draft.platforms.filter((platform) => platform !== "x")
-      : draft.platforms;
-  const postCopyLimit = tightestTextLimit(sharedPlatforms) ?? tightestTextLimit(draft.platforms);
-  const postCopyHint =
+  const sharedLimit = tightestTextLimit(
+    draft.platforms.filter(
+      (platform) =>
+        platformSummaryOf(draft, platform, options.connections).usesSharedContent &&
+        (platform !== "x" || draft.xOverrideText.trim().length === 0),
+    ),
+  );
+  const postCopyLimit = sharedLimit ?? tightestTextLimit(draft.platforms);
+  const postCopyCount =
     postCopyLimit !== null
-      ? `${String(measureText(draft.text, postCopyLimit.unit))} / ${String(postCopyLimit.maximum)} (${socialPlatformMeta[postCopyLimit.platform].label})`
+      ? {
+          ...characterCount(draft.text, postCopyLimit, postCopyLimit.platform),
+          // No account publishes this text, so its length blocks nothing.
+          ...(sharedLimit === null ? { hintTone: "neutral" as const } : {}),
+        }
       : undefined;
   const xPrimaryLimit = platformRules.x.textLimits[0];
-  const xOverrideHint =
-    xPrimaryLimit !== undefined
-      ? `${String(measureText(draft.xOverrideText, xPrimaryLimit.unit))} / ${String(xPrimaryLimit.maximum)}`
-      : undefined;
+  const xOverrideCount =
+    xPrimaryLimit !== undefined ? characterCount(draft.xOverrideText, xPrimaryLimit) : undefined;
   const threadLimit = tightestTextLimit(
     draft.platforms.filter((platform) => platform === "x" || platform === "bluesky"),
   );
-  const selfReplyHint =
+  const selfReplyCount =
     draft.threadFollowUp.trim().length > 0 && threadLimit !== null
-      ? `${String(measureText(draft.threadFollowUp, threadLimit.unit))} / ${String(threadLimit.maximum)} (${socialPlatformMeta[threadLimit.platform].label})`
+      ? characterCount(draft.threadFollowUp, threadLimit, threadLimit.platform)
       : undefined;
   const keptSettingsNotice = formatKeptSettingsNotice(draft, options.connections);
   const accountChanges = targetAccountChanges({ connections: options.connections, ...draft });
@@ -2008,7 +2036,7 @@ export const ComposerView = <M>(
             }),
           PealTextarea(h, {
             autofocus: true,
-            ...(postCopyHint !== undefined ? { hint: postCopyHint } : {}),
+            ...postCopyCount,
             id: "composer-body",
             label: "Post copy",
             onInput: options.onChangeText,
@@ -2091,7 +2119,7 @@ export const ComposerView = <M>(
                   children: [
                     xUsesComposer &&
                       PealTextarea(h, {
-                        ...(xOverrideHint !== undefined ? { hint: xOverrideHint } : {}),
+                        ...xOverrideCount,
                         id: "composer-x-override",
                         label: "X override",
                         onInput: options.onChangeXOverride,
@@ -2138,7 +2166,7 @@ export const ComposerView = <M>(
                         ),
                     supportsThread &&
                       PealTextarea(h, {
-                        ...(selfReplyHint !== undefined ? { hint: selfReplyHint } : {}),
+                        ...selfReplyCount,
                         id: "composer-thread-followup",
                         label: selfReplyLabel,
                         onInput: options.onChangeThreadFollowUp,
@@ -2313,14 +2341,28 @@ export const ComposerView = <M>(
         }),
     ),
 
-    // Right column: live post preview, rules meter, zero-recompression media picker
+    // Right column: what blocks scheduling, live post preview, zero-recompression media picker
     h.div.class("space-y-8 lg:col-span-5").children(
+      issueGroups.length > 0 &&
+        PealCallout(h, {
+          body: issueGroups
+            .flatMap((entry) =>
+              entry.issues.map(
+                (issue) => `${socialPlatformMeta[entry.platform].label}: ${issue.message}`,
+              ),
+            )
+            .join("\n"),
+          key: "composer-issues",
+          title: "Fix before scheduling",
+          tone: "warning",
+        }),
       h.section.class("space-y-3").children(
-        h.div.class("flex min-h-9 items-center justify-between gap-3").children(
+        h.div.class("flex min-h-9 flex-wrap items-center justify-between gap-3").children(
           h.h2.class("text-base text-gray-950 dark:text-white").children("Preview"),
           activePreviewPlatform !== null &&
             PealSegmented(h, {
               ariaLabel: "Preview connection",
+              className: "max-[24rem]:gap-0",
               items: draft.platforms.map((platform) => ({
                 ariaLabel: `Preview ${socialPlatformMeta[platform].label}`,
                 children: [PealPlatformIcon(h, platform)],
@@ -2335,91 +2377,97 @@ export const ComposerView = <M>(
             .class("text-xs text-gray-500 dark:text-obsidian-400")
             .children("Pick an account to see the preview."),
         activePreviewPlatform !== null &&
-          h.div.class("rounded-2xl border border-gray-200 p-4 dark:border-obsidian-700").children(
-            h.div.children(
-              h.div.class("flex min-w-0 items-center gap-2.5").children(
-                h.span
-                  .attr("aria-hidden", "true")
-                  .class(
-                    "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-900 text-[11px] font-semibold text-white dark:bg-white dark:text-obsidian-950",
-                  )
-                  .children(initialsOf(previewConnection?.name ?? "Peal")),
-                h.div
-                  .class("min-w-0")
-                  .children(
-                    h.p
-                      .class("truncate text-xs font-semibold text-gray-950 dark:text-white")
-                      .children(
-                        previewConnection?.name ?? socialPlatformMeta[activePreviewPlatform].label,
-                      ),
-                    h.p
-                      .class("truncate text-[11px] text-gray-500 dark:text-obsidian-400")
-                      .children(
-                        `${previewConnection?.handle ?? "@workspace"} · ${formatDateTimeInZone(draft.scheduledAt, options.timeZone, draft.scheduledAtLabel)}`,
-                      ),
-                  ),
+          h.div
+            .attrs({ "aria-label": "Post preview", role: "group", tabindex: "0" })
+            .class(
+              "max-h-96 overflow-y-auto rounded-2xl border border-gray-200 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:max-h-none dark:border-obsidian-700",
+            )
+            .children(
+              h.div.children(
+                h.div.class("flex min-w-0 items-center gap-2.5").children(
+                  h.span
+                    .attr("aria-hidden", "true")
+                    .class(
+                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-900 text-[11px] font-semibold text-white dark:bg-white dark:text-obsidian-950",
+                    )
+                    .children(initialsOf(previewConnection?.name ?? "Peal")),
+                  h.div
+                    .class("min-w-0")
+                    .children(
+                      h.p
+                        .class("truncate text-xs font-semibold text-gray-950 dark:text-white")
+                        .children(
+                          previewConnection?.name ??
+                            socialPlatformMeta[activePreviewPlatform].label,
+                        ),
+                      h.p
+                        .class("truncate text-[11px] text-gray-500 dark:text-obsidian-400")
+                        .children(
+                          `${previewConnection?.handle ?? "@workspace"} · ${formatDateTimeInZone(draft.scheduledAt, options.timeZone, draft.scheduledAtLabel)}`,
+                        ),
+                    ),
+                ),
               ),
-            ),
-            h.p
-              .class(
-                "mt-3 whitespace-pre-wrap wrap-anywhere text-[13px] leading-relaxed text-gray-800 dark:text-obsidian-200",
-              )
-              .children(previewText.trim().length > 0 ? previewText : "Start writing your post…"),
-            previewMedia.length > 0 &&
-              h.div
-                .class("mt-3 space-y-1.5")
-                .children(
-                  previewMedia.map((asset) =>
-                    renderMediaAttachment(
-                      h,
-                      asset.id,
-                      { ...asset, fileName: asset.filename },
-                      `preview-media-${asset.id}`,
-                      draft.altTextByMediaId?.[asset.id],
+              h.p
+                .class(
+                  "mt-3 whitespace-pre-wrap wrap-anywhere text-[13px] leading-relaxed text-gray-800 dark:text-obsidian-200",
+                )
+                .children(previewText.trim().length > 0 ? previewText : "Start writing your post…"),
+              previewMedia.length > 0 &&
+                h.div
+                  .class("mt-3 space-y-1.5")
+                  .children(
+                    previewMedia.map((asset) =>
+                      renderMediaAttachment(
+                        h,
+                        asset.id,
+                        { ...asset, fileName: asset.filename },
+                        `preview-media-${asset.id}`,
+                        draft.altTextByMediaId?.[asset.id],
+                      ),
                     ),
                   ),
-                ),
-            previewShowsFirstComment &&
-              h.div
-                .class(
-                  "mt-3 space-y-1 border-t border-gray-200 pt-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
-                )
-                .children(
-                  hasPerTargetFirstComments
-                    ? firstCommentLines.map((line) =>
-                        h.p.key(`preview-fc-${line.key}`).children(line.formatted),
-                      )
-                    : [
-                        h.p
-                          .key("preview-fc-heading")
-                          .class("text-[11px] font-medium text-gray-500 dark:text-obsidian-400")
-                          .children("First comment"),
-                        h.p
-                          .key("preview-fc-body")
-                          .class("mt-0.5")
-                          .children(firstCommentLines[0]?.text ?? draft.firstComment),
-                      ],
-                ),
-            previewShowsFollowUp &&
-              h.div
-                .class(
-                  "mt-3 border-t border-gray-200 pt-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
-                )
-                .children(
-                  h.p
-                    .class("text-[11px] font-medium text-gray-500 dark:text-obsidian-400")
-                    .children(`Self-reply · 2/${String(previewTotalThreadParts)}`),
-                  h.p.class("mt-0.5 whitespace-pre-wrap wrap-anywhere").children(previewFollowUp),
-                ),
-            ...(previewShowsTrailing
-              ? renderPreviewTrailingParts(h, {
-                  mediaAssets: options.mediaAssets,
-                  previewHasFollowUp,
-                  previewTotalThreadParts,
-                  previewTrailingParts,
-                })
-              : []),
-          ),
+              previewShowsFirstComment &&
+                h.div
+                  .class(
+                    "mt-3 space-y-1 border-t border-gray-200 pt-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
+                  )
+                  .children(
+                    hasPerTargetFirstComments
+                      ? firstCommentLines.map((line) =>
+                          h.p.key(`preview-fc-${line.key}`).children(line.formatted),
+                        )
+                      : [
+                          h.p
+                            .key("preview-fc-heading")
+                            .class("text-[11px] font-medium text-gray-500 dark:text-obsidian-400")
+                            .children("First comment"),
+                          h.p
+                            .key("preview-fc-body")
+                            .class("mt-0.5")
+                            .children(firstCommentLines[0]?.text ?? draft.firstComment),
+                        ],
+                  ),
+              previewShowsFollowUp &&
+                h.div
+                  .class(
+                    "mt-3 border-t border-gray-200 pt-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
+                  )
+                  .children(
+                    h.p
+                      .class("text-[11px] font-medium text-gray-500 dark:text-obsidian-400")
+                      .children(`Self-reply · 2/${String(previewTotalThreadParts)}`),
+                    h.p.class("mt-0.5 whitespace-pre-wrap wrap-anywhere").children(previewFollowUp),
+                  ),
+              ...(previewShowsTrailing
+                ? renderPreviewTrailingParts(h, {
+                    mediaAssets: options.mediaAssets,
+                    previewHasFollowUp,
+                    previewTotalThreadParts,
+                    previewTrailingParts,
+                  })
+                : []),
+            ),
         ...(activePreviewPlatform !== null && previewSummary !== null
           ? renderOtherVersions(h, {
               connections: options.connections,
@@ -2431,19 +2479,6 @@ export const ComposerView = <M>(
             })
           : []),
       ),
-      issueGroups.length > 0 &&
-        PealCallout(h, {
-          body: issueGroups
-            .flatMap((entry) =>
-              entry.issues.map(
-                (issue) => `${socialPlatformMeta[entry.platform].label}: ${issue.message}`,
-              ),
-            )
-            .join("\n"),
-          key: "composer-issues",
-          title: "Fix before scheduling",
-          tone: "warning",
-        }),
       h.section
         .class("space-y-3")
         .children(

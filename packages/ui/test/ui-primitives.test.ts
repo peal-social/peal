@@ -215,28 +215,25 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
     }),
   );
 
-  it.effect("closes AppShell workspace menu and mobile drawer on Escape", () =>
-    Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(ShellHarness, { sidebarMode: "workspace" });
+  it.effect(
+    "closes AppShell workspace menu on Escape and draws the mobile drawer as a dialog",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(ShellHarness, { sidebarMode: "workspace" });
 
-      yield* play.click(HtmlLocator.role("button", { name: /Northstar/u }));
-      assert.isTrue(play.root.model()?.workspaceMenuOpen);
+        yield* play.click(HtmlLocator.role("button", { name: /Northstar/u }));
+        assert.isTrue(play.root.model()?.workspaceMenuOpen);
 
-      yield* play.keydown(HtmlLocator.role("button", { name: /Northstar/u }), "Escape");
-      assert.isFalse(play.root.model()?.workspaceMenuOpen);
+        yield* play.keydown(HtmlLocator.role("button", { name: /Northstar/u }), "Escape");
+        assert.isFalse(play.root.model()?.workspaceMenuOpen);
 
-      yield* play.click(HtmlLocator.role("button", { name: "Open navigation menu" }));
-      assert.isTrue(play.root.model()?.mobileOpen);
+        yield* play.click(HtmlLocator.role("button", { name: "Open navigation menu" }));
+        assert.isTrue(play.root.model()?.mobileOpen);
 
-      yield* play.keydown(
-        Locator.inside(
-          HtmlLocator.role("complementary", { name: "Mobile navigation" }),
-          HtmlLocator.role("button", { name: /Northstar/u }),
-        ),
-        "Escape",
-      );
-      assert.isFalse(play.root.model()?.mobileOpen);
-    }).pipe(Effect.provide(TestHost.layer())),
+        yield* play.expect(HtmlLocator.role("dialog", { name: "Mobile navigation" })).toExist();
+        yield* play.click(HtmlLocator.role("button", { name: "Close navigation" }));
+        assert.isFalse(play.root.model()?.mobileOpen);
+      }).pipe(Effect.provide(TestHost.layer())),
   );
 
   it.effect("renders an AGPL-3.0 Corresponding Source link in the AppShell sidebar footer", () =>
@@ -1444,6 +1441,44 @@ describe("@peal/ui PealSelect, PealSegmented, chart axis, and platform marks", (
       }
     }),
   );
+
+  it.effect("PealAreaChart keeps the tooltip clear of both points when they sit near the top", () =>
+    Effect.gen(function* () {
+      const TooltipHarness = Html.component({
+        message: ChoiceMessage,
+        model: Schema.Null,
+        name: "ChartTooltipHarness",
+      }).make({
+        init: ($) => $.set(null),
+        update: {
+          ChangedRole: ($) => $.model,
+
+          PickedRange: ($) => $.model,
+        },
+        view: (h) =>
+          PealAreaChart(h, {
+            hoveredIndex: 0,
+            idPrefix: "tooltip",
+            points: [
+              { label: "Dec 01", primary: 180, secondary: 150 },
+              { label: "Dec 02", primary: 190, secondary: 160 },
+            ],
+            primaryLabel: "Meta Ads",
+            secondaryLabel: "Google Ads",
+            title: "Spend",
+          }),
+      });
+
+      const { html } = yield* HtmlServer.renderToHtml(TooltipHarness, {});
+      const pointTops = [...html.matchAll(/top:([\d.]+)px;background-color/gu)].map((match) =>
+        Number(match[1]),
+      );
+      const tooltipTop = Number(/translateX\([^)]*\);top:([\d.]+)px/u.exec(html)?.[1]);
+
+      assert.lengthOf(pointTops, 2);
+      assert.isAbove(tooltipTop, Math.max(...pointTops));
+    }),
+  );
 });
 
 describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
@@ -1630,7 +1665,7 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
   );
 
   it.effect(
-    "AppShell renders drawer Close navigation button, mobile alert bell, and closes drawer on Escape from trigger",
+    "AppShell renders drawer Close navigation button, mobile alert bell, and closes drawer from that button",
     () =>
       Effect.gen(function* () {
         const MobileShellHarness = Html.component({
@@ -1693,7 +1728,7 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
           .expect(HtmlLocator.role("button", { name: "2 connection alerts" }))
           .toHaveCount(3);
 
-        yield* play.keydown(HtmlLocator.role("button", { name: "Open navigation menu" }), "Escape");
+        yield* play.click(HtmlLocator.role("button", { name: "Close navigation" }));
         assert.isFalse(play.root.model()?.mobileOpen);
       }).pipe(Effect.provide(TestHost.layer())),
   );

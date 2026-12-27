@@ -65,14 +65,14 @@ interface MediaViewOptions<M> {
 
 const formatMegabytes = (bytes: number): string => {
   if (bytes < 1024) {
-    return `${String(Math.max(0, Math.round(bytes)))} B`;
+    return `${String(Math.max(0, Math.round(bytes)))}\u00A0B`;
   }
 
   if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / 1024).toFixed(1)}\u00A0KB`;
   }
 
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)}\u00A0MB`;
 };
 
 const renderMediaPreview = <M>(h: Html.H<M>, asset: SampleMediaAsset) => {
@@ -172,7 +172,7 @@ const renderMediaCard = <M>(
               .class("truncate font-medium text-gray-950 dark:text-white")
               .children(asset.filename),
             h.p
-              .class("truncate tabular-nums text-gray-500 dark:text-obsidian-400")
+              .class("tabular-nums text-gray-500 dark:text-obsidian-400")
               .children(formatMediaDetails(asset)),
           ),
         PealActionMenu(h, {
@@ -196,14 +196,16 @@ const renderMediaCard = <M>(
           open: menuOpen,
         }),
       ),
-      PealInput(h, {
-        hideLabel: true,
-        id: `alt-text-${asset.id}`,
-        label: `Alt text for ${asset.filename}`,
-        onInput: (altText) => actions.onUpdateAltText(asset.id, altText),
-        placeholder: "Add alt text",
-        value: asset.altText,
-      }),
+      h.div.class("mt-auto").children(
+        PealInput(h, {
+          hideLabel: true,
+          id: `alt-text-${asset.id}`,
+          label: `Alt text for ${asset.filename}`,
+          onInput: (altText) => actions.onUpdateAltText(asset.id, altText),
+          placeholder: "Add alt text",
+          value: asset.altText,
+        }),
+      ),
     );
 
 const renderMediaGrid = <M>(

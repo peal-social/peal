@@ -268,6 +268,21 @@ const renderSessionErrorCard = (h: Html.H<AppMessage>, error: string) =>
     title: "Peal couldn't load your workspace",
   });
 
+const renderNotFoundCard = (h: Html.H<AppMessage>) =>
+  PealStandaloneCard(h, {
+    children: [
+      PealButton(h, {
+        children: ["Go to sign in"],
+        className: "w-full",
+        onPress: AppMessage.NavigatedToLogin(),
+        size: "lg",
+      }),
+    ],
+    description: "Check the address, or sign in to open your workspace.",
+    markIdPrefix: "not-found-mark",
+    title: "This page doesn't exist",
+  });
+
 /** What a live page shows until its session is known to be good, or `null` once it is. */
 const renderSessionCard = (h: Html.H<AppMessage>, model: AppModel) => {
   if (!isLiveBrowserSession() || model.isDemoMode) {
@@ -280,7 +295,7 @@ const renderSessionCard = (h: Html.H<AppMessage>, model: AppModel) => {
 
   // Signed out on a workspace page: the login page is on its way, and there is no workspace to show.
   if (model.authStatus === "unauthenticated") {
-    return renderAuthView(h, model);
+    return model.route._tag === "NotFound" ? renderNotFoundCard(h) : renderAuthView(h, model);
   }
 
   return model.authStatus === "error"

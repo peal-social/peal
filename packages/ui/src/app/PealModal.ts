@@ -123,7 +123,12 @@ export const PealModal = <
                   )
                   .children(
                     h.div
-                      .class("flex-1 space-y-6 overflow-y-auto p-6 sm:p-8")
+                      .class(
+                        cx(
+                          "flex-1 space-y-6 overflow-y-auto px-6 pt-6 sm:px-8 sm:pt-8",
+                          hasFooter ? "pb-2" : "pb-6 sm:pb-8",
+                        ),
+                      )
                       .children(
                         options.description !== undefined &&
                           dialog
@@ -136,7 +141,9 @@ export const PealModal = <
                     hasFooter &&
                       options.footer !== undefined &&
                       h.footer
-                        .class("flex flex-wrap items-center gap-2 px-6 pb-6 sm:px-8 sm:pb-8")
+                        .class(
+                          "flex flex-wrap items-center gap-2 px-6 pt-4 pb-6 sm:px-8 sm:pt-6 sm:pb-8",
+                        )
                         .children(options.footer),
                   ),
               ),

@@ -127,7 +127,7 @@ const headings = [
         </p>
       </div>
 
-      <div class="not-prose min-w-0 space-y-4 @[52rem]:sticky @[52rem]:top-24">
+      <div class="peal-endpoint-samples not-prose min-w-0 space-y-4 @[52rem]:sticky @[52rem]:top-24">
         {endpoint.requestTabs.length > 0 && (
           <CodeTabs
             tabs={endpoint.requestTabs}
@@ -146,3 +146,37 @@ const headings = [
     </div>
   </div>
 </DocsLayout>
+
+<style>
+  /* Beside the text, both samples fit in the window and long ones scroll inside. */
+  @media (min-height: 36rem) {
+    @container (min-width: 52rem) {
+      .peal-endpoint-samples {
+        display: flex;
+        max-height: calc(100dvh - 7.5rem);
+        flex-direction: column;
+      }
+
+      .peal-endpoint-samples > :global(:is(peal-code-tabs, peal-code-block)) {
+        display: flex;
+        min-height: 0;
+        flex-direction: column;
+      }
+
+      .peal-endpoint-samples > :global(peal-code-tabs ~ peal-code-block) {
+        max-height: 50dvh;
+        flex-shrink: 0;
+      }
+
+      .peal-endpoint-samples > :global(:is(peal-code-tabs, peal-code-block) > :first-child) {
+        flex-shrink: 0;
+      }
+
+      .peal-endpoint-samples :global(.peal-code-viewport) {
+        display: flex;
+        min-height: 0;
+        flex-direction: column;
+      }
+    }
+  }
+</style>

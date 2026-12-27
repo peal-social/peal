@@ -95,9 +95,8 @@ const buildOrganicSeries = (
   rows: readonly SampleOrganicMetric[],
   metric: AnalyticsMetricTab,
   range: AnalyticsChartRange,
-  isDemoMode: boolean,
 ): readonly PealAreaChartPoint[] => {
-  const labels = buildChartDateLabels(range, isDemoMode);
+  const labels = buildChartDateLabels(range);
   const weights = organicTrendWeights.slice(-labels.length);
   const weightSum = weights.reduce((sum, w) => sum + w, 0) || 1;
 
@@ -163,6 +162,7 @@ const renderYouTubeMetrics = <M>(
   h: Html.H<M>,
   videoCount: number,
   youtubeTotals: ReturnType<typeof sumOrganicMetrics>,
+  hasTotalsAbove: boolean,
 ) =>
   PealSettingsGroup(h, {
     children: [
@@ -189,7 +189,9 @@ const renderYouTubeMetrics = <M>(
         ],
       }),
     ],
-    description: "From the YouTube Data API v3. Not part of the totals above.",
+    description: hasTotalsAbove
+      ? "From the YouTube Data API v3. Not part of the totals above."
+      : "From the YouTube Data API v3.",
     title: "YouTube",
   });
 
@@ -391,12 +393,7 @@ const renderAnalyticsSummarySection = <M>(
         onHoverPoint: options.onHoverChartPoint,
         onSelectRange: options.onSelectChartRange,
         points: isDemoMode
-          ? buildOrganicSeries(
-              summary.chartSourceRows,
-              options.activeMetric,
-              options.chartRange,
-              true,
-            )
+          ? buildOrganicSeries(summary.chartSourceRows, options.activeMetric, options.chartRange)
           : [],
         primaryColor: summary.activeMeta.color,
         primaryLabel: "Peal",
@@ -410,7 +407,12 @@ const renderAnalyticsSummarySection = <M>(
         ),
       }),
     summary.youtubeRowsCount > 0 &&
-      renderYouTubeMetrics(h, summary.youtubeRowsCount, summary.youtubeTotals),
+      renderYouTubeMetrics(
+        h,
+        summary.youtubeRowsCount,
+        summary.youtubeTotals,
+        !summary.isYouTubeOnly,
+      ),
   ];
 };
 

@@ -50,7 +50,9 @@ export const PealMeter = <M>(h: Html.H<M>, options: PealMeterOptions) =>
               meter
                 .label(h.span.class("text-gray-600 dark:text-obsidian-400"))
                 .children(options.label),
-              meter.value(h.span.class("text-gray-700 dark:text-obsidian-200 tabular-nums")),
+              meter.value(
+                h.span.class("whitespace-nowrap text-gray-700 dark:text-obsidian-200 tabular-nums"),
+              ),
             ),
           meter
             .track(

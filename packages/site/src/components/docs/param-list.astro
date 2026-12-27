@@ -13,8 +13,8 @@ const { rows } = Astro.props;
   {rows.map((row) => (
     <div class="border-border border-b py-3">
       <dt class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span class="text-foreground font-mono text-[0.8125rem] font-medium break-all">
-          {row.name}
+        <span class="text-foreground font-mono text-[0.8125rem] font-medium [overflow-wrap:anywhere]">
+          {row.name.split(".").map((part, index) => index === 0 ? part : <Fragment>.<wbr />{part}</Fragment>)}
         </span>
         <span class="text-muted-foreground font-mono text-xs break-words">
           {row.type}
