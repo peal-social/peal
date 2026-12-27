@@ -36,6 +36,7 @@ import {
 import { BACKUP_LOCK_DAYS, BACKUP_RETENTION_DAYS } from "../src/postgres-backup.ts";
 import SiteStackDefault, { SiteStack, siteStackProgram } from "../src/site.stack.ts";
 import TelemetryStackDefault, {
+  BACKUP_MISSING_RANGE_MINUTES,
   TELEMETRY_STACK_NAME,
   TelemetryStack,
   telemetryAxiomProviders,
@@ -1192,6 +1193,14 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         readProp(compiled.resources, { key: "aplQuery", logicalId: "ErrorLogsSpikeMonitor" }),
         { LogsDataset: { name: "peal-prod-logs" } },
       ).pipe(Effect.provide(Alchemy.inMemoryState()));
+      const backupFailedApl = yield* Output.evaluate(
+        readProp(compiled.resources, "BackupFailedMonitor", "aplQuery"),
+        { LogsDataset: { name: "peal-prod-logs" } },
+      ).pipe(Effect.provide(Alchemy.inMemoryState()));
+      const backupMissingApl = yield* Output.evaluate(
+        readProp(compiled.resources, "BackupMissingMonitor", "aplQuery"),
+        { LogsDataset: { name: "peal-prod-logs" } },
+      ).pipe(Effect.provide(Alchemy.inMemoryState()));
 
       assert.isTrue(Predicate.isString(serverMonitorApl));
       if (Predicate.isString(serverMonitorApl)) {
@@ -1229,6 +1238,47 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.notInclude(logsMonitorApl, `['severity_number']`);
         assert.notInclude(logsMonitorApl, "severityText");
       }
+
+      assert.isTrue(Predicate.isString(backupFailedApl));
+      if (Predicate.isString(backupFailedApl)) {
+        assert.include(
+          backupFailedApl,
+          `tostring(column_ifexists("service.name", "")) == "peal-backup"`,
+        );
+        assert.include(backupFailedApl, `column_ifexists("severity_number", 0) >= 17`);
+      }
+      assert.equal(readProp(compiled.resources, "BackupFailedMonitor", "operator"), "Above");
+      assert.equal(readProp(compiled.resources, "BackupFailedMonitor", "threshold"), 0);
+      assert.equal(readProp(compiled.resources, "BackupFailedMonitor", "alertOnNoData"), false);
+
+      assert.isTrue(Predicate.isString(backupMissingApl));
+      if (Predicate.isString(backupMissingApl)) {
+        assert.include(
+          backupMissingApl,
+          `tostring(column_ifexists("service.name", "")) == "peal-backup"`,
+        );
+        assert.include(
+          backupMissingApl,
+          `tostring(column_ifexists("body", "")) == "peal-backup: backup completed"`,
+        );
+        assert.include(backupMissingApl, "| summarize count()");
+        assert.notInclude(backupMissingApl, "bin_auto");
+      }
+      assert.equal(readProp(compiled.resources, "BackupMissingMonitor", "operator"), "Below");
+      assert.equal(readProp(compiled.resources, "BackupMissingMonitor", "threshold"), 1);
+      assert.equal(readProp(compiled.resources, "BackupMissingMonitor", "alertOnNoData"), true);
+      assert.equal(
+        readProp(compiled.resources, "BackupMissingMonitor", "rangeMinutes"),
+        BACKUP_MISSING_RANGE_MINUTES,
+      );
+      const serverBackupScope = readFileSync(
+        resolve(import.meta.dirname, "../../server/src/backup/BackupScope.ts"),
+        "utf8",
+      );
+      assert.include(
+        serverBackupScope,
+        `export const BACKUP_HEALTH_MAX_AGE_HOURS = ${String(BACKUP_MISSING_RANGE_MINUTES / 60)};`,
+      );
 
       // Non-HTTPS and credentialed alert webhook URLs must fail closed
       for (const badUrl of [
@@ -1368,6 +1418,8 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         "ServerErrorSpansMonitor",
         "DomainHandlerErrorsMonitor",
         "ErrorLogsSpikeMonitor",
+        "BackupFailedMonitor",
+        "BackupMissingMonitor",
       ]) {
         const ids = readProp(telegramCompiled.resources, {
           key: "notifierIds",
@@ -1379,7 +1431,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         }
       }
 
-      // Setting both webhook URL and Telegram pair attaches both notifiers to all 3 monitors
+      // Setting both webhook URL and Telegram pair attaches both notifiers to all 5 monitors
       const bothCompiled = yield* testTelemetryStack.pipe(
         Effect.provide(
           makeTestHarness("prod", {
@@ -1394,6 +1446,8 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         "ServerErrorSpansMonitor",
         "DomainHandlerErrorsMonitor",
         "ErrorLogsSpikeMonitor",
+        "BackupFailedMonitor",
+        "BackupMissingMonitor",
       ]) {
         const ids = readProp(bothCompiled.resources, { key: "notifierIds", logicalId: monitorId });
         assert.isTrue(Array.isArray(ids));
