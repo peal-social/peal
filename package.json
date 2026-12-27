@@ -38,6 +38,7 @@
     "fix": "bun run fmt && effect-tsgo --tsrs-lint oxlint --fix",
     "typecheck": "bun packages/utils/src/patch-typescript.ts --strict && bun --cwd packages/site astro sync && tsrs --noEmit --fast -p . && vp run --cache -F './packages/*' typecheck",
     "test:unit": "bun test ./packages/utils/test/ && vp run --no-cache -F './packages/*' test",
+    "test:postgres": "bun packages/utils/src/run-postgres-tests.ts",
     "test:prove": "vp run prove",
     "test": "bun run test:unit && bun run test:prove",
     "test:tear": "cd packages/server/test && ../../../node_modules/.bin/tear test --runs 200 --fixed --schedule random",
