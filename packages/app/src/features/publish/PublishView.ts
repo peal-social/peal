@@ -21,6 +21,7 @@ import {
   PealToolbar,
   socialPlatformMeta,
 } from "@peal/ui/app";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -225,14 +226,14 @@ const computeMonthModel = (offsetMonths: number, todayDateKey: string) => {
     readonly isToday: boolean;
     readonly key: string;
   }[] = [
-    ...Array.from({ length: leadingBlanks }, (_, idx) => ({
+    ...globalThis.Array.from({ length: leadingBlanks }, (_, idx) => ({
       dateKey: null,
       dateNumber: null,
       dayOfWeek: DAY_ORDER[idx % 7] ?? "Mon",
       isToday: false,
       key: `blank-lead-${String(idx)}`,
     })),
-    ...Array.from({ length: totalDays }, (_, idx) => {
+    ...globalThis.Array.from({ length: totalDays }, (_, idx) => {
       const dateNumber = idx + 1;
       const dayOfWeek = DAY_ORDER[(leadingBlanks + idx) % 7] ?? "Mon";
       const isToday =
@@ -246,7 +247,7 @@ const computeMonthModel = (offsetMonths: number, todayDateKey: string) => {
         key: `day-${String(year)}-${String(month)}-${String(dateNumber)}`,
       };
     }),
-    ...Array.from({ length: trailingBlanks }, (_, idx) => ({
+    ...globalThis.Array.from({ length: trailingBlanks }, (_, idx) => ({
       dateKey: null,
       dateNumber: null,
       dayOfWeek: DAY_ORDER[(leadingBlanks + totalDays + idx) % 7] ?? "Sun",
@@ -1644,19 +1645,34 @@ const renderLazyCalendarMonth = <M>(
   );
 };
 
-/** Publish: the posts as a list or a calendar, the weekly queue, and the composer drawer. */
-export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => {
-  const query = options.searchQuery.trim().toLowerCase();
-  const sorted = selectVisiblePosts(
-    options.posts,
-    query,
-    options.statusFilter,
-    options.platformFilter,
-    options.sort,
-  );
-  const visibleCount = options.visibleCount ?? PUBLISH_PAGE_SIZE;
-  const pinnedPostId = options.pinnedPostId ?? null;
-  const rowActions: PublishRowActions<M> = options.rowActions ?? {
+const renderEmptyPosts = <M>(
+  h: Html.H<M>,
+  options: PublishViewOptions<M>,
+  hasActiveFilters: boolean,
+) =>
+  PealEmptyState(h, {
+    action: [
+      hasActiveFilters
+        ? PealButton(h, {
+            children: ["Clear filters"],
+            onPress: options.onClearFilters,
+            variant: "secondary",
+          })
+        : PealButton(h, {
+            children: ["New post"],
+            onPress: options.onCreatePost,
+            variant: "secondary",
+          }),
+    ],
+    ...(hasActiveFilters
+      ? {}
+      : { description: "Write a post once and send it to every account you pick." }),
+    icon: pealIcons.calendar,
+    title: hasActiveFilters ? "No matching posts" : "No posts yet",
+  });
+
+const rowActionsOf = <M>(options: PublishViewOptions<M>): PublishRowActions<M> =>
+  options.rowActions ?? {
     onBoostPost: options.onBoostPost,
     onCloseMenus: options.onCloseMenus,
     onDeletePost: options.onDeletePost,
@@ -1666,61 +1682,14 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
     ...(options.onReviewPost !== undefined ? { onReviewPost: options.onReviewPost } : {}),
     onToggleRowMenu: options.onToggleRowMenu,
   };
-  const hasActiveFilters =
-    query.length > 0 || options.statusFilter !== "all" || options.platformFilter !== "all";
 
-  const notice = options.posts.length === 0 ? (options.notice ?? null) : null;
-
-  return h.div.class("space-y-6").children(
-    renderPublishToolbar(h, options),
-
-    options.viewMode !== "queue" && notice,
-
-    options.viewMode === "list" &&
-      sorted.length === 0 &&
-      notice === null &&
-      PealEmptyState(h, {
-        action: [
-          hasActiveFilters
-            ? PealButton(h, {
-                children: ["Clear filters"],
-                onPress: options.onClearFilters,
-                variant: "secondary",
-              })
-            : PealButton(h, {
-                children: ["New post"],
-                onPress: options.onCreatePost,
-                variant: "secondary",
-              }),
-        ],
-        ...(hasActiveFilters
-          ? {}
-          : { description: "Write a post once and send it to every account you pick." }),
-        icon: pealIcons.calendar,
-        title: hasActiveFilters ? "No matching posts" : "No posts yet",
-      }),
-
-    options.viewMode === "list" &&
-      sorted.length > 0 &&
-      h.lazy(
-        renderLazyPostTable<M>,
-        "publish-posts",
-        sorted,
-        visibleCount,
-        pinnedPostId,
-        rowActions,
-        options.openRowMenuId,
-        options.timezone,
-        options.composer.connections,
-        options.reviewMedia ?? EMPTY_MEDIA_ASSETS,
-        options.composer.mediaAssets,
-        options.onLoadMore,
-      ),
-
-    // Calendar Week view
-    options.viewMode === "calendar" &&
-      options.calendarRange === "week" &&
-      h.lazy(
+const renderCalendar = <M>(
+  h: Html.H<M>,
+  options: PublishViewOptions<M>,
+  sorted: readonly SamplePost[],
+) =>
+  options.calendarRange === "week"
+    ? h.lazy(
         renderLazyCalendarWeek<M>,
         "publish-calendar-week",
         sorted,
@@ -1731,11 +1700,8 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
         options.onCreateForDate,
         options.onOpenPost,
         options.onSelectCalendarRange,
-      ),
-
-    // Calendar Month view (7-column calendar grid on desktop, agenda on mobile)
-    options.viewMode === "calendar" &&
-      options.calendarRange === "month" &&
+      )
+    : // A seven-column grid on desktop, an agenda on mobile.
       h.lazy(
         renderLazyCalendarMonth<M>,
         "publish-calendar-month",
@@ -1747,7 +1713,63 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
         options.onCreateForDate,
         options.onOpenPost,
         options.onSelectCalendarRange,
-      ),
+      );
+
+const renderPostList = <M>(
+  h: Html.H<M>,
+  options: PublishViewOptions<M>,
+  sorted: readonly SamplePost[],
+) => {
+  const visibleCount = options.visibleCount ?? PUBLISH_PAGE_SIZE;
+  const pinnedPostId = options.pinnedPostId ?? null;
+
+  return h.lazy(
+    renderLazyPostTable<M>,
+    "publish-posts",
+    sorted,
+    visibleCount,
+    pinnedPostId,
+    rowActionsOf(options),
+    options.openRowMenuId,
+    options.timezone,
+    options.composer.connections,
+    options.reviewMedia ?? EMPTY_MEDIA_ASSETS,
+    options.composer.mediaAssets,
+    options.onLoadMore,
+  );
+};
+
+/** Publish: the posts as a list or a calendar, the weekly queue, and the composer drawer. */
+export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => {
+  const query = options.searchQuery.trim().toLowerCase();
+  const sorted = selectVisiblePosts(
+    options.posts,
+    query,
+    options.statusFilter,
+    options.platformFilter,
+    options.sort,
+  );
+  const hasActiveFilters =
+    query.length > 0 || options.statusFilter !== "all" || options.platformFilter !== "all";
+
+  const notice = Array.match(options.posts, {
+    onEmpty: () => options.notice ?? null,
+    onNonEmpty: () => null,
+  });
+
+  return h.div.class("space-y-6").children(
+    renderPublishToolbar(h, options),
+
+    options.viewMode !== "queue" && notice,
+
+    options.viewMode === "list" &&
+      sorted.length === 0 &&
+      notice === null &&
+      renderEmptyPosts(h, options, hasActiveFilters),
+
+    options.viewMode === "list" && sorted.length > 0 && renderPostList(h, options, sorted),
+
+    options.viewMode === "calendar" && renderCalendar(h, options, sorted),
 
     // Queue Schedule & Review Batches mode (bound to ConfigureQueueSlots + RevokeReviewBatch)
     options.viewMode === "queue" && renderPublishQueueView(h, options),

@@ -26,6 +26,7 @@ import {
   PealTextarea,
   socialPlatformMeta,
 } from "@peal/ui/app";
+import * as Array from "effect/Array";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import type { Html } from "effect/ui/html";
@@ -982,6 +983,8 @@ const resolveFirstCommentViewState = (input: {
   };
 };
 
+type FirstCommentViewState = ReturnType<typeof resolveFirstCommentViewState>;
+
 const buildTikTokValidationTargetOptions = (draft: ComposerDraft) => {
   const tiktokOpts = draft.tiktokOptions;
   const privacyLevel =
@@ -1849,6 +1852,819 @@ const renderComposerMediaList = <M>(
   );
 };
 
+interface ComposerPreview {
+  readonly connection: SampleConnection | undefined;
+  readonly followUp: string;
+  readonly media: readonly SampleMediaAsset[];
+  readonly otherVersions: ReturnType<typeof platformSummaryOf>["ownVersions"];
+  readonly platform: SocialPlatform;
+  readonly text: string;
+  readonly trailingParts: readonly PreservedPostPart[];
+}
+
+const activePreviewPlatformOf = <M>(options: ComposerViewOptions<M>): SocialPlatform | null =>
+  options.previewPlatform !== null && options.draft.platforms.includes(options.previewPlatform)
+    ? options.previewPlatform
+    : (options.draft.platforms[0] ?? null);
+
+const ownPreviewContent = (
+  parts: readonly PreservedPostPart[],
+  mediaAssets: readonly SampleMediaAsset[],
+) => ({
+  followUp: parts[1]?.text ?? "",
+  media: resolveSelectedMedia(parts[0]?.mediaIds ?? [], mediaAssets),
+  text: parts[0]?.text ?? "",
+  trailingParts: parts.slice(2),
+});
+
+const resolvePreview = <M>(
+  options: ComposerViewOptions<M>,
+  platform: SocialPlatform,
+  selectedMedia: readonly SampleMediaAsset[],
+): ComposerPreview => {
+  const { draft } = options;
+  const summary = platformSummaryOf(draft, platform, options.connections);
+  const ownVersion = summary.usesSharedContent ? undefined : summary.ownVersions[0];
+  const ownParts = ownVersion?.parts;
+  // The account whose content is shown, not just the first one connected on the platform.
+  const accountId = ownVersion?.accountId ?? summary.sharedAccountIds[0];
+  const shared = {
+    connection: options.connections.find(
+      (connection) => connection.platform === platform && connection.id === accountId,
+    ),
+    otherVersions: summary.ownVersions.filter((version) => version !== ownVersion),
+    platform,
+  };
+
+  if (ownParts === undefined) {
+    return {
+      ...shared,
+      followUp: sharedFollowUpForPlatform(draft, platform),
+      media: selectedMedia,
+      text: sharedTextForPlatform(draft, platform),
+      trailingParts: sharedTrailingPartsForPlatform(draft, platform),
+    };
+  }
+
+  return {
+    ...shared,
+    ...ownPreviewContent(ownParts, options.mediaAssets),
+  };
+};
+
+const postCopyCountOf = (draft: ComposerDraft, connections: readonly SampleConnection[]) => {
+  const sharedLimit = tightestTextLimit(
+    draft.platforms.filter(
+      (platform) =>
+        platformSummaryOf(draft, platform, connections).usesSharedContent &&
+        (platform !== "x" || draft.xOverrideText.trim().length === 0),
+    ),
+  );
+  const postCopyLimit = sharedLimit ?? tightestTextLimit(draft.platforms);
+
+  return postCopyLimit !== null
+    ? {
+        ...characterCount(draft.text, postCopyLimit, postCopyLimit.platform),
+        // No account publishes this text, so its length blocks nothing.
+        ...(sharedLimit === null ? { hintTone: "neutral" as const } : {}),
+      }
+    : undefined;
+};
+
+const renderConnectAccountCallout = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =>
+  PealCallout(h, {
+    ...(options.onOpenConnections !== undefined
+      ? {
+          action: [
+            PealButton(h, {
+              children: ["Add connection"],
+              onPress: options.onOpenConnections,
+              size: "sm",
+              variant: "secondary",
+            }),
+          ],
+        }
+      : {}),
+    title: "Connect an account to post",
+  });
+
+const renderPlatformPicker = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) => {
+  const { draft } = options;
+  const connectedPlatforms = new Set(options.connections.map((item) => item.platform));
+  const pickablePlatforms = allSocialPlatforms.filter(
+    (platform) => connectedPlatforms.has(platform) || draft.platforms.includes(platform),
+  );
+
+  return h.div.class("space-y-2").children(
+    h.span.class("block text-sm text-gray-950 dark:text-white").children("Post to"),
+    h.div.class("flex flex-wrap gap-1.5").children(
+      pickablePlatforms.map((platform) => {
+        const selected = draft.platforms.includes(platform);
+
+        return h.button
+          .key(platform)
+          .attrs({
+            "aria-pressed": selected ? "true" : "false",
+            type: "button",
+          })
+          .class(
+            cx(
+              "inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11",
+              selected
+                ? "border-blue-500 bg-blue-50 text-blue-600 dark:border-blue-400 dark:bg-blue-500/20 dark:text-blue-200"
+                : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-950 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-300 dark:hover:border-obsidian-600 dark:hover:text-white",
+            ),
+          )
+          .on("click", options.onTogglePlatform(platform))
+          .children(PealPlatformIcon(h, platform), socialPlatformMeta[platform].label);
+      }),
+    ),
+    Array.isReadonlyArrayEmpty(options.connections) &&
+      (options.connectionsNotice ?? renderConnectAccountCallout(h, options)),
+  );
+};
+
+const renderXLinkPriceCallout = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  xMainHasLink: boolean,
+) =>
+  PealCallout(h, {
+    ...(xMainHasLink
+      ? {
+          action: [
+            PealButton(h, {
+              children: ["Move link to self-reply"],
+              onPress: options.onMoveXLinkToReply,
+              size: "sm",
+              variant: "secondary",
+            }),
+          ],
+        }
+      : {}),
+    body: xMainHasLink
+      ? `About ${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })}, billed to your X app. A link in the self-reply costs the same but keeps the main post clean.`
+      : `The self-reply, or an account's own version, has a link. X bills your app about ${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })} for it.`,
+    key: "composer-x-link-byo",
+    title: "X charges for links",
+    tone: "warning",
+  });
+
+const renderXLinkNotices = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  { xHasLink, xMainHasLink, xPlanBlocked }: ComposerDraftEvaluation,
+) => {
+  if (!xHasLink) {
+    return [];
+  }
+
+  return [
+    !xPlanBlocked &&
+      options.xLinkPostsBlockedOnCloud &&
+      PealCallout(h, {
+        action: [
+          PealButton(h, {
+            children: ["Remove links for X"],
+            onPress: options.onRemoveXLinksForCloud,
+            size: "sm",
+            variant: "secondary",
+          }),
+        ],
+        body: `X charges ${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })} for each one. Remove the links here (your other networks keep them), or use your own X app in Settings > Billing.`,
+        key: "composer-x-link-blocked",
+        title: "X posts can't have links",
+        tone: "danger",
+      }),
+    (options.planNotice ?? null) === null &&
+      !options.xLinkPostsBlockedOnCloud &&
+      renderXLinkPriceCallout(h, options, xMainHasLink),
+    !options.xLinkPostsBlockedOnCloud &&
+      h.div.key("composer-x-link-confirm").children(
+        PealSwitch(h, {
+          checked: options.draft.xLinkCapConfirmed,
+          label: "I know X charges me for this link",
+          name: "x-link-cap-confirm",
+          onToggle: options.onToggleXLinkCapConfirmed,
+        }),
+      ),
+  ] as const;
+};
+
+const renderXNotices = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  evaluation: ComposerDraftEvaluation,
+) => {
+  const { xPlanBlocked, xSelected } = evaluation;
+
+  return [
+    xSelected && (options.planNotice ?? null),
+    xPlanBlocked &&
+      PealCallout(h, {
+        action: [
+          PealButton(h, {
+            children: ["Remove X"],
+            onPress: options.onTogglePlatform("x"),
+            size: "sm",
+            variant: "secondary",
+          }),
+        ],
+        body: "Remove X to schedule this post to your other networks. To post to X, upgrade or add your own X app in Settings → Billing.",
+        key: "composer-x-not-on-plan",
+        title: "The Free plan doesn't include X posts",
+        tone: "danger",
+      }),
+    ...renderXLinkNotices(h, options, evaluation),
+  ] as const;
+};
+
+const renderPerAccountFirstComments = <M>(
+  h: Html.H<M>,
+  firstCommentLines: ReturnType<typeof formatFirstCommentLines>,
+) =>
+  h.div
+    .key("composer-per-target-first-comments")
+    .class(
+      "space-y-1 rounded-xl bg-gray-50 px-3.5 py-2.5 text-xs text-gray-700 break-words dark:bg-obsidian-800 dark:text-obsidian-200",
+    )
+    .children(
+      h.p.class("font-medium text-gray-900 dark:text-white").children("First comments per account"),
+      ...firstCommentLines.map((line) =>
+        h.p.key(`composer-fc-${line.key}`).children(line.formatted),
+      ),
+    );
+
+const renderFirstCommentFields = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  firstComment: FirstCommentViewState,
+) => {
+  const { draft } = options;
+  const {
+    firstCommentLines,
+    hasPerTargetFirstComments,
+    showYouTubeFirstCommentNote,
+    supportsFirstComment,
+  } = firstComment;
+
+  return [
+    supportsFirstComment &&
+      PealInput(h, {
+        id: "composer-first-comment",
+        label: "First comment",
+        onInput: options.onChangeFirstComment,
+        placeholder: hasPerTargetFirstComments
+          ? "One comment for every account"
+          : "Links or hashtags, right after the post",
+        value: draft.firstComment,
+      }),
+    showYouTubeFirstCommentNote &&
+      h.p
+        .key("composer-youtube-first-comment-unavailable")
+        .class("text-xs text-muted-foreground")
+        .children("YouTube comments aren't available yet. Your video will publish without one."),
+    supportsFirstComment &&
+      hasPerTargetFirstComments &&
+      h.p
+        .key("composer-first-comment-replace-note")
+        .class("text-[11px] text-muted-foreground")
+        .children("Writing here replaces the comments set per account."),
+    hasPerTargetFirstComments && renderPerAccountFirstComments(h, firstCommentLines),
+  ] as const;
+};
+
+const renderSelfReplyField = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) => {
+  const { draft } = options;
+  const sharedTrailingCount = Math.max(0, (draft.preservedParts?.tail.length ?? 0) - 1);
+  const selfReplyLabel = `Self-reply (2/${String(2 + sharedTrailingCount)})`;
+  const threadLimit = tightestTextLimit(
+    draft.platforms.filter((platform) => platform === "x" || platform === "bluesky"),
+  );
+  const selfReplyCount =
+    draft.threadFollowUp.trim().length > 0 && threadLimit !== null
+      ? characterCount(draft.threadFollowUp, threadLimit, threadLimit.platform)
+      : undefined;
+
+  return PealTextarea(h, {
+    ...selfReplyCount,
+    id: "composer-thread-followup",
+    label: selfReplyLabel,
+    onInput: options.onChangeThreadFollowUp,
+    placeholder: "The second part of a thread",
+    rows: 2,
+    value: draft.threadFollowUp,
+  });
+};
+
+const renderXOverrideField = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) => {
+  const { draft } = options;
+  const xPrimaryLimit = platformRules.x.textLimits[0];
+  const xOverrideCount =
+    xPrimaryLimit !== undefined ? characterCount(draft.xOverrideText, xPrimaryLimit) : undefined;
+
+  return PealTextarea(h, {
+    ...xOverrideCount,
+    id: "composer-x-override",
+    label: "X override",
+    onInput: options.onChangeXOverride,
+    placeholder: "A shorter version for X",
+    rows: 2,
+    value: draft.xOverrideText,
+  });
+};
+
+const renderXReplyOverrideNote = <M>(h: Html.H<M>, draft: ComposerDraft) =>
+  draft.xThreadFollowUpOverride !== undefined &&
+  draft.xThreadFollowUpOverride !== null &&
+  h.p
+    .class("text-[11px] text-muted-foreground")
+    .children(
+      `X self-reply override active (links stripped for X; Bluesky keeps original self-reply): "${draft.xThreadFollowUpOverride || "(empty)"}"`,
+    );
+
+const renderMoreFields = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  {
+    evaluation,
+    firstComment,
+  }: { readonly evaluation: ComposerDraftEvaluation; readonly firstComment: FirstCommentViewState },
+) => {
+  const { draft } = options;
+  const { xUsesComposer } = evaluation;
+  const { hasPerTargetFirstComments, showYouTubeFirstCommentNote, supportsFirstComment } =
+    firstComment;
+  const supportsThread = draft.platforms.includes("x") || draft.platforms.includes("bluesky");
+  const moreFieldsTitle = capitalizeFirst(
+    [
+      ...(supportsFirstComment || showYouTubeFirstCommentNote ? ["first comment"] : []),
+      ...(supportsThread ? ["self-reply"] : []),
+      ...(xUsesComposer ? ["text for X"] : []),
+    ].join(", "),
+  );
+
+  if (moreFieldsTitle.length === 0) {
+    return false;
+  }
+
+  return h.div
+    .key("composer-more-box")
+    .class("rounded-2xl border border-gray-200 dark:border-obsidian-700")
+    .children(
+      SettingsDisclosure(h, {
+        children: [
+          xUsesComposer && renderXOverrideField(h, options),
+          ...renderFirstCommentFields(h, options, firstComment),
+          supportsThread && renderSelfReplyField(h, options),
+          xUsesComposer && renderXReplyOverrideNote(h, draft),
+        ],
+        key: "composer-more",
+        open:
+          hasPerTargetFirstComments ||
+          [draft.xOverrideText, draft.firstComment, draft.threadFollowUp].some(
+            (text) => text.length > 0,
+          ),
+        title: moreFieldsTitle,
+      }),
+    );
+};
+
+const renderInfoCallout = <M>(
+  h: Html.H<M>,
+  key: string,
+  notice: { readonly body: string; readonly title: string } | null,
+) =>
+  notice !== null && PealCallout(h, { body: notice.body, key, title: notice.title, tone: "info" });
+
+const renderComposerFields = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  {
+    evaluation,
+    firstComment,
+  }: { readonly evaluation: ComposerDraftEvaluation; readonly firstComment: FirstCommentViewState },
+) => {
+  const { draft } = options;
+  const ownVersionNotice = formatOwnVersionNotice(draft, options.connections);
+  const allTargetsHaveOwnVersions =
+    draft.platforms.length > 0 &&
+    draft.platforms.every(
+      (platform) => !platformSummaryOf(draft, platform, options.connections).usesSharedContent,
+    );
+  const preservedPartsNotice = formatPreservedPartsNotice(draft.preservedParts);
+  const keptSettingsNotice = formatKeptSettingsNotice(draft, options.connections);
+  const accountChanges = targetAccountChanges({ connections: options.connections, ...draft });
+
+  return h.div
+    .key("composer-fields")
+    .class("space-y-6")
+    .children(
+      renderPlatformPicker(h, options),
+      PealInput(h, {
+        ...(draft.platforms.includes("youtube") ? { hint: "Required for YouTube" } : {}),
+        id: "composer-title",
+        label: "Title",
+        onInput: options.onChangeTitle,
+        value: draft.title,
+      }),
+      allTargetsHaveOwnVersions && renderInfoCallout(h, "composer-own-version", ownVersionNotice),
+      PealTextarea(h, {
+        autofocus: true,
+        ...postCopyCountOf(draft, options.connections),
+        id: "composer-body",
+        label: "Post copy",
+        onInput: options.onChangeText,
+        rows: 5,
+        value: draft.text,
+      }),
+      ...renderXNotices(h, options, evaluation),
+      renderMoreFields(h, options, { evaluation, firstComment }),
+      renderInfoCallout(h, "composer-preserved-parts", preservedPartsNotice),
+      !allTargetsHaveOwnVersions && renderInfoCallout(h, "composer-own-version", ownVersionNotice),
+      accountChanges !== undefined &&
+        PealCallout(h, {
+          body: accountChanges,
+          key: "composer-account-changes",
+          title: "Check the accounts of this post",
+          tone: "warning",
+        }),
+      renderInfoCallout(h, "composer-kept-settings", keptSettingsNotice),
+    );
+};
+
+const renderInstagramFormat = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) => {
+  const { draft } = options;
+
+  return h.div.class("space-y-2").children(
+    h.span.class("block text-sm text-gray-950 dark:text-white").children("Instagram format"),
+    h.div.children(
+      PealSegmented(h, {
+        ariaLabel: "Instagram format",
+        items: (["feed", "reel", "story"] as const).map((format) => ({
+          children: [instagramFormatLabels[format]],
+          id: format,
+        })),
+        onSelect: options.onChangeInstagramFormat,
+        value: draft.instagramFormat,
+      }),
+    ),
+  );
+};
+
+const renderTikTokPanel = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  selectedMedia: readonly SampleMediaAsset[],
+) => {
+  const { draft } = options;
+
+  return (
+    options.onChangeTiktokOptions !== undefined &&
+    renderTikTokDirectPostPanel(h, {
+      accountId: resolveTargetAccountsForPlatform(
+        "tiktok",
+        options.connections,
+        draft.targetIdByKey,
+        draft.targetFirstComments,
+      ).accountIds[0],
+      connections: options.connections,
+      creatorInfo: options.tiktokCreatorInfo ?? null,
+      ...(options.tiktokCreatorInfoError !== undefined
+        ? { creatorInfoError: options.tiktokCreatorInfoError }
+        : {}),
+      ...(options.tiktokCreatorInfoStatus !== undefined
+        ? { creatorInfoStatus: options.tiktokCreatorInfoStatus }
+        : {}),
+      ...(options.isLiveMode !== undefined ? { isLiveMode: options.isLiveMode } : {}),
+      ...(options.onRetryTikTokCreatorInfo !== undefined
+        ? { onRetryCreatorInfo: options.onRetryTikTokCreatorInfo }
+        : {}),
+      isPhotoPost:
+        Array.isReadonlyArrayNonEmpty(selectedMedia) &&
+        selectedMedia.every(({ contentType }) => contentType.startsWith("image/")),
+      onUpdateTikTok: options.onChangeTiktokOptions,
+      tiktokOptions: draft.tiktokOptions ?? {},
+    })
+  );
+};
+
+const renderTikTokDelivery = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  selectedMedia: readonly SampleMediaAsset[],
+) => {
+  const { draft } = options;
+
+  return h.div.class("space-y-4").children(
+    h.div.class("space-y-2").children(
+      h.span.class("block text-sm text-gray-950 dark:text-white").children("TikTok delivery mode"),
+      h.div.children(
+        PealSegmented(h, {
+          ariaLabel: "TikTok delivery mode",
+          items: [
+            { children: ["Direct Post"], id: "directPost" as const },
+            { children: ["Draft / Inbox Mode"], id: "draftInbox" as const },
+          ],
+          onSelect: options.onChangeTiktokMode,
+          value: draft.tiktokMode,
+        }),
+      ),
+    ),
+    draft.tiktokMode === "directPost" && renderTikTokPanel(h, options, selectedMedia),
+  );
+};
+
+const renderYouTubeOptions = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) => {
+  const onUpdateYouTube = options.onChangeYoutubeOptions;
+  if (onUpdateYouTube === undefined) {
+    return false;
+  }
+
+  const youtubeOptions = options.draft.youtubeOptions ?? {};
+  const currentPrivacy = youtubeOptions.privacy ?? "public";
+  const youtubePrivacyLabels = {
+    private: "Private",
+    public: "Public",
+    unlisted: "Unlisted",
+  } as const;
+
+  return h.div.class("space-y-2.5").children(
+    h.span.class("block text-sm text-gray-950 dark:text-white").children("YouTube visibility"),
+    h.div.children(
+      PealSegmented(h, {
+        ariaLabel: "YouTube visibility",
+        items: (["public", "unlisted", "private"] as const).map((privacy) => ({
+          children: [youtubePrivacyLabels[privacy]],
+          id: privacy,
+        })),
+        onSelect: (privacy) => onUpdateYouTube({ ...youtubeOptions, privacy }),
+        value: currentPrivacy,
+      }),
+    ),
+    PealSwitch(h, {
+      checked: youtubeOptions.madeForKids === true,
+      label: "Made for kids (COPPA audience setting)",
+      name: "youtube-made-for-kids",
+      onToggle: (checked) => onUpdateYouTube({ ...youtubeOptions, madeForKids: checked }),
+    }),
+  );
+};
+
+const renderFormatOptions = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  selectedMedia: readonly SampleMediaAsset[],
+) => {
+  const { draft } = options;
+  const instagramSelected = draft.platforms.includes("instagram");
+  const threadsPlaces = draft.platforms.includes("threads") ? options.threadsPlaces : undefined;
+  const tiktokSelected = draft.platforms.includes("tiktok");
+  const youtubeSelected = draft.platforms.includes("youtube");
+
+  return (
+    (instagramSelected || tiktokSelected || youtubeSelected || threadsPlaces !== undefined) &&
+    PealCard(h, {
+      children: [
+        h.div
+          .class("space-y-4")
+          .children(
+            instagramSelected && renderInstagramFormat(h, options),
+            threadsPlaces !== undefined && ThreadsPlacePicker(h, threadsPlaces),
+            tiktokSelected && renderTikTokDelivery(h, options, selectedMedia),
+            youtubeSelected && renderYouTubeOptions(h, options),
+          ),
+      ],
+      title: "Format options",
+    })
+  );
+};
+
+const renderIssues = <M>(h: Html.H<M>, evaluation: ComposerDraftEvaluation) => {
+  const issueGroups = evaluation.platformValidations.filter((entry) => entry.issues.length > 0);
+
+  return (
+    Array.isReadonlyArrayNonEmpty(issueGroups) &&
+    PealCallout(h, {
+      body: issueGroups
+        .flatMap((entry) =>
+          entry.issues.map(
+            (issue) => `${socialPlatformMeta[entry.platform].label}: ${issue.message}`,
+          ),
+        )
+        .join("\n"),
+      key: "composer-issues",
+      title: "Fix before scheduling",
+      tone: "warning",
+    })
+  );
+};
+
+const renderPreviewAuthor = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  preview: ComposerPreview,
+) => {
+  const { draft } = options;
+
+  return h.div.children(
+    h.div.class("flex min-w-0 items-center gap-2.5").children(
+      h.span
+        .attr("aria-hidden", "true")
+        .class(
+          "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-900 text-[11px] font-semibold text-white dark:bg-white dark:text-obsidian-950",
+        )
+        .children(initialsOf(preview.connection?.name ?? "Peal")),
+      h.div
+        .class("min-w-0")
+        .children(
+          h.p
+            .class("truncate text-xs font-semibold text-gray-950 dark:text-white")
+            .children(preview.connection?.name ?? socialPlatformMeta[preview.platform].label),
+          h.p
+            .class("truncate text-[11px] text-gray-500 dark:text-obsidian-400")
+            .children(
+              `${preview.connection?.handle ?? "@workspace"} · ${formatDateTimeInZone(draft.scheduledAt, options.timeZone, draft.scheduledAtLabel)}`,
+            ),
+        ),
+    ),
+  );
+};
+
+const renderPreviewFirstComment = <M>(
+  h: Html.H<M>,
+  draft: ComposerDraft,
+  { firstCommentLines, hasPerTargetFirstComments }: FirstCommentViewState,
+) =>
+  h.div
+    .class(
+      "mt-3 space-y-1 border-t border-gray-200 pt-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
+    )
+    .children(
+      hasPerTargetFirstComments
+        ? firstCommentLines.map((line) =>
+            h.p.key(`preview-fc-${line.key}`).children(line.formatted),
+          )
+        : [
+            h.p
+              .key("preview-fc-heading")
+              .class("text-[11px] font-medium text-gray-500 dark:text-obsidian-400")
+              .children("First comment"),
+            h.p
+              .key("preview-fc-body")
+              .class("mt-0.5")
+              .children(firstCommentLines[0]?.text ?? draft.firstComment),
+          ],
+    );
+
+const renderPreviewThread = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  preview: ComposerPreview,
+) => {
+  const isThreadPlatform = platformRules[preview.platform].followUps?.kind === "thread";
+  if (!isThreadPlatform) {
+    return [];
+  }
+
+  const previewHasFollowUp = preview.followUp.trim().length > 0;
+  const previewTotalThreadParts = 1 + (previewHasFollowUp ? 1 : 0) + preview.trailingParts.length;
+
+  return [
+    previewHasFollowUp &&
+      h.div
+        .class(
+          "mt-3 border-t border-gray-200 pt-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
+        )
+        .children(
+          h.p
+            .class("text-[11px] font-medium text-gray-500 dark:text-obsidian-400")
+            .children(`Self-reply · 2/${String(previewTotalThreadParts)}`),
+          h.p.class("mt-0.5 whitespace-pre-wrap wrap-anywhere").children(preview.followUp),
+        ),
+    ...(Array.isReadonlyArrayNonEmpty(preview.trailingParts)
+      ? renderPreviewTrailingParts(h, {
+          mediaAssets: options.mediaAssets,
+          previewHasFollowUp,
+          previewTotalThreadParts,
+          previewTrailingParts: preview.trailingParts,
+        })
+      : []),
+  ] as const;
+};
+
+const renderPreviewCard = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  {
+    firstComment,
+    preview,
+  }: { readonly firstComment: FirstCommentViewState; readonly preview: ComposerPreview },
+) => {
+  const { draft } = options;
+
+  return h.div
+    .attrs({ "aria-label": "Post preview", role: "group", tabindex: "0" })
+    .class(
+      "max-h-96 overflow-y-auto rounded-2xl border border-gray-200 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:max-h-none dark:border-obsidian-700",
+    )
+    .children(
+      renderPreviewAuthor(h, options, preview),
+      h.p
+        .class(
+          "mt-3 whitespace-pre-wrap wrap-anywhere text-[13px] leading-relaxed text-gray-800 dark:text-obsidian-200",
+        )
+        .children(preview.text.trim().length > 0 ? preview.text : "Start writing your post…"),
+      Array.isReadonlyArrayNonEmpty(preview.media) &&
+        h.div
+          .class("mt-3 space-y-1.5")
+          .children(
+            preview.media.map((asset) =>
+              renderMediaAttachment(
+                h,
+                asset.id,
+                { ...asset, fileName: asset.filename },
+                `preview-media-${asset.id}`,
+                draft.altTextByMediaId?.[asset.id],
+              ),
+            ),
+          ),
+      firstComment.previewShowsFirstComment && renderPreviewFirstComment(h, draft, firstComment),
+      ...renderPreviewThread(h, options, preview),
+    );
+};
+
+const renderPreview = <M>(
+  h: Html.H<M>,
+  options: ComposerViewOptions<M>,
+  {
+    firstComment,
+    preview,
+  }: { readonly firstComment: FirstCommentViewState; readonly preview: ComposerPreview | null },
+) => {
+  const { draft } = options;
+
+  return h.section.class("space-y-3").children(
+    h.div.class("flex min-h-9 flex-wrap items-center justify-between gap-3").children(
+      h.h2.class("text-base text-gray-950 dark:text-white").children("Preview"),
+      preview !== null &&
+        PealSegmented(h, {
+          ariaLabel: "Preview connection",
+          className: "max-[24rem]:gap-0",
+          items: draft.platforms.map((platform) => ({
+            ariaLabel: `Preview ${socialPlatformMeta[platform].label}`,
+            children: [PealPlatformIcon(h, platform)],
+            id: platform,
+          })),
+          onSelect: options.onSelectPreviewPlatform,
+          value: preview.platform,
+        }),
+    ),
+
+    preview === null &&
+      h.p
+        .class("text-xs text-gray-500 dark:text-obsidian-400")
+        .children("Pick an account to see the preview."),
+    preview !== null && renderPreviewCard(h, options, { firstComment, preview }),
+    ...(preview !== null
+      ? renderOtherVersions(h, {
+          connections: options.connections,
+          mediaAssets: options.mediaAssets,
+          platform: preview.platform,
+          versions: preview.otherVersions,
+        })
+      : []),
+  );
+};
+
+const renderMediaSection = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) => {
+  const { draft } = options;
+
+  return h.section
+    .class("space-y-3")
+    .children(
+      h.h2.class("text-base text-gray-950 dark:text-white").children("Media"),
+      Array.isReadonlyArrayEmpty(options.mediaAssets) && draft.mediaIds.length === 0
+        ? (options.mediaNotice ??
+            h.p
+              .class("text-sm text-gray-500 dark:text-obsidian-400")
+              .children("Files you upload in Media show up here."))
+        : h.div
+            .class("overflow-hidden rounded-2xl border border-gray-200 dark:border-obsidian-700")
+            .children(
+              h.lazy(
+                renderComposerMediaList<M>,
+                "composer-media",
+                options.mediaAssets,
+                draft.mediaIds,
+                options.mediaVisibleCount ?? COMPOSER_MEDIA_PAGE_SIZE,
+                options.onToggleMedia,
+                options.onLoadMoreMedia,
+              ),
+            ),
+    );
+};
+
 /**
  * Full 8-platform social Composer body with live `@peal/shared/PostText` measurement,
  * live X API `$0.20` link-post guardrail, IG Story/Reel/Feed format, TikTok Direct/Draft mode,
@@ -1859,668 +2675,34 @@ export const ComposerView = <M>(
   options: ComposerViewOptions<M>,
   precomputed?: ComposerDraftEvaluation,
 ) => {
-  const { draft } = options;
   const evaluation = precomputed ?? evaluateComposerFromOptions(options);
-  const {
-    platformValidations,
-    selectedMedia,
-    xHasLink,
-    xMainHasLink,
-    xPlanBlocked,
-    xSelected,
-    xUsesComposer,
-  } = evaluation;
-  const planNotice = options.planNotice ?? null;
-  const issueGroups = platformValidations.filter((entry) => entry.issues.length > 0);
-  const connectedPlatforms = new Set(options.connections.map((item) => item.platform));
-  const pickablePlatforms = allSocialPlatforms.filter(
-    (platform) => connectedPlatforms.has(platform) || draft.platforms.includes(platform),
-  );
-
-  const youtubeFirstCommentEnabled = options.youtubeFirstCommentEnabled ?? false;
-  const instagramSelected = draft.platforms.includes("instagram");
-  const threadsSelected = draft.platforms.includes("threads");
-  const tiktokSelected = draft.platforms.includes("tiktok");
-  const youtubeSelected = draft.platforms.includes("youtube");
-  const tiktokOptions = draft.tiktokOptions ?? {};
-  const youtubeOptions = draft.youtubeOptions ?? {};
-  const supportsThread = draft.platforms.includes("x") || draft.platforms.includes("bluesky");
-  const activePreviewPlatform: SocialPlatform | null =
-    options.previewPlatform !== null && draft.platforms.includes(options.previewPlatform)
-      ? options.previewPlatform
-      : (draft.platforms[0] ?? null);
-  const previewSummary =
-    activePreviewPlatform === null
-      ? null
-      : platformSummaryOf(draft, activePreviewPlatform, options.connections);
-  const previewOwnVersion =
-    previewSummary !== null && !previewSummary.usesSharedContent
-      ? previewSummary.ownVersions[0]
-      : undefined;
-  const previewOwnParts = previewOwnVersion?.parts;
-  // The account whose content is shown, not just the first one connected on the platform.
-  const previewAccountId = previewOwnVersion?.accountId ?? previewSummary?.sharedAccountIds[0];
-  const previewConnection = options.connections.find(
-    (connection) =>
-      connection.platform === activePreviewPlatform && connection.id === previewAccountId,
-  );
-  let previewText = "";
-  let previewFollowUp = "";
-  let previewTrailingParts: readonly PreservedPostPart[] = [];
-  if (previewOwnParts !== undefined) {
-    previewText = previewOwnParts[0]?.text ?? "";
-    previewFollowUp = previewOwnParts[1]?.text ?? "";
-    previewTrailingParts = previewOwnParts.slice(2);
-  } else if (activePreviewPlatform !== null) {
-    previewText = sharedTextForPlatform(draft, activePreviewPlatform);
-    previewFollowUp = sharedFollowUpForPlatform(draft, activePreviewPlatform);
-    previewTrailingParts = sharedTrailingPartsForPlatform(draft, activePreviewPlatform);
-  }
-  const previewMedia =
-    previewOwnParts !== undefined
-      ? resolveSelectedMedia(previewOwnParts[0]?.mediaIds ?? [], options.mediaAssets)
-      : selectedMedia;
-  const previewIsThreadPlatform =
-    activePreviewPlatform !== null &&
-    platformRules[activePreviewPlatform].followUps?.kind === "thread";
-  const previewHasFollowUp = previewFollowUp.trim().length > 0;
-  const previewTotalThreadParts = 1 + (previewHasFollowUp ? 1 : 0) + previewTrailingParts.length;
-  const previewShowsFollowUp = previewIsThreadPlatform && previewHasFollowUp;
-  const previewShowsTrailing = previewIsThreadPlatform && previewTrailingParts.length > 0;
-  const sharedTrailingCount = Math.max(0, (draft.preservedParts?.tail.length ?? 0) - 1);
-  const selfReplyLabel = `Self-reply (2/${String(2 + sharedTrailingCount)})`;
-  const preservedPartsNotice = formatPreservedPartsNotice(draft.preservedParts);
-  const ownVersionNotice = formatOwnVersionNotice(draft, options.connections);
-  const allTargetsHaveOwnVersions =
-    draft.platforms.length > 0 &&
-    draft.platforms.every(
-      (platform) => !platformSummaryOf(draft, platform, options.connections).usesSharedContent,
-    );
-  const sharedLimit = tightestTextLimit(
-    draft.platforms.filter(
-      (platform) =>
-        platformSummaryOf(draft, platform, options.connections).usesSharedContent &&
-        (platform !== "x" || draft.xOverrideText.trim().length === 0),
-    ),
-  );
-  const postCopyLimit = sharedLimit ?? tightestTextLimit(draft.platforms);
-  const postCopyCount =
-    postCopyLimit !== null
-      ? {
-          ...characterCount(draft.text, postCopyLimit, postCopyLimit.platform),
-          // No account publishes this text, so its length blocks nothing.
-          ...(sharedLimit === null ? { hintTone: "neutral" as const } : {}),
-        }
-      : undefined;
-  const xPrimaryLimit = platformRules.x.textLimits[0];
-  const xOverrideCount =
-    xPrimaryLimit !== undefined ? characterCount(draft.xOverrideText, xPrimaryLimit) : undefined;
-  const threadLimit = tightestTextLimit(
-    draft.platforms.filter((platform) => platform === "x" || platform === "bluesky"),
-  );
-  const selfReplyCount =
-    draft.threadFollowUp.trim().length > 0 && threadLimit !== null
-      ? characterCount(draft.threadFollowUp, threadLimit, threadLimit.platform)
-      : undefined;
-  const keptSettingsNotice = formatKeptSettingsNotice(draft, options.connections);
-  const accountChanges = targetAccountChanges({ connections: options.connections, ...draft });
-  const {
-    firstCommentLines,
-    hasPerTargetFirstComments,
-    previewShowsFirstComment,
-    showYouTubeFirstCommentNote,
-    supportsFirstComment,
-  } = resolveFirstCommentViewState({
+  const activePreviewPlatform = activePreviewPlatformOf(options);
+  const firstComment = resolveFirstCommentViewState({
     activePreviewPlatform,
     connections: options.connections,
-    draft,
-    youtubeFirstCommentEnabled,
+    draft: options.draft,
+    youtubeFirstCommentEnabled: options.youtubeFirstCommentEnabled ?? false,
   });
+  const preview =
+    activePreviewPlatform === null
+      ? null
+      : resolvePreview(options, activePreviewPlatform, evaluation.selectedMedia);
 
-  const moreFieldsTitle = capitalizeFirst(
-    [
-      ...(supportsFirstComment || showYouTubeFirstCommentNote ? ["first comment"] : []),
-      ...(supportsThread ? ["self-reply"] : []),
-      ...(xUsesComposer ? ["text for X"] : []),
-    ].join(", "),
-  );
-
-  return h.div.class("grid grid-cols-1 gap-8 lg:grid-cols-12").children(
-    // Left column: clean borderless editor & platform controls
-    h.div.class("space-y-6 lg:col-span-7").children(
+  return h.div
+    .class("grid grid-cols-1 gap-8 lg:grid-cols-12")
+    .children(
       h.div
-        .key("composer-fields")
-        .class("space-y-6")
+        .class("space-y-6 lg:col-span-7")
         .children(
-          h.div.class("space-y-2").children(
-            h.span.class("block text-sm text-gray-950 dark:text-white").children("Post to"),
-            h.div.class("flex flex-wrap gap-1.5").children(
-              pickablePlatforms.map((platform) => {
-                const selected = draft.platforms.includes(platform);
-
-                return h.button
-                  .key(platform)
-                  .attrs({
-                    "aria-pressed": selected ? "true" : "false",
-                    type: "button",
-                  })
-                  .class(
-                    cx(
-                      "inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11",
-                      selected
-                        ? "border-blue-500 bg-blue-50 text-blue-600 dark:border-blue-400 dark:bg-blue-500/20 dark:text-blue-200"
-                        : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-950 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-300 dark:hover:border-obsidian-600 dark:hover:text-white",
-                    ),
-                  )
-                  .on("click", options.onTogglePlatform(platform))
-                  .children(PealPlatformIcon(h, platform), socialPlatformMeta[platform].label);
-              }),
-            ),
-            options.connections.length === 0 &&
-              (options.connectionsNotice ??
-                PealCallout(h, {
-                  ...(options.onOpenConnections !== undefined
-                    ? {
-                        action: [
-                          PealButton(h, {
-                            children: ["Add connection"],
-                            onPress: options.onOpenConnections,
-                            size: "sm",
-                            variant: "secondary",
-                          }),
-                        ],
-                      }
-                    : {}),
-                  title: "Connect an account to post",
-                })),
-          ),
-          PealInput(h, {
-            ...(youtubeSelected ? { hint: "Required for YouTube" } : {}),
-            id: "composer-title",
-            label: "Title",
-            onInput: options.onChangeTitle,
-            value: draft.title,
-          }),
-          ownVersionNotice !== null &&
-            allTargetsHaveOwnVersions &&
-            PealCallout(h, {
-              body: ownVersionNotice.body,
-              key: "composer-own-version",
-              title: ownVersionNotice.title,
-              tone: "info",
-            }),
-          PealTextarea(h, {
-            autofocus: true,
-            ...postCopyCount,
-            id: "composer-body",
-            label: "Post copy",
-            onInput: options.onChangeText,
-            rows: 5,
-            value: draft.text,
-          }),
-          xSelected && planNotice,
-          xPlanBlocked &&
-            PealCallout(h, {
-              action: [
-                PealButton(h, {
-                  children: ["Remove X"],
-                  onPress: options.onTogglePlatform("x"),
-                  size: "sm",
-                  variant: "secondary",
-                }),
-              ],
-              body: "Remove X to schedule this post to your other networks. To post to X, upgrade or add your own X app in Settings → Billing.",
-              key: "composer-x-not-on-plan",
-              title: "The Free plan doesn't include X posts",
-              tone: "danger",
-            }),
-          xHasLink &&
-            !xPlanBlocked &&
-            options.xLinkPostsBlockedOnCloud &&
-            PealCallout(h, {
-              action: [
-                PealButton(h, {
-                  children: ["Remove links for X"],
-                  onPress: options.onRemoveXLinksForCloud,
-                  size: "sm",
-                  variant: "secondary",
-                }),
-              ],
-              body: `X charges ${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })} for each one. Remove the links here (your other networks keep them), or use your own X app in Settings > Billing.`,
-              key: "composer-x-link-blocked",
-              title: "X posts can't have links",
-              tone: "danger",
-            }),
-          xHasLink &&
-            planNotice === null &&
-            !options.xLinkPostsBlockedOnCloud &&
-            PealCallout(h, {
-              ...(xMainHasLink
-                ? {
-                    action: [
-                      PealButton(h, {
-                        children: ["Move link to self-reply"],
-                        onPress: options.onMoveXLinkToReply,
-                        size: "sm",
-                        variant: "secondary",
-                      }),
-                    ],
-                  }
-                : {}),
-              body: xMainHasLink
-                ? `About ${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })}, billed to your X app. A link in the self-reply costs the same but keeps the main post clean.`
-                : `The self-reply, or an account's own version, has a link. X bills your app about ${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })} for it.`,
-              key: "composer-x-link-byo",
-              title: "X charges for links",
-              tone: "warning",
-            }),
-          xHasLink &&
-            !options.xLinkPostsBlockedOnCloud &&
-            h.div.key("composer-x-link-confirm").children(
-              PealSwitch(h, {
-                checked: draft.xLinkCapConfirmed,
-                label: "I know X charges me for this link",
-                name: "x-link-cap-confirm",
-                onToggle: options.onToggleXLinkCapConfirmed,
-              }),
-            ),
-          (xUsesComposer ||
-            supportsFirstComment ||
-            showYouTubeFirstCommentNote ||
-            supportsThread) &&
-            h.div
-              .key("composer-more-box")
-              .class("rounded-2xl border border-gray-200 dark:border-obsidian-700")
-              .children(
-                SettingsDisclosure(h, {
-                  children: [
-                    xUsesComposer &&
-                      PealTextarea(h, {
-                        ...xOverrideCount,
-                        id: "composer-x-override",
-                        label: "X override",
-                        onInput: options.onChangeXOverride,
-                        placeholder: "A shorter version for X",
-                        rows: 2,
-                        value: draft.xOverrideText,
-                      }),
-                    supportsFirstComment &&
-                      PealInput(h, {
-                        id: "composer-first-comment",
-                        label: "First comment",
-                        onInput: options.onChangeFirstComment,
-                        placeholder: hasPerTargetFirstComments
-                          ? "One comment for every account"
-                          : "Links or hashtags, right after the post",
-                        value: draft.firstComment,
-                      }),
-                    showYouTubeFirstCommentNote &&
-                      h.p
-                        .key("composer-youtube-first-comment-unavailable")
-                        .class("text-xs text-muted-foreground")
-                        .children(
-                          "YouTube comments aren't available yet. Your video will publish without one.",
-                        ),
-                    supportsFirstComment &&
-                      hasPerTargetFirstComments &&
-                      h.p
-                        .key("composer-first-comment-replace-note")
-                        .class("text-[11px] text-muted-foreground")
-                        .children("Writing here replaces the comments set per account."),
-                    hasPerTargetFirstComments &&
-                      h.div
-                        .key("composer-per-target-first-comments")
-                        .class(
-                          "space-y-1 rounded-xl bg-gray-50 px-3.5 py-2.5 text-xs text-gray-700 break-words dark:bg-obsidian-800 dark:text-obsidian-200",
-                        )
-                        .children(
-                          h.p
-                            .class("font-medium text-gray-900 dark:text-white")
-                            .children("First comments per account"),
-                          ...firstCommentLines.map((line) =>
-                            h.p.key(`composer-fc-${line.key}`).children(line.formatted),
-                          ),
-                        ),
-                    supportsThread &&
-                      PealTextarea(h, {
-                        ...selfReplyCount,
-                        id: "composer-thread-followup",
-                        label: selfReplyLabel,
-                        onInput: options.onChangeThreadFollowUp,
-                        placeholder:
-                          xSelected && options.xLinkPostsBlockedOnCloud
-                            ? "The second part of a thread"
-                            : "The second part of a thread",
-                        rows: 2,
-                        value: draft.threadFollowUp,
-                      }),
-                    xUsesComposer &&
-                      draft.xThreadFollowUpOverride !== undefined &&
-                      draft.xThreadFollowUpOverride !== null &&
-                      h.p
-                        .class("text-[11px] text-muted-foreground")
-                        .children(
-                          `X self-reply override active (links stripped for X; Bluesky keeps original self-reply): "${draft.xThreadFollowUpOverride || "(empty)"}"`,
-                        ),
-                  ],
-                  key: "composer-more",
-                  open:
-                    draft.xOverrideText.length > 0 ||
-                    draft.firstComment.length > 0 ||
-                    draft.threadFollowUp.length > 0 ||
-                    hasPerTargetFirstComments,
-                  title: moreFieldsTitle,
-                }),
-              ),
-          preservedPartsNotice !== null &&
-            PealCallout(h, {
-              body: preservedPartsNotice.body,
-              key: "composer-preserved-parts",
-              title: preservedPartsNotice.title,
-              tone: "info",
-            }),
-          ownVersionNotice !== null &&
-            !allTargetsHaveOwnVersions &&
-            PealCallout(h, {
-              body: ownVersionNotice.body,
-              key: "composer-own-version",
-              title: ownVersionNotice.title,
-              tone: "info",
-            }),
-          accountChanges !== undefined &&
-            PealCallout(h, {
-              body: accountChanges,
-              key: "composer-account-changes",
-              title: "Check the accounts of this post",
-              tone: "warning",
-            }),
-          keptSettingsNotice !== null &&
-            PealCallout(h, {
-              body: keptSettingsNotice.body,
-              key: "composer-kept-settings",
-              title: keptSettingsNotice.title,
-              tone: "info",
-            }),
+          renderComposerFields(h, options, { evaluation, firstComment }),
+          renderFormatOptions(h, options, evaluation.selectedMedia),
         ),
-      (instagramSelected ||
-        tiktokSelected ||
-        youtubeSelected ||
-        (threadsSelected && options.threadsPlaces !== undefined)) &&
-        PealCard(h, {
-          children: [
-            h.div.class("space-y-4").children(
-              instagramSelected &&
-                h.div.class("space-y-2").children(
-                  h.span
-                    .class("block text-sm text-gray-950 dark:text-white")
-                    .children("Instagram format"),
-                  h.div.children(
-                    PealSegmented(h, {
-                      ariaLabel: "Instagram format",
-                      items: (["feed", "reel", "story"] as const).map((format) => ({
-                        children: [instagramFormatLabels[format]],
-                        id: format,
-                      })),
-                      onSelect: options.onChangeInstagramFormat,
-                      value: draft.instagramFormat,
-                    }),
-                  ),
-                ),
-              threadsSelected &&
-                options.threadsPlaces !== undefined &&
-                ThreadsPlacePicker(h, options.threadsPlaces),
-              tiktokSelected &&
-                h.div.class("space-y-4").children(
-                  h.div.class("space-y-2").children(
-                    h.span
-                      .class("block text-sm text-gray-950 dark:text-white")
-                      .children("TikTok delivery mode"),
-                    h.div.children(
-                      PealSegmented(h, {
-                        ariaLabel: "TikTok delivery mode",
-                        items: [
-                          { children: ["Direct Post"], id: "directPost" as const },
-                          { children: ["Draft / Inbox Mode"], id: "draftInbox" as const },
-                        ],
-                        onSelect: options.onChangeTiktokMode,
-                        value: draft.tiktokMode,
-                      }),
-                    ),
-                  ),
-                  draft.tiktokMode === "directPost" &&
-                    options.onChangeTiktokOptions !== undefined &&
-                    renderTikTokDirectPostPanel(h, {
-                      accountId: resolveTargetAccountsForPlatform(
-                        "tiktok",
-                        options.connections,
-                        draft.targetIdByKey,
-                        draft.targetFirstComments,
-                      ).accountIds[0],
-                      connections: options.connections,
-                      creatorInfo: options.tiktokCreatorInfo ?? null,
-                      ...(options.tiktokCreatorInfoError !== undefined
-                        ? { creatorInfoError: options.tiktokCreatorInfoError }
-                        : {}),
-                      ...(options.tiktokCreatorInfoStatus !== undefined
-                        ? { creatorInfoStatus: options.tiktokCreatorInfoStatus }
-                        : {}),
-                      ...(options.isLiveMode !== undefined
-                        ? { isLiveMode: options.isLiveMode }
-                        : {}),
-                      ...(options.onRetryTikTokCreatorInfo !== undefined
-                        ? { onRetryCreatorInfo: options.onRetryTikTokCreatorInfo }
-                        : {}),
-                      isPhotoPost:
-                        selectedMedia.length > 0 &&
-                        selectedMedia.every(({ contentType }) => contentType.startsWith("image/")),
-                      onUpdateTikTok: options.onChangeTiktokOptions,
-                      tiktokOptions,
-                    }),
-                ),
-              youtubeSelected &&
-                options.onChangeYoutubeOptions !== undefined &&
-                (() => {
-                  const onUpdateYouTube = options.onChangeYoutubeOptions;
-                  const currentPrivacy = youtubeOptions.privacy ?? "public";
-                  const youtubePrivacyLabels = {
-                    private: "Private",
-                    public: "Public",
-                    unlisted: "Unlisted",
-                  } as const;
-
-                  return h.div.class("space-y-2.5").children(
-                    h.span
-                      .class("block text-sm text-gray-950 dark:text-white")
-                      .children("YouTube visibility"),
-                    h.div.children(
-                      PealSegmented(h, {
-                        ariaLabel: "YouTube visibility",
-                        items: (["public", "unlisted", "private"] as const).map((privacy) => ({
-                          children: [youtubePrivacyLabels[privacy]],
-                          id: privacy,
-                        })),
-                        onSelect: (privacy) => onUpdateYouTube({ ...youtubeOptions, privacy }),
-                        value: currentPrivacy,
-                      }),
-                    ),
-                    PealSwitch(h, {
-                      checked: youtubeOptions.madeForKids === true,
-                      label: "Made for kids (COPPA audience setting)",
-                      name: "youtube-made-for-kids",
-                      onToggle: (checked) =>
-                        onUpdateYouTube({ ...youtubeOptions, madeForKids: checked }),
-                    }),
-                  );
-                })(),
-            ),
-          ],
-          title: "Format options",
-        }),
-    ),
-
-    // Right column: what blocks scheduling, live post preview, zero-recompression media picker
-    h.div.class("space-y-8 lg:col-span-5").children(
-      issueGroups.length > 0 &&
-        PealCallout(h, {
-          body: issueGroups
-            .flatMap((entry) =>
-              entry.issues.map(
-                (issue) => `${socialPlatformMeta[entry.platform].label}: ${issue.message}`,
-              ),
-            )
-            .join("\n"),
-          key: "composer-issues",
-          title: "Fix before scheduling",
-          tone: "warning",
-        }),
-      h.section.class("space-y-3").children(
-        h.div.class("flex min-h-9 flex-wrap items-center justify-between gap-3").children(
-          h.h2.class("text-base text-gray-950 dark:text-white").children("Preview"),
-          activePreviewPlatform !== null &&
-            PealSegmented(h, {
-              ariaLabel: "Preview connection",
-              className: "max-[24rem]:gap-0",
-              items: draft.platforms.map((platform) => ({
-                ariaLabel: `Preview ${socialPlatformMeta[platform].label}`,
-                children: [PealPlatformIcon(h, platform)],
-                id: platform,
-              })),
-              onSelect: options.onSelectPreviewPlatform,
-              value: activePreviewPlatform,
-            }),
-        ),
-        activePreviewPlatform === null &&
-          h.p
-            .class("text-xs text-gray-500 dark:text-obsidian-400")
-            .children("Pick an account to see the preview."),
-        activePreviewPlatform !== null &&
-          h.div
-            .attrs({ "aria-label": "Post preview", role: "group", tabindex: "0" })
-            .class(
-              "max-h-96 overflow-y-auto rounded-2xl border border-gray-200 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:max-h-none dark:border-obsidian-700",
-            )
-            .children(
-              h.div.children(
-                h.div.class("flex min-w-0 items-center gap-2.5").children(
-                  h.span
-                    .attr("aria-hidden", "true")
-                    .class(
-                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-900 text-[11px] font-semibold text-white dark:bg-white dark:text-obsidian-950",
-                    )
-                    .children(initialsOf(previewConnection?.name ?? "Peal")),
-                  h.div
-                    .class("min-w-0")
-                    .children(
-                      h.p
-                        .class("truncate text-xs font-semibold text-gray-950 dark:text-white")
-                        .children(
-                          previewConnection?.name ??
-                            socialPlatformMeta[activePreviewPlatform].label,
-                        ),
-                      h.p
-                        .class("truncate text-[11px] text-gray-500 dark:text-obsidian-400")
-                        .children(
-                          `${previewConnection?.handle ?? "@workspace"} · ${formatDateTimeInZone(draft.scheduledAt, options.timeZone, draft.scheduledAtLabel)}`,
-                        ),
-                    ),
-                ),
-              ),
-              h.p
-                .class(
-                  "mt-3 whitespace-pre-wrap wrap-anywhere text-[13px] leading-relaxed text-gray-800 dark:text-obsidian-200",
-                )
-                .children(previewText.trim().length > 0 ? previewText : "Start writing your post…"),
-              previewMedia.length > 0 &&
-                h.div
-                  .class("mt-3 space-y-1.5")
-                  .children(
-                    previewMedia.map((asset) =>
-                      renderMediaAttachment(
-                        h,
-                        asset.id,
-                        { ...asset, fileName: asset.filename },
-                        `preview-media-${asset.id}`,
-                        draft.altTextByMediaId?.[asset.id],
-                      ),
-                    ),
-                  ),
-              previewShowsFirstComment &&
-                h.div
-                  .class(
-                    "mt-3 space-y-1 border-t border-gray-200 pt-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
-                  )
-                  .children(
-                    hasPerTargetFirstComments
-                      ? firstCommentLines.map((line) =>
-                          h.p.key(`preview-fc-${line.key}`).children(line.formatted),
-                        )
-                      : [
-                          h.p
-                            .key("preview-fc-heading")
-                            .class("text-[11px] font-medium text-gray-500 dark:text-obsidian-400")
-                            .children("First comment"),
-                          h.p
-                            .key("preview-fc-body")
-                            .class("mt-0.5")
-                            .children(firstCommentLines[0]?.text ?? draft.firstComment),
-                        ],
-                  ),
-              previewShowsFollowUp &&
-                h.div
-                  .class(
-                    "mt-3 border-t border-gray-200 pt-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
-                  )
-                  .children(
-                    h.p
-                      .class("text-[11px] font-medium text-gray-500 dark:text-obsidian-400")
-                      .children(`Self-reply · 2/${String(previewTotalThreadParts)}`),
-                    h.p.class("mt-0.5 whitespace-pre-wrap wrap-anywhere").children(previewFollowUp),
-                  ),
-              ...(previewShowsTrailing
-                ? renderPreviewTrailingParts(h, {
-                    mediaAssets: options.mediaAssets,
-                    previewHasFollowUp,
-                    previewTotalThreadParts,
-                    previewTrailingParts,
-                  })
-                : []),
-            ),
-        ...(activePreviewPlatform !== null && previewSummary !== null
-          ? renderOtherVersions(h, {
-              connections: options.connections,
-              mediaAssets: options.mediaAssets,
-              platform: activePreviewPlatform,
-              versions: previewSummary.ownVersions.filter(
-                (version) => version !== previewOwnVersion,
-              ),
-            })
-          : []),
-      ),
-      h.section
-        .class("space-y-3")
+      h.div
+        .class("space-y-8 lg:col-span-5")
         .children(
-          h.h2.class("text-base text-gray-950 dark:text-white").children("Media"),
-          options.mediaAssets.length === 0 && draft.mediaIds.length === 0
-            ? (options.mediaNotice ??
-                h.p
-                  .class("text-sm text-gray-500 dark:text-obsidian-400")
-                  .children("Files you upload in Media show up here."))
-            : h.div
-                .class(
-                  "overflow-hidden rounded-2xl border border-gray-200 dark:border-obsidian-700",
-                )
-                .children(
-                  h.lazy(
-                    renderComposerMediaList<M>,
-                    "composer-media",
-                    options.mediaAssets,
-                    draft.mediaIds,
-                    options.mediaVisibleCount ?? COMPOSER_MEDIA_PAGE_SIZE,
-                    options.onToggleMedia,
-                    options.onLoadMoreMedia,
-                  ),
-                ),
+          renderIssues(h, evaluation),
+          renderPreview(h, options, { firstComment, preview }),
+          renderMediaSection(h, options),
         ),
-    ),
-  );
+    );
 };
