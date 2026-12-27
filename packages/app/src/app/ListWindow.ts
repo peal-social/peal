@@ -1,5 +1,3 @@
-import { formatViewingCount } from "@peal/ui/app";
-
 /** Default bounded initial window size for large workspace lists and grids. */
 export const DEFAULT_LIST_PAGE_SIZE = 50;
 
@@ -58,22 +56,9 @@ export const selectListWindow = <T extends { readonly id: string }>(
   return pinned !== undefined ? [...slice, pinned] : slice;
 };
 
-/** Formats the viewing-count footer, preserving total context when filters narrow the list. */
-export const formatWindowedFooterText = (input: {
-  readonly matched: number;
-  readonly noun: string;
-  readonly shown: number;
-  readonly suffix?: string;
-  readonly total: number;
-}): string => {
-  const base =
-    input.shown < input.matched
-      ? `${formatViewingCount(input.shown, input.matched, input.noun)}${input.matched < input.total ? ` (${String(input.total)} total)` : ""}`
-      : formatViewingCount(input.matched, input.total, input.noun);
-
-  return input.suffix !== undefined ? `${base}${input.suffix}` : base;
-};
-
 /** Accessible label for incremental pagination buttons. */
 export const showMoreLabel = (shown: number, matched: number): string =>
-  `Show more (showing ${String(shown)} of ${String(matched)})`;
+  `Show more (${String(shown)} of ${String(matched)})`;
+
+/** A short list needs no search or filters. They appear once it is longer than a screen. */
+export const isLongList = (total: number): boolean => total > 10;

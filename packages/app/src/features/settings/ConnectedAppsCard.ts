@@ -2,8 +2,9 @@ import {
   PealBadge,
   PealButton,
   PealCallout,
-  PealSettingsFormCard,
-  PealSettingsListCard,
+  PealSettingsGroup,
+  PealSettingsGroupItem,
+  PealSettingsGroupRow,
 } from "@peal/ui/app";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
@@ -11,7 +12,6 @@ import type { Html } from "effect/ui/html";
 import type { OAuthGrantRemote } from "../../api/PealBackendClient.ts";
 
 interface ConnectedAppsCardOptions<M> {
-  readonly description: string;
   readonly emptyText: string;
   readonly error: string | null;
   /** Null while the list loads. */
@@ -32,66 +32,57 @@ const connectedOn = (createdAtIso: string | null): string | null =>
   );
 
 /** Lists the apps and agents that hold access through the consent page, each with a way to end it. */
-export const ConnectedAppsCard = <M>(h: Html.H<M>, options: ConnectedAppsCardOptions<M>) =>
-  PealSettingsFormCard(h, {
-    children: [
-      options.error !== null &&
-        PealCallout(h, {
-          body: options.error,
-          title: "Couldn't load connected apps",
-          tone: "danger",
-        }),
-      options.error === null &&
-        (options.grants === null || options.grants.length === 0) &&
-        h.p
-          .class("text-xs text-muted-foreground")
-          .children(options.grants === null ? "Loading connected apps…" : options.emptyText),
-      options.grants !== null &&
-        options.grants.length > 0 &&
-        PealSettingsListCard(h, {
-          children: options.grants.map((grant) =>
-            h.div
-              .key(grant.id)
-              .class(
-                "flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 text-xs transition-colors hover:bg-gray-50/60 dark:hover:bg-obsidian-800/40",
-              )
-              .children(
-                h.div
-                  .class("min-w-0 flex-1 space-y-1")
+export const ConnectedAppsCard = <M>(h: Html.H<M>, options: ConnectedAppsCardOptions<M>) => {
+  if (options.error !== null) {
+    return PealCallout(h, {
+      body: options.error,
+      key: options.key,
+      title: "Couldn't load connected apps",
+      tone: "danger",
+    });
+  }
+
+  const grants = options.grants ?? [];
+
+  return PealSettingsGroup(h, {
+    children:
+      grants.length === 0
+        ? [
+            PealSettingsGroupRow(h, {
+              children: [
+                h.p
+                  .class("text-sm text-gray-500 dark:text-obsidian-400")
                   .children(
-                    h.div
-                      .class("flex flex-wrap items-center gap-2")
-                      .children(
-                        h.p
-                          .class("text-[13px] font-medium text-foreground break-words")
-                          .children(grant.clientName),
-                        grant.selfRegistered &&
-                          PealBadge(h, { label: "Unverified name", tone: "yellow" }),
-                      ),
-                    h.p
-                      .class("text-muted-foreground break-words")
-                      .children(
-                        [options.ownerLabel(grant), connectedOn(grant.createdAtIso)]
-                          .filter((part) => part !== null)
-                          .join(" · "),
-                      ),
-                    h.p
-                      .class("font-mono text-[11px] text-muted-foreground break-words")
-                      .children(grant.scopes.join(" ")),
+                    options.grants === null ? "Loading connected apps…" : options.emptyText,
                   ),
+              ],
+            }),
+          ]
+        : grants.map((grant) =>
+            PealSettingsGroupItem(h, {
+              children: [
+                grant.selfRegistered && PealBadge(h, { label: "Unverified name", tone: "yellow" }),
                 PealButton(h, {
                   ariaLabel: `Revoke access for ${grant.clientName}, ${options.ownerLabel(grant)}`,
-                  children: ["Revoke access"],
+                  children: ["Revoke"],
                   onPress: options.onRevoke(grant.id),
                   size: "sm",
                   variant: "secondary",
                 }),
-              ),
+              ],
+              description: [
+                options.ownerLabel(grant),
+                connectedOn(grant.createdAtIso),
+                grant.scopes.join(" "),
+              ]
+                .filter((part) => part !== null)
+                .join(" · "),
+              key: grant.id,
+              layout: "inline",
+              title: grant.clientName,
+            }),
           ),
-        }),
-    ],
-    description: options.description,
-    fullWidth: true,
     key: options.key,
     title: "Connected apps",
   });
+};

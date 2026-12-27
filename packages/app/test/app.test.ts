@@ -33,7 +33,7 @@ const makeTestAppLayer = (initialPath: string) =>
 
 describe("Peal V2 Core Shell, Publish & Onboarding", () => {
   it.effect(
-    "renders the rounded sidebar shell on /:workspace/publish with Publish, Media, Insights, and bottom Settings",
+    "renders the rounded sidebar shell on /:workspace/publish with one flat list of pages",
     () =>
       Effect.gen(function* () {
         const rendered = yield* HtmlServer.renderToHtml(App, {
@@ -41,7 +41,6 @@ describe("Peal V2 Core Shell, Publish & Onboarding", () => {
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish")));
 
         assert.notInclude(rendered.html, ">Publishing<");
-        assert.include(rendered.html, "Insights");
         assert.include(rendered.html, "Publish");
         assert.include(rendered.html, "Media");
         assert.include(rendered.html, "Analytics");
@@ -61,8 +60,8 @@ describe("Peal V2 Core Shell, Publish & Onboarding", () => {
         }).pipe(Effect.provide(makeTestAppLayer("/onboarding/welcome")));
 
         assert.include(rendered.html, "Welcome to Peal");
-        assert.include(rendered.html, "For creators");
-        assert.include(rendered.html, "For agencies");
+        assert.include(rendered.html, "My own accounts");
+        assert.include(rendered.html, "Client accounts");
         assert.include(rendered.html, "Continue as a creator");
         assert.include(rendered.html, "Continue as an agency");
         assert.include(rendered.html, "maya@northstar.example");
@@ -82,7 +81,7 @@ describe("Peal V2 Core Shell, Publish & Onboarding", () => {
         const copyField = HtmlLocator.role("textbox", { name: "Post copy" });
         composerScene.type(copyField, "Read the benchmark at https://peal.social/docs");
 
-        composerScene.expect(Locator.text("X link posts are blocked on Peal Cloud")).toExist();
+        composerScene.expect(Locator.text("X posts can't have links")).toExist();
         composerScene
           .expect(HtmlLocator.role("button", { name: "Schedule" }))
           .toHaveAttribute("aria-disabled", "true");
@@ -96,21 +95,21 @@ describe("Peal V2 Core Shell, Publish & Onboarding", () => {
         composerScene
           .expect(HtmlLocator.role("textbox", { name: "X override" }))
           .toHaveValue("Read the benchmark at");
-        composerScene.expect(Locator.text("Ready")).toExist();
-        composerScene.expect(Locator.text("X link posts are blocked on Peal Cloud")).toBeAbsent();
+        composerScene.expect(Locator.text("Fix before scheduling")).toBeAbsent();
+        composerScene.expect(Locator.text("X posts can't have links")).toBeAbsent();
 
         // Putting a link in Self-reply (2/2) ALSO stays hard-blocked on Peal Cloud
         composerScene.type(
           HtmlLocator.role("textbox", { name: "Self-reply (2/2)" }),
           "See https://peal.social/docs",
         );
-        composerScene.expect(Locator.text("X link posts are blocked on Peal Cloud")).toExist();
+        composerScene.expect(Locator.text("X posts can't have links")).toExist();
         composerScene
           .expect(HtmlLocator.role("button", { name: "Schedule" }))
           .toHaveAttribute("aria-disabled", "true");
 
         composerScene.click(HtmlLocator.role("button", { name: "Remove links for X" }));
-        composerScene.expect(Locator.text("Ready")).toExist();
+        composerScene.expect(Locator.text("Fix before scheduling")).toBeAbsent();
 
         composerScene.type(
           HtmlLocator.role("textbox", { name: "X override" }),
@@ -131,12 +130,15 @@ describe("Peal V2 Core Shell, Publish & Onboarding", () => {
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish")));
 
         publishScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-        publishScene.expect(Locator.text("Draft saved")).toExist();
+        publishScene
+          .expect(Locator.text("Facebook rate limit (code 32). Draft preserved."))
+          .toExist();
         publishScene.click(HtmlLocator.role("button", { name: "Retry" }));
-        publishScene.expect(Locator.text("Draft saved")).toBeAbsent();
+        publishScene
+          .expect(Locator.text("Facebook rate limit (code 32). Draft preserved."))
+          .toBeAbsent();
 
-        publishScene.click(HtmlLocator.role("button", { name: "Display" }));
-        publishScene.click(HtmlLocator.role("button", { name: "Calendar" }));
+        publishScene.click(HtmlLocator.role("tab", { name: "Calendar" }));
         publishScene.resolve(
           appNav.Publish.replace({
             params: { workspace: "northstar" },
@@ -144,7 +146,7 @@ describe("Peal V2 Core Shell, Publish & Onboarding", () => {
           }),
           "navigated",
         );
-        publishScene.expect(Locator.text("Week of Dec 14–20, 2026")).toExist();
+        publishScene.expect(Locator.text("Dec 14–20, 2026")).toExist();
       }),
   );
 
@@ -191,9 +193,7 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
 
       adsScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
-      adsScene
-        .expect(Locator.text("Attribution: 1-day view, 7-day click", { exact: false }))
-        .toExist();
+      adsScene.expect(Locator.text("1-day view, 7-day click", { exact: false })).toExist();
       adsScene.click(HtmlLocator.role("tab", { name: /Approvals/u }));
       adsScene.expect(Locator.text("Account is read-only")).toExist();
 
@@ -279,7 +279,7 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         reviewScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         // External review visitors cannot trigger workspace keyboard shortcuts
         reviewScene.fireDocument("keydown", { key: "c" }).expectIgnored();
-        reviewScene.expect(Locator.text("Northstar Robotics — Review")).toExist();
+        reviewScene.expect(Locator.text("Review for Northstar Robotics")).toExist();
 
         reviewScene
           .expect(firstOf(HtmlLocator.role("button", { name: "Approve" })))
@@ -305,13 +305,13 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         analyticsScene.expect(Locator.text("Peal")).toExist();
         analyticsScene.expect(Locator.text("Native")).toExist();
         analyticsScene
-          .expect(HtmlLocator.role("button", { name: /Impressions/u }))
-          .toHaveAttribute("aria-pressed", "true");
-        analyticsScene.click(HtmlLocator.role("button", { name: /Engagements/u }));
+          .expect(HtmlLocator.role("tab", { name: /Impressions/u }))
+          .toHaveAttribute("aria-selected", "true");
+        analyticsScene.click(HtmlLocator.role("tab", { name: /Engagements/u }));
         analyticsScene
-          .expect(HtmlLocator.role("button", { name: /Engagements/u }))
-          .toHaveAttribute("aria-pressed", "true");
-        analyticsScene.click(HtmlLocator.role("button", { name: /Impressions/u }));
+          .expect(HtmlLocator.role("tab", { name: /Engagements/u }))
+          .toHaveAttribute("aria-selected", "true");
+        analyticsScene.click(HtmlLocator.role("tab", { name: /Impressions/u }));
         analyticsScene
           .expect(HtmlLocator.role("button", { name: "14d" }))
           .toHaveAttribute("aria-pressed", "true");
@@ -325,13 +325,7 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         analyticsScene.expect(Locator.text("Peal:")).toExist();
 
         analyticsScene.click(HtmlLocator.role("button", { name: "Export CSV" }));
-        analyticsScene
-          .expect(
-            Locator.text(
-              "post_id,title,platform,origin,published_date,impressions,likes,comments,shares,views",
-            ),
-          )
-          .toExist();
+        analyticsScene.expect(Locator.text("CSV downloaded")).toExist();
       }),
   );
 
@@ -344,11 +338,9 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/settings")));
 
         generalScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-        generalScene.expect(Locator.text("Back to workspace")).toExist();
-        // Save changes starts disabled until dirty
-        generalScene
-          .expect(firstOf(HtmlLocator.role("button", { name: "Save changes" })))
-          .toHaveAttribute("disabled", "");
+        generalScene.expect(HtmlLocator.role("link", { name: /Back from Settings/u })).toExist();
+        // Save changes shows up once there is something to save
+        generalScene.expect(HtmlLocator.role("button", { name: "Save changes" })).toBeAbsent();
         generalScene.type(
           HtmlLocator.role("textbox", { name: "Workspace name" }),
           "Northstar Robotics Inc",
@@ -362,16 +354,9 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         generalScene
           .expect(HtmlLocator.role("button", { name: "Delete" }))
           .toHaveAttribute("disabled", "");
-        generalScene.type(
-          HtmlLocator.role("textbox", { name: /Enter workspace slug/u }),
-          "northstar",
-        );
-        generalScene.type(
-          HtmlLocator.role("textbox", { name: /confirm delete workspace/u }),
-          "confirm delete workspace",
-        );
+        generalScene.type(HtmlLocator.role("textbox", { name: /to confirm/u }), "northstar");
         generalScene.click(HtmlLocator.role("button", { name: "Delete" }));
-        generalScene.expect(Locator.text("Workspace erasure initiated")).toExist();
+        generalScene.expect(Locator.text("Deletion started")).toExist();
 
         // Client connect link modal with copy & reset (and no expiring token alert banner)
         const connScene = yield* HtmlScene.make(App, {
@@ -380,10 +365,10 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
 
         connScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         connScene.expect(Locator.text("1 connection token expiring soon")).toBeAbsent();
-        connScene.click(HtmlLocator.role("button", { name: "Client connect link" }));
-        connScene.expect(HtmlLocator.role("dialog", { name: "Client connect link" })).toExist();
-        connScene.click(HtmlLocator.role("button", { name: "Copy client connect URL" }));
-        connScene.expect(Locator.text("Client connect link copied to clipboard")).toExist();
+        connScene.click(HtmlLocator.role("button", { name: "Client link" }));
+        connScene.expect(HtmlLocator.role("dialog", { name: "Client link" })).toExist();
+        connScene.click(HtmlLocator.role("button", { name: "Copy Client link" }));
+        connScene.expect(Locator.text("Client link copied to clipboard")).toExist();
 
         // Billing self-serve cancel confirmation modal
         const billingScene = yield* HtmlScene.make(App, {
@@ -392,11 +377,13 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
 
         billingScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         billingScene.click(HtmlLocator.role("button", { name: "Remove card" }));
-        billingScene.expect(Locator.text("No payment method on file")).toExist();
+        billingScene.expect(Locator.text("No payment method")).toExist();
         billingScene.click(HtmlLocator.role("button", { name: "Cancel plan" }));
         billingScene.expect(HtmlLocator.role("dialog", { name: "Cancel subscription" })).toExist();
         billingScene.click(HtmlLocator.role("button", { name: "Confirm cancellation" }));
-        billingScene.expect(Locator.text("Cancelled (period end)")).toExist();
+        billingScene
+          .expect(Locator.text("Ends with the current billing period", { exact: false }))
+          .toExist();
 
         // API key creation modal -> one-time secret reveal modal
         const keysScene = yield* HtmlScene.make(App, {
@@ -412,14 +399,14 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
             Locator.all(root, HtmlLocator.role("button", { name: "Create API key" })).slice(-1),
           ),
         );
-        keysScene.expect(HtmlLocator.role("dialog", { name: "API key created" })).toExist();
+        keysScene.expect(HtmlLocator.role("dialog", { name: /^API key/u })).toExist();
 
         const mcpScene = yield* HtmlScene.make(App, {
           route: AppRoute.SettingsMcp({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/settings/mcp")));
 
         mcpScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-        mcpScene.expect(Locator.text("Remote MCP server")).toExist();
+        mcpScene.expect(HtmlLocator.role("textbox", { name: "MCP server URL" })).toExist();
         mcpScene.expect(Locator.text("Human-approval guardrail enforced server-side")).toBeAbsent();
         mcpScene.expect(Locator.text('"mcpServers"')).toExist();
         mcpScene.click(HtmlLocator.role("tab", { name: "Codex" }));
@@ -428,7 +415,7 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
   );
 
   it.effect(
-    "renders standalone Account settings: OAuth-only Security (no Password card), Appearance theme cards, and Cmd+K",
+    "renders standalone Account settings: OAuth-only Security (no Password card), Appearance theme, and Cmd+K",
     () =>
       Effect.gen(function* () {
         const secRendered = yield* HtmlServer.renderToHtml(App, {
@@ -436,8 +423,8 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         }).pipe(Effect.provide(makeTestAppLayer("/account/settings/security")));
 
         assert.include(secRendered.html, "Sign-in methods");
-        assert.include(secRendered.html, "Multi-factor authentication");
-        assert.include(secRendered.html, "Active sessions");
+        assert.include(secRendered.html, "Two-factor authentication");
+        assert.include(secRendered.html, "Sessions");
         assert.notInclude(secRendered.html, "Change Password");
 
         const secScene = yield* HtmlScene.make(App, {
@@ -446,9 +433,9 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
 
         secScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         // Disconnect GitHub -> Google remains as last sign-in method and becomes guarded
-        secScene.click(firstOf(HtmlLocator.role("button", { name: "Disconnect" })));
+        secScene.click(firstOf(HtmlLocator.role("button", { name: /^Disconnect/u })));
         secScene
-          .expect(HtmlLocator.role("button", { name: "Disconnect" }))
+          .expect(HtmlLocator.role("button", { name: /^Disconnect/u }))
           .toHaveAttribute("aria-disabled", "true");
 
         const appearanceScene = yield* HtmlScene.make(App, {
@@ -456,10 +443,10 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         }).pipe(Effect.provide(makeTestAppLayer("/account/settings/appearance")));
 
         appearanceScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-        appearanceScene.click(HtmlLocator.role("radio", { name: /Dark/u }));
+        appearanceScene.click(HtmlLocator.role("button", { name: "Dark" }));
         appearanceScene
-          .expect(HtmlLocator.role("radio", { name: /Dark/u }))
-          .toHaveAttribute("aria-checked", "true");
+          .expect(HtmlLocator.role("button", { name: "Dark" }))
+          .toHaveAttribute("aria-pressed", "true");
 
         // Command palette via Cmd+K
         appearanceScene.fireDocument("keydown", { key: "k", meta: true }).expectDefaultPrevented();
@@ -470,7 +457,7 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
   );
 
   it.effect(
-    "supports 2-level searchable Filter drilldown, Escape step-back, and reusable Display popover across Publish and Media",
+    "filters Publish and Media with one select each and clears them from the empty state",
     () =>
       Effect.gen(function* () {
         const publishScene = yield* HtmlScene.make(App, {
@@ -479,71 +466,28 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
 
         publishScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
-        // Keyboard F shortcut opens Level 1 filter categories
-        publishScene.fireDocument("keydown", { key: "f" }).expectDefaultPrevented();
-        publishScene.expect(HtmlLocator.role("option", { name: /Status/u })).toExist();
-        publishScene.expect(HtmlLocator.role("option", { name: /Platform/u })).toExist();
-
-        // Drill into Status (Level 2), then Escape steps back to Level 1 without closing menu
-        publishScene.click(HtmlLocator.role("option", { name: /Status/u }));
-        publishScene
-          .expect(HtmlLocator.role("button", { name: "Back to filter categories" }))
-          .toExist();
-        publishScene.fireDocument("keydown", { key: "Escape" });
-        publishScene
-          .expect(HtmlLocator.role("button", { name: "Back to filter categories" }))
-          .toBeAbsent();
-        publishScene.expect(HtmlLocator.role("option", { name: /Status/u })).toExist();
-
-        // Select Scheduled -> structured active chip -> jump back into Level 2 via chip -> Clear filters
-        publishScene.click(HtmlLocator.role("option", { name: /Status/u }));
-        publishScene.click(HtmlLocator.role("option", { name: /Scheduled/u }));
-        publishScene.expect(HtmlLocator.role("button", { name: "Change Status filter" })).toExist();
-        publishScene.click(HtmlLocator.role("button", { name: "Change Status filter" }));
-        publishScene
-          .expect(HtmlLocator.role("button", { name: "Back to filter categories" }))
-          .toExist();
+        publishScene.expect(Locator.text("Q4 Vision Latency Benchmarks")).toExist();
+        publishScene.change(Locator.attr("id", "publish-status-filter"), "failed");
+        publishScene.expect(Locator.text("Q4 Vision Latency Benchmarks")).toBeAbsent();
+        publishScene.expect(Locator.text("Cold-Storage LiDAR Housing Launch")).toExist();
+        publishScene.change(Locator.attr("id", "publish-platform-filter"), "tiktok");
+        publishScene.expect(Locator.text("No matching posts")).toExist();
         publishScene.click(HtmlLocator.role("button", { name: "Clear filters" }));
-        publishScene
-          .expect(HtmlLocator.role("button", { name: "Change Status filter" }))
-          .toBeAbsent();
+        publishScene.expect(Locator.text("Q4 Vision Latency Benchmarks")).toExist();
 
-        // Reusable Display popover: switch Cards -> Rows, toggle Preview property, Reset to default
-        publishScene.click(HtmlLocator.role("button", { name: "Display" }));
-        publishScene.expect(HtmlLocator.role("dialog", { name: "Display options" })).toExist();
-        publishScene.click(HtmlLocator.role("button", { name: "Rows" }));
-        publishScene
-          .expect(HtmlLocator.role("button", { name: "Rows" }))
-          .toHaveAttribute("aria-pressed", "true");
-        publishScene.click(HtmlLocator.role("button", { name: "Preview" }));
-        publishScene
-          .expect(HtmlLocator.role("button", { name: "Preview" }))
-          .toHaveAttribute("aria-pressed", "false");
-        publishScene.click(HtmlLocator.role("button", { name: "Reset to default" }));
-        publishScene
-          .expect(HtmlLocator.role("button", { name: "Cards" }))
-          .toHaveAttribute("aria-pressed", "true");
-
-        // Reusable Display popover on Media: switch Grid -> List
         const mediaScene = yield* HtmlScene.make(App, {
           route: AppRoute.Media({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/media")));
 
         mediaScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-        mediaScene.click(HtmlLocator.role("button", { name: "Display" }));
-        mediaScene.click(HtmlLocator.role("button", { name: "List" }));
-        mediaScene
-          .expect(HtmlLocator.role("button", { name: "List" }))
-          .toHaveAttribute("aria-pressed", "true");
-        mediaScene.click(HtmlLocator.role("button", { name: "Reset to default" }));
-        mediaScene
-          .expect(HtmlLocator.role("button", { name: "Grid" }))
-          .toHaveAttribute("aria-pressed", "true");
+        mediaScene.change(Locator.attr("id", "media-kind-filter"), "document");
+        mediaScene.expect(Locator.text("q4-benchmark-carousel.pdf")).toExist();
+        mediaScene.expect(Locator.text("lidar-enclosure-4x5.jpg")).toBeAbsent();
       }),
   );
 
   it.effect(
-    "shares unified PealIdentitySettingsCard across Workspace General and Account General",
+    "saves the workspace and account identity, and hides Save until something changes",
     () =>
       Effect.gen(function* () {
         const wsScene = yield* HtmlScene.make(App, {
@@ -556,16 +500,10 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         wsScene.expect(HtmlLocator.role("textbox", { name: "Workspace ID" })).toExist();
 
         wsScene.type(HtmlLocator.role("textbox", { name: "Workspace name" }), "Northstar Labs");
-        wsScene.expect(HtmlLocator.role("dialog", { name: "Workspace logo" })).toBeAbsent();
-        wsScene.click(HtmlLocator.role("button", { name: /Change workspace logo/u }));
-        wsScene.expect(HtmlLocator.role("dialog", { name: "Workspace logo" })).toExist();
-        wsScene.click(HtmlLocator.role("button", { name: "Select Emerald logo background" }));
-        wsScene.expect(HtmlLocator.role("dialog", { name: "Workspace logo" })).toBeAbsent();
+        wsScene.click(HtmlLocator.role("button", { name: "Emerald" }));
         wsScene.click(firstOf(HtmlLocator.role("button", { name: "Save changes" })));
         wsScene.expect(Locator.text("Workspace settings updated")).toExist();
-        wsScene
-          .expect(firstOf(HtmlLocator.role("button", { name: "Save changes" })))
-          .toHaveAttribute("disabled", "");
+        wsScene.expect(HtmlLocator.role("button", { name: "Save changes" })).toBeAbsent();
 
         wsScene.click(HtmlLocator.role("button", { name: "Copy Workspace ID" }));
         wsScene.expect(Locator.text("Workspace ID copied to clipboard")).toExist();
@@ -576,72 +514,46 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
 
         acctScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         acctScene.expect(HtmlLocator.role("textbox", { name: "Your name" })).toExist();
-        acctScene.expect(HtmlLocator.role("textbox", { name: "Email address" })).toExist();
+        acctScene.expect(Locator.text("maya@northstar.example")).toExist();
         acctScene.expect(HtmlLocator.role("textbox", { name: "User ID" })).toExist();
-        acctScene
-          .expect(firstOf(HtmlLocator.role("button", { name: "Save changes" })))
-          .toHaveAttribute("disabled", "");
+        acctScene.expect(HtmlLocator.role("button", { name: "Save changes" })).toBeAbsent();
 
         acctScene.type(HtmlLocator.role("textbox", { name: "Your name" }), "Maya Lin");
-        acctScene.expect(HtmlLocator.role("dialog", { name: "Avatar" })).toBeAbsent();
-        acctScene.click(HtmlLocator.role("button", { name: /Change account avatar/u }));
-        acctScene.expect(HtmlLocator.role("dialog", { name: "Avatar" })).toExist();
         acctScene.click(HtmlLocator.role("button", { name: "PL" }));
-        acctScene.expect(HtmlLocator.role("dialog", { name: "Avatar" })).toBeAbsent();
         acctScene.click(firstOf(HtmlLocator.role("button", { name: "Save changes" })));
         acctScene.expect(Locator.text("Account settings updated")).toExist();
-        acctScene
-          .expect(firstOf(HtmlLocator.role("button", { name: "Save changes" })))
-          .toHaveAttribute("disabled", "");
+        acctScene.expect(HtmlLocator.role("button", { name: "Save changes" })).toBeAbsent();
 
         acctScene.click(HtmlLocator.role("button", { name: "Copy User ID" }));
         acctScene.expect(Locator.text("User ID copied to clipboard")).toExist();
       }),
   );
 
-  it.effect(
-    "opens rounded shell top Workspace Switcher and user-only bottom Account popover, and omits bottom footer on Settings",
-    () =>
-      Effect.gen(function* () {
-        const scene = yield* HtmlScene.make(App, {
-          route: AppRoute.Publish({ params: { workspace: "northstar" } }),
-        }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish")));
+  it.effect("opens the workspace menu with the workspaces, account settings, and log out", () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(App, {
+        route: AppRoute.Publish({ params: { workspace: "northstar" } }),
+      }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish")));
 
-        scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+      scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
-        // Usage footer is removed from the sidebar
-        scene.expect(Locator.text("Usage")).toBeAbsent();
+      // Usage footer is removed from the sidebar
+      scene.expect(Locator.text("Usage")).toBeAbsent();
 
-        // Unified sidebar footer popover: Workspace account first, then User account, Theme, Log out
-        scene.click(HtmlLocator.role("button", { name: /Northstar Robotics/u }));
-        scene.expect(HtmlLocator.role("menu", { name: "Workspaces and account" })).toExist();
-        scene.expect(Locator.text("Workspace account")).toExist();
-        scene.expect(HtmlLocator.role("menuitem", { name: "Workspace settings" })).toExist();
-        scene.expect(HtmlLocator.role("menuitem", { name: "Billing" })).toExist();
-        scene.expect(HtmlLocator.role("menuitem", { name: "Members" })).toExist();
-        scene.expect(HtmlLocator.role("menuitem", { name: "API keys" })).toExist();
-        scene.expect(HtmlLocator.role("menuitem", { name: /Create workspace/u })).toExist();
+      scene.click(HtmlLocator.role("button", { name: /Northstar Robotics/u }));
+      scene.expect(HtmlLocator.role("menu", { name: "Workspaces and account" })).toExist();
+      scene.expect(HtmlLocator.role("menuitem", { name: "Northstar Robotics" })).toExist();
+      scene.expect(HtmlLocator.role("menuitem", { name: "New workspace" })).toExist();
+      scene.expect(HtmlLocator.role("menuitem", { name: "Account settings" })).toExist();
+      scene.expect(HtmlLocator.role("menuitem", { name: "Log out" })).toExist();
 
-        scene.expect(Locator.text("User account")).toExist();
-        scene.expect(HtmlLocator.role("menuitem", { name: "Account settings" })).toExist();
-        scene.expect(HtmlLocator.role("menuitem", { name: /Security/u })).toExist();
-        scene.expect(Locator.text("MFA on")).toExist();
-        scene.expect(HtmlLocator.role("group", { name: "Theme" })).toExist();
-        scene.expect(HtmlLocator.role("menuitem", { name: "Log out" })).toExist();
+      // Settings header omits breadcrumb prefixes
+      const settingsRendered = yield* HtmlServer.renderToHtml(App, {
+        route: AppRoute.SettingsGeneral({ params: { workspace: "northstar" } }),
+      }).pipe(Effect.provide(makeTestAppLayer("/northstar/settings")));
 
-        // Switching theme directly from the unified popover updates theme state
-        scene.click(HtmlLocator.role("button", { name: "Dark theme" }));
-        scene
-          .expect(HtmlLocator.role("button", { name: "Dark theme" }))
-          .toHaveAttribute("aria-pressed", "true");
-
-        // Settings header omits breadcrumb prefixes
-        const settingsRendered = yield* HtmlServer.renderToHtml(App, {
-          route: AppRoute.SettingsGeneral({ params: { workspace: "northstar" } }),
-        }).pipe(Effect.provide(makeTestAppLayer("/northstar/settings")));
-
-        assert.notInclude(settingsRendered.html, 'aria-label="Breadcrumb"');
-      }),
+      assert.notInclude(settingsRendered.html, 'aria-label="Breadcrumb"');
+    }),
   );
 
   it.effect(
@@ -654,7 +566,7 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         assert.include(loginHtml.html, "Sign in to Peal");
         assert.include(loginHtml.html, "Sign in with Google");
         assert.include(loginHtml.html, "Sign in with GitHub");
-        assert.include(loginHtml.html, "Continue with SAML 2.0 SSO");
+        assert.include(loginHtml.html, "Continue with SSO");
         assert.include(loginHtml.html, "Sign in with email");
         // Cloud Terms/Privacy notice stays hidden until serverBillingEnabled === true
         assert.notInclude(loginHtml.html, "Terms of Service");
@@ -756,7 +668,7 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
             ),
           ),
         );
-        assert.include(consentHtml.html, "Authorize application access");
+        assert.include(consentHtml.html, "Connect an app");
         assert.include(consentHtml.html, "claude-desktop");
         assert.include(consentHtml.html, "workspace:publish");
 
@@ -767,33 +679,39 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         mediaScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         mediaScene.click(HtmlLocator.role("button", { name: "Upload media" }));
         mediaScene.expect(HtmlLocator.role("dialog", { name: "Upload media" })).toExist();
-        mediaScene.expect(Locator.text("Choose a file")).toExist();
+        mediaScene.expect(Locator.attr("id", "modal-upload-file")).toHaveAttribute("type", "file");
       }),
   );
 
   it.effect(
-    "renders Overview dashboard on /:workspace and binds ReviewPost, ConfigureQueueSlots, RevokeReviewBatch, and RevokeConnectLink",
+    "renders Overview on /:workspace and binds ConfigureQueueSlots, RevokeReviewBatch, and RevokeConnectLink",
     () =>
       Effect.gen(function* () {
-        // 1. Overview dashboard with all 6 widgets + inline Review & Revoke
+        // 1. Overview with its 6 widgets
         const overviewScene = yield* HtmlScene.make(App, {
           route: AppRoute.WorkspaceIndex({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar")));
         overviewScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-        overviewScene.expect(Locator.text("Organic reach")).toExist();
-        overviewScene.expect(Locator.text("Publishing queue")).toExist();
-        overviewScene.expect(Locator.text("Channels")).toExist();
+        overviewScene.expect(Locator.text("Reach")).toExist();
+        overviewScene.expect(Locator.text("Queue")).toExist();
+        overviewScene.expect(Locator.text("Connections")).toExist();
         overviewScene.expect(Locator.text("Ad spend")).toExist();
-        overviewScene.expect(Locator.text("Approvals and reviews")).toExist();
+        overviewScene.expect(Locator.text("Approvals")).toExist();
         overviewScene.expect(Locator.text("Activity")).toExist();
 
         // The Overview widget shows titles only, so approving happens where the post is shown
         overviewScene.expect(HtmlLocator.role("button", { name: "Approve" })).toBeAbsent();
-        overviewScene.expect(firstOf(HtmlLocator.role("button", { name: "Review" }))).toExist();
 
-        // Revoke active review batch directly from Overview widget
-        overviewScene.click(firstOf(HtmlLocator.role("button", { name: "Revoke" })));
-        overviewScene.expect(Locator.text("Review batch link revoked")).toExist();
+        // The link sent to a client is revoked where all links are listed
+        const reviewScene = yield* HtmlScene.make(App, {
+          route: AppRoute.Publish({
+            params: { workspace: "northstar" },
+            search: { view: "queue" },
+          }),
+        }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish?view=queue")));
+        reviewScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        reviewScene.click(HtmlLocator.role("button", { name: /^Revoke/u }));
+        reviewScene.expect(Locator.text("Review link revoked")).toExist();
 
         // 2. Publish Queue view: add & remove recurring weekly queue slots
         const queueScene = yield* HtmlScene.make(App, {
@@ -803,23 +721,22 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
           }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish?view=queue")));
         queueScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-        queueScene.expect(Locator.text("Weekly queue schedule")).toExist();
-        queueScene.expect(Locator.text("Active weekly slots (3)")).toExist();
+        queueScene.expect(Locator.text("Weekly slots")).toExist();
         queueScene.type(Locator.attr("id", "queue-slot-time"), "16:30");
         queueScene.click(HtmlLocator.role("button", { name: "Add slot" }));
-        queueScene.expect(Locator.text("Active weekly slots (4)")).toExist();
-        queueScene.click(HtmlLocator.role("button", { name: "Remove Mon 16:30 slot" }));
-        queueScene.expect(Locator.text("Active weekly slots (3)")).toExist();
+        queueScene.expect(HtmlLocator.role("button", { name: "Remove Mon 16:30" })).toExist();
+        queueScene.click(HtmlLocator.role("button", { name: "Remove Mon 16:30" }));
+        queueScene.expect(HtmlLocator.role("button", { name: "Remove Mon 16:30" })).toBeAbsent();
 
         // 3. Connections settings: revoke active Client Connect Link
         const connScene = yield* HtmlScene.make(App, {
           route: AppRoute.SettingsConnections({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/settings/connections")));
         connScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-        connScene.expect(Locator.text("Active client connect links")).toExist();
+        connScene.expect(Locator.text("Client links")).toExist();
         connScene.expect(Locator.text("Northstar Q4 Client Onboarding")).toExist();
         connScene.click(firstOf(HtmlLocator.role("button", { name: "Revoke" })));
-        connScene.expect(Locator.text("Client connect link revoked")).toExist();
+        connScene.expect(Locator.text("Client link revoked")).toExist();
         connScene.expect(Locator.text("Northstar Q4 Client Onboarding")).toBeAbsent();
       }),
   );

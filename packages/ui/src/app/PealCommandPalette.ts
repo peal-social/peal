@@ -64,14 +64,21 @@ const resolveActiveId = (
   return props.itemIds[0] ?? null;
 };
 
-const navigationKeys = new Set(["ArrowDown", "ArrowUp", "Home", "End"]);
+const arrowNavigationKeys = new Set(["ArrowDown", "ArrowUp"]);
+const boundaryNavigationKeys = new Set(["Home", "End"]);
 
-const handlePaletteKeyDown = (event: Html.KeyPayload) => {
-  if (event.composing || event.meta || event.ctrl || event.alt) {
+const isPaletteMoveKey = (key: string, allowHomeEnd: boolean): boolean =>
+  arrowNavigationKeys.has(key) || (allowHomeEnd && boundaryNavigationKeys.has(key));
+
+const hasCommandModifier = (event: Html.KeyPayload): boolean =>
+  event.composing || event.meta || event.ctrl || event.alt;
+
+const handlePaletteKeyDown = (event: Html.KeyPayload, allowHomeEnd: boolean) => {
+  if (hasCommandModifier(event)) {
     return undefined;
   }
 
-  if (navigationKeys.has(event.key)) {
+  if (isPaletteMoveKey(event.key, allowHomeEnd)) {
     return CommandPaletteMessage.Moved({ key: event.key });
   }
 
@@ -100,8 +107,12 @@ const CommandPaletteNavigator = Html.component({
     const listboxId = p.id("listbox");
     const optionIdOf = (id: string) => p.id("option", id);
 
+    const allowHomeEnd = p.props.query.length === 0;
+
     const container = p.part("div", (builder) =>
-      builder.on("keydown", handlePaletteKeyDown, { preventDefault: true }),
+      builder.on("keydown", (event) => handlePaletteKeyDown(event, allowHomeEnd), {
+        preventDefault: true,
+      }),
     );
 
     const input = p.part("input", (builder) =>
@@ -188,15 +199,34 @@ interface GroupedCommandItems<M> {
   readonly itemIds: readonly string[];
 }
 
-const matchesCommandQuery = <M>(item: PealCommandItem<M>, query: string): boolean => {
-  if (query.length === 0) {
-    return true;
+/** 0 when the name starts with the query, 1 when it contains it, 2 for a keyword, null for no match. */
+const rankCommandItem = <M>(item: PealCommandItem<M>, query: string): number | null => {
+  const label = item.label.toLowerCase();
+  if (label.startsWith(query)) {
+    return 0;
   }
 
-  return `${item.label} ${item.group} ${item.meta ?? ""} ${item.keywords ?? ""}`
-    .toLowerCase()
-    .includes(query);
+  if (label.includes(query)) {
+    return 1;
+  }
+
+  return `${item.group} ${item.meta ?? ""} ${item.keywords ?? ""}`.toLowerCase().includes(query)
+    ? 2
+    : null;
 };
+
+/** What matches, best first. Without a query everything matches, in the order it was given. */
+const rankCommandItems = <M>(
+  items: readonly PealCommandItem<M>[],
+  query: string,
+): readonly PealCommandItem<M>[] =>
+  items
+    .flatMap((item) => {
+      const rank = rankCommandItem(item, query);
+      return rank === null ? [] : [{ item, rank }];
+    })
+    .toSorted((left, right) => left.rank - right.rank)
+    .map(({ item }) => item);
 
 const groupFilteredCommandItems = <M>(
   items: readonly PealCommandItem<M>[],
@@ -205,13 +235,9 @@ const groupFilteredCommandItems = <M>(
   const query = rawQuery.trim().toLowerCase();
   const groupMap = new Map<string, PealCommandItem<M>[]>();
 
-  for (const item of items) {
+  for (const item of rankCommandItems(items, query)) {
     const existing = groupMap.get(item.group);
     if (existing !== undefined && existing.length >= MAX_ITEMS_PER_GROUP) {
-      continue;
-    }
-
-    if (!matchesCommandQuery(item, query)) {
       continue;
     }
 
@@ -272,22 +298,23 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
     },
     view: (dialog) =>
       dialog.portal(h.div)?.children(
-        dialog.backdrop(
-          h.div.class("fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] dark:bg-black/70"),
-        ),
+        dialog.backdrop(h.div.class("fixed inset-0 z-50 bg-black/50")),
         dialog
           .viewport(
             h.div.class(
-              "pointer-events-none fixed inset-0 z-50 flex items-start justify-center px-4 pt-[15vh]",
+              "pointer-events-none fixed inset-0 z-50 flex items-start justify-center px-4 pt-4 pb-4 sm:pt-[15vh] sm:pb-6",
             ),
           )
           .children(
             dialog
               .popup(
                 h.div
-                  .attr("aria-label", "Command menu")
+                  .attrs({
+                    "aria-label": "Command menu",
+                    "data-viewport-cap": "palette-panel",
+                  })
                   .class(
-                    "pointer-events-auto relative w-full max-w-2xl overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-2xl ring-1 ring-black/5 focus:outline-none dark:border-obsidian-800 dark:bg-obsidian-950 dark:ring-white/5",
+                    "pointer-events-auto relative flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl focus:outline-none dark:border-obsidian-700 dark:bg-obsidian-900",
                   ),
               )
               .children(
@@ -302,10 +329,10 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                     query: options.query,
                   },
                   view: (nav) =>
-                    nav.container(h.div).children(
+                    nav.container(h.div.class("flex min-h-0 flex-1 flex-col")).children(
                       h.div
                         .class(
-                          "flex items-center gap-3 border-b border-gray-200 px-4 py-3.5 dark:border-obsidian-800",
+                          "flex shrink-0 items-center gap-3 border-b border-gray-200 px-4 py-3.5 dark:border-obsidian-800",
                         )
                         .children(
                           PealIcon(
@@ -331,9 +358,20 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                             )
                             .value(options.query)
                             .on("input", ({ value }) => options.onChangeQuery(value)),
-                          PealKbd(h, { keys: "Esc" }),
+                          PealKbd(h, {
+                            className: "max-sm:hidden pointer-coarse:hidden",
+                            keys: "Esc",
+                          }),
                         ),
-                      nav.listbox(h.div.class("max-h-[400px] overflow-y-auto p-2")).children(
+                      h.span
+                        .attr("role", "status")
+                        .class("sr-only")
+                        .children(
+                          itemIds.length === 0
+                            ? "No matching commands."
+                            : `${String(itemIds.length)} ${itemIds.length === 1 ? "command" : "commands"} available.`,
+                        ),
+                      nav.listbox(h.div.class("min-h-0 flex-1 overflow-y-auto p-2")).children(
                         itemIds.length === 0 &&
                           h.p
                             .class(
@@ -360,7 +398,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                                         .key(item.id)
                                         .class(
                                           cx(
-                                            "flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-none cursor-pointer",
+                                            "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none cursor-pointer",
                                             isActive
                                               ? "bg-gray-100 text-black dark:bg-obsidian-800 dark:text-white"
                                               : "text-gray-700 hover:bg-gray-50 hover:text-black dark:text-obsidian-200 dark:hover:bg-obsidian-800 dark:hover:text-white",
@@ -373,7 +411,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                                       h.div
                                         .class("flex min-w-0 items-center gap-2.5")
                                         .children(
-                                          h.span.class("truncate font-medium").children(item.label),
+                                          h.span.class("truncate").children(item.label),
                                           item.meta !== undefined &&
                                             h.span
                                               .class(
@@ -389,32 +427,6 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                             ),
                         ),
                       ),
-                      h.div
-                        .class(
-                          "flex items-center justify-between border-t border-gray-200 bg-gray-50/70 px-4 py-2.5 text-[11px] text-gray-500 dark:border-obsidian-800 dark:bg-obsidian-900 dark:text-obsidian-400",
-                        )
-                        .children(
-                          h.div
-                            .class("flex items-center gap-3")
-                            .children(
-                              h.span
-                                .class("inline-flex items-center gap-1")
-                                .children(PealKbd(h, { keys: "↑↓" }), "Navigate"),
-                              h.span
-                                .class("inline-flex items-center gap-1")
-                                .children(PealKbd(h, { keys: "↵" }), "Select"),
-                            ),
-                          h.div
-                            .class("flex items-center gap-3")
-                            .children(
-                              h.span
-                                .class("inline-flex items-center gap-1")
-                                .children(PealKbd(h, { keys: "⌘K" }), "Search"),
-                              h.span
-                                .class("inline-flex items-center gap-1")
-                                .children(PealKbd(h, { keys: "C" }), "New post"),
-                            ),
-                        ),
                     ),
                 }),
               ),

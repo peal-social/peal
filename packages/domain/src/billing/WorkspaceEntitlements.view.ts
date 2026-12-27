@@ -14,6 +14,11 @@ export const WorkspaceEntitlementsViewState = Schema.Struct({
   cancelAtPeriodEnd: Schema.Boolean,
   closed: Schema.Boolean,
   hasPaymentMethod: Schema.Boolean,
+  paymentOverdue: Schema.optionalKey(
+    Schema.Boolean.annotate({
+      description: "A renewal payment failed, and Stripe is still trying to collect it.",
+    }),
+  ),
   tier: PlanTier,
   usageMonth: Schema.optionalKey(UsageMonth),
   xBillingMode: XBillingMode,
@@ -41,6 +46,7 @@ export class WorkspaceEntitlements extends Domain.View("WorkspaceEntitlements", 
       cancelAtPeriodEnd: false,
       closed: true,
       hasPaymentMethod: false,
+      paymentOverdue: false,
       tier: "free" as const,
     }),
     BillingInitialized: (_, event) => ({
@@ -76,11 +82,13 @@ export class WorkspaceEntitlements extends Domain.View("WorkspaceEntitlements", 
       ...view,
       cancelAtPeriodEnd: event.cancelAtPeriodEnd ?? false,
       hasPaymentMethod: event.hasPaymentMethod,
+      paymentOverdue: event.paymentOverdue ?? false,
       tier: event.tier,
     }),
     SubscriptionCanceled: (view, event) => ({
       ...view,
       cancelAtPeriodEnd: !event.cancelImmediately,
+      ...(event.cancelImmediately ? { paymentOverdue: false } : {}),
       tier: event.cancelImmediately ? ("free" as const) : view.tier,
     }),
     XGuardrailConfigured: (view, event) => ({

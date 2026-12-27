@@ -653,7 +653,13 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           expect(
             emailsAfterDirectInvite.some(
               (email) =>
-                email.email.kind === "workspaceInvitation" && email.to === "member@sync.example",
+                email.email.kind === "workspaceInvitation" &&
+                email.to === "member@sync.example" &&
+                // People read the workspace's name in the mail and on the page it links to, not its ID.
+                email.email.workspaceName !== String(wsId) &&
+                email.email.inviteUrl.includes(
+                  `name=${encodeURIComponent(email.email.workspaceName)}`,
+                ),
             ),
           ).toBe(true);
           yield* peal.AcceptInvitation(
@@ -1362,6 +1368,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           sentEmails.some(
             (email) =>
               email.email.kind === "adChangePendingApproval" &&
+              email.email.workspaceName === "Attacker Org" &&
               email.to === "attacker@sync.example",
           ),
         ).toBe(true);

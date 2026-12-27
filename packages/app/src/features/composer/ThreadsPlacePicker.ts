@@ -1,4 +1,4 @@
-import { PealButton, PealInput } from "@peal/ui/app";
+import { cx, PealButton } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import type { ThreadsPlace } from "../../api/PealBackendClient.ts";
 import type { ComposerThreadsOptions } from "../../state/WorkspaceData.ts";
@@ -77,29 +77,54 @@ export const ThreadsPlacePicker = <M>(h: Html.H<M>, options: ThreadsPlacePickerO
   }
 
   const searching = options.status === "loading";
+  const hasError = options.error !== null && options.error.trim().length > 0;
+  const errorId = "composer-threads-place-error";
 
   return h.form
     .key("threads-place-search")
     .class("space-y-2")
     .on("submit", options.onSearch, { preventDefault: true })
     .children(
-      h.div.class("flex items-end gap-2").children(
-        PealInput(h, {
-          className: "flex-1",
-          error: options.error,
-          id: "composer-threads-place",
-          label: "Place on Threads",
-          onInput: options.onQuery,
-          placeholder: "Search for a place",
-          type: "search",
-          value: options.query,
-        }),
-        PealButton(h, {
-          children: [searching ? "Searching…" : "Search"],
-          disabled: searching || options.query.trim().length === 0,
-          onPress: options.onSearch,
-          variant: "secondary",
-        }),
+      h.div.class("space-y-1.5").children(
+        h.label
+          .attr("for", "composer-threads-place")
+          .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
+          .children("Place on Threads"),
+        h.div.class("flex items-center gap-2").children(
+          h.input
+            .attrs({
+              "aria-describedby": hasError ? errorId : undefined,
+              "aria-invalid": hasError ? "true" : undefined,
+              "data-slot": "input",
+              id: "composer-threads-place",
+              name: "composer-threads-place",
+              placeholder: "Search for a place",
+              type: "search",
+            })
+            .class(
+              cx(
+                "block h-10 min-w-0 flex-1 rounded-xl border px-3.5 text-sm shadow-xs",
+                "placeholder:text-gray-500 dark:placeholder:text-obsidian-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]",
+                hasError
+                  ? "border-red-400 focus:border-red-500 focus:ring-red-500/20"
+                  : "border-gray-200 focus:border-blue-400 focus:ring-blue-500/15 dark:border-obsidian-700 dark:focus:border-obsidian-500 dark:focus:ring-obsidian-500/20",
+                "bg-white text-gray-950 dark:bg-obsidian-800 dark:text-white",
+              ),
+            )
+            .value(options.query)
+            .on("input", ({ value }) => options.onQuery(value)),
+          PealButton(h, {
+            children: [searching ? "Searching…" : "Search"],
+            disabled: searching || options.query.trim().length === 0,
+            onPress: options.onSearch,
+            variant: "secondary",
+          }),
+        ),
+        hasError &&
+          h.p
+            .attrs({ id: errorId, role: "alert" })
+            .class("text-xs text-red-600 dark:text-red-400")
+            .children(options.error),
       ),
       options.status === "loaded" &&
         options.places.length === 0 &&

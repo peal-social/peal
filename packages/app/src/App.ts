@@ -19,10 +19,7 @@ import {
   isDemoRoute,
   isSettingsRoute,
   navIdOfRoute,
-  pageDescriptionOfRoute,
   pageTitleOfRoute,
-  planBadgeLabel,
-  planShortName,
   postToDraft,
   settingsNavIdOfRoute,
   syncSnapshotWorkspace,
@@ -55,6 +52,7 @@ import {
 } from "./app/handlers/shared.ts";
 import { workspaceHandlers } from "./app/handlers/workspace.ts";
 import { DEFAULT_LIST_PAGE_SIZE } from "./app/ListWindow.ts";
+import { readReturnNotice } from "./app/ReturnNotice.ts";
 import { buildAppCommandItems } from "./app/views/AppCommandItems.ts";
 import { renderStandaloneView } from "./app/views/AppStandaloneViews.ts";
 import {
@@ -63,21 +61,11 @@ import {
   renderWorkspaceModals,
 } from "./app/views/AppWorkspaceRouter.ts";
 import { makeDefaultComposerDraft } from "./features/composer/ComposerView.ts";
-import { defaultMediaDisplayProps } from "./features/media/MediaView.ts";
-import {
-  buildOnboardingMcpSnippet,
-  OnboardingBanner,
-} from "./features/onboarding/OnboardingBanner.ts";
+import { OnboardingBanner } from "./features/onboarding/OnboardingBanner.ts";
 import { AnalyticsConsentBanner } from "./features/privacy/AnalyticsConsentBanner.ts";
 import type { PublishViewMode } from "./features/publish/PublishView.ts";
-import { defaultPublishDisplayProps } from "./features/publish/PublishView.ts";
-import { defaultDevLogsDisplayProps } from "./features/settings/DeveloperSettingsViews.ts";
 import { defaultWebhookEvents } from "./features/settings/WebhookEventCatalog.ts";
-import {
-  defaultAuditDisplayProps,
-  defaultConnectionsDisplayProps,
-  defaultMembersDisplayProps,
-} from "./features/settings/WorkspaceSettingsViews.ts";
+import {} from "./features/settings/WorkspaceSettingsViews.ts";
 import {
   readDefaultWorkspaceSlug,
   readOnboardingRole,
@@ -184,49 +172,9 @@ export const App = Html.component({
     );
     const pendingOAuthQuery = liveBrowser ? extractPendingOAuthQueryFromWindow() : "";
 
-    const initialToasts: {
-      readonly description?: string;
-      readonly id: string;
-      readonly title: string;
-      readonly tone: "success" | "info" | "warning" | "danger";
-    }[] = [];
-    if (liveBrowser) {
-      const params = readBrowserSearchParams();
-      const connected = params.get("connected");
-      const oauthError = params.get("oauth_error");
-      const checkout = params.get("checkout");
-      if (oauthError !== null && oauthError.length > 0) {
-        const providerHint = connected !== null && connected.length > 0 ? ` (${connected})` : "";
-        const errorDetail =
-          oauthError === "invalid_scope_error"
-            ? "The provider rejected the requested OAuth scopes (invalid_scope_error). Verify the app's approved scopes or use the personal profile option."
-            : oauthError;
-        initialToasts.push({
-          description: errorDetail,
-          id: "toast_oauth_error",
-          title: `OAuth connection did not complete${providerHint}`,
-          tone: "danger",
-        });
-      } else if (connected !== null && connected.length > 0) {
-        initialToasts.push({
-          id: "toast_oauth_connected",
-          title: `Connected ${connected} account`,
-          tone: "success",
-        });
-      } else if (checkout === "success") {
-        initialToasts.push({
-          id: "toast_checkout_ok",
-          title: "Subscription updated via Stripe",
-          tone: "success",
-        });
-      } else if (checkout === "cancelled") {
-        initialToasts.push({
-          id: "toast_checkout_cancel",
-          title: "Checkout cancelled",
-          tone: "info",
-        });
-      }
-    }
+    const returnNotice = liveBrowser
+      ? readReturnNotice(readBrowserSearchParams(), initialRoute._tag === "AccountSettingsSecurity")
+      : null;
 
     const initialComposerDraft =
       initialPost !== undefined
@@ -240,7 +188,6 @@ export const App = Html.component({
       acctEmailDraft: account.email,
       acctMfaPasswordDraft: "",
       acctNameDraft: account.name,
-      activeFilterCategory: null,
       activeModal: "none",
       adDailyCapDrafts: {},
       adMonthlyCeilingDrafts: {},
@@ -248,16 +195,13 @@ export const App = Html.component({
       adsTab: "overview",
       analyticsConsent: "unavailable",
       analyticsConsentUserId: null,
-      analyticsCsvOpen: false,
       analyticsMetric: "impressions",
       analyticsOriginFilter: "all",
       analyticsVisibleCount: DEFAULT_LIST_PAGE_SIZE,
       apiKeyPreset: "all",
       apiKeyScopes: [...allApiKeyScopes],
       auditCategory: "all",
-      auditDisplayProps: [...defaultAuditDisplayProps],
       auditSearch: "",
-      auditSort: "newest",
       authEmail: "",
       authError: signInReply.authError,
       authName: "",
@@ -288,7 +232,6 @@ export const App = Html.component({
       composerDraft: initialComposerDraft,
       composerMediaVisibleCount: DEFAULT_LIST_PAGE_SIZE,
       composerPreviewPlatform: initialPost?.platforms[0] ?? null,
-      composerSavedNotice: null,
       composerThreadsPlaceQuery: "",
       composerThreadsPlaces: [],
       composerThreadsPlacesFor: null,
@@ -298,16 +241,12 @@ export const App = Html.component({
       composerTikTokCreatorInfoAccountId: null,
       composerTikTokCreatorInfoError: null,
       composerTikTokCreatorInfoStatus: "idle" as const,
-      connectionsDisplayProps: [...defaultConnectionsDisplayProps],
       connectionsHealthFilter: "all",
-      connectionsOnlyExpiring: false,
       connectionsPlatformFilter: "all",
       connectionsSearch: "",
-      connectionsSort: "name",
       copiedFieldId: null,
       deleteAccountConfirm: "",
       deleteAccountPassword: "",
-      deleteWorkspacePhrase: "",
       deleteWorkspaceSlugConfirm: "",
       keepAccountsTier: "free",
       keptAccountIds: [],
@@ -316,33 +255,20 @@ export const App = Html.component({
       withdrawError: null,
       devLogKindFilter: "all",
       devLogSearch: "",
-      devLogSort: "newest",
       devLogStatusFilter: "all",
-      devLogsDisplayProps: [...defaultDevLogsDisplayProps],
-      devLogsShowChart: true,
       erasureCompleted: false,
       expandedDevLogId: null,
-      filterPopoverQuery: "",
       githubAuthEnabled: false,
       googleAuthEnabled: false,
       hoveredChartIndex: null,
-      identityMediaMenuOpen: false,
       inviteEmail: "",
       inviteRole: "editor",
       isDemoMode: demoMode,
       mcpClientTab: "claude",
-      mcpSnippetOpen: false,
-      mediaDisplayProps: [...defaultMediaDisplayProps],
       mediaFilter: "all",
-      mediaLayout: "grid",
       mediaSearch: "",
-      mediaSort: "name",
       mediaVisibleCount: DEFAULT_LIST_PAGE_SIZE,
-      membersDisplayProps: [...defaultMembersDisplayProps],
-      membersRoleFilter: "all",
       membersSearch: "",
-      membersSort: "name",
-      membersTab: "members",
       mobileMenuOpen: false,
       modalSubmitting: false,
       newApiKeyName: "",
@@ -359,7 +285,6 @@ export const App = Html.component({
       oauthProviders: null,
       onboardingRole,
       onboardingWorkspaceName: "",
-      openFilterBarMenu: null,
       openRowMenuId: null,
       pendingMfaBackupCodes: [],
       pendingMfaTotpUri: "",
@@ -391,11 +316,8 @@ export const App = Html.component({
               token: initialRoute.params.token,
             }
           : null,
-      publishDensity: "cards",
-      publishDisplayProps: [...defaultPublishDisplayProps],
       publishPlatformFilter: "all",
       publishSearchQuery: "",
-      publishShowPublished: true,
       publishSort: "soonest",
       publishStatusFilter: "all",
       publishViewMode: initialPublishView,
@@ -424,14 +346,12 @@ export const App = Html.component({
       submittingModalWorkspaceId: null,
       systemDark: initialSystemDark,
       theme,
-      toasts: initialToasts,
+      toasts: returnNotice === null ? [] : [returnNotice],
       twoFactorSetupCode: "",
       twoFactorSetupError: null,
       uploadAltText: "",
       uploadFilename: "",
       uploadMediaType: "image/jpeg",
-      userMenuOpen: false,
-      welcomeHelpOpen: false,
       welcomeSwitchNotice: false,
       workspaceHydrationSeq: {},
       workspaceMenuOpen: false,
@@ -541,7 +461,6 @@ export const App = Html.component({
   },
   view: (h, model) => {
     const workspace = activeWorkspaceOf(model.snapshot);
-    const { account } = model.snapshot;
     const isDark = model.theme === "dark" || (model.theme === "system" && model.systemDark);
 
     const standalone = renderStandaloneView(h, model, workspace, isDark);
@@ -577,15 +496,11 @@ export const App = Html.component({
         label: "Overview",
       },
       {
-        ...(workspace.posts.length > 0 ? { badge: String(workspace.posts.length) } : {}),
         href: AppRoute.Publish.href({ params: { workspace: workspaceAddress } }),
         id: "publish",
         label: "Publish",
       },
       {
-        ...(workspace.mediaAssets.length > 0
-          ? { badge: String(workspace.mediaAssets.length) }
-          : {}),
         href: AppRoute.Media.href({ params: { workspace: workspaceAddress } }),
         id: "media",
         label: "Media",
@@ -710,10 +625,7 @@ export const App = Html.component({
           id: workspace.id,
           logoColor: workspace.logoColor,
           logoInitials: workspace.logoInitials,
-          memberCount: workspace.members.length,
           name: workspace.name,
-          planLabel: planBadgeLabel(workspace),
-          planName: planShortName[workspace.planTier],
           slug: workspace.slug,
         },
         backToWorkspaceHref: overviewHref,
@@ -728,19 +640,8 @@ export const App = Html.component({
             isOnboardingBannerVisible(model.route, workspace.sampleDataActive, model.isDemoMode) &&
               OnboardingBanner(h, {
                 demoMode: model.isDemoMode,
-                mcpCopied: model.copiedFieldId === "onboarding-mcp-snippet",
-                mcpEndpointUrl: runtimeMcpUrl,
-                mcpSnippetOpen: model.mcpSnippetOpen,
-                onAddConnection: AppMessage.NavigatedToSettings({ page: "connections" }),
-                onCopyMcpSnippet: AppMessage.CopiedValue({
-                  fieldId: "onboarding-mcp-snippet",
-                  label: "MCP config",
-                  value: buildOnboardingMcpSnippet(runtimeMcpUrl),
-                }),
                 onDismissSampleBanner: AppMessage.DismissedSampleBanner(),
-                ...(model.isDemoMode ? { onSignIn: AppMessage.NavigatedToLogin() } : {}),
-                onToggleMcpSnippet: AppMessage.ToggledMcpSnippet(),
-                workspaceName: workspace.name,
+                onSignIn: AppMessage.NavigatedToLogin(),
               }),
             renderMainWorkspaceRoute(h, ctx),
           ),
@@ -748,12 +649,11 @@ export const App = Html.component({
         expiringConnectionsCount: expiringConnections,
         headerActions: buildHeaderActions(h, model, workspace),
         mobileMenuOpen: model.mobileMenuOpen,
+        narrow: sidebarMode === "settings" && model.route._tag !== "SettingsLogs",
         navItems,
         onBackToWorkspace: AppMessage.NavigatedBackToWorkspace(),
-        onChangeTheme: (theme) => AppMessage.ChangedTheme({ theme }),
         onClosePopovers: AppMessage.ClosedOverlays(),
         onCreateWorkspace: AppMessage.OpenedModal({ modal: "createWorkspace" }),
-        onInviteMembers: AppMessage.OpenedModal({ modal: "inviteMember" }),
         onNavigate: (section) => AppMessage.NavigatedToSection({ section }),
         onNavigateSettings: (page) => AppMessage.NavigatedToSettings({ page }),
         onOpenCommandPalette: AppMessage.ToggledCommandPalette(),
@@ -761,29 +661,16 @@ export const App = Html.component({
         onSelectWorkspace: (workspaceId) => AppMessage.SelectedWorkspace({ workspaceId }),
         onSignOut: AppMessage.SignedOut(),
         onToggleMobileMenu: AppMessage.ToggledMobileMenu(),
-        onToggleUserMenu: AppMessage.ToggledUserMenu(),
         onToggleWorkspaceMenu: AppMessage.ToggledWorkspaceMenu(),
-        pageDescription: pageDescriptionOfRoute(model.route, workspace),
         pageTitle,
         settingsNavItems,
         sidebarMode,
-        theme: model.theme,
-        user: {
-          avatarInitials: account.avatarInitials,
-          email: account.email,
-          mfaEnabled: account.mfaEnabled,
-          name: account.name,
-        },
-        userMenuOpen: model.userMenuOpen,
         workspaceMenuOpen: model.workspaceMenuOpen,
         workspaces: model.snapshot.workspaces.map((ws) => ({
           id: ws.id,
           logoColor: ws.logoColor,
           logoInitials: ws.logoInitials,
-          memberCount: ws.members.length,
           name: ws.name,
-          planLabel: planBadgeLabel(ws),
-          planName: planShortName[ws.planTier],
           slug: ws.slug,
         })),
       }),

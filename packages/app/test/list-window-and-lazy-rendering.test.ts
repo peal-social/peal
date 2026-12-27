@@ -10,7 +10,7 @@ import { Locator, Story } from "effect/ui/testing";
 import { App, AppMessage } from "../src/App.ts";
 import { postToDraft } from "../src/app/AppHelpers.ts";
 import { makeDefaultComposerDraft } from "../src/features/composer/ComposerView.ts";
-import { defaultPublishDisplayProps, PublishView } from "../src/features/publish/PublishView.ts";
+import { PublishView } from "../src/features/publish/PublishView.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import type {
@@ -172,20 +172,16 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
         scene.expect(Locator.text("Bulk Post 049")).toExist();
         scene.expect(Locator.text("Bulk Post 050")).toBeAbsent();
         scene.expect(Locator.text("Bulk Post 075")).toBeAbsent();
-        scene
-          .expect(HtmlLocator.role("button", { name: "Show more (showing 50 of 120)" }))
-          .toExist();
+        scene.expect(HtmlLocator.role("button", { name: "Show more (50 of 120)" })).toExist();
 
         // Clicking Show more loads the next 50 posts, then the final 20.
-        scene.click(HtmlLocator.role("button", { name: "Show more (showing 50 of 120)" }));
+        scene.click(HtmlLocator.role("button", { name: "Show more (50 of 120)" }));
         scene.expect(Locator.text("Bulk Post 075")).toExist();
         scene.expect(Locator.text("Bulk Post 099")).toExist();
         scene.expect(Locator.text("Bulk Post 100")).toBeAbsent();
-        scene
-          .expect(HtmlLocator.role("button", { name: "Show more (showing 100 of 120)" }))
-          .toExist();
+        scene.expect(HtmlLocator.role("button", { name: "Show more (100 of 120)" })).toExist();
 
-        scene.click(HtmlLocator.role("button", { name: "Show more (showing 100 of 120)" }));
+        scene.click(HtmlLocator.role("button", { name: "Show more (100 of 120)" }));
         scene.expect(Locator.text("Bulk Post 119")).toExist();
         scene.expect(HtmlLocator.role("button", { name: /^Show more/u })).toBeAbsent();
 
@@ -198,33 +194,19 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
         scene.type(searchBox, "");
         scene.expect(Locator.text("Bulk Post 000")).toExist();
         scene.expect(Locator.text("Bulk Post 115")).toBeAbsent();
-        scene
-          .expect(HtmlLocator.role("button", { name: "Show more (showing 50 of 120)" }))
-          .toExist();
+        scene.expect(HtmlLocator.role("button", { name: "Show more (50 of 120)" })).toExist();
 
-        // Compact Rows density also respects the bounded window and Show more control.
-        scene.click(HtmlLocator.role("button", { name: "Display" }));
-        scene.click(HtmlLocator.role("button", { name: "Rows" }));
-        scene.click(HtmlLocator.role("button", { name: "Display" }));
-        scene.expectLazyReused();
-        scene.expect(Locator.text("Bulk Post 000")).toExist();
-        scene.expect(Locator.text("Bulk Post 075")).toBeAbsent();
-        scene.click(HtmlLocator.role("button", { name: "Show more (showing 50 of 120)" }));
-        scene.expect(Locator.text("Bulk Post 075")).toExist();
+        scene.click(HtmlLocator.role("button", { name: "Show more (50 of 120)" }));
 
         // Changing a status filter resets the expanded window cleanly (96 scheduled posts -> 50 shown).
-        scene.click(HtmlLocator.role("button", { name: "Filter" }));
-        scene.click(HtmlLocator.role("option", { name: /^Status/u }));
-        scene.click(HtmlLocator.role("option", { name: /^Scheduled/u }));
-        scene
-          .expect(HtmlLocator.role("button", { name: "Show more (showing 50 of 96)" }))
-          .toExist();
+        scene.change(Locator.attr("id", "publish-status-filter"), "scheduled");
+        scene.expect(HtmlLocator.role("button", { name: "Show more (50 of 96)" })).toExist();
 
         // Expand then switch workspace via the workspace switcher -> resets back to 50.
-        scene.click(HtmlLocator.role("button", { name: "Show more (showing 50 of 96)" }));
+        scene.click(HtmlLocator.role("button", { name: "Show more (50 of 96)" }));
         scene.expect(HtmlLocator.role("button", { name: /^Show more/u })).toBeAbsent();
-        scene.click(HtmlLocator.role("button", { name: "Clear filters" }));
-        scene.click(HtmlLocator.role("button", { name: "Show more (showing 50 of 120)" }));
+        scene.change(Locator.attr("id", "publish-status-filter"), "all");
+        scene.click(HtmlLocator.role("button", { name: "Show more (50 of 120)" }));
         scene.expect(Locator.text("Bulk Post 075")).toExist();
 
         const secondWorkspace = snapshot.workspaces[1];
@@ -236,18 +218,23 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
           firstOf(HtmlLocator.role("menuitem", { name: new RegExp(secondWorkspace.name, "u") })),
         );
         scene.resolve(
-          appNav.Publish.push({
-            params: { workspace: secondWorkspace.slug },
-            search: { view: "list" },
-          }),
+          appNav.WorkspaceIndex.push({ params: { workspace: secondWorkspace.slug } }),
           "navigated",
         );
         scene.loaded("persistedWorkspace", snapshot);
+        const routeSubscription = scene.subscriptions.find((key) =>
+          key.startsWith("effect/ui/Router"),
+        );
+        assert.isDefined(routeSubscription);
+        scene.subscription(
+          routeSubscription,
+          AppMessage.ChangedRoute({
+            route: AppRoute.Publish({ params: { workspace: secondWorkspace.slug }, search: {} }),
+          }),
+        );
         scene.expect(Locator.text("Second WS Bulk Post 000")).toExist();
         scene.expect(Locator.text("Second WS Bulk Post 075")).toBeAbsent();
-        scene
-          .expect(HtmlLocator.role("button", { name: "Show more (showing 50 of 120)" }))
-          .toExist();
+        scene.expect(HtmlLocator.role("button", { name: "Show more (50 of 120)" })).toExist();
       }),
   );
 
@@ -287,7 +274,7 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
           (node) => node.tag === "article" && node.elementKey === "post_bulk_001",
         );
         assert.isDefined(siblingCardBefore);
-        assert.include(View.textOf(initialTree), "Synthetic fleet update body number 001");
+        assert.include(View.textOf(initialTree), "Bulk Post 001");
 
         // Opening row 0's menu updates row 0 immediately while reusing row 1 from the shared h.lazy cache.
         story.send(AppMessage.ToggledRowMenu({ rowId: "post-post_bulk_000" }));
@@ -305,15 +292,6 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
         story.send(AppMessage.DuplicatedPost({ postId: "post_bulk_000" }));
         const duplicatedTree = render();
         assert.include(View.textOf(duplicatedTree), "Bulk Post 000 (Copy)");
-
-        // Toggling Display property (Preview) invalidates cached lazy cards immediately across the shared store.
-        story.send(AppMessage.ToggledPublishDisplayProp({ propId: "preview" }));
-        const hiddenPreviewTree = render();
-        assert.notInclude(View.textOf(hiddenPreviewTree), "Synthetic fleet update body number 001");
-
-        story.send(AppMessage.ToggledPublishDisplayProp({ propId: "preview" }));
-        const restoredPreviewTree = render();
-        assert.include(View.textOf(restoredPreviewTree), "Synthetic fleet update body number 001");
       }),
   );
 
@@ -439,9 +417,7 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
         scene.expectLazyReused();
         scene.expect(Locator.text("asset-000.jpg")).toExist();
         scene.expect(Locator.text("asset-075.jpg")).toBeAbsent();
-        scene
-          .expect(HtmlLocator.role("button", { name: "Show more (showing 50 of 80)" }))
-          .toExist();
+        scene.expect(HtmlLocator.role("button", { name: "Show more (50 of 80)" })).toExist();
 
         // Search finds asset-075.jpg immediately beyond the 50-item window.
         const searchBox = HtmlLocator.role("searchbox", { name: "Search media" });
@@ -452,7 +428,7 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
         // Clearing search resets window back to 50; Show more expands to all 80.
         scene.type(searchBox, "");
         scene.expect(Locator.text("asset-075.jpg")).toBeAbsent();
-        scene.click(HtmlLocator.role("button", { name: "Show more (showing 50 of 80)" }));
+        scene.click(HtmlLocator.role("button", { name: "Show more (50 of 80)" }));
         scene.expect(Locator.text("asset-075.jpg")).toExist();
         scene.expect(HtmlLocator.role("button", { name: /^Show more/u })).toBeAbsent();
 
@@ -461,14 +437,9 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
         scene.type(altInput, "Fresh warehouse drone photo");
         scene.expect(altInput).toHaveValue("Fresh warehouse drone photo");
 
-        // Changing sort resets window and List layout also paginates cleanly.
-        scene.click(HtmlLocator.role("button", { name: "Display" }));
-        scene.change(Locator.attr("id", "media-sort"), "largest");
-        scene.click(HtmlLocator.role("button", { name: "List" }));
-        scene.expectLazyReused();
-        scene
-          .expect(HtmlLocator.role("button", { name: "Show more (showing 50 of 80)" }))
-          .toExist();
+        // Changing the type filter resets the window.
+        scene.change(Locator.attr("id", "media-kind-filter"), "image");
+        scene.expect(HtmlLocator.role("button", { name: /^Show more \(50 of/u })).toExist();
       }),
   );
 
@@ -515,11 +486,9 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
         scene.expectLazyReused();
         scene.expect(Locator.text("asset-075.jpg")).toExist();
         scene.expect(Locator.text("asset-070.jpg")).toBeAbsent();
-        scene
-          .expect(HtmlLocator.role("button", { name: "Show more (showing 51 of 80)" }))
-          .toExist();
+        scene.expect(HtmlLocator.role("button", { name: "Show more (51 of 80)" })).toExist();
 
-        scene.click(HtmlLocator.role("button", { name: "Show more (showing 51 of 80)" }));
+        scene.click(HtmlLocator.role("button", { name: "Show more (51 of 80)" }));
         scene.expect(Locator.text("asset-070.jpg")).toExist();
         scene.expect(HtmlLocator.role("button", { name: /^Show more/u })).toBeAbsent();
       }),
@@ -540,9 +509,9 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
       scene.expect(Locator.text("80k")).toExist();
       scene.expect(Locator.text("Analytics Row 000")).toExist();
       scene.expect(Locator.text("Analytics Row 075")).toBeAbsent();
-      scene.expect(HtmlLocator.role("button", { name: "Show more (showing 50 of 80)" })).toExist();
+      scene.expect(HtmlLocator.role("button", { name: "Show more (50 of 80)" })).toExist();
 
-      scene.click(HtmlLocator.role("button", { name: "Show more (showing 50 of 80)" }));
+      scene.click(HtmlLocator.role("button", { name: "Show more (50 of 80)" }));
       scene.expect(Locator.text("Analytics Row 075")).toExist();
       scene.expect(HtmlLocator.role("button", { name: /^Show more/u })).toBeAbsent();
     }),
@@ -594,7 +563,6 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
         },
         view: (h, model) =>
           PublishView(h, {
-            activeFilterCategory: null,
             calendarPeriodOffset: model.offset,
             calendarRange: model.range,
             composer: {
@@ -619,19 +587,12 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
               onTogglePlatform: noopFn,
               onToggleXLinkCapConfirmed: noopFn,
               previewPlatform: null,
-              savedNotice: null,
               timeZone: "UTC",
               xLinkPostsBlockedOnCloud: false,
             },
             composerOpen: false,
-            density: "cards",
-            displayProps: defaultPublishDisplayProps,
-            filterQuery: "",
-            onBackFilterCategory: noop,
             onBoostPost: noopFn,
             onCalendarStep,
-            onChangeDensity: noopFn,
-            onChangeFilterQuery: noopFn,
             onChangePlatformFilter: noopFn,
             onChangeSearchQuery: noopFn,
             onChangeSort: noopFn,
@@ -643,22 +604,15 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
             onCreatePost: noop,
             onDeletePost: noopFn,
             onDuplicatePost: noopFn,
-            onOpenFilterCategory: noopFn,
             onOpenPost: noopFn,
-            onResetDisplay: noop,
             onRetryFailedPost: noopFn,
             onSelectCalendarRange,
             onSelectViewMode: noopFn,
-            onToggleDisplayProp: noopFn,
-            onToggleFilterBarMenu: noopFn,
             onToggleRowMenu: noopFn,
-            onToggleShowPublished: noopFn,
-            openFilterBarMenu: null,
             openRowMenuId: null,
             platformFilter: "all",
             posts: workspace.posts,
             searchQuery: "",
-            showPublished: true,
             sort: "soonest",
             statusFilter: "all",
             timezone: "UTC",
@@ -690,7 +644,7 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
 
         // Sunday night before midnight: Week of Dec 14-20, today highlight on 2026-12-20.
         const weekBefore1 = render({ offset: 0, range: "week", tick: 0 });
-        assert.include(View.textOf(weekBefore1), "Week of Dec 14–20, 2026");
+        assert.include(View.textOf(weekBefore1), "Dec 14–20, 2026");
         const weekTodayBefore = findTodayCell(weekBefore1);
         assert.isDefined(weekTodayBefore);
         assert.isDefined(
@@ -707,7 +661,7 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
         // Advance past midnight into Monday 2026-12-21 and re-render at offset 0 (same as clicking Today).
         setClock("2026-12-21T00:05:00Z");
         const weekAfter = render({ offset: 0, range: "week", tick: 2 });
-        assert.include(View.textOf(weekAfter), "Week of Dec 21–27, 2026");
+        assert.include(View.textOf(weekAfter), "Dec 21–27, 2026");
         const weekTodayAfter = findTodayCell(weekAfter);
         assert.isDefined(weekTodayAfter);
         assert.notStrictEqual(weekTodayAfter, weekTodayBefore);

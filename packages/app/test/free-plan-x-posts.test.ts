@@ -65,6 +65,19 @@ const connection: SampleConnection = {
 };
 const free = makeEmptyWorkspaceRecord({ id: "ws_free", name: "Free", slug: "free" });
 
+describe("a renewal payment that failed", () => {
+  it.effect("is on the billing page until it is collected", () =>
+    Effect.gen(function* () {
+      const pro = { ...free, planTier: "pro" as const };
+      const failed = yield* renderBilling({ ...pro, billingOverdue: true });
+      const collected = yield* renderBilling({ ...pro, billingOverdue: false });
+      const title = "Your last payment didn't go through";
+      assert.include(failed, title);
+      assert.notInclude(collected, title);
+    }),
+  );
+});
+
 describe("X posts on the Free plan", () => {
   it.effect("shows no allowance on Free without dividing by zero, and offers the X app form", () =>
     Effect.gen(function* () {
@@ -96,11 +109,11 @@ describe("X posts on the Free plan", () => {
           xBillingMode: "byoApp",
           xPostsUsedThisMonth: 5,
         });
-        assert.include(byo, "Unlimited under your own X Developer App");
+        assert.include(byo, "Unlimited with your own X app");
         assert.notInclude(byo, "Not included in Free");
 
         const selfHosted = yield* renderBilling(free, false);
-        assert.include(selfHosted, "Unlimited under your own X Developer App");
+        assert.include(selfHosted, "Unlimited with your own X app");
         assert.notInclude(selfHosted, "Not included in");
         assert.notInclude(selfHosted, "X OAuth 2.0 Client ID");
       }),
@@ -134,11 +147,11 @@ describe("X posts on the Free plan", () => {
 
       const within = yield* renderBilling(scaleWith(40));
       assert.include(within, "60 remaining of 100, then $1/mo each");
-      assert.include(within, "Scale · $99/mo");
+      assert.include(within, "$99/mo");
 
       const past = yield* renderBilling(scaleWith(134));
       assert.include(past, "100 included, 34 extra for $34/mo");
-      assert.include(past, "Scale · $133/mo");
+      assert.include(past, "$133/mo");
       assert.include(past, "width:100%");
     }),
   );
@@ -328,7 +341,7 @@ describe("X posts on the Free plan", () => {
       assert.equal(s.model.snapshot.workspaces[0]?.planTier, base.planTier);
 
       const billing = yield* renderBilling({ ...second, connections: [], planTier: "free" });
-      assert.include(billing, "None here: your other Free workspace uses the Free accounts");
+      assert.include(billing, "Your other Free workspace uses the Free accounts");
       assert.notInclude(billing, "3 remaining of 3");
     }).pipe(Effect.scoped),
   );
@@ -353,7 +366,7 @@ describe("X posts on the Free plan", () => {
       assert.isTrue(blocked.hasBlockingIssues);
       assert.isTrue(blocked.xPlanBlocked);
       assert.isFalse(blocked.xLinkBlocked);
-      assert.equal(blocked.issueCount, 1);
+      assert.equal(blocked.platformValidations.flatMap((entry) => entry.issues).length, 1);
       assert.deepEqual(
         blocked.platformValidations.map((entry) => entry.issues.map((issue) => issue.code)),
         [[], ["x_not_on_plan"]],
@@ -407,11 +420,12 @@ describe("X posts on the Free plan", () => {
           s.send(AppMessage.SavedComposerPost({ status: "scheduled" }));
 
           const title = s.model.toasts.at(-1)?.title;
-          const savedPostId = s.model.composerDraft.editingPostId;
-          if (savedPostId !== null) {
+          // A scheduled post leaves the composer for the list. A refused one stays open.
+          if (title === "Post scheduled") {
             s.resolve(
-              AppNavigation.PublishPost.replace({
-                params: { postId: savedPostId, workspace: base.slug },
+              AppNavigation.Publish.push({
+                params: { workspace: base.slug },
+                search: { view: "list" },
               }),
               "navigated",
             );

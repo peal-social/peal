@@ -705,6 +705,42 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
         expect((yield* store.getWorkspaceBilling(wsId))?.tier).toBe("scale");
         expect((yield* store.getWorkspaceBilling(wsId))?.stripeSubscriptionId).toBe("sub_2");
 
+        // A failed renewal keeps the plan and says so, until Stripe collects the payment
+        yield* send({
+          created: 7000,
+          data: {
+            object: {
+              cancel_at_period_end: false,
+              customer: "cus_1",
+              id: "sub_2",
+              items: { data: [{ id: "si_2", price: { id: "price_test_scale" } }] },
+              metadata: { planTier: "scale", workspaceId: wsId },
+              status: "past_due",
+            },
+          },
+          id: "evt_renewal_failed",
+          type: "customer.subscription.updated",
+        });
+        const overdue = yield* peal.WorkspaceEntitlements.get(wsId, { headers: sysHeaders });
+        expect(overdue).toMatchObject({ paymentOverdue: true, tier: "scale" });
+        yield* send({
+          created: 7500,
+          data: {
+            object: {
+              cancel_at_period_end: false,
+              customer: "cus_1",
+              id: "sub_2",
+              items: { data: [{ id: "si_2", price: { id: "price_test_scale" } }] },
+              metadata: { planTier: "scale", workspaceId: wsId },
+              status: "active",
+            },
+          },
+          id: "evt_renewal_collected",
+          type: "customer.subscription.updated",
+        });
+        const settled = yield* peal.WorkspaceEntitlements.get(wsId, { headers: sysHeaders });
+        expect(settled).toMatchObject({ paymentOverdue: false, tier: "scale" });
+
         // 5. Record X usage in current month, then invoice.paid carrying workspaceId ONLY in
         //    parent.subscription_details.metadata is handled without double-resetting same-month usage
         yield* peal.RecordXPostUsage(

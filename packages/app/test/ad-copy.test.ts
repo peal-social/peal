@@ -12,7 +12,12 @@ describe("ad proposal and campaign copy", () => {
   it("spells out attribution windows it fully understands and keeps the rest as sent", () => {
     assert.strictEqual(formatAttributionWindow("30d_click"), "30-day click");
     assert.strictEqual(formatAttributionWindow("1d_view_7d_click"), "1-day view, 7-day click");
+    assert.strictEqual(
+      formatAttributionWindow("1d_engaged_view_7d_click"),
+      "1-day engaged view, 7-day click",
+    );
+    assert.strictEqual(formatAttributionWindow("custom"), "Custom");
     assert.strictEqual(formatAttributionWindow("7d_click_v2"), "7d_click_v2");
-    assert.strictEqual(formatAttributionWindow("data_driven"), "data_driven");
+    assert.strictEqual(formatAttributionWindow("data_driven"), "Data-driven");
   });
 });

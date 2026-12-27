@@ -85,14 +85,14 @@ describe("Affirmative clickwrap consent on signup and pre-checkout", () => {
         // Attempt OAuth Google signup while unchecked -> blocked with inline alert (no command sent).
         scene.click(HtmlLocator.role("button", { name: "Sign up with Google" }));
         scene.expect(alertLocator).toExist();
-        scene.expect(Locator.text("Please accept the Terms of Service")).toExist();
+        scene.expect(Locator.text("Accept the Terms of Service")).toExist();
 
         // Attempt email signup while unchecked -> blocked with inline alert (no command sent).
         scene.type(HtmlLocator.label("Full name"), "Maya Lin");
         scene.type(HtmlLocator.label("Email"), "maya@northstar.example");
         scene.type(HtmlLocator.label("Password"), "SyntheticPassword!1");
         scene.click(HtmlLocator.role("button", { name: "Create account" }));
-        scene.expect(Locator.text("Please accept the Terms of Service")).toExist();
+        scene.expect(Locator.text("Accept the Terms of Service")).toExist();
 
         // Tick checkbox -> clears error and allows OAuth and email signup submission.
         scene.click(termsCheckbox);
@@ -127,8 +127,9 @@ describe("Affirmative clickwrap consent on signup and pre-checkout", () => {
           },
         );
 
-        // Checkbox resets after signup completion.
-        scene.expect(termsCheckbox).toBeChecked(false);
+        // The form is done once the account exists. Nothing stays accepted for the next one.
+        scene.expect(termsCheckbox).toBeAbsent();
+        scene.expect(HtmlLocator.role("heading", { name: "Check your email" })).toExist();
       }).pipe(Effect.scoped),
   );
 

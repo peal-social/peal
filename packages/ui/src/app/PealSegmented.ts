@@ -1,6 +1,7 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
+import { segmentedItemClass, segmentedTrackClass } from "./segmentedTrack.ts";
 
 export interface PealSegmentedItem<T extends string, M, C extends View.Children<M> = []> {
   readonly ariaLabel?: string;
@@ -14,7 +15,6 @@ export interface PealSegmentedOptions<T extends string, M, C extends View.Childr
   readonly items: readonly PealSegmentedItem<T, M, C>[];
   readonly key?: string;
   readonly onSelect: (id: T) => M;
-  readonly size?: "sm" | "md";
   readonly value: T | null;
 }
 
@@ -27,16 +27,10 @@ export const PealSegmented = <T extends string, M, C extends View.Children<M> = 
   options: PealSegmentedOptions<T, M, C>,
 ) => {
   const root = options.key === undefined ? h.div : h.div.key(options.key);
-  const isMedium = options.size === "md";
 
   return root
     .attrs({ "aria-label": options.ariaLabel, role: "group" })
-    .class(
-      cx(
-        "inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full bg-gray-100 p-0.5 dark:bg-obsidian-950",
-        options.className,
-      ),
-    )
+    .class(cx(segmentedTrackClass, options.className))
     .children(
       options.items.map((item) => {
         const selected = item.id === options.value;
@@ -50,16 +44,7 @@ export const PealSegmented = <T extends string, M, C extends View.Children<M> = 
             title: item.ariaLabel,
             type: "button",
           })
-          .class(
-            cx(
-              "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors select-none",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              isMedium ? "h-8 px-3.5" : "h-7 px-2.5",
-              selected
-                ? "bg-white text-black shadow-xs dark:bg-obsidian-700 dark:text-white"
-                : "text-gray-500 hover:text-gray-900 dark:text-obsidian-300 dark:hover:text-white",
-            ),
-          )
+          .class(segmentedItemClass(selected))
           .on("click", options.onSelect(item.id))
           .children(item.children);
       }),

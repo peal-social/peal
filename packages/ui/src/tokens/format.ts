@@ -136,22 +136,6 @@ export const initialsOf = (name: string): string => {
   return `${first}${second}`.toUpperCase();
 };
 
-/** Formats table/list viewing count footers without ever showing "Viewing 1–0 of N". */
-export const formatViewingCount = (
-  shown: number,
-  total: number,
-  singular: string,
-  plural = `${singular}s`,
-): string => {
-  const noun = total === 1 ? singular : plural;
-
-  if (shown === 0) {
-    return `Viewing 0 of ${String(total)} ${noun}`;
-  }
-
-  return `Viewing 1–${String(shown)} of ${String(total)} ${noun}`;
-};
-
 const MEDIA_TYPE_LABELS = new Map<string, string>([
   ["application/pdf", "PDF"],
   ["image/jpeg", "JPEG"],

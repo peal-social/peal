@@ -120,8 +120,8 @@ describe("two workspaces with the same slug", () => {
       assert.strictEqual(story.model.snapshot.activeWorkspaceId, "ws_a");
 
       story.send(AppMessage.SelectedWorkspace({ workspaceId: "ws_b" }));
-      const chosen = { params: { workspace: "ws_b" }, search: { view: "list" as const } };
-      story.resolve(AppNavigation.Publish.push(chosen), "navigated");
+      const chosen = { params: { workspace: "ws_b" } };
+      story.resolve(AppNavigation.WorkspaceIndex.push(chosen), "navigated");
       const hydrated = () =>
         story.resolve(HydrateWorkspaceCommand, {
           error: null,

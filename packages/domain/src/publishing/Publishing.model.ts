@@ -235,6 +235,9 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
 
 export const PostSummaryTarget = Schema.Struct({
   ...PostTargetSpec.fields,
+  permalink: Schema.optionalKey(
+    Schema.String.annotate({ description: "Address of the live post on the network." }),
+  ),
   status: Schema.optionalKey(TargetOutcomeStatus),
 });
 export type PostSummaryTarget = typeof PostSummaryTarget.Type;
@@ -432,7 +435,13 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
         event.nextPostStatus === "published" || event.nextPostStatus === "partialFailure";
       const publishedAt = isPublished ? (existing.publishedAt ?? context.at) : existing.publishedAt;
       const targets = existing.targets?.map((target) =>
-        target.targetId === event.targetId ? { ...target, status: event.status } : target,
+        target.targetId === event.targetId
+          ? {
+              ...target,
+              ...(event.permalink !== null ? { permalink: event.permalink } : {}),
+              status: event.status,
+            }
+          : target,
       );
 
       return {

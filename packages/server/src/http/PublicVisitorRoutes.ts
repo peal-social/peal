@@ -34,6 +34,7 @@ import type { OperationalStoreShape } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { takeUserMail } from "../mail/UserMail.ts";
+import { workspaceDisplayName } from "../mail/WorkspaceDisplayName.ts";
 import { MediaStorage, resolveMediaDeliveryUrl } from "../media/MediaStorage.ts";
 import { StoredPosts } from "../runtime/StoredPosts.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
@@ -660,7 +661,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
                   kind: "reviewBatchReady",
                   postCount: body.postIds.length,
                   reviewUrl: link.url,
-                  workspaceName: workspaceId,
+                  workspaceName: yield* workspaceDisplayName(workspaceId),
                 },
                 idempotencyKey: compositeKey("review-batch", workspaceId, reviewBatchId, to),
                 to,

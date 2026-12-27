@@ -377,9 +377,8 @@ describe("boot workspace hydration", () => {
         story.loaded("persistedWorkspace", model.snapshot);
         story.send(AppMessage.SelectedWorkspace({ workspaceId: alpha.id }));
         story.resolve(
-          AppNavigation.Publish.push({
+          AppNavigation.WorkspaceIndex.push({
             params: { workspace: alpha.slug },
-            search: { view: "list" },
           }),
           "navigated",
         );

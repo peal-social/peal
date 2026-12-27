@@ -2,7 +2,7 @@ import type { PealCommandItem } from "@peal/ui/app";
 import type { SampleWorkspace } from "../../state/WorkspaceData.ts";
 import { planBadgeLabel } from "../AppHelpers.ts";
 import type { AppModel } from "../handlers/shared.ts";
-import { AppMessage } from "../handlers/shared.ts";
+import { AppMessage, isLiveMutating } from "../handlers/shared.ts";
 import { formatDateTimeInZone } from "../ScheduleTime.ts";
 
 /** Builds OmniSearch (`⌘K`) grouped items for navigation, settings, quick actions, workspaces, and posts. */
@@ -76,6 +76,13 @@ export const buildAppCommandItems = (
     },
     {
       group: "Settings",
+      id: "set-general",
+      keywords: "workspace general name slug logo timezone region delete",
+      label: "Workspace General",
+      onSelect: AppMessage.NavigatedToSettings({ page: "general" }),
+    },
+    {
+      group: "Settings",
       id: "set-connections",
       keywords: "oauth accounts token reconnect",
       label: "Manage connections",
@@ -103,7 +110,8 @@ export const buildAppCommandItems = (
       group: "Settings",
       id: "set-security",
       keywords: "security saml sso scim audit log enterprise",
-      label: "Security (SAML, SCIM & Audit)",
+      label: "Security",
+      meta: "SSO, directory sync, audit log",
       onSelect: AppMessage.NavigatedToSettings({ page: "security" }),
     },
     {
@@ -117,14 +125,14 @@ export const buildAppCommandItems = (
       group: "Settings",
       id: "set-oauth-apps",
       keywords: "oauth 2.1 apps clients dcr",
-      label: "OAuth 2.1 Apps",
+      label: "OAuth apps",
       onSelect: AppMessage.NavigatedToSettings({ page: "oauthApps" }),
     },
     {
       group: "Settings",
       id: "set-mcp",
       keywords: "claude cursor codex remote mcp server",
-      label: "Configure MCP server",
+      label: "MCP",
       onSelect: AppMessage.NavigatedToSettings({ page: "mcp" }),
     },
     {
@@ -143,10 +151,77 @@ export const buildAppCommandItems = (
     },
     {
       group: "Settings",
+      id: "set-account-general",
+      keywords: "account profile name email avatar default workspace privacy",
+      label: "Account General",
+      onSelect: AppMessage.NavigatedToSettings({ page: "accountGeneral" }),
+    },
+    {
+      group: "Settings",
+      id: "set-account-security",
+      keywords: "account security mfa 2fa totp sessions oauth recovery codes",
+      label: "Account Security",
+      onSelect: AppMessage.NavigatedToSettings({ page: "accountSecurity" }),
+    },
+    {
+      group: "Settings",
       id: "set-appearance",
       keywords: "dark light system theme appearance",
       label: "Appearance and theme",
       onSelect: AppMessage.NavigatedToSettings({ page: "accountAppearance" }),
+    },
+    ...(isLiveMutating(model)
+      ? []
+      : [
+          {
+            group: "Settings",
+            id: "set-account-notifications",
+            keywords: "account notifications email digest alerts",
+            label: "Account Notifications",
+            onSelect: AppMessage.NavigatedToSettings({ page: "accountNotifications" }),
+          },
+        ]),
+    {
+      group: "Actions",
+      id: "act-create-workspace",
+      keywords: "new workspace add create",
+      label: "Create workspace",
+      onSelect: AppMessage.OpenedModal({ modal: "createWorkspace" }),
+    },
+    {
+      group: "Actions",
+      id: "act-invite-member",
+      keywords: "invite teammate user seat member",
+      label: "Invite member",
+      onSelect: AppMessage.OpenedModal({ modal: "inviteMember" }),
+    },
+    {
+      group: "Actions",
+      id: "act-add-connection",
+      keywords: "connect account social oauth add channel",
+      label: "Add connection",
+      onSelect: AppMessage.OpenedModal({ modal: "addConnection" }),
+    },
+    {
+      group: "Actions",
+      id: "act-create-api-key",
+      keywords: "new api key token bearer create",
+      label: "Create API key",
+      onSelect: AppMessage.OpenedModal({ modal: "createApiKey" }),
+    },
+    {
+      group: "Actions",
+      id: "act-create-webhook",
+      keywords: "new webhook endpoint event create",
+      label: "Create webhook",
+      onSelect: AppMessage.OpenedModal({ modal: "createWebhook" }),
+    },
+    {
+      group: "Actions",
+      id: "act-upload-media",
+      keywords: "upload image video asset media",
+      label: "Upload media",
+      onSelect: AppMessage.OpenedModal({ modal: "uploadMedia" }),
     },
     {
       group: "Actions",
@@ -159,14 +234,14 @@ export const buildAppCommandItems = (
       group: "Actions",
       id: "act-connect-link",
       keywords: "client oauth onboarding link",
-      label: "Client connect link",
+      label: "Client link",
       onSelect: AppMessage.OpenedModal({ modal: "clientConnectLink" }),
     },
     {
       group: "Actions",
       id: "act-queue",
       keywords: "weekly queue slots schedule",
-      label: "Configure queue slots",
+      label: "Queue slots",
       onSelect: AppMessage.ChangedPublishViewMode({ view: "queue" }),
     },
     {

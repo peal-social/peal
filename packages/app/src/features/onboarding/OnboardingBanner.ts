@@ -1,104 +1,36 @@
-import { PealBadge, PealButton, PealCodeBlock, PealCopyButton } from "@peal/ui/app";
+import { PealButton } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 
 interface OnboardingBannerOptions<M> {
-  readonly demoMode?: boolean;
-  readonly mcpCopied?: boolean;
-  readonly mcpEndpointUrl: string;
-  readonly mcpSnippetOpen: boolean;
-  readonly onAddConnection: M;
-  readonly onCopyMcpSnippet?: M;
+  readonly demoMode: boolean;
   readonly onDismissSampleBanner: M;
-  readonly onSignIn?: M;
-  readonly onToggleMcpSnippet: M;
-  readonly workspaceName: string;
+  readonly onSignIn: M;
 }
 
-export const buildOnboardingMcpSnippet = (mcpEndpointUrl: string): string => `{
-  "mcpServers": {
-    "peal": {
-      "type": "http",
-      "url": "${mcpEndpointUrl}"
-    }
-  }
-}`;
-
-/** Calm single-row interactive Demo / sample-week bar on Publish. */
-export const OnboardingBanner = <M>(h: Html.H<M>, options: OnboardingBannerOptions<M>) => {
-  const isDemo = options.demoMode === true;
-  const displayEndpoint = options.mcpEndpointUrl.replace(/^https?:\/\//u, "");
-
-  return h.div.class("space-y-2.5").children(
-    h.div
-      .class(
-        "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl bg-gray-50 py-2 pr-2 pl-4 dark:bg-obsidian-800",
-      )
-      .children(
-        h.div
-          .class("flex min-w-0 flex-wrap items-center gap-2 text-[13px]")
-          .children(
-            isDemo && PealBadge(h, { label: "Demo mode", tone: "blue" }),
-            h.p
-              .class("text-gray-500 dark:text-obsidian-400")
-              .children(
-                h.span
-                  .class("font-medium text-gray-950 dark:text-white")
-                  .children(isDemo ? "Interactive sandbox" : "Sample week"),
-                isDemo ? " · Try anything, nothing is published." : ` · ${options.workspaceName}`,
-              ),
-          ),
-        h.div.class("flex flex-wrap items-center gap-1.5").children(
-          isDemo &&
-            options.onSignIn !== undefined &&
-            PealButton(h, {
-              children: ["Sign in"],
-              onPress: options.onSignIn,
-              size: "sm",
-              variant: "secondary",
-            }),
-          PealButton(h, {
-            children: ["Add connection"],
-            onPress: options.onAddConnection,
-            size: "sm",
-            variant: "ghost",
-          }),
-          PealButton(h, {
-            children: [options.mcpSnippetOpen ? "Hide MCP" : "Connect MCP"],
-            onPress: options.onToggleMcpSnippet,
-            size: "sm",
-            variant: "ghost",
-          }),
-          !isDemo &&
-            PealButton(h, {
-              ariaLabel: "Dismiss sample week notice",
-              children: ["Dismiss"],
-              onPress: options.onDismissSampleBanner,
-              size: "sm",
-              variant: "ghost",
-            }),
-        ),
+/** One line that says the content isn't real: the public demo, or the sample week of a new workspace. */
+export const OnboardingBanner = <M>(h: Html.H<M>, options: OnboardingBannerOptions<M>) =>
+  h.div
+    .attr("role", "note")
+    .class(
+      "flex items-center justify-between gap-4 rounded-xl bg-gray-50 py-2 pr-2 pl-4 text-sm text-gray-500 dark:bg-obsidian-800 dark:text-obsidian-300",
+    )
+    .children(
+      h.p.children(
+        options.demoMode
+          ? "This is a demo. Nothing you do here is published."
+          : "These are sample posts. They go away when you dismiss this.",
       ),
-    options.mcpSnippetOpen &&
-      h.div
-        .class(
-          "space-y-2 rounded-2xl border border-gray-200 bg-obsidian-950 p-4 text-gray-100 dark:border-obsidian-700",
-        )
-        .children(
-          h.div
-            .class("flex items-center justify-between gap-2 text-[11px] text-obsidian-400")
-            .children(
-              h.span.children(`MCP · OAuth 2.1 · ${displayEndpoint}`),
-              options.onCopyMcpSnippet !== undefined &&
-                PealCopyButton(h, {
-                  ariaLabel: "Copy MCP JSON config",
-                  copied: options.mcpCopied === true,
-                  onCopy: options.onCopyMcpSnippet,
-                }),
-            ),
-          PealCodeBlock(h, {
-            code: buildOnboardingMcpSnippet(options.mcpEndpointUrl),
-            lang: "json",
+      options.demoMode
+        ? PealButton(h, {
+            children: ["Sign in"],
+            onPress: options.onSignIn,
+            size: "sm",
+            variant: "secondary",
+          })
+        : PealButton(h, {
+            children: ["Dismiss"],
+            onPress: options.onDismissSampleBanner,
+            size: "sm",
+            variant: "secondary",
           }),
-        ),
-  );
-};
+    );

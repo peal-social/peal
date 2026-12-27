@@ -427,12 +427,15 @@ const makeComposerSceneComponent = (
         onTogglePlatform: () => ProbeMessage.Noop(),
         onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
         previewPlatform: model.previewPlatform,
-        savedNotice: model.savedCount > 0 ? `Draft saved (${String(model.savedCount)})` : null,
         timeZone: "UTC",
         xLinkPostsBlockedOnCloud,
       };
 
-      return h.div.children(ComposerView(h, options), ComposerStickyFooter(h, options));
+      return h.div.children(
+        ComposerView(h, options),
+        ComposerStickyFooter(h, options),
+        h.output.children(`Draft saved (${String(model.savedCount)})`),
+      );
     },
   });
 
@@ -1434,7 +1437,7 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
         fivePartScene
           .expect(
             Locator.text(
-              "Part 4 contains a link, and X link posts are blocked on Peal Cloud. Edit it through the API or MCP.",
+              "Part 4 contains a link, and X posts can't have links. Edit it through the API or MCP.",
             ),
           )
           .toExist();
@@ -1453,7 +1456,7 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
         fivePartScene
           .expect(
             Locator.text(
-              "Part 3 contains a link, and X link posts are blocked on Peal Cloud. Edit it through the API or MCP.",
+              "Part 3 contains a link, and X posts can't have links. Edit it through the API or MCP.",
             ),
           )
           .toExist();
@@ -1598,7 +1601,7 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
               ],
               reviewerName: "Alex",
               token: "rev_tok_4",
-              workspaceName: "Northstar",
+              title: "Northstar",
             }),
         });
 
@@ -2292,9 +2295,7 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
     assert.isFalse(cloud.xHasLink);
     assert.deepStrictEqual(
       cloud.platformValidations[0]?.issues.map((issue) => issue.message),
-      [
-        "Part 1 contains a link, and X link posts are blocked on Peal Cloud. Edit it through the API or MCP.",
-      ],
+      ["Part 1 contains a link, and X posts can't have links. Edit it through the API or MCP."],
     );
 
     const byo = evaluateComposerDraft(draft, testMediaAssets, false, xAccounts);

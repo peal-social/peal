@@ -278,11 +278,16 @@ const composerOf = (
         onTogglePlatform: noop,
         onToggleXLinkCapConfirmed: noop,
         previewPlatform: null,
-        savedNotice: null,
         timeZone: "UTC",
         xLinkPostsBlockedOnCloud: false,
       }),
   });
+
+/** Duplicating an open post goes back to the list, where the copy is. */
+const backToPublish = AppNavigation.Publish.push({
+  params: { workspace: "northstar" },
+  search: { view: "list" },
+});
 
 describe("network settings of a saved post", () => {
   it("stay as they were for every account when only the text changes", async () => {
@@ -743,6 +748,13 @@ describe("scheduling from the composer", () => {
       const { expected, live, post, story } = yield* openApproved(linkedIn);
       story.send(AppMessage.SavedComposerPost({ status: "scheduled" }));
       story.resolve(expected({ approvedRevision: 3 }), { data: { postId: post.id }, ok: true });
+      story.resolve(
+        AppNavigation.Publish.push({
+          params: { workspace: "northstar" },
+          search: { view: "list" },
+        }),
+        "navigated",
+      );
       story.resolve(HydrateWorkspaceCommand, {
         error: null,
         failedSections: [],
@@ -754,8 +766,20 @@ describe("scheduling from the composer", () => {
       assert.deepStrictEqual(saved?.targetOptionsByKey, { "linkedin:li_1": approved.li_1 });
 
       // The approval was for the opened version, so later saves go through the server again.
+      story.send(AppMessage.OpenedPostInComposer({ postId: post.id }));
+      story.resolve(
+        AppNavigation.PublishPost.push({ params: { postId: post.id, workspace: "northstar" } }),
+        "navigated",
+      );
       story.send(AppMessage.SavedComposerPost({ status: "scheduled" }));
       story.resolve(expected(), { data: { postId: post.id }, ok: true });
+      story.resolve(
+        AppNavigation.Publish.push({
+          params: { workspace: "northstar" },
+          search: { view: "list" },
+        }),
+        "navigated",
+      );
       story.resolve(HydrateWorkspaceCommand, {
         error: null,
         failedSections: [],
@@ -810,6 +834,15 @@ describe("scheduling from the composer", () => {
           story.send(AppMessage.SavedComposerPost({ status }));
           edit?.();
           story.resolve(SavePostCommand.make(args), { data: { postId: post.id }, ok: true });
+          if (status === "scheduled" && edit === undefined) {
+            story.resolve(
+              AppNavigation.Publish.push({
+                params: { workspace: "northstar" },
+                search: { view: "list" },
+              }),
+              "navigated",
+            );
+          }
           story.resolve(HydrateWorkspaceCommand, {
             error: null,
             failedSections: [],
@@ -1063,6 +1096,7 @@ describe("scheduling from the composer", () => {
           story.send(edit);
         }
         story.send(AppMessage.DuplicatedPost({ postId: "post_1" }));
+        story.resolve(backToPublish, "navigated");
         story.resolve(
           expected({
             altTextByMediaId,
@@ -1171,6 +1205,7 @@ describe("scheduling from the composer", () => {
         yt_1: { platform: "youtube", privacy: "private", tags: ["launch"] },
       });
       story.send(AppMessage.DuplicatedPost({ postId: post.id }));
+      story.resolve(backToPublish, "navigated");
       story.resolve(
         expected({
           editingPostId: null,
@@ -1195,6 +1230,7 @@ describe("scheduling from the composer", () => {
     Effect.gen(function* () {
       const { expectedArgs, live, post, story } = yield* openApproved(settings, connections);
       story.send(AppMessage.DuplicatedPost({ postId: post.id }));
+      story.resolve(backToPublish, "navigated");
       const copied = expectedArgs({
         editingPostId: null,
         existingTargetIdByKey: Object.fromEntries(

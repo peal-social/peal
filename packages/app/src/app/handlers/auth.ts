@@ -70,6 +70,92 @@ import {
   syncDraftsForWorkspace,
 } from "./shared.ts";
 
+interface OAuthProviderToggleState {
+  readonly configured: boolean;
+  readonly connected: boolean;
+  readonly connectedCount: number;
+  readonly label: "Google" | "GitHub";
+}
+
+const resolveProviderAccountState = (
+  account: WorkspaceSnapshot["account"],
+  provider: "google" | "github",
+  googleAuthEnabled: boolean,
+  githubAuthEnabled: boolean,
+): OAuthProviderToggleState => ({
+  configured: provider === "google" ? googleAuthEnabled : githubAuthEnabled,
+  connected: provider === "google" ? account.googleConnected : account.githubConnected,
+  connectedCount: (account.googleConnected ? 1 : 0) + (account.githubConnected ? 1 : 0),
+  label: provider === "google" ? "Google" : "GitHub",
+});
+
+const handleLiveOAuthProviderToggle = (
+  $: AppUpdate<"ToggledAccountOAuthProvider">,
+  provider: "google" | "github",
+  state: OAuthProviderToggleState,
+  seq: number,
+) => {
+  if (state.connected) {
+    return $.evolve({
+      nextSeq: seq + 1,
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        `${state.label} is already connected to this account`,
+        "info",
+      ),
+    });
+  }
+
+  if (!state.configured) {
+    return $.evolve({
+      nextSeq: seq + 1,
+      toasts: appendToast(
+        $.model.toasts,
+        seq,
+        `${state.label} isn't set up on this server`,
+        "info",
+      ),
+    });
+  }
+
+  return $.evolve({}).run(
+    StartSocialAuthCommand.make({
+      callbackPath: "/account/settings/security",
+      linkToAccount: true,
+      provider,
+    }).pipe(
+      Command.map((res) =>
+        AppMessage.RemoteActionCompleted({
+          error: res.ok ? null : res.error,
+          ok: res.ok,
+          successMessage: null,
+        }),
+      ),
+    ),
+  );
+};
+
+const buildDemoOAuthTogglePatch = (
+  account: WorkspaceSnapshot["account"],
+  provider: "google" | "github",
+  state: OAuthProviderToggleState,
+): { readonly account: WorkspaceSnapshot["account"]; readonly toastMessage: string } | null => {
+  if (state.connected && state.connectedCount <= 1) {
+    return null;
+  }
+
+  const nextConnected = !state.connected;
+
+  return {
+    account:
+      provider === "google"
+        ? { ...account, googleConnected: nextConnected }
+        : { ...account, githubConnected: nextConnected },
+    toastMessage: `${state.label} OAuth ${nextConnected ? "connected" : "disconnected"}`,
+  };
+};
+
 const startLiveSignOut = (
   $: AppUpdate<"SignedOut"> | AppUpdate<"SwitchedWelcomeAccount">,
   welcomeSwitch: boolean,
@@ -80,7 +166,6 @@ const startLiveSignOut = (
 
   return $.evolve({
     authSubmitting: true,
-    userMenuOpen: false,
     workspaceMenuOpen: false,
   }).run(
     SignOutSessionCommand.make().pipe(
@@ -282,7 +367,7 @@ export const authHandlers = {
       const ws = activeWorkspaceOf($.model.snapshot);
 
       return $.evolve({ authSubmitting: false }).run(
-        AppNavigation.Publish.push({
+        AppNavigation.WorkspaceIndex.push({
           params: { workspace: workspaceAddressOf($.model.snapshot, ws) },
         }).pipe(Command.asNoop),
       );
@@ -387,7 +472,7 @@ export const authHandlers = {
           toasts: appendToast(
             $.model.toasts,
             seq,
-            "Could not verify session",
+            "Couldn't check your session",
             "danger",
             sessionError,
           ),
@@ -705,7 +790,7 @@ export const authHandlers = {
       $.model.route._tag === "Signup"
     ) {
       commands.push(
-        AppNavigation.Publish.replace({
+        AppNavigation.WorkspaceIndex.replace({
           params: { workspace: workspaceAddressOf(hydratedSnapshot, matchedWorkspace) },
         }).pipe(Command.asNoop),
       );
@@ -740,7 +825,7 @@ export const authHandlers = {
   ChangedAccountAvatarDraft: (
     $: AppUpdate<"ChangedAccountAvatarDraft">,
     { initials }: AppMsg<"ChangedAccountAvatarDraft">,
-  ) => $.evolve({ acctAvatarDraft: initials, identityMediaMenuOpen: false }),
+  ) => $.evolve({ acctAvatarDraft: initials }),
 
   ChangedAccountDefaultWorkspaceDraft: (
     $: AppUpdate<"ChangedAccountDefaultWorkspaceDraft">,
@@ -907,9 +992,7 @@ export const authHandlers = {
     }
 
     if (requiresEmailVerification === true || !authenticated) {
-      const seq = $.model.nextSeq;
-      const notice =
-        "Account created. Check your inbox and click the verification link before signing in.";
+      const notice = `Account created. Open the link we mailed to ${$.model.authEmail.trim()}, then sign in.`;
 
       return $.evolve({
         authError: null,
@@ -922,10 +1005,8 @@ export const authHandlers = {
         authTwoFactorRequired: false,
         githubAuthEnabled: githubEnabled,
         googleAuthEnabled: googleEnabled,
-        nextSeq: seq + 1,
         oauthProviders,
         serverBillingEnabled: billingEnabled ?? $.model.serverBillingEnabled,
-        toasts: appendToast($.model.toasts, seq, "Check your email to verify your account", "info"),
       });
     }
 
@@ -1038,7 +1119,7 @@ export const authHandlers = {
       return evolvedSignedIn;
     }
 
-    const navCmd = AppNavigation.Publish.replace({
+    const navCmd = AppNavigation.WorkspaceIndex.replace({
       params: { workspace: workspaceAddressOf(hydratedSnapshot, firstWs) },
     }).pipe(Command.asNoop);
     if (shouldHydrateFirst) {
@@ -1085,7 +1166,9 @@ export const authHandlers = {
       toasts: appendToast($.model.toasts, seq, "Invitation accepted", "success"),
     }).run(
       makeSessionHydrateCommand($.model.sessionEpoch),
-      AppNavigation.Publish.replace({ params: { workspace: workspaceId } }).pipe(Command.asNoop),
+      AppNavigation.WorkspaceIndex.replace({ params: { workspace: workspaceId } }).pipe(
+        Command.asNoop,
+      ),
     );
   },
 
@@ -1135,15 +1218,15 @@ export const authHandlers = {
 
     if (!ok) {
       return $.evolve({
-        authError: error ?? "OAuth authorization failed. Check your session and try again.",
+        authError: error ?? "That didn't work. Sign in and start again from the app.",
         authSubmitting: false,
         nextSeq: seq + 1,
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "OAuth consent failed",
+          "Couldn't allow access",
           "danger",
-          error ?? "Could not complete OAuth consent.",
+          error ?? "Couldn't allow access. Start again from the app.",
         ),
       });
     }
@@ -1157,14 +1240,14 @@ export const authHandlers = {
       toasts: appendToast(
         $.model.toasts,
         seq,
-        accepted ? "OAuth 2.1 access granted" : "OAuth 2.1 request denied",
+        accepted ? "Access allowed" : "Access denied",
         accepted ? "success" : "info",
       ),
     });
 
     if (redirected !== true && workspace.slug.length > 0) {
       return consentNext.run(
-        AppNavigation.Publish.push({
+        AppNavigation.WorkspaceIndex.push({
           params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
         }).pipe(Command.asNoop),
       );
@@ -1181,12 +1264,7 @@ export const authHandlers = {
       if (password.length === 0) {
         return $.evolve({
           nextSeq: seq + 1,
-          toasts: appendToast(
-            $.model.toasts,
-            seq,
-            "Enter your current password to regenerate recovery codes",
-            "warning",
-          ),
+          toasts: appendToast($.model.toasts, seq, "Enter your current password first", "warning"),
         });
       }
 
@@ -1229,7 +1307,7 @@ export const authHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "Could not regenerate backup codes",
+          "Couldn't make new recovery codes",
           "danger",
           error ?? "Check your password and try again.",
         ),
@@ -1246,7 +1324,7 @@ export const authHandlers = {
         ...$.model.snapshot,
         account: { ...$.model.snapshot.account, mfaRecoveryRemaining: backupCodes.length },
       },
-      toasts: appendToast($.model.toasts, seq, "New recovery codes generated", "success"),
+      toasts: appendToast($.model.toasts, seq, "New recovery codes ready", "success"),
     });
   },
 
@@ -1268,7 +1346,7 @@ export const authHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "Could not update MFA",
+          "Could not change two-factor authentication",
           "danger",
           error ?? "Check your current password and try again.",
         ),
@@ -1304,7 +1382,7 @@ export const authHandlers = {
       toasts: appendToast(
         $.model.toasts,
         seq,
-        enabled ? "Authenticator app MFA enabled" : "Authenticator app MFA disabled",
+        enabled ? "Two-factor authentication is on" : "Two-factor authentication is off",
         "success",
       ),
     });
@@ -1320,7 +1398,7 @@ export const authHandlers = {
         modalSubmitting: false,
         submittingModalWorkspaceId: null,
         twoFactorSetupError:
-          error ?? "Invalid authenticator code. Check your app clock and try again.",
+          error ?? "That code didn't work. Check your phone's clock and try again.",
       });
     }
 
@@ -1343,7 +1421,7 @@ export const authHandlers = {
         },
       },
       submittingModalWorkspaceId: null,
-      toasts: appendToast($.model.toasts, seq, "Authenticator app MFA enabled", "success"),
+      toasts: appendToast($.model.toasts, seq, "Two-factor authentication is on", "success"),
       twoFactorSetupCode: "",
       twoFactorSetupError: null,
     });
@@ -1409,7 +1487,7 @@ export const authHandlers = {
       toasts: appendToast(
         $.model.toasts,
         seq,
-        "Could not revoke session",
+        "Couldn't sign out that device",
         "danger",
         error ?? "The server rejected this request.",
       ),
@@ -1429,7 +1507,7 @@ export const authHandlers = {
           sessions: $.model.snapshot.account.sessions.filter((session) => session.current),
         },
       },
-      toasts: appendToast($.model.toasts, seq, "All other sessions revoked", "info"),
+      toasts: appendToast($.model.toasts, seq, "Signed out everywhere else", "info"),
     });
 
     if (isLiveMutating($.model)) {
@@ -1491,7 +1569,7 @@ export const authHandlers = {
     ok
       ? $.evolve({ authSubmitting: false })
       : $.evolve({
-          authError: error ?? "No active SAML 2.0 identity provider found for that domain.",
+          authError: error ?? "No company sign-in is set up for that domain.",
           authSubmitting: false,
         }),
 
@@ -1531,7 +1609,7 @@ export const authHandlers = {
     let toastMessage = "Account settings updated";
 
     if (emailChanged && !nameChanged && !avatarChanged) {
-      toastMessage = "Verification link sent to new email";
+      toastMessage = "Open the link we mailed to your new address";
     } else if (nameChanged && !emailChanged && !avatarChanged) {
       toastMessage = "Account name updated";
     } else if (avatarChanged && !nameChanged && !emailChanged) {
@@ -1541,7 +1619,6 @@ export const authHandlers = {
     const next = $.evolve({
       acctEmailDraft: nextEmail,
       acctNameDraft: nextName,
-      identityMediaMenuOpen: false,
       nextSeq: seq + 1,
       snapshot: {
         ...$.model.snapshot,
@@ -1593,7 +1670,7 @@ export const authHandlers = {
           seq,
           "Could not sign out",
           "danger",
-          error ?? "Sign-out request failed. Your session may still be active — please try again.",
+          error ?? "You may still be signed in. Try again.",
         ),
       });
     }
@@ -1647,7 +1724,7 @@ export const authHandlers = {
     if (mode === "signup" && $.model.serverBillingEnabled === true && !$.model.authTermsAccepted) {
       return $.evolve({
         authError:
-          "Please accept the Terms of Service and acknowledge the Privacy Policy to create an account.",
+          "Accept the Terms of Service and acknowledge the Privacy Policy to create an account.",
       });
     }
 
@@ -1732,7 +1809,7 @@ export const authHandlers = {
 
     return $.evolve({ authError: null, authNotice: null, authSubmitting: true }).run(
       VerifyTwoFactorCommand.make({
-        code: $.model.authTwoFactorCode.trim(),
+        code: $.model.authTwoFactorCode.replaceAll(/\s+/gu, ""),
         ...($.model.pendingOAuthQuery.length > 0
           ? { pendingOAuthQuery: $.model.pendingOAuthQuery }
           : {}),
@@ -1791,12 +1868,7 @@ export const authHandlers = {
       if (password.length === 0) {
         return $.evolve({
           nextSeq: seq + 1,
-          toasts: appendToast(
-            $.model.toasts,
-            seq,
-            "Enter your current password above to change MFA",
-            "warning",
-          ),
+          toasts: appendToast($.model.toasts, seq, "Enter your current password first", "warning"),
         });
       }
 
@@ -1825,7 +1897,7 @@ export const authHandlers = {
       toasts: appendToast(
         $.model.toasts,
         seq,
-        enabled ? "Authenticator app MFA enabled" : "Authenticator app MFA disabled",
+        enabled ? "Two-factor authentication is on" : "Two-factor authentication is off",
         "info",
       ),
     });
@@ -1861,81 +1933,28 @@ export const authHandlers = {
     $: AppUpdate<"ToggledAccountOAuthProvider">,
     { provider }: AppMsg<"ToggledAccountOAuthProvider">,
   ) => {
-    const acct = $.model.snapshot.account;
-    const connectedCount = (acct.googleConnected ? 1 : 0) + (acct.githubConnected ? 1 : 0);
+    const account = $.model.snapshot.account;
+    const state = resolveProviderAccountState(
+      account,
+      provider,
+      $.model.googleAuthEnabled,
+      $.model.githubAuthEnabled,
+    );
     const seq = $.model.nextSeq;
 
     if (isLiveMutating($.model)) {
-      const providerConfigured =
-        provider === "google" ? $.model.googleAuthEnabled : $.model.githubAuthEnabled;
-      if (!providerConfigured) {
-        return $.evolve({
-          nextSeq: seq + 1,
-          toasts: appendToast(
-            $.model.toasts,
-            seq,
-            `${provider === "google" ? "Google" : "GitHub"} OAuth is not configured on this server`,
-            "info",
-          ),
-        });
-      }
-
-      return $.evolve({}).run(
-        StartSocialAuthCommand.make({
-          callbackPath: "/account/settings/security",
-          provider,
-        }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
-          ),
-        ),
-      );
+      return handleLiveOAuthProviderToggle($, provider, state, seq);
     }
 
-    if (provider === "google") {
-      if (acct.googleConnected && connectedCount <= 1) {
-        return $.model;
-      }
-
-      const nextConnected = !acct.googleConnected;
-
-      return $.evolve({
-        nextSeq: seq + 1,
-        snapshot: {
-          ...$.model.snapshot,
-          account: { ...acct, googleConnected: nextConnected },
-        },
-        toasts: appendToast(
-          $.model.toasts,
-          seq,
-          nextConnected ? "Google OAuth connected" : "Google OAuth disconnected",
-          "info",
-        ),
-      });
-    }
-
-    if (acct.githubConnected && connectedCount <= 1) {
+    const patch = buildDemoOAuthTogglePatch(account, provider, state);
+    if (patch === null) {
       return $.model;
     }
 
-    const nextConnected = !acct.githubConnected;
-
     return $.evolve({
       nextSeq: seq + 1,
-      snapshot: {
-        ...$.model.snapshot,
-        account: { ...acct, githubConnected: nextConnected },
-      },
-      toasts: appendToast(
-        $.model.toasts,
-        seq,
-        nextConnected ? "GitHub OAuth connected" : "GitHub OAuth disconnected",
-        "info",
-      ),
+      snapshot: { ...$.model.snapshot, account: patch.account },
+      toasts: appendToast($.model.toasts, seq, patch.toastMessage, "info"),
     });
   },
 

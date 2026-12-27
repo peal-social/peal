@@ -2,7 +2,6 @@ import { adNetworkMeta } from "@peal/ui/app";
 import { Command } from "effect/ui";
 import type { LinkedInLoginKind, OAuthProvidersStatus } from "../../api/PealBackendClient.ts";
 import { appUrl, isLinkedInLoginKind, isTikTokAdsConfigured } from "../../api/PealBackendClient.ts";
-import { defaultConnectionsDisplayProps } from "../../features/settings/WorkspaceSettingsViews.ts";
 import { workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
 import {
@@ -24,9 +23,7 @@ import {
 import {
   activeWorkspaceOf,
   appendToast,
-  AppNavigation,
   copyTextSafely,
-  toggleDisplayProp,
   updateActiveWorkspace,
   updateWorkspaceById,
 } from "../AppHelpers.ts";
@@ -81,8 +78,8 @@ const linkedInDisplayLabel = (loginKind: LinkedInLoginKind): string =>
 
 const byoXReconnectToastDescription = (count: number): string =>
   count === 1
-    ? "1 existing X account is connected with a different X app. Reconnect it in Settings → Connections to publish through your BYO X App."
-    : `${String(count)} existing X accounts are connected with a different X app. Reconnect them in Settings → Connections to publish through your BYO X App.`;
+    ? "1 X account still uses another app. Reconnect it in Settings > Connections to publish through yours."
+    : `${String(count)} X accounts still use another app. Reconnect them in Settings > Connections to publish through yours.`;
 
 export const connectionsHandlers = {
   ByoXAppUpdatedRemote: (
@@ -112,9 +109,9 @@ export const connectionsHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "BYO X App update failed",
+          "Couldn't save your X app",
           "danger",
-          error ?? "Could not update BYO X App credentials.",
+          error ?? "Check the client ID and secret, then try again.",
         ),
       });
     }
@@ -141,9 +138,9 @@ export const connectionsHandlers = {
         return appendToast(
           $.model.toasts,
           seq,
-          "BYO X App credentials removed",
+          "X app removed",
           "info",
-          "Reconnect any X accounts that were connected with that app in Settings → Connections to keep publishing.",
+          "Reconnect the X accounts that used it in Settings > Connections.",
         );
       }
 
@@ -151,13 +148,13 @@ export const connectionsHandlers = {
         return appendToast(
           $.model.toasts,
           seq,
-          "BYO X App saved — reconnect existing X accounts",
+          "X app saved. Reconnect your X accounts",
           "warning",
           byoXReconnectToastDescription(otherClientCount),
         );
       }
 
-      return appendToast($.model.toasts, seq, "BYO X App credentials saved", "success");
+      return appendToast($.model.toasts, seq, "X app saved", "success");
     })();
 
     const next = $.evolve({
@@ -218,10 +215,7 @@ export const connectionsHandlers = {
     { filter }: AppMsg<"ChangedConnectionsHealthFilter">,
   ) =>
     $.evolve({
-      activeFilterCategory: null,
       connectionsHealthFilter: filter,
-      filterPopoverQuery: "",
-      openFilterBarMenu: null,
     }),
 
   ChangedConnectionsPlatformFilter: (
@@ -229,10 +223,7 @@ export const connectionsHandlers = {
     { filter }: AppMsg<"ChangedConnectionsPlatformFilter">,
   ) =>
     $.evolve({
-      activeFilterCategory: null,
       connectionsPlatformFilter: filter,
-      filterPopoverQuery: "",
-      openFilterBarMenu: null,
     }),
 
   ChangedConnectionsSearch: (
@@ -240,19 +231,11 @@ export const connectionsHandlers = {
     { query }: AppMsg<"ChangedConnectionsSearch">,
   ) => $.evolve({ connectionsSearch: query }),
 
-  ChangedConnectionsSort: (
-    $: AppUpdate<"ChangedConnectionsSort">,
-    { sort }: AppMsg<"ChangedConnectionsSort">,
-  ) => $.evolve({ connectionsSort: sort }),
-
   ClearedConnectionsFilters: ($: AppUpdate<"ClearedConnectionsFilters">) =>
     $.evolve({
-      activeFilterCategory: null,
       connectionsHealthFilter: "all" as const,
       connectionsPlatformFilter: "all" as const,
       connectionsSearch: "",
-      filterPopoverQuery: "",
-      openFilterBarMenu: null,
     }),
 
   ClientConnectLinkCreated: (
@@ -277,9 +260,9 @@ export const connectionsHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "Could not create client connect link",
+          "Couldn't create the link",
           "danger",
-          error ?? "Server rejected client connect link request.",
+          error ?? "Try again in a minute.",
         ),
       });
     }
@@ -300,13 +283,7 @@ export const connectionsHandlers = {
         ? {
             copiedFieldId: "client-connect-link",
             nextSeq: seq + 1,
-            toasts: appendToast(
-              $.model.toasts,
-              seq,
-              "Client connect link generated & copied",
-              "success",
-              connectUrl,
-            ),
+            toasts: appendToast($.model.toasts, seq, "Client link copied", "success"),
           }
         : {}),
       snapshot: nextSnap,
@@ -327,7 +304,7 @@ export const connectionsHandlers = {
             AppMessage.RemoteActionCompleted({
               error: res.ok ? null : res.error,
               ok: res.ok,
-              successMessage: res.ok ? `Redirecting to ${network} Ads OAuth…` : null,
+              successMessage: res.ok ? `Opening ${network} Ads…` : null,
             }),
           ),
         ),
@@ -364,7 +341,7 @@ export const connectionsHandlers = {
           toasts: appendToast(
             $.model.toasts,
             seq,
-            `${platformLabel} OAuth is not configured on this server`,
+            `${platformLabel} isn't set up on this server`,
             "warning",
           ),
         });
@@ -381,7 +358,7 @@ export const connectionsHandlers = {
               AppMessage.RemoteActionCompleted({
                 error: res.ok ? null : res.error,
                 ok: res.ok,
-                successMessage: res.ok ? `Redirecting to ${platformLabel} OAuth…` : null,
+                successMessage: res.ok ? `Opening ${platformLabel}…` : null,
               }),
             ),
           ),
@@ -395,12 +372,7 @@ export const connectionsHandlers = {
       ) {
         return $.evolve({
           nextSeq: seq + 1,
-          toasts: appendToast(
-            $.model.toasts,
-            seq,
-            "Use the Bluesky App Password form below to connect",
-            "info",
-          ),
+          toasts: appendToast($.model.toasts, seq, "Use the app password form below", "info"),
         });
       }
 
@@ -416,8 +388,9 @@ export const connectionsHandlers = {
           Command.map((res) =>
             AppMessage.RemoteActionCompleted({
               error: res.ok ? null : res.error,
+              failureTitle: `${platformLabel} didn't connect`,
               ok: res.ok,
-              successMessage: res.ok ? `Redirecting to ${platformLabel} OAuth…` : null,
+              successMessage: res.ok ? `Opening ${platformLabel}…` : null,
             }),
           ),
         ),
@@ -480,7 +453,7 @@ export const connectionsHandlers = {
           ],
         };
       }),
-      toasts: appendToast($.model.toasts, seq, `Connected ${platformLabel} via OAuth`, "success"),
+      toasts: appendToast($.model.toasts, seq, `${platformLabel} connected`, "success"),
     });
   },
 
@@ -572,26 +545,6 @@ export const connectionsHandlers = {
       : next;
   },
 
-  OpenedClientConnectPreview: ($: AppUpdate<"OpenedClientConnectPreview">) => {
-    const workspace = activeWorkspaceOf($.model.snapshot);
-    const token = workspace.clientConnectLink.split("/connect/")[1]?.split("?")[0]?.trim() ?? "";
-
-    if (token.length === 0) {
-      const seq = $.model.nextSeq;
-
-      return $.evolve({
-        nextSeq: seq + 1,
-        toasts: appendToast($.model.toasts, seq, "Generate a client connect link first", "info"),
-      });
-    }
-
-    return $.evolve({
-      activeModal: "none" as const,
-      commandPaletteOpen: false,
-      commandQuery: "",
-    }).run(AppNavigation.Connect.push({ params: { token } }).pipe(Command.asNoop));
-  },
-
   PublicConnectLoaded: (
     $: AppUpdate<"PublicConnectLoaded">,
     {
@@ -666,7 +619,7 @@ export const connectionsHandlers = {
           toasts: appendToast(
             $.model.toasts,
             seq,
-            `${platformLabel} OAuth is not configured on this server`,
+            `${platformLabel} isn't set up on this server`,
             "warning",
           ),
         });
@@ -684,8 +637,9 @@ export const connectionsHandlers = {
           Command.map((res) =>
             AppMessage.RemoteActionCompleted({
               error: res.ok ? null : res.error,
+              failureTitle: `${platformLabel} didn't connect`,
               ok: res.ok,
-              successMessage: res.ok ? `Redirecting to ${platformLabel} OAuth…` : null,
+              successMessage: res.ok ? `Opening ${platformLabel}…` : null,
             }),
           ),
         ),
@@ -708,7 +662,7 @@ export const connectionsHandlers = {
             : connection,
         ),
       })),
-      toasts: appendToast($.model.toasts, seq, "OAuth connection reconnected", "success"),
+      toasts: appendToast($.model.toasts, seq, "Account reconnected", "success"),
     });
   },
 
@@ -745,9 +699,9 @@ export const connectionsHandlers = {
       toasts: appendToast(
         $.model.toasts,
         seq,
-        "BYO X App removed",
+        "X app removed",
         "info",
-        "Reconnect any X accounts that were connected with that app in Settings → Connections to keep publishing.",
+        "Reconnect the X accounts that used it in Settings > Connections.",
       ),
     });
   },
@@ -780,7 +734,7 @@ export const connectionsHandlers = {
             "threads",
             "bluesky",
           ],
-          label: `${workspace.name} Client Connect`,
+          label: workspace.name,
           workspaceId: workspace.id,
         }).pipe(
           Command.map((res) =>
@@ -804,16 +758,9 @@ export const connectionsHandlers = {
         ...ws,
         clientConnectLink: nextLink,
       })),
-      toasts: appendToast($.model.toasts, seq, "Client connect link reset", "success"),
+      toasts: appendToast($.model.toasts, seq, "New client link ready", "success"),
     });
   },
-
-  ResetConnectionsDisplay: ($: AppUpdate<"ResetConnectionsDisplay">) =>
-    $.evolve({
-      connectionsDisplayProps: [...defaultConnectionsDisplayProps],
-      connectionsOnlyExpiring: false,
-      connectionsSort: "name" as const,
-    }),
 
   SavedByoXApp: ($: AppUpdate<"SavedByoXApp">) => {
     const workspace = activeWorkspaceOf($.model.snapshot);
@@ -868,11 +815,11 @@ export const connectionsHandlers = {
           ? appendToast(
               $.model.toasts,
               seq,
-              "BYO X App saved — reconnect existing X accounts",
+              "X app saved. Reconnect your X accounts",
               "warning",
               byoXReconnectToastDescription(otherClientCount),
             )
-          : appendToast($.model.toasts, seq, "BYO X App credentials saved", "success"),
+          : appendToast($.model.toasts, seq, "X app saved", "success"),
     });
   },
 
@@ -886,7 +833,7 @@ export const connectionsHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          `${adNetworkMeta[network].label} OAuth connects in live mode`,
+          `${adNetworkMeta[network].label} can't be connected in the demo`,
           "info",
         ),
       });
@@ -904,7 +851,7 @@ export const connectionsHandlers = {
           AppMessage.RemoteActionCompleted({
             error: res.ok ? null : res.error,
             ok: res.ok,
-            successMessage: res.ok ? `Redirecting to ${network} Ads OAuth…` : null,
+            successMessage: res.ok ? `Opening ${network} Ads…` : null,
           }),
         ),
       ),
@@ -926,7 +873,7 @@ export const connectionsHandlers = {
     ) {
       return $.evolve({
         authError:
-          "Please accept the Terms of Service and acknowledge the Privacy Policy to create an account.",
+          "Accept the Terms of Service and acknowledge the Privacy Policy to create an account.",
       });
     }
 
@@ -971,11 +918,10 @@ export const connectionsHandlers = {
         }).pipe(
           Command.map((res) =>
             AppMessage.RemoteActionCompleted({
+              ...(res.ok ? { closeModal: true } : {}),
               error: res.ok ? null : res.error,
               ok: res.ok,
-              successMessage: res.ok
-                ? `Connected Bluesky account ${res.account?.handle ?? identifier}`
-                : null,
+              successMessage: res.ok ? `${res.account?.handle ?? identifier} connected` : null,
             }),
           ),
         ),
@@ -1008,19 +954,6 @@ export const connectionsHandlers = {
     });
   },
 
-  ToggledConnectionsDisplayProp: (
-    $: AppUpdate<"ToggledConnectionsDisplayProp">,
-    { propId }: AppMsg<"ToggledConnectionsDisplayProp">,
-  ) =>
-    $.evolve({
-      connectionsDisplayProps: toggleDisplayProp($.model.connectionsDisplayProps, propId),
-    }),
-
-  ToggledConnectionsOnlyExpiring: (
-    $: AppUpdate<"ToggledConnectionsOnlyExpiring">,
-    { onlyExpiring }: AppMsg<"ToggledConnectionsOnlyExpiring">,
-  ) => $.evolve({ connectionsOnlyExpiring: onlyExpiring }),
-
   RevokedConnectLink: (
     $: AppUpdate<"RevokedConnectLink">,
     { connectLinkId }: AppMsg<"RevokedConnectLink">,
@@ -1033,7 +966,7 @@ export const connectionsHandlers = {
     const updated = $.evolve({
       nextSeq: $.model.nextSeq + 1,
       snapshot: filteredSnapshot,
-      toasts: appendToast($.model.toasts, $.model.nextSeq, "Client connect link revoked", "info"),
+      toasts: appendToast($.model.toasts, $.model.nextSeq, "Client link revoked", "info"),
     });
 
     return isLiveMutating($.model)
@@ -1063,7 +996,7 @@ export const connectionsHandlers = {
       toasts: appendToast(
         $.model.toasts,
         seq,
-        enabled ? "X analytics opt-in enabled" : "X analytics opt-in paused",
+        enabled ? "Collecting X stats" : "X stats stopped",
         "info",
       ),
     });

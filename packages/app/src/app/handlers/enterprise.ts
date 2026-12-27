@@ -2,9 +2,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Command } from "effect/ui";
 import { EnterpriseBackendStateSchema } from "../../api/PealBackendClient.ts";
-import { defaultDevLogsDisplayProps } from "../../features/settings/DeveloperSettingsViews.ts";
 import { defaultWebhookEvents } from "../../features/settings/WebhookEventCatalog.ts";
-import { defaultAuditDisplayProps } from "../../features/settings/WorkspaceSettingsViews.ts";
 import {
   CreateApiKeyCommand,
   DeleteOAuthAppCommand,
@@ -26,7 +24,6 @@ import {
   appendToast,
   mergeEnterpriseStateIntoWorkspace,
   scopesForPreset,
-  toggleDisplayProp,
   updateActiveWorkspace,
   updateWorkspaceById,
 } from "../AppHelpers.ts";
@@ -120,7 +117,7 @@ export const enterpriseHandlers = {
           seq,
           "Could not create API key",
           "danger",
-          error ?? "Server rejected the API key request.",
+          error ?? "Try again in a minute.",
         ),
       });
     }
@@ -164,10 +161,7 @@ export const enterpriseHandlers = {
     { category }: AppMsg<"ChangedAuditCategory">,
   ) =>
     $.evolve({
-      activeFilterCategory: null,
       auditCategory: category,
-      filterPopoverQuery: "",
-      openFilterBarMenu: null,
     }),
 
   ChangedAuditSearch: (
@@ -175,18 +169,12 @@ export const enterpriseHandlers = {
     { query }: AppMsg<"ChangedAuditSearch">,
   ) => $.evolve({ auditSearch: query }),
 
-  ChangedAuditSort: ($: AppUpdate<"ChangedAuditSort">, { sort }: AppMsg<"ChangedAuditSort">) =>
-    $.evolve({ auditSort: sort }),
-
   ChangedDevLogKindFilter: (
     $: AppUpdate<"ChangedDevLogKindFilter">,
     { filter }: AppMsg<"ChangedDevLogKindFilter">,
   ) =>
     $.evolve({
-      activeFilterCategory: null,
       devLogKindFilter: filter,
-      filterPopoverQuery: "",
-      openFilterBarMenu: null,
     }),
 
   ChangedDevLogSearch: (
@@ -194,18 +182,12 @@ export const enterpriseHandlers = {
     { query }: AppMsg<"ChangedDevLogSearch">,
   ) => $.evolve({ devLogSearch: query }),
 
-  ChangedDevLogSort: ($: AppUpdate<"ChangedDevLogSort">, { sort }: AppMsg<"ChangedDevLogSort">) =>
-    $.evolve({ devLogSort: sort }),
-
   ChangedDevLogStatusFilter: (
     $: AppUpdate<"ChangedDevLogStatusFilter">,
     { filter }: AppMsg<"ChangedDevLogStatusFilter">,
   ) =>
     $.evolve({
-      activeFilterCategory: null,
       devLogStatusFilter: filter,
-      filterPopoverQuery: "",
-      openFilterBarMenu: null,
     }),
 
   ChangedMcpClientTab: (
@@ -260,21 +242,15 @@ export const enterpriseHandlers = {
 
   ClearedAuditFilters: ($: AppUpdate<"ClearedAuditFilters">) =>
     $.evolve({
-      activeFilterCategory: null,
       auditCategory: "all" as const,
       auditSearch: "",
-      filterPopoverQuery: "",
-      openFilterBarMenu: null,
     }),
 
   ClearedDevLogFilters: ($: AppUpdate<"ClearedDevLogFilters">) =>
     $.evolve({
-      activeFilterCategory: null,
       devLogKindFilter: "all" as const,
       devLogSearch: "",
       devLogStatusFilter: "all" as const,
-      filterPopoverQuery: "",
-      openFilterBarMenu: null,
     }),
 
   CreatedApiKey: ($: AppUpdate<"CreatedApiKey">) => {
@@ -495,7 +471,7 @@ export const enterpriseHandlers = {
           ...ws.webhooks,
         ],
       })),
-      toasts: appendToast($.model.toasts, seq, "Webhook endpoint created", "success"),
+      toasts: appendToast($.model.toasts, seq, "Webhook created", "success"),
     });
   },
 
@@ -511,7 +487,7 @@ export const enterpriseHandlers = {
             AppMessage.EnterpriseStateHydrated({
               authoritative: true,
               error: res.ok ? null : res.error,
-              notice: res.ok ? "OAuth application deleted" : null,
+              notice: res.ok ? "App deleted" : null,
               ...(res.ok && clientId !== undefined ? { revokedClientId: clientId } : {}),
               state: res.state,
               workspaceId: workspace.id,
@@ -528,7 +504,7 @@ export const enterpriseHandlers = {
         ...ws,
         oauthApps: ws.oauthApps.filter((app) => app.id !== appId),
       })),
-      toasts: appendToast($.model.toasts, seq, "OAuth application deleted", "info"),
+      toasts: appendToast($.model.toasts, seq, "App deleted", "info"),
     });
   },
 
@@ -544,7 +520,7 @@ export const enterpriseHandlers = {
       nextSeq: seq + 1,
       openRowMenuId: null,
       snapshot: nextSnap,
-      toasts: appendToast($.model.toasts, seq, "Webhook endpoint deleted", "info"),
+      toasts: appendToast($.model.toasts, seq, "Webhook deleted", "info"),
     });
 
     if (isLiveMutating($.model)) {
@@ -602,7 +578,7 @@ export const enterpriseHandlers = {
       return $.evolve({
         ...settled,
         nextSeq: seq + 1,
-        toasts: appendToast($.model.toasts, seq, "Action failed", "danger", error),
+        toasts: appendToast($.model.toasts, seq, "That didn't work", "danger", error),
       });
     }
 
@@ -690,9 +666,9 @@ export const enterpriseHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "Could not register OAuth application",
+          "Couldn't register the app",
           "danger",
-          error ?? "Server rejected the OAuth app registration.",
+          error ?? "Check the redirect address, then try again.",
         ),
       });
     }
@@ -759,7 +735,7 @@ export const enterpriseHandlers = {
           seq,
           "Could not create webhook",
           "danger",
-          error ?? "Server rejected webhook endpoint.",
+          error ?? "Check the address, then try again.",
         ),
       });
     }
@@ -792,23 +768,10 @@ export const enterpriseHandlers = {
       isTargetActive,
       nextSnap,
       secret,
-      toastTitle: "Webhook endpoint created",
+      toastTitle: "Webhook created",
       workspaceId,
     });
   },
-
-  ResetAuditDisplay: ($: AppUpdate<"ResetAuditDisplay">) =>
-    $.evolve({
-      auditDisplayProps: [...defaultAuditDisplayProps],
-      auditSort: "newest" as const,
-    }),
-
-  ResetDevLogsDisplay: ($: AppUpdate<"ResetDevLogsDisplay">) =>
-    $.evolve({
-      devLogSort: "newest" as const,
-      devLogsDisplayProps: [...defaultDevLogsDisplayProps],
-      devLogsShowChart: true,
-    }),
 
   RevokedApiKey: ($: AppUpdate<"RevokedApiKey">, { keyId }: AppMsg<"RevokedApiKey">) => {
     const seq = $.model.nextSeq;
@@ -853,7 +816,7 @@ export const enterpriseHandlers = {
             AppMessage.EnterpriseStateHydrated({
               authoritative: true,
               error: res.ok ? null : res.error,
-              notice: res.ok ? "OAuth application revoked" : null,
+              notice: res.ok ? "App revoked" : null,
               ...(res.ok && clientId !== undefined ? { revokedClientId: clientId } : {}),
               state: res.state,
               workspaceId: workspace.id,
@@ -872,7 +835,7 @@ export const enterpriseHandlers = {
           app.id === appId ? { ...app, status: "revoked" as const } : app,
         ),
       })),
-      toasts: appendToast($.model.toasts, seq, "OAuth application revoked", "info"),
+      toasts: appendToast($.model.toasts, seq, "App revoked", "info"),
     });
   },
 
@@ -912,13 +875,13 @@ export const enterpriseHandlers = {
       activeModal: "tokenReveal" as const,
       copiedFieldId: null,
       nextSeq: seq + 1,
-      revealTokenLabel: "SCIM bearer token",
+      revealTokenLabel: "Directory sync token",
       revealTokenValue: fullSecret,
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
         ...ws,
         scim: { ...ws.scim, tokenPrefix: prefix },
       })),
-      toasts: appendToast($.model.toasts, seq, "SCIM bearer token rotated", "success"),
+      toasts: appendToast($.model.toasts, seq, "New directory sync token ready", "success"),
     });
   },
 
@@ -971,7 +934,7 @@ export const enterpriseHandlers = {
           hook.id === webhookId ? { ...hook, signingSecret: nextSecret } : hook,
         ),
       })),
-      toasts: appendToast($.model.toasts, seq, "Webhook signing secret rotated", "success"),
+      toasts: appendToast($.model.toasts, seq, "New signing secret ready", "success"),
     });
   },
 
@@ -996,7 +959,7 @@ export const enterpriseHandlers = {
             toasts: appendToast(
               $.model.toasts,
               seq,
-              verified ? "SAML domain DNS verified" : "DNS TXT record not found yet",
+              verified ? "Domain verified" : "Peal can't see the TXT record yet",
               verified ? "success" : "warning",
               verified ? undefined : (reason ?? error ?? undefined),
             ),
@@ -1037,7 +1000,7 @@ export const enterpriseHandlers = {
             AppMessage.EnterpriseStateHydrated({
               authoritative: true,
               error: res.ok ? null : res.error,
-              notice: res.ok ? (res.registrationWarning ?? "SAML SSO configuration saved") : null,
+              notice: res.ok ? (res.registrationWarning ?? "Single sign-on saved") : null,
               state: res.state,
               workspaceId: workspace.id,
             }),
@@ -1060,7 +1023,7 @@ export const enterpriseHandlers = {
           metadataUrl: url,
         },
       })),
-      toasts: appendToast($.model.toasts, seq, "SAML SSO configuration saved", "success"),
+      toasts: appendToast($.model.toasts, seq, "Single sign-on saved", "success"),
     });
   },
 
@@ -1084,9 +1047,9 @@ export const enterpriseHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "Could not rotate SCIM token",
+          "Couldn't make a new token",
           "danger",
-          error ?? "Server rejected SCIM token rotation.",
+          error ?? "Try again in a minute.",
         ),
       });
     }
@@ -1102,9 +1065,9 @@ export const enterpriseHandlers = {
             activeModal: "tokenReveal" as const,
             copiedFieldId: null,
             nextSeq: seq + 1,
-            revealTokenLabel: "SCIM bearer token",
+            revealTokenLabel: "Directory sync token",
             revealTokenValue: token,
-            toasts: appendToast($.model.toasts, seq, "SCIM bearer token rotated", "success"),
+            toasts: appendToast($.model.toasts, seq, "New directory sync token ready", "success"),
           }
         : {}),
       snapshot: nextSnapshot,
@@ -1128,7 +1091,7 @@ export const enterpriseHandlers = {
       return $.evolve({
         nextSeq: seq + 1,
         openRowMenuId: null,
-        toasts: appendToast($.model.toasts, seq, "Sending test webhook…", "info"),
+        toasts: appendToast($.model.toasts, seq, "Sending a test event…", "info"),
       }).run(
         SendTestWebhookCommand.make({
           endpointId: webhookId,
@@ -1160,7 +1123,7 @@ export const enterpriseHandlers = {
             : hook,
         ),
       })),
-      toasts: appendToast($.model.toasts, seq, "Test webhook delivered (200 OK)", "success"),
+      toasts: appendToast($.model.toasts, seq, "Test event delivered", "success"),
     });
   },
 
@@ -1186,9 +1149,9 @@ export const enterpriseHandlers = {
       toasts: appendToast(
         $.model.toasts,
         seq,
-        ok ? "Test webhook queued" : "Test webhook failed",
+        ok ? "Test event on its way" : "Test event failed",
         ok ? "success" : "danger",
-        ok ? deliveryStatus : (error ?? "Server rejected the test webhook."),
+        ok ? deliveryStatus : (error ?? "Try again in a minute."),
       ),
     });
   },
@@ -1205,28 +1168,10 @@ export const enterpriseHandlers = {
     return $.evolve({ apiKeyScopes: nextScopes });
   },
 
-  ToggledAuditDisplayProp: (
-    $: AppUpdate<"ToggledAuditDisplayProp">,
-    { propId }: AppMsg<"ToggledAuditDisplayProp">,
-  ) => $.evolve({ auditDisplayProps: toggleDisplayProp($.model.auditDisplayProps, propId) }),
-
-  ToggledDevLogsDisplayProp: (
-    $: AppUpdate<"ToggledDevLogsDisplayProp">,
-    { propId }: AppMsg<"ToggledDevLogsDisplayProp">,
-  ) => $.evolve({ devLogsDisplayProps: toggleDisplayProp($.model.devLogsDisplayProps, propId) }),
-
-  ToggledDevLogsVolumeChart: (
-    $: AppUpdate<"ToggledDevLogsVolumeChart">,
-    { show }: AppMsg<"ToggledDevLogsVolumeChart">,
-  ) => $.evolve({ devLogsShowChart: show }),
-
   ToggledExpandedDevLog: (
     $: AppUpdate<"ToggledExpandedDevLog">,
     { logId }: AppMsg<"ToggledExpandedDevLog">,
   ) => $.evolve({ expandedDevLogId: $.model.expandedDevLogId === logId ? null : logId }),
-
-  ToggledMcpSnippet: ($: AppUpdate<"ToggledMcpSnippet">) =>
-    $.evolve({ mcpSnippetOpen: !$.model.mcpSnippetOpen }),
 
   ToggledSamlEnabled: (
     $: AppUpdate<"ToggledSamlEnabled">,
@@ -1253,7 +1198,7 @@ export const enterpriseHandlers = {
               error: res.ok ? null : res.error,
               notice: res.ok
                 ? (res.registrationWarning ??
-                  (enabled ? "SAML 2.0 SSO enabled" : "SAML 2.0 SSO disabled"))
+                  (enabled ? "Single sign-on is on" : "Single sign-on is off"))
                 : null,
               state: res.state,
               workspaceId: workspace.id,
@@ -1272,7 +1217,7 @@ export const enterpriseHandlers = {
       toasts: appendToast(
         $.model.toasts,
         seq,
-        enabled ? "SAML 2.0 SSO enabled" : "SAML 2.0 SSO disabled",
+        enabled ? "Single sign-on is on" : "Single sign-on is off",
         "info",
       ),
     });
@@ -1286,9 +1231,7 @@ export const enterpriseHandlers = {
     const workspace = activeWorkspaceOf($.model.snapshot);
 
     if (isLiveMutating($.model)) {
-      const scimSuccessNotice = enabled
-        ? "SCIM directory sync enabled"
-        : "SCIM directory sync paused";
+      const scimSuccessNotice = enabled ? "Directory sync is on" : "Directory sync is off";
 
       return $.evolve({ nextSeq: seq + 1 }).run(
         ToggleScimCommand.make({ enabled, workspaceId: workspace.id }).pipe(
@@ -1314,7 +1257,7 @@ export const enterpriseHandlers = {
       toasts: appendToast(
         $.model.toasts,
         seq,
-        enabled ? "SCIM directory sync enabled" : "SCIM directory sync paused",
+        enabled ? "Directory sync is on" : "Directory sync is off",
         "info",
       ),
     });
@@ -1335,7 +1278,7 @@ export const enterpriseHandlers = {
           hook.id === webhookId ? { ...hook, active: !hook.active } : hook,
         ),
       })),
-      toasts: appendToast($.model.toasts, seq, "Webhook status updated", "info"),
+      toasts: appendToast($.model.toasts, seq, "Webhook updated", "info"),
     });
   },
 
@@ -1362,7 +1305,7 @@ export const enterpriseHandlers = {
           ...ws,
           samlSso: { ...ws.samlSso, domainVerified: true },
         })),
-        toasts: appendToast($.model.toasts, seq, "SAML domain verified (demo)", "success"),
+        toasts: appendToast($.model.toasts, seq, "Domain verified", "success"),
       });
     }
 
@@ -1415,9 +1358,9 @@ export const enterpriseHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "Could not rotate webhook secret",
+          "Couldn't make a new secret",
           "danger",
-          error ?? "Server rejected webhook secret rotation.",
+          error ?? "Try again in a minute.",
         ),
       });
     }
@@ -1434,7 +1377,7 @@ export const enterpriseHandlers = {
       isTargetActive,
       nextSnap,
       secret,
-      toastTitle: "Webhook signing secret rotated",
+      toastTitle: "New signing secret ready",
       workspaceId,
     });
   },

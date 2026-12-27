@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
+import { renderFieldFeedback, resolveFieldFeedback } from "./PealField.ts";
 import { PealFieldLabel } from "./PealFieldLabel.ts";
 import { PealIcon, pealIcons } from "./PealIcon.ts";
 
@@ -14,7 +15,9 @@ export interface PealSelectOptions<M> {
   /** Id of the text that explains the choice, for screen readers. */
   readonly describedBy?: string;
   readonly disabled?: boolean;
+  readonly error?: string | null;
   readonly hideLabel?: boolean;
+  readonly hint?: string;
   readonly id: string;
   readonly label: string;
   readonly onChange: (value: string) => M | undefined;
@@ -28,16 +31,23 @@ export interface PealSelectOptions<M> {
 export const PealSelect = <M>(h: Html.H<M>, options: PealSelectOptions<M>) => {
   const isSmall = options.size === "sm";
   const isDisabled = options.disabled === true;
+  const feedback = resolveFieldFeedback({
+    ariaDescribedBy: options.describedBy,
+    error: options.error,
+    hint: options.hint,
+    id: options.id,
+  });
 
   return h.div
     .key(options.id)
-    .class(cx("space-y-1.5", options.className))
+    .class(cx("space-y-2", options.className))
     .children(
       PealFieldLabel(h, options),
       h.div.class("relative").children(
         h.select
           .attrs({
-            "aria-describedby": options.describedBy,
+            "aria-describedby": feedback.describedBy,
+            "aria-invalid": feedback.hasError ? "true" : undefined,
             "data-slot": "select",
             disabled: isDisabled ? "" : undefined,
             id: options.id,
@@ -46,12 +56,12 @@ export const PealSelect = <M>(h: Html.H<M>, options: PealSelectOptions<M>) => {
           })
           .class(
             cx(
-              "block w-full appearance-none border border-gray-200 bg-white text-gray-950 shadow-xs transition-[border-color,box-shadow] duration-150",
-              "focus:border-blue-400 focus:outline-none focus:ring-[3px] focus:ring-blue-500/15",
-              "dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-white dark:focus:border-obsidian-500 dark:focus:ring-obsidian-500/20",
-              isSmall
-                ? "h-8 rounded-lg pr-8 pl-3 text-xs font-medium"
-                : "h-10 rounded-xl pr-9 pl-3.5 text-sm",
+              "block w-full appearance-none border bg-white text-gray-950 shadow-xs transition-[border-color,box-shadow] duration-150",
+              "focus:outline-none focus:ring-[3px] dark:bg-obsidian-800 dark:text-white",
+              feedback.hasError
+                ? "border-red-400 focus:border-red-500 focus:ring-red-500/20"
+                : "border-gray-200 focus:border-blue-400 focus:ring-blue-500/15 dark:border-obsidian-700 dark:focus:border-blue-400 dark:focus:ring-blue-400/20",
+              isSmall ? "h-8 rounded-lg pr-8 pl-3 text-sm" : "h-10 rounded-xl pr-9 pl-3 text-sm",
               isDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
             ),
           )
@@ -75,5 +85,6 @@ export const PealSelect = <M>(h: Html.H<M>, options: PealSelectOptions<M>) => {
           ),
         ),
       ),
+      renderFieldFeedback(h, feedback),
     );
 };

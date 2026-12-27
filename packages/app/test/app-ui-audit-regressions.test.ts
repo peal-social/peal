@@ -23,6 +23,7 @@ import {
 } from "../src/app/MediaProbe.ts";
 import { AdsView } from "../src/features/ads/AdsView.ts";
 import { AnalyticsView, buildOrganicCsv } from "../src/features/analytics/AnalyticsView.ts";
+import { AuthScreenView } from "../src/features/auth/AuthViews.ts";
 import {
   evaluateComposerDraft,
   makeDefaultComposerDraft,
@@ -35,6 +36,8 @@ import {
   AccountGeneralSettingsView,
   formatSessionDeviceLabel,
 } from "../src/features/settings/AccountSettingsViews.ts";
+import { DeveloperLogsSettingsView } from "../src/features/settings/DeveloperSettingsViews.ts";
+import { WorkspaceMembersSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import {
@@ -75,8 +78,6 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
             AnalyticsView(h, {
               activeMetric: "views",
               chartRange: "14d",
-              csvCopied: false,
-              csvPreviewOpen: true,
               hoveredChartIndex: null,
               isDemoMode: false,
               metrics: [
@@ -93,12 +94,11 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
                   views: 4_250,
                 },
               ],
-              onCopyCsv: ProbeMessage.Noop(),
+              onDownloadCsv: ProbeMessage.Noop(),
               onHoverChartPoint: () => ProbeMessage.Noop(),
               onSelectChartRange: () => ProbeMessage.Noop(),
               onSelectMetric: () => ProbeMessage.Noop(),
               onSelectOriginFilter: () => ProbeMessage.Noop(),
-              onToggleCsvPreview: ProbeMessage.Noop(),
               originFilter: "all",
             }),
         });
@@ -110,11 +110,6 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
         assert.notInclude(liveAnalyticsHtml, 'aria-label="Chart time range"');
         assert.notInclude(liveAnalyticsHtml, 'role="img"');
         assert.notInclude(liveAnalyticsHtml, "organic-views-grad-primary");
-        assert.include(
-          liveAnalyticsHtml,
-          "post_id,title,platform,origin,published_date,impressions,likes,comments,shares,views",
-        );
-
         const csv = buildOrganicCsv([
           {
             comments: 1,
@@ -263,7 +258,6 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
         assert.include(liveAdsHtml, "KWD 1.250");
         assert.include(liveAdsHtml, "¥5,000 · €450 · KWD 1.250");
         assert.notInclude(liveAdsHtml, "$50");
-        assert.include(liveAdsHtml, "3 currencies");
       }),
   );
 
@@ -566,7 +560,6 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
           },
           view: (h, model) =>
             PublishView(h, {
-              activeFilterCategory: null,
               calendarRange: "week",
               composer: {
                 connections: northstar.connections,
@@ -590,18 +583,11 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
                 onTogglePlatform: () => ProbeMessage.Noop(),
                 onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
                 previewPlatform: null,
-                savedNotice: null,
                 timeZone: northstar.timezone,
                 xLinkPostsBlockedOnCloud: true,
               },
               composerOpen: model.open,
-              density: "cards",
-              displayProps: ["preview", "platforms"],
-              filterQuery: "",
-              onBackFilterCategory: ProbeMessage.Noop(),
               onBoostPost: () => ProbeMessage.Noop(),
-              onChangeDensity: () => ProbeMessage.Noop(),
-              onChangeFilterQuery: () => ProbeMessage.Noop(),
               onChangePlatformFilter: () => ProbeMessage.Noop(),
               onChangeSearchQuery: () => ProbeMessage.Noop(),
               onChangeSort: () => ProbeMessage.Noop(),
@@ -613,22 +599,15 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
               onCreatePost: ProbeMessage.Noop(),
               onDeletePost: () => ProbeMessage.Noop(),
               onDuplicatePost: () => ProbeMessage.Noop(),
-              onOpenFilterCategory: () => ProbeMessage.Noop(),
               onOpenPost: () => ProbeMessage.Noop(),
-              onResetDisplay: ProbeMessage.Noop(),
               onRetryFailedPost: () => ProbeMessage.Noop(),
               onSelectCalendarRange: () => ProbeMessage.Noop(),
               onSelectViewMode: () => ProbeMessage.Noop(),
-              onToggleDisplayProp: () => ProbeMessage.Noop(),
-              onToggleFilterBarMenu: () => ProbeMessage.Noop(),
               onToggleRowMenu: () => ProbeMessage.Noop(),
-              onToggleShowPublished: () => ProbeMessage.Noop(),
-              openFilterBarMenu: null,
               openRowMenuId: null,
               platformFilter: "all",
               posts: northstar.posts,
               searchQuery: "",
-              showPublished: true,
               sort: "soonest",
               statusFilter: "all",
               timezone: northstar.timezone,
@@ -756,7 +735,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
               ],
               reviewerName: "Dana Sterling",
               token: "tok_review_thread",
-              workspaceName: "Launch Week Batch",
+              title: "Launch Week Batch",
             }),
         });
 
@@ -859,14 +838,14 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
           view: (h) =>
             h.div.children(
               OverviewView(h, {
+                onCreatePost: ProbeMessage.Noop(),
                 onOpenAds: ProbeMessage.Noop(),
                 onOpenAnalytics: ProbeMessage.Noop(),
                 onOpenConnections: ProbeMessage.Noop(),
                 onOpenPost: () => ProbeMessage.Noop(),
                 onOpenPublish: ProbeMessage.Noop(),
-                onOpenPublishQueue: ProbeMessage.Noop(),
+                onOpenReviews: ProbeMessage.Noop(),
                 onOpenSecurity: ProbeMessage.Noop(),
-                onRevokeReviewBatch: () => ProbeMessage.Noop(),
                 workspace: ws,
               }),
               AccountGeneralSettingsView(h, {
@@ -893,23 +872,17 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
                 },
                 accountDeleted: false,
                 avatarDraft: "JD",
-                avatarMenuOpen: true,
                 copiedFieldId: null,
                 defaultWorkspaceDraft: "acme",
-                emailDraft: "jane.doe@acme.example",
                 isDemoMode: false,
                 nameDraft: "Jane Doe",
                 onChangeAvatarDraft: () => ProbeMessage.Noop(),
                 onChangeDefaultWorkspaceDraft: () => ProbeMessage.Noop(),
-                onChangeEmailDraft: () => ProbeMessage.Noop(),
                 onChangeNameDraft: () => ProbeMessage.Noop(),
-                onCloseAvatarMenu: ProbeMessage.Noop(),
                 onCopyUserId: ProbeMessage.Noop(),
                 onOpenDeleteAccountModal: ProbeMessage.Noop(),
                 onSaveAccountDefaultWorkspace: ProbeMessage.Noop(),
                 onSaveAccountIdentity: ProbeMessage.Noop(),
-                onSelectAvatarFile: () => ProbeMessage.Noop(),
-                onToggleAvatarMenu: ProbeMessage.Noop(),
                 workspaces: [ws],
               }),
             ),
@@ -1078,7 +1051,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
           assert.include(accountsHtml, "Connect Google Ads");
           assert.include(accountsHtml, "Meta Ads");
           assert.include(accountsHtml, "Google Ads");
-          assert.include(overviewHtml, "Connect an ad account to view campaigns.");
+          assert.include(overviewHtml, "Connect an ad account to see its campaigns.");
           if (testCase.expectVisible) {
             assert.include(accountsHtml, "Connect TikTok Ads");
             assert.include(accountsHtml, "TikTok Ads");
@@ -1141,6 +1114,696 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
             const globals: { window?: Window } = globalThis;
             delete globals.window;
           }
+        }
+      }),
+  );
+});
+
+describe("Webapp UX audit & live reproduction regressions", () => {
+  it.effect(
+    "rejects empty, negative, and daily > monthly ad spend caps with a warning toast instead of coercing to zero",
+    () =>
+      Effect.gen(function* () {
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const northstar = snapshot.workspaces[0];
+        assert.isDefined(northstar);
+        const firstAccount = northstar.adAccounts[0];
+        assert.isDefined(firstAccount);
+
+        const seededWs = {
+          ...northstar,
+          adAccounts: northstar.adAccounts.map((acct) =>
+            acct.id === firstAccount.id
+              ? {
+                  ...acct,
+                  currency: "USD",
+                  dailyBudgetCapCents: 4950,
+                  monthlySpendCeilingCents: 100_000,
+                }
+              : acct,
+          ),
+        };
+
+        const story = yield* Story.make(App, {
+          route: AppRoute.Ads({ params: { workspace: "northstar" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/northstar/ads")));
+
+        story.loaded("persistedWorkspace", snapshot);
+        story.send(
+          AppMessage.BrowserSessionHydrated({
+            authenticated: true,
+            billingEnabled: true,
+            email: "maya@northstar.example",
+            githubEnabled: false,
+            googleEnabled: false,
+            name: "Maya Chen",
+            oauthProviders: null,
+            sessionEpoch: story.model.sessionEpoch,
+            sessions: [],
+            twoFactorEnabled: false,
+            userId: "usr_caps_validation",
+            workspaces: [seededWs],
+          }),
+        );
+
+        const invalidCases: readonly {
+          readonly daily: string;
+          readonly label: string;
+          readonly monthly?: string;
+        }[] = [
+          { daily: "", label: "empty daily cap" },
+          { daily: "-50", label: "negative daily cap" },
+          { daily: "1500", label: "daily cap exceeding monthly ceiling", monthly: "1000" },
+        ];
+
+        for (const testCase of invalidCases) {
+          const prevToastId = story.model.toasts.at(-1)?.id ?? null;
+
+          story.send(
+            AppMessage.ChangedAdAccountDailyCap({
+              accountId: firstAccount.id,
+              dollars: testCase.daily,
+            }),
+          );
+          if (testCase.monthly !== undefined) {
+            story.send(
+              AppMessage.ChangedAdAccountMonthlyCeiling({
+                accountId: firstAccount.id,
+                dollars: testCase.monthly,
+              }),
+            );
+          }
+          story.send(AppMessage.SavedAdAccountCaps({ accountId: firstAccount.id }));
+
+          const unchanged = story.model.snapshot.workspaces[0]?.adAccounts.find(
+            (acct) => acct.id === firstAccount.id,
+          );
+          assert.strictEqual(
+            unchanged?.dailyBudgetCapCents,
+            4950,
+            `${testCase.label}: daily cap must not coerce to 0 or overwrite`,
+          );
+          assert.strictEqual(
+            unchanged?.monthlySpendCeilingCents,
+            100_000,
+            `${testCase.label}: monthly ceiling must remain unchanged`,
+          );
+
+          const latestToast = story.model.toasts.at(-1);
+          assert.isDefined(latestToast, `${testCase.label}: should emit a toast`);
+          assert.notStrictEqual(
+            latestToast.id,
+            prevToastId,
+            `${testCase.label}: should append a fresh toast`,
+          );
+          assert.strictEqual(
+            latestToast.tone,
+            "warning",
+            `${testCase.label}: toast should be a warning`,
+          );
+          assert.notStrictEqual(
+            latestToast.title,
+            "Caps saved",
+            `${testCase.label}: must not report caps as updated`,
+          );
+        }
+      }),
+  );
+
+  it.live(
+    "shows a filtered empty state with Clear filter in AnalyticsView when metrics exist for another origin",
+    () =>
+      Effect.gen(function* () {
+        const FilterMsg = UiSchema.TaggedEnum({
+          ClearFilter: {},
+          Noop: {},
+        });
+        const AnalyticsFilterHarness = Html.component({
+          message: FilterMsg,
+          model: Schema.Struct({
+            originFilter: Schema.Literals(["all", "peal", "native"]),
+          }),
+          name: "AnalyticsFilterHarness",
+        }).make({
+          init: () => ({ originFilter: "native" as const }),
+          update: {
+            ClearFilter: ($) => $.evolve({ originFilter: "all" as const }),
+
+            Noop: ($) => $.model,
+          },
+          view: (h, model) =>
+            AnalyticsView(h, {
+              activeMetric: "impressions",
+              chartRange: "14d",
+              hoveredChartIndex: null,
+              isDemoMode: false,
+              metrics: [
+                {
+                  comments: 6,
+                  impressions: 2400,
+                  likes: 120,
+                  origin: "peal",
+                  platform: "linkedin",
+                  postId: "post_peal_only",
+                  postTitle: "Peal Published Release Note",
+                  publishedDate: "2026-12-20",
+                  shares: 9,
+                  views: 0,
+                },
+              ],
+              onDownloadCsv: ProbeMessage.Noop(),
+              onHoverChartPoint: () => FilterMsg.Noop(),
+              onSelectChartRange: () => FilterMsg.Noop(),
+              onSelectMetric: () => FilterMsg.Noop(),
+              onSelectOriginFilter: () => FilterMsg.ClearFilter(),
+              originFilter: model.originFilter,
+            }),
+        });
+
+        const { html } = yield* HtmlServer.renderToHtml(AnalyticsFilterHarness, {});
+        assert.include(html, "No matching posts");
+        assert.include(html, "Clear filter");
+        assert.notInclude(html, "No analytics yet");
+
+        const play = yield* HtmlPlay.make(AnalyticsFilterHarness, {});
+        yield* play.click(HtmlLocator.role("button", { name: "Clear filter" }));
+        assert.strictEqual(play.root.model()?.originFilter, "all");
+      }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it.effect(
+    "blocks Ready status and disables Schedule and Send for review when TikTok creatorInfo disallows posting",
+    () =>
+      Effect.gen(function* () {
+        const tiktokConnection = {
+          expiresInDays: 30,
+          handle: "@northstar",
+          health: "connected" as const,
+          id: "conn_tt_blocked",
+          name: "Northstar TikTok",
+          platform: "tiktok" as const,
+          xAnalyticsOptIn: false,
+        };
+        const validVideo = {
+          altText: "Launch teaser",
+          byteSize: 4_000_000,
+          contentType: "video/mp4" as const,
+          dimensions: formatMediaDimensions(1080, 1920),
+          durationLabel: formatDurationLabel(30_000),
+          durationMs: 30_000,
+          filename: "teaser.mp4",
+          height: 1920,
+          id: "med_tt_ok",
+          width: 1080,
+          zeroRecompression: true,
+        };
+        const draft = {
+          ...makeDefaultComposerDraft([tiktokConnection], "UTC"),
+          mediaIds: [validVideo.id],
+          platforms: ["tiktok" as const],
+          text: "Shipping the new release today.",
+          tiktokMode: "directPost" as const,
+          tiktokOptions: {
+            privacyLevel: "PUBLIC_TO_EVERYONE" as const,
+          },
+        };
+        const baseCreatorInfo = {
+          commentDisabled: false,
+          creatorNickname: "Northstar",
+          creatorUsername: "northstar",
+          duetDisabled: false,
+          maxVideoPostDurationSec: 180,
+          privacyLevelOptions: ["PUBLIC_TO_EVERYONE"],
+          stitchDisabled: false,
+        };
+        const blockedReason = "Daily posting limit reached on TikTok.";
+
+        // Sanity check: the same draft is valid when the creator can post.
+        const allowedEval = evaluateComposerDraft(
+          draft,
+          [validVideo],
+          false,
+          [tiktokConnection],
+          false,
+          false,
+          { ...baseCreatorInfo, canPost: true },
+          { isLiveMode: true, tiktokCreatorInfoStatus: "loaded" },
+        );
+        assert.isFalse(allowedEval.hasBlockingIssues);
+
+        const TikTokBlockedHarness = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "TikTokBlockedHarness",
+        }).make({
+          init: ($) => $.set(null),
+          update: {
+            ClosedComposer: ($) => $.model,
+
+            Noop: ($) => $.model,
+          },
+          view: (h) =>
+            PublishView(h, {
+              calendarRange: "week",
+              composer: {
+                connections: [tiktokConnection],
+                draft,
+                isLiveMode: true,
+                mediaAssets: [validVideo],
+                onChangeFirstComment: () => ProbeMessage.Noop(),
+                onChangeInstagramFormat: () => ProbeMessage.Noop(),
+                onChangeScheduledAt: () => ProbeMessage.Noop(),
+                onChangeText: () => ProbeMessage.Noop(),
+                onChangeThreadFollowUp: () => ProbeMessage.Noop(),
+                onChangeTiktokMode: () => ProbeMessage.Noop(),
+                onChangeTitle: () => ProbeMessage.Noop(),
+                onChangeXOverride: () => ProbeMessage.Noop(),
+                onMoveXLinkToReply: ProbeMessage.Noop(),
+                onRemoveXLinksForCloud: ProbeMessage.Noop(),
+                onSaveDraft: ProbeMessage.Noop(),
+                onSchedulePost: ProbeMessage.Noop(),
+                onSelectPreviewPlatform: () => ProbeMessage.Noop(),
+                onSubmitForReview: ProbeMessage.Noop(),
+                onToggleMedia: () => ProbeMessage.Noop(),
+                onTogglePlatform: () => ProbeMessage.Noop(),
+                onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
+                previewPlatform: "tiktok",
+                tiktokCreatorInfo: {
+                  ...baseCreatorInfo,
+                  canPost: false,
+                  cannotPostReason: blockedReason,
+                },
+                tiktokCreatorInfoStatus: "loaded",
+                timeZone: "UTC",
+                xLinkPostsBlockedOnCloud: false,
+              },
+              composerOpen: true,
+              onBoostPost: () => ProbeMessage.Noop(),
+              onChangePlatformFilter: () => ProbeMessage.Noop(),
+              onChangeSearchQuery: () => ProbeMessage.Noop(),
+              onChangeSort: () => ProbeMessage.Noop(),
+              onChangeStatusFilter: () => ProbeMessage.Noop(),
+              onClearFilters: ProbeMessage.Noop(),
+              onCloseComposer: ProbeMessage.ClosedComposer(),
+              onCloseMenus: ProbeMessage.Noop(),
+              onCreateForDate: () => ProbeMessage.Noop(),
+              onCreatePost: ProbeMessage.Noop(),
+              onDeletePost: () => ProbeMessage.Noop(),
+              onDuplicatePost: () => ProbeMessage.Noop(),
+              onOpenPost: () => ProbeMessage.Noop(),
+              onRetryFailedPost: () => ProbeMessage.Noop(),
+              onSelectCalendarRange: () => ProbeMessage.Noop(),
+              onSelectViewMode: () => ProbeMessage.Noop(),
+              onToggleRowMenu: () => ProbeMessage.Noop(),
+              openRowMenuId: null,
+              platformFilter: "all",
+              posts: [],
+              searchQuery: "",
+              sort: "soonest",
+              statusFilter: "all",
+              timezone: "UTC",
+              viewMode: "list",
+            }),
+        });
+
+        const { html } = yield* HtmlServer.renderToHtml(TikTokBlockedHarness, {});
+        assert.notInclude(html, ">Ready<");
+        assert.include(html, blockedReason);
+
+        const scene = yield* HtmlScene.make(TikTokBlockedHarness, {});
+        scene
+          .expect(HtmlLocator.role("button", { name: "Schedule" }))
+          .toHaveAttribute("aria-disabled", "true");
+        scene
+          .expect(HtmlLocator.role("button", { name: "Send for review" }))
+          .toHaveAttribute("aria-disabled", "true");
+      }),
+  );
+
+  it.effect("always renders the password field on /login even when the email input is empty", () =>
+    Effect.gen(function* () {
+      const LoginHarness = Html.component({
+        message: ProbeMessage,
+        model: Schema.Null,
+        name: "LoginPasswordAlwaysRenderedHarness",
+      }).make({
+        init: ($) => $.set(null),
+        update: {
+          ClosedComposer: ($) => $.model,
+
+          Noop: ($) => $.model,
+        },
+        view: (h) =>
+          AuthScreenView(h, {
+            authEmail: "",
+            authError: null,
+            authName: "",
+            authPassword: "",
+            authSamlDomain: "",
+            authSubmitting: false,
+            githubEnabled: true,
+            googleEnabled: true,
+            mode: "login",
+            onCancelTwoFactor: ProbeMessage.Noop(),
+            onChangeEmail: () => ProbeMessage.Noop(),
+            onChangeName: () => ProbeMessage.Noop(),
+            onChangePassword: () => ProbeMessage.Noop(),
+            onChangeSamlDomain: () => ProbeMessage.Noop(),
+            onChangeTwoFactorCode: () => ProbeMessage.Noop(),
+            onContinueDemo: ProbeMessage.Noop(),
+            onNavigateMode: () => ProbeMessage.Noop(),
+            onStartSocialAuth: () => ProbeMessage.Noop(),
+            onSubmitEmailAuth: ProbeMessage.Noop(),
+            onSubmitSamlSso: ProbeMessage.Noop(),
+            onSubmitTwoFactor: ProbeMessage.Noop(),
+            onToggleTwoFactorBackup: ProbeMessage.Noop(),
+            onToggleTwoFactorTrustDevice: ProbeMessage.Noop(),
+            twoFactorCode: "",
+            twoFactorRequired: false,
+            twoFactorTrustDevice: false,
+            twoFactorUseBackup: false,
+          }),
+      });
+
+      const scene = yield* HtmlScene.make(LoginHarness, {});
+      scene.expect(Locator.attr("id", "auth-password")).toHaveAttribute("type", "password");
+      scene
+        .expect(Locator.attr("id", "auth-password"))
+        .toHaveAttribute("autocomplete", "current-password");
+    }),
+  );
+
+  it.effect(
+    "disables Add slot and shows a duplicate slot hint when Mon 09:00 is already configured",
+    () =>
+      Effect.gen(function* () {
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const northstar = snapshot.workspaces[0];
+        assert.isDefined(northstar);
+
+        const QueueDuplicateHarness = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "QueueDuplicateHarness",
+        }).make({
+          init: ($) => $.set(null),
+          update: {
+            ClosedComposer: ($) => $.model,
+
+            Noop: ($) => $.model,
+          },
+          view: (h) =>
+            PublishView(h, {
+              calendarRange: "week",
+              composer: {
+                connections: northstar.connections,
+                draft: makeDefaultComposerDraft(northstar.connections),
+                mediaAssets: northstar.mediaAssets,
+                onChangeFirstComment: () => ProbeMessage.Noop(),
+                onChangeInstagramFormat: () => ProbeMessage.Noop(),
+                onChangeScheduledAt: () => ProbeMessage.Noop(),
+                onChangeText: () => ProbeMessage.Noop(),
+                onChangeThreadFollowUp: () => ProbeMessage.Noop(),
+                onChangeTiktokMode: () => ProbeMessage.Noop(),
+                onChangeTitle: () => ProbeMessage.Noop(),
+                onChangeXOverride: () => ProbeMessage.Noop(),
+                onMoveXLinkToReply: ProbeMessage.Noop(),
+                onRemoveXLinksForCloud: ProbeMessage.Noop(),
+                onSaveDraft: ProbeMessage.Noop(),
+                onSchedulePost: ProbeMessage.Noop(),
+                onSelectPreviewPlatform: () => ProbeMessage.Noop(),
+                onSubmitForReview: ProbeMessage.Noop(),
+                onToggleMedia: () => ProbeMessage.Noop(),
+                onTogglePlatform: () => ProbeMessage.Noop(),
+                onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
+                previewPlatform: null,
+                timeZone: northstar.timezone,
+                xLinkPostsBlockedOnCloud: true,
+              },
+              composerOpen: false,
+              onAddQueueSlot: ProbeMessage.Noop(),
+              onBoostPost: () => ProbeMessage.Noop(),
+              onChangePlatformFilter: () => ProbeMessage.Noop(),
+              onChangeQueueSlotDay: () => ProbeMessage.Noop(),
+              onChangeQueueSlotTime: () => ProbeMessage.Noop(),
+              onChangeSearchQuery: () => ProbeMessage.Noop(),
+              onChangeSort: () => ProbeMessage.Noop(),
+              onChangeStatusFilter: () => ProbeMessage.Noop(),
+              onClearFilters: ProbeMessage.Noop(),
+              onCloseComposer: ProbeMessage.ClosedComposer(),
+              onCloseMenus: ProbeMessage.Noop(),
+              onCreateForDate: () => ProbeMessage.Noop(),
+              onCreatePost: ProbeMessage.Noop(),
+              onDeletePost: () => ProbeMessage.Noop(),
+              onDuplicatePost: () => ProbeMessage.Noop(),
+              onOpenPost: () => ProbeMessage.Noop(),
+              onRemoveQueueSlot: () => ProbeMessage.Noop(),
+              onRetryFailedPost: () => ProbeMessage.Noop(),
+              onSelectCalendarRange: () => ProbeMessage.Noop(),
+              onSelectViewMode: () => ProbeMessage.Noop(),
+              onToggleRowMenu: () => ProbeMessage.Noop(),
+              openRowMenuId: null,
+              platformFilter: "all",
+              posts: northstar.posts,
+              queueSlotDayDraft: 1,
+              queueSlotTimeDraft: "09:00",
+              queueSlots: [{ dayOfWeek: 1, time: "09:00" }],
+              searchQuery: "",
+              sort: "soonest",
+              statusFilter: "all",
+              timezone: northstar.timezone,
+              viewMode: "queue",
+            }),
+        });
+
+        const { html } = yield* HtmlServer.renderToHtml(QueueDuplicateHarness, {});
+        assert.include(html, "This slot exists");
+
+        const scene = yield* HtmlScene.make(QueueDuplicateHarness, {});
+        scene
+          .expect(HtmlLocator.role("button", { name: "Add slot" }))
+          .toHaveAttribute("aria-disabled", "true");
+        scene
+          .expect(Locator.attr("id", "queue-slot-time"))
+          .toHaveAttribute("aria-describedby", "queue-slot-hint");
+      }),
+  );
+
+  it.live(
+    "renders No matching members with Clear filters when a Members search matches no rows",
+    () =>
+      Effect.gen(function* () {
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const northstar = snapshot.workspaces[0];
+        assert.isDefined(northstar);
+        assert.isTrue(northstar.members.length > 0);
+
+        const MembersMsg = UiSchema.TaggedEnum({
+          ClearFilters: {},
+          Noop: {},
+        });
+        const MembersFilterHarness = Html.component({
+          message: MembersMsg,
+          model: Schema.Struct({ searchQuery: Schema.String }),
+          name: "MembersFilterHarness",
+        }).make({
+          init: () => ({ searchQuery: "zzz-no-such-member" }),
+          update: {
+            ClearFilters: ($) => $.evolve({ searchQuery: "" }),
+
+            Noop: ($) => $.model,
+          },
+          view: (h, model) =>
+            WorkspaceMembersSettingsView(h, {
+              onChangeSearch: () => MembersMsg.Noop(),
+              onClearFilters: MembersMsg.ClearFilters(),
+              onCloseMenus: MembersMsg.Noop(),
+              onCopyInviteLink: () => MembersMsg.Noop(),
+              onOpenInviteModal: MembersMsg.Noop(),
+              onRemoveMember: () => MembersMsg.Noop(),
+              onRevokeInvitation: () => MembersMsg.Noop(),
+              onToggleRowMenu: () => MembersMsg.Noop(),
+              onUpdateMemberRole: () => MembersMsg.Noop(),
+              openRowMenuId: null,
+              searchQuery: model.searchQuery,
+              workspace: northstar,
+            }),
+        });
+
+        const { html } = yield* HtmlServer.renderToHtml(MembersFilterHarness, {});
+        assert.include(html, "No matching members");
+        assert.include(html, "Clear search");
+        assert.notInclude(html, "No members yet");
+
+        const play = yield* HtmlPlay.make(MembersFilterHarness, {});
+        yield* play.click(HtmlLocator.role("button", { name: "Clear search" }));
+        assert.strictEqual(play.root.model()?.searchQuery, "");
+      }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it.effect(
+    "shows Add your name above to answer, disables actions, uses PealTextarea, and renders changesRequested status in ExternalReviewView",
+    () =>
+      Effect.gen(function* () {
+        const ReviewHarness = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "ExternalReviewMissingNameHarness",
+        }).make({
+          init: ($) => $.set(null),
+          update: {
+            ClosedComposer: ($) => $.model,
+
+            Noop: ($) => $.model,
+          },
+          view: (h) =>
+            ExternalReviewView(h, {
+              commentDrafts: {},
+              decisions: [
+                {
+                  comment: "Tighten the opening line.",
+                  decidedAt: "2026-12-20T12:00:00Z",
+                  decision: "changesRequested",
+                  postId: "post_rev_changes",
+                  reviewerName: "Dana Sterling",
+                },
+              ],
+              onChangeComment: () => ProbeMessage.Noop(),
+              onChangeReviewerName: () => ProbeMessage.Noop(),
+              onRecordDecision: () => ProbeMessage.Noop(),
+              posts: [
+                {
+                  dayOfWeek: "Tue",
+                  draftPreservedOnFailure: false,
+                  failureReason: null,
+                  firstComment: "",
+                  id: "post_rev_1",
+                  instagramFormat: "feed",
+                  linkedAdCampaignId: null,
+                  liveVerified: false,
+                  liveVerifiedNote: null,
+                  mediaIds: [],
+                  platforms: ["linkedin"],
+                  scheduledAtLabel: "2026-12-22T15:00:00Z",
+                  sortOrder: 1,
+                  status: "inReview",
+                  text: "Quarterly launch overview",
+                  threadFollowUp: "",
+                  tiktokMode: "directPost",
+                  title: "Launch overview",
+                  xOverrideText: "",
+                },
+                {
+                  dayOfWeek: "Wed",
+                  draftPreservedOnFailure: false,
+                  failureReason: null,
+                  firstComment: "",
+                  id: "post_rev_changes",
+                  instagramFormat: "feed",
+                  linkedAdCampaignId: null,
+                  liveVerified: false,
+                  liveVerifiedNote: null,
+                  mediaIds: [],
+                  platforms: ["x"],
+                  scheduledAtLabel: "2026-12-23T15:00:00Z",
+                  sortOrder: 2,
+                  status: "inReview",
+                  text: "Product teaser post",
+                  threadFollowUp: "",
+                  tiktokMode: "directPost",
+                  title: "Product teaser",
+                  xOverrideText: "",
+                },
+              ],
+              reviewerName: "",
+              token: "tok_review_missing_name",
+              title: "Northstar",
+            }),
+        });
+
+        const { html } = yield* HtmlServer.renderToHtml(ReviewHarness, {});
+        assert.include(html, "Add your name above to answer");
+        assert.include(html, "Changes requested");
+        assert.include(html, "Tighten the opening line.");
+        assert.match(html, /<textarea[^>]*id="review-note-post_rev_1"/u);
+
+        const scene = yield* HtmlScene.make(ReviewHarness, {});
+        const requestChangesButtons = scene.all(
+          HtmlLocator.role("button", { name: "Request changes" }),
+        );
+        assert.strictEqual(requestChangesButtons.length, 2);
+        for (const button of requestChangesButtons) {
+          assert.strictEqual(button.attrs?.["aria-disabled"], "true");
+        }
+        const approveButtons = scene.all(HtmlLocator.role("button", { name: "Approve" }));
+        assert.strictEqual(approveButtons.length, 2);
+        for (const button of approveButtons) {
+          assert.strictEqual(button.attrs?.["aria-disabled"], "true");
+        }
+      }),
+  );
+
+  it.effect(
+    "pretty-prints single-line JSON payloads onto multiple lines when expanding a developer log row",
+    () =>
+      Effect.gen(function* () {
+        const baseWs = makeEmptyWorkspaceRecord({ id: "ws_logs", name: "Acme", slug: "acme" });
+        const ws = {
+          ...baseWs,
+          developerLogs: [
+            {
+              endpoint: "/api/v1/posts",
+              id: "log_json_1",
+              kind: "api" as const,
+              latencyMs: 142,
+              method: "POST",
+              requestSummary: '{"platform":"linkedin","title":"Launch"}',
+              responseSummary: '{"ok":true,"postId":"post_123"}',
+              statusCode: 200,
+              timestamp: "2026-12-26 12:00 UTC",
+            },
+          ],
+        };
+
+        const LogsHarness = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "DeveloperLogsPrettyJsonHarness",
+        }).make({
+          init: ($) => $.set(null),
+          update: {
+            ClosedComposer: ($) => $.model,
+
+            Noop: ($) => $.model,
+          },
+          view: (h) =>
+            DeveloperLogsSettingsView(h, {
+              copiedFieldId: null,
+              expandedLogId: "log_json_1",
+              kindFilter: "all",
+              onChangeKindFilter: () => ProbeMessage.Noop(),
+              onChangeSearch: () => ProbeMessage.Noop(),
+              onChangeStatusFilter: () => ProbeMessage.Noop(),
+              onClearFilters: ProbeMessage.Noop(),
+              onCloseMenus: ProbeMessage.Noop(),
+              onCopyLogPayload: () => ProbeMessage.Noop(),
+              onToggleExpandLog: () => ProbeMessage.Noop(),
+              searchQuery: "",
+              statusFilter: "all",
+              workspace: ws,
+            }),
+        });
+
+        const { html } = yield* HtmlServer.renderToHtml(LogsHarness, {});
+        const codeBlocks = [...html.matchAll(/<code\b[^>]*>([\s\S]*?)<\/code>/gu)];
+        assert.strictEqual(codeBlocks.length, 2, "expected request and response JSON code blocks");
+        for (const [, blockHtml] of codeBlocks) {
+          const lineCount = [...(blockHtml ?? "").matchAll(/<span class="block">/gu)].length;
+          assert.isAtLeast(
+            lineCount,
+            4,
+            "single-line JSON object with 2 keys should render across >=4 lines when pretty-printed",
+          );
         }
       }),
   );

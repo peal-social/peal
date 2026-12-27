@@ -2176,6 +2176,11 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
                 entry.email.failures.some((failure) => failure.unconfirmed),
             ),
           ).toBe(true);
+          expect(
+            sentEmailsAfterAmbig.flatMap(({ email }) =>
+              email.kind === "postPublishFailed" ? [email.workspaceName] : [],
+            ),
+          ).toContain("MT Workspace");
         }).pipe(Effect.provide(fullLayer));
       }),
   );

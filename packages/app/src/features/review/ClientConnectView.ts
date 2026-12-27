@@ -3,16 +3,21 @@ import type { SocialPlatform } from "@peal/shared/Platforms";
 import { allSocialPlatforms } from "@peal/shared/Platforms";
 import {
   adNetworkMeta,
-  PealBadge,
+  PealBrandLogo,
   PealButton,
-  PealCallout,
-  PealCard,
   PealMarkSvg,
+  PealPlatformAvatar,
+  PealSettingsGroup,
+  PealSettingsGroupItem,
+  PealStandaloneCard,
   socialPlatformMeta,
+  PealEmptyState,
+  pealIcons,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import type { LinkedInLoginKind, OAuthProvidersStatus } from "../../api/PealBackendClient.ts";
 import { isTikTokAdsConfigured } from "../../api/PealBackendClient.ts";
+import { deadLinkCopy } from "./DeadLinkCopy.ts";
 
 interface ClientConnectViewOptions<M> {
   readonly allowedAdNetworks?: readonly AdNetwork[];
@@ -38,6 +43,13 @@ interface ClientConnectPlatformOption {
   readonly title: string;
 }
 
+const adNetworkLogoId = {
+  google: "google-ads",
+  meta: "meta",
+  tiktok: "tiktok",
+  x: "x",
+} as const;
+
 const buildPlatformOptions = (
   platforms: readonly SocialPlatform[],
   oauthProviders: OAuthProvidersStatus | null | undefined,
@@ -60,7 +72,7 @@ const buildPlatformOptions = (
       result.push(
         {
           configured: profileConfigured,
-          description: profileConfigured ? "Personal profile · OAuth" : "Not configured on server",
+          description: profileConfigured ? "Personal profile" : "Unavailable right now",
           key: "connect-linkedin-profile",
           loginKind: "linkedinProfile",
           platform: "linkedin",
@@ -68,7 +80,7 @@ const buildPlatformOptions = (
         },
         {
           configured: pagesConfigured,
-          description: pagesConfigured ? "Organization page · OAuth" : "Not configured on server",
+          description: pagesConfigured ? "A page you manage" : "Unavailable right now",
           key: "connect-linkedin-page",
           loginKind: "linkedinPage",
           platform: "linkedin",
@@ -80,7 +92,7 @@ const buildPlatformOptions = (
       const configured = providerInfo !== undefined ? providerInfo.configured : true;
       result.push({
         configured,
-        description: configured ? "Not connected" : "Not configured on server",
+        description: configured ? "Not connected" : "Unavailable right now",
         key: `connect-${platform}`,
         platform,
         title: socialPlatformMeta[platform].label,
@@ -94,219 +106,192 @@ const buildPlatformOptions = (
 /** Zero-password `/connect/:token` client OAuth view for social accounts & ad networks. */
 export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOptions<M>) => {
   const platforms = options.allowedPlatforms ?? allSocialPlatforms;
-  const platformOptions = buildPlatformOptions(platforms, options.oauthProviders);
+  const platformOptions = buildPlatformOptions(platforms, options.oauthProviders).filter(
+    (option) => option.configured,
+  );
   const adNetworks = (options.allowedAdNetworks ?? []).filter(
     (network) => network !== "tiktok" || isTikTokAdsConfigured(options.oauthProviders),
   );
   const connectedAds = options.connectedAdNetworks ?? [];
   const isLoading = options.loading === true;
-  const hasError = options.error !== undefined && options.error !== null;
+
+  const { onConnectAdNetwork } = options;
+
+  if (!isLoading && options.error !== undefined && options.error !== null) {
+    return PealStandaloneCard(h, {
+      description: deadLinkCopy(options.error),
+      markIdPrefix: "connect-error-mark",
+      title: "This connect link doesn't work",
+    });
+  }
+
+  if (isLoading) {
+    return h.main
+      .class(
+        "flex min-h-dvh items-center justify-center bg-white text-gray-500 dark:bg-obsidian-950 dark:text-obsidian-400",
+      )
+      .children(h.h1.attr("role", "status").class("text-sm").children("Loading…"));
+  }
 
   return h.main
-    .class("min-h-screen bg-gray-100 px-4 py-8 dark:bg-obsidian-950 dark:text-white")
+    .class("min-h-dvh bg-white px-4 py-10 dark:bg-obsidian-950 dark:text-white")
     .children(
-      h.div.class("mx-auto max-w-2xl space-y-5").children(
+      h.div.class("mx-auto max-w-2xl space-y-8").children(
         h.header
-          .class(
-            "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-4 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-none",
-          )
+          .class("flex items-center gap-3")
           .children(
-            h.div
-              .class("flex items-center gap-2.5")
-              .children(
-                PealMarkSvg(h, { idPrefix: "connect-header", size: 26 }),
-                h.div.children(
-                  h.h1
-                    .class("text-sm font-medium tracking-[-0.01em] text-gray-950 dark:text-white")
-                    .children(`Connect accounts · ${options.workspaceName}`),
-                  h.p
-                    .class("text-xs text-gray-500 dark:text-obsidian-400")
-                    .children("Choose the accounts this workspace may post to."),
-                ),
-              ),
-            PealBadge(h, {
-              label: "OAuth 2.0",
-              tone: "neutral",
-            }),
+            PealMarkSvg(h, { idPrefix: "connect-header", size: 28 }),
+            h.h1
+              .class("text-xl font-medium text-gray-950 dark:text-white")
+              .children(`Connect accounts to ${options.workspaceName}`),
           ),
-        isLoading &&
-          PealCard(h, {
-            children: [
-              h.p
-                .class("text-xs text-muted-foreground")
-                .children("Validating client connect link…"),
-            ],
-            title: "Loading connect link",
-          }),
-        !isLoading &&
-          hasError &&
-          PealCallout(h, {
-            body: options.error,
-            title: "Connect link unavailable",
-            tone: "danger",
-          }),
-        !isLoading &&
-          !hasError &&
-          h.div.class("space-y-5").children(
-            PealCallout(h, {
-              body: "Authorize via official OAuth. No passwords shared. Revoke anytime.",
-              title: "Client connect link",
-              tone: "info",
+        h.div.class("space-y-8").children(
+          h.p
+            .class("text-sm text-gray-500 dark:text-obsidian-400")
+            .children("You sign in on each network. Nobody here sees your passwords."),
+          platformOptions.length === 0 &&
+            adNetworks.length === 0 &&
+            PealEmptyState(h, {
+              description: "Ask the person who sent this link.",
+              icon: pealIcons.link2,
+              title: "Nothing to connect right now",
             }),
-            platformOptions.length > 0 &&
-              h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
-                platformOptions.map((option) => {
-                  const connected =
-                    option.configured && options.connectedPlatforms.includes(option.platform);
-                  let badgeLabel = "Ready";
-                  let badgeTone: "success" | "neutral" = "neutral";
-                  if (!option.configured) {
-                    badgeLabel = "Not configured";
-                  } else if (connected) {
-                    badgeLabel = "Connected";
-                    badgeTone = "success";
-                  }
+          platformOptions.length > 0 &&
+            PealSettingsGroup(h, {
+              children: platformOptions.map((option) => {
+                const connected =
+                  option.configured && options.connectedPlatforms.includes(option.platform);
+                let buttonLabel = "Connect";
+                if (connected) {
+                  buttonLabel = "Reconnect";
+                } else if (option.platform === "tiktok") {
+                  buttonLabel = "Continue with TikTok";
+                }
 
-                  let connectButtonLabel = "Connect";
-                  if (connected) {
-                    connectButtonLabel = "Reconnect";
-                  } else if (option.platform === "tiktok") {
-                    connectButtonLabel = "Continue with TikTok";
-                  }
+                return PealSettingsGroupItem(h, {
+                  children: [
+                    PealButton(h, {
+                      ariaLabel: `${buttonLabel}: ${option.title}`,
+                      children: [buttonLabel],
+                      disabled: !option.configured,
+                      onPress: options.onConnectPlatform(option.platform, option.loginKind),
+                      size: "sm",
+                      variant: "secondary",
+                    }),
+                  ],
+                  description: connected ? "Connected" : option.description,
+                  key: option.key,
+                  layout: "inline",
+                  leading: [PealPlatformAvatar(h, { platform: option.platform })],
+                  title: option.title,
+                });
+              }),
+              key: "connect-social-group",
+            }),
+          adNetworks.length > 0 &&
+            onConnectAdNetwork !== undefined &&
+            PealSettingsGroup(h, {
+              children: adNetworks.map((network) => {
+                const connected = connectedAds.includes(network);
 
-                  return PealCard(h, {
-                    action: [
-                      PealBadge(h, {
-                        label: badgeLabel,
-                        tone: badgeTone,
-                      }),
-                    ],
-                    children: [
-                      h.div.class("flex items-center justify-between gap-2").children(
-                        h.span
-                          .class("text-xs text-gray-500 dark:text-obsidian-400")
-                          .children(connected ? "Connected" : option.description),
-                        PealButton(h, {
-                          children: [connectButtonLabel],
-                          disabled: !option.configured,
-                          onPress: options.onConnectPlatform(option.platform, option.loginKind),
-                          size: "sm",
-                          variant: connected ? "secondary" : "primary",
+                return PealSettingsGroupItem(h, {
+                  children: [
+                    PealButton(h, {
+                      ariaLabel: `${connected ? "Reconnect" : "Connect"}: ${adNetworkMeta[network].label}`,
+                      children: [connected ? "Reconnect" : "Connect"],
+                      onPress: onConnectAdNetwork(network),
+                      size: "sm",
+                      variant: "secondary",
+                    }),
+                  ],
+                  description: connected ? "Connected" : "Read-only until an owner allows changes",
+                  key: `connect-ad-${network}`,
+                  layout: "inline",
+                  leading: [
+                    h.span
+                      .attr("aria-hidden", "true")
+                      .class(
+                        "inline-flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-gray-700 dark:bg-obsidian-700 dark:text-obsidian-100",
+                      )
+                      .children(
+                        PealBrandLogo(h, {
+                          className: "h-3.5 w-3.5",
+                          logo: adNetworkLogoId[network],
                         }),
                       ),
-                    ],
-                    key: option.key,
-                    title: option.title,
-                  });
-                }),
+                  ],
+                  title: adNetworkMeta[network].label,
+                });
+              }),
+              key: "connect-ads-group",
+              title: "Ad accounts",
+            }),
+          h.footer.class("space-y-1 text-xs text-gray-500 dark:text-obsidian-400").children(
+            options.showCloudLegalLinks === true &&
+              h.p.children(
+                "By connecting an account you agree to Peal's ",
+                h.a
+                  .attrs({
+                    href: "https://peal.social/legal/terms-of-service",
+                    rel: "noopener noreferrer",
+                    target: "_blank",
+                  })
+                  .class("underline hover:text-gray-900 dark:hover:text-white")
+                  .children("Terms of Service"),
+                ", ",
+                h.a
+                  .attrs({
+                    href: "https://peal.social/legal/privacy-policy",
+                    rel: "noopener noreferrer",
+                    target: "_blank",
+                  })
+                  .class("underline hover:text-gray-900 dark:hover:text-white")
+                  .children("Privacy Policy"),
+                ", and ",
+                h.a
+                  .attrs({
+                    href: "https://peal.social/legal/data-deletion",
+                    rel: "noopener noreferrer",
+                    target: "_blank",
+                  })
+                  .class("underline hover:text-gray-900 dark:hover:text-white")
+                  .children("User Data Deletion"),
+                " instructions.",
               ),
-            adNetworks.length > 0 &&
-              options.onConnectAdNetwork !== undefined &&
-              (() => {
-                const onConnectAd = options.onConnectAdNetwork;
-
-                return h.div.class("grid grid-cols-1 gap-3 sm:grid-cols-2").children(
-                  adNetworks.map((network) => {
-                    const connected = connectedAds.includes(network);
-
-                    return PealCard(h, {
-                      action: [
-                        PealBadge(h, {
-                          label: connected ? "Connected" : "Read-only",
-                          tone: connected ? "success" : "neutral",
-                        }),
-                      ],
-                      children: [
-                        h.div.class("flex items-center justify-between gap-2").children(
-                          h.span
-                            .class("text-xs text-gray-500 dark:text-obsidian-400")
-                            .children(
-                              "Connects in read-only mode (0 spend caps in account currency)",
-                            ),
-                          PealButton(h, {
-                            children: [connected ? "Reconnect" : "Connect"],
-                            onPress: onConnectAd(network),
-                            size: "sm",
-                            variant: connected ? "secondary" : "primary",
-                          }),
-                        ),
-                      ],
-                      key: `connect-ad-${network}`,
-                      title: adNetworkMeta[network].label,
-                    });
-                  }),
-                );
-              })(),
-            h.footer
-              .class(
-                "space-y-1.5 rounded-xl border border-gray-200/80 bg-white/80 px-4 py-3 text-[11px] leading-relaxed text-gray-500 dark:border-obsidian-800 dark:bg-obsidian-900/70 dark:text-obsidian-400",
-              )
-              .children(
-                options.showCloudLegalLinks === true &&
-                  h.p.children(
-                    "By connecting an account you agree to Peal's ",
-                    h.a
-                      .attrs({
-                        href: "https://peal.social/legal/terms-of-service",
-                        rel: "noopener noreferrer",
-                        target: "_blank",
-                      })
-                      .class("underline hover:text-gray-900 dark:hover:text-white")
-                      .children("Terms of Service"),
-                    ", ",
-                    h.a
-                      .attrs({
-                        href: "https://peal.social/legal/privacy-policy",
-                        rel: "noopener noreferrer",
-                        target: "_blank",
-                      })
-                      .class("underline hover:text-gray-900 dark:hover:text-white")
-                      .children("Privacy Policy"),
-                    ", and ",
-                    h.a
-                      .attrs({
-                        href: "https://peal.social/legal/data-deletion",
-                        rel: "noopener noreferrer",
-                        target: "_blank",
-                      })
-                      .class("underline hover:text-gray-900 dark:hover:text-white")
-                      .children("User Data Deletion"),
-                    " instructions.",
-                  ),
-                h.p.children(
-                  options.showCloudLegalLinks === true
-                    ? "YouTube and Google Ads connections are also governed by the "
-                    : "YouTube and Google Ads connections are governed by the ",
-                  h.a
-                    .attrs({
-                      href: "https://www.youtube.com/t/terms",
-                      rel: "noopener noreferrer",
-                      target: "_blank",
-                    })
-                    .class("underline hover:text-gray-900 dark:hover:text-white")
-                    .children("YouTube Terms of Service"),
-                  " and ",
-                  h.a
-                    .attrs({
-                      href: "https://policies.google.com/privacy",
-                      rel: "noopener noreferrer",
-                      target: "_blank",
-                    })
-                    .class("underline hover:text-gray-900 dark:hover:text-white")
-                    .children("Google Privacy Policy"),
-                  ". Revoke Google access anytime in ",
-                  h.a
-                    .attrs({
-                      href: "https://myaccount.google.com/permissions",
-                      rel: "noopener noreferrer",
-                      target: "_blank",
-                    })
-                    .class("underline hover:text-gray-900 dark:hover:text-white")
-                    .children("Google Security Settings"),
-                  ".",
-                ),
-              ),
+            h.p.children(
+              options.showCloudLegalLinks === true
+                ? "YouTube and Google Ads connections are also governed by the "
+                : "YouTube and Google Ads connections are governed by the ",
+              h.a
+                .attrs({
+                  href: "https://www.youtube.com/t/terms",
+                  rel: "noopener noreferrer",
+                  target: "_blank",
+                })
+                .class("underline hover:text-gray-900 dark:hover:text-white")
+                .children("YouTube Terms of Service"),
+              " and ",
+              h.a
+                .attrs({
+                  href: "https://policies.google.com/privacy",
+                  rel: "noopener noreferrer",
+                  target: "_blank",
+                })
+                .class("underline hover:text-gray-900 dark:hover:text-white")
+                .children("Google Privacy Policy"),
+              ". Revoke Google access anytime in ",
+              h.a
+                .attrs({
+                  href: "https://myaccount.google.com/permissions",
+                  rel: "noopener noreferrer",
+                  target: "_blank",
+                })
+                .class("underline hover:text-gray-900 dark:hover:text-white")
+                .children("Google Security Settings"),
+              ".",
+            ),
           ),
+        ),
       ),
     );
 };

@@ -201,7 +201,6 @@ describe("Webhook event picker and legacy endpoint display", () => {
                 apiKeyScopes: [],
                 copiedFieldId: null,
                 deleteAccountConfirm: "",
-                deleteWorkspacePhrase: "",
                 deleteWorkspaceSlugConfirm: "",
                 inviteEmail: "",
                 inviteRole: "editor",
@@ -211,7 +210,6 @@ describe("Webhook event picker and legacy endpoint display", () => {
                 oauthRedirectUri: "",
                 onChangeApiKeyName: () => ProbeMessage.Noop(),
                 onChangeDeleteAccountConfirm: () => ProbeMessage.Noop(),
-                onChangeDeleteWorkspacePhrase: () => ProbeMessage.Noop(),
                 onChangeDeleteWorkspaceSlug: () => ProbeMessage.Noop(),
                 onChangeInviteEmail: () => ProbeMessage.Noop(),
                 onChangeInviteRole: () => ProbeMessage.Noop(),
@@ -220,8 +218,6 @@ describe("Webhook event picker and legacy endpoint display", () => {
                 onChangeOAuthAppName: () => ProbeMessage.Noop(),
                 onChangeOAuthRedirectUri: () => ProbeMessage.Noop(),
                 onChangeUploadAltText: () => ProbeMessage.Noop(),
-                onChangeUploadFilename: () => ProbeMessage.Noop(),
-                onChangeUploadMediaType: () => ProbeMessage.Noop(),
                 onChangeWebhookUrl: () => ProbeMessage.Noop(),
                 onClose: ProbeMessage.Noop(),
                 onConfirmCancelPlan: ProbeMessage.Noop(),
@@ -229,7 +225,6 @@ describe("Webhook event picker and legacy endpoint display", () => {
                 onConfirmDeleteWorkspace: ProbeMessage.Noop(),
                 onConnectPlatform: () => ProbeMessage.Noop(),
                 onCopyValue: () => ProbeMessage.Noop(),
-                onOpenClientConnectPreview: ProbeMessage.Noop(),
                 onResetClientConnectLink: ProbeMessage.Noop(),
                 onSelectApiKeyPreset: () => ProbeMessage.Noop(),
                 onSubmitCreateApiKey: ProbeMessage.Noop(),
@@ -245,7 +240,6 @@ describe("Webhook event picker and legacy endpoint display", () => {
                 revealTokenValue: "",
                 uploadAltText: "",
                 uploadFilename: "",
-                uploadMediaType: "image/jpeg",
                 webhookEvents: model.selected,
                 webhookUrl: "https://hooks.company.example/events",
                 workspace,
@@ -260,14 +254,12 @@ describe("Webhook event picker and legacy endpoint display", () => {
         }
 
         for (const eventName of allWebhookEvents) {
-          scene.expect(Locator.text(eventName)).toExist();
+          scene.expect(Locator.attr("title", eventName)).toExist();
         }
 
-        scene.expect(Locator.text("connection.connected")).toBeAbsent();
-        scene.expect(Locator.text("connection.revoked")).toBeAbsent();
-        scene.expect(Locator.text("connection.reauth_required")).toBeAbsent();
-
-        scene.expect(Locator.text(`1 of ${String(allWebhookEvents.length)} selected`)).toExist();
+        scene.expect(Locator.attr("title", "connection.connected")).toBeAbsent();
+        scene.expect(Locator.attr("title", "connection.revoked")).toBeAbsent();
+        scene.expect(Locator.attr("title", "connection.reauth_required")).toBeAbsent();
 
         for (const targetEvent of [
           "review.decision_recorded",
@@ -275,13 +267,11 @@ describe("Webhook event picker and legacy endpoint display", () => {
           "analytics.synced",
           "media.ready",
         ] as const) {
-          const checkbox = HtmlLocator.role("checkbox", { name: new RegExp(targetEvent, "u") });
+          const checkbox = Locator.attr("title", targetEvent);
           scene.expect(checkbox).toHaveAttribute("aria-checked", "false");
           scene.click(checkbox);
           scene.expect(checkbox).toHaveAttribute("aria-checked", "true");
         }
-
-        scene.expect(Locator.text(`5 of ${String(allWebhookEvents.length)} selected`)).toExist();
       }).pipe(Effect.scoped),
   );
 
@@ -417,7 +407,6 @@ describe("Webhook event picker and legacy endpoint display", () => {
           },
           view: (h) =>
             DeveloperWebhooksSettingsView(h, {
-              copiedFieldId: null,
               isLiveMode: true,
               onCloseMenus: ProbeMessage.Noop(),
               onCopySigningSecret: () => ProbeMessage.Noop(),
@@ -433,10 +422,10 @@ describe("Webhook event picker and legacy endpoint display", () => {
         });
 
         const scene = yield* HtmlScene.make(LegacyWebhooksProbe, {});
-        scene.expect(Locator.text("connection.connected")).toExist();
-        scene.expect(Locator.text("connection.revoked")).toExist();
-        scene.expect(Locator.text("connection.reauth_required")).toExist();
-        scene.expect(Locator.text("+1")).toExist();
+        scene
+          .expect(Locator.attr("title", workspace.webhooks[0]?.events.join(", ") ?? ""))
+          .toExist();
+        scene.expect(Locator.text("+2", { exact: false })).toExist();
       }).pipe(Effect.scoped),
   );
 });
@@ -627,8 +616,8 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
           const saveToast = s.model.toasts.at(-1);
           assert.isDefined(saveToast);
           assert.equal(saveToast.tone, "warning");
-          assert.include(saveToast.title, "reconnect existing X accounts");
-          assert.include(saveToast.description ?? "", "2 existing X accounts");
+          assert.include(saveToast.title, "Reconnect your X accounts");
+          assert.include(saveToast.description ?? "", "2 X accounts");
           s.resolve(ConfigureXGuardrailCommand, { data: undefined, ok: true });
           s.resolve(HydrateWorkspaceCommand, {
             failedSections: [],
@@ -703,9 +692,8 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
           s.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
           s.loaded("persistedWorkspace", s.model.snapshot);
           s.resolve(
-            AppNavigation.Publish.push({
+            AppNavigation.WorkspaceIndex.push({
               params: { workspace: wsB.slug },
-              search: { view: s.model.publishViewMode },
             }),
             "navigated",
           );
@@ -845,9 +833,8 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
           s.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
           s.loaded("persistedWorkspace", s.model.snapshot);
           s.resolve(
-            AppNavigation.Publish.push({
+            AppNavigation.WorkspaceIndex.push({
               params: { workspace: wsB.slug },
-              search: { view: s.model.publishViewMode },
             }),
             "navigated",
           );
@@ -866,9 +853,8 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
           s.send(AppMessage.SelectedWorkspace({ workspaceId: wsA.id }));
           s.loaded("persistedWorkspace", s.model.snapshot);
           s.resolve(
-            AppNavigation.Publish.push({
+            AppNavigation.WorkspaceIndex.push({
               params: { workspace: wsA.slug },
-              search: { view: s.model.publishViewMode },
             }),
             "navigated",
           );

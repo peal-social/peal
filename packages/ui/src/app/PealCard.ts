@@ -12,7 +12,6 @@ export interface PealCardOptions<
   readonly className?: string;
   readonly description?: string;
   readonly key?: string;
-  readonly subtle?: boolean;
   readonly title?: string;
 }
 
@@ -31,9 +30,7 @@ export const PealCard = <M, C extends View.Children<M> = [], A extends View.Chil
     .class(
       cx(
         "rounded-2xl border border-gray-200 dark:border-obsidian-700",
-        options.subtle === true
-          ? "bg-gray-50 dark:bg-obsidian-900"
-          : "bg-white dark:bg-obsidian-900",
+        "bg-white dark:bg-obsidian-900",
         options.className,
       ),
     )
@@ -47,15 +44,15 @@ export const PealCard = <M, C extends View.Children<M> = [], A extends View.Chil
               .children(
                 options.title !== undefined &&
                   h.h2
-                    .class("truncate text-[15px] font-medium text-gray-950 dark:text-white")
+                    .class("text-base text-balance text-gray-950 dark:text-white")
                     .children(options.title),
                 options.description !== undefined &&
                   h.p
-                    .class("text-xs leading-snug text-gray-500 dark:text-obsidian-400")
+                    .class("text-sm text-gray-500 dark:text-obsidian-400")
                     .children(options.description),
               ),
             options.action !== undefined &&
-              h.div.class("flex shrink-0 items-center gap-2").children(options.action),
+              h.div.class("flex shrink-0 flex-wrap items-center gap-2").children(options.action),
           ),
       h.div.class(hasHeader ? "px-6 pt-4 pb-6" : "p-6").children(options.children),
     );

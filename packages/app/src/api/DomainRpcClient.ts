@@ -1,5 +1,5 @@
 import type * as Api from "@alchemy.run/domain/Api";
-import type { WorkspaceReviews } from "@peal/domain";
+import type { TargetOutcomeStatus, WorkspaceReviews } from "@peal/domain";
 import {
   AcceptInvitation,
   ApproveAdChange,
@@ -65,10 +65,11 @@ import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
 import { LocalTime } from "@peal/shared/WallClock";
 import type { SubscribableEventType } from "@peal/shared/WebhookEvents";
-import { initialsOf } from "@peal/ui/app";
+import { initialsOf, socialPlatformMeta } from "@peal/ui/app";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -125,6 +126,7 @@ import type {
   WorkspaceHydrationSection,
 } from "../state/WorkspaceData.ts";
 import { postLimitError, webhookUrlLimitError } from "./InputLimits.ts";
+import { nextOpaqueId } from "./OpaqueId.ts";
 import type {
   BrowserSessionState,
   RemoteResult,
@@ -141,21 +143,17 @@ import {
   isLiveBrowserSession,
 } from "./PealBackendClient.ts";
 
-let rpcIdCounter = 0;
-
-const nextOpaqueId = (prefix: string): string => {
-  rpcIdCounter += 1;
-  const nowMs = Effect.runSync(Clock.currentTimeMillis);
-
-  return `${prefix}_${String(nowMs)}_${String(rpcIdCounter)}`;
-};
-
 const generateClientWebhookSecret = (): string => {
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
   const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
   return `whsec_${hex}`;
 };
+
+/** The RPC client reads any answer as a result, so an error page would pass for garbage. */
+const RpcHttpLayer = Layer.effect(HttpClient.HttpClient)(
+  Effect.map(HttpClient.HttpClient, HttpClient.filterStatusOk),
+).pipe(Layer.provide(BrowserApiHttpLayer));
 
 const makeBatchedRpcClientLayer = (url: string) =>
   PealApi.layerClient.pipe(
@@ -166,7 +164,7 @@ const makeBatchedRpcClientLayer = (url: string) =>
       }),
     ),
     Layer.provide(RpcSerialization.layerNdjson),
-    Layer.provide(BrowserApiHttpLayer),
+    Layer.provide(RpcHttpLayer),
   );
 
 type PealRpcClientService = Layer.Success<ReturnType<typeof makeBatchedRpcClientLayer>>;
@@ -202,48 +200,57 @@ const PostAlreadyExistsSchema = Schema.TaggedStruct("PostAlreadyExists", {});
 const isRpcClientError = Schema.is(RpcClientError.RpcClientError);
 const isPostAlreadyExists = Schema.is(PostAlreadyExistsSchema);
 
-const NETWORK_RPC_ERROR =
-  "Could not reach the Peal API server. Check your network connection and try again.";
+const NETWORK_RPC_ERROR = "Peal can't be reached. Check your connection and try again.";
 
 interface ClassifiedRpcFailure {
   readonly error: string;
   readonly status: number;
 }
 
-const formatHttpTransportFailure = (
-  httpErr: HttpClientError.HttpClientError,
-): ClassifiedRpcFailure => {
-  const status = httpErr.response?.status;
-  if (status !== undefined) {
-    if (status === 401) {
-      return { error: "Your session has expired. Please sign in again.", status };
-    }
-    if (status === 403) {
-      return { error: "You do not have permission to perform this action.", status };
-    }
-    if (status === 429) {
-      return { error: "Too many requests at once. Wait a few seconds, then try again.", status };
-    }
-    if (status >= 500) {
-      return {
-        error: `Peal API server returned HTTP ${String(status)}. Please try again.`,
-        status,
-      };
-    }
-
-    return { error: `Request failed with HTTP ${String(status)}.`, status };
+const failureOfStatus = (status: number): ClassifiedRpcFailure => {
+  if (status === 401) {
+    return { error: "You've been signed out. Sign in again.", status };
+  }
+  if (status === 403) {
+    return { error: "Your role doesn't allow this.", status };
+  }
+  if (status === 429) {
+    return { error: "Too many requests at once. Wait a few seconds, then try again.", status };
+  }
+  if (status >= 500) {
+    return {
+      error: `Something went wrong on our side (HTTP ${String(status)}). Try again.`,
+      status,
+    };
   }
 
-  return { error: NETWORK_RPC_ERROR, status: 0 };
+  return { error: `Peal refused this request (HTTP ${String(status)}).`, status };
 };
+
+const formatHttpTransportFailure = (
+  httpErr: HttpClientError.HttpClientError,
+): ClassifiedRpcFailure =>
+  httpErr.response === undefined
+    ? { error: NETWORK_RPC_ERROR, status: 0 }
+    : failureOfStatus(httpErr.response.status);
+
+/** The RPC client wraps the HTTP error, and keeps the answer in its cause. */
+const WithResponseStatusSchema = Schema.Struct({
+  response: Schema.Struct({ status: Schema.Finite }),
+});
 
 const classifyRpcFailure = <E>(err: E): ClassifiedRpcFailure => {
   if (isRpcClientError(err)) {
-    if (HttpClientError.isHttpClientError(err.reason)) {
-      return formatHttpTransportFailure(err.reason);
+    const { reason } = err;
+    if (reason._tag === "RpcClientDefect") {
+      return { error: "Something went wrong on our side. Try again.", status: 500 };
     }
 
-    return { error: NETWORK_RPC_ERROR, status: 0 };
+    const answered = Schema.decodeUnknownOption(WithResponseStatusSchema)(reason.cause);
+
+    return Option.isSome(answered)
+      ? failureOfStatus(answered.value.response.status)
+      : { error: NETWORK_RPC_ERROR, status: 0 };
   }
 
   if (HttpClientError.isHttpClientError(err)) {
@@ -293,7 +300,7 @@ const formatRpcError = (parsed: Option.Option<typeof RpcRejectionSchema.Type>): 
     }
   }
 
-  return "Action was rejected by the server.";
+  return "That didn't work. Try again.";
 };
 
 const statusForRpcTag = (tag: string | undefined): number => {
@@ -464,6 +471,7 @@ type DomainPostSummaryEntry = {
       readonly mediaIds: readonly string[];
       readonly text: string;
     }>;
+    readonly permalink?: string;
     readonly platform: SamplePost["platforms"][number];
     readonly socialAccountId?: string;
     readonly status?: string;
@@ -765,17 +773,47 @@ const resolvePostAltTextByMediaId = (
   return Object.keys(merged).length > 0 ? merged : existing?.altTextByMediaId;
 };
 
-const fallbackFailureReasonForStatus = (status: string): string | null => {
-  if (status === "partialFailure") {
-    return "Publishing failed on one or more target platforms.";
+const networkNamesWithStatus = (
+  targets: NonNullable<DomainPostSummaryEntry["targets"]>,
+  status: TargetOutcomeStatus,
+): string | null => {
+  const names = [
+    ...new Set(
+      targets
+        .filter((target) => target.status === status)
+        .map((target) => socialPlatformMeta[target.platform].label),
+    ),
+  ];
+  const last = names.pop();
+  if (last === undefined) {
+    return null;
   }
 
-  if (status === "unconfirmed") {
-    return "Delivery could not be confirmed by the target platform. Check the platform before reposting to avoid duplicates.";
+  return names.length > 0 ? `${names.join(", ")} and ${last}` : last;
+};
+
+const failureReasonForSummary = (summary: DomainPostSummaryEntry): string | null => {
+  const targets = summary.targets ?? [];
+  if (summary.status === "partialFailure") {
+    return `${networkNamesWithStatus(targets, "failed") ?? "Some networks"} didn't take this post.`;
+  }
+
+  if (summary.status === "unconfirmed") {
+    return `${networkNamesWithStatus(targets, "unconfirmed") ?? "The network"} didn't confirm this post. Check there before you post it again, or it may go out twice.`;
   }
 
   return null;
 };
+
+/** Only web addresses: the page turns them into links. */
+const collectLiveLinks = (
+  targets: NonNullable<DomainPostSummaryEntry["targets"]>,
+): NonNullable<SamplePost["liveLinks"]> =>
+  targets.flatMap(({ permalink, platform, status }) =>
+    status === "published" && permalink?.startsWith("https://") === true
+      ? [{ platform, url: permalink }]
+      : [],
+  );
 
 const optionalPostSyncFlags = (
   summary: DomainPostSummaryEntry,
@@ -854,11 +892,12 @@ const mapDomainPostEntry = (
     canRetry: summary.status !== "unconfirmed",
     dayOfWeek: schedule.dayOfWeek,
     draftPreservedOnFailure: existing?.draftPreservedOnFailure ?? true,
-    failureReason: existing?.failureReason ?? fallbackFailureReasonForStatus(summary.status),
+    failureReason: failureReasonForSummary(summary) ?? existing?.failureReason ?? null,
     firstComment: resolveFirstComment(summary.targets, targetFirstComments, existing),
     id,
     instagramFormat: resolveInstagramFormat(targets, existing),
     linkedAdCampaignId: existing?.linkedAdCampaignId ?? null,
+    liveLinks: collectLiveLinks(targets),
     liveVerified: summary.status === "published" || existing?.liveVerified === true,
     liveVerifiedNote: existing?.liveVerifiedNote ?? null,
     mediaIds: copy.mediaIds,
@@ -1214,6 +1253,7 @@ export const applyEntitlementsViewData = (
     | "byoXAppConfigured"
     | "cancelAtPeriodEnd"
     | "hasPaymentMethod"
+    | "paymentOverdue"
     | "tier"
     | "usageMonth"
     | "xBillingMode"
@@ -1228,8 +1268,9 @@ export const applyEntitlementsViewData = (
   return {
     ...workspace,
     billingCancelled: data.cancelAtPeriodEnd,
+    billingOverdue: data.paymentOverdue === true,
     byoXAppConfigured: data.byoXAppConfigured ?? workspace.byoXAppConfigured,
-    cardOnFile: data.hasPaymentMethod ? (workspace.cardOnFile ?? "Card on file") : null,
+    cardOnFile: data.hasPaymentMethod ? (workspace.cardOnFile ?? "Card saved") : null,
     planTier: data.billingEnabled ? data.tier : "selfHosted",
     xBillingMode: data.xBillingMode,
     xMonthlyCapCents: data.xMonthlyCapCents,
@@ -1899,7 +1940,7 @@ export const savePostRpc = (input: {
   const { parts, targets } = buildPostPartsAndTargets(input);
   if (targets.length === 0) {
     return Promise.resolve({
-      error: "Connect at least one selected platform before saving or scheduling a post.",
+      error: "Connect one of these networks first.",
       ok: false,
       status: 400,
     });

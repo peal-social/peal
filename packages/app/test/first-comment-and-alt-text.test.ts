@@ -850,23 +850,6 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           )
           .toBeAbsent();
 
-        publishScene.click(HtmlLocator.role("button", { name: "Display" }));
-        publishScene.click(HtmlLocator.role("button", { name: "Preview" }));
-        publishScene
-          .expect(
-            Locator.text(
-              "Behind the scenes: 60 seconds with the overnight pallet fleet running autonomously.",
-            ),
-          )
-          .toBeAbsent();
-        publishScene
-          .expect(
-            Locator.text(
-              "First comment: Shot on site in Ohio — original 4K bytes uploaded with zero re-compression.",
-            ),
-          )
-          .toExist();
-
         // 2. OverviewView shows titles only, so every post is opened before anyone can approve it
         const ytInReview: SamplePost = {
           dayOfWeek: "Fri",
@@ -939,14 +922,14 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           view: (h, model) =>
             h.div.children(
               OverviewView(h, {
+                onCreatePost: OverviewProbeMessage.Noop(),
                 onOpenAds: OverviewProbeMessage.Noop(),
                 onOpenAnalytics: OverviewProbeMessage.Noop(),
                 onOpenConnections: OverviewProbeMessage.Noop(),
                 onOpenPost: (postId) => OverviewProbeMessage.Opened({ postId }),
                 onOpenPublish: OverviewProbeMessage.Noop(),
-                onOpenPublishQueue: OverviewProbeMessage.Noop(),
+                onOpenReviews: OverviewProbeMessage.Noop(),
                 onOpenSecurity: OverviewProbeMessage.Noop(),
-                onRevokeReviewBatch: () => OverviewProbeMessage.Noop(),
                 workspace: overviewWorkspace,
               }),
               h.p.children(`opened:${model.opened.join(",")}`),
@@ -956,13 +939,8 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         const overviewScene = yield* HtmlScene.make(OverviewProbe, {});
         overviewScene.expect(HtmlLocator.role("button", { name: "Approve" })).toBeAbsent();
 
-        // Review opens the post, on every network
-        const reviewButtons = HtmlLocator.role("button", { name: "Review" });
-        overviewScene.click(
-          Locator.make("first Review button", (root) =>
-            Locator.all(root, reviewButtons).slice(0, 1),
-          ),
-        );
+        // The row opens the post, on every network
+        overviewScene.click(HtmlLocator.role("button", { name: /Agent YouTube Launch/u }));
         overviewScene.expect(Locator.text("opened:post_yt_in_review")).toExist();
       }).pipe(Effect.scoped),
   );
@@ -1104,7 +1082,6 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           update: { Noop: ($) => $.model },
           view: (h) =>
             PublishView(h, {
-              activeFilterCategory: null,
               calendarRange: "week",
               composer: {
                 connections,
@@ -1128,18 +1105,11 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
                 onTogglePlatform: () => ProbeMessage.Noop(),
                 onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
                 previewPlatform: "facebook",
-                savedNotice: null,
                 timeZone: "UTC",
                 xLinkPostsBlockedOnCloud: true,
               },
               composerOpen: false,
-              density: "cards",
-              displayProps: ["preview", "platforms", "schedule", "verification"],
-              filterQuery: "",
-              onBackFilterCategory: ProbeMessage.Noop(),
               onBoostPost: () => ProbeMessage.Noop(),
-              onChangeDensity: () => ProbeMessage.Noop(),
-              onChangeFilterQuery: () => ProbeMessage.Noop(),
               onChangePlatformFilter: () => ProbeMessage.Noop(),
               onChangeSearchQuery: () => ProbeMessage.Noop(),
               onChangeSort: () => ProbeMessage.Noop(),
@@ -1151,23 +1121,16 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
               onCreatePost: ProbeMessage.Noop(),
               onDeletePost: () => ProbeMessage.Noop(),
               onDuplicatePost: () => ProbeMessage.Noop(),
-              onOpenFilterCategory: () => ProbeMessage.Noop(),
               onOpenPost: () => ProbeMessage.Noop(),
-              onResetDisplay: ProbeMessage.Noop(),
               onRetryFailedPost: () => ProbeMessage.Noop(),
               onReviewPost: () => ProbeMessage.Noop(),
               onSelectCalendarRange: () => ProbeMessage.Noop(),
               onSelectViewMode: () => ProbeMessage.Noop(),
-              onToggleDisplayProp: () => ProbeMessage.Noop(),
-              onToggleFilterBarMenu: () => ProbeMessage.Noop(),
               onToggleRowMenu: () => ProbeMessage.Noop(),
-              onToggleShowPublished: () => ProbeMessage.Noop(),
-              openFilterBarMenu: null,
               openRowMenuId: null,
               platformFilter: "all",
               posts: mappedPosts,
               searchQuery: "",
-              showPublished: true,
               sort: "soonest",
               statusFilter: "all",
               timezone: "UTC",
@@ -1223,7 +1186,6 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
                   onTogglePlatform: () => ProbeMessage.Noop(),
                   onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
                   previewPlatform: draft.platforms[0] ?? null,
-                  savedNotice: null,
                   timeZone: "UTC",
                   xLinkPostsBlockedOnCloud: true,
                   youtubeFirstCommentEnabled: true,
@@ -1266,7 +1228,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
               posts: mappedPosts,
               reviewerName: "Jordan Client",
               token: "rev_tok_synthetic",
-              workspaceName: "Northstar",
+              title: "Northstar",
             }),
         });
 
@@ -1781,7 +1743,6 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
                 onTogglePlatform: () => ProbeMessage.Noop(),
                 onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
                 previewPlatform: "youtube",
-                savedNotice: null,
                 timeZone: "UTC",
                 xLinkPostsBlockedOnCloud: true,
                 youtubeFirstCommentEnabled: true,
@@ -1792,7 +1753,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
 
         const scene = yield* HtmlScene.make(SubsetComposerProbe, {});
         scene.expect(Locator.text("First comment (Facebook): FB comment")).toExist();
-        scene.expect(Locator.text("Editing this field replaces per-target comments.")).toExist();
+        scene.expect(Locator.text("Writing here replaces the comments set per account.")).toExist();
         scene.expect(HtmlLocator.role("textbox", { name: "First comment" })).toHaveValue("");
 
         // Same-platform multi-account subset: two YouTube accounts where only YT A has a comment
@@ -1879,7 +1840,6 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
                 onTogglePlatform: () => ProbeMessage.Noop(),
                 onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
                 previewPlatform: "youtube",
-                savedNotice: null,
                 timeZone: "UTC",
                 xLinkPostsBlockedOnCloud: true,
                 youtubeFirstCommentEnabled: true,
@@ -1893,7 +1853,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           .expect(Locator.text("First comment (YouTube · @northstar_main): YT A comment"))
           .toExist();
         ytSubsetScene
-          .expect(Locator.text("Editing this field replaces per-target comments."))
+          .expect(Locator.text("Writing here replaces the comments set per account."))
           .toExist();
         ytSubsetScene
           .expect(HtmlLocator.role("textbox", { name: "First comment" }))
@@ -2023,7 +1983,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
       }),
     );
     assert.isFalse(disconnectedRes.ok);
-    assert.include(disconnectedRes.error, "Connect at least one selected platform");
+    assert.include(disconnectedRes.error, "Connect one of these networks first.");
 
     // (c) Adding a platform to a single-shared-comment post applies draft.firstComment to the newly added platform
     const [sharedPost] = mapDomainPostsViewToSamplePosts(
@@ -2634,7 +2594,6 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
                   onTogglePlatform: () => ProbeMessage.Noop(),
                   onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
                   previewPlatform: input.previewPlatform,
-                  savedNotice: null,
                   timeZone: "UTC",
                   xLinkPostsBlockedOnCloud: true,
                   youtubeFirstCommentEnabled: input.youtubeFirstCommentEnabled,
@@ -2708,7 +2667,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         ytLiYouTubePreviewScene.expect(Locator.text("Shared launch link")).toBeAbsent();
 
         // 4. Flag OFF + YouTube-only draft with differing targetFirstComments:
-        // hides First comment field, hides Per-target first comments box, and keeps draft targets untouched
+        // hides First comment field, hides First comments per account box, and keeps draft targets untouched
         const ytOnlyPerTargetComments = [
           {
             firstComment: "YT A comment",
@@ -2739,7 +2698,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         ytOnlyPerTargetOffScene
           .expect(HtmlLocator.role("textbox", { name: "First comment" }))
           .toBeAbsent();
-        ytOnlyPerTargetOffScene.expect(Locator.text("Per-target first comments")).toBeAbsent();
+        ytOnlyPerTargetOffScene.expect(Locator.text("First comments per account")).toBeAbsent();
         ytOnlyPerTargetOffScene.expect(Locator.text("YT A comment")).toBeAbsent();
         ytOnlyPerTargetOffScene.expect(Locator.text("YT B comment")).toBeAbsent();
 
@@ -2801,7 +2760,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           }),
           {},
         );
-        // Only the left-column Per-target first comments summary shows LinkedIn's comment; YouTube preview omits it
+        // Only the left-column First comments per account summary shows LinkedIn's comment; YouTube preview omits it
         liYtPerTargetYouTubeScene
           .expect(Locator.text("First comment: LinkedIn target comment"))
           .toHaveCount(1);
@@ -2848,7 +2807,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         xYtSharedOffScene
           .expect(HtmlLocator.role("textbox", { name: "First comment" }))
           .toBeAbsent();
-        xYtSharedOffScene.expect(Locator.text("Per-target first comments")).toBeAbsent();
+        xYtSharedOffScene.expect(Locator.text("First comments per account")).toBeAbsent();
         xYtSharedOffScene.expect(Locator.text("YouTube shared comment")).toBeAbsent();
 
         // 6. Flag OFF + X-only draft with a leftover shared firstComment (no YouTube selected):
@@ -2866,7 +2825,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         xOnlyLeftoverOffScene
           .expect(HtmlLocator.role("textbox", { name: "First comment" }))
           .toBeAbsent();
-        xOnlyLeftoverOffScene.expect(Locator.text("Per-target first comments")).toExist();
+        xOnlyLeftoverOffScene.expect(Locator.text("First comments per account")).toExist();
         xOnlyLeftoverOffScene
           .expect(Locator.text("First comment: Leftover X shared comment"))
           .toExist();

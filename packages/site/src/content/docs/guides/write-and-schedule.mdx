@@ -16,12 +16,12 @@ Press `C` anywhere in the app to start a post, or open **Publish** and select **
 2. Write your text in **Post copy**. The **Title** is for you, your team, and clients who review the post. It isn't published.
 3. Add images, a video, or a PDF from your [media library](/docs/guides/media).
 
-The counter follows the strictest network you've selected. **Live preview** shows the post as it will appear on each one.
+The counter under **Post copy** follows the strictest network sharing that text, and **X override** and **Self-reply** show their own counters. **Preview** shows the post as it will appear on each one.
 
 <Screenshot
   name="composer"
   height={800}
-  alt="The composer, with an X override and a first comment filled in, and a live preview beside them"
+  alt="The composer, with an X override and a first comment filled in, and a preview beside them"
 />
 
 ## Adjust it for a network
@@ -45,6 +45,8 @@ If an account of the post is paused or no longer connected, the composer tells y
 
 Peal checks the post while you write. You'll be told when text is too long, when a network needs media, or when a file is too big. You can save a draft with problems, but you can't schedule it until they're fixed.
 
+When **Send for review** or **Schedule** is off, the first thing to fix appears under the buttons, or under the date if that's the problem. For TikTok direct posts, Peal also checks the account's live posting settings and won't let you schedule while they load, if they can't be loaded, if the account hit its posting limit, if the chosen audience isn't allowed, or if the video runs longer than the account allows.
+
 Each network's rules are in [Platforms](/docs/platforms).
 
 ## Choose when it goes out
@@ -55,11 +57,13 @@ At the bottom of the composer you can:
 - **Send for review** so an owner or approver can check it.
 - **Schedule** it for the date and time you picked, shown in your workspace's timezone. An approved post you haven't changed goes out exactly as it was approved.
 
+Saving a draft keeps the composer open. The other two take you back to **Publish**.
+
 ## Save your usual times
 
 Queue slots are the days and times you usually publish, such as Tuesday and Thursday at 9:30. Set them once, and the composer can fill in the time for you.
 
-Open **Publish**, switch to the queue view, pick a day and a time, and select **Add slot**. To remove one, select **×** next to it.
+Open **Publish**, select the **Queue** tab, pick a day and a time, and select **Add slot**. To remove one, select **×** next to it. If the time is blank or that day and time already exists, **Add slot** stays off and tells you why (**Choose a time** or **This slot exists**).
 
 When you write a post, select **Next queue slot** next to the date. Peal picks the first slot in the next eight weeks that doesn't already have a scheduled post. Then schedule as usual.
 
@@ -72,6 +76,8 @@ When you write a post, select **Next queue slot** next to the date. Peal picks t
 
 Open it from **Publish** and make your changes. Saving turns it back into a draft, so schedule it again when you're done. To stop it from going out, delete it. You can't cancel once publishing has started.
 
+In **Publish**, use the **List**, **Calendar**, and **Queue** tabs to switch views. On **Calendar**, pick **Week** or **Month**: on a phone, **Month** shows days with posts as an agenda, and on desktop, selecting **+N more** switches to **Week**.
+
 <Screenshot
   name="calendar"
   height={560}
@@ -80,9 +86,9 @@ Open it from **Publish** and make your changes. Saving turns it back into a draf
 
 ## After it's published
 
-Peal links to the live post. On TikTok and YouTube it also checks that the public can see it, because a post can be accepted and still end up private.
+The post shows as **Published**. Open it to see what went out and follow a link to the live post on each network. You can duplicate it, but not change it: Peal can't edit or delete a post on the network. On TikTok and YouTube, Peal also checks that the public can see it, because a post can be accepted and still end up private.
 
-If some networks fail, the ones that worked stay live. Fix the cause and retry; Peal sends the post only to the networks that failed. If a post says **Delivery unconfirmed**, look on the network before you retry, or you may post it twice.
+If some networks fail, the ones that worked stay live. Fix the cause and retry; Peal sends the post only to the networks that failed. If a post says a network didn't confirm it, look there before you post it again, or it may go out twice.
 
 ## Shortcuts
 

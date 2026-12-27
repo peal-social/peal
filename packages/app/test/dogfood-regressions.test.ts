@@ -392,7 +392,7 @@ describe("Production dogfooding UI & session regressions", () => {
         });
 
         const secRendered = yield* HtmlServer.renderToHtml(SecurityProbe, {});
-        expect(secRendered.html).toContain("Connected · owner@peal.social");
+        expect(secRendered.html).toContain("owner@peal.social");
         expect(secRendered.html).toContain("Safari on macOS");
         expect(secRendered.html).toContain("2a01:cb05::1 · Dec 21, 2026");
         expect(secRendered.html).not.toContain("2a01:cb05::1 · 2a01:cb05::1");
@@ -430,7 +430,6 @@ describe("Production dogfooding UI & session regressions", () => {
               onTogglePlatform: () => ProbeMessage.Noop(),
               onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
               previewPlatform: null,
-              savedNotice: null,
               timeZone: "UTC",
               xLinkPostsBlockedOnCloud: true,
             }),
@@ -462,7 +461,6 @@ describe("Production dogfooding UI & session regressions", () => {
                 blueskyIdentifier: "",
                 copiedFieldId: null,
                 deleteAccountConfirm: "",
-                deleteWorkspacePhrase: "",
                 deleteWorkspaceSlugConfirm: "",
                 hostPrefix: "app.peal.social/",
                 inviteEmail: "",
@@ -476,7 +474,6 @@ describe("Production dogfooding UI & session regressions", () => {
                 onChangeBlueskyAppPassword: () => ProbeMessage.Noop(),
                 onChangeBlueskyIdentifier: () => ProbeMessage.Noop(),
                 onChangeDeleteAccountConfirm: () => ProbeMessage.Noop(),
-                onChangeDeleteWorkspacePhrase: () => ProbeMessage.Noop(),
                 onChangeDeleteWorkspaceSlug: () => ProbeMessage.Noop(),
                 onChangeInviteEmail: () => ProbeMessage.Noop(),
                 onChangeInviteRole: () => ProbeMessage.Noop(),
@@ -486,8 +483,6 @@ describe("Production dogfooding UI & session regressions", () => {
                 onChangeOAuthRedirectUri: () => ProbeMessage.Noop(),
                 onChangeTwoFactorSetupCode: () => ProbeMessage.Noop(),
                 onChangeUploadAltText: () => ProbeMessage.Noop(),
-                onChangeUploadFilename: () => ProbeMessage.Noop(),
-                onChangeUploadMediaType: () => ProbeMessage.Noop(),
                 onChangeWebhookUrl: () => ProbeMessage.Noop(),
                 onClose: ProbeMessage.Noop(),
                 onConfirmCancelPlan: ProbeMessage.Noop(),
@@ -496,7 +491,6 @@ describe("Production dogfooding UI & session regressions", () => {
                 onConfirmTwoFactorSetup: ProbeMessage.Noop(),
                 onConnectPlatform: () => ProbeMessage.Noop(),
                 onCopyValue: () => ProbeMessage.Noop(),
-                onOpenClientConnectPreview: ProbeMessage.Noop(),
                 onPickUploadFile: ProbeMessage.Noop(),
                 onResetClientConnectLink: ProbeMessage.Noop(),
                 onSelectApiKeyPreset: () => ProbeMessage.Noop(),
@@ -517,7 +511,6 @@ describe("Production dogfooding UI & session regressions", () => {
                 twoFactorTotpUri: "",
                 uploadAltText: "",
                 uploadFilename: "",
-                uploadMediaType: "image/png",
                 webhookEvents: [],
                 webhookUrl: "",
                 workspace: emptyWs,
@@ -544,47 +537,28 @@ describe("Production dogfooding UI & session regressions", () => {
           },
           view: (h) =>
             WorkspaceConnectionsSettingsView(h, {
-              activeFilterCategory: null,
-              displayProps: ["handle", "health"],
-              filterQuery: "",
               healthFilter: "all",
-              onBackFilterCategory: ProbeMessage.Noop(),
-              onChangeFilterQuery: () => ProbeMessage.Noop(),
               onChangeHealthFilter: () => ProbeMessage.Noop(),
               onChangePlatformFilter: () => ProbeMessage.Noop(),
               onChangeSearch: () => ProbeMessage.Noop(),
-              onChangeSort: () => ProbeMessage.Noop(),
               onClearFilters: ProbeMessage.Noop(),
               onCloseMenus: ProbeMessage.Noop(),
-              onCopyHandle: () => ProbeMessage.Noop(),
               onDisconnectConnection: () => ProbeMessage.Noop(),
               onOpenAddConnectionModal: ProbeMessage.Noop(),
-              onOpenFilterCategory: () => ProbeMessage.Noop(),
               onReconnectConnection: () => ProbeMessage.Noop(),
-              onResetDisplay: ProbeMessage.Noop(),
               onResumeConnections: () => ProbeMessage.Noop(),
               onSeePlans: ProbeMessage.Noop(),
-              onToggleDisplayProp: () => ProbeMessage.Noop(),
-              onToggleFilterBarMenu: () => ProbeMessage.Noop(),
-              onToggleOnlyExpiring: () => ProbeMessage.Noop(),
               onToggleRowMenu: () => ProbeMessage.Noop(),
               onToggleXAnalyticsOptIn: () => ProbeMessage.Noop(),
-              onlyExpiring: false,
-              openFilterBarMenu: null,
               openRowMenuId: null,
               platformFilter: "all",
               searchQuery: "",
-              sort: "name",
               workspace: emptyWs,
             }),
         });
 
         const connRendered = yield* HtmlServer.renderToHtml(ConnectionsProbe, {});
         expect(connRendered.html).toContain("No connections yet");
-        expect(connRendered.html).toContain('viewBox="0 0 120 100"');
-        expect(connRendered.html).toContain('data-empty-variant="connections"');
-        expect(connRendered.html).toContain("peal-empty-echo");
-        expect(connRendered.html).toContain("peal-empty-hero");
       }),
   );
 });

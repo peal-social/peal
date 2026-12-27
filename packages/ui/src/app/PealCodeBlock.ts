@@ -536,62 +536,13 @@ export const tokenizeCode = (
   surface: PealCodeSurface,
 ): readonly (readonly HighlightedToken[])[] => langTokenizers[lang](code.split("\n"), surface);
 
-const buildPreClass = (surface: PealCodeSurface, className: string | undefined): string => {
-  const extraTokens =
-    className === undefined ? [] : className.split(/\s+/u).filter((token) => token.length > 0);
-  const unprefixed = extraTokens.filter((token) => !token.includes(":"));
-  const hasRadius = unprefixed.some((token) => token.startsWith("rounded"));
-  const hasBorderZero = unprefixed.some((token) => token === "border-0" || token === "border-none");
-  const hasBorderWidth =
-    hasBorderZero ||
-    unprefixed.some((token) => token === "border" || /^border-(?:2|4|8|\[)/u.test(token));
-  const hasBorderColor =
-    hasBorderZero ||
-    unprefixed.some(
-      (token) =>
-        token.startsWith("border-") &&
-        !/^border-(?:0|2|4|8|none|solid|dashed|dotted|double|hidden|collapse|separate|spacing-|x|y|t|r|b|l|s|e)/u.test(
-          token,
-        ),
-    );
-  const hasBg = unprefixed.some((token) => token.startsWith("bg-"));
-  const hasAllPadding = unprefixed.some((token) => token.startsWith("p-"));
-  const hasPaddingX = hasAllPadding || unprefixed.some((token) => /^p[xlrse]-/u.test(token));
-  const hasPaddingY = hasAllPadding || unprefixed.some((token) => /^p[ytb]-/u.test(token));
-  const hasTextSize = unprefixed.some((token) =>
-    /^text-(?:xs|sm|base|lg|xl|\d+xl|\[)/u.test(token),
-  );
-  const hasTextColor = unprefixed.some(
-    (token) =>
-      token.startsWith("text-") &&
-      !/^text-(?:xs|sm|base|lg|xl|\d+xl|left|center|right|justify|start|end|wrap|nowrap|balance|pretty|ellipsis|clip|\[)/u.test(
-        token,
-      ),
-  );
-  const isDarkSurface = surface === "dark";
-
-  let paddingClass: string | false = false;
-
-  if (!hasPaddingX && !hasPaddingY) {
-    paddingClass = isDarkSurface ? "p-4" : "p-2.5";
-  } else if (!hasPaddingX) {
-    paddingClass = isDarkSurface ? "px-4" : "px-2.5";
-  } else if (!hasPaddingY) {
-    paddingClass = isDarkSurface ? "py-4" : "py-2.5";
-  }
-
-  return cx(
-    "overflow-x-auto font-mono leading-relaxed",
-    !hasRadius && "rounded-lg",
-    !hasBorderWidth && "border",
-    !hasBorderColor && "border-border",
-    !hasBg && (isDarkSurface ? "bg-gray-950" : "bg-background"),
-    paddingClass,
-    !hasTextSize && (isDarkSurface ? "text-xs" : "text-[11px]"),
-    !hasTextColor && (isDarkSurface ? "text-gray-100" : "text-foreground"),
+/** `cx` merges Tailwind classes, so a caller's own radius, padding, or colour wins. */
+const buildPreClass = (surface: PealCodeSurface, className: string | undefined): string =>
+  cx(
+    "overflow-x-auto rounded-xl border border-border font-mono text-xs leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    surface === "dark" ? "bg-gray-950 p-4 text-gray-100" : "bg-background p-3 text-foreground",
     className,
   );
-};
 
 /**
  * Pure Effect UI syntax-highlighted code block backed by a lightweight linear-time tokenizer.
@@ -602,7 +553,7 @@ export const PealCodeBlock = <M>(h: Html.H<M>, options: PealCodeBlockOptions) =>
   const lines = tokenizeCode(options.code, options.lang, surface);
 
   return h.pre
-    .attrs({ "data-language": options.lang })
+    .attrs({ "data-language": options.lang, tabindex: "0" })
     .class(buildPreClass(surface, options.className))
     .children(
       h.code.class("block").children(

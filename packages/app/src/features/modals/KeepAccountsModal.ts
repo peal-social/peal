@@ -32,7 +32,7 @@ export const KeepAccountsModal = <M>(h: Html.H<M>, options: KeepAccountsModalOpt
         ),
       h.div
         .attrs({ "aria-label": "Accounts to keep active", role: "group" })
-        .class("max-h-72 space-y-1 overflow-y-auto rounded-xl border border-border p-1.5")
+        .class("space-y-1 rounded-xl border border-border p-1.5")
         .children(
           connections.map((connection) => {
             const kept = options.keptAccountIds.includes(connection.id);
@@ -83,29 +83,28 @@ export const KeepAccountsModal = <M>(h: Html.H<M>, options: KeepAccountsModalOpt
         .class("text-xs tabular-nums text-muted-foreground")
         .children(
           full
-            ? `${String(options.keptAccountIds.length)} of ${String(limit)} chosen`
+            ? `${String(options.keptAccountIds.length)} of ${String(limit)} chosen. Uncheck one to select another.`
             : `${String(options.keptAccountIds.length)} of ${String(limit)} chosen. Peal fills the rest with your busiest accounts.`,
         ),
     ],
     description: `${options.planName} covers ${String(limit)} accounts and you have ${String(connections.length)}, so ${String(pausedCount)} will be paused.`,
     footer: [
       PealButton(h, {
-        children: ["Keep current plan"],
-        disabled: options.submitting,
-        onPress: options.onClose,
-        size: "sm",
-        variant: "secondary",
-      }),
-      PealButton(h, {
         children: [options.submitting ? "Saving…" : `Continue to ${options.planName}`],
         disabled: options.submitting,
         onPress: options.onConfirm,
-        size: "sm",
         variant: "primary",
+      }),
+      PealButton(h, {
+        children: ["Keep current plan"],
+        disabled: options.submitting,
+        onPress: options.onClose,
+        variant: "ghost",
       }),
     ],
     onClose: options.onClose,
     open: true,
+    submitting: options.submitting === true,
     title: "Choose the accounts to keep",
   });
 };

@@ -800,6 +800,12 @@ describe("Full 7-model PealRuntimeMemory integration", () => {
 
         const sentEmails = yield* mailer.getSentEmails;
         expect(sentEmails.some((m) => m.email.kind === "accountReconnectRequired")).toBe(true);
+        // Owners read what they called the workspace, not its ID.
+        expect(
+          sentEmails.flatMap(({ email }) =>
+            email.kind === "accountReconnectRequired" ? [email.workspaceName] : [],
+          ),
+        ).not.toContain(String(wsId));
 
         // 3. Ads: connect ad account, enable human-approved writes with cap, propose & approve change
         yield* ads.ConnectAdAccount(

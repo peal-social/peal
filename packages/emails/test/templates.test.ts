@@ -69,7 +69,7 @@ describe("Peal transactional emails", () => {
     expect(review.html).toContain(
       "https://app.peal.social/review/tok_synthetic"
     );
-    expect(review.text).toContain("5 post(s)");
+    expect(review.text).toContain("5 posts");
 
     const alert = renderEmail({
       connectionHandle: "@pealsocial",
@@ -98,18 +98,34 @@ describe("Peal transactional emails", () => {
     };
 
     const one = alertFor([unconfirmed]);
-    expect(one.subject).toBe("Publishing alert on x: Northwind Agency");
-    expect(one.text).toContain("could not be confirmed live");
-    expect(one.text).toContain("Details: The connection dropped");
+    expect(one.subject).toBe("A post isn't confirmed on X: Northwind Agency");
+    expect(one.text).toContain("may go out twice");
+    expect(one.text).toContain("Reason: The connection dropped");
 
     const several = alertFor([missing, unconfirmed, missing]);
-    expect(several.subject).toBe("Publishing alert: Northwind Agency");
-    expect(several.text).toContain("on 3 accounts");
+    expect(several.subject).toBe(
+      "A post has problems on 3 accounts: Northwind Agency"
+    );
+    expect(several.text).toContain("may go out twice");
     expect(several.text).toContain(
-      "bluesky, 2 accounts, failed to publish: Connection credentials missing"
+      "Bluesky, 2 accounts, not published: Connection credentials missing"
     );
     expect(several.text).toContain(
-      "x, 1 account, could not be confirmed live: The connection dropped"
+      "X, 1 account, not confirmed: The connection dropped"
+    );
+
+    expect(alertFor([missing]).subject).toBe(
+      "A post didn't go out on Bluesky: Northwind Agency"
+    );
+
+    const reasonOf = (failureReason: string) =>
+      alertFor([{ ...missing, failureReason }]).text;
+
+    expect(reasonOf("UnprocessableEntity: Text is too long")).toContain(
+      "Reason: Text is too long"
+    );
+    expect(reasonOf("LinkedIn: Text is too long")).toContain(
+      "Reason: LinkedIn: Text is too long"
     );
 
     const many = alertFor(

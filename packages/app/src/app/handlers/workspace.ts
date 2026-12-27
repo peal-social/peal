@@ -5,7 +5,6 @@ import * as Schema from "effect/Schema";
 import { Command } from "effect/ui";
 import { appUrl, setActiveBackendWorkspaceId } from "../../api/PealBackendClient.ts";
 import { makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
-import { defaultMembersDisplayProps } from "../../features/settings/WorkspaceSettingsViews.ts";
 import {
   clearWorkspacePersistence,
   readDefaultWorkspaceSlug,
@@ -40,7 +39,6 @@ import {
   modalClosePatch,
   postToDraft,
   sanitizeSlug,
-  toggleDisplayProp,
   updateActiveWorkspace,
 } from "../AppHelpers.ts";
 import {
@@ -153,7 +151,6 @@ const resolveDirectLinkHydratedDraft = (
     composerBaselineDraft: hydratedDraft,
     composerDraft: hydratedDraft,
     composerPreviewPlatform: targetPost.platforms[0] ?? null,
-    composerSavedNotice: null,
   };
 };
 
@@ -215,6 +212,10 @@ const nextStaleWorkspaceIdsAfterHydration = (
   return current;
 };
 
+// The mail can be held back by the daily limit, so this only promises the invitation.
+const INVITATION_CREATED_HINT =
+  "If no email arrives, copy the link from the invitations list and send it yourself.";
+
 const buildHydrationFailureToastPatch = (
   model: AppUpdate<"WorkspaceHydratedRemote">["model"],
   isTargetActive: boolean,
@@ -236,8 +237,8 @@ const buildHydrationFailureToastPatch = (
         "Changes may not be saved",
         "danger",
         error !== undefined && error !== null
-          ? `Changes may not be saved (${error}). Reconnect and navigate or refresh to sync.`
-          : "Changes may not be saved. Reconnect and navigate or refresh to sync.",
+          ? "Peal couldn't check your last change. Reload the page to see what was saved."
+          : "You're offline. Reconnect, then reload the page to see what was saved.",
       ),
     };
   }
@@ -247,9 +248,9 @@ const buildHydrationFailureToastPatch = (
     toasts: appendToast(
       model.toasts,
       model.nextSeq,
-      "Could not refresh workspace",
+      "Couldn't refresh this workspace",
       "danger",
-      error ?? "Some workspace data could not be loaded. Showing last synced state.",
+      error ?? "You're seeing the last version Peal loaded.",
     ),
   };
 };
@@ -348,7 +349,7 @@ const changePlan = <
             AppMessage.RemoteActionCompleted({
               error: res.ok ? null : res.error,
               ok: res.ok,
-              successMessage: res.ok ? "Redirecting to Stripe Checkout…" : null,
+              successMessage: res.ok ? "Opening checkout…" : null,
             }),
           ),
         ),
@@ -357,7 +358,7 @@ const changePlan = <
 
     if (tier === "free") {
       return $.evolve({ ...patch, nextSeq: seq + 1 }).run(
-        cancelAtPeriodEnd(workspace.id, "Subscription set to cancel at period end"),
+        cancelAtPeriodEnd(workspace.id, "Your plan ends with this billing period"),
       );
     }
   }
@@ -392,7 +393,7 @@ export const workspaceHandlers = {
         ...ws,
         billingCancelled: true,
       })),
-      toasts: appendToast($.model.toasts, seq, "Subscription set to cancel at period end", "info"),
+      toasts: appendToast($.model.toasts, seq, "Your plan ends with this billing period", "info"),
     });
 
     if (isLiveMutating($.model)) {
@@ -401,11 +402,6 @@ export const workspaceHandlers = {
 
     return next;
   },
-
-  ChangedDeleteWorkspacePhrase: (
-    $: AppUpdate<"ChangedDeleteWorkspacePhrase">,
-    { value }: AppMsg<"ChangedDeleteWorkspacePhrase">,
-  ) => $.evolve({ deleteWorkspacePhrase: value }),
 
   ChangedDeleteWorkspaceSlug: (
     $: AppUpdate<"ChangedDeleteWorkspaceSlug">,
@@ -447,7 +443,7 @@ export const workspaceHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          `Withdrawal confirmed — acknowledgment sent to ${consumerEmail}`,
+          `Withdrawal confirmed. We emailed a receipt to ${consumerEmail}.`,
           "success",
         ),
       });
@@ -529,8 +525,8 @@ export const workspaceHandlers = {
     let deliveryPart = "";
     if (acknowledgedEmail !== null) {
       deliveryPart = emailDelivered
-        ? ` — receipt sent to ${acknowledgedEmail}`
-        : ` — save this reference; acknowledgment email to ${acknowledgedEmail} could not be sent`;
+        ? `. We emailed a receipt to ${acknowledgedEmail}.`
+        : `. Save this reference: we couldn't email ${acknowledgedEmail}.`;
     }
 
     return $.evolve({
@@ -563,29 +559,10 @@ export const workspaceHandlers = {
   ChangedInviteRole: ($: AppUpdate<"ChangedInviteRole">, { role }: AppMsg<"ChangedInviteRole">) =>
     $.evolve({ inviteRole: role }),
 
-  ChangedMembersRoleFilter: (
-    $: AppUpdate<"ChangedMembersRoleFilter">,
-    { filter }: AppMsg<"ChangedMembersRoleFilter">,
-  ) =>
-    $.evolve({
-      activeFilterCategory: null,
-      filterPopoverQuery: "",
-      membersRoleFilter: filter,
-      openFilterBarMenu: null,
-    }),
-
   ChangedMembersSearch: (
     $: AppUpdate<"ChangedMembersSearch">,
     { query }: AppMsg<"ChangedMembersSearch">,
   ) => $.evolve({ membersSearch: query }),
-
-  ChangedMembersSort: (
-    $: AppUpdate<"ChangedMembersSort">,
-    { sort }: AppMsg<"ChangedMembersSort">,
-  ) => $.evolve({ membersSort: sort }),
-
-  ChangedMembersTab: ($: AppUpdate<"ChangedMembersTab">, { tab }: AppMsg<"ChangedMembersTab">) =>
-    $.evolve({ membersTab: tab, openRowMenuId: null }),
 
   ChangedNewWorkspaceName: (
     $: AppUpdate<"ChangedNewWorkspaceName">,
@@ -618,6 +595,10 @@ export const workspaceHandlers = {
           checkoutConfirmTier: tier,
           checkoutTermsAccepted: false,
         });
+      }
+
+      if (tier === "free" && workspace.planTier !== "free" && isLiveMutating($.model)) {
+        return $.evolve({ activeModal: "cancelPlan" as const });
       }
 
       return changePlan($, tier);
@@ -768,7 +749,7 @@ export const workspaceHandlers = {
   ChangedWorkspaceLogoColorDraft: (
     $: AppUpdate<"ChangedWorkspaceLogoColorDraft">,
     { color }: AppMsg<"ChangedWorkspaceLogoColorDraft">,
-  ) => $.evolve({ identityMediaMenuOpen: false, wsLogoColorDraft: color }),
+  ) => $.evolve({ wsLogoColorDraft: color }),
 
   ChangedWorkspaceNameDraft: (
     $: AppUpdate<"ChangedWorkspaceNameDraft">,
@@ -787,11 +768,7 @@ export const workspaceHandlers = {
 
   ClearedMembersFilters: ($: AppUpdate<"ClearedMembersFilters">) =>
     $.evolve({
-      activeFilterCategory: null,
-      filterPopoverQuery: "",
-      membersRoleFilter: "all" as const,
       membersSearch: "",
-      openFilterBarMenu: null,
     }),
 
   CreatedWorkspace: ($: AppUpdate<"CreatedWorkspace">) => {
@@ -811,7 +788,6 @@ export const workspaceHandlers = {
         BootstrapWorkspaceCommand.make({
           name,
           slug,
-          timeZone: "UTC",
           userEmail: acct.email,
           userId: acct.id ?? "",
           userName: acct.name,
@@ -894,7 +870,7 @@ export const workspaceHandlers = {
       workspaceMenuOpen: false,
       ...syncDraftsForWorkspace(newWorkspace),
     }).run(
-      AppNavigation.Publish.push({
+      AppNavigation.WorkspaceIndex.push({
         params: { workspace: workspaceAddressOf({ workspaces }, newWorkspace) },
       }).pipe(Command.asNoop),
     );
@@ -929,11 +905,10 @@ export const workspaceHandlers = {
 
     return $.evolve({
       activeModal: "none" as const,
-      deleteWorkspacePhrase: "",
       deleteWorkspaceSlugConfirm: "",
       erasureCompleted: true,
       nextSeq: seq + 1,
-      toasts: appendToast($.model.toasts, seq, "Workspace erasure initiated", "warning"),
+      toasts: appendToast($.model.toasts, seq, "Workspace deletion started", "warning"),
     });
   },
 
@@ -962,10 +937,30 @@ export const workspaceHandlers = {
     const workspace = activeWorkspaceOf($.model.snapshot);
     const role = $.model.inviteRole;
 
-    const next = $.evolve({
+    if (isLiveMutating($.model)) {
+      if ($.model.modalSubmitting) {
+        return $.model;
+      }
+
+      return $.evolve({ modalSubmitting: true, submittingModalWorkspaceId: workspace.id }).run(
+        InviteMemberCommand.make({ email, role, workspaceId: workspace.id }).pipe(
+          Command.map((res) =>
+            AppMessage.RemoteActionCompleted({
+              closeModal: true,
+              error: res.ok ? null : res.error,
+              failureTitle: "Invitation not sent",
+              ok: res.ok,
+              successDescription: INVITATION_CREATED_HINT,
+              successMessage: res.ok ? `Invitation created for ${email}` : null,
+            }),
+          ),
+        ),
+      );
+    }
+
+    return $.evolve({
       activeModal: "none" as const,
       inviteEmail: "",
-      membersTab: "invitations" as const,
       nextSeq: seq + 1,
       snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
         ...ws,
@@ -979,31 +974,14 @@ export const workspaceHandlers = {
           ...ws.invitations,
         ],
       })),
-      // The mail can be held back by the daily limit, so this only promises the invitation.
       toasts: appendToast(
         $.model.toasts,
         seq,
         `Invitation created for ${email}`,
         "success",
-        "If no email arrives, copy the link from the invitations list and send it yourself.",
+        INVITATION_CREATED_HINT,
       ),
     });
-
-    if (isLiveMutating($.model)) {
-      return next.run(
-        InviteMemberCommand.make({ email, role, workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
-            AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: null,
-            }),
-          ),
-        ),
-      );
-    }
-
-    return next;
   },
 
   OpenedBillingPortal: ($: AppUpdate<"OpenedBillingPortal">) => {
@@ -1013,12 +991,7 @@ export const workspaceHandlers = {
 
       return $.evolve({
         nextSeq: seq + 1,
-        toasts: appendToast(
-          $.model.toasts,
-          seq,
-          "Stripe Billing Portal opens in live mode",
-          "info",
-        ),
+        toasts: appendToast($.model.toasts, seq, "The demo has no billing page", "info"),
       });
     }
 
@@ -1031,7 +1004,7 @@ export const workspaceHandlers = {
           AppMessage.RemoteActionCompleted({
             error: res.ok ? null : res.error,
             ok: res.ok,
-            successMessage: res.ok ? "Opening Stripe Billing Portal…" : null,
+            successMessage: res.ok ? "Opening Stripe…" : null,
           }),
         ),
       ),
@@ -1053,7 +1026,7 @@ export const workspaceHandlers = {
           seq,
           "Could not create workspace",
           "danger",
-          error ?? "Workspace creation failed.",
+          error ?? "Try again in a minute.",
         ),
       });
     }
@@ -1093,7 +1066,9 @@ export const workspaceHandlers = {
       toasts: appendToast($.model.toasts, seq, `Workspace "${workspace.name}" created`, "success"),
       workspaceMenuOpen: false,
       ...syncDraftsForWorkspace(workspace),
-    }).run(AppNavigation.Publish.replace({ params: { workspace: address } }).pipe(Command.asNoop));
+    }).run(
+      AppNavigation.WorkspaceIndex.replace({ params: { workspace: address } }).pipe(Command.asNoop),
+    );
   },
 
   RemovedMember: ($: AppUpdate<"RemovedMember">, { memberId }: AppMsg<"RemovedMember">) => {
@@ -1106,7 +1081,7 @@ export const workspaceHandlers = {
       return $.evolve({
         nextSeq: seq + 1,
         openRowMenuId: null,
-        toasts: appendToast($.model.toasts, seq, "Cannot remove sole workspace owner", "warning"),
+        toasts: appendToast($.model.toasts, seq, "A workspace needs at least one owner", "warning"),
       });
     }
 
@@ -1166,12 +1141,6 @@ export const workspaceHandlers = {
 
     return next;
   },
-
-  ResetMembersDisplay: ($: AppUpdate<"ResetMembersDisplay">) =>
-    $.evolve({
-      membersDisplayProps: [...defaultMembersDisplayProps],
-      membersSort: "name" as const,
-    }),
 
   RevokedInvitation: (
     $: AppUpdate<"RevokedInvitation">,
@@ -1249,7 +1218,6 @@ export const workspaceHandlers = {
     }
 
     const nextState = $.evolve({
-      identityMediaMenuOpen: false,
       nextSeq: seq + 1,
       snapshot: nextSnapshot,
       toasts: appendToast($.model.toasts, seq, toastMessage, "success"),
@@ -1323,7 +1291,7 @@ export const workspaceHandlers = {
         }),
         timezone: nextTz,
       })),
-      toasts: appendToast($.model.toasts, seq, `Timezone updated to ${nextTz}`, "success"),
+      toasts: appendToast($.model.toasts, seq, `Time zone set to ${nextTz}`, "success"),
     });
 
     if (isLiveMutating($.model)) {
@@ -1379,7 +1347,6 @@ export const workspaceHandlers = {
         BootstrapWorkspaceCommand.make({
           name: defaultName,
           slug,
-          timeZone: "UTC",
           userEmail: acct.email,
           userId: acct.id ?? "",
           userName: acct.name,
@@ -1417,12 +1384,10 @@ export const workspaceHandlers = {
         },
         activeWorkspaceId: targetWorkspace.id,
       },
-      welcomeHelpOpen: false,
       ...syncDraftsForWorkspace(targetWorkspace),
     }).run(
-      AppNavigation.Publish.push({
+      AppNavigation.WorkspaceIndex.push({
         params: { workspace: targetAddress },
-        search: { view: "list" },
       }).pipe(Command.asNoop),
     );
   },
@@ -1438,9 +1403,8 @@ export const workspaceHandlers = {
     const workspaceChanged = target.id !== $.model.snapshot.activeWorkspaceId;
     activateWorkspaceSideEffects($.model.snapshot.account.id, target, $.model.isDemoMode);
 
-    const navCmd = AppNavigation.Publish.push({
+    const navCmd = AppNavigation.WorkspaceIndex.push({
       params: { workspace: workspaceAddressOf($.model.snapshot, target) },
-      search: { view: $.model.publishViewMode },
     }).pipe(Command.asNoop);
     const hydration =
       isLiveMutating($.model) && workspaceChanged && target.id.length > 0
@@ -1471,9 +1435,7 @@ export const workspaceHandlers = {
       commandQuery: "",
       ...switchedDraftPatch,
       ...tiktokSwitchLoad.patch,
-      composerSavedNotice: null,
       modalSubmitting: false,
-      openFilterBarMenu: null,
       openRowMenuId: null,
       samlVerifyingDomain: false,
       samlVerifyingDomainWorkspaceId: null,
@@ -1496,11 +1458,6 @@ export const workspaceHandlers = {
     return next.run(navCmd, ...optionalCmds);
   },
 
-  ToggledMembersDisplayProp: (
-    $: AppUpdate<"ToggledMembersDisplayProp">,
-    { propId }: AppMsg<"ToggledMembersDisplayProp">,
-  ) => $.evolve({ membersDisplayProps: toggleDisplayProp($.model.membersDisplayProps, propId) }),
-
   UpdatedMemberRole: (
     $: AppUpdate<"UpdatedMemberRole">,
     { memberId, role }: AppMsg<"UpdatedMemberRole">,
@@ -1514,12 +1471,7 @@ export const workspaceHandlers = {
     if (target?.role === "owner" && ownerCount <= 1 && role !== "owner") {
       return $.evolve({
         nextSeq: seq + 1,
-        toasts: appendToast(
-          $.model.toasts,
-          seq,
-          "At least one workspace owner is required",
-          "warning",
-        ),
+        toasts: appendToast($.model.toasts, seq, "A workspace needs at least one owner", "warning"),
       });
     }
 
@@ -1531,7 +1483,7 @@ export const workspaceHandlers = {
           member.id === memberId ? { ...member, role } : member,
         ),
       })),
-      toasts: appendToast($.model.toasts, seq, `Updated member role to ${role}`, "success"),
+      toasts: appendToast($.model.toasts, seq, `Role changed to ${role}`, "success"),
     });
 
     if (isLiveMutating($.model)) {
@@ -1574,9 +1526,9 @@ export const workspaceHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "Could not erase workspace",
+          "Couldn't delete the workspace",
           "danger",
-          error ?? "Server rejected workspace erasure.",
+          error ?? "Try again in a minute.",
         ),
       });
     }
@@ -1632,7 +1584,7 @@ export const workspaceHandlers = {
 
     const navCmd = (
       nextWs !== undefined
-        ? AppNavigation.Publish.replace({
+        ? AppNavigation.WorkspaceIndex.replace({
             params: { workspace: workspaceAddressOf(nextSnap, nextWs) },
           })
         : AppNavigation.OnboardingWelcome.replace()
@@ -1644,7 +1596,6 @@ export const workspaceHandlers = {
       adDailyCapDrafts: {},
       adMonthlyCeilingDrafts: {},
       composerPreviewPlatform: null,
-      composerSavedNotice: null,
       ...resetTikTokCreatorInfoPatch,
       erasureCompleted: true,
       modalSubmitting: false,

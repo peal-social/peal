@@ -157,16 +157,13 @@ describe("Account deletion on zero-workspace onboarding and PostHog reset orderi
           scene
             .expect(
               Locator.text(
-                "Permanently removes your profile, sign-in methods and sessions. If you are the only owner of a workspace, delete that workspace or make another member an owner first.",
+                "Deletes your account and signs you out everywhere. If you're the only owner of a workspace, delete it or make someone else an owner first.",
               ),
             )
             .toExist();
 
           scene.type(HtmlLocator.label('Type "delete my account" to confirm'), "delete my account");
-          scene.type(
-            HtmlLocator.label("Current password (required for password-based accounts)"),
-            "SyntheticPass!2026",
-          );
+          scene.type(HtmlLocator.label("Current password, if you have one"), "SyntheticPass!2026");
           scene.click(HtmlLocator.role("button", { name: "Delete" }));
 
           scene.resolve(DeleteUserAccountCommand.make({ password: "SyntheticPass!2026" }), {

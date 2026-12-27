@@ -1,5 +1,5 @@
-import { assert, describe, expect, it } from "@effect/vitest";
-import { App, AppMessage } from "@peal/app";
+import { describe, expect, it } from "@effect/vitest";
+import { App } from "@peal/app";
 import { makeAppPersistenceLayer } from "@peal/app/persistence";
 import { AppRoute } from "@peal/app/routes";
 import {
@@ -44,8 +44,8 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { Router } from "effect/ui";
-import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Locator } from "effect/ui/testing";
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
+import { Locator, TestHost } from "effect/ui/testing";
 
 const wsId = WorkspaceId.make("ws_e2e_1");
 const ownerId = UserId.make("usr_e2e_owner");
@@ -462,50 +462,36 @@ describe("Peal V2 End-to-End Journeys", () => {
           "persistedWorkspace",
           makeInitialWorkspaceSnapshot()
         );
-        connectScene.expect(Locator.text("Client connect link")).toExist();
+        connectScene
+          .expect(Locator.text("Connect accounts to Northstar Robotics"))
+          .toExist();
         connectScene.click(
-          firstOf(HtmlLocator.role("button", { name: "Reconnect" }))
+          firstOf(HtmlLocator.role("button", { name: /^Reconnect:/u }))
         );
 
-        const postsScene = yield* HtmlScene.make(App, {
+        const posts = yield* HtmlPlay.make(App, {
           route: AppRoute.Publish({ params: { workspace: "northstar" } }),
-        }).pipe(Effect.provide(makeUiLayer("/northstar/publish")));
+        });
 
-        postsScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-        postsScene.click(
-          firstOf(HtmlLocator.role("button", { name: "Boost" }))
+        yield* posts.click(
+          HtmlLocator.role("button", {
+            name: "Actions for v2.4 Warehouse Autonomy Walkthrough",
+          })
         );
-
-        const appNav = Router.navigable(AppRoute);
-
-        postsScene.resolve(
-          appNav.Ads.push({ params: { workspace: "northstar" } }),
-          "navigated"
+        yield* posts.click(
+          HtmlLocator.role("menuitem", { name: "Boost as Meta Ad" })
         );
-
-        const [routeSubKey] = postsScene.subscriptions;
-
-        expect(routeSubKey).toBeDefined();
-
-        if (routeSubKey !== undefined) {
-          postsScene.subscription(
-            routeSubKey,
-            AppMessage.ChangedRoute({
-              route: AppRoute.Ads({ params: { workspace: "northstar" } }),
-            })
-          );
-        }
-
-        postsScene.expect(Locator.text("Boost post")).toExist();
-        postsScene.click(
+        yield* posts.expect(Locator.text("Boost post")).toExist();
+        yield* posts.click(
           HtmlLocator.role("button", { name: "Propose $50/day boost" })
         );
         // The approval button names the budget that runs, not the proposer's text.
-        postsScene
+        yield* posts
           .expect(HtmlLocator.role("button", { name: "Approve $50/day" }))
           .toExist();
-        assert.isTrue(true);
-      })
+      }).pipe(
+        Effect.provide([makeUiLayer("/northstar/publish"), TestHost.layer()])
+      )
   );
 
   it.live(

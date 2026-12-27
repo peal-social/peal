@@ -86,6 +86,10 @@ export const SamplePost = Schema.Struct({
   id: Schema.String,
   instagramFormat: Schema.Literals(["feed", "reel", "story"]),
   linkedAdCampaignId: Schema.NullOr(Schema.String),
+  /** Where the post is live, one address for each account it reached. */
+  liveLinks: Schema.optional(
+    Schema.Array(Schema.Struct({ platform: SocialPlatform, url: Schema.String })),
+  ),
   liveVerified: Schema.Boolean,
   liveVerifiedNote: Schema.NullOr(Schema.String),
   mediaIds: Schema.Array(Schema.String),
@@ -406,6 +410,8 @@ export const SampleWorkspace = Schema.Struct({
   apiKeys: Schema.Array(SampleApiKey),
   auditLogs: Schema.Array(SampleAuditLog),
   billingCancelled: Schema.Boolean,
+  /** A renewal payment failed, and Stripe is still trying to collect it. */
+  billingOverdue: Schema.optional(Schema.Boolean),
   billingPeriodEnd: Schema.optional(Schema.NullOr(Schema.String)),
   byoXAppClientId: Schema.optional(Schema.NullOr(Schema.String)),
   byoXAppConfigured: Schema.optional(Schema.Boolean),
@@ -1149,7 +1155,7 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           active: true,
           events: ["post.published", "post.failed", "social_account.reconnect_required"],
           id: "wh_ops_slack",
-          lastDeliveryStatus: "200 OK · 142ms (HMAC-SHA256 verified)",
+          lastDeliveryStatus: "200 OK · 142 ms",
           signingSecret: "whsec_demo_example_only",
           url: "https://hooks.northstar.example/peal-events",
         },

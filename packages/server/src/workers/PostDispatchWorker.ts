@@ -52,6 +52,7 @@ import { DEFAULT_JOB_LEASE_MS } from "../db/OperationalStoreTypes.ts";
 import { canPostFirstComment, isXTokenBilledToServer } from "../http/oauth/descriptors.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { takeOwnerMail } from "../mail/UserMail.ts";
+import { workspaceDisplayName } from "../mail/WorkspaceDisplayName.ts";
 import { MediaStorage, resolveMediaDeliveryUrl } from "../media/MediaStorage.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
 import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
@@ -573,6 +574,7 @@ const notifyPublishFailures = (input: {
       }),
     );
 
+    const workspaceName = yield* workspaceDisplayName(input.workspaceId);
     yield* Effect.forEach(
       owners,
       (to) =>
@@ -594,7 +596,7 @@ const notifyPublishFailures = (input: {
               kind: "postPublishFailed",
               postPreview: first.postPreview.slice(0, 140),
               postUrl,
-              workspaceName: input.workspaceId,
+              workspaceName,
             },
             // The provider refuses a key it has seen with another text, so the key covers it.
             idempotencyKey: compositeKey(
@@ -2369,8 +2371,7 @@ export const runPostDispatchOnce = (
                       // Retry or reschedule of the same post after an ambiguous network_error where
                       // the fingerprint lock was retained: settle as "unconfirmed" rather than
                       // silently skipping and leaving the post permanently stuck in "publishing".
-                      const reason =
-                        "Previous publish attempt encountered an ambiguous network error; verify on platform before republishing";
+                      const reason = "The network didn't answer, so the post may already be live";
                       endTarget(reason, { status: "unconfirmed" });
                     }
 

@@ -15,7 +15,7 @@ Owners manage all of this in **Settings > Billing**. Prices are in US dollars, b
 
 ## Upgrade
 
-Pick a plan, review the subscription summary and accept the Terms of Service, then select **Continue to payment** to pay with a card. The new limits apply as soon as the payment goes through, and Peal emails you a contract confirmation with your plan summary, cancellation steps, and 14-day consumer withdrawal information. Already on a paid plan? Pick another one and confirm the change in Stripe. When you move up, Stripe charges the price difference for the rest of the period right away, and the higher limits apply once it's paid. If an earlier invoice is still unpaid, Stripe opens your billing page so you can pay it first, then you can switch plans. A workspace has one plan at a time: opening checkout again closes the earlier page, and if two payments still go through, Peal refunds the second one in full and ends it. Invoices and payment details are under **Manage in Stripe**.
+Pick a plan, review the subscription summary and accept the Terms of Service, then select **Continue to payment** to pay with a card. The new limits apply as soon as the payment goes through, and Peal emails you a contract confirmation with your workspace name, plan summary, cancellation steps, and 14-day consumer withdrawal information. Already on a paid plan? Pick another one and confirm the change in Stripe. When you move up, Stripe charges the price difference for the rest of the period right away, and the higher limits apply once it's paid. If an earlier invoice is still unpaid, Stripe opens your billing page so you can pay it first, then you can switch plans. A workspace has one plan at a time: opening checkout again closes the earlier page, and if two payments still go through, Peal refunds the second one in full and ends it. Invoices and payment details are under **Manage in Stripe**.
 
 ## Tax and currency
 
@@ -45,6 +45,10 @@ Select **Cancel plan** and confirm to stop renewal at the end of the period you'
 If you subscribed as a consumer, you can exercise your 14-day right of withdrawal directly in **Settings > Billing**: select **Withdraw from contract here**, enter your name and email address, and select **Confirm withdrawal**. Peal ends the paid plan immediately, moves the workspace to Free, refunds everything you paid for the subscription to your original payment method with no fee, cancels any unpaid invoice or extra account charge from it, removes the credit that a move to a smaller plan added, and emails you a timestamped acknowledgment with the amount and currency refunded. [Full withdrawal terms](/legal/terms-of-service#right-of-withdrawal)
 
 This right is for consumers, so you won't see the button if you gave a business tax ID at checkout. If you bought the plan as a consumer, email [legal@peal.social](mailto:legal@peal.social).
+
+## If a payment fails
+
+You'll see **Your last payment didn't go through** in **Settings > Billing**. Your plan stays on while Stripe tries again. Select **Update payment** to change the card in Stripe. If Stripe can't collect the payment, the workspace moves to Free.
 
 ## Remove your card
 

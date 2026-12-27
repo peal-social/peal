@@ -1240,7 +1240,7 @@ describePostgres(
                 ).toBe(true);
                 expect(state.auditLogs.length).toBeGreaterThanOrEqual(3);
 
-                // 6. Live Better Auth SCIM 2.0 endpoint authenticates using persisted SCIM bearer token
+                // 6. Live Better Auth SCIM 2.0 endpoint authenticates using persisted Directory sync token
                 const scimUsersRes = yield* Effect.promise(
                   async () =>
                     await handler(

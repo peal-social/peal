@@ -144,10 +144,9 @@ describe("OAuth consent page", () => {
           consentKey,
           AppMessage.OAuthConsentDetailsLoaded({ details: details(), error: null }),
         );
-        scene.expect(Locator.text("Synthetic Agent")).toExist();
+        scene.expect(Locator.text("Connect Synthetic Agent")).toExist();
         scene.expect(Locator.text("Unverified name")).toExist();
         scene.expect(Locator.text("client.example")).toExist();
-        scene.expect(Locator.text("Peal hasn't verified this app")).toExist();
         scene
           .expect(Locator.text("Schedule posts, which go out on your connected accounts"))
           .toExist();
@@ -188,7 +187,6 @@ describe("OAuth consent page", () => {
         scene.expect(allow).toBeDisabled(false);
         scene.expect(Locator.text("An app on this computer (127.0.0.1:33418)")).toExist();
         scene.expect(Locator.text("Unverified name")).toBeAbsent();
-        scene.expect(Locator.text("Peal hasn't verified this app")).toBeAbsent();
       }),
     ),
   );
@@ -223,7 +221,7 @@ describe("OAuth consent page", () => {
         scene.expect(Locator.text("Could not reach the Peal API server.")).toExist();
         scene.expect(allow).toBeAbsent();
 
-        scene.click(HtmlLocator.role("button", { name: "Retry" }));
+        scene.click(HtmlLocator.role("button", { name: "Try again" }));
         scene.resolve(LoadBrowserSessionCommand.make({}), signedInSession());
         scene.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
         scene.subscription(
@@ -337,7 +335,7 @@ describe("Connected apps in settings", () => {
           data: {},
           ok: true,
         });
-        scene.expect(Locator.text("No app or agent is connected to this workspace.")).toExist();
+        scene.expect(Locator.text("No app or agent has access to this workspace.")).toExist();
       }),
     ),
   );

@@ -18,7 +18,7 @@ Seats are unlimited on every plan, so invite everyone who needs access.
 1. Go to **Settings > Members** and select **Invite member**.
 2. Enter their email address and pick a role.
 
-They get an email with a link. Invitations expire after 14 days, and the **Invitations** tab shows until when each one works. You can copy the link or revoke the invitation there. Up to [500 invitations](/docs/plans-and-limits#how-many-of-everything-else-a-workspace-holds) can be open at once.
+They get an email with a link. Invitations expire after 14 days, and the **Invitations** list shows until when each one works. You can copy the link or revoke the invitation there. Up to [500 invitations](/docs/plans-and-limits#how-many-of-everything-else-a-workspace-holds) can be open at once.
 
 A workspace on the Free plan can send 20 emails a day to people outside it, and 200 on paid plans or your own server. One address gets at most 10 a day. Over that, the invitation still works, so copy the link and send it yourself.
 
@@ -53,7 +53,7 @@ Someone who deletes their Peal account leaves all their workspaces. The only own
 
 ## Protect accounts
 
-Each person can turn on two-factor authentication in **Account settings > Security**. Peal then asks for a code each time they sign in with their password. They can tick **Trust this browser for 30 days** to skip the code there; the 30 days start again at each sign-in. Signing out another session under **Active sessions** or turning two-factor off clears every trusted browser.
+Each person can turn on two-factor authentication in **Account settings > Security**. Peal then asks for a code each time they sign in with their password. They can tick **Trust this browser for 30 days** to skip the code there; the 30 days start again at each sign-in. Signing out another session under **Sessions** or turning two-factor off clears every trusted browser.
 
 In **Settings > Security**, owners can read the audit log, which records ad approvals, key changes, and token updates. They can also connect an identity provider and a directory.
 
@@ -61,15 +61,15 @@ In **Settings > Security**, owners can read the audit log, which records ad appr
 
 Both SAML and directory sync need a domain you own.
 
-1. Enter the domain in **Company SSO domain**. If you want SAML too, fill in your identity provider's details now. Select **Save changes**.
+1. In **Settings > Security**, open **Set up your identity provider** and enter the domain in **Company SSO domain**. If you want SAML too, fill in your identity provider's details now. Select **Save changes**.
 2. Add the TXT record Peal shows to your DNS.
-3. Select **Verify DNS domain**.
+3. Select **Verify DNS**.
 
 Peal asks for a new TXT record whenever you change the domain, certificate, issuer, or entry point. Until you've added the new record, nobody can sign in with SAML and your directory can't add or update people, so make the change when you can also edit your DNS.
 
 ### Sign in with SAML
 
-Turn on **Allow sign-in with SAML** to let people sign in through your identity provider. It's an extra way to sign in, not a requirement: members can still use a password, Google, or GitHub. To take away someone's access, remove them from the workspace.
+Turn on **Sign in with SAML** to let people sign in through your identity provider. It's an extra way to sign in, not a requirement: members can still use a password, Google, or GitHub. To take away someone's access, remove them from the workspace.
 
 SAML only signs in people whose email address is on your verified domain. Subdomains don't count, so `ana@eu.northstar.example` can't sign in through `northstar.example`.
 

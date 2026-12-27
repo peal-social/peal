@@ -1,15 +1,14 @@
 import type { AdNetwork } from "@peal/shared/Ads";
+import { AD_CHANGE_LABELS } from "@peal/shared/Ads";
 import type { SocialPlatform } from "@peal/shared/Platforms";
-import type { PealBadgeTone, PealMonthlyBarItem } from "@peal/ui/app";
+import type { PealBarItem } from "@peal/ui/app";
 import {
-  cx,
   formatCompactCount,
   formatCurrencyMinorTotals,
   formatMinorCurrency,
-  PealBadge,
+  PealBars,
   PealButton,
   PealListRow,
-  PealMonthlyBars,
   PealPlatformIcon,
   PealWidgetContainer,
   PealWidgetLink,
@@ -17,46 +16,35 @@ import {
   socialPlatformMeta,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
-import { formatDateTimeInZone } from "../../app/ScheduleTime.ts";
+import { formatAuditAction, formatAuditActor } from "../../app/AuditCopy.ts";
+import { formatDateTimeInZone, scheduledEpochMsOf } from "../../app/ScheduleTime.ts";
 import type { PostStatus, SampleWorkspace } from "../../state/WorkspaceData.ts";
 
 interface OverviewViewOptions<M> {
+  readonly onCreatePost: M;
   readonly onOpenAds: M;
   readonly onOpenAnalytics: M;
   readonly onOpenConnections: M;
   readonly onOpenPost: (postId: string) => M;
   readonly onOpenPublish: M;
-  readonly onOpenPublishQueue: M;
+  readonly onOpenReviews: M;
   readonly onOpenSecurity: M;
-  readonly onRevokeReviewBatch: (reviewBatchId: string) => M;
   readonly workspace: SampleWorkspace;
 }
 
-const postStatusTone: Readonly<Record<PostStatus, PealBadgeTone>> = {
-  approved: "success",
-  draft: "neutral",
-  failed: "danger",
-  inReview: "lavender",
-  published: "success",
-  scheduled: "blue",
+const queueStatusRank: Readonly<Record<PostStatus, number>> = {
+  approved: 2,
+  draft: 4,
+  failed: 3,
+  inReview: 1,
+  published: 5,
+  scheduled: 0,
 };
 
-const postStatusLabel: Readonly<Record<PostStatus, string>> = {
-  approved: "Approved",
-  draft: "Draft",
-  failed: "Failed",
-  inReview: "In review",
-  published: "Published",
-  scheduled: "Scheduled",
-};
-
-const connectionHealthLabel: Readonly<
-  Record<SampleWorkspace["connections"][number]["health"], string>
-> = {
-  connected: "Healthy",
+const connectionHealthLabel = {
   expiringSoon: "Expiring",
   reconnectRequired: "Reconnect",
-};
+} as const;
 
 const connectionHealthRank: Readonly<
   Record<SampleWorkspace["connections"][number]["health"], number>
@@ -66,73 +54,6 @@ const connectionHealthRank: Readonly<
   reconnectRequired: 0,
 };
 
-const connectionHealthTone: Readonly<
-  Record<SampleWorkspace["connections"][number]["health"], PealBadgeTone>
-> = {
-  connected: "success",
-  expiringSoon: "yellow",
-  reconnectRequired: "danger",
-};
-
-const actorKindLabel: Readonly<Record<SampleWorkspace["auditLogs"][number]["actorKind"], string>> =
-  {
-    agent: "Agent",
-    human: "Person",
-    system: "System",
-  };
-
-const actorKindTone: Readonly<
-  Record<SampleWorkspace["auditLogs"][number]["actorKind"], PealBadgeTone>
-> = {
-  agent: "lavender",
-  human: "neutral",
-  system: "blue",
-};
-
-const AUDIT_ACTION_LABELS = new Map<string, string>([
-  ["api_key.created", "API key created"],
-  ["api_key.revoked", "API key revoked"],
-  ["member.invited", "Member invited"],
-  ["post.published", "Post published"],
-  ["post.scheduled", "Post scheduled"],
-  ["social_account.connected", "Channel connected"],
-  ["social_account.disconnected", "Channel disconnected"],
-  ["workspace.bootstrapped", "Workspace created"],
-  ["workspace.updated", "Workspace updated"],
-]);
-
-const formatAuditAction = (action: string): string => {
-  const mapped = AUDIT_ACTION_LABELS.get(action);
-  if (mapped !== undefined) {
-    return mapped;
-  }
-
-  const normalized = action.replaceAll(".", " ").replaceAll("_", " ").trim();
-
-  return normalized.length > 0
-    ? `${normalized.charAt(0).toUpperCase()}${normalized.slice(1)}`
-    : action;
-};
-
-const formatAuditActor = (actor: string, members: SampleWorkspace["members"]): string => {
-  const trimmed = actor.trim();
-  const matched = members.find(
-    (member) =>
-      member.id === trimmed ||
-      member.email.toLowerCase() === trimmed.toLowerCase() ||
-      member.name.toLowerCase() === trimmed.toLowerCase(),
-  );
-  if (matched !== undefined) {
-    return matched.name;
-  }
-
-  if (trimmed.length > 18 && !trimmed.includes(" ") && !trimmed.includes("@")) {
-    return `${trimmed.slice(0, 6)}…${trimmed.slice(-4)}`;
-  }
-
-  return trimmed;
-};
-
 const overviewAdNetworkLabel: Readonly<Record<AdNetwork, string>> = {
   google: "Google",
   meta: "Meta",
@@ -140,58 +61,87 @@ const overviewAdNetworkLabel: Readonly<Record<AdNetwork, string>> = {
   x: "X",
 };
 
-const overviewAdNetworkTone: Readonly<Record<AdNetwork, "brand" | "lavender" | "neutral">> = {
-  google: "lavender",
-  meta: "brand",
-  tiktok: "neutral",
-  x: "neutral",
-};
+interface QueueRowNote {
+  readonly className?: string;
+  readonly text: string;
+}
 
-const formatChannelsSublabel = (total: number, expiringCount: number): string => {
-  if (total === 0) {
-    return "none connected yet";
+/** Text at the end of a queue row: when the post goes out, or the state that stops it. */
+const queueRowNote = (post: SampleWorkspace["posts"][number], timezone: string): QueueRowNote => {
+  if (post.status === "failed") {
+    return { className: "text-red-600 dark:text-red-400", text: "Failed" };
   }
 
-  if (expiringCount > 0) {
-    return expiringCount === 1 ? "1 needs attention" : `${String(expiringCount)} need attention`;
-  }
-
-  return "all healthy";
+  return {
+    text: formatDateTimeInZone(post.scheduledAt, timezone, post.scheduledAtLabel),
+  };
 };
 
-const formatQueueSublabel = (postCount: number): string =>
-  postCount === 0 ? "nothing scheduled yet" : `scheduled of ${String(postCount)} posts`;
-
-const formatReviewsSublabel = (postCount: number, batchCount: number): string => {
-  const posts = postCount === 1 ? "post" : "posts";
-  const batches = batchCount === 1 ? "client batch" : "client batches";
-
-  return `${posts} to review · ${String(batchCount)} ${batches}`;
-};
-
-/** A badge only for a channel that needs someone. A healthy one stays quiet. */
-const renderChannelHealth = <M>(
+const renderEmptyWidget = <M>(
   h: Html.H<M>,
-  health: SampleWorkspace["connections"][number]["health"],
+  config: {
+    readonly action?: { readonly label: string; readonly onPress: M };
+    readonly description: string;
+    readonly title: string;
+  },
 ) =>
-  health === "connected"
-    ? h.span
-        .class("text-xs text-gray-500 dark:text-obsidian-400")
-        .children(connectionHealthLabel[health])
-    : PealBadge(h, { label: connectionHealthLabel[health], tone: connectionHealthTone[health] });
+  h.div.class("flex flex-1 flex-col items-start justify-end pb-3 text-sm").children(
+    h.p.class("text-gray-950 dark:text-white").children(config.title),
+    h.p.class("text-gray-500 dark:text-obsidian-400").children(config.description),
+    config.action !== undefined &&
+      PealButton(h, {
+        children: [config.action.label],
+        className: "mt-4",
+        onPress: config.action.onPress,
+        size: "sm",
+        variant: "secondary",
+      }),
+  );
 
-/**
- * Overview home dashboard (`/:workspace` & `/demo`):
- * two hairline-divided 3-column `PealWidgetRow` strips covering Organic Reach,
- * Publishing Queue, Connections Health, Paid Ads Spend, Review Batches, and Recent Activity.
- */
-export const OverviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) => {
-  const { workspace } = options;
+const renderHeadline = <M>(h: Html.H<M>, value: string, note: string) =>
+  h.div
+    .class("flex items-baseline gap-3 whitespace-nowrap")
+    .children(
+      h.span
+        .class(
+          "truncate text-3xl leading-tight font-figure tabular-nums text-gray-950 md:text-4xl md:leading-tight dark:text-white",
+        )
+        .children(value),
+      note.length > 0 &&
+        h.span.class("text-sm text-gray-500 dark:text-obsidian-400").children(note),
+    );
 
-  // Aggregate organic impressions by platform for horizontal breakdown bars
+const renderRowTitle = <M>(h: Html.H<M>, title: string) =>
+  h.span.attr("title", title).class("truncate").children(title);
+
+const compareQueuePosts = (
+  left: OverviewViewOptions<unknown>["workspace"]["posts"][number],
+  right: OverviewViewOptions<unknown>["workspace"]["posts"][number],
+): number => {
+  const rankDiff = queueStatusRank[left.status] - queueStatusRank[right.status];
+  if (rankDiff !== 0) {
+    return rankDiff;
+  }
+
+  const leftMs = scheduledEpochMsOf(left.scheduledAt);
+  const rightMs = scheduledEpochMsOf(right.scheduledAt);
+  if (leftMs !== null && rightMs !== null) {
+    return leftMs - rightMs;
+  }
+  if (leftMs !== null) {
+    return -1;
+  }
+  if (rightMs !== null) {
+    return 1;
+  }
+
+  return left.sortOrder - right.sortOrder;
+};
+
+const renderReachWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) => {
   const impressionsByPlatform = new Map<SocialPlatform, number>();
   let totalImpressions = 0;
-  for (const row of workspace.organicMetrics) {
+  for (const row of options.workspace.organicMetrics) {
     totalImpressions += row.impressions;
     impressionsByPlatform.set(
       row.platform,
@@ -199,432 +149,263 @@ export const OverviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =
     );
   }
 
-  const platformBars: readonly PealMonthlyBarItem<M>[] = [...impressionsByPlatform.entries()]
+  const bars: readonly PealBarItem<M>[] = [...impressionsByPlatform.entries()]
     .toSorted((a, b) => b[1] - a[1])
     .slice(0, 5)
-    .map(([platform, value], idx) => {
-      const meta = socialPlatformMeta[platform];
+    .map(([platform, value], idx) => ({
+      formatted: formatCompactCount(value),
+      highlighted: idx === 0,
+      key: `ov-plat-${platform}`,
+      label: socialPlatformMeta[platform].label,
+      onPress: options.onOpenAnalytics,
+      value,
+    }));
 
-      return {
-        formatted: formatCompactCount(value),
-        highlighted: idx === 0,
-        icon: PealPlatformIcon(h, platform, "h-3 w-3 shrink-0"),
-        key: `ov-plat-${platform}`,
-        label: meta.label,
-        onPress: options.onOpenAnalytics,
-        tone: idx === 0 ? "brand" : "neutral",
-        value,
-      };
-    });
+  return PealWidgetContainer(h, {
+    action: [PealWidgetLink(h, { onPress: options.onOpenAnalytics, target: "Analytics" })],
+    children: [
+      bars.length > 0
+        ? PealBars(h, { bars })
+        : renderEmptyWidget(h, {
+            description: options.workspace.posts.some((post) => post.status === "published")
+              ? "Your posts have no views to show yet."
+              : "Reach shows up after your first post.",
+            title: "No metrics yet",
+          }),
+    ],
+    headline: [renderHeadline(h, formatCompactCount(totalImpressions), "impressions")],
+    key: "widget-organic-reach",
+    title: "Reach",
+  });
+};
 
-  // Paid ads spend bars by ad account (grouped strictly by native ISO-4217 currency)
+const renderQueueWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) => {
+  const { workspace } = options;
+  // Posts in review are listed once, under Approvals.
+  const upcoming = workspace.posts
+    .filter((post) => post.status !== "published" && post.status !== "inReview")
+    .toSorted(compareQueuePosts);
+  const scheduledCount = upcoming.filter((post) => post.status === "scheduled").length;
+
+  return PealWidgetContainer(h, {
+    action: [PealWidgetLink(h, { onPress: options.onOpenPublish, target: "Publish" })],
+    children: [
+      ...upcoming.slice(0, 5).map((post) => {
+        const note = queueRowNote(post, workspace.timezone);
+
+        return PealListRow(h, {
+          children: [renderRowTitle(h, post.title)],
+          key: `ov-post-${post.id}`,
+          onPress: options.onOpenPost(post.id),
+          trailing: [h.span.class(note.className ?? "").children(note.text)],
+        });
+      }),
+      upcoming.length === 0 &&
+        renderEmptyWidget(h, {
+          action: { label: "New post", onPress: options.onCreatePost },
+          description: "Write a post and pick when it goes out.",
+          title: "Nothing scheduled",
+        }),
+    ],
+    headline: [renderHeadline(h, String(scheduledCount), "scheduled")],
+    key: "widget-publishing-queue",
+    title: "Queue",
+  });
+};
+
+const renderConnectionsWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) => {
+  const { workspace } = options;
+  const attentionCount = workspace.connections.filter((c) => c.health !== "connected").length;
+  const byUrgency = workspace.connections.toSorted(
+    (left, right) => connectionHealthRank[left.health] - connectionHealthRank[right.health],
+  );
+
+  return PealWidgetContainer(h, {
+    action: [PealWidgetLink(h, { onPress: options.onOpenConnections, target: "Connections" })],
+    children: [
+      ...byUrgency.slice(0, 5).map((conn) =>
+        PealListRow(h, {
+          children: [PealPlatformIcon(h, conn.platform), renderRowTitle(h, conn.name)],
+          key: `ov-conn-${conn.id}`,
+          onPress: options.onOpenConnections,
+          ...(conn.health !== "connected"
+            ? {
+                trailing: [
+                  h.span
+                    .class("text-amber-700 dark:text-amber-400")
+                    .children(connectionHealthLabel[conn.health]),
+                ],
+              }
+            : {}),
+        }),
+      ),
+      workspace.connections.length === 0 &&
+        renderEmptyWidget(h, {
+          action: { label: "Add connection", onPress: options.onOpenConnections },
+          description: "Connect an account to publish to it.",
+          title: "No accounts connected",
+        }),
+    ],
+    headline: [
+      renderHeadline(
+        h,
+        String(workspace.connections.length),
+        attentionCount > 0
+          ? `${String(attentionCount)} ${attentionCount === 1 ? "needs" : "need"} attention`
+          : "",
+      ),
+    ],
+    key: "widget-connections",
+    title: "Connections",
+  });
+};
+
+const renderAdSpendWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) => {
+  const { workspace } = options;
   const knownCurrencyAccounts = workspace.adAccounts.filter(
     (acct): acct is typeof acct & { readonly currency: string } => acct.currency !== null,
   );
   const formattedTotalAdSpend =
     knownCurrencyAccounts.length === 0 && workspace.adAccounts.length > 0
-      ? "Currency unknown"
+      ? "–"
       : formatCurrencyMinorTotals(
           knownCurrencyAccounts.map((acct) => ({
             amount: acct.currentMonthSpendCents,
             currency: acct.currency,
           })),
         );
-  const pendingProposals = workspace.changeProposals.filter(
-    (prop) => prop.status === "pendingApproval",
-  );
-  const adBars: readonly PealMonthlyBarItem<M>[] = workspace.adAccounts.map((acct, idx) => ({
+  const adNetworkCounts = new Map<AdNetwork, number>();
+  for (const acct of workspace.adAccounts) {
+    adNetworkCounts.set(acct.network, (adNetworkCounts.get(acct.network) ?? 0) + 1);
+  }
+  const bars: readonly PealBarItem<M>[] = workspace.adAccounts.map((acct, idx) => ({
     formatted:
       acct.currency !== null
         ? formatMinorCurrency(acct.currentMonthSpendCents, acct.currency)
         : "Currency unknown",
     highlighted: idx === 0,
     key: `ov-ad-${acct.id}`,
-    label: overviewAdNetworkLabel[acct.network],
+    label:
+      (adNetworkCounts.get(acct.network) ?? 0) > 1
+        ? acct.name
+        : overviewAdNetworkLabel[acct.network],
     onPress: options.onOpenAds,
-    tone: overviewAdNetworkTone[acct.network],
     value: acct.currentMonthSpendCents,
   }));
 
-  const scheduledCount = workspace.posts.filter((p) => p.status === "scheduled").length;
-  const inReviewPosts = workspace.posts.filter((p) => p.status === "inReview");
-  const expiringConnections = workspace.connections.filter((c) => c.health !== "connected");
-  const channelsByUrgency = workspace.connections.toSorted(
-    (left, right) => connectionHealthRank[left.health] - connectionHealthRank[right.health],
-  );
-  const reviewBatches = workspace.reviewBatches ?? [];
+  return PealWidgetContainer(h, {
+    action: [PealWidgetLink(h, { onPress: options.onOpenAds, target: "Ads" })],
+    children: [
+      bars.length > 0
+        ? PealBars(h, { bars })
+        : renderEmptyWidget(h, {
+            action: { label: "Connect ad account", onPress: options.onOpenAds },
+            description: "New ad accounts start read-only.",
+            title: "No ad accounts",
+          }),
+    ],
+    headline: [renderHeadline(h, formattedTotalAdSpend, "this month")],
+    key: "widget-ads-spend",
+    title: "Ad spend",
+  });
+};
 
-  return h.div.class("flex flex-col gap-8").children(
-    // Row 1: Organic Reach · Publishing Queue · Connections Health
+/** Everything that waits for a person: posts in review, ad changes, and links sent to clients. */
+const renderApprovalsWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) => {
+  const { workspace } = options;
+  const inReview = workspace.posts.filter((post) => post.status === "inReview");
+  const adChanges = workspace.changeProposals.filter((prop) => prop.status === "pendingApproval");
+  const openBatches = (workspace.reviewBatches ?? []).filter((batch) => batch.status === "open");
+  const waiting = inReview.length + adChanges.length;
+
+  return PealWidgetContainer(h, {
+    action: [PealWidgetLink(h, { onPress: options.onOpenReviews, target: "Reviews" })],
+    children: [
+      ...inReview.slice(0, 5).map((post) =>
+        PealListRow(h, {
+          children: [renderRowTitle(h, post.title)],
+          key: `ov-rev-post-${post.id}`,
+          onPress: options.onOpenPost(post.id),
+          trailing: ["Post"],
+        }),
+      ),
+      ...adChanges.slice(0, 5).map((proposal) =>
+        PealListRow(h, {
+          children: [renderRowTitle(h, AD_CHANGE_LABELS[proposal.kind])],
+          key: `ov-rev-ad-${proposal.id}`,
+          onPress: options.onOpenAds,
+          trailing: [overviewAdNetworkLabel[proposal.network]],
+        }),
+      ),
+      ...openBatches.slice(0, 5).map((batch) =>
+        PealListRow(h, {
+          children: [renderRowTitle(h, batch.title)],
+          key: `ov-batch-${batch.id}`,
+          onPress: options.onOpenReviews,
+          trailing: [`${String(batch.decidedCount)}/${String(batch.postCount)}`],
+        }),
+      ),
+      waiting + openBatches.length === 0 &&
+        renderEmptyWidget(h, {
+          description: "Posts and ad changes that need a decision show up here.",
+          title: "Nothing to approve",
+        }),
+    ],
+    headline: [renderHeadline(h, String(waiting), "to approve")],
+    key: "widget-reviews",
+    title: "Approvals",
+  });
+};
+
+const renderActivityWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) => {
+  const { workspace } = options;
+
+  return PealWidgetContainer(h, {
+    action: [PealWidgetLink(h, { onPress: options.onOpenSecurity, target: "Audit log" })],
+    children: [
+      ...workspace.auditLogs.slice(0, 5).map((entry) =>
+        PealListRow(h, {
+          children: [renderRowTitle(h, formatAuditAction(entry.action))],
+          key: `ov-audit-${entry.id}`,
+          onPress: options.onOpenSecurity,
+          trailing: [formatAuditActor(entry.actor, workspace.members)],
+        }),
+      ),
+      workspace.auditLogs.length === 0 &&
+        renderEmptyWidget(h, {
+          description: "What people and agents do shows up here.",
+          title: "No activity yet",
+        }),
+    ],
+    headline: [
+      renderHeadline(
+        h,
+        String(workspace.auditLogs.length),
+        workspace.auditLogs.length === 1 ? "event" : "events",
+      ),
+    ],
+    key: "widget-activity",
+    title: "Activity",
+  });
+};
+
+/** Workspace home: two strips of three widgets, each a figure, up to five rows, and one link. */
+export const OverviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =>
+  h.div.class("flex flex-col gap-10").children(
     PealWidgetRow(h, {
       children: [
-        PealWidgetContainer(h, {
-          action: [
-            PealWidgetLink(h, {
-              ariaLabel: "Open Analytics",
-              onPress: options.onOpenAnalytics,
-            }),
-          ],
-          children: [
-            platformBars.length > 0
-              ? PealMonthlyBars(h, { bars: platformBars })
-              : h.div
-                  .class("flex flex-1 flex-col justify-end gap-1 pb-2")
-                  .children(
-                    h.p.class("text-sm text-gray-900 dark:text-white").children("No metrics yet"),
-                    h.p
-                      .class("text-xs text-gray-500 dark:text-obsidian-400")
-                      .children("Connect a channel to see how its posts perform."),
-                  ),
-          ],
-          headline: [
-            h.div
-              .class("flex items-baseline gap-2.5")
-              .children(
-                h.span
-                  .class(
-                    "text-3xl font-normal tracking-[-0.02em] tabular-nums text-gray-950 dark:text-white",
-                  )
-                  .children(formatCompactCount(totalImpressions)),
-                h.span
-                  .class("text-sm text-gray-500 dark:text-obsidian-400")
-                  .children("impressions"),
-              ),
-          ],
-          key: "widget-organic-reach",
-          title: "Organic reach",
-        }),
-
-        PealWidgetContainer(h, {
-          action: [
-            PealWidgetLink(h, {
-              ariaLabel: "Open Publish",
-              onPress: options.onOpenPublish,
-            }),
-          ],
-          children: [
-            workspace.posts.length > 0
-              ? h.div.class("flex flex-col").children(
-                  workspace.posts.slice(0, 5).map((post) =>
-                    PealListRow(h, {
-                      children: [
-                        h.span
-                          .class("truncate text-sm text-gray-900 dark:text-white")
-                          .children(post.title),
-                      ],
-                      key: `ov-post-${post.id}`,
-                      onPress: options.onOpenPost(post.id),
-                      secondary: formatDateTimeInZone(
-                        post.scheduledAt,
-                        workspace.timezone,
-                        post.scheduledAtLabel,
-                      ),
-                      trailing: [
-                        PealBadge(h, {
-                          label: postStatusLabel[post.status],
-                          tone: postStatusTone[post.status],
-                        }),
-                      ],
-                    }),
-                  ),
-                )
-              : h.div
-                  .class("flex flex-1 flex-col justify-end gap-1 pb-2")
-                  .children(
-                    h.p.class("text-sm text-gray-900 dark:text-white").children("Queue is clear"),
-                    h.p
-                      .class("text-xs text-gray-500 dark:text-obsidian-400")
-                      .children("Draft or schedule your first post."),
-                  ),
-          ],
-          headline: [
-            h.div
-              .class("flex items-baseline gap-2.5")
-              .children(
-                h.span
-                  .class(
-                    "text-3xl font-normal tracking-[-0.02em] tabular-nums text-gray-950 dark:text-white",
-                  )
-                  .children(String(scheduledCount)),
-                h.span
-                  .class("text-sm text-gray-500 dark:text-obsidian-400")
-                  .children(formatQueueSublabel(workspace.posts.length)),
-              ),
-          ],
-          key: "widget-publishing-queue",
-          title: "Publishing queue",
-        }),
-
-        PealWidgetContainer(h, {
-          action: [
-            PealWidgetLink(h, {
-              ariaLabel: "Open Connections",
-              onPress: options.onOpenConnections,
-            }),
-          ],
-          children: [
-            workspace.connections.length > 0
-              ? h.div.class("flex flex-col").children(
-                  channelsByUrgency.slice(0, 5).map((conn) =>
-                    PealListRow(h, {
-                      children: [
-                        PealPlatformIcon(
-                          h,
-                          conn.platform,
-                          "h-3.5 w-3.5 shrink-0 text-gray-700 dark:text-obsidian-100",
-                        ),
-                        h.span
-                          .class("truncate text-sm text-gray-900 dark:text-white")
-                          .children(conn.name),
-                      ],
-                      key: `ov-conn-${conn.id}`,
-                      onPress: options.onOpenConnections,
-                      secondary: conn.handle,
-                      trailing: [renderChannelHealth(h, conn.health)],
-                    }),
-                  ),
-                )
-              : h.div
-                  .class("flex flex-1 flex-col justify-end gap-1 pb-2")
-                  .children(
-                    h.p
-                      .class("text-sm text-gray-900 dark:text-white")
-                      .children("No channels connected"),
-                    h.p
-                      .class("text-xs text-gray-500 dark:text-obsidian-400")
-                      .children(
-                        "Connect LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, or Bluesky.",
-                      ),
-                  ),
-          ],
-          headline: [
-            h.div
-              .class("flex items-baseline gap-2.5")
-              .children(
-                h.span
-                  .class(
-                    "text-3xl font-normal tracking-[-0.02em] tabular-nums text-gray-950 dark:text-white",
-                  )
-                  .children(String(workspace.connections.length)),
-                h.span
-                  .class(
-                    cx(
-                      "text-sm",
-                      expiringConnections.length > 0
-                        ? "text-amber-700 dark:text-amber-400"
-                        : "text-gray-500 dark:text-obsidian-400",
-                    ),
-                  )
-                  .children(
-                    formatChannelsSublabel(
-                      workspace.connections.length,
-                      expiringConnections.length,
-                    ),
-                  ),
-              ),
-          ],
-          key: "widget-connections",
-          title: "Channels",
-        }),
+        renderReachWidget(h, options),
+        renderQueueWidget(h, options),
+        renderConnectionsWidget(h, options),
       ],
       key: "overview-row-1",
     }),
-
-    // Row 2: Paid Ads Spend · Review Batches & Approvals · Activity Feed
     PealWidgetRow(h, {
       children: [
-        PealWidgetContainer(h, {
-          action: [
-            PealWidgetLink(h, {
-              ariaLabel: "Open Ads",
-              onPress: options.onOpenAds,
-            }),
-          ],
-          children: [
-            adBars.length > 0
-              ? PealMonthlyBars(h, { bars: adBars })
-              : h.div
-                  .class("flex flex-1 flex-col justify-end gap-1 pb-2")
-                  .children(
-                    h.p
-                      .class("text-sm text-gray-900 dark:text-white")
-                      .children("No ad accounts linked"),
-                    h.p
-                      .class("text-xs text-gray-500 dark:text-obsidian-400")
-                      .children("Connect an ad account. It starts read-only."),
-                  ),
-          ],
-          headline: [
-            h.div
-              .class("flex items-baseline gap-2.5")
-              .children(
-                h.span
-                  .class(
-                    "text-3xl font-normal tracking-[-0.02em] tabular-nums text-gray-950 dark:text-white",
-                  )
-                  .children(formattedTotalAdSpend),
-                h.span
-                  .class("text-sm text-gray-500 dark:text-obsidian-400")
-                  .children(
-                    pendingProposals.length > 0
-                      ? `this month · ${String(pendingProposals.length)} to approve`
-                      : "this month",
-                  ),
-              ),
-          ],
-          key: "widget-ads-spend",
-          title: "Ad spend",
-        }),
-
-        PealWidgetContainer(h, {
-          action: [
-            PealWidgetLink(h, {
-              ariaLabel: "Open Publish queue",
-              onPress: options.onOpenPublishQueue,
-            }),
-          ],
-          children: [
-            inReviewPosts.length === 0 && reviewBatches.length === 0
-              ? h.div
-                  .class("flex flex-1 flex-col justify-end gap-1 pb-2")
-                  .children(
-                    h.p
-                      .class("text-sm text-gray-900 dark:text-white")
-                      .children("No pending reviews"),
-                    h.p
-                      .class("text-xs text-gray-500 dark:text-obsidian-400")
-                      .children("Send a post for review or share a link with a client."),
-                  )
-              : h.div.class("flex flex-col").children(
-                  ...inReviewPosts.slice(0, 3).map((post) =>
-                    PealListRow(h, {
-                      children: [
-                        h.span
-                          .class("truncate text-sm text-gray-900 dark:text-white")
-                          .children(post.title),
-                      ],
-                      key: `ov-rev-post-${post.id}`,
-                      onPress: options.onOpenPost(post.id),
-                      secondary: formatDateTimeInZone(
-                        post.scheduledAt,
-                        workspace.timezone,
-                        post.scheduledAtLabel,
-                      ),
-                      trailing: [
-                        PealButton(h, {
-                          children: ["Review"],
-                          onPress: options.onOpenPost(post.id),
-                          size: "sm",
-                          variant: "secondary",
-                        }),
-                      ],
-                    }),
-                  ),
-                  ...reviewBatches.slice(0, 2).map((batch) =>
-                    PealListRow(h, {
-                      children: [
-                        h.span
-                          .class("truncate text-sm text-gray-900 dark:text-white")
-                          .children(batch.title),
-                      ],
-                      key: `ov-batch-${batch.id}`,
-                      secondary: `${String(batch.decidedCount)} of ${String(batch.postCount)} decided`,
-                      trailing: [
-                        h.div.class("flex items-center gap-2").children(
-                          batch.status !== "open" &&
-                            PealBadge(h, {
-                              label: batch.status === "completed" ? "Completed" : "Revoked",
-                              tone: batch.status === "completed" ? "success" : "neutral",
-                            }),
-                          // A completed batch's link still opens until it expires.
-                          batch.status !== "revoked" &&
-                            PealButton(h, {
-                              children: ["Revoke"],
-                              onPress: options.onRevokeReviewBatch(batch.id),
-                              size: "sm",
-                              variant: "ghost",
-                            }),
-                        ),
-                      ],
-                    }),
-                  ),
-                ),
-          ],
-          headline: [
-            h.div
-              .class("flex items-baseline gap-2.5")
-              .children(
-                h.span
-                  .class(
-                    "text-3xl font-normal tracking-[-0.02em] tabular-nums text-gray-950 dark:text-white",
-                  )
-                  .children(String(inReviewPosts.length)),
-                h.span
-                  .class("text-sm text-gray-500 dark:text-obsidian-400")
-                  .children(formatReviewsSublabel(inReviewPosts.length, reviewBatches.length)),
-              ),
-          ],
-          key: "widget-reviews",
-          title: "Approvals and reviews",
-        }),
-
-        PealWidgetContainer(h, {
-          action: [
-            PealWidgetLink(h, {
-              ariaLabel: "Open Audit logs",
-              onPress: options.onOpenSecurity,
-            }),
-          ],
-          children: [
-            workspace.auditLogs.length > 0
-              ? h.div.class("flex flex-col").children(
-                  workspace.auditLogs.slice(0, 5).map((entry) =>
-                    PealListRow(h, {
-                      children: [
-                        h.span
-                          .class("truncate text-sm text-gray-900 dark:text-white")
-                          .children(formatAuditAction(entry.action)),
-                      ],
-                      key: `ov-audit-${entry.id}`,
-                      onPress: options.onOpenSecurity,
-                      secondary: formatAuditActor(entry.actor, workspace.members),
-                      trailing: [
-                        PealBadge(h, {
-                          label: actorKindLabel[entry.actorKind],
-                          tone: actorKindTone[entry.actorKind],
-                        }),
-                      ],
-                    }),
-                  ),
-                )
-              : h.div
-                  .class("flex flex-1 flex-col justify-end gap-1 pb-2")
-                  .children(
-                    h.p.class("text-sm text-gray-900 dark:text-white").children("No activity yet"),
-                    h.p
-                      .class("text-xs text-gray-500 dark:text-obsidian-400")
-                      .children("Publishing, API key, and ad events appear here."),
-                  ),
-          ],
-          headline: [
-            h.div
-              .class("flex items-baseline gap-2.5")
-              .children(
-                h.span
-                  .class(
-                    "text-3xl font-normal tracking-[-0.02em] tabular-nums text-gray-950 dark:text-white",
-                  )
-                  .children(String(workspace.auditLogs.length)),
-                h.span
-                  .class("text-sm text-gray-500 dark:text-obsidian-400")
-                  .children("recorded events"),
-              ),
-          ],
-          key: "widget-activity",
-          title: "Activity",
-        }),
+        renderAdSpendWidget(h, options),
+        renderApprovalsWidget(h, options),
+        renderActivityWidget(h, options),
       ],
       key: "overview-row-2",
     }),
   );
-};

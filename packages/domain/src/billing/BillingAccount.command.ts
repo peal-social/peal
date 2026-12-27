@@ -32,6 +32,7 @@ export class BillingInitialized extends Domain.Event("BillingInitialized", {
 export class PlanTierChanged extends Domain.Event("PlanTierChanged", {
   cancelAtPeriodEnd: Schema.optionalKey(Schema.Boolean),
   hasPaymentMethod: Schema.Boolean,
+  paymentOverdue: Schema.optionalKey(Schema.Boolean),
   stripeCustomerId: Schema.NullOr(StripeId),
   stripeSubscriptionId: Schema.NullOr(StripeId),
   tier: PlanTier,
@@ -96,6 +97,7 @@ export class ChangePlanTier extends Domain.Command("ChangePlanTier", {
   input: {
     cancelAtPeriodEnd: Schema.optionalKey(Schema.Boolean),
     hasPaymentMethod: Schema.Boolean,
+    paymentOverdue: Schema.optionalKey(Schema.Boolean),
     stripeCustomerId: Schema.NullOr(StripeId),
     stripeSubscriptionId: Schema.NullOr(StripeId),
     tier: PlanTier,

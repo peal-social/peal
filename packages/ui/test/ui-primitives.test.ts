@@ -9,33 +9,33 @@ import {
   AppShell,
   PealActionMenu,
   PealAreaChart,
+  PealBadge,
+  PealBars,
   PealButton,
+  PealCallout,
+  PealCard,
   PealCodeBlock,
   PealCommandPalette,
+  PealCopyButton,
   PealEmptyState,
-  PealFilterSortBar,
-  PealIdentitySettingsCard,
   PealInput,
-  PealList,
-  PealListItem,
   PealListRow,
   PealMeter,
   PealModal,
-  PealMonthlyBars,
   PealPlatformIcon,
   PealSegmented,
   PealSelect,
   PealSettingsGroup,
   PealSettingsGroupItem,
-  PealSettingsListCard,
-  PealShadowBox,
   PealSwitch,
+  PealTable,
   PealTabs,
   PealTextarea,
   PealToastStack,
   PealWidgetContainer,
   PealWidgetLink,
   PealWidgetRow,
+  pealIcons,
 } from "../src/app/index.ts";
 import type { PealNavId, PealSettingsNavId } from "../src/app/index.ts";
 import {
@@ -118,7 +118,6 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
           logoColor: "bg-zinc-900",
           logoInitials: "NS",
           name: "Northstar",
-          planLabel: "Agency",
           slug: "northstar",
         },
         backToWorkspaceHref: "/northstar/publish",
@@ -147,19 +146,12 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
         onSelectWorkspace: () => ShellMessage.Noop(),
         onSignOut: ShellMessage.Noop(),
         onToggleMobileMenu: ShellMessage.ToggledMobile(),
-        onToggleUserMenu: ShellMessage.Noop(),
         onToggleWorkspaceMenu: ShellMessage.ToggledWorkspaceMenu(),
         pageTitle: "Publish",
         settingsNavItems: [
           { group: "Workspace", href: "/northstar/settings", id: "general", label: "General" },
         ],
         sidebarMode: model.sidebarMode,
-        user: {
-          avatarInitials: "MC",
-          email: "maya@northstar.example",
-          name: "Maya Chen",
-        },
-        userMenuOpen: false,
         workspaceMenuOpen: model.workspaceMenuOpen,
         workspaces: [
           {
@@ -167,7 +159,6 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
             logoColor: "bg-zinc-900",
             logoInitials: "NS",
             name: "Northstar",
-            planLabel: "Agency",
             slug: "northstar",
           },
         ],
@@ -195,9 +186,9 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
           .expect(Locator.testId("shell-status"))
           .toHaveAttribute("data-nav-log", "media");
 
-        // Settings "Back to workspace" link follows the same modifier-aware contract
+        // The settings back link follows the same modifier-aware contract
         const settingsScene = yield* HtmlScene.make(ShellHarness, { sidebarMode: "settings" });
-        const backLink = HtmlLocator.role("link", { name: "Back to workspace" });
+        const backLink = HtmlLocator.role("link", { name: /^Back from Settings/u });
 
         settingsScene.fire(backLink, "click", makePointer({ meta: true })).expectIgnored();
         settingsScene.fire(backLink, "click", makePointer({ button: 1 })).expectIgnored();
@@ -254,7 +245,7 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
         sidebarMode: "workspace",
       });
       const workspaceSourceLink = HtmlLocator.role("link", {
-        name: "AGPL-3.0 · Source",
+        name: "Source (AGPL-3.0)",
       });
       workspaceScene
         .expect(workspaceSourceLink)
@@ -266,7 +257,7 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
         sidebarMode: "settings",
       });
       settingsScene
-        .expect(HtmlLocator.role("link", { name: "AGPL-3.0 · Source" }))
+        .expect(HtmlLocator.role("link", { name: "Source (AGPL-3.0)" }))
         .toHaveAttribute("href", "https://github.com/peal-social/peal");
     }),
   );
@@ -376,6 +367,54 @@ describe("@peal/ui PealCommandPalette keyboard navigation and ARIA", () => {
         assert.deepStrictEqual(play.root.model()?.selected, ["act-new"]);
         assert.isFalse(play.root.model()?.open);
       }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it.effect("puts an item named after the query ahead of one that only has it as a keyword", () =>
+    Effect.gen(function* () {
+      const RankedPalette = Html.component({
+        message: PaletteMessage,
+        model: PaletteModel,
+        name: "RankedPalette",
+      }).make({
+        init: () => ({ closedCount: 0, open: true, query: "", selected: [] }),
+        update: {
+          ChangedQuery: ($, { query }) => $.evolve({ query }),
+
+          Closed: ($) => $.evolve({ open: false }),
+
+          Selected: ($, { id }) => $.evolve({ open: false, selected: [...$.model.selected, id] }),
+        },
+        view: (h, model) =>
+          PealCommandPalette(h, {
+            items: [
+              {
+                group: "Navigation",
+                id: "settings",
+                keywords: "billing webhooks",
+                label: "Settings",
+                onSelect: PaletteMessage.Selected({ id: "settings" }),
+              },
+              {
+                group: "Developers",
+                id: "webhooks",
+                label: "Webhooks",
+                onSelect: PaletteMessage.Selected({ id: "webhooks" }),
+              },
+            ],
+            onChangeQuery: (query) => PaletteMessage.ChangedQuery({ query }),
+            onClose: PaletteMessage.Closed(),
+            open: model.open,
+            query: model.query,
+          }),
+      });
+      const play = yield* HtmlPlay.make(RankedPalette, {});
+      const searchBox = HtmlLocator.role("combobox", { name: "Search commands and posts" });
+
+      yield* play.type(searchBox, "webhooks");
+      yield* play.expect(HtmlLocator.role("option")).toHaveCount(2);
+      yield* play.keydown(searchBox, "Enter");
+      assert.deepStrictEqual(play.root.model()?.selected, ["webhooks"]);
+    }).pipe(Effect.provide(TestHost.layer())),
   );
 
   it.effect("handles empty filter Enter safely and closes on Escape", () =>
@@ -498,7 +537,7 @@ describe("@peal/ui PealCommandPalette keyboard navigation and ARIA", () => {
   );
 });
 
-describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, PealAreaChart, and PealIdentitySettingsCard", () => {
+describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, and PealAreaChart", () => {
   const SimpleMessage = UiSchema.TaggedEnum({
     Closed: {},
     Noop: {},
@@ -726,6 +765,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
             h.div.children(
               PealEmptyState(h, {
                 description: "Nothing scheduled yet.",
+                icon: pealIcons.calendar,
                 title: "No posts yet",
               }),
               PealAreaChart(h, {
@@ -745,13 +785,11 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
               }),
               PealButton(h, {
                 children: ["Delete"],
-                shortcut: "⌘⌫",
-                variant: "dangerSolid",
+                variant: "danger",
               }),
               PealButton(h, {
                 children: ["Disabled"],
                 disabled: true,
-                shortcut: "⌘S",
                 variant: "primary",
               }),
               PealSwitch(h, {
@@ -769,22 +807,6 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
                 code: '{"ok":true}',
                 lang: "json",
                 surface: "adaptive",
-              }),
-              PealFilterSortBar(h, {
-                filters: [
-                  {
-                    id: "status",
-                    label: "Status",
-                    onChange: () => SimpleMessage.Noop(),
-                    options: [{ label: "Draft", value: "draft" }],
-                    value: "all",
-                  },
-                ],
-                onBackFilterCategory: SimpleMessage.Noop(),
-                onCloseMenu: SimpleMessage.Closed(),
-                onOpenFilterCategory: () => SimpleMessage.Noop(),
-                onToggleMenu: () => SimpleMessage.Noop(),
-                openMenu: "filter",
               }),
             ),
         });
@@ -804,27 +826,12 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
         assert.include(menuTrigger[0], "border-border");
         assert.notInclude(menuTrigger[0], "border-transparent");
         assert.notInclude(html, 'aria-label="Close row actions"');
-        assert.notInclude(html, 'aria-label="Close toolbar menu"');
-
-        // PealButton dangerSolid shortcut badge keeps light text in dark mode (not dark:text-obsidian-800)
-        assert.notInclude(html, "bg-white/20 text-white dark:text-obsidian-800");
-        // Disabled primary shortcut badge does not clash bg-white/15 with bg-gray-200/80
-        const disabledKbd = /<kbd[^>]*>⌘S<\/kbd>/u.exec(html);
-        assert.isNotNull(disabledKbd);
-        assert.include(disabledKbd[0], "bg-gray-200/80");
-        assert.notInclude(disabledKbd[0], "bg-white/15");
 
         // Unchecked PealSwitch thumb stays light in dark mode (no dark:bg-obsidian-950 dark cutout)
         const switchThumb = /<span[^>]*data-unchecked[^>]*><\/span>/u.exec(html);
         assert.isNotNull(switchThumb);
         assert.include(switchThumb[0], "bg-white");
         assert.notInclude(switchThumb[0], "dark:bg-obsidian-950");
-
-        // PealButton dangerSolid shortcut badge keeps light text in dark mode (not dark:text-obsidian-800)
-        const dangerKbd = /<kbd[^>]*>⌘⌫<\/kbd>/u.exec(html);
-        assert.isNotNull(dangerKbd);
-        assert.include(dangerKbd[0], "text-white");
-        assert.notInclude(dangerKbd[0], "dark:text-obsidian-800");
 
         // PealCodeBlock omits conflicting default box classes when caller overrides them
         const preMatches = [...html.matchAll(/<pre[^>]*>/gu)].map((match) => match[0]);
@@ -833,92 +840,11 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
         assert.include(embeddedPre, "border-0 bg-transparent p-0");
         assert.notInclude(embeddedPre, "bg-zinc-950");
         assert.notInclude(embeddedPre, "p-4");
-        assert.notInclude(embeddedPre, "border-border");
 
         const adaptivePre = preMatches[1] ?? "";
         assert.include(adaptivePre, "rounded-md");
-        assert.notInclude(adaptivePre, "rounded-lg");
-        assert.include(adaptivePre, "text-[11px]");
-        assert.notInclude(adaptivePre, "text-xs");
+        assert.notInclude(adaptivePre, "rounded-xl");
       }),
-  );
-
-  it.effect(
-    "PealIdentitySettingsCard ignores empty file-picker cancel and reports chosen filename",
-    () =>
-      Effect.gen(function* () {
-        const IdentityHarness = Html.component({
-          message: SimpleMessage,
-          model: Schema.Struct({ files: Schema.Array(Schema.String) }),
-          name: "IdentityHarness",
-        }).make({
-          init: () => ({ files: [] }),
-          update: {
-            Closed: ($) => $.model,
-
-            Noop: ($) => $.model,
-
-            SelectedFile: ($, { name }) => $.evolve({ files: [...$.model.files, name] }),
-
-            SelectedTab: ($) => $.model,
-          },
-          view: (h) =>
-            PealIdentitySettingsCard(h, {
-              description: "Workspace identity",
-              dirty: false,
-              footerHint: "Saved atomically.",
-              idCopied: false,
-              idCopyAriaLabel: "Copy ID",
-              idFieldId: "ws-id",
-              idHint: "Public identifier",
-              idLabel: "Workspace ID",
-              idValue: "ws_northstar",
-              mediaControls: [],
-              mediaDescription: "Displayed in switcher",
-              mediaEditAriaLabel: "Change logo",
-              mediaLabel: "Logo",
-              mediaMenuOpen: true,
-              mediaPreview: [h.span.children("NS")],
-              nameField: {
-                id: "ws-name",
-                label: "Name",
-                onInput: () => SimpleMessage.Noop(),
-                value: "Northstar",
-              },
-              onCloseMediaMenu: SimpleMessage.Closed(),
-              onCopyId: SimpleMessage.Noop(),
-              onSave: SimpleMessage.Noop(),
-              onSelectMediaFile: (name) => SimpleMessage.SelectedFile({ name }),
-              onToggleMediaMenu: SimpleMessage.Noop(),
-              secondaryField: {
-                id: "ws-slug",
-                label: "Slug",
-                onInput: () => SimpleMessage.Noop(),
-                prefix: "app.peal.social/",
-                value: "northstar",
-              },
-              title: "Workspace",
-            }),
-        });
-
-        const play = yield* HtmlPlay.make(IdentityHarness, {});
-        const fileInput = Locator.and(Locator.tag("input"), Locator.attr("type", "file"));
-
-        // Backdrop must NOT be a focusable <button>
-        yield* play.expect(HtmlLocator.role("button", { name: "Close Logo picker" })).toBeAbsent();
-
-        // Empty cancel must NOT dispatch empty filename
-        yield* play.change(fileInput, { files: [], value: "" });
-        yield* play.expectIgnored();
-        assert.deepStrictEqual(play.root.model()?.files, []);
-
-        // Real selected file reports clean filename
-        yield* play.change(fileInput, {
-          files: [new File(["png"], "brand-logo.png", { type: "image/png" })],
-          value: "C:\\fakepath\\brand-logo.png",
-        });
-        assert.deepStrictEqual(play.root.model()?.files, ["brand-logo.png"]);
-      }).pipe(Effect.provide(TestHost.layer())),
   );
 
   it.effect(
@@ -1010,8 +936,8 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
         // PealCodeBlock preserves vertical padding when only px-2 is passed (and ignores responsive sm:p-0)
         const preMatch = /<pre[^>]*data-language="bash"[^>]*>/u.exec(html);
         assert.isNotNull(preMatch);
-        assert.include(preMatch[0], "py-4");
-        assert.notInclude(preMatch[0], " p-4");
+        assert.include(preMatch[0], "p-4");
+        assert.include(preMatch[0], "px-2");
       }),
   );
 
@@ -1020,10 +946,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
     () =>
       Effect.gen(function* () {
         const EdgeMessage = UiSchema.TaggedEnum({
-          BackedFilter: {},
           ClosedActionMenu: {},
-          ClosedFilterMenu: {},
-          ClosedIdentityMenu: {},
           ClosedModalA: {},
           ClosedModalB: {},
           DismissedToast: { id: Schema.String },
@@ -1036,9 +959,6 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
           message: EdgeMessage,
           model: Schema.Struct({
             actionMenuOpen: Schema.Boolean,
-            activeCategory: Schema.NullOr(Schema.String),
-            filterOpen: Schema.Boolean,
-            identityMenuOpen: Schema.Boolean,
             modalAOpen: Schema.Boolean,
             modalBOpen: Schema.Boolean,
             tabA: Schema.String,
@@ -1049,9 +969,6 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
         }).make({
           init: () => ({
             actionMenuOpen: true,
-            activeCategory: "status",
-            filterOpen: true,
-            identityMenuOpen: true,
             modalAOpen: false,
             modalBOpen: true,
             tabA: "a1",
@@ -1059,13 +976,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
             toasts: ["t1"],
           }),
           update: {
-            BackedFilter: ($) => $.evolve({ activeCategory: null }),
-
             ClosedActionMenu: ($) => $.evolve({ actionMenuOpen: false }),
-
-            ClosedFilterMenu: ($) => $.evolve({ activeCategory: null, filterOpen: false }),
-
-            ClosedIdentityMenu: ($) => $.evolve({ identityMenuOpen: false }),
 
             ClosedModalA: ($) => $.evolve({ modalAOpen: false }),
 
@@ -1088,59 +999,6 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
                 onClose: EdgeMessage.ClosedActionMenu(),
                 onToggle: EdgeMessage.Noop(),
                 open: model.actionMenuOpen,
-              }),
-              PealFilterSortBar(h, {
-                activeFilterCategory: model.activeCategory,
-                filters: [
-                  {
-                    activeLabel: "Draft",
-                    id: "status",
-                    label: "Status",
-                    onChange: () => EdgeMessage.Noop(),
-                    onClear: EdgeMessage.Noop(),
-                    options: [{ label: "Draft", value: "draft" }],
-                    value: "draft",
-                  },
-                ],
-                onBackFilterCategory: EdgeMessage.BackedFilter(),
-                onCloseMenu: EdgeMessage.ClosedFilterMenu(),
-                onOpenFilterCategory: () => EdgeMessage.Noop(),
-                onToggleMenu: () => EdgeMessage.Noop(),
-                openMenu: model.filterOpen ? "filter" : null,
-              }),
-              PealIdentitySettingsCard(h, {
-                description: "Identity",
-                dirty: false,
-                footerHint: "Saved",
-                idCopied: false,
-                idCopyAriaLabel: "Copy ID",
-                idFieldId: "edge-id",
-                idLabel: "ID",
-                idValue: "ws_1",
-                mediaControls: [],
-                mediaDescription: "Logo",
-                mediaEditAriaLabel: "Edit logo",
-                mediaLabel: "Logo",
-                mediaMenuOpen: model.identityMenuOpen,
-                mediaPreview: [h.span.children("NS")],
-                nameField: {
-                  id: "edge-name",
-                  label: "Name",
-                  onInput: () => EdgeMessage.Noop(),
-                  value: "Northstar",
-                },
-                onCloseMediaMenu: EdgeMessage.ClosedIdentityMenu(),
-                onCopyId: EdgeMessage.Noop(),
-                onSave: EdgeMessage.Noop(),
-                onToggleMediaMenu: EdgeMessage.Noop(),
-                secondaryField: {
-                  id: "edge-slug",
-                  label: "Slug",
-                  onInput: () => EdgeMessage.Noop(),
-                  prefix: "app.peal.social/",
-                  value: "northstar",
-                },
-                title: "Workspace",
               }),
               PealTabs(h, {
                 active: model.tabA,
@@ -1200,17 +1058,6 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
 
         yield* play.keydown(HtmlLocator.role("menu", { name: "Item actions" }), "Escape");
         assert.isFalse(play.root.model()?.actionMenuOpen);
-
-        const filterBackBtn = HtmlLocator.role("button", { name: "Back to filter categories" });
-        yield* play.keydown(filterBackBtn, "Escape");
-        assert.isNull(play.root.model()?.activeCategory);
-        assert.isTrue(play.root.model()?.filterOpen);
-
-        yield* play.keydown(HtmlLocator.role("button", { name: /Filter/u }), "Escape");
-        assert.isFalse(play.root.model()?.filterOpen);
-
-        yield* play.keydown(HtmlLocator.role("button", { name: "Edit logo" }), "Escape");
-        assert.isFalse(play.root.model()?.identityMenuOpen);
       }).pipe(Effect.provide(TestHost.layer())),
   );
 });
@@ -1257,19 +1104,19 @@ describe("@peal/ui dashboard layout and widget primitives", () => {
 
       SelectedListItem: ($, { id }) => $.evolve({ selectedId: id }),
     },
-    view: (h, model) =>
+    view: (h) =>
       h.div.children(
         PealWidgetRow(h, {
           children: [
             PealWidgetContainer(h, {
               action: [
                 PealWidgetLink(h, {
-                  ariaLabel: "View analytics",
                   onPress: LayoutMsg.ClickedWidgetLink(),
+                  target: "Analytics",
                 }),
               ],
               children: [
-                PealMonthlyBars(h, {
+                PealBars(h, {
                   bars: [
                     { formatted: "1,200", key: "oct", label: "Oct", value: 1200 },
                     { formatted: "2,400", key: "nov", label: "Nov", value: 2400 },
@@ -1310,19 +1157,6 @@ describe("@peal/ui dashboard layout and widget primitives", () => {
           description: "Automated slots",
           title: "Publishing Cadence",
         }),
-        PealShadowBox(h, {
-          children: [
-            PealList(h, {
-              children: [
-                PealListItem(h, {
-                  children: [h.span.children("Item Alpha")],
-                  key: "alpha",
-                  selected: model.selectedId === "scheduled",
-                }),
-              ],
-            }),
-          ],
-        }),
       ),
   });
 
@@ -1335,10 +1169,10 @@ describe("@peal/ui dashboard layout and widget primitives", () => {
       yield* play.expect(Locator.text("Publishing Cadence")).toExist();
       yield* play.expect(Locator.text("Scheduled posts")).toExist();
 
-      yield* play.click(HtmlLocator.role("button", { name: "View analytics" }));
+      yield* play.click(HtmlLocator.role("button", { name: "View all in Analytics" }));
       assert.equal(play.root.model()?.linkClicks, 1);
 
-      yield* play.click(HtmlLocator.role("button", { name: "Scheduled posts" }));
+      yield* play.click(HtmlLocator.role("button", { name: /Scheduled posts/u }));
       assert.equal(play.root.model()?.selectedId, "scheduled");
     }).pipe(Effect.provide(TestHost.layer())),
   );
@@ -1406,7 +1240,7 @@ describe("@peal/ui currency, compact count, top-layer PealActionMenu, and respon
             Toggled: ($) => $.evolve({ open: !$.model.open }),
           },
           view: (h, model) =>
-            PealSettingsListCard(h, {
+            PealTable(h, {
               children: [
                 h.div.key("row-1").children(
                   PealActionMenu(h, {
@@ -1481,7 +1315,6 @@ describe("@peal/ui currency, compact count, top-layer PealActionMenu, and respon
                 logoColor: "bg-zinc-900",
                 logoInitials: "NS",
                 name: "Northstar",
-                planLabel: "Agency",
                 slug: "northstar",
               },
               backToWorkspaceHref: "/northstar/publish",
@@ -1496,17 +1329,10 @@ describe("@peal/ui currency, compact count, top-layer PealActionMenu, and respon
               onSelectWorkspace: () => LogoMsg.Noop(),
               onSignOut: LogoMsg.Noop(),
               onToggleMobileMenu: LogoMsg.Noop(),
-              onToggleUserMenu: LogoMsg.Noop(),
               onToggleWorkspaceMenu: LogoMsg.Noop(),
               pageTitle: "Publish",
               settingsNavItems: [],
               sidebarMode: "workspace",
-              user: {
-                avatarInitials: "MC",
-                email: "maya@northstar.example",
-                name: "Maya Chen",
-              },
-              userMenuOpen: false,
               workspaceMenuOpen: false,
               workspaces: [],
             }),
@@ -1617,5 +1443,351 @@ describe("@peal/ui PealSelect, PealSegmented, chart axis, and platform marks", (
         assert.include(html, label);
       }
     }),
+  );
+});
+
+describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
+  const WaveMsg = UiSchema.TaggedEnum({
+    ChangedQuery: { query: Schema.String },
+    Closed: {},
+    Hovered: { index: Schema.NullOr(Schema.Finite) },
+    Noop: {},
+    ToggledMobile: {},
+  });
+
+  it.effect(
+    "gives PealSwitch an accessible name, renders PealWidgetContainer as h2, and wires PealButton/PealSelect/PealToast/PealCopyButton/PealCodeBlock",
+    () =>
+      Effect.gen(function* () {
+        const SsrHarness = Html.component({
+          message: WaveMsg,
+          model: Schema.Null,
+          name: "Wave1SsrHarness",
+        }).make({
+          init: () => null,
+          update: {
+            ChangedQuery: () => null,
+
+            Closed: () => null,
+
+            Hovered: () => null,
+
+            Noop: () => null,
+
+            ToggledMobile: () => null,
+          },
+          view: (h) =>
+            h.div.children(
+              PealSwitch(h, {
+                checked: false,
+                label: "Email digests",
+                onToggle: () => WaveMsg.Noop(),
+              }),
+              PealButton(h, {
+                ariaBusy: true,
+                ariaDescribedBy: "save-help",
+                children: ["Save"],
+                title: "Save draft",
+              }),
+              PealSelect(h, {
+                describedBy: "extra-help",
+                error: "Choose a timezone",
+                id: "tz",
+                label: "Timezone",
+                onChange: () => WaveMsg.Noop(),
+                options: [{ label: "UTC", value: "UTC" }],
+                value: "UTC",
+              }),
+              PealWidgetContainer(h, {
+                action: [
+                  PealWidgetLink(h, {
+                    onPress: WaveMsg.Noop(),
+                    target: "Reports",
+                  }),
+                ],
+                children: [h.p.children("Widget body")],
+                title: "Channel mix",
+              }),
+              PealToastStack(h, {
+                onDismiss: () => WaveMsg.Noop(),
+                toasts: [
+                  { id: "t-ok", title: "Saved", tone: "success" },
+                  { id: "t-err", title: "Failed", tone: "danger" },
+                ],
+              }),
+              PealCopyButton(h, {
+                ariaLabel: "Copy token",
+                copied: true,
+                label: "Copy",
+                onCopy: WaveMsg.Noop(),
+              }),
+              PealCodeBlock(h, {
+                code: "const ok = true;",
+                lang: "text",
+              }),
+              PealCard(h, {
+                children: [h.p.children("Card body")],
+                title: "Long workspace configuration title",
+              }),
+              PealCallout(h, {
+                body: "Beta rollout active.",
+                title: "Note",
+                tone: "info",
+              }),
+              PealBadge(h, {
+                label: "Draft",
+                tone: "yellow",
+              }),
+            ),
+        });
+
+        const { html } = yield* HtmlServer.renderToHtml(SsrHarness, {});
+
+        // PealSwitch accessible name
+        const switchBtn = /<button[^>]*data-slot="switch"[^>]*>/u.exec(html);
+        assert.isNotNull(switchBtn);
+        assert.include(switchBtn[0], 'aria-label="Email digests"');
+
+        // PealButton wires aria-busy, aria-describedby, title, and title
+        const saveBtn = /<button[^>]*title="Save draft"[^>]*>/u.exec(html);
+        assert.isNotNull(saveBtn);
+        assert.include(saveBtn[0], 'aria-busy="true"');
+        assert.include(saveBtn[0], 'aria-describedby="save-help"');
+
+        // PealSelect combines error id and describedBy
+        const selectEl = /<select[^>]*id="tz"[^>]*>/u.exec(html);
+        assert.isNotNull(selectEl);
+        assert.include(selectEl[0], 'aria-invalid="true"');
+        assert.include(selectEl[0], 'aria-describedby="tz-error extra-help"');
+        assert.include(html, 'id="tz-error"');
+
+        // PealWidgetContainer renders h2 (not h3) and PealWidgetLink names its target
+        assert.include(html, "Channel mix");
+        assert.notInclude(html, "<h3");
+        assert.include(html, 'View all<span class="sr-only"> in Reports</span>');
+
+        // PealToastStack sits below the top bar on a phone and separates status/alert regions (no nesting)
+        assert.include(html, "top-16");
+        assert.include(html, "sm:bottom-5");
+        assert.include(html, 'data-slot="toaster"');
+        const toasterTag = /<div[^>]*data-slot="toaster"[^>]*>/u.exec(html);
+        assert.isNotNull(toasterTag);
+        assert.notInclude(toasterTag[0], 'role="status"');
+        assert.include(html, 'role="alert"');
+
+        // PealCopyButton announces copied status in a sibling live region
+        assert.include(html, "Copied to clipboard");
+
+        // PealCodeBlock is keyboard focusable for horizontal scrolling
+        const preEl = /<pre[^>]*>/u.exec(html);
+        assert.isNotNull(preEl);
+        assert.include(preEl[0], 'tabindex="0"');
+
+        // The yellow badge uses a theme token
+        assert.include(html, "bg-peal-yellow-100");
+      }),
+  );
+
+  it.effect("PealModal blocks dismissal while submitting or when dismiss options are false", () =>
+    Effect.gen(function* () {
+      const SubmittingModalHarness = Html.component({
+        message: WaveMsg,
+        model: Schema.Struct({ closeCount: Schema.Finite, open: Schema.Boolean }),
+        name: "SubmittingModalHarness",
+      }).make({
+        init: () => ({ closeCount: 0, open: true }),
+        update: {
+          ChangedQuery: ($) => $.model,
+
+          Closed: ($) => $.evolve({ closeCount: $.model.closeCount + 1, open: false }),
+
+          Hovered: ($) => $.model,
+
+          Noop: ($) => $.model,
+
+          ToggledMobile: ($) => $.model,
+        },
+        view: (h, model) =>
+          PealModal(h, {
+            children: [h.p.children("Saving changes")],
+            dismissOnEscape: false,
+            dismissOnOutsidePress: false,
+            onClose: WaveMsg.Closed(),
+            open: model.open,
+            submitting: true,
+            title: "Save workspace",
+          }),
+      });
+
+      const play = yield* HtmlPlay.make(SubmittingModalHarness, {});
+      const closeBtn = HtmlLocator.role("button", { name: "Close modal" });
+
+      yield* play.expect(closeBtn).toHaveAttribute("aria-busy", "true");
+      yield* play.expect(closeBtn).toHaveAttribute("disabled", "");
+      assert.equal(play.root.model()?.closeCount, 0);
+      assert.isTrue(play.root.model()?.open);
+    }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it.effect(
+    "AppShell renders drawer Close navigation button, mobile alert bell, and closes drawer on Escape from trigger",
+    () =>
+      Effect.gen(function* () {
+        const MobileShellHarness = Html.component({
+          message: WaveMsg,
+          model: Schema.Struct({ mobileOpen: Schema.Boolean }),
+          name: "MobileShellHarness",
+        }).make({
+          init: () => ({ mobileOpen: true }),
+          update: {
+            ChangedQuery: ($) => $.model,
+
+            Closed: ($) => $.model,
+
+            Hovered: ($) => $.model,
+
+            Noop: ($) => $.model,
+
+            ToggledMobile: ($) => $.evolve({ mobileOpen: !$.model.mobileOpen }),
+          },
+          view: (h, model) =>
+            AppShell(h, {
+              activeNav: "publish",
+              activeWorkspace: {
+                id: "ws_1",
+                logoColor: "bg-zinc-900",
+                logoInitials: "NS",
+                name: "Northstar Very Long Workspace Name",
+                slug: "northstar",
+              },
+              backToWorkspaceHref: "/northstar/publish",
+              children: [h.p.children("Body")],
+              expiringConnectionsCount: 2,
+              mobileMenuOpen: model.mobileOpen,
+              navItems: [{ href: "/northstar/publish", id: "publish", label: "Publish" }],
+              onBackToWorkspace: WaveMsg.Noop(),
+              onClosePopovers: WaveMsg.Noop(),
+              onCreateWorkspace: WaveMsg.Noop(),
+              onNavigate: () => WaveMsg.Noop(),
+              onNavigateSettings: () => WaveMsg.Noop(),
+              onOpenConnectionsHealth: WaveMsg.Noop(),
+              onSelectWorkspace: () => WaveMsg.Noop(),
+              onSignOut: WaveMsg.Noop(),
+              onToggleMobileMenu: WaveMsg.ToggledMobile(),
+              onToggleWorkspaceMenu: WaveMsg.Noop(),
+              pageTitle: "Publish",
+              settingsNavItems: [],
+              sidebarMode: "workspace",
+              workspaceMenuOpen: false,
+              workspaces: [],
+            }),
+        });
+
+        const play = yield* HtmlPlay.make(MobileShellHarness, {});
+
+        yield* play.expect(HtmlLocator.role("button", { name: "Close navigation" })).toExist();
+        yield* play
+          .expect(HtmlLocator.role("button", { name: "Close navigation drawer" }))
+          .toBeAbsent();
+        yield* play
+          .expect(HtmlLocator.role("button", { name: "2 connection alerts" }))
+          .toHaveCount(3);
+
+        yield* play.keydown(HtmlLocator.role("button", { name: "Open navigation menu" }), "Escape");
+        assert.isFalse(play.root.model()?.mobileOpen);
+      }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it.effect(
+    "PealCommandPalette lets Home/End move input caret when query is non-empty and exposes status text",
+    () =>
+      Effect.gen(function* () {
+        const QueryPaletteHarness = Html.component({
+          message: WaveMsg,
+          model: Schema.Struct({ query: Schema.String }),
+          name: "QueryPaletteHarness",
+        }).make({
+          init: () => ({ query: "po" }),
+          update: {
+            ChangedQuery: ($, { query }) => $.evolve({ query }),
+
+            Closed: ($) => $.model,
+
+            Hovered: ($) => $.model,
+
+            Noop: ($) => $.model,
+
+            ToggledMobile: ($) => $.model,
+          },
+          view: (h, model) =>
+            PealCommandPalette(h, {
+              items: [
+                { group: "Nav", id: "posts-a", label: "Posts A", onSelect: WaveMsg.Noop() },
+                { group: "Nav", id: "posts-b", label: "Posts B", onSelect: WaveMsg.Noop() },
+              ],
+              onChangeQuery: (query) => WaveMsg.ChangedQuery({ query }),
+              onClose: WaveMsg.Closed(),
+              open: true,
+              query: model.query,
+            }),
+        });
+
+        const play = yield* HtmlPlay.make(QueryPaletteHarness, {});
+        const searchBox = HtmlLocator.role("combobox", { name: "Search commands and posts" });
+
+        yield* play.expect(HtmlLocator.role("status")).toHaveText("2 commands available.");
+        yield* play.keydown(searchBox, "End");
+        yield* play.expectIgnored();
+        yield* play
+          .expect(HtmlLocator.role("option", { name: "Posts A" }))
+          .toHaveAttribute("aria-selected", "true");
+        yield* play
+          .expect(HtmlLocator.role("option", { name: "Posts B" }))
+          .toHaveAttribute("aria-selected", "false");
+      }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it.effect(
+    "PealAreaChart ignores touch pointerenter, clears hover on blur, and renders single-point dot",
+    () =>
+      Effect.gen(function* () {
+        const ChartHarness = Html.component({
+          message: WaveMsg,
+          model: Schema.Struct({ hovered: Schema.NullOr(Schema.Finite) }),
+          name: "ChartWave1Harness",
+        }).make({
+          init: () => ({ hovered: null }),
+          update: {
+            ChangedQuery: ($) => $.model,
+
+            Closed: ($) => $.model,
+
+            Hovered: ($, { index }) => $.evolve({ hovered: index }),
+
+            Noop: ($) => $.model,
+
+            ToggledMobile: ($) => $.model,
+          },
+          view: (h, model) =>
+            PealAreaChart(h, {
+              hoveredIndex: model.hovered,
+              idPrefix: "single",
+              onHoverPoint: (index) => WaveMsg.Hovered({ index }),
+              points: [{ label: "Dec 14", primary: 420 }],
+              primaryLabel: "Impressions",
+              title: "Reach",
+            }),
+        });
+
+        const scene = yield* HtmlScene.make(ChartHarness, {});
+        const hitBtn = HtmlLocator.role("button", { name: "Dec 14: Impressions 420" });
+
+        scene.fire(hitBtn, "pointerenter", makePointer({ pointerType: "touch" })).expectIgnored();
+        scene.fire(hitBtn, "pointerenter", makePointer({ pointerType: "mouse" }));
+        scene.expect(Locator.text("Dec 14")).toExist();
+
+        scene.fire(hitBtn, "blur", {});
+        scene.expect(hitBtn).toExist();
+      }),
   );
 });

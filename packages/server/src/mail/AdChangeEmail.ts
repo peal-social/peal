@@ -44,6 +44,7 @@ export const adChangeApprovalEmail = (input: {
   readonly currency: string | undefined;
   readonly proposal: AdChangeProposalRecord;
   readonly reviewUrl: string;
+  readonly workspaceName: string;
 }): Extract<PealEmail, { readonly kind: "adChangePendingApproval" }> => {
   const { currency, proposal } = input;
   const amount = (minorUnits: number): string =>
@@ -63,7 +64,7 @@ export const adChangeApprovalEmail = (input: {
     rationale: proposal.rationale,
     reviewUrl: input.reviewUrl,
     targetRef: proposal.targetRef,
-    workspaceName: proposal.workspaceId,
+    workspaceName: input.workspaceName,
     writtenValue: KINDS_RUN_AS_WRITTEN.has(proposal.kind) ? proposal.proposedValue : null,
   };
 };

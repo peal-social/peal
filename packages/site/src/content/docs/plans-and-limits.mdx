@@ -48,6 +48,8 @@ If you connect or disconnect an account partway through the month, Stripe prorat
 
 If you have more accounts than your new plan covers, Peal pauses the extra ones. This happens when you move to a smaller plan, when a cancelled plan ends, and when a payment keeps failing.
 
+A failed renewal doesn't shrink your plan right away. It stays on while Stripe tries again, and **Settings > Billing** tells you to [check your card](/docs/guides/billing#if-a-payment-fails).
+
 When you pick a smaller plan, Peal asks which accounts to keep. If you don't choose, it keeps the ones with the most scheduled and recent posts, and emails the owners.
 
 A paused account stays connected and keeps its history, but it doesn't publish or collect new analytics. If one of its posts comes due, the post is marked as failed and kept, so you can schedule it again later. Peal never sends it late on its own.

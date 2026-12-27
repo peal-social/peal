@@ -614,6 +614,12 @@ const ExternalUploadHttpLayer = FetchHttpClient.layer.pipe(
   Layer.provide(Layer.succeed(HttpClient.TracerPropagationEnabled, false)),
 );
 
+/** What to say about an answer that carries no message of its own. */
+const plainStatusError = (status: number): string =>
+  status >= 500
+    ? `Something went wrong on our side (HTTP ${String(status)}). Try again.`
+    : `Peal refused this request (HTTP ${String(status)}).`;
+
 const extractErrorFromParsedBody = (
   parsed: Option.Option<typeof ErrorBodySchema.Type>,
   status: number,
@@ -625,7 +631,7 @@ const extractErrorFromParsedBody = (
     }
   }
 
-  return `Request failed with HTTP ${String(status)}`;
+  return plainStatusError(status);
 };
 
 const runBrowserRequestResult = <A>(
@@ -654,7 +660,7 @@ const runBrowserRequestResult = <A>(
               Schema.decodeUnknownOption(ErrorBodySchema)(errorBody),
               response.status,
             )
-          : fallbackText.trim() || `Request failed with HTTP ${String(response.status)}`;
+          : fallbackText.trim() || plainStatusError(response.status);
 
       return {
         error: message,
@@ -678,7 +684,7 @@ const runBrowserRequestResult = <A>(
   }).pipe(
     Effect.provide(BrowserApiHttpLayer),
     Effect.orElseSucceed(() => ({
-      error: "Could not reach the Peal API server. Check your network connection and try again.",
+      error: "Peal can't be reached. Check your connection and try again.",
       ok: false as const,
       status: 0,
     })),
@@ -1509,6 +1515,17 @@ export const initiateSocialSignInRemote = (
     RedirectUrlResponseSchema,
   );
 };
+
+/** Adds a provider to the account that is signed in. Signing in with it would open another account. */
+export const initiateSocialLinkRemote = (
+  provider: "google" | "github",
+  callbackURL: string,
+): Promise<RemoteResult<typeof RedirectUrlResponseSchema.Type>> =>
+  postAuthJson(
+    "/api/auth/link-social",
+    { callbackURL, errorCallbackURL: callbackURL, provider },
+    RedirectUrlResponseSchema,
+  );
 
 export const initiateSamlSsoRemote = (
   domain: string,
