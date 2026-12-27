@@ -996,6 +996,7 @@ export const connectionsHandlers = {
 
     const next = $.evolve({
       nextSeq: seq + 1,
+      openRowMenuId: null,
       snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
         ...workspace,
         connections: workspace.connections.map((connection) =>
