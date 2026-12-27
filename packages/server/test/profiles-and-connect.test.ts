@@ -27,6 +27,7 @@ import {
 } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { blueskyIdentityReply } from "./connection-harness.ts";
+import { readUntil } from "./support/domain-rows.ts";
 
 const utf8Decoder = new TextDecoder();
 
@@ -395,9 +396,13 @@ describe("PR #3 Multi-tenant Profiles, Connect Sessions & Bluesky App Password",
           expect(stored.refreshToken !== null ? Redacted.value(stored.refreshToken) : null).toBe(
             "bsky_refresh_jwt_synthetic_1",
           );
-          const connections = yield* peal.WorkspaceConnections.get(wsA, {
-            headers: Headers.fromInput({ authorization: "Bearer sk_tenant_a" }),
-          });
+          // The list of accounts follows the connection, so it may take a moment to show it.
+          const connections = yield* readUntil(
+            peal.WorkspaceConnections.get(wsA, {
+              headers: Headers.fromInput({ authorization: "Bearer sk_tenant_a" }),
+            }),
+            (view) => view?.connections[okBskyJson.data.id] !== undefined,
+          );
           expect(connections?.connections[okBskyJson.data.id]?.platform).toBe("bluesky");
           expect(connections?.connections[okBskyJson.data.id]?.status).toBe("active");
         }).pipe(Effect.provide(Layer.succeedContext(sharedCtx))),
