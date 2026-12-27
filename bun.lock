@@ -113,7 +113,7 @@
     },
     "packages/sdk": {
       "name": "@peal/sdk",
-      "version": "2.0.0-alpha.2",
+      "version": "2.0.0-alpha.3",
       "dependencies": {
         "@peal/domain": "workspace:*",
         "@peal/shared": "workspace:*",
