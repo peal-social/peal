@@ -38,6 +38,8 @@ import {
 // that bug is put back, so add one per real bug rather than for coverage.
 
 const button = (name: string | RegExp) => HtmlLocator.role("button", { name });
+const menuItem = (name: string) => HtmlLocator.role("menuitem", { name });
+
 const composerBody = Locator.attr("id", "composer-body");
 
 const publishRoute = (workspace: string) =>
@@ -745,6 +747,97 @@ describe("the web app on the real server", () => {
 
         expect(sent?.headers["webhook-signature"]).toBe(signature);
       }).pipe(Effect.provide(appLayer(path, owner, workspace)));
+    }).pipe(Effect.scoped)
+  );
+
+  it.effect(
+    "follows the owner's choice on X statistics and paused accounts",
+    () =>
+      Effect.gen(function* flow() {
+        const stack = yield* makeFullStack;
+        const owner = yield* stack.signUp("owner");
+        const workspace = yield* stack.createWorkspace(owner, "acme");
+        yield* stack.buyPlan(workspace);
+        const xAccount = yield* stack.connect(owner, workspace, "x");
+        const paused = yield* stack.connect(owner, workspace, "bluesky");
+        yield* stack.pauseAccount(workspace, paused);
+
+        const connections = stack.readView(
+          owner,
+          workspace,
+          "WorkspaceConnections"
+        );
+
+        const xMenu = button("Actions for x acme");
+
+        const path = `/${workspace.slug}/settings/connections`;
+        yield* Effect.gen(function* steps() {
+          const { play, settle } = yield* stack.openApp(
+            owner,
+            path,
+            AppRoute.SettingsConnections({
+              params: { workspace: workspace.slug },
+            })
+          );
+
+          yield* play.click(button("Resume bluesky acme"));
+          yield* settle;
+          yield* play.click(xMenu);
+          yield* play.click(menuItem("Collect X stats"));
+          yield* settle;
+          expect(yield* connections).toMatchObject({
+            connections: {
+              [paused]: { paused: false },
+              [xAccount]: { xAnalyticsOptIn: true },
+            },
+          });
+
+          yield* play.click(xMenu);
+          yield* play.click(menuItem("Stop collecting X stats"));
+          yield* settle;
+          expect(yield* connections).toMatchObject({
+            connections: { [xAccount]: { xAnalyticsOptIn: false } },
+          });
+        }).pipe(Effect.provide(appLayer(path, owner, workspace)));
+      }).pipe(Effect.scoped)
+  );
+
+  it.effect("connects a Bluesky account with an app password", () =>
+    Effect.gen(function* flow() {
+      const stack = yield* makeFullStack;
+      const owner = yield* stack.signUp("owner");
+      const workspace = yield* stack.createWorkspace(owner, "acme");
+
+      const path = `/${workspace.slug}/settings/connections`;
+      yield* Effect.gen(function* steps() {
+        const { play, settle } = yield* stack.openApp(
+          owner,
+          path,
+          AppRoute.SettingsConnections({
+            params: { workspace: workspace.slug },
+          })
+        );
+
+        yield* play.click(firstOf(button("Add connection")));
+        yield* play.type(
+          Locator.attr("id", "modal-bsky-handle"),
+          "acme.example"
+        );
+        yield* play.type(Locator.attr("id", "modal-bsky-password"), "app-pass");
+        yield* play.click(button("Connect Bluesky"));
+        yield* settle;
+        yield* play.expect(Locator.text("@acme.example connected")).toExist();
+      }).pipe(Effect.provide(appLayer(path, owner, workspace)));
+
+      const { connections } = yield* stack.readView(
+        owner,
+        workspace,
+        "WorkspaceConnections"
+      );
+
+      expect(Object.values(connections ?? {})).toMatchObject([
+        { handle: "@acme.example", platform: "bluesky", status: "active" },
+      ]);
     }).pipe(Effect.scoped)
   );
 

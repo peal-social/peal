@@ -6,6 +6,7 @@ import { makeAppPersistenceLayer } from "@peal/app/persistence";
 import { AppRoute } from "@peal/app/routes";
 import { WorkspaceSnapshotQuery } from "@peal/app/workspace-data";
 import {
+  PauseSocialAccount,
   PealApi,
   RecordTargetOutcome,
   StartPostPublishing,
@@ -41,6 +42,7 @@ import {
   AdAccountId,
   PostId,
   PostTargetId,
+  SocialAccountId,
   WorkspaceId,
 } from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
@@ -55,6 +57,7 @@ import { Locator, TestHost } from "effect/ui/testing";
 
 import { resetRuntimeConfig } from "../../../app/src/api/PealBackendClient.ts";
 import { liveBrowser } from "../../../app/test/live-browser.ts";
+import { blueskyIdentityReply } from "../../../server/test/connection-harness.ts";
 
 /**
  * The real web app talking to the real server in one process: no browser, no network, no sample data.
@@ -150,9 +153,24 @@ interface TestWorkspace {
   readonly slug: string;
 }
 
+const BLUESKY_ACCOUNT = {
+  did: "did:plc:acme",
+  handle: "acme.example",
+  pds: "https://bsky.social",
+};
+
 /** What Stripe answers for a plan that was just bought. Every other platform answers `{}`. */
 const answerPlatform = (url: string): Schema.Json => {
   const { hostname, pathname } = new URL(url);
+
+  if (pathname === "/xrpc/com.atproto.server.createSession") {
+    return {
+      accessJwt: "access",
+      did: BLUESKY_ACCOUNT.did,
+      handle: BLUESKY_ACCOUNT.handle,
+      refreshJwt: "refresh",
+    };
+  }
 
   if (hostname !== "api.stripe.com") {
     return {};
@@ -183,7 +201,9 @@ interface SentWebhook {
 const makeHandler = Effect.gen(function* makeHandler() {
   const webhooks: SentWebhook[] = [];
 
-  const http = PublicHttpFake(({ body, headers, url }) => {
+  const http = PublicHttpFake((request) => {
+    const { body, headers, url } = request;
+
     if (url === WEBHOOK_URL) {
       webhooks.push({
         body:
@@ -192,7 +212,12 @@ const makeHandler = Effect.gen(function* makeHandler() {
       });
     }
 
-    return { body: JSON.stringify(answerPlatform(url)), status: 200 };
+    return (
+      blueskyIdentityReply(request, [BLUESKY_ACCOUNT]) ?? {
+        body: JSON.stringify(answerPlatform(url)),
+        status: 200,
+      }
+    );
   });
 
   const infra = Layer.mergeAll(
@@ -338,7 +363,7 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
   const connect = (
     owner: Person,
     workspace: TestWorkspace,
-    platform: "bluesky" | "linkedin"
+    platform: "bluesky" | "linkedin" | "x"
   ) => {
     const accountId = `soc_${platform}_${workspace.slug}`;
 
@@ -698,6 +723,20 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
     return webhooks;
   });
 
+  /** What the server does to accounts past the limit of a smaller plan. */
+  const pauseAccount = (workspace: TestWorkspace, accountId: string) =>
+    Effect.gen(function* pauseOverLimit() {
+      const auth = yield* AuthService;
+      const peal = yield* PealApi.Client;
+      yield* peal.PauseSocialAccount(
+        new PauseSocialAccount({
+          socialAccountId: SocialAccountId.make(accountId),
+          workspaceId: WorkspaceId.make(workspace.id),
+        }),
+        { headers: yield* auth.internalSystemHeaders("fullstack-test") }
+      );
+    }).pipe(Effect.provideContext(context));
+
   /** Signs in on a new device with the password, then with a recovery code in place of the app. */
   const signInWithRecoveryCode = (person: Person, code: string) =>
     Effect.gen(function* signIn() {
@@ -744,6 +783,7 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
     joinAsEditor,
     markPublished,
     openApp,
+    pauseAccount,
     readInvitedEmails,
     readPosts,
     readView,
