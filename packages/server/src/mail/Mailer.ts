@@ -15,7 +15,8 @@ import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
-import { UNNAMED_WORKSPACE } from "./UnnamedWorkspace.ts";
+import { accessEndReason } from "./AccessEndReason.ts";
+import { AlertedAccount } from "./AlertedAccount.ts";
 import { takeOwnerMail } from "./UserMail.ts";
 
 export const mailDeliveryFailuresTotal = Metric.counter("peal.mail.failures", {
@@ -62,7 +63,7 @@ export const MailerMemory: Layer.Layer<Mailer> = Layer.effect(
     const sentRef = yield* Ref.make<readonly SentEmailRecord[]>([]);
 
     const send: MailerShape["send"] = Effect.fn(function* ({ email, idempotencyKey, to }) {
-      const rendered = renderEmail(email);
+      const rendered = renderEmail(email, { appUrl: "http://127.0.0.1:4173" });
       const current = yield* Ref.get(sentRef);
       const record: SentEmailRecord = {
         email,
@@ -109,9 +110,10 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
         );
       }
 
-      const renderOptions = config.billingEnabled
-        ? { operatorFooter: PEAL_CLOUD_OPERATOR_FOOTER }
-        : undefined;
+      const renderOptions = {
+        appUrl: config.appUrl,
+        ...(config.billingEnabled ? { operatorFooter: PEAL_CLOUD_OPERATOR_FOOTER } : {}),
+      };
 
       const send: MailerShape["send"] = Effect.fn(function* ({ email, idempotencyKey, to }) {
         const rendered = renderEmail(email, renderOptions);
@@ -248,10 +250,13 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
             ? [`alerts+${args.workspaceId}@${fromDomain}`]
             : [];
         const recipients = ownerEmails.length > 0 ? ownerEmails : fallbackRecipients;
+        const { handle, workspaceName } = yield* AlertedAccount;
         const eventBucket = resolveReconnectEventBucket(args);
+        // From the reason as it came, so a redelivered event keeps its key.
         const reasonDigest = (yield* sha256Hex(args.reason)).slice(0, 12);
 
-        yield* Effect.forEach(
+        // Every owner gets a try before one failure has the event delivered again.
+        yield* Effect.validate(
           recipients,
           (recipient) =>
             Effect.gen(function* () {
@@ -270,12 +275,15 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
 
               yield* mailer.send({
                 email: {
-                  connectionHandle: args.socialAccountId,
+                  connectionHandle: handle,
                   kind: "accountReconnectRequired",
                   platform: args.platform,
-                  reason: args.reason,
+                  reason:
+                    args.expiresAt === null
+                      ? args.reason
+                      : accessEndReason({ endsAt: args.expiresAt, isEnded: false }),
                   reconnectUrl,
-                  workspaceName: UNNAMED_WORKSPACE,
+                  workspaceName,
                 },
                 idempotencyKey: compositeKey(
                   "reconnect",
@@ -287,9 +295,9 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
                 ),
                 to: recipient,
               });
-            }).pipe(Effect.mapError((err) => new ReconnectAlertFailed({ reason: err.reason }))),
+            }),
           { concurrency: 4, discard: true },
-        );
+        ).pipe(Effect.mapError(([err]) => new ReconnectAlertFailed({ reason: err.reason })));
 
         return { delivered: true };
       }),

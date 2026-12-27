@@ -68,6 +68,7 @@ import { OperationalStore } from "../db/OperationalStore.ts";
 import { adChangeApprovalEmail } from "../mail/AdChangeEmail.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { UNNAMED_WORKSPACE } from "../mail/UnnamedWorkspace.ts";
 import { takeOwnerMail, takeUserMail } from "../mail/UserMail.ts";
 import {
   isObjectKeyOfMedia,
@@ -682,7 +683,7 @@ const syncCommandCore = (input: {
             mailer
               .send({
                 email: {
-                  inviterName: input.actorEmail ?? input.actorUserId ?? "A workspace owner",
+                  inviterName: input.actorEmail ?? "A workspace owner",
                   inviteUrl,
                   kind: "workspaceInvitation",
                   role: invitation.role,
@@ -1185,7 +1186,7 @@ const syncCommandCore = (input: {
           );
           const reviewUrl = `${appBase}/${encodeURIComponent(workspaceId)}/ads?proposal=${encodeURIComponent(proposalId)}`;
           const workspace = yield* committed.workspace(workspaceId);
-          const workspaceName = workspace._tag === "Active" ? workspace.name : workspaceId;
+          const workspaceName = workspace._tag === "Active" ? workspace.name : UNNAMED_WORKSPACE;
           yield* Effect.forEach(
             owners,
             (to) =>

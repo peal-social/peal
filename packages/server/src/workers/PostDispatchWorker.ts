@@ -849,7 +849,12 @@ type ByoXLoadResult =
 type XPublishPrecheckOutcome =
   | { readonly kind: "allow" }
   | { readonly kind: "fail"; readonly reason: string }
-  | { readonly kind: "transient"; readonly reason: string };
+  | {
+      /** What the post and the mail say once no try is left. `reason` is for the logs. */
+      readonly failureReason: string;
+      readonly kind: "transient";
+      readonly reason: string;
+    };
 
 const BYO_X_CLIENT_MISMATCH_PUBLISH_REASON =
   "This X account was connected with a different X app. Reconnect it in Settings → Connections to publish with your own X app.";
@@ -899,6 +904,8 @@ const evaluateXPublishPrecheck = (input: {
   if (input.entitlementsResult._tag === "error") {
     return input.cloudBillingFallback
       ? {
+          failureReason:
+            "This workspace's plan was temporarily unavailable, so the post wasn't sent. Retry it.",
           kind: "transient",
           reason: `Workspace billing entitlements temporarily unavailable: ${input.entitlementsResult.reason}`,
         }
@@ -908,7 +915,11 @@ const evaluateXPublishPrecheck = (input: {
   const entitlements = input.entitlementsResult.entitlements;
   if (entitlements === null) {
     return input.cloudBillingFallback
-      ? { kind: "transient", reason: X_BILLING_NOT_READY_PUBLISH_REASON }
+      ? {
+          failureReason: X_BILLING_NOT_READY_PUBLISH_REASON,
+          kind: "transient",
+          reason: X_BILLING_NOT_READY_PUBLISH_REASON,
+        }
       : { kind: "allow" };
   }
 
@@ -934,6 +945,8 @@ const evaluateXPublishPrecheck = (input: {
     return input.byoXResult.permanent
       ? { kind: "fail", reason: BYO_X_UNREADABLE_PUBLISH_REASON }
       : {
+          failureReason:
+            "This workspace's X app was temporarily unavailable, so the post wasn't sent. Retry it.",
           kind: "transient",
           reason: `BYO X app credentials temporarily unavailable: ${input.byoXResult.reason}`,
         };
@@ -1127,7 +1140,6 @@ const settleConfirmedExpiredTarget = (input: {
   });
 
 const settleExpiredFinalAttemptTarget = (input: {
-  readonly expiredJobLastError: string | null;
   readonly headers: Readonly<Record<string, string>>;
   readonly mediaLookup: ExpiredJobMediaLookup;
   readonly peal: typeof PealApi.Client.Service;
@@ -1165,8 +1177,7 @@ const settleExpiredFinalAttemptTarget = (input: {
     const targetId = PostTargetId.make(input.spec.targetId);
     if (hasMissingMedia) {
       return yield* recordExpiredTargetFailure({
-        failureReason:
-          "Final publish attempt lease expired and attached media could not be verified; check on platform before republishing",
+        failureReason: "Peal stopped while the post was going out, so it may already be live.",
         headers: input.headers,
         isAmbiguous: true,
         peal: input.peal,
@@ -1223,8 +1234,8 @@ const settleExpiredFinalAttemptTarget = (input: {
 
     const isAmbiguous = matchesPost && !fp.confirmed;
     const failureReason = isAmbiguous
-      ? "Final publish attempt lease expired during an ambiguous publish; verify on platform before republishing"
-      : (input.expiredJobLastError ?? FINAL_ATTEMPT_LEASE_EXPIRED_ERROR);
+      ? "Peal stopped while the post was going out, so it may already be live."
+      : "Peal stopped before the post went out. Retry it.";
 
     return yield* recordExpiredTargetFailure({
       failureReason,
@@ -1354,8 +1365,6 @@ const settleExpiredFinalAttemptJobs = (input: {
           targetSpecs,
           (spec) =>
             settleExpiredFinalAttemptTarget({
-              expiredJobLastError:
-                expiredJob.lastError === TURN_OVER_REASON ? null : expiredJob.lastError,
               headers: input.headers,
               mediaLookup,
               peal: input.peal,
@@ -2275,7 +2284,10 @@ export const runPostDispatchOnce = (
                   }
 
                   if (target.mediaLoadError !== undefined) {
-                    retryOrEnd(target.mediaLoadError);
+                    retryOrEnd(target.mediaLoadError, {
+                      failureReason:
+                        "Peal couldn't load this post's media, so it wasn't sent. Retry it.",
+                    });
                     return;
                   }
 
@@ -2315,8 +2327,18 @@ export const runPostDispatchOnce = (
 
                   if (Result.isFailure(dedupeResult)) {
                     const { reason } = dedupeResult.failure;
+                    yield* warnWorkerFailure({
+                      entityId: target.targetId,
+                      errorTag: dedupeResult.failure._tag,
+                      message: "Failed to check whether a post had already gone out",
+                      operation: "check_publish_fingerprint",
+                      reason,
+                      worker: "post-dispatch",
+                      workspaceId: parsed.workspaceId,
+                    });
                     retryOrEnd(`Fingerprint dedupe check failed: ${reason}`, {
-                      failureReason: `Publish dedupe store unavailable after retries: ${reason}`,
+                      failureReason:
+                        "Peal couldn't check whether this post had already gone out, so it wasn't sent. Retry it.",
                     });
 
                     return;
@@ -2402,7 +2424,10 @@ export const runPostDispatchOnce = (
                         .releaseFingerprint(fingerprint, parsed.postId)
                         .pipe(Effect.ignore);
                       const reason = `X cross-account dedupe check unavailable for ${target.targetId}: ${crossAccountDedupe.failure.reason}`;
-                      retryOrEnd(reason);
+                      retryOrEnd(reason, {
+                        failureReason:
+                          "Peal couldn't check whether this post had already gone out on another X account, so it wasn't sent. Retry it.",
+                      });
                       return;
                     }
 
@@ -2469,16 +2494,18 @@ export const runPostDispatchOnce = (
                     if (!isPermanentVaultCredentialError(credError)) {
                       // Transient backing-store error: never disconnect the social account!
                       retryOrEnd(`Transient credential store error: ${credError.reason}`, {
-                        failureReason: `Credential store temporarily unavailable: ${credError.reason}`,
+                        failureReason:
+                          "Peal couldn't read this account's login, so the post wasn't sent. Retry it.",
                       });
                       return;
                     }
 
-                    const reason = "Connection credentials missing — reconnect required";
+                    const reason =
+                      "Peal no longer has a login for this account. Reconnect it, then retry this post.";
                     yield* peal
                       .MarkNeedsReconnect(
                         new MarkNeedsReconnect({
-                          reason: "OAuth credentials missing from encrypted vault",
+                          reason: "Peal no longer has a login for this account.",
                           socialAccountId,
                           workspaceId,
                         }),
@@ -2536,7 +2563,11 @@ export const runPostDispatchOnce = (
                     yield* releasePublishLocks(
                       "Failed to release publish fingerprint after X publish precheck block",
                     );
-                    (xPrecheck.kind === "transient" ? retryOrEnd : endTarget)(xPrecheck.reason);
+                    if (xPrecheck.kind === "transient") {
+                      retryOrEnd(xPrecheck.reason, { failureReason: xPrecheck.failureReason });
+                    } else {
+                      endTarget(xPrecheck.reason);
+                    }
                     return;
                   }
 
@@ -2875,13 +2906,16 @@ export const runPostDispatchOnce = (
                       if (targetPublishPhase === "in_flight") {
                         retryOrEnd("Unexpected defect while publish was in flight", {
                           failureReason:
-                            "Unexpected defect while publish was in flight; verify on platform before republishing",
+                            "Something went wrong in Peal while the post was going out, so it may already be live.",
                           status: "unconfirmed",
                         });
                         return;
                       }
 
-                      retryOrEnd("Unexpected defect during publish target dispatch");
+                      retryOrEnd("Unexpected defect during publish target dispatch", {
+                        failureReason:
+                          "Something went wrong in Peal before the post went out. Retry it.",
+                      });
                     },
                     message: `Unexpected defect while dispatching ${target.platform} publish target`,
                     operation: "dispatch_target",

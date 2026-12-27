@@ -462,7 +462,10 @@ export const makeYouTubeAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       ...(matchesExpectedVisibility
         ? {}
         : {
-            reason: `YouTube video privacyStatus=${String(privacy ?? "missing")} (expected ${expectedPrivacy})`,
+            reason:
+              privacy === undefined
+                ? "YouTube doesn't show this video"
+                : `This video is ${privacy} on YouTube, but you set the post to ${expectedPrivacy}`,
           }),
       verified,
     };

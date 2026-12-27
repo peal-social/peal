@@ -546,7 +546,10 @@ export const makeLinkedInAdapter = (
         ...(matchesExpectedVisibility
           ? {}
           : {
-              reason: `LinkedIn lifecycleState=${String(post.lifecycleState)} visibility=${String(post.visibility)} (expected ${expectedVisibility})`,
+              reason:
+                verified && post.lifecycleState === "PUBLISHED"
+                  ? "The audience on LinkedIn isn't the one you chose for this post"
+                  : "LinkedIn hasn't published this post",
             }),
         verified,
       };

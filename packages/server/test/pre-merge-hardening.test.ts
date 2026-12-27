@@ -3097,7 +3097,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           const newEmails = (yield* mailer.getSentEmails).slice(emailsBeforeFail);
           expect(newEmails.length).toBeGreaterThanOrEqual(4);
           const allEmailJson = JSON.stringify(newEmails);
-          expect(allEmailJson).toContain("Automatic token refresh failed.");
+          expect(allEmailJson).toContain("Peal couldn't renew it.");
           expect(allEmailJson).not.toContain("li_revoked_ref");
           expect(allEmailJson).not.toContain("gads_revoked_ref");
           expect(allEmailJson).not.toContain("meta_ad_orig");
@@ -3110,7 +3110,7 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
               entry.email.connectionHandle === "act_fail_5d",
           );
           expect(fiveDayAlert).toBeDefined();
-          expect(fiveDayAlert?.rendered.text).toContain("Automatic token refresh failed.");
+          expect(fiveDayAlert?.rendered.text).toContain("Peal couldn't renew it.");
           expect(fiveDayAlert?.rendered.text).not.toContain("(within 72 hours)");
 
           // Unconfigured client credentials fail cleanly without making outbound HTTP calls

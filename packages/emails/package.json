@@ -1,7 +1,7 @@
 {
   "name": "@peal/emails",
   "private": true,
-  "description": "Core transactional email templates for Peal V2.",
+  "description": "Transactional emails: shared components, one template per email, HTML and plain text.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "AGPL-3.0-only",
@@ -18,13 +18,15 @@
   "scripts": {
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
     "build": "tsrs --noEmit --fast -p tsconfig.json",
-    "test": "bun test"
+    "test": "bun test",
+    "preview": "bun scripts/preview.ts"
   },
   "dependencies": {
     "@peal/shared": "workspace:*",
     "effect": "4.2.1"
   },
   "devDependencies": {
+    "@effect/platform-bun": "4.2.1",
     "@types/node": "26.6.12",
     "typescript": "7.1.2"
   }

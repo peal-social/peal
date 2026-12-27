@@ -824,7 +824,9 @@ describe("Art. L215-1-1 cancellation confirmation email & Stripe customer-ID web
         expect(afterFirst[0]?.rendered.text).toContain("Studio Montmartre");
         expect(afterFirst[0]?.rendered.text).toContain("Agency");
         expect(afterFirst[0]?.rendered.text).toContain("sub_cancel_confirm_1");
-        expect(afterFirst[0]?.rendered.text).toContain(new Date(periodEndSec * 1000).toISOString());
+        expect(afterFirst[0]?.email).toMatchObject({
+          effectiveEndAtIso: new Date(periodEndSec * 1000).toISOString(),
+        });
         expect(afterFirst[0]?.rendered.text).toContain("Free plan");
 
         // A later subscription.updated while ALREADY cancel_at_period_end=true does NOT resend.

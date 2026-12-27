@@ -536,7 +536,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
           const ttCheck = yield* tt.verifyLive(ttCreds, ttDirect.externalPostId);
           expect(ttCheck.verified).toBe(true);
           expect(ttCheck.publiclyVisible).toBe(false);
-          expect(ttCheck.reason).toContain("private/quarantined");
+          expect(ttCheck.reason).toContain("private");
 
           const ttInbox = yield* tt.publish({
             credentials: ttCreds,
