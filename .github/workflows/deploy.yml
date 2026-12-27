@@ -766,6 +766,33 @@ jobs:
               ;;
           esac
 
+      # A warning, not a failure: a login that expired on staging must not hold back a fix. Read it
+      # before you approve production.
+      - name: Check live platform connections
+        if: needs.plan.outputs.stack == 'app'
+        env:
+          PEAL_LIVE_API_KEY: ${{ secrets.PEAL_LIVE_API_KEY }}
+        run: |
+          if [ -z "${PEAL_LIVE_API_KEY:-}" ]; then
+            echo "::notice title=Platform connections not checked::Set the PEAL_LIVE_API_KEY secret of the staging environment."
+            exit 0
+          fi
+
+          status=0
+          report="$(bun run --silent test:live --publish 2>&1)" || status=$?
+          {
+            echo "### Platform connections on staging"
+            echo ""
+            echo "\`\`\`text"
+            echo "$report"
+            echo "\`\`\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "$report"
+
+          if [ "$status" -ne 0 ]; then
+            echo "::warning title=A platform connection is broken on staging::Read the report in this run's summary before approving production."
+          fi
+
       - name: Clean up temporary SSH material
         if: always()
         run: rm -rf "$HOME/.ssh"

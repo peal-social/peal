@@ -16,7 +16,8 @@
     "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
     "build": "tsrs --noEmit --fast -p tsconfig.json",
     "test": "bun test --preload ../../packages/utils/src/test-preload.ts",
-    "test:browser": "../../node_modules/.bin/tear test ./test/app-browser.system.ts --runs 10 --fixed"
+    "test:browser": "../../node_modules/.bin/tear test ./test/app-browser.system.ts --runs 10 --fixed",
+    "test:live": "bun src/check-live-connectors.ts"
   },
   "dependencies": {
     "@peal/app": "workspace:*",
