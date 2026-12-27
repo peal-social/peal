@@ -4,6 +4,20 @@ import * as Effect from "effect/Effect";
 import { HtmlLocator } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 
+import {
+  createConnectLinkRemote,
+  createReviewBatchRemote,
+  fetchEnterpriseState,
+  fetchPublicConnectLinkRemote,
+  fetchPublicReviewBatchRemote,
+  getByoXAppRemote,
+  registerOAuthAppRemote,
+  saveByoXAppRemote,
+  saveSamlConfigRemote,
+  submitPublicReviewDecisionRemote,
+  verifySamlDomainRemote,
+} from "../../app/src/api/PealBackendClient.ts";
+import type { RemoteResult } from "../../app/src/api/PealBackendClient.ts";
 import { appLayer, firstOf, makeFullStack } from "./support/full-stack.ts";
 
 // Each flow is a bug Peal shipped, or a rule an audit fixed. A flow earns its place by failing when
@@ -18,6 +32,18 @@ const publishRoute = (workspace: string) =>
 const previews = (
   posts: ReadonlyMap<string, { readonly previewText: string }>
 ) => [...posts.values()].map(({ previewText }) => previewText).toSorted();
+
+/** What the server answered, or why the app could not use it. */
+const answer = <A>(call: Promise<RemoteResult<A>>) =>
+  Effect.promise(async () => {
+    const result = await call;
+
+    if (!result.ok) {
+      throw new Error(`${String(result.status)} ${result.error}`);
+    }
+
+    return result.data;
+  });
 
 describe("the web app on the real server", () => {
   it.effect("keeps cancelled posts out of the post list (#1094)", () =>
@@ -339,6 +365,162 @@ describe("the web app on the real server", () => {
         expect(yield* stack.readInvitedEmails(owner, workspace)).toEqual([
           email,
         ]);
+      }).pipe(Effect.scoped)
+  );
+
+  it.effect("shows an API key that works until it is revoked", () =>
+    Effect.gen(function* flow() {
+      const stack = yield* makeFullStack;
+      const owner = yield* stack.signUp("owner");
+      const workspace = yield* stack.createWorkspace(owner, "acme");
+      const dialog = HtmlLocator.role("dialog", { name: "Create API key" });
+
+      const path = `/${workspace.slug}/settings/api-keys`;
+      yield* Effect.gen(function* steps() {
+        const { play, settle } = yield* stack.openApp(
+          owner,
+          path,
+          AppRoute.SettingsApiKeys({ params: { workspace: workspace.slug } })
+        );
+
+        yield* play.click(firstOf(button("Create API key")));
+        yield* play.type(Locator.attr("id", "modal-api-key-name"), "Agent");
+        yield* play.click(
+          button("Create API key").pipe(Locator.inside(dialog))
+        );
+        yield* settle;
+
+        const secret = String(
+          HtmlLocator.value(
+            play.root.get(Locator.attr("id", "modal-reveal-secret"))
+          )
+        );
+
+        expect(yield* stack.statusWithApiKey(secret, workspace)).toBe(200);
+
+        yield* play.click(button("Done"));
+        yield* play.click(button("Actions for Agent"));
+        yield* play.click(HtmlLocator.role("menuitem", { name: "Revoke key" }));
+        yield* settle;
+        expect(yield* stack.statusWithApiKey(secret, workspace)).toBe(401);
+      }).pipe(Effect.provide(appLayer(path, owner, workspace)));
+    }).pipe(Effect.scoped)
+  );
+
+  // The app decodes these answers with schemas of its own, and the server writes them by hand.
+  it.effect(
+    "understands the server's answers to settings and share links",
+    () =>
+      Effect.gen(function* flow() {
+        const stack = yield* makeFullStack;
+        const owner = yield* stack.signUp("owner");
+        const workspace = yield* stack.createWorkspace(owner, "acme");
+        const account = yield* stack.connect(owner, workspace, "bluesky");
+        yield* stack.command(owner, "CreatePost", {
+          idempotencyKey: crypto.randomUUID(),
+          parts: [{ mediaIds: [], text: "For the client" }],
+          postId: "pst_shared",
+          targets: [
+            {
+              platform: "bluesky",
+              socialAccountId: account,
+              targetId: "tgt_shared",
+            },
+          ],
+          title: "For the client",
+          workspaceId: workspace.id,
+        });
+
+        const path = `/${workspace.slug}`;
+        yield* Effect.gen(function* steps() {
+          yield* stack.openApp(
+            owner,
+            path,
+            AppRoute.WorkspaceIndex({ params: { workspace: workspace.slug } })
+          );
+
+          const { app, clientSecret } = yield* answer(
+            registerOAuthAppRemote(workspace.id, {
+              name: "Partner",
+              redirectUri: "https://partner.example/callback",
+              scopes: ["workspace:read"],
+            })
+          );
+
+          expect(clientSecret).toBeTypeOf("string");
+
+          yield* answer(
+            saveSamlConfigRemote(workspace.id, {
+              domain: "acme.example",
+              enabled: false,
+              entryPoint: "https://idp.acme.example/sso",
+              issuer: "https://idp.acme.example",
+              metadataUrl: "",
+            })
+          );
+          const domain = yield* answer(verifySamlDomainRemote(workspace.id));
+          expect(domain.verified).toBe(false);
+
+          const state = yield* Effect.promise(
+            async () => await fetchEnterpriseState(workspace.id)
+          );
+
+          expect(state?.saml.entryPoint).toBe("https://idp.acme.example/sso");
+          expect(state?.oauthApps.map(({ id }) => id)).toEqual([app.id]);
+
+          const xApp = {
+            clientId: "client_synthetic",
+            clientSecret: "secret_synthetic",
+          };
+
+          yield* answer(saveByoXAppRemote(workspace.id, xApp));
+
+          const savedXApp = yield* Effect.promise(
+            async () => await getByoXAppRemote(workspace.id)
+          );
+
+          expect(savedXApp).toMatchObject({
+            clientId: xApp.clientId,
+            configured: true,
+          });
+
+          const connectLink = yield* answer(
+            createConnectLinkRemote(workspace.id, {
+              allowedAdNetworks: [],
+              allowedPlatforms: ["bluesky"],
+              label: "Client accounts",
+            })
+          );
+
+          expect(
+            yield* answer(fetchPublicConnectLinkRemote(connectLink.token))
+          ).toMatchObject({
+            allowedPlatforms: ["bluesky"],
+            label: "Client accounts",
+          });
+
+          const batch = yield* answer(
+            createReviewBatchRemote(workspace.id, {
+              postIds: ["pst_shared"],
+              title: "Client review",
+            })
+          );
+
+          const shared = yield* answer(
+            fetchPublicReviewBatchRemote(batch.token)
+          );
+
+          const [post] = shared.posts;
+          expect(post?.previewText).toBe("For the client");
+          yield* answer(
+            submitPublicReviewDecisionRemote(batch.token, {
+              contentDigest: post?.contentDigest ?? "",
+              decision: "approved",
+              postId: "pst_shared",
+              reviewerName: "Client",
+            })
+          );
+        }).pipe(Effect.provide(appLayer(path, owner, workspace)));
       }).pipe(Effect.scoped)
   );
 });

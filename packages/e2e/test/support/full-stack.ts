@@ -523,6 +523,21 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
       };
     });
 
+  /** The status an agent gets when it reads the workspace's posts with an API key, and no cookie. */
+  const statusWithApiKey = (secret: string, workspace: TestWorkspace) =>
+    Effect.promise(async () => {
+      const { status } = await handler(
+        new Request(`${API_ORIGIN}/v1/WorkspacePosts/${workspace.id}`, {
+          headers: {
+            authorization: `Bearer ${secret}`,
+            "x-peal-workspace-id": workspace.id,
+          },
+        })
+      );
+
+      return status;
+    });
+
   return {
     command,
     connect,
@@ -533,6 +548,7 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
     readInvitedEmails,
     readPosts,
     signUp,
+    statusWithApiKey,
   };
 });
 
