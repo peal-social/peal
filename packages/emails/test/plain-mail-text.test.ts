@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 
 import { plainMailText } from "../src/escape.ts";
-import { renderEmail } from "../src/templates.ts";
+import type { PealEmail } from "../src/templates.ts";
+import { renderEmail as renderWith } from "../src/templates.ts";
+import { appUrl } from "./fixtures.ts";
+
+const renderEmail = (email: PealEmail) => renderWith(email, { appUrl });
 
 const withdrawalReceipt = (consumerName: string) =>
   renderEmail({

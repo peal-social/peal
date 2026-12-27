@@ -393,6 +393,11 @@ const mapTikTokSdkError = (
   return classifyDistilledError("tiktok", formatTikTokErrorDetail(err));
 };
 
+const tiktokNotPublicReason = (status: string): string =>
+  status === "FAILED"
+    ? "TikTok says this post didn't publish"
+    : "TikTok doesn't show this post publicly. It may be private, or TikTok may be holding it back";
+
 const evaluateTikTokLiveVerification = (input: {
   readonly externalPostId: string;
   readonly failReason: string | undefined;
@@ -443,9 +448,7 @@ const evaluateTikTokLiveVerification = (input: {
     ...(matchesExpectedVisibility
       ? {}
       : {
-          reason:
-            input.failReason ??
-            `TikTok publish status=${input.status} with ${String(input.publicIds.length)} publicly visible post id(s) (private/quarantined or unexpected visibility)`,
+          reason: input.failReason ?? tiktokNotPublicReason(input.status),
         }),
     verified: input.status === "PUBLISH_COMPLETE" || input.status === "SEND_TO_USER_INBOX",
   };

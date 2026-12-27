@@ -478,10 +478,10 @@ const refreshSnapshot = (app: VerifyApp): Effect.Effect<void, never, VerifyAppSe
     let post2RestrictedEmails = 0;
     for (const rec of sentEmails) {
       if (rec.email.kind === "postPublishFailed") {
-        if (rec.email.postPreview.includes("tt_ext_1")) {
+        if (rec.email.postUrl.endsWith(`/publish/${POST_1_ID}`)) {
           post1RestrictedEmails += 1;
         }
-        if (rec.email.postPreview.includes("tt_ext_2")) {
+        if (rec.email.postUrl.endsWith(`/publish/${POST_2_ID}`)) {
           post2RestrictedEmails += 1;
         }
       }

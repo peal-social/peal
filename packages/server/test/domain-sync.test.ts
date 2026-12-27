@@ -675,7 +675,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
 
           const ownerHeaders = { headers: { authorization: "Bearer o_tok" } };
 
-          // InviteMember inviterName fallback chain: actorEmail -> actorUserId -> "A workspace owner"
+          // The mail names the inviter by email, and never by their raw user ID.
           const invite = (email: string, invitationId: string) =>
             new InviteMember({
               email,
@@ -733,7 +733,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
               actorEmailMail.email.inviterName,
           ).toBe("explicit-actor@sync.example");
           expect(uidMail?.email.kind === "workspaceInvitation" && uidMail.email.inviterName).toBe(
-            ownerId,
+            "A workspace owner",
           );
           expect(anonMail?.email.kind === "workspaceInvitation" && anonMail.email.inviterName).toBe(
             "A workspace owner",

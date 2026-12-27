@@ -273,6 +273,17 @@ const isCancelledOrTargetDropped = (
   );
 };
 
+/** What owners read about a post the network took but doesn't show as asked. */
+const restrictedAlertOf = (
+  reason: string | undefined,
+  /** Missing when the post isn't in the list, as older ones may be. The mail then leaves it out. */
+  previewText: string | undefined,
+) => ({
+  postPreview: previewText ?? "",
+  reason:
+    reason ?? "The network accepted this post, but it's private or restricted on your profile.",
+});
+
 /**
  * 5-minute post-publish live visibility verification worker.
  * Catches TikTok Direct Post silent "Self Only" / private downgrades and YouTube privacy blocks,
@@ -476,9 +487,9 @@ export const runLiveVerificationOnce = (
 
           const targetKey = `${payload.workspaceId}:${payload.postId}:${payload.targetId}`;
 
-          // Decide and commit inside the per-target lock; returns the restricted-alert reason to
-          // email owners about (sent after the lock is released), or `null` for no alert.
-          const restrictedAlertReason = yield* withLiveVerificationTargetLock(
+          // Decide and commit inside the per-target lock; returns what to email
+          // owners about (sent after the lock is released), or `null` for no alert.
+          const restrictedAlert = yield* withLiveVerificationTargetLock(
             store,
             targetKey,
             Effect.gen(function* () {
@@ -626,14 +637,14 @@ export const runLiveVerificationOnce = (
 
               restrictedCount += 1;
 
-              return (
-                outcome.success.reason ??
-                "Post was accepted by the platform API but is currently private or restricted on the live profile."
+              return restrictedAlertOf(
+                outcome.success.reason,
+                latestPostsView?.posts[payload.postId]?.previewText,
               );
             }),
           );
 
-          if (restrictedAlertReason === null) {
+          if (restrictedAlert === null) {
             return;
           }
 
@@ -666,10 +677,10 @@ export const runLiveVerificationOnce = (
                 yield* mailer.send({
                   email: {
                     failures: [
-                      { failureReason: restrictedAlertReason, platform, unconfirmed: true },
+                      { failureReason: restrictedAlert.reason, platform, unconfirmed: true },
                     ],
                     kind: "postPublishFailed",
-                    postPreview: `Live verification flagged ${externalPostId}`,
+                    postPreview: restrictedAlert.postPreview,
                     postUrl,
                     workspaceName: yield* workspaceDisplayName(payload.workspaceId),
                   },

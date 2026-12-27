@@ -31,6 +31,7 @@ import {
   refreshAdOAuthToken,
   refreshSocialOAuthToken,
 } from "../http/OAuthConnectRoutes.ts";
+import { accessEndReason } from "../mail/AccessEndReason.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { takeOwnerMail } from "../mail/UserMail.ts";
 import { workspaceDisplayName } from "../mail/WorkspaceDisplayName.ts";
@@ -1134,18 +1135,15 @@ export const runTokenHealthOnce = ({
 
                     adAccountsAlerted += 1;
                     const reconnectUrl = `${appBase}/${encodeURIComponent(beforeRow.workspaceId)}/ads?reconnect=${encodeURIComponent(beforeRow.accountRefId)}`;
-                    const adPlatformLabel = Match.value(adNetwork).pipe(
-                      Match.when("google", () => "Google Ads"),
-                      Match.when("meta", () => "Meta Ads"),
-                      Match.when("tiktok", () => "TikTok Ads"),
-                      Match.when("x", () => "X Ads"),
-                      Match.exhaustive,
-                    );
-                    const refreshSuffix = refreshFailed ? " Automatic token refresh failed." : "";
-                    const within72hSuffix = within72h ? " (within 72 hours)" : "";
-                    const reason = isExpired
-                      ? `${adPlatformLabel} OAuth token expired at ${DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs))}.${refreshSuffix} Reconnect to resume spend sync and approved Change Sheets.`
-                      : `${adPlatformLabel} OAuth token expires on ${DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs))}${within72hSuffix}.${refreshSuffix} Reconnect before spend sync pauses.`;
+                    const reason = `${accessEndReason({
+                      endsAt: DateTime.makeUnsafe(expiresAtMs),
+                      isEnded: isExpired,
+                      renewalFailed: refreshFailed,
+                    })} ${
+                      isExpired
+                        ? "Peal can't update spend or run approved changes until you reconnect."
+                        : "After that, Peal can't update spend or run approved changes."
+                    }`;
 
                     return {
                       beforeRow,
@@ -1232,7 +1230,6 @@ export const runTokenHealthOnce = ({
               }
 
               const socialAccountId = SocialAccountId.make(beforeRow.accountRefId);
-              const refreshSuffix = refreshFailed ? " Automatic token refresh failed." : "";
 
               const healDomainIfSuperseded = Effect.gen(function* () {
                 const postMarkRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
@@ -1305,7 +1302,11 @@ export const runTokenHealthOnce = ({
                   yield* peal
                     .MarkNeedsReconnect(
                       new MarkNeedsReconnect({
-                        reason: `OAuth access token expired at ${DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs))}.${refreshSuffix}`,
+                        reason: accessEndReason({
+                          endsAt: DateTime.makeUnsafe(expiresAtMs),
+                          isEnded: true,
+                          renewalFailed: refreshFailed,
+                        }),
                         socialAccountId,
                         workspaceId,
                       }),
@@ -1400,14 +1401,17 @@ export const runTokenHealthOnce = ({
                 }
 
                 const reconnectUrl = `${appBase}/${encodeURIComponent(beforeRow.workspaceId)}/settings/connections?reconnect=${encodeURIComponent(beforeRow.accountRefId)}`;
-                const within72hSuffix = within72h ? " (within 72 hours)" : "";
 
                 return {
                   beforeRow,
                   idempotencyKeyFor: (to) =>
                     `token-expiring-3d-${beforeRow.accountRefId}-${expiryDayBucket}-${todayBucket}-${to}`,
                   platform: socialPlatform,
-                  reason: `OAuth token expires on ${DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs))}${within72hSuffix}.${refreshSuffix} Reconnect before scheduled posts run.`,
+                  reason: accessEndReason({
+                    endsAt: DateTime.makeUnsafe(expiresAtMs),
+                    isEnded: false,
+                    renewalFailed: refreshFailed,
+                  }),
                   reconnectUrl,
                 } satisfies PendingOwnerAlert;
               }

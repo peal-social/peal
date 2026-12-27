@@ -437,7 +437,7 @@ describe("ad change approval over HTTP", () => {
       expect(approvals[0]?.email).toMatchObject({
         changeKind: "updateBudget",
         dailyBudget: "140.00 EUR",
-        proposedBy: "an agent or app using API key key_propose",
+        proposedBy: "An agent or app using API key key_propose",
         targetRef: "camp_approval",
       });
       expect(JSON.stringify(approvals[0]?.email)).not.toContain("€6/day");

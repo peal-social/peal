@@ -46,6 +46,7 @@ import {
   OperationalStoreMemory,
 } from "../src/db/OperationalStore.ts";
 import { BillingRoutes } from "../src/http/BillingRoutes.ts";
+import { accessEndReason } from "../src/mail/AccessEndReason.ts";
 import { Mailer, MailerLive, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import type { PublicHttp } from "../src/outbound/PublicHttp.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
@@ -1341,8 +1342,13 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           expect(reconnectEmailsAfterExpiring.length).toBe(1);
           expect(reconnectEmailsAfterExpiring[0]?.rendered.text).not.toContain("within 48 hours");
           expect(reconnectEmailsAfterExpiring[0]?.rendered.text).toContain(
-            DateTime.formatIso(DateTime.makeUnsafe(expiresIn48hMs)),
+            accessEndReason({ endsAt: DateTime.makeUnsafe(expiresIn48hMs), isEnded: false }),
           );
+          // People read this mail: it names the account and the workspace as they know them.
+          expect(reconnectEmailsAfterExpiring[0]?.email).toMatchObject({
+            connectionHandle: "@reconnectx",
+            workspaceName: "Reconnect WS",
+          });
 
           // 2. Subsequently marking the same account needsReconnect (different reason & event)
           //    MUST use a distinct Resend idempotency key so Resend does not suppress or return 409!
@@ -1361,7 +1367,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           expect(keysAfterRevoked.length).toBe(2);
           expect(keysAfterRevoked[0]).not.toBe(keysAfterRevoked[1]);
 
-          // 3. Policy email for a token expiring 5 days out includes the actual ISO date (never "within 48 hours")
+          // 3. Policy email for a token expiring 5 days out includes the actual date (never "within 48 hours")
           const acc5dId = SocialAccountId.make("sa_reconnect_5d");
           yield* peal.ConnectSocialAccount(
             new ConnectSocialAccount({
@@ -1390,12 +1396,14 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           const allSent = yield* mailer.getSentEmails;
           const fiveDayEmail = allSent.find(
             (e) =>
-              e.email.kind === "accountReconnectRequired" && e.email.connectionHandle === acc5dId,
+              e.email.kind === "accountReconnectRequired" &&
+              e.email.reconnectUrl.endsWith(`?reconnect=${acc5dId}`),
           );
-          expect(fiveDayEmail).toBeDefined();
           expect(fiveDayEmail?.rendered.text).toContain(
-            DateTime.formatIso(DateTime.makeUnsafe(expiresIn5dMs)),
+            accessEndReason({ endsAt: DateTime.makeUnsafe(expiresIn5dMs), isEnded: false }),
           );
+          // Its login isn't stored here, and the mail still names the account.
+          expect(fiveDayEmail?.email).toMatchObject({ connectionHandle: "@five_day_li" });
           expect(fiveDayEmail?.rendered.text).not.toContain("within 48 hours");
 
           // 4. An account ALREADY in expiringSoon without an armed cooldown receives a worker reminder,

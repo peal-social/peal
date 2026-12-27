@@ -759,8 +759,8 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
       const socialAccountId = SocialAccountId.make(input.entry.accountRefId);
       const reconnectReason =
         input.provider === "threads"
-          ? "Revoked via Threads deauthorize callback"
-          : "Revoked via Meta deauthorize callback";
+          ? "Peal's access was removed in this account's Threads settings."
+          : "Peal's access was removed in this account's Facebook or Instagram settings.";
 
       return input.action === "data_deletion"
         ? peal

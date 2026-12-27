@@ -6,7 +6,10 @@ import {
   PealApi,
   PealHandlers,
   PublishDispatcher,
+  ReconnectAlerts,
   Session,
+  SocialAccount,
+  Workspace,
   domainModels,
 } from "@peal/domain";
 import type { ToldWebhookEvent } from "@peal/shared/WebhookEvents";
@@ -26,6 +29,7 @@ import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore, REQUIRED_OPERATIONAL_RELATIONS } from "../db/OperationalStore.ts";
 import { bindDomainSyncServices } from "../http/DomainSync.ts";
+import { AlertedAccount } from "../mail/AlertedAccount.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { redactTelemetryText } from "../telemetry/Observability.ts";
@@ -203,6 +207,36 @@ export const makeAdExecutorMemory = (options?: {
   };
 };
 
+/** Tells `ReconnectAlerts`, which is built before the domain, what people call the account. */
+const NamedReconnectAlertsLive = Layer.effect(
+  ReconnectAlerts,
+  Effect.gen(function* () {
+    const alerts = yield* ReconnectAlerts;
+    const accounts = yield* SocialAccount;
+    const workspaces = yield* Workspace;
+
+    return ReconnectAlerts.of({
+      notifyReconnectRequired: Effect.fn(function* (args) {
+        const fallback = yield* AlertedAccount;
+        const [account, workspace] = yield* Effect.all(
+          [
+            accounts.get(args.socialAccountId).pipe(Effect.catchDefect(() => Effect.succeed(null))),
+            workspaces.get(args.workspaceId).pipe(Effect.catchDefect(() => Effect.succeed(null))),
+          ],
+          { concurrency: 2 },
+        );
+
+        return yield* alerts.notifyReconnectRequired(args).pipe(
+          Effect.provideService(AlertedAccount, {
+            handle: account?._tag === "Connected" ? account.handle : fallback.handle,
+            workspaceName: workspace?._tag === "Active" ? workspace.name : fallback.workspaceName,
+          }),
+        );
+      }),
+    });
+  }),
+);
+
 /**
  * Unified hosted `Peal` domain model layer + in-process `PealApi.Client`.
  * Keeps `Model.Internals` in context via `provideMerge` so `toHttpApi`, `toMcp`,
@@ -212,7 +246,7 @@ export const PealModelLayer = Layer.mergeAll(
   CommandGuardLive,
   CommittedDomainLive,
   StoredPostsLive,
-).pipe(Layer.provideMerge(Peal.layer(PealHandlers)));
+).pipe(Layer.provideMerge(Peal.layer(PealHandlers.pipe(Layer.provide(NamedReconnectAlertsLive)))));
 
 const BindDomainSyncClientLayer = Layer.effectDiscard(
   Effect.gen(function* () {

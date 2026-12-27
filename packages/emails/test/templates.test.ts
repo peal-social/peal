@@ -1,7 +1,15 @@
 import { describe, expect, it } from "bun:test";
 
+import type { RenderEmailOptions } from "../src/layout.ts";
+import { PEAL_CLOUD_OPERATOR_FOOTER } from "../src/layout.ts";
 import type { PealEmail } from "../src/templates.ts";
-import { PEAL_CLOUD_OPERATOR_FOOTER, renderEmail } from "../src/templates.ts";
+import { renderEmail as renderWith } from "../src/templates.ts";
+import { appUrl, emailFixtures } from "./fixtures.ts";
+
+const renderEmail = (
+  email: PealEmail,
+  options?: Omit<RenderEmailOptions, "appUrl">
+) => renderWith(email, { appUrl, ...options });
 
 const alertFor = (
   failures: Extract<
@@ -16,6 +24,16 @@ const alertFor = (
     postUrl: "https://app.peal.social/ws_1/publish/post_1",
     workspaceName: "Northwind Agency",
   });
+
+/** What a reader sees, without the markup. */
+const wordsOf = (html: string) =>
+  html
+    .replace(/<style>.*?<\/style>/u, "")
+    .replaceAll(/<[^>]+>/gu, " ")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&#39;", "'")
+    .replaceAll("&quot;", '"')
+    .replaceAll(/\s+/gu, " ");
 
 describe("Peal transactional emails", () => {
   it("escapes hostile HTML payloads and rejects non-HTTP CTA links", () => {
@@ -41,7 +59,7 @@ describe("Peal transactional emails", () => {
     expect(rendered.html).toContain("&lt;script&gt;");
     expect(rendered.html).toContain("https://app.peal.social");
     expect(rendered.text).toContain("https://app.peal.social");
-    expect(rendered.html).not.toMatch(/<(?:img|b|i)[ >]/u);
+    expect(rendered.html).not.toMatch(/<(?:img src="x"|b>|i>)/u);
 
     const injectedHeader = renderEmail({
       batchTitle: "Q1\r\nBcc: attacker@evil.example",
@@ -154,7 +172,7 @@ describe("Peal transactional emails", () => {
         dailyBudget: "75.00 USD",
         kind: "adChangePendingApproval",
         network: testCase.network,
-        proposedBy: "an agent or app using API key key_1",
+        proposedBy: "An agent or app using API key key_1",
         rationale: "Scale top-performing campaign",
         reviewUrl: "https://app.peal.social/ws_1/ads/approvals",
         targetRef: "camp_1",
@@ -172,7 +190,7 @@ describe("Peal transactional emails", () => {
         "camp_1",
         "Daily budget after approval: 75.00 USD",
         "Daily budget now: 50.00 USD",
-        "Proposed by: an agent or app using API key key_1",
+        "Proposed by: An agent or app using API key key_1",
       ]) {
         expect(rendered.text).toContain(fact);
       }
@@ -201,7 +219,7 @@ describe("Peal transactional emails", () => {
 
     expect(rendered.subject).toContain("wdr_20261223_abc123");
     expect(rendered.subject).toContain("Northwind Studio");
-    expect(rendered.text).toContain("2026-12-23T12:00:00.000Z");
+    expect(rendered.text).toContain("December 23, 2026, 12:00 UTC");
     expect(rendered.text).toContain("Claire Martin");
     expect(rendered.text).toContain("sub_20261223_abc");
     expect(rendered.text).toContain("EUR 34.80");
@@ -218,10 +236,10 @@ describe("Peal transactional emails", () => {
       workspaceName: "Northwind Studio",
     });
 
-    expect(withDate.subject).toBe("Cancellation confirmed — Northwind Studio");
+    expect(withDate.subject).toBe("Cancellation confirmed: Northwind Studio");
     expect(withDate.text).toContain("Agency");
     expect(withDate.text).toContain("sub_cancel_1");
-    expect(withDate.text).toContain("2027-01-23T12:00:00.000Z");
+    expect(withDate.text).toContain("January 23, 2027, 12:00 UTC");
     expect(withDate.text).toContain("moves to the Free plan");
     expect(withDate.text).toContain("will not renew");
     expect(withDate.text).toContain("extra Scale accounts");
@@ -255,7 +273,7 @@ describe("Peal transactional emails", () => {
     });
 
     expect(rendered.subject).toBe(
-      "Subscription confirmation — Northstar Coffee"
+      "Subscription confirmation: Northstar Coffee"
     );
 
     for (const required of [
@@ -272,7 +290,7 @@ describe("Peal transactional emails", () => {
       "$29.00 USD/month",
       "Sold through Link, LLC",
       "sub_synthetic_123",
-      "2026-12-25T10:30:00.000Z",
+      "December 25, 2026, 10:30 UTC",
       "Settings > Billing > Cancel plan",
       "Confirm cancellation",
       "Articles L221-18 and L221-21",
@@ -416,5 +434,71 @@ describe("Peal transactional emails", () => {
     );
     expect(reviewSelfHosted.text).not.toContain("privacy@peal.social");
     expect(reviewSelfHosted.html).not.toContain("133 102 822");
+  });
+
+  it("gives every email a logo, an inbox preview, and the same words in HTML and plain text", () => {
+    for (const [name, email] of Object.entries(emailFixtures)) {
+      const { html, subject, text } = renderEmail(email, {
+        operatorFooter: PEAL_CLOUD_OPERATOR_FOOTER,
+      });
+
+      expect(html, name).toContain(
+        'src="https://app.peal.social/assets/email/peal-mark-v1.png"'
+      );
+
+      const preview =
+        /opacity:0;">(?<preview>[^<]*?)&#847;/u.exec(html)?.groups?.[
+          "preview"
+        ] ?? "";
+
+      expect(preview.length, name).toBeGreaterThan(10);
+      expect(preview, name).not.toBe(subject);
+
+      // Links and labels are laid out differently in each form, so compare the rest.
+      const words = wordsOf(html);
+
+      for (const line of text.split("\n").filter((row) => row !== "")) {
+        const [label = "", ...value] = line.split(": ");
+
+        expect(words, `${name}: ${line}`).toContain(label);
+
+        if (!line.includes("https://")) {
+          expect(words, `${name}: ${line}`).toContain(value.join(": "));
+        }
+      }
+
+      // Dates and IDs are for people.
+      expect(text, name).not.toMatch(/\d{4}-\d{2}-\d{2}T/u);
+      expect(text, name).not.toMatch(/undefined|null/u);
+    }
+  });
+
+  it("loads the logo from the instance that sends the email", () => {
+    const { html } = renderWith(emailFixtures.verifyEmail, {
+      appUrl: "https://peal.internal.example/",
+    });
+
+    expect(html).toContain(
+      'src="https://peal.internal.example/assets/email/peal-mark-v1.png"'
+    );
+  });
+
+  it("explains a workspace without a Free allowance apart from one over its limit", () => {
+    const over = renderEmail(emailFixtures.accountsPaused);
+    const none = renderEmail(emailFixtures.accountsPausedFree);
+
+    expect(over.subject).toBe("2 accounts paused in Northstar Coffee");
+    expect(over.text).toContain("Covered by your plan: 3 accounts");
+    expect(none.text).toContain("only one of your Free workspaces");
+    expect(none.text).not.toContain("Covered by your plan");
+  });
+
+  it("keeps a long network answer short", () => {
+    const { text } = alertFor([
+      { failureReason: "x".repeat(2000), platform: "x", unconfirmed: false },
+    ]);
+
+    expect(text).toContain("…");
+    expect(text).not.toContain("x".repeat(301));
   });
 });

@@ -12,6 +12,7 @@ import { ServerConfig } from "../config/ServerConfig.ts";
 import type { AccountAllowanceRecord, EncryptedOAuthTokenRecord } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { UNNAMED_WORKSPACE } from "../mail/UnnamedWorkspace.ts";
 import { takeOwnerMail } from "../mail/UserMail.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 import {
@@ -227,7 +228,7 @@ export const runAccountLimitsOnce: Effect.Effect<
         accountLimit: limit,
         pausedCount: extras.length,
         workspaceId,
-        workspaceName: members?.name ?? workspaceId,
+        workspaceName: members?.name ?? UNNAMED_WORKSPACE,
       });
 
       return { failed: 0, paused: extras.length, resumed: 0 };

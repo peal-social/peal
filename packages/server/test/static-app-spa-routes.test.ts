@@ -18,6 +18,8 @@ const INDEX_HTML = "<!doctype html><html><body>peal-spa-shell</body></html>";
 const APP_JS_V1 = 'console.log("v1");'.repeat(32);
 const APP_JS_V2 = 'console.log("v2");';
 const STYLES_CSS = "body { margin: 0; }";
+/** The first bytes of any PNG file. */
+const LOGO_PNG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
 const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"></svg>';
 
 const compressBr = (content: string): Buffer => {
@@ -71,7 +73,8 @@ const makeFixture = (): TestFixture => {
   const stylesCssPath = path.join(assetsDir, "styles.css");
   const stylesCssBrPath = `${stylesCssPath}.br`;
 
-  mkdirSync(assetsDir, { recursive: true });
+  mkdirSync(path.join(assetsDir, "email"), { recursive: true });
+  writeFileSync(path.join(assetsDir, "email", "peal-mark-v1.png"), LOGO_PNG);
   writeFileSync(path.join(distDir, "index.html"), INDEX_HTML);
   writeFileSync(path.join(distDir, "index.html.br"), INDEX_HTML_BR);
   writeFileSync(path.join(distDir, "favicon.svg"), FAVICON_SVG);
@@ -164,6 +167,27 @@ describe("StaticAppSpaRoutes", () => {
       const home = await fixture.handler(new Request("http://peal.local/"));
       expect(home.status).toBe(200);
       expect(home.headers.get("cache-control")).toBe("no-cache");
+    } finally {
+      await fixture.dispose();
+      fixture.cleanup();
+    }
+  });
+
+  it("lets a mail app load the logo of the emails", async () => {
+    const fixture = makeFixture();
+
+    try {
+      const res = await fixture.handler(
+        new Request("http://peal.local/assets/email/peal-mark-v1.png", {
+          headers: { "accept-encoding": "gzip, br", referer: "https://mail.example/" },
+        }),
+      );
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("image/png");
+      expect(res.headers.get("content-encoding")).toBeNull();
+      expect(res.headers.get("cross-origin-resource-policy")).toBeNull();
+      expect(new Uint8Array(await res.arrayBuffer())).toEqual(LOGO_PNG);
     } finally {
       await fixture.dispose();
       fixture.cleanup();
