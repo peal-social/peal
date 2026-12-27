@@ -418,7 +418,7 @@ describe("@distilled.cloud/tiktok Effect-native SDK adapter", () => {
   );
 });
 
-describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
+describe("@distilled.cloud/x/ads Effect-native SDK adapter", () => {
   it.effect(
     "executes full lifecycle (listFundingInstruments -> createCampaign -> updateBudget -> pause/resume -> rollback -> listCampaigns + getStats) with fresh RFC 5849 OAuth 1.0a HMAC-SHA1 signatures",
     () =>
@@ -839,7 +839,7 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
           expect(unauthRes.failure.kind).toBe("auth_expired");
         }
 
-        // 3. Direct helper `buildOAuth1aAuthorizationHeader` produces RFC 5849 header via @distilled.cloud/x-ads/OAuth1a
+        // 3. Direct helper `buildOAuth1aAuthorizationHeader` produces RFC 5849 header via @distilled.cloud/x/ads/OAuth1a
         const hdr = yield* buildOAuth1aAuthorizationHeader({
           consumerKey: "ck_direct",
           consumerSecret: "cs_direct",

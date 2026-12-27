@@ -1,7 +1,7 @@
-import * as XAdsCredentials from "@distilled.cloud/x-ads/Credentials";
-import * as XAdsOAuth1a from "@distilled.cloud/x-ads/OAuth1a";
-import * as XAdsRetry from "@distilled.cloud/x-ads/Retry";
-import { listAccounts, listFundingInstruments } from "@distilled.cloud/x-ads/x-ads";
+import { listAccounts, listFundingInstruments } from "@distilled.cloud/x/ads/ads";
+import * as XAdsCredentials from "@distilled.cloud/x/ads/Credentials";
+import * as XAdsOAuth1a from "@distilled.cloud/x/ads/OAuth1a";
+import * as XAdsRetry from "@distilled.cloud/x/ads/Retry";
 import type { Iso4217Currency } from "@peal/shared/Ads";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -218,7 +218,7 @@ export const exchangeXAdsOAuth1Token = (input: {
 
 /**
  * Discovers the user's primary accessible X Ads account (`GET /12/accounts`) and native currency
- * (`GET /12/accounts/:account_id/funding_instruments`) via `@distilled.cloud/x-ads`.
+ * (`GET /12/accounts/:account_id/funding_instruments`) via `@distilled.cloud/x/ads`.
  */
 export const resolveXAdAccountProfile = (input: {
   readonly accessToken: string;
