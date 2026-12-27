@@ -412,6 +412,205 @@ describe("the web app on the real server", () => {
     }).pipe(Effect.scoped)
   );
 
+  it.effect("takes access away on the server, not only on screen", () =>
+    Effect.gen(function* flow() {
+      const stack = yield* makeFullStack;
+      const owner = yield* stack.signUp("owner");
+      const workspace = yield* stack.createWorkspace(owner, "acme");
+      const account = yield* stack.connect(owner, workspace, "bluesky");
+      const editor = yield* stack.signUp("editor");
+      yield* stack.joinAsEditor(owner, workspace, editor);
+      yield* stack.command(owner, "InviteMember", {
+        email: "guest@peal.example",
+        invitationId: "inv_guest",
+        role: "editor",
+        workspaceId: workspace.id,
+      });
+
+      const membersPath = `/${workspace.slug}/settings/members`;
+      yield* Effect.gen(function* steps() {
+        const { play, settle } = yield* stack.openApp(
+          owner,
+          membersPath,
+          AppRoute.SettingsMembers({ params: { workspace: workspace.slug } })
+        );
+
+        yield* play.change(
+          Locator.attr("id", `member-role-${editor.userId}`),
+          "approver"
+        );
+        yield* settle;
+        yield* play.click(button("Revoke invitation for guest@peal.example"));
+        yield* settle;
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(appLayer(membersPath, owner, workspace))
+      );
+
+      const people = yield* stack.readView(
+        owner,
+        workspace,
+        "WorkspaceMembers"
+      );
+
+      expect(people).toMatchObject({
+        members: { [editor.userId]: "approver" },
+      });
+      expect(yield* stack.readInvitedEmails(owner, workspace)).toEqual([]);
+
+      const accountsPath = `/${workspace.slug}/settings/connections`;
+      yield* Effect.gen(function* steps() {
+        const { play, settle } = yield* stack.openApp(
+          owner,
+          accountsPath,
+          AppRoute.SettingsConnections({
+            params: { workspace: workspace.slug },
+          })
+        );
+
+        yield* play.click(firstOf(button(/^Actions for/u)));
+        yield* play.click(HtmlLocator.role("menuitem", { name: "Disconnect" }));
+        yield* settle;
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(appLayer(accountsPath, owner, workspace))
+      );
+
+      const { connections } = yield* stack.readView(
+        owner,
+        workspace,
+        "WorkspaceConnections"
+      );
+
+      expect(connections).not.toHaveProperty(account);
+    }).pipe(Effect.scoped)
+  );
+
+  it.effect(
+    "never shows an ad account as locked while the server still allows changes",
+    () =>
+      Effect.gen(function* flow() {
+        const stack = yield* makeFullStack;
+        const owner = yield* stack.signUp("owner");
+        const workspace = yield* stack.createWorkspace(owner, "acme");
+        yield* stack.connectAds(owner, workspace);
+
+        const allowChanges = HtmlLocator.role("switch", {
+          name: /Allow changes/u,
+        });
+
+        const path = `/${workspace.slug}/ads`;
+        yield* Effect.gen(function* steps() {
+          const { play, setOutage, settle } = yield* stack.openApp(
+            owner,
+            path,
+            AppRoute.Ads({ params: { workspace: workspace.slug } })
+          );
+
+          yield* play.click(HtmlLocator.role("tab", { name: "Accounts" }));
+
+          setOutage(/ConfigureAdAccountWrites/u);
+          yield* play.click(allowChanges);
+          yield* settle;
+          yield* play.expect(Locator.text("That didn't work")).toExist();
+          yield* play
+            .expect(allowChanges)
+            .toHaveAttribute("aria-checked", "true");
+
+          setOutage(null);
+          yield* play.click(allowChanges);
+          yield* settle;
+          yield* play
+            .expect(allowChanges)
+            .toHaveAttribute("aria-checked", "false");
+        }).pipe(Effect.provide(appLayer(path, owner, workspace)));
+
+        expect(
+          yield* stack.readView(owner, workspace, "WorkspaceAds")
+        ).toMatchObject({
+          accounts: { ad_acme: { status: "connectedReadOnly" } },
+        });
+      }).pipe(Effect.scoped)
+  );
+
+  it.effect("approves an ad change with the budget that was shown", () =>
+    Effect.gen(function* flow() {
+      const stack = yield* makeFullStack;
+      const owner = yield* stack.signUp("owner");
+      const workspace = yield* stack.createWorkspace(owner, "acme");
+      yield* stack.connectAds(owner, workspace);
+      yield* stack.command(owner, "ProposeAdChange", {
+        adAccountId: "ad_acme",
+        campaignId: null,
+        currentValue: "€100/day",
+        estimatedDailySpendDeltaCents: -1000,
+        field: "daily_budget",
+        kind: "updateBudget",
+        linkedPostId: null,
+        network: "meta",
+        proposalId: "prop_budget",
+        proposedDailyBudgetCents: 9000,
+        proposedValue: "€90/day",
+        rationale: "It sells",
+        targetRef: "camp_1",
+        workspaceId: workspace.id,
+      });
+
+      const path = `/${workspace.slug}/ads`;
+      yield* Effect.gen(function* steps() {
+        const { play, settle } = yield* stack.openApp(
+          owner,
+          path,
+          AppRoute.Ads({ params: { workspace: workspace.slug } })
+        );
+
+        yield* play.click(HtmlLocator.role("tab", { name: /Approvals/u }));
+        yield* play.click(button(/^Approve/u));
+        yield* settle;
+        yield* play.expect(Locator.text("Change approved")).toExist();
+      }).pipe(Effect.provide(appLayer(path, owner, workspace)));
+
+      expect(
+        yield* stack.readView(owner, workspace, "WorkspaceAds")
+      ).toMatchObject({
+        proposals: {
+          prop_budget: { approvedBy: owner.userId, status: "verified" },
+        },
+      });
+    }).pipe(Effect.scoped)
+  );
+
+  it.effect("tells a customer that the withdrawal went through", () =>
+    Effect.gen(function* flow() {
+      const stack = yield* makeFullStack;
+      const owner = yield* stack.signUp("owner");
+      const workspace = yield* stack.createWorkspace(owner, "acme");
+      yield* stack.buyPlan(workspace);
+
+      const path = `/${workspace.slug}/settings/billing`;
+      yield* Effect.gen(function* steps() {
+        const { play, settle } = yield* stack.openApp(
+          owner,
+          path,
+          AppRoute.SettingsBilling({ params: { workspace: workspace.slug } })
+        );
+
+        yield* play.click(button("Withdraw from contract here"));
+        yield* play.type(Locator.attr("id", "modal-withdraw-name"), "Sam Lee");
+        yield* play.type(
+          Locator.attr("id", "modal-withdraw-email"),
+          owner.email
+        );
+        yield* play.click(button("Confirm withdrawal"));
+        yield* settle;
+        yield* play
+          .expect(Locator.text("We emailed a receipt to owner@peal.example"))
+          .toExist();
+        yield* play.expect(button("Withdraw from contract here")).toBeAbsent();
+      }).pipe(Effect.provide(appLayer(path, owner, workspace)));
+    }).pipe(Effect.scoped)
+  );
+
   // The app decodes these answers with schemas of its own, and the server writes them by hand.
   it.effect(
     "understands the server's answers to settings, billing and share links",
@@ -495,7 +694,8 @@ describe("the web app on the real server", () => {
 
           expect(checkoutUrl).toBe("https://stripe.example/pay");
 
-          yield* stack.verifyDomainAndBuyPlan(workspace);
+          yield* stack.verifyDomain(workspace);
+          yield* stack.buyPlan(workspace);
 
           const { scim, token } = yield* answer(
             rotateScimTokenRemote(workspace.id)

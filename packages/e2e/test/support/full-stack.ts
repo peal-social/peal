@@ -9,6 +9,7 @@ import {
   PealApi,
   RecordTargetOutcome,
   StartPostPublishing,
+  SyncAdAccountMonthSpend,
 } from "@peal/domain";
 import {
   AdAdapterRegistryLive,
@@ -31,10 +32,16 @@ import {
   ReconnectAlertsLive,
   ServerConfigTest,
   SessionLive,
+  signStripeWebhookPayload,
   SocialAdapterRegistryLive,
   TokenVaultLive,
 } from "@peal/server";
-import { PostId, PostTargetId, WorkspaceId } from "@peal/shared/Ids";
+import {
+  AdAccountId,
+  PostId,
+  PostTargetId,
+  WorkspaceId,
+} from "@peal/shared/Ids";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
@@ -57,6 +64,7 @@ import { liveBrowser } from "../../../app/test/live-browser.ts";
 
 const APP_ORIGIN = "https://app.peal.example";
 const API_ORIGIN = "https://api.peal.example";
+const STRIPE_WEBHOOK_SECRET = "whsec_fullstack";
 const PASSWORD = "CorrectHorseBatteryStaple123!";
 
 /** Real milliseconds each request takes, in turn, so answers don't arrive in the order they were sent. */
@@ -104,6 +112,10 @@ const WorkspaceViewResponse = Schema.fromJsonString(
       Schema.Struct({ email: Schema.String })
     ),
   })
+);
+
+const ViewResponse = Schema.fromJsonString(
+  Schema.Record(Schema.String, Schema.Json)
 );
 
 type CookieJar = Map<string, string>;
@@ -169,7 +181,7 @@ const makeHandler = Effect.gen(function* makeHandler() {
       s3AccessKeyId: Option.none(),
       s3SecretAccessKey: Option.none(),
       stripeApiKey: Option.some(Redacted.make("sk_test_fullstack")),
-      stripeWebhookSecret: Option.some(Redacted.make("whsec_fullstack")),
+      stripeWebhookSecret: Option.some(Redacted.make(STRIPE_WEBHOOK_SECRET)),
     }),
     http,
     OperationalStoreMemory,
@@ -435,6 +447,20 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
       )
     );
 
+  /** A whole view of the workspace as the server has it now, for `toMatchObject`. */
+  const readView = (
+    person: Person,
+    workspace: TestWorkspace,
+    view: "WorkspaceAds" | "WorkspaceConnections" | "WorkspaceMembers"
+  ) =>
+    api(
+      person,
+      "GET",
+      `/v1/${view}/${workspace.id}`,
+      undefined,
+      workspace.id
+    ).pipe(Effect.map((text) => Schema.decodeSync(ViewResponse)(text)));
+
   /** Opens the app at `path` as `person`, for the rest of the scope, once everything has loaded. */
   const openApp = (person: Person, path: string, route: AppRoute) =>
     Effect.gen(function* open() {
@@ -551,9 +577,43 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
       };
     });
 
-  /** What DNS and Stripe tell the server once a domain is verified and a plan is paid. */
-  const verifyDomainAndBuyPlan = (workspace: TestWorkspace) =>
-    Effect.gen(function* record() {
+  /** Connects an ad account that may be changed, up to €100 a day. */
+  const connectAds = (owner: Person, workspace: TestWorkspace) =>
+    Effect.gen(function* connectAdAccount() {
+      yield* command(owner, "ConnectAdAccount", {
+        adAccountId: "ad_acme",
+        currency: "EUR",
+        defaultAttributionWindow: "7d_click",
+        displayName: "Acme ads",
+        externalAccountId: "act_1",
+        network: "meta",
+        vaultRef: "vault:ad_acme",
+        workspaceId: workspace.id,
+      });
+      yield* command(owner, "ConfigureAdAccountWrites", {
+        adAccountId: "ad_acme",
+        dailyBudgetCapCents: 10_000,
+        enableWrites: true,
+        monthlySpendCeilingCents: 1_000_000,
+        workspaceId: workspace.id,
+      });
+      // The metrics worker reads what runs now, and nothing is approved before it has.
+      const auth = yield* AuthService;
+      const peal = yield* PealApi.Client;
+      yield* peal.SyncAdAccountMonthSpend(
+        new SyncAdAccountMonthSpend({
+          adAccountId: AdAccountId.make("ad_acme"),
+          currentMonthSpendCents: 0,
+          running: { budgets: [], readAtMs: Date.now() },
+          workspaceId: WorkspaceId.make(workspace.id),
+        }),
+        { headers: yield* auth.internalSystemHeaders("fullstack-test") }
+      );
+    }).pipe(Effect.provideContext(context));
+
+  /** What the server records once DNS has the workspace's verification record. */
+  const verifyDomain = (workspace: TestWorkspace) =>
+    Effect.gen(function* recordDomain() {
       const store = yield* OperationalStore;
       const saml = yield* store.getSamlConfig(workspace.id);
 
@@ -562,15 +622,48 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
       }
 
       yield* store.upsertSamlConfig({ ...saml, domainVerified: true });
-      yield* store.upsertWorkspaceBilling({
-        billingEnabled: true,
-        byoXAppConfigured: false,
-        stripeCustomerId: "cus_fullstack",
-        stripeSubscriptionId: "sub_fullstack",
-        tier: "pro",
-        workspaceId: workspace.id,
-      });
     }).pipe(Effect.provideContext(context));
+
+  /** Stripe tells the server that the workspace paid for a plan. */
+  const buyPlan = (workspace: TestWorkspace) =>
+    Effect.gen(function* payPlan() {
+      const now = Math.floor(Date.now() / 1000);
+
+      const rawBody = JSON.stringify({
+        created: now,
+        data: {
+          object: {
+            customer: "cus_fullstack",
+            customer_details: { tax_ids: [] },
+            metadata: { planTier: "pro", workspaceId: workspace.id },
+            payment_status: "paid",
+            status: "complete",
+            subscription: "sub_fullstack",
+          },
+        },
+        id: "evt_fullstack",
+        type: "checkout.session.completed",
+      });
+
+      const signature = yield* signStripeWebhookPayload(rawBody, {
+        secret: STRIPE_WEBHOOK_SECRET,
+        timestampSeconds: now,
+      });
+
+      yield* Effect.promise(async () => {
+        const response = await handler(
+          new Request(`${API_ORIGIN}/webhooks/stripe`, {
+            body: rawBody,
+            headers: { "stripe-signature": signature },
+            method: "POST",
+          })
+        );
+
+        if (!response.ok) {
+          throw new Error(`Stripe webhook: ${await response.text()}`);
+        }
+      });
+    });
 
   /** The status an agent gets when it reads the workspace's posts with an API key, and no cookie. */
   const statusWithApiKey = (secret: string, workspace: TestWorkspace) =>
@@ -588,17 +681,20 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
     });
 
   return {
+    buyPlan,
     command,
     connect,
+    connectAds,
     createWorkspace,
     joinAsEditor,
     markPublished,
     openApp,
     readInvitedEmails,
     readPosts,
+    readView,
     signUp,
     statusWithApiKey,
-    verifyDomainAndBuyPlan,
+    verifyDomain,
   };
 });
 
