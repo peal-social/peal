@@ -1,7 +1,4 @@
-import * as XAdsCredentials from "@distilled.cloud/x-ads/Credentials";
-import * as XAdsOAuth1a from "@distilled.cloud/x-ads/OAuth1a";
-import * as XAdsRetry from "@distilled.cloud/x-ads/Retry";
-import type { ListActiveEntitiesResponseDataItem } from "@distilled.cloud/x-ads/x-ads";
+import type { ListActiveEntitiesResponseDataItem } from "@distilled.cloud/x/ads/ads";
 import {
   createCampaign,
   getCampaign,
@@ -11,7 +8,10 @@ import {
   listFundingInstruments,
   listLineItems,
   updateCampaign,
-} from "@distilled.cloud/x-ads/x-ads";
+} from "@distilled.cloud/x/ads/ads";
+import * as XAdsCredentials from "@distilled.cloud/x/ads/Credentials";
+import * as XAdsOAuth1a from "@distilled.cloud/x/ads/OAuth1a";
+import * as XAdsRetry from "@distilled.cloud/x/ads/Retry";
 import { microsToMinorUnits, minorUnitsToMicros } from "@peal/shared/Ads";
 import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
@@ -40,7 +40,7 @@ export const X_ADS_BASE = XAdsCredentials.DEFAULT_API_BASE_URL;
 export const X_ADS_OAUTH1A_SUNSET_ISO = "2027-03-31";
 
 /**
- * Signs an X Ads API v12 OAuth 1.0a request using `@distilled.cloud/x-ads/OAuth1a`
+ * Signs an X Ads API v12 OAuth 1.0a request using `@distilled.cloud/x/ads/OAuth1a`
  * (RFC 5849 WebCrypto HMAC-SHA1).
  */
 export const buildOAuth1aAuthorizationHeader = (input: {
@@ -189,9 +189,9 @@ const planXStatsRequests = (
   );
 
 /**
- * Conditional X Ads API `v12` adapter powered by Effect-native `@distilled.cloud/x-ads`:
+ * Conditional X Ads API `v12` adapter powered by Effect-native `@distilled.cloud/x/ads`:
  * - Fails closed (`FEATURE_DISABLED`) when `X_ADS_ENABLED=false` or when `X_ADS_CONSUMER_KEY`/`X_ADS_CONSUMER_SECRET` are missing
- * - Uses `@distilled.cloud/x-ads` (`listFundingInstruments`, `createCampaign`, `getCampaign`,
+ * - Uses `@distilled.cloud/x/ads` (`listFundingInstruments`, `createCampaign`, `getCampaign`,
  *   `updateCampaign`, `listCampaigns`, `getStats`) with RFC 5849 OAuth 1.0a HMAC-SHA1 signing
  * - Micros budget conversion via `minorUnitsToMicros` / `microsToMinorUnits`
  * - Paused-by-default (`entity_status: "PAUSED"`) with mandatory post-write live read verification
