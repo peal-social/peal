@@ -15,6 +15,7 @@ import {
 import { findWorkspaceByAddress, workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
 import type { SampleWorkspace, WorkspaceSnapshot } from "../../state/WorkspaceData.ts";
 import { accountLimitOnPlan } from "../../state/WorkspaceData.ts";
+import { awaitFailedSections, sectionStatus } from "../../state/WorkspaceSections.ts";
 import { captureAppEvent, groupAppWorkspace } from "../../telemetry/PostHogClient.ts";
 import {
   BootstrapWorkspaceCommand,
@@ -40,6 +41,7 @@ import {
   postToDraft,
   sanitizeSlug,
   updateActiveWorkspace,
+  updateWorkspaceById,
 } from "../AppHelpers.ts";
 import {
   dayOfWeekInZone,
@@ -64,6 +66,7 @@ import {
   persistWorkspaceLocalMeta,
   resetListWindowsPatch,
   resetTikTokCreatorInfoPatch,
+  samlDraftsOf,
   syncDraftsForWorkspace,
 } from "./shared.ts";
 
@@ -836,7 +839,6 @@ export const workspaceHandlers = {
         {
           email: $.model.snapshot.account.email,
           id: `mem_owner_${String(seq)}`,
-          mfaEnabled: $.model.snapshot.account.mfaEnabled,
           name: $.model.snapshot.account.name,
           role: "owner",
         },
@@ -1392,6 +1394,23 @@ export const workspaceHandlers = {
     );
   },
 
+  RetriedWorkspaceLoad: ($: AppUpdate<"RetriedWorkspaceLoad">) => {
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    if (!isLiveMutating($.model) || workspace.id.length === 0) {
+      return $.model;
+    }
+
+    const { hydrationSeq, workspaceHydrationSeq } = allocateWorkspaceHydration(
+      $.model,
+      workspace.id,
+    );
+
+    return $.evolve({
+      snapshot: updateWorkspaceById($.model.snapshot, workspace.id, awaitFailedSections),
+      workspaceHydrationSeq,
+    }).run(makeHydrateWorkspaceCmd($.model, workspace, hydrationSeq, true));
+  },
+
   SelectedWorkspace: (
     $: AppUpdate<"SelectedWorkspace">,
     { workspaceId }: AppMsg<"SelectedWorkspace">,
@@ -1439,7 +1458,12 @@ export const workspaceHandlers = {
       openRowMenuId: null,
       samlVerifyingDomain: false,
       samlVerifyingDomainWorkspaceId: null,
-      snapshot: { ...$.model.snapshot, activeWorkspaceId: target.id },
+      snapshot: {
+        ...(hydration !== undefined
+          ? updateWorkspaceById($.model.snapshot, target.id, awaitFailedSections)
+          : $.model.snapshot),
+        activeWorkspaceId: target.id,
+      },
       submittingModalWorkspaceId: null,
       ...(hydration !== undefined
         ? { workspaceHydrationSeq: hydration.workspaceHydrationSeq }
@@ -1646,6 +1670,7 @@ export const workspaceHandlers = {
       existing,
       workspace,
       loadedSections,
+      failedSections,
     );
     const hasFailure = hasCoreWorkspaceHydrationFailure(error, loadedSections, failedSections);
     const wasRollback = isRollback === true || $.model.staleWorkspaceIds.includes(workspace.id);
@@ -1680,8 +1705,16 @@ export const workspaceHandlers = {
       effectiveDraft,
     );
 
+    // The security page was hidden until now, so its fields still hold a blank configuration that
+    // saving would write over the real one.
+    const enterpriseArrived =
+      existing !== undefined &&
+      sectionStatus(existing, "enterprise") !== "loaded" &&
+      sectionStatus(merged, "enterprise") === "loaded";
+
     const nextState = $.evolve({
       ...draftPatch,
+      ...(isTargetActive && enterpriseArrived ? samlDraftsOf(merged) : {}),
       ...tiktokHydratedLoad.patch,
       ...warningPatch,
       snapshot: {

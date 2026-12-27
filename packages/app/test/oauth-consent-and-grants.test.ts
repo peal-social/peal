@@ -14,12 +14,14 @@ import {
   RevokeOAuthGrantCommand,
   SubmitOAuthConsentCommand,
 } from "../src/app/AppCommands.ts";
+import { AppNavigation } from "../src/app/AppHelpers.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import type { SampleWorkspace } from "../src/state/WorkspaceData.ts";
 import {
   makeEmptyWorkspaceRecord,
   makeEmptyWorkspaceSnapshot,
+  WorkspaceHydrationSection,
   WorkspaceSnapshotQuery,
 } from "../src/state/WorkspaceData.ts";
 
@@ -381,7 +383,7 @@ describe("Connected apps in settings", () => {
             name: "Revoke access for Workspace App, alex@peal.example",
           });
           const pick = () =>
-            scene.childEmit(Menu, "action-menu-Actions for Workspace App", {
+            scene.childEmit(Menu, "oauth-app-menu-oapp_1", {
               _tag: "Picked",
               value: itemId,
             });
@@ -404,5 +406,103 @@ describe("Connected apps in settings", () => {
         }),
       ),
     );
+  }
+
+  const owner = { email: "alex@peal.example", id: "user_1", name: "Alex", role: "owner" as const };
+  const allBut = (failed: WorkspaceHydrationSection) => ({
+    failed: [failed],
+    loaded: WorkspaceHydrationSection.literals.filter((section) => section !== failed),
+  });
+  const notices = [
+    {
+      absent: "Free plan",
+      page: "billing",
+      retry: true,
+      route: AppRoute.SettingsBilling({ params: { workspace: "ws_a" } }),
+      shown: "Couldn't load your plan",
+      workspace: { ...wsA, members: [owner], sections: allBut("entitlements") },
+    },
+    {
+      absent: "No webhooks yet",
+      page: "webhooks",
+      retry: true,
+      route: AppRoute.SettingsWebhooks({ params: { workspace: "ws_a" } }),
+      shown: "Couldn't load webhooks",
+      workspace: { ...wsA, members: [owner], sections: allBut("webhooks") },
+    },
+    {
+      absent: "No events yet",
+      page: "security",
+      retry: false,
+      route: AppRoute.SettingsSecurity({ params: { workspace: "ws_a" } }),
+      shown: "Only owners can see security settings",
+      workspace: {
+        ...wsA,
+        members: [{ ...owner, role: "editor" as const }],
+        sections: allBut("webhooks"),
+      },
+    },
+    {
+      absent: "No logs yet",
+      page: "logs",
+      retry: false,
+      route: AppRoute.SettingsLogs({ params: { workspace: "ws_a" } }),
+      shown: "Only owners and editors can see logs",
+      workspace: {
+        ...wsA,
+        members: [{ ...owner, role: "approver" as const }],
+        sections: allBut("enterprise"),
+      },
+    },
+    {
+      absent: "No media yet",
+      page: "media",
+      retry: true,
+      route: AppRoute.Media({ params: { workspace: "ws_a" } }),
+      shown: "Couldn't load media",
+      workspace: { ...wsA, members: [owner], sections: allBut("media") },
+    },
+    {
+      absent: "No analytics yet",
+      page: "analytics",
+      retry: true,
+      route: AppRoute.Analytics({ params: { workspace: "ws_a" } }),
+      shown: "Couldn't load analytics",
+      workspace: { ...wsA, members: [owner], sections: allBut("analytics") },
+    },
+    {
+      absent: "No ad accounts",
+      page: "overview",
+      retry: true,
+      route: AppRoute.WorkspaceIndex({ params: { workspace: "ws_a" } }),
+      shown: "Couldn't load part of this page",
+      workspace: { ...wsA, members: [owner], sections: allBut("ads") },
+    },
+  ];
+  for (const { absent, page, retry, route, shown, workspace } of notices) {
+    it.effect(`says why the ${page} page has nothing to show, instead of calling it empty`, () => {
+      const path = AppRoute.printPath(route);
+
+      return inBrowser(
+        { pathname: path },
+        Effect.gen(function* () {
+          const scene = yield* openSignedIn(route, path, workspace);
+          if (page === "overview") {
+            scene.resolve(
+              AppNavigation.WorkspaceIndex.replace({ params: { workspace: "ws_a" } }),
+              "navigated",
+            );
+          }
+          scene.expect(Locator.text(shown)).toExist();
+          scene.expect(Locator.text(absent)).toBeAbsent();
+          const tryAgain = scene.expect(HtmlLocator.role("button", { name: "Try again" }));
+          if (retry) {
+            tryAgain.toExist();
+          } else {
+            tryAgain.toBeAbsent();
+          }
+        }),
+      );
+    });
   }
 });

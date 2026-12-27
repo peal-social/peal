@@ -18,6 +18,7 @@ import {
   selectListWindow,
   showMoreLabel,
 } from "../../app/ListWindow.ts";
+import type { SectionNoticeContent } from "../../app/views/SectionNotice.ts";
 import type { SampleMediaAsset } from "../../state/WorkspaceData.ts";
 
 export const MEDIA_PAGE_SIZE = DEFAULT_LIST_PAGE_SIZE;
@@ -52,6 +53,8 @@ interface MediaViewOptions<M> {
   readonly actions: MediaActions<M>;
   readonly activeFilter: MediaFilter;
   readonly assets: readonly SampleMediaAsset[];
+  /** Shown instead of "No media yet" when the files haven't loaded. */
+  readonly notice?: SectionNoticeContent<M>;
   readonly onChangeSearch: (query: string) => M;
   readonly onClearFilters: M;
   readonly onLoadMore?: M;
@@ -247,6 +250,10 @@ export const MediaView = <M>(h: Html.H<M>, options: MediaViewOptions<M>) => {
   const query = options.searchQuery.trim().toLowerCase();
   const sorted = selectVisibleMediaAssets(options.assets, query, options.activeFilter);
   const hasFilters = query.length > 0 || options.activeFilter !== "all";
+
+  if (options.assets.length === 0 && options.notice !== undefined && options.notice !== null) {
+    return options.notice;
+  }
 
   return h.div.class("space-y-6").children(
     options.assets.length > 0 &&

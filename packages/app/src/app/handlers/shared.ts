@@ -56,6 +56,7 @@ import {
   WorkspaceHydrationSection,
   WorkspaceSnapshot,
 } from "../../state/WorkspaceData.ts";
+import { recordSections } from "../../state/WorkspaceSections.ts";
 import { AnalyticsConsent } from "../../telemetry/AnalyticsConsent.ts";
 import { groupAppWorkspace } from "../../telemetry/PostHogClient.ts";
 import {
@@ -618,6 +619,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   },
   ChangedThreadsPlaceQuery: { value: Schema.String },
   RetriedTikTokCreatorInfo: {},
+  RetriedWorkspaceLoad: {},
   SearchedThreadsPlaces: {},
   ThreadsPlacesLoaded: {
     error: Schema.NullOr(Schema.String),
@@ -721,6 +723,7 @@ export const AppMessage = UiSchema.TaggedEnum({
     newEndpointId: Schema.String,
     ok: Schema.Boolean,
     oldEndpointId: Schema.String,
+    oldEndpointRevoked: Schema.Boolean,
     secret: Schema.String,
     workspaceId: Schema.String,
   },
@@ -1758,14 +1761,16 @@ const mergeLoadedWorkspaceSections = (
   persisted: ReturnType<typeof readWorkspaceLocalMeta>,
   incoming: SampleWorkspace,
   loadedSections: readonly WorkspaceHydrationSection[],
+  failedSections: readonly WorkspaceHydrationSection[],
   mergedLogoColor: string,
 ): SampleWorkspace => {
+  const base = existing ?? incoming;
+  const sections = recordSections(base, loadedSections, failedSections);
   if (loadedSections.length === 0) {
-    return existing ?? incoming;
+    return { ...base, ...sections };
   }
 
   const loaded = new Set<WorkspaceHydrationSection>(loadedSections);
-  const base = existing ?? incoming;
   const hasCoreLoaded = loaded.has("members") || loaded.has("posts") || loaded.has("connections");
   const withCore = applyLoadedCoreSections(base, existing, persisted, incoming, loaded);
   const withBilling = applyLoadedBillingSections(withCore, incoming, loaded);
@@ -1777,6 +1782,7 @@ const mergeLoadedWorkspaceSections = (
     logoColor: mergedLogoColor,
     ...mergeHydratedQueueSlots(existing, incoming),
     reviewShareLink: firstNonEmptyString(incoming.reviewShareLink, base.reviewShareLink),
+    ...sections,
     ...(hasCoreLoaded ? { summaryOnly: false } : {}),
     ...mergeHydratedWebhooks(existing, incoming),
   };
@@ -1805,6 +1811,7 @@ const mergeHydratedWebhooks = (
         : {
             ...hook,
             lastDeliveryStatus: local.lastDeliveryStatus,
+            ...(local.replaced === true ? { replaced: true } : {}),
             signingSecret: local.signingSecret,
           };
     }),
@@ -1817,6 +1824,7 @@ export const mergeHydratedWorkspace = (
   existing: SampleWorkspace | undefined,
   incoming: SampleWorkspace,
   loadedSections?: readonly WorkspaceHydrationSection[],
+  failedSections: readonly WorkspaceHydrationSection[] = [],
 ): SampleWorkspace => {
   const persisted = readWorkspaceLocalMeta(userId, incoming.id);
   const mergedLogoColor = existing?.logoColor || persisted?.logoColor || incoming.logoColor;
@@ -1827,6 +1835,7 @@ export const mergeHydratedWorkspace = (
       persisted,
       incoming,
       loadedSections,
+      failedSections,
       mergedLogoColor,
     );
   }
@@ -1863,14 +1872,18 @@ export const needsWorkspaceHydration = (
 ): boolean =>
   workspace.summaryOnly === true || (!isPrimaryIndex && workspace.summaryOnly !== false);
 
+export const samlDraftsOf = ({ samlSso }: Pick<SampleWorkspace, "samlSso">) => ({
+  samlCertificateDraft: samlSso.certificate ?? "",
+  samlDomainDraft: samlSso.domain,
+  samlEntryPointDraft: samlSso.entryPoint ?? "",
+  samlIssuerDraft: samlSso.issuer ?? "",
+  samlMetadataUrlDraft: samlSso.metadataUrl,
+});
+
 export const syncDraftsForWorkspace = (workspace: SampleWorkspace) => ({
   byoXClientIdDraft: workspace.byoXAppClientId ?? "",
   byoXClientSecretDraft: "",
-  samlCertificateDraft: workspace.samlSso.certificate ?? "",
-  samlDomainDraft: workspace.samlSso.domain,
-  samlEntryPointDraft: workspace.samlSso.entryPoint ?? "",
-  samlIssuerDraft: workspace.samlSso.issuer ?? "",
-  samlMetadataUrlDraft: workspace.samlSso.metadataUrl,
+  ...samlDraftsOf(workspace),
   wsLogoColorDraft: workspace.logoColor,
   wsNameDraft: workspace.name,
   wsSlugDraft: workspace.slug,

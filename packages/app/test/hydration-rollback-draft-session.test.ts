@@ -1210,6 +1210,9 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         assert.notInclude(mfaHtml, "high-spend ad proposals");
         assert.notInclude(mfaHtml, "rotating keys");
         assert.include(mfaHtml, "when you sign in");
+        // The server never says how many recovery codes are left, so neither does Peal.
+        assert.include(mfaHtml, "Recovery codes");
+        assert.isFalse(/\d+ of \d+ left/u.test(mfaHtml));
 
         // 4. Live handlers ignore non-persisted slug, and notification toggles.
         const s = yield* Story.make(App, {

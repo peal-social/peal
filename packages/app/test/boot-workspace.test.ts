@@ -11,14 +11,24 @@ import {
   HydrateWorkspaceCommand,
   LoadBrowserSessionCommand,
 } from "../src/app/AppCommands.ts";
-import { AppNavigation } from "../src/app/AppHelpers.ts";
+import {
+  activeWorkspaceOf,
+  AppNavigation,
+  planBadgeLabel,
+  xPostingLimitsOf,
+} from "../src/app/AppHelpers.ts";
 import {
   clearPersistedSessionScope,
   saveDefaultWorkspaceSlug,
   savePersistedSessionScope,
 } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
-import { makeInitialWorkspaceSnapshot } from "../src/state/WorkspaceData.ts";
+import type { SampleWorkspace, WorkspaceHydrationSection } from "../src/state/WorkspaceData.ts";
+import {
+  makeEmptyWorkspaceRecord,
+  makeInitialWorkspaceSnapshot,
+} from "../src/state/WorkspaceData.ts";
+import { restrictedSectionStatus, sectionStatus } from "../src/state/WorkspaceSections.ts";
 import { liveBrowser } from "./live-browser.ts";
 
 const USER_ID = "usr_maya";
@@ -63,6 +73,7 @@ const HydrateWorkspaceArgs = Schema.Struct({
 /** Answers like the API for one signed-in person, and records which workspace each view was read for. */
 class FakeApi {
   readonly reads: { readonly view: string; readonly workspaceId: string }[] = [];
+  billingEnabled = false;
   rpcRequests = 0;
   isRpcDown = false;
   workspaces: readonly ServedWorkspace[];
@@ -96,7 +107,7 @@ class FakeApi {
         JSON.stringify({
           apiUrl: "https://api.peal.example",
           appUrl: "https://app.peal.example",
-          billingEnabled: false,
+          billingEnabled: this.billingEnabled,
           posthogHost: "https://eu.i.posthog.com",
           posthogProxyPath: "/api/telemetry/ph",
           posthogPublicKey: null,
@@ -156,7 +167,7 @@ class FakeApi {
     if (workspace === undefined || workspace.failing?.includes(view) === true) {
       return {
         _tag: "Failure",
-        cause: { _tag: "Fail", error: { _tag: "Forbidden", reason: "Not yours" } },
+        cause: [{ _tag: "Fail", error: { _tag: "Forbidden", reason: "Not yours" } }],
       };
     }
     if (view !== "WorkspaceMembers") {
@@ -457,4 +468,147 @@ describe("boot workspace hydration", () => {
       assert.deepStrictEqual(api.loadedInFull, [beta.id, beta.id]);
     }),
   );
+});
+
+describe("data that hasn't loaded", () => {
+  const everySection: readonly WorkspaceHydrationSection[] = [
+    "members",
+    "connections",
+    "posts",
+    "ads",
+    "analytics",
+    "entitlements",
+    "enterprise",
+    "media",
+    "webhooks",
+  ];
+  const paid: SampleWorkspace = {
+    ...makeEmptyWorkspaceRecord({ id: alpha.id, name: "Team alpha", slug: alpha.slug }),
+    planTier: "scale",
+  };
+
+  it.effect(
+    "doesn't put a workspace on Free because its plan didn't load, and loads it again",
+    () =>
+      Effect.gen(function* () {
+        const api = new FakeApi([{ ...alpha, failing: ["WorkspaceEntitlements"] }]);
+        api.billingEnabled = true;
+        yield* serve(api);
+        yield* liveBrowser(publishPath(alpha.slug));
+        const { story } = yield* openPage(publishPath(alpha.slug));
+
+        const booted = activeWorkspaceOf(story.model.snapshot);
+        assert.strictEqual(sectionStatus(booted, "entitlements"), "failed");
+        assert.strictEqual(sectionStatus(booted, "posts"), "loaded");
+        assert.isUndefined(planBadgeLabel(booted));
+        assert.deepStrictEqual(xPostingLimitsOf(booted, true), {
+          linksBlocked: false,
+          postsUnavailable: false,
+        });
+
+        story.loaded("persistedWorkspace", story.model.snapshot);
+        story.send(AppMessage.RetriedWorkspaceLoad());
+        assert.strictEqual(
+          sectionStatus(activeWorkspaceOf(story.model.snapshot), "entitlements"),
+          "loading",
+        );
+        story.resolve(HydrateWorkspaceCommand, {
+          error: null,
+          failedSections: [],
+          loadedSections: ["entitlements"],
+          workspace: paid,
+        });
+
+        const loaded = activeWorkspaceOf(story.model.snapshot);
+        assert.strictEqual(sectionStatus(loaded, "entitlements"), "loaded");
+        assert.include(planBadgeLabel(loaded), "Scale");
+      }),
+  );
+
+  it.effect("keeps a workspace someone switched to loading, then failed until it loads", () =>
+    Effect.gen(function* () {
+      const api = new FakeApi([alpha, beta]);
+      yield* serve(api);
+      yield* liveBrowser(publishPath(beta.slug));
+      const { story } = yield* openPage(publishPath(beta.slug));
+      const statuses = () =>
+        everySection.map((section) =>
+          sectionStatus(activeWorkspaceOf(story.model.snapshot), section),
+        );
+
+      story.loaded("persistedWorkspace", story.model.snapshot);
+      story.send(AppMessage.SelectedWorkspace({ workspaceId: alpha.id }));
+      assert.strictEqual(story.model.snapshot.activeWorkspaceId, alpha.id);
+      assert.deepStrictEqual(new Set(statuses()), new Set(["loading"]));
+
+      story.resolve(
+        AppNavigation.WorkspaceIndex.push({ params: { workspace: alpha.slug } }),
+        "navigated",
+      );
+      story.loaded("persistedWorkspace", story.model.snapshot);
+      story.resolve(HydrateWorkspaceCommand, {
+        error: "Peal can't be reached.",
+        failedSections: everySection,
+        loadedSections: [],
+        workspace: paid,
+      });
+      assert.deepStrictEqual(new Set(statuses()), new Set(["failed"]));
+
+      story.send(AppMessage.RetriedWorkspaceLoad());
+      story.resolve(HydrateWorkspaceCommand, {
+        error: null,
+        failedSections: [],
+        loadedSections: everySection,
+        workspace: { ...paid, samlSso: { ...paid.samlSso, domain: "team.example" } },
+      });
+      assert.deepStrictEqual(new Set(statuses()), new Set(["loaded"]));
+      // The form was hidden until now. Left blank, "Save changes" would erase the real settings.
+      assert.strictEqual(story.model.samlDomainDraft, "team.example");
+
+      // A later refresh that fails leaves what is on screen alone.
+      story.send(AppMessage.RetriedWorkspaceLoad());
+      story.resolve(HydrateWorkspaceCommand, {
+        error: "Peal can't be reached.",
+        failedSections: everySection,
+        loadedSections: [],
+        workspace: paid,
+      });
+      assert.deepStrictEqual(new Set(statuses()), new Set(["loaded"]));
+    }),
+  );
+
+  it("tells a role that can't see something from a read that failed", () => {
+    const statusFor = (
+      role: "approver" | "editor" | "owner",
+      sections: SampleWorkspace["sections"],
+      capability: string,
+    ) =>
+      restrictedSectionStatus(
+        {
+          members: [{ email: "maya@northstar.example", id: USER_ID, name: "Maya", role }],
+          ...(sections !== undefined ? { sections } : {}),
+        },
+        USER_ID,
+        capability,
+        "enterprise",
+      );
+    const loaded = { failed: [], loaded: everySection };
+    const failed = { failed: ["enterprise" as const], loaded: ["members" as const] };
+
+    // Editors get an empty audit log from the server, and approvers a 403.
+    assert.strictEqual(statusFor("editor", loaded, "workspace:manage"), "forbidden");
+    assert.strictEqual(statusFor("approver", failed, "workspace:write"), "forbidden");
+    assert.strictEqual(statusFor("editor", loaded, "workspace:write"), "loaded");
+    assert.strictEqual(statusFor("owner", failed, "workspace:manage"), "failed");
+    assert.strictEqual(statusFor("owner", loaded, "workspace:manage"), "loaded");
+    assert.strictEqual(
+      restrictedSectionStatus(
+        { members: [], sections: { failed: ["members"], loaded: ["enterprise"] } },
+        USER_ID,
+        "workspace:manage",
+        "enterprise",
+      ),
+      "failed",
+    );
+  });
 });

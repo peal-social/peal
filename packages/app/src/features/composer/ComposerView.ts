@@ -39,6 +39,7 @@ import {
 } from "../../app/ScheduleTime.ts";
 
 export const COMPOSER_MEDIA_PAGE_SIZE = DEFAULT_LIST_PAGE_SIZE;
+import type { SectionNoticeContent } from "../../app/views/SectionNotice.ts";
 import type { PreservedPostPart } from "../../state/PreservedPostParts.ts";
 import { platformVersionSummary, PreservedPostParts } from "../../state/PreservedPostParts.ts";
 import { toReviewTarget } from "../../state/ReviewContent.ts";
@@ -179,6 +180,8 @@ interface TikTokCreatorInfo {
 type TikTokCreatorInfoStatus = "idle" | "loading" | "loaded" | "error";
 
 interface ComposerEvaluationContext {
+  /** False when Peal doesn't know which accounts are connected. */
+  readonly connectionsLoaded?: boolean;
   readonly isLiveMode?: boolean;
   readonly tiktokCreatorInfoError?: string | null;
   readonly tiktokCreatorInfoStatus?: TikTokCreatorInfoStatus;
@@ -186,8 +189,12 @@ interface ComposerEvaluationContext {
 
 export interface ComposerViewOptions<M> {
   readonly connections: readonly SampleConnection[];
+  /** Shown instead of "Connect an account to post" when the connections haven't loaded. */
+  readonly connectionsNotice?: SectionNoticeContent<M>;
   readonly draft: ComposerDraft;
   readonly mediaAssets: readonly SampleMediaAsset[];
+  /** Shown instead of the empty media list when the files haven't loaded. */
+  readonly mediaNotice?: SectionNoticeContent<M>;
   readonly mediaVisibleCount?: number;
   readonly onChangeFirstComment: (value: string) => M;
   readonly onChangeInstagramFormat: (format: "feed" | "reel" | "story") => M;
@@ -214,6 +221,8 @@ export interface ComposerViewOptions<M> {
   readonly onToggleXLinkCapConfirmed: (confirmed: boolean) => M;
   readonly isLiveMode?: boolean;
   readonly isSaving?: boolean;
+  /** Shown next to a post for X when the plan, and so what X allows on it, hasn't loaded. */
+  readonly planNotice?: SectionNoticeContent<M>;
   readonly previewPlatform: SocialPlatform | null;
   /** Set on a server that can tag places on Threads. */
   readonly threadsPlaces?: ThreadsPlacePickerOptions<M>;
@@ -1555,7 +1564,10 @@ export const evaluateComposerDraft = (
     if (connectedPlatforms !== null && !connectedPlatforms.has(platform)) {
       allIssues.push({
         code: "platform_not_connected",
-        message: `Connect a ${socialPlatformMeta[platform].label} account in Settings → Connections before scheduling.`,
+        message:
+          context?.connectionsLoaded === false
+            ? "Your accounts haven't loaded."
+            : `Connect a ${socialPlatformMeta[platform].label} account in Settings → Connections before scheduling.`,
       });
     }
 
@@ -1615,6 +1627,7 @@ export const evaluateComposerFromOptions = <M>(
     options.xPostsUnavailableOnPlan,
     options.tiktokCreatorInfo,
     {
+      connectionsLoaded: (options.connectionsNotice ?? null) === null,
       ...(options.isLiveMode !== undefined ? { isLiveMode: options.isLiveMode } : {}),
       ...(options.tiktokCreatorInfoError !== undefined
         ? { tiktokCreatorInfoError: options.tiktokCreatorInfoError }
@@ -1857,6 +1870,7 @@ export const ComposerView = <M>(
     xSelected,
     xUsesComposer,
   } = evaluation;
+  const planNotice = options.planNotice ?? null;
   const issueGroups = platformValidations.filter((entry) => entry.issues.length > 0);
   const connectedPlatforms = new Set(options.connections.map((item) => item.platform));
   const pickablePlatforms = allSocialPlatforms.filter(
@@ -2003,21 +2017,22 @@ export const ComposerView = <M>(
               }),
             ),
             options.connections.length === 0 &&
-              PealCallout(h, {
-                ...(options.onOpenConnections !== undefined
-                  ? {
-                      action: [
-                        PealButton(h, {
-                          children: ["Add connection"],
-                          onPress: options.onOpenConnections,
-                          size: "sm",
-                          variant: "secondary",
-                        }),
-                      ],
-                    }
-                  : {}),
-                title: "Connect an account to post",
-              }),
+              (options.connectionsNotice ??
+                PealCallout(h, {
+                  ...(options.onOpenConnections !== undefined
+                    ? {
+                        action: [
+                          PealButton(h, {
+                            children: ["Add connection"],
+                            onPress: options.onOpenConnections,
+                            size: "sm",
+                            variant: "secondary",
+                          }),
+                        ],
+                      }
+                    : {}),
+                  title: "Connect an account to post",
+                })),
           ),
           PealInput(h, {
             ...(youtubeSelected ? { hint: "Required for YouTube" } : {}),
@@ -2043,6 +2058,7 @@ export const ComposerView = <M>(
             rows: 5,
             value: draft.text,
           }),
+          xSelected && planNotice,
           xPlanBlocked &&
             PealCallout(h, {
               action: [
@@ -2076,6 +2092,7 @@ export const ComposerView = <M>(
               tone: "danger",
             }),
           xHasLink &&
+            planNotice === null &&
             !options.xLinkPostsBlockedOnCloud &&
             PealCallout(h, {
               ...(xMainHasLink
@@ -2484,9 +2501,10 @@ export const ComposerView = <M>(
         .children(
           h.h2.class("text-base text-gray-950 dark:text-white").children("Media"),
           options.mediaAssets.length === 0 && draft.mediaIds.length === 0
-            ? h.p
-                .class("text-sm text-gray-500 dark:text-obsidian-400")
-                .children("Files you upload in Media show up here.")
+            ? (options.mediaNotice ??
+                h.p
+                  .class("text-sm text-gray-500 dark:text-obsidian-400")
+                  .children("Files you upload in Media show up here."))
             : h.div
                 .class(
                   "overflow-hidden rounded-2xl border border-gray-200 dark:border-obsidian-700",

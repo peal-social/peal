@@ -57,6 +57,7 @@ import {
   makeInitialWorkspaceSnapshot,
   WorkspaceSnapshotQuery,
 } from "../src/state/WorkspaceData.ts";
+import { restrictedSectionStatus } from "../src/state/WorkspaceSections.ts";
 
 const ProbeMessage = UiSchema.TaggedEnum({
   Noop: {},
@@ -3307,34 +3308,18 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
         assert.include(editorHydrated.loadedSections, "queueSlots");
         assert.isUndefined(editorHydrated.workspace.webhooksSynced);
 
-        // Render DeveloperWebhooksSettingsView: live + unsynced shows PealCallout (no Create webhook button);
-        // synced with empty lastDeliveryStatus omits the status line
-        const UnavailableProbe = Html.component({
-          message: ProbeMessage,
-          model: Schema.Null,
-          name: "WebhooksUnavailableProbe",
-        }).make({
-          init: ($) => $.set(null),
-          update: { Noop: ($) => $.model },
-          view: (h) =>
-            DeveloperWebhooksSettingsView(h, {
-              isLiveMode: true,
-              onCloseMenus: ProbeMessage.Noop(),
-              onCopySigningSecret: () => ProbeMessage.Noop(),
-              onDeleteWebhook: () => ProbeMessage.Noop(),
-              onOpenCreateWebhookModal: ProbeMessage.Noop(),
-              onRotateSigningSecret: () => ProbeMessage.Noop(),
-              onSendTestWebhook: () => ProbeMessage.Noop(),
-              onToggleRowMenu: () => ProbeMessage.Noop(),
-              onToggleWebhookActive: () => ProbeMessage.Noop(),
-              openRowMenuId: null,
-              workspace: editorHydrated.workspace,
-            }),
-        });
-        const { html: unavailableHtml } = yield* HtmlServer.renderToHtml(UnavailableProbe, {});
-        assert.include(unavailableHtml, "Only workspace owners can see them.");
-        assert.notInclude(unavailableHtml, "Create webhook");
+        // The editor's role explains it, so the page doesn't blame the connection.
+        assert.strictEqual(
+          restrictedSectionStatus(
+            editorHydrated.workspace,
+            "usr_editor",
+            "webhooks:manage",
+            "webhooks",
+          ),
+          "forbidden",
+        );
 
+        // Render DeveloperWebhooksSettingsView: an empty lastDeliveryStatus omits the status line
         const SyncedProbe = Html.component({
           message: ProbeMessage,
           model: Schema.Null,
@@ -3742,6 +3727,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               newEndpointId: "wh_rotated_2",
               ok: true,
               oldEndpointId: "wh_fresh_1",
+              oldEndpointRevoked: true,
               secret: "whsec_synthetic_rotated_secret_5678",
               workspaceId: ws.id,
             }),

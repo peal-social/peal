@@ -428,6 +428,85 @@ describe("Webhook event picker and legacy endpoint display", () => {
         scene.expect(Locator.text("+2", { exact: false })).toExist();
       }).pipe(Effect.scoped),
   );
+  it.effect("keeps an old endpoint that is still active in the list, and offers to delete it", () =>
+    Effect.gen(function* () {
+      const snapshot = makeInitialWorkspaceSnapshot();
+      const ws = snapshot.workspaces[0];
+      const old = ws?.webhooks[0];
+      assert.isDefined(ws);
+      assert.isDefined(old);
+      const s = yield* Story.make(App, {
+        route: AppRoute.SettingsWebhooks({ params: { workspace: ws.slug } }),
+      }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/settings/webhooks`)));
+      s.loaded("persistedWorkspace", snapshot);
+      s.send(
+        AppMessage.WebhookRotatedRemote({
+          error: null,
+          newEndpointId: "wh_new",
+          ok: true,
+          oldEndpointId: old.id,
+          oldEndpointRevoked: false,
+          secret: "whsec_synthetic_rotated_1234",
+          workspaceId: ws.id,
+        }),
+      );
+      assert.equal(s.model.revealTokenValue, "whsec_synthetic_rotated_1234");
+      assert.equal(s.model.toasts.at(-1)?.tone, "warning");
+
+      // The list loads again right away, from a server that knows nothing about the warning.
+      const listed = activeWorkspaceOf(s.model.snapshot);
+      s.resolve(HydrateWorkspaceCommand, {
+        failedSections: [],
+        loadedSections: ["webhooks"],
+        workspace: {
+          ...listed,
+          webhooks: listed.webhooks.map(({ replaced: _replaced, ...hook }) => hook),
+          webhooksSynced: true,
+        },
+      });
+      const workspace = activeWorkspaceOf(s.model.snapshot);
+      assert.deepEqual(
+        workspace.webhooks.slice(0, 2).map((hook) => hook.id),
+        ["wh_new", old.id],
+      );
+
+      const Deleted = UiSchema.TaggedEnum({ Deleted: { id: Schema.String }, Noop: {} });
+      const scene = yield* HtmlScene.make(
+        Html.component({
+          message: Deleted,
+          model: Schema.String,
+          name: "ReplacedWebhookProbe",
+        }).make({
+          init: ($) => $.set(""),
+          update: {
+            Deleted: ($, { id }) => $.set(id),
+
+            Noop: ($) => $.model,
+          },
+          view: (h, deletedId) =>
+            h.div.children(
+              `deleted:${deletedId}`,
+              DeveloperWebhooksSettingsView(h, {
+                onCloseMenus: Deleted.Noop(),
+                onCopySigningSecret: () => Deleted.Noop(),
+                onDeleteWebhook: (id) => Deleted.Deleted({ id }),
+                onOpenCreateWebhookModal: Deleted.Noop(),
+                onRotateSigningSecret: () => Deleted.Noop(),
+                onSendTestWebhook: () => Deleted.Noop(),
+                onToggleRowMenu: () => Deleted.Noop(),
+                onToggleWebhookActive: () => Deleted.Noop(),
+                openRowMenuId: null,
+                workspace,
+              }),
+            ),
+        }),
+        {},
+      );
+      scene.expect(Locator.text("The old endpoint is still active")).toExist();
+      scene.click(HtmlLocator.role("button", { name: `Delete the old endpoint for ${old.url}` }));
+      scene.expect(Locator.text(`deleted:${old.id}`)).toExist();
+    }).pipe(Effect.scoped),
+  );
 });
 
 describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () => {

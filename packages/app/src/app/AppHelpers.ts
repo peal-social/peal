@@ -1,6 +1,10 @@
 import { xLinksIn } from "@peal/shared/PostText";
 import type { PlanTier } from "@peal/shared/Pricing";
-import { monthlyPlanUsdCents } from "@peal/shared/Pricing";
+import {
+  isXLinkPostBlocked,
+  isXPostingUnavailableOnPlan,
+  monthlyPlanUsdCents,
+} from "@peal/shared/Pricing";
 import type { PealNavId, PealSettingsNavId, PealToastItem, PealToastTone } from "@peal/ui/app";
 import { formatUsdCents } from "@peal/ui/app";
 import * as Clock from "effect/Clock";
@@ -23,6 +27,7 @@ import type {
   WorkspaceSnapshot,
 } from "../state/WorkspaceData.ts";
 import { activeConnections, makeEmptyWorkspaceRecord } from "../state/WorkspaceData.ts";
+import { isPlanKnown } from "../state/WorkspaceSections.ts";
 import {
   dayOfWeekInZone,
   daysInCalendarMonth,
@@ -703,7 +708,41 @@ const planShortName: Readonly<Record<PlanTier, string>> = {
   selfHosted: "Self-hosted",
 };
 
-export const planBadgeLabel = (workspace: SampleWorkspace): string => {
+interface XPostingLimits {
+  readonly linksBlocked: boolean;
+  readonly postsUnavailable: boolean;
+}
+
+/**
+ * What the plan keeps out of posts to X. A plan that hasn't loaded keeps nothing out: the server
+ * still refuses what the real one doesn't allow.
+ */
+export const xPostingLimitsOf = (
+  workspace: SampleWorkspace,
+  serverBillingEnabled: boolean | null | undefined,
+): XPostingLimits => {
+  if (!isPlanKnown(workspace)) {
+    return { linksBlocked: false, postsUnavailable: false };
+  }
+
+  const billing = {
+    billingEnabled: serverBillingEnabled ?? workspace.planTier !== "selfHosted",
+    tier: workspace.planTier,
+    xBillingMode: workspace.xBillingMode,
+  };
+
+  return {
+    linksBlocked: isXLinkPostBlocked(billing),
+    postsUnavailable: isXPostingUnavailableOnPlan(billing),
+  };
+};
+
+/** The plan and its price, or `undefined` while the plan isn't known. */
+export const planBadgeLabel = (workspace: SampleWorkspace): string | undefined => {
+  if (!isPlanKnown(workspace)) {
+    return undefined;
+  }
+
   if (workspace.planTier === "selfHosted") {
     return "Self-hosted · $0";
   }

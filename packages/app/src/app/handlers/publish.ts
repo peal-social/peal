@@ -1,6 +1,5 @@
 import { maxPostTitleLength, maxReviewBatchPosts } from "@peal/domain";
 import { platformRules } from "@peal/shared/PostText";
-import { isXLinkPostBlocked, isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -31,6 +30,7 @@ import type {
   SampleWorkspace,
 } from "../../state/WorkspaceData.ts";
 import { activeConnections } from "../../state/WorkspaceData.ts";
+import { sectionStatus } from "../../state/WorkspaceSections.ts";
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
 import {
   CancelPostCommand,
@@ -58,6 +58,7 @@ import {
   updateActiveWorkspace,
   updateWorkspaceById,
   withLibraryAltText,
+  xPostingLimitsOf,
 } from "../AppHelpers.ts";
 import {
   dayOfWeekInZone,
@@ -1898,24 +1899,20 @@ export const publishHandlers = {
   ) => {
     const draft = $.model.composerDraft;
     const workspace = activeWorkspaceOf($.model.snapshot);
-    const xBilling = {
-      billingEnabled: $.model.serverBillingEnabled ?? workspace.planTier !== "selfHosted",
-      tier: workspace.planTier,
-      xBillingMode: workspace.xBillingMode,
-    };
-    const xLinkPostsBlockedOnCloud = isXLinkPostBlocked(xBilling);
+    const xLimits = xPostingLimitsOf(workspace, $.model.serverBillingEnabled);
 
     if (status !== "draft") {
       const activeTikTok = resolveActiveTikTokCreatorInfo($.model, workspace, draft);
       const evaluation = evaluateComposerDraft(
         draft,
         workspace.mediaAssets,
-        xLinkPostsBlockedOnCloud,
+        xLimits.linksBlocked,
         activeConnections(workspace),
         isYouTubeFirstCommentEnabled($.model.oauthProviders),
-        isXPostingUnavailableOnPlan(xBilling),
+        xLimits.postsUnavailable,
         activeTikTok.creatorInfo,
         {
+          connectionsLoaded: sectionStatus(workspace, "connections") === "loaded",
           isLiveMode: isLiveMutating($.model),
           tiktokCreatorInfoError: activeTikTok.creatorInfoError,
           tiktokCreatorInfoStatus: activeTikTok.creatorInfoStatus,
@@ -1930,7 +1927,7 @@ export const publishHandlers = {
           toasts: appendToast(
             $.model.toasts,
             seq,
-            resolveBlockedComposerToastTitle(evaluation, xLinkPostsBlockedOnCloud),
+            resolveBlockedComposerToastTitle(evaluation, xLimits.linksBlocked),
             "danger",
           ),
         });

@@ -216,7 +216,6 @@ export type SampleOrganicMetric = typeof SampleOrganicMetric.Type;
 export const SampleTeamMember = Schema.Struct({
   email: Schema.String,
   id: Schema.String,
-  mfaEnabled: Schema.optional(Schema.Boolean),
   name: Schema.String,
   role: Schema.Literals(["owner", "editor", "approver"]),
 });
@@ -301,6 +300,8 @@ export const SampleWebhookEndpoint = Schema.Struct({
   events: Schema.Array(Schema.String),
   id: Schema.String,
   lastDeliveryStatus: Schema.String,
+  /** Peal made a new secret but couldn't remove this endpoint, so it still gets events. */
+  replaced: Schema.optional(Schema.Boolean),
   signingSecret: Schema.String,
   url: Schema.String,
 });
@@ -357,7 +358,6 @@ export const SampleAccountProfile = Schema.Struct({
   googleEmail: Schema.String,
   id: Schema.optional(Schema.String),
   mfaEnabled: Schema.Boolean,
-  mfaRecoveryRemaining: Schema.Finite,
   name: Schema.String,
   notifications: SampleNotificationPrefs,
   sessions: Schema.Array(SampleUserSession),
@@ -452,6 +452,13 @@ export const SampleWorkspace = Schema.Struct({
   samlSso: SampleSamlConfig,
   sampleDataActive: Schema.Boolean,
   scim: SampleScimConfig,
+  /** Which parts the server has answered for. Absent on sample data, which has nothing to load. */
+  sections: Schema.optional(
+    Schema.Struct({
+      failed: Schema.Array(WorkspaceHydrationSection),
+      loaded: Schema.Array(WorkspaceHydrationSection),
+    }),
+  ),
   slug: Schema.String,
   summaryOnly: Schema.optional(Schema.Boolean),
   timezone: Schema.String,
@@ -512,7 +519,6 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
     googleEmail: "maya@northstar.example",
     id: "user_demo",
     mfaEnabled: true,
-    mfaRecoveryRemaining: 8,
     name: "Maya Chen",
     notifications: {
       adProposals: true,
@@ -915,21 +921,18 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
         {
           email: "maya@northstar.example",
           id: "mem_maya",
-          mfaEnabled: true,
           name: "Maya Chen",
           role: "owner",
         },
         {
           email: "elena@northstar.example",
           id: "mem_elena",
-          mfaEnabled: false,
           name: "Elena Vance",
           role: "editor",
         },
         {
           email: "marcus@northstar.example",
           id: "mem_marcus",
-          mfaEnabled: true,
           name: "Marcus Reid",
           role: "approver",
         },
@@ -1239,7 +1242,6 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
         {
           email: "maya@northstar.example",
           id: "mem_maya_solo",
-          mfaEnabled: true,
           name: "Maya Chen",
           role: "owner",
         },
@@ -1400,6 +1402,7 @@ export const makeEmptyWorkspaceRecord = (input?: {
       syncedGroups: 0,
       tokenPrefix: "",
     },
+    sections: { failed: [], loaded: [] },
     slug,
     timezone: input?.timezone ?? "UTC",
     webhooks: [],
@@ -1445,7 +1448,6 @@ export const makeEmptyWorkspaceSnapshot = (input?: {
       googleEmail: "",
       id: input?.id ?? "",
       mfaEnabled: false,
-      mfaRecoveryRemaining: 0,
       name: displayName,
       notifications: {
         adProposals: true,

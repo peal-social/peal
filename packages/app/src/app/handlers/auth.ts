@@ -320,7 +320,6 @@ const buildEmailAuthSignedInSnapshot = (input: {
     googleEmail: "",
     id: input.userId,
     mfaEnabled: input.twoFactorEnabled,
-    mfaRecoveryRemaining: input.twoFactorEnabled ? 10 : 0,
     name: input.name,
     notifications: defaultNotifications(),
     sessions: [...input.sessions],
@@ -714,7 +713,6 @@ export const authHandlers = {
         googleEmail: googleConnected ? resolvedEmail : "",
         id: userId,
         mfaEnabled: twoFactorEnabled,
-        mfaRecoveryRemaining: twoFactorEnabled ? 10 : 0,
         name: resolvedName,
         notifications: defaultNotifications(),
         sessions: [...sessions],
@@ -1290,10 +1288,6 @@ export const authHandlers = {
       copiedFieldId: null,
       nextSeq: seq + 1,
       recoveryCodes: codes,
-      snapshot: {
-        ...$.model.snapshot,
-        account: { ...$.model.snapshot.account, mfaRecoveryRemaining: 10 },
-      },
       toasts: appendToast($.model.toasts, seq, "10 new recovery codes generated", "success"),
     });
   },
@@ -1322,10 +1316,6 @@ export const authHandlers = {
       copiedFieldId: null,
       nextSeq: seq + 1,
       recoveryCodes: [...backupCodes],
-      snapshot: {
-        ...$.model.snapshot,
-        account: { ...$.model.snapshot.account, mfaRecoveryRemaining: backupCodes.length },
-      },
       toasts: appendToast($.model.toasts, seq, "New recovery codes ready", "success"),
     });
   },
@@ -1378,7 +1368,6 @@ export const authHandlers = {
         account: {
           ...$.model.snapshot.account,
           mfaEnabled: enabled,
-          mfaRecoveryRemaining: enabled ? backupCodes.length : 0,
         },
       },
       toasts: appendToast(
@@ -1419,7 +1408,6 @@ export const authHandlers = {
         account: {
           ...$.model.snapshot.account,
           mfaEnabled: true,
-          mfaRecoveryRemaining: codes.length > 0 ? codes.length : 10,
         },
       },
       submittingModalWorkspaceId: null,

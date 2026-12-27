@@ -49,6 +49,7 @@ const applyWebhookSecretRevealWithHydration = (
     readonly nextSnap: AppUpdate<"RemoteWebhookCreated">["model"]["snapshot"];
     readonly secret: string;
     readonly toastTitle: string;
+    readonly toastTone?: "success" | "warning";
     readonly workspaceId: string;
   },
 ) => {
@@ -68,7 +69,12 @@ const applyWebhookSecretRevealWithHydration = (
           nextSeq: seq + 1,
           revealTokenLabel: "Webhook signing secret",
           revealTokenValue: options.secret,
-          toasts: appendToast($.model.toasts, seq, options.toastTitle, "success"),
+          toasts: appendToast(
+            $.model.toasts,
+            seq,
+            options.toastTitle,
+            options.toastTone ?? "success",
+          ),
           ...options.activeExtraPatch,
         }
       : {}),
@@ -911,6 +917,7 @@ export const enterpriseHandlers = {
               newEndpointId: res.ok ? res.data.endpointId : "",
               ok: res.ok,
               oldEndpointId: hook.id,
+              oldEndpointRevoked: res.ok && res.data.oldEndpointRevoked,
               secret: res.ok ? res.data.secret : "",
               workspaceId: workspace.id,
             }),
@@ -1338,6 +1345,7 @@ export const enterpriseHandlers = {
       newEndpointId,
       ok,
       oldEndpointId,
+      oldEndpointRevoked,
       secret,
       workspaceId,
     }: AppMsg<"WebhookRotatedRemote">,
@@ -1367,8 +1375,13 @@ export const enterpriseHandlers = {
 
     const nextSnap = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
       ...ws,
-      webhooks: ws.webhooks.map((hook) =>
-        hook.id === oldEndpointId ? { ...hook, id: newEndpointId, signingSecret: secret } : hook,
+      webhooks: ws.webhooks.flatMap((hook) =>
+        hook.id === oldEndpointId
+          ? [
+              { ...hook, id: newEndpointId, signingSecret: secret },
+              ...(oldEndpointRevoked ? [] : [{ ...hook, replaced: true }]),
+            ]
+          : [hook],
       ),
     }));
 
@@ -1377,7 +1390,12 @@ export const enterpriseHandlers = {
       isTargetActive,
       nextSnap,
       secret,
-      toastTitle: "New signing secret ready",
+      ...(oldEndpointRevoked
+        ? { toastTitle: "New signing secret ready" }
+        : {
+            toastTitle: "New secret ready, but the old endpoint is still active",
+            toastTone: "warning" as const,
+          }),
       workspaceId,
     });
   },

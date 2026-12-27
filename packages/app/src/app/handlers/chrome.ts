@@ -13,6 +13,7 @@ import {
   makeEmptyWorkspaceSnapshot,
   makeInitialWorkspaceSnapshot,
 } from "../../state/WorkspaceData.ts";
+import { awaitFailedSections } from "../../state/WorkspaceSections.ts";
 import { captureAppEvent, captureAppPageview } from "../../telemetry/PostHogClient.ts";
 import { LoadPublicConnectCommand } from "../AppCommands.ts";
 import {
@@ -31,6 +32,7 @@ import {
   syncSnapshotWorkspace,
   topOverlayClosePatch,
   updateActiveWorkspace,
+  updateWorkspaceById,
 } from "../AppHelpers.ts";
 import { dismissComposerOrWarn } from "./publish.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
@@ -404,7 +406,10 @@ export const chromeHandlers = {
       route,
       samlVerifyingDomain: false,
       samlVerifyingDomainWorkspaceId: null,
-      snapshot: nextSnapshot,
+      snapshot:
+        hydration !== undefined
+          ? updateWorkspaceById(nextSnapshot, workspace.id, awaitFailedSections)
+          : nextSnapshot,
       submittingModalWorkspaceId: null,
       ...(hydration !== undefined
         ? { workspaceHydrationSeq: hydration.workspaceHydrationSeq }

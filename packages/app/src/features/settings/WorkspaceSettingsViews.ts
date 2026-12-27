@@ -3,7 +3,6 @@ import { allSocialPlatforms } from "@peal/shared/Platforms";
 import type { PlanTier, XBillingMode } from "@peal/shared/Pricing";
 import {
   extraSocialAccounts,
-  isXPostingUnavailableOnPlan,
   monthlyPlanUsdCents,
   planRateCard,
   xApiCostCents,
@@ -37,10 +36,11 @@ import {
   socialPlatformMeta,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
-import { isMemberRole, parseLogTimestampMs } from "../../app/AppHelpers.ts";
+import { isMemberRole, parseLogTimestampMs, xPostingLimitsOf } from "../../app/AppHelpers.ts";
 import { formatAuditAction, formatAuditActor, isOpaqueId } from "../../app/AuditCopy.ts";
 import { isLongList } from "../../app/ListWindow.ts";
 import { supportedTimeZonesForSelect, formatDateTimeInZone } from "../../app/ScheduleTime.ts";
+import type { SectionNoticeContent } from "../../app/views/SectionNotice.ts";
 import type {
   ConnectionHealth,
   SampleAuditLog,
@@ -49,6 +49,7 @@ import type {
   SampleWorkspace,
 } from "../../state/WorkspaceData.ts";
 import { accountLimitOnPlan, activeConnections } from "../../state/WorkspaceData.ts";
+import { isPlanKnown } from "../../state/WorkspaceSections.ts";
 import { SettingsDisclosure } from "./SettingsDisclosure.ts";
 import { SettingsSaveRow } from "./SettingsSaveRow.ts";
 
@@ -361,6 +362,8 @@ export const WorkspaceGeneralSettingsView = <M>(
 interface WorkspaceConnectionsViewOptions<M> {
   readonly copiedFieldId?: string | null;
   readonly healthFilter: ConnectionsHealthFilter;
+  /** Shown instead of "No connections yet" when the connections haven't loaded. */
+  readonly notice?: SectionNoticeContent<M>;
   readonly onChangeHealthFilter: (filter: ConnectionsHealthFilter) => M;
   readonly onChangePlatformFilter: (filter: ConnectionsPlatformFilter) => M;
   readonly onChangeSearch: (query: string) => M;
@@ -408,6 +411,10 @@ const accountLimitNotice = (input: {
       body: `${planDisplayName[workspace.planTier]} covers ${String(limit)}. Paused accounts stay connected but don't publish. Upgrade to bring them back, or disconnect an active one to make room.`,
       title,
     };
+  }
+
+  if (!isPlanKnown(workspace)) {
+    return { body: "They stay connected but don't publish.", title };
   }
 
   const extraCents =
@@ -575,6 +582,7 @@ const renderConnectionRow = <M>(
         }),
       PealActionMenu(h, {
         ariaLabel: `Actions for ${connection.name}`,
+        key: `connection-menu-${connection.id}`,
         items: [
           ...(connection.platform === "x"
             ? [
@@ -622,6 +630,9 @@ const renderConnectionsListBody = <M>(
 ) => {
   if (sorted.length === 0) {
     const isEmpty = options.workspace.connections.length === 0;
+    if (isEmpty && options.notice !== undefined && options.notice !== null) {
+      return options.notice;
+    }
 
     return PealEmptyState(h, {
       action: [
@@ -700,17 +711,18 @@ export const WorkspaceConnectionsSettingsView = <M>(
 ) => {
   const { workspace } = options;
   // Reading X stats costs money, so it needs a plan with X posts or the workspace's own X app.
-  const xStatsUnavailable = isXPostingUnavailableOnPlan({
-    billingEnabled: options.serverBillingEnabled ?? workspace.planTier !== "selfHosted",
-    tier: workspace.planTier,
-    xBillingMode: workspace.xBillingMode,
-  });
+  const xStatsUnavailable = xPostingLimitsOf(
+    workspace,
+    options.serverBillingEnabled,
+  ).postsUnavailable;
   const sorted = filterAndSortConnections(options);
   const paused = workspace.connections.filter((connection) => connection.paused === true);
   const activeCount = activeConnections(workspace).length;
-  const limit = accountLimitOnPlan(workspace, workspace.planTier);
+  const planKnown = isPlanKnown(workspace);
+  const limit = planKnown ? accountLimitOnPlan(workspace, workspace.planTier) : null;
   const canResume = limit === null || activeCount < limit;
-  const canResumeAll = limit === null || workspace.connections.length <= limit;
+  // Resuming can add to the bill, so "Resume all" waits for a plan that says by how much.
+  const canResumeAll = planKnown && (limit === null || workspace.connections.length <= limit);
 
   return h.div.class("space-y-8").children(
     renderConnectionsPausedCallout(h, options, paused, activeCount, limit, canResumeAll),
@@ -738,6 +750,8 @@ export const WorkspaceConnectionsSettingsView = <M>(
 
 interface WorkspaceMembersViewOptions<M> {
   readonly copiedFieldId?: string | null;
+  /** Shown instead of "No members yet" when the members haven't loaded. */
+  readonly notice?: SectionNoticeContent<M>;
   readonly onChangeSearch: (query: string) => M;
   readonly onClearFilters: M;
   readonly onCloseMenus: M;
@@ -752,7 +766,7 @@ interface WorkspaceMembersViewOptions<M> {
   readonly workspace: SampleWorkspace;
 }
 
-const MEMBERS_GRID_CLASS = "md:grid-cols-[minmax(0,1fr)_9rem_4rem_2rem]";
+const MEMBERS_GRID_CLASS = "md:grid-cols-[minmax(0,1fr)_9rem_2rem]";
 
 const renderPersonAvatar = <M>(h: Html.H<M>, name: string) =>
   h.span
@@ -797,16 +811,11 @@ const renderMemberRow = <M>(
             size: "sm",
             value: member.role,
           }),
-      h.span
-        .class("text-gray-500 dark:text-obsidian-400")
-        .children(
-          h.span.class("md:hidden").children("MFA "),
-          member.mfaEnabled === true ? "On" : "Off",
-        ),
       h.div.class("flex justify-end max-md:ml-auto").children(
         !isSoleOwner &&
           PealActionMenu(h, {
             ariaLabel: `Actions for ${member.name}`,
+            key: `member-menu-${member.id}`,
             items: [
               {
                 danger: true,
@@ -844,28 +853,29 @@ export const WorkspaceMembersSettingsView = <M>(
         },
       }),
     members.length === 0
-      ? PealEmptyState(h, {
-          action: [
-            workspace.members.length > 0
-              ? PealButton(h, {
-                  children: ["Clear search"],
-                  onPress: options.onClearFilters,
-                  variant: "secondary",
-                })
-              : PealButton(h, {
-                  children: ["Invite member"],
-                  onPress: options.onOpenInviteModal,
-                  variant: "secondary",
-                }),
-          ],
-          icon: pealIcons.users,
-          title: workspace.members.length > 0 ? "No matching members" : "No members yet",
-        })
+      ? (options.notice ??
+          PealEmptyState(h, {
+            action: [
+              workspace.members.length > 0
+                ? PealButton(h, {
+                    children: ["Clear search"],
+                    onPress: options.onClearFilters,
+                    variant: "secondary",
+                  })
+                : PealButton(h, {
+                    children: ["Invite member"],
+                    onPress: options.onOpenInviteModal,
+                    variant: "secondary",
+                  }),
+            ],
+            icon: pealIcons.users,
+            title: workspace.members.length > 0 ? "No matching members" : "No members yet",
+          }))
       : PealTable(h, {
           children: members.map((member) =>
             renderMemberRow(h, options, member, member.role === "owner" && ownerCount <= 1),
           ),
-          columns: [{ label: "Name" }, { label: "Role" }, { label: "MFA" }, { label: "" }],
+          columns: [{ label: "Name" }, { label: "Role" }, { label: "" }],
           gridClassName: MEMBERS_GRID_CLASS,
         }),
     workspace.invitations.length > 0 &&

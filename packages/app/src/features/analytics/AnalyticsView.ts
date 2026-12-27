@@ -16,6 +16,7 @@ import {
 import type { Html } from "effect/ui/html";
 import { buildChartDateLabels } from "../../app/AppHelpers.ts";
 import { DEFAULT_LIST_PAGE_SIZE, memoizeLast, showMoreLabel } from "../../app/ListWindow.ts";
+import type { SectionNoticeContent } from "../../app/views/SectionNotice.ts";
 import type { SampleOrganicMetric } from "../../state/WorkspaceData.ts";
 
 export const ANALYTICS_PAGE_SIZE = DEFAULT_LIST_PAGE_SIZE;
@@ -30,6 +31,8 @@ interface AnalyticsViewOptions<M> {
   readonly hoveredChartIndex: number | null;
   readonly isDemoMode?: boolean;
   readonly metrics: readonly SampleOrganicMetric[];
+  /** Shown instead of "No analytics yet" when the numbers haven't loaded. */
+  readonly notice?: SectionNoticeContent<M>;
   readonly onDownloadCsv: M;
   readonly onHoverChartPoint: (index: number | null) => M;
   readonly onLoadMore?: M;
@@ -232,6 +235,10 @@ const renderAnalyticsEmptyState = <M>(h: Html.H<M>, options: AnalyticsViewOption
       icon: pealIcons.barChart3,
       title: "No matching posts",
     });
+  }
+
+  if (options.notice !== undefined && options.notice !== null) {
+    return options.notice;
   }
 
   return PealEmptyState(h, {
