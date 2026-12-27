@@ -1194,11 +1194,11 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         { LogsDataset: { name: "peal-prod-logs" } },
       ).pipe(Effect.provide(Alchemy.inMemoryState()));
       const backupFailedApl = yield* Output.evaluate(
-        readProp(compiled.resources, "BackupFailedMonitor", "aplQuery"),
+        readProp(compiled.resources, { key: "aplQuery", logicalId: "BackupFailedMonitor" }),
         { LogsDataset: { name: "peal-prod-logs" } },
       ).pipe(Effect.provide(Alchemy.inMemoryState()));
       const backupMissingApl = yield* Output.evaluate(
-        readProp(compiled.resources, "BackupMissingMonitor", "aplQuery"),
+        readProp(compiled.resources, { key: "aplQuery", logicalId: "BackupMissingMonitor" }),
         { LogsDataset: { name: "peal-prod-logs" } },
       ).pipe(Effect.provide(Alchemy.inMemoryState()));
 
@@ -1247,9 +1247,18 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         );
         assert.include(backupFailedApl, `column_ifexists("severity_number", 0) >= 17`);
       }
-      assert.equal(readProp(compiled.resources, "BackupFailedMonitor", "operator"), "Above");
-      assert.equal(readProp(compiled.resources, "BackupFailedMonitor", "threshold"), 0);
-      assert.equal(readProp(compiled.resources, "BackupFailedMonitor", "alertOnNoData"), false);
+      assert.equal(
+        readProp(compiled.resources, { key: "operator", logicalId: "BackupFailedMonitor" }),
+        "Above",
+      );
+      assert.equal(
+        readProp(compiled.resources, { key: "threshold", logicalId: "BackupFailedMonitor" }),
+        0,
+      );
+      assert.equal(
+        readProp(compiled.resources, { key: "alertOnNoData", logicalId: "BackupFailedMonitor" }),
+        false,
+      );
 
       assert.isTrue(Predicate.isString(backupMissingApl));
       if (Predicate.isString(backupMissingApl)) {
@@ -1264,11 +1273,20 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.include(backupMissingApl, "| summarize count()");
         assert.notInclude(backupMissingApl, "bin_auto");
       }
-      assert.equal(readProp(compiled.resources, "BackupMissingMonitor", "operator"), "Below");
-      assert.equal(readProp(compiled.resources, "BackupMissingMonitor", "threshold"), 1);
-      assert.equal(readProp(compiled.resources, "BackupMissingMonitor", "alertOnNoData"), true);
       assert.equal(
-        readProp(compiled.resources, "BackupMissingMonitor", "rangeMinutes"),
+        readProp(compiled.resources, { key: "operator", logicalId: "BackupMissingMonitor" }),
+        "Below",
+      );
+      assert.equal(
+        readProp(compiled.resources, { key: "threshold", logicalId: "BackupMissingMonitor" }),
+        1,
+      );
+      assert.equal(
+        readProp(compiled.resources, { key: "alertOnNoData", logicalId: "BackupMissingMonitor" }),
+        true,
+      );
+      assert.equal(
+        readProp(compiled.resources, { key: "rangeMinutes", logicalId: "BackupMissingMonitor" }),
         BACKUP_MISSING_RANGE_MINUTES,
       );
       const serverBackupScope = readFileSync(
