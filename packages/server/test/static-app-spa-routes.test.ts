@@ -177,17 +177,17 @@ describe("StaticAppSpaRoutes", () => {
     const fixture = makeFixture();
 
     try {
-      const res = await fixture.handler(
+      const response = await fixture.handler(
         new Request("http://peal.local/assets/email/peal-mark-v1.png", {
           headers: { "accept-encoding": "gzip, br", referer: "https://mail.example/" },
         }),
       );
 
-      expect(res.status).toBe(200);
-      expect(res.headers.get("content-type")).toBe("image/png");
-      expect(res.headers.get("content-encoding")).toBeNull();
-      expect(res.headers.get("cross-origin-resource-policy")).toBeNull();
-      expect(new Uint8Array(await res.arrayBuffer())).toEqual(LOGO_PNG);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("image/png");
+      expect(response.headers.get("content-encoding")).toBeNull();
+      expect(response.headers.get("cross-origin-resource-policy")).toBeNull();
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(LOGO_PNG);
     } finally {
       await fixture.dispose();
       fixture.cleanup();

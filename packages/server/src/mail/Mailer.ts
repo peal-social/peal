@@ -238,13 +238,9 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
     return {
       notifyReconnectRequired: Effect.fn(function* (args) {
         const reconnectUrl = `${config.appUrl.replace(/\/+$/, "")}/${encodeURIComponent(args.workspaceId)}/settings/connections?reconnect=${encodeURIComponent(args.socialAccountId)}`;
+        // Dying when the owners can't be read has the event delivered again, once the database answers.
         const ownerEmails = Option.isSome(maybeStore)
-          ? yield* (
-              maybeStore.value
-                .listOwnerEmails(args.workspaceId)
-                // Dying has the event delivered again, once the database answers.
-                .pipe(Effect.orDie)
-            )
+          ? yield* maybeStore.value.listOwnerEmails(args.workspaceId).pipe(Effect.orDie)
           : [];
         const fromDomain = config.emailFrom.split("@")[1]?.replace(/>.*$/u, "").trim();
         const fallbackRecipients =
