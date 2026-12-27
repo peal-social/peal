@@ -104,7 +104,7 @@ import { scheduleMediaDeletion } from "../workers/JobIds.ts";
 import { WEBHOOK_MAX_ATTEMPTS } from "../workers/WebhookDeliveryWorker.ts";
 import { enqueueWorkspaceWebhookEvent } from "../workers/WebhookEmitter.ts";
 import { ConnectVisitorMetadataSchema } from "./DomainSync.ts";
-import { randomTokenHex } from "./HttpHelpers.ts";
+import { INFRASTRUCTURE_FAILURES, randomTokenHex } from "./HttpHelpers.ts";
 import { resolveAdAppCredentials } from "./oauth/descriptors.ts";
 import type { BlueskyConnectFlowError } from "./OAuthConnectRoutes.ts";
 import { connectBlueskyAppPasswordAccount } from "./OAuthConnectRoutes.ts";
@@ -523,14 +523,6 @@ type AdDomainCallError = Effect.Error<
   >
 >;
 
-/** What a domain call can fail with besides what it rejects. The same request can work later. */
-const INFRASTRUCTURE_FAILURES = [
-  // These calls get a new command id each time, so asking again doesn't reuse this one.
-  "CommandIdReused",
-  "ConsistencyTimeout",
-  "RpcClientError",
-] as const;
-
 const callerSignedOutError = () =>
   new ApiUnauthorizedError({
     error: {
@@ -626,6 +618,37 @@ const amountMismatchError = () =>
       message:
         "The daily budget you approved is not the one this Change Sheet would set. Nothing was changed.",
       retryable: false,
+    },
+  });
+
+/** Logs why a Change Sheet couldn't be read, or its stored copy updated, after the domain changed it. */
+const logReadBackFailure =
+  (changeSheetId: string) =>
+  <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.tapError((err) =>
+        Effect.logWarning("Could not read back a changed Change Sheet").pipe(
+          Effect.annotateLogs({
+            changeSheetId,
+            errorTag: err._tag,
+            ...("reason" in err ? { reason: err.reason } : {}),
+          }),
+        ),
+      ),
+    );
+
+/**
+ * Answers a rejection or rollback that went through but couldn't be read back. The Change Sheet
+ * isn't missing. Sending the request again can't change anything twice: the domain rejects only a
+ * pending sheet and rolls back only a verified one, and refuses the rest with a 409.
+ */
+const changeSheetUnreadError = (changeSheetId: string, change: string) =>
+  new ApiServiceUnavailableError({
+    error: {
+      code: "UPSTREAM_UNAVAILABLE",
+      hint: "Read the Change Sheet to see its status. Sending this request again is safe: it answers 409 when there is nothing left to do.",
+      message: `Change Sheet "${changeSheetId}" ${change}, but Peal couldn't read it back.`,
+      retryable: true,
     },
   });
 
@@ -3632,7 +3655,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     status: "rejected",
                     workspaceId,
                   })
-                  .pipe(Effect.orElseSucceed(() => Option.none<AdChangeSheetDto>())),
+                  .pipe(
+                    logReadBackFailure(params.changeSheetId),
+                    Effect.orElseSucceed(() => Option.none<AdChangeSheetDto>()),
+                  ),
                 maybePealClient.value.WorkspaceAds.get(WorkspaceId.make(workspaceId), {
                   atLeast: {
                     stream: rejectedCommit.stream,
@@ -3640,6 +3666,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   },
                   headers: request.headers,
                 }).pipe(
+                  logReadBackFailure(params.changeSheetId),
                   Effect.orElseSucceed(() => null),
                   Effect.flatMap((view) =>
                     withChangeSheet(view, workspaceId, params.changeSheetId),
@@ -3657,13 +3684,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               view: updatedView,
             });
             if (merged === null) {
-              return yield* new ApiNotFoundError({
-                error: {
-                  code: "NOT_FOUND",
-                  message: `Change Sheet "${params.changeSheetId}" was not found.`,
-                  retryable: false,
-                },
-              });
+              return yield* changeSheetUnreadError(params.changeSheetId, "was rejected");
             }
 
             return { data: { ...merged, status: "rejected" as const } };
@@ -3764,6 +3785,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 headers: request.headers,
               },
             ).pipe(
+              logReadBackFailure(params.changeSheetId),
               Effect.orElseSucceed(() => null),
               Effect.flatMap((view) => withChangeSheet(view, workspaceId, params.changeSheetId)),
             );
@@ -3775,7 +3797,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 status: nextStatus,
                 workspaceId,
               })
-              .pipe(Effect.orElseSucceed(() => Option.none<AdChangeSheetDto>()));
+              .pipe(
+                logReadBackFailure(params.changeSheetId),
+                Effect.orElseSucceed(() => Option.none<AdChangeSheetDto>()),
+              );
 
             const nowMs = yield* Clock.currentTimeMillis;
             const merged = mergeDomainChangeSheet({
@@ -3785,13 +3810,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               view: updatedView,
             });
             if (merged === null) {
-              return yield* new ApiNotFoundError({
-                error: {
-                  code: "NOT_FOUND",
-                  message: `Change Sheet "${params.changeSheetId}" was not found.`,
-                  retryable: false,
-                },
-              });
+              return yield* changeSheetUnreadError(params.changeSheetId, "is being rolled back");
             }
 
             return { data: { ...merged, status: nextStatus } };

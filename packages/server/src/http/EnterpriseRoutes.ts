@@ -242,11 +242,9 @@ const verifyLocalMediaSignature = (
 
 const ALREADY_UPLOADED = { error: "This media was already uploaded; start a new upload" };
 
-const uploadNotReserved = (err: { readonly reason: string }) =>
-  HttpServerResponse.jsonUnsafe(
-    { error: `Media upload could not be recorded: ${err.reason}` },
-    { status: 503 },
-  );
+const uploadNotReserved = orUnavailableResponse(
+  "Peal couldn't record this upload. Try again in a moment.",
+);
 
 const toWebRequest = (
   request: HttpServerRequest.HttpServerRequest,
@@ -427,6 +425,10 @@ const clientIpHeader = (request: HttpServerRequest.HttpServerRequest): string =>
 
 const STORAGE_UNAVAILABLE = "Peal couldn't reach its file storage. Try again in a moment.";
 const SESSION_UNAVAILABLE = "Peal couldn't check your session. Try again in a moment.";
+const FILES_UNAVAILABLE = "Peal couldn't load this workspace's files. Try again in a moment.";
+const SETTINGS_UNAVAILABLE = "Peal couldn't load these settings. Try again in a moment.";
+/** Only for changes that can be sent again, whether or not the first try went through. */
+const CHANGE_UNFINISHED = "Peal couldn't finish this change. Try again in a moment.";
 
 /**
  * Enterprise HTTP routes layer:
@@ -481,9 +483,7 @@ export const EnterpriseRoutes = HttpRouter.use(
 
     const requireVerifiedDomain = (workspaceId: string) =>
       store.getSamlConfig(workspaceId).pipe(
-        Effect.mapError((err) =>
-          HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-        ),
+        orUnavailableResponse(SETTINGS_UNAVAILABLE),
         Effect.flatMap((saml) =>
           saml !== null && saml.domainVerified && saml.domain.length > 0
             ? Effect.void
@@ -775,7 +775,7 @@ export const EnterpriseRoutes = HttpRouter.use(
               publicUrl: browserPublicUrl,
               workspaceId: body.workspaceId,
             })
-            .pipe(Effect.mapError(uploadNotReserved));
+            .pipe(uploadNotReserved);
 
           return HttpServerResponse.jsonUnsafe({
             mediaAssetId: assetId,
@@ -826,7 +826,7 @@ export const EnterpriseRoutes = HttpRouter.use(
             publicUrl,
             workspaceId: body.workspaceId,
           })
-          .pipe(Effect.mapError(uploadNotReserved));
+          .pipe(uploadNotReserved);
         yield* uploadSessions
           .createUploadSession({
             byteSize: declaredBytes,
@@ -838,7 +838,7 @@ export const EnterpriseRoutes = HttpRouter.use(
             uploadId: undefined,
             workspaceId: body.workspaceId,
           })
-          .pipe(Effect.mapError(uploadNotReserved));
+          .pipe(uploadNotReserved);
 
         return HttpServerResponse.jsonUnsafe({
           bucket: "peal-local-media",
@@ -892,7 +892,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         yield* Effect.gen(function* () {
           const claimed = yield* uploadSessions
             .claimUploadSessionTransition({ mediaId, targetStatus: "completing", workspaceId })
-            .pipe(Effect.mapError(uploadNotReserved));
+            .pipe(uploadNotReserved);
           if (claimed.kind !== "claimed") {
             return yield* Effect.fail(
               HttpServerResponse.jsonUnsafe(ALREADY_UPLOADED, { status: 409 }),
@@ -968,7 +968,7 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         const reserved = yield* uploadSessions
           .getUploadSession(workspaceId, assetId)
-          .pipe(Effect.mapError(uploadNotReserved));
+          .pipe(uploadNotReserved);
         if (Option.isNone(reserved)) {
           return HttpServerResponse.jsonUnsafe(
             { error: "No upload was started for this media" },
@@ -1122,11 +1122,7 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         const asset = yield* store
           .getMediaAsset(workspaceId, assetId)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+          .pipe(orUnavailableResponse(FILES_UNAVAILABLE));
 
         if (!isOwnedMediaAsset(asset, workspaceId)) {
           return HttpServerResponse.jsonUnsafe({ error: "Media asset not found" }, { status: 404 });
@@ -1135,11 +1131,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         if (hasS3Credentials(config)) {
           const signedUrl = yield* mediaStorage
             .presignDownload(asset.objectKey, 900)
-            .pipe(
-              Effect.mapError((err) =>
-                HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-              ),
-            );
+            .pipe(orUnavailableResponse(STORAGE_UNAVAILABLE));
 
           return HttpServerResponse.empty({ status: 302 }).pipe(
             HttpServerResponse.setHeader("location", signedUrl),
@@ -1197,11 +1189,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           lookupIds === null
             ? store.listMediaAssets(workspaceId, 200)
             : store.listMediaAssetsByIds(workspaceId, lookupIds)
-        ).pipe(
-          Effect.mapError((err) =>
-            HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-          ),
-        );
+        ).pipe(orUnavailableResponse(FILES_UNAVAILABLE));
 
         return HttpServerResponse.jsonUnsafe({
           mediaAssets: assets.map((record) => ({
@@ -1243,9 +1231,7 @@ export const EnterpriseRoutes = HttpRouter.use(
               store.getWorkspaceBilling(workspaceId),
             ],
             { concurrency: 8 },
-          ).pipe(
-            orUnavailableResponse("Peal couldn't load these settings. Try again in a moment."),
-          );
+          ).pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
 
         const resolvedSaml = saml ?? defaultSamlConfig(workspaceId, config.apiUrl);
         const resolvedScim = scimCfg ?? defaultScimConfig(workspaceId, config.apiUrl);
@@ -1307,11 +1293,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         const base = defaultSamlConfig(workspaceId, config.apiUrl);
         const existing = yield* store
           .getSamlConfig(workspaceId)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+          .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
 
         const normalizedDomain = (body.domain ?? existing?.domain ?? "").trim().toLowerCase();
         const normalizedMetadataUrl = (body.metadataUrl ?? existing?.metadataUrl ?? "").trim();
@@ -1403,11 +1385,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         if (!updated.enabled || updated.domain.length === 0) {
           yield* betterAuth
             .disableSamlProvider(updated.providerId)
-            .pipe(
-              Effect.mapError((err) =>
-                HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-              ),
-            );
+            .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
         } else {
           const regOutcome = yield* betterAuth
             .registerSamlProvider({
@@ -1430,21 +1408,11 @@ export const EnterpriseRoutes = HttpRouter.use(
             registrationError = regOutcome;
             yield* betterAuth
               .disableSamlProvider(updated.providerId)
-              .pipe(
-                Effect.mapError((err) =>
-                  HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-                ),
-              );
+              .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
           }
         }
 
-        yield* store
-          .upsertSamlConfig(updated)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+        yield* store.upsertSamlConfig(updated).pipe(orUnavailableResponse(CHANGE_UNFINISHED));
 
         yield* recordOwnerAudit({
           action: updated.enabled ? "security.saml.enabled" : "security.saml.updated",
@@ -1478,11 +1446,7 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         const existing = yield* store
           .getSamlConfig(workspaceId)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+          .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
 
         if (existing === null || existing.domain.length === 0 || !existing.verificationToken) {
           return HttpServerResponse.jsonUnsafe(
@@ -1540,29 +1504,15 @@ export const EnterpriseRoutes = HttpRouter.use(
             registrationError = regOutcome;
             yield* betterAuth
               .disableSamlProvider(updated.providerId)
-              .pipe(
-                Effect.mapError((err) =>
-                  HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-                ),
-              );
+              .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
           }
         } else {
           yield* betterAuth
             .disableSamlProvider(updated.providerId)
-            .pipe(
-              Effect.mapError((err) =>
-                HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-              ),
-            );
+            .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
         }
 
-        yield* store
-          .upsertSamlConfig(updated)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+        yield* store.upsertSamlConfig(updated).pipe(orUnavailableResponse(CHANGE_UNFINISHED));
 
         yield* recordOwnerAudit({
           action: "security.saml.domain_verified",
@@ -1597,11 +1547,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         }
         const existingRow = yield* store
           .getScimConfig(workspaceId)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+          .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
         const existing = existingRow ?? defaultScimConfig(workspaceId, config.apiUrl);
 
         const updated: EnterpriseScimRecord = {
@@ -1609,13 +1555,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           enabled: body.enabled,
         };
 
-        yield* store
-          .upsertScimConfig(updated)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+        yield* store.upsertScimConfig(updated).pipe(orUnavailableResponse(CHANGE_UNFINISHED));
 
         yield* recordOwnerAudit({
           action: updated.enabled ? "security.scim.enabled" : "security.scim.disabled",
@@ -1651,11 +1591,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         yield* requireVerifiedDomain(workspaceId);
         const existingRow = yield* store
           .getScimConfig(workspaceId)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+          .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
         const existing = existingRow ?? defaultScimConfig(workspaceId, config.apiUrl);
 
         const rawToken = `peal_scim_${randomTokenHex(24)}`;
@@ -1672,13 +1608,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           tokenPrefix,
         };
 
-        yield* store
-          .upsertScimConfig(updated)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+        yield* store.upsertScimConfig(updated).pipe(orUnavailableResponse(CHANGE_UNFINISHED));
 
         yield* recordOwnerAudit({
           action: "security.scim.token_rotated",
@@ -1737,11 +1667,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         }
         const registered = yield* betterAuth
           .registerOAuthApp({ name, redirectUri, scopes })
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+          .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
 
         const nowMs = yield* Clock.currentTimeMillis;
         const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
@@ -1770,9 +1696,7 @@ export const EnterpriseRoutes = HttpRouter.use(
                 ),
               ),
           ),
-          Effect.mapError((err) =>
-            HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-          ),
+          orUnavailableResponse(CHANGE_UNFINISHED),
         );
 
         yield* recordOwnerAudit({
@@ -1807,11 +1731,7 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         const apps = yield* store
           .listOAuthApps(workspaceId)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+          .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
         const existingApp = apps.find((entry) => entry.id === appId);
         if (existingApp === undefined) {
           return HttpServerResponse.jsonUnsafe(
@@ -1822,18 +1742,10 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         yield* betterAuth
           .revokeOAuthClientStrict(existingApp.clientId)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 502 }),
-            ),
-          );
+          .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
         yield* store
           .revokeOAuthApp(workspaceId, appId)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+          .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
 
         yield* recordOwnerAudit({
           action: "oauth_app.revoked",
@@ -1861,11 +1773,7 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         const apps = yield* store
           .listOAuthApps(workspaceId)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+          .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
         const existingApp = apps.find((entry) => entry.id === appId);
         if (existingApp === undefined) {
           return HttpServerResponse.jsonUnsafe(
@@ -1876,18 +1784,10 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         yield* betterAuth
           .revokeOAuthClientStrict(existingApp.clientId)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 502 }),
-            ),
-          );
+          .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
         yield* store
           .deleteOAuthApp(workspaceId, appId)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+          .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
 
         yield* recordOwnerAudit({
           action: "oauth_app.deleted",
@@ -1908,22 +1808,15 @@ export const EnterpriseRoutes = HttpRouter.use(
 
     // Grants given on the consent page: a person's own, and for owners every agent in the workspace.
     const listGrants = (owner: OAuthGrantOwner) =>
-      betterAuth.listOAuthGrants(owner).pipe(
-        Effect.mapBoth({
-          onFailure: (err) => HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 502 }),
-          onSuccess: oauthGrantsResponse,
-        }),
-      );
+      betterAuth
+        .listOAuthGrants(owner)
+        .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE), Effect.map(oauthGrantsResponse));
 
     const revokeGrant = (grantId: string, userId: string, owner: OAuthGrantOwner) =>
       Effect.gen(function* () {
         const revoked = yield* betterAuth
           .revokeOAuthGrant(grantId, owner)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 502 }),
-            ),
-          );
+          .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
         if (revoked === null) {
           return HttpServerResponse.jsonUnsafe(
             { error: "Connected app not found" },
@@ -2037,11 +1930,7 @@ export const EnterpriseRoutes = HttpRouter.use(
             userId: owner.userId,
             workspaceId,
           })
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+          .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
 
         yield* recordOwnerAudit({
           action: "api_key.created",
@@ -2082,11 +1971,7 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         const existingKeys = yield* store
           .listApiKeys(workspaceId)
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+          .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
 
         if (!existingKeys.some((item) => item.id === keyId)) {
           return HttpServerResponse.jsonUnsafe(
@@ -2097,11 +1982,7 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         yield* auth
           .revokeApiKey(WorkspaceId.make(workspaceId), ApiKeyId.make(keyId))
-          .pipe(
-            Effect.mapError((err) =>
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 500 }),
-            ),
-          );
+          .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
 
         yield* recordOwnerAudit({
           action: "api_key.revoked",

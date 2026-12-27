@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { SignInCheckUnavailable } from "@peal/domain";
 import { PostTargetId, SocialAccountId } from "@peal/shared/Ids";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -96,6 +97,24 @@ describe("review approvals are tied to the content that was reviewed", () => {
       expect(
         (yield* decide(server, batch.token, "post_a", reloaded.get("post_a") ?? "")).status,
       ).toBe(200);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("asks for the same decision again when the domain couldn't check the link", () =>
+    Effect.gen(function* () {
+      const server = yield* makeReviewServer();
+      yield* server.createPost("post_a", "Reviewed copy");
+      const batch = yield* shareBatch(server, ["post_a"]);
+      const digest = (yield* openBatch(server, batch.token)).get("post_a") ?? "";
+
+      const { RecordReviewDecision } = server.peal;
+      Object.assign(server.peal, {
+        RecordReviewDecision: () =>
+          Effect.fail(new SignInCheckUnavailable({ reason: "synthetic outage" })),
+      });
+      expect((yield* decide(server, batch.token, "post_a", digest)).status).toBe(503);
+      Object.assign(server.peal, { RecordReviewDecision });
+      expect((yield* decide(server, batch.token, "post_a", digest)).status).toBe(200);
     }).pipe(Effect.scoped),
   );
 

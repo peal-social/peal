@@ -53,6 +53,7 @@ import {
   requireHumanOwnerActor,
   requireSignedInHumanActor,
   requireWorkspaceMemberActor,
+  unavailableResponse,
 } from "./HttpHelpers.ts";
 import {
   enforceSocialStartPlanLimit,
@@ -428,6 +429,8 @@ const resolveConnectStartRedirect = (input: {
   };
 };
 
+const LINK_UNAVAILABLE = "Peal couldn't check this link. Try again in a moment.";
+
 /** How many accounts the workspace behind a public link can use, and whether it is full. */
 const readAccountLimit = (
   store: OperationalStore["Service"],
@@ -478,6 +481,10 @@ export const PublicVisitorRoutes = HttpRouter.use(
         Effect.provideService(PealApi.Client, peal),
         Effect.provideService(Mailer, mailer),
       );
+
+    /** The link behind a token, or `null` for none. One that can't be looked up may still work. */
+    const findVisitorLink = (tokenHash: string) =>
+      store.findVisitorTokenByHash(tokenHash).pipe(orUnavailableResponse(LINK_UNAVAILABLE));
 
     // 1. Atomic Workspace Bootstrap (creates Workspace + BillingAccount + Membership + Billing snapshot)
     yield* router.add("POST", "/api/workspaces/bootstrap", (request) =>
@@ -799,9 +806,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
           }
 
           const tokenHash = yield* sha256Hex(rawToken);
-          const record = yield* store
-            .findVisitorTokenByHash(tokenHash)
-            .pipe(Effect.orElseSucceed(() => null));
+          const record = yield* findVisitorLink(tokenHash);
           const nowMs = yield* Clock.currentTimeMillis;
 
           if (
@@ -894,7 +899,10 @@ export const PublicVisitorRoutes = HttpRouter.use(
             title: meta.title,
             workspaceId: record.workspaceId,
           });
-        }).pipe(withServices),
+        }).pipe(
+          Effect.catch((res) => Effect.succeed(res)),
+          withServices,
+        ),
       { redactedParams: ["token"] },
     );
 
@@ -907,9 +915,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
           const params = yield* HttpRouter.params;
           const rawToken = params["token"] ?? "";
           const tokenHash = yield* sha256Hex(rawToken);
-          const record = yield* store
-            .findVisitorTokenByHash(tokenHash)
-            .pipe(Effect.orElseSucceed(() => null));
+          const record = yield* findVisitorLink(tokenHash);
           const nowMs = yield* Clock.currentTimeMillis;
 
           if (
@@ -989,6 +995,10 @@ export const PublicVisitorRoutes = HttpRouter.use(
                 if (err._tag === "PostContentChanged") {
                   return contentChangedResponse;
                 }
+                // The domain looks the link up again before it records anything.
+                if (err._tag === "SignInCheckUnavailable") {
+                  return unavailableResponse(LINK_UNAVAILABLE);
+                }
 
                 return HttpServerResponse.jsonUnsafe(
                   {
@@ -1031,9 +1041,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
           }
 
           const tokenHash = yield* sha256Hex(rawToken);
-          const record = yield* store
-            .findVisitorTokenByHash(tokenHash)
-            .pipe(Effect.orElseSucceed(() => null));
+          const record = yield* findVisitorLink(tokenHash);
           const nowMs = yield* Clock.currentTimeMillis;
 
           if (
@@ -1068,7 +1076,10 @@ export const PublicVisitorRoutes = HttpRouter.use(
             maxUses: meta.maxUses,
             workspaceId: record.workspaceId,
           });
-        }).pipe(withServices),
+        }).pipe(
+          Effect.catch((res) => Effect.succeed(res)),
+          withServices,
+        ),
       { redactedParams: ["token"] },
     );
 
@@ -1090,9 +1101,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
           }
 
           const tokenHash = yield* sha256Hex(rawToken);
-          const record = yield* store
-            .findVisitorTokenByHash(tokenHash)
-            .pipe(Effect.orElseSucceed(() => null));
+          const record = yield* findVisitorLink(tokenHash);
           const nowMs = yield* Clock.currentTimeMillis;
 
           if (
@@ -1199,9 +1208,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
           }
 
           const tokenHash = yield* sha256Hex(rawToken);
-          const record = yield* store
-            .findVisitorTokenByHash(tokenHash)
-            .pipe(Effect.orElseSucceed(() => null));
+          const record = yield* findVisitorLink(tokenHash);
           const nowMs = yield* Clock.currentTimeMillis;
 
           if (

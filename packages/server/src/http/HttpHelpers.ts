@@ -47,25 +47,35 @@ export const sha256Base64Url = (value: string): Effect.Effect<string> =>
     return globalThis.btoa(binary).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
   });
 
-/** Something Peal reads from didn't answer. The same request can work a moment later. */
+/** Something Peal depends on didn't answer. The same request can work a moment later. */
 export const unavailableResponse = (error: string): HttpServerResponse.HttpServerResponse =>
   HttpServerResponse.jsonUnsafe({ error }, { status: 503 });
 
 /**
- * Answers a read that failed with a 503 and `error`, so it is never taken for one that found
- * nothing. The real reason can hold SQL, so it is only logged.
+ * Answers a read or write that failed with a 503 and `error`, so it is never taken for one that
+ * found nothing or was refused. The real reason can hold SQL, so it is only logged.
  */
 export const orUnavailableResponse =
   (error: string) =>
   <A, E extends { readonly reason: string }, R>(
-    read: Effect.Effect<A, E, R>,
+    effect: Effect.Effect<A, E, R>,
   ): Effect.Effect<A, HttpServerResponse.HttpServerResponse, R> =>
-    read.pipe(
+    effect.pipe(
       Effect.tapError(({ reason }) =>
-        Effect.logError("A read failed").pipe(Effect.annotateLogs({ answer: error, reason })),
+        Effect.logError("A read or write failed").pipe(
+          Effect.annotateLogs({ answer: error, reason }),
+        ),
       ),
       Effect.mapError(() => unavailableResponse(error)),
     );
+
+/** What a domain call can fail with besides what it rejects. The same request can work later. */
+export const INFRASTRUCTURE_FAILURES = [
+  // These calls get a new command id each time, so asking again doesn't reuse this one.
+  "CommandIdReused",
+  "ConsistencyTimeout",
+  "RpcClientError",
+] as const;
 
 export const isSafeIdentifier = (value: string): boolean => SAFE_ID_PATTERN.test(value);
 

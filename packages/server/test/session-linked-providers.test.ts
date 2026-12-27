@@ -496,12 +496,18 @@ const makeOutageServer = Effect.gen(function* () {
   adapter.findOne = (params) =>
     brokenModels.has(params.model) ? Promise.reject(new Error(SQL_REASON)) : findOne(params);
 
-  const request = (path: string, headers: Readonly<Record<string, string>>, body?: string) =>
+  const request = (
+    path: string,
+    headers: Readonly<Record<string, string>>,
+    body?: string,
+    method = body === undefined ? "GET" : "POST",
+  ) =>
     Effect.promise(async () => {
       const res = await srv.handler(
         new Request(`${API_URL}${path}`, {
           headers: { "content-type": "application/json", origin: APP_URL, ...headers },
-          ...(body === undefined ? {} : { body, method: "POST" }),
+          method,
+          ...(body === undefined ? {} : { body }),
         }),
       );
 
@@ -702,6 +708,98 @@ describe("the enterprise settings of a workspace", () => {
         expect({ read, status: res.status }).toEqual({ read, status: 503 });
         expect(res.text).not.toContain("SELECT");
         srv.broken.clear();
+      }
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("workspace settings and files that can't be read or saved", () => {
+  const settings = "/api/enterprise/ws_outage";
+  const newKey = JSON.stringify({ name: "Synthetic key", scopes: ["workspace:read"] });
+  const newApp = JSON.stringify({
+    name: "Synthetic app",
+    redirectUri: "https://app.synthetic.example/callback",
+    scopes: ["workspace:read"],
+  });
+  const saml = JSON.stringify({ enabled: false });
+  const scim = JSON.stringify({ enabled: false });
+  const upload = JSON.stringify({
+    byteSize: 100,
+    filename: "a.png",
+    mimeType: "image/png",
+    workspaceId: "ws_outage",
+  });
+  const calls: readonly (readonly [broken: string, method: string, path: string, body?: string])[] =
+    [
+      ["getSamlConfig", "PUT", `${settings}/saml`, saml],
+      ["upsertSamlConfig", "PUT", `${settings}/saml`, saml],
+      ["getSamlConfig", "POST", `${settings}/saml/verify-domain`],
+      ["getSamlConfig", "POST", `${settings}/scim/toggle`, JSON.stringify({ enabled: true })],
+      ["getScimConfig", "POST", `${settings}/scim/toggle`, scim],
+      ["upsertScimConfig", "POST", `${settings}/scim/toggle`, scim],
+      ["getSamlConfig", "POST", `${settings}/scim/rotate-token`],
+      ["createOAuthApp", "POST", `${settings}/oauth-apps`, newApp],
+      ["listOAuthApps", "POST", `${settings}/oauth-apps/oapp_unread/revoke`],
+      ["listOAuthApps", "DELETE", `${settings}/oauth-apps/oapp_unread`],
+      ["saveApiKey", "POST", `${settings}/api-keys`, newKey],
+      ["listApiKeys", "DELETE", `${settings}/api-keys/key_unread`],
+      ["listMediaAssets", "GET", "/api/media/ws_outage"],
+      ["listMediaAssetsByIds", "GET", "/api/media/ws_outage?ids=med_unread"],
+      ["getMediaAsset", "GET", "/api/media/view/ws_outage/med_unread"],
+      ["saveMediaAsset", "POST", "/api/media/presign", upload],
+    ];
+
+  it.live("are answered with a retryable 503 that tells nothing about the store", () =>
+    Effect.gen(function* () {
+      const srv = yield* makeOutageServer;
+
+      for (const [method, verb, path, body] of calls) {
+        srv.broken.add(method);
+        const res = yield* srv.request(path, { cookie: srv.cookie }, body, verb);
+        srv.broken.clear();
+        expect({ method, path, status: res.status }).toEqual({ method, path, status: 503 });
+        expect(res.text).toContain("Try again in a moment.");
+        expect(res.text).not.toContain("SELECT");
+      }
+
+      // The same requests are answered for what they are once the store works.
+      const statuses = yield* Effect.forEach(
+        [
+          srv.request(
+            `${settings}/api-keys/key_unread`,
+            { cookie: srv.cookie },
+            undefined,
+            "DELETE",
+          ),
+          srv.request(`${settings}/api-keys`, { cookie: srv.cookie }, newKey),
+          srv.request("/api/media/view/ws_outage/med_unread", { cookie: srv.cookie }),
+        ],
+        Effect.map(({ status }) => status),
+        { concurrency: 1 },
+      );
+      expect(statuses).toEqual([404, 201, 404]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("don't tell why Better Auth couldn't list or remove a connected app", () =>
+    Effect.gen(function* () {
+      const srv = yield* makeOutageServer;
+      const { adapter } = yield* Effect.promise(() => srv.betterAuth.auth.$context);
+      adapter.findMany = () => Promise.reject(new Error(SQL_REASON));
+      srv.brokenModels.add("oauthConsent");
+
+      const answers = [
+        yield* srv.request(`${settings}/oauth-grants`, { cookie: srv.cookie }),
+        yield* srv.request(
+          `${settings}/oauth-grants/grant_unread`,
+          { cookie: srv.cookie },
+          undefined,
+          "DELETE",
+        ),
+      ];
+      for (const { status, text } of answers) {
+        expect(status).toBe(503);
+        expect(text).not.toContain("SELECT");
       }
     }).pipe(Effect.scoped),
   );

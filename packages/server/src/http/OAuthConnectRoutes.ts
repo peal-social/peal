@@ -50,6 +50,7 @@ import { redactTelemetryText } from "../telemetry/Observability.ts";
 import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogService.ts";
 import { ConnectVisitorMetadataSchema } from "./DomainSync.ts";
 import {
+  INFRASTRUCTURE_FAILURES,
   orUnavailableResponse,
   randomBase64Url,
   randomTokenHex,
@@ -447,27 +448,54 @@ const resolveMaxSocialAccounts = (input: {
     .getWorkspaceBilling(input.workspaceId)
     .pipe(Effect.map((billing) => workspaceAccountLimit(billing, input.config.billingEnabled)));
 
+/** Peal couldn't read what a flow depends on, so it ends without an account, and can start again. */
+const temporarilyUnavailable = ({ reason }: { readonly reason: string }) =>
+  ({ errorCode: "temporarily_unavailable", reason }) as const;
+
 /**
- * Whether the person who started a flow may still finish it. Consent happens on the provider's
- * site, and the owner can be removed or demoted meanwhile. A connect link or session carries its
- * own permission, which {@link validateAndRedeemConnectVisitor} checks.
+ * Why the person who started a flow may not finish it, or `null` if they may. Consent happens on the
+ * provider's site, and the owner can be removed or demoted meanwhile. A connect link or session
+ * carries its own permission, which {@link validateAndRedeemConnectVisitor} checks.
  */
-const mayFinishOAuthFlow = (
+const findFlowRefusal = (
   store: OperationalStore["Service"],
   oauthState: OAuthConnectStateRecord,
-): Effect.Effect<boolean> => {
+): Effect.Effect<
+  | { readonly errorCode: "not_authorized" }
+  | { readonly errorCode: "temporarily_unavailable"; readonly reason: string }
+  | null
+> => {
   if (oauthState.connectTokenHash !== null) {
-    return Effect.succeed(true);
+    return Effect.succeed(null);
   }
+  const notAuthorized = { errorCode: "not_authorized" } as const;
   const userId = oauthState.initiatedByUserId ?? null;
 
   return userId === null
-    ? Effect.succeed(false)
+    ? Effect.succeed(notAuthorized)
     : store.getMembership(oauthState.workspaceId, userId).pipe(
-        Effect.map((membership) => membership?.role === "owner"),
-        Effect.orElseSucceed(() => false),
+        Effect.map((membership) => (membership?.role === "owner" ? null : notAuthorized)),
+        Effect.catch((err) => Effect.succeed(temporarilyUnavailable(err))),
       );
 };
+
+/**
+ * Uses up the state a callback came back with, or answers `null` for one that is unknown, expired or
+ * already used. When the store fails, nobody knows where the flow started, so it can't be sent back
+ * there. The caller keeps its state cookie: reloading the page asks the store again, which still
+ * accepts each state only once.
+ */
+const consumeCallbackState = (
+  store: OperationalStore["Service"],
+  state: string,
+  expected: { readonly kind: "ad" | "social"; readonly provider: AdNetwork | SocialPlatform },
+): Effect.Effect<OAuthConnectStateRecord | null, HttpServerResponse.HttpServerResponse> =>
+  store.consumeOAuthState(state, expected).pipe(
+    Effect.tapError((err) => recordOAuthFailure({ ...expected, ...temporarilyUnavailable(err) })),
+    Effect.mapError(() =>
+      unavailableResponse("Peal couldn't finish connecting this account. Reload this page."),
+    ),
+  );
 
 const BYO_X_CLIENT_CHANGED_REASON =
   "The X app this account was connected with was changed or removed. Reconnect the account to keep publishing.";
@@ -642,7 +670,42 @@ type ConnectVisitorRedemptionResult =
       /** Single-use connect session this callback claimed, for {@link settleClaimedSession}. */
       readonly session: ClaimedConnectSession | null;
     }
-  | { readonly errorCode: "connect_link_invalid" | "connect_link_exhausted"; readonly ok: false };
+  | {
+      readonly ok: false;
+      readonly refusal:
+        | { readonly errorCode: "connect_link_exhausted" | "connect_link_invalid" }
+        | { readonly errorCode: "temporarily_unavailable"; readonly reason: string };
+    };
+
+const LINK_INVALID = {
+  ok: false,
+  refusal: { errorCode: "connect_link_invalid" },
+} as const;
+
+/**
+ * Tells a link that takes no more accounts from a use that couldn't be counted. A use whose answer
+ * got lost may have been counted all the same. It isn't given back, so a link never gets more uses
+ * than its owner allowed.
+ */
+const linkUseRefusal = (
+  err: Effect.Error<ReturnType<(typeof PealApi.Client)["Service"]["RecordConnectLinkUse"]>>,
+) =>
+  Match.value(err).pipe(
+    Match.tag("SignInCheckUnavailable", ...INFRASTRUCTURE_FAILURES, ({ _tag }) =>
+      temporarilyUnavailable({ reason: `RecordConnectLinkUse failed with ${_tag}` }),
+    ),
+    Match.tag(
+      "ConnectLinkExhausted",
+      "ConnectLinkExpired",
+      "ConnectLinkNotFound",
+      "ConnectLinkRevokedError",
+      "Forbidden",
+      "InvalidConnectToken",
+      "NotSignedIn",
+      () => ({ errorCode: "connect_link_exhausted" }) as const,
+    ),
+    Match.exhaustive,
+  );
 
 const validateAndRedeemConnectVisitor = (input: {
   readonly connectedLabel: string;
@@ -663,16 +726,14 @@ const validateAndRedeemConnectVisitor = (input: {
       return { ok: true as const, profileId: undefined, session: null };
     }
 
-    const visitor = yield* input.store
-      .findVisitorTokenByHash(input.connectTokenHash)
-      .pipe(Effect.orElseSucceed(() => null));
+    const visitor = yield* input.store.findVisitorTokenByHash(input.connectTokenHash);
     if (
       visitor === null ||
       visitor.kind !== "connect" ||
       visitor.revoked ||
       visitor.expiresAtMs <= input.nowMs
     ) {
-      return { errorCode: "connect_link_invalid" as const, ok: false as const };
+      return LINK_INVALID;
     }
 
     const visitorMeta = yield* Schema.decodeEffect(ConnectVisitorMetadataSchema)(
@@ -684,7 +745,7 @@ const validateAndRedeemConnectVisitor = (input: {
         ? visitorMeta.allowedPlatforms.some((p) => p === input.provider)
         : visitorMeta.allowedAdNetworks.some((n) => n === input.provider));
     if (!providerAllowed) {
-      return { errorCode: "connect_link_invalid" as const, ok: false as const };
+      return LINK_INVALID;
     }
 
     const profileId =
@@ -694,12 +755,10 @@ const validateAndRedeemConnectVisitor = (input: {
     const expectedSessionKind =
       input.kind === "social" ? "social_connect_session" : "ad_connect_session";
     if (visitorMeta.sessionKind === expectedSessionKind) {
-      const claimedAtMs = yield* input.store
-        .claimConnectSession(input.connectTokenHash)
-        .pipe(Effect.orElseSucceed(() => null));
+      const claimedAtMs = yield* input.store.claimConnectSession(input.connectTokenHash);
 
       return claimedAtMs === null
-        ? { errorCode: "connect_link_invalid" as const, ok: false as const }
+        ? LINK_INVALID
         : {
             ok: true as const,
             profileId,
@@ -711,7 +770,7 @@ const validateAndRedeemConnectVisitor = (input: {
           };
     }
 
-    const useOutcome = yield* input.peal
+    return yield* input.peal
       .RecordConnectLinkUse(
         new RecordConnectLinkUse({
           connectedLabel: input.connectedLabel,
@@ -720,14 +779,17 @@ const validateAndRedeemConnectVisitor = (input: {
         }),
         { headers: input.sysHeaders },
       )
-      .pipe(Effect.result);
-
-    if (Result.isFailure(useOutcome)) {
-      return { errorCode: "connect_link_exhausted" as const, ok: false as const };
-    }
-
-    return { ok: true as const, profileId, session: null };
-  });
+      .pipe(
+        Effect.match({
+          onFailure: (err) => ({ ok: false as const, refusal: linkUseRefusal(err) }),
+          onSuccess: () => ({ ok: true as const, profileId, session: null }),
+        }),
+      );
+  }).pipe(
+    Effect.catch((err) =>
+      Effect.succeed({ ok: false as const, refusal: temporarilyUnavailable(err) }),
+    ),
+  );
 
 const SESSION_REVOKE_RETRY_SCHEDULE = Schedule.exponential("100 millis").pipe(
   Schedule.upTo({ times: 3 }),
@@ -2003,9 +2065,10 @@ export const OAuthConnectRoutes = HttpRouter.use(
                 { status: 400 },
               );
             }
-            const consumed = yield* store
-              .consumeOAuthState(stateParam, { kind: "social", provider: platform })
-              .pipe(Effect.orElseSucceed(() => null));
+            const consumed = yield* consumeCallbackState(store, stateParam, {
+              kind: "social",
+              provider: platform,
+            });
             if (consumed !== null && consumed.kind === "social" && consumed.provider === platform) {
               yield* recordOAuthFailure({
                 errorCode: oauthError,
@@ -2049,9 +2112,10 @@ export const OAuthConnectRoutes = HttpRouter.use(
           );
         }
 
-        const oauthState = yield* store
-          .consumeOAuthState(stateParam, { kind: "social", provider: platform })
-          .pipe(Effect.orElseSucceed(() => null));
+        const oauthState = yield* consumeCallbackState(store, stateParam, {
+          kind: "social",
+          provider: platform,
+        });
         if (
           oauthState === null ||
           oauthState.kind !== "social" ||
@@ -2242,9 +2306,10 @@ export const OAuthConnectRoutes = HttpRouter.use(
           );
         }
 
-        if (!(yield* mayFinishOAuthFlow(store, oauthState))) {
+        const refusal = yield* findFlowRefusal(store, oauthState);
+        if (refusal !== null) {
           return yield* redirectOAuthFailure({
-            errorCode: "not_authorized",
+            ...refusal,
             kind: "social",
             provider: platform,
             redirectAfter: oauthState.redirectAfter,
@@ -2285,10 +2350,9 @@ export const OAuthConnectRoutes = HttpRouter.use(
         }).pipe(Effect.result);
         if (Result.isFailure(roomCheck)) {
           return yield* redirectOAuthFailure({
-            errorCode: "temporarily_unavailable",
+            ...temporarilyUnavailable(roomCheck.failure),
             kind: "social",
             provider: platform,
-            reason: roomCheck.failure.reason,
             redirectAfter: oauthState.redirectAfter,
             respond,
           });
@@ -2321,7 +2385,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
         });
         if (!visitorRedemption.ok) {
           return yield* redirectOAuthFailure({
-            errorCode: visitorRedemption.errorCode,
+            ...visitorRedemption.refusal,
             kind: "social",
             provider: platform,
             redirectAfter: oauthState.redirectAfter,
@@ -2781,9 +2845,10 @@ export const OAuthConnectRoutes = HttpRouter.use(
                 { status: 400 },
               );
             }
-            const consumed = yield* store
-              .consumeOAuthState(stateParam, { kind: "ad", provider: network })
-              .pipe(Effect.orElseSucceed(() => null));
+            const consumed = yield* consumeCallbackState(store, stateParam, {
+              kind: "ad",
+              provider: network,
+            });
             if (consumed !== null && consumed.kind === "ad" && consumed.provider === network) {
               yield* recordOAuthFailure({
                 errorCode: oauthError,
@@ -2827,9 +2892,10 @@ export const OAuthConnectRoutes = HttpRouter.use(
           );
         }
 
-        const oauthState = yield* store
-          .consumeOAuthState(stateParam, { kind: "ad", provider: network })
-          .pipe(Effect.orElseSucceed(() => null));
+        const oauthState = yield* consumeCallbackState(store, stateParam, {
+          kind: "ad",
+          provider: network,
+        });
         if (oauthState === null || oauthState.kind !== "ad" || oauthState.provider !== network) {
           return clearOAuthStateCookie(
             HttpServerResponse.jsonUnsafe(
@@ -2910,9 +2976,10 @@ export const OAuthConnectRoutes = HttpRouter.use(
         }
         const profile = profileOutcome.success;
 
-        if (!(yield* mayFinishOAuthFlow(store, oauthState))) {
+        const refusal = yield* findFlowRefusal(store, oauthState);
+        if (refusal !== null) {
           return yield* redirectOAuthFailure({
-            errorCode: "not_authorized",
+            ...refusal,
             kind: "ad",
             provider: network,
             redirectAfter: oauthState.redirectAfter,
@@ -2934,7 +3001,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
         });
         if (!visitorRedemption.ok) {
           return yield* redirectOAuthFailure({
-            errorCode: visitorRedemption.errorCode,
+            ...visitorRedemption.refusal,
             kind: "ad",
             provider: network,
             redirectAfter: oauthState.redirectAfter,

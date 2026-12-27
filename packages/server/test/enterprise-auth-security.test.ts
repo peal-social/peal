@@ -498,7 +498,7 @@ describe("Enterprise Auth Security Regressions", () => {
 
             yield* seedOwner(workspaceId, ownerId, token, "owner@revocation.example");
 
-            // 1. API key revocation propagates OperationalStoreError (500) instead of returning { revoked: true }.
+            // 1. API key revocation propagates OperationalStoreError (503) instead of returning { revoked: true }.
             const createKeyRes = yield* Effect.promise(() =>
               handler(
                 new Request(`${API_URL}/api/enterprise/${workspaceId}/api-keys`, {
@@ -526,7 +526,9 @@ describe("Enterprise Auth Security Regressions", () => {
                 ),
               ),
             );
-            expect(failedRevokeRes.status).toBe(500);
+            expect(failedRevokeRes.status).toBe(503);
+            const failedRevoke = yield* Effect.promise(() => failedRevokeRes.text());
+            expect(failedRevoke).not.toContain("injected");
 
             // Key is still active when store revocation failed.
             const stillValidExit = yield* Effect.exit(
@@ -556,7 +558,7 @@ describe("Enterprise Auth Security Regressions", () => {
             );
             expect(Exit.isFailure(revokedExit)).toBe(true);
 
-            // 2. SAML disable surfaces adapter errors as 500 instead of swallowing them.
+            // 2. SAML disable surfaces adapter errors as 503 instead of swallowing them.
             const samlUrl = `${API_URL}/api/enterprise/${workspaceId}/saml`;
             const enableSamlRes = yield* Effect.promise(() =>
               handler(
@@ -600,7 +602,9 @@ describe("Enterprise Auth Security Regressions", () => {
                 }),
               ),
             );
-            expect(failedDisableRes.status).toBe(500);
+            expect(failedDisableRes.status).toBe(503);
+            const failedDisable = yield* Effect.promise(() => failedDisableRes.text());
+            expect(failedDisable).not.toContain("injected");
             expect((yield* store.getSamlConfig(workspaceId))?.enabled).toBe(true);
 
             failSsoDelete = false;
@@ -717,7 +721,7 @@ describe("Enterprise Auth Security Regressions", () => {
 
             yield* seedOwner(workspaceId, ownerId, token, "owner@readerr.example");
 
-            // 1. SAML PUT and verify-domain return 500 on getSamlConfig read error without resetting domainVerified.
+            // 1. SAML PUT and verify-domain return 503 on getSamlConfig read error without resetting domainVerified.
             const samlUrl = `${API_URL}/api/enterprise/${workspaceId}/saml`;
             const samlPutRes = yield* Effect.promise(() =>
               handler(
@@ -762,7 +766,7 @@ describe("Enterprise Auth Security Regressions", () => {
                 }),
               ),
             );
-            expect(failedSamlPutRes.status).toBe(500);
+            expect(failedSamlPutRes.status).toBe(503);
 
             const failedSamlVerifyRes = yield* Effect.promise(() =>
               handler(
@@ -773,7 +777,7 @@ describe("Enterprise Auth Security Regressions", () => {
                 }),
               ),
             );
-            expect(failedSamlVerifyRes.status).toBe(500);
+            expect(failedSamlVerifyRes.status).toBe(503);
 
             flags.failGetSamlConfig = false;
             const preservedSaml = yield* store.getSamlConfig(workspaceId);
@@ -781,7 +785,7 @@ describe("Enterprise Auth Security Regressions", () => {
             expect(preservedSaml?.domainVerified).toBe(true);
             expect(preservedSaml?.certificate).toBe(VALID_CERT);
 
-            // 2. SCIM toggle and rotate-token return 500 on getScimConfig read error without wiping tokenHash.
+            // 2. SCIM toggle and rotate-token return 503 on getScimConfig read error without wiping tokenHash.
             yield* prepareDirectorySync(workspaceId, ownerId, "readerr.example");
             const rotateRes = yield* Effect.promise(() =>
               handler(
@@ -807,7 +811,7 @@ describe("Enterprise Auth Security Regressions", () => {
                 }),
               ),
             );
-            expect(failedToggleRes.status).toBe(500);
+            expect(failedToggleRes.status).toBe(503);
 
             const failedRotateRes = yield* Effect.promise(() =>
               handler(
@@ -817,7 +821,7 @@ describe("Enterprise Auth Security Regressions", () => {
                 }),
               ),
             );
-            expect(failedRotateRes.status).toBe(500);
+            expect(failedRotateRes.status).toBe(503);
 
             flags.failGetScimConfig = false;
             const preservedScim = yield* store.getScimConfig(workspaceId);
