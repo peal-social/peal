@@ -1,7 +1,19 @@
 import { PealButton } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 
-/** Stands where content that didn't load would be. A toast says what went wrong. */
+/** Holds the place of content that didn't load while the toast says so and offers to try again. */
+export const NotLoadedPlaceholder = <M>(h: Html.H<M>, label: string) =>
+  h.p
+    .class(
+      "flex min-h-8 items-center justify-between gap-4 text-sm text-gray-500 dark:text-obsidian-400",
+    )
+    .children(
+      h.span.children(label),
+      h.span.attr("aria-hidden", "true").children("–"),
+      h.span.class("sr-only").children("Not available"),
+    );
+
+/** Takes the place of content that didn't load once the toast about it is closed. */
 export const NotLoaded = <M>(
   h: Html.H<M>,
   { label = "Not loaded", onRetry }: { readonly label?: string; readonly onRetry: M },

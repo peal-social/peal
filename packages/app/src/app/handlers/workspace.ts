@@ -13,9 +13,17 @@ import {
   savePersistedSessionScope,
 } from "../../persistence/AppPersistence.ts";
 import { findWorkspaceByAddress, workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
-import type { SampleWorkspace, WorkspaceSnapshot } from "../../state/WorkspaceData.ts";
+import type {
+  SampleWorkspace,
+  WorkspaceHydrationSection,
+  WorkspaceSnapshot,
+} from "../../state/WorkspaceData.ts";
 import { accountLimitOnPlan } from "../../state/WorkspaceData.ts";
-import { awaitFailedSections, sectionStatus } from "../../state/WorkspaceSections.ts";
+import {
+  awaitFailedSections,
+  failedSectionsOf,
+  sectionStatus,
+} from "../../state/WorkspaceSections.ts";
 import { captureAppEvent, groupAppWorkspace } from "../../telemetry/PostHogClient.ts";
 import {
   BootstrapWorkspaceCommand,
@@ -162,6 +170,7 @@ const buildHydratedWorkspaceDraftPatch = (
   model: AppUpdate<"WorkspaceHydratedRemote">["model"],
   merged: SampleWorkspace,
   syncDrafts: boolean,
+  connectionsArrived: boolean,
   isTargetActive: boolean,
   loadedSections: readonly string[] | undefined,
 ) => {
@@ -179,7 +188,7 @@ const buildHydratedWorkspaceDraftPatch = (
   }
 
   const shouldInitPlatforms = shouldInitHydratedComposerPlatforms(
-    syncDrafts,
+    syncDrafts || connectionsArrived,
     isTargetActive,
     model.composerDraft,
     merged,
@@ -239,12 +248,12 @@ const hasCoreWorkspaceHydrationFailure = (
 };
 
 const shouldInitHydratedComposerPlatforms = (
-  syncDrafts: boolean,
+  canInit: boolean,
   isTargetActive: boolean,
   draft: AppUpdate<"WorkspaceHydratedRemote">["model"]["composerDraft"],
   merged: SampleWorkspace,
 ): boolean =>
-  syncDrafts &&
+  canInit &&
   isTargetActive &&
   draft.editingPostId === null &&
   draft.text.length === 0 &&
@@ -1367,8 +1376,8 @@ export const workspaceHandlers = {
       workspace.id,
     );
 
-    // Settings fields and the composer start from these. Once they're in, people may have typed.
-    const syncDrafts = sectionStatus(workspace, "members", "connections") !== "loaded";
+    // Settings fields start from what comes with the members. Once that's in, people may have typed.
+    const syncDrafts = sectionStatus(workspace, "members") !== "loaded";
 
     return $.evolve({
       snapshot: updateWorkspaceById($.model.snapshot, workspace.id, awaitFailedSections),
@@ -1618,6 +1627,7 @@ export const workspaceHandlers = {
       hydrationSeq,
       isRollback,
       loadedSections,
+      rollbackToastId,
       syncDrafts,
       workspace,
     }: AppMsg<"WorkspaceHydratedRemote">,
@@ -1646,10 +1656,16 @@ export const workspaceHandlers = {
       wasRollback,
     );
 
+    const arrived = (section: WorkspaceHydrationSection): boolean =>
+      existing !== undefined &&
+      sectionStatus(existing, section) !== "loaded" &&
+      sectionStatus(merged, section) === "loaded";
+
     const draftPatch = buildHydratedWorkspaceDraftPatch(
       $.model,
       merged,
       syncDrafts,
+      arrived("connections"),
       isTargetActive,
       loadedSections,
     );
@@ -1661,16 +1677,17 @@ export const workspaceHandlers = {
       effectiveDraft,
     );
 
-    // The security page was hidden until now, so its fields still hold a blank configuration that
-    // saving would write over the real one.
-    const enterpriseArrived =
-      existing !== undefined &&
-      sectionStatus(existing, "enterprise") !== "loaded" &&
-      sectionStatus(merged, "enterprise") === "loaded";
+    // "Changes may not be saved" takes over from the toast of the change that failed.
+    const isTakenOver =
+      isTargetActive &&
+      hasFailure &&
+      failedSectionsOf(merged, $.model.snapshot.account.id).length > 0;
 
     const nextState = $.evolve({
       ...draftPatch,
-      ...(isTargetActive && enterpriseArrived ? samlDraftsOf(merged) : {}),
+      // The security page was hidden until now, so its fields still hold a blank configuration that
+      // saving would write over the real one.
+      ...(isTargetActive && arrived("enterprise") ? samlDraftsOf(merged) : {}),
       ...tiktokHydratedLoad.patch,
       dismissedToastIds: $.model.dismissedToastIds.filter(
         (id) => id !== loadFailureToastId(workspace.id),
@@ -1680,6 +1697,7 @@ export const workspaceHandlers = {
         workspaces: $.model.snapshot.workspaces.map((ws) => (ws.id === merged.id ? merged : ws)),
       },
       staleWorkspaceIds: nextStaleWorkspaceIds,
+      ...(isTakenOver ? { toasts: $.model.toasts.filter(({ id }) => id !== rollbackToastId) } : {}),
     });
 
     return tiktokHydratedLoad.cmd !== null ? nextState.run(tiktokHydratedLoad.cmd) : nextState;

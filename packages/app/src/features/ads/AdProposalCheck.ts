@@ -12,7 +12,7 @@ interface ProposalNotice {
   readonly title: string;
 }
 
-export const UNKNOWN_CURRENCY_MESSAGE = "Currency unknown. Reconnect this account";
+export const UNKNOWN_CURRENCY_FIX = "Reconnect this ad account so Peal can read its currency.";
 
 export const setsNoBudget = (proposal: Pick<SampleChangeProposal, "kind">): boolean =>
   proposal.kind === "pauseCampaign" || proposal.kind === "addNegativeKeyword";
@@ -36,8 +36,8 @@ export const resolveProposalBlocker = (
   const needsAmounts = !setsNoBudget(proposal);
   if (needsAmounts && account.currency === null) {
     return {
-      body: UNKNOWN_CURRENCY_MESSAGE,
-      title: "Account currency unknown",
+      body: UNKNOWN_CURRENCY_FIX,
+      title: "Currency unknown",
     };
   }
 

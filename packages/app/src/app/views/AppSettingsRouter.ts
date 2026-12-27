@@ -28,6 +28,7 @@ import { restrictedSectionStatus, sectionStatus } from "../../state/WorkspaceSec
 import { effectiveAnalyticsConsentOf } from "../handlers/privacy.ts";
 import type { AppModel } from "../handlers/shared.ts";
 import { AppMessage, isLiveMutating } from "../handlers/shared.ts";
+import { isLoadFailureShown } from "../WorkspaceToasts.ts";
 import { SectionNotice } from "./SectionNotice.ts";
 
 interface SettingsRenderContext {
@@ -59,9 +60,11 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
     account.id !== undefined && account.id.length > 0 ? account.id : "user_demo";
   const accountConnectedApps = connectedAppsOf(model, "");
   const workspaceConnectedApps = connectedAppsOf(model, workspace.id);
+  const loadFailureShown = isLoadFailureShown(model, workspace);
   const noticeFor = (subject: string, status: SectionStatus, forbidden?: string) =>
     SectionNotice(h, {
       ...(forbidden !== undefined ? { forbidden } : {}),
+      loadFailureShown,
       status,
       subject,
     });

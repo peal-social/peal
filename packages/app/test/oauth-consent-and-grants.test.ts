@@ -8,6 +8,7 @@ import { Locator, Story } from "effect/ui/testing";
 import type { OAuthConsentDetails, OAuthGrantRemote } from "../src/api/PealBackendClient.ts";
 import { App, AppMessage } from "../src/App.ts";
 import {
+  AcceptInvitationCommand,
   DeleteOAuthAppCommand,
   LoadBrowserSessionCommand,
   RevokeOAuthAppCommand,
@@ -204,6 +205,58 @@ describe("OAuth consent page", () => {
       assert.equal(story.model.authError, "Choose the workspace this app can use.");
       assert.isFalse(story.model.authSubmitting);
     }),
+  );
+
+  it.effect("says once why access wasn't allowed, next to the button", () =>
+    inBrowser(
+      { pathname: "/oauth/consent", search: `?${CONSENT_QUERY}` },
+      Effect.gen(function* () {
+        const scene = yield* openSignedIn(consentRoute, `/oauth/consent?${CONSENT_QUERY}`);
+        scene.subscription(
+          consentKey,
+          AppMessage.OAuthConsentDetailsLoaded({
+            details: details({ workspaceIds: ["ws_a"] }),
+            error: null,
+          }),
+        );
+        scene.click(allow);
+        scene.resolve(
+          SubmitOAuthConsentCommand.make({
+            accept: true,
+            oauthQuery: CONSENT_QUERY,
+            workspaceId: "ws_a",
+          }),
+          { accepted: false, error: "This request expired.", ok: false, redirected: false },
+        );
+        scene.expect(Locator.text("This request expired.")).toHaveCount(1);
+        scene.expect(HtmlLocator.role("region", { name: "Notifications" })).toBeAbsent();
+        scene.expect(allow).toBeDisabled(false);
+      }),
+    ),
+  );
+
+  it.effect("says once why an invitation wasn't accepted, next to the button", () =>
+    inBrowser(
+      { pathname: "/invite/inv_1" },
+      Effect.gen(function* () {
+        const scene = yield* openSignedIn(
+          AppRoute.Invite({ params: { slug: "inv_1" }, search: { workspace: "ws_c" } }),
+          "/invite/inv_1?workspace=ws_c",
+        );
+        scene.click(HtmlLocator.role("button", { name: "Accept invitation" }));
+        scene.resolve(
+          AcceptInvitationCommand.make({
+            email: "alex@peal.example",
+            invitationId: "inv_1",
+            userId: "user_1",
+            workspaceId: "ws_c",
+          }),
+          { error: "This invitation expired.", ok: false, status: 409 },
+        );
+        scene.expect(Locator.text("This invitation expired.")).toHaveCount(1);
+        scene.expect(HtmlLocator.role("region", { name: "Notifications" })).toBeAbsent();
+      }),
+    ),
   );
 
   it.effect("offers a retry when the session check fails, then shows the request", () =>
@@ -555,11 +608,16 @@ describe("Connected apps in settings", () => {
           scene.expect(Locator.text(shown)).toExist();
           scene.expect(Locator.text(absent)).toBeAbsent();
           if (retry) {
+            // The toast has the message and the only button. The page doesn't repeat them.
+            scene.expect(Locator.text(left)).toBeAbsent();
+            scene.expect(Locator.text("Not available")).toExist();
+            scene.expect(HtmlLocator.role("button", { name: "Try again" })).toHaveCount(1);
             // Closing the toast leaves neither a false empty state nor a dead end.
             scene.click(HtmlLocator.role("button", { name: "Dismiss notification" }));
             scene.expect(Locator.text(shown)).toBeAbsent();
             scene.expect(Locator.text(absent)).toBeAbsent();
             scene.expect(Locator.text(left)).toExist();
+            scene.expect(Locator.text("Not available")).toBeAbsent();
             scene.expect(HtmlLocator.role("button", { name: "Try again" })).toExist();
           } else {
             scene.expect(HtmlLocator.role("button", { name: "Try again" })).toBeAbsent();

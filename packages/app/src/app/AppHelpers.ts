@@ -294,6 +294,13 @@ export const copyTextSafely = (text: string): void => {
   }
 };
 
+/** The ID of the toast added at this step. */
+export const toastIdOf = (seq: number): string => `toast_${String(seq)}`;
+
+/** The server's own words can repeat the title: "That didn't work" and "That didn't work. Try again." */
+const withoutTitle = (title: string, description: string): string =>
+  description.startsWith(`${title}.`) ? description.slice(title.length + 1).trim() : description;
+
 /** One toast at a time: a new one replaces the last, so they never pile up over the page. A warning or an error stays until its time is up. */
 export const appendToast = (
   toasts: readonly PealToastItem[],
@@ -301,15 +308,14 @@ export const appendToast = (
   title: string,
   tone: PealToastTone = "success",
   description?: string,
-): readonly PealToastItem[] => [
-  ...toasts.filter(({ tone }) => tone === "danger" || tone === "warning").slice(-1),
-  {
-    ...(description !== undefined ? { description } : {}),
-    id: `toast_${String(seq)}`,
-    title,
-    tone,
-  },
-];
+): readonly PealToastItem[] => {
+  const detail = withoutTitle(title, description ?? "");
+
+  return [
+    ...toasts.filter(({ tone }) => tone === "danger" || tone === "warning").slice(-1),
+    { ...(detail.length > 0 ? { description: detail } : {}), id: toastIdOf(seq), title, tone },
+  ];
+};
 
 export type ApiKeyScopePreset = "all" | "readOnly" | "restricted";
 

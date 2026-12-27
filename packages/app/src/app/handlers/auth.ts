@@ -1139,23 +1139,15 @@ export const authHandlers = {
     $: AppUpdate<"InvitationAccepted">,
     { error, ok, workspaceId }: AppMsg<"InvitationAccepted">,
   ) => {
-    const seq = $.model.nextSeq;
     if (!ok) {
       return $.evolve({
-        authError: error ?? "Could not accept invitation.",
+        authError: error ?? "Couldn't accept the invitation. Check your link and try again.",
         authSubmitting: false,
-        nextSeq: seq + 1,
-        toasts: appendToast(
-          $.model.toasts,
-          seq,
-          "Invitation could not be accepted",
-          "danger",
-          error ?? "Verify your invitation link and try again.",
-        ),
       });
     }
 
     setActiveBackendWorkspaceId(workspaceId);
+    const seq = $.model.nextSeq;
 
     return $.evolve({
       authError: null,
@@ -1214,23 +1206,14 @@ export const authHandlers = {
     $: AppUpdate<"OAuthConsentCompleted">,
     { accepted, error, ok, redirected }: AppMsg<"OAuthConsentCompleted">,
   ) => {
-    const seq = $.model.nextSeq;
-
     if (!ok) {
       return $.evolve({
         authError: error ?? "That didn't work. Sign in and start again from the app.",
         authSubmitting: false,
-        nextSeq: seq + 1,
-        toasts: appendToast(
-          $.model.toasts,
-          seq,
-          "Couldn't allow access",
-          "danger",
-          error ?? "Couldn't allow access. Start again from the app.",
-        ),
       });
     }
 
+    const seq = $.model.nextSeq;
     const workspace = activeWorkspaceOf($.model.snapshot);
 
     const consentNext = $.evolve({

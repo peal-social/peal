@@ -839,6 +839,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
           view: (h) =>
             h.div.children(
               OverviewView(h, {
+                loadFailureShown: false,
                 onRetryLoad: ProbeMessage.Noop(),
                 onCreatePost: ProbeMessage.Noop(),
                 onOpenAds: ProbeMessage.Noop(),

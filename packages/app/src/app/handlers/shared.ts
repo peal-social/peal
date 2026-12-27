@@ -504,6 +504,12 @@ export const AppMessage = UiSchema.TaggedEnum({
     grants: Schema.Array(OAuthGrantRemoteSchema),
     workspaceId: Schema.String,
   },
+  /** Whether the endpoint a rotated secret replaced is gone, after asking to delete it. */
+  OldWebhookDeleteCompleted: {
+    deleted: Schema.Boolean,
+    webhookId: Schema.String,
+    workspaceId: Schema.String,
+  },
   OpenedBillingPortal: {},
   OpenedBoostForPost: { postId: Schema.String },
   OpenedModal: { modal: ActiveModalLiteral },
@@ -745,6 +751,8 @@ export const AppMessage = UiSchema.TaggedEnum({
     hydrationSeq: Schema.Int,
     isRollback: Schema.optional(Schema.Boolean),
     loadedSections: Schema.optional(Schema.Array(WorkspaceHydrationSection)),
+    /** The toast of the change that failed and made this load necessary. */
+    rollbackToastId: Schema.optional(Schema.String),
     syncDrafts: Schema.Boolean,
     workspace: SampleWorkspaceSchema,
   },
@@ -2117,7 +2125,7 @@ export const makeHydrateWorkspaceCmd = (
   ws: SampleWorkspace,
   hydrationSeq: number,
   syncDrafts: boolean,
-  isRollback = false,
+  rollbackToastId?: string,
 ) =>
   HydrateWorkspaceCommand.make({
     billingEnabled: model.serverBillingEnabled ?? ws.planTier !== "selfHosted",
@@ -2134,7 +2142,7 @@ export const makeHydrateWorkspaceCmd = (
         ...(error !== undefined ? { error } : {}),
         ...(failedSections !== undefined ? { failedSections: [...failedSections] } : {}),
         hydrationSeq,
-        ...(isRollback ? { isRollback: true } : {}),
+        ...(rollbackToastId !== undefined ? { isRollback: true, rollbackToastId } : {}),
         ...(loadedSections !== undefined ? { loadedSections: [...loadedSections] } : {}),
         syncDrafts,
         workspace,

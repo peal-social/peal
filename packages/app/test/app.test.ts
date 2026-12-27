@@ -7,7 +7,7 @@ import { Html, HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator, Story } from "effect/ui/testing";
 import { App } from "../src/App.ts";
-import { buildChartDateLabels } from "../src/app/AppHelpers.ts";
+import { appendToast, buildChartDateLabels } from "../src/app/AppHelpers.ts";
 import { AppMessage } from "../src/app/handlers/shared.ts";
 import { AdsView } from "../src/features/ads/AdsView.ts";
 import {
@@ -31,6 +31,17 @@ const makeTestAppLayer = (initialPath: string) =>
     WorkspaceSnapshotQuery.layerSample,
     makeAppPersistenceLayer("user_test", "ws_northstar"),
   );
+
+describe("toast text", () => {
+  it("doesn't say its title again when the server's message starts with it", () => {
+    const descriptionOf = (description: string) =>
+      appendToast([], 1, "That didn't work", "danger", description)[0]?.description;
+
+    assert.equal(descriptionOf("That didn't work. Try again."), "Try again.");
+    assert.isUndefined(descriptionOf("That didn't work."));
+    assert.equal(descriptionOf("Peal can't be reached."), "Peal can't be reached.");
+  });
+});
 
 describe("Peal V2 Core Shell, Publish & Onboarding", () => {
   it.effect(

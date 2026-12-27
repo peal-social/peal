@@ -23,6 +23,10 @@ const SECTION_SUBJECTS: Readonly<Record<WorkspaceHydrationSection, string>> = {
 
 const OLD_ENDPOINT_PREFIX = "old-endpoint-";
 
+/** Hidden while its endpoint is being deleted, and back if that fails. */
+export const oldEndpointToastId = (webhookId: string): string =>
+  `${OLD_ENDPOINT_PREFIX}${webhookId}`;
+
 /** One ID per workspace, so a load that fails again replaces the toast instead of adding one. */
 export const loadFailureToastId = (workspaceId: string): string => `load-failure-${workspaceId}`;
 
@@ -83,7 +87,7 @@ export const workspaceToastsOf = (
     .map((hook): PealToastItem => ({
       actionLabel: "Delete old endpoint",
       description: `Peal couldn't remove it. ${hook.url} still gets events signed with the old secret.`,
-      id: `${OLD_ENDPOINT_PREFIX}${hook.id}`,
+      id: oldEndpointToastId(hook.id),
       title: "The old endpoint is still active",
       tone: "warning",
     }));
@@ -92,6 +96,13 @@ export const workspaceToastsOf = (
     ({ id }) => !model.dismissedToastIds.includes(id),
   );
 };
+
+/** Whether the toast is up, so the page doesn't say the same thing or offer the same button. */
+export const isLoadFailureShown = (
+  model: Parameters<typeof workspaceToastsOf>[0],
+  workspace: SampleWorkspace,
+): boolean =>
+  workspaceToastsOf(model, workspace).some(({ id }) => id === loadFailureToastId(workspace.id));
 
 /** What the button of a workspace toast does. */
 export const workspaceToastAction = (toastId: string) =>

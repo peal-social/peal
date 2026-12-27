@@ -39,7 +39,7 @@ import {
   resolveProposalBlocker,
   resolveProposalWarnings,
   setsNoBudget,
-  UNKNOWN_CURRENCY_MESSAGE,
+  UNKNOWN_CURRENCY_FIX,
 } from "./AdProposalCheck.ts";
 
 type AdsTab = "overview" | "queue" | "accounts";
@@ -539,7 +539,7 @@ const renderBoostCallout = <M>(
       );
     }
   } else if (metaAccount.currency === null) {
-    calloutBody = `${UNKNOWN_CURRENCY_MESSAGE} before proposing a boost for "${boostPost.title}".`;
+    calloutBody = `Currency unknown. Reconnect this account before proposing a boost for "${boostPost.title}".`;
     primaryBoostAction.push(
       PealButton(h, {
         children: ["Go to Accounts"],
@@ -662,7 +662,7 @@ const renderAdAccountSpendOverview = <M>(h: Html.H<M>, account: SampleAdAccount)
   const accountCurrency = account.currency;
   if (accountCurrency === null) {
     return PealCallout(h, {
-      body: UNKNOWN_CURRENCY_MESSAGE,
+      body: UNKNOWN_CURRENCY_FIX,
       title: "Currency unknown",
       tone: "warning",
     });

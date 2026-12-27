@@ -46,6 +46,8 @@ export const overviewStatusesOf = (
 });
 
 interface OverviewViewOptions<M> {
+  /** Whether a toast already says that data didn't load, with the button to try again. */
+  readonly loadFailureShown: boolean;
   readonly onCreatePost: M;
   readonly onOpenAds: M;
   readonly onOpenAnalytics: M;
@@ -133,6 +135,11 @@ const renderWidgetGap = <M>(
 ) => {
   if (status === "loaded") {
     return null;
+  }
+
+  // The headline is already a dash.
+  if (status === "failed" && options.loadFailureShown) {
+    return h.p.class("sr-only").children("Not available");
   }
 
   return h.div

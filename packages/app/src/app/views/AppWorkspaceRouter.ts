@@ -27,6 +27,7 @@ import {
   resolveActiveTikTokCreatorInfo,
   threadsPlaceSearch,
 } from "../handlers/shared.ts";
+import { isLoadFailureShown } from "../WorkspaceToasts.ts";
 import { renderSettingsRoute } from "./AppSettingsRouter.ts";
 import { SectionNotice } from "./SectionNotice.ts";
 
@@ -177,8 +178,13 @@ const postAddressState = (
 /** Renders the active route body inside the rounded-2xl workspace canvas. */
 export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRenderContext) => {
   const { model, workspace } = ctx;
+  const loadFailureShown = isLoadFailureShown(model, workspace);
   const noticeFor = (subject: string, ...needed: readonly WorkspaceHydrationSection[]) =>
-    SectionNotice(h, { status: sectionStatus(workspace, ...needed), subject });
+    SectionNotice(h, {
+      loadFailureShown,
+      status: sectionStatus(workspace, ...needed),
+      subject,
+    });
   const composerOpen =
     model.route._tag === "PublishNew" ||
     (model.route._tag === "PublishPost" &&
@@ -302,6 +308,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
 
   const renderOverview = () =>
     OverviewView(h, {
+      loadFailureShown,
       onCreatePost: AppMessage.OpenedNewPost(),
       onOpenAds: AppMessage.NavigatedToSection({ section: "ads" }),
       onOpenAnalytics: AppMessage.NavigatedToSection({ section: "analytics" }),

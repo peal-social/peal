@@ -27,6 +27,7 @@ import {
   updateActiveWorkspace,
   updateWorkspaceById,
 } from "../AppHelpers.ts";
+import { oldEndpointToastId } from "../WorkspaceToasts.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
   allocateWorkspaceHydration,
@@ -513,6 +514,29 @@ export const enterpriseHandlers = {
   DeletedWebhook: ($: AppUpdate<"DeletedWebhook">, { webhookId }: AppMsg<"DeletedWebhook">) => {
     const seq = $.model.nextSeq;
     const workspace = activeWorkspaceOf($.model.snapshot);
+
+    // It still gets events until the server says it's gone, so its row and mark wait for that.
+    if (
+      isLiveMutating($.model) &&
+      workspace.webhooks.some((hook) => hook.id === webhookId && hook.replaced === true)
+    ) {
+      return $.evolve({
+        dismissedToastIds: [...$.model.dismissedToastIds, oldEndpointToastId(webhookId)],
+        openRowMenuId: null,
+      }).run(
+        RevokeWebhookCommand.make({ endpointId: webhookId, workspaceId: workspace.id }).pipe(
+          Command.map((res) =>
+            AppMessage.OldWebhookDeleteCompleted({
+              // Someone else may have deleted it already.
+              deleted: res.ok || res.status === 404,
+              webhookId,
+              workspaceId: workspace.id,
+            }),
+          ),
+        ),
+      );
+    }
+
     const nextSnap = updateActiveWorkspace($.model.snapshot, (ws) => ({
       ...ws,
       webhooks: ws.webhooks.filter((hook) => hook.id !== webhookId),
@@ -711,6 +735,45 @@ export const enterpriseHandlers = {
         : {}),
       snapshot: nextSnapshot,
     });
+  },
+
+  OldWebhookDeleteCompleted: (
+    $: AppUpdate<"OldWebhookDeleteCompleted">,
+    { deleted, webhookId, workspaceId }: AppMsg<"OldWebhookDeleteCompleted">,
+  ) => {
+    if (!deleted) {
+      // The warning comes back. It already says what's wrong and has the button to try again.
+      const toastId = oldEndpointToastId(webhookId);
+
+      return $.evolve({
+        dismissedToastIds: $.model.dismissedToastIds.filter((id) => id !== toastId),
+      });
+    }
+
+    const workspace = $.model.snapshot.workspaces.find(({ id }) => id === workspaceId);
+    if (workspace === undefined) {
+      return $.model;
+    }
+
+    const seq = $.model.nextSeq;
+    const { hydrationSeq, workspaceHydrationSeq } = allocateWorkspaceHydration(
+      $.model,
+      workspaceId,
+    );
+
+    return $.evolve({
+      ...(isTargetWorkspaceActive($.model, workspaceId)
+        ? {
+            nextSeq: seq + 1,
+            toasts: appendToast($.model.toasts, seq, "Old endpoint deleted", "info"),
+          }
+        : {}),
+      snapshot: updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
+        ...ws,
+        webhooks: ws.webhooks.filter((hook) => hook.id !== webhookId),
+      })),
+      workspaceHydrationSeq,
+    }).run(makeHydrateWorkspaceCmd($.model, workspace, hydrationSeq, false));
   },
 
   RemoteWebhookCreated: (

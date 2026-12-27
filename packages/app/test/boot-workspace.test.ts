@@ -565,6 +565,46 @@ describe("data that hasn't loaded", () => {
       }),
   );
 
+  it.effect("keeps typed settings when only the accounts load again, and picks the accounts", () =>
+    Effect.gen(function* () {
+      yield* serve(new FakeApi([{ ...alpha, failing: ["WorkspaceConnections"] }]));
+      yield* liveBrowser(publishPath(alpha.slug));
+      const { story } = yield* openPage(publishPath(alpha.slug));
+      const [sample] = makeInitialWorkspaceSnapshot().workspaces;
+      const connections = sample?.connections.slice(0, 1) ?? [];
+      const booted = activeWorkspaceOf(story.model.snapshot);
+      story.loaded("persistedWorkspace", story.model.snapshot);
+      story.resolve(HydrateWorkspaceCommand, {
+        error: null,
+        failedSections: ["connections"],
+        loadedSections: everySection.filter((section) => section !== "connections"),
+        workspace: booted,
+      });
+      const opened = activeWorkspaceOf(story.model.snapshot);
+      assert.strictEqual(sectionStatus(opened, "connections"), "failed");
+      assert.isEmpty(story.model.composerDraft.platforms);
+
+      story.send(AppMessage.ChangedWorkspaceNameDraft({ name: "Typed name" }));
+      story.send(AppMessage.ChangedSamlDomainDraft({ value: "typed.example" }));
+      story.send(AppMessage.ChangedByoXClientSecret({ value: "typed-secret" }));
+      story.send(AppMessage.RetriedWorkspaceLoad());
+      story.resolve(HydrateWorkspaceCommand, {
+        error: null,
+        failedSections: [],
+        loadedSections: everySection,
+        workspace: { ...booted, connections },
+      });
+
+      assert.strictEqual(story.model.wsNameDraft, "Typed name");
+      assert.strictEqual(story.model.samlDomainDraft, "typed.example");
+      assert.strictEqual(story.model.byoXClientSecretDraft, "typed-secret");
+      assert.deepStrictEqual(
+        story.model.composerDraft.platforms,
+        connections.map(({ platform }) => platform),
+      );
+    }),
+  );
+
   it.effect("keeps a workspace someone switched to loading, then failed until it loads", () =>
     Effect.gen(function* () {
       const api = new FakeApi([alpha, beta]);

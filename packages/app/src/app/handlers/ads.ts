@@ -74,7 +74,7 @@ const resolveValidatedAdAccountCaps = (
     return {
       description: "Reconnect this ad account, then set its caps.",
       ok: false,
-      title: "Currency unknown. Reconnect this account",
+      title: "Currency unknown",
     };
   }
 
@@ -355,7 +355,7 @@ export const adsHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "Currency unknown. Reconnect this account",
+          "Currency unknown",
           "warning",
           "Reconnect your Meta Ads account under Accounts, then boost the post.",
         ),
@@ -641,7 +641,7 @@ export const adsHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "Currency unknown. Reconnect this account",
+          "Currency unknown",
           "warning",
           "Reconnect this ad account first.",
         ),
