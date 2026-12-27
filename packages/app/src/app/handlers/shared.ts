@@ -1288,7 +1288,18 @@ export const readBrowserSearchParams = (): URLSearchParams => {
   return new URLSearchParams(search);
 };
 
+const SIGN_IN_UNFINISHED = "That sign-in took too long or was interrupted. Try again.";
+
 const signInErrorMessages = new Map([
+  [
+    "access_denied",
+    "You didn't allow access, so you're not signed in. Try again or use your email.",
+  ],
+  ["internal_server_error", "Something went wrong on our side. Try again."],
+  ["no_code", SIGN_IN_UNFINISHED],
+  ["state_invalid", SIGN_IN_UNFINISHED],
+  ["state_mismatch", SIGN_IN_UNFINISHED],
+  ["state_not_found", SIGN_IN_UNFINISHED],
   [
     "INVALID_TOKEN",
     "This confirmation link isn't valid. Create the account again with the same address and we'll mail you a new one.",

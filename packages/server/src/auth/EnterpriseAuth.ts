@@ -1132,6 +1132,9 @@ const buildBetterAuthInstance = (input: {
         }
       }),
     },
+    // A sign-in at Google or GitHub that was refused or expired comes back to the API's address,
+    // where nobody can sign in.
+    onAPIError: { errorURL: `${appBase}/login` },
     plugins: [
       jwt({
         disableSettingJwtHeader: true,

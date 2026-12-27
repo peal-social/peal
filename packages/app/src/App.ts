@@ -167,8 +167,11 @@ export const App = Html.component({
         ? initialRoute.search.view
         : "list";
 
+    // On the security page, an error is about a sign-in method that was being added.
     const signInReply = readSignInReply(
-      liveBrowser ? readBrowserSearchParams() : new URLSearchParams(),
+      liveBrowser && initialRoute._tag !== "AccountSettingsSecurity"
+        ? readBrowserSearchParams()
+        : new URLSearchParams(),
     );
     const pendingOAuthQuery = liveBrowser ? extractPendingOAuthQueryFromWindow() : "";
 

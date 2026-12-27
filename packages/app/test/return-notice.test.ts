@@ -9,6 +9,11 @@ describe("coming back from another site", () => {
     assert.strictEqual(notice("connected=linkedin")?.title, "LinkedIn connected");
     assert.strictEqual(notice("connected=x&oauth_error=access_denied")?.title, "X didn't connect");
     assert.isNull(notice(""));
+    // LinkedIn has a code of its own for its Cancel link.
+    assert.strictEqual(
+      notice("connected=linkedin&oauth_error=user_cancelled_login")?.description,
+      "Access wasn't allowed, so nothing changed.",
+    );
   });
 
   it("says why a sign-in method wasn't added, and only on the page that adds them", () => {
