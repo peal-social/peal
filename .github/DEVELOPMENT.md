@@ -87,6 +87,18 @@ The site only measures `peal.social`, so previews, staging, and your machine cou
 server shows the question so you can check it, and starts nothing. If you change what the site loads or
 stores, update both policies in `src/pages/legal` with it.
 
+## Live Platform Connections
+
+`bun run test:live` reads the platform connections of a real workspace on staging and says which are
+broken, and which platforms have no account connected and so aren't checked. With `--publish` it also
+sends one real post to the Bluesky test account and reads it back from Bluesky. It posts nowhere else:
+the account is listed in `packages/e2e/src/check-live-connectors.ts`, and it only calls staging.
+
+It needs `PEAL_LIVE_API_KEY`, an API key of that workspace with `workspace:read`, `workspace:write`,
+and `workspace:publish`. An app deployment runs it after staging, with the secret of that name in the
+`staging` environment, and writes the report in the run's summary. A broken connection is a warning
+there: read it before you approve production.
+
 ## Approvals & Releases
 
 Jobs that hold a Cloudflare, npm, or server credential wait for the owner to
