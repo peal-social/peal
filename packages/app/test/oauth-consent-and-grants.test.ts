@@ -21,6 +21,7 @@ import type { SampleWorkspace } from "../src/state/WorkspaceData.ts";
 import {
   makeEmptyWorkspaceRecord,
   makeEmptyWorkspaceSnapshot,
+  makeInitialWorkspaceSnapshot,
   WorkspaceHydrationSection,
   WorkspaceSnapshotQuery,
 } from "../src/state/WorkspaceData.ts";
@@ -413,9 +414,12 @@ describe("Connected apps in settings", () => {
     failed: [failed],
     loaded: WorkspaceHydrationSection.literals.filter((section) => section !== failed),
   });
+  const everythingLoaded = { failed: [], loaded: WorkspaceHydrationSection.literals };
+  const [sampleWorkspace] = makeInitialWorkspaceSnapshot().workspaces;
   const notices = [
     {
       absent: "Free plan",
+      left: "Your plan didn't load",
       page: "billing",
       retry: true,
       route: AppRoute.SettingsBilling({ params: { workspace: "ws_a" } }),
@@ -424,6 +428,7 @@ describe("Connected apps in settings", () => {
     },
     {
       absent: "No webhooks yet",
+      left: "Webhooks didn't load",
       page: "webhooks",
       retry: true,
       route: AppRoute.SettingsWebhooks({ params: { workspace: "ws_a" } }),
@@ -456,6 +461,7 @@ describe("Connected apps in settings", () => {
     },
     {
       absent: "No media yet",
+      left: "Media didn't load",
       page: "media",
       retry: true,
       route: AppRoute.Media({ params: { workspace: "ws_a" } }),
@@ -464,6 +470,7 @@ describe("Connected apps in settings", () => {
     },
     {
       absent: "No analytics yet",
+      left: "Analytics didn't load",
       page: "analytics",
       retry: true,
       route: AppRoute.Analytics({ params: { workspace: "ws_a" } }),
@@ -471,15 +478,67 @@ describe("Connected apps in settings", () => {
       workspace: { ...wsA, members: [owner], sections: allBut("analytics") },
     },
     {
+      absent: "Create webhook",
+      page: "webhooks (as an editor)",
+      retry: false,
+      route: AppRoute.SettingsWebhooks({ params: { workspace: "ws_a" } }),
+      shown: "Only owners can see webhooks",
+      workspace: {
+        ...wsA,
+        members: [{ ...owner, role: "editor" as const }],
+        sections: allBut("webhooks"),
+      },
+    },
+    {
+      absent: "Register app",
+      page: "OAuth",
+      retry: false,
+      route: AppRoute.SettingsOAuthApps({ params: { workspace: "ws_a" } }),
+      shown: "Only owners and editors can see OAuth apps",
+      workspace: {
+        ...wsA,
+        members: [{ ...owner, role: "approver" as const }],
+        sections: allBut("enterprise"),
+      },
+    },
+    {
+      absent: "Connect an ad account to see its campaigns.",
+      page: "ads (with an ad account)",
+      retry: false,
+      route: AppRoute.Ads({ params: { workspace: "ws_a" } }),
+      shown:
+        "Peal lists an account's campaigns after its next sync. That can take up to 30 minutes.",
+      workspace: {
+        ...wsA,
+        adAccounts: sampleWorkspace?.adAccounts ?? [],
+        members: [owner],
+        sections: everythingLoaded,
+      },
+    },
+    {
+      absent: "Connect an account to see how its posts do.",
+      page: "analytics (with an account)",
+      retry: false,
+      route: AppRoute.Analytics({ params: { workspace: "ws_a" } }),
+      shown: "Results show up here after Peal reads them from your accounts.",
+      workspace: {
+        ...wsA,
+        connections: sampleWorkspace?.connections ?? [],
+        members: [owner],
+        sections: everythingLoaded,
+      },
+    },
+    {
       absent: "No ad accounts",
+      left: "Not loaded",
       page: "overview",
       retry: true,
       route: AppRoute.WorkspaceIndex({ params: { workspace: "ws_a" } }),
-      shown: "Couldn't load part of this page",
+      shown: "Couldn't load ads",
       workspace: { ...wsA, members: [owner], sections: allBut("ads") },
     },
   ];
-  for (const { absent, page, retry, route, shown, workspace } of notices) {
+  for (const { absent, left = "", page, retry, route, shown, workspace } of notices) {
     it.effect(`says why the ${page} page has nothing to show, instead of calling it empty`, () => {
       const path = AppRoute.printPath(route);
 
@@ -495,11 +554,15 @@ describe("Connected apps in settings", () => {
           }
           scene.expect(Locator.text(shown)).toExist();
           scene.expect(Locator.text(absent)).toBeAbsent();
-          const tryAgain = scene.expect(HtmlLocator.role("button", { name: "Try again" }));
           if (retry) {
-            tryAgain.toExist();
+            // Closing the toast leaves neither a false empty state nor a dead end.
+            scene.click(HtmlLocator.role("button", { name: "Dismiss notification" }));
+            scene.expect(Locator.text(shown)).toBeAbsent();
+            scene.expect(Locator.text(absent)).toBeAbsent();
+            scene.expect(Locator.text(left)).toExist();
+            scene.expect(HtmlLocator.role("button", { name: "Try again" })).toExist();
           } else {
-            tryAgain.toBeAbsent();
+            scene.expect(HtmlLocator.role("button", { name: "Try again" })).toBeAbsent();
           }
         }),
       );

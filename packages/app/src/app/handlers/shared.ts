@@ -916,6 +916,8 @@ export const AppModel = Schema.Struct({
   systemDark: Schema.Boolean,
   theme: Schema.Literals(["system", "light", "dark"]),
   toasts: Schema.Array(ToastItemSchema),
+  /** Toasts of the workspace itself that were dismissed. See `workspaceToastsOf`. */
+  dismissedToastIds: Schema.Array(Schema.String),
   twoFactorSetupCode: Schema.String,
   twoFactorSetupError: Schema.NullOr(Schema.String),
   uploadAltText: Schema.String,
@@ -1951,6 +1953,7 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   composerTikTokCreatorInfoStatus: "idle" as const,
   copiedFieldId: null,
   deleteAccountPassword: "",
+  dismissedToastIds: [],
   erasureCompleted: false,
   inviteEmail: "",
   mobileMenuOpen: false,

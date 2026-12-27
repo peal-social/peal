@@ -28,6 +28,8 @@ type AnalyticsMetricTab = "impressions" | "engagements" | "views";
 interface AnalyticsViewOptions<M> {
   readonly activeMetric: AnalyticsMetricTab;
   readonly chartRange: AnalyticsChartRange;
+  /** Whether the workspace has connected accounts, so there is nothing to connect first. */
+  readonly hasConnections?: boolean;
   readonly hoveredChartIndex: number | null;
   readonly isDemoMode?: boolean;
   readonly metrics: readonly SampleOrganicMetric[];
@@ -239,6 +241,14 @@ const renderAnalyticsEmptyState = <M>(h: Html.H<M>, options: AnalyticsViewOption
 
   if (options.notice !== undefined && options.notice !== null) {
     return options.notice;
+  }
+
+  if (options.hasConnections === true) {
+    return PealEmptyState(h, {
+      description: "Results show up here after Peal reads them from your accounts.",
+      icon: pealIcons.barChart3,
+      title: "No analytics yet",
+    });
   }
 
   return PealEmptyState(h, {

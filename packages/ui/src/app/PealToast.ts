@@ -5,12 +5,15 @@ import type { Component } from "effect/ui";
 import { Mount } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
+import { PealButton } from "./PealButton.ts";
 import type { PealIconNode } from "./PealIcon.ts";
 import { PealIcon, pealIcons } from "./PealIcon.ts";
 
 export type PealToastTone = "success" | "info" | "warning" | "danger";
 
 export interface PealToastItem {
+  /** Shows a button that sends the stack's `onAction` with this toast's ID. */
+  readonly actionLabel?: string | undefined;
   readonly description?: string | undefined;
   readonly id: string;
   readonly title: string;
@@ -18,6 +21,9 @@ export interface PealToastItem {
 }
 
 export interface PealToastStackOptions<M> {
+  /** Set while a dialog as tall as the window is open, so toasts stay off the buttons in its footer. */
+  readonly aboveFooter?: boolean;
+  readonly onAction?: (id: string) => M;
   readonly onDismiss: (id: string) => M;
   readonly toasts: readonly PealToastItem[];
 }
@@ -127,6 +133,22 @@ const renderToastIcon = <M>(h: Html.H<M>, tone: PealToastTone) => {
   );
 };
 
+const renderToastAction = <M>(
+  h: Html.H<M>,
+  { onAction }: Pick<PealToastStackOptions<M>, "onAction">,
+  { actionLabel, id }: PealToastItem,
+  className?: string,
+) =>
+  actionLabel === undefined || onAction === undefined
+    ? null
+    : PealButton(h, {
+        children: [actionLabel],
+        ...(className !== undefined ? { className } : {}),
+        onPress: onAction(id),
+        size: "sm",
+        variant: "secondary",
+      });
+
 /**
  * Calm non-layout-shifting floating toast notifications rendered in the top layer (`popover="manual"`)
  * so toasts remain visible and interactive above open `PealModal` and `PealCommandPalette` dialogs.
@@ -141,7 +163,10 @@ export const PealToastStack = <M>(h: Html.H<M>, options: PealToastStackOptions<M
     view: ({ viewport }) =>
       viewport(
         h.div.class(
-          "pointer-events-none fixed top-16 right-5 bottom-auto z-[60] flex w-[calc(100vw-2.5rem)] max-w-sm flex-col items-end gap-2 max-sm:right-auto max-sm:left-1/2 max-sm:-translate-x-1/2 max-sm:items-center sm:top-auto sm:bottom-5",
+          cx(
+            "pointer-events-none fixed top-16 right-5 bottom-auto z-[60] flex w-[calc(100vw-2.5rem)] max-w-sm flex-col items-end gap-2 max-sm:right-auto max-sm:left-1/2 max-sm:-translate-x-1/2 max-sm:items-center sm:top-auto",
+            options.aboveFooter === true ? "sm:bottom-22" : "sm:bottom-5",
+          ),
         ),
       ).children(
         options.toasts.map((toast) =>
@@ -166,7 +191,9 @@ export const PealToastStack = <M>(h: Html.H<M>, options: PealToastStackOptions<M
                     h.p
                       .class("text-xs leading-snug text-muted-foreground")
                       .children(toast.description),
+                  toast.description !== undefined && renderToastAction(h, options, toast, "mt-2"),
                 ),
+              toast.description === undefined && renderToastAction(h, options, toast),
               h.button
                 .attrs({
                   "aria-label": "Dismiss notification",

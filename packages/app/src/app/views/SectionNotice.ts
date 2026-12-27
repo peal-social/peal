@@ -1,8 +1,9 @@
-import { PealButton, PealCallout, PealSettingsGroup, PealSettingsGroupRow } from "@peal/ui/app";
+import { PealCallout, PealSettingsGroup, PealSettingsGroupRow } from "@peal/ui/app";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { SectionStatus } from "../../state/WorkspaceSections.ts";
 import { AppMessage } from "../handlers/shared.ts";
+import { NotLoaded } from "./NotLoaded.ts";
 
 /** What a page shows where its content would go, or `null` once that content has loaded. */
 export type SectionNoticeContent<M> = View.Content<M, never> | null;
@@ -11,7 +12,7 @@ interface SectionNoticeOptions {
   /** Who may see it. Only for data that some roles can't read. */
   readonly forbidden?: string;
   readonly status: SectionStatus;
-  /** What is missing, as it reads after "Couldn't load". */
+  /** What is missing, as it reads after "Loading" and before "didn't load". */
   readonly subject: string;
 }
 
@@ -23,18 +24,18 @@ export const SectionNotice = (
   const key = `section-notice-${subject}`;
   const noticeByStatus: Readonly<Record<SectionStatus, () => SectionNoticeContent<AppMessage>>> = {
     failed: () =>
-      PealCallout(h, {
-        action: [
-          PealButton(h, {
-            children: ["Try again"],
-            onPress: AppMessage.RetriedWorkspaceLoad(),
-            size: "sm",
-            variant: "secondary",
+      PealSettingsGroup(h, {
+        children: [
+          PealSettingsGroupRow(h, {
+            children: [
+              NotLoaded(h, {
+                label: `${subject.charAt(0).toUpperCase()}${subject.slice(1)} didn't load`,
+                onRetry: AppMessage.RetriedWorkspaceLoad(),
+              }),
+            ],
           }),
         ],
         key,
-        title: `Couldn't load ${subject}`,
-        tone: "danger",
       }),
     forbidden: () => PealCallout(h, { key, title: forbidden ?? `Your role can't see ${subject}` }),
     loaded: () => null,

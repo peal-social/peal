@@ -515,6 +515,9 @@ export const chromeHandlers = {
 
   DismissedToast: ($: AppUpdate<"DismissedToast">, { id }: AppMsg<"DismissedToast">) =>
     $.evolve({
+      ...($.model.toasts.some((toast) => toast.id === id)
+        ? {}
+        : { dismissedToastIds: [...$.model.dismissedToastIds, id] }),
       toasts: $.model.toasts.filter((toast) => toast.id !== id),
     }),
 

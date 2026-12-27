@@ -18,7 +18,7 @@ import type {
   WorkspaceHydrationSection,
 } from "../../state/WorkspaceData.ts";
 import { activeConnections } from "../../state/WorkspaceData.ts";
-import { sectionStatus } from "../../state/WorkspaceSections.ts";
+import { restrictedSectionStatus, sectionStatus } from "../../state/WorkspaceSections.ts";
 import { isOverviewRoute, xPostingLimitsOf } from "../AppHelpers.ts";
 import type { AppModel } from "../handlers/shared.ts";
 import {
@@ -50,6 +50,10 @@ export const buildHeaderActions = (
   const onOverview = isOverviewRoute(model.route);
   const reviewCount = workspace.posts.filter((post) => post.status === "inReview").length;
   const showShareReviewAction = reviewCount > 0 || model.onboardingRole === "agency";
+  // Without the page itself, its action would only end in a refusal.
+  const isHiddenFromRole = (capability: string, section: WorkspaceHydrationSection) =>
+    restrictedSectionStatus(workspace, model.snapshot.account.id, capability, section) ===
+    "forbidden";
 
   return [
     isPublishRoute &&
@@ -103,6 +107,7 @@ export const buildHeaderActions = (
         variant: "primary",
       }),
     model.route._tag === "SettingsOAuthApps" &&
+      !isHiddenFromRole("workspace:write", "enterprise") &&
       PealButton(h, {
         children: ["Register app"],
         key: "hdr-register-oauth",
@@ -110,6 +115,7 @@ export const buildHeaderActions = (
         variant: "primary",
       }),
     model.route._tag === "SettingsWebhooks" &&
+      !isHiddenFromRole("webhooks:manage", "webhooks") &&
       PealButton(h, {
         children: ["Create webhook"],
         key: "hdr-create-webhook",
@@ -294,13 +300,8 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
     });
   };
 
-  const renderOverview = () => {
-    const overviewStatuses = overviewStatusesOf(workspace, model.snapshot.account.id);
-
-    return OverviewView(h, {
-      notice: Object.values(overviewStatuses).includes("failed")
-        ? SectionNotice(h, { status: "failed", subject: "part of this page" })
-        : null,
+  const renderOverview = () =>
+    OverviewView(h, {
       onCreatePost: AppMessage.OpenedNewPost(),
       onOpenAds: AppMessage.NavigatedToSection({ section: "ads" }),
       onOpenAnalytics: AppMessage.NavigatedToSection({ section: "analytics" }),
@@ -309,10 +310,10 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       onOpenPublish: AppMessage.NavigatedToSection({ section: "publish" }),
       onOpenReviews: AppMessage.ChangedPublishViewMode({ view: "queue" }),
       onOpenSecurity: AppMessage.NavigatedToSettings({ page: "security" }),
-      statuses: overviewStatuses,
+      onRetryLoad: AppMessage.RetriedWorkspaceLoad(),
+      statuses: overviewStatusesOf(workspace, model.snapshot.account.id),
       workspace,
     });
-  };
 
   const renderSettings = () => renderSettingsRoute(h, ctx);
 
@@ -363,10 +364,11 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       AnalyticsView(h, {
         activeMetric: model.analyticsMetric,
         chartRange: model.chartRange,
+        hasConnections: workspace.connections.length > 0,
         hoveredChartIndex: model.hoveredChartIndex,
         isDemoMode: model.isDemoMode || workspace.sampleDataActive,
         metrics: workspace.organicMetrics,
-        notice: noticeFor("analytics", "analytics"),
+        notice: noticeFor("analytics", "analytics", "connections"),
         onDownloadCsv: AppMessage.DownloadedAnalyticsCsv(),
         onHoverChartPoint: (index) => AppMessage.HoveredChartPoint({ index }),
         onLoadMore: onLoadMoreAnalyticsRows,

@@ -33,8 +33,9 @@ import {
   SavePostCommand,
   UpdateAccountProfileCommand,
 } from "../src/app/AppCommands.ts";
-import { AppNavigation } from "../src/app/AppHelpers.ts";
+import { activeWorkspaceOf, AppNavigation } from "../src/app/AppHelpers.ts";
 import { mapPublicReviewPayload, mergeHydratedWorkspace } from "../src/app/handlers/shared.ts";
+import { workspaceToastsOf } from "../src/app/WorkspaceToasts.ts";
 import { AdsView } from "../src/features/ads/AdsView.ts";
 import { makeDefaultComposerDraft } from "../src/features/composer/ComposerView.ts";
 import { PublishView } from "../src/features/publish/PublishView.ts";
@@ -1898,8 +1899,12 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
+        const sample = snapshot.workspaces[0];
+        assert.isDefined(sample);
+        const ws = {
+          ...sample,
+          sections: { failed: [], loaded: ["members", "posts", "connections"] as const },
+        };
         const postToDelete = ws.posts[0];
         assert.isDefined(postToDelete);
 
@@ -1956,7 +1961,10 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           );
 
           assert.isTrue(s.model.staleWorkspaceIds.includes(ws.id));
-          assert.isTrue(s.model.toasts.some((t) => t.title === "Changes may not be saved"));
+          assert.deepEqual(
+            workspaceToastsOf(s.model, activeWorkspaceOf(s.model.snapshot)).map((t) => t.title),
+            ["Changes may not be saved"],
+          );
           assert.isFalse(
             s.model.toasts.some(
               (t) => t.description?.includes("Showing last synced state") === true,
@@ -3397,7 +3405,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               },
             }),
           );
-          assert.isFalse(s.model.toasts.some((t) => t.title === "Couldn't refresh this workspace"));
+          assert.isEmpty(workspaceToastsOf(s.model, activeWorkspaceOf(s.model.snapshot)));
 
           const hydrateArgs = {
             billingEnabled: false,

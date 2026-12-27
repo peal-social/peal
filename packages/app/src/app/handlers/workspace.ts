@@ -49,6 +49,7 @@ import {
   parseUtcDateTime,
   utcToLocalDateTimeInput,
 } from "../ScheduleTime.ts";
+import { loadFailureToastId } from "../WorkspaceToasts.ts";
 import type { AppModel, AppMsg, AppUpdate } from "./shared.ts";
 import {
   activateWorkspaceSideEffects,
@@ -218,45 +219,6 @@ const nextStaleWorkspaceIdsAfterHydration = (
 // The mail can be held back by the daily limit, so this only promises the invitation.
 const INVITATION_CREATED_HINT =
   "If no email arrives, copy the link from the invitations list and send it yourself.";
-
-const buildHydrationFailureToastPatch = (
-  model: AppUpdate<"WorkspaceHydratedRemote">["model"],
-  isTargetActive: boolean,
-  error: string | null | undefined,
-  loadedSections: readonly string[] | undefined,
-  failedSections: readonly string[] | undefined,
-  wasRollback: boolean,
-) => {
-  if (!isTargetActive || !hasCoreWorkspaceHydrationFailure(error, loadedSections, failedSections)) {
-    return {};
-  }
-
-  if (wasRollback) {
-    return {
-      nextSeq: model.nextSeq + 1,
-      toasts: appendToast(
-        model.toasts,
-        model.nextSeq,
-        "Changes may not be saved",
-        "danger",
-        error !== undefined && error !== null
-          ? "Peal couldn't check your last change. Reload the page to see what was saved."
-          : "You're offline. Reconnect, then reload the page to see what was saved.",
-      ),
-    };
-  }
-
-  return {
-    nextSeq: model.nextSeq + 1,
-    toasts: appendToast(
-      model.toasts,
-      model.nextSeq,
-      "Couldn't refresh this workspace",
-      "danger",
-      error ?? "You're seeing the last version Peal loaded.",
-    ),
-  };
-};
 
 const hasCoreWorkspaceHydrationFailure = (
   error: string | null | undefined,
@@ -1405,10 +1367,13 @@ export const workspaceHandlers = {
       workspace.id,
     );
 
+    // Settings fields and the composer start from these. Once they're in, people may have typed.
+    const syncDrafts = sectionStatus(workspace, "members", "connections") !== "loaded";
+
     return $.evolve({
       snapshot: updateWorkspaceById($.model.snapshot, workspace.id, awaitFailedSections),
       workspaceHydrationSeq,
-    }).run(makeHydrateWorkspaceCmd($.model, workspace, hydrationSeq, true));
+    }).run(makeHydrateWorkspaceCmd($.model, workspace, hydrationSeq, syncDrafts));
   },
 
   SelectedWorkspace: (
@@ -1688,15 +1653,6 @@ export const workspaceHandlers = {
       isTargetActive,
       loadedSections,
     );
-    const warningPatch = buildHydrationFailureToastPatch(
-      $.model,
-      isTargetActive,
-      error,
-      loadedSections,
-      failedSections,
-      wasRollback,
-    );
-
     const effectiveDraft = draftPatch.composerDraft ?? $.model.composerDraft;
     const tiktokHydratedLoad = maybePrepareTikTokCreatorInfoForDraft(
       isTargetActive,
@@ -1716,7 +1672,9 @@ export const workspaceHandlers = {
       ...draftPatch,
       ...(isTargetActive && enterpriseArrived ? samlDraftsOf(merged) : {}),
       ...tiktokHydratedLoad.patch,
-      ...warningPatch,
+      dismissedToastIds: $.model.dismissedToastIds.filter(
+        (id) => id !== loadFailureToastId(workspace.id),
+      ),
       snapshot: {
         ...$.model.snapshot,
         workspaces: $.model.snapshot.workspaces.map((ws) => (ws.id === merged.id ? merged : ws)),

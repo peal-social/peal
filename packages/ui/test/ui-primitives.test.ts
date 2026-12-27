@@ -948,6 +948,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
           ClosedModalB: {},
           DismissedToast: { id: Schema.String },
           Noop: {},
+          RetriedToast: { id: Schema.String },
           SelectedTabA: { id: Schema.String },
           SelectedTabB: { id: Schema.String },
         });
@@ -958,6 +959,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
             actionMenuOpen: Schema.Boolean,
             modalAOpen: Schema.Boolean,
             modalBOpen: Schema.Boolean,
+            retried: Schema.Array(Schema.String),
             tabA: Schema.String,
             tabB: Schema.String,
             toasts: Schema.Array(Schema.String),
@@ -968,6 +970,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
             actionMenuOpen: true,
             modalAOpen: false,
             modalBOpen: true,
+            retried: [],
             tabA: "a1",
             tabB: "b1",
             toasts: ["t1"],
@@ -983,6 +986,8 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
               $.evolve({ toasts: $.model.toasts.filter((item) => item !== id) }),
 
             Noop: ($) => $.model,
+
+            RetriedToast: ($, { id }) => $.evolve({ retried: (ids) => [...ids, id] }),
 
             SelectedTabA: ($, { id }) => $.evolve({ tabA: id }),
 
@@ -1032,8 +1037,10 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
                 title: "Modal B",
               }),
               PealToastStack(h, {
+                onAction: (id) => EdgeMessage.RetriedToast({ id }),
                 onDismiss: (id) => EdgeMessage.DismissedToast({ id }),
                 toasts: model.toasts.map((id) => ({
+                  actionLabel: "Try again",
                   id,
                   title: "Copied to clipboard",
                   tone: "success",
@@ -1044,7 +1051,9 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
 
         const play = yield* HtmlPlay.make(EdgeHarness, {});
 
-        // While modalB is open, PealToastStack remains exposed (not inert) and dismissible without closing modalB
+        // While modalB is open, PealToastStack remains exposed (not inert), and its buttons work without closing modalB
+        yield* play.click(HtmlLocator.role("button", { name: "Try again" }));
+        assert.deepStrictEqual(play.root.model()?.retried, ["t1"]);
         yield* play.click(HtmlLocator.role("button", { name: "Dismiss notification" }));
         assert.deepStrictEqual(play.root.model()?.toasts, []);
         assert.isTrue(play.root.model()?.modalBOpen);

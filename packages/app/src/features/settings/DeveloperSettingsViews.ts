@@ -4,7 +4,6 @@ import {
   PealActionMenu,
   PealBadge,
   PealButton,
-  PealCallout,
   PealCodeBlock,
   PealCopyButton,
   PealCopyField,
@@ -425,7 +424,7 @@ export const DeveloperWebhooksSettingsView = <M>(
     );
   }
 
-  const table = PealTable(h, {
+  return PealTable(h, {
     children: webhooks.map((hook) =>
       h.div
         .key(hook.id)
@@ -442,6 +441,7 @@ export const DeveloperWebhooksSettingsView = <M>(
                     .class("truncate font-medium text-gray-950 dark:text-white")
                     .children(hook.url),
                   !hook.active && PealBadge(h, { label: "Paused" }),
+                  hook.replaced === true && PealBadge(h, { label: "Old secret", tone: "yellow" }),
                 ),
               h.p
                 .attr("title", hook.events.join(", "))
@@ -474,28 +474,6 @@ export const DeveloperWebhooksSettingsView = <M>(
     columns: [{ label: "Endpoint" }, { label: "Last delivery" }, { label: "" }],
     gridClassName: WEBHOOKS_GRID_CLASS,
   });
-  const replaced = webhooks.filter((hook) => hook.replaced === true);
-
-  return h.div.class("space-y-6").children(
-    ...replaced.map((hook) =>
-      PealCallout(h, {
-        action: [
-          PealButton(h, {
-            ariaLabel: `Delete the old endpoint for ${hook.url}`,
-            children: ["Delete old endpoint"],
-            onPress: options.onDeleteWebhook(hook.id),
-            size: "sm",
-            variant: "secondary",
-          }),
-        ],
-        body: `Peal made a new secret for ${hook.url} but couldn't remove the old endpoint. It still gets events, signed with the old secret, until you delete it.`,
-        key: `replaced-${hook.id}`,
-        title: "The old endpoint is still active",
-        tone: "warning",
-      }),
-    ),
-    table,
-  );
 };
 
 interface DeveloperLogsViewOptions<M> {

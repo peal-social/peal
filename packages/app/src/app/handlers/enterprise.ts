@@ -48,8 +48,7 @@ const applyWebhookSecretRevealWithHydration = (
     readonly isTargetActive: boolean;
     readonly nextSnap: AppUpdate<"RemoteWebhookCreated">["model"]["snapshot"];
     readonly secret: string;
-    readonly toastTitle: string;
-    readonly toastTone?: "success" | "warning";
+    readonly toastTitle: string | null;
     readonly workspaceId: string;
   },
 ) => {
@@ -69,12 +68,9 @@ const applyWebhookSecretRevealWithHydration = (
           nextSeq: seq + 1,
           revealTokenLabel: "Webhook signing secret",
           revealTokenValue: options.secret,
-          toasts: appendToast(
-            $.model.toasts,
-            seq,
-            options.toastTitle,
-            options.toastTone ?? "success",
-          ),
+          ...(options.toastTitle !== null
+            ? { toasts: appendToast($.model.toasts, seq, options.toastTitle, "success") }
+            : {}),
           ...options.activeExtraPatch,
         }
       : {}),
@@ -1390,12 +1386,8 @@ export const enterpriseHandlers = {
       isTargetActive,
       nextSnap,
       secret,
-      ...(oldEndpointRevoked
-        ? { toastTitle: "New signing secret ready" }
-        : {
-            toastTitle: "New secret ready, but the old endpoint is still active",
-            toastTone: "warning" as const,
-          }),
+      // An old endpoint that is still active has a toast of its own.
+      toastTitle: oldEndpointRevoked ? "New signing secret ready" : null,
       workspaceId,
     });
   },

@@ -922,7 +922,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           view: (h, model) =>
             h.div.children(
               OverviewView(h, {
-                notice: null,
+                onRetryLoad: OverviewProbeMessage.Noop(),
                 onCreatePost: OverviewProbeMessage.Noop(),
                 onOpenAds: OverviewProbeMessage.Noop(),
                 onOpenAnalytics: OverviewProbeMessage.Noop(),

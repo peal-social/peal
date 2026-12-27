@@ -17,6 +17,7 @@ import {
   planBadgeLabel,
   xPostingLimitsOf,
 } from "../src/app/AppHelpers.ts";
+import { loadFailureToastId, workspaceToastsOf } from "../src/app/WorkspaceToasts.ts";
 import {
   clearPersistedSessionScope,
   saveDefaultWorkspaceSlug,
@@ -76,6 +77,8 @@ class FakeApi {
   billingEnabled = false;
   rpcRequests = 0;
   isRpcDown = false;
+  /** Takes requests to `/rpc` and never answers them. */
+  isRpcSilent = false;
   workspaces: readonly ServedWorkspace[];
 
   constructor(workspaces: readonly ServedWorkspace[]) {
@@ -132,6 +135,9 @@ class FakeApi {
     }
     if (pathname.startsWith("/rpc")) {
       this.rpcRequests += 1;
+      if (this.isRpcSilent) {
+        return Promise.withResolvers<Response>().promise;
+      }
 
       return this.isRpcDown
         ? Promise.reject(new TypeError("Failed to fetch"))
@@ -203,6 +209,20 @@ const serve = (api: FakeApi) =>
         resetRuntimeConfig();
       }),
   );
+
+/** Ends every wait at once, so a read that would time out does so without the test waiting for it. */
+const skipWaits = Effect.acquireRelease(
+  Effect.sync(() => {
+    const original = globalThis.setTimeout;
+    globalThis.setTimeout = Object.assign((run: () => void) => original(run, 0), original);
+
+    return original;
+  }),
+  (original) =>
+    Effect.sync(() => {
+      globalThis.setTimeout = original;
+    }),
+);
 
 /**
  * Opens the page at `path` as a browser does, up to the point where everything it loads by itself has
@@ -468,7 +488,27 @@ describe("boot workspace hydration", () => {
       assert.deepStrictEqual(api.loadedInFull, [beta.id, beta.id]);
     }),
   );
+
+  it.effect("opens for someone with several workspaces when the server never answers", () =>
+    Effect.gen(function* () {
+      const api = new FakeApi(workspaces);
+      api.isRpcSilent = true;
+      yield* serve(api);
+      yield* skipWaits;
+
+      yield* liveBrowser(publishPath(beta.slug));
+      const bundle = yield* Effect.promise(() => hydrateAuthenticatedBundle());
+
+      assert.deepStrictEqual(
+        bundle.workspaces.map(({ id }) => id),
+        [alpha.id, beta.id, gamma.id],
+      );
+    }),
+  );
 });
+
+const toastTitles = (model: Parameters<typeof workspaceToastsOf>[0]) =>
+  workspaceToastsOf(model, activeWorkspaceOf(model.snapshot)).map(({ title }) => title);
 
 describe("data that hasn't loaded", () => {
   const everySection: readonly WorkspaceHydrationSection[] = [
@@ -553,6 +593,24 @@ describe("data that hasn't loaded", () => {
         workspace: paid,
       });
       assert.deepStrictEqual(new Set(statuses()), new Set(["failed"]));
+      assert.deepStrictEqual(toastTitles(story.model), ["Couldn't load this workspace"]);
+
+      // Another toast can't push it out, and it's back when the next load fails too.
+      story.send(
+        AppMessage.CopiedValue({ fieldId: "x", label: "Link", value: "https://peal.example" }),
+      );
+      assert.deepStrictEqual(toastTitles(story.model), ["Couldn't load this workspace"]);
+      story.send(AppMessage.DismissedToast({ id: loadFailureToastId(alpha.id) }));
+      assert.isEmpty(toastTitles(story.model));
+      story.send(AppMessage.RetriedWorkspaceLoad());
+      assert.isEmpty(toastTitles(story.model));
+      story.resolve(HydrateWorkspaceCommand, {
+        error: "Peal can't be reached.",
+        failedSections: everySection,
+        loadedSections: [],
+        workspace: paid,
+      });
+      assert.deepStrictEqual(toastTitles(story.model), ["Couldn't load this workspace"]);
 
       story.send(AppMessage.RetriedWorkspaceLoad());
       story.resolve(HydrateWorkspaceCommand, {
@@ -562,6 +620,7 @@ describe("data that hasn't loaded", () => {
         workspace: { ...paid, samlSso: { ...paid.samlSso, domain: "team.example" } },
       });
       assert.deepStrictEqual(new Set(statuses()), new Set(["loaded"]));
+      assert.isEmpty(toastTitles(story.model));
       // The form was hidden until now. Left blank, "Save changes" would erase the real settings.
       assert.strictEqual(story.model.samlDomainDraft, "team.example");
 
@@ -574,8 +633,46 @@ describe("data that hasn't loaded", () => {
         workspace: paid,
       });
       assert.deepStrictEqual(new Set(statuses()), new Set(["loaded"]));
+      assert.deepStrictEqual(toastTitles(story.model), ["Couldn't refresh this workspace"]);
     }),
   );
+
+  it("names what didn't load once, and never what a role can't see", () => {
+    const titlesFor = (
+      role: "approver" | "editor" | "owner",
+      failed: readonly WorkspaceHydrationSection[],
+    ) => {
+      const workspace: SampleWorkspace = {
+        ...paid,
+        members: [{ email: "maya@northstar.example", id: USER_ID, name: "Maya", role }],
+        sections: { failed, loaded: ["members"] },
+      };
+      const snapshot = makeInitialWorkspaceSnapshot();
+
+      return toastTitles({
+        dismissedToastIds: [],
+        isDemoMode: false,
+        snapshot: {
+          ...snapshot,
+          account: { ...snapshot.account, id: USER_ID },
+          activeWorkspaceId: workspace.id,
+          workspaces: [workspace],
+        },
+        staleWorkspaceIds: [],
+      });
+    };
+
+    assert.deepStrictEqual(titlesFor("owner", ["entitlements"]), ["Couldn't load your plan"]);
+    assert.deepStrictEqual(titlesFor("owner", ["entitlements", "posts"]), [
+      "Couldn't load part of this workspace",
+    ]);
+    // The server refuses these to them on every load.
+    assert.isEmpty(titlesFor("editor", ["byoXApp", "webhooks"]));
+    assert.isEmpty(titlesFor("approver", ["byoXApp", "enterprise"]));
+    assert.deepStrictEqual(titlesFor("editor", ["byoXApp", "enterprise"]), [
+      "Couldn't load logs and security settings",
+    ]);
+  });
 
   it("tells a role that can't see something from a read that failed", () => {
     const statusFor = (

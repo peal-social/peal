@@ -1695,6 +1695,7 @@ export const hydrateLiveWorkspaceSummary = async (
         const client = yield* PealApi.Client;
 
         return yield* client.WorkspaceMembers.get(wsId, { headers }).pipe(
+          Effect.timeout(HYDRATION_READ_TIMEOUT),
           Effect.orElseSucceed(() => null),
         );
       }),

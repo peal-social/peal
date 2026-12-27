@@ -51,6 +51,27 @@ export const restrictedSectionStatus = (
   return roleHasCapability(role, capability) ? sectionStatus(workspace, section) : "forbidden";
 };
 
+/** What the server keeps from some roles, and so refuses them on every load. */
+const sectionCapability: Partial<Readonly<Record<WorkspaceHydrationSection, string>>> = {
+  byoXApp: "billing:manage",
+  enterprise: "workspace:write",
+  webhooks: "webhooks:manage",
+};
+
+/** What didn't load the last time, without what this person's role can't see. */
+export const failedSectionsOf = (
+  workspace: Pick<SampleWorkspace, "members" | "sections">,
+  userId: string | undefined,
+): readonly WorkspaceHydrationSection[] => {
+  const role = roleInWorkspace(workspace, userId);
+
+  return (workspace.sections?.failed ?? []).filter((section) => {
+    const capability = sectionCapability[section];
+
+    return role === undefined || capability === undefined || roleHasCapability(role, capability);
+  });
+};
+
 /** Records one load. What loaded before stays loaded, because the app still shows it. */
 export const recordSections = (
   { sections }: WithSections,
@@ -61,13 +82,8 @@ export const recordSections = (
     return {};
   }
 
-  const nextLoaded = [...new Set([...sections.loaded, ...loaded])];
-
   return {
-    sections: {
-      failed: failed.filter((section) => !nextLoaded.includes(section)),
-      loaded: nextLoaded,
-    },
+    sections: { failed, loaded: [...new Set([...sections.loaded, ...loaded])] },
   };
 };
 

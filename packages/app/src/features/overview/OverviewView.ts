@@ -18,7 +18,7 @@ import {
 import type { Html } from "effect/ui/html";
 import { formatAuditAction, formatAuditActor } from "../../app/AuditCopy.ts";
 import { formatDateTimeInZone, scheduledEpochMsOf } from "../../app/ScheduleTime.ts";
-import type { SectionNoticeContent } from "../../app/views/SectionNotice.ts";
+import { NotLoaded } from "../../app/views/NotLoaded.ts";
 import type { PostStatus, SampleWorkspace } from "../../state/WorkspaceData.ts";
 import type { SectionStatus } from "../../state/WorkspaceSections.ts";
 import { restrictedSectionStatus, sectionStatus } from "../../state/WorkspaceSections.ts";
@@ -46,8 +46,6 @@ export const overviewStatusesOf = (
 });
 
 interface OverviewViewOptions<M> {
-  /** What to do about widgets that didn't load, above all of them. */
-  readonly notice: SectionNoticeContent<M>;
   readonly onCreatePost: M;
   readonly onOpenAds: M;
   readonly onOpenAnalytics: M;
@@ -56,6 +54,7 @@ interface OverviewViewOptions<M> {
   readonly onOpenPublish: M;
   readonly onOpenReviews: M;
   readonly onOpenSecurity: M;
+  readonly onRetryLoad: M;
   readonly statuses: OverviewStatuses;
   readonly workspace: SampleWorkspace;
 }
@@ -126,19 +125,24 @@ const renderEmptyWidget = <M>(
       }),
   );
 
-const widgetGapText: Readonly<Record<Exclude<SectionStatus, "loaded">, string>> = {
-  failed: "Couldn't load",
-  forbidden: "Only owners can see this",
-  loading: "Loading…",
-};
-
 /** What a widget says instead of being empty, or `null` when its data has loaded. */
-const renderWidgetGap = <M>(h: Html.H<M>, status: SectionStatus) =>
-  status === "loaded"
-    ? null
-    : h.p
-        .class("mt-auto pb-3 text-sm text-gray-500 dark:text-obsidian-400")
-        .children(widgetGapText[status]);
+const renderWidgetGap = <M>(
+  h: Html.H<M>,
+  options: OverviewViewOptions<M>,
+  status: SectionStatus,
+) => {
+  if (status === "loaded") {
+    return null;
+  }
+
+  return h.div
+    .class("mt-auto pb-3 text-sm text-gray-500 dark:text-obsidian-400")
+    .children(
+      status === "failed"
+        ? NotLoaded(h, { onRetry: options.onRetryLoad })
+        : h.p.children(status === "loading" ? "Loading…" : "Only owners can see this"),
+    );
+};
 
 const renderHeadline = <M>(h: Html.H<M>, status: SectionStatus, value: string, note: string) =>
   h.div
@@ -209,7 +213,7 @@ const renderReachWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) => 
     children: [
       bars.length > 0
         ? PealBars(h, { bars })
-        : (renderWidgetGap(h, options.statuses.reach) ??
+        : (renderWidgetGap(h, options, options.statuses.reach) ??
           renderEmptyWidget(h, {
             description: options.workspace.posts.some((post) => post.status === "published")
               ? "Your posts have no views to show yet."
@@ -252,7 +256,7 @@ const renderQueueWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) => 
         });
       }),
       upcoming.length === 0 &&
-        (renderWidgetGap(h, options.statuses.queue) ??
+        (renderWidgetGap(h, options, options.statuses.queue) ??
           renderEmptyWidget(h, {
             action: { label: "New post", onPress: options.onCreatePost },
             description: "Write a post and pick when it goes out.",
@@ -292,7 +296,7 @@ const renderConnectionsWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M
         }),
       ),
       workspace.connections.length === 0 &&
-        (renderWidgetGap(h, options.statuses.connections) ??
+        (renderWidgetGap(h, options, options.statuses.connections) ??
           renderEmptyWidget(h, {
             action: { label: "Add connection", onPress: options.onOpenConnections },
             description: "Connect an account to publish to it.",
@@ -352,7 +356,7 @@ const renderAdSpendWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =
     children: [
       bars.length > 0
         ? PealBars(h, { bars })
-        : (renderWidgetGap(h, options.statuses.adSpend) ??
+        : (renderWidgetGap(h, options, options.statuses.adSpend) ??
           renderEmptyWidget(h, {
             action: { label: "Connect ad account", onPress: options.onOpenAds },
             description: "New ad accounts start read-only.",
@@ -401,7 +405,7 @@ const renderApprovalsWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>)
         }),
       ),
       waiting + openBatches.length === 0 &&
-        (renderWidgetGap(h, options.statuses.approvals) ??
+        (renderWidgetGap(h, options, options.statuses.approvals) ??
           renderEmptyWidget(h, {
             description: "Posts and ad changes that need a decision show up here.",
             title: "Nothing to approve",
@@ -428,7 +432,7 @@ const renderActivityWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) 
         }),
       ),
       workspace.auditLogs.length === 0 &&
-        (renderWidgetGap(h, options.statuses.activity) ??
+        (renderWidgetGap(h, options, options.statuses.activity) ??
           renderEmptyWidget(h, {
             description: "What people and agents do shows up here.",
             title: "No activity yet",
@@ -450,7 +454,6 @@ const renderActivityWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) 
 /** Workspace home: two strips of three widgets, each a figure, up to five rows, and one link. */
 export const OverviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =>
   h.div.class("flex flex-col gap-10").children(
-    options.notice,
     PealWidgetRow(h, {
       children: [
         renderReachWidget(h, options),

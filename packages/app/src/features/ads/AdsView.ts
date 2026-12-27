@@ -854,14 +854,17 @@ const renderAdsOverviewTab = <M>(
     options.campaigns.length === 0 &&
       (options.campaignsNotice ?? null) === null &&
       PealEmptyState(h, {
-        ...(options.onConnectAdNetwork !== undefined
+        ...(options.accounts.length === 0 && options.onConnectAdNetwork !== undefined
           ? {
               action: renderConnectAdNetworkButtons(h, options.onConnectAdNetwork, {
                 showTikTok: options.tiktokAdsConfigured === true,
               }),
             }
           : {}),
-        description: "Connect an ad account to see its campaigns.",
+        description:
+          options.accounts.length === 0
+            ? "Connect an ad account to see its campaigns."
+            : "Peal lists an account's campaigns after its next sync. That can take up to 30 minutes.",
         title: "No campaigns yet",
         icon: pealIcons.megaphone,
       }),

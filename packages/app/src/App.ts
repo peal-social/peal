@@ -61,6 +61,7 @@ import {
   renderMainWorkspaceRoute,
   renderWorkspaceModals,
 } from "./app/views/AppWorkspaceRouter.ts";
+import { workspaceToastAction, workspaceToastsOf } from "./app/WorkspaceToasts.ts";
 import { makeDefaultComposerDraft } from "./features/composer/ComposerView.ts";
 import { OnboardingBanner } from "./features/onboarding/OnboardingBanner.ts";
 import { AnalyticsConsentBanner } from "./features/privacy/AnalyticsConsentBanner.ts";
@@ -350,6 +351,7 @@ export const App = Html.component({
       submittingModalWorkspaceId: null,
       systemDark: initialSystemDark,
       theme,
+      dismissedToastIds: [],
       toasts: returnNotice === null ? [] : [returnNotice],
       twoFactorSetupCode: "",
       twoFactorSetupError: null,
@@ -697,8 +699,10 @@ export const App = Html.component({
         query: model.commandQuery,
       }),
       PealToastStack(h, {
+        aboveFooter: model.route._tag === "PublishNew" || model.route._tag === "PublishPost",
+        onAction: workspaceToastAction,
         onDismiss: (id) => AppMessage.DismissedToast({ id }),
-        toasts: model.toasts,
+        toasts: [...workspaceToastsOf(model, workspace), ...model.toasts],
       }),
     );
   },

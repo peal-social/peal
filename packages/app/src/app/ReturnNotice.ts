@@ -45,6 +45,10 @@ const CONNECT_ERRORS = new Map<string, string>([
     "plan_limit_reached",
     "Your plan has no room for another account. Change it in Settings > Billing.",
   ],
+  [
+    "temporarily_unavailable",
+    "Peal couldn't check this right now. Nothing was connected. Try again in a minute.",
+  ],
   ["user_cancelled_authorize", NOTHING_CHANGED],
   ["user_cancelled_login", NOTHING_CHANGED],
 ]);

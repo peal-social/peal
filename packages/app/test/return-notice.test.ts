@@ -16,6 +16,13 @@ describe("coming back from another site", () => {
     );
   });
 
+  it("says nothing was connected when Peal couldn't check whether it may be", () => {
+    assert.strictEqual(
+      notice("connected=x&oauth_error=temporarily_unavailable")?.description,
+      "Peal couldn't check this right now. Nothing was connected. Try again in a minute.",
+    );
+  });
+
   it("says why a sign-in method wasn't added, and only on the page that adds them", () => {
     const refused = "error=email_doesn%27t_match";
     assert.strictEqual(
