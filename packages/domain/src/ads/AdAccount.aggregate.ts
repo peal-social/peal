@@ -795,6 +795,15 @@ export const exceeds24hBudgetChange = (
     max24hBudgetDeltaPct,
   );
 
+/**
+ * Whether a daily budget is above the owner's daily cap. The cap holds for whatever Peal writes, so
+ * lowering a budget to an amount that is still above it is refused too.
+ */
+export const exceedsDailyCap = (
+  dailyBudgetCents: number,
+  ceiling: Pick<AdSpendCeiling, "dailyBudgetCapCents">,
+): boolean => dailyBudgetCents > ceiling.dailyBudgetCapCents;
+
 export const reachedCampaignCreationLimit = (
   createdAtMs: readonly number[],
   maxCampaignsCreatedPer24h: number,
@@ -974,7 +983,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         return yield* new AdAccountNotApprovedForWrites();
       }
 
-      if (cmd.dailyBudgetCents > state.ceiling.dailyBudgetCapCents) {
+      if (exceedsDailyCap(cmd.dailyBudgetCents, state.ceiling)) {
         return yield* new AdSpendCeilingExceeded({
           dailyBudgetCapCents: state.ceiling.dailyBudgetCapCents,
           monthlySpendCeilingCents: state.ceiling.monthlySpendCeilingCents,

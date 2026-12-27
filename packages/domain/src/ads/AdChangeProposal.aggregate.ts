@@ -41,6 +41,7 @@ import {
   dailyBudgetBefore,
   dailyBudgetOf,
   exceeds24hBudgetChange,
+  exceedsDailyCap,
   higherDailyBudget,
   isSharedBudget,
   reachedCampaignCreationLimit,
@@ -927,7 +928,7 @@ const requireAllowedDailyBudget = Effect.fnUntraced(function* (
     });
   }
 
-  if (proposal.proposedDailyBudgetCents > account.ceiling.dailyBudgetCapCents) {
+  if (exceedsDailyCap(proposal.proposedDailyBudgetCents, account.ceiling)) {
     return yield* spendCeilingExceeded(account, proposal.proposedDailyBudgetCents);
   }
 });
@@ -1130,7 +1131,7 @@ const requireRollbackAllowed = Effect.fnUntraced(function* (
     return yield* new AdAccountCurrencyUnknown();
   }
 
-  if (change.toDailyBudgetCents > account.ceiling.dailyBudgetCapCents) {
+  if (exceedsDailyCap(change.toDailyBudgetCents, account.ceiling)) {
     return yield* spendCeilingExceeded(account, change.toDailyBudgetCents);
   }
 

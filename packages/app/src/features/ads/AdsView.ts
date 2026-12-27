@@ -1,12 +1,5 @@
 import type { AdNetwork } from "@peal/shared/Ads";
-import {
-  AD_CHANGE_LABELS,
-  currencyOffset,
-  DEFAULT_MAX_24H_BUDGET_DELTA_PCT,
-  exceedsBudgetChangeLimit,
-  exceedsSpendCeiling,
-  majorDecimalToMinorUnits,
-} from "@peal/shared/Ads";
+import { AD_CHANGE_LABELS, currencyOffset, majorDecimalToMinorUnits } from "@peal/shared/Ads";
 import type { PealAreaChartPoint, PealChartMetricTab } from "@peal/ui/app";
 import {
   adNetworkMeta,
@@ -32,6 +25,7 @@ import {
   pealTableRowClass,
   PealTabs,
 } from "@peal/ui/app";
+import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { buildChartDateLabels, remainingDaysInCurrentUtcMonth } from "../../app/AppHelpers.ts";
 import type {
@@ -41,12 +35,20 @@ import type {
   SamplePost,
 } from "../../state/WorkspaceData.ts";
 import { formatAdToken, formatAttributionWindow } from "./AdCopy.ts";
+import {
+  resolveProposalBlocker,
+  resolveProposalWarnings,
+  setsNoBudget,
+  UNKNOWN_CURRENCY_MESSAGE,
+} from "./AdProposalCheck.ts";
 
 type AdsTab = "overview" | "queue" | "accounts";
 type AdsChartRange = "7d" | "14d" | "30d";
 type AdsMetricTab = "spend" | "clicks" | "conversions";
 
 interface AdsViewOptions<M> {
+  /** Says why there are no campaigns to list, or `null` once they have loaded. */
+  readonly campaignsNotice?: View.Content<M, never> | null;
   readonly accounts: readonly SampleAdAccount[];
   readonly activeMetric: AdsMetricTab;
   readonly activeTab: AdsTab;
@@ -183,111 +185,8 @@ const buildAdsSeries = (
   });
 };
 
-interface ProposalBlocker {
-  readonly body: string;
-  readonly title: string;
-}
-
-const UNKNOWN_CURRENCY_MESSAGE = "Currency unknown. Reconnect this account";
-
 const defaultBoostDailyMinorUnits = (currency: string): number =>
   majorDecimalToMinorUnits(currencyOffset(currency) === 1 ? 5000 : 50, currency);
-
-const setsNoBudget = (proposal: Pick<SampleChangeProposal, "kind">): boolean =>
-  proposal.kind === "pauseCampaign" || proposal.kind === "addNegativeKeyword";
-
-/** Whether a change needs room under the caps. Lowering a budget never does. */
-export const adChangeAddsSpend = (
-  proposal: Pick<
-    SampleChangeProposal,
-    "currentDailyBudgetCents" | "kind" | "proposedDailyBudgetCents"
-  >,
-): boolean =>
-  !setsNoBudget(proposal) &&
-  !(
-    proposal.kind === "updateBudget" &&
-    proposal.proposedDailyBudgetCents < (proposal.currentDailyBudgetCents ?? 0)
-  );
-
-const resolveBudgetChangeBlocker = (
-  proposal: SampleChangeProposal,
-  account: SampleAdAccount,
-): ProposalBlocker | null => {
-  if (proposal.kind !== "updateBudget") {
-    return null;
-  }
-
-  const current = proposal.currentDailyBudgetCents ?? 0;
-  if (current <= 0) {
-    return {
-      body: "Peal hasn't read this campaign's daily budget from the ad network yet. Refresh the page in a minute. If this message is still here, reject the proposal and propose it again.",
-      title: "Current budget not confirmed",
-    };
-  }
-
-  const limitPct = account.max24hBudgetDeltaPct ?? DEFAULT_MAX_24H_BUDGET_DELTA_PCT;
-
-  return exceedsBudgetChangeLimit(current, proposal.proposedDailyBudgetCents, limitPct)
-    ? {
-        body: `This moves the daily budget by more than the ${String(limitPct)}% this account allows in 24 hours.`,
-        title: "Changes too much in 24 hours",
-      }
-    : null;
-};
-
-const resolveProposalBlocker = (
-  proposal: SampleChangeProposal,
-  account: SampleAdAccount | undefined,
-  remainingDays: number,
-): ProposalBlocker | null => {
-  if (account === undefined) {
-    return {
-      body: "Connect the ad account and set its caps under Accounts, then approve.",
-      title: "Ad account not connected",
-    };
-  }
-
-  if (account.currency === null) {
-    return {
-      body: UNKNOWN_CURRENCY_MESSAGE,
-      title: "Account currency unknown",
-    };
-  }
-
-  if (account.status !== "writesApproved") {
-    return {
-      body: "Turn on Allow changes for this account, then approve.",
-      title: "Account is read-only",
-    };
-  }
-
-  const budgetChangeBlocker = resolveBudgetChangeBlocker(proposal, account);
-  if (budgetChangeBlocker !== null) {
-    return budgetChangeBlocker;
-  }
-
-  const breachesCap =
-    adChangeAddsSpend(proposal) &&
-    exceedsSpendCeiling(
-      {
-        currency: account.currency,
-        dailyBudgetCapCents: account.dailyBudgetCapCents,
-        monthlySpendCeilingCents: account.monthlySpendCeilingCents,
-      },
-      proposal.proposedDailyBudgetCents,
-      account.currentMonthSpendCents,
-      remainingDays,
-    );
-
-  if (breachesCap) {
-    return {
-      body: `Proposed daily budget (${formatMinorCurrency(proposal.proposedDailyBudgetCents, account.currency)}/day) goes past this account's daily cap or monthly ceiling. It keeps running after this month, so it has to fit a whole month too.`,
-      title: "Exceeds spend ceiling",
-    };
-  }
-
-  return null;
-};
 
 type AdCapFieldParseResult =
   | { readonly ok: true; readonly minorUnits: number }
@@ -491,9 +390,12 @@ const renderProposalCard = <M>(
   remainingDays: number,
   options: AdsViewOptions<M>,
 ) => {
-  const blocker = resolveProposalBlocker(proposal, account, remainingDays);
-  const blockerId = `proposal-blocker-${proposal.id}`;
   const isPending = proposal.status === "pendingApproval";
+  const blocker = isPending ? resolveProposalBlocker(proposal, account) : null;
+  const warnings =
+    isPending && blocker === null ? resolveProposalWarnings(proposal, account, remainingDays) : [];
+  const notices = blocker === null ? warnings : [blocker];
+  const noticesId = `proposal-notices-${proposal.id}`;
   const currency = account?.currency;
   const approvedBudget = approvedBudgetLabel(proposal, currency);
   const writtenLabel = WRITTEN_VALUE_LABELS.get(proposal.kind);
@@ -533,15 +435,13 @@ const renderProposalCard = <M>(
               renderProposalFact(h, writtenLabel, proposal.proposedValue),
           ),
         renderProposalSpendMeter(h, proposal.id, account),
-        blocker !== null &&
-          isPending &&
-          h.div.attr("id", blockerId).children(
-            PealCallout(h, {
-              body: blocker.body,
-              title: blocker.title,
-              tone: "warning",
-            }),
-          ),
+        notices.length > 0 &&
+          h.div
+            .attr("id", noticesId)
+            .class("space-y-3")
+            .children(
+              ...notices.map(({ body, title }) => PealCallout(h, { body, title, tone: "warning" })),
+            ),
         proposal.verificationNote !== null &&
           h.p
             .class(noteStyle.className)
@@ -559,7 +459,7 @@ const renderProposalCard = <M>(
             }),
           isPending &&
             PealButton(h, {
-              ...(blocker !== null ? { ariaDescribedBy: blockerId } : {}),
+              ...(notices.length > 0 ? { ariaDescribedBy: noticesId } : {}),
               children: [
                 setsNoBudget(proposal)
                   ? "Approve"
@@ -950,7 +850,9 @@ const renderAdsOverviewTab = <M>(
         tabs: overviewTabs,
         title: showDemoPlot ? adsChartMetaByMetric[options.activeMetric].title : "Paid ads totals",
       }),
+    options.campaigns.length === 0 && (options.campaignsNotice ?? null),
     options.campaigns.length === 0 &&
+      (options.campaignsNotice ?? null) === null &&
       PealEmptyState(h, {
         ...(options.onConnectAdNetwork !== undefined
           ? {

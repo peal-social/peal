@@ -47,7 +47,7 @@ const proposal: SampleChangeProposal = {
   verificationNote: null,
 };
 
-const renderCard = (shown: SampleChangeProposal) => {
+const renderCard = (shown: SampleChangeProposal, shownAccount = account) => {
   const Probe = Html.component({
     message: ProbeMessage,
     model: Schema.Null,
@@ -57,7 +57,7 @@ const renderCard = (shown: SampleChangeProposal) => {
     update: { Noop: ($) => $.model },
     view: (h) =>
       AdsView(h, {
-        accounts: [account],
+        accounts: [shownAccount],
         activeMetric: "spend",
         activeTab: "queue",
         boostPost: null,
@@ -113,14 +113,37 @@ describe("ad proposal card", () => {
     }),
   );
 
-  it.effect("blocks a change past the 24-hour limit, or without a confirmed current budget", () =>
+  it.effect("blocks a change without a confirmed current budget", () =>
     Effect.gen(function* () {
-      const jump = yield* renderCard({ ...proposal, proposedDailyBudgetCents: 90_000 });
       const { currentDailyBudgetCents: _unread, ...unread } = proposal;
       const unconfirmed = yield* renderCard(unread);
 
-      assert.include(jump, "Changes too much in 24 hours");
       assert.include(unconfirmed, "Current budget not confirmed");
+      assert.include(unconfirmed, 'aria-disabled="true"');
+    }),
+  );
+
+  it.effect("warns about a large step or a full month, and leaves the approval possible", () =>
+    Effect.gen(function* () {
+      const jump = yield* renderCard({ ...proposal, proposedDailyBudgetCents: 90_000 });
+      const month = yield* renderCard(proposal, { ...account, monthlySpendCeilingCents: 200_000 });
+
+      assert.include(jump, "May change too much in 24 hours");
+      assert.notInclude(jump, 'aria-disabled="true"');
+      assert.include(month, "May go past the monthly ceiling");
+      assert.notInclude(month, 'aria-disabled="true"');
+    }),
+  );
+
+  it.effect("blocks a lower budget that is still above the daily cap", () =>
+    Effect.gen(function* () {
+      const html = yield* renderCard(
+        { ...proposal, currentDailyBudgetCents: 30_000, proposedDailyBudgetCents: 20_000 },
+        { ...account, dailyBudgetCapCents: 10_000 },
+      );
+
+      assert.include(html, "daily cap of $100");
+      assert.include(html, 'aria-disabled="true"');
     }),
   );
 });
@@ -143,9 +166,7 @@ describe("ad proposal proposer", () => {
         scopes: ["ads:propose"],
       },
     ],
-    members: [
-      { email: "e@peal.example", id: "usr_ed", mfaEnabled: false, name: "Edda", role: "editor" },
-    ],
+    members: [{ email: "e@peal.example", id: "usr_ed", name: "Edda", role: "editor" }],
   };
   const { proposedByKind: _kind, ...withoutProposer } = proposal;
   type Row = Parameters<typeof applyAdsViewData>[2]["proposals"][string];

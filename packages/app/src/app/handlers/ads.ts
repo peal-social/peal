@@ -1,7 +1,8 @@
-import { currencyOffset, exceedsSpendCeiling, majorDecimalToMinorUnits } from "@peal/shared/Ads";
+import { currencyOffset, majorDecimalToMinorUnits } from "@peal/shared/Ads";
 import { formatMinorCurrency } from "@peal/ui/app";
 import { Command } from "effect/ui";
-import { adChangeAddsSpend, validateAdAccountCapDrafts } from "../../features/ads/AdsView.ts";
+import { resolveProposalBlocker } from "../../features/ads/AdProposalCheck.ts";
+import { validateAdAccountCapDrafts } from "../../features/ads/AdsView.ts";
 import { ANALYTICS_PAGE_SIZE, buildOrganicCsv } from "../../features/analytics/AnalyticsView.ts";
 import { workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
 import type { SampleChangeProposal, SampleWorkspace } from "../../state/WorkspaceData.ts";
@@ -19,7 +20,6 @@ import {
   activeWorkspaceOf,
   appendToast,
   AppNavigation,
-  remainingDaysInCurrentUtcMonth,
   updateActiveWorkspace,
 } from "../AppHelpers.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
@@ -27,54 +27,6 @@ import { AppMessage, isLiveMutating, mapRemoteAction, triggerCsvBlobDownload } f
 
 const defaultBoostDailyMinorUnits = (currency: string): number =>
   majorDecimalToMinorUnits(currencyOffset(currency) === 1 ? 5000 : 50, currency);
-
-const resolveApprovalBlockerToast = (
-  account: SampleWorkspace["adAccounts"][number] | undefined,
-  target: SampleChangeProposal,
-): { readonly description: string; readonly title: string } | null => {
-  if (account === undefined) {
-    return {
-      description: "Connect the ad account under Accounts, then approve.",
-      title: "Ad account not connected",
-    };
-  }
-
-  if (account.currency === null) {
-    return {
-      description: "Reconnect the ad account so Peal can read its currency, then approve.",
-      title: "Currency unknown. Reconnect this account",
-    };
-  }
-
-  if (account.status !== "writesApproved") {
-    return {
-      description: 'Turn on "Allow changes" for this account, then approve.',
-      title: "Account is read-only",
-    };
-  }
-
-  const remainingDays = remainingDaysInCurrentUtcMonth();
-  if (
-    adChangeAddsSpend(target) &&
-    exceedsSpendCeiling(
-      {
-        currency: account.currency,
-        dailyBudgetCapCents: account.dailyBudgetCapCents,
-        monthlySpendCeilingCents: account.monthlySpendCeilingCents,
-      },
-      target.proposedDailyBudgetCents,
-      account.currentMonthSpendCents,
-      remainingDays,
-    )
-  ) {
-    return {
-      description: `${formatMinorCurrency(target.proposedDailyBudgetCents, account.currency)}/day exceeds ${account.name} limits.`,
-      title: "Over the spending limit",
-    };
-  }
-
-  return null;
-};
 
 type ValidatedAdAccountCapsResult =
   | {
@@ -211,7 +163,7 @@ export const adsHandlers = {
 
     const account = workspace.adAccounts.find((item) => item.id === target.adAccountId);
     const seq = $.model.nextSeq;
-    const blocker = resolveApprovalBlockerToast(account, target);
+    const blocker = resolveProposalBlocker(target, account);
 
     if (blocker !== null || account === undefined) {
       return $.evolve({
@@ -221,7 +173,7 @@ export const adsHandlers = {
           seq,
           blocker?.title ?? "Ad account not connected",
           "warning",
-          blocker?.description,
+          blocker?.body,
         ),
       });
     }
