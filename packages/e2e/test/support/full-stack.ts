@@ -560,7 +560,10 @@ export const appLayer = (
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: path }),
     WorkspaceSnapshotQuery.layerLive,
-    makeAppPersistenceLayer(person.userId, workspace.id)
+    makeAppPersistenceLayer({
+      userId: person.userId,
+      workspaceId: workspace.id,
+    })
   ).pipe(Layer.provideMerge(TestHost.layer()));
 
 export const firstOf = (locator: Locator.Locator): Locator.Locator =>
