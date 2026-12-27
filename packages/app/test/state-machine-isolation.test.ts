@@ -162,6 +162,62 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
         assert.equal(story.model.newApiKeyName, "Key for B");
         assert.equal(story.model.toasts.length, toastsBefore);
 
+        // The other replies that carry a secret of A must not show it in B either.
+        for (const late of [
+          AppMessage.ScimTokenRotatedRemote({
+            error: null,
+            ok: true,
+            token: "peal_scim_a_secret_value",
+            tokenPrefix: "peal_scim_a",
+            workspaceId: wsA.id,
+          }),
+          AppMessage.OAuthAppRegisteredRemote({
+            clientId: "client_late_a",
+            clientSecret: "oauth_a_secret_value",
+            error: null,
+            id: "app_late_a",
+            name: "Late app",
+            ok: true,
+            redirectUri: "https://a.example/callback",
+            scopes: ["workspace:read"],
+            workspaceId: wsA.id,
+          }),
+        ]) {
+          story.send(late);
+          assert.equal(story.model.activeModal, modalBefore);
+          assert.equal(story.model.revealTokenValue, secretBefore);
+          assert.equal(story.model.toasts.length, toastsBefore);
+        }
+
+        // A new webhook secret also reloads A, so that reply is settled before the check.
+        story.send(
+          AppMessage.WebhookRotatedRemote({
+            error: null,
+            newEndpointId: "wh_late_a",
+            ok: true,
+            oldEndpointId: wsA.webhooks[0]?.id ?? "",
+            oldEndpointRevoked: true,
+            secret: "whsec_a_secret_value",
+            workspaceId: wsA.id,
+          }),
+        );
+        story.resolve(
+          HydrateWorkspaceCommand.make({
+            billingEnabled: true,
+            userEmail: "maya@northstar.example",
+            userId: "user_maya",
+            userName: "Maya Chen",
+            userTwoFactorEnabled: false,
+            workspaceId: wsA.id,
+            workspaceName: wsA.name,
+            workspaceSlug: wsA.slug,
+          }),
+          { error: null, failedSections: [], loadedSections: [], workspace: wsA },
+        );
+        assert.equal(story.model.activeModal, modalBefore);
+        assert.equal(story.model.revealTokenValue, secretBefore);
+        assert.equal(story.model.toasts.length, toastsBefore);
+
         // 2. Late PostSavedRemote for A lands ONLY in A; B's composerDraft and toasts stay untouched.
         story.send(
           AppMessage.PostSavedRemote({

@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "@effect/vitest";
@@ -105,6 +105,20 @@ describe("Backup schedule, pruning, failure safety, and documented SQL parity (T
             workDir: path.join(storeDir, "work"),
           }).pipe(Effect.exit);
           expect(Exit.isFailure(staleExit)).toBe(true);
+
+          // The marker a finished backup leaves goes stale too, or the monitor never sees backups stop
+          const workDir = path.join(storeDir, "work-with-marker");
+          mkdirSync(workDir);
+          writeFileSync(
+            path.join(workDir, "last-success"),
+            DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+          );
+          const checkMarker = (ageHours: number) =>
+            checkBackupHealth({ nowMs: nowMs + ageHours * HOUR_MS, store, workDir });
+          expect((yield* checkMarker(1)).source).toBe("marker");
+          expect(
+            (yield* checkMarker(BACKUP_HEALTH_MAX_AGE_HOURS + 1).pipe(Effect.flip)).message,
+          ).toContain("too old");
 
           // Seed an expired complete backup (> 5 days), an expired orphan (> 5 days), and a 4d23h backup
           const expiredCompleteId = formatBackupId(
