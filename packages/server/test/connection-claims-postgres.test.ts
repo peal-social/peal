@@ -22,8 +22,13 @@ const uniqueId = (prefix: string): string =>
 
 const tokenRecord = (
   workspaceId: string,
-  externalAccountId: string,
-  overrides: Partial<EncryptedOAuthTokenRecord> = {},
+  {
+    externalAccountId,
+    overrides = {},
+  }: {
+    readonly externalAccountId: string;
+    readonly overrides?: Partial<EncryptedOAuthTokenRecord>;
+  },
 ): EncryptedOAuthTokenRecord => ({
   accessTokenCiphertext: uniqueId("access"),
   accountKind: "social",
@@ -42,6 +47,7 @@ const tokenRecord = (
 });
 
 const PARALLEL = 8;
+
 const inParallel = <A, E, R>(run: (index: number) => Effect.Effect<A, E, R>) =>
   Effect.forEach(
     Array.from({ length: PARALLEL }, (_, index) => index),
@@ -69,7 +75,10 @@ describe.skipIf(postgresUrl.length === 0)("connection claims in PostgreSQL", () 
         const store = yield* OperationalStore;
         const workspaceId = uniqueId("ws_claim_limit");
         const outcomes = yield* inParallel((index) =>
-          store.connectEncryptedToken(tokenRecord(workspaceId, `ext_${String(index)}`), 3),
+          store.connectEncryptedToken(
+            tokenRecord(workspaceId, { externalAccountId: `ext_${String(index)}` }),
+            3,
+          ),
         );
 
         expect(outcomes.filter(({ _tag }) => _tag === "Connected")).toHaveLength(3);
@@ -79,7 +88,7 @@ describe.skipIf(postgresUrl.length === 0)("connection claims in PostgreSQL", () 
         // A full workspace still reconnects an account it already has, and ads have no limit.
         const [kept] = yield* store.listWorkspaceTokens(workspaceId, "social");
         const reconnected = yield* store.connectEncryptedToken(
-          tokenRecord(workspaceId, kept?.externalAccountId ?? "none"),
+          tokenRecord(workspaceId, { externalAccountId: kept?.externalAccountId ?? "none" }),
           3,
         );
         expect(reconnected).toMatchObject({
@@ -88,7 +97,10 @@ describe.skipIf(postgresUrl.length === 0)("connection claims in PostgreSQL", () 
           record: { accountRefId: kept?.accountRefId },
         });
         const ad = yield* store.connectEncryptedToken(
-          tokenRecord(workspaceId, "act_1", { accountKind: "ad", platform: "meta" }),
+          tokenRecord(workspaceId, {
+            externalAccountId: "act_1",
+            overrides: { accountKind: "ad", platform: "meta" },
+          }),
           null,
         );
         expect(ad._tag).toBe("Connected");
@@ -102,7 +114,10 @@ describe.skipIf(postgresUrl.length === 0)("connection claims in PostgreSQL", () 
         const store = yield* OperationalStore;
         const workspaceId = uniqueId("ws_claim_same");
         const outcomes = yield* inParallel(() =>
-          store.connectEncryptedToken(tokenRecord(workspaceId, "same"), null),
+          store.connectEncryptedToken(
+            tokenRecord(workspaceId, { externalAccountId: "same" }),
+            null,
+          ),
         );
         const ids = new Set(
           outcomes.map((outcome) =>
@@ -122,10 +137,20 @@ describe.skipIf(postgresUrl.length === 0)("connection claims in PostgreSQL", () 
       Effect.gen(function* () {
         const store = yield* OperationalStore;
         const workspaceId = uniqueId("ws_claim_opt_in");
-        const first = tokenRecord(workspaceId, "ext", { oauthClientId: "app_a" });
+        const first = tokenRecord(workspaceId, {
+          externalAccountId: "ext",
+          overrides: { oauthClientId: "app_a" },
+        });
         yield* store.connectEncryptedToken(first, null);
-        yield* store.updateTokenXAnalyticsOptIn(workspaceId, first.accountRefId, true);
-        yield* store.connectEncryptedToken(tokenRecord(workspaceId, "ext"), null);
+        yield* store.updateTokenXAnalyticsOptIn({
+          workspaceId,
+          accountRefId: first.accountRefId,
+          enabled: true,
+        });
+        yield* store.connectEncryptedToken(
+          tokenRecord(workspaceId, { externalAccountId: "ext" }),
+          null,
+        );
         const reconnected = yield* store.getEncryptedToken(first.accountRefId);
         expect(reconnected).toMatchObject({ oauthClientId: "app_a", xAnalyticsOptIn: true });
 
@@ -150,7 +175,7 @@ describe.skipIf(postgresUrl.length === 0)("connection claims in PostgreSQL", () 
       Effect.gen(function* () {
         const store = yield* OperationalStore;
         const workspaceId = uniqueId("ws_replace");
-        const row = tokenRecord(workspaceId, "ext");
+        const row = tokenRecord(workspaceId, { externalAccountId: "ext" });
         yield* store.saveEncryptedToken(row);
         const next = { ...row, accessTokenCiphertext: "next" };
 
@@ -164,10 +189,18 @@ describe.skipIf(postgresUrl.length === 0)("connection claims in PostgreSQL", () 
         const currentWrite = yield* store.replaceEncryptedToken(next, row.accessTokenCiphertext);
         expect(currentWrite).toBe(true);
 
-        yield* store.deleteEncryptedToken(workspaceId, row.accountRefId, row.accessTokenCiphertext);
+        yield* store.deleteEncryptedToken({
+          workspaceId,
+          accountRefId: row.accountRefId,
+          expectedAccessTokenCiphertext: row.accessTokenCiphertext,
+        });
         const afterStaleDelete = yield* store.getEncryptedToken(row.accountRefId);
         expect(afterStaleDelete?.accessTokenCiphertext).toBe("next");
-        yield* store.deleteEncryptedToken(workspaceId, row.accountRefId, "next");
+        yield* store.deleteEncryptedToken({
+          workspaceId,
+          accountRefId: row.accountRefId,
+          expectedAccessTokenCiphertext: "next",
+        });
         const lateWrite = yield* store.replaceEncryptedToken(next);
         expect(lateWrite).toBe(false);
         const afterDelete = yield* store.getEncryptedToken(row.accountRefId);

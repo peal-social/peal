@@ -1,4 +1,4 @@
-import type { Actor } from "@peal/domain";
+import type { Actor, SignInCheckUnavailable } from "@peal/domain";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -32,13 +32,22 @@ export const networkOf = (address: string): string => {
     return v4 ?? address;
   }
 
-  const [a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0] = groups;
+  const [
+    first = 0,
+    second = 0,
+    third = 0,
+    fourth = 0,
+    fifth = 0,
+    sixth = 0,
+    seventh = 0,
+    eighth = 0,
+  ] = groups;
   // An IPv4 address as a server that listens on both writes it.
-  if (a + b + c + d + e === 0 && f === 0xff_ff) {
-    return [g >> 8, g & 0xff, h >> 8, h & 0xff].join(".");
+  if (first + second + third + fourth + fifth === 0 && sixth === 0xff_ff) {
+    return [seventh >> 8, seventh & 0xff, eighth >> 8, eighth & 0xff].join(".");
   }
 
-  return `${[a, b, c, d].map((group) => group.toString(16)).join(":")}::/64`;
+  return `${[first, second, third, fourth].map((group) => group.toString(16)).join(":")}::/64`;
 };
 
 /**
@@ -51,7 +60,11 @@ const addressOf = (request: HttpServerRequest.HttpServerRequest): string =>
   request.headers["x-forwarded-for"]?.split(",").at(-1)?.trim() ??
   Option.getOrElse(request.remoteAddress, () => "unknown");
 
-/** Whose limits a request counts towards, or `null` for one the server makes to itself. */
+/**
+ * Whose limits a request counts towards, or `null` for one the server makes to itself. A caller who
+ * can't be looked up counts as a visitor, and their request still fails where it needs to know them.
+ * On `/api/mcp` it fails here: a session belongs to the caller it was counted for.
+ */
 export const callerOf = (
   services: {
     readonly auth: AuthService["Service"];
@@ -59,7 +72,7 @@ export const callerOf = (
   },
   request: HttpServerRequest.HttpServerRequest,
   { path, visitorToken }: LimitedRequest,
-): Effect.Effect<RequestCaller | null> =>
+): Effect.Effect<RequestCaller | null, SignInCheckUnavailable> =>
   Effect.gen(function* () {
     const { auth, store } = services;
     const address = `address:${networkOf(addressOf(request))}`;
@@ -83,9 +96,13 @@ export const callerOf = (
       return visitor;
     }
 
-    const actor: Actor | null = yield* auth
-      .resolveHeaders(request.headers)
-      .pipe(Effect.orElseSucceed(() => null));
+    const actor: Actor | null = yield* auth.resolveHeaders(request.headers).pipe(
+      Effect.catchTags({
+        NotSignedIn: () => Effect.succeed(null),
+        SignInCheckUnavailable: (failure) =>
+          path === "mcp" ? Effect.fail(failure) : Effect.succeed(null),
+      }),
+    );
     if (actor === null) {
       return visitor;
     }

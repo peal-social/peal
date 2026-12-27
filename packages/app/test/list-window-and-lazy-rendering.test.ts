@@ -10,7 +10,7 @@ import { Locator, Story } from "effect/ui/testing";
 import { App, AppMessage } from "../src/App.ts";
 import { postToDraft } from "../src/app/AppHelpers.ts";
 import { makeDefaultComposerDraft } from "../src/features/composer/ComposerView.ts";
-import { PublishView } from "../src/features/publish/PublishView.ts";
+import { publishView } from "../src/features/publish/PublishView.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import type {
@@ -62,7 +62,7 @@ const makeTestAppLayer = (initialPath: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_test", "ws_northstar"),
+    makeAppPersistenceLayer({ userId: "user_test", workspaceId: "ws_northstar" }),
   );
 
 const pad3 = (index: number): string => String(index).padStart(3, "0");
@@ -133,16 +133,16 @@ const makeLargeWorkspaceSnapshot = (counts: {
 
   return {
     ...base,
-    workspaces: base.workspaces.map((ws, idx) =>
-      idx === 0
+    workspaces: base.workspaces.map((workspace, index) =>
+      index === 0
         ? {
-            ...ws,
+            ...workspace,
             mediaAssets,
             organicMetrics,
             posts,
           }
         : {
-            ...ws,
+            ...workspace,
             posts: posts.map((post) => ({
               ...post,
               id: `ws2_${post.id}`,
@@ -450,15 +450,15 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
         const snapshot = makeLargeWorkspaceSnapshot({ mediaCount: 80, postCount: 10 });
         const withAttachedMedia: WorkspaceSnapshot = {
           ...snapshot,
-          workspaces: snapshot.workspaces.map((ws, idx) =>
-            idx === 0
+          workspaces: snapshot.workspaces.map((workspace, index) =>
+            index === 0
               ? {
-                  ...ws,
-                  posts: ws.posts.map((post, postIdx) =>
+                  ...workspace,
+                  posts: workspace.posts.map((post, postIdx) =>
                     postIdx === 0 ? { ...post, mediaIds: ["med_bulk_075"] } : post,
                   ),
                 }
-              : ws,
+              : workspace,
           ),
         };
         const primary = withAttachedMedia.workspaces[0];
@@ -562,7 +562,7 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
             }),
         },
         view: (h, model) =>
-          PublishView(h, {
+          publishView(h, {
             calendarPeriodOffset: model.offset,
             calendarRange: model.range,
             composer: {

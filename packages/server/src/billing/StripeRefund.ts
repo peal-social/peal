@@ -8,6 +8,7 @@ import {
   GetRefunds,
   GetSubscription,
 } from "@distilled.cloud/stripe/stripe";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import {
   dropStripeBalance,
@@ -80,7 +81,7 @@ const formatSingleRefundAmount = ({ amount, currency }: RefundCurrencyAmount): s
  * (avoiding locale/ICU drift while handling zero-decimal currencies like JPY/KRW accurately).
  */
 export const formatRefundAmountsForEmail = (amounts: readonly RefundCurrencyAmount[]): string => {
-  if (amounts.length === 0) {
+  if (Array.isReadonlyArrayEmpty(amounts)) {
     return "$0.00 USD";
   }
 
@@ -97,7 +98,7 @@ const mergeRefundAmounts = (
     totals.set(code, (totals.get(code) ?? 0) + entry.amount);
   }
 
-  return Array.from(totals.entries(), ([currency, amount]) => ({ amount, currency }));
+  return globalThis.Array.from(totals.entries(), ([currency, amount]) => ({ amount, currency }));
 };
 
 const refundCurrencyAmountOf = (
@@ -196,19 +197,20 @@ const listRefundTotals = (
         (refund) => refund.status !== "failed" && refund.status !== "canceled",
       );
 
-      return succeeded.length === 0
-        ? {
-            refundedAmounts: [{ amount: target.amountPaid, currency: target.currency }],
-            refundedCents: target.amountPaid,
-            refundIds: [],
-          }
-        : {
-            refundedAmounts: mergeRefundAmounts(
-              succeeded.map((refund) => refundCurrencyAmountOf(refund, target.currency)),
-            ),
-            refundedCents: succeeded.reduce((sum, refund) => sum + refund.amount, 0),
-            refundIds: succeeded.map((refund) => refund.id),
-          };
+      return Array.match(succeeded, {
+        onEmpty: () => ({
+          refundedAmounts: [{ amount: target.amountPaid, currency: target.currency }],
+          refundedCents: target.amountPaid,
+          refundIds: [],
+        }),
+        onNonEmpty: (refunds) => ({
+          refundedAmounts: mergeRefundAmounts(
+            refunds.map((refund) => refundCurrencyAmountOf(refund, target.currency)),
+          ),
+          refundedCents: refunds.reduce((sum, refund) => sum + refund.amount, 0),
+          refundIds: refunds.map((refund) => refund.id),
+        }),
+      });
     }),
     Effect.orElseSucceed(() => ({
       refundedAmounts: [{ amount: target.amountPaid, currency: target.currency }],
@@ -335,12 +337,12 @@ export const undoStripeSubscription = (
     }
     if (customerId !== null) {
       yield* dropStripeBalance({ customerId, subscribedAt, subscriptionId }).pipe(
-        Effect.catchIf(isNonFatalStripeBalanceCleanupError, (err) =>
+        Effect.catchIf(isNonFatalStripeBalanceCleanupError, (error) =>
           Effect.logWarning(
             "Skipping non-fatal Stripe balance cleanup error after subscription cancellation and refund",
           ).pipe(
             Effect.annotateLogs({
-              error: String(err),
+              error: String(error),
               subscriptionId,
               workspaceId: input.workspaceId,
             }),

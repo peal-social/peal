@@ -1090,14 +1090,16 @@ const runTestCommand = async (
   rootDir: string,
   cmd: readonly string[],
   timeoutMs: Promise<number>,
-  extraEnv?: Readonly<Record<string, string>>
+  extraEnv?: Readonly<Record<string, string>>,
+  outputFile?: string
 ): Promise<"failed" | "passed" | "timeout"> => {
   const startedAt = performance.now();
 
   const proc = Bun.spawn([...cmd], {
     cwd: rootDir,
     env: extraEnv === undefined ? process.env : { ...process.env, ...extraEnv },
-    stderr: "ignore",
+    // `bun test` reports failures on stderr.
+    stderr: outputFile === undefined ? "ignore" : Bun.file(outputFile),
     stdout: "ignore",
   });
 
@@ -1235,30 +1237,48 @@ const evaluateSingleMutant = async (input: {
   };
 };
 
+/** The end of a test run's report, which names the tests that failed. */
+const readFailureReport = (outputFile: string): string => {
+  const lines = readFileSync(outputFile, "utf-8").split("\n");
+  const failures = lines.filter((line) => line.includes("(fail)"));
+
+  return [...failures, ...lines.slice(-60)].join("\n");
+};
+
 /** Runs a test command without a mutant, returning the timeout budget for its mutants. */
 const measureTimeout = async (
   rootDir: string,
   cmd: readonly string[],
   packageDir: string
 ): Promise<number> => {
+  const outputDir = mkdtempSync(path.join(os.tmpdir(), "peal-baseline-"));
+  const outputFile = path.join(outputDir, "report.txt");
   const startedAt = performance.now();
 
-  const baseline = await runTestCommand(
-    rootDir,
-    cmd,
-    Promise.resolve(BASELINE_TIMEOUT_MS)
-  );
-
-  if (baseline !== "passed") {
-    throw new Error(
-      `Baseline tests for packages/${packageDir} failed without a mutant; fix failing tests first.`
+  try {
+    const baseline = await runTestCommand(
+      rootDir,
+      cmd,
+      Promise.resolve(BASELINE_TIMEOUT_MS),
+      undefined,
+      outputFile
     );
-  }
 
-  return Math.max(
-    MIN_TIMEOUT_MS,
-    (performance.now() - startedAt) * BASELINE_TIMEOUT_FACTOR
-  );
+    if (baseline !== "passed") {
+      const reason = baseline === "timeout" ? "ran out of time" : "failed";
+
+      throw new Error(
+        `Baseline tests for packages/${packageDir} ${reason} without a mutant; fix failing tests first.\n${readFailureReport(outputFile)}`
+      );
+    }
+
+    return Math.max(
+      MIN_TIMEOUT_MS,
+      (performance.now() - startedAt) * BASELINE_TIMEOUT_FACTOR
+    );
+  } finally {
+    rmSync(outputDir, { force: true, recursive: true });
+  }
 };
 
 const createBaselineTracker = (

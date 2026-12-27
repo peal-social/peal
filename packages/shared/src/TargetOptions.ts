@@ -1,3 +1,5 @@
+import * as Array from "effect/Array";
+import { pipe } from "effect/Function";
 import * as Schema from "effect/Schema";
 import { MediaAssetId } from "./Ids.ts";
 
@@ -384,14 +386,12 @@ export const unsentOptionsIn = (
   }
   const unsent: readonly string[] = unsentByPlatform[options.platform];
 
-  return unsent.flatMap((option) =>
-    option in options
-      ? [
-          {
-            message: `Peal can't send the ${options.platform} option \`${option}\` yet. Remove it, or the post would go out without it.`,
-            option,
-          },
-        ]
-      : [],
+  return pipe(
+    unsent,
+    Array.filter((option) => option in options),
+    Array.map((option) => ({
+      message: `Peal can't send the ${options.platform} option \`${option}\` yet. Remove it, or the post would go out without it.`,
+      option,
+    })),
   );
 };

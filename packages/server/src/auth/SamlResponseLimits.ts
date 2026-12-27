@@ -13,6 +13,7 @@ const MAX_ENCODED_LENGTH = 64 * 1024;
 /** Elements that aren't part of the list of attributes. Identity providers send about 60. */
 const MAX_OTHER_ELEMENTS = 200;
 const MAX_SAME_NAME = 20;
+
 const MAX_BY_NAME: ReadonlyMap<string, number> = new Map([
   // Identity providers list every group a person is in.
   ["Attribute", 100],
@@ -23,6 +24,7 @@ const MAX_BY_NAME: ReadonlyMap<string, number> = new Map([
   ["Reference", 2],
   ["Transform", 4],
 ]);
+
 const MAX_CHILDREN = 120;
 const MAX_DEPTH = 30;
 const MAX_ATTRIBUTES = 30;
@@ -30,6 +32,7 @@ const MAX_ATTRIBUTES = 30;
 const MAX_NAMESPACE_LENGTH = 200;
 
 const ATTRIBUTE = String.raw`\s+[^\s<>/="'&]+\s*=\s*(?:"[^"<]*"|'[^'<]*')`;
+
 /**
  * One tag. The match is strict on purpose: a response with anything else in it, such as a comment,
  * a document type or a stray `<`, is refused, so the parser can't read it differently.
@@ -38,6 +41,7 @@ const TAG = new RegExp(
   String.raw`<(?:/(?<closed>[^\s<>/="'&!?]+)\s*|(?<opened>[^\s<>/="'&!?]+)(?<attributes>(?:${ATTRIBUTE})*)\s*(?<empty>/?))>[^<]*`,
   "uy",
 );
+
 const BEFORE_FIRST_TAG = /^\uFEFF?(?:<\?xml\s[^<>?]*\?>)?\s*/u;
 const ATTRIBUTES = /(?<name>[^\s=]+)\s*=\s*(?:"(?<double>[^"]*)"|'(?<single>[^']*)')/gu;
 /** Characters that canonicalization writes as several. No real namespace has one. */
@@ -133,14 +137,15 @@ const isWithinSamlLimits = (encodedResponse: string): boolean => {
 };
 
 export const SAML_RESPONSE_PATH = "/sso/saml2/sp/acs/:providerId";
+
 const decodeSamlResponse = Schema.decodeUnknownOption(
   Schema.Struct({ SAMLResponse: Schema.String }),
 );
 
 /** Sends a person whose identity provider's answer is over the limits back to the login page. */
-export const refuseOversizedSamlResponse = (ctx: GenericEndpointContext, loginUrl: string) => {
-  const body = decodeSamlResponse(ctx.body);
+export const refuseOversizedSamlResponse = (context: GenericEndpointContext, loginUrl: string) => {
+  const body = decodeSamlResponse(context.body);
   if (Option.isSome(body) && !isWithinSamlLimits(body.value.SAMLResponse)) {
-    throw ctx.redirect(`${loginUrl}?error=saml_response_too_large`);
+    throw context.redirect(`${loginUrl}?error=saml_response_too_large`);
   }
 };

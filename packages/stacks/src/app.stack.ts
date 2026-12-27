@@ -171,8 +171,10 @@ const PROD_DATASET_PREFIX_PATTERN = /^peal-prod(?:uction)?-/iu;
 
 const ensureNonProdDatasetIsolation = (
   stage: string,
-  envName: string,
-  datasetName: string,
+  {
+    datasetName,
+    environmentVariable,
+  }: { readonly datasetName: string; readonly environmentVariable: string },
 ): Effect.Effect<string, Config.ConfigError> => {
   const trimmed = datasetName.trim();
 
@@ -180,7 +182,7 @@ const ensureNonProdDatasetIsolation = (
     ? Effect.fail(
         makeAxiomConfigError(
           stage,
-          `${envName}="${datasetName}" targets a production dataset from non-prod stage "${stage}".`,
+          `${environmentVariable}="${datasetName}" targets a production dataset from non-prod stage "${stage}".`,
         ),
       )
     : Effect.succeed(trimmed);
@@ -237,9 +239,18 @@ const resolveAxiomServerEnvironment = (
         stackMetricsName !== undefined &&
         stackMetricsName.length > 0
       ) {
-        yield* ensureNonProdDatasetIsolation(stage, "AXIOM_TRACES_DATASET", stackTraces.name);
-        yield* ensureNonProdDatasetIsolation(stage, "AXIOM_LOGS_DATASET", stackLogsName);
-        yield* ensureNonProdDatasetIsolation(stage, "AXIOM_METRICS_DATASET", stackMetricsName);
+        yield* ensureNonProdDatasetIsolation(stage, {
+          datasetName: stackTraces.name,
+          environmentVariable: "AXIOM_TRACES_DATASET",
+        });
+        yield* ensureNonProdDatasetIsolation(stage, {
+          datasetName: stackLogsName,
+          environmentVariable: "AXIOM_LOGS_DATASET",
+        });
+        yield* ensureNonProdDatasetIsolation(stage, {
+          datasetName: stackMetricsName,
+          environmentVariable: "AXIOM_METRICS_DATASET",
+        });
 
         const tokenRef = yield* Axiom.ApiToken.ref("OtelIngestToken", {
           stack: TELEMETRY_STACK_NAME,
@@ -274,21 +285,18 @@ const resolveAxiomServerEnvironment = (
     const envLogsDataset = yield* optionalConfigString("AXIOM_LOGS_DATASET");
     const envMetricsDataset = yield* optionalConfigString("AXIOM_METRICS_DATASET");
 
-    const tracesDataset = yield* ensureNonProdDatasetIsolation(
-      stage,
-      "AXIOM_TRACES_DATASET",
-      Option.getOrElse(envTracesDataset, () => `peal-${stage}-traces`),
-    );
-    const logsDataset = yield* ensureNonProdDatasetIsolation(
-      stage,
-      "AXIOM_LOGS_DATASET",
-      Option.getOrElse(envLogsDataset, () => `peal-${stage}-logs`),
-    );
-    const metricsDataset = yield* ensureNonProdDatasetIsolation(
-      stage,
-      "AXIOM_METRICS_DATASET",
-      Option.getOrElse(envMetricsDataset, () => `peal-${stage}-metrics`),
-    );
+    const tracesDataset = yield* ensureNonProdDatasetIsolation(stage, {
+      datasetName: Option.getOrElse(envTracesDataset, () => `peal-${stage}-traces`),
+      environmentVariable: "AXIOM_TRACES_DATASET",
+    });
+    const logsDataset = yield* ensureNonProdDatasetIsolation(stage, {
+      datasetName: Option.getOrElse(envLogsDataset, () => `peal-${stage}-logs`),
+      environmentVariable: "AXIOM_LOGS_DATASET",
+    });
+    const metricsDataset = yield* ensureNonProdDatasetIsolation(stage, {
+      datasetName: Option.getOrElse(envMetricsDataset, () => `peal-${stage}-metrics`),
+      environmentVariable: "AXIOM_METRICS_DATASET",
+    });
 
     const hasToken = Option.isSome(envApiToken);
     const hasEndpoint = Option.isSome(envOtlpEndpoint);
@@ -601,9 +609,15 @@ export const appStackProgram = Effect.gen(function* () {
   // could then edit it, and Stripe refuses a maximum of 1.
   const planSwitchPortal = (
     logicalId: string,
-    planName: string,
-    product: Stripe.Product,
-    price: Stripe.Price,
+    {
+      planName,
+      price,
+      product,
+    }: {
+      readonly planName: string;
+      readonly price: Stripe.Price;
+      readonly product: Stripe.Product;
+    },
   ) =>
     Stripe.BillingPortalConfiguration(logicalId, {
       ...portalDefaults,
@@ -620,24 +634,21 @@ export const appStackProgram = Effect.gen(function* () {
       name: `${portalName}: switch to ${planName}`,
     });
 
-  const proSwitchPortal = yield* planSwitchPortal(
-    "PealSwitchToProPortal",
-    "Pro",
-    proProduct,
-    proPrice,
-  );
-  const agencySwitchPortal = yield* planSwitchPortal(
-    "PealSwitchToAgencyPortal",
-    "Agency",
-    agencyProduct,
-    agencyPrice,
-  );
-  const scaleSwitchPortal = yield* planSwitchPortal(
-    "PealSwitchToScalePortal",
-    "Scale",
-    scaleProduct,
-    scalePrice,
-  );
+  const proSwitchPortal = yield* planSwitchPortal("PealSwitchToProPortal", {
+    planName: "Pro",
+    price: proPrice,
+    product: proProduct,
+  });
+  const agencySwitchPortal = yield* planSwitchPortal("PealSwitchToAgencyPortal", {
+    planName: "Agency",
+    price: agencyPrice,
+    product: agencyProduct,
+  });
+  const scaleSwitchPortal = yield* planSwitchPortal("PealSwitchToScalePortal", {
+    planName: "Scale",
+    price: scalePrice,
+    product: scaleProduct,
+  });
 
   const webhook = yield* Stripe.WebhookEndpoint("PealStripeWebhook", {
     description: `Peal ${stage} billing lifecycle webhook`,

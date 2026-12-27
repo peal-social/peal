@@ -55,7 +55,10 @@ export const transactionsInTwoSeconds = (databaseUrl: string) =>
  * Leaves a database that no server runs on as a version of `model` without `view` left it, or
  * without any view: nothing built, and no event delivered to it.
  */
-export const forgetViews = (databaseUrl: string, model: string, view?: string) =>
+export const forgetViews = (
+  databaseUrl: string,
+  { model, view }: { readonly model: string; readonly view?: string | undefined },
+) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient;
     const objects = `^${model}\\.${view ?? "\\w+"}View(V\\d+)?(Run)?/`;
@@ -71,8 +74,10 @@ export const forgetViews = (databaseUrl: string, model: string, view?: string) =
 /** Stores rows of one domain object, as a server that ran before left them. */
 export const storeRows = (
   databaseUrl: string,
-  object: string,
-  rows: Readonly<Record<string, Schema.Json>>,
+  {
+    object,
+    rows,
+  }: { readonly object: string; readonly rows: Readonly<Record<string, Schema.Json>> },
 ) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient;

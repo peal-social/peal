@@ -1,5 +1,5 @@
 import type { CreateRule, ESTree } from "@oxlint/plugins"
-import { isCallOf, memberName, objectName, propertyKey } from "../source.ts"
+import { isCallOf, isEmptyArray, isSingletonArray, memberName, objectName, propertyKey, returnedBy } from "../source.ts"
 
 type Node = ESTree.Node
 
@@ -13,17 +13,12 @@ const caseValue = (cases: ESTree.ObjectExpression, name: string): Node | undefin
   return found?.type === "Property" ? found.value : undefined
 }
 
-const returned = (node: Node | undefined): Node | undefined => {
-  if (node?.type !== "ArrowFunctionExpression") return undefined
-  if (node.body.type !== "BlockStatement") return node.body
-  const only = node.body.body.length === 1 ? node.body.body[0] : undefined
-  return only?.type === "ReturnStatement" ? (only.argument ?? undefined) : undefined
-}
-
-const isEmptyArray = (node: Node | undefined) => node?.type === "ArrayExpression" && node.elements.length === 0
-
-const isSingletonArray = (node: Node | undefined) =>
-  node?.type === "ArrayExpression" && node.elements.length === 1 && node.elements[0]?.type !== "SpreadElement"
+const isIdentity = (node: Node | undefined) =>
+  node?.type === "ArrowFunctionExpression" &&
+  node.params.length === 1 &&
+  node.params[0]?.type === "Identifier" &&
+  node.body.type === "Identifier" &&
+  node.params[0].name === node.body.name
 
 const nothingOf = (node: Node | undefined): "null" | "undefined" | undefined => {
   if (node?.type === "Literal" && node.value === null && node.raw === "null") return "null"
@@ -35,7 +30,7 @@ const isEffectCall = (node: Node | undefined, name: string) => isCallOf(node, "E
 
 const isSucceed = (node: Node | undefined) =>
   (node?.type === "MemberExpression" && objectName(node) === "Effect" && memberName(node) === "succeed") ||
-  isEffectCall(returned(node), "succeed")
+  isEffectCall(returnedBy(node), "succeed")
 
 const isFromEntriesOfEntries = (call: ESTree.CallExpression) => {
   if (!isCallOf(call, "Object", "fromEntries")) return false
@@ -70,21 +65,21 @@ const rule: CreateRule = {
         const cases = casesOf(node)
         if (cases === undefined) return
         if (isCallOf(node, "Option", "match")) {
-          const onNone = returned(caseValue(cases, "onNone"))
-          const onSome = returned(caseValue(cases, "onSome"))
+          const onNone = returnedBy(caseValue(cases, "onNone"))
+          const onSome = returnedBy(caseValue(cases, "onSome"))
           if (isEmptyArray(onNone) && isSingletonArray(onSome)) {
             report(node, "`Option.toArray` (after `Option.map` when the element is computed)")
             return
           }
           const nothing = nothingOf(onNone)
-          if (nothing !== undefined && caseValue(cases, "onSome") !== undefined) {
+          if (nothing !== undefined && isIdentity(caseValue(cases, "onSome"))) {
             const getter = nothing === "null" ? "Option.getOrNull" : "Option.getOrUndefined"
             report(node, `\`${getter}\` (after \`Option.map\` when the value is computed)`)
           }
           return
         }
         if (isCallOf(node, "Result", "match")) {
-          const onFailure = returned(caseValue(cases, "onFailure"))
+          const onFailure = returnedBy(caseValue(cases, "onFailure"))
           if (isEffectCall(onFailure, "fail") && isSucceed(caseValue(cases, "onSuccess"))) {
             report(node, "`Effect.fromResult` (after `Result.mapError` when the failure is changed)")
           }

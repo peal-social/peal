@@ -1,7 +1,7 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { PealCallout } from "./PealCallout.ts";
-import { PealMarkSvg } from "./PealMarkSvg.ts";
+import { pealCallout } from "./PealCallout.ts";
+import { pealMarkSvg } from "./PealMarkSvg.ts";
 
 interface PealStandaloneCardOptions<
   M,
@@ -19,7 +19,7 @@ interface PealStandaloneCardOptions<
 }
 
 /** A page with one thing to read or do, outside the dashboard: an invitation, consent, or an error. */
-export const PealStandaloneCard = <
+export const pealStandaloneCard = <
   M,
   C extends View.Children<M> = [],
   F extends View.Children<M> = [],
@@ -40,7 +40,7 @@ export const PealStandaloneCard = <
           h.div
             .class("flex flex-col gap-4")
             .children(
-              PealMarkSvg(h, { idPrefix: options.markIdPrefix, size: 48 }),
+              pealMarkSvg(h, { idPrefix: options.markIdPrefix, size: 48 }),
               h.h1
                 .class("text-2xl text-balance text-gray-950 dark:text-white")
                 .children(options.title),
@@ -51,7 +51,7 @@ export const PealStandaloneCard = <
             ),
           options.error !== undefined &&
             options.error !== null &&
-            PealCallout(h, { title: options.error, tone: "danger" }),
+            pealCallout(h, { title: options.error, tone: "danger" }),
           options.children !== undefined &&
             h.div.class("flex flex-col gap-6").children(options.children),
         ),

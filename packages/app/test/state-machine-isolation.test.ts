@@ -45,7 +45,7 @@ const makeTestAppLayer = (initialPath: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_test", "ws_northstar"),
+    makeAppPersistenceLayer({ userId: "user_test", workspaceId: "ws_northstar" }),
   );
 
 const withMockBrowserWindow = <A>(
@@ -94,13 +94,13 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           slug: "beta",
         });
 
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.Publish({ params: { workspace: wsA.slug } }),
         }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/publish`)));
-        s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
         // Inject a second workspace so we can switch A -> B cleanly.
-        s.send(
+        story.send(
           AppMessage.BrowserSessionHydrated({
             authenticated: true,
             billingEnabled: true,
@@ -109,7 +109,7 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
             googleEnabled: false,
             name: "Maya Chen",
             oauthProviders: null,
-            sessionEpoch: s.model.sessionEpoch,
+            sessionEpoch: story.model.sessionEpoch,
             sessions: [],
             twoFactorEnabled: false,
             userId: "user_maya",
@@ -118,24 +118,24 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
         );
 
         // User switches to B, then starts typing a new API key + upload alt text in B.
-        s.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
-        s.loaded("persistedWorkspace", s.model.snapshot);
-        s.resolve(
+        story.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
+        story.loaded("persistedWorkspace", story.model.snapshot);
+        story.resolve(
           AppNavigation.WorkspaceIndex.push({
             params: { workspace: wsB.slug },
           }),
           "navigated",
         );
-        s.send(AppMessage.ChangedNewApiKeyName({ name: "Key for B" }));
-        s.send(AppMessage.ChangedUploadAltText({ value: "Live B alt text" }));
+        story.send(AppMessage.ChangedNewApiKeyName({ name: "Key for B" }));
+        story.send(AppMessage.ChangedUploadAltText({ value: "Live B alt text" }));
 
-        const modalBefore = s.model.activeModal;
-        const secretBefore = s.model.revealTokenValue;
-        const toastsBefore = s.model.toasts.length;
-        const composerTitleBefore = s.model.composerDraft.title;
+        const modalBefore = story.model.activeModal;
+        const secretBefore = story.model.revealTokenValue;
+        const toastsBefore = story.model.toasts.length;
+        const composerTitleBefore = story.model.composerDraft.title;
 
         // 1. Late ApiKeyCreatedRemote for A lands ONLY in A; B's UI/modal/secret/toasts stay untouched.
-        s.send(
+        story.send(
           AppMessage.ApiKeyCreatedRemote({
             createdAt: "2026-12-19T08:00:00Z",
             error: null,
@@ -149,20 +149,24 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           }),
         );
 
-        const afterKeyA = s.model.snapshot.workspaces.find((ws) => ws.id === wsA.id);
-        const afterKeyB = s.model.snapshot.workspaces.find((ws) => ws.id === wsB.id);
+        const afterKeyA = story.model.snapshot.workspaces.find(
+          (workspace) => workspace.id === wsA.id,
+        );
+        const afterKeyB = story.model.snapshot.workspaces.find(
+          (workspace) => workspace.id === wsB.id,
+        );
         assert.isTrue(afterKeyA?.apiKeys.some((key) => key.id === "key_late_a") === true);
         assert.isFalse(afterKeyB?.apiKeys.some((key) => key.id === "key_late_a") === true);
-        assert.equal(s.model.activeModal, modalBefore);
-        assert.equal(s.model.revealTokenValue, secretBefore);
-        assert.equal(s.model.newApiKeyName, "Key for B");
-        assert.equal(s.model.toasts.length, toastsBefore);
+        assert.equal(story.model.activeModal, modalBefore);
+        assert.equal(story.model.revealTokenValue, secretBefore);
+        assert.equal(story.model.newApiKeyName, "Key for B");
+        assert.equal(story.model.toasts.length, toastsBefore);
 
         // 2. Late PostSavedRemote for A lands ONLY in A; B's composerDraft and toasts stay untouched.
-        s.send(
+        story.send(
           AppMessage.PostSavedRemote({
             draft: {
-              ...s.model.composerDraft,
+              ...story.model.composerDraft,
               editingPostId: null,
               text: "Workspace A launch note",
               title: "WS A Launch",
@@ -175,15 +179,19 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           }),
         );
 
-        const afterPostA = s.model.snapshot.workspaces.find((ws) => ws.id === wsA.id);
-        const afterPostB = s.model.snapshot.workspaces.find((ws) => ws.id === wsB.id);
+        const afterPostA = story.model.snapshot.workspaces.find(
+          (workspace) => workspace.id === wsA.id,
+        );
+        const afterPostB = story.model.snapshot.workspaces.find(
+          (workspace) => workspace.id === wsB.id,
+        );
         assert.isTrue(afterPostA?.posts.some((post) => post.id === "post_late_a") === true);
         assert.isFalse(afterPostB?.posts.some((post) => post.id === "post_late_a") === true);
-        assert.equal(s.model.composerDraft.title, composerTitleBefore);
-        assert.equal(s.model.toasts.length, toastsBefore);
+        assert.equal(story.model.composerDraft.title, composerTitleBefore);
+        assert.equal(story.model.toasts.length, toastsBefore);
 
         // 3. Late MediaFileUploaded for A uses dispatched altText, NOT live B uploadAltText.
-        s.send(
+        story.send(
           AppMessage.MediaFileUploaded({
             altText: "Captured A alt text",
             byteSize: 2048,
@@ -195,15 +203,15 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           }),
         );
 
-        const afterMediaA = s.model.snapshot.workspaces
-          .find((ws) => ws.id === wsA.id)
+        const afterMediaA = story.model.snapshot.workspaces
+          .find((workspace) => workspace.id === wsA.id)
           ?.mediaAssets.find((asset) => asset.id === "med_late_a");
-        const afterMediaB = s.model.snapshot.workspaces
-          .find((ws) => ws.id === wsB.id)
+        const afterMediaB = story.model.snapshot.workspaces
+          .find((workspace) => workspace.id === wsB.id)
           ?.mediaAssets.find((asset) => asset.id === "med_late_a");
         assert.equal(afterMediaA?.altText, "Captured A alt text");
         assert.isUndefined(afterMediaB);
-        assert.equal(s.model.uploadAltText, "Live B alt text");
+        assert.equal(story.model.uploadAltText, "Live B alt text");
       }).pipe(Effect.scoped),
   );
 
@@ -214,22 +222,22 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
         const wsA = makeInitialWorkspaceSnapshot().workspaces[0];
         assert.isDefined(wsA);
 
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.Publish({ params: { workspace: wsA.slug } }),
         }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/publish`)));
-        s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
-        const initialEpoch = s.model.sessionEpoch;
-        s.send(AppMessage.ToggledAccountNotification({ enabled: true, key: "weeklyDigest" }));
-        assert.isTrue(s.model.snapshot.account.notifications.weeklyDigest);
+        const initialEpoch = story.model.sessionEpoch;
+        story.send(AppMessage.ToggledAccountNotification({ enabled: true, key: "weeklyDigest" }));
+        assert.isTrue(story.model.snapshot.account.notifications.weeklyDigest);
 
-        s.send(AppMessage.SignedOut());
-        s.resolve(AppNavigation.OnboardingWelcome.push(), "navigated");
-        assert.equal(s.model.authStatus, "unauthenticated");
-        assert.isAbove(s.model.sessionEpoch, initialEpoch);
+        story.send(AppMessage.SignedOut());
+        story.resolve(AppNavigation.OnboardingWelcome.push(), "navigated");
+        assert.equal(story.model.authStatus, "unauthenticated");
+        assert.isAbove(story.model.sessionEpoch, initialEpoch);
 
         // Stale hydration from the pre-signout epoch must be dropped completely.
-        s.send(
+        story.send(
           AppMessage.BrowserSessionHydrated({
             authenticated: true,
             billingEnabled: true,
@@ -246,11 +254,11 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           }),
         );
 
-        assert.equal(s.model.authStatus, "unauthenticated");
-        assert.notEqual(s.model.snapshot.account.email, "stale@northstar.example");
+        assert.equal(story.model.authStatus, "unauthenticated");
+        assert.notEqual(story.model.snapshot.account.email, "stale@northstar.example");
 
         // Current epoch hydration succeeds and resets notifications to defaults (weeklyDigest: false).
-        s.send(
+        story.send(
           AppMessage.BrowserSessionHydrated({
             authenticated: true,
             billingEnabled: true,
@@ -259,7 +267,7 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
             googleEnabled: false,
             name: "Fresh User",
             oauthProviders: null,
-            sessionEpoch: s.model.sessionEpoch,
+            sessionEpoch: story.model.sessionEpoch,
             sessions: [],
             twoFactorEnabled: false,
             userId: "user_fresh",
@@ -267,9 +275,9 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           }),
         );
 
-        assert.equal(s.model.authStatus, "authenticated");
-        assert.equal(s.model.snapshot.account.email, "fresh@northstar.example");
-        assert.isFalse(s.model.snapshot.account.notifications.weeklyDigest);
+        assert.equal(story.model.authStatus, "authenticated");
+        assert.equal(story.model.snapshot.account.email, "fresh@northstar.example");
+        assert.isFalse(story.model.snapshot.account.notifications.weeklyDigest);
       }).pipe(Effect.scoped),
   );
 
@@ -362,61 +370,63 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
         const wsA = makeInitialWorkspaceSnapshot().workspaces[0];
         assert.isDefined(wsA);
 
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.Publish({ params: { workspace: wsA.slug } }),
         }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/publish`)));
-        s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
-        s.send(AppMessage.ChangedAuthPassword({ value: "super-secret-password" }));
-        s.send(AppMessage.ChangedAccountNameDraft({ name: "Sensitive Name" }));
-        s.send(AppMessage.ChangedWorkspaceNameDraft({ name: "Sensitive WS" }));
-        s.send(AppMessage.ChangedSamlCertificateDraft({ value: "-----BEGIN CERT-----" }));
-        s.send(AppMessage.ChangedByoXClientId({ value: "x-client-id" }));
-        s.send(AppMessage.ChangedByoXClientSecret({ value: "x-client-secret" }));
-        s.send(AppMessage.ChangedAdAccountDailyCap({ accountId: "ad_1", dollars: "500" }));
-        s.send(AppMessage.ChangedAdAccountMonthlyCeiling({ accountId: "ad_1", dollars: "5000" }));
-        s.send(AppMessage.ChangedComposerTitle({ value: "Secret draft post" }));
-        s.send(AppMessage.RegeneratedRecoveryCodes());
-        assert.isAbove(s.model.recoveryCodes.length, 0);
-        assert.isAbove(s.model.toasts.length, 0);
+        story.send(AppMessage.ChangedAuthPassword({ value: "super-secret-password" }));
+        story.send(AppMessage.ChangedAccountNameDraft({ name: "Sensitive Name" }));
+        story.send(AppMessage.ChangedWorkspaceNameDraft({ name: "Sensitive WS" }));
+        story.send(AppMessage.ChangedSamlCertificateDraft({ value: "-----BEGIN CERT-----" }));
+        story.send(AppMessage.ChangedByoXClientId({ value: "x-client-id" }));
+        story.send(AppMessage.ChangedByoXClientSecret({ value: "x-client-secret" }));
+        story.send(AppMessage.ChangedAdAccountDailyCap({ accountId: "ad_1", dollars: "500" }));
+        story.send(
+          AppMessage.ChangedAdAccountMonthlyCeiling({ accountId: "ad_1", dollars: "5000" }),
+        );
+        story.send(AppMessage.ChangedComposerTitle({ value: "Secret draft post" }));
+        story.send(AppMessage.RegeneratedRecoveryCodes());
+        assert.isAbove(story.model.recoveryCodes.length, 0);
+        assert.isAbove(story.model.toasts.length, 0);
 
-        s.send(AppMessage.SignedOut());
-        s.resolve(AppNavigation.OnboardingWelcome.push(), "navigated");
+        story.send(AppMessage.SignedOut());
+        story.resolve(AppNavigation.OnboardingWelcome.push(), "navigated");
 
-        assert.equal(s.model.authPassword, "");
-        assert.equal(s.model.acctNameDraft, "");
-        assert.equal(s.model.wsNameDraft, "");
-        assert.equal(s.model.samlCertificateDraft, "");
-        assert.equal(s.model.byoXClientIdDraft, "");
-        assert.equal(s.model.byoXClientSecretDraft, "");
-        assert.deepStrictEqual(s.model.adDailyCapDrafts, {});
-        assert.deepStrictEqual(s.model.adMonthlyCeilingDrafts, {});
-        assert.equal(s.model.composerDraft.title, "");
-        assert.deepStrictEqual(s.model.recoveryCodes, []);
-        assert.deepStrictEqual(s.model.pendingMfaBackupCodes, []);
-        assert.equal(s.model.pendingMfaTotpUri, "");
-        assert.equal(s.model.revealTokenValue, "");
-        assert.equal(s.model.pendingOAuthQuery, "");
-        assert.isNull(s.model.publicConnect);
-        assert.isNull(s.model.publicReview);
-        assert.isFalse(s.model.authSubmitting);
-        assert.isFalse(s.model.modalSubmitting);
-        assert.isFalse(s.model.samlVerifyingDomain);
-        assert.isFalse(s.model.accountDeleted);
-        assert.isFalse(s.model.erasureCompleted);
-        assert.deepStrictEqual(s.model.toasts, []);
+        assert.equal(story.model.authPassword, "");
+        assert.equal(story.model.acctNameDraft, "");
+        assert.equal(story.model.wsNameDraft, "");
+        assert.equal(story.model.samlCertificateDraft, "");
+        assert.equal(story.model.byoXClientIdDraft, "");
+        assert.equal(story.model.byoXClientSecretDraft, "");
+        assert.deepStrictEqual(story.model.adDailyCapDrafts, {});
+        assert.deepStrictEqual(story.model.adMonthlyCeilingDrafts, {});
+        assert.equal(story.model.composerDraft.title, "");
+        assert.deepStrictEqual(story.model.recoveryCodes, []);
+        assert.deepStrictEqual(story.model.pendingMfaBackupCodes, []);
+        assert.equal(story.model.pendingMfaTotpUri, "");
+        assert.equal(story.model.revealTokenValue, "");
+        assert.equal(story.model.pendingOAuthQuery, "");
+        assert.isNull(story.model.publicConnect);
+        assert.isNull(story.model.publicReview);
+        assert.isFalse(story.model.authSubmitting);
+        assert.isFalse(story.model.modalSubmitting);
+        assert.isFalse(story.model.samlVerifyingDomain);
+        assert.isFalse(story.model.accountDeleted);
+        assert.isFalse(story.model.erasureCompleted);
+        assert.deepStrictEqual(story.model.toasts, []);
 
         // AccountDeletedRemote clears secrets/drafts too and emits only the fresh deletion warning toast.
-        s.send(AppMessage.ChangedAuthPassword({ value: "delete-pass" }));
-        s.send(AppMessage.ChangedByoXClientSecret({ value: "delete-secret" }));
-        s.send(AppMessage.AccountDeletedRemote({ error: null, ok: true }));
-        s.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
-        s.resolve(AppNavigation.Login.replace(), "navigated");
-        assert.equal(s.model.authPassword, "");
-        assert.equal(s.model.byoXClientSecretDraft, "");
-        assert.isTrue(s.model.accountDeleted);
-        assert.equal(s.model.toasts.length, 1);
-        assert.equal(s.model.toasts[0]?.title, "Account deleted");
+        story.send(AppMessage.ChangedAuthPassword({ value: "delete-pass" }));
+        story.send(AppMessage.ChangedByoXClientSecret({ value: "delete-secret" }));
+        story.send(AppMessage.AccountDeletedRemote({ error: null, ok: true }));
+        story.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
+        story.resolve(AppNavigation.Login.replace(), "navigated");
+        assert.equal(story.model.authPassword, "");
+        assert.equal(story.model.byoXClientSecretDraft, "");
+        assert.isTrue(story.model.accountDeleted);
+        assert.equal(story.model.toasts.length, 1);
+        assert.equal(story.model.toasts[0]?.title, "Account deleted");
       }).pipe(Effect.scoped),
   );
 
@@ -464,32 +474,35 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           const userId = snapshot.account.id ?? "usr_welcome_switch";
 
           savePersistedSessionScope(userId, wsA.id);
-          saveWorkspaceLocalMeta(userId, wsA.id, {
-            logoColor: "#415eee",
-          });
-          assert.isNotNull(readWorkspaceLocalMeta(userId, wsA.id));
+          saveWorkspaceLocalMeta(
+            { userId, workspaceId: wsA.id },
+            {
+              logoColor: "#415eee",
+            },
+          );
+          assert.isNotNull(readWorkspaceLocalMeta({ userId, workspaceId: wsA.id }));
 
-          const s = yield* Story.make(App, {
+          const story = yield* Story.make(App, {
             route: AppRoute.OnboardingWelcome({ search: {} }),
           }).pipe(Effect.provide(makeTestAppLayer("/onboarding/welcome")));
-          s.loaded("persistedWorkspace", snapshot);
+          story.loaded("persistedWorkspace", snapshot);
 
-          s.send(AppMessage.ChangedAuthPassword({ value: "switch-account-secret-pass" }));
-          s.send(AppMessage.ChangedByoXClientSecret({ value: "switch-x-secret" }));
-          s.send(AppMessage.ChangedSamlCertificateDraft({ value: "-----BEGIN CERT-----" }));
-          s.send(AppMessage.RegeneratedRecoveryCodes());
-          assert.isAbove(s.model.recoveryCodes.length, 0);
+          story.send(AppMessage.ChangedAuthPassword({ value: "switch-account-secret-pass" }));
+          story.send(AppMessage.ChangedByoXClientSecret({ value: "switch-x-secret" }));
+          story.send(AppMessage.ChangedSamlCertificateDraft({ value: "-----BEGIN CERT-----" }));
+          story.send(AppMessage.RegeneratedRecoveryCodes());
+          assert.isAbove(story.model.recoveryCodes.length, 0);
 
-          s.send(AppMessage.SwitchedWelcomeAccount());
+          story.send(AppMessage.SwitchedWelcomeAccount());
 
-          assert.isTrue(s.model.welcomeSwitchNotice);
-          assert.equal(s.model.authPassword, "");
-          assert.equal(s.model.byoXClientSecretDraft, "");
-          assert.equal(s.model.samlCertificateDraft, "");
-          assert.equal(s.model.revealTokenValue, "");
-          assert.deepStrictEqual(s.model.recoveryCodes, []);
-          assert.deepStrictEqual(s.model.toasts, []);
-          assert.isNull(readWorkspaceLocalMeta(userId, wsA.id));
+          assert.isTrue(story.model.welcomeSwitchNotice);
+          assert.equal(story.model.authPassword, "");
+          assert.equal(story.model.byoXClientSecretDraft, "");
+          assert.equal(story.model.samlCertificateDraft, "");
+          assert.equal(story.model.revealTokenValue, "");
+          assert.deepStrictEqual(story.model.recoveryCodes, []);
+          assert.deepStrictEqual(story.model.toasts, []);
+          assert.isNull(readWorkspaceLocalMeta({ userId, workspaceId: wsA.id }));
           assert.deepStrictEqual(readPersistedSessionScope(), {
             userId: "anonymous",
             workspaceId: "pending",
@@ -516,34 +529,34 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
         const wsA = makeInitialWorkspaceSnapshot().workspaces[0];
         assert.isDefined(wsA);
 
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.Publish({ params: { workspace: wsA.slug } }),
         }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/publish`)));
-        s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
-        s.send(AppMessage.ChangedWorkspaceNameDraft({ name: "Unsaved Edit" }));
+        story.send(AppMessage.ChangedWorkspaceNameDraft({ name: "Unsaved Edit" }));
 
         // Stale hydrationSeq (99 != 0) is dropped completely.
-        s.send(
+        story.send(
           AppMessage.WorkspaceHydratedRemote({
             hydrationSeq: 99,
             syncDrafts: true,
             workspace: { ...wsA, name: "Stale Remote Name" },
           }),
         );
-        assert.equal(s.model.wsNameDraft, "Unsaved Edit");
-        assert.equal(s.model.snapshot.workspaces[0]?.name, wsA.name);
+        assert.equal(story.model.wsNameDraft, "Unsaved Edit");
+        assert.equal(story.model.snapshot.workspaces[0]?.name, wsA.name);
 
         // Current hydrationSeq (0) with syncDrafts: false updates workspace data without clobbering drafts.
-        s.send(
+        story.send(
           AppMessage.WorkspaceHydratedRemote({
             hydrationSeq: 0,
             syncDrafts: false,
             workspace: { ...wsA, name: "Refreshed Remote Name" },
           }),
         );
-        assert.equal(s.model.snapshot.workspaces[0]?.name, "Refreshed Remote Name");
-        assert.equal(s.model.wsNameDraft, "Unsaved Edit");
+        assert.equal(story.model.snapshot.workspaces[0]?.name, "Refreshed Remote Name");
+        assert.equal(story.model.wsNameDraft, "Unsaved Edit");
       }).pipe(Effect.scoped),
   );
 
@@ -592,12 +605,12 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           slug: "beta",
         });
 
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.Publish({ params: { workspace: wsA.slug } }),
         }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/publish`)));
-        s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
-        s.send(
+        story.send(
           AppMessage.BrowserSessionHydrated({
             authenticated: true,
             billingEnabled: true,
@@ -606,7 +619,7 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
             googleEnabled: false,
             name: "Maya Chen",
             oauthProviders: null,
-            sessionEpoch: s.model.sessionEpoch,
+            sessionEpoch: story.model.sessionEpoch,
             sessions: [],
             twoFactorEnabled: false,
             userId: "user_maya",
@@ -649,53 +662,53 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
             workspaceId: wsB.id,
           });
 
-          s.send(AppMessage.OpenedModal({ modal: "createApiKey" }));
-          s.send(AppMessage.ChangedNewApiKeyName({ name: "WS A key" }));
-          s.send(AppMessage.CreatedApiKey());
-          s.keepPending(apiKeyCmdA);
-          assert.isTrue(s.model.modalSubmitting);
-          assert.equal(s.model.submittingModalWorkspaceId, wsA.id);
+          story.send(AppMessage.OpenedModal({ modal: "createApiKey" }));
+          story.send(AppMessage.ChangedNewApiKeyName({ name: "WS A key" }));
+          story.send(AppMessage.CreatedApiKey());
+          story.keepPending(apiKeyCmdA);
+          assert.isTrue(story.model.modalSubmitting);
+          assert.equal(story.model.submittingModalWorkspaceId, wsA.id);
 
-          s.send(AppMessage.VerifiedSamlDomain());
-          s.keepPending(verifySamlCmdA);
-          assert.isTrue(s.model.samlVerifyingDomain);
-          assert.equal(s.model.samlVerifyingDomainWorkspaceId, wsA.id);
+          story.send(AppMessage.VerifiedSamlDomain());
+          story.keepPending(verifySamlCmdA);
+          assert.isTrue(story.model.samlVerifyingDomain);
+          assert.equal(story.model.samlVerifyingDomainWorkspaceId, wsA.id);
 
           // Switching workspace resets modal, modalSubmitting, and samlVerifyingDomain immediately.
-          s.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
-          s.loaded("persistedWorkspace", s.model.snapshot);
-          s.resolve(
+          story.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
+          story.loaded("persistedWorkspace", story.model.snapshot);
+          story.resolve(
             AppNavigation.WorkspaceIndex.push({
               params: { workspace: wsB.slug },
             }),
             "navigated",
           );
-          s.resolve(hydrateCmdB, { workspace: wsB });
-          assert.equal(s.model.activeModal, "none");
-          assert.isFalse(s.model.modalSubmitting);
-          assert.isNull(s.model.submittingModalWorkspaceId);
-          assert.isFalse(s.model.samlVerifyingDomain);
-          assert.isNull(s.model.samlVerifyingDomainWorkspaceId);
+          story.resolve(hydrateCmdB, { workspace: wsB });
+          assert.equal(story.model.activeModal, "none");
+          assert.isFalse(story.model.modalSubmitting);
+          assert.isNull(story.model.submittingModalWorkspaceId);
+          assert.isFalse(story.model.samlVerifyingDomain);
+          assert.isNull(story.model.samlVerifyingDomainWorkspaceId);
 
           // Start a fresh submission & SAML check in WS B; late WS A completions must NOT clear WS B's active flags.
-          s.send(AppMessage.OpenedModal({ modal: "createApiKey" }));
-          s.send(AppMessage.ChangedNewApiKeyName({ name: "WS B key" }));
-          s.send(AppMessage.CreatedApiKey());
-          s.keepPending(apiKeyCmdB);
-          s.send(AppMessage.VerifiedSamlDomain());
-          s.keepPending(verifySamlCmdB);
-          assert.isTrue(s.model.modalSubmitting);
-          assert.equal(s.model.submittingModalWorkspaceId, wsB.id);
-          assert.isTrue(s.model.samlVerifyingDomain);
-          assert.equal(s.model.samlVerifyingDomainWorkspaceId, wsB.id);
+          story.send(AppMessage.OpenedModal({ modal: "createApiKey" }));
+          story.send(AppMessage.ChangedNewApiKeyName({ name: "WS B key" }));
+          story.send(AppMessage.CreatedApiKey());
+          story.keepPending(apiKeyCmdB);
+          story.send(AppMessage.VerifiedSamlDomain());
+          story.keepPending(verifySamlCmdB);
+          assert.isTrue(story.model.modalSubmitting);
+          assert.equal(story.model.submittingModalWorkspaceId, wsB.id);
+          assert.isTrue(story.model.samlVerifyingDomain);
+          assert.equal(story.model.samlVerifyingDomainWorkspaceId, wsB.id);
 
-          s.resolve(apiKeyCmdA, {
+          story.resolve(apiKeyCmdA, {
             apiKey: null,
             error: "timeout",
             ok: false,
             secret: "",
           });
-          s.resolve(verifySamlCmdA, {
+          story.resolve(verifySamlCmdA, {
             error: "timeout",
             ok: false,
             reason: "timeout",
@@ -704,19 +717,19 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
             verificationToken: null,
             verified: false,
           });
-          assert.isTrue(s.model.modalSubmitting);
-          assert.equal(s.model.submittingModalWorkspaceId, wsB.id);
-          assert.isTrue(s.model.samlVerifyingDomain);
-          assert.equal(s.model.samlVerifyingDomainWorkspaceId, wsB.id);
+          assert.isTrue(story.model.modalSubmitting);
+          assert.equal(story.model.submittingModalWorkspaceId, wsB.id);
+          assert.isTrue(story.model.samlVerifyingDomain);
+          assert.equal(story.model.samlVerifyingDomainWorkspaceId, wsB.id);
 
           // Matching WS B completions clear WS B's flags cleanly.
-          s.resolve(apiKeyCmdB, {
+          story.resolve(apiKeyCmdB, {
             apiKey: null,
             error: "failed",
             ok: false,
             secret: "",
           });
-          s.resolve(verifySamlCmdB, {
+          story.resolve(verifySamlCmdB, {
             error: "not found",
             ok: false,
             reason: "not found",
@@ -725,38 +738,38 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
             verificationToken: null,
             verified: false,
           });
-          assert.isFalse(s.model.modalSubmitting);
-          assert.isNull(s.model.submittingModalWorkspaceId);
-          assert.isFalse(s.model.samlVerifyingDomain);
-          assert.isNull(s.model.samlVerifyingDomainWorkspaceId);
+          assert.isFalse(story.model.modalSubmitting);
+          assert.isNull(story.model.submittingModalWorkspaceId);
+          assert.isFalse(story.model.samlVerifyingDomain);
+          assert.isNull(story.model.samlVerifyingDomainWorkspaceId);
 
           // Route change resets modalSubmitting and samlVerifyingDomain so modals are never trapped.
-          s.send(AppMessage.OpenedModal({ modal: "createApiKey" }));
-          s.send(AppMessage.ChangedNewApiKeyName({ name: "Route key" }));
-          s.send(AppMessage.CreatedApiKey());
-          s.keepPending(routeKeyCmd);
-          s.send(AppMessage.VerifiedSamlDomain());
-          s.keepPending(verifySamlCmdB);
-          assert.isTrue(s.model.modalSubmitting);
-          assert.isTrue(s.model.samlVerifyingDomain);
+          story.send(AppMessage.OpenedModal({ modal: "createApiKey" }));
+          story.send(AppMessage.ChangedNewApiKeyName({ name: "Route key" }));
+          story.send(AppMessage.CreatedApiKey());
+          story.keepPending(routeKeyCmd);
+          story.send(AppMessage.VerifiedSamlDomain());
+          story.keepPending(verifySamlCmdB);
+          assert.isTrue(story.model.modalSubmitting);
+          assert.isTrue(story.model.samlVerifyingDomain);
 
-          s.send(
+          story.send(
             AppMessage.ChangedRoute({
               route: AppRoute.SettingsGeneral({ params: { workspace: wsB.slug } }),
             }),
           );
-          assert.equal(s.model.activeModal, "none");
-          assert.isFalse(s.model.modalSubmitting);
-          assert.isNull(s.model.submittingModalWorkspaceId);
-          assert.isFalse(s.model.samlVerifyingDomain);
-          assert.isNull(s.model.samlVerifyingDomainWorkspaceId);
-          s.resolve(routeKeyCmd, {
+          assert.equal(story.model.activeModal, "none");
+          assert.isFalse(story.model.modalSubmitting);
+          assert.isNull(story.model.submittingModalWorkspaceId);
+          assert.isFalse(story.model.samlVerifyingDomain);
+          assert.isNull(story.model.samlVerifyingDomainWorkspaceId);
+          story.resolve(routeKeyCmd, {
             apiKey: null,
             error: "cancelled",
             ok: false,
             secret: "",
           });
-          s.resolve(verifySamlCmdB, {
+          story.resolve(verifySamlCmdB, {
             error: "cancelled",
             ok: false,
             reason: "cancelled",
@@ -767,13 +780,13 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           });
 
           // Unauthenticated hydration also clears both flags and redirects to Login cleanly.
-          s.send(AppMessage.OpenedModal({ modal: "createApiKey" }));
-          s.send(AppMessage.ChangedNewApiKeyName({ name: "Expired key" }));
-          s.send(AppMessage.CreatedApiKey());
-          s.keepPending(expiredKeyCmd);
-          s.send(AppMessage.VerifiedSamlDomain());
-          s.keepPending(verifySamlCmdB);
-          s.send(
+          story.send(AppMessage.OpenedModal({ modal: "createApiKey" }));
+          story.send(AppMessage.ChangedNewApiKeyName({ name: "Expired key" }));
+          story.send(AppMessage.CreatedApiKey());
+          story.keepPending(expiredKeyCmd);
+          story.send(AppMessage.VerifiedSamlDomain());
+          story.keepPending(verifySamlCmdB);
+          story.send(
             AppMessage.BrowserSessionHydrated({
               authenticated: false,
               billingEnabled: true,
@@ -782,27 +795,27 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
               googleEnabled: false,
               name: null,
               oauthProviders: null,
-              sessionEpoch: s.model.sessionEpoch,
+              sessionEpoch: story.model.sessionEpoch,
               sessions: [],
               twoFactorEnabled: false,
               userId: null,
               workspaces: [],
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
-          s.resolve(AppNavigation.Login.replace({}), "navigated");
-          assert.equal(s.model.activeModal, "none");
-          assert.isFalse(s.model.modalSubmitting);
-          assert.isNull(s.model.submittingModalWorkspaceId);
-          assert.isFalse(s.model.samlVerifyingDomain);
-          assert.isNull(s.model.samlVerifyingDomainWorkspaceId);
-          s.resolve(expiredKeyCmd, {
+          story.loaded("persistedWorkspace", story.model.snapshot);
+          story.resolve(AppNavigation.Login.replace({}), "navigated");
+          assert.equal(story.model.activeModal, "none");
+          assert.isFalse(story.model.modalSubmitting);
+          assert.isNull(story.model.submittingModalWorkspaceId);
+          assert.isFalse(story.model.samlVerifyingDomain);
+          assert.isNull(story.model.samlVerifyingDomainWorkspaceId);
+          story.resolve(expiredKeyCmd, {
             apiKey: null,
             error: "unauth",
             ok: false,
             secret: "",
           });
-          s.resolve(verifySamlCmdB, {
+          story.resolve(verifySamlCmdB, {
             error: "unauth",
             ok: false,
             reason: "unauth",
@@ -834,12 +847,12 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           },
         };
 
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.Publish({ params: { workspace: wsA.slug } }),
         }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/publish`)));
-        s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
-        s.send(
+        story.send(
           AppMessage.BrowserSessionHydrated({
             authenticated: true,
             billingEnabled: true,
@@ -848,7 +861,7 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
             googleEnabled: false,
             name: "Maya Chen",
             oauthProviders: null,
-            sessionEpoch: s.model.sessionEpoch,
+            sessionEpoch: story.model.sessionEpoch,
             sessions: [],
             twoFactorEnabled: false,
             userId: "user_maya",
@@ -857,47 +870,47 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
         );
 
         // Switch to WS B and open a modal; late failure and success erasures for WS A must NOT hijack B.
-        s.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
-        s.loaded("persistedWorkspace", s.model.snapshot);
-        s.resolve(
+        story.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
+        story.loaded("persistedWorkspace", story.model.snapshot);
+        story.resolve(
           AppNavigation.WorkspaceIndex.push({
             params: { workspace: wsB.slug },
           }),
           "navigated",
         );
-        s.send(AppMessage.OpenedModal({ modal: "createApiKey" }));
-        const toastsBefore = s.model.toasts.length;
+        story.send(AppMessage.OpenedModal({ modal: "createApiKey" }));
+        const toastsBefore = story.model.toasts.length;
 
-        s.send(
+        story.send(
           AppMessage.WorkspaceErasedRemote({
             error: "conflict",
             ok: false,
             workspaceId: wsA.id,
           }),
         );
-        assert.equal(s.model.snapshot.activeWorkspaceId, wsB.id);
-        assert.equal(s.model.activeModal, "createApiKey");
-        assert.equal(s.model.toasts.length, toastsBefore);
+        assert.equal(story.model.snapshot.activeWorkspaceId, wsB.id);
+        assert.equal(story.model.activeModal, "createApiKey");
+        assert.equal(story.model.toasts.length, toastsBefore);
 
-        s.send(
+        story.send(
           AppMessage.WorkspaceErasedRemote({
             error: null,
             ok: true,
             workspaceId: wsA.id,
           }),
         );
-        s.loaded("persistedWorkspace", s.model.snapshot);
-        assert.equal(s.model.snapshot.activeWorkspaceId, wsB.id);
+        story.loaded("persistedWorkspace", story.model.snapshot);
+        assert.equal(story.model.snapshot.activeWorkspaceId, wsB.id);
         assert.deepStrictEqual(
-          s.model.snapshot.workspaces.map((ws) => ws.id),
+          story.model.snapshot.workspaces.map((workspace) => workspace.id),
           [wsB.id],
         );
-        assert.equal(s.model.activeModal, "createApiKey");
-        assert.isFalse(s.model.erasureCompleted);
-        assert.equal(s.model.toasts.length, toastsBefore);
+        assert.equal(story.model.activeModal, "createApiKey");
+        assert.isFalse(story.model.erasureCompleted);
+        assert.equal(story.model.toasts.length, toastsBefore);
 
         // Re-hydrate [wsA, wsB] with wsA active and dirty drafts, then erase active wsA.
-        s.send(
+        story.send(
           AppMessage.BrowserSessionHydrated({
             authenticated: true,
             billingEnabled: true,
@@ -906,46 +919,46 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
             googleEnabled: false,
             name: "Maya Chen",
             oauthProviders: null,
-            sessionEpoch: s.model.sessionEpoch,
+            sessionEpoch: story.model.sessionEpoch,
             sessions: [],
             twoFactorEnabled: false,
             userId: "user_maya",
             workspaces: [wsA, wsB],
           }),
         );
-        s.loaded("persistedWorkspace", s.model.snapshot);
-        s.send(AppMessage.SelectedWorkspace({ workspaceId: wsA.id }));
-        s.loaded("persistedWorkspace", s.model.snapshot);
-        s.resolve(
+        story.loaded("persistedWorkspace", story.model.snapshot);
+        story.send(AppMessage.SelectedWorkspace({ workspaceId: wsA.id }));
+        story.loaded("persistedWorkspace", story.model.snapshot);
+        story.resolve(
           AppNavigation.WorkspaceIndex.push({
             params: { workspace: wsA.slug },
           }),
           "navigated",
         );
-        s.send(AppMessage.ChangedWorkspaceNameDraft({ name: "Stale A Name" }));
-        s.send(AppMessage.ChangedComposerTitle({ value: "Stale A Post" }));
-        s.send(AppMessage.ChangedAdAccountDailyCap({ accountId: "ad_1", dollars: "999" }));
+        story.send(AppMessage.ChangedWorkspaceNameDraft({ name: "Stale A Name" }));
+        story.send(AppMessage.ChangedComposerTitle({ value: "Stale A Post" }));
+        story.send(AppMessage.ChangedAdAccountDailyCap({ accountId: "ad_1", dollars: "999" }));
 
-        s.send(
+        story.send(
           AppMessage.WorkspaceErasedRemote({
             error: null,
             ok: true,
             workspaceId: wsA.id,
           }),
         );
-        s.loaded("persistedWorkspace", s.model.snapshot);
-        s.resolve(
+        story.loaded("persistedWorkspace", story.model.snapshot);
+        story.resolve(
           AppNavigation.WorkspaceIndex.replace({ params: { workspace: wsB.slug } }),
           "navigated",
         );
-        assert.isTrue(s.model.erasureCompleted);
-        assert.equal(s.model.snapshot.activeWorkspaceId, wsB.id);
-        assert.equal(s.model.activeModal, "none");
-        assert.equal(s.model.wsNameDraft, "Beta Studio");
-        assert.equal(s.model.wsSlugDraft, "beta");
-        assert.equal(s.model.samlDomainDraft, "beta.example");
-        assert.equal(s.model.composerDraft.title, "");
-        assert.deepStrictEqual(s.model.adDailyCapDrafts, {});
+        assert.isTrue(story.model.erasureCompleted);
+        assert.equal(story.model.snapshot.activeWorkspaceId, wsB.id);
+        assert.equal(story.model.activeModal, "none");
+        assert.equal(story.model.wsNameDraft, "Beta Studio");
+        assert.equal(story.model.wsSlugDraft, "beta");
+        assert.equal(story.model.samlDomainDraft, "beta.example");
+        assert.equal(story.model.composerDraft.title, "");
+        assert.deepStrictEqual(story.model.adDailyCapDrafts, {});
       }).pipe(Effect.scoped),
   );
 
@@ -956,21 +969,23 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
         const wsA = makeInitialWorkspaceSnapshot().workspaces[0];
         assert.isDefined(wsA);
 
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.Publish({ params: { workspace: wsA.slug } }),
         }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/publish`)));
-        s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
         // 1. Unauth BrowserSessionHydrated wipes secrets/drafts/toasts/hydrationSeq and advances epoch.
-        s.send(AppMessage.ChangedSamlCertificateDraft({ value: "-----BEGIN CERT-----" }));
-        s.send(AppMessage.ChangedByoXClientSecret({ value: "secret-x" }));
-        s.send(AppMessage.ChangedAdAccountDailyCap({ accountId: "ad_1", dollars: "250" }));
-        s.send(AppMessage.ChangedAdAccountMonthlyCeiling({ accountId: "ad_1", dollars: "2500" }));
-        s.send(AppMessage.ChangedComposerTitle({ value: "Private Draft" }));
-        s.send(AppMessage.RegeneratedRecoveryCodes());
-        const epochBeforeUnauth = s.model.sessionEpoch;
+        story.send(AppMessage.ChangedSamlCertificateDraft({ value: "-----BEGIN CERT-----" }));
+        story.send(AppMessage.ChangedByoXClientSecret({ value: "secret-x" }));
+        story.send(AppMessage.ChangedAdAccountDailyCap({ accountId: "ad_1", dollars: "250" }));
+        story.send(
+          AppMessage.ChangedAdAccountMonthlyCeiling({ accountId: "ad_1", dollars: "2500" }),
+        );
+        story.send(AppMessage.ChangedComposerTitle({ value: "Private Draft" }));
+        story.send(AppMessage.RegeneratedRecoveryCodes());
+        const epochBeforeUnauth = story.model.sessionEpoch;
 
-        s.send(
+        story.send(
           AppMessage.BrowserSessionHydrated({
             authenticated: false,
             billingEnabled: false,
@@ -986,55 +1001,55 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
             workspaces: [],
           }),
         );
-        assert.equal(s.model.authStatus, "unauthenticated");
-        assert.isAbove(s.model.sessionEpoch, epochBeforeUnauth);
-        assert.isTrue(s.model.githubAuthEnabled);
-        assert.isTrue(s.model.googleAuthEnabled);
-        assert.equal(s.model.serverBillingEnabled, false);
-        assert.equal(s.model.samlCertificateDraft, "");
-        assert.equal(s.model.byoXClientSecretDraft, "");
-        assert.deepStrictEqual(s.model.adDailyCapDrafts, {});
-        assert.deepStrictEqual(s.model.adMonthlyCeilingDrafts, {});
-        assert.equal(s.model.composerDraft.title, "");
-        assert.deepStrictEqual(s.model.recoveryCodes, []);
-        assert.deepStrictEqual(s.model.toasts, []);
-        assert.deepStrictEqual(s.model.workspaceHydrationSeq, {});
+        assert.equal(story.model.authStatus, "unauthenticated");
+        assert.isAbove(story.model.sessionEpoch, epochBeforeUnauth);
+        assert.isTrue(story.model.githubAuthEnabled);
+        assert.isTrue(story.model.googleAuthEnabled);
+        assert.equal(story.model.serverBillingEnabled, false);
+        assert.equal(story.model.samlCertificateDraft, "");
+        assert.equal(story.model.byoXClientSecretDraft, "");
+        assert.deepStrictEqual(story.model.adDailyCapDrafts, {});
+        assert.deepStrictEqual(story.model.adMonthlyCeilingDrafts, {});
+        assert.equal(story.model.composerDraft.title, "");
+        assert.deepStrictEqual(story.model.recoveryCodes, []);
+        assert.deepStrictEqual(story.model.toasts, []);
+        assert.deepStrictEqual(story.model.workspaceHydrationSeq, {});
 
         // 2. Leaving /demo to a live route wipes demo secrets/drafts/toasts/flags.
-        s.loaded("persistedWorkspace", s.model.snapshot);
-        s.send(AppMessage.EnteredDemoMode());
-        s.loaded("persistedWorkspace", s.model.snapshot);
-        s.resolve(AppNavigation.Demo.push(), "navigated");
-        s.send(AppMessage.ChangedComposerTitle({ value: "Demo draft title" }));
-        s.send(AppMessage.ChangedAdAccountDailyCap({ accountId: "ad_demo", dollars: "777" }));
-        s.send(
+        story.loaded("persistedWorkspace", story.model.snapshot);
+        story.send(AppMessage.EnteredDemoMode());
+        story.loaded("persistedWorkspace", story.model.snapshot);
+        story.resolve(AppNavigation.Demo.push(), "navigated");
+        story.send(AppMessage.ChangedComposerTitle({ value: "Demo draft title" }));
+        story.send(AppMessage.ChangedAdAccountDailyCap({ accountId: "ad_demo", dollars: "777" }));
+        story.send(
           AppMessage.ChangedAdAccountMonthlyCeiling({ accountId: "ad_demo", dollars: "7777" }),
         );
-        s.send(AppMessage.RegeneratedRecoveryCodes());
-        assert.isTrue(s.model.isDemoMode);
-        assert.isAbove(s.model.recoveryCodes.length, 0);
-        assert.isAbove(s.model.toasts.length, 0);
-        const epochBeforeLeaveDemo = s.model.sessionEpoch;
+        story.send(AppMessage.RegeneratedRecoveryCodes());
+        assert.isTrue(story.model.isDemoMode);
+        assert.isAbove(story.model.recoveryCodes.length, 0);
+        assert.isAbove(story.model.toasts.length, 0);
+        const epochBeforeLeaveDemo = story.model.sessionEpoch;
 
         // Account pages have no workspace in their address: the demo carries on there.
-        s.send(AppMessage.ChangedRoute({ route: AppRoute.AccountSettingsNotifications() }));
-        assert.isTrue(s.model.isDemoMode);
-        assert.equal(s.model.composerDraft.title, "Demo draft title");
+        story.send(AppMessage.ChangedRoute({ route: AppRoute.AccountSettingsNotifications() }));
+        assert.isTrue(story.model.isDemoMode);
+        assert.equal(story.model.composerDraft.title, "Demo draft title");
 
-        s.send(
+        story.send(
           AppMessage.ChangedRoute({
             route: AppRoute.Publish({ params: { workspace: wsA.slug } }),
           }),
         );
-        s.loaded("persistedWorkspace", s.model.snapshot);
-        assert.isFalse(s.model.isDemoMode);
-        assert.isAbove(s.model.sessionEpoch, epochBeforeLeaveDemo);
-        assert.equal(s.model.composerDraft.title, "");
-        assert.deepStrictEqual(s.model.adDailyCapDrafts, {});
-        assert.deepStrictEqual(s.model.adMonthlyCeilingDrafts, {});
-        assert.deepStrictEqual(s.model.recoveryCodes, []);
-        assert.equal(s.model.revealTokenValue, "");
-        assert.deepStrictEqual(s.model.toasts, []);
+        story.loaded("persistedWorkspace", story.model.snapshot);
+        assert.isFalse(story.model.isDemoMode);
+        assert.isAbove(story.model.sessionEpoch, epochBeforeLeaveDemo);
+        assert.equal(story.model.composerDraft.title, "");
+        assert.deepStrictEqual(story.model.adDailyCapDrafts, {});
+        assert.deepStrictEqual(story.model.adMonthlyCeilingDrafts, {});
+        assert.deepStrictEqual(story.model.recoveryCodes, []);
+        assert.equal(story.model.revealTokenValue, "");
+        assert.deepStrictEqual(story.model.toasts, []);
 
         // 3. EmailAuthCompleted resets workspaceHydrationSeq and in-flight flags in both signed-in and no-workspace branches.
         const wsB = makeEmptyWorkspaceRecord({
@@ -1042,7 +1057,7 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           name: "Beta Studio",
           slug: "beta",
         });
-        s.send(
+        story.send(
           AppMessage.BrowserSessionHydrated({
             authenticated: true,
             billingEnabled: true,
@@ -1051,14 +1066,14 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
             googleEnabled: false,
             name: "First User",
             oauthProviders: null,
-            sessionEpoch: s.model.sessionEpoch,
+            sessionEpoch: story.model.sessionEpoch,
             sessions: [],
             twoFactorEnabled: false,
             userId: "user_first",
             workspaces: [wsA, wsB],
           }),
         );
-        s.loaded("persistedWorkspace", s.model.snapshot);
+        story.loaded("persistedWorkspace", story.model.snapshot);
         withMockBrowserWindow({ origin: "https://app.peal.social", protocol: "https:" }, () => {
           const hydrateB = HydrateWorkspaceCommand.make({
             billingEnabled: true,
@@ -1082,26 +1097,26 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           });
           const verifyB = VerifySamlDomainCommand.make({ workspaceId: wsB.id });
 
-          s.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
-          s.loaded("persistedWorkspace", s.model.snapshot);
-          s.resolve(
+          story.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
+          story.loaded("persistedWorkspace", story.model.snapshot);
+          story.resolve(
             AppNavigation.WorkspaceIndex.push({
               params: { workspace: wsB.slug },
             }),
             "navigated",
           );
-          s.keepPending(hydrateB);
-          assert.isAbove(Object.keys(s.model.workspaceHydrationSeq).length, 0);
-          s.send(AppMessage.OpenedModal({ modal: "createApiKey" }));
-          s.send(AppMessage.ChangedNewApiKeyName({ name: "Stale key" }));
-          s.send(AppMessage.CreatedApiKey());
-          s.keepPending(keyCmd1);
-          s.send(AppMessage.VerifiedSamlDomain());
-          s.keepPending(verifyB);
-          assert.isTrue(s.model.modalSubmitting);
-          assert.isTrue(s.model.samlVerifyingDomain);
+          story.keepPending(hydrateB);
+          assert.isAbove(Object.keys(story.model.workspaceHydrationSeq).length, 0);
+          story.send(AppMessage.OpenedModal({ modal: "createApiKey" }));
+          story.send(AppMessage.ChangedNewApiKeyName({ name: "Stale key" }));
+          story.send(AppMessage.CreatedApiKey());
+          story.keepPending(keyCmd1);
+          story.send(AppMessage.VerifiedSamlDomain());
+          story.keepPending(verifyB);
+          assert.isTrue(story.model.modalSubmitting);
+          assert.isTrue(story.model.samlVerifyingDomain);
 
-          s.send(
+          story.send(
             AppMessage.EmailAuthCompleted({
               authenticated: true,
               billingEnabled: true,
@@ -1119,21 +1134,21 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
               workspaces: [wsA, wsB],
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
-          s.resolve(
+          story.loaded("persistedWorkspace", story.model.snapshot);
+          story.resolve(
             AppNavigation.WorkspaceIndex.replace({ params: { workspace: wsA.slug } }),
             "navigated",
           );
-          assert.isFalse(s.model.modalSubmitting);
-          assert.isNull(s.model.submittingModalWorkspaceId);
-          assert.isFalse(s.model.samlVerifyingDomain);
-          assert.isNull(s.model.samlVerifyingDomainWorkspaceId);
-          assert.isNull(s.model.savingComposerWorkspaceId);
-          assert.deepStrictEqual(s.model.workspaceHydrationSeq, {});
+          assert.isFalse(story.model.modalSubmitting);
+          assert.isNull(story.model.submittingModalWorkspaceId);
+          assert.isFalse(story.model.samlVerifyingDomain);
+          assert.isNull(story.model.samlVerifyingDomainWorkspaceId);
+          assert.isNull(story.model.savingComposerWorkspaceId);
+          assert.deepStrictEqual(story.model.workspaceHydrationSeq, {});
 
-          s.resolve(hydrateB, { workspace: wsB });
-          s.resolve(keyCmd1, { apiKey: null, error: "stale", ok: false, secret: "" });
-          s.resolve(verifyB, {
+          story.resolve(hydrateB, { workspace: wsB });
+          story.resolve(keyCmd1, { apiKey: null, error: "stale", ok: false, secret: "" });
+          story.resolve(verifyB, {
             error: "stale",
             ok: false,
             reason: "stale",
@@ -1153,26 +1168,26 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
             workspaceName: wsB.name,
             workspaceSlug: wsB.slug,
           });
-          s.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
-          s.loaded("persistedWorkspace", s.model.snapshot);
-          s.resolve(
+          story.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
+          story.loaded("persistedWorkspace", story.model.snapshot);
+          story.resolve(
             AppNavigation.WorkspaceIndex.push({
               params: { workspace: wsB.slug },
             }),
             "navigated",
           );
-          s.keepPending(hydrateB2);
-          assert.isAbove(Object.keys(s.model.workspaceHydrationSeq).length, 0);
-          s.send(AppMessage.OpenedModal({ modal: "createApiKey" }));
-          s.send(AppMessage.ChangedNewApiKeyName({ name: "No WS key" }));
-          s.send(AppMessage.CreatedApiKey());
-          s.keepPending(keyCmd2);
-          s.send(AppMessage.VerifiedSamlDomain());
-          s.keepPending(verifyB);
-          assert.isTrue(s.model.modalSubmitting);
-          assert.isTrue(s.model.samlVerifyingDomain);
+          story.keepPending(hydrateB2);
+          assert.isAbove(Object.keys(story.model.workspaceHydrationSeq).length, 0);
+          story.send(AppMessage.OpenedModal({ modal: "createApiKey" }));
+          story.send(AppMessage.ChangedNewApiKeyName({ name: "No WS key" }));
+          story.send(AppMessage.CreatedApiKey());
+          story.keepPending(keyCmd2);
+          story.send(AppMessage.VerifiedSamlDomain());
+          story.keepPending(verifyB);
+          assert.isTrue(story.model.modalSubmitting);
+          assert.isTrue(story.model.samlVerifyingDomain);
 
-          s.send(
+          story.send(
             AppMessage.EmailAuthCompleted({
               authenticated: true,
               billingEnabled: true,
@@ -1190,18 +1205,18 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
               workspaces: [],
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
-          s.resolve(AppNavigation.OnboardingWelcome.replace({}), "navigated");
-          assert.isFalse(s.model.modalSubmitting);
-          assert.isNull(s.model.submittingModalWorkspaceId);
-          assert.isFalse(s.model.samlVerifyingDomain);
-          assert.isNull(s.model.samlVerifyingDomainWorkspaceId);
-          assert.isNull(s.model.savingComposerWorkspaceId);
-          assert.deepStrictEqual(s.model.workspaceHydrationSeq, {});
+          story.loaded("persistedWorkspace", story.model.snapshot);
+          story.resolve(AppNavigation.OnboardingWelcome.replace({}), "navigated");
+          assert.isFalse(story.model.modalSubmitting);
+          assert.isNull(story.model.submittingModalWorkspaceId);
+          assert.isFalse(story.model.samlVerifyingDomain);
+          assert.isNull(story.model.samlVerifyingDomainWorkspaceId);
+          assert.isNull(story.model.savingComposerWorkspaceId);
+          assert.deepStrictEqual(story.model.workspaceHydrationSeq, {});
 
-          s.resolve(hydrateB2, { workspace: wsB });
-          s.resolve(keyCmd2, { apiKey: null, error: "stale", ok: false, secret: "" });
-          s.resolve(verifyB, {
+          story.resolve(hydrateB2, { workspace: wsB });
+          story.resolve(keyCmd2, { apiKey: null, error: "stale", ok: false, secret: "" });
+          story.resolve(verifyB, {
             error: "stale",
             ok: false,
             reason: "stale",
@@ -1221,17 +1236,17 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
         const wsA = makeInitialWorkspaceSnapshot().workspaces[0];
         assert.isDefined(wsA);
 
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.Publish({ params: { workspace: wsA.slug } }),
         }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/publish`)));
-        s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
         const seedSensitiveModal = () => {
-          s.send(AppMessage.OpenedModal({ modal: "twoFactorSetup" }));
-          s.send(AppMessage.ChangedBlueskyAppPassword({ value: "bsky-secret" }));
-          s.send(AppMessage.ChangedDeleteAccountPassword({ value: "acct-secret" }));
-          s.send(AppMessage.ChangedTwoFactorSetupCode({ value: "123456" }));
-          s.send(
+          story.send(AppMessage.OpenedModal({ modal: "twoFactorSetup" }));
+          story.send(AppMessage.ChangedBlueskyAppPassword({ value: "bsky-secret" }));
+          story.send(AppMessage.ChangedDeleteAccountPassword({ value: "acct-secret" }));
+          story.send(AppMessage.ChangedTwoFactorSetupCode({ value: "123456" }));
+          story.send(
             AppMessage.RemoteMfaToggleCompleted({
               backupCodes: ["CODE-1", "CODE-2"],
               enabled: true,
@@ -1241,54 +1256,82 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
               totpUri: "otpauth://totp/Peal:test?secret=ABCDEF",
             }),
           );
-          s.send(AppMessage.ChangedTwoFactorSetupCode({ value: "123456" }));
-          s.send(
+          story.send(AppMessage.ChangedTwoFactorSetupCode({ value: "123456" }));
+          story.send(
             AppMessage.RemoteMfaVerifiedCompleted({
               error: "Invalid code",
               ok: false,
             }),
           );
-          assert.equal(s.model.blueskyAppPassword, "bsky-secret");
-          assert.equal(s.model.deleteAccountPassword, "acct-secret");
-          assert.deepStrictEqual(s.model.pendingMfaBackupCodes, ["CODE-1", "CODE-2"]);
-          assert.equal(s.model.pendingMfaTotpUri, "otpauth://totp/Peal:test?secret=ABCDEF");
-          assert.equal(s.model.twoFactorSetupCode, "123456");
-          assert.equal(s.model.twoFactorSetupError, "Invalid code");
+          assert.equal(story.model.blueskyAppPassword, "bsky-secret");
+          assert.equal(story.model.deleteAccountPassword, "acct-secret");
+          assert.deepStrictEqual(story.model.pendingMfaBackupCodes, ["CODE-1", "CODE-2"]);
+          assert.equal(story.model.pendingMfaTotpUri, "otpauth://totp/Peal:test?secret=ABCDEF");
+          assert.equal(story.model.twoFactorSetupCode, "123456");
+          assert.equal(story.model.twoFactorSetupError, "Invalid code");
         };
 
         seedSensitiveModal();
-        s.send(AppMessage.ClosedOverlays());
-        assert.equal(s.model.activeModal, "none");
-        assert.equal(s.model.blueskyAppPassword, "");
-        assert.equal(s.model.deleteAccountPassword, "");
-        assert.deepStrictEqual(s.model.pendingMfaBackupCodes, []);
-        assert.equal(s.model.pendingMfaTotpUri, "");
-        assert.equal(s.model.twoFactorSetupCode, "");
-        assert.isNull(s.model.twoFactorSetupError);
+        story.send(AppMessage.ClosedOverlays());
+        assert.equal(story.model.activeModal, "none");
+        assert.equal(story.model.blueskyAppPassword, "");
+        assert.equal(story.model.deleteAccountPassword, "");
+        assert.deepStrictEqual(story.model.pendingMfaBackupCodes, []);
+        assert.equal(story.model.pendingMfaTotpUri, "");
+        assert.equal(story.model.twoFactorSetupCode, "");
+        assert.isNull(story.model.twoFactorSetupError);
 
         seedSensitiveModal();
-        s.send(AppMessage.PressedEscape());
-        assert.equal(s.model.activeModal, "none");
-        assert.equal(s.model.blueskyAppPassword, "");
-        assert.equal(s.model.deleteAccountPassword, "");
-        assert.deepStrictEqual(s.model.pendingMfaBackupCodes, []);
-        assert.equal(s.model.pendingMfaTotpUri, "");
-        assert.equal(s.model.twoFactorSetupCode, "");
-        assert.isNull(s.model.twoFactorSetupError);
+        story.send(AppMessage.PressedEscape());
+        assert.equal(story.model.activeModal, "none");
+        assert.equal(story.model.blueskyAppPassword, "");
+        assert.equal(story.model.deleteAccountPassword, "");
+        assert.deepStrictEqual(story.model.pendingMfaBackupCodes, []);
+        assert.equal(story.model.pendingMfaTotpUri, "");
+        assert.equal(story.model.twoFactorSetupCode, "");
+        assert.isNull(story.model.twoFactorSetupError);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("closes a menu or the palette before the mobile drawer behind it", () =>
+    Effect.gen(function* () {
+      const wsA = makeInitialWorkspaceSnapshot().workspaces[0];
+      assert.isDefined(wsA);
+
+      const story = yield* Story.make(App, {
+        route: AppRoute.Publish({ params: { workspace: wsA.slug } }),
+      }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/publish`)));
+      story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+
+      for (const close of [AppMessage.PressedEscape(), AppMessage.ClosedOverlays()]) {
+        story.send(AppMessage.ToggledMobileMenu());
+        story.send(AppMessage.ToggledWorkspaceMenu());
+        story.send(close);
+        assert.isFalse(story.model.workspaceMenuOpen);
+        assert.isTrue(story.model.mobileMenuOpen);
+
+        story.send(AppMessage.ToggledCommandPalette());
+        story.send(close);
+        assert.isFalse(story.model.commandPaletteOpen);
+        assert.isTrue(story.model.mobileMenuOpen);
+
+        story.send(close);
+        assert.isFalse(story.model.mobileMenuOpen);
+      }
+    }).pipe(Effect.scoped),
   );
 
   it.effect(
     "forwards LinkedIn loginKind on workspace OAuth start, reconnect, Pages-only guard, and public connect",
     () =>
       Effect.gen(function* () {
-        const ws = makeEmptyWorkspaceRecord({
+        const workspace = makeEmptyWorkspaceRecord({
           id: "ws_li_live",
           name: "Acme Studio",
           slug: "acme",
         });
         const wsWithLinkedIn = {
-          ...ws,
+          ...workspace,
           connections: [
             {
               expiresInDays: 5,
@@ -1374,11 +1417,11 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
             }),
         );
 
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.SettingsConnections({ params: { workspace: "acme" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/acme/settings/connections")));
 
-        s.resolve(LoadBrowserSessionCommand.make({}), {
+        story.resolve(LoadBrowserSessionCommand.make({}), {
           billingEnabled: true,
           oauthProviders: pagesOnlyProviders,
           runtimeConfig: null,
@@ -1395,18 +1438,18 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           sessions: [],
           workspaces: [wsWithLinkedIn],
         });
-        s.loaded("persistedWorkspace", s.model.snapshot);
+        story.loaded("persistedWorkspace", story.model.snapshot);
 
         // 1. On Pages-only server, requesting linkedinProfile is blocked cleanly (no 503 command)
-        const toastsBefore = s.model.toasts.length;
-        s.send(
+        const toastsBefore = story.model.toasts.length;
+        story.send(
           AppMessage.ConnectedClientPlatform({
             loginKind: "linkedinProfile",
             platform: "linkedin",
           }),
         );
-        assert.equal(s.model.toasts.length, toastsBefore + 1);
-        assert.equal(s.model.toasts.at(-1)?.tone, "warning");
+        assert.equal(story.model.toasts.length, toastsBefore + 1);
+        assert.equal(story.model.toasts.at(-1)?.tone, "warning");
 
         const hydrateCmd = HydrateWorkspaceCommand.make({
           billingEnabled: true,
@@ -1420,8 +1463,8 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
         });
 
         // 2. On Pages-only server, omitting loginKind defaults to linkedinPage
-        s.send(AppMessage.ConnectedClientPlatform({ platform: "linkedin" }));
-        s.resolve(
+        story.send(AppMessage.ConnectedClientPlatform({ platform: "linkedin" }));
+        story.resolve(
           StartSocialOAuthCommand.make({
             loginKind: "linkedinPage",
             platform: "linkedin",
@@ -1430,11 +1473,11 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           }),
           { error: null, ok: true },
         );
-        s.resolve(hydrateCmd, { workspace: wsWithLinkedIn });
+        story.resolve(hydrateCmd, { workspace: wsWithLinkedIn });
 
         // 3. Reconnecting a LinkedIn Company Page forwards its stored loginKind: "linkedinPage"
-        s.send(AppMessage.ReconnectedConnection({ connectionId: "sa_li_page" }));
-        s.resolve(
+        story.send(AppMessage.ReconnectedConnection({ connectionId: "sa_li_page" }));
+        story.resolve(
           StartSocialOAuthCommand.make({
             loginKind: "linkedinPage",
             platform: "linkedin",
@@ -1443,10 +1486,10 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           }),
           { error: null, ok: true },
         );
-        s.resolve(hydrateCmd, { workspace: wsWithLinkedIn });
+        story.resolve(hydrateCmd, { workspace: wsWithLinkedIn });
 
         // 4. When both Profile & Pages are configured, reconnecting a LinkedIn Profile forwards "linkedinProfile"
-        s.send(
+        story.send(
           AppMessage.BrowserSessionHydrated({
             authenticated: true,
             billingEnabled: true,
@@ -1455,16 +1498,16 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
             googleEnabled: false,
             name: "Alex Rivera",
             oauthProviders: bothLinkedInProviders,
-            sessionEpoch: s.model.sessionEpoch,
+            sessionEpoch: story.model.sessionEpoch,
             sessions: [],
             twoFactorEnabled: false,
             userId: "usr_alex",
             workspaces: [wsWithLinkedIn],
           }),
         );
-        s.loaded("persistedWorkspace", s.model.snapshot);
-        s.send(AppMessage.ReconnectedConnection({ connectionId: "sa_li_profile" }));
-        s.resolve(
+        story.loaded("persistedWorkspace", story.model.snapshot);
+        story.send(AppMessage.ReconnectedConnection({ connectionId: "sa_li_profile" }));
+        story.resolve(
           StartSocialOAuthCommand.make({
             loginKind: "linkedinProfile",
             platform: "linkedin",
@@ -1473,7 +1516,7 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           }),
           { error: null, ok: true },
         );
-        s.resolve(hydrateCmd, { workspace: wsWithLinkedIn });
+        story.resolve(hydrateCmd, { workspace: wsWithLinkedIn });
 
         // 5. Public connect link loads oauthProviders and forwards loginKind: "linkedinPage"
         const pub = yield* Story.make(App, {

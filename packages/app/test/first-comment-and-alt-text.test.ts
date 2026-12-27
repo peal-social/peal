@@ -23,10 +23,10 @@ import {
   mapPublicReviewPayload,
   mergeHydratedWorkspace,
 } from "../src/app/handlers/shared.ts";
-import { ComposerView, evaluateComposerDraft } from "../src/features/composer/ComposerView.ts";
-import { OverviewView } from "../src/features/overview/OverviewView.ts";
-import { PublishView } from "../src/features/publish/PublishView.ts";
-import { ExternalReviewView } from "../src/features/review/ExternalReviewView.ts";
+import { composerView, evaluateComposerDraft } from "../src/features/composer/ComposerView.ts";
+import { overviewStatusesOf, overviewView } from "../src/features/overview/OverviewView.ts";
+import { publishView } from "../src/features/publish/PublishView.ts";
+import { externalReviewView } from "../src/features/review/ExternalReviewView.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import type { SampleConnection, SamplePost } from "../src/state/WorkspaceData.ts";
@@ -92,7 +92,7 @@ const makeMemoryStorage = (backing: Map<string, string>) => ({
     backing.clear();
   },
   getItem: (key: string) => backing.get(key) ?? null,
-  key: (idx: number) => Array.from(backing.keys())[idx] ?? null,
+  key: (index: number) => Array.from(backing.keys())[index] ?? null,
   get length() {
     return backing.size;
   },
@@ -324,13 +324,13 @@ const extractRpcRequestsFromLine = (line: string) => {
   const parsed: unknown = JSON.parse(trimmed);
   const items = Array.isArray(parsed) ? parsed : [parsed];
   return items.flatMap((item) => {
-    const decoded = Schema.decodeUnknownOption(RpcWireRequestSchema)(item);
-    return decoded._tag === "Some" && decoded.value._tag === "Request"
+    const maybeRequest = Schema.decodeUnknownOption(RpcWireRequestSchema)(item);
+    return maybeRequest._tag === "Some" && maybeRequest.value._tag === "Request"
       ? [
           {
-            id: decoded.value.id ?? 0,
-            payload: decoded.value.payload ?? {},
-            tag: decoded.value.tag ?? "",
+            id: maybeRequest.value.id ?? 0,
+            payload: maybeRequest.value.payload ?? {},
+            tag: maybeRequest.value.tag ?? "",
           },
         ]
       : [];
@@ -385,7 +385,7 @@ const makeTestAppLayer = (initialPath: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_fc_alt_test", "ws_northstar"),
+    makeAppPersistenceLayer({ userId: "user_fc_alt_test", workspaceId: "ws_northstar" }),
   );
 
 describe("Composer firstComment and media altTextByMediaId RPC wire & hydration", () => {
@@ -394,16 +394,16 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
 
     const rpcHandler: typeof fetch = async (_input, init) => {
       const requests = await parseRpcRequests(init?.body);
-      const responses = requests.map((req) => {
-        const payloadJson = JSON.stringify(req.payload ?? {});
-        capturedCalls.push({ payloadJson, tag: req.tag });
-        const decoded = Schema.decodeOption(WirePostCommandEnvelopeJsonSchema)(payloadJson);
+      const responses = requests.map((request) => {
+        const payloadJson = JSON.stringify(request.payload ?? {});
+        capturedCalls.push({ payloadJson, tag: request.tag });
+        const maybeEnvelope = Schema.decodeOption(WirePostCommandEnvelopeJsonSchema)(payloadJson);
         const postId =
-          decoded._tag === "Some"
-            ? (decoded.value.input?.postId ?? decoded.value.postId ?? "post_1")
+          maybeEnvelope._tag === "Some"
+            ? (maybeEnvelope.value.input?.postId ?? maybeEnvelope.value.postId ?? "post_1")
             : "post_1";
-        const updateReply = req.tag.includes("UpdatePost") ? { revision: 1 } : null;
-        const reply = req.tag.includes("CreatePost") ? { postId } : updateReply;
+        const updateReply = request.tag.includes("UpdatePost") ? { revision: 1 } : null;
+        const reply = request.tag.includes("CreatePost") ? { postId } : updateReply;
 
         return JSON.stringify({
           _tag: "Exit",
@@ -417,7 +417,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
               version: 1,
             },
           },
-          requestId: req.id,
+          requestId: request.id,
         });
       });
 
@@ -462,17 +462,22 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
       med_1: "Lidar enclosure close-up",
     });
     assert.equal(
-      createPayload.targets.find((t) => t.platform === "linkedin")?.firstComment,
+      createPayload.targets.find((target) => target.platform === "linkedin")?.firstComment,
       "Benchmark details: https://peal.example/q4",
     );
     assert.equal(
-      createPayload.targets.find((t) => t.platform === "instagram")?.firstComment,
+      createPayload.targets.find((target) => target.platform === "instagram")?.firstComment,
       "Benchmark details: https://peal.example/q4",
     );
-    assert.isUndefined(createPayload.targets.find((t) => t.platform === "x")?.firstComment);
-    assert.isUndefined(createPayload.targets.find((t) => t.platform === "bluesky")?.firstComment);
+    assert.isUndefined(
+      createPayload.targets.find((target) => target.platform === "x")?.firstComment,
+    );
+    assert.isUndefined(
+      createPayload.targets.find((target) => target.platform === "bluesky")?.firstComment,
+    );
     assert.deepStrictEqual(
-      createPayload.targets.find((t) => t.platform === "x")?.overrideParts?.[0]?.altTextByMediaId,
+      createPayload.targets.find((target) => target.platform === "x")?.overrideParts?.[0]
+        ?.altTextByMediaId,
       { med_1: "Lidar enclosure close-up" },
     );
 
@@ -509,10 +514,12 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
       med_1: "Updated lidar diagram",
     });
     assert.equal(
-      updatePayload.targets.find((t) => t.platform === "linkedin")?.firstComment,
+      updatePayload.targets.find((target) => target.platform === "linkedin")?.firstComment,
       "Updated first comment",
     );
-    assert.isUndefined(updatePayload.targets.find((t) => t.platform === "x")?.firstComment);
+    assert.isUndefined(
+      updatePayload.targets.find((target) => target.platform === "x")?.firstComment,
+    );
   });
 
   it("hydrates firstComment and altTextByMediaId back in hydrateLiveWorkspaceDetailed and mapDomainPostsViewToSamplePosts while keeping local fallback", async () => {
@@ -571,10 +578,10 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
     );
 
     assert.equal(
-      mapped.find((p) => p.id === "post_legacy_local")?.firstComment,
+      mapped.find((post) => post.id === "post_legacy_local")?.firstComment,
       "Local fallback first comment",
     );
-    const serverPost = mapped.find((p) => p.id === "post_server_1");
+    const serverPost = mapped.find((post) => post.id === "post_server_1");
     assert.equal(serverPost?.firstComment, "Server synced first comment");
     assert.deepStrictEqual(serverPost?.altTextByMediaId, {
       med_remote_1: "Hydrated sensor photo alt text",
@@ -605,12 +612,15 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
       ["posts"],
     );
     assert.equal(
-      merged.posts.find((p) => p.id === "post_server_1")?.firstComment,
+      merged.posts.find((post) => post.id === "post_server_1")?.firstComment,
       "Server synced first comment",
     );
-    assert.deepStrictEqual(merged.posts.find((p) => p.id === "post_server_1")?.altTextByMediaId, {
-      med_remote_1: "Hydrated sensor photo alt text",
-    });
+    assert.deepStrictEqual(
+      merged.posts.find((post) => post.id === "post_server_1")?.altTextByMediaId,
+      {
+        med_remote_1: "Hydrated sensor photo alt text",
+      },
+    );
 
     // End-to-end hydrateLiveWorkspaceDetailed populates both post fields and media asset altText on a fresh device.
     const hydrated = await withMockLiveFetch(
@@ -618,8 +628,8 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         const url = urlOfFetchInput(input);
         if (url.includes("/rpc")) {
           const requests = await parseRpcRequests(init?.body);
-          const responses = requests.map((req) => {
-            const value = req.tag.includes("WorkspacePosts")
+          const responses = requests.map((request) => {
+            const value = request.tag.includes("WorkspacePosts")
               ? {
                   posts: {
                     post_remote_1: {
@@ -653,7 +663,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
             return JSON.stringify({
               _tag: "Exit",
               exit: { _tag: "Success", value },
-              requestId: req.id,
+              requestId: request.id,
             });
           });
 
@@ -700,13 +710,15 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         ),
     );
 
-    const hydratedPost = hydrated.workspace.posts.find((p) => p.id === "post_remote_1");
+    const hydratedPost = hydrated.workspace.posts.find((post) => post.id === "post_remote_1");
     assert.isDefined(hydratedPost);
     assert.equal(hydratedPost.firstComment, "Hydrated first comment from server");
     assert.deepStrictEqual(hydratedPost.altTextByMediaId, {
       med_remote_1: "Hydrated media alt from server",
     });
-    const hydratedMedia = hydrated.workspace.mediaAssets.find((m) => m.id === "med_remote_1");
+    const hydratedMedia = hydrated.workspace.mediaAssets.find(
+      (asset) => asset.id === "med_remote_1",
+    );
     assert.isDefined(hydratedMedia);
     assert.equal(hydratedMedia.altText, "Hydrated media alt from server");
   });
@@ -716,16 +728,16 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
-        const s = yield* Story.make(App, {
-          route: AppRoute.PublishNew({ params: { workspace: ws.slug } }),
-        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/publish/new`)));
+        const workspace = snapshot.workspaces[0];
+        assert.isDefined(workspace);
+        const story = yield* Story.make(App, {
+          route: AppRoute.PublishNew({ params: { workspace: workspace.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${workspace.slug}/publish/new`)));
 
-        s.loaded("persistedWorkspace", snapshot);
+        story.loaded("persistedWorkspace", snapshot);
 
         withMockLiveBrowser(() => {
-          s.send(
+          story.send(
             AppMessage.BrowserSessionHydrated({
               authenticated: true,
               billingEnabled: false,
@@ -734,81 +746,83 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
               googleEnabled: false,
               name: "Maya Chen",
               oauthProviders: null,
-              sessionEpoch: s.model.sessionEpoch,
+              sessionEpoch: story.model.sessionEpoch,
               sessions: [],
               twoFactorEnabled: true,
               userId: "usr_maya",
-              workspaces: [ws],
+              workspaces: [workspace],
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
+          story.loaded("persistedWorkspace", story.model.snapshot);
 
-          s.send(AppMessage.ChangedComposerText({ value: "Live composer save test" }));
-          s.send(
+          story.send(AppMessage.ChangedComposerText({ value: "Live composer save test" }));
+          story.send(
             AppMessage.ChangedComposerFirstComment({
               value: "First comment from composer UI",
             }),
           );
-          s.send(AppMessage.ToggledComposerMedia({ mediaId: "med_img_03" }));
-          s.send(AppMessage.SavedComposerPost({ status: "draft" }));
+          story.send(AppMessage.ToggledComposerMedia({ mediaId: "med_img_03" }));
+          story.send(AppMessage.SavedComposerPost({ status: "draft" }));
 
-          const pendingPostId = s.model.composerDraft.pendingPostId;
+          const pendingPostId = story.model.composerDraft.pendingPostId;
           if (!Predicate.isString(pendingPostId)) {
             assert.fail("Expected allocated pendingPostId");
             return;
           }
 
-          s.resolve(
+          story.resolve(
             SavePostCommand.make({
               altTextByMediaId: {
                 med_img_03: "Close-up photo of lidar sensor enclosure in bright daylight",
               },
-              connections: [...ws.connections],
+              connections: [...workspace.connections],
               editingPostId: null,
               firstComment: "First comment from composer UI",
-              instagramFormat: s.model.composerDraft.instagramFormat,
+              instagramFormat: story.model.composerDraft.instagramFormat,
               mediaIds: ["med_img_03"],
               mode: "draft",
               pendingPostId,
-              platforms: [...s.model.composerDraft.platforms],
+              platforms: [...story.model.composerDraft.platforms],
               scheduledAt: null,
               text: "Live composer save test",
               threadFollowUp: "",
-              tiktokMode: s.model.composerDraft.tiktokMode,
-              timeZone: ws.timezone,
+              tiktokMode: story.model.composerDraft.tiktokMode,
+              timeZone: workspace.timezone,
               title: "",
-              workspaceId: ws.id,
+              workspaceId: workspace.id,
               xOverrideText: "",
               xThreadFollowUpOverride: null,
             }),
             { data: { postId: pendingPostId }, ok: true },
           );
 
-          const saved = s.model.snapshot.workspaces[0]?.posts.find((p) => p.id === pendingPostId);
+          const saved = story.model.snapshot.workspaces[0]?.posts.find(
+            (post) => post.id === pendingPostId,
+          );
           assert.isDefined(saved);
           assert.equal(saved.firstComment, "First comment from composer UI");
           assert.deepStrictEqual(saved.altTextByMediaId, {
             med_img_03: "Close-up photo of lidar sensor enclosure in bright daylight",
           });
 
-          s.resolve(
+          story.resolve(
             AppNavigation.PublishPost.replace({
-              params: { postId: pendingPostId, workspace: ws.slug },
+              params: { postId: pendingPostId, workspace: workspace.slug },
             }),
             "navigated",
           );
-          const currentWs = s.model.snapshot.workspaces[0];
+          const currentWs = story.model.snapshot.workspaces[0];
           assert.isDefined(currentWs);
-          s.resolve(
+          story.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",
               userTwoFactorEnabled: true,
-              workspaceId: ws.id,
-              workspaceName: ws.name,
-              workspaceSlug: ws.slug,
+              workspaceId: workspace.id,
+              workspaceName: workspace.name,
+              workspaceSlug: workspace.slug,
             }),
             {
               error: null,
@@ -817,7 +831,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
               workspace: currentWs,
             },
           );
-        }, `/${ws.slug}/publish/new`);
+        }, `/${workspace.slug}/publish/new`);
       }).pipe(Effect.scoped),
   );
 
@@ -850,7 +864,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           )
           .toBeAbsent();
 
-        // 2. OverviewView shows titles only, so every post is opened before anyone can approve it
+        // 2. overviewView shows titles only, so every post is opened before anyone can approve it
         const ytInReview: SamplePost = {
           dayOfWeek: "Fri",
           draftPreservedOnFailure: false,
@@ -921,7 +935,9 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           },
           view: (h, model) =>
             h.div.children(
-              OverviewView(h, {
+              overviewView(h, {
+                loadFailureShown: false,
+                onRetryLoad: OverviewProbeMessage.Noop(),
                 onCreatePost: OverviewProbeMessage.Noop(),
                 onOpenAds: OverviewProbeMessage.Noop(),
                 onOpenAnalytics: OverviewProbeMessage.Noop(),
@@ -930,6 +946,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
                 onOpenPublish: OverviewProbeMessage.Noop(),
                 onOpenReviews: OverviewProbeMessage.Noop(),
                 onOpenSecurity: OverviewProbeMessage.Noop(),
+                statuses: overviewStatusesOf(overviewWorkspace, undefined),
                 workspace: overviewWorkspace,
               }),
               h.p.children(`opened:${model.opened.join(",")}`),
@@ -946,7 +963,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
   );
 
   it.effect(
-    "preserves and displays every distinct per-target firstComment across PublishView, ComposerView (Overview -> Review), and ExternalReviewView",
+    "preserves and displays every distinct per-target firstComment across publishView, composerView (Overview -> Review), and externalReviewView",
     () =>
       Effect.gen(function* () {
         const connections: readonly SampleConnection[] = [
@@ -1049,9 +1066,9 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           "UTC",
         );
 
-        const fbYtPost = mappedPosts.find((p) => p.id === "post_fb_yt_diff");
-        const twoYtPost = mappedPosts.find((p) => p.id === "post_two_yt");
-        const xOnlyPost = mappedPosts.find((p) => p.id === "post_x_only_fc");
+        const fbYtPost = mappedPosts.find((post) => post.id === "post_fb_yt_diff");
+        const twoYtPost = mappedPosts.find((post) => post.id === "post_two_yt");
+        const xOnlyPost = mappedPosts.find((post) => post.id === "post_x_only_fc");
         assert.isDefined(fbYtPost);
         assert.isDefined(twoYtPost);
         assert.isDefined(xOnlyPost);
@@ -1069,7 +1086,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           { firstComment: "X comment", platform: "x", socialAccountId: "sa_x_1" },
         ]);
 
-        // 1. PublishView displays every distinct per-target comment on in-review cards
+        // 1. publishView displays every distinct per-target comment on in-review cards
         const ProbeMessage = UiSchema.TaggedEnum({ Noop: {} });
         const fbYtDraft = postToDraft(fbYtPost, "UTC");
 
@@ -1081,7 +1098,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            PublishView(h, {
+            publishView(h, {
               calendarRange: "week",
               composer: {
                 connections,
@@ -1149,7 +1166,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           .toExist();
         publishProbeScene.expect(Locator.text("First comment: X comment")).toExist();
 
-        // 2. ComposerView opened via postToDraft (Overview -> Review) shows all distinct per-target comments & X-only comments
+        // 2. composerView opened via postToDraft (Overview -> Review) shows all distinct per-target comments & X-only comments
         const renderComposerProbe = (post: SamplePost) => {
           const draft = postToDraft(post, "UTC");
           const evaluation = evaluateComposerDraft(draft, [], true, connections);
@@ -1162,7 +1179,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
             init: ($) => $.set(null),
             update: { Noop: ($) => $.model },
             view: (h) =>
-              ComposerView(
+              composerView(
                 h,
                 {
                   connections,
@@ -1210,7 +1227,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         const xComposerScene = yield* HtmlScene.make(renderComposerProbe(xOnlyPost), {});
         xComposerScene.expect(Locator.text("First comment: X comment")).toExist();
 
-        // 3. ExternalReviewView renders all per-target comments (including PublicReviewLoaded payload path)
+        // 3. externalReviewView renders all per-target comments (including PublicReviewLoaded payload path)
         const ReviewProbe = Html.component({
           message: ProbeMessage,
           model: Schema.Null,
@@ -1219,7 +1236,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            ExternalReviewView(h, {
+            externalReviewView(h, {
               commentDrafts: {},
               decisions: [],
               onChangeComment: () => ProbeMessage.Noop(),
@@ -1317,21 +1334,23 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         });
 
         assert.deepStrictEqual(
-          mappedPublicReview.posts.find((p) => p.id === "post_fb_yt_diff")?.targetFirstComments,
+          mappedPublicReview.posts.find((post) => post.id === "post_fb_yt_diff")
+            ?.targetFirstComments,
           [
             { firstComment: "FB comment", platform: "facebook", socialAccountId: "sa_fb_1" },
             { firstComment: "YT comment", platform: "youtube", socialAccountId: "sa_yt_a" },
           ],
         );
         assert.deepStrictEqual(
-          mappedPublicReview.posts.find((p) => p.id === "post_two_yt")?.targetFirstComments,
+          mappedPublicReview.posts.find((post) => post.id === "post_two_yt")?.targetFirstComments,
           [
             { firstComment: "YT A", platform: "youtube", socialAccountId: "sa_yt_a" },
             { firstComment: "YT B", platform: "youtube", socialAccountId: "sa_yt_b" },
           ],
         );
         assert.deepStrictEqual(
-          mappedPublicReview.posts.find((p) => p.id === "post_x_only_fc")?.targetFirstComments,
+          mappedPublicReview.posts.find((post) => post.id === "post_x_only_fc")
+            ?.targetFirstComments,
           [{ firstComment: "X comment", platform: "x", socialAccountId: "sa_x_1" }],
         );
 
@@ -1344,21 +1363,21 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         const loadedPosts = publicReviewStory.model.publicReview?.posts ?? [];
         assert.equal(loadedPosts.length, 3);
         assert.deepStrictEqual(
-          loadedPosts.find((p) => p.id === "post_fb_yt_diff")?.targetFirstComments,
+          loadedPosts.find((post) => post.id === "post_fb_yt_diff")?.targetFirstComments,
           [
             { firstComment: "FB comment", platform: "facebook", socialAccountId: "sa_fb_1" },
             { firstComment: "YT comment", platform: "youtube", socialAccountId: "sa_yt_a" },
           ],
         );
         assert.deepStrictEqual(
-          loadedPosts.find((p) => p.id === "post_two_yt")?.targetFirstComments,
+          loadedPosts.find((post) => post.id === "post_two_yt")?.targetFirstComments,
           [
             { firstComment: "YT A", platform: "youtube", socialAccountId: "sa_yt_a" },
             { firstComment: "YT B", platform: "youtube", socialAccountId: "sa_yt_b" },
           ],
         );
         assert.deepStrictEqual(
-          loadedPosts.find((p) => p.id === "post_x_only_fc")?.targetFirstComments,
+          loadedPosts.find((post) => post.id === "post_x_only_fc")?.targetFirstComments,
           [{ firstComment: "X comment", platform: "x", socialAccountId: "sa_x_1" }],
         );
       }).pipe(Effect.scoped),
@@ -1492,9 +1511,9 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
     const capturedCalls: CapturedRpcCall[] = [];
     const rpcHandler: typeof fetch = async (_input, init) => {
       const requests = await parseRpcRequests(init?.body);
-      const responses = requests.map((req) => {
-        const payloadJson = JSON.stringify(req.payload ?? {});
-        capturedCalls.push({ payloadJson, tag: req.tag });
+      const responses = requests.map((request) => {
+        const payloadJson = JSON.stringify(request.payload ?? {});
+        capturedCalls.push({ payloadJson, tag: request.tag });
         return JSON.stringify({
           _tag: "Exit",
           exit: {
@@ -1502,12 +1521,12 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
             value: {
               commandId: "cmd_ok",
               commits: [{ stream: "post", version: 2 }],
-              reply: req.tag.includes("UpdatePost") ? { revision: 1 } : null,
+              reply: request.tag.includes("UpdatePost") ? { revision: 1 } : null,
               stream: "post",
               version: 2,
             },
           },
-          requestId: req.id,
+          requestId: request.id,
         });
       });
 
@@ -1527,7 +1546,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
       assert.isTrue(isComposerDraftDirty(clearedDraft, draft));
 
       capturedCalls.length = 0;
-      const res = await withMockLiveFetch(rpcHandler, () =>
+      const result = await withMockLiveFetch(rpcHandler, () =>
         savePostRpc({
           connections,
           editingPostId: draft.editingPostId,
@@ -1548,7 +1567,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           xThreadFollowUpOverride: draft.xThreadFollowUpOverride ?? null,
         }),
       );
-      assert.isTrue(res.ok);
+      assert.isTrue(result.ok);
       const updateCall = capturedCalls.find((call) => call.tag.includes("UpdatePost"));
       assert.isDefined(updateCall);
       return decodeWirePostPayload(updateCall.payloadJson);
@@ -1557,11 +1576,11 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
     // Scenario 1: FB "FB comment" + YT "YT comment"
     const s1 = await roundtripPost("post_s1_fb_yt");
     assert.deepStrictEqual(
-      s1.targets.map((t) => ({
-        firstComment: t.firstComment,
-        platform: t.platform,
-        socialAccountId: t.socialAccountId,
-        targetId: t.targetId,
+      s1.targets.map((target) => ({
+        firstComment: target.firstComment,
+        platform: target.platform,
+        socialAccountId: target.socialAccountId,
+        targetId: target.targetId,
       })),
       [
         {
@@ -1582,11 +1601,11 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
     // Scenario 2: Two YouTube accounts "YT A" and "YT B" both preserved
     const s2 = await roundtripPost("post_s2_two_yt");
     assert.deepStrictEqual(
-      s2.targets.map((t) => ({
-        firstComment: t.firstComment,
-        platform: t.platform,
-        socialAccountId: t.socialAccountId,
-        targetId: t.targetId,
+      s2.targets.map((target) => ({
+        firstComment: target.firstComment,
+        platform: target.platform,
+        socialAccountId: target.socialAccountId,
+        targetId: target.targetId,
       })),
       [
         {
@@ -1607,11 +1626,11 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
     // Scenario 3: FB "FB comment" + YT (no comment) -> YouTube stays without firstComment
     const s3 = await roundtripPost("post_s3_fb_only_fc");
     assert.deepStrictEqual(
-      s3.targets.map((t) => ({
-        firstComment: t.firstComment,
-        platform: t.platform,
-        socialAccountId: t.socialAccountId,
-        targetId: t.targetId,
+      s3.targets.map((target) => ({
+        firstComment: target.firstComment,
+        platform: target.platform,
+        socialAccountId: target.socialAccountId,
+        targetId: target.targetId,
       })),
       [
         {
@@ -1632,11 +1651,11 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
     // Scenario 4: X "X comment" + FB (no comment) -> kept on X, NOT copied onto Facebook
     const s4 = await roundtripPost("post_s4_x_fc_fb_none");
     assert.deepStrictEqual(
-      s4.targets.map((t) => ({
-        firstComment: t.firstComment,
-        platform: t.platform,
-        socialAccountId: t.socialAccountId,
-        targetId: t.targetId,
+      s4.targets.map((target) => ({
+        firstComment: target.firstComment,
+        platform: target.platform,
+        socialAccountId: target.socialAccountId,
+        targetId: target.targetId,
       })),
       [
         {
@@ -1719,7 +1738,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            ComposerView(
+            composerView(
               h,
               {
                 connections,
@@ -1816,7 +1835,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            ComposerView(
+            composerView(
               h,
               {
                 connections: ytConnections,
@@ -1865,9 +1884,9 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
     const capturedCalls: CapturedRpcCall[] = [];
     const rpcHandler: typeof fetch = async (_input, init) => {
       const requests = await parseRpcRequests(init?.body);
-      const responses = requests.map((req) => {
-        const payloadJson = JSON.stringify(req.payload ?? {});
-        capturedCalls.push({ payloadJson, tag: req.tag });
+      const responses = requests.map((request) => {
+        const payloadJson = JSON.stringify(request.payload ?? {});
+        capturedCalls.push({ payloadJson, tag: request.tag });
         return JSON.stringify({
           _tag: "Exit",
           exit: {
@@ -1875,12 +1894,12 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
             value: {
               commandId: "cmd_ok",
               commits: [{ stream: "post", version: 2 }],
-              reply: req.tag.includes("UpdatePost") ? { revision: 1 } : null,
+              reply: request.tag.includes("UpdatePost") ? { revision: 1 } : null,
               stream: "post",
               version: 2,
             },
           },
-          requestId: req.id,
+          requestId: request.id,
         });
       });
 
@@ -1948,14 +1967,14 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
       }),
     );
     assert.isTrue(reconnectRes.ok);
-    const reconnectUpdate = capturedCalls.find((c) => c.tag.includes("UpdatePost"));
+    const reconnectUpdate = capturedCalls.find((call) => call.tag.includes("UpdatePost"));
     assert.isDefined(reconnectUpdate);
     const reconnectPayload = decodeWirePostPayload(reconnectUpdate.payloadJson);
     assert.deepStrictEqual(
-      reconnectPayload.targets.map((t) => ({
-        firstComment: t.firstComment,
-        platform: t.platform,
-        socialAccountId: t.socialAccountId,
+      reconnectPayload.targets.map((target) => ({
+        firstComment: target.firstComment,
+        platform: target.platform,
+        socialAccountId: target.socialAccountId,
       })),
       [{ firstComment: "FB comment", platform: "facebook", socialAccountId: "fb_new" }],
     );
@@ -2034,15 +2053,15 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
       }),
     );
     assert.isTrue(addedPlatformRes.ok);
-    const addedPlatformUpdate = capturedCalls.find((c) => c.tag.includes("UpdatePost"));
+    const addedPlatformUpdate = capturedCalls.find((call) => call.tag.includes("UpdatePost"));
     assert.isDefined(addedPlatformUpdate);
     const addedPlatformPayload = decodeWirePostPayload(addedPlatformUpdate.payloadJson);
     assert.equal(
-      addedPlatformPayload.targets.find((t) => t.platform === "linkedin")?.firstComment,
+      addedPlatformPayload.targets.find((target) => target.platform === "linkedin")?.firstComment,
       "Shared comment",
     );
     assert.equal(
-      addedPlatformPayload.targets.find((t) => t.platform === "instagram")?.firstComment,
+      addedPlatformPayload.targets.find((target) => target.platform === "instagram")?.firstComment,
       "Shared comment",
     );
 
@@ -2100,16 +2119,18 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
       }),
     );
     assert.isTrue(xLiIgRes.ok);
-    const xLiIgUpdate = capturedCalls.find((c) => c.tag.includes("UpdatePost"));
+    const xLiIgUpdate = capturedCalls.find((call) => call.tag.includes("UpdatePost"));
     assert.isDefined(xLiIgUpdate);
     const xLiIgPayload = decodeWirePostPayload(xLiIgUpdate.payloadJson);
-    assert.isUndefined(xLiIgPayload.targets.find((t) => t.platform === "x")?.firstComment);
+    assert.isUndefined(
+      xLiIgPayload.targets.find((target) => target.platform === "x")?.firstComment,
+    );
     assert.equal(
-      xLiIgPayload.targets.find((t) => t.platform === "linkedin")?.firstComment,
+      xLiIgPayload.targets.find((target) => target.platform === "linkedin")?.firstComment,
       "Shared",
     );
     assert.equal(
-      xLiIgPayload.targets.find((t) => t.platform === "instagram")?.firstComment,
+      xLiIgPayload.targets.find((target) => target.platform === "instagram")?.firstComment,
       "Shared",
     );
   });
@@ -2274,7 +2295,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           );
 
           const savedAfterLive = liveStory.model.snapshot.workspaces[0]?.posts.find(
-            (p) => p.id === perTargetPost.id,
+            (post) => post.id === perTargetPost.id,
           );
           assert.deepStrictEqual(
             savedAfterLive?.targetFirstComments,
@@ -2313,8 +2334,8 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
             { data: { postId: "post_copy_remote" }, ok: true },
           );
 
-          const duplicatedCopy = liveStory.model.snapshot.workspaces[0]?.posts.find((p) =>
-            p.title.endsWith("(Copy)"),
+          const duplicatedCopy = liveStory.model.snapshot.workspaces[0]?.posts.find((post) =>
+            post.title.endsWith("(Copy)"),
           );
           assert.isDefined(duplicatedCopy);
           assert.deepStrictEqual(
@@ -2427,7 +2448,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         demoStory.send(AppMessage.SavedComposerPost({ status: "draft" }));
 
         const savedInDemo = demoStory.model.snapshot.workspaces[0]?.posts.find(
-          (p) => p.id === perTargetPost.id,
+          (post) => post.id === perTargetPost.id,
         );
         assert.isDefined(savedInDemo);
         assert.deepStrictEqual(savedInDemo.targetFirstComments, perTargetPost.targetFirstComments);
@@ -2570,7 +2591,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
             init: ($) => $.set(null),
             update: { Noop: ($) => $.model },
             view: (h) =>
-              ComposerView(
+              composerView(
                 h,
                 {
                   connections,
@@ -2937,7 +2958,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         story.send(AppMessage.SavedComposerPost({ status: "draft" }));
 
         const persistedPost = story.model.snapshot.workspaces[0]?.posts.find(
-          (p) => p.id === savedYtPost.id,
+          (post) => post.id === savedYtPost.id,
         );
         assert.isDefined(persistedPost);
         assert.equal(persistedPost.text, "Updated YouTube video description");

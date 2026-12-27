@@ -1,9 +1,9 @@
-import { PealIcon, pealIcons } from "@peal/ui/app";
+import { pealIcon, pealIcons } from "@peal/ui/app";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 
 /** Row of a settings group that keeps a longer form folded until someone needs it. */
-export const SettingsDisclosure = <M, C extends View.Children<M> = []>(
+export const settingsDisclosure = <M, C extends View.Children<M> = []>(
   h: Html.H<M>,
   options: {
     readonly children: C;
@@ -23,7 +23,7 @@ export const SettingsDisclosure = <M, C extends View.Children<M> = []>(
         )
         .children(
           options.title,
-          PealIcon(
+          pealIcon(
             h,
             pealIcons.chevronDown,
             "h-4 w-4 shrink-0 text-gray-500 transition-transform group-open:rotate-180 dark:text-obsidian-400",

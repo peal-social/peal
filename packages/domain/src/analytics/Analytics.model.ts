@@ -23,8 +23,7 @@ export type AdCampaignKey = typeof AdCampaignKey.Type;
 
 export const adCampaignSnapshotKey = (
   workspaceId: WorkspaceId,
-  adAccountId: string,
-  campaignId: string,
+  { adAccountId, campaignId }: { readonly adAccountId: string; readonly campaignId: string },
 ): AdCampaignKey => AdCampaignKey.make(`${workspaceId}:${adAccountId}:${campaignId}`);
 
 export const workspacePaidCampaignKey = (adAccountId: string, campaignId: string): string =>
@@ -135,14 +134,14 @@ export const PostMetricSnapshotState = Schema.Union([
 export class PostMetricSnapshot extends Domain.Aggregate("PostMetricSnapshot", {
   commands: [RecordOrganicPostMetrics, ForgetOrganicPostMetrics, UnlistPurgedPostMetrics],
   decide: {
-    ForgetOrganicPostMetrics: Effect.fn(function* (state, cmd) {
+    ForgetOrganicPostMetrics: Effect.fn(function* (state, command) {
       yield* requireSystem("forget expired or revoked organic post metrics");
 
       if (state._tag === "Absent") {
         return [];
       }
 
-      if (state.workspaceId !== cmd.workspaceId) {
+      if (state.workspaceId !== command.workspaceId) {
         return yield* new Forbidden({
           reason: "Metric snapshot belongs to a different workspace.",
         });
@@ -150,15 +149,15 @@ export class PostMetricSnapshot extends Domain.Aggregate("PostMetricSnapshot", {
 
       return [
         new OrganicPostMetricsForgotten({
-          metricKey: cmd.metricKey,
-          workspaceId: cmd.workspaceId,
+          metricKey: command.metricKey,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    RecordOrganicPostMetrics: Effect.fn(function* (state, cmd) {
+    RecordOrganicPostMetrics: Effect.fn(function* (state, command) {
       yield* requireSystem("record synced organic post metrics");
 
-      if (state._tag === "Recorded" && state.workspaceId !== cmd.workspaceId) {
+      if (state._tag === "Recorded" && state.workspaceId !== command.workspaceId) {
         return yield* new Forbidden({
           reason: "Metric snapshot belongs to a different workspace.",
         });
@@ -166,44 +165,44 @@ export class PostMetricSnapshot extends Domain.Aggregate("PostMetricSnapshot", {
 
       if (
         state._tag === "Recorded" &&
-        state.clicks === cmd.clicks &&
-        state.comments === cmd.comments &&
-        state.externalPostId === cmd.externalPostId &&
-        state.impressions === cmd.impressions &&
-        state.likes === cmd.likes &&
-        state.platform === cmd.platform &&
-        state.postId === cmd.postId &&
-        state.saves === cmd.saves &&
-        state.shares === cmd.shares &&
-        state.socialAccountId === cmd.socialAccountId &&
-        state.source === cmd.source &&
-        state.views === cmd.views
+        state.clicks === command.clicks &&
+        state.comments === command.comments &&
+        state.externalPostId === command.externalPostId &&
+        state.impressions === command.impressions &&
+        state.likes === command.likes &&
+        state.platform === command.platform &&
+        state.postId === command.postId &&
+        state.saves === command.saves &&
+        state.shares === command.shares &&
+        state.socialAccountId === command.socialAccountId &&
+        state.source === command.source &&
+        state.views === command.views
       ) {
         return [];
       }
 
       return [
         new OrganicPostMetricsRecorded({
-          clicks: cmd.clicks,
-          comments: cmd.comments,
-          externalPostId: cmd.externalPostId,
-          impressions: cmd.impressions,
-          likes: cmd.likes,
-          metricKey: cmd.metricKey,
-          platform: cmd.platform,
-          postId: cmd.postId,
-          publishedAt: cmd.publishedAt,
-          saves: cmd.saves,
-          shares: cmd.shares,
-          socialAccountId: cmd.socialAccountId,
-          source: cmd.source,
-          syncedAt: cmd.syncedAt,
-          views: cmd.views,
-          workspaceId: cmd.workspaceId,
+          clicks: command.clicks,
+          comments: command.comments,
+          externalPostId: command.externalPostId,
+          impressions: command.impressions,
+          likes: command.likes,
+          metricKey: command.metricKey,
+          platform: command.platform,
+          postId: command.postId,
+          publishedAt: command.publishedAt,
+          saves: command.saves,
+          shares: command.shares,
+          socialAccountId: command.socialAccountId,
+          source: command.source,
+          syncedAt: command.syncedAt,
+          views: command.views,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    UnlistPurgedPostMetrics: Effect.fn(function* (state, cmd) {
+    UnlistPurgedPostMetrics: Effect.fn(function* (state, command) {
       yield* requireSystem("take a purged post out of the lists");
 
       // Recorded again since the purge: it stays listed, so that the next sweep finds it.
@@ -211,8 +210,8 @@ export class PostMetricSnapshot extends Domain.Aggregate("PostMetricSnapshot", {
         ? []
         : [
             new OrganicPostMetricsForgotten({
-              metricKey: cmd.metricKey,
-              workspaceId: cmd.workspaceId,
+              metricKey: command.metricKey,
+              workspaceId: command.workspaceId,
             }),
           ];
     }),
@@ -240,7 +239,7 @@ export class PostMetricSnapshot extends Domain.Aggregate("PostMetricSnapshot", {
   },
   id: PostMetricKey,
   initial: { _tag: "Absent" },
-  keyOf: (cmd) => cmd.metricKey,
+  keyOf: (command) => command.metricKey,
   state: PostMetricSnapshotState,
 }) {}
 
@@ -360,10 +359,10 @@ export const AdCampaignSnapshotState = Schema.Union([
 export class AdCampaignSnapshot extends Domain.Aggregate("AdCampaignSnapshot", {
   commands: [RecordPaidCampaignSnapshot, UnlistPurgedAdCampaign],
   decide: {
-    RecordPaidCampaignSnapshot: Effect.fn(function* (state, cmd) {
+    RecordPaidCampaignSnapshot: Effect.fn(function* (state, command) {
       yield* requireSystem("record synced paid campaign metrics");
 
-      if (state._tag === "Recorded" && state.workspaceId !== cmd.workspaceId) {
+      if (state._tag === "Recorded" && state.workspaceId !== command.workspaceId) {
         return yield* new Forbidden({
           reason: "Campaign snapshot belongs to a different workspace.",
         });
@@ -371,30 +370,30 @@ export class AdCampaignSnapshot extends Domain.Aggregate("AdCampaignSnapshot", {
 
       if (
         state._tag === "Recorded" &&
-        state.row.adAccountId === cmd.row.adAccountId &&
-        state.row.attributionWindow === cmd.row.attributionWindow &&
-        state.row.campaignId === cmd.row.campaignId &&
-        state.row.clicks === cmd.row.clicks &&
-        state.row.conversionAction === cmd.row.conversionAction &&
-        state.row.conversions === cmd.row.conversions &&
-        state.row.currency === cmd.row.currency &&
-        state.row.impressions === cmd.row.impressions &&
-        state.row.linkedPostId === cmd.row.linkedPostId &&
-        state.row.network === cmd.row.network &&
-        state.row.spendCents === cmd.row.spendCents
+        state.row.adAccountId === command.row.adAccountId &&
+        state.row.attributionWindow === command.row.attributionWindow &&
+        state.row.campaignId === command.row.campaignId &&
+        state.row.clicks === command.row.clicks &&
+        state.row.conversionAction === command.row.conversionAction &&
+        state.row.conversions === command.row.conversions &&
+        state.row.currency === command.row.currency &&
+        state.row.impressions === command.row.impressions &&
+        state.row.linkedPostId === command.row.linkedPostId &&
+        state.row.network === command.row.network &&
+        state.row.spendCents === command.row.spendCents
       ) {
         return [];
       }
 
       return [
         new PaidCampaignSnapshotRecorded({
-          row: cmd.row,
-          syncedAt: cmd.syncedAt,
-          workspaceId: cmd.workspaceId,
+          row: command.row,
+          syncedAt: command.syncedAt,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    UnlistPurgedAdCampaign: Effect.fn(function* (state, cmd) {
+    UnlistPurgedAdCampaign: Effect.fn(function* (state, command) {
       yield* requireSystem("take a purged ad campaign out of the lists");
 
       // Recorded again since the purge: it stays listed, so that the next sweep finds it.
@@ -402,9 +401,9 @@ export class AdCampaignSnapshot extends Domain.Aggregate("AdCampaignSnapshot", {
         ? []
         : [
             new PaidCampaignSnapshotForgotten({
-              adAccountId: cmd.adAccountId,
-              campaignId: cmd.campaignId,
-              workspaceId: cmd.workspaceId,
+              adAccountId: command.adAccountId,
+              campaignId: command.campaignId,
+              workspaceId: command.workspaceId,
             }),
           ];
     }),
@@ -420,10 +419,11 @@ export class AdCampaignSnapshot extends Domain.Aggregate("AdCampaignSnapshot", {
   },
   id: AdCampaignKey,
   initial: { _tag: "Absent" },
-  keyOf: (cmd) => {
-    const { adAccountId, campaignId } = cmd._tag === "UnlistPurgedAdCampaign" ? cmd : cmd.row;
+  keyOf: (command) => {
+    const { adAccountId, campaignId } =
+      command._tag === "UnlistPurgedAdCampaign" ? command : command.row;
 
-    return adCampaignSnapshotKey(cmd.workspaceId, adAccountId, campaignId);
+    return adCampaignSnapshotKey(command.workspaceId, { adAccountId, campaignId });
   },
   state: AdCampaignSnapshotState,
 }) {}

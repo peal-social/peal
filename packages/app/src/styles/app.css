@@ -3,6 +3,21 @@
 @source "../../../ui/src";
 @import "@peal/ui/tokens/colors.css";
 
+/* Gives a control drawn smaller than 40px a finger-sized touch area without changing its look. */
+@utility tap {
+  position: relative;
+
+  &::after {
+    position: absolute;
+    top: 50%;
+    right: -4px;
+    left: -4px;
+    height: max(100%, 40px);
+    content: "";
+    transform: translateY(-50%);
+  }
+}
+
 /*
  * Peal App design system tokens, obsidian dark neutral ramp, brand palette
  * (Peal Blue, Lavender, Yellow), and Inter Variable / Geist Mono typography.

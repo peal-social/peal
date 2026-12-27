@@ -55,6 +55,7 @@ import {
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { runLiveVerificationOnce } from "../src/workers/LiveVerificationWorker.ts";
+import { wrapLocalIoVault } from "./support/scheduled-vault.ts";
 
 const WS_ID = WorkspaceId.make("ws_tear_verify");
 const OWNER_ID = UserId.make("usr_verify_owner");
@@ -213,56 +214,6 @@ const initialSnap = (): Snap => ({
   verifyCalls: 0,
 });
 
-const makeVaultRunner = (scheduler: EffectHostScheduler) => {
-  const runExit = Effect.runPromiseExitWith(Context.make(Clock.Clock, scheduler.runtime.clock));
-
-  return <A, E>(eff: Effect.Effect<A, E>): Effect.Effect<A, E> =>
-    scheduler
-      .localIo(() => runExit(eff), "vault")
-      .pipe(
-        Effect.flatMap((exit) =>
-          Exit.isSuccess(exit) ? Effect.succeed(exit.value) : Effect.failCause(exit.cause),
-        ),
-      );
-};
-
-const wrapLocalIoVault = (
-  scheduler: EffectHostScheduler,
-): Layer.Layer<TokenVault, never, TokenVault> => {
-  const runVault = makeVaultRunner(scheduler);
-
-  return Layer.effect(
-    TokenVault,
-    Effect.gen(function* () {
-      const inner = yield* TokenVault;
-
-      return {
-        connectAdCredential: (input) => runVault(inner.connectAdCredential(input)),
-        connectSocialCredential: (input, max) =>
-          runVault(inner.connectSocialCredential(input, max)),
-        deleteByoXAppCredentials: (ws) => runVault(inner.deleteByoXAppCredentials(ws)),
-        deleteCredential: (ws, id) => runVault(inner.deleteCredential(ws, id)),
-        getAdCredential: (id, exp) => runVault(inner.getAdCredential(id, exp)),
-        getByoXAppCredentials: (ws) => runVault(inner.getByoXAppCredentials(ws)),
-        getSocialCredential: (id, exp) => runVault(inner.getSocialCredential(id, exp)),
-        listWorkspaceAdCredentials: (ws) => runVault(inner.listWorkspaceAdCredentials(ws)),
-        listWorkspaceSocialCredentials: (ws, scope) =>
-          runVault(inner.listWorkspaceSocialCredentials(ws, scope)),
-        replaceAdCredential: (input) => runVault(inner.replaceAdCredential(input)),
-        storeAdCredential: (input) => runVault(inner.storeAdCredential(input)),
-        storeByoXAppCredentials: (input) => runVault(inner.storeByoXAppCredentials(input)),
-        storeSocialCredential: (input) => runVault(inner.storeSocialCredential(input)),
-        updateAdAccountCurrency: (ws, id, currency) =>
-          runVault(inner.updateAdAccountCurrency(ws, id, currency)),
-        updateSocialAccountHandle: (ws, id, handle) =>
-          runVault(inner.updateSocialAccountHandle(ws, id, handle)),
-        updateXAnalyticsOptIn: (ws, id, enabled) =>
-          runVault(inner.updateXAnalyticsOptIn(ws, id, enabled)),
-      };
-    }),
-  );
-};
-
 const makeFaultableStoreLayer = (
   platform: ExternalVerifyState,
   plantUnfencedLeaseBug: boolean,
@@ -275,17 +226,17 @@ const makeFaultableStoreLayer = (
 
       return {
         ...inner,
-        claimDueJobs: (kind, limit, leaseMs, share) =>
+        claimDueJobs: (kind, { limit, leaseMs, share } = {}) =>
           Effect.gen(function* () {
             if (!plantUnfencedLeaseBug || kind !== "liveVerification") {
-              return yield* inner.claimDueJobs(kind, limit, leaseMs, share);
+              return yield* inner.claimDueJobs(kind, { limit, leaseMs, share });
             }
 
             const [before1, before2] = yield* Effect.all(
               [inner.getJob(JOB_1_ID), inner.getJob(JOB_2_ID)],
               { concurrency: 2 },
             );
-            const claimed = yield* inner.claimDueJobs(kind, limit, leaseMs, share);
+            const claimed = yield* inner.claimDueJobs(kind, { limit, leaseMs, share });
             const cache = yield* WorkerStaleJobCache;
 
             for (const job of claimed) {
@@ -307,7 +258,7 @@ const makeFaultableStoreLayer = (
 
             return claimed;
           }),
-        completeJob: (workspaceId, jobId, expectedAttempts) =>
+        completeJob: ({ workspaceId, jobId, expectedAttempts }) =>
           Effect.gen(function* () {
             if (plantUnfencedLeaseBug && reclaimedJobIds.has(jobId)) {
               const cache = yield* WorkerStaleJobCache;
@@ -315,11 +266,11 @@ const makeFaultableStoreLayer = (
               if (cache !== null && cached !== undefined) {
                 cache.set(jobId, { ...cached, lastError: null, status: "completed" });
               }
-              yield* inner.completeJob(workspaceId, jobId, undefined);
+              yield* inner.completeJob({ workspaceId, jobId });
               return;
             }
 
-            yield* inner.completeJob(workspaceId, jobId, expectedAttempts);
+            yield* inner.completeJob({ workspaceId, jobId, expectedAttempts });
           }),
         getEncryptedToken: (accountRefId) =>
           platform.transientVaultError
@@ -442,8 +393,8 @@ const makeFakeSocialRegistryLayer = (
     "youtube",
   ];
   const adapters = new Map<SocialPlatform, SocialPlatformAdapter>();
-  for (const p of platforms) {
-    adapters.set(p, makeFakeSocialAdapter(p, state));
+  for (const platform of platforms) {
+    adapters.set(platform, makeFakeSocialAdapter(platform, state));
   }
 
   return Layer.succeed(SocialAdapterRegistry, {
@@ -478,10 +429,10 @@ const refreshSnapshot = (app: VerifyApp): Effect.Effect<void, never, VerifyAppSe
     let post2RestrictedEmails = 0;
     for (const rec of sentEmails) {
       if (rec.email.kind === "postPublishFailed") {
-        if (rec.email.postPreview.includes("tt_ext_1")) {
+        if (rec.email.postUrl.endsWith(`/publish/${POST_1_ID}`)) {
           post1RestrictedEmails += 1;
         }
-        if (rec.email.postPreview.includes("tt_ext_2")) {
+        if (rec.email.postUrl.endsWith(`/publish/${POST_2_ID}`)) {
           post2RestrictedEmails += 1;
         }
       }
@@ -539,10 +490,10 @@ const runOnApp = <A>(
 const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
   act: (app, action) =>
     Match.value(action).pipe(
-      Match.when({ op: "runVerify" }, (a) =>
+      Match.when({ op: "runVerify" }, (matchedAction) =>
         runOnApp(
           app,
-          `runVerify:${a.worker}`,
+          `runVerify:${matchedAction.worker}`,
           Effect.gen(function* () {
             const summary = yield* Effect.acquireUseRelease(
               Effect.sync(() => {
@@ -567,26 +518,26 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
               kind: "verify" as const,
               restrictedCount: summary.restrictedCount,
               verifiedPublicCount: summary.verifiedPublicCount,
-              worker: a.worker,
+              worker: matchedAction.worker,
             };
           }),
         ),
       ),
-      Match.when({ op: "enqueueVerify" }, (a) =>
+      Match.when({ op: "enqueueVerify" }, (matchedAction) =>
         runOnApp(
           app,
-          `enqueueVerify:${a.post}`,
+          `enqueueVerify:${matchedAction.post}`,
           Effect.gen(function* () {
             const store = yield* OperationalStore;
             const nowMs = yield* Clock.currentTimeMillis;
-            const isPost1 = a.post === "post_1";
+            const isPost1 = matchedAction.post === "post_1";
 
             yield* store
               .enqueueJob({
                 fingerprint: null,
                 id: isPost1 ? JOB_1_ID : JOB_2_ID,
                 kind: "liveVerification",
-                maxAttempts: a.maxAttempts,
+                maxAttempts: matchedAction.maxAttempts,
                 payloadJson: JSON.stringify({
                   externalPostId: isPost1 ? "tt_ext_1" : "tt_ext_2",
                   platform: "tiktok",
@@ -602,51 +553,51 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
               .pipe(Effect.ignore);
             yield* refreshSnapshot(app);
 
-            return { kind: "mutated" as const, op: a.op };
+            return { kind: "mutated" as const, op: matchedAction.op };
           }),
         ),
       ),
-      Match.when({ op: "advanceClock" }, (a) =>
+      Match.when({ op: "advanceClock" }, (matchedAction) =>
         runOnApp(
           app,
           "advanceClock",
           Effect.gen(function* () {
-            app.scheduler.runtime.advanceClockByMs(a.deltaMs);
+            app.scheduler.runtime.advanceClockByMs(matchedAction.deltaMs);
             yield* Effect.yieldNow;
             yield* refreshSnapshot(app);
 
-            return { kind: "mutated" as const, op: a.op };
+            return { kind: "mutated" as const, op: matchedAction.op };
           }),
         ),
       ),
-      Match.when({ op: "setOutcome" }, (a) =>
+      Match.when({ op: "setOutcome" }, (matchedAction) =>
         runOnApp(
           app,
-          `setOutcome:${a.post}`,
+          `setOutcome:${matchedAction.post}`,
           Effect.gen(function* () {
-            if (a.post === "post_1") {
-              app.platform.outcome1 = a.outcome;
+            if (matchedAction.post === "post_1") {
+              app.platform.outcome1 = matchedAction.outcome;
             } else {
-              app.platform.outcome2 = a.outcome;
+              app.platform.outcome2 = matchedAction.outcome;
             }
             yield* refreshSnapshot(app);
 
-            return { kind: "mutated" as const, op: a.op };
+            return { kind: "mutated" as const, op: matchedAction.op };
           }),
         ),
       ),
-      Match.when({ op: "runVerifyAfterLeaseExpiry" }, (a) =>
+      Match.when({ op: "runVerifyAfterLeaseExpiry" }, (matchedAction) =>
         runOnApp(
           app,
-          `runVerifyAfterLeaseExpiry:${a.post}`,
+          `runVerifyAfterLeaseExpiry:${matchedAction.post}`,
           Effect.gen(function* () {
             yield* Effect.yieldNow;
             yield* Effect.yieldNow;
             app.scheduler.runtime.advanceClockByMs(360_000);
-            if (a.post === "post_1") {
-              app.platform.outcome1 = a.nextOutcome;
+            if (matchedAction.post === "post_1") {
+              app.platform.outcome1 = matchedAction.nextOutcome;
             } else {
-              app.platform.outcome2 = a.nextOutcome;
+              app.platform.outcome2 = matchedAction.nextOutcome;
             }
             const summary = yield* Effect.acquireUseRelease(
               Effect.sync(() => {
@@ -676,19 +627,19 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
           }),
         ),
       ),
-      Match.when({ op: "setTransientVaultError" }, (a) =>
+      Match.when({ op: "setTransientVaultError" }, (matchedAction) =>
         runOnApp(
           app,
           "setTransientVaultError",
           Effect.gen(function* () {
-            app.platform.transientVaultError = a.enabled;
+            app.platform.transientVaultError = matchedAction.enabled;
             yield* refreshSnapshot(app);
 
-            return { kind: "mutated" as const, op: a.op };
+            return { kind: "mutated" as const, op: matchedAction.op };
           }),
         ),
       ),
-      Match.when({ op: "disconnectAccount" }, (a) =>
+      Match.when({ op: "disconnectAccount" }, (matchedAction) =>
         runOnApp(
           app,
           "disconnectAccount",
@@ -709,11 +660,11 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
             yield* vault.deleteCredential(WS_ID, SOC_TT_ID).pipe(Effect.ignore);
             yield* refreshSnapshot(app);
 
-            return { kind: "mutated" as const, op: a.op };
+            return { kind: "mutated" as const, op: matchedAction.op };
           }),
         ),
       ),
-      Match.when({ op: "reconnectAccount" }, (a) =>
+      Match.when({ op: "reconnectAccount" }, (matchedAction) =>
         runOnApp(
           app,
           "reconnectAccount",
@@ -756,11 +707,11 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
               .pipe(Effect.ignore);
             yield* refreshSnapshot(app);
 
-            return { kind: "mutated" as const, op: a.op };
+            return { kind: "mutated" as const, op: matchedAction.op };
           }),
         ),
       ),
-      Match.when({ op: "dropPost2Target" }, (a) =>
+      Match.when({ op: "dropPost2Target" }, (matchedAction) =>
         runOnApp(
           app,
           "dropPost2Target",
@@ -786,11 +737,11 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
               .pipe(Effect.ignore);
             yield* refreshSnapshot(app);
 
-            return { kind: "mutated" as const, op: a.op };
+            return { kind: "mutated" as const, op: matchedAction.op };
           }),
         ),
       ),
-      Match.when({ op: "cancelPost2" }, (a) =>
+      Match.when({ op: "cancelPost2" }, (matchedAction) =>
         runOnApp(
           app,
           "cancelPost2",
@@ -804,7 +755,7 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
               .pipe(Effect.ignore);
             yield* refreshSnapshot(app);
 
-            return { kind: "mutated" as const, op: a.op };
+            return { kind: "mutated" as const, op: matchedAction.op };
           }),
         ),
       ),
@@ -815,7 +766,7 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
     app.scheduler.teardown();
   },
   observe: (app) => app.snapshot,
-  open: async (ctx) => {
+  open: async (context) => {
     const scheduler = new EffectHostScheduler({
       autoAdvance: false,
       maxOpsBeforeYield: 2048,
@@ -823,7 +774,7 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
         epochMillis: BASE_EPOCH_MS,
         seedWallClockAndCrypto: true,
       },
-      seed: ctx.seed,
+      seed: context.seed,
     });
 
     const platform: ExternalVerifyState = {
@@ -840,7 +791,7 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
     const dispatcher = makePublishDispatcherMemory();
     const adExec = makeAdExecutorMemory();
 
-    const storeLayer = makeFaultableStoreLayer(platform, ctx.bug === PLANTED_BUG_NAME);
+    const storeLayer = makeFaultableStoreLayer(platform, context.bug === PLANTED_BUG_NAME);
     const baseInfra = Layer.mergeAll(
       ServerConfigTest({ appUrl: "https://app.peal.example" }),
       storeLayer,
@@ -1040,53 +991,53 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
 });
 
 export default test<Act, State, { readonly verify: typeof verifyHost }>({
-  act(w, action) {
-    if (w.state.lastStep !== w.step) {
-      const snap = w.snapshots.verify;
-      w.state.lastStep = w.step;
-      w.state.accountDisconnectedBeforeStep = !snap.accountConnected;
-      w.state.accountReconnectedInStep = false;
-      w.state.prevVerifyCalls = snap.verifyCalls;
-      w.state.outcome1BeforeStep = snap.outcome1;
-      w.state.outcome1ChangedInStep = false;
-      w.state.post1RestrictedBeforeStep = snap.post1LiveVerification === "restrictedOrPrivate";
-      w.state.prevPost1Emails = snap.post1RestrictedEmails;
-      w.state.post2CancelledBeforeStep = snap.post2Status === "cancelled";
-      w.state.post2DroppedBeforeStep = !snap.post2TargetPresent;
-      w.state.post2EmailsBeforeStep = snap.post2RestrictedEmails;
-      w.state.vaultErrorBeforeStep = snap.transientVaultError;
-      w.state.vaultErrorClearedInStep = false;
-      w.state.job1CompletedBeforeStep = snap.job1?.status === "completed";
-      w.state.job1FailedBeforeStep = snap.job1?.status === "failed";
-      w.state.job2CompletedBeforeStep = snap.job2?.status === "completed";
-      w.state.job2FailedBeforeStep = snap.job2?.status === "failed";
+  act(world, action) {
+    if (world.state.lastStep !== world.step) {
+      const snap = world.snapshots.verify;
+      world.state.lastStep = world.step;
+      world.state.accountDisconnectedBeforeStep = !snap.accountConnected;
+      world.state.accountReconnectedInStep = false;
+      world.state.prevVerifyCalls = snap.verifyCalls;
+      world.state.outcome1BeforeStep = snap.outcome1;
+      world.state.outcome1ChangedInStep = false;
+      world.state.post1RestrictedBeforeStep = snap.post1LiveVerification === "restrictedOrPrivate";
+      world.state.prevPost1Emails = snap.post1RestrictedEmails;
+      world.state.post2CancelledBeforeStep = snap.post2Status === "cancelled";
+      world.state.post2DroppedBeforeStep = !snap.post2TargetPresent;
+      world.state.post2EmailsBeforeStep = snap.post2RestrictedEmails;
+      world.state.vaultErrorBeforeStep = snap.transientVaultError;
+      world.state.vaultErrorClearedInStep = false;
+      world.state.job1CompletedBeforeStep = snap.job1?.status === "completed";
+      world.state.job1FailedBeforeStep = snap.job1?.status === "failed";
+      world.state.job2CompletedBeforeStep = snap.job2?.status === "completed";
+      world.state.job2FailedBeforeStep = snap.job2?.status === "failed";
     }
 
     if (action.op === "reconnectAccount") {
-      w.state.accountReconnectedInStep = true;
+      world.state.accountReconnectedInStep = true;
     }
     if (
       (action.op === "setOutcome" && action.post === "post_1") ||
       (action.op === "runVerifyAfterLeaseExpiry" && action.post === "post_1")
     ) {
-      w.state.outcome1ChangedInStep = true;
+      world.state.outcome1ChangedInStep = true;
     }
     if (action.op === "setTransientVaultError" && !action.enabled) {
-      w.state.vaultErrorClearedInStep = true;
+      world.state.vaultErrorClearedInStep = true;
     }
     if (action.op === "enqueueVerify") {
-      const snap = w.snapshots.verify;
+      const snap = world.snapshots.verify;
       const existing = action.post === "post_1" ? snap.job1 : snap.job2;
       if (existing === null || (existing.status !== "completed" && existing.status !== "running")) {
-        w.state.totalJobsEnqueued += 1;
+        world.state.totalJobsEnqueued += 1;
       }
     }
 
-    w.hosts.verify.send(action);
+    world.hosts.verify.send(action);
   },
   bug: PLANTED_BUG_NAME,
-  check(w) {
-    const snap = w.snapshots.verify;
+  check(world) {
+    const snap = world.snapshots.verify;
 
     if (snap.job1 !== null) {
       assert(
@@ -1104,23 +1055,23 @@ export default test<Act, State, { readonly verify: typeof verifyHost }>({
       );
     }
 
-    if (w.state.job1CompletedAttempts !== null && snap.job1 !== null) {
+    if (world.state.job1CompletedAttempts !== null && snap.job1 !== null) {
       expect(snap.job1.status, "job1-completed-stays-completed").toEqual("completed");
       expect(snap.job1.attempts, "job1-completed-attempts-frozen").toEqual(
-        w.state.job1CompletedAttempts,
+        world.state.job1CompletedAttempts,
       );
     }
 
-    if (w.state.job2CompletedAttempts !== null && snap.job2 !== null) {
+    if (world.state.job2CompletedAttempts !== null && snap.job2 !== null) {
       expect(snap.job2.status, "job2-completed-stays-completed").toEqual("completed");
       expect(snap.job2.attempts, "job2-completed-attempts-frozen").toEqual(
-        w.state.job2CompletedAttempts,
+        world.state.job2CompletedAttempts,
       );
     }
 
-    if (w.state.post1SettledState !== null) {
+    if (world.state.post1SettledState !== null) {
       expect(snap.post1LiveVerification, "post1-terminal-verification-immutable").toEqual(
-        w.state.post1SettledState,
+        world.state.post1SettledState,
       );
     }
 
@@ -1134,22 +1085,22 @@ export default test<Act, State, { readonly verify: typeof verifyHost }>({
       expect(snap.post1RestrictedEmails, "verified-public-never-sends-restricted-alert").toEqual(0);
     }
 
-    if (w.state.post2DroppedBeforeStep) {
+    if (world.state.post2DroppedBeforeStep) {
       expect(snap.post2RestrictedEmails, "dropped-target-never-alerts-owner").toEqual(
-        w.state.post2EmailsBeforeStep,
+        world.state.post2EmailsBeforeStep,
       );
     }
 
-    if (w.state.post2CancelledBeforeStep) {
+    if (world.state.post2CancelledBeforeStep) {
       expect(snap.post2RestrictedEmails, "cancelled-post-never-alerts-owner").toEqual(
-        w.state.post2EmailsBeforeStep,
+        world.state.post2EmailsBeforeStep,
       );
     }
 
     if (
-      w.state.outcome1BeforeStep === "rate_limited" &&
-      !w.state.outcome1ChangedInStep &&
-      !w.state.post1RestrictedBeforeStep
+      world.state.outcome1BeforeStep === "rate_limited" &&
+      !world.state.outcome1ChangedInStep &&
+      !world.state.post1RestrictedBeforeStep
     ) {
       assert(
         snap.post1LiveVerification !== "restrictedOrPrivate",
@@ -1157,14 +1108,14 @@ export default test<Act, State, { readonly verify: typeof verifyHost }>({
         "Transient 429 rate_limited wrongly transitioned post_1 to restrictedOrPrivate",
       );
       expect(snap.post1RestrictedEmails, "rate-limit-never-sends-alert-email").toEqual(
-        w.state.prevPost1Emails,
+        world.state.prevPost1Emails,
       );
     }
 
     if (
-      w.state.outcome1BeforeStep === "not_found" &&
-      !w.state.outcome1ChangedInStep &&
-      w.state.post1SettledState === null
+      world.state.outcome1BeforeStep === "not_found" &&
+      !world.state.outcome1ChangedInStep &&
+      world.state.post1SettledState === null
     ) {
       assert(
         snap.post1LiveVerification !== "verifiedPublic" &&
@@ -1175,9 +1126,9 @@ export default test<Act, State, { readonly verify: typeof verifyHost }>({
     }
 
     if (
-      w.state.vaultErrorBeforeStep &&
-      !w.state.vaultErrorClearedInStep &&
-      !w.state.job1CompletedBeforeStep &&
+      world.state.vaultErrorBeforeStep &&
+      !world.state.vaultErrorClearedInStep &&
+      !world.state.job1CompletedBeforeStep &&
       snap.job1 !== null
     ) {
       assert(
@@ -1185,7 +1136,7 @@ export default test<Act, State, { readonly verify: typeof verifyHost }>({
         "transient-vault-error-never-marks-completed",
         "Transient vault error wrongly marked job_1 completed",
       );
-      if (!w.state.job1FailedBeforeStep && snap.job1.attempts >= snap.job1.maxAttempts) {
+      if (!world.state.job1FailedBeforeStep && snap.job1.attempts >= snap.job1.maxAttempts) {
         expect(snap.job1.status, "transient-vault-final-attempt-dead-letters").toEqual("failed");
         assert(
           snap.job1.lastError !== null &&
@@ -1197,9 +1148,9 @@ export default test<Act, State, { readonly verify: typeof verifyHost }>({
     }
 
     if (
-      w.state.vaultErrorBeforeStep &&
-      !w.state.vaultErrorClearedInStep &&
-      !w.state.job2CompletedBeforeStep &&
+      world.state.vaultErrorBeforeStep &&
+      !world.state.vaultErrorClearedInStep &&
+      !world.state.job2CompletedBeforeStep &&
       snap.job2 !== null
     ) {
       assert(
@@ -1207,27 +1158,27 @@ export default test<Act, State, { readonly verify: typeof verifyHost }>({
         "job2-transient-vault-error-never-marks-completed",
         "Transient vault error wrongly marked job_2 completed",
       );
-      if (!w.state.job2FailedBeforeStep && snap.job2.attempts >= snap.job2.maxAttempts) {
+      if (!world.state.job2FailedBeforeStep && snap.job2.attempts >= snap.job2.maxAttempts) {
         expect(snap.job2.status, "job2-transient-vault-final-attempt-dead-letters").toEqual(
           "failed",
         );
       }
     }
 
-    if (w.state.accountDisconnectedBeforeStep && !w.state.accountReconnectedInStep) {
+    if (world.state.accountDisconnectedBeforeStep && !world.state.accountReconnectedInStep) {
       expect(snap.verifyCalls, "disconnected-account-blocks-verify-call").toEqual(
-        w.state.prevVerifyCalls,
+        world.state.prevVerifyCalls,
       );
     }
 
     assert(
-      w.state.totalTerminalCommits <= w.state.totalJobsEnqueued,
+      world.state.totalTerminalCommits <= world.state.totalJobsEnqueued,
       "at-most-one-terminal-commit-per-job",
-      `Terminal verification commits (${String(w.state.totalTerminalCommits)}) exceeded enqueued jobs (${String(w.state.totalJobsEnqueued)})`,
+      `Terminal verification commits (${String(world.state.totalTerminalCommits)}) exceeded enqueued jobs (${String(world.state.totalJobsEnqueued)})`,
     );
   },
-  choices(w): Choice<Act>[] {
-    const snap = w.snapshots.verify;
+  choices(world): Choice<Act>[] {
+    const snap = world.snapshots.verify;
     const list: Choice<Act>[] = [
       choice<Act>({ op: "runVerify", worker: "w1" }, 6),
       choice<Act>({ op: "runVerify", worker: "w2" }, 6),
@@ -1271,14 +1222,14 @@ export default test<Act, State, { readonly verify: typeof verifyHost }>({
   hosts: { verify: verifyHost },
   id: "live-verification-worker-concurrency",
   maxSteps: 16,
-  reply(w, _sent, rawReply) {
-    const decoded = Schema.decodeUnknownOption(ReplySchema)(rawReply);
-    if (Option.isNone(decoded)) {
+  reply(world, _sent, rawReply) {
+    const maybeReply = Schema.decodeUnknownOption(ReplySchema)(rawReply);
+    if (Option.isNone(maybeReply)) {
       return;
     }
 
-    const reply = decoded.value;
-    const snap = w.snapshots.verify;
+    const reply = maybeReply.value;
+    const snap = world.snapshots.verify;
 
     if (reply.kind === "verify") {
       assert(
@@ -1291,25 +1242,25 @@ export default test<Act, State, { readonly verify: typeof verifyHost }>({
         "verify-outcomes-bounded-by-checked",
         `verifiedPublic (${String(reply.verifiedPublicCount)}) + restricted (${String(reply.restrictedCount)}) > checked (${String(reply.checked)})`,
       );
-      w.state.totalTerminalCommits += reply.verifiedPublicCount + reply.restrictedCount;
+      world.state.totalTerminalCommits += reply.verifiedPublicCount + reply.restrictedCount;
     }
 
     if (snap.job1 !== null && snap.job1.status === "completed") {
-      if (w.state.job1CompletedAttempts === null) {
-        w.state.job1CompletedAttempts = snap.job1.attempts;
+      if (world.state.job1CompletedAttempts === null) {
+        world.state.job1CompletedAttempts = snap.job1.attempts;
       }
       if (
-        w.state.post1SettledState === null &&
+        world.state.post1SettledState === null &&
         snap.post1LiveVerification !== null &&
         snap.post1LiveVerification !== "pending"
       ) {
-        w.state.post1SettledState = snap.post1LiveVerification;
+        world.state.post1SettledState = snap.post1LiveVerification;
       }
     }
 
     if (snap.job2 !== null && snap.job2.status === "completed") {
-      if (w.state.job2CompletedAttempts === null) {
-        w.state.job2CompletedAttempts = snap.job2.attempts;
+      if (world.state.job2CompletedAttempts === null) {
+        world.state.job2CompletedAttempts = snap.job2.attempts;
       }
     }
   },

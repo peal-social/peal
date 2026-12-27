@@ -1,6 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import type { BlueskyOptions } from "@peal/shared/TargetOptions";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import { pipe } from "effect/Function";
 import * as Schema from "effect/Schema";
 import { jsonReply, publishRecorded } from "./adapter-requests.ts";
 
@@ -49,8 +51,11 @@ const publish = (
     Effect.map(({ result, sent }) => ({
       calls: sent.map(({ url }) => url.pathname.split(".").at(-1)),
       result,
-      writes: sent.flatMap(({ fields }) =>
-        fields["writes"] === undefined ? [] : [Schema.decodeUnknownSync(Writes)(fields["writes"])],
+      writes: pipe(
+        sent,
+        Array.map(({ fields }) => fields["writes"]),
+        Array.filter((writes) => writes !== undefined),
+        Array.map((writes) => Schema.decodeUnknownSync(Writes)(writes)),
       ),
     })),
   );

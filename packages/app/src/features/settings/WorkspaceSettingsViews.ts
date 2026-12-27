@@ -3,7 +3,6 @@ import { allSocialPlatforms } from "@peal/shared/Platforms";
 import type { PlanTier, XBillingMode } from "@peal/shared/Pricing";
 import {
   extraSocialAccounts,
-  isXPostingUnavailableOnPlan,
   monthlyPlanUsdCents,
   planRateCard,
   xApiCostCents,
@@ -14,33 +13,35 @@ import {
   formatInteger,
   formatUsdCents,
   initialsOf,
-  PealActionMenu,
-  PealBadge,
-  PealButton,
-  PealCallout,
-  PealCopyButton,
-  PealCopyField,
-  PealEmptyState,
+  pealActionMenu,
+  pealBadge,
+  pealButton,
+  pealCallout,
+  pealCopyButton,
+  pealCopyField,
+  pealEmptyState,
   pealIcons,
-  PealInput,
-  PealPlatformAvatar,
-  PealSegmented,
-  PealSelect,
-  PealSettingsGroup,
-  PealSettingsGroupItem,
-  PealSettingsGroupRow,
-  PealSwitch,
-  PealTable,
+  pealInput,
+  pealPlatformAvatar,
+  pealSegmented,
+  pealSelect,
+  pealSettingsGroup,
+  pealSettingsGroupItem,
+  pealSettingsGroupRow,
+  pealSwitch,
+  pealTable,
   pealTableRowClass,
-  PealTextarea,
-  PealToolbar,
+  pealTextarea,
+  pealToolbar,
   socialPlatformMeta,
 } from "@peal/ui/app";
+import * as Array from "effect/Array";
 import type { Html } from "effect/ui/html";
-import { isMemberRole, parseLogTimestampMs } from "../../app/AppHelpers.ts";
+import { isMemberRole, parseLogTimestampMs, xPostingLimitsOf } from "../../app/AppHelpers.ts";
 import { formatAuditAction, formatAuditActor, isOpaqueId } from "../../app/AuditCopy.ts";
 import { isLongList } from "../../app/ListWindow.ts";
 import { supportedTimeZonesForSelect, formatDateTimeInZone } from "../../app/ScheduleTime.ts";
+import type { SectionNoticeContent } from "../../app/views/SectionNotice.ts";
 import type {
   ConnectionHealth,
   SampleAuditLog,
@@ -49,8 +50,9 @@ import type {
   SampleWorkspace,
 } from "../../state/WorkspaceData.ts";
 import { accountLimitOnPlan, activeConnections } from "../../state/WorkspaceData.ts";
-import { SettingsDisclosure } from "./SettingsDisclosure.ts";
-import { SettingsSaveRow } from "./SettingsSaveRow.ts";
+import { isPlanKnown } from "../../state/WorkspaceSections.ts";
+import { settingsDisclosure } from "./SettingsDisclosure.ts";
+import { settingsSaveRow } from "./SettingsSaveRow.ts";
 
 type ConnectionsHealthFilter = "all" | ConnectionHealth;
 type ConnectionsPlatformFilter = "all" | SocialPlatform;
@@ -212,7 +214,7 @@ interface WorkspaceGeneralViewOptions<M> {
 }
 
 /** `/:workspace/settings`: name, address, logo, time zone, ID, and deletion. */
-export const WorkspaceGeneralSettingsView = <M>(
+export const workspaceGeneralSettingsView = <M>(
   h: Html.H<M>,
   options: WorkspaceGeneralViewOptions<M>,
 ) => {
@@ -225,11 +227,11 @@ export const WorkspaceGeneralSettingsView = <M>(
   const logoDirty = options.logoColorDraft !== workspace.logoColor;
 
   return h.div.class("space-y-8").children(
-    PealSettingsGroup(h, {
+    pealSettingsGroup(h, {
       children: [
-        PealSettingsGroupItem(h, {
+        pealSettingsGroupItem(h, {
           children: [
-            PealInput(h, {
+            pealInput(h, {
               hideLabel: true,
               id: "ws-general-name",
               label: "Workspace name",
@@ -241,9 +243,9 @@ export const WorkspaceGeneralSettingsView = <M>(
           title: "Name",
         }),
         !isLive &&
-          PealSettingsGroupItem(h, {
+          pealSettingsGroupItem(h, {
             children: [
-              PealInput(h, {
+              pealInput(h, {
                 hideLabel: true,
                 id: "ws-general-slug",
                 label: "Workspace slug",
@@ -255,7 +257,7 @@ export const WorkspaceGeneralSettingsView = <M>(
             description: `${options.hostPrefix ?? "app.peal.social/"}${slug}`,
             title: "Slug",
           }),
-        PealSettingsGroupItem(h, {
+        pealSettingsGroupItem(h, {
           children: [
             h.div
               .attrs({ "aria-label": "Logo color", role: "group" })
@@ -274,7 +276,7 @@ export const WorkspaceGeneralSettingsView = <M>(
                     })
                     .class(
                       cx(
-                        "h-6 w-6 cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background pointer-coarse:h-8 pointer-coarse:w-8",
+                        "h-6 w-6 cursor-pointer rounded-full dark:border dark:border-white/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background pointer-coarse:h-8 pointer-coarse:w-8",
                         preset.color,
                         selected &&
                           "ring-2 ring-black ring-offset-2 ring-offset-background dark:ring-white",
@@ -287,14 +289,14 @@ export const WorkspaceGeneralSettingsView = <M>(
           layout: "inline",
           title: "Logo color",
         }),
-        SettingsSaveRow(h, {
+        settingsSaveRow(h, {
           dirty: nameDirty || slugDirty || logoDirty,
           key: "ws-identity-save",
           onSave: options.onSaveWorkspaceIdentity,
         }),
-        PealSettingsGroupItem(h, {
+        pealSettingsGroupItem(h, {
           children: [
-            PealSelect(h, {
+            pealSelect(h, {
               hideLabel: true,
               id: "ws-general-tz",
               label: "Time zone",
@@ -308,14 +310,14 @@ export const WorkspaceGeneralSettingsView = <M>(
           description: "For the calendar, the queue, and daily totals",
           title: "Time zone",
         }),
-        SettingsSaveRow(h, {
+        settingsSaveRow(h, {
           dirty: options.timezoneDraft !== workspace.timezone,
           key: "ws-timezone-save",
           onSave: options.onSaveWorkspaceTimezone,
         }),
-        PealSettingsGroupItem(h, {
+        pealSettingsGroupItem(h, {
           children: [
-            PealCopyField(h, {
+            pealCopyField(h, {
               copied: options.copiedFieldId === "ws-id",
               hideLabel: true,
               id: "ws-general-id",
@@ -330,16 +332,16 @@ export const WorkspaceGeneralSettingsView = <M>(
       ],
       key: "ws-general-group",
     }),
-    PealSettingsGroup(h, {
+    pealSettingsGroup(h, {
       children: [
         options.erasureCompleted
-          ? PealSettingsGroupItem(h, {
+          ? pealSettingsGroupItem(h, {
               description: "The workspace and its data are being erased.",
               title: "Deletion started",
             })
-          : PealSettingsGroupItem(h, {
+          : pealSettingsGroupItem(h, {
               children: [
-                PealButton(h, {
+                pealButton(h, {
                   children: ["Delete"],
                   ariaLabel: "Delete workspace",
                   onPress: options.onOpenDeleteWorkspaceModal,
@@ -361,6 +363,8 @@ export const WorkspaceGeneralSettingsView = <M>(
 interface WorkspaceConnectionsViewOptions<M> {
   readonly copiedFieldId?: string | null;
   readonly healthFilter: ConnectionsHealthFilter;
+  /** Shown instead of "No connections yet" when the connections haven't loaded. */
+  readonly notice?: SectionNoticeContent<M>;
   readonly onChangeHealthFilter: (filter: ConnectionsHealthFilter) => M;
   readonly onChangePlatformFilter: (filter: ConnectionsPlatformFilter) => M;
   readonly onChangeSearch: (query: string) => M;
@@ -410,6 +414,10 @@ const accountLimitNotice = (input: {
     };
   }
 
+  if (!isPlanKnown(workspace)) {
+    return { body: "They stay connected but don't publish.", title };
+  }
+
   const extraCents =
     monthlyPlanUsdCents(workspace.planTier, activeCount + pausedCount) -
     monthlyPlanUsdCents(workspace.planTier, activeCount);
@@ -452,10 +460,17 @@ const filterAndSortConnections = <M>(
 const renderConnectionsPausedCallout = <M>(
   h: Html.H<M>,
   options: WorkspaceConnectionsViewOptions<M>,
-  paused: readonly SampleConnection[],
-  activeCount: number,
-  limit: number | null,
-  canResumeAll: boolean,
+  {
+    activeCount,
+    canResumeAll,
+    limit,
+    paused,
+  }: {
+    readonly activeCount: number;
+    readonly canResumeAll: boolean;
+    readonly limit: number | null;
+    readonly paused: readonly SampleConnection[];
+  },
 ) => {
   const notice = accountLimitNotice({
     activeCount,
@@ -467,16 +482,16 @@ const renderConnectionsPausedCallout = <M>(
     return false;
   }
 
-  return PealCallout(h, {
+  return pealCallout(h, {
     action: [
-      canResumeAll && paused.length > 0
-        ? PealButton(h, {
+      canResumeAll && Array.isReadonlyArrayNonEmpty(paused)
+        ? pealButton(h, {
             children: ["Resume all"],
             onPress: options.onResumeConnections(paused.map((connection) => connection.id)),
             size: "sm",
             variant: "primary",
           })
-        : PealButton(h, {
+        : pealButton(h, {
             children: ["See plans"],
             onPress: options.onSeePlans,
             size: "sm",
@@ -491,7 +506,7 @@ const renderConnectionsPausedCallout = <M>(
 };
 
 const renderConnectionsToolbar = <M>(h: Html.H<M>, options: WorkspaceConnectionsViewOptions<M>) =>
-  PealToolbar(h, {
+  pealToolbar(h, {
     filters: [
       {
         id: "conn-platform-filter",
@@ -553,12 +568,12 @@ const renderConnectionRow = <M>(
   const notice = connectionNotice(connection);
   const xStats = xStatsMenuItem(connection, viewState.xStatsUnavailable);
 
-  return PealSettingsGroupItem(h, {
+  return pealSettingsGroupItem(h, {
     children: [
-      notice !== null && PealBadge(h, notice),
+      notice !== null && pealBadge(h, notice),
       connection.paused === true &&
         viewState.canResume &&
-        PealButton(h, {
+        pealButton(h, {
           ariaLabel: `Resume ${connection.name}`,
           children: ["Resume"],
           onPress: options.onResumeConnections([connection.id]),
@@ -566,15 +581,16 @@ const renderConnectionRow = <M>(
           variant: "secondary",
         }),
       connection.health !== "connected" &&
-        PealButton(h, {
+        pealButton(h, {
           ariaLabel: `Reconnect ${connection.name}`,
           children: ["Reconnect"],
           onPress: options.onReconnectConnection(connection.id),
           size: "sm",
           variant: "secondary",
         }),
-      PealActionMenu(h, {
+      pealActionMenu(h, {
         ariaLabel: `Actions for ${connection.name}`,
+        key: `connection-menu-${connection.id}`,
         items: [
           ...(connection.platform === "x"
             ? [
@@ -609,7 +625,7 @@ const renderConnectionRow = <M>(
     description: `${connectionPlatformLabel(connection)} · ${connection.handle}`,
     key: connection.id,
     layout: "inline",
-    leading: [PealPlatformAvatar(h, { platform: connection.platform })],
+    leading: [pealPlatformAvatar(h, { platform: connection.platform })],
     title: connection.name,
   });
 };
@@ -620,18 +636,21 @@ const renderConnectionsListBody = <M>(
   sorted: readonly SampleConnection[],
   viewState: { readonly canResume: boolean; readonly xStatsUnavailable: boolean },
 ) => {
-  if (sorted.length === 0) {
+  if (Array.isReadonlyArrayEmpty(sorted)) {
     const isEmpty = options.workspace.connections.length === 0;
+    if (isEmpty && options.notice !== undefined && options.notice !== null) {
+      return options.notice;
+    }
 
-    return PealEmptyState(h, {
+    return pealEmptyState(h, {
       action: [
         isEmpty
-          ? PealButton(h, {
+          ? pealButton(h, {
               children: ["Add connection"],
               onPress: options.onOpenAddConnectionModal,
               variant: "secondary",
             })
-          : PealButton(h, {
+          : pealButton(h, {
               children: ["Clear filters"],
               onPress: options.onClearFilters,
               variant: "secondary",
@@ -643,7 +662,7 @@ const renderConnectionsListBody = <M>(
     });
   }
 
-  return PealSettingsGroup(h, {
+  return pealSettingsGroup(h, {
     children: sorted.map((connection) => renderConnectionRow(h, options, connection, viewState)),
     key: "connections-group",
   });
@@ -656,25 +675,25 @@ const renderConnectLinksCard = <M>(h: Html.H<M>, options: WorkspaceConnectionsVi
     return false;
   }
 
-  return PealSettingsGroup(h, {
+  return pealSettingsGroup(h, {
     children: connectLinks.map((link) => {
       const copyUrl =
         connectLinks.length === 1 && workspace.clientConnectLink.trim().length > 0
           ? workspace.clientConnectLink
           : null;
 
-      return PealSettingsGroupItem(h, {
+      return pealSettingsGroupItem(h, {
         children: [
           h.div.class("flex flex-wrap items-center gap-2").children(
             copyUrl !== null &&
               options.onCopyConnectLink !== undefined &&
-              PealCopyButton(h, {
+              pealCopyButton(h, {
                 ariaLabel: `Copy connect link for ${link.label}`,
                 copied: options.copiedFieldId === `connect-link-${link.id}`,
                 onCopy: options.onCopyConnectLink(link.id, copyUrl),
               }),
             options.onRevokeConnectLink !== undefined &&
-              PealButton(h, {
+              pealButton(h, {
                 children: ["Revoke"],
                 onPress: options.onRevokeConnectLink(link.id),
                 size: "sm",
@@ -694,26 +713,27 @@ const renderConnectLinksCard = <M>(h: Html.H<M>, options: WorkspaceConnectionsVi
 };
 
 /** `/:workspace/settings/connections`: the connected social accounts, and links for clients. */
-export const WorkspaceConnectionsSettingsView = <M>(
+export const workspaceConnectionsSettingsView = <M>(
   h: Html.H<M>,
   options: WorkspaceConnectionsViewOptions<M>,
 ) => {
   const { workspace } = options;
   // Reading X stats costs money, so it needs a plan with X posts or the workspace's own X app.
-  const xStatsUnavailable = isXPostingUnavailableOnPlan({
-    billingEnabled: options.serverBillingEnabled ?? workspace.planTier !== "selfHosted",
-    tier: workspace.planTier,
-    xBillingMode: workspace.xBillingMode,
-  });
+  const xStatsUnavailable = xPostingLimitsOf(
+    workspace,
+    options.serverBillingEnabled,
+  ).postsUnavailable;
   const sorted = filterAndSortConnections(options);
   const paused = workspace.connections.filter((connection) => connection.paused === true);
   const activeCount = activeConnections(workspace).length;
-  const limit = accountLimitOnPlan(workspace, workspace.planTier);
+  const planKnown = isPlanKnown(workspace);
+  const limit = planKnown ? accountLimitOnPlan(workspace, workspace.planTier) : null;
   const canResume = limit === null || activeCount < limit;
-  const canResumeAll = limit === null || workspace.connections.length <= limit;
+  // Resuming can add to the bill, so "Resume all" waits for a plan that says by how much.
+  const canResumeAll = planKnown && (limit === null || workspace.connections.length <= limit);
 
   return h.div.class("space-y-8").children(
-    renderConnectionsPausedCallout(h, options, paused, activeCount, limit, canResumeAll),
+    renderConnectionsPausedCallout(h, options, { activeCount, canResumeAll, limit, paused }),
     isLongList(workspace.connections.length) && renderConnectionsToolbar(h, options),
     renderConnectionsListBody(h, options, sorted, {
       canResume,
@@ -738,6 +758,8 @@ export const WorkspaceConnectionsSettingsView = <M>(
 
 interface WorkspaceMembersViewOptions<M> {
   readonly copiedFieldId?: string | null;
+  /** Shown instead of "No members yet" when the members haven't loaded. */
+  readonly notice?: SectionNoticeContent<M>;
   readonly onChangeSearch: (query: string) => M;
   readonly onClearFilters: M;
   readonly onCloseMenus: M;
@@ -752,7 +774,7 @@ interface WorkspaceMembersViewOptions<M> {
   readonly workspace: SampleWorkspace;
 }
 
-const MEMBERS_GRID_CLASS = "md:grid-cols-[minmax(0,1fr)_9rem_4rem_2rem]";
+const MEMBERS_GRID_CLASS = "md:grid-cols-[minmax(0,1fr)_9rem_2rem]";
 
 const renderPersonAvatar = <M>(h: Html.H<M>, name: string) =>
   h.span
@@ -787,7 +809,7 @@ const renderMemberRow = <M>(
         ? h.span
             .attr("title", "A workspace needs at least one owner")
             .children(memberRoleLabels[member.role])
-        : PealSelect(h, {
+        : pealSelect(h, {
             hideLabel: true,
             id: `member-role-${member.id}`,
             label: `Role for ${member.name}`,
@@ -797,16 +819,11 @@ const renderMemberRow = <M>(
             size: "sm",
             value: member.role,
           }),
-      h.span
-        .class("text-gray-500 dark:text-obsidian-400")
-        .children(
-          h.span.class("md:hidden").children("MFA "),
-          member.mfaEnabled === true ? "On" : "Off",
-        ),
       h.div.class("flex justify-end max-md:ml-auto").children(
         !isSoleOwner &&
-          PealActionMenu(h, {
+          pealActionMenu(h, {
             ariaLabel: `Actions for ${member.name}`,
+            key: `member-menu-${member.id}`,
             items: [
               {
                 danger: true,
@@ -823,36 +840,38 @@ const renderMemberRow = <M>(
     );
 
 /** `/:workspace/settings/members`: who is in the workspace, then the invitations still open. */
-export const WorkspaceMembersSettingsView = <M>(
+export const workspaceMembersSettingsView = <M>(
   h: Html.H<M>,
   options: WorkspaceMembersViewOptions<M>,
 ) => {
   const { workspace } = options;
   const query = options.searchQuery.trim().toLowerCase();
-  const ownerCount = workspace.members.filter((m) => m.role === "owner").length;
+  const ownerCount = workspace.members.filter((member) => member.role === "owner").length;
   const members = workspace.members
     .filter((member) => `${member.name} ${member.email}`.toLowerCase().includes(query))
     .toSorted((left, right) => left.name.localeCompare(right.name));
 
   return h.div.class("space-y-8").children(
     isLongList(workspace.members.length) &&
-      PealToolbar(h, {
+      pealToolbar(h, {
         search: {
           label: "Search members",
           onChange: options.onChangeSearch,
           value: options.searchQuery,
         },
       }),
-    members.length === 0
-      ? PealEmptyState(h, {
+    Array.match(members, {
+      onEmpty: () =>
+        options.notice ??
+        pealEmptyState(h, {
           action: [
             workspace.members.length > 0
-              ? PealButton(h, {
+              ? pealButton(h, {
                   children: ["Clear search"],
                   onPress: options.onClearFilters,
                   variant: "secondary",
                 })
-              : PealButton(h, {
+              : pealButton(h, {
                   children: ["Invite member"],
                   onPress: options.onOpenInviteModal,
                   variant: "secondary",
@@ -860,25 +879,27 @@ export const WorkspaceMembersSettingsView = <M>(
           ],
           icon: pealIcons.users,
           title: workspace.members.length > 0 ? "No matching members" : "No members yet",
-        })
-      : PealTable(h, {
+        }),
+      onNonEmpty: () =>
+        pealTable(h, {
           children: members.map((member) =>
             renderMemberRow(h, options, member, member.role === "owner" && ownerCount <= 1),
           ),
-          columns: [{ label: "Name" }, { label: "Role" }, { label: "MFA" }, { label: "" }],
+          columns: [{ label: "Name" }, { label: "Role" }, { label: "" }],
           gridClassName: MEMBERS_GRID_CLASS,
         }),
+    }),
     workspace.invitations.length > 0 &&
-      PealSettingsGroup(h, {
+      pealSettingsGroup(h, {
         children: workspace.invitations.map((invite) =>
-          PealSettingsGroupItem(h, {
+          pealSettingsGroupItem(h, {
             children: [
-              PealCopyButton(h, {
+              pealCopyButton(h, {
                 ariaLabel: `Copy invite link for ${invite.email}`,
                 copied: options.copiedFieldId === `invite-${invite.id}`,
                 onCopy: options.onCopyInviteLink(invite.id, invite.email),
               }),
-              PealButton(h, {
+              pealButton(h, {
                 ariaLabel: `Revoke invitation for ${invite.email}`,
                 children: ["Revoke"],
                 onPress: options.onRevokeInvitation(invite.id),
@@ -940,11 +961,11 @@ const renderByoXReconnectNotice = <M>(
   if (options.configured && options.otherClientCount > 0) {
     const reconnectCopy = byoXReconnectBannerCopy(options.otherClientCount);
 
-    return PealCallout(h, {
+    return pealCallout(h, {
       ...(options.onOpenConnectionsSettings !== undefined
         ? {
             action: [
-              PealButton(h, {
+              pealButton(h, {
                 children: ["Open Connections"],
                 onPress: options.onOpenConnectionsSettings,
                 size: "sm",
@@ -961,7 +982,7 @@ const renderByoXReconnectNotice = <M>(
   }
 
   if (!options.configured && options.hasConnectedXAccounts) {
-    return PealCallout(h, {
+    return pealCallout(h, {
       body: "They stay on Peal's X app until you reconnect them in Connections.",
       key: "byo-x-existing-connections-info",
       title: "Your X accounts need reconnecting after this",
@@ -974,14 +995,16 @@ const renderByoXReconnectNotice = <M>(
 
 const renderByoXChangeWarning = <M>(
   h: Html.H<M>,
-  configured: boolean,
-  isChangingClientId: boolean,
+  {
+    configured,
+    isChangingClientId,
+  }: { readonly configured: boolean; readonly isChangingClientId: boolean },
 ) => {
   if (!configured) {
     return null;
   }
 
-  return PealCallout(h, {
+  return pealCallout(h, {
     body: isChangingClientId
       ? "Your X accounts stop publishing until you reconnect them in Connections. A new secret with the same client ID changes nothing for them."
       : "If you change the client ID or remove the app, reconnect your X accounts in Connections. A new secret changes nothing for them.",
@@ -1010,15 +1033,18 @@ const renderByoXCredentialForm = <M>(
     options.clientIdValue.trim().length >= 4 && options.clientSecretValue.trim().length >= 8;
 
   return h.div.class("space-y-4").children(
-    renderByoXChangeWarning(h, options.configured, options.isChangingClientId),
+    renderByoXChangeWarning(h, {
+      configured: options.configured,
+      isChangingClientId: options.isChangingClientId,
+    }),
     h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-2").children(
-      PealInput(h, {
+      pealInput(h, {
         id: "byo-x-client-id",
         label: "X OAuth 2.0 Client ID",
         onInput: options.onChangeClientId,
         value: options.clientIdValue,
       }),
-      PealInput(h, {
+      pealInput(h, {
         autocomplete: "off",
         id: "byo-x-client-secret",
         label: "X OAuth 2.0 Client Secret",
@@ -1031,13 +1057,13 @@ const renderByoXCredentialForm = <M>(
     h.div.class("flex flex-wrap items-center justify-end gap-2").children(
       options.configured &&
         options.onRemove !== undefined &&
-        PealButton(h, {
+        pealButton(h, {
           children: ["Remove X app"],
           onPress: options.onRemove,
           size: "sm",
           variant: "ghost",
         }),
-      PealButton(h, {
+      pealButton(h, {
         children: ["Save X app"],
         disabled: !canSave,
         onPress: options.onSave,
@@ -1063,7 +1089,7 @@ const renderByoXAppSection = <M>(h: Html.H<M>, options: WorkspaceBillingViewOpti
     options.onChangeByoXClientSecret !== undefined &&
     options.onSaveByoXApp !== undefined;
 
-  return SettingsDisclosure(h, {
+  return settingsDisclosure(h, {
     children: [
       h.p
         .class("max-w-prose text-sm text-gray-500 dark:text-obsidian-400")
@@ -1072,7 +1098,9 @@ const renderByoXAppSection = <M>(h: Html.H<M>, options: WorkspaceBillingViewOpti
         ),
       renderByoXReconnectNotice(h, {
         configured,
-        hasConnectedXAccounts: workspace.connections.some((conn) => conn.platform === "x"),
+        hasConnectedXAccounts: workspace.connections.some(
+          (connection) => connection.platform === "x",
+        ),
         ...(options.onOpenConnectionsSettings !== undefined
           ? { onOpenConnectionsSettings: options.onOpenConnectionsSettings }
           : {}),
@@ -1152,8 +1180,298 @@ const accountUsageCaption = (tier: PlanTier, connectedAccounts: number): string 
     : `${remaining}, then ${formatUsdCents(extraSocialAccountUsdCents)}/mo each`;
 };
 
+interface BillingPlanSummary {
+  readonly effectiveTier: PlanTier;
+  readonly isSelfHosted: boolean;
+  readonly planHasNoXPosts: boolean;
+  readonly showByoXAppSection: boolean;
+  readonly xPct: number;
+  readonly xUsageCaption: string;
+}
+
+const renderOverdueCallout = <M>(
+  h: Html.H<M>,
+  options: WorkspaceBillingViewOptions<M>,
+  effectiveTier: PlanTier,
+) =>
+  pealCallout(h, {
+    action: [
+      options.onOpenBillingPortal !== undefined &&
+        pealButton(h, {
+          children: ["Update payment"],
+          onPress: options.onOpenBillingPortal,
+          size: "sm",
+          variant: "primary",
+        }),
+    ],
+    body: `Stripe will try again. Check your card to keep the ${planDisplayName[effectiveTier]} plan.`,
+    key: "billing-overdue",
+    title: "Your last payment didn't go through",
+    tone: "warning",
+  });
+
+const renderBillingUsageGroup = <M>(
+  h: Html.H<M>,
+  options: WorkspaceBillingViewOptions<M>,
+  plan: BillingPlanSummary,
+) => {
+  const { workspace } = options;
+  const { effectiveTier, isSelfHosted, xPct, xUsageCaption } = plan;
+  const current = planRateCard[effectiveTier];
+  const connectedAccounts = activeConnections(workspace).length;
+  const accountsPct =
+    current.includedSocialAccounts === null
+      ? 0
+      : Math.min(100, Math.round((connectedAccounts / current.includedSocialAccounts) * 100));
+  const price = `${formatUsdCents(monthlyPlanUsdCents(effectiveTier, connectedAccounts))}/mo`;
+
+  return pealSettingsGroup(h, {
+    children: [
+      pealSettingsGroupRow(h, {
+        children: [
+          h.div.class("grid grid-cols-1 gap-x-12 gap-y-6 sm:grid-cols-2").children(
+            renderUsageStat(h, {
+              caption:
+                accountLimitOnPlan(workspace, effectiveTier) === 0
+                  ? "Your other Free workspace uses the Free accounts"
+                  : accountUsageCaption(effectiveTier, connectedAccounts),
+              label: "Accounts",
+              percent: accountsPct,
+              value: String(connectedAccounts),
+            }),
+            renderUsageStat(h, {
+              caption: xUsageCaption,
+              label: "X posts this month",
+              percent: xPct,
+              value: String(workspace.xPostsUsedThisMonth),
+            }),
+          ),
+        ],
+      }),
+    ],
+    description: isSelfHosted
+      ? "Billing is disabled on this self-hosted Peal instance."
+      : `${price}${workspace.billingCancelled ? ". Ends with the current billing period." : ""}`,
+    key: "billing-usage-group",
+    title: isSelfHosted ? "Self-hosted · $0" : `${planDisplayName[effectiveTier]} plan`,
+  });
+};
+
+const renderBillingTerms = <M>(h: Html.H<M>) =>
+  h.p.class("max-w-prose text-xs text-gray-500 dark:text-obsidian-400").children(
+    "Paid plans are billed monthly in USD (excl. tax). Sold through Link, LLC (merchant of record), which adds applicable sales tax or VAT at checkout. Consumers keep a 14-day right of withdrawal and free consumer mediation. See our ",
+    h.a
+      .attrs({
+        href: "https://peal.social/legal/terms-of-service",
+        rel: "noopener noreferrer",
+        target: "_blank",
+      })
+      .class("underline hover:text-foreground")
+      .children("Terms of Service"),
+    ", ",
+    h.a
+      .attrs({
+        href: "https://peal.social/legal/privacy-policy",
+        rel: "noopener noreferrer",
+        target: "_blank",
+      })
+      .class("underline hover:text-foreground")
+      .children("Privacy Policy"),
+    ", ",
+    h.a
+      .attrs({
+        href: "https://peal.social/legal/legal-notice",
+        rel: "noopener noreferrer",
+        target: "_blank",
+      })
+      .class("underline hover:text-foreground")
+      .children("Legal Notice"),
+    ", and ",
+    h.a
+      .attrs({
+        href: "https://link.com/terms",
+        rel: "noopener noreferrer",
+        target: "_blank",
+      })
+      .class("underline hover:text-foreground")
+      .children("Link Buyer Terms"),
+    ".",
+  );
+
+const renderBillingPlans = <M>(h: Html.H<M>, options: WorkspaceBillingViewOptions<M>) => {
+  const { workspace } = options;
+
+  return h.div.class("space-y-3").children(
+    pealSettingsGroup(h, {
+      children: cloudTiers.map((tier) => {
+        const ent = planRateCard[tier];
+        const isCurrent = workspace.planTier === tier;
+
+        return pealSettingsGroupItem(h, {
+          children: [
+            h.span
+              .class("text-sm tabular-nums text-gray-500 dark:text-obsidian-400")
+              .children(
+                `${formatUsdCents(ent.monthlyPriceUsdCents)}/mo${ent.monthlyPriceUsdCents > 0 ? " excl. tax" : ""}`,
+              ),
+            pealButton(h, {
+              children: [isCurrent ? "Current plan" : `Switch to ${planDisplayName[tier]}`],
+              className: "w-32",
+              disabled: isCurrent,
+              onPress: options.onChangePlanTier(tier),
+              size: "sm",
+              variant: "secondary",
+            }),
+          ],
+          description: [
+            accountAllowanceFeature(tier),
+            xAllowanceFeature(ent.includedMonthlyStandardXPosts),
+            ...(tier === "free" ? ["1 Free workspace per person"] : []),
+          ].join(" · "),
+          key: `plan-${tier}`,
+          layout: "inline",
+          title: planDisplayName[tier],
+        });
+      }),
+      description: "Every plan has every feature and any number of members.",
+      key: "billing-plans-group",
+      title: "Plans",
+    }),
+    options.serverBillingEnabled === true && renderBillingTerms(h),
+  );
+};
+
+const renderXPostsGroup = <M>(
+  h: Html.H<M>,
+  options: WorkspaceBillingViewOptions<M>,
+  plan: BillingPlanSummary,
+) => {
+  const { workspace } = options;
+  const { effectiveTier, planHasNoXPosts, showByoXAppSection } = plan;
+
+  return pealSettingsGroup(h, {
+    children: [
+      pealSettingsGroupItem(h, {
+        children: [
+          pealSegmented(h, {
+            ariaLabel: "How this workspace pays for X posts",
+            items: (["includedAllowance", "byoApp"] as const).map((mode) => ({
+              children: [xModeLabel(mode)],
+              id: mode,
+            })),
+            onSelect: options.onChangeXBillingMode,
+            value: workspace.xBillingMode === "byoApp" ? "byoApp" : "includedAllowance",
+          }),
+        ],
+        description: planHasNoXPosts
+          ? `${planDisplayName[effectiveTier]} doesn't include X posts. Upgrade, or use your own X app.`
+          : `Posts through Peal's X app can't have links, because X charges ${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })} for each one.`,
+        layout: "inline",
+        title: "X app",
+      }),
+      showByoXAppSection && renderByoXAppSection(h, options),
+    ],
+    key: "billing-x-mode-group",
+    title: "X posts",
+  });
+};
+
+const renderPaymentGroup = <M>(h: Html.H<M>, options: WorkspaceBillingViewOptions<M>) => {
+  const { workspace } = options;
+
+  return pealSettingsGroup(h, {
+    children: [
+      pealSettingsGroupItem(h, {
+        children: [
+          workspace.cardOnFile !== null &&
+            pealButton(h, {
+              children: ["Remove card"],
+              onPress: options.onRemovePaymentMethod,
+              size: "sm",
+              variant: "ghost",
+            }),
+          options.onOpenBillingPortal !== undefined &&
+            workspace.cardOnFile !== null &&
+            pealButton(h, {
+              children: ["Manage in Stripe"],
+              onPress: options.onOpenBillingPortal,
+              size: "sm",
+              variant: "secondary",
+            }),
+        ],
+        key: "billing-card",
+        layout: "inline",
+        title: workspace.cardOnFile ?? "No payment method",
+      }),
+      ...workspace.invoices.map((invoice) =>
+        pealSettingsGroupItem(h, {
+          children: [
+            h.span
+              .class("text-sm tabular-nums text-gray-950 dark:text-white")
+              .children(formatUsdCents(invoice.amountCents)),
+          ],
+          description: invoice.status === "paid" ? invoice.date : `${invoice.date} · Upcoming`,
+          key: invoice.id,
+          layout: "inline",
+          title: invoice.period,
+        }),
+      ),
+    ],
+    key: "billing-payment-group",
+    title: "Payment",
+  });
+};
+
+const renderEndPlanGroup = <M>(h: Html.H<M>, options: WorkspaceBillingViewOptions<M>) => {
+  const { workspace } = options;
+
+  return pealSettingsGroup(h, {
+    children: [
+      !workspace.billingCancelled &&
+        pealSettingsGroupItem(h, {
+          children: [
+            pealButton(h, {
+              children: ["Cancel plan"],
+              onPress: options.onOpenCancelPlanModal,
+              size: "sm",
+              variant: "secondary",
+            }),
+          ],
+          description: "Your plan runs to the end of the period you paid for.",
+          key: "billing-cancel",
+          layout: "inline",
+          title: "Cancel plan",
+        }),
+      options.onOpenWithdrawModal !== undefined &&
+        pealSettingsGroupItem(h, {
+          ...(workspace.boughtAsBusiness === true
+            ? {}
+            : {
+                children: [
+                  pealButton(h, {
+                    children: ["Withdraw from contract here"],
+                    onPress: options.onOpenWithdrawModal,
+                    size: "sm",
+                    variant: "secondary",
+                  }),
+                ],
+              }),
+          description:
+            workspace.boughtAsBusiness === true
+              ? "This right is for consumers. You gave a business tax ID when you subscribed, so it doesn't apply to this plan. If you bought it as a consumer, email legal@peal.social."
+              : "Consumers can withdraw within 14 days of subscribing for an immediate end and full refund with no fee (French Consumer Code, Art. L221-18 & L221-21).",
+          key: "billing-withdraw",
+          layout: "inline",
+          title: "14-day right of withdrawal",
+        }),
+    ],
+    key: "billing-end-group",
+    title: "End your plan",
+  });
+};
+
 /** `/:workspace/settings/billing`: usage, plans, the X app, payment, and ways to leave. */
-export const WorkspaceBillingSettingsView = <M>(
+export const workspaceBillingSettingsView = <M>(
   h: Html.H<M>,
   options: WorkspaceBillingViewOptions<M>,
 ) => {
@@ -1161,267 +1479,31 @@ export const WorkspaceBillingSettingsView = <M>(
   const isSelfHosted =
     options.serverBillingEnabled === false || workspace.planTier === "selfHosted";
   const effectiveTier: PlanTier = isSelfHosted ? "selfHosted" : workspace.planTier;
-  const current = planRateCard[effectiveTier];
-  const connectedAccounts = activeConnections(workspace).length;
-  const accountsPct =
-    current.includedSocialAccounts === null
-      ? 0
-      : Math.min(100, Math.round((connectedAccounts / current.includedSocialAccounts) * 100));
-  const { planHasNoXPosts, showByoXAppSection, xPct, xUsageCaption } = resolveXUsageSummary({
+  const xUsage = resolveXUsageSummary({
     byoXAppConfigured: workspace.byoXAppConfigured,
     effectiveTier,
     isSelfHosted,
     xBillingMode: workspace.xBillingMode,
-    xIncluded: current.includedMonthlyStandardXPosts,
+    xIncluded: planRateCard[effectiveTier].includedMonthlyStandardXPosts,
     xPostsUsedThisMonth: workspace.xPostsUsedThisMonth,
   });
 
-  const price = `${formatUsdCents(monthlyPlanUsdCents(effectiveTier, connectedAccounts))}/mo`;
+  const plan: BillingPlanSummary = { effectiveTier, isSelfHosted, ...xUsage };
 
   return h.div.class("space-y-8").children(
     !isSelfHosted &&
       workspace.billingOverdue === true &&
-      PealCallout(h, {
-        action: [
-          options.onOpenBillingPortal !== undefined &&
-            PealButton(h, {
-              children: ["Update payment"],
-              onPress: options.onOpenBillingPortal,
-              size: "sm",
-              variant: "primary",
-            }),
-        ],
-        body: `Stripe will try again. Check your card to keep the ${planDisplayName[effectiveTier]} plan.`,
-        key: "billing-overdue",
-        title: "Your last payment didn't go through",
-        tone: "warning",
-      }),
+      renderOverdueCallout(h, options, effectiveTier),
 
-    PealSettingsGroup(h, {
-      children: [
-        PealSettingsGroupRow(h, {
-          children: [
-            h.div.class("grid grid-cols-1 gap-x-12 gap-y-6 sm:grid-cols-2").children(
-              renderUsageStat(h, {
-                caption:
-                  accountLimitOnPlan(workspace, effectiveTier) === 0
-                    ? "Your other Free workspace uses the Free accounts"
-                    : accountUsageCaption(effectiveTier, connectedAccounts),
-                label: "Accounts",
-                percent: accountsPct,
-                value: String(connectedAccounts),
-              }),
-              renderUsageStat(h, {
-                caption: xUsageCaption,
-                label: "X posts this month",
-                percent: xPct,
-                value: String(workspace.xPostsUsedThisMonth),
-              }),
-            ),
-          ],
-        }),
-      ],
-      description: isSelfHosted
-        ? "Billing is disabled on this self-hosted Peal instance."
-        : `${price}${workspace.billingCancelled ? ". Ends with the current billing period." : ""}`,
-      key: "billing-usage-group",
-      title: isSelfHosted ? "Self-hosted · $0" : `${planDisplayName[effectiveTier]} plan`,
-    }),
+    renderBillingUsageGroup(h, options, plan),
 
-    !isSelfHosted &&
-      h.div.class("space-y-3").children(
-        PealSettingsGroup(h, {
-          children: cloudTiers.map((tier) => {
-            const ent = planRateCard[tier];
-            const isCurrent = workspace.planTier === tier;
+    !isSelfHosted && renderBillingPlans(h, options),
 
-            return PealSettingsGroupItem(h, {
-              children: [
-                h.span
-                  .class("text-sm tabular-nums text-gray-500 dark:text-obsidian-400")
-                  .children(
-                    `${formatUsdCents(ent.monthlyPriceUsdCents)}/mo${ent.monthlyPriceUsdCents > 0 ? " excl. tax" : ""}`,
-                  ),
-                PealButton(h, {
-                  children: [isCurrent ? "Current plan" : `Switch to ${planDisplayName[tier]}`],
-                  className: "w-32",
-                  disabled: isCurrent,
-                  onPress: options.onChangePlanTier(tier),
-                  size: "sm",
-                  variant: "secondary",
-                }),
-              ],
-              description: [
-                accountAllowanceFeature(tier),
-                xAllowanceFeature(ent.includedMonthlyStandardXPosts),
-                ...(tier === "free" ? ["1 Free workspace per person"] : []),
-              ].join(" · "),
-              key: `plan-${tier}`,
-              layout: "inline",
-              title: planDisplayName[tier],
-            });
-          }),
-          description: "Every plan has every feature and any number of members.",
-          key: "billing-plans-group",
-          title: "Plans",
-        }),
-        options.serverBillingEnabled === true &&
-          h.p.class("max-w-prose text-xs text-gray-500 dark:text-obsidian-400").children(
-            "Paid plans are billed monthly in USD (excl. tax). Sold through Link, LLC (merchant of record), which adds applicable sales tax or VAT at checkout. Consumers keep a 14-day right of withdrawal and free consumer mediation. See our ",
-            h.a
-              .attrs({
-                href: "https://peal.social/legal/terms-of-service",
-                rel: "noopener noreferrer",
-                target: "_blank",
-              })
-              .class("underline hover:text-foreground")
-              .children("Terms of Service"),
-            ", ",
-            h.a
-              .attrs({
-                href: "https://peal.social/legal/privacy-policy",
-                rel: "noopener noreferrer",
-                target: "_blank",
-              })
-              .class("underline hover:text-foreground")
-              .children("Privacy Policy"),
-            ", ",
-            h.a
-              .attrs({
-                href: "https://peal.social/legal/legal-notice",
-                rel: "noopener noreferrer",
-                target: "_blank",
-              })
-              .class("underline hover:text-foreground")
-              .children("Legal Notice"),
-            ", and ",
-            h.a
-              .attrs({
-                href: "https://link.com/terms",
-                rel: "noopener noreferrer",
-                target: "_blank",
-              })
-              .class("underline hover:text-foreground")
-              .children("Link Buyer Terms"),
-            ".",
-          ),
-      ),
+    (!isSelfHosted || plan.showByoXAppSection) && renderXPostsGroup(h, options, plan),
 
-    (!isSelfHosted || showByoXAppSection) &&
-      PealSettingsGroup(h, {
-        children: [
-          PealSettingsGroupItem(h, {
-            children: [
-              PealSegmented(h, {
-                ariaLabel: "How this workspace pays for X posts",
-                items: (["includedAllowance", "byoApp"] as const).map((mode) => ({
-                  children: [xModeLabel(mode)],
-                  id: mode,
-                })),
-                onSelect: options.onChangeXBillingMode,
-                value: workspace.xBillingMode === "byoApp" ? "byoApp" : "includedAllowance",
-              }),
-            ],
-            description: planHasNoXPosts
-              ? `${planDisplayName[effectiveTier]} doesn't include X posts. Upgrade, or use your own X app.`
-              : `Posts through Peal's X app can't have links, because X charges ${formatUsdCents(xApiCostCents.linkPost, { showZeroDecimals: true })} for each one.`,
-            layout: "inline",
-            title: "X app",
-          }),
-          showByoXAppSection && renderByoXAppSection(h, options),
-        ],
-        key: "billing-x-mode-group",
-        title: "X posts",
-      }),
+    !isSelfHosted && renderPaymentGroup(h, options),
 
-    !isSelfHosted &&
-      PealSettingsGroup(h, {
-        children: [
-          PealSettingsGroupItem(h, {
-            children: [
-              workspace.cardOnFile !== null &&
-                PealButton(h, {
-                  children: ["Remove card"],
-                  onPress: options.onRemovePaymentMethod,
-                  size: "sm",
-                  variant: "ghost",
-                }),
-              options.onOpenBillingPortal !== undefined &&
-                workspace.cardOnFile !== null &&
-                PealButton(h, {
-                  children: ["Manage in Stripe"],
-                  onPress: options.onOpenBillingPortal,
-                  size: "sm",
-                  variant: "secondary",
-                }),
-            ],
-            key: "billing-card",
-            layout: "inline",
-            title: workspace.cardOnFile ?? "No payment method",
-          }),
-          ...workspace.invoices.map((invoice) =>
-            PealSettingsGroupItem(h, {
-              children: [
-                h.span
-                  .class("text-sm tabular-nums text-gray-950 dark:text-white")
-                  .children(formatUsdCents(invoice.amountCents)),
-              ],
-              description: invoice.status === "paid" ? invoice.date : `${invoice.date} · Upcoming`,
-              key: invoice.id,
-              layout: "inline",
-              title: invoice.period,
-            }),
-          ),
-        ],
-        key: "billing-payment-group",
-        title: "Payment",
-      }),
-
-    !isSelfHosted &&
-      workspace.planTier !== "free" &&
-      PealSettingsGroup(h, {
-        children: [
-          !workspace.billingCancelled &&
-            PealSettingsGroupItem(h, {
-              children: [
-                PealButton(h, {
-                  children: ["Cancel plan"],
-                  onPress: options.onOpenCancelPlanModal,
-                  size: "sm",
-                  variant: "secondary",
-                }),
-              ],
-              description: "Your plan runs to the end of the period you paid for.",
-              key: "billing-cancel",
-              layout: "inline",
-              title: "Cancel plan",
-            }),
-          options.onOpenWithdrawModal !== undefined &&
-            PealSettingsGroupItem(h, {
-              ...(workspace.boughtAsBusiness === true
-                ? {}
-                : {
-                    children: [
-                      PealButton(h, {
-                        children: ["Withdraw from contract here"],
-                        onPress: options.onOpenWithdrawModal,
-                        size: "sm",
-                        variant: "secondary",
-                      }),
-                    ],
-                  }),
-              description:
-                workspace.boughtAsBusiness === true
-                  ? "This right is for consumers. You gave a business tax ID when you subscribed, so it doesn't apply to this plan. If you bought it as a consumer, email legal@peal.social."
-                  : "Consumers can withdraw within 14 days of subscribing for an immediate end and full refund with no fee (French Consumer Code, Art. L221-18 & L221-21).",
-              key: "billing-withdraw",
-              layout: "inline",
-              title: "14-day right of withdrawal",
-            }),
-        ],
-        key: "billing-end-group",
-        title: "End your plan",
-      }),
+    !isSelfHosted && workspace.planTier !== "free" && renderEndPlanGroup(h, options),
   );
 };
 
@@ -1437,7 +1519,11 @@ interface WorkspaceSecurityViewOptions<M> {
   readonly onChangeSamlIssuerDraft?: (issuer: string) => M;
   readonly onChangeSamlMetadataUrlDraft: (url: string) => M;
   readonly onClearAuditFilters: M;
-  readonly onCopySecurityValue: (fieldId: string, label: string, value: string) => M;
+  readonly onCopySecurityValue: (copied: {
+    readonly fieldId: string;
+    readonly label: string;
+    readonly value: string;
+  }) => M;
   readonly onRotateScimToken: M;
   readonly onSaveSamlConfig: M;
   readonly onToggleSamlEnabled: (enabled: boolean) => M;
@@ -1454,23 +1540,44 @@ interface WorkspaceSecurityViewOptions<M> {
 
 const AUDIT_GRID_CLASS = "md:grid-cols-[minmax(0,1fr)_11rem_12rem]";
 
-/** `/:workspace/settings/security`: single sign-on, directory sync, and the audit log. */
-export const WorkspaceSecuritySettingsView = <M>(
-  h: Html.H<M>,
+interface SamlSettings {
+  readonly certificate: string;
+  readonly domain: string;
+  readonly entryPoint: string;
+  readonly issuer: string;
+}
+
+const isSamlDirty = <M>(
   options: WorkspaceSecurityViewOptions<M>,
-) => {
+  { drafts, saved }: { readonly drafts: SamlSettings; readonly saved: SamlSettings },
+): boolean =>
+  options.samlMetadataUrlDraft.trim() !== options.workspace.samlSso.metadataUrl ||
+  drafts.domain.trim().toLowerCase() !== saved.domain ||
+  drafts.entryPoint.trim() !== saved.entryPoint ||
+  drafts.issuer.trim() !== saved.issuer ||
+  drafts.certificate.trim() !== saved.certificate;
+
+const samlDraftsOf = <M>(options: WorkspaceSecurityViewOptions<M>) => {
+  const { samlSso } = options.workspace;
+  const saved = {
+    certificate: samlSso.certificate ?? "",
+    domain: samlSso.domain,
+    entryPoint: samlSso.entryPoint ?? "",
+    issuer: samlSso.issuer ?? "",
+  };
+  const drafts = {
+    certificate: options.samlCertificateDraft ?? saved.certificate,
+    domain: options.samlDomainDraft ?? saved.domain,
+    entryPoint: options.samlEntryPointDraft ?? saved.entryPoint,
+    issuer: options.samlIssuerDraft ?? saved.issuer,
+  };
+
+  return { ...drafts, dirty: isSamlDirty(options, { drafts, saved }) };
+};
+
+const visibleAuditLogs = <M>(options: WorkspaceSecurityViewOptions<M>) => {
   const { workspace } = options;
   const query = options.auditSearch.trim().toLowerCase();
-  const domainDraft = options.samlDomainDraft ?? workspace.samlSso.domain;
-  const entryPointDraft = options.samlEntryPointDraft ?? workspace.samlSso.entryPoint ?? "";
-  const issuerDraft = options.samlIssuerDraft ?? workspace.samlSso.issuer ?? "";
-  const certDraft = options.samlCertificateDraft ?? workspace.samlSso.certificate ?? "";
-  const samlDirty =
-    options.samlMetadataUrlDraft.trim() !== workspace.samlSso.metadataUrl ||
-    domainDraft.trim().toLowerCase() !== workspace.samlSso.domain ||
-    entryPointDraft.trim() !== (workspace.samlSso.entryPoint ?? "") ||
-    issuerDraft.trim() !== (workspace.samlSso.issuer ?? "") ||
-    certDraft.trim() !== (workspace.samlSso.certificate ?? "");
   const filteredLogs = workspace.auditLogs.filter((entry) => {
     if (options.auditCategory !== "all" && entry.category !== options.auditCategory) {
       return false;
@@ -1491,12 +1598,204 @@ export const WorkspaceSecuritySettingsView = <M>(
     filteredLogs.map((entry) => [entry.id, parseLogTimestampMs(entry.timestamp)]),
   );
 
-  const sortedLogs = filteredLogs.toSorted(
+  return filteredLogs.toSorted(
     (left, right) =>
       (timestampById.get(right.id) ?? 0) - (timestampById.get(left.id) ?? 0) ||
       right.id.localeCompare(left.id),
   );
+};
 
+const renderDomainVerification = <M>(h: Html.H<M>, options: WorkspaceSecurityViewOptions<M>) => {
+  const { workspace } = options;
+  const hasDomain = workspace.samlSso.domain.trim().length > 0;
+  const domainVerified = workspace.samlSso.domainVerified === true;
+  const verificationToken = workspace.samlSso.verificationToken ?? "";
+  const txtHost = hasDomain ? `_peal-sso-verify.${workspace.samlSso.domain}` : "";
+
+  return (
+    hasDomain &&
+    !domainVerified &&
+    verificationToken.length > 0 &&
+    h.div.class("space-y-4 rounded-xl bg-amber-50 p-4 text-sm dark:bg-amber-950/40").children(
+      h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+        h.p
+          .class("font-medium text-amber-900 dark:text-amber-200")
+          .children("Add this TXT record to verify your domain"),
+        options.onVerifySamlDomain !== undefined &&
+          pealButton(h, {
+            children: [options.samlVerifyingDomain === true ? "Checking DNS…" : "Verify DNS"],
+            disabled: options.samlVerifyingDomain === true,
+            onPress: options.onVerifySamlDomain,
+            size: "sm",
+            variant: "secondary",
+          }),
+      ),
+      h.p
+        .class("text-amber-900 dark:text-amber-200")
+        .children(
+          "SAML sign-in and directory sync need it. Changing these settings asks for a new one.",
+        ),
+      h.div.class("grid grid-cols-1 gap-2 sm:grid-cols-2").children(
+        pealCopyField(h, {
+          copied: options.copiedFieldId === "saml-txt-host",
+          id: "saml-txt-host",
+          label: "TXT Host",
+          onCopy: options.onCopySecurityValue({
+            fieldId: "saml-txt-host",
+            label: "DNS TXT Host",
+            value: txtHost,
+          }),
+          value: txtHost,
+        }),
+        pealCopyField(h, {
+          copied: options.copiedFieldId === "saml-txt-val",
+          id: "saml-txt-val",
+          label: "TXT Value",
+          onCopy: options.onCopySecurityValue({
+            fieldId: "saml-txt-val",
+            label: "DNS TXT Value",
+            value: verificationToken,
+          }),
+          value: verificationToken,
+        }),
+      ),
+    )
+  );
+};
+
+const renderSamlFields = <M>(
+  h: Html.H<M>,
+  options: WorkspaceSecurityViewOptions<M>,
+  drafts: ReturnType<typeof samlDraftsOf>,
+) => {
+  const { workspace } = options;
+
+  return [
+    h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-2").children(
+      options.onChangeSamlDomainDraft !== undefined
+        ? pealInput(h, {
+            id: "saml-domain",
+            label: "Company SSO domain",
+            onInput: options.onChangeSamlDomainDraft,
+            placeholder: "company.example",
+            value: drafts.domain,
+          })
+        : pealCopyField(h, {
+            copied: options.copiedFieldId === "saml-domain",
+            id: "saml-domain",
+            label: "Company SSO domain",
+            onCopy: options.onCopySecurityValue({
+              fieldId: "saml-domain",
+              label: "SSO domain",
+              value: workspace.samlSso.domain,
+            }),
+            value: workspace.samlSso.domain || "Not configured",
+          }),
+      pealInput(h, {
+        id: "saml-metadata-url",
+        label: "IdP Metadata URL",
+        onInput: options.onChangeSamlMetadataUrlDraft,
+        placeholder: "https://idp.company.example/metadata.xml",
+        type: "url",
+        value: options.samlMetadataUrlDraft,
+      }),
+    ),
+    options.onChangeSamlEntryPointDraft !== undefined &&
+      h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-2").children(
+        pealInput(h, {
+          id: "saml-entry-point",
+          label: "IdP SSO Entry Point URL",
+          onInput: options.onChangeSamlEntryPointDraft,
+          placeholder: "https://idp.company.example/sso/saml",
+          type: "url",
+          value: drafts.entryPoint,
+        }),
+        options.onChangeSamlIssuerDraft !== undefined &&
+          pealInput(h, {
+            id: "saml-issuer",
+            label: "IdP Issuer (optional)",
+            onInput: options.onChangeSamlIssuerDraft,
+            placeholder: "https://idp.company.example",
+            value: drafts.issuer,
+          }),
+      ),
+    options.onChangeSamlCertificateDraft !== undefined &&
+      pealTextarea(h, {
+        id: "saml-certificate",
+        label: "IdP X.509 Signing Certificate (PEM)",
+        onInput: options.onChangeSamlCertificateDraft,
+        placeholder: "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----",
+        rows: 3,
+        value: drafts.certificate,
+      }),
+    h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-2").children(
+      pealCopyField(h, {
+        copied: options.copiedFieldId === "saml-acs",
+        id: "saml-acs-url",
+        label: "ACS URL",
+        onCopy: options.onCopySecurityValue({
+          fieldId: "saml-acs",
+          label: "ACS URL",
+          value: workspace.samlSso.acsUrl,
+        }),
+        value: workspace.samlSso.acsUrl,
+      }),
+      pealCopyField(h, {
+        copied: options.copiedFieldId === "saml-entity",
+        id: "saml-entity-id",
+        label: "Entity ID",
+        onCopy: options.onCopySecurityValue({
+          fieldId: "saml-entity",
+          label: "Entity ID",
+          value: workspace.samlSso.entityId,
+        }),
+        value: workspace.samlSso.entityId,
+      }),
+    ),
+  ] as const;
+};
+
+const renderSingleSignOnGroup = <M>(h: Html.H<M>, options: WorkspaceSecurityViewOptions<M>) => {
+  const { workspace } = options;
+  const drafts = samlDraftsOf(options);
+  const hasDomain = workspace.samlSso.domain.trim().length > 0;
+  const domainVerified = workspace.samlSso.domainVerified === true;
+
+  return pealSettingsGroup(h, {
+    children: [
+      pealSettingsGroupRow(h, {
+        children: [
+          pealSwitch(h, {
+            align: "right",
+            checked: workspace.samlSso.enabled,
+            description: "Members can still sign in with their other methods.",
+            label: "Sign in with SAML",
+            name: "saml-enabled",
+            onToggle: options.onToggleSamlEnabled,
+          }),
+        ],
+      }),
+      settingsDisclosure(h, {
+        children: [renderDomainVerification(h, options), ...renderSamlFields(h, options, drafts)],
+        key: "saml-config",
+        open: drafts.dirty || (hasDomain && !domainVerified),
+        title: hasDomain
+          ? `Identity provider (${workspace.samlSso.domain}${domainVerified ? "" : ", not verified"})`
+          : "Set up your identity provider",
+      }),
+      settingsSaveRow(h, {
+        dirty: drafts.dirty,
+        key: "saml-save",
+        onSave: options.onSaveSamlConfig,
+      }),
+    ],
+    key: "security-saml-group",
+    title: "Single sign-on",
+  });
+};
+
+const renderDirectorySyncGroup = <M>(h: Html.H<M>, options: WorkspaceSecurityViewOptions<M>) => {
+  const { workspace } = options;
   const scimHasToken = workspace.scim.tokenPrefix.trim().length > 0;
   let scimTokenDisplay = "No token generated yet";
   if (scimHasToken) {
@@ -1504,302 +1803,159 @@ export const WorkspaceSecuritySettingsView = <M>(
       ? workspace.scim.tokenPrefix
       : `${workspace.scim.tokenPrefix}••••••••`;
   }
-  const hasDomain = workspace.samlSso.domain.trim().length > 0;
-  const domainVerified = workspace.samlSso.domainVerified === true;
-  const verificationToken = workspace.samlSso.verificationToken ?? "";
-  const txtHost = hasDomain ? `_peal-sso-verify.${workspace.samlSso.domain}` : "";
 
-  return h.div.class("space-y-8").children(
-    PealSettingsGroup(h, {
-      children: [
-        PealSettingsGroupRow(h, {
-          children: [
-            PealSwitch(h, {
-              align: "right",
-              checked: workspace.samlSso.enabled,
-              description: "Members can still sign in with their other methods.",
-              label: "Sign in with SAML",
-              name: "saml-enabled",
-              onToggle: options.onToggleSamlEnabled,
-            }),
-          ],
-        }),
-        SettingsDisclosure(h, {
-          children: [
-            hasDomain &&
-              !domainVerified &&
-              verificationToken.length > 0 &&
-              h.div
-                .class("space-y-4 rounded-xl bg-amber-50 p-4 text-sm dark:bg-amber-950/40")
-                .children(
-                  h.div.class("flex flex-wrap items-center justify-between gap-2").children(
-                    h.p
-                      .class("font-medium text-amber-900 dark:text-amber-200")
-                      .children("Add this TXT record to verify your domain"),
-                    options.onVerifySamlDomain !== undefined &&
-                      PealButton(h, {
-                        children: [
-                          options.samlVerifyingDomain === true ? "Checking DNS…" : "Verify DNS",
-                        ],
-                        disabled: options.samlVerifyingDomain === true,
-                        onPress: options.onVerifySamlDomain,
-                        size: "sm",
-                        variant: "secondary",
-                      }),
-                  ),
-                  h.p
-                    .class("text-amber-900 dark:text-amber-200")
-                    .children(
-                      "SAML sign-in and directory sync need it. Changing these settings asks for a new one.",
-                    ),
-                  h.div.class("grid grid-cols-1 gap-2 sm:grid-cols-2").children(
-                    PealCopyField(h, {
-                      copied: options.copiedFieldId === "saml-txt-host",
-                      id: "saml-txt-host",
-                      label: "TXT Host",
-                      onCopy: options.onCopySecurityValue("saml-txt-host", "DNS TXT Host", txtHost),
-                      value: txtHost,
-                    }),
-                    PealCopyField(h, {
-                      copied: options.copiedFieldId === "saml-txt-val",
-                      id: "saml-txt-val",
-                      label: "TXT Value",
-                      onCopy: options.onCopySecurityValue(
-                        "saml-txt-val",
-                        "DNS TXT Value",
-                        verificationToken,
-                      ),
-                      value: verificationToken,
-                    }),
-                  ),
-                ),
-            h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-2").children(
-              options.onChangeSamlDomainDraft !== undefined
-                ? PealInput(h, {
-                    id: "saml-domain",
-                    label: "Company SSO domain",
-                    onInput: options.onChangeSamlDomainDraft,
-                    placeholder: "company.example",
-                    value: domainDraft,
-                  })
-                : PealCopyField(h, {
-                    copied: options.copiedFieldId === "saml-domain",
-                    id: "saml-domain",
-                    label: "Company SSO domain",
-                    onCopy: options.onCopySecurityValue(
-                      "saml-domain",
-                      "SSO domain",
-                      workspace.samlSso.domain,
-                    ),
-                    value: workspace.samlSso.domain || "Not configured",
-                  }),
-              PealInput(h, {
-                id: "saml-metadata-url",
-                label: "IdP Metadata URL",
-                onInput: options.onChangeSamlMetadataUrlDraft,
-                placeholder: "https://idp.company.example/metadata.xml",
-                type: "url",
-                value: options.samlMetadataUrlDraft,
-              }),
-            ),
-            options.onChangeSamlEntryPointDraft !== undefined &&
-              h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-2").children(
-                PealInput(h, {
-                  id: "saml-entry-point",
-                  label: "IdP SSO Entry Point URL",
-                  onInput: options.onChangeSamlEntryPointDraft,
-                  placeholder: "https://idp.company.example/sso/saml",
-                  type: "url",
-                  value: entryPointDraft,
-                }),
-                options.onChangeSamlIssuerDraft !== undefined &&
-                  PealInput(h, {
-                    id: "saml-issuer",
-                    label: "IdP Issuer (optional)",
-                    onInput: options.onChangeSamlIssuerDraft,
-                    placeholder: "https://idp.company.example",
-                    value: issuerDraft,
-                  }),
-              ),
-            options.onChangeSamlCertificateDraft !== undefined &&
-              PealTextarea(h, {
-                id: "saml-certificate",
-                label: "IdP X.509 Signing Certificate (PEM)",
-                onInput: options.onChangeSamlCertificateDraft,
-                placeholder: "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----",
-                rows: 3,
-                value: certDraft,
-              }),
-            h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-2").children(
-              PealCopyField(h, {
-                copied: options.copiedFieldId === "saml-acs",
-                id: "saml-acs-url",
-                label: "ACS URL",
-                onCopy: options.onCopySecurityValue(
-                  "saml-acs",
-                  "ACS URL",
-                  workspace.samlSso.acsUrl,
-                ),
-                value: workspace.samlSso.acsUrl,
-              }),
-              PealCopyField(h, {
-                copied: options.copiedFieldId === "saml-entity",
-                id: "saml-entity-id",
-                label: "Entity ID",
-                onCopy: options.onCopySecurityValue(
-                  "saml-entity",
-                  "Entity ID",
-                  workspace.samlSso.entityId,
-                ),
-                value: workspace.samlSso.entityId,
-              }),
-            ),
-          ],
-          key: "saml-config",
-          open: samlDirty || (hasDomain && !domainVerified),
-          title: hasDomain
-            ? `Identity provider (${workspace.samlSso.domain}${domainVerified ? "" : ", not verified"})`
-            : "Set up your identity provider",
-        }),
-        SettingsSaveRow(h, {
-          dirty: samlDirty,
-          key: "saml-save",
-          onSave: options.onSaveSamlConfig,
-        }),
-      ],
-      key: "security-saml-group",
-      title: "Single sign-on",
-    }),
-    PealSettingsGroup(h, {
-      children: [
-        PealSettingsGroupRow(h, {
-          children: [
-            PealSwitch(h, {
-              align: "right",
-              checked: workspace.scim.enabled,
-              description: workspace.scim.enabled
-                ? `${String(workspace.scim.syncedGroups)} synced members · ${workspace.scim.lastSyncAt}`
-                : "Your identity provider adds and removes members. Needs a verified domain.",
-              label: "Sync members with SCIM",
-              name: "scim-enabled",
-              onToggle: options.onToggleScimEnabled,
-            }),
-          ],
-        }),
-        SettingsDisclosure(h, {
-          children: [
-            PealCopyField(h, {
-              copied: options.copiedFieldId === "scim-endpoint",
-              id: "scim-endpoint",
+  return pealSettingsGroup(h, {
+    children: [
+      pealSettingsGroupRow(h, {
+        children: [
+          pealSwitch(h, {
+            align: "right",
+            checked: workspace.scim.enabled,
+            description: workspace.scim.enabled
+              ? `${String(workspace.scim.syncedGroups)} synced members · ${workspace.scim.lastSyncAt}`
+              : "Your identity provider adds and removes members. Needs a verified domain.",
+            label: "Sync members with SCIM",
+            name: "scim-enabled",
+            onToggle: options.onToggleScimEnabled,
+          }),
+        ],
+      }),
+      settingsDisclosure(h, {
+        children: [
+          pealCopyField(h, {
+            copied: options.copiedFieldId === "scim-endpoint",
+            id: "scim-endpoint",
+            label: "SCIM endpoint",
+            onCopy: options.onCopySecurityValue({
+              fieldId: "scim-endpoint",
               label: "SCIM endpoint",
-              onCopy: options.onCopySecurityValue(
-                "scim-endpoint",
-                "SCIM endpoint",
-                workspace.scim.endpointUrl,
-              ),
               value: workspace.scim.endpointUrl,
             }),
-            h.div.class("flex flex-wrap items-center justify-between gap-3 text-sm").children(
-              h.p
-                .class("min-w-0 text-gray-500 dark:text-obsidian-400")
-                .children(
-                  "Token ",
-                  h.span.class(scimHasToken ? "font-mono text-xs" : "").children(scimTokenDisplay),
-                ),
-              PealButton(h, {
-                children: [scimHasToken ? "Rotate token" : "Create token"],
-                onPress: options.onRotateScimToken,
-                size: "sm",
-                variant: "secondary",
-              }),
-            ),
-          ],
-          key: "scim-config",
-          open: false,
-          title: "Connection details",
-        }),
-      ],
-      key: "security-scim-group",
-      title: "Directory sync",
-    }),
-    h.section.class("space-y-3").children(
-      h.h2.class("text-base text-gray-950 dark:text-white").children("Audit log"),
-      isLongList(workspace.auditLogs.length) &&
-        PealToolbar(h, {
-          filters: [
-            {
-              id: "audit-cat-filter",
-              label: "Category",
-              onChange: (value) =>
-                options.onChangeAuditCategory(isAuditCategoryFilter(value) ? value : "all"),
-              options: [
-                { label: "Everything", value: "all" },
-                { label: "Ads", value: "ads" },
-                { label: "Connections", value: "connections" },
-                { label: "API keys", value: "keys" },
-                { label: "Sign-in", value: "auth" },
-                { label: "Workspace", value: "workspace" },
-              ],
-              value: options.auditCategory,
-            },
-          ],
-          search: {
-            label: "Search the audit log",
-            onChange: options.onChangeAuditSearch,
-            value: options.auditSearch,
-          },
-        }),
-      sortedLogs.length === 0
-        ? PealEmptyState(h, {
-            ...(workspace.auditLogs.length > 0
-              ? {
-                  action: [
-                    PealButton(h, {
-                      children: ["Clear filters"],
-                      onPress: options.onClearAuditFilters,
-                      variant: "secondary",
-                    }),
-                  ],
-                }
-              : {}),
-            icon: pealIcons.scrollText,
-            title: workspace.auditLogs.length > 0 ? "No matching events" : "No events yet",
-          })
-        : PealTable(h, {
-            children: sortedLogs.map((entry) =>
-              h.div
-                .key(entry.id)
-                .class(pealTableRowClass(AUDIT_GRID_CLASS))
-                .children(
-                  h.div
-                    .class("min-w-0 max-md:w-full")
-                    .children(
-                      h.p
-                        .attr("title", `${entry.action} · ${entry.target}`)
-                        .class("truncate font-medium text-gray-950 dark:text-white")
-                        .children(formatAuditAction(entry.action)),
-                      !isOpaqueId(entry.target) &&
-                        h.p
-                          .attr("title", entry.target)
-                          .class("truncate text-gray-500 dark:text-obsidian-400")
-                          .children(entry.target),
-                    ),
-                  h.p
-                    .attr("title", entry.ip)
-                    .class("min-w-0 truncate max-md:flex-1")
-                    .children(formatAuditActor(entry.actor, workspace.members)),
-                  h.p
-                    .class(
-                      "tabular-nums text-gray-500 max-md:ml-auto md:text-right dark:text-obsidian-400",
-                    )
-                    .children(
-                      formatDateTimeInZone(entry.timestamp, workspace.timezone, entry.timestamp),
-                    ),
-                ),
-            ),
-            columns: [{ label: "Event" }, { label: "By" }, { align: "right", label: "Date" }],
-            gridClassName: AUDIT_GRID_CLASS,
+            value: workspace.scim.endpointUrl,
           }),
-    ),
+          h.div.class("flex flex-wrap items-center justify-between gap-3 text-sm").children(
+            h.p
+              .class("min-w-0 text-gray-500 dark:text-obsidian-400")
+              .children(
+                "Token ",
+                h.span.class(scimHasToken ? "font-mono text-xs" : "").children(scimTokenDisplay),
+              ),
+            pealButton(h, {
+              children: [scimHasToken ? "Rotate token" : "Create token"],
+              onPress: options.onRotateScimToken,
+              size: "sm",
+              variant: "secondary",
+            }),
+          ),
+        ],
+        key: "scim-config",
+        open: false,
+        title: "Connection details",
+      }),
+    ],
+    key: "security-scim-group",
+    title: "Directory sync",
+  });
+};
+
+const renderAuditLogRow = <M>(
+  h: Html.H<M>,
+  workspace: SampleWorkspace,
+  entry: SampleWorkspace["auditLogs"][number],
+) =>
+  h.div
+    .key(entry.id)
+    .class(pealTableRowClass(AUDIT_GRID_CLASS))
+    .children(
+      h.div
+        .class("min-w-0 max-md:w-full")
+        .children(
+          h.p
+            .attr("title", `${entry.action} · ${entry.target}`)
+            .class("truncate font-medium text-gray-950 dark:text-white")
+            .children(formatAuditAction(entry.action)),
+          !isOpaqueId(entry.target) &&
+            h.p
+              .attr("title", entry.target)
+              .class("truncate text-gray-500 dark:text-obsidian-400")
+              .children(entry.target),
+        ),
+      h.p
+        .attr("title", entry.ip)
+        .class("min-w-0 truncate max-md:flex-1")
+        .children(formatAuditActor(entry.actor, workspace.members)),
+      h.p
+        .class("tabular-nums text-gray-500 max-md:ml-auto md:text-right dark:text-obsidian-400")
+        .children(formatDateTimeInZone(entry.timestamp, workspace.timezone, entry.timestamp)),
+    );
+
+const renderAuditLogSection = <M>(h: Html.H<M>, options: WorkspaceSecurityViewOptions<M>) => {
+  const { workspace } = options;
+  const sortedLogs = visibleAuditLogs(options);
+
+  return h.section.class("space-y-3").children(
+    h.h2.class("text-base text-gray-950 dark:text-white").children("Audit log"),
+    isLongList(workspace.auditLogs.length) &&
+      pealToolbar(h, {
+        filters: [
+          {
+            id: "audit-cat-filter",
+            label: "Category",
+            onChange: (value) =>
+              options.onChangeAuditCategory(isAuditCategoryFilter(value) ? value : "all"),
+            options: [
+              { label: "Everything", value: "all" },
+              { label: "Ads", value: "ads" },
+              { label: "Connections", value: "connections" },
+              { label: "API keys", value: "keys" },
+              { label: "Sign-in", value: "auth" },
+              { label: "Workspace", value: "workspace" },
+            ],
+            value: options.auditCategory,
+          },
+        ],
+        search: {
+          label: "Search the audit log",
+          onChange: options.onChangeAuditSearch,
+          value: options.auditSearch,
+        },
+      }),
+    Array.match(sortedLogs, {
+      onEmpty: () =>
+        pealEmptyState(h, {
+          ...(workspace.auditLogs.length > 0
+            ? {
+                action: [
+                  pealButton(h, {
+                    children: ["Clear filters"],
+                    onPress: options.onClearAuditFilters,
+                    variant: "secondary",
+                  }),
+                ],
+              }
+            : {}),
+          icon: pealIcons.scrollText,
+          title: workspace.auditLogs.length > 0 ? "No matching events" : "No events yet",
+        }),
+      onNonEmpty: () =>
+        pealTable(h, {
+          children: sortedLogs.map((entry) => renderAuditLogRow(h, workspace, entry)),
+          columns: [{ label: "Event" }, { label: "By" }, { align: "right", label: "Date" }],
+          gridClassName: AUDIT_GRID_CLASS,
+        }),
+    }),
   );
 };
+
+/** `/:workspace/settings/security`: single sign-on, directory sync, and the audit log. */
+export const workspaceSecuritySettingsView = <M>(
+  h: Html.H<M>,
+  options: WorkspaceSecurityViewOptions<M>,
+) =>
+  h.div
+    .class("space-y-8")
+    .children(
+      renderSingleSignOnGroup(h, options),
+      renderDirectorySyncGroup(h, options),
+      renderAuditLogSection(h, options),
+    );

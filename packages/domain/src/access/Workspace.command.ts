@@ -13,9 +13,11 @@ import { WorkspaceListFull } from "../shared/WorkspaceListLimits.ts";
 import { MemberDirectory } from "./MemberAddress.ts";
 
 export const WorkspaceName = Schema.NonEmptyString.check(Schema.isMaxLength(120));
+
 export const WorkspaceSlug = Schema.String.check(
   Schema.isPattern(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u),
 );
+
 export const InvitationId = Schema.NonEmptyString.check(
   Schema.isMaxLength(128),
   Schema.isPattern(SAFE_ID_PATTERN),

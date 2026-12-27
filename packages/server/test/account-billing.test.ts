@@ -58,11 +58,11 @@ const makeFakeStripe = () => {
     updates: [] as URLSearchParams[],
   };
 
-  const layer = PublicHttpFake((req) =>
+  const layer = PublicHttpFake((request) =>
     Effect.sync(() => {
-      const form = readForm(req.body);
+      const form = readForm(request.body);
 
-      if (req.url.includes("/v1/checkout/sessions")) {
+      if (request.url.includes("/v1/checkout/sessions")) {
         state.checkoutForm = form;
 
         return {
@@ -71,7 +71,7 @@ const makeFakeStripe = () => {
         };
       }
 
-      if (req.url.includes("/v1/billing_portal/sessions")) {
+      if (request.url.includes("/v1/billing_portal/sessions")) {
         state.portalForm = form;
 
         return {
@@ -84,7 +84,7 @@ const makeFakeStripe = () => {
         };
       }
 
-      if (req.method === "GET" && new URL(req.url).pathname === "/v1/invoices") {
+      if (request.method === "GET" && new URL(request.url).pathname === "/v1/invoices") {
         return {
           body: JSON.stringify({
             data: state.invoices.map((invoice, index) => ({
@@ -102,7 +102,7 @@ const makeFakeStripe = () => {
         };
       }
 
-      if (req.method === "POST") {
+      if (request.method === "POST") {
         if (state.failUpdates) {
           return {
             body: JSON.stringify({ error: { message: "declined", type: "invalid_request_error" } }),
@@ -153,8 +153,10 @@ const config = (billingEnabled = true) =>
 
 const setTier = (
   tier: "agency" | "free" | "scale",
-  subscriptionId: string | null = SUBSCRIPTION,
-  customerId: string | null = "cus_1",
+  {
+    customerId = "cus_1",
+    subscriptionId = SUBSCRIPTION,
+  }: { readonly customerId?: string | null; readonly subscriptionId?: string | null } = {},
 ) =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
@@ -230,7 +232,10 @@ describe("Scale accounts past 100", () => {
           expect(stripe.state.updates[0]?.get("proration_behavior")).toBe("create_prorations");
 
           for (let index = 90; index < 134; index += 1) {
-            yield* store.deleteEncryptedToken(WORKSPACE, `social_${String(index)}`);
+            yield* store.deleteEncryptedToken({
+              workspaceId: WORKSPACE,
+              accountRefId: `social_${String(index)}`,
+            });
           }
           yield* runAccountBillingOnce;
           expect(stripe.state.quantity).toBe(1);
@@ -489,11 +494,10 @@ describe("Plan checkout with more than 100 accounts", () => {
         Effect.gen(function* () {
           const auth = yield* AuthService;
           const store = yield* OperationalStore;
-          yield* setTier(
-            subscribed ? "scale" : "free",
-            subscribed ? SUBSCRIPTION : null,
+          yield* setTier(subscribed ? "scale" : "free", {
             customerId,
-          );
+            subscriptionId: subscribed ? SUBSCRIPTION : null,
+          });
           yield* connectAccounts(0, 150);
           yield* auth.registerSession({
             role: "owner",
@@ -578,7 +582,7 @@ describe("Plan checkout with more than 100 accounts", () => {
         Effect.gen(function* () {
           const auth = yield* AuthService;
           const store = yield* OperationalStore;
-          yield* setTier("free", null, null);
+          yield* setTier("free", { customerId: null, subscriptionId: null });
           yield* auth.registerSession({
             role: "owner",
             secondFactor: true,

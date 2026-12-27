@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
 import type { HighlightedToken, PealCodeLang, PealCodeSurface } from "../src/app/PealCodeBlock.ts";
-import { PealCodeBlock, tokenizeCode } from "../src/app/PealCodeBlock.ts";
+import { pealCodeBlock, tokenizeCode } from "../src/app/PealCodeBlock.ts";
 
 const mcpEndpointUrl = "https://api.peal.social/api/mcp";
 
@@ -49,13 +49,13 @@ const renderCodeBlock = (code: string, lang: PealCodeLang, surface: PealCodeSurf
     update: {
       Noop: () => null,
     },
-    view: (h) => PealCodeBlock(h, { code, lang, surface }),
+    view: (h) => pealCodeBlock(h, { code, lang, surface }),
   });
 
   return HtmlServer.renderToHtml(CodeHarness, {});
 };
 
-describe("@peal/ui PealCodeBlock lightweight tokenizer", () => {
+describe("@peal/ui pealCodeBlock lightweight tokenizer", () => {
   it("preserves the exact input string across all languages and malformed edge cases", () => {
     const cases: readonly (readonly [lang: PealCodeLang, code: string])[] = [
       ["json", claudeSnippet],

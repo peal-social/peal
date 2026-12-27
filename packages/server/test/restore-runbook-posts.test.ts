@@ -13,7 +13,10 @@ import { copyDatabase, ownDatabase, postgresUrl } from "./support/postgres-datab
 const readGuide = (file: string) =>
   readFileSync(path.join(import.meta.dir, "../..", file), "utf-8");
 
-const between = (text: string, start: string, end: string): string => {
+const between = (
+  text: string,
+  { end, start }: { readonly end: string; readonly start: string },
+): string => {
   const from = text.indexOf(start);
   const to = text.indexOf(end, from + start.length);
   if (from === -1 || to === -1) {
@@ -30,16 +33,13 @@ const stoppedAt = "2030-05-10T08:00:00.000Z";
 const planned = "2030-05-11T10:00:00.000Z";
 const movedTo = "2030-05-20T10:00:00.000Z";
 
-const waitingPosts = between(runbook, "cat > posts.sql <<'SQL'\n", "\nSQL").replace(
+const waitingPosts = between(runbook, { end: "\nSQL", start: "cat > posts.sql <<'SQL'\n" }).replace(
   "<peal-stopped-at-utc>",
   stoppedAt,
 );
-const holdPosts = between(runbook, "cat > hold.sql <<'SQL'\n", "\nSQL");
-const holdSelfHostedPosts = `ALTER TABLE peal_scheduled_jobs${between(
-  selfHosting,
-  "ALTER TABLE peal_scheduled_jobs",
-  "\nSQL",
-)}`;
+
+const holdPosts = between(runbook, { end: "\nSQL", start: "cat > hold.sql <<'SQL'\n" });
+const holdSelfHostedPosts = `ALTER TABLE peal_scheduled_jobs${between(selfHosting, { end: "\nSQL", start: "ALTER TABLE peal_scheduled_jobs" })}`;
 
 const start = (databaseUrl: string) =>
   makeReviewServer({ postgresUrl: databaseUrl, storedJobs: true });
@@ -74,9 +74,12 @@ const readJobs = Effect.map(
 
 const send = (server: Server, command: string, input: { readonly [key: string]: Schema.Json }) =>
   Effect.gen(function* () {
-    const response = yield* server.v1(command, "owner_token", {
-      ...input,
-      workspaceId: reviewWorkspaceId,
+    const response = yield* server.v1(command, {
+      input: {
+        ...input,
+        workspaceId: reviewWorkspaceId,
+      },
+      token: "owner_token",
     });
     expect(response.status).toBe(200);
   });
@@ -99,11 +102,18 @@ const jobsOnce = (databaseUrl: string, isReady: (jobs: ReturnType<typeof decodeJ
 const startPeal = Effect.gen(function* () {
   yield* runStatement("UPDATE peal_scheduled_jobs SET run_at = now() - interval '1 minute'");
   const store = yield* OperationalStore;
-  const settled = yield* store.reapExpiredFinalAttemptJobs("publishPost", 50);
-  const sent = yield* store.claimDueJobs("publishPost", 50);
+  const settled = yield* store.reapExpiredFinalAttemptJobs("publishPost", { limit: 50 });
+  const sent = yield* store.claimDueJobs("publishPost", { limit: 50 });
   yield* Effect.forEach(
     settled,
-    (job) => store.failJob(job.workspaceId, job.id, "Not sent", null, job.attempts),
+    (job) =>
+      store.failJob({
+        workspaceId: job.workspaceId,
+        jobId: job.id,
+        reason: "Not sent",
+        retryAtMs: null,
+        expectedAttempts: job.attempts,
+      }),
     { concurrency: 1, discard: true },
   );
   const waiting = (yield* readJobs).filter((job) => job.status === "pending");
@@ -134,7 +144,9 @@ describe.skipIf(postgresUrl.length === 0)("scheduled posts after a restore on Po
           Effect.gen(function* () {
             const server = yield* start(restored);
             for (const postId of [...posts, "post_overdue"]) {
-              expect((yield* server.createPost(postId, "Synthetic copy")).status).toBe(200);
+              expect((yield* server.createPost(postId, { text: "Synthetic copy" })).status).toBe(
+                200,
+              );
               yield* schedule(
                 server,
                 postId,

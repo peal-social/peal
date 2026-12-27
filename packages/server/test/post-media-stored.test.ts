@@ -18,6 +18,7 @@ const PresignedSchema = Schema.Struct({
   objectKey: Schema.String,
   uploadUrl: Schema.String,
 });
+
 const RestUploadSchema = Schema.Struct({
   data: Schema.Struct({ mediaId: Schema.String, objectKey: Schema.String }),
 });
@@ -52,30 +53,34 @@ const start = (input: {
       },
     ) =>
       server
-        .request("POST", `/v1/${command}`, options?.key ?? apiKey, {
-          commandId: `${command}_${postId}_${mediaIds.join("_")}_${String(Math.random())}`,
-          consistency: "strong",
-          input: {
-            ...(command === "CreatePost" ? { idempotencyKey: `idem_${postId}` } : {}),
-            parts: [{ mediaIds: options?.onlyOverride === true ? [] : mediaIds, text: "Hello" }],
-            postId,
-            targets: [
-              options?.onlyOverride === true
-                ? { ...target, overrideParts: [{ mediaIds, text: "Hello" }] }
-                : target,
-              ...(options?.thumbnail !== undefined
-                ? [
-                    {
-                      options: { platform: "youtube", thumbnailMediaId: options.thumbnail },
-                      platform: "youtube",
-                      socialAccountId: "sa_yt",
-                      targetId: "tgt_yt",
-                    },
-                  ]
-                : []),
-            ],
-            workspaceId: wsId,
+        .request(`/v1/${command}`, {
+          body: {
+            commandId: `${command}_${postId}_${mediaIds.join("_")}_${String(Math.random())}`,
+            consistency: "strong",
+            input: {
+              ...(command === "CreatePost" ? { idempotencyKey: `idem_${postId}` } : {}),
+              parts: [{ mediaIds: options?.onlyOverride === true ? [] : mediaIds, text: "Hello" }],
+              postId,
+              targets: [
+                options?.onlyOverride === true
+                  ? { ...target, overrideParts: [{ mediaIds, text: "Hello" }] }
+                  : target,
+                ...(options?.thumbnail !== undefined
+                  ? [
+                      {
+                        options: { platform: "youtube", thumbnailMediaId: options.thumbnail },
+                        platform: "youtube",
+                        socialAccountId: "sa_yt",
+                        targetId: "tgt_yt",
+                      },
+                    ]
+                  : []),
+              ],
+              workspaceId: wsId,
+            },
           },
+          key: options?.key ?? apiKey,
+          method: "POST",
         })
         .pipe(
           Effect.flatMap((response) =>
@@ -83,11 +88,15 @@ const start = (input: {
           ),
         );
     const presign = server
-      .request("POST", "/api/media/presign", apiKey, {
-        byteSize: PNG_BYTES.byteLength,
-        filename: "hero.png",
-        mimeType: "image/png",
-        workspaceId: wsId,
+      .request("/api/media/presign", {
+        body: {
+          byteSize: PNG_BYTES.byteLength,
+          filename: "hero.png",
+          mimeType: "image/png",
+          workspaceId: wsId,
+        },
+        key: apiKey,
+        method: "POST",
       })
       .pipe(
         Effect.flatMap((response) => Effect.promise(() => response.json())),
@@ -153,21 +162,24 @@ describe("a post names only files that are already uploaded", () => {
         workspaceId: "ws_stored_rest",
       });
       const { data: upload } = yield* server
-        .request("POST", "/v1/media/uploads", apiKey, {
-          byteSize: 512,
-          fileName: "hero.png",
-          mimeType: "image/png",
+        .request("/v1/media/uploads", {
+          body: {
+            byteSize: 512,
+            fileName: "hero.png",
+            mimeType: "image/png",
+          },
+          key: apiKey,
+          method: "POST",
         })
         .pipe(
           Effect.flatMap((response) => Effect.promise(() => response.json())),
           Effect.map((body) => Schema.decodeUnknownSync(RestUploadSchema)(body)),
         );
-      const completed = yield* server.request(
-        "POST",
-        `/v1/media/uploads/${upload.mediaId}/complete`,
-        apiKey,
-        {},
-      );
+      const completed = yield* server.request(`/v1/media/uploads/${upload.mediaId}/complete`, {
+        body: {},
+        key: apiKey,
+        method: "POST",
+      });
       expect(completed.status).toBe(200);
       expect((yield* sendPost("CreatePost", "post_rest", [upload.mediaId])).status).toBe(422);
 

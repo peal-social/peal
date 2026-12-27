@@ -11,9 +11,11 @@ const DECLARED_BYTES = 12 * MIB;
 const PartsSchema = Schema.Array(
   Schema.Struct({ partNumber: Schema.Int, uploadUrl: Schema.String }),
 );
+
 const InitiatedSchema = Schema.Struct({
   data: Schema.Struct({ mediaId: Schema.String, objectKey: Schema.String, parts: PartsSchema }),
 });
+
 const ResignedSchema = Schema.Struct({ data: Schema.Struct({ parts: PartsSchema }) });
 
 const readJson = (response: Response) => Effect.promise(() => response.json());
@@ -45,17 +47,25 @@ const startUpload = (workspaceId: string) =>
     }).pipe(Effect.provide(server.services));
     const store = yield* OperationalStore.pipe(Effect.provide(server.services));
     const initiated = yield* server
-      .request("POST", "/v1/media/uploads", apiKey, {
-        byteSize: DECLARED_BYTES,
-        fileName: "clip.mp4",
-        mimeType: "video/mp4",
-        multipart: true,
-        partSizeBytes: 5 * MIB,
+      .request("/v1/media/uploads", {
+        body: {
+          byteSize: DECLARED_BYTES,
+          fileName: "clip.mp4",
+          mimeType: "video/mp4",
+          multipart: true,
+          partSizeBytes: 5 * MIB,
+        },
+        key: apiKey,
+        method: "POST",
       })
       .pipe(Effect.flatMap(readJson));
     const upload = Schema.decodeUnknownSync(InitiatedSchema)(initiated).data;
     const post = (action: string, body: Schema.Json) =>
-      server.request("POST", `/v1/media/uploads/${upload.mediaId}/${action}`, apiKey, body);
+      server.request(`/v1/media/uploads/${upload.mediaId}/${action}`, {
+        body,
+        key: apiKey,
+        method: "POST",
+      });
 
     return { failing, post, s3, store, upload, wsId };
   });

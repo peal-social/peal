@@ -1,6 +1,7 @@
 import { gen, property } from "@anomaly/tear/pbt";
 import { propTest } from "@anomaly/tear/pbt/bun";
 import { assert, describe, it } from "@effect/vitest";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
@@ -16,11 +17,11 @@ import { HydrateWorkspaceCommand, SavePostCommand } from "../src/app/AppCommands
 import { AppNavigation, postToDraft } from "../src/app/AppHelpers.ts";
 import {
   ComposerDraft,
-  ComposerStickyFooter,
-  ComposerView,
+  composerStickyFooter,
+  composerView,
   evaluateComposerDraft,
 } from "../src/features/composer/ComposerView.ts";
-import { ExternalReviewView } from "../src/features/review/ExternalReviewView.ts";
+import { externalReviewView } from "../src/features/review/ExternalReviewView.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import type { PreservedPostPart } from "../src/state/PreservedPostParts.ts";
@@ -88,7 +89,7 @@ const makeMemoryStorage = (backing: Map<string, string>) => ({
     backing.clear();
   },
   getItem: (key: string) => backing.get(key) ?? null,
-  key: (idx: number) => Array.from(backing.keys())[idx] ?? null,
+  key: (index: number) => globalThis.Array.from(backing.keys())[index] ?? null,
   get length() {
     return backing.size;
   },
@@ -147,11 +148,11 @@ const withMockLiveBrowserAsync = async <A>(
   try {
     return await fn();
   } finally {
-    const restore = (key: string, desc: PropertyDescriptor | undefined) => {
+    const restore = (key: string, descriptor: PropertyDescriptor | undefined) => {
       Object.defineProperty(
         globalThis,
         key,
-        desc ?? {
+        descriptor ?? {
           configurable: true,
           value: undefined,
           writable: true,
@@ -206,11 +207,11 @@ const withMockLiveBrowser = <A>(fn: () => A, pathname = "/northstar/publish"): A
   try {
     return fn();
   } finally {
-    const restore = (key: string, desc: PropertyDescriptor | undefined) => {
+    const restore = (key: string, descriptor: PropertyDescriptor | undefined) => {
       Object.defineProperty(
         globalThis,
         key,
-        desc ?? {
+        descriptor ?? {
           configurable: true,
           value: undefined,
           writable: true,
@@ -269,17 +270,17 @@ const extractRpcRequestsFromLine = (line: string) => {
     return [];
   }
   const parsed: unknown = JSON.parse(trimmed);
-  const items = Array.isArray(parsed) ? parsed : [parsed];
+  const items = globalThis.Array.isArray(parsed) ? parsed : [parsed];
 
   return items.flatMap((item) => {
-    const decoded = Schema.decodeUnknownOption(RpcWireRequestSchema)(item);
+    const maybeRequest = Schema.decodeUnknownOption(RpcWireRequestSchema)(item);
 
-    return decoded._tag === "Some" && decoded.value._tag === "Request"
+    return maybeRequest._tag === "Some" && maybeRequest.value._tag === "Request"
       ? [
           {
-            id: decoded.value.id ?? 0,
-            payload: decoded.value.payload ?? {},
-            tag: decoded.value.tag ?? "",
+            id: maybeRequest.value.id ?? 0,
+            payload: maybeRequest.value.payload ?? {},
+            tag: maybeRequest.value.tag ?? "",
           },
         ]
       : [];
@@ -295,9 +296,9 @@ const parseRpcRequests = async (body: RequestInit["body"]) => {
 const makeRpcCaptureFetch = (capturedCalls: CapturedRpcCall[]): typeof fetch => {
   const handler = async (_input: string | URL | Request, init?: RequestInit) => {
     const requests = await parseRpcRequests(init?.body);
-    const responses = requests.map((req) => {
-      const payloadJson = JSON.stringify(req.payload ?? {});
-      capturedCalls.push({ payloadJson, tag: req.tag });
+    const responses = requests.map((request) => {
+      const payloadJson = JSON.stringify(request.payload ?? {});
+      capturedCalls.push({ payloadJson, tag: request.tag });
 
       return JSON.stringify({
         _tag: "Exit",
@@ -306,12 +307,12 @@ const makeRpcCaptureFetch = (capturedCalls: CapturedRpcCall[]): typeof fetch => 
           value: {
             commandId: "cmd_ok",
             commits: [{ stream: "post", version: 2 }],
-            reply: req.tag.includes("UpdatePost") ? { revision: 1 } : null,
+            reply: request.tag.includes("UpdatePost") ? { revision: 1 } : null,
             stream: "post",
             version: 2,
           },
         },
-        requestId: req.id,
+        requestId: request.id,
       });
     });
 
@@ -328,7 +329,7 @@ const makeTestAppLayer = (initialPath: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_test", "ws_northstar"),
+    makeAppPersistenceLayer({ userId: "user_test", workspaceId: "ws_northstar" }),
   );
 
 const ReviewProbeMessage = UiSchema.TaggedEnum({
@@ -432,8 +433,8 @@ const makeComposerSceneComponent = (
       };
 
       return h.div.children(
-        ComposerView(h, options),
-        ComposerStickyFooter(h, options),
+        composerView(h, options),
+        composerStickyFooter(h, options),
         h.output.children(`Draft saved (${String(model.savedCount)})`),
       );
     },
@@ -533,8 +534,8 @@ const makePartsGen = (prefix: string) =>
       { maxLength: 5, minLength: 1 },
     )
     .map((entries): readonly PreservedPostPart[] =>
-      entries.map((entry, idx) => {
-        const mediaId = `${prefix}_m_${String(idx)}`;
+      entries.map((entry, index) => {
+        const mediaId = `${prefix}_m_${String(index)}`;
         const mediaIds = entry.hasMedia ? [mediaId] : [];
         const altTextByMediaId =
           entry.hasMedia && entry.altText !== null && entry.altText !== undefined
@@ -544,7 +545,7 @@ const makePartsGen = (prefix: string) =>
         return {
           ...(altTextByMediaId !== undefined ? { altTextByMediaId } : {}),
           mediaIds,
-          text: `${entry.text} #${String(idx + 1)}`,
+          text: `${entry.text} #${String(index + 1)}`,
         };
       }),
     );
@@ -578,11 +579,11 @@ const mapXPost = (
         previewText: parts[0]?.text ?? "",
         scheduledAt: null,
         status: "draft",
-        targets: versions.map((version, idx) => ({
+        targets: versions.map((version, index) => ({
           ...(version !== null && version !== undefined ? { overrideParts: version } : {}),
           platform: "x" as const,
-          socialAccountId: `x${String(idx + 1)}`,
-          targetId: `tgt_x${String(idx + 1)}`,
+          socialAccountId: `x${String(index + 1)}`,
+          targetId: `tgt_x${String(index + 1)}`,
         })),
         title: "Multi X",
       },
@@ -602,7 +603,7 @@ const saveDraftParts = async (
 ) => {
   const draft = { ...postToDraft(post, "UTC"), ...edit };
   const calls: CapturedRpcCall[] = [];
-  const res = await withMockLiveFetch(makeRpcCaptureFetch(calls), () =>
+  const result = await withMockLiveFetch(makeRpcCaptureFetch(calls), () =>
     savePostRpc({
       altTextByMediaId: post.altTextByMediaId,
       connections,
@@ -626,7 +627,7 @@ const saveDraftParts = async (
       xThreadFollowUpOverride: draft.xThreadFollowUpOverride ?? null,
     }),
   );
-  assert.isTrue(res.ok);
+  assert.isTrue(result.ok);
   const updateCall = calls.find((call) => call.tag.includes("UpdatePost"));
   assert.isDefined(updateCall);
   const saved = decodeWirePostPayload(updateCall.payloadJson);
@@ -661,8 +662,8 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
         // Spec §4.5: X part 1 uses the composer's shared media picker.
         const normalizedXOverride =
           xOverride !== null && xOverride !== undefined
-            ? xOverride.map((part, idx) =>
-                idx === 0
+            ? xOverride.map((part, index) =>
+                index === 0
                   ? {
                       ...(sharedFirst.altTextByMediaId !== undefined
                         ? { altTextByMediaId: sharedFirst.altTextByMediaId }
@@ -719,7 +720,7 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
         const capturedCalls: CapturedRpcCall[] = [];
         const rpcFetch = makeRpcCaptureFetch(capturedCalls);
 
-        const res = await withMockLiveFetch(rpcFetch, () =>
+        const result = await withMockLiveFetch(rpcFetch, () =>
           savePostRpc({
             altTextByMediaId: mapped.altTextByMediaId,
             connections: testConnections,
@@ -743,7 +744,7 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
             xThreadFollowUpOverride: draft.xThreadFollowUpOverride ?? null,
           }),
         );
-        assert.isTrue(res.ok);
+        assert.isTrue(result.ok);
 
         const updateCall = capturedCalls.find((call) => call.tag.includes("UpdatePost"));
         assert.isDefined(updateCall);
@@ -830,7 +831,7 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
     };
 
     const capturedCalls: CapturedRpcCall[] = [];
-    const res = await withMockLiveFetch(makeRpcCaptureFetch(capturedCalls), () =>
+    const result = await withMockLiveFetch(makeRpcCaptureFetch(capturedCalls), () =>
       savePostRpc({
         altTextByMediaId: post.altTextByMediaId,
         connections: testConnections,
@@ -853,7 +854,7 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
         xThreadFollowUpOverride: draft.xThreadFollowUpOverride ?? null,
       }),
     );
-    assert.isTrue(res.ok);
+    assert.isTrue(result.ok);
 
     const updateCall = capturedCalls.find((call) => call.tag.includes("UpdatePost"));
     assert.isDefined(updateCall);
@@ -963,7 +964,7 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
         assert.equal(draftAfterStrip.threadFollowUp, "Docs at https://peal.social/docs");
 
         const capturedCalls: CapturedRpcCall[] = [];
-        const res = yield* Effect.promise(() =>
+        const result = yield* Effect.promise(() =>
           withMockLiveFetch(makeRpcCaptureFetch(capturedCalls), () =>
             savePostRpc({
               connections: testConnections,
@@ -987,7 +988,7 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
             }),
           ),
         );
-        assert.isTrue(res.ok);
+        assert.isTrue(result.ok);
 
         const updateCall = capturedCalls.find((call) => call.tag.includes("UpdatePost"));
         assert.isDefined(updateCall);
@@ -1552,7 +1553,7 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
           byoEval.platformValidations.find((entry) => entry.platform === "x")?.issues ?? [];
         assert.isFalse(byoXIssues.some((issue) => issue.code === "trailing_part_x_link"));
 
-        // In-app review (ExternalReviewView) renders all 4 parts when explicit postPartsById is omitted.
+        // In-app review (externalReviewView) renders all 4 parts when explicit postPartsById is omitted.
         const ReviewProbe = Html.component({
           message: ReviewProbeMessage,
           model: Schema.Null,
@@ -1561,7 +1562,7 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            ExternalReviewView(h, {
+            externalReviewView(h, {
               commentDrafts: {},
               decisions: [],
               mediaAssets: testMediaAssets,
@@ -2091,8 +2092,8 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
         assert.deepStrictEqual(
           effectiveByAccount,
           Object.fromEntries(
-            versions.map((version, idx) => [
-              `x${String(idx + 1)}`,
+            versions.map((version, index) => [
+              `x${String(index + 1)}`,
               (version ?? sharedParts).map(normalizePart),
             ]),
           ),
@@ -2167,8 +2168,8 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
         x2Override: gen.option(makePartsGen("x2")),
       }),
       async ({ connected, sharedParts, x1Override, x2Override }) => {
-        const connections = xAccounts.filter((_item, idx) => connected[idx] === true);
-        if (connections.length === 0) {
+        const connections = xAccounts.filter((_item, index) => connected[index] === true);
+        if (Array.isReadonlyArrayEmpty(connections)) {
           return;
         }
         const post = mapXPost(sharedParts, [x1Override, x2Override]);

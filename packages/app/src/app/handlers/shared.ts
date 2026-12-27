@@ -2,6 +2,7 @@ import { AdNetwork } from "@peal/shared/Ads";
 import { MediaType, SocialPlatform } from "@peal/shared/Platforms";
 import { PlanTier, XBillingMode } from "@peal/shared/Pricing";
 import { SubscribableEventType } from "@peal/shared/WebhookEvents";
+import * as Array from "effect/Array";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Component } from "effect/ui";
@@ -56,6 +57,7 @@ import {
   WorkspaceHydrationSection,
   WorkspaceSnapshot,
 } from "../../state/WorkspaceData.ts";
+import { recordSections } from "../../state/WorkspaceSections.ts";
 import { AnalyticsConsent } from "../../telemetry/AnalyticsConsent.ts";
 import { groupAppWorkspace } from "../../telemetry/PostHogClient.ts";
 import {
@@ -263,7 +265,10 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedBlueskyIdentifier: { value: Schema.String },
   ChangedByoXClientId: { value: Schema.String },
   ChangedByoXClientSecret: { value: Schema.String },
-  ChangedCalendarRange: { range: Schema.Literals(["week", "month"]) },
+  ChangedCalendarRange: {
+    periodOffset: Schema.Finite,
+    range: Schema.Literals(["week", "month"]),
+  },
   ChangedChartRange: { range: Schema.Literals(["7d", "14d", "30d"]) },
   ChangedCommandQuery: { query: Schema.String },
   ChangedComposerFirstComment: { value: Schema.String },
@@ -500,6 +505,12 @@ export const AppMessage = UiSchema.TaggedEnum({
     grants: Schema.Array(OAuthGrantRemoteSchema),
     workspaceId: Schema.String,
   },
+  /** Whether the endpoint a rotated secret replaced is gone, after asking to delete it. */
+  OldWebhookDeleteCompleted: {
+    deleted: Schema.Boolean,
+    webhookId: Schema.String,
+    workspaceId: Schema.String,
+  },
   OpenedBillingPortal: {},
   OpenedBoostForPost: { postId: Schema.String },
   OpenedModal: { modal: ActiveModalLiteral },
@@ -615,6 +626,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   },
   ChangedThreadsPlaceQuery: { value: Schema.String },
   RetriedTikTokCreatorInfo: {},
+  RetriedWorkspaceLoad: {},
   SearchedThreadsPlaces: {},
   ThreadsPlacesLoaded: {
     error: Schema.NullOr(Schema.String),
@@ -718,6 +730,7 @@ export const AppMessage = UiSchema.TaggedEnum({
     newEndpointId: Schema.String,
     ok: Schema.Boolean,
     oldEndpointId: Schema.String,
+    oldEndpointRevoked: Schema.Boolean,
     secret: Schema.String,
     workspaceId: Schema.String,
   },
@@ -739,6 +752,8 @@ export const AppMessage = UiSchema.TaggedEnum({
     hydrationSeq: Schema.Int,
     isRollback: Schema.optional(Schema.Boolean),
     loadedSections: Schema.optional(Schema.Array(WorkspaceHydrationSection)),
+    /** The toast of the change that failed and made this load necessary. */
+    rollbackToastId: Schema.optional(Schema.String),
     syncDrafts: Schema.Boolean,
     workspace: SampleWorkspaceSchema,
   },
@@ -910,6 +925,8 @@ export const AppModel = Schema.Struct({
   systemDark: Schema.Boolean,
   theme: Schema.Literals(["system", "light", "dark"]),
   toasts: Schema.Array(ToastItemSchema),
+  /** Toasts of the workspace itself that were dismissed. See `workspaceToastsOf`. */
+  dismissedToastIds: Schema.Array(Schema.String),
   twoFactorSetupCode: Schema.String,
   twoFactorSetupError: Schema.NullOr(Schema.String),
   uploadAltText: Schema.String,
@@ -1070,15 +1087,15 @@ export const prepareTikTokCreatorInfoForDraft = (
     };
   }
 
-  const cmd = LoadTikTokCreatorInfoCommand.make({
+  const command = LoadTikTokCreatorInfoCommand.make({
     socialAccountId: tiktokAccountId,
     workspaceId: workspace.id,
   }).pipe(
-    Command.map((res) =>
+    Command.map((result) =>
       AppMessage.TikTokCreatorInfoLoaded({
-        creatorInfo: res.ok ? res.data.creatorInfo : null,
-        error: res.ok ? null : res.error,
-        ok: res.ok,
+        creatorInfo: result.ok ? result.data.creatorInfo : null,
+        error: result.ok ? null : result.error,
+        ok: result.ok,
         socialAccountId: tiktokAccountId,
         workspaceId: workspace.id,
       }),
@@ -1086,7 +1103,7 @@ export const prepareTikTokCreatorInfoForDraft = (
   );
 
   return {
-    cmd,
+    cmd: command,
     patch: {
       composerTikTokCreatorInfo: null,
       composerTikTokCreatorInfoAccountId: tiktokAccountId,
@@ -1102,8 +1119,10 @@ export const resolveMatchingActiveTikTokAccountId = (
     readonly isDemoMode: boolean;
     readonly snapshot: WorkspaceSnapshot;
   },
-  workspaceId: string,
-  socialAccountId: string | undefined,
+  {
+    socialAccountId,
+    workspaceId,
+  }: { readonly socialAccountId: string | undefined; readonly workspaceId: string },
 ): string | null => {
   if (!isTargetWorkspaceActive(model, workspaceId)) {
     return null;
@@ -1152,7 +1171,7 @@ export const isTargetWorkspaceActive = (
   !model.isDemoMode;
 
 export const hasWorkspaceId = (snapshot: WorkspaceSnapshot, workspaceId: string): boolean =>
-  snapshot.workspaces.some((ws) => ws.id === workspaceId);
+  snapshot.workspaces.some((workspace) => workspace.id === workspaceId);
 
 export const clearModalSubmittingForWorkspace = (
   model: { readonly submittingModalWorkspaceId: string | null },
@@ -1183,6 +1202,10 @@ export const isPublicUnauthRoute = (route: AppRoute): boolean =>
   route._tag === "Connect" ||
   route._tag === "Invite" ||
   isDemoRoute(route);
+
+/** An address no route has goes to the not-found page: signing in wouldn't bring anyone to it. */
+export const needsSignIn = (route: AppRoute): boolean =>
+  route._tag !== "NotFound" && !isPublicUnauthRoute(route);
 
 export const readInitialSystemDark = (): boolean => {
   try {
@@ -1246,14 +1269,14 @@ export const parseConnectedFromLocationSearch = (): ParsedConnectedSearch => {
   const adNetworks: AdNetwork[] = [];
 
   if (connectedRaw.length > 0) {
-    const social = Schema.decodeUnknownOption(SocialPlatform)(connectedRaw);
-    if (Option.isSome(social) && !accountId.startsWith("ad_")) {
-      platforms.push(social.value);
+    const maybePlatform = Schema.decodeUnknownOption(SocialPlatform)(connectedRaw);
+    if (Option.isSome(maybePlatform) && !accountId.startsWith("ad_")) {
+      platforms.push(maybePlatform.value);
     }
 
-    const adNet = Schema.decodeUnknownOption(AdNetwork)(connectedRaw);
-    if (Option.isSome(adNet) && !accountId.startsWith("soc_")) {
-      adNetworks.push(adNet.value);
+    const maybeAdNetwork = Schema.decodeUnknownOption(AdNetwork)(connectedRaw);
+    if (Option.isSome(maybeAdNetwork) && !accountId.startsWith("soc_")) {
+      adNetworks.push(maybeAdNetwork.value);
     }
   }
 
@@ -1288,7 +1311,18 @@ export const readBrowserSearchParams = (): URLSearchParams => {
   return new URLSearchParams(search);
 };
 
+const SIGN_IN_UNFINISHED = "That sign-in took too long or was interrupted. Try again.";
+
 const signInErrorMessages = new Map([
+  [
+    "access_denied",
+    "You didn't allow access, so you're not signed in. Try again or use your email.",
+  ],
+  ["internal_server_error", "Something went wrong on our side. Try again."],
+  ["no_code", SIGN_IN_UNFINISHED],
+  ["state_invalid", SIGN_IN_UNFINISHED],
+  ["state_mismatch", SIGN_IN_UNFINISHED],
+  ["state_not_found", SIGN_IN_UNFINISHED],
   [
     "INVALID_TOKEN",
     "This confirmation link isn't valid. Create the account again with the same address and we'll mail you a new one.",
@@ -1346,19 +1380,19 @@ export const toSubscribableWebhookEvents = (
 ): readonly SubscribableEventType[] => {
   const result: SubscribableEventType[] = [];
   for (const name of rawEvents) {
-    const decoded = Schema.decodeUnknownOption(SubscribableEventType)(name);
-    if (Option.isSome(decoded)) {
-      result.push(decoded.value);
+    const maybeEventType = Schema.decodeUnknownOption(SubscribableEventType)(name);
+    if (Option.isSome(maybeEventType)) {
+      result.push(maybeEventType.value);
     }
   }
 
-  return result.length > 0 ? result : ["post.published"];
+  return Array.match(result, { onEmpty: () => ["post.published"], onNonEmpty: () => result });
 };
 
 export const normalizeMediaTypeValue = (mimeType: string): MediaType => {
-  const decoded = Schema.decodeUnknownOption(MediaType)(mimeType);
+  const maybeMediaType = Schema.decodeUnknownOption(MediaType)(mimeType);
 
-  return Option.isSome(decoded) ? decoded.value : "image/png";
+  return Option.isSome(maybeMediaType) ? maybeMediaType.value : "image/png";
 };
 
 export const persistWorkspaceLocalMeta = (userId: string, workspace: SampleWorkspace): void => {
@@ -1366,7 +1400,7 @@ export const persistWorkspaceLocalMeta = (userId: string, workspace: SampleWorks
     return;
   }
 
-  const existingLocal = readWorkspaceLocalMeta(userId, workspace.id);
+  const existingLocal = readWorkspaceLocalMeta({ userId, workspaceId: workspace.id });
   const postMetaById: Record<string, PersistedPostLocalMeta> =
     workspace.postsSynced === true ? {} : { ...existingLocal?.postMetaById };
 
@@ -1384,11 +1418,14 @@ export const persistWorkspaceLocalMeta = (userId: string, workspace: SampleWorks
     };
   }
 
-  saveWorkspaceLocalMeta(userId, workspace.id, {
-    logoColor: workspace.logoColor,
-    mediaAssets: [...workspace.mediaAssets],
-    postMetaById,
-  });
+  saveWorkspaceLocalMeta(
+    { userId, workspaceId: workspace.id },
+    {
+      logoColor: workspace.logoColor,
+      mediaAssets: [...workspace.mediaAssets],
+      postMetaById,
+    },
+  );
 };
 
 export const persistTargetWorkspaceIfLive = (
@@ -1400,7 +1437,7 @@ export const persistTargetWorkspaceIfLive = (
     return;
   }
 
-  const target = snapshot.workspaces.find((ws) => ws.id === workspaceId);
+  const target = snapshot.workspaces.find((workspace) => workspace.id === workspaceId);
   if (target !== undefined) {
     persistWorkspaceLocalMeta(snapshot.account.id ?? "", target);
   }
@@ -1740,14 +1777,16 @@ const mergeLoadedWorkspaceSections = (
   persisted: ReturnType<typeof readWorkspaceLocalMeta>,
   incoming: SampleWorkspace,
   loadedSections: readonly WorkspaceHydrationSection[],
+  failedSections: readonly WorkspaceHydrationSection[],
   mergedLogoColor: string,
 ): SampleWorkspace => {
-  if (loadedSections.length === 0) {
-    return existing ?? incoming;
+  const base = existing ?? incoming;
+  const sections = recordSections(base, loadedSections, failedSections);
+  if (Array.isReadonlyArrayEmpty(loadedSections)) {
+    return { ...base, ...sections };
   }
 
   const loaded = new Set<WorkspaceHydrationSection>(loadedSections);
-  const base = existing ?? incoming;
   const hasCoreLoaded = loaded.has("members") || loaded.has("posts") || loaded.has("connections");
   const withCore = applyLoadedCoreSections(base, existing, persisted, incoming, loaded);
   const withBilling = applyLoadedBillingSections(withCore, incoming, loaded);
@@ -1759,6 +1798,7 @@ const mergeLoadedWorkspaceSections = (
     logoColor: mergedLogoColor,
     ...mergeHydratedQueueSlots(existing, incoming),
     reviewShareLink: firstNonEmptyString(incoming.reviewShareLink, base.reviewShareLink),
+    ...sections,
     ...(hasCoreLoaded ? { summaryOnly: false } : {}),
     ...mergeHydratedWebhooks(existing, incoming),
   };
@@ -1787,6 +1827,7 @@ const mergeHydratedWebhooks = (
         : {
             ...hook,
             lastDeliveryStatus: local.lastDeliveryStatus,
+            ...(local.replaced === true ? { replaced: true } : {}),
             signingSecret: local.signingSecret,
           };
     }),
@@ -1799,8 +1840,9 @@ export const mergeHydratedWorkspace = (
   existing: SampleWorkspace | undefined,
   incoming: SampleWorkspace,
   loadedSections?: readonly WorkspaceHydrationSection[],
+  failedSections: readonly WorkspaceHydrationSection[] = [],
 ): SampleWorkspace => {
-  const persisted = readWorkspaceLocalMeta(userId, incoming.id);
+  const persisted = readWorkspaceLocalMeta({ userId, workspaceId: incoming.id });
   const mergedLogoColor = existing?.logoColor || persisted?.logoColor || incoming.logoColor;
 
   if (loadedSections !== undefined) {
@@ -1809,6 +1851,7 @@ export const mergeHydratedWorkspace = (
       persisted,
       incoming,
       loadedSections,
+      failedSections,
       mergedLogoColor,
     );
   }
@@ -1845,14 +1888,18 @@ export const needsWorkspaceHydration = (
 ): boolean =>
   workspace.summaryOnly === true || (!isPrimaryIndex && workspace.summaryOnly !== false);
 
+export const samlDraftsOf = ({ samlSso }: Pick<SampleWorkspace, "samlSso">) => ({
+  samlCertificateDraft: samlSso.certificate ?? "",
+  samlDomainDraft: samlSso.domain,
+  samlEntryPointDraft: samlSso.entryPoint ?? "",
+  samlIssuerDraft: samlSso.issuer ?? "",
+  samlMetadataUrlDraft: samlSso.metadataUrl,
+});
+
 export const syncDraftsForWorkspace = (workspace: SampleWorkspace) => ({
   byoXClientIdDraft: workspace.byoXAppClientId ?? "",
   byoXClientSecretDraft: "",
-  samlCertificateDraft: workspace.samlSso.certificate ?? "",
-  samlDomainDraft: workspace.samlSso.domain,
-  samlEntryPointDraft: workspace.samlSso.entryPoint ?? "",
-  samlIssuerDraft: workspace.samlSso.issuer ?? "",
-  samlMetadataUrlDraft: workspace.samlSso.metadataUrl,
+  ...samlDraftsOf(workspace),
   wsLogoColorDraft: workspace.logoColor,
   wsNameDraft: workspace.name,
   wsSlugDraft: workspace.slug,
@@ -1920,6 +1967,7 @@ export const resetSessionStatePatch = (model: AppModel) => ({
   composerTikTokCreatorInfoStatus: "idle" as const,
   copiedFieldId: null,
   deleteAccountPassword: "",
+  dismissedToastIds: [],
   erasureCompleted: false,
   inviteEmail: "",
   mobileMenuOpen: false,
@@ -2020,7 +2068,7 @@ export const makeSessionHydrateCommand = (sessionEpoch: number) =>
   );
 
 const arraysEqual = (left: readonly string[], right: readonly string[]): boolean =>
-  left.length === right.length && left.every((item, idx) => item === right[idx]);
+  left.length === right.length && left.every((item, index) => item === right[index]);
 
 const targetFirstCommentsEqual = (
   left: readonly TargetFirstComment[] | undefined,
@@ -2030,8 +2078,8 @@ const targetFirstCommentsEqual = (
   const normalizedRight = right ?? [];
   return (
     normalizedLeft.length === normalizedRight.length &&
-    normalizedLeft.every((item, idx) => {
-      const other = normalizedRight[idx];
+    normalizedLeft.every((item, index) => {
+      const other = normalizedRight[index];
       return (
         other !== undefined &&
         item.platform === other.platform &&
@@ -2080,30 +2128,30 @@ export const isComposerDraftDirty = (current: ComposerDraft, baseline: ComposerD
 
 export const makeHydrateWorkspaceCmd = (
   model: { readonly serverBillingEnabled: boolean | null; readonly snapshot: WorkspaceSnapshot },
-  ws: SampleWorkspace,
+  workspace: SampleWorkspace,
   hydrationSeq: number,
   syncDrafts: boolean,
-  isRollback = false,
+  rollbackToastId?: string,
 ) =>
   HydrateWorkspaceCommand.make({
-    billingEnabled: model.serverBillingEnabled ?? ws.planTier !== "selfHosted",
+    billingEnabled: model.serverBillingEnabled ?? workspace.planTier !== "selfHosted",
     userEmail: model.snapshot.account.email,
     userId: model.snapshot.account.id ?? "",
     userName: model.snapshot.account.name,
     userTwoFactorEnabled: model.snapshot.account.mfaEnabled,
-    workspaceId: ws.id,
-    workspaceName: ws.name,
-    workspaceSlug: ws.slug,
+    workspaceId: workspace.id,
+    workspaceName: workspace.name,
+    workspaceSlug: workspace.slug,
   }).pipe(
-    Command.map(({ error, failedSections, loadedSections, workspace }) =>
+    Command.map(({ error, failedSections, loadedSections, workspace: hydratedWorkspace }) =>
       AppMessage.WorkspaceHydratedRemote({
         ...(error !== undefined ? { error } : {}),
         ...(failedSections !== undefined ? { failedSections: [...failedSections] } : {}),
         hydrationSeq,
-        ...(isRollback ? { isRollback: true } : {}),
+        ...(rollbackToastId !== undefined ? { isRollback: true, rollbackToastId } : {}),
         ...(loadedSections !== undefined ? { loadedSections: [...loadedSections] } : {}),
         syncDrafts,
-        workspace,
+        workspace: hydratedWorkspace,
       }),
     ),
   );
@@ -2240,7 +2288,7 @@ const mapPublicReviewPostItem = (
     id: post.postId,
     ...media,
     parts: normalizedParts,
-    platforms: Array.from(new Set(targets.map((t) => t.platform))),
+    platforms: globalThis.Array.from(new Set(targets.map((target) => target.platform))),
     scheduledAt: post.scheduledAt,
     scheduledAtLabel: formattedSchedule,
     text: primaryText,
@@ -2269,11 +2317,11 @@ export const mapPublicReviewPayload = (token: string, payload: PublicReviewBatch
 
 export const loadPublicReviewCmd = (token: string) =>
   LoadPublicReviewCommand.make({ token }).pipe(
-    Command.map((res) =>
-      res.ok
-        ? AppMessage.PublicReviewLoaded(mapPublicReviewPayload(token, res.data))
+    Command.map((result) =>
+      result.ok
+        ? AppMessage.PublicReviewLoaded(mapPublicReviewPayload(token, result.data))
         : AppMessage.PublicReviewLoaded({
-            error: res.error,
+            error: result.error,
             ok: false,
             posts: [],
             reviewBatchId: "",
@@ -2311,10 +2359,14 @@ const isOverlayOrComposerOpen = (model: {
 
 export const keyboardSubscriptionFor = (model: {
   readonly activeModal: string;
+  readonly authStatus: AppModel["authStatus"];
   readonly commandPaletteOpen: boolean;
   readonly route: AppRoute;
 }) => {
-  if (isStandaloneRoute(model.route)) {
+  const signedOutNotFound =
+    model.route._tag === "NotFound" && model.authStatus === "unauthenticated";
+
+  if (isStandaloneRoute(model.route) || signedOutNotFound) {
     return HtmlSubscription.keySequences([
       {
         key: "Escape",
@@ -2371,11 +2423,11 @@ export const keyboardSubscriptionFor = (model: {
 };
 
 export const mapRemoteAction = <E extends { readonly error: string; readonly ok: false }>(
-  res: { readonly ok: true } | E,
+  result: { readonly ok: true } | E,
   successMessage: string | null = null,
 ): AppMessage =>
   AppMessage.RemoteActionCompleted({
-    error: res.ok ? null : res.error,
-    ok: res.ok,
+    error: result.ok ? null : result.error,
+    ok: result.ok,
     successMessage,
   });

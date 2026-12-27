@@ -59,10 +59,10 @@ export type MediaAssetState = typeof MediaAssetState.Type;
 export class MediaAsset extends Domain.Aggregate("MediaAsset", {
   commands: [ReserveMediaUpload, MarkMediaReady, MarkMediaFailed, DeleteMediaAsset],
   decide: {
-    DeleteMediaAsset: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "media:write", "workspace:write");
+    DeleteMediaAsset: Effect.fn(function* (state, command) {
+      yield* requireWorkspaceAccess(command.workspaceId, "media:write", "workspace:write");
 
-      if (state._tag === "Absent" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag === "Absent" || state.workspaceId !== command.workspaceId) {
         // The library lists files no command registered, and another workspace may have used the id.
         const { listed } = yield* LibraryFile;
         if (!listed) {
@@ -72,12 +72,12 @@ export class MediaAsset extends Domain.Aggregate("MediaAsset", {
         return [];
       }
 
-      return [new MediaDeleted({ mediaId: cmd.mediaId, workspaceId: cmd.workspaceId })];
+      return [new MediaDeleted({ mediaId: command.mediaId, workspaceId: command.workspaceId })];
     }),
-    MarkMediaFailed: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "media:write", "workspace:write");
+    MarkMediaFailed: Effect.fn(function* (state, command) {
+      yield* requireWorkspaceAccess(command.workspaceId, "media:write", "workspace:write");
 
-      if (state._tag === "Absent" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag === "Absent" || state.workspaceId !== command.workspaceId) {
         return yield* new MediaNotFound();
       }
 
@@ -91,16 +91,16 @@ export class MediaAsset extends Domain.Aggregate("MediaAsset", {
 
       return [
         new MediaMarkedFailed({
-          mediaId: cmd.mediaId,
-          reason: cmd.reason,
-          workspaceId: cmd.workspaceId,
+          mediaId: command.mediaId,
+          reason: command.reason,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    MarkMediaReady: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "media:write", "workspace:write");
+    MarkMediaReady: Effect.fn(function* (state, command) {
+      yield* requireWorkspaceAccess(command.workspaceId, "media:write", "workspace:write");
 
-      if (state._tag === "Absent" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag === "Absent" || state.workspaceId !== command.workspaceId) {
         return yield* new MediaNotFound();
       }
 
@@ -114,26 +114,26 @@ export class MediaAsset extends Domain.Aggregate("MediaAsset", {
 
       return [
         new MediaMarkedReady({
-          byteSize: cmd.byteSize,
+          byteSize: command.byteSize,
           contentType: state.contentType,
-          durationMs: cmd.durationMs,
-          height: cmd.height,
-          mediaId: cmd.mediaId,
-          sha256: cmd.sha256,
-          width: cmd.width,
-          workspaceId: cmd.workspaceId,
+          durationMs: command.durationMs,
+          height: command.height,
+          mediaId: command.mediaId,
+          sha256: command.sha256,
+          width: command.width,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    ReserveMediaUpload: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "media:write", "workspace:write");
+    ReserveMediaUpload: Effect.fn(function* (state, command) {
+      yield* requireWorkspaceAccess(command.workspaceId, "media:write", "workspace:write");
 
       if (state._tag !== "Absent") {
         return yield* new MediaAlreadyExists();
       }
 
-      const mediaPrefix = `workspaces/${cmd.workspaceId}/media/${cmd.mediaId}/`;
-      if (!cmd.storageKey.startsWith(mediaPrefix)) {
+      const mediaPrefix = `workspaces/${command.workspaceId}/media/${command.mediaId}/`;
+      if (!command.storageKey.startsWith(mediaPrefix)) {
         return yield* new Forbidden({
           reason: `storageKey must be the objectKey Peal gave out together with this mediaId, which begins with ${mediaPrefix}.`,
         });
@@ -141,13 +141,13 @@ export class MediaAsset extends Domain.Aggregate("MediaAsset", {
 
       return [
         new MediaUploadReserved({
-          byteSize: cmd.byteSize,
-          contentType: cmd.contentType,
-          fileName: cmd.fileName,
-          mediaId: cmd.mediaId,
-          storageKey: cmd.storageKey,
-          ...(cmd.uploadId !== undefined ? { uploadId: cmd.uploadId } : {}),
-          workspaceId: cmd.workspaceId,
+          byteSize: command.byteSize,
+          contentType: command.contentType,
+          fileName: command.fileName,
+          mediaId: command.mediaId,
+          storageKey: command.storageKey,
+          ...(command.uploadId !== undefined ? { uploadId: command.uploadId } : {}),
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
@@ -192,7 +192,7 @@ export class MediaAsset extends Domain.Aggregate("MediaAsset", {
   },
   id: MediaAssetId,
   initial: { _tag: "Absent" },
-  keyOf: (cmd) => cmd.mediaId,
+  keyOf: (command) => command.mediaId,
   reply: {
     ReserveMediaUpload: (state) => ({
       mediaId: state._tag === "Uploading" ? state.mediaId : MediaAssetId.make("absent"),

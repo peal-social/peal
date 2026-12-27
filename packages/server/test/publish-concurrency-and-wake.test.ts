@@ -499,18 +499,28 @@ describe("immediate worker wake on enqueue", () => {
         });
 
         const slotsFiber = yield* runInSlots({
-          claim: (limit) => Effect.orDie(store.claimDueJobs("publishPost", limit)),
+          claim: (limit) => Effect.orDie(store.claimDueJobs("publishPost", { limit })),
           kind: "publishPost",
           run: (job) =>
             job.id === "job_slow"
               ? Deferred.succeed(slowStarted, undefined).pipe(
                   Effect.andThen(Deferred.await(releaseSlow)),
                   Effect.andThen(
-                    Effect.orDie(store.completeJob(job.workspaceId, job.id, job.attempts)),
+                    Effect.orDie(
+                      store.completeJob({
+                        workspaceId: job.workspaceId,
+                        jobId: job.id,
+                        expectedAttempts: job.attempts,
+                      }),
+                    ),
                   ),
                 )
               : store
-                  .completeJob(job.workspaceId, job.id, job.attempts)
+                  .completeJob({
+                    workspaceId: job.workspaceId,
+                    jobId: job.id,
+                    expectedAttempts: job.attempts,
+                  })
                   .pipe(
                     Effect.orDie,
                     Effect.andThen(Deferred.succeed(fastFinished, undefined)),
@@ -590,7 +600,7 @@ describe("immediate worker wake on enqueue", () => {
         claim: (limit) => {
           claimCalls += 1;
 
-          return Effect.orDie(spiedStore.claimDueJobs("publishPost", limit));
+          return Effect.orDie(spiedStore.claimDueJobs("publishPost", { limit }));
         },
         kind: "publishPost",
         run: (job) =>
@@ -598,10 +608,22 @@ describe("immediate worker wake on enqueue", () => {
             ? Deferred.succeed(slotHeld, undefined).pipe(
                 Effect.andThen(Deferred.await(releaseSlot)),
                 Effect.andThen(
-                  Effect.orDie(spiedStore.completeJob(job.workspaceId, job.id, job.attempts)),
+                  Effect.orDie(
+                    spiedStore.completeJob({
+                      workspaceId: job.workspaceId,
+                      jobId: job.id,
+                      expectedAttempts: job.attempts,
+                    }),
+                  ),
                 ),
               )
-            : Effect.orDie(spiedStore.completeJob(job.workspaceId, job.id, job.attempts)),
+            : Effect.orDie(
+                spiedStore.completeJob({
+                  workspaceId: job.workspaceId,
+                  jobId: job.id,
+                  expectedAttempts: job.attempts,
+                }),
+              ),
         slots: 1,
         worker: "post-dispatch",
       }).pipe(Effect.provideService(OperationalStore, spiedStore), Effect.forkChild);
@@ -654,7 +676,7 @@ describe("immediate worker wake on enqueue", () => {
       const slotsFiber = yield* runInSlots({
         claim: (limit) =>
           Effect.gen(function* () {
-            const claimed = yield* store.claimDueJobs("publishPost", limit);
+            const claimed = yield* store.claimDueJobs("publishPost", { limit });
             if (!injected && claimed.length > 0) {
               injected = true;
               // Enqueue right after claim returned, BEFORE runInSlots enters its wait!
@@ -677,11 +699,21 @@ describe("immediate worker wake on enqueue", () => {
           job.id === "job_mid_slow"
             ? Deferred.await(releaseSlow).pipe(
                 Effect.andThen(
-                  Effect.orDie(store.completeJob(job.workspaceId, job.id, job.attempts)),
+                  Effect.orDie(
+                    store.completeJob({
+                      workspaceId: job.workspaceId,
+                      jobId: job.id,
+                      expectedAttempts: job.attempts,
+                    }),
+                  ),
                 ),
               )
             : store
-                .completeJob(job.workspaceId, job.id, job.attempts)
+                .completeJob({
+                  workspaceId: job.workspaceId,
+                  jobId: job.id,
+                  expectedAttempts: job.attempts,
+                })
                 .pipe(
                   Effect.orDie,
                   Effect.andThen(Deferred.succeed(arrivedFinished, undefined)),
@@ -738,7 +770,7 @@ describe("immediate worker wake on enqueue", () => {
               claimRound += 1;
               if (claimRound === 1) {
                 // Workspace hits its per-workspace share (1) while another slot stays free.
-                return yield* store.claimDueJobs("publishPost", 1);
+                return yield* store.claimDueJobs("publishPost", { limit: 1 });
               }
               if (claimRound === 2) {
                 // During this empty claim (workspace still capped), job_cap_1 finishes.
@@ -750,7 +782,7 @@ describe("immediate worker wake on enqueue", () => {
                 return [];
               }
 
-              return yield* store.claimDueJobs("publishPost", limit);
+              return yield* store.claimDueJobs("publishPost", { limit });
             }).pipe(Effect.orDie),
           kind: "publishPost",
           run: (job) =>
@@ -758,12 +790,24 @@ describe("immediate worker wake on enqueue", () => {
               ? Deferred.succeed(firstStarted, undefined).pipe(
                   Effect.andThen(Deferred.await(releaseFirst)),
                   Effect.andThen(
-                    Effect.orDie(store.completeJob(job.workspaceId, job.id, job.attempts)),
+                    Effect.orDie(
+                      store.completeJob({
+                        workspaceId: job.workspaceId,
+                        jobId: job.id,
+                        expectedAttempts: job.attempts,
+                      }),
+                    ),
                   ),
                   Effect.andThen(Deferred.succeed(firstCompleted, undefined)),
                   Effect.asVoid,
                 )
-              : Effect.orDie(store.completeJob(job.workspaceId, job.id, job.attempts)),
+              : Effect.orDie(
+                  store.completeJob({
+                    workspaceId: job.workspaceId,
+                    jobId: job.id,
+                    expectedAttempts: job.attempts,
+                  }),
+                ),
           slots: 2,
           worker: "post-dispatch",
         }).pipe(Effect.forkChild);
@@ -810,7 +854,7 @@ describe("immediate worker wake on enqueue", () => {
             Effect.gen(function* () {
               claimRound += 1;
               if (claimRound === 1) {
-                return yield* store.claimDueJobs("publishPost", 2);
+                return yield* store.claimDueJobs("publishPost", { limit: 2 });
               }
               if (claimRound === 2) {
                 // job_refill_1 completes during claim while job_refill_2 stays running.
@@ -821,7 +865,7 @@ describe("immediate worker wake on enqueue", () => {
                 return [];
               }
 
-              return yield* store.claimDueJobs("publishPost", limit);
+              return yield* store.claimDueJobs("publishPost", { limit });
             }).pipe(Effect.orDie),
           kind: "publishPost",
           run: (job) => {
@@ -832,7 +876,13 @@ describe("immediate worker wake on enqueue", () => {
                   yield* Deferred.succeed(firstTwoStarted, undefined);
                 }
                 yield* Deferred.await(releaseFirst);
-                yield* Effect.orDie(store.completeJob(job.workspaceId, job.id, job.attempts));
+                yield* Effect.orDie(
+                  store.completeJob({
+                    workspaceId: job.workspaceId,
+                    jobId: job.id,
+                    expectedAttempts: job.attempts,
+                  }),
+                );
                 yield* Deferred.succeed(firstFinished, undefined);
               });
             }
@@ -843,12 +893,22 @@ describe("immediate worker wake on enqueue", () => {
                   yield* Deferred.succeed(firstTwoStarted, undefined);
                 }
                 yield* Deferred.await(releaseSecond);
-                yield* Effect.orDie(store.completeJob(job.workspaceId, job.id, job.attempts));
+                yield* Effect.orDie(
+                  store.completeJob({
+                    workspaceId: job.workspaceId,
+                    jobId: job.id,
+                    expectedAttempts: job.attempts,
+                  }),
+                );
               });
             }
 
             return store
-              .completeJob(job.workspaceId, job.id, job.attempts)
+              .completeJob({
+                workspaceId: job.workspaceId,
+                jobId: job.id,
+                expectedAttempts: job.attempts,
+              })
               .pipe(
                 Effect.orDie,
                 Effect.andThen(Deferred.succeed(thirdCompleted, undefined)),
@@ -902,9 +962,9 @@ describe("immediate worker wake on enqueue", () => {
             OperationalStore,
             Effect.map(OperationalStore, ({ jobWake: _omitted, ...rest }) => ({
               ...rest,
-              claimDueJobs: (kind, limit, leaseMs, share) =>
+              claimDueJobs: (kind, { limit, leaseMs, share } = {}) =>
                 rest
-                  .claimDueJobs(kind, limit, leaseMs, share)
+                  .claimDueJobs(kind, { limit, leaseMs, share })
                   .pipe(
                     Effect.tap(() =>
                       kind === "webhookDelivery"
@@ -1140,14 +1200,14 @@ describe("concurrent dispatch throughput, multi-tenant fairness, and clean shutd
               Array.from({ length: 12 }, (_, index) => index),
               (index) =>
                 Effect.gen(function* () {
-                  const ws = WorkspaceId.make(`ws_conc_${String(index)}`);
+                  const workspace = WorkspaceId.make(`ws_conc_${String(index)}`);
                   const prefix = `conc${String(index)}`;
-                  yield* seedConnectionWorkspace({ prefix, tier: "pro", workspaceId: ws });
+                  yield* seedConnectionWorkspace({ prefix, tier: "pro", workspaceId: workspace });
                   const acc = yield* seedXAccount({
                     accountId: `soc_conc_${String(index)}`,
                     oauthClientId: "x_peal_client",
                     prefix,
-                    workspaceId: ws,
+                    workspaceId: workspace,
                   });
                   yield* scheduleXPostAt({
                     postId: `post_conc_${String(index)}`,
@@ -1155,7 +1215,7 @@ describe("concurrent dispatch throughput, multi-tenant fairness, and clean shutd
                     scheduledAtMs: dueMs,
                     socialAccountId: acc,
                     text: `conc_${String(index)}`,
-                    workspaceId: ws,
+                    workspaceId: workspace,
                   });
                 }),
               { concurrency: 4 },
@@ -1174,7 +1234,7 @@ describe("concurrent dispatch throughput, multi-tenant fairness, and clean shutd
 
             // After lease expiry, jobs are not stuck and can be reclaimed cleanly.
             yield* TestClock.adjust(DEFAULT_JOB_LEASE_MS + 1_000);
-            const reclaimed = yield* store.claimDueJobs("publishPost", 20);
+            const reclaimed = yield* store.claimDueJobs("publishPost", { limit: 20 });
             expect(reclaimed).toHaveLength(12);
           }).pipe(Effect.provide(sharedLayer));
         }),
@@ -1243,15 +1303,15 @@ describe("concurrent dispatch throughput, multi-tenant fairness, and clean shutd
               Array.from({ length: 12 }, (_, index) => index),
               (index) =>
                 Effect.gen(function* () {
-                  const ws = WorkspaceId.make(`ws_lapsed_${String(index)}`);
+                  const workspace = WorkspaceId.make(`ws_lapsed_${String(index)}`);
                   const prefix = `lapsed${String(index)}`;
-                  yield* seedConnectionWorkspace({ prefix, tier: "pro", workspaceId: ws });
+                  yield* seedConnectionWorkspace({ prefix, tier: "pro", workspaceId: workspace });
                   const acc = yield* seedXAccount({
                     accountId: `soc_lapsed_${String(index)}`,
                     expiresInMs: -60_000,
                     oauthClientId: "x_peal_client",
                     prefix,
-                    workspaceId: ws,
+                    workspaceId: workspace,
                   });
                   yield* scheduleXPostAt({
                     postId: `post_lapsed_${String(index)}`,
@@ -1259,7 +1319,7 @@ describe("concurrent dispatch throughput, multi-tenant fairness, and clean shutd
                     scheduledAtMs: dueMs,
                     socialAccountId: acc,
                     text: `lapsed_${String(index)}`,
-                    workspaceId: ws,
+                    workspaceId: workspace,
                   });
                 }),
               { concurrency: 4 },

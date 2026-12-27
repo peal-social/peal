@@ -53,13 +53,13 @@ const runChildChecked = (input: {
   Effect.scoped(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const cmd = ChildProcess.make(input.command, [...input.args], {
+      const command = ChildProcess.make(input.command, [...input.args], {
         env: input.env,
         extendEnv: false,
         stdin: input.stdinPath !== undefined ? fs.stream(input.stdinPath) : "ignore",
       });
 
-      const handle = yield* cmd.pipe(
+      const handle = yield* command.pipe(
         Effect.mapError(
           (cause) =>
             new BackupError({
@@ -194,7 +194,9 @@ const verifyRestoredCounts = (
   expected: Readonly<Record<string, number>>,
   actual: Readonly<Record<string, number>>,
 ): Effect.Effect<number, BackupError> => {
-  const expectedEntries = Object.entries(expected).toSorted(([a], [b]) => a.localeCompare(b));
+  const expectedEntries = Object.entries(expected).toSorted(([left], [right]) =>
+    left.localeCompare(right),
+  );
 
   for (const [tableName, expectedCount] of expectedEntries) {
     const actualCount = actual[tableName];
@@ -390,7 +392,7 @@ export const restoreBackup = (input: {
       const maintenanceUrl = yield* withPostgresDatabase(input.databaseUrl, "postgres").pipe(
         Effect.mapError((cause) => new BackupError({ reason: cause.reason })),
       );
-      const childEnv = makePgChildEnv(connInfo, input.pathEnv, tmpDir);
+      const childEnv = makePgChildEnv(connInfo, { pathEnv: input.pathEnv, tmpDir });
 
       // Fail fast before downloading if the target database already exists.
       const exists = yield* Effect.scoped(

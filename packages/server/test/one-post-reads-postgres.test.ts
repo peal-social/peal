@@ -26,6 +26,7 @@ const Page = Schema.Struct({
     Schema.Struct({ postId: Schema.String, previewText: Schema.String, status: Schema.String }),
   ),
 });
+
 const Usage = Schema.Struct({ data: Schema.Struct({ postsPublishedThisMonth: Schema.Int }) });
 
 describe.skipIf(postgresUrl.length === 0)("a request about one post on PostgreSQL", () => {

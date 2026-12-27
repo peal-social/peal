@@ -124,8 +124,20 @@ export const retryLastingJob = (
     const backoffMs = Math.min(60_000 * 2 ** Math.max(0, attempts - 1), maxBackoffMs);
 
     yield* attempts < maxAttempts
-      ? store.failJob(workspaceId, id, reason, nowMs + backoffMs, attempts)
-      : store.restartJob(workspaceId, id, reason, nowMs + JOB_ROUND_DELAY_MS, attempts);
+      ? store.failJob({
+          workspaceId,
+          jobId: id,
+          reason,
+          retryAtMs: nowMs + backoffMs,
+          expectedAttempts: attempts,
+        })
+      : store.restartJob({
+          workspaceId,
+          jobId: id,
+          reason,
+          runAtMs: nowMs + JOB_ROUND_DELAY_MS,
+          expectedAttempts: attempts,
+        });
   });
 
 /** By then, no upload address given out before the deletion stores anything any more. */

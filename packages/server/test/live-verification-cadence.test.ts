@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -73,13 +74,13 @@ const makeCountingHarness = () =>
 
         return {
           ...inner,
-          claimDueJobs: (kind, limit, leaseMs, share) =>
+          claimDueJobs: (kind, { limit, leaseMs, share } = {}) =>
             Effect.suspend(() => {
               if (kind === "liveVerification") {
                 liveVerificationClaimCalls += 1;
               }
 
-              return inner.claimDueJobs(kind, limit, leaseMs, share);
+              return inner.claimDueJobs(kind, { limit, leaseMs, share });
             }),
         };
       }),
@@ -221,8 +222,10 @@ const startLiveVerificationSupervisor = <A>(
           const nextDeadlines = state.sleeps
             .map(([deadline]) => deadline)
             .filter((deadline) => deadline > state.timestamp && deadline < OTHER_WORKER_HORIZON_MS);
-          const nextDeadline =
-            nextDeadlines.length > 0 ? Math.min(...nextDeadlines) : Number.POSITIVE_INFINITY;
+          const nextDeadline = Array.match(nextDeadlines, {
+            onEmpty: () => Number.POSITIVE_INFINITY,
+            onNonEmpty: (deadlines) => Math.min(...deadlines),
+          });
 
           if (nextDeadline > targetMs) {
             if (targetMs > state.timestamp) {

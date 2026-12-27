@@ -1,5 +1,7 @@
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import { platformRules } from "@peal/shared/PostText";
+import * as Array from "effect/Array";
+import { pipe } from "effect/Function";
 import * as Schema from "effect/Schema";
 
 const PreservedPostPart = Schema.Struct({
@@ -42,7 +44,7 @@ const needsPreserving = (tail: readonly PreservedPostPart[]): boolean =>
   tail.length > 1 || tail.some(hasAttachments);
 
 const sameMedia = (left: readonly string[], right: readonly string[]): boolean =>
-  left.length === right.length && left.every((id, idx) => id === right[idx]);
+  left.length === right.length && left.every((id, index) => id === right[index]);
 
 const sameAltText = (left: PreservedPostPart, right: PreservedPostPart): boolean => {
   const leftEntries = Object.entries(left.altTextByMediaId ?? {});
@@ -62,8 +64,8 @@ const sameParts = (
   right: readonly PreservedPostPart[],
 ): boolean =>
   left.length === right.length &&
-  left.every((part, idx) => {
-    const other = right[idx];
+  left.every((part, index) => {
+    const other = right[index];
 
     return other !== undefined && part.text === other.text && sameAttachments(part, other);
   });
@@ -93,8 +95,10 @@ const composerCanRebuildXVersion = (
 export const composerXVersion = (
   source: PreservedSource,
 ): readonly PreservedPostPart[] | undefined => {
-  const versions = source.targets.flatMap((target) =>
-    target.platform === "x" ? [target.overrideParts ?? []] : [],
+  const versions = pipe(
+    source.targets,
+    Array.filter((target) => target.platform === "x"),
+    Array.map((target) => target.overrideParts ?? []),
   );
   if (versions.length <= 1) {
     const [only] = versions;
@@ -261,7 +265,11 @@ const summarizeTargetedAccounts = (
     }
   }
 
-  return { ownVersions, sharedAccountIds, usesSharedContent: sharedAccountIds.length > 0 };
+  return {
+    ownVersions,
+    sharedAccountIds,
+    usesSharedContent: Array.isReadonlyArrayNonEmpty(sharedAccountIds),
+  };
 };
 
 /**
@@ -288,11 +296,13 @@ export const platformVersionSummary = (input: {
   );
 
   if (input.connections !== undefined) {
-    const liveIds = input.connections.flatMap((conn) =>
-      conn.platform === input.platform ? [conn.id] : [],
+    const liveIds = pipe(
+      input.connections,
+      Array.filter((connection) => connection.platform === input.platform),
+      Array.map((connection) => connection.id),
     );
     const liveTargetedIds = explicitIds.filter((id) => liveIds.includes(id));
-    if (liveTargetedIds.length > 0) {
+    if (Array.isReadonlyArrayNonEmpty(liveTargetedIds)) {
       return summarizeTargetedAccounts(liveTargetedIds, prefix, byKey);
     }
 
@@ -319,8 +329,10 @@ export const platformVersionSummary = (input: {
     return summarizeTargetedAccounts(explicitIds, prefix, byKey);
   }
 
-  const ownVersions: PlatformOwnVersionEntry[] = Object.entries(byKey).flatMap(([key, parts]) =>
-    key.startsWith(prefix) ? [{ accountId: key.slice(prefix.length), parts }] : [],
+  const ownVersions: PlatformOwnVersionEntry[] = pipe(
+    Object.entries(byKey),
+    Array.filter(([key]) => key.startsWith(prefix)),
+    Array.map(([key, parts]) => ({ accountId: key.slice(prefix.length), parts })),
   );
 
   return {

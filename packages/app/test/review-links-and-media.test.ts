@@ -28,7 +28,7 @@ const appLayer = (url: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_links", "ws_northstar"),
+    makeAppPersistenceLayer({ userId: "user_links", workspaceId: "ws_northstar" }),
   );
 
 const sampleWorkspace = (): SampleWorkspace => {
@@ -210,8 +210,10 @@ const targetOf = (extra: RemoteTargetExtra) => ({
 
 const summaryOf = (
   status: string,
-  mediaId: string,
-  targets: ReadonlyArray<ReturnType<typeof targetOf>>,
+  {
+    mediaId,
+    targets,
+  }: { readonly mediaId: string; readonly targets: ReadonlyArray<ReturnType<typeof targetOf>> },
 ) => ({
   partCount: 1,
   parts: [{ mediaIds: [mediaId], text: "Copy" }],
@@ -225,13 +227,16 @@ const summaryOf = (
 
 // Both posts get the same title, which a card must cope with.
 const remotePosts = {
-  post_draft: summaryOf("draft", "med_draft", [targetOf({})]),
-  post_review: summaryOf("inReview", "med_logo", [
-    targetOf({
-      options: { coverMediaId: "med_cover", platform: "instagram" },
-      overrideParts: [{ mediaIds: ["med_new", "med_own"], text: "Own" }],
-    }),
-  ]),
+  post_draft: summaryOf("draft", { mediaId: "med_draft", targets: [targetOf({})] }),
+  post_review: summaryOf("inReview", {
+    mediaId: "med_logo",
+    targets: [
+      targetOf({
+        options: { coverMediaId: "med_cover", platform: "instagram" },
+        overrideParts: [{ mediaIds: ["med_new", "med_own"], text: "Own" }],
+      }),
+    ],
+  }),
 };
 
 /** Answers the app's own requests; `mediaList` is what the media library returns. */
@@ -280,6 +285,7 @@ const makeBackend = (mediaList: readonly string[] | null) => {
 
 // The app's HTTP client keeps the first `fetch` it sees, so one stand-in serves every test.
 let answerRequest: ReturnType<typeof makeBackend>["answer"] | null = null;
+
 const standInFetch =
   (original: typeof fetch): typeof fetch =>
   (input, init) =>

@@ -69,7 +69,12 @@ describe.skipIf(postgresUrl.length === 0)("upgrading an existing installation", 
           targetRef: id,
           workspaceId: id,
         });
-        yield* store.failJob(id, jobId, "PostHog is down", null);
+        yield* store.failJob({
+          workspaceId: id,
+          jobId,
+          reason: "PostHog is down",
+          retryAtMs: null,
+        });
       });
       yield* enqueueFailed("userCleanup");
       yield* enqueueFailed("webhookDelivery");

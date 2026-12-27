@@ -31,7 +31,7 @@ const appLayer = (url: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_links", "ws_northstar"),
+    makeAppPersistenceLayer({ userId: "user_links", workspaceId: "ws_northstar" }),
   );
 
 describe("share links are never kept in browser storage", () => {
@@ -61,7 +61,10 @@ describe("share links are never kept in browser storage", () => {
     purgeStoredSecrets(storage);
 
     assert.notInclude([...local.values()].join("\n"), "_synthetic_secret");
-    assert.strictEqual(readWorkspaceLocalMeta("user_a", "ws_1", storage)?.logoColor, "#415eee");
+    assert.strictEqual(
+      readWorkspaceLocalMeta({ userId: "user_a", workspaceId: "ws_1" }, storage)?.logoColor,
+      "#415eee",
+    );
     assert.isFalse(local.has("peal:user_c:ws_3:meta"));
     assert.strictEqual(local.get("peal:theme"), "dark");
   });

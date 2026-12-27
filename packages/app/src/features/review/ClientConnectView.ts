@@ -3,17 +3,18 @@ import type { SocialPlatform } from "@peal/shared/Platforms";
 import { allSocialPlatforms } from "@peal/shared/Platforms";
 import {
   adNetworkMeta,
-  PealBrandLogo,
-  PealButton,
-  PealMarkSvg,
-  PealPlatformAvatar,
-  PealSettingsGroup,
-  PealSettingsGroupItem,
-  PealStandaloneCard,
+  pealBrandLogo,
+  pealButton,
+  pealMarkSvg,
+  pealPlatformAvatar,
+  pealSettingsGroup,
+  pealSettingsGroupItem,
+  pealStandaloneCard,
   socialPlatformMeta,
-  PealEmptyState,
+  pealEmptyState,
   pealIcons,
 } from "@peal/ui/app";
+import * as Array from "effect/Array";
 import type { Html } from "effect/ui/html";
 import type { LinkedInLoginKind, OAuthProvidersStatus } from "../../api/PealBackendClient.ts";
 import { isTikTokAdsConfigured } from "../../api/PealBackendClient.ts";
@@ -104,7 +105,7 @@ const buildPlatformOptions = (
 };
 
 /** Zero-password `/connect/:token` client OAuth view for social accounts & ad networks. */
-export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOptions<M>) => {
+export const clientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOptions<M>) => {
   const platforms = options.allowedPlatforms ?? allSocialPlatforms;
   const platformOptions = buildPlatformOptions(platforms, options.oauthProviders).filter(
     (option) => option.configured,
@@ -118,7 +119,7 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
   const { onConnectAdNetwork } = options;
 
   if (!isLoading && options.error !== undefined && options.error !== null) {
-    return PealStandaloneCard(h, {
+    return pealStandaloneCard(h, {
       description: deadLinkCopy(options.error),
       markIdPrefix: "connect-error-mark",
       title: "This connect link doesn't work",
@@ -140,7 +141,7 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
         h.header
           .class("flex items-center gap-3")
           .children(
-            PealMarkSvg(h, { idPrefix: "connect-header", size: 28 }),
+            pealMarkSvg(h, { idPrefix: "connect-header", size: 28 }),
             h.h1
               .class("text-xl font-medium text-gray-950 dark:text-white")
               .children(`Connect accounts to ${options.workspaceName}`),
@@ -149,15 +150,15 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
           h.p
             .class("text-sm text-gray-500 dark:text-obsidian-400")
             .children("You sign in on each network. Nobody here sees your passwords."),
-          platformOptions.length === 0 &&
-            adNetworks.length === 0 &&
-            PealEmptyState(h, {
+          Array.isReadonlyArrayEmpty(platformOptions) &&
+            Array.isReadonlyArrayEmpty(adNetworks) &&
+            pealEmptyState(h, {
               description: "Ask the person who sent this link.",
               icon: pealIcons.link2,
               title: "Nothing to connect right now",
             }),
-          platformOptions.length > 0 &&
-            PealSettingsGroup(h, {
+          Array.isReadonlyArrayNonEmpty(platformOptions) &&
+            pealSettingsGroup(h, {
               children: platformOptions.map((option) => {
                 const connected =
                   option.configured && options.connectedPlatforms.includes(option.platform);
@@ -168,9 +169,9 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
                   buttonLabel = "Continue with TikTok";
                 }
 
-                return PealSettingsGroupItem(h, {
+                return pealSettingsGroupItem(h, {
                   children: [
-                    PealButton(h, {
+                    pealButton(h, {
                       ariaLabel: `${buttonLabel}: ${option.title}`,
                       children: [buttonLabel],
                       disabled: !option.configured,
@@ -182,21 +183,21 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
                   description: connected ? "Connected" : option.description,
                   key: option.key,
                   layout: "inline",
-                  leading: [PealPlatformAvatar(h, { platform: option.platform })],
+                  leading: [pealPlatformAvatar(h, { platform: option.platform })],
                   title: option.title,
                 });
               }),
               key: "connect-social-group",
             }),
-          adNetworks.length > 0 &&
+          Array.isReadonlyArrayNonEmpty(adNetworks) &&
             onConnectAdNetwork !== undefined &&
-            PealSettingsGroup(h, {
+            pealSettingsGroup(h, {
               children: adNetworks.map((network) => {
                 const connected = connectedAds.includes(network);
 
-                return PealSettingsGroupItem(h, {
+                return pealSettingsGroupItem(h, {
                   children: [
-                    PealButton(h, {
+                    pealButton(h, {
                       ariaLabel: `${connected ? "Reconnect" : "Connect"}: ${adNetworkMeta[network].label}`,
                       children: [connected ? "Reconnect" : "Connect"],
                       onPress: onConnectAdNetwork(network),
@@ -214,7 +215,7 @@ export const ClientConnectView = <M>(h: Html.H<M>, options: ClientConnectViewOpt
                         "inline-flex h-8 w-8 items-center justify-center rounded-full bg-gray-100 text-gray-700 dark:bg-obsidian-700 dark:text-obsidian-100",
                       )
                       .children(
-                        PealBrandLogo(h, {
+                        pealBrandLogo(h, {
                           className: "h-3.5 w-3.5",
                           logo: adNetworkLogoId[network],
                         }),

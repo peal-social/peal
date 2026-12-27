@@ -79,31 +79,31 @@ export const mediaHandlers = {
             altText,
             workspaceId: workspace.id,
           }).pipe(
-            Command.map((res) => {
-              if (res === null) {
+            Command.map((result) => {
+              if (result === null) {
                 return AppMessage.MediaFileUploadFailed({
                   error: "Select a file to upload.",
                   filename,
                 });
               }
 
-              if (res.error !== null) {
+              if (result.error !== null) {
                 return AppMessage.MediaFileUploadFailed({
-                  error: res.error,
-                  filename: res.filename,
+                  error: result.error,
+                  filename: result.filename,
                 });
               }
 
               return AppMessage.MediaFileUploaded({
-                altText: res.altText,
-                byteSize: res.byteSize,
-                durationMs: res.durationMs,
-                filename: res.filename,
-                height: res.height,
-                mediaAssetId: res.mediaAssetId,
-                mimeType: res.mimeType,
-                publicUrl: res.publicUrl,
-                width: res.width,
+                altText: result.altText,
+                byteSize: result.byteSize,
+                durationMs: result.durationMs,
+                filename: result.filename,
+                height: result.height,
+                mediaAssetId: result.mediaAssetId,
+                mimeType: result.mimeType,
+                publicUrl: result.publicUrl,
+                width: result.width,
                 workspaceId: workspace.id,
               });
             }),
@@ -134,8 +134,8 @@ export const mediaHandlers = {
       activeModal: "none" as const,
       nextSeq: seq + 1,
       pinnedMediaAssetId: assetId,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
         mediaAssets: [
           {
             altText: $.model.uploadAltText.trim() || filename,
@@ -147,7 +147,7 @@ export const mediaHandlers = {
             id: assetId,
             zeroRecompression: true,
           },
-          ...ws.mediaAssets,
+          ...workspace.mediaAssets,
         ],
       })),
       toasts: appendToast($.model.toasts, seq, `Uploaded ${filename}`, "success"),
@@ -162,9 +162,9 @@ export const mediaHandlers = {
   ) => {
     const seq = $.model.nextSeq;
     const workspace = activeWorkspaceOf($.model.snapshot);
-    const nextSnap = updateActiveWorkspace($.model.snapshot, (ws) => ({
-      ...ws,
-      mediaAssets: ws.mediaAssets.filter((asset) => asset.id !== assetId),
+    const nextSnap = updateActiveWorkspace($.model.snapshot, (workspace) => ({
+      ...workspace,
+      mediaAssets: workspace.mediaAssets.filter((asset) => asset.id !== assetId),
     }));
 
     if (isLiveMutating($.model)) {
@@ -181,10 +181,10 @@ export const mediaHandlers = {
     if (isLiveMutating($.model)) {
       return next.run(
         DeleteMediaAssetCommand.make({ mediaId: assetId, workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               successMessage: null,
             }),
           ),
@@ -244,8 +244,8 @@ export const mediaHandlers = {
     const resolvedWidth = positiveInt(width);
     const resolvedHeight = positiveInt(height);
     const resolvedDurationMs = positiveInt(durationMs);
-    const nextSnap = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
-      ...ws,
+    const nextSnap = updateWorkspaceById($.model.snapshot, workspaceId, (workspace) => ({
+      ...workspace,
       mediaAssets: [
         {
           altText: altText.trim() || filename,
@@ -261,7 +261,7 @@ export const mediaHandlers = {
           ...(resolvedWidth !== undefined ? { width: resolvedWidth } : {}),
           zeroRecompression: true,
         },
-        ...ws.mediaAssets,
+        ...workspace.mediaAssets,
       ],
     }));
 
@@ -310,7 +310,7 @@ export const mediaHandlers = {
     { altText, assetId }: AppMsg<"UpdatedMediaAltText">,
   ) => {
     const nextSnap = updateActiveWorkspace($.model.snapshot, (workspace) =>
-      withEditedAltText(workspace, assetId, altText),
+      withEditedAltText(workspace, { altText, assetId }),
     );
 
     if (isLiveMutating($.model)) {

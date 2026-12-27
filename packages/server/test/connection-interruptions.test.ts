@@ -71,11 +71,11 @@ const flows = [
     callback: "/api/oauth/ads/meta/callback",
     config: metaConfig,
     createSession: (
-      req: Parameters<typeof createSocialSession>[0],
+      request: Parameters<typeof createSocialSession>[0],
       headers: Readonly<Record<string, string>>,
     ) =>
       Effect.gen(function* () {
-        const res = yield* req("/v1/ads/connections/sessions", {
+        const response = yield* request("/v1/ads/connections/sessions", {
           body: JSON.stringify({
             network: "meta",
             redirectUrl: "https://customer.example/callback",
@@ -83,8 +83,8 @@ const flows = [
           headers,
           method: "POST",
         });
-        expect(res.status).toBe(200);
-        const raw = yield* Effect.promise(() => res.json());
+        expect(response.status).toBe(200);
+        const raw = yield* Effect.promise(() => response.json());
 
         return Schema.decodeUnknownSync(
           Schema.Struct({ data: Schema.Struct({ id: Schema.String }) }),

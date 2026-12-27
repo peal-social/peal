@@ -417,16 +417,19 @@ describe.skipIf(postgresUrl.length === 0)("loading a domain object from PostgreS
         yield* Effect.scoped(
           Effect.gen(function* () {
             const server = yield* start;
-            const createdA = yield* server.createPost("post_cold_a", "Synthetic post A");
+            const createdA = yield* server.createPost("post_cold_a", { text: "Synthetic post A" });
             expect(createdA.status).toBe(200);
-            const createdB = yield* server.createPost("post_cold_b", "Synthetic post B");
+            const createdB = yield* server.createPost("post_cold_b", { text: "Synthetic post B" });
             expect(createdB.status).toBe(200);
-            const scheduled = yield* server.v1("SchedulePost", "owner_token", {
-              postId: "post_cold_a",
-              revision: 0,
-              scheduledAt: scheduledFirst,
-              timeZone: "UTC",
-              workspaceId: reviewWorkspaceId,
+            const scheduled = yield* server.v1("SchedulePost", {
+              input: {
+                postId: "post_cold_a",
+                revision: 0,
+                scheduledAt: scheduledFirst,
+                timeZone: "UTC",
+                workspaceId: reviewWorkspaceId,
+              },
+              token: "owner_token",
             });
             expect(scheduled.status).toBe(200);
             yield* waitForPosts(
@@ -456,12 +459,15 @@ describe.skipIf(postgresUrl.length === 0)("loading a domain object from PostgreS
             expect(reloaded["post_cold_a"]?.scheduledAt).toBe(scheduledFirst);
             expect(reloaded["post_cold_b"]?.status).toBe("draft");
 
-            const rescheduled = yield* server.v1("SchedulePost", "owner_token", {
-              postId: "post_cold_b",
-              revision: 0,
-              scheduledAt: scheduledSecond,
-              timeZone: "UTC",
-              workspaceId: reviewWorkspaceId,
+            const rescheduled = yield* server.v1("SchedulePost", {
+              input: {
+                postId: "post_cold_b",
+                revision: 0,
+                scheduledAt: scheduledSecond,
+                timeZone: "UTC",
+                workspaceId: reviewWorkspaceId,
+              },
+              token: "owner_token",
             });
             expect(rescheduled.status).toBe(200);
             yield* waitForPosts(

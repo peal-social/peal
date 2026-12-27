@@ -1,3 +1,4 @@
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { Command, Subscription } from "effect/ui";
@@ -15,8 +16,9 @@ export const consentQueryOf = (model: Pick<AppModel, "route">): string =>
   (globalThis.window?.location?.search?.slice(1) ?? "") ||
   (model.route._tag === "OAuthConsent"
     ? new URLSearchParams(
-        Object.entries(model.route.search).flatMap(([key, value]) =>
-          value !== undefined ? [[key, value] satisfies [string, string]] : [],
+        Array.filter(
+          Object.entries(model.route.search),
+          (entry): entry is [string, string] => entry[1] !== undefined,
         ),
       ).toString()
     : "");
@@ -41,10 +43,10 @@ export const oauthSubscriptions = (model: AppModel) => {
       Subscription.make("oauthConsentDetails", consentQueryOf(model), (oauthQuery) =>
         Stream.fromEffect(
           Effect.promise(() => fetchOAuthConsentDetailsRemote(oauthQuery)).pipe(
-            Effect.map((res) =>
+            Effect.map((result) =>
               AppMessage.OAuthConsentDetailsLoaded({
-                details: res.ok ? res.data : null,
-                error: res.ok ? null : res.error,
+                details: result.ok ? result.data : null,
+                error: result.ok ? null : result.error,
               }),
             ),
           ),
@@ -54,10 +56,10 @@ export const oauthSubscriptions = (model: AppModel) => {
       Subscription.make("oauthGrants", grantsWorkspaceId, (workspaceId) =>
         Stream.fromEffect(
           Effect.promise(() => fetchOAuthGrantsRemote(workspaceId)).pipe(
-            Effect.map((res) =>
+            Effect.map((result) =>
               AppMessage.OAuthGrantsLoaded({
-                error: res.ok ? null : res.error,
-                grants: res.ok ? res.data.grants : [],
+                error: result.ok ? null : result.error,
+                grants: result.ok ? result.data.grants : [],
                 workspaceId,
               }),
             ),
@@ -129,12 +131,12 @@ export const oauthGrantHandlers = {
 
     return $.set($.model).run(
       RevokeOAuthGrantCommand.make({ grantId, workspaceId }).pipe(
-        Command.map((res) => {
+        Command.map((result) => {
           // Not found means someone else ended this access first, which is what the person wanted.
-          const ended = res.ok || res.status === 404;
+          const ended = result.ok || result.status === 404;
 
           return AppMessage.OAuthGrantRevokeCompleted({
-            error: ended ? null : res.error,
+            error: ended ? null : result.error,
             grantId,
             ok: ended,
           });

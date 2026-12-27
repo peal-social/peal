@@ -49,6 +49,7 @@ const baseBackupFsPathLayer = Layer.mergeAll(BunFileSystem.layer, Path.layer);
 export const BackupPlatformLayer = BunChildProcessSpawner.layer.pipe(
   Layer.provideMerge(baseBackupFsPathLayer),
 );
+
 const SQL_IDENTIFIER_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/u;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
@@ -413,15 +414,14 @@ export const withWorkDirLock = <A, E, R>(
   );
 
 export const makePgChildEnv = (
-  conn: ParsedPostgresConnection,
-  pathEnv: string,
-  tmpDir: string,
+  connection: ParsedPostgresConnection,
+  { pathEnv, tmpDir }: { readonly pathEnv: string; readonly tmpDir: string },
 ) => ({
   HOME: tmpDir,
   LC_ALL: "C",
   PATH: pathEnv,
-  ...(Option.isSome(conn.password) ? { PGPASSWORD: conn.password.value } : {}),
-  ...(Option.isSome(conn.sslMode) ? { PGSSLMODE: conn.sslMode.value } : {}),
+  ...(Option.isSome(connection.password) ? { PGPASSWORD: connection.password.value } : {}),
+  ...(Option.isSome(connection.sslMode) ? { PGSSLMODE: connection.sslMode.value } : {}),
 });
 
 export const collectStreamText = <E>(
@@ -447,11 +447,11 @@ export const assertSafeSqlIdentifier = (
 };
 
 export const countPublicTablesOnConnection = (
-  conn: SqlConnection.Connection,
+  connection: SqlConnection.Connection,
   options: { readonly applyBackupFilter: boolean },
 ): Effect.Effect<Readonly<Record<string, number>>, BackupError> =>
   Effect.gen(function* () {
-    const rawTableRows = yield* conn
+    const rawTableRows = yield* connection
       .execute(
         "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
         [],
@@ -490,7 +490,7 @@ export const countPublicTablesOnConnection = (
               ? `SELECT count(*)::text AS cnt FROM public.alchemy_domain_objects WHERE NOT ${EXCLUDED_DOMAIN_OBJECTS_SQL}`
               : `SELECT count(*)::text AS cnt FROM public."${tableName}"`;
 
-          const rawCountRows = yield* conn.execute(countSql, [], undefined).pipe(
+          const rawCountRows = yield* connection.execute(countSql, [], undefined).pipe(
             Effect.mapError(
               (cause) =>
                 new BackupError({
@@ -554,13 +554,13 @@ const runEncryptedChildStdout = (input: {
 > =>
   Effect.scoped(
     Effect.gen(function* () {
-      const cmd = ChildProcess.make(input.command, [...input.args], {
+      const command = ChildProcess.make(input.command, [...input.args], {
         env: input.env,
         extendEnv: false,
         stdin: "ignore",
       });
 
-      const handle = yield* cmd.pipe(
+      const handle = yield* command.pipe(
         Effect.mapError(
           (cause) =>
             new BackupError({
@@ -688,8 +688,10 @@ export const listCompleteBackups = (
  */
 export const isBackupDue = (
   completeBackups: readonly CompleteBackupSummary[],
-  nowMs: number,
-  intervalHours: number = BACKUP_INTERVAL_HOURS,
+  {
+    nowMs,
+    intervalHours = BACKUP_INTERVAL_HOURS,
+  }: { readonly nowMs: number; readonly intervalHours?: number },
 ): boolean => {
   const newest = completeBackups[0];
 
@@ -707,8 +709,10 @@ export const isBackupDue = (
  */
 export const pruneExpiredBackups = (
   store: BackupStoreShape,
-  nowMs: number,
-  retentionDays: number = BACKUP_RETENTION_DAYS,
+  {
+    nowMs,
+    retentionDays = BACKUP_RETENTION_DAYS,
+  }: { readonly nowMs: number; readonly retentionDays?: number },
 ): Effect.Effect<PruneResult, BackupError> =>
   Effect.gen(function* () {
     const objects = yield* store
@@ -1020,7 +1024,7 @@ export const runBackupOnce = (input: {
         Redacted.value(input.encryptionKey),
         ...(Option.isSome(connInfo.password) ? [Redacted.value(connInfo.password.value)] : []),
       ];
-      const childEnv = makePgChildEnv(connInfo, input.pathEnv, tmpDir);
+      const childEnv = makePgChildEnv(connInfo, { pathEnv: input.pathEnv, tmpDir });
       const dumpAgePath = pathApi.join(tmpDir, "database.dump.age");
       const domainAgePath = pathApi.join(tmpDir, "domain-objects.copy.age");
       const withSnapshot =
@@ -1230,7 +1234,7 @@ export const runScheduledCycle = (input: {
     const backups = yield* listCompleteBackups(input.store);
     let backupError: Option.Option<BackupError> = Option.none();
 
-    if (isBackupDue(backups, nowMs)) {
+    if (isBackupDue(backups, { nowMs })) {
       const backupExit = yield* runBackupOnce({
         databaseUrl: input.databaseUrl,
         encryptionKey: input.encryptionKey,
@@ -1251,7 +1255,7 @@ export const runScheduledCycle = (input: {
     }
 
     const postMs = input.nowMs ?? (yield* Clock.currentTimeMillis);
-    const pruneResult = yield* pruneExpiredBackups(input.store, postMs);
+    const pruneResult = yield* pruneExpiredBackups(input.store, { nowMs: postMs });
 
     if (Option.isSome(backupError)) {
       return yield* backupError.value;

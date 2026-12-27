@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
-import { PealIcon, pealIcons } from "./PealIcon.ts";
+import { pealIcon, pealIcons } from "./PealIcon.ts";
 
 export interface PealCopyButtonOptions<M> {
   readonly ariaLabel: string;
@@ -10,11 +10,15 @@ export interface PealCopyButtonOptions<M> {
   readonly onCopy: M;
 }
 
-const resolveCopyAriaLabel = (
-  ariaLabel: string,
-  label: string | undefined,
-  isCopied: boolean,
-): string | undefined => {
+const resolveCopyAriaLabel = ({
+  ariaLabel,
+  isCopied,
+  label,
+}: {
+  readonly ariaLabel: string;
+  readonly isCopied: boolean;
+  readonly label: string | undefined;
+}): string | undefined => {
   if (label === undefined) {
     return isCopied ? "Copied" : ariaLabel;
   }
@@ -27,9 +31,13 @@ const resolveCopyAriaLabel = (
 };
 
 /** Compact inline copy button switching cleanly from clipboard icon to green checkmark. */
-export const PealCopyButton = <M>(h: Html.H<M>, options: PealCopyButtonOptions<M>) => {
+export const pealCopyButton = <M>(h: Html.H<M>, options: PealCopyButtonOptions<M>) => {
   const isCopied = options.copied === true;
-  const resolvedAriaLabel = resolveCopyAriaLabel(options.ariaLabel, options.label, isCopied);
+  const resolvedAriaLabel = resolveCopyAriaLabel({
+    ariaLabel: options.ariaLabel,
+    isCopied,
+    label: options.label,
+  });
 
   return h.span.class("inline-flex items-center").children(
     h.button
@@ -51,13 +59,13 @@ export const PealCopyButton = <M>(h: Html.H<M>, options: PealCopyButtonOptions<M
       .on("click", options.onCopy)
       .children(
         isCopied
-          ? PealIcon(
+          ? pealIcon(
               h,
               pealIcons.check,
               "h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400",
               2.1,
             )
-          : PealIcon(h, pealIcons.copy, "h-3.5 w-3.5 shrink-0"),
+          : pealIcon(h, pealIcons.copy, "h-3.5 w-3.5 shrink-0"),
         options.label !== undefined && h.span.children(isCopied ? "Copied" : options.label),
       ),
     h.span

@@ -604,4 +604,4 @@ export const ensureOperationalTables = (
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_scheduled_jobs_pending ON peal_scheduled_jobs (kind, run_at) WHERE status = 'pending'`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_scheduled_jobs_running_lease ON peal_scheduled_jobs (kind, lease_expires_at) WHERE status = 'running'`;
     yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_meta_deletion_requests_pending ON peal_meta_deletion_requests (created_at) WHERE status = 'pending_purge'`;
-  }).pipe(Effect.mapError((err) => new OperationalStoreError({ reason: String(err) })));
+  }).pipe(Effect.mapError((error) => new OperationalStoreError({ reason: String(error) })));

@@ -37,7 +37,7 @@ const makeLogCapture = () => {
   const logger = Logger.make(({ fiber, message }) => {
     const annotations = fiber.getRef(References.CurrentLogAnnotations);
     const annText = Object.entries(annotations)
-      .map(([k, v]) => `${k}=${String(v)}`)
+      .map(([key, value]) => `${key}=${String(value)}`)
       .join(" ");
     const msgText = Array.isArray(message) ? message.map(String).join(" ") : String(message);
     lines.push(`${msgText} ${annText}`.trim());
@@ -63,7 +63,7 @@ describe("Backup schedule, pruning, failure safety, and documented SQL parity (T
           // Empty bucket -> backup is due
           const emptyList = yield* listCompleteBackups(store);
           expect(emptyList).toEqual([]);
-          expect(isBackupDue(emptyList, nowMs)).toBe(true);
+          expect(isBackupDue(emptyList, { nowMs })).toBe(true);
 
           // Interrupted backup (parts uploaded, NO manifest.json.age) MUST NOT count as complete
           const incompleteId = formatBackupId(DateTime.makeUnsafe(nowMs - 30 * 60_000));
@@ -73,7 +73,7 @@ describe("Backup schedule, pruning, failure safety, and documented SQL parity (T
 
           const afterIncomplete = yield* listCompleteBackups(store);
           expect(afterIncomplete).toEqual([]);
-          expect(isBackupDue(afterIncomplete, nowMs)).toBe(true);
+          expect(isBackupDue(afterIncomplete, { nowMs })).toBe(true);
 
           // Complete backup 5h59m ago -> NOT due yet
           const freshId = formatBackupId(
@@ -85,11 +85,11 @@ describe("Backup schedule, pruning, failure safety, and documented SQL parity (T
           yield* store.putBytes(freshKeys.manifest, new Uint8Array([50, 60]));
 
           const afterFresh = yield* listCompleteBackups(store);
-          expect(afterFresh.map((b) => b.backupId)).toEqual([freshId]);
-          expect(isBackupDue(afterFresh, nowMs)).toBe(false);
+          expect(afterFresh.map((backup) => backup.backupId)).toEqual([freshId]);
+          expect(isBackupDue(afterFresh, { nowMs })).toBe(false);
 
           // At exact 6-hour boundary -> due again
-          expect(isBackupDue(afterFresh, nowMs + 60_000)).toBe(true);
+          expect(isBackupDue(afterFresh, { nowMs: nowMs + 60_000 })).toBe(true);
 
           // Health check succeeds via bucket fallback when no local marker exists, fails after 13h
           const healthy = yield* checkBackupHealth({
@@ -125,14 +125,14 @@ describe("Backup schedule, pruning, failure safety, and documented SQL parity (T
           }
           yield* store.putBytes(backupObjectKeys(expiredOrphanId).database, new Uint8Array([9]));
 
-          const pruned = yield* pruneExpiredBackups(store, nowMs);
+          const pruned = yield* pruneExpiredBackups(store, { nowMs });
           expect([...pruned.deletedBackupIds].toSorted()).toEqual(
             [expiredCompleteId, expiredOrphanId].toSorted(),
           );
           expect(pruned.deletedObjects).toBe(4);
 
           const remainingComplete = yield* listCompleteBackups(store);
-          expect(remainingComplete.map((b) => b.backupId)).toEqual([freshId, retainedId]);
+          expect(remainingComplete.map((backup) => backup.backupId)).toEqual([freshId, retainedId]);
         } finally {
           rmSync(storeDir, { force: true, recursive: true });
         }

@@ -33,31 +33,48 @@ const readProposals = (server: Server) =>
     return { proposals: view?.proposals ?? {}, size: text.length };
   });
 
-const propose = (server: Server, proposalId: string, text: string, token = "owner_token") =>
-  server.v1("ProposeAdChange", token, {
-    adAccountId: "ad_missing",
-    campaignId: null,
-    currentValue: "",
-    estimatedDailySpendDeltaCents: 0,
-    field: text,
-    kind: "pauseCampaign",
-    linkedPostId: null,
-    network: "meta",
+const propose = (
+  server: Server,
+  {
     proposalId,
-    proposedDailyBudgetCents: 0,
-    proposedValue: text,
-    rationale: text,
-    targetRef: text,
-    workspaceId: reviewWorkspaceId,
-  });
-const reject = (server: Server, proposalId: string) =>
-  server.v1("RejectAdChange", "owner_token", {
-    proposalId,
-    reason: "No",
-    workspaceId: reviewWorkspaceId,
+    text,
+    token = "owner_token",
+  }: { readonly proposalId: string; readonly text: string; readonly token?: string },
+) =>
+  server.v1("ProposeAdChange", {
+    input: {
+      adAccountId: "ad_missing",
+      campaignId: null,
+      currentValue: "",
+      estimatedDailySpendDeltaCents: 0,
+      field: text,
+      kind: "pauseCampaign",
+      linkedPostId: null,
+      network: "meta",
+      proposalId,
+      proposedDailyBudgetCents: 0,
+      proposedValue: text,
+      rationale: text,
+      targetRef: text,
+      workspaceId: reviewWorkspaceId,
+    },
+    token,
   });
 
-const onceListed = (server: Server, proposalId: string, status: string) =>
+const reject = (server: Server, proposalId: string) =>
+  server.v1("RejectAdChange", {
+    input: {
+      proposalId,
+      reason: "No",
+      workspaceId: reviewWorkspaceId,
+    },
+    token: "owner_token",
+  });
+
+const onceListed = (
+  server: Server,
+  { proposalId, status }: { readonly proposalId: string; readonly status: string },
+) =>
   Effect.gen(function* () {
     let view = yield* readProposals(server);
     for (let attempt = 0; view.proposals[proposalId]?.status !== status && attempt < 200;) {
@@ -89,15 +106,21 @@ const storedSize = Effect.gen(function* () {
 
 const Accounts = Schema.Record(Schema.String, Schema.Struct({ displayName: Schema.String }));
 
-const connectAdAccount = (server: Server, adAccountId: string, displayName: string) =>
-  server.v1("ConnectAdAccount", "owner_token", {
-    adAccountId,
-    defaultAttributionWindow: "7d_click",
-    displayName,
-    externalAccountId: "act_1",
-    network: "meta",
-    vaultRef: "vault",
-    workspaceId: reviewWorkspaceId,
+const connectAdAccount = (
+  server: Server,
+  { adAccountId, displayName }: { readonly adAccountId: string; readonly displayName: string },
+) =>
+  server.v1("ConnectAdAccount", {
+    input: {
+      adAccountId,
+      defaultAttributionWindow: "7d_click",
+      displayName,
+      externalAccountId: "act_1",
+      network: "meta",
+      vaultRef: "vault",
+      workspaceId: reviewWorkspaceId,
+    },
+    token: "owner_token",
   });
 
 /** The ad accounts that are listed, once `isReady`. */
@@ -132,16 +155,24 @@ describe.skipIf(postgresUrl.length === 0)("the ads of a workspace on PostgreSQL"
         // The longest a name gets once it is stored: six characters for each of these.
         const longest = "\u0001".repeat(1000);
         for (let index = 0; index < 100; index += 1) {
-          const { status } = yield* connectAdAccount(server, `ad_${String(index)}`, longest);
+          const { status } = yield* connectAdAccount(server, {
+            adAccountId: `ad_${String(index)}`,
+            displayName: longest,
+          });
           expect(status).toBe(200);
         }
         yield* accountsOnce(server, (accounts) => accounts["ad_99"] !== undefined);
 
-        const refused = yield* connectAdAccount(server, "ad_100", "One more");
+        const refused = yield* connectAdAccount(server, {
+          adAccountId: "ad_100",
+          displayName: "One more",
+        });
         expect(refused.status).toBe(409);
         expect(refused.text).toContain("WorkspaceListFull");
 
-        expect((yield* connectAdAccount(server, "ad_7", "Renamed")).status).toBe(200);
+        expect(
+          (yield* connectAdAccount(server, { adAccountId: "ad_7", displayName: "Renamed" })).status,
+        ).toBe(200);
         const { count, size } = yield* accountsOnce(
           server,
           (accounts) => accounts["ad_7"]?.displayName === "Renamed",
@@ -163,17 +194,28 @@ describe.skipIf(postgresUrl.length === 0)("the ads of a workspace on PostgreSQL"
             // 220 that were rejected: twice what the list may hold together.
             for (let index = 0; index < 220; index += 1) {
               const id = `prop_old_${String(index)}`;
-              expect((yield* propose(server, id, LONG_TEXT)).status).toBe(200);
+              expect((yield* propose(server, { proposalId: id, text: LONG_TEXT })).status).toBe(
+                200,
+              );
               expect((yield* reject(server, id)).status).toBe(200);
             }
-            const done = yield* onceListed(server, "prop_old_219", "rejected");
+            const done = yield* onceListed(server, {
+              proposalId: "prop_old_219",
+              status: "rejected",
+            });
             expect(done.size).toBeLessThan(2.1 * MEBIBYTE);
             expect(done.proposals["prop_old_0"]).toBeUndefined();
 
-            let answer = yield* propose(server, "prop_0", "Short");
+            let answer = yield* propose(server, { proposalId: "prop_0", text: "Short" });
             for (let index = 1; answer.status === 200 && index < 300; index += 1) {
-              yield* onceListed(server, `prop_${String(index - 1)}`, "pendingApproval");
-              answer = yield* propose(server, `prop_${String(index)}`, "Short");
+              yield* onceListed(server, {
+                proposalId: `prop_${String(index - 1)}`,
+                status: "pendingApproval",
+              });
+              answer = yield* propose(server, {
+                proposalId: `prop_${String(index)}`,
+                text: "Short",
+              });
             }
             expect(answer.status).toBe(409);
             expect(answer.text).toContain("WorkspaceListFull");
@@ -184,13 +226,19 @@ describe.skipIf(postgresUrl.length === 0)("the ads of a workspace on PostgreSQL"
             expect(open).toHaveLength(100);
 
             // Someone who may not propose here isn't told how full the list is.
-            const outsider = yield* propose(server, "prop_outsider", "Short", "agent_token");
+            const outsider = yield* propose(server, {
+              proposalId: "prop_outsider",
+              text: "Short",
+              token: "agent_token",
+            });
             expect(outsider.status).toBe(403);
             expect(outsider.text).not.toContain("WorkspaceListFull");
 
             expect((yield* reject(server, "prop_0")).status).toBe(200);
-            yield* onceListed(server, "prop_0", "rejected");
-            expect((yield* propose(server, "prop_again", "Short")).status).toBe(200);
+            yield* onceListed(server, { proposalId: "prop_0", status: "rejected" });
+            expect(
+              (yield* propose(server, { proposalId: "prop_again", text: "Short" })).status,
+            ).toBe(200);
           }),
         );
         const size = yield* storedSize.pipe(inDatabase(databaseUrl));
@@ -208,8 +256,10 @@ describe.skipIf(postgresUrl.length === 0)("the ads of a workspace on PostgreSQL"
         yield* Effect.scoped(
           Effect.gen(function* () {
             const server = yield* start;
-            expect((yield* propose(server, "prop_first", "Short")).status).toBe(200);
-            yield* onceListed(server, "prop_first", "pendingApproval");
+            expect(
+              (yield* propose(server, { proposalId: "prop_first", text: "Short" })).status,
+            ).toBe(200);
+            yield* onceListed(server, { proposalId: "prop_first", status: "pendingApproval" });
           }),
         );
         yield* Effect.gen(function* () {

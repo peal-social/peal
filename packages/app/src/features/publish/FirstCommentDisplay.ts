@@ -80,13 +80,13 @@ const formatDistinctTargetLines = (
   const seenLines = new Set<string>();
   const lines: FormattedFirstCommentLine[] = [];
 
-  for (const [idx, entry] of entries.entries()) {
+  for (const [index, entry] of entries.entries()) {
     const platformLabel = socialPlatformMeta[entry.platform].label;
     const multipleOnPlatform =
       (commentCountByPlatform.get(entry.platform) ?? 0) > 1 ||
       (targetAccountCounts.get(entry.platform) ?? 0) > 1;
     const label = multipleOnPlatform
-      ? `First comment (${platformLabel} · ${resolveAccountDisambiguator(entry, connections, idx)})`
+      ? `First comment (${platformLabel} · ${resolveAccountDisambiguator(entry, connections, index)})`
       : `First comment (${platformLabel})`;
     const formatted = `${label}: ${entry.firstComment}`;
     if (seenLines.has(formatted)) {
@@ -96,7 +96,7 @@ const formatDistinctTargetLines = (
 
     lines.push({
       formatted,
-      key: `${entry.platform}:${entry.socialAccountId}:${String(idx)}`,
+      key: `${entry.platform}:${entry.socialAccountId}:${String(index)}`,
       label,
       text: entry.firstComment,
     });

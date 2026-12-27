@@ -1,15 +1,16 @@
 import {
-  PealBadge,
-  PealButton,
-  PealCallout,
-  PealCard,
-  PealEmptyState,
+  pealBadge,
+  pealButton,
+  pealCallout,
+  pealCard,
+  pealEmptyState,
   pealIcons,
-  PealInput,
-  PealMarkSvg,
-  PealTextarea,
-  PealStandaloneCard,
+  pealInput,
+  pealMarkSvg,
+  pealTextarea,
+  pealStandaloneCard,
 } from "@peal/ui/app";
+import * as Array from "effect/Array";
 import type { Html } from "effect/ui/html";
 import type { ReviewPart, ReviewTarget } from "../../state/ReviewContent.ts";
 import type {
@@ -64,7 +65,7 @@ export const resolveReviewParts = (
   post: SamplePost,
   explicitParts: readonly ReviewPart[] | undefined,
 ): readonly ReviewPart[] => {
-  if (explicitParts !== undefined && explicitParts.length > 0) {
+  if (explicitParts !== undefined && Array.isReadonlyArrayNonEmpty(explicitParts)) {
     return explicitParts;
   }
 
@@ -137,13 +138,13 @@ const renderReviewNotices = <M>(
   notices: { readonly isMediaMissing: boolean; readonly isUnavailable: boolean },
 ) => [
   notices.isUnavailable &&
-    PealCallout(h, {
+    pealCallout(h, {
       body: "Reload the page. If the post still doesn't show, ask the sender to check it.",
       title: "This post can't be shown yet",
       tone: "danger",
     }),
   notices.isMediaMissing &&
-    PealCallout(h, {
+    pealCallout(h, {
       body: "Some media in this post can't be shown here, so it can't be approved. Ask the sender to check it.",
       title: "Media missing",
       tone: "danger",
@@ -172,7 +173,7 @@ const resolveReviewCommentValue = (
 
 const resolveReviewPostState = <M>(context: ReviewPostContext<M>) => {
   const { nameValid, options, post, workspaceMediaById } = context;
-  const decision = options.decisions.find((d) => d.postId === post.id);
+  const decision = options.decisions.find((candidate) => candidate.postId === post.id);
   const isBusy = options.submittingPostId === post.id;
   const parts = resolveReviewParts(post, options.postPartsById?.[post.id]);
   const targets = options.postTargetsById?.[post.id];
@@ -213,7 +214,7 @@ const renderReviewActionButtons = <M>(
       h.span
         .class("mr-auto text-xs text-muted-foreground")
         .children("Add your name above to answer"),
-    PealButton(h, {
+    pealButton(h, {
       children: [buttonLabel],
       disabled: params.cannotAnswer,
       focusableWhenDisabled: true,
@@ -221,7 +222,7 @@ const renderReviewActionButtons = <M>(
       size: "sm",
       variant: "secondary",
     }),
-    PealButton(h, {
+    pealButton(h, {
       children: [approveLabel],
       disabled: params.cannotAnswer || params.isMediaMissing,
       focusableWhenDisabled: true,
@@ -237,9 +238,9 @@ const renderReviewPost = <M>(h: Html.H<M>, context: ReviewPostContext<M>) => {
   const state = resolveReviewPostState(context);
   const { decision, isMediaMissing, isUnavailable } = state;
 
-  return PealCard(h, {
+  return pealCard(h, {
     action: [
-      PealBadge(h, {
+      pealBadge(h, {
         label: decisionLabel[state.currentStatus],
         tone: decisionTone[state.currentStatus],
       }),
@@ -256,7 +257,7 @@ const renderReviewPost = <M>(h: Html.H<M>, context: ReviewPostContext<M>) => {
             targets: state.targets,
           }),
         renderReviewFirstComments(h, post, state.targets),
-        PealTextarea(h, {
+        pealTextarea(h, {
           id: `review-note-${post.id}`,
           label: "Comment",
           onInput: (value) => options.onChangeComment(post.id, value),
@@ -289,14 +290,15 @@ const renderReviewPost = <M>(h: Html.H<M>, context: ReviewPostContext<M>) => {
  * Agency clients can inspect every thread part and attached media item,
  * then approve or request changes from any phone with zero Peal signup.
  */
-export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewOptions<M>) => {
+export const externalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewOptions<M>) => {
   const reviewPosts = options.posts.filter(
     (post) =>
       post.status === "inReview" ||
       options.decisions.some((decision) => decision.postId === post.id),
   );
   const approvedCount = reviewPosts.filter(
-    (post) => options.decisions.find((d) => d.postId === post.id)?.decision === "approved",
+    (post) =>
+      options.decisions.find((decision) => decision.postId === post.id)?.decision === "approved",
   ).length;
   const totalCount = reviewPosts.length;
   const nameValid = options.reviewerName.trim().length > 0;
@@ -316,7 +318,7 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
   );
 
   if (!isLoading && options.error !== undefined && options.error !== null) {
-    return PealStandaloneCard(h, {
+    return pealStandaloneCard(h, {
       description: deadLinkCopy(options.error),
       markIdPrefix: "review-error-mark",
       title: "This review link doesn't work",
@@ -339,33 +341,33 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
           h.div
             .class("flex items-center gap-2.5")
             .children(
-              PealMarkSvg(h, { idPrefix: "review-header", size: 26 }),
+              pealMarkSvg(h, { idPrefix: "review-header", size: 26 }),
               h.h1
                 .class("text-xl font-medium text-gray-950 dark:text-white")
                 .children(options.title),
             ),
           totalCount > 0 &&
             h.div.class("flex items-center gap-2").children(
-              PealBadge(h, {
+              pealBadge(h, {
                 label: `${String(approvedCount)} / ${String(totalCount)} approved`,
                 tone: approvedCount === totalCount && totalCount > 0 ? "success" : "lavender",
               }),
             ),
         ),
         h.div.class("space-y-5").children(
-          PealInput(h, {
+          pealInput(h, {
             hint: "The sender sees it next to your answers.",
             id: "reviewer-display-name",
             label: "Your name",
             onInput: options.onChangeReviewerName,
             value: options.reviewerName,
           }),
-          reviewPosts.length === 0 &&
-            PealEmptyState(h, {
+          Array.isReadonlyArrayEmpty(reviewPosts) &&
+            pealEmptyState(h, {
               icon: pealIcons.circleCheck,
               title: "Nothing to review",
             }),
-          reviewPosts.length > 0 &&
+          Array.isReadonlyArrayNonEmpty(reviewPosts) &&
             h.div
               .class("space-y-4")
               .children(

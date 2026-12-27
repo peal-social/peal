@@ -32,6 +32,7 @@ const ChosenPassword = Schema.Struct({ email: Schema.String, passwordHash: Schem
 const OpenedLink = Schema.Struct({ userId: Schema.String });
 const Credentials = Schema.Struct({ email: Schema.String, password: Schema.String });
 const LinkQuery = Schema.Struct({ token: Schema.String });
+
 const LinkToken = Schema.Struct({
   email: Schema.String,
   updateTo: Schema.optional(Schema.String),
@@ -39,41 +40,46 @@ const LinkToken = Schema.Struct({
 });
 
 const writeCookie = async (
-  ctx: GenericEndpointContext,
+  context: GenericEndpointContext,
   name: string,
   payload: Readonly<Record<string, string>>,
   maxAge: number,
 ) => {
-  const cookie = ctx.context.createAuthCookie(name, { maxAge });
-  const value = await symmetricEncodeJWT({ ...payload }, ctx.context.secretConfig, name, maxAge);
-  ctx.setCookie(cookie.name, value, cookie.attributes);
+  const cookie = context.context.createAuthCookie(name, { maxAge });
+  const value = await symmetricEncodeJWT(
+    { ...payload },
+    context.context.secretConfig,
+    name,
+    maxAge,
+  );
+  context.setCookie(cookie.name, value, cookie.attributes);
 };
 
 const readCookie = async <A>(
-  ctx: GenericEndpointContext,
+  context: GenericEndpointContext,
   name: string,
   schema: Schema.Decoder<A>,
 ): Promise<A | null> => {
-  const value = ctx.getCookie(ctx.context.createAuthCookie(name).name);
+  const value = context.getCookie(context.context.createAuthCookie(name).name);
   if (value === null || value === undefined || value.length === 0) {
     return null;
   }
 
   return Option.getOrNull(
     Schema.decodeUnknownOption(schema)(
-      await symmetricDecodeJWT(value, ctx.context.secretConfig, name),
+      await symmetricDecodeJWT(value, context.context.secretConfig, name),
     ),
   );
 };
 
-const clearCookie = (ctx: GenericEndpointContext, name: string) => {
-  const cookie = ctx.context.createAuthCookie(name, { maxAge: 0 });
-  ctx.setCookie(cookie.name, "", cookie.attributes);
+const clearCookie = (context: GenericEndpointContext, name: string) => {
+  const cookie = context.context.createAuthCookie(name, { maxAge: 0 });
+  context.setCookie(cookie.name, "", cookie.attributes);
 };
 
 /** The account behind an address that nobody confirmed yet, with its password hashes if any. */
-const findUnconfirmed = async (ctx: GenericEndpointContext, email: string) => {
-  const found = await ctx.context.internalAdapter.findUserByEmail(email.toLowerCase(), {
+const findUnconfirmed = async (context: GenericEndpointContext, email: string) => {
+  const found = await context.context.internalAdapter.findUserByEmail(email.toLowerCase(), {
     includeAccounts: true,
   });
   if (found === null || found.user.emailVerified) {
@@ -85,7 +91,9 @@ const findUnconfirmed = async (ctx: GenericEndpointContext, email: string) => {
   const passwordHash = credential?.password ?? null;
   const pending =
     passwordHash === null
-      ? await ctx.context.internalAdapter.findVerificationValue(chosenPasswordIdentifier(userId))
+      ? await context.context.internalAdapter.findVerificationValue(
+          chosenPasswordIdentifier(userId),
+        )
       : null;
   const now = await Effect.runPromise(DateTime.now);
 
@@ -101,20 +109,20 @@ const findUnconfirmed = async (ctx: GenericEndpointContext, email: string) => {
 
 /** Makes `passwordHash` the only password of the account. */
 const setPassword = async (
-  ctx: GenericEndpointContext,
+  context: GenericEndpointContext,
   account: { readonly hasCredential: boolean; readonly userId: string },
   passwordHash: string,
 ) => {
   // A password that was cleared leaves its row, and sign-in reads only one.
   if (!account.hasCredential) {
-    await ctx.context.internalAdapter.linkAccount({
+    await context.context.internalAdapter.linkAccount({
       accountId: account.userId,
       password: passwordHash,
       providerId: "credential",
       userId: account.userId,
     });
   } else {
-    await ctx.context.internalAdapter.updatePassword(account.userId, passwordHash);
+    await context.context.internalAdapter.updatePassword(account.userId, passwordHash);
   }
 };
 
@@ -142,25 +150,25 @@ export const dropUnconfirmedAccess = async (
 };
 
 /** After a sign-up, or a sign-in refused because the address is not confirmed yet. */
-export const rememberChosenPassword = async (ctx: GenericEndpointContext) => {
-  const body = Schema.decodeUnknownOption(Credentials)(ctx.body);
-  if (Option.isNone(body)) {
+export const rememberChosenPassword = async (context: GenericEndpointContext) => {
+  const maybeCredentials = Schema.decodeUnknownOption(Credentials)(context.body);
+  if (Option.isNone(maybeCredentials)) {
     return;
   }
 
-  const email = body.value.email.toLowerCase();
-  const passwordHash = await ctx.context.password.hash(body.value.password);
+  const email = maybeCredentials.value.email.toLowerCase();
+  const passwordHash = await context.context.password.hash(maybeCredentials.value.password);
   await writeCookie(
-    ctx,
+    context,
     CHOSEN_PASSWORD_COOKIE_NAME,
     { email, passwordHash },
     CHOSEN_PASSWORD_SECONDS,
   );
 
-  const account = await findUnconfirmed(ctx, email);
+  const account = await findUnconfirmed(context, email);
   if (account !== null && account.passwordHash === null) {
     const now = await Effect.runPromise(DateTime.now);
-    await ctx.context.internalAdapter.createVerificationValue({
+    await context.context.internalAdapter.createVerificationValue({
       expiresAt: DateTime.toDate(DateTime.add(now, { seconds: CHOSEN_PASSWORD_SECONDS })),
       identifier: chosenPasswordIdentifier(account.userId),
       value: passwordHash,
@@ -169,16 +177,18 @@ export const rememberChosenPassword = async (ctx: GenericEndpointContext) => {
 };
 
 /** Before a confirmation link is accepted. */
-export const checkConfirmationLink = async (ctx: GenericEndpointContext, loginUrl: string) => {
-  const query = Schema.decodeUnknownOption(LinkQuery)(ctx.query);
-  const link = Option.isSome(query)
-    ? Schema.decodeUnknownOption(LinkToken)(await verifyJWT(query.value.token, ctx.context.secret))
+export const checkConfirmationLink = async (context: GenericEndpointContext, loginUrl: string) => {
+  const maybeQuery = Schema.decodeUnknownOption(LinkQuery)(context.query);
+  const link = Option.isSome(maybeQuery)
+    ? Schema.decodeUnknownOption(LinkToken)(
+        await verifyJWT(maybeQuery.value.token, context.context.secret),
+      )
     : Option.none();
   if (Option.isNone(link) || link.value.updateTo !== undefined) {
     return;
   }
 
-  const account = await findUnconfirmed(ctx, link.value.email);
+  const account = await findUnconfirmed(context, link.value.email);
   if (
     account === null ||
     (link.value.userId !== undefined && link.value.userId !== account.userId)
@@ -186,49 +196,49 @@ export const checkConfirmationLink = async (ctx: GenericEndpointContext, loginUr
     return;
   }
 
-  const chosen = await readCookie(ctx, CHOSEN_PASSWORD_COOKIE_NAME, ChosenPassword);
+  const chosen = await readCookie(context, CHOSEN_PASSWORD_COOKIE_NAME, ChosenPassword);
   if (chosen !== null && chosen.email === link.value.email.toLowerCase()) {
     // The password chosen in this browser wins over one someone else set on the account.
-    await setPassword(ctx, account, chosen.passwordHash);
-    clearCookie(ctx, CHOSEN_PASSWORD_COOKIE_NAME);
+    await setPassword(context, account, chosen.passwordHash);
+    clearCookie(context, CHOSEN_PASSWORD_COOKIE_NAME);
 
     return;
   }
 
   if (account.passwordHash !== null || account.chosenPasswordHash !== null) {
     await writeCookie(
-      ctx,
+      context,
       OPENED_LINK_COOKIE_NAME,
       { userId: account.userId },
       OPENED_LINK_SECONDS,
     );
-    throw ctx.redirect(loginUrl);
+    throw context.redirect(loginUrl);
   }
 };
 
 /** Before a password sign-in: confirms the address if this browser opened the link for it. */
-export const confirmWithPassword = async (ctx: GenericEndpointContext) => {
-  const opened = await readCookie(ctx, OPENED_LINK_COOKIE_NAME, OpenedLink);
-  const body = Schema.decodeUnknownOption(Credentials)(ctx.body);
-  if (opened === null || Option.isNone(body)) {
+export const confirmWithPassword = async (context: GenericEndpointContext) => {
+  const opened = await readCookie(context, OPENED_LINK_COOKIE_NAME, OpenedLink);
+  const maybeCredentials = Schema.decodeUnknownOption(Credentials)(context.body);
+  if (opened === null || Option.isNone(maybeCredentials)) {
     return;
   }
 
-  const account = await findUnconfirmed(ctx, body.value.email);
+  const account = await findUnconfirmed(context, maybeCredentials.value.email);
   const hash = account?.passwordHash ?? account?.chosenPasswordHash ?? null;
   if (
     account === null ||
     hash === null ||
     account.userId !== opened.userId ||
-    !(await ctx.context.password.verify({ hash, password: body.value.password }))
+    !(await context.context.password.verify({ hash, password: maybeCredentials.value.password }))
   ) {
     return;
   }
 
-  await setPassword(ctx, account, hash);
-  await dropUnconfirmedAccess(ctx.context, account.userId);
-  await ctx.context.internalAdapter.updateUser(account.userId, { emailVerified: true });
-  clearCookie(ctx, OPENED_LINK_COOKIE_NAME);
+  await setPassword(context, account, hash);
+  await dropUnconfirmedAccess(context.context, account.userId);
+  await context.context.internalAdapter.updateUser(account.userId, { emailVerified: true });
+  clearCookie(context, OPENED_LINK_COOKIE_NAME);
 };
 
 /**

@@ -39,7 +39,7 @@ export interface PealButtonOptions<M, C extends View.Children<M> = []> {
 }
 
 /** Pill button built on `effect/ui/kit`'s `Button` with Peal tokens. */
-export const PealButton = <M, C extends View.Children<M> = []>(
+export const pealButton = <M, C extends View.Children<M> = []>(
   h: Html.H<M>,
   options: PealButtonOptions<M, C>,
 ) => {

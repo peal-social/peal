@@ -167,6 +167,7 @@ const openedOptions = (platform: SocialPlatform, loaded: LoadedSettings) => {
 };
 
 const decodeTargetOptions = Schema.decodeUnknownOption(TargetOptionsSchema);
+
 const hasSettings = (options: TargetOptions): boolean => Object.keys(options).length > 1;
 
 /**

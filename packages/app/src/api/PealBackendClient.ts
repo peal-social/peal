@@ -473,6 +473,7 @@ const normalizeOrigin = (raw: string | undefined): string =>
   stripTrailingSlashes((raw ?? "").trim());
 
 const envApiBaseUrl = (): string => normalizeOrigin(import.meta.env.VITE_PEAL_API_URL);
+
 const envAppBaseUrl = (): string => normalizeOrigin(import.meta.env.VITE_PEAL_APP_URL);
 
 let runtimeApiBaseUrl = "";
@@ -583,10 +584,10 @@ export const defaultApiHeaders = (workspaceId?: string): Headers.Headers => {
     "content-type": "application/json",
     ...currentPostHogSessionHeader(),
   });
-  const ws = workspaceId ?? activeWorkspaceHeaderId;
+  const workspace = workspaceId ?? activeWorkspaceHeaderId;
 
-  if (ws.length > 0) {
-    headers = Headers.set(headers, "x-peal-workspace-id", ws);
+  if (workspace.length > 0) {
+    headers = Headers.set(headers, "x-peal-workspace-id", workspace);
   }
 
   // Local dev opt-in only; dot-access `import.meta.env.DEV` guarantees Vite strips this branch from production bundles.
@@ -697,9 +698,9 @@ const runBrowserRequest = async <A>(
   makeRequest: () => HttpClientRequest.HttpClientRequest,
   schema: Schema.Decoder<A, never>,
 ): Promise<A | null> => {
-  const res = await runBrowserRequestResult(makeRequest, schema);
+  const result = await runBrowserRequestResult(makeRequest, schema);
 
-  return res.ok ? res.data : null;
+  return result.ok ? result.data : null;
 };
 
 const postAuthJson = <A, Body>(
@@ -709,20 +710,29 @@ const postAuthJson = <A, Body>(
   extraHeaders?: Readonly<Record<string, string>>,
 ): Promise<RemoteResult<A>> =>
   runBrowserRequestResult(() => {
-    const req = HttpClientRequest.post(apiUrl(path)).pipe(
+    const request = HttpClientRequest.post(apiUrl(path)).pipe(
       HttpClientRequest.setHeader("content-type", "application/json"),
       HttpClientRequest.bodyJsonUnsafe(body),
     );
 
-    return extraHeaders !== undefined ? HttpClientRequest.setHeaders(req, extraHeaders) : req;
+    return extraHeaders !== undefined
+      ? HttpClientRequest.setHeaders(request, extraHeaders)
+      : request;
   }, schema);
 
 const workspaceRequest = <A, Body = never>(
-  method: "DELETE" | "GET" | "POST" | "PUT",
   workspaceId: string,
-  path: string,
-  schema: Schema.Decoder<A, never>,
-  body?: Body,
+  {
+    body,
+    method,
+    path,
+    schema,
+  }: {
+    readonly body?: Body | undefined;
+    readonly method: "DELETE" | "GET" | "POST" | "PUT";
+    readonly path: string;
+    readonly schema: Schema.Decoder<A, never>;
+  },
 ): Promise<RemoteResult<A>> =>
   runBrowserRequestResult(() => {
     const url = apiUrl(path);
@@ -766,35 +776,35 @@ export const bootRuntimeConfig = (): Promise<RuntimePublicConfig | null> => {
   cachedRuntimeConfigPromise = (async () => {
     const configUrl =
       resolveApiBaseUrl().length > 0 ? apiUrl("/api/config") : appUrl("/api/config");
-    const cfg = await runBrowserRequest(
+    const config = await runBrowserRequest(
       () => HttpClientRequest.get(configUrl),
       RuntimePublicConfigSchema,
     );
 
-    if (cfg === null) {
+    if (config === null) {
       cachedRuntimeConfigPromise = null;
       return null;
     }
 
-    if (cfg.apiUrl.trim().length > 0 && envApiBaseUrl().length === 0) {
-      runtimeApiBaseUrl = normalizeOrigin(cfg.apiUrl);
+    if (config.apiUrl.trim().length > 0 && envApiBaseUrl().length === 0) {
+      runtimeApiBaseUrl = normalizeOrigin(config.apiUrl);
     }
-    if (cfg.appUrl.trim().length > 0 && envAppBaseUrl().length === 0) {
-      runtimeAppBaseUrl = normalizeOrigin(cfg.appUrl);
+    if (config.appUrl.trim().length > 0 && envAppBaseUrl().length === 0) {
+      runtimeAppBaseUrl = normalizeOrigin(config.appUrl);
     }
 
-    if (cfg.posthogPublicKey !== null) {
-      const normalizedProxy = stripTrailingSlashes(cfg.posthogProxyPath);
+    if (config.posthogPublicKey !== null) {
+      const normalizedProxy = stripTrailingSlashes(config.posthogProxyPath);
       const relayHost = normalizedProxy.startsWith("/")
         ? `${apiUrl(normalizedProxy)}/`
         : `${normalizedProxy}/`;
       configurePostHog({
-        apiKey: cfg.posthogPublicKey,
+        apiKey: config.posthogPublicKey,
         relayHost,
       });
     }
 
-    return cfg;
+    return config;
   })();
 
   return cachedRuntimeConfigPromise;
@@ -818,7 +828,7 @@ export const fetchEnterpriseState = (workspaceId: string): Promise<EnterpriseBac
 export const fetchWorkspaceMediaRemote = async (
   workspaceId: string,
 ): Promise<readonly WorkspaceMediaAssetRemote[] | null> => {
-  const res = await runBrowserRequest(
+  const result = await runBrowserRequest(
     () =>
       HttpClientRequest.get(apiUrl(`/api/media/${encodeURIComponent(workspaceId)}`)).pipe(
         HttpClientRequest.setHeaders(defaultApiHeaders(workspaceId)),
@@ -826,7 +836,7 @@ export const fetchWorkspaceMediaRemote = async (
     WorkspaceMediaListResponseSchema,
   );
 
-  return res === null ? null : res.mediaAssets;
+  return result === null ? null : result.mediaAssets;
 };
 
 /** Most files one lookup by ID may ask for. */
@@ -855,9 +865,9 @@ export const fetchMediaByIdRemote = async (
     ),
   );
 
-  return results.some((res) => res === null)
+  return results.some((result) => result === null)
     ? null
-    : results.flatMap((res) => res?.mediaAssets ?? []);
+    : results.flatMap((result) => result?.mediaAssets ?? []);
 };
 
 export const saveSamlConfigRemote = (
@@ -872,45 +882,41 @@ export const saveSamlConfigRemote = (
     readonly metadataUrl: string;
   },
 ): Promise<RemoteResult<typeof SamlSaveResponseSchema.Type>> =>
-  workspaceRequest(
-    "PUT",
-    workspaceId,
-    `/api/enterprise/${encodeURIComponent(workspaceId)}/saml`,
-    SamlSaveResponseSchema,
+  workspaceRequest(workspaceId, {
     body,
-  );
+    method: "PUT",
+    path: `/api/enterprise/${encodeURIComponent(workspaceId)}/saml`,
+    schema: SamlSaveResponseSchema,
+  });
 
 export const verifySamlDomainRemote = (
   workspaceId: string,
 ): Promise<RemoteResult<SamlVerifyDomainResponse>> =>
-  workspaceRequest(
-    "POST",
-    workspaceId,
-    `/api/enterprise/${encodeURIComponent(workspaceId)}/saml/verify-domain`,
-    SamlVerifyDomainResponseSchema,
-  );
+  workspaceRequest(workspaceId, {
+    method: "POST",
+    path: `/api/enterprise/${encodeURIComponent(workspaceId)}/saml/verify-domain`,
+    schema: SamlVerifyDomainResponseSchema,
+  });
 
 export const toggleScimRemote = (
   workspaceId: string,
   enabled: boolean,
 ): Promise<RemoteResult<{ readonly scim: EnterpriseBackendScim }>> =>
-  workspaceRequest(
-    "POST",
-    workspaceId,
-    `/api/enterprise/${encodeURIComponent(workspaceId)}/scim/toggle`,
-    ScimToggleResponseSchema,
-    { enabled },
-  );
+  workspaceRequest(workspaceId, {
+    body: { enabled },
+    method: "POST",
+    path: `/api/enterprise/${encodeURIComponent(workspaceId)}/scim/toggle`,
+    schema: ScimToggleResponseSchema,
+  });
 
 export const rotateScimTokenRemote = (
   workspaceId: string,
 ): Promise<RemoteResult<{ readonly scim: EnterpriseBackendScim; readonly token: string }>> =>
-  workspaceRequest(
-    "POST",
-    workspaceId,
-    `/api/enterprise/${encodeURIComponent(workspaceId)}/scim/rotate-token`,
-    ScimRotateResponseSchema,
-  );
+  workspaceRequest(workspaceId, {
+    method: "POST",
+    path: `/api/enterprise/${encodeURIComponent(workspaceId)}/scim/rotate-token`,
+    schema: ScimRotateResponseSchema,
+  });
 
 export const registerOAuthAppRemote = (
   workspaceId: string,
@@ -921,35 +927,32 @@ export const registerOAuthAppRemote = (
     readonly clientSecret: string | null;
   }>
 > =>
-  workspaceRequest(
-    "POST",
-    workspaceId,
-    `/api/enterprise/${encodeURIComponent(workspaceId)}/oauth-apps`,
-    RegisterOAuthAppResponseSchema,
+  workspaceRequest(workspaceId, {
     body,
-  );
+    method: "POST",
+    path: `/api/enterprise/${encodeURIComponent(workspaceId)}/oauth-apps`,
+    schema: RegisterOAuthAppResponseSchema,
+  });
 
 export const revokeOAuthAppRemote = (
   workspaceId: string,
   appId: string,
 ): Promise<RemoteResult<unknown>> =>
-  workspaceRequest(
-    "POST",
-    workspaceId,
-    `/api/enterprise/${encodeURIComponent(workspaceId)}/oauth-apps/${encodeURIComponent(appId)}/revoke`,
-    OkAckSchema,
-  );
+  workspaceRequest(workspaceId, {
+    method: "POST",
+    path: `/api/enterprise/${encodeURIComponent(workspaceId)}/oauth-apps/${encodeURIComponent(appId)}/revoke`,
+    schema: OkAckSchema,
+  });
 
 export const deleteOAuthAppRemote = (
   workspaceId: string,
   appId: string,
 ): Promise<RemoteResult<unknown>> =>
-  workspaceRequest(
-    "DELETE",
-    workspaceId,
-    `/api/enterprise/${encodeURIComponent(workspaceId)}/oauth-apps/${encodeURIComponent(appId)}`,
-    OkAckSchema,
-  );
+  workspaceRequest(workspaceId, {
+    method: "DELETE",
+    path: `/api/enterprise/${encodeURIComponent(workspaceId)}/oauth-apps/${encodeURIComponent(appId)}`,
+    schema: OkAckSchema,
+  });
 
 export const createApiKeyRemote = (
   workspaceId: string,
@@ -960,31 +963,34 @@ export const createApiKeyRemote = (
     readonly secret: string;
   }>
 > =>
-  workspaceRequest(
-    "POST",
-    workspaceId,
-    `/api/enterprise/${encodeURIComponent(workspaceId)}/api-keys`,
-    CreateApiKeyResponseSchema,
+  workspaceRequest(workspaceId, {
     body,
-  );
+    method: "POST",
+    path: `/api/enterprise/${encodeURIComponent(workspaceId)}/api-keys`,
+    schema: CreateApiKeyResponseSchema,
+  });
 
 export const revokeApiKeyRemote = (
   workspaceId: string,
   keyId: string,
 ): Promise<RemoteResult<unknown>> =>
-  workspaceRequest(
-    "DELETE",
-    workspaceId,
-    `/api/enterprise/${encodeURIComponent(workspaceId)}/api-keys/${encodeURIComponent(keyId)}`,
-    OkAckSchema,
-  );
+  workspaceRequest(workspaceId, {
+    method: "DELETE",
+    path: `/api/enterprise/${encodeURIComponent(workspaceId)}/api-keys/${encodeURIComponent(keyId)}`,
+    schema: OkAckSchema,
+  });
 
 export const bootstrapWorkspaceRemote = (body: {
   readonly name: string;
   readonly slug: string;
   readonly timeZone?: string;
 }): Promise<RemoteResult<BootstrapWorkspaceResponse>> =>
-  workspaceRequest("POST", "", "/api/workspaces/bootstrap", BootstrapWorkspaceResponseSchema, body);
+  workspaceRequest("", {
+    body,
+    method: "POST",
+    path: "/api/workspaces/bootstrap",
+    schema: BootstrapWorkspaceResponseSchema,
+  });
 
 export const startBillingCheckoutRemote = (
   workspaceId: string,
@@ -995,37 +1001,34 @@ export const startBillingCheckoutRemote = (
     readonly tier: "pro" | "agency" | "scale";
   },
 ): Promise<RemoteResult<typeof BillingUrlResponseSchema.Type>> =>
-  workspaceRequest(
-    "POST",
-    workspaceId,
-    `/api/billing/${encodeURIComponent(workspaceId)}/checkout`,
-    BillingUrlResponseSchema,
+  workspaceRequest(workspaceId, {
     body,
-  );
+    method: "POST",
+    path: `/api/billing/${encodeURIComponent(workspaceId)}/checkout`,
+    schema: BillingUrlResponseSchema,
+  });
 
 export const saveKeptAccountsRemote = (
   workspaceId: string,
   accountIds: readonly string[],
 ): Promise<RemoteResult<unknown>> =>
-  workspaceRequest(
-    "POST",
-    workspaceId,
-    `/api/billing/${encodeURIComponent(workspaceId)}/keep-accounts`,
-    OkAckSchema,
-    { accountIds },
-  );
+  workspaceRequest(workspaceId, {
+    body: { accountIds },
+    method: "POST",
+    path: `/api/billing/${encodeURIComponent(workspaceId)}/keep-accounts`,
+    schema: OkAckSchema,
+  });
 
 export const openBillingPortalRemote = (
   workspaceId: string,
   returnUrl?: string,
 ): Promise<RemoteResult<typeof BillingUrlResponseSchema.Type>> =>
-  workspaceRequest(
-    "POST",
-    workspaceId,
-    `/api/billing/${encodeURIComponent(workspaceId)}/portal`,
-    BillingUrlResponseSchema,
-    returnUrl !== undefined ? { returnUrl } : {},
-  );
+  workspaceRequest(workspaceId, {
+    body: returnUrl !== undefined ? { returnUrl } : {},
+    method: "POST",
+    path: `/api/billing/${encodeURIComponent(workspaceId)}/portal`,
+    schema: BillingUrlResponseSchema,
+  });
 
 export const withdrawBillingContractRemote = (
   workspaceId: string,
@@ -1034,13 +1037,12 @@ export const withdrawBillingContractRemote = (
     readonly consumerName: string;
   },
 ): Promise<RemoteResult<typeof BillingWithdrawResponseSchema.Type>> =>
-  workspaceRequest(
-    "POST",
-    workspaceId,
-    `/api/billing/${encodeURIComponent(workspaceId)}/withdraw`,
-    BillingWithdrawResponseSchema,
+  workspaceRequest(workspaceId, {
     body,
-  );
+    method: "POST",
+    path: `/api/billing/${encodeURIComponent(workspaceId)}/withdraw`,
+    schema: BillingWithdrawResponseSchema,
+  });
 
 export const startSocialOAuthRemote = (
   workspaceId: string,
@@ -1048,28 +1050,26 @@ export const startSocialOAuthRemote = (
   returnTo?: string,
   loginKind?: LinkedInLoginKind,
 ): Promise<RemoteResult<{ readonly authorizationUrl: string; readonly state: string }>> =>
-  workspaceRequest(
-    "POST",
-    workspaceId,
-    `/api/oauth/${encodeURIComponent(workspaceId)}/social/${platform}/start`,
-    OAuthStartResponseSchema,
-    {
+  workspaceRequest(workspaceId, {
+    body: {
       ...(loginKind !== undefined ? { loginKind } : {}),
       ...(returnTo !== undefined ? { returnTo } : {}),
     },
-  );
+    method: "POST",
+    path: `/api/oauth/${encodeURIComponent(workspaceId)}/social/${platform}/start`,
+    schema: OAuthStartResponseSchema,
+  });
 
 export const connectBlueskyRemote = (
   workspaceId: string,
   body: { readonly appPassword: string; readonly identifier: string; readonly serviceUrl?: string },
 ): Promise<RemoteResult<typeof BlueskyConnectResponseSchema.Type>> =>
-  workspaceRequest(
-    "POST",
-    workspaceId,
-    `/api/oauth/${encodeURIComponent(workspaceId)}/social/bluesky/connect`,
-    BlueskyConnectResponseSchema,
+  workspaceRequest(workspaceId, {
     body,
-  );
+    method: "POST",
+    path: `/api/oauth/${encodeURIComponent(workspaceId)}/social/bluesky/connect`,
+    schema: BlueskyConnectResponseSchema,
+  });
 
 export const getByoXAppRemote = (workspaceId: string): Promise<ByoXAppState | null> =>
   runBrowserRequest(
@@ -1084,34 +1084,31 @@ export const saveByoXAppRemote = (
   workspaceId: string,
   body: { readonly clientId: string; readonly clientSecret: string },
 ): Promise<RemoteResult<ByoXAppState>> =>
-  workspaceRequest(
-    "PUT",
-    workspaceId,
-    `/api/oauth/${encodeURIComponent(workspaceId)}/social/x/byo-app`,
-    ByoXAppResponseSchema,
+  workspaceRequest(workspaceId, {
     body,
-  );
+    method: "PUT",
+    path: `/api/oauth/${encodeURIComponent(workspaceId)}/social/x/byo-app`,
+    schema: ByoXAppResponseSchema,
+  });
 
 export const deleteByoXAppRemote = (workspaceId: string): Promise<RemoteResult<ByoXAppState>> =>
-  workspaceRequest(
-    "DELETE",
-    workspaceId,
-    `/api/oauth/${encodeURIComponent(workspaceId)}/social/x/byo-app`,
-    ByoXAppResponseSchema,
-  );
+  workspaceRequest(workspaceId, {
+    method: "DELETE",
+    path: `/api/oauth/${encodeURIComponent(workspaceId)}/social/x/byo-app`,
+    schema: ByoXAppResponseSchema,
+  });
 
 export const startAdOAuthRemote = (
   workspaceId: string,
   network: AdNetwork,
   returnTo?: string,
 ): Promise<RemoteResult<{ readonly authorizationUrl: string; readonly state: string }>> =>
-  workspaceRequest(
-    "POST",
-    workspaceId,
-    `/api/oauth/${encodeURIComponent(workspaceId)}/ads/${network}/start`,
-    OAuthStartResponseSchema,
-    returnTo !== undefined ? { returnTo } : {},
-  );
+  workspaceRequest(workspaceId, {
+    body: returnTo !== undefined ? { returnTo } : {},
+    method: "POST",
+    path: `/api/oauth/${encodeURIComponent(workspaceId)}/ads/${network}/start`,
+    schema: OAuthStartResponseSchema,
+  });
 
 export const createReviewBatchRemote = (
   workspaceId: string,
@@ -1122,13 +1119,12 @@ export const createReviewBatchRemote = (
     readonly title: string;
   },
 ): Promise<RemoteResult<typeof CreateReviewBatchResponseSchema.Type>> =>
-  workspaceRequest(
-    "POST",
-    workspaceId,
-    `/api/workspaces/${encodeURIComponent(workspaceId)}/review-batches`,
-    CreateReviewBatchResponseSchema,
+  workspaceRequest(workspaceId, {
     body,
-  );
+    method: "POST",
+    path: `/api/workspaces/${encodeURIComponent(workspaceId)}/review-batches`,
+    schema: CreateReviewBatchResponseSchema,
+  });
 
 export const createConnectLinkRemote = (
   workspaceId: string,
@@ -1140,13 +1136,12 @@ export const createConnectLinkRemote = (
     readonly maxUses?: number;
   },
 ): Promise<RemoteResult<typeof CreateConnectLinkResponseSchema.Type>> =>
-  workspaceRequest(
-    "POST",
-    workspaceId,
-    `/api/workspaces/${encodeURIComponent(workspaceId)}/connect-links`,
-    CreateConnectLinkResponseSchema,
+  workspaceRequest(workspaceId, {
     body,
-  );
+    method: "POST",
+    path: `/api/workspaces/${encodeURIComponent(workspaceId)}/connect-links`,
+    schema: CreateConnectLinkResponseSchema,
+  });
 
 export const fetchPublicReviewBatchRemote = (
   token: string,
@@ -1269,18 +1264,17 @@ export const presignAndUploadMediaFile = async (
   file: File,
 ): Promise<RemoteResult<PresignedUploadOutcome>> => {
   const mimeType = file.type || "application/octet-stream";
-  const presignedRes = await workspaceRequest(
-    "POST",
-    workspaceId,
-    "/api/media/presign",
-    PresignResponseSchema,
-    {
+  const presignedRes = await workspaceRequest(workspaceId, {
+    body: {
       byteSize: file.size,
       filename: file.name,
       mimeType,
       workspaceId,
     },
-  );
+    method: "POST",
+    path: "/api/media/presign",
+    schema: PresignResponseSchema,
+  });
 
   if (!presignedRes.ok) {
     return presignedRes;
@@ -1309,7 +1303,7 @@ export const presignAndUploadMediaFile = async (
   const uploadResult = await Effect.runPromise(
     Effect.gen(function* () {
       const client = yield* HttpClient.HttpClient;
-      const req = HttpClientRequest.put(resolvedUploadUrl).pipe(
+      const request = HttpClientRequest.put(resolvedUploadUrl).pipe(
         HttpClientRequest.setHeaders(Headers.fromInput(safeHeaders)),
         HttpClientRequest.setBody(
           HttpBody.raw(file, {
@@ -1318,24 +1312,24 @@ export const presignAndUploadMediaFile = async (
           }),
         ),
       );
-      const res = yield* client.execute(req);
+      const response = yield* client.execute(request);
 
-      if (res.status >= 200 && res.status < 300) {
+      if (response.status >= 200 && response.status < 300) {
         return { ok: true as const };
       }
 
-      const body = yield* res.json.pipe(Effect.orElseSucceed(() => null));
+      const body = yield* response.json.pipe(Effect.orElseSucceed(() => null));
 
       return {
         error:
           body !== null
             ? extractErrorFromParsedBody(
                 Schema.decodeUnknownOption(ErrorBodySchema)(body),
-                res.status,
+                response.status,
               )
-            : `Upload failed with HTTP ${String(res.status)}`,
+            : `Upload failed with HTTP ${String(response.status)}`,
         ok: false as const,
-        status: res.status,
+        status: response.status,
       };
     }).pipe(
       Effect.provide(uploadLayer),
@@ -1389,11 +1383,15 @@ export const fetchBrowserSessionRemote = async (): Promise<BrowserSessionState |
   return result.ok ? result.data : null;
 };
 
-export const signInWithEmailRemote = async (
-  email: string,
-  password: string,
-  oauthQuery?: string,
-): Promise<RemoteResult<typeof AuthSignInResponseSchema.Type>> => {
+export const signInWithEmailRemote = async ({
+  email,
+  oauthQuery,
+  password,
+}: {
+  readonly email: string;
+  readonly oauthQuery?: string | undefined;
+  readonly password: string;
+}): Promise<RemoteResult<typeof AuthSignInResponseSchema.Type>> => {
   const trimmedOAuth = oauthQuery?.trim() ?? "";
   const result = await postAuthJson(
     "/api/auth/sign-in/email",
@@ -1462,14 +1460,21 @@ export const verifyTwoFactorBackupCodeRemote = async (
   return result;
 };
 
-export const signUpWithEmailRemote = async (
-  name: string,
-  email: string,
-  password: string,
-  callbackURL?: string,
-  oauthQuery?: string,
-  termsAcceptedVersion?: string,
-): Promise<RemoteResult<typeof AuthSignInResponseSchema.Type>> => {
+export const signUpWithEmailRemote = async ({
+  callbackURL,
+  email,
+  name,
+  oauthQuery,
+  password,
+  termsAcceptedVersion,
+}: {
+  readonly callbackURL?: string | undefined;
+  readonly email: string;
+  readonly name: string;
+  readonly oauthQuery?: string | undefined;
+  readonly password: string;
+  readonly termsAcceptedVersion?: string | undefined;
+}): Promise<RemoteResult<typeof AuthSignInResponseSchema.Type>> => {
   const trimmedOAuth = oauthQuery?.trim() ?? "";
   const trimmedTermsVersion = termsAcceptedVersion?.trim() ?? "";
   const result = await postAuthJson(
@@ -1500,8 +1505,10 @@ export const signUpWithEmailRemote = async (
 
 export const initiateSocialSignInRemote = (
   provider: "google" | "github",
-  callbackURL: string,
-  oauthQuery?: string,
+  {
+    callbackURL,
+    oauthQuery,
+  }: { readonly callbackURL: string; readonly oauthQuery?: string | undefined },
 ): Promise<RemoteResult<typeof RedirectUrlResponseSchema.Type>> => {
   const trimmedOAuth = oauthQuery?.trim() ?? "";
 
@@ -1529,8 +1536,10 @@ export const initiateSocialLinkRemote = (
 
 export const initiateSamlSsoRemote = (
   domain: string,
-  callbackURL: string,
-  oauthQuery?: string,
+  {
+    callbackURL,
+    oauthQuery,
+  }: { readonly callbackURL: string; readonly oauthQuery?: string | undefined },
 ): Promise<RemoteResult<typeof RedirectUrlResponseSchema.Type>> => {
   const trimmedOAuth = oauthQuery?.trim() ?? "";
 
@@ -1559,11 +1568,15 @@ export const fetchOAuthConsentDetailsRemote = (
     OAuthConsentDetailsSchema,
   );
 
-export const submitOAuthConsentRemote = (
-  accept: boolean,
-  oauthQuery: string,
-  workspaceId: string,
-): Promise<RemoteResult<typeof RedirectUrlResponseSchema.Type>> =>
+export const submitOAuthConsentRemote = ({
+  accept,
+  oauthQuery,
+  workspaceId,
+}: {
+  readonly accept: boolean;
+  readonly oauthQuery: string;
+  readonly workspaceId: string;
+}): Promise<RemoteResult<typeof RedirectUrlResponseSchema.Type>> =>
   postAuthJson(
     "/api/auth/oauth2/consent",
     { accept, oauth_query: oauthQuery, ...(accept ? { workspace_id: workspaceId } : {}) },
@@ -1579,18 +1592,21 @@ const oauthGrantsPath = (workspaceId: string): string =>
 export const fetchOAuthGrantsRemote = (
   workspaceId: string,
 ): Promise<RemoteResult<{ readonly grants: readonly OAuthGrantRemote[] }>> =>
-  workspaceRequest("GET", workspaceId, oauthGrantsPath(workspaceId), OAuthGrantListSchema);
+  workspaceRequest(workspaceId, {
+    method: "GET",
+    path: oauthGrantsPath(workspaceId),
+    schema: OAuthGrantListSchema,
+  });
 
 export const revokeOAuthGrantRemote = (
   workspaceId: string,
   grantId: string,
 ): Promise<RemoteResult<unknown>> =>
-  workspaceRequest(
-    "DELETE",
-    workspaceId,
-    `${oauthGrantsPath(workspaceId)}/${encodeURIComponent(grantId)}`,
-    OkAckSchema,
-  );
+  workspaceRequest(workspaceId, {
+    method: "DELETE",
+    path: `${oauthGrantsPath(workspaceId)}/${encodeURIComponent(grantId)}`,
+    schema: OkAckSchema,
+  });
 
 export const updateAccountProfileRemote = (name: string): Promise<RemoteResult<unknown>> =>
   postAuthJson("/api/auth/update-user", { name }, OkAckSchema);
@@ -1658,16 +1674,17 @@ const TestWebhookDeliveryResponseSchema = Schema.Struct({
 
 export const sendTestWebhookRemote = (
   workspaceId: string,
-  endpointId: string,
-  eventType = "post.published",
+  {
+    endpointId,
+    eventType = "post.published",
+  }: { readonly endpointId: string; readonly eventType?: string | undefined },
 ): Promise<RemoteResult<typeof TestWebhookDeliveryResponseSchema.Type>> =>
-  workspaceRequest(
-    "POST",
-    workspaceId,
-    `/v1/webhooks/endpoints/${encodeURIComponent(endpointId)}/test`,
-    TestWebhookDeliveryResponseSchema,
-    { eventType },
-  );
+  workspaceRequest(workspaceId, {
+    body: { eventType },
+    method: "POST",
+    path: `/v1/webhooks/endpoints/${encodeURIComponent(endpointId)}/test`,
+    schema: TestWebhookDeliveryResponseSchema,
+  });
 
 export const TikTokCreatorInfoSchema = Schema.Struct({
   canPost: Schema.Boolean,
@@ -1680,6 +1697,7 @@ export const TikTokCreatorInfoSchema = Schema.Struct({
   privacyLevelOptions: Schema.Array(Schema.String),
   stitchDisabled: Schema.Boolean,
 });
+
 const TikTokCreatorInfoResponseSchema = Schema.Struct({
   creatorInfo: TikTokCreatorInfoSchema,
 });
@@ -1695,23 +1713,20 @@ const ThreadsPlacesResponseSchema = Schema.Struct({ places: Schema.Array(Threads
 
 export const fetchThreadsPlacesRemote = (
   workspaceId: string,
-  socialAccountId: string,
-  query: string,
+  { query, socialAccountId }: { readonly query: string; readonly socialAccountId: string },
 ): Promise<RemoteResult<typeof ThreadsPlacesResponseSchema.Type>> =>
-  workspaceRequest(
-    "GET",
-    workspaceId,
-    `/api/oauth/${encodeURIComponent(workspaceId)}/social/${encodeURIComponent(socialAccountId)}/threads/places?q=${encodeURIComponent(query)}`,
-    ThreadsPlacesResponseSchema,
-  );
+  workspaceRequest(workspaceId, {
+    method: "GET",
+    path: `/api/oauth/${encodeURIComponent(workspaceId)}/social/${encodeURIComponent(socialAccountId)}/threads/places?q=${encodeURIComponent(query)}`,
+    schema: ThreadsPlacesResponseSchema,
+  });
 
 export const fetchTikTokCreatorInfoRemote = (
   workspaceId: string,
   socialAccountId: string,
 ): Promise<RemoteResult<typeof TikTokCreatorInfoResponseSchema.Type>> =>
-  workspaceRequest(
-    "GET",
-    workspaceId,
-    `/api/oauth/${encodeURIComponent(workspaceId)}/social/${encodeURIComponent(socialAccountId)}/tiktok/creator-info`,
-    TikTokCreatorInfoResponseSchema,
-  );
+  workspaceRequest(workspaceId, {
+    method: "GET",
+    path: `/api/oauth/${encodeURIComponent(workspaceId)}/social/${encodeURIComponent(socialAccountId)}/tiktok/creator-info`,
+    schema: TikTokCreatorInfoResponseSchema,
+  });

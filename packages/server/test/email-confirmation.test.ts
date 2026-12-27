@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { createEmailVerificationToken } from "better-auth/api";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -15,6 +16,8 @@ const AUTH_SECRET = "synthetic-secret-for-confirmation-links-0001";
 
 const Refusal = Schema.Struct({ code: Schema.String, message: Schema.String });
 
+const currentHour = Effect.map(Clock.currentTimeMillis, (nowMs) => Math.floor(nowMs / 3_600_000));
+
 const confirmationApp = (postgres: string | undefined) =>
   Effect.gen(function* () {
     // Like production: a password only works once the address is confirmed.
@@ -24,10 +27,10 @@ const confirmationApp = (postgres: string | undefined) =>
     });
     const email = `inbox-${crypto.randomUUID().slice(0, 8)}@elsewhere.example`;
     const signUp = async (browser: TestBrowser, password: string) => {
-      const res = await browser.send("/api/auth/sign-up/email", {
+      const response = await browser.send("/api/auth/sign-up/email", {
         body: { email, name: "Synthetic Person", password },
       });
-      expect(res.status).toBe(200);
+      expect(response.status).toBe(200);
       expect((await browser.session()).authenticated).toBe(false);
     };
     const signIn = async (browser: TestBrowser, password: string) =>
@@ -48,6 +51,19 @@ const suite = (postgres: string | undefined) => {
         await openMail(browser);
         expect((await browser.session()).user).toMatchObject({ email, emailVerified: true });
         expect((await signIn(app.newBrowser(), OWN_PASSWORD)).status).toBe(200);
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("brings people back to the app when a sign-in at Google or GitHub expired", () =>
+    Effect.gen(function* () {
+      const { app } = yield* confirmationApp(postgres);
+      yield* Effect.promise(async () => {
+        const response = await app
+          .newBrowser()
+          .send("/api/auth/callback/google?code=synthetic&state=expired");
+        expect(response.status).toBe(302);
+        expect(response.headers.get("location")).toBe(`${APP_URL}/login?error=state_mismatch`);
       });
     }).pipe(Effect.scoped),
   );
@@ -164,7 +180,18 @@ const suite = (postgres: string | undefined) => {
   it.live("leaves a working link in the inbox when someone else used up its mail", () =>
     Effect.gen(function* () {
       const { app, email, mailCount, openMail, signIn, signUp } = yield* confirmationApp(postgres);
+      const startHour = yield* currentHour;
+
+      /** The day's mail is spent, and only a new hour may have added to it. */
+      const expectNoMoreMail = Effect.gen(function* () {
+        const sent = yield* Effect.promise(mailCount);
+        const hour = yield* currentHour;
+        expect(sent).toBeGreaterThanOrEqual(10);
+        expect(sent).toBeLessThanOrEqual(10 + hour - startHour);
+      });
+
       const stranger = app.newBrowser();
+      const inbox = app.newBrowser();
       yield* Effect.promise(() => signUp(stranger, OTHER_PASSWORD));
       yield* Effect.forEach(
         Array.from({ length: 12 }),
@@ -174,13 +201,10 @@ const suite = (postgres: string | undefined) => {
           ),
         { concurrency: 4 },
       );
+      yield* expectNoMoreMail;
+      yield* Effect.promise(() => signUp(inbox, OWN_PASSWORD));
+      yield* expectNoMoreMail;
       yield* Effect.promise(async () => {
-        const sent = await mailCount();
-        expect(sent).toBe(10);
-
-        const inbox = app.newBrowser();
-        await signUp(inbox, OWN_PASSWORD);
-        expect(await mailCount()).toBe(sent);
         await openMail(inbox);
         expect((await inbox.session()).user).toMatchObject({ email, emailVerified: true });
         expect((await signIn(app.newBrowser(), OWN_PASSWORD)).status).toBe(200);
@@ -208,10 +232,10 @@ const suite = (postgres: string | undefined) => {
         expect(await openExpired()).toBe(`${APP_URL}/?error=TOKEN_EXPIRED`);
 
         const askForLink = async (body: Readonly<Record<string, string>>) => {
-          const res = await browser.send("/api/auth/send-verification-email", {
+          const response = await browser.send("/api/auth/send-verification-email", {
             body: { email, ...body },
           });
-          expect(res.status).toBe(200);
+          expect(response.status).toBe(200);
         };
         await askForLink({});
         expect(await openExpired()).toBe(`${APP_URL}/?error=TOKEN_EXPIRED`);

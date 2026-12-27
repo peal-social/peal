@@ -35,6 +35,7 @@ import {
 } from "../src/adapters/social/LinkedInAdapter.ts";
 import { MAX_SOCIAL_MEDIA_BYTES } from "../src/adapters/social/MediaFetch.ts";
 import type { SocialCredentials } from "../src/adapters/social/SocialAdapter.ts";
+import { SocialAdapterRegistry } from "../src/adapters/social/SocialAdapter.ts";
 import { makeThreadsAdapter } from "../src/adapters/social/ThreadsAdapter.ts";
 import { AuthService, AuthServiceLive, SessionLive } from "../src/auth/AuthService.ts";
 import { PealBetterAuthLive } from "../src/auth/EnterpriseAuth.ts";
@@ -81,8 +82,8 @@ const makeCreds = (externalAccountId: string, handle: string): SocialCredentials
   handle,
 });
 
-const decodeRequestText = (req: HttpClientRequest.HttpClientRequest): string =>
-  req.body._tag === "Uint8Array" ? new TextDecoder().decode(req.body.body) : "";
+const decodeRequestText = (request: HttpClientRequest.HttpClientRequest): string =>
+  request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
 
 const makeLiveVerifyHarness = (fakeHttpLayer: Layer.Layer<PublicHttp | HttpClient.HttpClient>) => {
   const base = Layer.mergeAll(
@@ -224,12 +225,12 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           }),
         );
 
-        const fakeHttp = PublicHttpFake((req) => {
-          const webhookId = req.headers["webhook-id"] ?? "";
+        const fakeHttp = PublicHttpFake((request) => {
+          const webhookId = request.headers["webhook-id"] ?? "";
           deliveredWebhookIds.push(webhookId);
-          const decoded = Schema.decodeOption(EnvelopeSchema)(decodeRequestText(req));
-          if (decoded._tag === "Some") {
-            deliveredEventIds.push(decoded.value.event_id);
+          const maybeEnvelope = Schema.decodeOption(EnvelopeSchema)(decodeRequestText(request));
+          if (maybeEnvelope._tag === "Some") {
+            deliveredEventIds.push(maybeEnvelope.value.event_id);
           }
           return { body: '{"ok":true}', status: 200 };
         });
@@ -326,8 +327,8 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
         let tiktokStatus = "PROCESSING_UPLOAD";
         let tiktokPublicIds: readonly string[] = [];
 
-        const fakeHttp = PublicHttpFake((req) => {
-          const url = new URL(req.url);
+        const fakeHttp = PublicHttpFake((request) => {
+          const url = new URL(request.url);
           if (
             (url.hostname === "youtube.googleapis.com" || url.hostname === "www.googleapis.com") &&
             url.pathname.endsWith("/videos")
@@ -633,6 +634,7 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           expect(s5a.restrictedCount).toBe(0);
           const procAfterFirst = yield* store.getJob(ttProcJob);
           expect(procAfterFirst?.status).toBe("pending");
+          expect(procAfterFirst?.lastError).toContain("PROCESSING_UPLOAD");
           expect((yield* mailer.getSentEmails).length).toBe(0);
 
           // Advance past retry backoff; still processing on final attempt -> completes without false alert
@@ -655,19 +657,76 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           });
           const s6 = yield* runLiveVerificationOnce(10);
           expect(s6.restrictedCount).toBe(1);
-          expect((yield* mailer.getSentEmails).length).toBe(1);
+          const downgradeEmails = yield* mailer.getSentEmails;
+          expect(downgradeEmails).toHaveLength(1);
+          expect(downgradeEmails[0]?.email).toMatchObject({
+            failures: [
+              {
+                failureReason: "This video is private on YouTube, but you set the post to public",
+                unconfirmed: true,
+              },
+            ],
+            postPreview: "D19 visibility verification test",
+          });
+
+          // 6b. The network gives no reason and the post left the list -> the alert still goes out
+          yield* seedPublishedTarget({
+            externalPostId: "yt_unlisted_post_1",
+            maxAttempts: 2,
+            options: { platform: "youtube", privacy: "public" },
+            platform: "youtube",
+            postId: "post_yt_left_list",
+            socialAccountId: ytSocId,
+            targetId: "tgt_yt_left_list",
+          });
+          const registry = yield* SocialAdapterRegistry;
+          const s6b = yield* runLiveVerificationOnce(10).pipe(
+            Effect.provideService(SocialAdapterRegistry, {
+              ...registry,
+              get: (platform) => ({
+                ...registry.get(platform),
+                verifyLive: (_credentials, externalPostId) =>
+                  Effect.succeed({
+                    externalPostId,
+                    platform,
+                    publiclyVisible: false,
+                    verified: true,
+                  }),
+              }),
+            }),
+            Effect.provideService(PealApi.Client, {
+              ...peal,
+              WorkspacePosts: { ...peal.WorkspacePosts, get: () => Effect.succeed(null) },
+            }),
+          );
+          expect(s6b.restrictedCount).toBe(1);
+          const unlistedEmails = yield* mailer.getSentEmails;
+          expect(unlistedEmails).toHaveLength(2);
+          expect(unlistedEmails[1]?.email).toMatchObject({
+            failures: [
+              {
+                failureReason:
+                  "The network accepted this post, but it's private or restricted on your profile.",
+              },
+            ],
+            postPreview: "",
+          });
 
           // 7. The same downgrade once the owner's mail of the day is used up -> no alert
-          const to = (yield* mailer.getSentEmails)[0]?.to ?? "";
+          const to = unlistedEmails[0]?.to ?? "";
+          let allowedMails = 0;
           for (let taken = 0; taken < paidDailyMailLimit; taken += 1) {
-            yield* takeOwnerMail({
+            const allowed = yield* takeOwnerMail({
               billingEnabled: false,
               sort: "post",
               store,
               to,
               workspaceId: wsId,
             });
+            allowedMails += allowed ? 1 : 0;
           }
+          // Only the two alerts above counted: a check that finds nothing wrong takes no mail.
+          expect(allowedMails).toBe(paidDailyMailLimit - 2);
           yield* seedPublishedTarget({
             externalPostId: "yt_downgraded_2",
             maxAttempts: 2,
@@ -679,7 +738,7 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           });
           const s7 = yield* runLiveVerificationOnce(10);
           expect(s7.restrictedCount).toBe(1);
-          expect((yield* mailer.getSentEmails).length).toBe(1);
+          expect((yield* mailer.getSentEmails).length).toBe(2);
         }).pipe(Effect.provide(fullLayer));
       }),
   );
@@ -697,18 +756,18 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
         );
 
         let sentCommentary = "";
-        const fakeHttp = PublicHttpFake((req) => {
-          const url = new URL(req.url);
+        const fakeHttp = PublicHttpFake((request) => {
+          const url = new URL(request.url);
           if (
             url.hostname === "api.linkedin.com" &&
             url.pathname === "/rest/posts" &&
-            req.method === "POST"
+            request.method === "POST"
           ) {
-            const parsed = Schema.decodeOption(
+            const maybeLinkedInPost = Schema.decodeOption(
               Schema.fromJsonString(Schema.Struct({ commentary: Schema.String })),
-            )(decodeRequestText(req));
-            if (parsed._tag === "Some") {
-              sentCommentary = parsed.value.commentary;
+            )(decodeRequestText(request));
+            if (maybeLinkedInPost._tag === "Some") {
+              sentCommentary = maybeLinkedInPost.value.commentary;
             }
             return {
               body: "{}",
@@ -741,11 +800,11 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
         const clockMs = DateTime.toEpochMillis(DateTime.makeUnsafe("2027-03-10T14:22:00.000Z"));
         yield* TestClock.setTime(clockMs);
 
-        const fakeHttp = PublicHttpFake((req) => {
-          const url = new URL(req.url);
+        const fakeHttp = PublicHttpFake((request) => {
+          const url = new URL(request.url);
           // Instagram publish + permalink fetch + native list without timestamp
           if (url.hostname === "graph.facebook.com" && url.pathname.endsWith("/media")) {
-            if (req.method === "POST") {
+            if (request.method === "POST") {
               return { body: JSON.stringify({ id: "ig_c_1" }), status: 200 };
             }
             return {
@@ -778,7 +837,7 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           }
           if (
             url.hostname === "graph.threads.net" &&
-            req.method === "GET" &&
+            request.method === "GET" &&
             url.pathname.endsWith("/th_user_1/threads")
           ) {
             return {

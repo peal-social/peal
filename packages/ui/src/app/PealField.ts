@@ -1,6 +1,7 @@
+import * as Array from "effect/Array";
 import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
-import { PealFieldLabel } from "./PealFieldLabel.ts";
+import { pealFieldLabel } from "./PealFieldLabel.ts";
 
 export interface PealInputOptions<M> {
   readonly ariaDescribedBy?: string;
@@ -32,7 +33,7 @@ const joinDescribedBy = (
   const parts = [primary, extra].filter(
     (part): part is string => part !== undefined && part.trim().length > 0,
   );
-  return parts.length > 0 ? parts.join(" ") : undefined;
+  return Array.match(parts, { onEmpty: () => undefined, onNonEmpty: () => parts.join(" ") });
 };
 
 interface FieldFeedback {
@@ -79,7 +80,11 @@ export const resolveFieldFeedback = (options: {
 };
 
 /** @internal Shared error/hint helper paragraph rendering for form fields. */
-export const renderFieldFeedback = <M>(h: Html.H<M>, feedback: FieldFeedback) => {
+export const renderFieldFeedback = <M>(
+  h: Html.H<M>,
+  feedback: FieldFeedback,
+  hintTone: "danger" | "neutral" = "neutral",
+) => {
   if (feedback.error !== undefined) {
     return h.p
       .attrs({ id: feedback.errorId, role: "alert" })
@@ -90,7 +95,11 @@ export const renderFieldFeedback = <M>(h: Html.H<M>, feedback: FieldFeedback) =>
   if (feedback.hint !== undefined) {
     return h.p
       .attr("id", feedback.hintId)
-      .class("text-xs text-gray-500 dark:text-obsidian-400")
+      .class(
+        hintTone === "danger"
+          ? "text-xs text-red-600 dark:text-red-400"
+          : "text-xs text-gray-500 dark:text-obsidian-400",
+      )
       .children(feedback.hint);
   }
 
@@ -98,14 +107,14 @@ export const renderFieldFeedback = <M>(h: Html.H<M>, feedback: FieldFeedback) =>
 };
 
 /** Rounded-xl text input with accessible hint/error wiring. */
-export const PealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
+export const pealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
   const feedback = resolveFieldFeedback(options);
 
   return h.div
     .key(options.id)
     .class(cx("space-y-2", options.className))
     .children(
-      PealFieldLabel(h, options),
+      pealFieldLabel(h, options),
       h.input
         .attrs({
           "aria-describedby": feedback.describedBy,
@@ -151,6 +160,8 @@ export interface PealTextareaOptions<M> {
   readonly error?: string | null;
   readonly hideLabel?: boolean;
   readonly hint?: string;
+  /** "danger" turns the hint red, for a character count over its limit. */
+  readonly hintTone?: "danger" | "neutral";
   readonly id: string;
   readonly label: string;
   readonly maxLength?: number;
@@ -161,14 +172,14 @@ export interface PealTextareaOptions<M> {
 }
 
 /** Rounded-xl multi-line textarea for post drafts and review feedback. */
-export const PealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) => {
+export const pealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) => {
   const feedback = resolveFieldFeedback(options);
 
   return h.div
     .key(options.id)
     .class(cx("space-y-2", options.className))
     .children(
-      PealFieldLabel(h, options),
+      pealFieldLabel(h, options),
       h.textarea
         .attrs({
           "aria-describedby": feedback.describedBy,
@@ -196,6 +207,6 @@ export const PealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) =
         )
         .value(options.value)
         .on("input", ({ value }) => options.onInput(value)),
-      renderFieldFeedback(h, feedback),
+      renderFieldFeedback(h, feedback, options.hintTone),
     );
 };

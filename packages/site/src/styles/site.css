@@ -629,6 +629,11 @@
   text-decoration: var(--shiki-light-text-decoration);
 }
 
+/* GitHub's light comment grey is too faint on the code surface. */
+.astro-code.astro-code-themes span[style*="--shiki-light:#6E7781"] {
+  color: #59636e;
+}
+
 .dark .astro-code.astro-code-themes,
 [data-code-surface="dark"] .astro-code.astro-code-themes {
   color: var(--shiki-dark);
@@ -909,6 +914,11 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
   background-color: var(--muted);
 }
 
+/* Keeps the end of a scrolled line clear of the copy button. */
+.peal-docs-pre > pre {
+  padding-right: 4rem;
+}
+
 .docs-prose :not(pre) > code {
   background-color: var(--monitor-surface-subtle);
   color: var(--monitor-foreground-soft);
@@ -923,6 +933,36 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
   overflow-x: auto;
   margin-bottom: 1.5rem;
   -webkit-overflow-scrolling: touch;
+}
+
+/* A table with more columns to the right fades at that edge until it is scrolled to the end. */
+@property --table-edge-fade {
+  inherits: false;
+  initial-value: 0px;
+  syntax: "<length>";
+}
+
+@keyframes table-edge-fade {
+  from,
+  90% {
+    --table-edge-fade: 2.5rem;
+  }
+
+  to {
+    --table-edge-fade: 0px;
+  }
+}
+
+@supports (animation-timeline: scroll(self inline)) {
+  .docs-table-wrap:not(:focus-visible) {
+    animation: table-edge-fade linear;
+    animation-timeline: scroll(self inline);
+    mask-image: linear-gradient(
+      to left,
+      transparent,
+      black var(--table-edge-fade)
+    );
+  }
 }
 
 .docs-table-wrap:focus-visible {
@@ -1143,6 +1183,12 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
 .docs-prose :not(pre) > code,
 .editorial-prose :not(pre) > code {
   overflow-wrap: anywhere;
+}
+
+/* Table names wrap at their <wbr> hints; `anywhere` would shrink the column and split words. */
+.docs-prose td code,
+.editorial-prose td code {
+  overflow-wrap: break-word;
 }
 
 .docs-prose :is(h1, h2, h3),

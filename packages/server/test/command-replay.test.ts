@@ -17,7 +17,7 @@ import { inAWeek, linkDigestIn, startMemoryServer } from "./support/memory-serve
 
 const founder = "usr_founder";
 /** The id Peal gives the workspace this founder creates with the commandId `create_ws`. */
-const ws = `ws_${createHash("sha256").update(`CreateWorkspace:${founder}:create_ws`).digest("hex").slice(0, 32)}`;
+const workspaceId = `ws_${createHash("sha256").update(`CreateWorkspace:${founder}:create_ws`).digest("hex").slice(0, 32)}`;
 const partner = "usr_partner";
 const editor = "usr_editor";
 
@@ -36,7 +36,7 @@ const issueKeyInput = (apiKeyId: string) => ({
   label: "Replay key",
   prefix: "peal_sk_re",
   scopes: ["workspace:read"],
-  workspaceId: ws,
+  workspaceId,
 });
 
 const postInput = {
@@ -44,7 +44,7 @@ const postInput = {
   parts: [{ mediaIds: [], text: "Copy" }],
   postId: "post_1",
   targets: [{ platform: "linkedin", socialAccountId: "sa_1", targetId: "tgt_1" }],
-  workspaceId: ws,
+  workspaceId,
 };
 
 const founderApproval = {
@@ -61,7 +61,7 @@ const startWithTeam = (options?: Parameters<typeof startMemoryServer>[0]) =>
   Effect.gen(function* () {
     const server = yield* startMemoryServer(options);
     yield* server.signIn("founder_person", founder);
-    yield* server.signIn("founder", founder, { id: ws, role: "owner" });
+    yield* server.signIn("founder", founder, { id: workspaceId, role: "owner" });
     const created = yield* server.send(
       "founder_person",
       "CreateWorkspace",
@@ -69,14 +69,14 @@ const startWithTeam = (options?: Parameters<typeof startMemoryServer>[0]) =>
       "create_ws",
     );
     expect(created.status).toBe(200);
-    expect(created.text).toContain(ws);
+    expect(created.text).toContain(workspaceId);
 
     for (const [userId, role] of [
       [partner, "owner"],
       [editor, "editor"],
     ] as const) {
       const email = `${userId}@peal.example`;
-      const invitation = { invitationId: `inv_${userId}`, workspaceId: ws };
+      const invitation = { invitationId: `inv_${userId}`, workspaceId };
       const invited = yield* server.send("founder", "InviteMember", { ...invitation, email, role });
       expect(invited.status).toBe(200);
       yield* server.signIn(`${userId}_person`, userId);
@@ -86,13 +86,13 @@ const startWithTeam = (options?: Parameters<typeof startMemoryServer>[0]) =>
         userId,
       });
       expect(accepted.status).toBe(200);
-      yield* server.signIn(userId, userId, { id: ws, role });
+      yield* server.signIn(userId, userId, { id: workspaceId, role });
     }
 
     return {
       ...server,
       expectRole: (userId: string, role: WorkspaceRole | null) =>
-        server.store.getMembership(ws, userId).pipe(
+        server.store.getMembership(workspaceId, userId).pipe(
           Effect.map((member) => {
             expect(member?.role ?? null).toBe(role);
           }),
@@ -109,16 +109,16 @@ describe("resending a command id", () => {
         email: "last@peal.example",
         invitationId: "inv_last",
         role: "editor",
-        workspaceId: ws,
+        workspaceId,
       });
       expect(invited.status).toBe(200);
       yield* server.runtime.control.drain;
       const members = yield* (
-        server.internals.views.get("WorkspaceMembers")?.read(ws) ??
+        server.internals.views.get("WorkspaceMembers")?.read(workspaceId) ??
           Effect.die("the server hosts no list of members")
       );
       expect(JSON.stringify(members.state)).toContain("inv_last");
-      const madeUp = members.emitted?.[`Workspace/${ws}`]?.commandId;
+      const madeUp = members.emitted?.[`Workspace/${workspaceId}`]?.commandId;
       if (madeUp === undefined) {
         return yield* Effect.die("the invitation has no command id");
       }
@@ -126,21 +126,25 @@ describe("resending a command id", () => {
       const takeover = yield* server.send(
         editor,
         "CreateWorkspace",
-        { ...createWorkspaceInput(editor), workspaceId: ws },
+        { ...createWorkspaceInput(editor), workspaceId },
         madeUp,
       );
       // The server's own calls can name the workspace, and must not get the receipt either.
       const inProcess = yield* server
-        .createWorkspace(`${editor}_person`, { id: ws, name: "Replay", ownerId: editor }, madeUp)
+        .createWorkspace(
+          `${editor}_person`,
+          { id: workspaceId, name: "Replay", ownerId: editor },
+          madeUp,
+        )
         .pipe(Effect.exit);
       const promotion = yield* server.send(
         editor,
         "ChangeMemberRole",
-        { role: "owner", userId: editor, workspaceId: ws },
+        { role: "owner", userId: editor, workspaceId },
         madeUp,
       );
 
-      expect(takeover.text).not.toContain(ws);
+      expect(takeover.text).not.toContain(workspaceId);
       expect(inProcess._tag).toBe("Failure");
       expect(promotion.status).not.toBe(200);
       yield* server.expectRole(editor, "editor");
@@ -157,9 +161,9 @@ describe("resending a command id", () => {
         scopes: ["workspace:read"],
         secret: "reader_key",
         userId: UserId.make(founder),
-        workspaceId: WorkspaceId.make(ws),
+        workspaceId: WorkspaceId.make(workspaceId),
       });
-      const promote = { role: "approver", userId: editor, workspaceId: ws };
+      const promote = { role: "approver", userId: editor, workspaceId };
       expect((yield* server.send("founder", "ChangeMemberRole", promote, "promote")).status).toBe(
         200,
       );
@@ -176,7 +180,7 @@ describe("resending a command id", () => {
       const server = yield* startWithTeam();
       const removed = yield* server.send(partner, "RemoveMember", {
         userId: founder,
-        workspaceId: ws,
+        workspaceId,
       });
       expect(removed.status).toBe(200);
       yield* server.expectRole(founder, null);
@@ -197,7 +201,7 @@ describe("resending a command id", () => {
   it.live("a demoted owner can no longer resend what they sent as an owner", () =>
     Effect.gen(function* () {
       const server = yield* startWithTeam();
-      const promote = { role: "owner", userId: editor, workspaceId: ws };
+      const promote = { role: "owner", userId: editor, workspaceId };
       expect((yield* server.send("founder", "ChangeMemberRole", promote, "promote")).status).toBe(
         200,
       );
@@ -211,11 +215,11 @@ describe("resending a command id", () => {
         const demoted = yield* server.send(partner, "ChangeMemberRole", {
           role,
           userId,
-          workspaceId: ws,
+          workspaceId,
         });
         expect(demoted.status).toBe(200);
       }
-      yield* server.signIn("founder", founder, { id: ws, role: "editor" });
+      yield* server.signIn("founder", founder, { id: workspaceId, role: "editor" });
 
       const promoted = yield* server.send("founder", "ChangeMemberRole", promote, "promote");
       const issued = yield* server.send("founder", "IssueApiKey", issueKeyInput("key_1"), "issue");
@@ -230,7 +234,7 @@ describe("resending a command id", () => {
   it.live("an owner's old role change does not replace a newer one", () =>
     Effect.gen(function* () {
       const server = yield* startWithTeam();
-      const promote = { role: "owner", userId: editor, workspaceId: ws };
+      const promote = { role: "owner", userId: editor, workspaceId };
       const first = yield* server.send("founder", "ChangeMemberRole", promote, "promote");
       expect(first.status).toBe(200);
       yield* server.send("founder", "ChangeMemberRole", { ...promote, role: "approver" });
@@ -260,7 +264,7 @@ describe("resending a command id", () => {
     {
       create: ["IssueApiKey", issueKeyInput("key_rev")],
       name: "an API key",
-      revoke: ["RevokeApiKey", { apiKeyId: "key_rev", workspaceId: ws }],
+      revoke: ["RevokeApiKey", { apiKeyId: "key_rev", workspaceId }],
       revoked: (store) =>
         store.findApiKeyByHash("digest_key_rev").pipe(Effect.map((key) => key?.revoked === true)),
     },
@@ -272,13 +276,15 @@ describe("resending a command id", () => {
           events: ["post.published"],
           secret: "whsec_synthetic_0123456789",
           url: "https://hooks.example/peal",
-          workspaceId: ws,
+          workspaceId,
         },
       ],
       name: "a webhook",
-      revoke: ["RevokeWebhookEndpoint", { endpointId: "wh_rev", workspaceId: ws }],
+      revoke: ["RevokeWebhookEndpoint", { endpointId: "wh_rev", workspaceId }],
       revoked: (store) =>
-        store.listActiveWebhookEndpoints(ws).pipe(Effect.map((active) => active.length === 0)),
+        store
+          .listActiveWebhookEndpoints(workspaceId)
+          .pipe(Effect.map((active) => active.length === 0)),
     },
     {
       create: [
@@ -288,11 +294,11 @@ describe("resending a command id", () => {
           postIds: ["post_1"],
           reviewBatchId: "rvb_rev",
           title: "Review",
-          workspaceId: ws,
+          workspaceId,
         },
       ],
       name: "a review link",
-      revoke: ["RevokeReviewBatch", { reviewBatchId: "rvb_rev", workspaceId: ws }],
+      revoke: ["RevokeReviewBatch", { reviewBatchId: "rvb_rev", workspaceId }],
       revoked: isLinkRevoked,
     },
     {
@@ -305,11 +311,11 @@ describe("resending a command id", () => {
           expiresAt: linkExpiry,
           label: "Client",
           maxUses: 1,
-          workspaceId: ws,
+          workspaceId,
         },
       ],
       name: "a connect link",
-      revoke: ["RevokeConnectLink", { connectLinkId: "clk_rev", workspaceId: ws }],
+      revoke: ["RevokeConnectLink", { connectLinkId: "clk_rev", workspaceId }],
       revoked: isLinkRevoked,
     },
   ];
@@ -346,7 +352,7 @@ describe("resending a command id", () => {
   it.live("the link of a finished review stays closed once it is revoked", () =>
     Effect.gen(function* () {
       const server = yield* startWithTeam();
-      const batch = { reviewBatchId: "rvb_done", workspaceId: ws };
+      const batch = { reviewBatchId: "rvb_done", workspaceId };
       const create = server.send(
         "founder",
         "CreateReviewBatch",
@@ -383,7 +389,7 @@ describe("resending a command id", () => {
         postIds: ["post_1", "post_2"],
         reviewBatchId: "rvb_retry",
         title: "Review",
-        workspaceId: ws,
+        workspaceId,
       });
       const linkDigest = yield* linkDigestIn(created.text);
       const approval = { ...founderApproval, reviewBatchId: "rvb_retry" };
@@ -403,7 +409,7 @@ describe("resending a command id", () => {
       const byEditor = yield* decide(editor, { ...approval, tokenDigest: linkDigest });
       expect(byEditor.status).toBe(403);
 
-      yield* server.signIn("founder", founder, { id: ws, role: "editor" });
+      yield* server.signIn("founder", founder, { id: workspaceId, role: "editor" });
       const demoted = yield* decide("founder");
       expect(demoted.status).toBe(403);
       expect(demoted.text).not.toContain('"version"');
@@ -413,7 +419,7 @@ describe("resending a command id", () => {
   it.live("a member removed outside the domain is not added back", () =>
     Effect.gen(function* () {
       const server = yield* startWithTeam();
-      yield* server.store.deleteMembership(ws, founder);
+      yield* server.store.deleteMembership(workspaceId, founder);
 
       yield* server.send(
         "founder_person",
@@ -430,7 +436,7 @@ describe("resending a command id", () => {
     Effect.gen(function* () {
       const server = yield* startWithTeam();
       yield* server.send("founder", "IssueApiKey", issueKeyInput("key_out"), "issue");
-      yield* server.store.revokeApiKey(ws, "key_out");
+      yield* server.store.revokeApiKey(workspaceId, "key_out");
 
       yield* server.send("founder", "IssueApiKey", issueKeyInput("key_out"), "issue");
 
@@ -480,14 +486,14 @@ describe("resending a command id", () => {
   it.live("a payload cannot change what a no-op command leaves behind", () =>
     Effect.gen(function* () {
       const server = yield* startWithTeam();
-      const media = { mediaId: "med_1", workspaceId: ws };
+      const media = { mediaId: "med_1", workspaceId };
       const ready = { ...media, durationMs: null, height: null, sha256: "abc", width: null };
       yield* server.send("founder", "ReserveMediaUpload", {
         ...media,
         byteSize: 100,
         contentType: "image/png",
         fileName: "a.png",
-        storageKey: `workspaces/${ws}/media/med_1/a.png`,
+        storageKey: `workspaces/${workspaceId}/media/med_1/a.png`,
       });
       yield* server.send("founder", "MarkMediaReady", { ...ready, byteSize: 120 });
 
@@ -495,14 +501,14 @@ describe("resending a command id", () => {
         (yield* server.send("founder", "MarkMediaReady", { ...ready, byteSize: 9 })).status,
       ).toBe(200);
 
-      const asset = yield* server.store.getMediaAsset(ws, "med_1");
+      const asset = yield* server.store.getMediaAsset(workspaceId, "med_1");
       expect(asset?.byteSize).toBe(100);
     }).pipe(Effect.scoped),
   );
 });
 
 describe("the documented retry contract", () => {
-  const rename = (name: string) => ({ name, timeZone: "UTC", workspaceId: ws });
+  const rename = (name: string) => ({ name, timeZone: "UTC", workspaceId });
 
   it.live("applies the same id and input once, and refuses another input", () =>
     Effect.gen(function* () {
@@ -534,7 +540,7 @@ describe("the documented retry contract", () => {
   it.live("holds for ad approvals and rollbacks, which several records decide", () =>
     Effect.gen(function* () {
       const server = yield* startWithTeam();
-      const account = { adAccountId: "ad_1", workspaceId: ws };
+      const account = { adAccountId: "ad_1", workspaceId };
       const steps: ReadonlyArray<readonly [string, Schema.JsonObject]> = [
         [
           "ConnectAdAccount",
@@ -582,7 +588,10 @@ describe("the documented retry contract", () => {
       for (const [command, input] of steps) {
         expect((yield* server.send("founder", command, input)).status).toBe(200);
       }
-      yield* syncIdleAdAccount(WorkspaceId.make(ws), AdAccountId.make(account.adAccountId)).pipe(
+      yield* syncIdleAdAccount(
+        WorkspaceId.make(workspaceId),
+        AdAccountId.make(account.adAccountId),
+      ).pipe(
         Effect.provideService(AuthService, server.auth),
         Effect.provideService(PealApi.Client, server.peal),
       );

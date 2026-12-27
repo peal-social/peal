@@ -82,8 +82,8 @@ const decodeSqlNullableBigIntString = (value: SqlScalar | undefined): string | n
 
 const decodeParams = (params: readonly unknown[]): readonly (SqlScalar | undefined)[] =>
   params.map((item) => {
-    const decoded = Schema.decodeUnknownOption(SqlScalarSchema)(item);
-    return Option.isSome(decoded) ? decoded.value : undefined;
+    const maybeScalar = Schema.decodeUnknownOption(SqlScalarSchema)(item);
+    return Option.isSome(maybeScalar) ? maybeScalar.value : undefined;
   });
 
 interface FakeSafetyRow {
@@ -141,8 +141,7 @@ interface FakeSnapshotRow {
 
 const seedAllPlatformTables = (
   platform: PlatformStore["Service"],
-  workspaceId: string,
-  tag: string,
+  { tag, workspaceId }: { readonly tag: string; readonly workspaceId: string },
 ) =>
   Effect.gen(function* () {
     const profileRes = yield* platform.upsertProfile({
@@ -287,8 +286,14 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           workspaceId: siblingWs,
         });
 
-        const targetSeed = yield* seedAllPlatformTables(platform, targetWs, "target");
-        const siblingSeed = yield* seedAllPlatformTables(platform, siblingWs, "sibling");
+        const targetSeed = yield* seedAllPlatformTables(platform, {
+          tag: "target",
+          workspaceId: targetWs,
+        });
+        const siblingSeed = yield* seedAllPlatformTables(platform, {
+          tag: "sibling",
+          workspaceId: siblingWs,
+        });
 
         const summary = yield* eraseWorkspaceCascade({
           actorUserId: "usr_target",
@@ -412,15 +417,16 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           const store = yield* OperationalStore;
 
           // Verify DDL created BIGINT ad money columns and idempotent ALTER TABLE migrations
-          const createSafety = executed.find((q) =>
-            q.sql.includes("CREATE TABLE IF NOT EXISTS peal_ad_account_safety"),
+          const createSafety = executed.find((query) =>
+            query.sql.includes("CREATE TABLE IF NOT EXISTS peal_ad_account_safety"),
           );
           expect(createSafety?.sql).toContain("daily_budget_cap_minor_units BIGINT NOT NULL");
           expect(createSafety?.sql).toContain("monthly_spend_ceiling_minor_units BIGINT NOT NULL");
 
           const alterSafety = executed.find(
-            (q) =>
-              q.sql.includes("ALTER TABLE peal_ad_account_safety") && q.sql.includes("TYPE BIGINT"),
+            (query) =>
+              query.sql.includes("ALTER TABLE peal_ad_account_safety") &&
+              query.sql.includes("TYPE BIGINT"),
           );
           expect(alterSafety?.sql).toContain(
             "ALTER COLUMN daily_budget_cap_minor_units TYPE BIGINT",
@@ -429,14 +435,15 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
             "ALTER COLUMN monthly_spend_ceiling_minor_units TYPE BIGINT",
           );
 
-          const createSheets = executed.find((q) =>
-            q.sql.includes("CREATE TABLE IF NOT EXISTS peal_ad_change_sheets"),
+          const createSheets = executed.find((query) =>
+            query.sql.includes("CREATE TABLE IF NOT EXISTS peal_ad_change_sheets"),
           );
           expect(createSheets?.sql).toContain("proposed_daily_budget_minor_units BIGINT");
 
           const alterSheets = executed.find(
-            (q) =>
-              q.sql.includes("ALTER TABLE peal_ad_change_sheets") && q.sql.includes("TYPE BIGINT"),
+            (query) =>
+              query.sql.includes("ALTER TABLE peal_ad_change_sheets") &&
+              query.sql.includes("TYPE BIGINT"),
           );
           expect(alterSheets?.sql).toContain(
             "ALTER COLUMN proposed_daily_budget_minor_units TYPE BIGINT",
@@ -448,25 +455,25 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           expect(result.purgedTables).toBe(27);
 
           const txSlice = executed.slice(startIdx);
-          const beginIdx = txSlice.findIndex((q) => q.sql.toUpperCase() === "BEGIN");
-          const commitIdx = txSlice.findIndex((q) => q.sql.toUpperCase() === "COMMIT");
+          const beginIdx = txSlice.findIndex((query) => query.sql.toUpperCase() === "BEGIN");
+          const commitIdx = txSlice.findIndex((query) => query.sql.toUpperCase() === "COMMIT");
           expect(beginIdx).toBeGreaterThanOrEqual(0);
           expect(commitIdx).toBeGreaterThan(beginIdx);
 
           const inTxDeletes = txSlice
             .slice(beginIdx + 1, commitIdx)
-            .filter((q) => q.sql.startsWith("DELETE FROM "));
+            .filter((query) => query.sql.startsWith("DELETE FROM "));
           // 27 tables of workspace data, plus sync marks, job turns, and analytics opt-outs.
           expect(inTxDeletes).toHaveLength(30);
           expect(
-            inTxDeletes.some((q) =>
-              q.sql.startsWith("DELETE FROM peal_analytics_opt_outs WHERE subject_id ="),
+            inTxDeletes.some((query) =>
+              query.sql.startsWith("DELETE FROM peal_analytics_opt_outs WHERE subject_id ="),
             ),
           ).toBe(true);
 
           for (const table of PLATFORM_TABLES) {
-            const match = inTxDeletes.find((q) =>
-              q.sql.startsWith(`DELETE FROM ${table} WHERE workspace_id =`),
+            const match = inTxDeletes.find((query) =>
+              query.sql.startsWith(`DELETE FROM ${table} WHERE workspace_id =`),
             );
             expect(match).toBeDefined();
             expect(match?.params).toEqual(["ws_pg_erasure_1"]);
@@ -825,7 +832,7 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
                 }
                 return true;
               })
-              .toSorted((a, b) => a.delta_seq - b.delta_seq);
+              .toSorted((left, right) => left.delta_seq - right.delta_seq);
 
             const limit = limitIdx !== null ? Number(params[limitIdx]) : filtered.length;
             return Effect.succeed(filtered.slice(0, limit));
@@ -853,7 +860,7 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
         const pgStore = yield* makePostgresPlatformStore(sqlClient);
         const memStore = yield* PlatformStore;
 
-        const ws = "ws_analytics_sql_filter";
+        const workspace = "ws_analytics_sql_filter";
         const seedBoth = (
           input: Parameters<PlatformStore["Service"]["recordAnalyticsSnapshot"]>[0],
         ) =>
@@ -865,60 +872,60 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           );
 
         // Insert 20 noise rows (well beyond limit*3 = 6 for limit=2!) before target matches
-        for (let idx = 1; idx <= 20; idx += 1) {
+        for (let index = 1; index <= 20; index += 1) {
           yield* seedBoth({
             adAccountId: null,
             connectionId: "conn_noise",
-            entityKey: `noise_post_${String(idx)}`,
+            entityKey: `noise_post_${String(index)}`,
             payloadJson: "{}",
             platformOrNetwork: "x",
             profileId: "prf_noise",
             scope: "organic_post",
             syncedAt: "2026-12-20T00:00:00.000Z",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
         }
 
         // Insert 3 matching organic_post rows at seq 21, 22, 23
-        for (let idx = 1; idx <= 3; idx += 1) {
+        for (let index = 1; index <= 3; index += 1) {
           yield* seedBoth({
             adAccountId: null,
             connectionId: "conn_target",
-            entityKey: `target_post_${String(idx)}`,
+            entityKey: `target_post_${String(index)}`,
             payloadJson: "{}",
             platformOrNetwork: "instagram",
             profileId: "prf_target",
             scope: "organic_post",
             syncedAt: "2026-12-20T00:01:00.000Z",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
         }
 
         // Insert 10 noise paid_ad rows then 2 target paid_ad rows at seq 34, 35
-        for (let idx = 1; idx <= 10; idx += 1) {
+        for (let index = 1; index <= 10; index += 1) {
           yield* seedBoth({
             adAccountId: "ad_noise",
             connectionId: null,
-            entityKey: `noise_ad_${String(idx)}`,
+            entityKey: `noise_ad_${String(index)}`,
             payloadJson: "{}",
             platformOrNetwork: "google",
             profileId: "prf_noise",
             scope: "paid_ad",
             syncedAt: "2026-12-20T00:02:00.000Z",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
         }
-        for (let idx = 1; idx <= 2; idx += 1) {
+        for (let index = 1; index <= 2; index += 1) {
           yield* seedBoth({
             adAccountId: "ad_target",
             connectionId: null,
-            entityKey: `target_ad_${String(idx)}`,
+            entityKey: `target_ad_${String(index)}`,
             payloadJson: "{}",
             platformOrNetwork: "meta",
             profileId: "prf_target",
             scope: "paid_ad",
             syncedAt: "2026-12-20T00:03:00.000Z",
-            workspaceId: ws,
+            workspaceId: workspace,
           });
         }
 
@@ -929,7 +936,7 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           platformOrNetwork: "instagram",
           profileId: "prf_target",
           scope: "organic_post",
-          workspaceId: ws,
+          workspaceId: workspace,
         });
         const memPage1 = yield* memStore.listAnalyticsSnapshots({
           connectionId: "conn_target",
@@ -937,10 +944,13 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           platformOrNetwork: "instagram",
           profileId: "prf_target",
           scope: "organic_post",
-          workspaceId: ws,
+          workspaceId: workspace,
         });
         expect(pgPage1).toEqual(memPage1);
-        expect(pgPage1.items.map((r) => r.entityKey)).toEqual(["target_post_1", "target_post_2"]);
+        expect(pgPage1.items.map((row) => row.entityKey)).toEqual([
+          "target_post_1",
+          "target_post_2",
+        ]);
         expect(pgPage1.nextCursor).toBe("22");
 
         // Verify SQL pushed filters before LIMIT (limit + 1 = 3)
@@ -957,7 +967,7 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           platformOrNetwork: "instagram",
           profileId: "prf_target",
           scope: "organic_post",
-          workspaceId: ws,
+          workspaceId: workspace,
         });
         const memPage2 = yield* memStore.listAnalyticsSnapshots({
           connectionId: "conn_target",
@@ -966,10 +976,10 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           platformOrNetwork: "instagram",
           profileId: "prf_target",
           scope: "organic_post",
-          workspaceId: ws,
+          workspaceId: workspace,
         });
         expect(pgPage2).toEqual(memPage2);
-        expect(pgPage2.items.map((r) => r.entityKey)).toEqual(["target_post_3"]);
+        expect(pgPage2.items.map((row) => row.entityKey)).toEqual(["target_post_3"]);
         expect(pgPage2.nextCursor).toBeNull();
 
         // 2. readAnalyticsDelta with limit=2 and connectionId/profileId filter beyond limit*3
@@ -979,7 +989,7 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           limit: 2,
           profileId: "prf_target",
           sinceSeq: 0,
-          workspaceId: ws,
+          workspaceId: workspace,
         });
         const memDelta1 = yield* memStore.readAnalyticsDelta({
           connectionId: "conn_target",
@@ -987,10 +997,13 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           limit: 2,
           profileId: "prf_target",
           sinceSeq: 0,
-          workspaceId: ws,
+          workspaceId: workspace,
         });
         expect(pgDelta1).toEqual(memDelta1);
-        expect(pgDelta1.items.map((r) => r.entityKey)).toEqual(["target_post_1", "target_post_2"]);
+        expect(pgDelta1.items.map((row) => row.entityKey)).toEqual([
+          "target_post_1",
+          "target_post_2",
+        ]);
         expect(pgDelta1.hasMore).toBe(true);
         expect(pgDelta1.nextSeq).toBe(22);
 
@@ -1000,7 +1013,7 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           limit: 2,
           profileId: "prf_target",
           sinceSeq: pgDelta1.nextSeq,
-          workspaceId: ws,
+          workspaceId: workspace,
         });
         const memDelta2 = yield* memStore.readAnalyticsDelta({
           connectionId: "conn_target",
@@ -1008,10 +1021,10 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           limit: 2,
           profileId: "prf_target",
           sinceSeq: memDelta1.nextSeq,
-          workspaceId: ws,
+          workspaceId: workspace,
         });
         expect(pgDelta2).toEqual(memDelta2);
-        expect(pgDelta2.items.map((r) => r.entityKey)).toEqual(["target_post_3"]);
+        expect(pgDelta2.items.map((row) => row.entityKey)).toEqual(["target_post_3"]);
         expect(pgDelta2.hasMore).toBe(false);
         expect(pgDelta2.nextSeq).toBe(23);
 
@@ -1021,17 +1034,17 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           includePaidAds: true,
           limit: 1,
           sinceSeq: 0,
-          workspaceId: ws,
+          workspaceId: workspace,
         });
         const memPaidDelta = yield* memStore.readAnalyticsDelta({
           adAccountId: "ad_target",
           includePaidAds: true,
           limit: 1,
           sinceSeq: 0,
-          workspaceId: ws,
+          workspaceId: workspace,
         });
         expect(pgPaidDelta).toEqual(memPaidDelta);
-        expect(pgPaidDelta.items.map((r) => r.entityKey)).toEqual(["target_ad_1"]);
+        expect(pgPaidDelta.items.map((row) => row.entityKey)).toEqual(["target_ad_1"]);
         expect(pgPaidDelta.hasMore).toBe(true);
         expect(pgPaidDelta.nextSeq).toBe(34);
       }).pipe(Effect.provide(PlatformStoreMemory)),

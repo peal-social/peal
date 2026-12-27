@@ -13,6 +13,7 @@ import {
 import { PostId, PostTargetId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import { TimeZone } from "@peal/shared/TimeZone";
+import * as Array from "effect/Array";
 import type * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -68,6 +69,7 @@ let aesWarmupPromise: Promise<string> | null = null;
 type AccountKey = "soc_a" | "soc_b";
 type TextKind = "shared" | "unique";
 type TargetShape = "a" | "ab";
+
 type AdapterMode =
   | "ok"
   | "rate_limited"
@@ -235,10 +237,10 @@ const isInstalledSubtleMethod = <K extends "digest" | "encrypt" | "decrypt">(
 
 const patchSubtleForTrial = (sched: EffectHostScheduler): (() => void) => {
   activeTrialScheduler = sched;
-  const s = globalThis.crypto.subtle;
+  const subtle = globalThis.crypto.subtle;
 
-  if (!isInstalledSubtleMethod(s, "digest", installedDigest)) {
-    const baseDigest = s.digest.bind(s);
+  if (!isInstalledSubtleMethod(subtle, "digest", installedDigest)) {
+    const baseDigest = subtle.digest.bind(subtle);
     const wrappedDigest: SubtleCrypto["digest"] = (...args) => {
       const promise = baseDigest(...args);
       activeTrialScheduler?.trackLocalIo(promise, "crypto:digest");
@@ -246,11 +248,11 @@ const patchSubtleForTrial = (sched: EffectHostScheduler): (() => void) => {
       return promise;
     };
     installedDigest = wrappedDigest;
-    s.digest = wrappedDigest;
+    subtle.digest = wrappedDigest;
   }
 
-  if (!isInstalledSubtleMethod(s, "encrypt", installedEncrypt)) {
-    const baseEncrypt = s.encrypt.bind(s);
+  if (!isInstalledSubtleMethod(subtle, "encrypt", installedEncrypt)) {
+    const baseEncrypt = subtle.encrypt.bind(subtle);
     const wrappedEncrypt: SubtleCrypto["encrypt"] = (...args) => {
       const promise = baseEncrypt(...args);
       activeTrialScheduler?.trackLocalIo(promise, "crypto:encrypt");
@@ -258,11 +260,11 @@ const patchSubtleForTrial = (sched: EffectHostScheduler): (() => void) => {
       return promise;
     };
     installedEncrypt = wrappedEncrypt;
-    s.encrypt = wrappedEncrypt;
+    subtle.encrypt = wrappedEncrypt;
   }
 
-  if (!isInstalledSubtleMethod(s, "decrypt", installedDecrypt)) {
-    const baseDecrypt = s.decrypt.bind(s);
+  if (!isInstalledSubtleMethod(subtle, "decrypt", installedDecrypt)) {
+    const baseDecrypt = subtle.decrypt.bind(subtle);
     const wrappedDecrypt: SubtleCrypto["decrypt"] = (...args) => {
       const promise = baseDecrypt(...args);
       activeTrialScheduler?.trackLocalIo(promise, "crypto:decrypt");
@@ -270,7 +272,7 @@ const patchSubtleForTrial = (sched: EffectHostScheduler): (() => void) => {
       return promise;
     };
     installedDecrypt = wrappedDecrypt;
-    s.decrypt = wrappedDecrypt;
+    subtle.decrypt = wrappedDecrypt;
   }
 
   return () => {
@@ -354,7 +356,7 @@ const makePlantedNonAtomicFingerprintStoreLayer = (): Layer.Layer<OperationalSto
               existingTargetId: null,
             };
           }),
-        confirmPublishFingerprint: (_workspaceId, _accountRefId, fingerprint) =>
+        confirmPublishFingerprint: ({ fingerprint }) =>
           Effect.sync(() => {
             const existing = seenFingerprints.get(fingerprint);
             if (existing !== undefined) {
@@ -627,7 +629,9 @@ const runActionOnScheduler = (app: WorkerApp, action: Act): Promise<typeof Reply
         headers: app.ownerHeaders,
       }).pipe(Effect.orElseSucceed(() => null));
       const existing = view?.posts[action.postId];
-      const existingTargetAccounts = (existing?.targets ?? []).map((t) => t.socialAccountId);
+      const existingTargetAccounts = (existing?.targets ?? []).map(
+        (target) => target.socialAccountId,
+      );
       const targets: TargetShape = existingTargetAccounts.includes(ACCOUNT_B) ? "ab" : "a";
       app.editSeq += 1;
       const text =
@@ -781,7 +785,7 @@ const workerHost = host<WorkerApp, Act, typeof ReplySchema.Type, Snap>({
     app.restoreCrypto();
   },
   observe: (app) => app.snapshot,
-  open: async (ctx) => {
+  open: async (context) => {
     // Pre-warm TokenVault's module-level AES CryptoKey cache outside EffectHostScheduler so Trial 1
     // and every subsequent trial / `--replay --twice` run produce identical dispatcher IDs.
     aesWarmupPromise ??= Effect.runPromise(encryptSecret(TEST_ENCRYPTION_KEY, "warmup"));
@@ -792,7 +796,7 @@ const workerHost = host<WorkerApp, Act, typeof ReplySchema.Type, Snap>({
       runtime: {
         epochMillis: INITIAL_NOW_MS,
       },
-      seed: ctx.seed,
+      seed: context.seed,
       settleHorizonMs: 1_000,
     });
     const restoreCrypto = patchSubtleForTrial(sched);
@@ -805,7 +809,7 @@ const workerHost = host<WorkerApp, Act, typeof ReplySchema.Type, Snap>({
     const seqRef = { current: 0 };
 
     const storeLayer =
-      ctx.bug === "non-atomic-fingerprint-check"
+      context.bug === "non-atomic-fingerprint-check"
         ? makePlantedNonAtomicFingerprintStoreLayer()
         : OperationalStoreMemory;
 
@@ -1011,13 +1015,13 @@ const workerHost = host<WorkerApp, Act, typeof ReplySchema.Type, Snap>({
 });
 
 export default test<Act, State, { readonly worker: typeof workerHost }>({
-  act(w, action) {
-    w.state.stepStartNowMs = w.snapshots.worker.nowMs;
-    w.hosts.worker.send(action);
+  act(world, action) {
+    world.state.stepStartNowMs = world.snapshots.worker.nowMs;
+    world.hosts.worker.send(action);
   },
   bug: "non-atomic-fingerprint-check",
-  check(w) {
-    const snap = w.snapshots.worker;
+  check(world) {
+    const snap = world.snapshots.worker;
 
     // 1. No duplicate external publish for the same (account, text) inside the 23-hour dedupe window.
     const publishedByKey = new Map<string, number>();
@@ -1038,12 +1042,12 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
     }
 
     // 2. Previously published posts must stay published; previously cancelled posts must stay cancelled.
-    for (const postId of w.state.publishedPosts) {
+    for (const postId of world.state.publishedPosts) {
       const current = snap.posts[postId];
       expect(current?.status, "published-post-stays-published").toEqual("published");
     }
 
-    for (const postId of Object.keys(w.state.cancelledPosts)) {
+    for (const postId of Object.keys(world.state.cancelledPosts)) {
       const current = snap.posts[postId];
       expect(current?.status, "cancelled-post-stays-cancelled").toEqual("cancelled");
     }
@@ -1052,7 +1056,7 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
     let hasUnconfirmedPost = false;
     for (const [postId, post] of Object.entries(snap.posts)) {
       const job = snap.jobs[postId];
-      const meta = w.state.postMeta[postId];
+      const meta = world.state.postMeta[postId];
 
       if (post.status === "unconfirmed") {
         hasUnconfirmedPost = true;
@@ -1086,20 +1090,20 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
           );
         }
         if (job.status === "pending" && job.attempts > 0) {
-          const prevBackoff = w.state.backedOffJobs[postId];
+          const prevBackoff = world.state.backedOffJobs[postId];
           if (prevBackoff === undefined || job.attempts > prevBackoff.attempts) {
             const minBackoffMs = Math.min(
               30_000 * 2 ** Math.max(0, job.attempts - 1),
               30 * 60 * 1000,
             );
             assert(
-              job.runAtMs >= w.state.stepStartNowMs + minBackoffMs,
+              job.runAtMs >= world.state.stepStartNowMs + minBackoffMs,
               "rate-limit-backoff-respected",
-              `Retry job ${postId} (attempt ${String(job.attempts)}) scheduled too early: runAt=${String(job.runAtMs)} < ${String(w.state.stepStartNowMs + minBackoffMs)}`,
+              `Retry job ${postId} (attempt ${String(job.attempts)}) scheduled too early: runAt=${String(job.runAtMs)} < ${String(world.state.stepStartNowMs + minBackoffMs)}`,
             );
           }
         }
-        const prevBackoff = w.state.backedOffJobs[postId];
+        const prevBackoff = world.state.backedOffJobs[postId];
         if (
           prevBackoff !== undefined &&
           post.status === "publishing" &&
@@ -1142,10 +1146,10 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
         );
 
         if (post.status === "cancelled") {
-          const seqAtCancel = w.state.cancelledPosts[postId] ?? 0;
+          const seqAtCancel = world.state.cancelledPosts[postId] ?? 0;
           const publishedAfterCancel = publishedForPost.filter((entry) => entry.seq > seqAtCancel);
           assert(
-            publishedAfterCancel.length === 0,
+            Array.isReadonlyArrayEmpty(publishedAfterCancel),
             "cancelled-post-never-publishes-externally",
             `Cancelled post ${postId} was externally published after cancel (${String(publishedAfterCancel.length)} times)`,
           );
@@ -1153,7 +1157,7 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
 
         if (post.status === "draft") {
           assert(
-            publishedForCurrentText.length === 0,
+            Array.isReadonlyArrayEmpty(publishedForCurrentText),
             "draft-post-never-publishes-externally",
             `Draft post ${postId} was externally published (${String(publishedForCurrentText.length)} times)`,
           );
@@ -1178,7 +1182,7 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
     }
 
     // 4. Stale pre-edit unique texts must never appear in external publishes after edit succeeded.
-    for (const stale of w.state.staleUniqueTexts) {
+    for (const stale of world.state.staleUniqueTexts) {
       const currentText = snap.posts[stale.postId]?.text;
       if (currentText === stale.text) {
         continue;
@@ -1206,7 +1210,7 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
         "Unconfirmed post settled without sending owner failure alert email",
       );
       assert(
-        w.state.sawAmbiguousOrSlowMode,
+        world.state.sawAmbiguousOrSlowMode,
         "unconfirmed-requires-ambiguous-error-or-lease-expiry",
         "Post settled as unconfirmed without any network_error or lease-expiry slow publish",
       );
@@ -1217,7 +1221,7 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
       (entry) => entry.outcome === "published",
     ).length;
     expect(externalPublishedCount, "publish-count-conserved-with-dispatch-replies").toEqual(
-      w.state.reportedPublishedTargets,
+      world.state.reportedPublishedTargets,
     );
 
     // 7. Any auth_expired outcome recorded on a social account must transition it to needsReconnect.
@@ -1233,8 +1237,8 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
       );
     }
   },
-  choices(w): Choice<Act>[] {
-    const snap = w.snapshots.worker;
+  choices(world): Choice<Act>[] {
+    const snap = world.snapshots.worker;
     const hasSlowAdapter =
       snap.adapterModes.soc_a === "slow_ok" ||
       snap.adapterModes.soc_a === "slow_rate_limited" ||
@@ -1261,9 +1265,9 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
       choice<Act>({ account: "soc_b", mode: "content_rejected", op: "setAdapterMode" }),
     ];
 
-    if (w.state.nextPost < MAX_POSTS) {
-      const postId = `post_${String(w.state.nextPost)}`;
-      const createWeight = w.state.nextPost < 2 ? 5 : 3;
+    if (world.state.nextPost < MAX_POSTS) {
+      const postId = `post_${String(world.state.nextPost)}`;
+      const createWeight = world.state.nextPost < 2 ? 5 : 3;
       list.push(
         choice<Act>(
           { op: "createAndSchedule", postId, targets: "a", textKind: "unique" },
@@ -1313,30 +1317,30 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
   hosts: { worker: workerHost },
   id: "post-dispatch-worker-concurrency",
   maxSteps: 18,
-  reply(w, _sent, rawReply) {
+  reply(world, _sent, rawReply) {
     // Capture prior-step backed-off retry jobs and published posts for monotonicity & backoff checks.
-    for (const [postId, job] of Object.entries(w.snapshots.worker.jobs)) {
+    for (const [postId, job] of Object.entries(world.snapshots.worker.jobs)) {
       if (job.status === "pending" && job.attempts > 0) {
-        w.state.backedOffJobs[postId] = { attempts: job.attempts, runAtMs: job.runAtMs };
+        world.state.backedOffJobs[postId] = { attempts: job.attempts, runAtMs: job.runAtMs };
       } else {
-        delete w.state.backedOffJobs[postId];
+        delete world.state.backedOffJobs[postId];
       }
     }
-    for (const [postId, post] of Object.entries(w.snapshots.worker.posts)) {
-      if (post.status === "published" && !w.state.publishedPosts.includes(postId)) {
-        w.state.publishedPosts.push(postId);
+    for (const [postId, post] of Object.entries(world.snapshots.worker.posts)) {
+      if (post.status === "published" && !world.state.publishedPosts.includes(postId)) {
+        world.state.publishedPosts.push(postId);
       }
     }
 
-    const decoded = Schema.decodeUnknownOption(ReplySchema)(rawReply);
-    if (Option.isNone(decoded)) {
+    const maybeReply = Schema.decodeUnknownOption(ReplySchema)(rawReply);
+    if (Option.isNone(maybeReply)) {
       return;
     }
 
-    const reply = decoded.value;
+    const reply = maybeReply.value;
 
     if (reply.kind === "dispatch") {
-      w.state.reportedPublishedTargets += reply.publishedTargets;
+      world.state.reportedPublishedTargets += reply.publishedTargets;
       return;
     }
 
@@ -1346,15 +1350,15 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
         reply.mode === "slow_ok" ||
         reply.mode === "slow_rate_limited"
       ) {
-        w.state.sawAmbiguousOrSlowMode = true;
+        world.state.sawAmbiguousOrSlowMode = true;
       }
       return;
     }
 
     if (reply.kind === "createAndSchedule" && reply.accepted) {
-      if (w.state.postMeta[reply.postId] === undefined) {
-        w.state.nextPost += 1;
-        w.state.postMeta[reply.postId] = {
+      if (world.state.postMeta[reply.postId] === undefined) {
+        world.state.nextPost += 1;
+        world.state.postMeta[reply.postId] = {
           currentText: reply.text,
           isUnique: reply.text !== SHARED_TEXT,
           targets: reply.targets,
@@ -1364,28 +1368,28 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
     }
 
     if (reply.kind === "cancel" && reply.accepted) {
-      if (w.state.cancelledPosts[reply.postId] === undefined) {
-        w.state.cancelledPosts[reply.postId] = reply.seqAtCancel;
+      if (world.state.cancelledPosts[reply.postId] === undefined) {
+        world.state.cancelledPosts[reply.postId] = reply.seqAtCancel;
       }
       return;
     }
 
     if (reply.kind === "edit" && reply.accepted) {
-      const prevSnapText = w.snapshots.worker.posts[reply.postId]?.text;
+      const prevSnapText = world.snapshots.worker.posts[reply.postId]?.text;
       if (
         prevSnapText !== undefined &&
         prevSnapText.startsWith(`unique_${reply.postId}_v`) &&
         prevSnapText !== reply.text
       ) {
-        w.state.staleUniqueTexts.push({
+        world.state.staleUniqueTexts.push({
           postId: reply.postId,
           seqAtEdit: reply.seqAtEdit,
           text: prevSnapText,
         });
       }
-      const meta = w.state.postMeta[reply.postId];
+      const meta = world.state.postMeta[reply.postId];
       if (meta !== undefined) {
-        w.state.postMeta[reply.postId] = {
+        world.state.postMeta[reply.postId] = {
           ...meta,
           currentText: reply.text,
           isUnique: reply.text !== SHARED_TEXT,

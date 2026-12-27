@@ -46,10 +46,10 @@ const readInsightNumber = (
   }>,
   name: string,
 ): number | null => {
-  const entry = metrics.find((m) => m.name === name);
-  const val = entry?.values?.[0]?.value;
+  const entry = metrics.find((metric) => metric.name === name);
+  const value = entry?.values?.[0]?.value;
 
-  return Schema.is(Schema.Finite)(val) ? Math.max(0, Math.trunc(val)) : null;
+  return Schema.is(Schema.Finite)(value) ? Math.max(0, Math.trunc(value)) : null;
 };
 
 const graduationStrategies = { manual: "MANUAL", performance: "SS_PERFORMANCE" } as const;
@@ -112,7 +112,7 @@ const reelFieldsOf = ({
  */
 export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
   fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
-    const creds = MetaCredentials.fromAccessToken({
+    const credentialsLayer = MetaCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });
 
@@ -129,7 +129,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
       ig_user_id: credentials.externalAccountId,
       limit,
     }).pipe(
-      Effect.provide(creds),
+      Effect.provide(credentialsLayer),
       Effect.provideService(HttpClient.HttpClient, httpClient),
       Effect.orElseSucceed(() => ({ data: [] })),
     );
@@ -152,7 +152,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
             ig_media_id: mediaId,
             metric: ["views", "reach", "saved", "shares"],
           }).pipe(
-            Effect.provide(creds),
+            Effect.provide(credentialsLayer),
             Effect.provideService(HttpClient.HttpClient, httpClient),
             Effect.orElseSucceed(() => ({ data: [] })),
           );
@@ -194,7 +194,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
     const collaborators = collaboratorsField(input.targetOptions);
     const reelFields = yield* reelFieldsOf(input);
 
-    const creds = MetaCredentials.fromAccessToken({
+    const credentials = MetaCredentials.fromAccessToken({
       accessToken: input.credentials.accessToken,
     });
     const igUserId = input.credentials.externalAccountId;
@@ -210,7 +210,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
         poll: () =>
           runPrePublishDistilled(
             "instagram",
-            creds,
+            credentials,
             httpClient,
             getIGMedia({
               fields: ["id", "status_code"],
@@ -248,7 +248,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
       const isVideo = firstMedia.mimeType.startsWith("video/");
       const container = yield* runPrePublishDistilled(
         "instagram",
-        creds,
+        credentials,
         httpClient,
         createIGUserMedia({
           ig_user_id: igUserId,
@@ -265,7 +265,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
           : true;
       const container = yield* runPrePublishDistilled(
         "instagram",
-        creds,
+        credentials,
         httpClient,
         createIGUserMedia({
           caption: input.text,
@@ -287,7 +287,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
 
           return runPrePublishDistilled(
             "instagram",
-            creds,
+            credentials,
             httpClient,
             createIGUserMedia({
               ig_user_id: igUserId,
@@ -319,7 +319,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
 
       const parent = yield* runPrePublishDistilled(
         "instagram",
-        creds,
+        credentials,
         httpClient,
         createIGUserMedia({
           caption: input.text,
@@ -334,7 +334,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
     } else {
       const container = yield* runPrePublishDistilled(
         "instagram",
-        creds,
+        credentials,
         httpClient,
         createIGUserMedia({
           ...(firstMedia.altText !== undefined ? { alt_text: firstMedia.altText } : {}),
@@ -364,7 +364,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
 
     const published = yield* runDistilled(
       "instagram",
-      creds,
+      credentials,
       httpClient,
       createIGUserMediaPublish({
         creation_id: creationId,
@@ -393,7 +393,7 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
       } else {
         const commentExit = yield* runDistilled(
           "instagram",
-          creds,
+          credentials,
           httpClient,
           createIGMediaComments({
             ig_media_id: mediaId,
@@ -417,16 +417,16 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
       }
     }
 
-    const mediaDetails = yield* getIGMedia({
+    const maybeMediaDetails = yield* getIGMedia({
       fields: ["id", "permalink", "shortcode"],
       ig_media_id: mediaId,
     }).pipe(
       MetaRetry.none,
-      Effect.provide(creds),
+      Effect.provide(credentials),
       Effect.provideService(HttpClient.HttpClient, httpClient),
       Effect.option,
     );
-    const permalink = resolveInstagramPermalink(mediaId, Option.getOrUndefined(mediaDetails));
+    const permalink = resolveInstagramPermalink(mediaId, Option.getOrUndefined(maybeMediaDetails));
 
     return {
       externalPostId: mediaId,
@@ -441,13 +441,13 @@ export const makeInstagramAdapter = (httpClient: HttpClient.HttpClient): SocialP
   }),
 
   verifyLive: Effect.fn(function* (credentials, externalPostId) {
-    const creds = MetaCredentials.fromAccessToken({
+    const credentialsLayer = MetaCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });
 
     const media = yield* runDistilled(
       "instagram",
-      creds,
+      credentialsLayer,
       httpClient,
       getIGMedia({
         fields: ["id", "permalink", "shortcode", "media_type"],

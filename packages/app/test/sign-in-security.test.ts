@@ -29,7 +29,7 @@ const appLayer = (url: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_test", "ws_northstar"),
+    makeAppPersistenceLayer({ userId: "user_test", workspaceId: "ws_northstar" }),
   );
 
 type Fetch = (...args: Parameters<typeof fetch>) => Promise<Response>;
@@ -91,6 +91,7 @@ const codeRequired = {
   requiresEmailVerification: false,
   twoFactorRequired: true,
 };
+
 const codeRefused = {
   bundle: null,
   error: "Invalid code",
@@ -185,6 +186,8 @@ describe("Coming back to the sign-in page", () => {
     ["/login?error=email_not_verified", "with the newest link we mailed you."],
     ["/login?error=email_changed_in_directory", "Sign in with your earlier address."],
     ["/login?error=saml_response_too_large", "send fewer groups or attributes"],
+    ["/login?error=access_denied", "You didn't allow access"],
+    ["/login?error=state_mismatch", "took too long or was interrupted"],
   ] as const;
   for (const [path, message] of cases) {
     it.effect(`explains ${path}`, () =>

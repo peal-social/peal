@@ -280,6 +280,29 @@ describe("Accounts over the plan limit", () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect("never shows owners a workspace ID when the name can't be read", () => {
+    const { layer, runtime } = makeHarness();
+
+    return Effect.gen(function* () {
+      const mailer = yield* Mailer;
+      const peal = yield* PealApi.Client;
+      yield* seedWorkspace(12);
+      yield* runtime.control.drain;
+      yield* setTier("pro");
+      const shrunk = yield* runAccountLimitsOnce.pipe(
+        Effect.provideService(PealApi.Client, {
+          ...peal,
+          WorkspaceMembers: { ...peal.WorkspaceMembers, get: () => Effect.succeed(null) },
+        }),
+      );
+      expect(shrunk.paused).toBe(2);
+      const emails = yield* mailer.getSentEmails;
+      const paused = emails.filter((sent) => sent.email.kind === "accountsPaused");
+      expect(paused).toHaveLength(1);
+      expect(paused[0]?.email).toMatchObject({ workspaceName: "your workspace" });
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("doesn't resume accounts by itself when that would cost extra", () => {
     const { layer, runtime } = makeHarness();
 
@@ -360,7 +383,11 @@ describe("Accounts over the plan limit", () => {
           return summary;
         });
 
-      yield* store.setTokenPaused(WORKSPACE, accountId(0), true);
+      yield* store.setTokenPaused({
+        workspaceId: WORKSPACE,
+        accountRefId: accountId(0),
+        paused: true,
+      });
       const whilePaused = yield* publish("post_paused");
       expect(whilePaused.publishedTargets).toBe(0);
       expect(whilePaused.failedTargets).toBe(1);
@@ -369,7 +396,11 @@ describe("Accounts over the plan limit", () => {
       expect(emails.filter((sent) => sent.email.kind === "postPublishFailed")).toHaveLength(0);
       expect(PAUSED_ACCOUNT_REASON).toContain("Settings > Connections");
 
-      yield* store.setTokenPaused(WORKSPACE, accountId(0), false);
+      yield* store.setTokenPaused({
+        workspaceId: WORKSPACE,
+        accountRefId: accountId(0),
+        paused: false,
+      });
       const afterResume = yield* publish("post_resumed");
       expect(afterResume.publishedTargets).toBe(1);
       expect(published).toStrictEqual(["post_resumed"]);
@@ -383,7 +414,11 @@ describe("Accounts over the plan limit", () => {
       const store = yield* OperationalStore;
       yield* seedWorkspace(2);
       yield* runtime.control.drain;
-      yield* store.setTokenPaused(WORKSPACE, accountId(0), true);
+      yield* store.setTokenPaused({
+        workspaceId: WORKSPACE,
+        accountRefId: accountId(0),
+        paused: true,
+      });
       yield* syncWorkspaceMetricsOnce({ workspaceId: WORKSPACE });
       expect(synced).toStrictEqual(["ext_1"]);
     }).pipe(Effect.provide(layer));
@@ -395,7 +430,11 @@ describe("Accounts over the plan limit", () => {
     return Effect.gen(function* () {
       const store = yield* OperationalStore;
       yield* seedWorkspace(1);
-      yield* store.setTokenPaused(WORKSPACE, accountId(0), true);
+      yield* store.setTokenPaused({
+        workspaceId: WORKSPACE,
+        accountRefId: accountId(0),
+        paused: true,
+      });
       const token = yield* store.getEncryptedToken(accountId(0));
       expect(token).not.toBeNull();
       if (token !== null) {

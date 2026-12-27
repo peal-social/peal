@@ -90,7 +90,7 @@ const makeLogCapture = () => {
 };
 
 const makeFullHandlerLayer = (resendWebhookSecret: Option.Option<Redacted.Redacted<string>>) => {
-  const cfg = ServerConfigTest({
+  const config = ServerConfigTest({
     apiUrl: "https://api.peal.example",
     appUrl: "https://app.peal.example",
     resendWebhookSecret,
@@ -100,7 +100,7 @@ const makeFullHandlerLayer = (resendWebhookSecret: Option.Option<Redacted.Redact
   const executor = makeAdExecutorMemory();
   const runtime = makePealRuntimeInMemory();
   const core = Layer.mergeAll(
-    cfg,
+    config,
     AuthServiceMemory,
     OperationalStoreMemory,
     MailerMemory,
@@ -263,7 +263,7 @@ describe("Resend webhook endpoint (POST /api/webhooks/resend)", () => {
             const payload = JSON.stringify(testCase.body);
             const headers = signSvix({ id: testCase.id, payload, timestamp: nowSec });
             // Include cookie + untrusted Origin to verify webhook bypasses user auth and CSRF.
-            const res = yield* Effect.promise(() =>
+            const response = yield* Effect.promise(() =>
               handler(
                 new Request("https://api.peal.example/api/webhooks/resend", {
                   body: payload,
@@ -277,8 +277,8 @@ describe("Resend webhook endpoint (POST /api/webhooks/resend)", () => {
                 reqContext,
               ),
             );
-            expect(res.status).toBe(200);
-            const json: unknown = yield* Effect.promise(() => res.json());
+            expect(response.status).toBe(200);
+            const json: unknown = yield* Effect.promise(() => response.json());
             expect(json).toEqual({
               eventType: testCase.body.type,
               handled: testCase.expectedHandled,
@@ -415,7 +415,7 @@ describe("Resend webhook endpoint (POST /api/webhooks/resend)", () => {
       );
 
       try {
-        const res = yield* Effect.promise(() =>
+        const response = yield* Effect.promise(() =>
           handler(
             new Request("https://api.peal.example/api/webhooks/resend", {
               body: JSON.stringify({ type: "email.bounced" }),
@@ -425,7 +425,7 @@ describe("Resend webhook endpoint (POST /api/webhooks/resend)", () => {
             reqContext,
           ),
         );
-        expect(res.status).toBe(503);
+        expect(response.status).toBe(503);
       } finally {
         yield* Effect.promise(dispose);
       }

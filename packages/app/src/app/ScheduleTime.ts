@@ -1,4 +1,5 @@
 import { TimeZone } from "@peal/shared/TimeZone";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -39,6 +40,7 @@ const DATE_KEY_REGEX = /^(\d{4})-(\d{2})-(\d{2})$/u;
 const CLOCK_TIME_REGEX = /^(\d{1,2}):(\d{2})$/u;
 
 const pad2 = (value: number): string => String(value).padStart(2, "0");
+
 const pad4 = (value: number): string => String(value).padStart(4, "0");
 
 export const daysInCalendarMonth = (year: number, monthOneBased: number): number => {
@@ -48,26 +50,25 @@ export const daysInCalendarMonth = (year: number, monthOneBased: number): number
   return lengths[monthOneBased - 1] ?? 31;
 };
 
-export const formatDateKey = (year: number, monthOneBased: number, day: number): string =>
-  `${pad4(year)}-${pad2(monthOneBased)}-${pad2(day)}`;
-
+/** A calendar day. January is month 1. */
 interface CalendarDateParts {
   readonly day: number;
   readonly month: number;
   readonly year: number;
 }
 
+export const formatDateKey = ({ day, month, year }: CalendarDateParts): string =>
+  `${pad4(year)}-${pad2(month)}-${pad2(day)}`;
+
 export const addCalendarDays = (
-  year: number,
-  monthOneBased: number,
-  day: number,
+  { day, month, year }: CalendarDateParts,
   deltaDays: number,
 ): CalendarDateParts => {
   const base = DateTime.makeUnsafe({
     day,
     hour: 12,
     minute: 0,
-    month: monthOneBased,
+    month,
     second: 0,
     year,
   });
@@ -268,7 +269,7 @@ export const localDateKeyInZone = (
         ? (() => {
             const parts = zonedPartsOfUtc(utc, timeZone);
 
-            return formatDateKey(parts.year, parts.month, parts.day);
+            return formatDateKey(parts);
           })()
         : null;
 
@@ -282,7 +283,7 @@ export const localDateKeyInZone = (
 
   const parts = zonedPartsOfUtc(utcOrIso, timeZone);
 
-  return formatDateKey(parts.year, parts.month, parts.day);
+  return formatDateKey(parts);
 };
 
 export const scheduledEpochMsOf = (
@@ -327,17 +328,17 @@ export const nextOpenQueueSlot = (
 ): string | null => {
   const taken = new Set(takenAt.map((value) => scheduledEpochMsOf(value)));
   const today = zonedPartsOfEpochMs(nowMs, timeZone);
-  const ordered = slots.toSorted((a, b) => a.time.localeCompare(b.time));
+  const ordered = slots.toSorted((left, right) => left.time.localeCompare(right.time));
 
   for (let offset = 0; offset < QUEUE_LOOKAHEAD_DAYS; offset += 1) {
-    const date = addCalendarDays(today.year, today.month, today.day, offset);
+    const date = addCalendarDays(today, offset);
     const weekday = (today.weekDay + offset) % 7;
     for (const slot of ordered) {
       if (slot.dayOfWeek !== weekday) {
         continue;
       }
 
-      const localInput = `${formatDateKey(date.year, date.month, date.day)}T${slot.time}`;
+      const localInput = `${formatDateKey(date)}T${slot.time}`;
       const epochMs = scheduledEpochMsOf(parseLocalDateTimeInput(localInput, timeZone));
       if (epochMs !== null && epochMs > nowMs + 60_000 && !taken.has(epochMs)) {
         return localInput;
@@ -361,8 +362,8 @@ export const defaultFutureScheduleInZone = (
 ): ResolvedScheduleDraft => {
   const resolvedNow = nowMs ?? Effect.runSync(Clock.currentTimeMillis);
   const todayParts = zonedPartsOfEpochMs(resolvedNow, timeZone);
-  const tomorrow = addCalendarDays(todayParts.year, todayParts.month, todayParts.day, 1);
-  const localInput = `${formatDateKey(tomorrow.year, tomorrow.month, tomorrow.day)}T10:00`;
+  const tomorrow = addCalendarDays(todayParts, 1);
+  const localInput = `${formatDateKey(tomorrow)}T10:00`;
   const utc =
     parseLocalDateTimeInput(localInput, timeZone) ??
     DateTime.makeUnsafe(resolvedNow + 24 * 60 * 60 * 1000);
@@ -397,7 +398,7 @@ const defaultLocalInputForDate = (
   resolvedNow: number,
   timeZone: string,
 ): string => {
-  const key = formatDateKey(date.year, date.month, date.day);
+  const key = formatDateKey(date);
   const tenAmInput = `${key}T10:00`;
   const todayParts = zonedPartsOfEpochMs(resolvedNow, timeZone);
   const isToday =
@@ -419,8 +420,7 @@ const defaultLocalInputForDate = (
 
 export const scheduleForDateInZone = (
   dateKey: string,
-  timeZone: string,
-  nowMs?: number,
+  { nowMs, timeZone }: { readonly nowMs?: number | undefined; readonly timeZone: string },
 ): ResolvedScheduleDraft => {
   const date = parseCalendarDateKey(dateKey);
   if (date === null) {
@@ -540,5 +540,5 @@ export const supportedTimeZonesForSelect = (
     }
   }
 
-  return missing.length > 0 ? [...missing, ...base] : base;
+  return Array.match(missing, { onEmpty: () => base, onNonEmpty: () => [...missing, ...base] });
 };

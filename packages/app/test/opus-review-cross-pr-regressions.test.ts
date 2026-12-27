@@ -33,13 +33,14 @@ import {
   SavePostCommand,
   UpdateAccountProfileCommand,
 } from "../src/app/AppCommands.ts";
-import { AppNavigation } from "../src/app/AppHelpers.ts";
+import { activeWorkspaceOf, AppNavigation } from "../src/app/AppHelpers.ts";
 import { mapPublicReviewPayload, mergeHydratedWorkspace } from "../src/app/handlers/shared.ts";
-import { AdsView } from "../src/features/ads/AdsView.ts";
+import { workspaceToastsOf } from "../src/app/WorkspaceToasts.ts";
+import { adsView } from "../src/features/ads/AdsView.ts";
 import { makeDefaultComposerDraft } from "../src/features/composer/ComposerView.ts";
-import { PublishView } from "../src/features/publish/PublishView.ts";
-import { ExternalReviewView } from "../src/features/review/ExternalReviewView.ts";
-import { DeveloperWebhooksSettingsView } from "../src/features/settings/DeveloperSettingsViews.ts";
+import { publishView } from "../src/features/publish/PublishView.ts";
+import { externalReviewView } from "../src/features/review/ExternalReviewView.ts";
+import { developerWebhooksSettingsView } from "../src/features/settings/DeveloperSettingsViews.ts";
 import {
   makeAppPersistenceLayer,
   readWorkspaceLocalMeta,
@@ -57,6 +58,7 @@ import {
   makeInitialWorkspaceSnapshot,
   WorkspaceSnapshotQuery,
 } from "../src/state/WorkspaceData.ts";
+import { restrictedSectionStatus } from "../src/state/WorkspaceSections.ts";
 
 const ProbeMessage = UiSchema.TaggedEnum({
   Noop: {},
@@ -112,7 +114,7 @@ const makeTestAppLayer = (initialPath: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_opus_fix5", "ws_northstar"),
+    makeAppPersistenceLayer({ userId: "user_opus_fix5", workspaceId: "ws_northstar" }),
   );
 
 const makeMemoryStorage = (backing: Map<string, string>) => ({
@@ -120,7 +122,7 @@ const makeMemoryStorage = (backing: Map<string, string>) => ({
     backing.clear();
   },
   getItem: (key: string) => backing.get(key) ?? null,
-  key: (idx: number) => Array.from(backing.keys())[idx] ?? null,
+  key: (index: number) => Array.from(backing.keys())[index] ?? null,
   get length() {
     return backing.size;
   },
@@ -332,16 +334,16 @@ const parseRpcRequests = async (
       continue;
     }
 
-    const decoded = Schema.decodeOption(Schema.fromJsonString(RpcWireRequestSchema))(trimmed);
+    const maybeRequest = Schema.decodeOption(Schema.fromJsonString(RpcWireRequestSchema))(trimmed);
     if (
-      decoded._tag === "Some" &&
-      decoded.value._tag === "Request" &&
-      decoded.value.tag !== undefined
+      maybeRequest._tag === "Some" &&
+      maybeRequest.value._tag === "Request" &&
+      maybeRequest.value.tag !== undefined
     ) {
       results.push({
-        id: decoded.value.id ?? "1",
-        payloadJson: JSON.stringify(decoded.value.payload ?? {}),
-        tag: decoded.value.tag,
+        id: maybeRequest.value.id ?? "1",
+        payloadJson: JSON.stringify(maybeRequest.value.payload ?? {}),
+        tag: maybeRequest.value.tag,
       });
     }
   }
@@ -388,52 +390,64 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
+        const workspace = snapshot.workspaces[0];
+        assert.isDefined(workspace);
 
-        const s = yield* Story.make(App, {
-          route: AppRoute.Publish({ params: { workspace: ws.slug }, search: {} }),
-        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/publish`)));
-        s.loaded("persistedWorkspace", snapshot);
+        const story = yield* Story.make(App, {
+          route: AppRoute.Publish({ params: { workspace: workspace.slug }, search: {} }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${workspace.slug}/publish`)));
+        story.loaded("persistedWorkspace", snapshot);
 
         // 1. Open new post, leave untouched -> RequestedComposerDismiss closes cleanly
-        s.send(AppMessage.OpenedNewPost());
-        s.resolve(AppNavigation.PublishNew.push({ params: { workspace: ws.slug } }), "navigated");
-        s.send(
+        story.send(AppMessage.OpenedNewPost());
+        story.resolve(
+          AppNavigation.PublishNew.push({ params: { workspace: workspace.slug } }),
+          "navigated",
+        );
+        story.send(
           AppMessage.ChangedRoute({
-            route: AppRoute.PublishNew({ params: { workspace: ws.slug } }),
+            route: AppRoute.PublishNew({ params: { workspace: workspace.slug } }),
           }),
         );
 
-        s.send(AppMessage.RequestedComposerDismiss());
-        s.resolve(
-          AppNavigation.Publish.push({ params: { workspace: ws.slug }, search: { view: "list" } }),
+        story.send(AppMessage.RequestedComposerDismiss());
+        story.resolve(
+          AppNavigation.Publish.push({
+            params: { workspace: workspace.slug },
+            search: { view: "list" },
+          }),
           "navigated",
         );
-        assert.isFalse(s.model.toasts.some((t) => t.title === "Unsaved changes"));
+        assert.isFalse(story.model.toasts.some((toast) => toast.title === "Unsaved changes"));
 
         // 2. Open new post, edit draft -> RequestedComposerDismiss keeps draft & shows Unsaved changes toast
-        s.send(AppMessage.OpenedNewPost());
-        s.resolve(AppNavigation.PublishNew.push({ params: { workspace: ws.slug } }), "navigated");
-        s.send(
-          AppMessage.ChangedRoute({
-            route: AppRoute.PublishNew({ params: { workspace: ws.slug } }),
-          }),
-        );
-        s.send(AppMessage.ChangedComposerText({ value: "Important launch thread draft" }));
-
-        s.send(AppMessage.RequestedComposerDismiss());
-        assert.strictEqual(s.model.composerDraft.text, "Important launch thread draft");
-        assert.strictEqual(s.model.route._tag, "PublishNew");
-        assert.isTrue(s.model.toasts.some((t) => t.title === "Unsaved changes"));
-
-        // 3. Explicit X close (ClosedComposer) still discards intentionally
-        s.send(AppMessage.ClosedComposer());
-        s.resolve(
-          AppNavigation.Publish.push({ params: { workspace: ws.slug }, search: { view: "list" } }),
+        story.send(AppMessage.OpenedNewPost());
+        story.resolve(
+          AppNavigation.PublishNew.push({ params: { workspace: workspace.slug } }),
           "navigated",
         );
-        assert.strictEqual(s.model.composerDraft.text, "");
+        story.send(
+          AppMessage.ChangedRoute({
+            route: AppRoute.PublishNew({ params: { workspace: workspace.slug } }),
+          }),
+        );
+        story.send(AppMessage.ChangedComposerText({ value: "Important launch thread draft" }));
+
+        story.send(AppMessage.RequestedComposerDismiss());
+        assert.strictEqual(story.model.composerDraft.text, "Important launch thread draft");
+        assert.strictEqual(story.model.route._tag, "PublishNew");
+        assert.isTrue(story.model.toasts.some((toast) => toast.title === "Unsaved changes"));
+
+        // 3. Explicit X close (ClosedComposer) still discards intentionally
+        story.send(AppMessage.ClosedComposer());
+        story.resolve(
+          AppNavigation.Publish.push({
+            params: { workspace: workspace.slug },
+            search: { view: "list" },
+          }),
+          "navigated",
+        );
+        assert.strictEqual(story.model.composerDraft.text, "");
       }).pipe(Effect.scoped),
   );
 
@@ -442,11 +456,11 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
+        const workspace = snapshot.workspaces[0];
+        assert.isDefined(workspace);
 
         const play = yield* HtmlPlay.make(App, {
-          route: AppRoute.PublishNew({ params: { workspace: ws.slug } }),
+          route: AppRoute.PublishNew({ params: { workspace: workspace.slug } }),
         });
 
         const bodyTextarea = Locator.attr("id", "composer-body");
@@ -483,16 +497,16 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
+        const workspace = snapshot.workspaces[0];
+        assert.isDefined(workspace);
 
-        const s = yield* Story.make(App, {
-          route: AppRoute.PublishNew({ params: { workspace: ws.slug } }),
-        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/publish/new`)));
-        s.loaded("persistedWorkspace", snapshot);
+        const story = yield* Story.make(App, {
+          route: AppRoute.PublishNew({ params: { workspace: workspace.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${workspace.slug}/publish/new`)));
+        story.loaded("persistedWorkspace", snapshot);
 
         withMockLiveBrowser(() => {
-          s.send(
+          story.send(
             AppMessage.BrowserSessionHydrated({
               authenticated: true,
               billingEnabled: false,
@@ -501,88 +515,96 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               googleEnabled: false,
               name: "Maya Chen",
               oauthProviders: null,
-              sessionEpoch: s.model.sessionEpoch,
+              sessionEpoch: story.model.sessionEpoch,
               sessions: [],
               twoFactorEnabled: true,
               userId: "usr_maya",
-              workspaces: [ws],
+              workspaces: [workspace],
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
+          story.loaded("persistedWorkspace", story.model.snapshot);
 
-          s.send(AppMessage.ChangedComposerTitle({ value: "Launch Post" }));
-          s.send(AppMessage.ChangedComposerText({ value: "First paragraph" }));
-          s.send(AppMessage.SavedComposerPost({ status: "draft" }));
+          story.send(AppMessage.ChangedComposerTitle({ value: "Launch Post" }));
+          story.send(AppMessage.ChangedComposerText({ value: "First paragraph" }));
+          story.send(AppMessage.SavedComposerPost({ status: "draft" }));
 
-          const pendingPostId = s.model.composerDraft.pendingPostId;
+          const pendingPostId = story.model.composerDraft.pendingPostId;
           assert.isString(pendingPostId);
           if (!Predicate.isString(pendingPostId)) {
             return;
           }
 
           // User keeps typing while SavePostCommand is still in flight
-          s.keepPending(SavePostCommand);
-          s.send(AppMessage.ChangedComposerText({ value: "First paragraph + live mid-save edit" }));
+          story.keepPending(SavePostCommand);
+          story.send(
+            AppMessage.ChangedComposerText({ value: "First paragraph + live mid-save edit" }),
+          );
 
-          s.resolve(
+          story.resolve(
             SavePostCommand.make({
-              connections: [...ws.connections],
+              connections: [...workspace.connections],
               editingPostId: null,
-              instagramFormat: s.model.composerDraft.instagramFormat,
+              instagramFormat: story.model.composerDraft.instagramFormat,
               mediaIds: [],
               mode: "draft",
               pendingPostId,
-              platforms: [...s.model.composerDraft.platforms],
+              platforms: [...story.model.composerDraft.platforms],
               scheduledAt: null,
               text: "First paragraph",
               threadFollowUp: "",
-              tiktokMode: s.model.composerDraft.tiktokMode,
-              timeZone: ws.timezone,
+              tiktokMode: story.model.composerDraft.tiktokMode,
+              timeZone: workspace.timezone,
               title: "Launch Post",
-              workspaceId: ws.id,
+              workspaceId: workspace.id,
               xOverrideText: "",
               xThreadFollowUpOverride: null,
             }),
             { data: { postId: pendingPostId }, ok: true },
           );
 
-          assert.strictEqual(s.model.composerDraft.editingPostId, pendingPostId);
-          assert.isNull(s.model.composerDraft.pendingPostId);
-          assert.strictEqual(s.model.composerDraft.text, "First paragraph + live mid-save edit");
+          assert.strictEqual(story.model.composerDraft.editingPostId, pendingPostId);
+          assert.isNull(story.model.composerDraft.pendingPostId);
+          assert.strictEqual(
+            story.model.composerDraft.text,
+            "First paragraph + live mid-save edit",
+          );
 
           // Route sync to PublishPost must NOT clobber live edits via postToDraft
-          s.resolve(
+          story.resolve(
             AppNavigation.PublishPost.replace({
-              params: { postId: pendingPostId, workspace: ws.slug },
+              params: { postId: pendingPostId, workspace: workspace.slug },
             }),
             "navigated",
           );
-          s.keepPending(HydrateWorkspaceCommand);
-          s.send(
+          story.keepPending(HydrateWorkspaceCommand);
+          story.send(
             AppMessage.ChangedRoute({
               route: AppRoute.PublishPost({
-                params: { postId: pendingPostId, workspace: ws.slug },
+                params: { postId: pendingPostId, workspace: workspace.slug },
               }),
             }),
           );
-          assert.strictEqual(s.model.composerDraft.text, "First paragraph + live mid-save edit");
+          assert.strictEqual(
+            story.model.composerDraft.text,
+            "First paragraph + live mid-save edit",
+          );
 
-          const currentWs = s.model.snapshot.workspaces[0];
+          const currentWs = story.model.snapshot.workspaces[0];
           assert.isDefined(currentWs);
-          s.resolve(
+          story.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",
               userTwoFactorEnabled: true,
-              workspaceId: ws.id,
-              workspaceName: ws.name,
-              workspaceSlug: ws.slug,
+              workspaceId: workspace.id,
+              workspaceName: workspace.name,
+              workspaceSlug: workspace.slug,
             }),
             { error: null, failedSections: [], loadedSections: ["posts"], workspace: currentWs },
           );
-        }, `/${ws.slug}/publish/new`);
+        }, `/${workspace.slug}/publish/new`);
       }).pipe(Effect.scoped),
   );
 
@@ -591,16 +613,16 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
+        const workspace = snapshot.workspaces[0];
+        assert.isDefined(workspace);
 
-        const s = yield* Story.make(App, {
-          route: AppRoute.PublishNew({ params: { workspace: ws.slug } }),
-        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/publish/new`)));
-        s.loaded("persistedWorkspace", snapshot);
+        const story = yield* Story.make(App, {
+          route: AppRoute.PublishNew({ params: { workspace: workspace.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${workspace.slug}/publish/new`)));
+        story.loaded("persistedWorkspace", snapshot);
 
         withMockLiveBrowser(() => {
-          s.send(
+          story.send(
             AppMessage.BrowserSessionHydrated({
               authenticated: true,
               billingEnabled: false,
@@ -609,49 +631,52 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               googleEnabled: false,
               name: "Maya Chen",
               oauthProviders: null,
-              sessionEpoch: s.model.sessionEpoch,
+              sessionEpoch: story.model.sessionEpoch,
               sessions: [],
               twoFactorEnabled: true,
               userId: "usr_maya",
-              workspaces: [ws],
+              workspaces: [workspace],
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
+          story.loaded("persistedWorkspace", story.model.snapshot);
 
-          s.send(AppMessage.ChangedComposerTitle({ value: "Post A" }));
-          s.send(AppMessage.ChangedComposerText({ value: "Body of Post A" }));
-          s.send(AppMessage.SavedComposerPost({ status: "draft" }));
+          story.send(AppMessage.ChangedComposerTitle({ value: "Post A" }));
+          story.send(AppMessage.ChangedComposerText({ value: "Body of Post A" }));
+          story.send(AppMessage.SavedComposerPost({ status: "draft" }));
 
-          const postAId = s.model.composerDraft.pendingPostId;
+          const postAId = story.model.composerDraft.pendingPostId;
           assert.isString(postAId);
           if (!Predicate.isString(postAId)) {
             return;
           }
 
           // While Post A is saving, user starts a fresh Post B
-          s.keepPending(SavePostCommand);
-          s.send(AppMessage.OpenedNewPost());
-          s.resolve(AppNavigation.PublishNew.push({ params: { workspace: ws.slug } }), "navigated");
-          s.send(AppMessage.ChangedComposerTitle({ value: "Post B" }));
-          s.send(AppMessage.ChangedComposerText({ value: "Brand new Post B copy" }));
+          story.keepPending(SavePostCommand);
+          story.send(AppMessage.OpenedNewPost());
+          story.resolve(
+            AppNavigation.PublishNew.push({ params: { workspace: workspace.slug } }),
+            "navigated",
+          );
+          story.send(AppMessage.ChangedComposerTitle({ value: "Post B" }));
+          story.send(AppMessage.ChangedComposerText({ value: "Brand new Post B copy" }));
 
           // Post A save completes late
-          s.resolve(
+          story.resolve(
             SavePostCommand.make({
-              connections: [...ws.connections],
+              connections: [...workspace.connections],
               editingPostId: null,
-              instagramFormat: s.model.composerDraft.instagramFormat,
+              instagramFormat: story.model.composerDraft.instagramFormat,
               mediaIds: [],
               mode: "draft",
               pendingPostId: postAId,
-              platforms: [...s.model.composerDraft.platforms],
+              platforms: [...story.model.composerDraft.platforms],
               scheduledAt: null,
               text: "Body of Post A",
               threadFollowUp: "",
-              tiktokMode: s.model.composerDraft.tiktokMode,
-              timeZone: ws.timezone,
+              tiktokMode: story.model.composerDraft.tiktokMode,
+              timeZone: workspace.timezone,
               title: "Post A",
-              workspaceId: ws.id,
+              workspaceId: workspace.id,
               xOverrideText: "",
               xThreadFollowUpOverride: null,
             }),
@@ -659,27 +684,27 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           );
 
           // Post B stays completely untouched and no route redirect to Post A is queued!
-          assert.isNull(s.model.composerDraft.editingPostId);
-          assert.strictEqual(s.model.composerDraft.title, "Post B");
-          assert.strictEqual(s.model.composerDraft.text, "Brand new Post B copy");
-          assert.strictEqual(s.model.route._tag, "PublishNew");
+          assert.isNull(story.model.composerDraft.editingPostId);
+          assert.strictEqual(story.model.composerDraft.title, "Post B");
+          assert.strictEqual(story.model.composerDraft.text, "Brand new Post B copy");
+          assert.strictEqual(story.model.route._tag, "PublishNew");
 
-          const currentWs = s.model.snapshot.workspaces[0];
+          const currentWs = story.model.snapshot.workspaces[0];
           assert.isDefined(currentWs);
-          s.resolve(
+          story.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",
               userTwoFactorEnabled: true,
-              workspaceId: ws.id,
-              workspaceName: ws.name,
-              workspaceSlug: ws.slug,
+              workspaceId: workspace.id,
+              workspaceName: workspace.name,
+              workspaceSlug: workspace.slug,
             }),
             { error: null, failedSections: [], loadedSections: ["posts"], workspace: currentWs },
           );
-        }, `/${ws.slug}/publish/new`);
+        }, `/${workspace.slug}/publish/new`);
       }).pipe(Effect.scoped),
   );
 
@@ -779,7 +804,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            ExternalReviewView(h, {
+            externalReviewView(h, {
               commentDrafts: {},
               decisions: [],
               onChangeComment: () => ProbeMessage.Noop(),
@@ -834,16 +859,16 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
+        const workspace = snapshot.workspaces[0];
+        assert.isDefined(workspace);
 
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.AccountSettingsSecurity(),
         }).pipe(Effect.provide(makeTestAppLayer("/account/security")));
-        s.loaded("persistedWorkspace", snapshot);
+        story.loaded("persistedWorkspace", snapshot);
 
         withMockLiveBrowser(() => {
-          s.send(
+          story.send(
             AppMessage.BrowserSessionHydrated({
               authenticated: true,
               billingEnabled: false,
@@ -852,47 +877,47 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               googleEnabled: false,
               name: "Maya Chen",
               oauthProviders: null,
-              sessionEpoch: s.model.sessionEpoch,
+              sessionEpoch: story.model.sessionEpoch,
               sessions: [...snapshot.account.sessions],
               twoFactorEnabled: true,
               userId: "usr_maya",
-              workspaces: [ws],
+              workspaces: [workspace],
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
+          story.loaded("persistedWorkspace", story.model.snapshot);
 
-          const originalSessions = [...s.model.snapshot.account.sessions];
+          const originalSessions = [...story.model.snapshot.account.sessions];
           assert.strictEqual(originalSessions.length, 3);
 
           // 1. Single session revoke fails -> sessions restored
-          s.send(AppMessage.RevokedSession({ sessionId: "sess_iphone_safari" }));
-          assert.strictEqual(s.model.snapshot.account.sessions.length, 2);
-          s.resolve(RevokeAccountSessionCommand.make({ token: "sess_iphone_safari" }), {
+          story.send(AppMessage.RevokedSession({ sessionId: "sess_iphone_safari" }));
+          assert.strictEqual(story.model.snapshot.account.sessions.length, 2);
+          story.resolve(RevokeAccountSessionCommand.make({ token: "sess_iphone_safari" }), {
             error: "Session store unavailable",
             ok: false,
             status: 503,
           });
-          assert.deepStrictEqual(s.model.snapshot.account.sessions, originalSessions);
-          assert.isTrue(s.model.toasts.some((t) => t.tone === "danger"));
+          assert.deepStrictEqual(story.model.snapshot.account.sessions, originalSessions);
+          assert.isTrue(story.model.toasts.some((toast) => toast.tone === "danger"));
 
           // 2. Revoke all other sessions fails -> sessions restored
-          s.send(AppMessage.RevokedAllOtherSessions());
-          assert.strictEqual(s.model.snapshot.account.sessions.length, 1);
-          s.resolve(RevokeOtherAccountSessionsCommand.make({}), {
+          story.send(AppMessage.RevokedAllOtherSessions());
+          assert.strictEqual(story.model.snapshot.account.sessions.length, 1);
+          story.resolve(RevokeOtherAccountSessionsCommand.make({}), {
             error: "Rate limited",
             ok: false,
             status: 429,
           });
-          assert.deepStrictEqual(s.model.snapshot.account.sessions, originalSessions);
+          assert.deepStrictEqual(story.model.snapshot.account.sessions, originalSessions);
 
           // 3. Account identity save fails -> name & email rolled back (both snapshot and drafts)
-          s.send(AppMessage.ChangedAccountNameDraft({ name: "Maya Updated" }));
-          s.send(AppMessage.ChangedAccountEmailDraft({ email: "new@northstar.example" }));
-          s.send(AppMessage.SavedAccountIdentity());
-          assert.strictEqual(s.model.snapshot.account.name, "Maya Updated");
-          assert.strictEqual(s.model.snapshot.account.email, "new@northstar.example");
+          story.send(AppMessage.ChangedAccountNameDraft({ name: "Maya Updated" }));
+          story.send(AppMessage.ChangedAccountEmailDraft({ email: "new@northstar.example" }));
+          story.send(AppMessage.SavedAccountIdentity());
+          assert.strictEqual(story.model.snapshot.account.name, "Maya Updated");
+          assert.strictEqual(story.model.snapshot.account.email, "new@northstar.example");
 
-          s.resolve(
+          story.resolve(
             UpdateAccountProfileCommand.make({
               emailChanged: true,
               name: "Maya Updated",
@@ -900,13 +925,13 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
             }),
             { error: "Email already in use", nameSaved: false, ok: false },
           );
-          assert.strictEqual(s.model.snapshot.account.name, "Maya Chen");
-          assert.strictEqual(s.model.snapshot.account.email, "maya@northstar.example");
-          assert.strictEqual(s.model.acctNameDraft, "Maya Chen");
-          assert.strictEqual(s.model.acctEmailDraft, "maya@northstar.example");
+          assert.strictEqual(story.model.snapshot.account.name, "Maya Chen");
+          assert.strictEqual(story.model.snapshot.account.email, "maya@northstar.example");
+          assert.strictEqual(story.model.acctNameDraft, "Maya Chen");
+          assert.strictEqual(story.model.acctEmailDraft, "maya@northstar.example");
           assert.isTrue(
-            s.model.toasts.some(
-              (t) => t.tone === "danger" && t.description === "Email already in use",
+            story.model.toasts.some(
+              (toast) => toast.tone === "danger" && toast.description === "Email already in use",
             ),
           );
         }, "/account/security");
@@ -959,8 +984,8 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               }
               if (url.includes("/rpc")) {
                 const reqs = await parseRpcRequests(init?.body);
-                const lines = reqs.map((req) => {
-                  if (req.tag.includes("WorkspaceMembers")) {
+                const lines = reqs.map((request) => {
+                  if (request.tag.includes("WorkspaceMembers")) {
                     return JSON.stringify({
                       _tag: "Exit",
                       exit: {
@@ -973,17 +998,17 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                           timeZone: "UTC",
                         },
                       },
-                      requestId: req.id,
+                      requestId: request.id,
                     });
                   }
-                  if (req.tag.includes("WorkspacePosts")) {
+                  if (request.tag.includes("WorkspacePosts")) {
                     return JSON.stringify({
                       _tag: "Exit",
                       exit: {
                         _tag: "Failure",
                         cause: { _tag: "Fail", error: { _tag: "Forbidden", reason: "Transient" } },
                       },
-                      requestId: req.id,
+                      requestId: request.id,
                     });
                   }
 
@@ -993,7 +1018,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                       _tag: "Failure",
                       cause: { _tag: "Fail", error: { _tag: "Forbidden", reason: "Unavailable" } },
                     },
-                    requestId: req.id,
+                    requestId: request.id,
                   });
                 });
 
@@ -1015,20 +1040,23 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
         assert.isUndefined(bootWs.postsSynced);
 
         // Now verify BrowserSessionHydrated triggers reload AND a media alt edit preserves stored postMetaById!
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.Media({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/media")));
-        s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
         withMockLiveBrowser(() => {
-          saveWorkspaceLocalMeta("usr_maya", bootWs.id, {
-            postMetaById: {
-              p1: { firstComment: "Keep me 1", title: "Post 1" },
-              p2: { firstComment: "Keep me 2", title: "Post 2" },
-              p3: { firstComment: "Keep me 3", title: "Post 3" },
-              p4: { firstComment: "Keep me 4", title: "Post 4" },
+          saveWorkspaceLocalMeta(
+            { userId: "usr_maya", workspaceId: bootWs.id },
+            {
+              postMetaById: {
+                p1: { firstComment: "Keep me 1", title: "Post 1" },
+                p2: { firstComment: "Keep me 2", title: "Post 2" },
+                p3: { firstComment: "Keep me 3", title: "Post 3" },
+                p4: { firstComment: "Keep me 4", title: "Post 4" },
+              },
             },
-          });
+          );
 
           const bootWsWithMedia: SampleWorkspace = {
             ...bootWs,
@@ -1046,7 +1074,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
             ],
           };
 
-          s.send(
+          story.send(
             AppMessage.BrowserSessionHydrated({
               authenticated: true,
               billingEnabled: false,
@@ -1055,31 +1083,31 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               googleEnabled: false,
               name: "Maya Chen",
               oauthProviders: null,
-              sessionEpoch: s.model.sessionEpoch,
+              sessionEpoch: story.model.sessionEpoch,
               sessions: [],
               twoFactorEnabled: false,
               userId: "usr_maya",
               workspaces: [bootWsWithMedia],
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
+          story.loaded("persistedWorkspace", story.model.snapshot);
 
           // Edit media alt text before posts reload finishes -> must NOT wipe postMetaById!
-          s.keepPending(HydrateWorkspaceCommand);
-          s.send(
+          story.keepPending(HydrateWorkspaceCommand);
+          story.send(
             AppMessage.UpdatedMediaAltText({
               altText: "Updated hero diagram",
               assetId: "med_boot_1",
             }),
           );
 
-          const persisted = readWorkspaceLocalMeta("usr_maya", bootWs.id);
+          const persisted = readWorkspaceLocalMeta({ userId: "usr_maya", workspaceId: bootWs.id });
           assert.isDefined(persisted?.postMetaById);
           assert.strictEqual(Object.keys(persisted?.postMetaById ?? {}).length, 4);
           assert.strictEqual(persisted?.postMetaById?.["p1"]?.firstComment, "Keep me 1");
 
           // Verify the reload command was issued because summaryOnly was true!
-          s.resolve(
+          story.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
               userEmail: "maya@northstar.example",
@@ -1141,13 +1169,13 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           xOverrideText: "",
         };
 
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.PublishPost({ params: { postId: "post_beta_42", workspace: "beta" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/beta/publish/post_beta_42")));
-        s.loaded("persistedWorkspace", snapshot);
+        story.loaded("persistedWorkspace", snapshot);
 
         withMockLiveBrowser(() => {
-          s.send(
+          story.send(
             AppMessage.BrowserSessionHydrated({
               authenticated: true,
               billingEnabled: false,
@@ -1156,18 +1184,18 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               googleEnabled: false,
               name: "Maya Chen",
               oauthProviders: null,
-              sessionEpoch: s.model.sessionEpoch,
+              sessionEpoch: story.model.sessionEpoch,
               sessions: [],
               twoFactorEnabled: false,
               userId: "usr_maya",
               workspaces: [alpha, { ...betaSummary, summaryOnly: true }],
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
+          story.loaded("persistedWorkspace", story.model.snapshot);
 
-          assert.isNull(s.model.composerDraft.editingPostId);
+          assert.isNull(story.model.composerDraft.editingPostId);
 
-          s.resolve(
+          story.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
               userEmail: "maya@northstar.example",
@@ -1192,9 +1220,12 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
             },
           );
 
-          assert.strictEqual(s.model.composerDraft.editingPostId, "post_beta_42");
-          assert.strictEqual(s.model.composerDraft.text, "Direct-linked post in Beta workspace");
-          assert.strictEqual(s.model.composerPreviewPlatform, "linkedin");
+          assert.strictEqual(story.model.composerDraft.editingPostId, "post_beta_42");
+          assert.strictEqual(
+            story.model.composerDraft.text,
+            "Direct-linked post in Beta workspace",
+          );
+          assert.strictEqual(story.model.composerPreviewPlatform, "linkedin");
         }, "/beta/publish/post_beta_42");
       }).pipe(Effect.scoped),
   );
@@ -1205,12 +1236,12 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
   it("R4-N7: sends single-part overrideParts on LinkedIn when self-reply is set without firstComment, while X receives both parts", async () => {
     const capturedCalls: { readonly payloadJson: string; readonly tag: string }[] = [];
 
-    const res = await withMockLiveFetch(
+    const result = await withMockLiveFetch(
       async (_input, init) => {
         const reqs = await parseRpcRequests(init?.body);
-        const lines = reqs.map((req) => {
-          capturedCalls.push({ payloadJson: req.payloadJson, tag: req.tag });
-          const decoded = decodeWirePostPayload(req.payloadJson);
+        const lines = reqs.map((request) => {
+          capturedCalls.push({ payloadJson: request.payloadJson, tag: request.tag });
+          const decoded = decodeWirePostPayload(request.payloadJson);
 
           return JSON.stringify({
             _tag: "Exit",
@@ -1219,14 +1250,14 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               value: {
                 commandId: "cmd_ok",
                 commits: [{ stream: "post", version: 1 }],
-                reply: req.tag.includes("CreatePost")
+                reply: request.tag.includes("CreatePost")
                   ? { postId: decoded.postId }
                   : { revision: 1 },
                 stream: "post",
                 version: 1,
               },
             },
-            requestId: req.id,
+            requestId: request.id,
           });
         });
 
@@ -1255,14 +1286,14 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
         }),
     );
 
-    assert.isTrue(res.ok);
+    assert.isTrue(result.ok);
     const createCall = capturedCalls.find((call) => call.tag.includes("CreatePost"));
     assert.isDefined(createCall);
     const payload = decodeWirePostPayload(createCall.payloadJson);
     assert.strictEqual(payload.parts.length, 2);
 
-    const linkedInTarget = payload.targets.find((t) => t.platform === "linkedin");
-    const xTarget = payload.targets.find((t) => t.platform === "x");
+    const linkedInTarget = payload.targets.find((target) => target.platform === "linkedin");
+    const xTarget = payload.targets.find((target) => target.platform === "x");
     assert.isDefined(linkedInTarget);
     assert.isDefined(xTarget);
     assert.isUndefined(linkedInTarget.firstComment);
@@ -1285,8 +1316,8 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               const url = urlOfFetchInput(input);
               if (url.includes("/rpc")) {
                 const reqs = await parseRpcRequests(init?.body);
-                const lines = reqs.map((req) => {
-                  const value = req.tag.includes("WorkspaceAds")
+                const lines = reqs.map((request) => {
+                  const value = request.tag.includes("WorkspaceAds")
                     ? {
                         accounts: {
                           ad_legacy_unknown: {
@@ -1308,7 +1339,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                   return JSON.stringify({
                     _tag: "Exit",
                     exit: { _tag: "Success", value },
-                    requestId: req.id,
+                    requestId: request.id,
                   });
                 });
 
@@ -1365,7 +1396,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
             init: ($) => $.set(null),
             update: { Noop: ($) => $.model },
             view: (h) =>
-              AdsView(h, {
+              adsView(h, {
                 accounts: [account],
                 activeMetric: "spend",
                 activeTab: tab,
@@ -1395,7 +1426,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
 
         // 2. Unknown-currency account view disables caps, writes, and boost & displays reconnect message
         const unknownHtml = (yield* renderAdsHtml(mappedLegacy, "accounts")).html;
-        assert.include(unknownHtml, "Currency unknown. Reconnect this account");
+        assert.include(unknownHtml, "Reconnect this ad account so Peal can read its currency.");
         assert.include(unknownHtml, 'id="ad-daily-cap-ad_legacy_unknown"');
         assert.include(unknownHtml, "disabled");
         assert.notInclude(unknownHtml, "$50/day");
@@ -1417,8 +1448,8 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
 
         // 4. Story test: JPY boost sends 5000 formatted as ¥5,000, while unknown currency blocks boost/caps/writes
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
+        const workspace = snapshot.workspaces[0];
+        assert.isDefined(workspace);
         const jpyAccount: SampleAdAccount = {
           currency: "JPY",
           currentMonthSpendCents: 0,
@@ -1430,18 +1461,18 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           status: "writesApproved",
         };
         const jpyWs: SampleWorkspace = {
-          ...ws,
+          ...workspace,
           adAccounts: [jpyAccount],
           posts: [samplePost],
         };
 
-        const s = yield* Story.make(App, {
-          route: AppRoute.Ads({ params: { workspace: ws.slug } }),
-        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/ads`)));
-        s.loaded("persistedWorkspace", snapshot);
+        const story = yield* Story.make(App, {
+          route: AppRoute.Ads({ params: { workspace: workspace.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${workspace.slug}/ads`)));
+        story.loaded("persistedWorkspace", snapshot);
 
         withMockLiveBrowser(() => {
-          s.send(
+          story.send(
             AppMessage.BrowserSessionHydrated({
               authenticated: true,
               billingEnabled: false,
@@ -1450,17 +1481,17 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               googleEnabled: false,
               name: "Maya Chen",
               oauthProviders: null,
-              sessionEpoch: s.model.sessionEpoch,
+              sessionEpoch: story.model.sessionEpoch,
               sessions: [],
               twoFactorEnabled: true,
               userId: "usr_maya",
               workspaces: [jpyWs],
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
+          story.loaded("persistedWorkspace", story.model.snapshot);
 
-          s.send(AppMessage.CreatedBoostProposal({ postId: "post_boost_1" }));
-          s.resolve(
+          story.send(AppMessage.CreatedBoostProposal({ postId: "post_boost_1" }));
+          story.resolve(
             ProposeAdChangeCommand.make({
               adAccountId: "ad_meta_jpy",
               campaignId: null,
@@ -1475,30 +1506,30 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               rationale:
                 'Boost organic post "Launch Reel" at ¥5,000/day within workspace Meta Ads spend ceilings.',
               targetRef: "adset_boost_post_boost_1",
-              workspaceId: ws.id,
+              workspaceId: workspace.id,
             }),
             { data: { proposalId: "prop_jpy_1" }, ok: true },
           );
-          s.resolve(
+          story.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",
               userTwoFactorEnabled: true,
-              workspaceId: ws.id,
-              workspaceName: ws.name,
-              workspaceSlug: ws.slug,
+              workspaceId: workspace.id,
+              workspaceName: workspace.name,
+              workspaceSlug: workspace.slug,
             }),
             { error: null, failedSections: [], loadedSections: ["ads"], workspace: jpyWs },
           );
           // Unknown-currency account blocks boost, caps save, and writes toggle without firing RPCs
           const unknownWs: SampleWorkspace = {
-            ...ws,
+            ...workspace,
             adAccounts: [mappedLegacy],
             posts: [samplePost],
           };
-          s.send(
+          story.send(
             AppMessage.BrowserSessionHydrated({
               authenticated: true,
               billingEnabled: false,
@@ -1507,28 +1538,26 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               googleEnabled: false,
               name: "Maya Chen",
               oauthProviders: null,
-              sessionEpoch: s.model.sessionEpoch,
+              sessionEpoch: story.model.sessionEpoch,
               sessions: [],
               twoFactorEnabled: true,
               userId: "usr_maya",
               workspaces: [unknownWs],
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
+          story.loaded("persistedWorkspace", story.model.snapshot);
 
-          s.send(AppMessage.CreatedBoostProposal({ postId: "post_boost_1" }));
-          s.send(AppMessage.SavedAdAccountCaps({ accountId: mappedLegacy.id }));
-          s.send(
+          story.send(AppMessage.CreatedBoostProposal({ postId: "post_boost_1" }));
+          story.send(AppMessage.SavedAdAccountCaps({ accountId: mappedLegacy.id }));
+          story.send(
             AppMessage.ToggledAdAccountWrites({ accountId: mappedLegacy.id, enableWrites: true }),
           );
-          assert.isTrue(
-            s.model.toasts.some((t) => t.title === "Currency unknown. Reconnect this account"),
-          );
+          assert.isTrue(story.model.toasts.some((toast) => toast.title === "Currency unknown"));
           assert.strictEqual(
-            s.model.snapshot.workspaces[0]?.adAccounts[0]?.status,
+            story.model.snapshot.workspaces[0]?.adAccounts[0]?.status,
             "connectedReadOnly",
           );
-        }, `/${ws.slug}/ads`);
+        }, `/${workspace.slug}/ads`);
       }).pipe(Effect.scoped),
   );
 
@@ -1571,12 +1600,12 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
     );
 
     const capturedCalls: { readonly payloadJson: string; readonly tag: string }[] = [];
-    const res = await withMockLiveFetch(
+    const result = await withMockLiveFetch(
       async (_input, init) => {
         const reqs = await parseRpcRequests(init?.body);
-        const lines = reqs.map((req) => {
-          capturedCalls.push({ payloadJson: req.payloadJson, tag: req.tag });
-          const decoded = decodeWirePostPayload(req.payloadJson);
+        const lines = reqs.map((request) => {
+          capturedCalls.push({ payloadJson: request.payloadJson, tag: request.tag });
+          const decoded = decodeWirePostPayload(request.payloadJson);
 
           return JSON.stringify({
             _tag: "Exit",
@@ -1585,14 +1614,14 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               value: {
                 commandId: "cmd_ok",
                 commits: [{ stream: "post", version: 1 }],
-                reply: req.tag.includes("CreatePost")
+                reply: request.tag.includes("CreatePost")
                   ? { postId: decoded.postId }
                   : { revision: 1 },
                 stream: "post",
                 version: 1,
               },
             },
-            requestId: req.id,
+            requestId: request.id,
           });
         });
 
@@ -1623,17 +1652,17 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
         }),
     );
 
-    assert.isTrue(res.ok);
+    assert.isTrue(result.ok);
     const updateCall = capturedCalls.find((call) => call.tag.includes("UpdatePost"));
     assert.isDefined(updateCall);
     const payload = decodeWirePostPayload(updateCall.payloadJson);
 
     assert.strictEqual(
-      payload.targets.find((t) => t.platform === "linkedin")?.targetId,
+      payload.targets.find((target) => target.platform === "linkedin")?.targetId,
       "tgt_published_li_keep_me",
     );
     assert.strictEqual(
-      payload.targets.find((t) => t.platform === "bluesky")?.targetId,
+      payload.targets.find((target) => target.platform === "bluesky")?.targetId,
       "tgt_bluesky_sa_bsky_northstar",
     );
   });
@@ -1699,20 +1728,22 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
 
         // 2. Clearing altText to "" in Media prevents falling back to the post's old altText on SavePost
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
+        const workspace = snapshot.workspaces[0];
+        assert.isDefined(workspace);
         const wsWithExistingPost: SampleWorkspace = {
-          ...ws,
+          ...workspace,
           posts: [existingLocalPost],
         };
 
-        const s = yield* Story.make(App, {
-          route: AppRoute.PublishPost({ params: { postId: "post_cleared_1", workspace: ws.slug } }),
-        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/publish/post_cleared_1`)));
-        s.loaded("persistedWorkspace", snapshot);
+        const story = yield* Story.make(App, {
+          route: AppRoute.PublishPost({
+            params: { postId: "post_cleared_1", workspace: workspace.slug },
+          }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${workspace.slug}/publish/post_cleared_1`)));
+        story.loaded("persistedWorkspace", snapshot);
 
         withMockLiveBrowser(() => {
-          s.send(
+          story.send(
             AppMessage.BrowserSessionHydrated({
               authenticated: true,
               billingEnabled: false,
@@ -1721,33 +1752,33 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               googleEnabled: false,
               name: "Maya Chen",
               oauthProviders: null,
-              sessionEpoch: s.model.sessionEpoch,
+              sessionEpoch: story.model.sessionEpoch,
               sessions: [],
               twoFactorEnabled: true,
               userId: "usr_maya",
               workspaces: [wsWithExistingPost],
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
+          story.loaded("persistedWorkspace", story.model.snapshot);
 
           // User intentionally clears alt text to "" in Media
-          s.send(AppMessage.UpdatedMediaAltText({ altText: "", assetId: "med_img_03" }));
-          s.send(AppMessage.SavedComposerPost({ status: "draft" }));
+          story.send(AppMessage.UpdatedMediaAltText({ altText: "", assetId: "med_img_03" }));
+          story.send(AppMessage.SavedComposerPost({ status: "draft" }));
 
           // SavePostCommand must omit altTextByMediaId (NOT fall back to "Old saved alt text")!
-          s.resolve(
+          story.resolve(
             SavePostCommand.make({
               connections: [...wsWithExistingPost.connections],
               editingPostId: "post_cleared_1",
               firstComment: "Old first comment cleared on another device",
-              instagramFormat: s.model.composerDraft.instagramFormat,
+              instagramFormat: story.model.composerDraft.instagramFormat,
               mediaIds: ["med_img_03"],
               mode: "draft",
               platforms: ["linkedin"],
               scheduledAt: null,
               text: "Synced copy",
               threadFollowUp: "",
-              tiktokMode: s.model.composerDraft.tiktokMode,
+              tiktokMode: story.model.composerDraft.tiktokMode,
               timeZone: wsWithExistingPost.timezone,
               title: "Synced copy",
               workspaceId: wsWithExistingPost.id,
@@ -1756,9 +1787,9 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
             }),
             { data: { postId: "post_cleared_1" }, ok: true },
           );
-          const currentWs = s.model.snapshot.workspaces[0];
+          const currentWs = story.model.snapshot.workspaces[0];
           assert.isDefined(currentWs);
-          s.resolve(
+          story.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
               userEmail: "maya@northstar.example",
@@ -1771,7 +1802,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
             }),
             { error: null, failedSections: [], loadedSections: ["posts"], workspace: currentWs },
           );
-        }, `/${ws.slug}/publish/post_cleared_1`);
+        }, `/${workspace.slug}/publish/post_cleared_1`);
       }).pipe(Effect.scoped),
   );
 
@@ -1814,8 +1845,8 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
         assert.match(unconfirmedPost.failureReason ?? "", /^LinkedIn didn't confirm this post\./u);
 
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
+        const workspace = snapshot.workspaces[0];
+        assert.isDefined(workspace);
 
         for (const density of ["cards", "rows"] as const) {
           const Probe = Html.component({
@@ -1826,12 +1857,12 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
             init: ($) => $.set(null),
             update: { Noop: ($) => $.model },
             view: (h) =>
-              PublishView(h, {
+              publishView(h, {
                 calendarRange: "week",
                 composer: {
-                  connections: ws.connections,
-                  draft: makeDefaultComposerDraft(ws.connections),
-                  mediaAssets: ws.mediaAssets,
+                  connections: workspace.connections,
+                  draft: makeDefaultComposerDraft(workspace.connections),
+                  mediaAssets: workspace.mediaAssets,
                   onChangeFirstComment: () => ProbeMessage.Noop(),
                   onChangeInstagramFormat: () => ProbeMessage.Noop(),
                   onChangeScheduledAt: () => ProbeMessage.Noop(),
@@ -1850,7 +1881,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                   onTogglePlatform: () => ProbeMessage.Noop(),
                   onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
                   previewPlatform: null,
-                  timeZone: ws.timezone,
+                  timeZone: workspace.timezone,
                   xLinkPostsBlockedOnCloud: true,
                 },
                 composerOpen: false,
@@ -1877,7 +1908,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                 searchQuery: "",
                 sort: "soonest",
                 statusFilter: "all",
-                timezone: ws.timezone,
+                timezone: workspace.timezone,
                 viewMode: "list",
               }),
           });
@@ -1897,18 +1928,22 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
-        const postToDelete = ws.posts[0];
+        const sample = snapshot.workspaces[0];
+        assert.isDefined(sample);
+        const workspace = {
+          ...sample,
+          sections: { failed: [], loaded: ["members", "posts", "connections"] as const },
+        };
+        const postToDelete = workspace.posts[0];
         assert.isDefined(postToDelete);
 
-        const s = yield* Story.make(App, {
-          route: AppRoute.Publish({ params: { workspace: ws.slug }, search: {} }),
-        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/publish`)));
-        s.loaded("persistedWorkspace", snapshot);
+        const story = yield* Story.make(App, {
+          route: AppRoute.Publish({ params: { workspace: workspace.slug }, search: {} }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${workspace.slug}/publish`)));
+        story.loaded("persistedWorkspace", snapshot);
 
         withMockLiveBrowser(() => {
-          s.send(
+          story.send(
             AppMessage.BrowserSessionHydrated({
               authenticated: true,
               billingEnabled: false,
@@ -1917,130 +1952,153 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               googleEnabled: false,
               name: "Maya Chen",
               oauthProviders: null,
-              sessionEpoch: s.model.sessionEpoch,
+              sessionEpoch: story.model.sessionEpoch,
               sessions: [],
               twoFactorEnabled: false,
               userId: "usr_maya",
-              workspaces: [ws],
+              workspaces: [workspace],
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
+          story.loaded("persistedWorkspace", story.model.snapshot);
 
           // 1. Delete fails while offline
-          s.send(AppMessage.DeletedPost({ postId: postToDelete.id }));
-          s.resolve(CancelPostCommand.make({ postId: postToDelete.id, workspaceId: ws.id }), {
-            error: "Network offline",
-            ok: false,
-            status: 0,
-          });
+          story.send(AppMessage.DeletedPost({ postId: postToDelete.id }));
+          story.resolve(
+            CancelPostCommand.make({ postId: postToDelete.id, workspaceId: workspace.id }),
+            {
+              error: "Network offline",
+              ok: false,
+              status: 0,
+            },
+          );
 
           // 2. Rollback hydration also fails while offline
-          s.resolve(
+          story.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",
               userTwoFactorEnabled: false,
-              workspaceId: ws.id,
-              workspaceName: ws.name,
-              workspaceSlug: ws.slug,
+              workspaceId: workspace.id,
+              workspaceName: workspace.name,
+              workspaceSlug: workspace.slug,
             }),
             {
               error: "Network offline",
               failedSections: ["members", "posts", "connections"],
               loadedSections: [],
-              workspace: makeEmptyWorkspaceRecord({ id: ws.id, name: ws.name, slug: ws.slug }),
+              workspace: makeEmptyWorkspaceRecord({
+                id: workspace.id,
+                name: workspace.name,
+                slug: workspace.slug,
+              }),
             },
           );
 
-          assert.isTrue(s.model.staleWorkspaceIds.includes(ws.id));
-          assert.isTrue(s.model.toasts.some((t) => t.title === "Changes may not be saved"));
+          assert.isTrue(story.model.staleWorkspaceIds.includes(workspace.id));
+          assert.deepEqual(
+            workspaceToastsOf(story.model, activeWorkspaceOf(story.model.snapshot)).map(
+              (toast) => toast.title,
+            ),
+            ["Changes may not be saved"],
+          );
+          // One failure, one toast: it takes over from the one about the delete.
+          assert.isEmpty(story.model.toasts.filter(({ tone }) => tone === "danger"));
           assert.isFalse(
-            s.model.toasts.some(
-              (t) => t.description?.includes("Showing last synced state") === true,
+            story.model.toasts.some(
+              (toast) => toast.description?.includes("Showing last synced state") === true,
             ),
           );
 
           // 3. Subsequent route navigation automatically triggers a fresh workspace hydration reload!
-          s.send(
+          story.send(
             AppMessage.ChangedRoute({
-              route: AppRoute.Media({ params: { workspace: ws.slug } }),
+              route: AppRoute.Media({ params: { workspace: workspace.slug } }),
             }),
           );
-          s.resolve(
+          story.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",
               userTwoFactorEnabled: false,
-              workspaceId: ws.id,
-              workspaceName: ws.name,
-              workspaceSlug: ws.slug,
+              workspaceId: workspace.id,
+              workspaceName: workspace.name,
+              workspaceSlug: workspace.slug,
             }),
             {
               error: null,
               failedSections: [],
               loadedSections: ["members", "posts", "connections"],
-              workspace: { ...ws, postsSynced: true, summaryOnly: false },
+              workspace: { ...workspace, postsSynced: true, summaryOnly: false },
             },
           );
 
-          assert.isFalse(s.model.staleWorkspaceIds.includes(ws.id));
+          assert.isFalse(story.model.staleWorkspaceIds.includes(workspace.id));
           assert.isTrue(
-            s.model.snapshot.workspaces[0]?.posts.some((p) => p.id === postToDelete.id) === true,
+            story.model.snapshot.workspaces[0]?.posts.some(
+              (post) => post.id === postToDelete.id,
+            ) === true,
           );
 
           // 4. Online connectivity recovery also reloads a stale workspace automatically
-          s.send(AppMessage.DeletedPost({ postId: postToDelete.id }));
-          s.resolve(CancelPostCommand.make({ postId: postToDelete.id, workspaceId: ws.id }), {
-            error: "Network offline",
-            ok: false,
-            status: 0,
-          });
-          s.resolve(
+          story.send(AppMessage.DeletedPost({ postId: postToDelete.id }));
+          story.resolve(
+            CancelPostCommand.make({ postId: postToDelete.id, workspaceId: workspace.id }),
+            {
+              error: "Network offline",
+              ok: false,
+              status: 0,
+            },
+          );
+          story.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",
               userTwoFactorEnabled: false,
-              workspaceId: ws.id,
-              workspaceName: ws.name,
-              workspaceSlug: ws.slug,
+              workspaceId: workspace.id,
+              workspaceName: workspace.name,
+              workspaceSlug: workspace.slug,
             }),
             {
               error: "Network offline",
               failedSections: ["posts"],
               loadedSections: [],
-              workspace: makeEmptyWorkspaceRecord({ id: ws.id, name: ws.name, slug: ws.slug }),
+              workspace: makeEmptyWorkspaceRecord({
+                id: workspace.id,
+                name: workspace.name,
+                slug: workspace.slug,
+              }),
             },
           );
-          assert.isTrue(s.model.staleWorkspaceIds.includes(ws.id));
+          assert.isTrue(story.model.staleWorkspaceIds.includes(workspace.id));
 
-          s.send(AppMessage.ChangedConnectivity({ online: false }));
-          s.send(AppMessage.ChangedConnectivity({ online: true }));
-          s.resolve(
+          story.send(AppMessage.ChangedConnectivity({ online: false }));
+          story.send(AppMessage.ChangedConnectivity({ online: true }));
+          story.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
               userEmail: "maya@northstar.example",
               userId: "usr_maya",
               userName: "Maya Chen",
               userTwoFactorEnabled: false,
-              workspaceId: ws.id,
-              workspaceName: ws.name,
-              workspaceSlug: ws.slug,
+              workspaceId: workspace.id,
+              workspaceName: workspace.name,
+              workspaceSlug: workspace.slug,
             }),
             {
               error: null,
               failedSections: [],
               loadedSections: ["members", "posts", "connections"],
-              workspace: { ...ws, postsSynced: true, summaryOnly: false },
+              workspace: { ...workspace, postsSynced: true, summaryOnly: false },
             },
           );
-          assert.isFalse(s.model.staleWorkspaceIds.includes(ws.id));
-        }, `/${ws.slug}/publish`);
+          assert.isFalse(story.model.staleWorkspaceIds.includes(workspace.id));
+        }, `/${workspace.slug}/publish`);
       }).pipe(Effect.scoped),
   );
 
@@ -2251,7 +2309,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
         assert.isTrue(blankPartPost.xReplyRemoved);
         assert.isUndefined(identicalPost.xReplyRemoved);
 
-        // Render modified & removed X self-reply posts in ExternalReviewView
+        // Render modified & removed X self-reply posts in externalReviewView
         const makeSamplePost = (
           item: (typeof mapped.posts)[number],
           sortOrder: number,
@@ -2290,7 +2348,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            ExternalReviewView(h, {
+            externalReviewView(h, {
               commentDrafts: {},
               decisions: [],
               onChangeComment: () => ProbeMessage.Noop(),
@@ -2322,7 +2380,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            ExternalReviewView(h, {
+            externalReviewView(h, {
               commentDrafts: {},
               decisions: [],
               onChangeComment: () => ProbeMessage.Noop(),
@@ -2664,7 +2722,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
             init: ($) => $.set(null),
             update: { Noop: ($) => $.model },
             view: (h) =>
-              ExternalReviewView(h, {
+              externalReviewView(h, {
                 commentDrafts: {},
                 decisions: [],
                 onChangeComment: () => ProbeMessage.Noop(),
@@ -2728,7 +2786,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            ExternalReviewView(h, {
+            externalReviewView(h, {
               commentDrafts: {},
               decisions: [],
               onChangeComment: () => ProbeMessage.Noop(),
@@ -2782,7 +2840,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            ExternalReviewView(h, {
+            externalReviewView(h, {
               commentDrafts: {},
               decisions: [],
               onChangeComment: () => ProbeMessage.Noop(),
@@ -2825,7 +2883,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            ExternalReviewView(h, {
+            externalReviewView(h, {
               commentDrafts: {},
               decisions: [],
               mediaAssets: [
@@ -3025,16 +3083,16 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
 
         // 2. Verify App state rollback preserves saved name & acctNameDraft while reverting only email
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
+        const workspace = snapshot.workspaces[0];
+        assert.isDefined(workspace);
 
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.AccountSettingsSecurity(),
         }).pipe(Effect.provide(makeTestAppLayer("/account/security")));
-        s.loaded("persistedWorkspace", snapshot);
+        story.loaded("persistedWorkspace", snapshot);
 
         withMockLiveBrowser(() => {
-          s.send(
+          story.send(
             AppMessage.BrowserSessionHydrated({
               authenticated: true,
               billingEnabled: false,
@@ -3043,20 +3101,20 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               googleEnabled: false,
               name: "Maya Chen",
               oauthProviders: null,
-              sessionEpoch: s.model.sessionEpoch,
+              sessionEpoch: story.model.sessionEpoch,
               sessions: [...snapshot.account.sessions],
               twoFactorEnabled: true,
               userId: "usr_maya",
-              workspaces: [ws],
+              workspaces: [workspace],
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
+          story.loaded("persistedWorkspace", story.model.snapshot);
 
-          s.send(AppMessage.ChangedAccountNameDraft({ name: "Maya Saved" }));
-          s.send(AppMessage.ChangedAccountEmailDraft({ email: "taken@northstar.example" }));
-          s.send(AppMessage.SavedAccountIdentity());
+          story.send(AppMessage.ChangedAccountNameDraft({ name: "Maya Saved" }));
+          story.send(AppMessage.ChangedAccountEmailDraft({ email: "taken@northstar.example" }));
+          story.send(AppMessage.SavedAccountIdentity());
 
-          s.resolve(
+          story.resolve(
             UpdateAccountProfileCommand.make({
               emailChanged: true,
               name: "Maya Saved",
@@ -3065,13 +3123,13 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
             { error: "Email already in use", nameSaved: true, ok: false },
           );
 
-          assert.strictEqual(s.model.snapshot.account.name, "Maya Saved");
-          assert.strictEqual(s.model.acctNameDraft, "Maya Saved");
-          assert.strictEqual(s.model.snapshot.account.email, "maya@northstar.example");
-          assert.strictEqual(s.model.acctEmailDraft, "maya@northstar.example");
+          assert.strictEqual(story.model.snapshot.account.name, "Maya Saved");
+          assert.strictEqual(story.model.acctNameDraft, "Maya Saved");
+          assert.strictEqual(story.model.snapshot.account.email, "maya@northstar.example");
+          assert.strictEqual(story.model.acctEmailDraft, "maya@northstar.example");
           assert.isTrue(
-            s.model.toasts.some(
-              (t) => t.tone === "danger" && t.description === "Email already in use",
+            story.model.toasts.some(
+              (toast) => toast.tone === "danger" && toast.description === "Email already in use",
             ),
           );
         }, "/account/security");
@@ -3095,8 +3153,8 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               const url = urlOfFetchInput(input);
               if (url.includes("/rpc")) {
                 const reqs = await parseRpcRequests(init?.body);
-                const lines = reqs.map((req) => {
-                  if (req.tag.includes("WorkspaceQueueSlots")) {
+                const lines = reqs.map((request) => {
+                  if (request.tag.includes("WorkspaceQueueSlots")) {
                     return JSON.stringify({
                       _tag: "Exit",
                       exit: {
@@ -3109,10 +3167,10 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                           timeZone: "Europe/Paris",
                         },
                       },
-                      requestId: req.id,
+                      requestId: request.id,
                     });
                   }
-                  if (req.tag.includes("WorkspaceWebhooks")) {
+                  if (request.tag.includes("WorkspaceWebhooks")) {
                     return JSON.stringify({
                       _tag: "Exit",
                       exit: {
@@ -3132,10 +3190,10 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                           },
                         },
                       },
-                      requestId: req.id,
+                      requestId: request.id,
                     });
                   }
-                  if (req.tag.includes("WorkspaceMembers")) {
+                  if (request.tag.includes("WorkspaceMembers")) {
                     return JSON.stringify({
                       _tag: "Exit",
                       exit: {
@@ -3149,14 +3207,14 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                           timeZone: "Europe/Paris",
                         },
                       },
-                      requestId: req.id,
+                      requestId: request.id,
                     });
                   }
 
                   return JSON.stringify({
                     _tag: "Exit",
                     exit: { _tag: "Success", value: null },
-                    requestId: req.id,
+                    requestId: request.id,
                   });
                 });
 
@@ -3245,8 +3303,8 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               const url = urlOfFetchInput(input);
               if (url.includes("/rpc")) {
                 const reqs = await parseRpcRequests(init?.body);
-                const lines = reqs.map((req) => {
-                  if (req.tag.includes("WorkspaceWebhooks")) {
+                const lines = reqs.map((request) => {
+                  if (request.tag.includes("WorkspaceWebhooks")) {
                     return JSON.stringify({
                       _tag: "Exit",
                       exit: {
@@ -3255,10 +3313,10 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                           { _tag: "Fail", error: { _tag: "Forbidden", reason: "Owner only" } },
                         ],
                       },
-                      requestId: req.id,
+                      requestId: request.id,
                     });
                   }
-                  if (req.tag.includes("WorkspaceMembers")) {
+                  if (request.tag.includes("WorkspaceMembers")) {
                     return JSON.stringify({
                       _tag: "Exit",
                       exit: {
@@ -3272,14 +3330,14 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                           timeZone: "UTC",
                         },
                       },
-                      requestId: req.id,
+                      requestId: request.id,
                     });
                   }
 
                   return JSON.stringify({
                     _tag: "Exit",
                     exit: { _tag: "Success", value: null },
-                    requestId: req.id,
+                    requestId: request.id,
                   });
                 });
 
@@ -3307,34 +3365,17 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
         assert.include(editorHydrated.loadedSections, "queueSlots");
         assert.isUndefined(editorHydrated.workspace.webhooksSynced);
 
-        // Render DeveloperWebhooksSettingsView: live + unsynced shows PealCallout (no Create webhook button);
-        // synced with empty lastDeliveryStatus omits the status line
-        const UnavailableProbe = Html.component({
-          message: ProbeMessage,
-          model: Schema.Null,
-          name: "WebhooksUnavailableProbe",
-        }).make({
-          init: ($) => $.set(null),
-          update: { Noop: ($) => $.model },
-          view: (h) =>
-            DeveloperWebhooksSettingsView(h, {
-              isLiveMode: true,
-              onCloseMenus: ProbeMessage.Noop(),
-              onCopySigningSecret: () => ProbeMessage.Noop(),
-              onDeleteWebhook: () => ProbeMessage.Noop(),
-              onOpenCreateWebhookModal: ProbeMessage.Noop(),
-              onRotateSigningSecret: () => ProbeMessage.Noop(),
-              onSendTestWebhook: () => ProbeMessage.Noop(),
-              onToggleRowMenu: () => ProbeMessage.Noop(),
-              onToggleWebhookActive: () => ProbeMessage.Noop(),
-              openRowMenuId: null,
-              workspace: editorHydrated.workspace,
-            }),
-        });
-        const { html: unavailableHtml } = yield* HtmlServer.renderToHtml(UnavailableProbe, {});
-        assert.include(unavailableHtml, "Only workspace owners can see them.");
-        assert.notInclude(unavailableHtml, "Create webhook");
+        // The editor's role explains it, so the page doesn't blame the connection.
+        assert.strictEqual(
+          restrictedSectionStatus(editorHydrated.workspace, {
+            capability: "webhooks:manage",
+            section: "webhooks",
+            userId: "usr_editor",
+          }),
+          "forbidden",
+        );
 
+        // Render developerWebhooksSettingsView: an empty lastDeliveryStatus omits the status line
         const SyncedProbe = Html.component({
           message: ProbeMessage,
           model: Schema.Null,
@@ -3343,7 +3384,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            DeveloperWebhooksSettingsView(h, {
+            developerWebhooksSettingsView(h, {
               isLiveMode: true,
               onCloseMenus: ProbeMessage.Noop(),
               onCopySigningSecret: () => ProbeMessage.Noop(),
@@ -3365,16 +3406,16 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
         // 4. Adding/removing a queue slot in live mode dispatches ChangeQueueSlotsCommand with only the delta
         // and quiet Forbidden webhook hydration shows no error toast in App
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
+        const workspace = snapshot.workspaces[0];
+        assert.isDefined(workspace);
 
-        const s = yield* Story.make(App, {
-          route: AppRoute.Publish({ params: { workspace: ws.slug } }),
-        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/publish`)));
-        s.loaded("persistedWorkspace", snapshot);
+        const story = yield* Story.make(App, {
+          route: AppRoute.Publish({ params: { workspace: workspace.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${workspace.slug}/publish`)));
+        story.loaded("persistedWorkspace", snapshot);
 
         withMockLiveBrowser(() => {
-          s.send(
+          story.send(
             AppMessage.BrowserSessionHydrated({
               authenticated: true,
               billingEnabled: false,
@@ -3383,36 +3424,36 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               googleEnabled: false,
               name: "Alex Editor",
               oauthProviders: null,
-              sessionEpoch: s.model.sessionEpoch,
+              sessionEpoch: story.model.sessionEpoch,
               sessions: [...snapshot.account.sessions],
               twoFactorEnabled: false,
               userId: "usr_editor",
               workspaces: [
                 {
-                  ...ws,
+                  ...workspace,
                   queueSlots: [{ dayOfWeek: 1, time: "09:00" }],
                   queueSlotsSynced: true,
                 },
               ],
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
+          story.loaded("persistedWorkspace", story.model.snapshot);
 
-          s.send(
+          story.send(
             AppMessage.WorkspaceHydratedRemote({
               error: editorHydrated.error,
               failedSections: [...editorHydrated.failedSections],
-              hydrationSeq: s.model.workspaceHydrationSeq[ws.id] ?? 0,
+              hydrationSeq: story.model.workspaceHydrationSeq[workspace.id] ?? 0,
               loadedSections: [...editorHydrated.loadedSections],
               syncDrafts: false,
               workspace: {
-                ...ws,
+                ...workspace,
                 queueSlots: [{ dayOfWeek: 1, time: "09:00" }],
                 queueSlotsSynced: true,
               },
             }),
           );
-          assert.isFalse(s.model.toasts.some((t) => t.title === "Couldn't refresh this workspace"));
+          assert.isEmpty(workspaceToastsOf(story.model, activeWorkspaceOf(story.model.snapshot)));
 
           const hydrateArgs = {
             billingEnabled: false,
@@ -3420,29 +3461,29 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
             userId: "usr_editor",
             userName: "Alex Editor",
             userTwoFactorEnabled: false,
-            workspaceId: ws.id,
-            workspaceName: ws.name,
-            workspaceSlug: ws.slug,
+            workspaceId: workspace.id,
+            workspaceName: workspace.name,
+            workspaceSlug: workspace.slug,
           };
 
-          s.send(AppMessage.ChangedQueueSlotDay({ dayOfWeek: 3 }));
-          s.send(AppMessage.ChangedQueueSlotTime({ time: "14:30" }));
-          s.send(AppMessage.AddedQueueSlot());
-          s.resolve(
+          story.send(AppMessage.ChangedQueueSlotDay({ dayOfWeek: 3 }));
+          story.send(AppMessage.ChangedQueueSlotTime({ time: "14:30" }));
+          story.send(AppMessage.AddedQueueSlot());
+          story.resolve(
             ChangeQueueSlotsCommand.make({
               add: [{ dayOfWeek: 3, time: "14:30" }],
               remove: [],
-              timeZone: ws.timezone,
-              workspaceId: ws.id,
+              timeZone: workspace.timezone,
+              workspaceId: workspace.id,
             }),
             { data: undefined, ok: true },
           );
-          s.resolve(HydrateWorkspaceCommand.make(hydrateArgs), {
+          story.resolve(HydrateWorkspaceCommand.make(hydrateArgs), {
             error: null,
             failedSections: ["webhooks"],
             loadedSections: ["members", "queueSlots"],
             workspace: {
-              ...ws,
+              ...workspace,
               queueSlots: [
                 { dayOfWeek: 1, time: "09:00" },
                 { dayOfWeek: 3, time: "14:30" },
@@ -3450,35 +3491,35 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               queueSlotsSynced: true,
             },
           });
-          assert.deepStrictEqual(s.model.snapshot.workspaces[0]?.queueSlots, [
+          assert.deepStrictEqual(story.model.snapshot.workspaces[0]?.queueSlots, [
             { dayOfWeek: 1, time: "09:00" },
             { dayOfWeek: 3, time: "14:30" },
           ]);
 
-          s.send(AppMessage.RemovedQueueSlot({ dayOfWeek: 1, time: "09:00" }));
-          s.resolve(
+          story.send(AppMessage.RemovedQueueSlot({ dayOfWeek: 1, time: "09:00" }));
+          story.resolve(
             ChangeQueueSlotsCommand.make({
               add: [],
               remove: [{ dayOfWeek: 1, time: "09:00" }],
-              timeZone: ws.timezone,
-              workspaceId: ws.id,
+              timeZone: workspace.timezone,
+              workspaceId: workspace.id,
             }),
             { data: undefined, ok: true },
           );
-          s.resolve(HydrateWorkspaceCommand.make(hydrateArgs), {
+          story.resolve(HydrateWorkspaceCommand.make(hydrateArgs), {
             error: null,
             failedSections: ["webhooks"],
             loadedSections: ["members", "queueSlots"],
             workspace: {
-              ...ws,
+              ...workspace,
               queueSlots: [{ dayOfWeek: 3, time: "14:30" }],
               queueSlotsSynced: true,
             },
           });
-          assert.deepStrictEqual(s.model.snapshot.workspaces[0]?.queueSlots, [
+          assert.deepStrictEqual(story.model.snapshot.workspaces[0]?.queueSlots, [
             { dayOfWeek: 3, time: "14:30" },
           ]);
-        }, `/${ws.slug}/publish`);
+        }, `/${workspace.slug}/publish`);
       }).pipe(Effect.scoped),
   );
 
@@ -3534,9 +3575,9 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
 
     const mockRpcFetch = async (_input: RequestInfo | URL, init?: RequestInit) => {
       const reqs = await parseRpcRequests(init?.body);
-      const lines = reqs.map((req) => {
-        capturedCalls.push({ payloadJson: req.payloadJson, tag: req.tag });
-        const reply = req.tag.includes("RegisterWebhookEndpoint")
+      const lines = reqs.map((request) => {
+        capturedCalls.push({ payloadJson: request.payloadJson, tag: request.tag });
+        const reply = request.tag.includes("RegisterWebhookEndpoint")
           ? { endpointId: "wh_wire_1" }
           : null;
 
@@ -3552,7 +3593,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               version: 1,
             },
           },
-          requestId: req.id,
+          requestId: request.id,
         });
       });
 
@@ -3626,16 +3667,16 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
+        const workspace = snapshot.workspaces[0];
+        assert.isDefined(workspace);
 
-        const s = yield* Story.make(App, {
-          route: AppRoute.SettingsWebhooks({ params: { workspace: ws.slug } }),
-        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/settings/webhooks`)));
-        s.loaded("persistedWorkspace", snapshot);
+        const story = yield* Story.make(App, {
+          route: AppRoute.SettingsWebhooks({ params: { workspace: workspace.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${workspace.slug}/settings/webhooks`)));
+        story.loaded("persistedWorkspace", snapshot);
 
         withMockLiveBrowser(() => {
-          s.send(
+          story.send(
             AppMessage.BrowserSessionHydrated({
               authenticated: true,
               billingEnabled: false,
@@ -3644,20 +3685,20 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               googleEnabled: false,
               name: "Maya Owner",
               oauthProviders: null,
-              sessionEpoch: s.model.sessionEpoch,
+              sessionEpoch: story.model.sessionEpoch,
               sessions: [...snapshot.account.sessions],
               twoFactorEnabled: true,
               userId: "usr_owner",
               workspaces: [
                 {
-                  ...ws,
+                  ...workspace,
                   webhooks: [],
                   webhooksSynced: true,
                 },
               ],
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
+          story.loaded("persistedWorkspace", story.model.snapshot);
 
           const hydrateArgs = {
             billingEnabled: false,
@@ -3665,14 +3706,14 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
             userId: "usr_owner",
             userName: "Maya Owner",
             userTwoFactorEnabled: true,
-            workspaceId: ws.id,
-            workspaceName: ws.name,
-            workspaceSlug: ws.slug,
+            workspaceId: workspace.id,
+            workspaceName: workspace.name,
+            workspaceSlug: workspace.slug,
           };
 
           // 1. RemoteWebhookCreated bumps hydrationSeq so a stale in-flight hydration cannot erase it
-          const seqBeforeCreate = s.model.workspaceHydrationSeq[ws.id] ?? 0;
-          s.send(
+          const seqBeforeCreate = story.model.workspaceHydrationSeq[workspace.id] ?? 0;
+          story.send(
             AppMessage.RemoteWebhookCreated({
               endpointId: "wh_fresh_1",
               error: null,
@@ -3680,15 +3721,15 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               ok: true,
               secret: "whsec_synthetic_fresh_create_1234",
               url: "https://hooks.fresh.example/peal",
-              workspaceId: ws.id,
+              workspaceId: workspace.id,
             }),
           );
-          const seqAfterCreate = s.model.workspaceHydrationSeq[ws.id] ?? 0;
+          const seqAfterCreate = story.model.workspaceHydrationSeq[workspace.id] ?? 0;
           assert.isAbove(seqAfterCreate, seqBeforeCreate);
 
           // Simulate a stale in-flight hydration from before the create finishing late with empty webhooks
-          s.keepPending(HydrateWorkspaceCommand.make(hydrateArgs));
-          s.send(
+          story.keepPending(HydrateWorkspaceCommand.make(hydrateArgs));
+          story.send(
             AppMessage.WorkspaceHydratedRemote({
               error: null,
               failedSections: [],
@@ -3696,26 +3737,26 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               loadedSections: ["webhooks"],
               syncDrafts: false,
               workspace: {
-                ...ws,
+                ...workspace,
                 webhooks: [],
                 webhooksSynced: true,
               },
             }),
           );
-          assert.strictEqual(s.model.snapshot.workspaces[0]?.webhooks.length, 1);
-          assert.strictEqual(s.model.snapshot.workspaces[0]?.webhooks[0]?.id, "wh_fresh_1");
+          assert.strictEqual(story.model.snapshot.workspaces[0]?.webhooks.length, 1);
+          assert.strictEqual(story.model.snapshot.workspaces[0]?.webhooks[0]?.id, "wh_fresh_1");
           assert.strictEqual(
-            s.model.snapshot.workspaces[0]?.webhooks[0]?.signingSecret,
+            story.model.snapshot.workspaces[0]?.webhooks[0]?.signingSecret,
             "whsec_synthetic_fresh_create_1234",
           );
 
           // Fresh hydration returns the newly registered webhook and preserves its session secret
-          s.resolve(HydrateWorkspaceCommand.make(hydrateArgs), {
+          story.resolve(HydrateWorkspaceCommand.make(hydrateArgs), {
             error: null,
             failedSections: [],
             loadedSections: ["webhooks"],
             workspace: {
-              ...ws,
+              ...workspace,
               webhooks: [
                 {
                   active: true,
@@ -3729,28 +3770,29 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               webhooksSynced: true,
             },
           });
-          assert.strictEqual(s.model.snapshot.workspaces[0]?.webhooks[0]?.id, "wh_fresh_1");
+          assert.strictEqual(story.model.snapshot.workspaces[0]?.webhooks[0]?.id, "wh_fresh_1");
           assert.strictEqual(
-            s.model.snapshot.workspaces[0]?.webhooks[0]?.signingSecret,
+            story.model.snapshot.workspaces[0]?.webhooks[0]?.signingSecret,
             "whsec_synthetic_fresh_create_1234",
           );
 
           // 2. WebhookRotatedRemote bumps hydrationSeq so a stale pre-rotation hydration cannot revert it
-          s.send(
+          story.send(
             AppMessage.WebhookRotatedRemote({
               error: null,
               newEndpointId: "wh_rotated_2",
               ok: true,
               oldEndpointId: "wh_fresh_1",
+              oldEndpointRevoked: true,
               secret: "whsec_synthetic_rotated_secret_5678",
-              workspaceId: ws.id,
+              workspaceId: workspace.id,
             }),
           );
-          const seqAfterRotate = s.model.workspaceHydrationSeq[ws.id] ?? 0;
+          const seqAfterRotate = story.model.workspaceHydrationSeq[workspace.id] ?? 0;
           assert.isAbove(seqAfterRotate, seqAfterCreate);
 
-          s.keepPending(HydrateWorkspaceCommand.make(hydrateArgs));
-          s.send(
+          story.keepPending(HydrateWorkspaceCommand.make(hydrateArgs));
+          story.send(
             AppMessage.WorkspaceHydratedRemote({
               error: null,
               failedSections: [],
@@ -3758,7 +3800,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               loadedSections: ["webhooks"],
               syncDrafts: false,
               workspace: {
-                ...ws,
+                ...workspace,
                 webhooks: [
                   {
                     active: true,
@@ -3773,18 +3815,18 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               },
             }),
           );
-          assert.strictEqual(s.model.snapshot.workspaces[0]?.webhooks[0]?.id, "wh_rotated_2");
+          assert.strictEqual(story.model.snapshot.workspaces[0]?.webhooks[0]?.id, "wh_rotated_2");
           assert.strictEqual(
-            s.model.snapshot.workspaces[0]?.webhooks[0]?.signingSecret,
+            story.model.snapshot.workspaces[0]?.webhooks[0]?.signingSecret,
             "whsec_synthetic_rotated_secret_5678",
           );
 
-          s.resolve(HydrateWorkspaceCommand.make(hydrateArgs), {
+          story.resolve(HydrateWorkspaceCommand.make(hydrateArgs), {
             error: null,
             failedSections: [],
             loadedSections: ["webhooks"],
             workspace: {
-              ...ws,
+              ...workspace,
               webhooks: [
                 {
                   active: true,
@@ -3798,12 +3840,12 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               webhooksSynced: true,
             },
           });
-          assert.strictEqual(s.model.snapshot.workspaces[0]?.webhooks[0]?.id, "wh_rotated_2");
+          assert.strictEqual(story.model.snapshot.workspaces[0]?.webhooks[0]?.id, "wh_rotated_2");
           assert.strictEqual(
-            s.model.snapshot.workspaces[0]?.webhooks[0]?.signingSecret,
+            story.model.snapshot.workspaces[0]?.webhooks[0]?.signingSecret,
             "whsec_synthetic_rotated_secret_5678",
           );
-        }, `/${ws.slug}/settings/webhooks`);
+        }, `/${workspace.slug}/settings/webhooks`);
       }).pipe(Effect.scoped),
   );
 });

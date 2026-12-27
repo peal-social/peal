@@ -1,8 +1,8 @@
 import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
 import { renderFieldFeedback, resolveFieldFeedback } from "./PealField.ts";
-import { PealFieldLabel } from "./PealFieldLabel.ts";
-import { PealIcon, pealIcons } from "./PealIcon.ts";
+import { pealFieldLabel } from "./PealFieldLabel.ts";
+import { pealIcon, pealIcons } from "./PealIcon.ts";
 
 export interface PealSelectOption {
   readonly disabled?: boolean;
@@ -27,8 +27,8 @@ export interface PealSelectOptions<M> {
   readonly value: string;
 }
 
-/** Native select with the same height, corners, and focus ring as `PealInput`. */
-export const PealSelect = <M>(h: Html.H<M>, options: PealSelectOptions<M>) => {
+/** Native select with the same height, corners, and focus ring as `pealInput`. */
+export const pealSelect = <M>(h: Html.H<M>, options: PealSelectOptions<M>) => {
   const isSmall = options.size === "sm";
   const isDisabled = options.disabled === true;
   const feedback = resolveFieldFeedback({
@@ -42,7 +42,7 @@ export const PealSelect = <M>(h: Html.H<M>, options: PealSelectOptions<M>) => {
     .key(options.id)
     .class(cx("space-y-2", options.className))
     .children(
-      PealFieldLabel(h, options),
+      pealFieldLabel(h, options),
       h.div.class("relative").children(
         h.select
           .attrs({
@@ -76,7 +76,7 @@ export const PealSelect = <M>(h: Html.H<M>, options: PealSelectOptions<M>) => {
                 .children(option.label),
             ),
           ),
-        PealIcon(
+        pealIcon(
           h,
           pealIcons.chevronDown,
           cx(

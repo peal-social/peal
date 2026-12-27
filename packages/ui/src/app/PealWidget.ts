@@ -1,10 +1,10 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
-import { PealIcon, pealIcons } from "./PealIcon.ts";
+import { pealIcon, pealIcons } from "./PealIcon.ts";
 
 /** Three widgets side by side, split by hairlines inside one bordered box. */
-export const PealWidgetRow = <M, C extends View.Children<M> = []>(
+export const pealWidgetRow = <M, C extends View.Children<M> = []>(
   h: Html.H<M>,
   options: { readonly children: C; readonly key?: string },
 ) => {
@@ -32,8 +32,8 @@ export interface PealWidgetContainerOptions<
   readonly title: string;
 }
 
-/** One cell of a `PealWidgetRow`: a title, one large figure, and a few hairline-divided rows. */
-export const PealWidgetContainer = <
+/** One cell of a `pealWidgetRow`: a title, one large figure, and a few hairline-divided rows. */
+export const pealWidgetContainer = <
   M,
   C extends View.Children<M> = [],
   H extends View.Children<M> = [],
@@ -67,20 +67,20 @@ export const PealWidgetContainer = <
 };
 
 /** "View all" link at the top right of a widget. `target` names the page for screen readers. */
-export const PealWidgetLink = <M>(
+export const pealWidgetLink = <M>(
   h: Html.H<M>,
   options: { readonly onPress: M; readonly target: string },
 ) =>
   h.button
     .attr("type", "button")
     .class(
-      "inline-flex cursor-pointer items-center gap-1 rounded-sm text-sm text-gray-500 transition-colors hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-400 dark:hover:text-white",
+      "inline-flex cursor-pointer items-center gap-1 rounded-sm text-sm text-gray-500 transition-colors hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:-my-3 pointer-coarse:min-h-11 dark:text-obsidian-400 dark:hover:text-white",
     )
     .on("click", options.onPress)
     .children(
       "View all",
       h.span.class("sr-only").children(` in ${options.target}`),
-      PealIcon(h, pealIcons.arrowRight, "h-3.5 w-3.5"),
+      pealIcon(h, pealIcons.arrowRight, "h-3.5 w-3.5"),
     );
 
 export interface PealListRowOptions<
@@ -95,7 +95,7 @@ export interface PealListRowOptions<
 }
 
 /** One-line row inside a widget. The whole row opens its item. */
-export const PealListRow = <M, C extends View.Children<M> = [], T extends View.Children<M> = []>(
+export const pealListRow = <M, C extends View.Children<M> = [], T extends View.Children<M> = []>(
   h: Html.H<M>,
   options: PealListRowOptions<M, C, T>,
 ) => {
@@ -127,14 +127,14 @@ export interface PealBarItem<M> {
 }
 
 /** Rows of a label, a thin bar, and its value. The highlighted row is ink, the others are muted. */
-export const PealBars = <M>(
+export const pealBars = <M>(
   h: Html.H<M>,
   options: {
     readonly bars: readonly PealBarItem<M>[];
     readonly max?: number;
   },
 ) => {
-  const high = Math.max(1, options.max ?? Math.max(0, ...options.bars.map((b) => b.value)));
+  const high = Math.max(1, options.max ?? Math.max(0, ...options.bars.map((bar) => bar.value)));
 
   return h.div.class("grid grid-cols-[minmax(0,auto)_minmax(3rem,1fr)_auto]").children(
     options.bars.map((bar, index) => {
@@ -192,7 +192,7 @@ export const PealBars = <M>(
           .key(bar.key)
           .attrs({ type: "button" })
           .class(
-            "col-span-3 grid grid-cols-subgrid text-left transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+            "col-span-3 grid grid-cols-subgrid text-left transition-opacity hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11 cursor-pointer",
           )
           .on("click", bar.onPress)
           .children(...cells);

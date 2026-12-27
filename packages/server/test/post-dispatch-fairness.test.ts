@@ -252,7 +252,7 @@ describe("scheduled posts of several workspaces", () => {
         const cycle = yield* Effect.forkChild(runPostDispatchOnce());
         yield* passSeconds(DEFAULT_JOB_LEASE_MS / 1000 + 30);
 
-        const whileRunning = yield* store.claimDueJobs("publishPost", 10);
+        const whileRunning = yield* store.claimDueJobs("publishPost", { limit: 10 });
         expect(whileRunning).toEqual([]);
         const running = yield* store.getJob(jobId);
         expect(running).toMatchObject({ attempts: 1, status: "running" });
@@ -260,7 +260,7 @@ describe("scheduled posts of several workspaces", () => {
         // A worker that stopped no longer renews its lease, so another one takes over.
         yield* Fiber.interrupt(cycle);
         yield* TestClock.adjust(DEFAULT_JOB_LEASE_MS + 1000);
-        const takenOver = yield* store.claimDueJobs("publishPost", 10);
+        const takenOver = yield* store.claimDueJobs("publishPost", { limit: 10 });
         expect(takenOver).toMatchObject([{ id: jobId }]);
       }),
     ),

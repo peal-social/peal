@@ -1,4 +1,4 @@
-import type { Actor, NotSignedIn } from "@peal/domain";
+import type { Actor, NotSignedIn, SignInCheckUnavailable } from "@peal/domain";
 import type { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import type { ApiScope, WorkspaceRole } from "@peal/shared/Roles";
 import * as Context from "effect/Context";
@@ -41,13 +41,16 @@ export interface VisitorTokenRecord {
   readonly rawToken: string;
 }
 
+/** Why a request has no caller: it isn't signed in, or Peal couldn't check whether it is. */
+export type AuthFailure = NotSignedIn | SignInCheckUnavailable;
+
 export interface AuthServiceShape {
   readonly internalSystemHeaders: (workerName: string) => Effect.Effect<Headers.Headers>;
   readonly registerApiKey: (record: ApiKeyRecord) => Effect.Effect<void>;
   readonly registerMcpToken: (record: McpTokenRecord) => Effect.Effect<void>;
   readonly registerSession: (record: SessionRecord) => Effect.Effect<void>;
   readonly registerVisitorToken: (record: VisitorTokenRecord) => Effect.Effect<void>;
-  readonly resolveHeaders: (headers: Headers.Headers) => Effect.Effect<Actor, NotSignedIn>;
+  readonly resolveHeaders: (headers: Headers.Headers) => Effect.Effect<Actor, AuthFailure>;
   readonly revokeApiKey: (
     workspaceId: WorkspaceId,
     apiKeyId: ApiKeyId,
@@ -72,7 +75,7 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
  * (`RequestLimits.ts`) looks its caller up before it waits, and forgets the answer when its turn comes.
  */
 export const RequestAuthMemo = Context.Reference<
-  Map<string, Effect.Effect<Actor, NotSignedIn>> | undefined
+  Map<string, Effect.Effect<Actor, AuthFailure>> | undefined
 >("Peal/RequestAuthMemo", {
   defaultValue: () => undefined,
 });

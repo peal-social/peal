@@ -17,9 +17,13 @@ describe.skipIf(postgresUrl.length === 0)("the workspaces of a person, on Postgr
       const sql = yield* SqlClient;
       const suffix = globalThis.crypto.randomUUID().replaceAll("-", "");
       const userId = `user_order_${suffix}`;
-      const [a, b, c] = [`ws_a_${suffix}`, `ws_b_${suffix}`, `ws_c_${suffix}`] as const;
+      const [secondWorkspaceId, thirdWorkspaceId, backdatedWorkspaceId] = [
+        `ws_a_${suffix}`,
+        `ws_b_${suffix}`,
+        `ws_c_${suffix}`,
+      ] as const;
       yield* Effect.forEach(
-        [a, b, c],
+        [secondWorkspaceId, thirdWorkspaceId, backdatedWorkspaceId],
         (workspaceId) =>
           upsertMembership({
             email: "maya@northstar.example",
@@ -33,11 +37,15 @@ describe.skipIf(postgresUrl.length === 0)("the workspaces of a person, on Postgr
       );
       yield* sql`
         UPDATE peal_workspace_memberships SET created_at = now() - interval '1 day'
-        WHERE workspace_id = ${c}
+        WHERE workspace_id = ${backdatedWorkspaceId}
       `;
 
       const listed = yield* listMembershipsForUser(userId);
-      expect(listed.map(({ workspaceId }) => workspaceId)).toEqual([c, a, b]);
+      expect(listed.map(({ workspaceId }) => workspaceId)).toEqual([
+        backdatedWorkspaceId,
+        secondWorkspaceId,
+        thirdWorkspaceId,
+      ]);
     }).pipe(Effect.provide([sqlLayer, OperationalStorePostgres.pipe(Layer.provide(sqlLayer))])),
   );
 });

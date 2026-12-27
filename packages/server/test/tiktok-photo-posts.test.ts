@@ -9,6 +9,7 @@ const photo = (name: string) => ({
   mimeType: "image/jpeg",
   url: `https://media.peal.example/${name}.jpg`,
 });
+
 const photos = [photo("one"), photo("two")];
 
 const publish = (

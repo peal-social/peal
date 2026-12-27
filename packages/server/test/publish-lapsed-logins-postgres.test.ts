@@ -47,7 +47,7 @@ const makePostgresPublishLayer = (
   databaseUrl: string,
   onOutbound: Parameters<typeof PublicHttpFake>[0],
 ) => {
-  const cfg = ServerConfigTest({
+  const config = ServerConfigTest({
     billingEnabled: false,
     databaseUrl: Option.some(Redacted.make(databaseUrl)),
     xClientId: Option.some("x_peal_client"),
@@ -56,15 +56,15 @@ const makePostgresPublishLayer = (
   const sql = makePostgresSqlLayer(Redacted.make(databaseUrl));
   const publicHttp = PublicHttpFake(onOutbound);
   const base = Layer.mergeAll(
-    cfg,
+    config,
     publicHttp,
     sql,
     Layer.mergeAll(OperationalStorePostgres, PlatformStoreLive).pipe(Layer.provideMerge(sql)),
     MailerMemory,
     PostHogServiceMemory,
     MediaStorageMemory,
-    SocialAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(publicHttp, cfg))),
-    AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(publicHttp, cfg))),
+    SocialAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(publicHttp, config))),
+    AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(publicHttp, config))),
   );
   const authAndVault = Layer.mergeAll(
     PealBetterAuthLive.pipe(Layer.provide(base)),
@@ -164,7 +164,7 @@ describe.skipIf(postgresUrl.length === 0)(
                 (index) =>
                   Effect.gen(function* () {
                     const tag = `pg_lapsed_${String(index)}`;
-                    const ws = WorkspaceId.make(`ws_${tag}`);
+                    const workspace = WorkspaceId.make(`ws_${tag}`);
                     const user = UserId.make(`usr_${tag}`);
                     const accountId = `soc_${tag}`;
                     const socialAccountId = SocialAccountId.make(accountId);
@@ -181,7 +181,7 @@ describe.skipIf(postgresUrl.length === 0)(
                       name: "Owner",
                       role: "owner",
                       userId: user,
-                      workspaceId: ws,
+                      workspaceId: workspace,
                     });
                     yield* auth.registerSession({
                       secondFactor: true,
@@ -193,7 +193,7 @@ describe.skipIf(postgresUrl.length === 0)(
                       secondFactor: true,
                       token: `${tag}_owner`,
                       userId: user,
-                      workspaceId: ws,
+                      workspaceId: workspace,
                     });
                     yield* store.upsertWorkspaceBilling({
                       billingEnabled: true,
@@ -201,7 +201,7 @@ describe.skipIf(postgresUrl.length === 0)(
                       stripeCustomerId: null,
                       stripeSubscriptionId: null,
                       tier: "pro",
-                      workspaceId: ws,
+                      workspaceId: workspace,
                     });
                     yield* peal.CreateWorkspace(
                       new CreateWorkspace({
@@ -209,7 +209,7 @@ describe.skipIf(postgresUrl.length === 0)(
                         ownerId: user,
                         slug: `ws-${tag.replaceAll("_", "-")}`,
                         timeZone: TimeZone.make("UTC"),
-                        workspaceId: ws,
+                        workspaceId: workspace,
                       }),
                       { headers: personHeaders },
                     );
@@ -222,8 +222,8 @@ describe.skipIf(postgresUrl.length === 0)(
                         platform: "x",
                         socialAccountId,
                         tokenExpiresAt: DateTime.makeUnsafe(nowMs - 60_000),
-                        vaultRef: `vault:${ws}:${accountId}`,
-                        workspaceId: ws,
+                        vaultRef: `vault:${workspace}:${accountId}`,
+                        workspaceId: workspace,
                       }),
                       { headers: ownerHeaders },
                     );
@@ -239,7 +239,7 @@ describe.skipIf(postgresUrl.length === 0)(
                       platform: "x",
                       refreshToken: Redacted.make(`ref_stale_${accountId}`),
                       scopes: "tweet.read tweet.write users.read offline.access",
-                      workspaceId: ws,
+                      workspaceId: workspace,
                       xAnalyticsOptIn: false,
                     });
 
@@ -257,7 +257,7 @@ describe.skipIf(postgresUrl.length === 0)(
                             targetId: PostTargetId.make(`tgt_${tag}`),
                           },
                         ],
-                        workspaceId: ws,
+                        workspaceId: workspace,
                       }),
                       { headers: ownerHeaders },
                     );
@@ -266,7 +266,7 @@ describe.skipIf(postgresUrl.length === 0)(
                         postId,
                         scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
                         timeZone: TimeZone.make("UTC"),
-                        workspaceId: ws,
+                        workspaceId: workspace,
                       }),
                       { headers: ownerHeaders },
                     );

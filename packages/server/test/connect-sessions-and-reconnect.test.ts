@@ -43,11 +43,12 @@ import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
 import { blueskyIdentityReply } from "./connection-harness.ts";
 
 const utf8Decoder = new TextDecoder();
-const decodeRequestBody = (req: HttpClientRequest.HttpClientRequest): string =>
-  req.body._tag === "Uint8Array" ? utf8Decoder.decode(req.body.body) : "";
 
-const extractOAuthCookie = (res: Response): string =>
-  (res.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+const decodeRequestBody = (request: HttpClientRequest.HttpClientRequest): string =>
+  request.body._tag === "Uint8Array" ? utf8Decoder.decode(request.body.body) : "";
+
+const extractOAuthCookie = (response: Response): string =>
+  (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
 
 const StartRespSchema = Schema.Struct({
   authorizationUrl: Schema.String,
@@ -79,10 +80,12 @@ const BlueskyDirectRespSchema = Schema.Struct({
 });
 
 const readJsonAs = <S extends Schema.Decoder<unknown, never>>(
-  res: Response,
+  response: Response,
   schema: S,
 ): Effect.Effect<S["Type"]> =>
-  Effect.promise(() => res.json()).pipe(Effect.map((raw) => Schema.decodeUnknownSync(schema)(raw)));
+  Effect.promise(() => response.json()).pipe(
+    Effect.map((raw) => Schema.decodeUnknownSync(schema)(raw)),
+  );
 
 const makeHarness = (input: {
   readonly config?: Partial<ServerConfigValues>;
@@ -90,7 +93,7 @@ const makeHarness = (input: {
 }) =>
   Effect.gen(function* () {
     const fakeHttp = PublicHttpFake(input.onOutbound ?? (() => ({ body: "{}", status: 200 })));
-    const cfg = ServerConfigTest({
+    const config = ServerConfigTest({
       apiUrl: "https://api.peal.social",
       appUrl: "https://app.peal.social",
       billingEnabled: true,
@@ -100,14 +103,14 @@ const makeHarness = (input: {
     const runtime = makePealRuntimeInMemory({ manual: true });
     const payments = makePaymentProviderMemory();
     const baseInfra = Layer.mergeAll(
-      cfg,
+      config,
       fakeHttp,
       OperationalStoreMemory,
       MailerMemory,
       PostHogServiceMemory,
       MediaStorageMemory,
       SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-      AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+      AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, config))),
     );
     const authAndVault = Layer.mergeAll(
       PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
@@ -139,10 +142,10 @@ const makeHarness = (input: {
     const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
     yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-    const req = (path: string, init?: RequestInit) =>
+    const request = (path: string, init?: RequestInit) =>
       Effect.promise(() => handler(new Request(`https://api.peal.social${path}`, init)));
 
-    return { req, runtime, sharedLayer };
+    return { req: request, runtime, sharedLayer };
   });
 
 const seedOwnerWorkspace = (wsId: WorkspaceId, ownerId: UserId, prefix: string) =>
@@ -633,13 +636,13 @@ describe("PR-10: Public connect sessions, Bluesky REST connect & account reconne
             const peal = yield* PealApi.Client;
 
             // Pre-seed 2 social accounts so Free plan (limit 3) has 1 slot remaining
-            for (const idx of [1, 2]) {
+            for (const index of [1, 2]) {
               yield* vault.storeSocialCredential({
-                accountRefId: `soc_x_seed_${String(idx)}`,
+                accountRefId: `soc_x_seed_${String(index)}`,
                 credentials: {
-                  accessToken: Redacted.make(`x_seed_tok_${String(idx)}`),
-                  externalAccountId: `x_seed_ext_${String(idx)}`,
-                  handle: `@seed${String(idx)}`,
+                  accessToken: Redacted.make(`x_seed_tok_${String(index)}`),
+                  externalAccountId: `x_seed_ext_${String(index)}`,
+                  handle: `@seed${String(index)}`,
                 },
                 expiresAtMs: null,
                 platform: "x",
@@ -922,7 +925,11 @@ describe("PR-10: Public connect sessions, Bluesky REST connect & account reconne
               }),
               { headers: Headers.fromInput({ authorization: "Bearer d8_owner" }) },
             );
-            yield* vault.updateXAnalyticsOptIn(wsId, xAccountId, true);
+            yield* vault.updateXAnalyticsOptIn({
+              workspaceId: wsId,
+              socialAccountId: xAccountId,
+              enabled: true,
+            });
 
             // 2. Connect Instagram account #2 via OAuth
             const igStart1 = yield* req(`/api/oauth/${wsId}/social/instagram/start`, {

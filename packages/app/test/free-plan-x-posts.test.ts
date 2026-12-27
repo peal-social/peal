@@ -17,7 +17,7 @@ import {
   evaluateComposerDraft,
   makeDefaultComposerDraft,
 } from "../src/features/composer/ComposerView.ts";
-import { WorkspaceBillingSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
+import { workspaceBillingSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import type { SampleConnection, SampleWorkspace } from "../src/state/WorkspaceData.ts";
@@ -29,7 +29,9 @@ import {
 import { liveBrowser } from "./live-browser.ts";
 
 const ProbeMessage = UiSchema.TaggedEnum({ Noop: {} });
+
 const noop = () => ProbeMessage.Noop();
+
 const NOT_ON_PLAN = "The Free plan doesn't include X posts";
 
 const renderBilling = (workspace: SampleWorkspace, serverBillingEnabled = true) =>
@@ -38,7 +40,7 @@ const renderBilling = (workspace: SampleWorkspace, serverBillingEnabled = true) 
       init: ($) => $.set(null),
       update: { Noop: ($) => $.model },
       view: (h) =>
-        WorkspaceBillingSettingsView(h, {
+        workspaceBillingSettingsView(h, {
           onChangeByoXClientId: noop,
           onChangeByoXClientSecret: noop,
           onChangePlanTier: noop,
@@ -63,6 +65,7 @@ const connection: SampleConnection = {
   platform: "bluesky",
   xAnalyticsOptIn: false,
 };
+
 const free = makeEmptyWorkspaceRecord({ id: "ws_free", name: "Free", slug: "free" });
 
 describe("a renewal payment that failed", () => {
@@ -161,31 +164,31 @@ describe("X posts on the Free plan", () => {
       const snapshot = makeInitialWorkspaceSnapshot();
       const base = snapshot.workspaces[0];
       assert.isDefined(base);
-      const s = yield* Story.make(App, {
+      const story = yield* Story.make(App, {
         route: AppRoute.SettingsBilling({ params: { workspace: base.slug } }),
       }).pipe(
         Effect.provide([
           Router.memory({ routes: AppRoute, url: `/${base.slug}/settings/billing` }),
           WorkspaceSnapshotQuery.layerSample,
-          makeAppPersistenceLayer("user_test", base.id),
+          makeAppPersistenceLayer({ userId: "user_test", workspaceId: base.id }),
         ]),
       );
-      s.loaded("persistedWorkspace", snapshot);
-      s.send(AppMessage.ChangedPlanTier({ tier: "free" }));
-      assert.equal(s.model.activeModal, "keepAccounts");
-      assert.equal(s.model.keptAccountIds.length, 3);
-      assert.equal(s.model.snapshot.workspaces[0]?.planTier, base.planTier);
+      story.loaded("persistedWorkspace", snapshot);
+      story.send(AppMessage.ChangedPlanTier({ tier: "free" }));
+      assert.equal(story.model.activeModal, "keepAccounts");
+      assert.equal(story.model.keptAccountIds.length, 3);
+      assert.equal(story.model.snapshot.workspaces[0]?.planTier, base.planTier);
 
       const swapped = base.connections.at(-1);
-      const dropped = s.model.keptAccountIds[0];
+      const dropped = story.model.keptAccountIds[0];
       assert.isDefined(swapped);
       assert.isDefined(dropped);
-      s.send(AppMessage.ToggledKeptAccount({ connectionId: dropped }));
-      s.send(AppMessage.ToggledKeptAccount({ connectionId: swapped.id }));
-      s.send(AppMessage.ConfirmedKeptAccounts());
+      story.send(AppMessage.ToggledKeptAccount({ connectionId: dropped }));
+      story.send(AppMessage.ToggledKeptAccount({ connectionId: swapped.id }));
+      story.send(AppMessage.ConfirmedKeptAccounts());
 
-      const after = s.model.snapshot.workspaces[0];
-      assert.equal(s.model.activeModal, "none");
+      const after = story.model.snapshot.workspaces[0];
+      assert.equal(story.model.activeModal, "none");
       assert.equal(after?.planTier, "free");
       const active = after?.connections.filter((item) => item.paused !== true) ?? [];
       assert.equal(active.length, 3);
@@ -193,8 +196,8 @@ describe("X posts on the Free plan", () => {
       assert.isFalse(active.some((item) => item.id === dropped));
 
       // A bigger plan needs no question.
-      s.send(AppMessage.ChangedPlanTier({ tier: "scale" }));
-      assert.equal(s.model.activeModal, "none");
+      story.send(AppMessage.ChangedPlanTier({ tier: "scale" }));
+      assert.equal(story.model.activeModal, "none");
     }).pipe(Effect.scoped),
   );
 
@@ -217,18 +220,18 @@ describe("X posts on the Free plan", () => {
     /** Signed in with two workspaces, with the accounts to keep in the first one being saved. */
     const confirmKeptAccounts = (tier: "free" | "pro") =>
       Effect.gen(function* () {
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.SettingsBilling({ params: { workspace: north.slug } }),
         }).pipe(
           Effect.provide([
             Router.memory({ routes: AppRoute, url: `/${north.slug}/settings/billing` }),
             WorkspaceSnapshotQuery.layerSample,
-            makeAppPersistenceLayer("user_1", north.id),
+            makeAppPersistenceLayer({ userId: "user_1", workspaceId: north.id }),
           ]),
         );
-        s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         yield* liveBrowser(`/${north.slug}/settings/billing`);
-        s.send(
+        story.send(
           AppMessage.BrowserSessionHydrated({
             authenticated: true,
             billingEnabled: true,
@@ -237,20 +240,20 @@ describe("X posts on the Free plan", () => {
             googleEnabled: false,
             name: "Maya",
             oauthProviders: null,
-            sessionEpoch: s.model.sessionEpoch,
+            sessionEpoch: story.model.sessionEpoch,
             sessions: [],
             twoFactorEnabled: false,
             userId: "user_1",
             workspaces: [north, other],
           }),
         );
-        s.loaded("persistedWorkspace", s.model.snapshot);
-        s.send(AppMessage.ChangedPlanTier({ tier }));
-        assert.equal(s.model.activeModal, "keepAccounts");
-        const accountIds = s.model.keptAccountIds;
-        s.send(AppMessage.ConfirmedKeptAccounts());
+        story.loaded("persistedWorkspace", story.model.snapshot);
+        story.send(AppMessage.ChangedPlanTier({ tier }));
+        assert.equal(story.model.activeModal, "keepAccounts");
+        const accountIds = story.model.keptAccountIds;
+        story.send(AppMessage.ConfirmedKeptAccounts());
 
-        return { s, save: SaveKeptAccountsCommand.make({ accountIds, workspaceId: north.id }) };
+        return { save: SaveKeptAccountsCommand.make({ accountIds, workspaceId: north.id }), story };
       });
 
     const saved = { error: null, ok: true };
@@ -267,12 +270,12 @@ describe("X posts on the Free plan", () => {
 
       it.effect(`changes the workspace of those accounts to ${tier}`, () =>
         Effect.gen(function* () {
-          const { s, save } = yield* confirmKeptAccounts(tier);
-          s.resolve(save, saved);
-          assert.equal(s.model.activeModal, "none");
-          assert.isFalse(s.model.modalSubmitting);
-          s.resolve(change, { error: "Stop here.", ok: false as const, status: 500 });
-          s.resolve(HydrateWorkspaceCommand, {
+          const { save, story } = yield* confirmKeptAccounts(tier);
+          story.resolve(save, saved);
+          assert.equal(story.model.activeModal, "none");
+          assert.isFalse(story.model.modalSubmitting);
+          story.resolve(change, { error: "Stop here.", ok: false as const, status: 500 });
+          story.resolve(HydrateWorkspaceCommand, {
             error: null,
             failedSections: [],
             loadedSections: [],
@@ -283,28 +286,28 @@ describe("X posts on the Free plan", () => {
 
       it.effect(`changes no workspace to ${tier} after a switch to another one, and says so`, () =>
         Effect.gen(function* () {
-          const { s, save } = yield* confirmKeptAccounts(tier);
-          s.keepPending(save);
-          s.send(
+          const { save, story } = yield* confirmKeptAccounts(tier);
+          story.keepPending(save);
+          story.send(
             AppMessage.ChangedRoute({
               route: AppRoute.SettingsBilling({ params: { workspace: other.slug } }),
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
-          s.resolve(HydrateWorkspaceCommand, {
+          story.loaded("persistedWorkspace", story.model.snapshot);
+          story.resolve(HydrateWorkspaceCommand, {
             error: null,
             failedSections: [],
             loadedSections: [],
             workspace: other,
           });
           // The other workspace asks its own question while the first answer is on its way.
-          s.send(AppMessage.ChangedPlanTier({ tier: "free" }));
+          story.send(AppMessage.ChangedPlanTier({ tier: "free" }));
 
           // A cancellation or a checkout here would be left unanswered, which fails the story.
-          s.resolve(save, saved);
-          assert.equal(s.model.snapshot.activeWorkspaceId, other.id);
-          assert.equal(s.model.activeModal, "keepAccounts");
-          assert.equal(s.model.toasts.at(-1)?.title, "The plan of Northstar didn't change");
+          story.resolve(save, saved);
+          assert.equal(story.model.snapshot.activeWorkspaceId, other.id);
+          assert.equal(story.model.activeModal, "keepAccounts");
+          assert.equal(story.model.toasts.at(-1)?.title, "The plan of Northstar didn't change");
         }).pipe(Effect.scoped),
       );
     }
@@ -316,17 +319,17 @@ describe("X posts on the Free plan", () => {
       const base = snapshot.workspaces[0];
       assert.isDefined(base);
       const second = { ...base, boughtAsBusiness: true, freeAllowanceTaken: true };
-      const s = yield* Story.make(App, {
+      const story = yield* Story.make(App, {
         route: AppRoute.SettingsBilling({ params: { workspace: base.slug } }),
       }).pipe(
         Effect.provide([
           Router.memory({ routes: AppRoute, url: `/${base.slug}/settings/billing` }),
           WorkspaceSnapshotQuery.layerSample,
-          makeAppPersistenceLayer("user_test", base.id),
+          makeAppPersistenceLayer({ userId: "user_test", workspaceId: base.id }),
         ]),
       );
-      s.loaded("persistedWorkspace", snapshot);
-      s.send(
+      story.loaded("persistedWorkspace", snapshot);
+      story.send(
         AppMessage.WorkspaceHydratedRemote({
           error: null,
           hydrationSeq: 0,
@@ -335,10 +338,10 @@ describe("X posts on the Free plan", () => {
           workspace: second,
         }),
       );
-      assert.isTrue(s.model.snapshot.workspaces[0]?.boughtAsBusiness);
-      s.send(AppMessage.ChangedPlanTier({ tier: "free" }));
-      assert.equal(s.model.activeModal, "cancelPlan");
-      assert.equal(s.model.snapshot.workspaces[0]?.planTier, base.planTier);
+      assert.isTrue(story.model.snapshot.workspaces[0]?.boughtAsBusiness);
+      story.send(AppMessage.ChangedPlanTier({ tier: "free" }));
+      assert.equal(story.model.activeModal, "cancelPlan");
+      assert.equal(story.model.snapshot.workspaces[0]?.planTier, base.planTier);
 
       const billing = yield* renderBilling({ ...second, connections: [], planTier: "free" });
       assert.include(billing, "Your other Free workspace uses the Free accounts");
@@ -384,45 +387,45 @@ describe("X posts on the Free plan", () => {
 
       const schedule = (planTier: PlanTier, ownXApp = false) =>
         Effect.gen(function* () {
-          const s = yield* Story.make(App, {
+          const story = yield* Story.make(App, {
             route: AppRoute.PublishNew({ params: { workspace: base.slug } }),
           }).pipe(
             Effect.provide([
               Router.memory({ routes: AppRoute, url: `/${base.slug}/publish/new` }),
               WorkspaceSnapshotQuery.layerSample,
-              makeAppPersistenceLayer("user_test", base.id),
+              makeAppPersistenceLayer({ userId: "user_test", workspaceId: base.id }),
             ]),
           );
-          s.loaded("persistedWorkspace", snapshot);
-          s.send(AppMessage.ChangedPlanTier({ tier: planTier }));
-          if (s.model.activeModal === "keepAccounts") {
+          story.loaded("persistedWorkspace", snapshot);
+          story.send(AppMessage.ChangedPlanTier({ tier: planTier }));
+          if (story.model.activeModal === "keepAccounts") {
             const xAccount = base.connections.find((item) => item.platform === "x");
             assert.isDefined(xAccount);
-            for (const connectionId of [...s.model.keptAccountIds, xAccount.id]) {
-              s.send(AppMessage.ToggledKeptAccount({ connectionId }));
+            for (const connectionId of [...story.model.keptAccountIds, xAccount.id]) {
+              story.send(AppMessage.ToggledKeptAccount({ connectionId }));
             }
-            s.send(AppMessage.ConfirmedKeptAccounts());
+            story.send(AppMessage.ConfirmedKeptAccounts());
           }
           if (ownXApp) {
-            s.send(AppMessage.ChangedByoXClientId({ value: "x_client_free" }));
-            s.send(AppMessage.ChangedByoXClientSecret({ value: "secret_synthetic_value" }));
-            s.send(AppMessage.SavedByoXApp());
+            story.send(AppMessage.ChangedByoXClientId({ value: "x_client_free" }));
+            story.send(AppMessage.ChangedByoXClientSecret({ value: "secret_synthetic_value" }));
+            story.send(AppMessage.SavedByoXApp());
           }
-          for (const platform of s.model.composerDraft.platforms) {
+          for (const platform of story.model.composerDraft.platforms) {
             if (platform !== "x") {
-              s.send(AppMessage.ToggledComposerPlatform({ platform }));
+              story.send(AppMessage.ToggledComposerPlatform({ platform }));
             }
           }
-          if (!s.model.composerDraft.platforms.includes("x")) {
-            s.send(AppMessage.ToggledComposerPlatform({ platform: "x" }));
+          if (!story.model.composerDraft.platforms.includes("x")) {
+            story.send(AppMessage.ToggledComposerPlatform({ platform: "x" }));
           }
-          s.send(AppMessage.ChangedComposerText({ value: "Plain X post" }));
-          s.send(AppMessage.SavedComposerPost({ status: "scheduled" }));
+          story.send(AppMessage.ChangedComposerText({ value: "Plain X post" }));
+          story.send(AppMessage.SavedComposerPost({ status: "scheduled" }));
 
-          const title = s.model.toasts.at(-1)?.title;
+          const title = story.model.toasts.at(-1)?.title;
           // A scheduled post leaves the composer for the list. A refused one stays open.
           if (title === "Post scheduled") {
-            s.resolve(
+            story.resolve(
               AppNavigation.Publish.push({
                 params: { workspace: base.slug },
                 search: { view: "list" },

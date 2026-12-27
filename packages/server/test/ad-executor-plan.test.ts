@@ -13,6 +13,7 @@ import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
 
 const workspaceId = WorkspaceId.make("ws_plan");
+
 const target = {
   adAccountId: AdAccountId.make("ad_plan"),
   field: "status",

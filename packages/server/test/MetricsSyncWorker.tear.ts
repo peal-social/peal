@@ -57,6 +57,7 @@ import {
   syncWorkspaceMetricsUnserialized,
 } from "../src/workers/MetricsSyncWorker.ts";
 import { runScheduledJobRetentionOnce } from "../src/workers/WorkerSupervisor.ts";
+import { wrapLocalIoVault } from "./support/scheduled-vault.ts";
 
 const WS_ID = WorkspaceId.make("ws_tear_sync");
 const OWNER_ID = UserId.make("usr_tear_owner");
@@ -226,56 +227,6 @@ const initialSnap = (): Snap => ({
   xVaultOptIn: false,
 });
 
-const makeVaultRunner = (scheduler: EffectHostScheduler) => {
-  const runExit = Effect.runPromiseExitWith(Context.make(Clock.Clock, scheduler.runtime.clock));
-
-  return <A, E>(eff: Effect.Effect<A, E>): Effect.Effect<A, E> =>
-    scheduler
-      .localIo(() => runExit(eff), "vault")
-      .pipe(
-        Effect.flatMap((exit) =>
-          Exit.isSuccess(exit) ? Effect.succeed(exit.value) : Effect.failCause(exit.cause),
-        ),
-      );
-};
-
-const wrapLocalIoVault = (
-  scheduler: EffectHostScheduler,
-): Layer.Layer<TokenVault, never, TokenVault> => {
-  const runVault = makeVaultRunner(scheduler);
-
-  return Layer.effect(
-    TokenVault,
-    Effect.gen(function* () {
-      const inner = yield* TokenVault;
-
-      return {
-        connectAdCredential: (input) => runVault(inner.connectAdCredential(input)),
-        connectSocialCredential: (input, max) =>
-          runVault(inner.connectSocialCredential(input, max)),
-        deleteByoXAppCredentials: (ws) => runVault(inner.deleteByoXAppCredentials(ws)),
-        deleteCredential: (ws, id) => runVault(inner.deleteCredential(ws, id)),
-        getAdCredential: (id, exp) => runVault(inner.getAdCredential(id, exp)),
-        getByoXAppCredentials: (ws) => runVault(inner.getByoXAppCredentials(ws)),
-        getSocialCredential: (id, exp) => runVault(inner.getSocialCredential(id, exp)),
-        listWorkspaceAdCredentials: (ws) => runVault(inner.listWorkspaceAdCredentials(ws)),
-        listWorkspaceSocialCredentials: (ws, scope) =>
-          runVault(inner.listWorkspaceSocialCredentials(ws, scope)),
-        replaceAdCredential: (input) => runVault(inner.replaceAdCredential(input)),
-        storeAdCredential: (input) => runVault(inner.storeAdCredential(input)),
-        storeByoXAppCredentials: (input) => runVault(inner.storeByoXAppCredentials(input)),
-        storeSocialCredential: (input) => runVault(inner.storeSocialCredential(input)),
-        updateAdAccountCurrency: (ws, id, currency) =>
-          runVault(inner.updateAdAccountCurrency(ws, id, currency)),
-        updateSocialAccountHandle: (ws, id, handle) =>
-          runVault(inner.updateSocialAccountHandle(ws, id, handle)),
-        updateXAnalyticsOptIn: (ws, id, enabled) =>
-          runVault(inner.updateXAnalyticsOptIn(ws, id, enabled)),
-      };
-    }),
-  );
-};
-
 const makeFakeSocialAdapter = (
   platform: SocialPlatform,
   state: ExternalPlatformState,
@@ -411,8 +362,8 @@ const makeFakeSocialRegistryLayer = (
     "youtube",
   ];
   const adapters = new Map<SocialPlatform, SocialPlatformAdapter>();
-  for (const p of platforms) {
-    adapters.set(p, makeFakeSocialAdapter(p, state));
+  for (const platform of platforms) {
+    adapters.set(platform, makeFakeSocialAdapter(platform, state));
   }
 
   return Layer.succeed(SocialAdapterRegistry, {
@@ -583,10 +534,10 @@ const runOnApp = <A>(
 const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
   act: (app, action) =>
     Match.value(action).pipe(
-      Match.when({ op: "syncWorkspace" }, (a) =>
+      Match.when({ op: "syncWorkspace" }, (matchedAction) =>
         runOnApp(
           app,
-          `syncWorkspace:${a.worker}`,
+          `syncWorkspace:${matchedAction.worker}`,
           Effect.gen(function* () {
             const summary = yield* app.plantUnserializedBug
               ? syncWorkspaceMetricsUnserialized({ workspaceId: WS_ID })
@@ -611,7 +562,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
           Effect.gen(function* () {
             const summary = yield* app.plantUnserializedBug
               ? syncWorkspaceMetricsUnserialized({ workspaceId: WS_ID }).pipe(
-                  Effect.map((s) => ({ ...s, workspacesScanned: 1 })),
+                  Effect.map((synced) => ({ ...synced, workspacesScanned: 1 })),
                 )
               : runMetricsSyncAllWorkspacesOnce();
             yield* refreshSnapshot(app);
@@ -655,7 +606,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
 
             const fiber = yield* Effect.forkDetach(sweepEffect);
             // Let the forked sweep enter fetchNativePosts / fetchCampaignSnapshots and park on gate.
-            for (let i = 0; i < 8; i += 1) {
+            for (let index = 0; index < 8; index += 1) {
               yield* Effect.yieldNow;
             }
 
@@ -706,52 +657,52 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
           }),
         ),
       ),
-      Match.when({ op: "advanceMetrics" }, (a) =>
+      Match.when({ op: "advanceMetrics" }, (matchedAction) =>
         runOnApp(
           app,
           "advanceMetrics",
           Effect.gen(function* () {
             app.scheduler.runtime.advanceClockByMs(60_000);
-            app.platform.liImpressions += a.organicBump * 10;
-            app.platform.liLikes += a.organicBump;
-            app.platform.liClicks += a.organicBump;
-            app.platform.xImpressions += a.organicBump * 5;
-            app.platform.xLikes += a.organicBump;
-            app.platform.camp1SpendCents += a.adSpendBumpCents;
-            app.platform.camp1Impressions += a.organicBump * 20;
-            app.platform.camp1Clicks += a.organicBump * 2;
+            app.platform.liImpressions += matchedAction.organicBump * 10;
+            app.platform.liLikes += matchedAction.organicBump;
+            app.platform.liClicks += matchedAction.organicBump;
+            app.platform.xImpressions += matchedAction.organicBump * 5;
+            app.platform.xLikes += matchedAction.organicBump;
+            app.platform.camp1SpendCents += matchedAction.adSpendBumpCents;
+            app.platform.camp1Impressions += matchedAction.organicBump * 20;
+            app.platform.camp1Clicks += matchedAction.organicBump * 2;
             yield* Effect.yieldNow;
             yield* refreshSnapshot(app);
 
-            return { kind: "mutated" as const, op: a.op };
+            return { kind: "mutated" as const, op: matchedAction.op };
           }),
         ),
       ),
-      Match.when({ op: "setSocialFault" }, (a) =>
+      Match.when({ op: "setSocialFault" }, (matchedAction) =>
         runOnApp(
           app,
           "setSocialFault",
           Effect.gen(function* () {
-            app.platform.socialFault = a.mode;
+            app.platform.socialFault = matchedAction.mode;
             yield* refreshSnapshot(app);
 
-            return { kind: "mutated" as const, op: a.op };
+            return { kind: "mutated" as const, op: matchedAction.op };
           }),
         ),
       ),
-      Match.when({ op: "setAdFault" }, (a) =>
+      Match.when({ op: "setAdFault" }, (matchedAction) =>
         runOnApp(
           app,
           "setAdFault",
           Effect.gen(function* () {
-            app.platform.adFault = a.mode;
+            app.platform.adFault = matchedAction.mode;
             yield* refreshSnapshot(app);
 
-            return { kind: "mutated" as const, op: a.op };
+            return { kind: "mutated" as const, op: matchedAction.op };
           }),
         ),
       ),
-      Match.when({ op: "toggleXOptIn" }, (a) =>
+      Match.when({ op: "toggleXOptIn" }, (matchedAction) =>
         runOnApp(
           app,
           "toggleXOptIn",
@@ -762,7 +713,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
             yield* peal
               .SetXAnalyticsOptIn(
                 new SetXAnalyticsOptIn({
-                  enabled: a.enabled,
+                  enabled: matchedAction.enabled,
                   socialAccountId: SOC_X_ID,
                   workspaceId: WS_ID,
                 }),
@@ -771,24 +722,30 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
               .pipe(Effect.ignore);
             yield* app.runtimeControl.drain;
 
-            if (a.syncVault) {
-              yield* vault.updateXAnalyticsOptIn(WS_ID, SOC_X_ID, a.enabled).pipe(Effect.ignore);
+            if (matchedAction.syncVault) {
+              yield* vault
+                .updateXAnalyticsOptIn({
+                  workspaceId: WS_ID,
+                  socialAccountId: SOC_X_ID,
+                  enabled: matchedAction.enabled,
+                })
+                .pipe(Effect.ignore);
             }
 
             yield* refreshSnapshot(app);
 
-            return { kind: "mutated" as const, op: a.op };
+            return { kind: "mutated" as const, op: matchedAction.op };
           }),
         ),
       ),
-      Match.when({ op: "disconnectSocial" }, (a) =>
+      Match.when({ op: "disconnectSocial" }, (matchedAction) =>
         runOnApp(
           app,
-          `disconnectSocial:${a.account}`,
+          `disconnectSocial:${matchedAction.account}`,
           Effect.gen(function* () {
             const peal = yield* PealApi.Client;
             const vault = yield* TokenVault;
-            const accountId = a.account === "soc_li" ? SOC_LI_ID : SOC_X_ID;
+            const accountId = matchedAction.account === "soc_li" ? SOC_LI_ID : SOC_X_ID;
 
             yield* peal
               .DisconnectSocialAccount(
@@ -803,18 +760,18 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
             yield* vault.deleteCredential(WS_ID, accountId).pipe(Effect.ignore);
             yield* refreshSnapshot(app);
 
-            return { kind: "mutated" as const, op: a.op };
+            return { kind: "mutated" as const, op: matchedAction.op };
           }),
         ),
       ),
-      Match.when({ op: "reconnectSocial" }, (a) =>
+      Match.when({ op: "reconnectSocial" }, (matchedAction) =>
         runOnApp(
           app,
-          `reconnectSocial:${a.account}`,
+          `reconnectSocial:${matchedAction.account}`,
           Effect.gen(function* () {
             const peal = yield* PealApi.Client;
             const vault = yield* TokenVault;
-            const isLi = a.account === "soc_li";
+            const isLi = matchedAction.account === "soc_li";
             const accountId = isLi ? SOC_LI_ID : SOC_X_ID;
 
             yield* peal
@@ -827,7 +784,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
                   platform: isLi ? "linkedin" : "x",
                   socialAccountId: accountId,
                   tokenExpiresAt: null,
-                  vaultRef: `vault/${a.account}`,
+                  vaultRef: `vault/${matchedAction.account}`,
                   workspaceId: WS_ID,
                 }),
                 { headers: app.ownerHeaders },
@@ -838,7 +795,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
               .storeSocialCredential({
                 accountRefId: accountId,
                 credentials: {
-                  accessToken: Redacted.make(`${a.account}_token`),
+                  accessToken: Redacted.make(`${matchedAction.account}_token`),
                   externalAccountId: isLi ? "li_ext_acct" : "x_ext_acct",
                   handle: isLi ? "@tear_li" : "@tear_x",
                 },
@@ -852,11 +809,11 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
               .pipe(Effect.ignore);
             yield* refreshSnapshot(app);
 
-            return { kind: "mutated" as const, op: a.op };
+            return { kind: "mutated" as const, op: matchedAction.op };
           }),
         ),
       ),
-      Match.when({ op: "disconnectAd" }, (a) =>
+      Match.when({ op: "disconnectAd" }, (matchedAction) =>
         runOnApp(
           app,
           "disconnectAd",
@@ -877,11 +834,11 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
             yield* vault.deleteCredential(WS_ID, AD_META_ID).pipe(Effect.ignore);
             yield* refreshSnapshot(app);
 
-            return { kind: "mutated" as const, op: a.op };
+            return { kind: "mutated" as const, op: matchedAction.op };
           }),
         ),
       ),
-      Match.when({ op: "reconnectAd" }, (a) =>
+      Match.when({ op: "reconnectAd" }, (matchedAction) =>
         runOnApp(
           app,
           "reconnectAd",
@@ -933,11 +890,11 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
               .pipe(Effect.ignore);
             yield* refreshSnapshot(app);
 
-            return { kind: "mutated" as const, op: a.op };
+            return { kind: "mutated" as const, op: matchedAction.op };
           }),
         ),
       ),
-      Match.when({ op: "pruneSnapshots" }, (a) =>
+      Match.when({ op: "pruneSnapshots" }, (matchedAction) =>
         runOnApp(
           app,
           "pruneSnapshots",
@@ -945,7 +902,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
             yield* runScheduledJobRetentionOnce();
             yield* refreshSnapshot(app);
 
-            return { kind: "mutated" as const, op: a.op };
+            return { kind: "mutated" as const, op: matchedAction.op };
           }),
         ),
       ),
@@ -962,7 +919,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
     app.scheduler.teardown();
   },
   observe: (app) => app.snapshot,
-  open: async (ctx) => {
+  open: async (context) => {
     const scheduler = new EffectHostScheduler({
       autoAdvance: false,
       maxOpsBeforeYield: 2048,
@@ -970,7 +927,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
         epochMillis: BASE_EPOCH_MS,
         seedWallClockAndCrypto: true,
       },
-      seed: ctx.seed,
+      seed: context.seed,
     });
 
     const platform: ExternalPlatformState = {
@@ -1034,7 +991,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
 
     const app: SyncApp = {
       ownerHeaders,
-      plantUnserializedBug: ctx.bug === PLANTED_BUG_NAME,
+      plantUnserializedBug: context.bug === PLANTED_BUG_NAME,
       platform,
       runtimeControl: runtimeHarness.control,
       scheduler,
@@ -1184,107 +1141,107 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
 });
 
 export default test<Act, State, { readonly sync: typeof syncHost }>({
-  act(w, action) {
-    if (w.state.lastStep !== w.step) {
-      const snap = w.snapshots.sync;
-      w.state.lastStep = w.step;
-      w.state.prevXFetchCalls = snap.xFetchCalls;
-      w.state.prunedInStep = false;
-      w.state.xDomainOptInBeforeStep = snap.xDomainOptIn;
-      w.state.xBlockedBeforeStep = !snap.xConnected || !snap.xDomainOptIn;
-      w.state.xDisconnectedBeforeStep = !snap.xConnected;
-      w.state.xImpressionsBeforeStep = snap.xImpressions;
-      w.state.xEnabledInStep = false;
-      w.state.xReconnectedInStep = false;
-      w.state.liDisconnectedBeforeStep = !snap.liConnected;
-      w.state.liImpressionsBeforeStep = snap.liImpressions;
-      w.state.liReconnectedInStep = false;
-      w.state.adDisconnectedBeforeStep = snap.adStatus === "disconnected";
-      w.state.adDisconnectedInStep = false;
-      w.state.camp1SpendBeforeStep = snap.camp1SpendCents;
-      w.state.adReconnectedInStep = false;
-      w.state.adFaultBeforeStep = snap.adFault;
-      w.state.adSetOkInStep = false;
-      w.state.syncHeldBeforeStep = snap.syncHeld;
-      w.state.releasedHeldInStep = false;
+  act(world, action) {
+    if (world.state.lastStep !== world.step) {
+      const snap = world.snapshots.sync;
+      world.state.lastStep = world.step;
+      world.state.prevXFetchCalls = snap.xFetchCalls;
+      world.state.prunedInStep = false;
+      world.state.xDomainOptInBeforeStep = snap.xDomainOptIn;
+      world.state.xBlockedBeforeStep = !snap.xConnected || !snap.xDomainOptIn;
+      world.state.xDisconnectedBeforeStep = !snap.xConnected;
+      world.state.xImpressionsBeforeStep = snap.xImpressions;
+      world.state.xEnabledInStep = false;
+      world.state.xReconnectedInStep = false;
+      world.state.liDisconnectedBeforeStep = !snap.liConnected;
+      world.state.liImpressionsBeforeStep = snap.liImpressions;
+      world.state.liReconnectedInStep = false;
+      world.state.adDisconnectedBeforeStep = snap.adStatus === "disconnected";
+      world.state.adDisconnectedInStep = false;
+      world.state.camp1SpendBeforeStep = snap.camp1SpendCents;
+      world.state.adReconnectedInStep = false;
+      world.state.adFaultBeforeStep = snap.adFault;
+      world.state.adSetOkInStep = false;
+      world.state.syncHeldBeforeStep = snap.syncHeld;
+      world.state.releasedHeldInStep = false;
     }
 
     if (action.op === "toggleXOptIn" && action.enabled) {
-      w.state.xEnabledInStep = true;
+      world.state.xEnabledInStep = true;
     }
     if (action.op === "reconnectSocial" && action.account === "soc_li") {
-      w.state.liReconnectedInStep = true;
+      world.state.liReconnectedInStep = true;
     }
     if (action.op === "reconnectSocial" && action.account === "soc_x") {
-      w.state.xReconnectedInStep = true;
+      world.state.xReconnectedInStep = true;
     }
     if (action.op === "pruneSnapshots") {
-      w.state.prunedInStep = true;
+      world.state.prunedInStep = true;
     }
     if (action.op === "disconnectAd") {
-      w.state.adDisconnectedInStep = true;
+      world.state.adDisconnectedInStep = true;
     }
     if (action.op === "reconnectAd") {
-      w.state.adReconnectedInStep = true;
+      world.state.adReconnectedInStep = true;
     }
     if (action.op === "setAdFault" && action.mode === "ok") {
-      w.state.adSetOkInStep = true;
+      world.state.adSetOkInStep = true;
     }
     if (action.op === "releaseHeldSync") {
-      w.state.releasedHeldInStep = true;
+      world.state.releasedHeldInStep = true;
     }
 
-    w.hosts.sync.send(action);
+    world.hosts.sync.send(action);
   },
   bug: PLANTED_BUG_NAME,
-  check(w) {
-    const snap = w.snapshots.sync;
+  check(world) {
+    const snap = world.snapshots.sync;
 
     if (snap.liImpressions !== null) {
       assert(
-        snap.liImpressions >= w.state.highLiImpressions,
+        snap.liImpressions >= world.state.highLiImpressions,
         "organic-li-impressions-monotonic",
-        `LinkedIn impressions regressed from ${String(w.state.highLiImpressions)} to ${String(snap.liImpressions)}`,
+        `LinkedIn impressions regressed from ${String(world.state.highLiImpressions)} to ${String(snap.liImpressions)}`,
       );
     }
 
     if (snap.liLikes !== null) {
       assert(
-        snap.liLikes >= w.state.highLiLikes,
+        snap.liLikes >= world.state.highLiLikes,
         "organic-li-likes-monotonic",
-        `LinkedIn likes regressed from ${String(w.state.highLiLikes)} to ${String(snap.liLikes)}`,
+        `LinkedIn likes regressed from ${String(world.state.highLiLikes)} to ${String(snap.liLikes)}`,
       );
     }
 
     if (snap.xImpressions !== null) {
       assert(
-        snap.xImpressions >= w.state.highXImpressions,
+        snap.xImpressions >= world.state.highXImpressions,
         "organic-x-impressions-monotonic",
-        `X impressions regressed from ${String(w.state.highXImpressions)} to ${String(snap.xImpressions)}`,
+        `X impressions regressed from ${String(world.state.highXImpressions)} to ${String(snap.xImpressions)}`,
       );
     }
 
     if (snap.xLikes !== null) {
       assert(
-        snap.xLikes >= w.state.highXLikes,
+        snap.xLikes >= world.state.highXLikes,
         "organic-x-likes-monotonic",
-        `X likes regressed from ${String(w.state.highXLikes)} to ${String(snap.xLikes)}`,
+        `X likes regressed from ${String(world.state.highXLikes)} to ${String(snap.xLikes)}`,
       );
     }
 
     if (snap.camp1SpendCents !== null) {
       assert(
-        snap.camp1SpendCents >= w.state.highCamp1SpendCents,
+        snap.camp1SpendCents >= world.state.highCamp1SpendCents,
         "paid-campaign-spend-monotonic",
-        `Campaign spend regressed from ${String(w.state.highCamp1SpendCents)} to ${String(snap.camp1SpendCents)}`,
+        `Campaign spend regressed from ${String(world.state.highCamp1SpendCents)} to ${String(snap.camp1SpendCents)}`,
       );
     }
 
     if (snap.adMonthSpendCents !== null) {
       assert(
-        snap.adMonthSpendCents >= w.state.highMonthSpendCents,
+        snap.adMonthSpendCents >= world.state.highMonthSpendCents,
         "ad-account-month-spend-monotonic",
-        `Authoritative AdAccount month spend regressed from ${String(w.state.highMonthSpendCents)} to ${String(snap.adMonthSpendCents)}`,
+        `Authoritative AdAccount month spend regressed from ${String(world.state.highMonthSpendCents)} to ${String(snap.adMonthSpendCents)}`,
       );
 
       if (snap.camp1SpendCents !== null && snap.adStatus !== "disconnected") {
@@ -1323,45 +1280,49 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
       `Expected at most 1 deduped paid campaign key, got ${String(snap.paidKeys.length)}`,
     );
 
-    if (!w.state.xDomainOptInBeforeStep && !w.state.xEnabledInStep) {
-      expect(snap.xFetchCalls, "x-opt-out-blocks-paid-fetch").toEqual(w.state.prevXFetchCalls);
+    if (!world.state.xDomainOptInBeforeStep && !world.state.xEnabledInStep) {
+      expect(snap.xFetchCalls, "x-opt-out-blocks-paid-fetch").toEqual(world.state.prevXFetchCalls);
     }
 
-    if (w.state.liDisconnectedBeforeStep && !w.state.liReconnectedInStep) {
-      if (w.state.prunedInStep) {
+    if (world.state.liDisconnectedBeforeStep && !world.state.liReconnectedInStep) {
+      if (world.state.prunedInStep) {
         expect(snap.liSnapshotCount, "disconnected-li-no-snapshots-survive-prune").toEqual(0);
         expect(snap.liImpressions, "disconnected-li-no-domain-metrics-survive-prune").toEqual(null);
       } else {
         expect(snap.liImpressions, "disconnected-li-no-post-disconnect-metrics").toEqual(
-          w.state.liImpressionsBeforeStep,
+          world.state.liImpressionsBeforeStep,
         );
       }
     }
 
-    if (w.state.xDisconnectedBeforeStep && !w.state.xReconnectedInStep && w.state.prunedInStep) {
+    if (
+      world.state.xDisconnectedBeforeStep &&
+      !world.state.xReconnectedInStep &&
+      world.state.prunedInStep
+    ) {
       expect(snap.xSnapshotCount, "disconnected-x-no-snapshots-survive-prune").toEqual(0);
       expect(snap.xImpressions, "disconnected-x-no-domain-metrics-survive-prune").toEqual(null);
     }
 
-    if (w.state.xBlockedBeforeStep && !w.state.xEnabledInStep) {
-      if (w.state.prunedInStep) {
+    if (world.state.xBlockedBeforeStep && !world.state.xEnabledInStep) {
+      if (world.state.prunedInStep) {
         expect(snap.xImpressions, "blocked-x-no-domain-metrics-survive-prune").toEqual(null);
       } else {
         expect(snap.xImpressions, "blocked-x-no-post-optout-metrics").toEqual(
-          w.state.xImpressionsBeforeStep,
+          world.state.xImpressionsBeforeStep,
         );
       }
     }
 
-    if (w.state.adDisconnectedBeforeStep && !w.state.adReconnectedInStep) {
-      if (w.state.prunedInStep) {
+    if (world.state.adDisconnectedBeforeStep && !world.state.adReconnectedInStep) {
+      if (world.state.prunedInStep) {
         expect(snap.camp1SpendCents, "disconnected-ad-no-campaign-metrics-survive-prune").toEqual(
           null,
         );
         expect(snap.adMonthSpendCents, "disconnected-ad-month-spend-scrubbed-on-prune").toEqual(0);
       } else {
         expect(snap.camp1SpendCents, "disconnected-ad-no-post-disconnect-campaign-write").toEqual(
-          w.state.camp1SpendBeforeStep,
+          world.state.camp1SpendBeforeStep,
         );
       }
     }
@@ -1378,8 +1339,8 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
       `Overlapping ad fetches ran concurrently for the same workspace (${String(snap.maxConcurrentAdFetches)})`,
     );
   },
-  choices(w): Choice<Act>[] {
-    const snap = w.snapshots.sync;
+  choices(world): Choice<Act>[] {
+    const snap = world.snapshots.sync;
     const list: Choice<Act>[] = [
       choice<Act>({ adSpendBumpCents: 2_500, op: "advanceMetrics", organicBump: 5 }, 3),
       choice<Act>({ mode: "ok", op: "setSocialFault" }),
@@ -1436,58 +1397,61 @@ export default test<Act, State, { readonly sync: typeof syncHost }>({
   hosts: { sync: syncHost },
   id: "metrics-sync-worker-concurrency",
   maxSteps: 16,
-  reply(w, sent, rawReply) {
-    const decoded = Schema.decodeUnknownOption(ReplySchema)(rawReply);
-    if (Option.isNone(decoded)) {
+  reply(world, sent, rawReply) {
+    const maybeReply = Schema.decodeUnknownOption(ReplySchema)(rawReply);
+    if (Option.isNone(maybeReply)) {
       return;
     }
 
-    const reply = decoded.value;
-    const snap = w.snapshots.sync;
+    const reply = maybeReply.value;
+    const snap = world.snapshots.sync;
 
-    if (snap.liImpressions !== null && snap.liImpressions > w.state.highLiImpressions) {
-      w.state.highLiImpressions = snap.liImpressions;
+    if (snap.liImpressions !== null && snap.liImpressions > world.state.highLiImpressions) {
+      world.state.highLiImpressions = snap.liImpressions;
     }
-    if (snap.liLikes !== null && snap.liLikes > w.state.highLiLikes) {
-      w.state.highLiLikes = snap.liLikes;
+    if (snap.liLikes !== null && snap.liLikes > world.state.highLiLikes) {
+      world.state.highLiLikes = snap.liLikes;
     }
-    if (snap.xImpressions !== null && snap.xImpressions > w.state.highXImpressions) {
-      w.state.highXImpressions = snap.xImpressions;
+    if (snap.xImpressions !== null && snap.xImpressions > world.state.highXImpressions) {
+      world.state.highXImpressions = snap.xImpressions;
     }
-    if (snap.xLikes !== null && snap.xLikes > w.state.highXLikes) {
-      w.state.highXLikes = snap.xLikes;
+    if (snap.xLikes !== null && snap.xLikes > world.state.highXLikes) {
+      world.state.highXLikes = snap.xLikes;
     }
-    if (snap.camp1SpendCents !== null && snap.camp1SpendCents > w.state.highCamp1SpendCents) {
-      w.state.highCamp1SpendCents = snap.camp1SpendCents;
+    if (snap.camp1SpendCents !== null && snap.camp1SpendCents > world.state.highCamp1SpendCents) {
+      world.state.highCamp1SpendCents = snap.camp1SpendCents;
     }
     if (
       sent.action.op === "pruneSnapshots" &&
-      (w.state.adDisconnectedBeforeStep || w.state.adDisconnectedInStep) &&
+      (world.state.adDisconnectedBeforeStep || world.state.adDisconnectedInStep) &&
       snap.adMonthSpendCents === 0
     ) {
-      w.state.highMonthSpendCents = 0;
+      world.state.highMonthSpendCents = 0;
     }
 
-    if (snap.adMonthSpendCents !== null && snap.adMonthSpendCents > w.state.highMonthSpendCents) {
-      w.state.highMonthSpendCents = snap.adMonthSpendCents;
+    if (
+      snap.adMonthSpendCents !== null &&
+      snap.adMonthSpendCents > world.state.highMonthSpendCents
+    ) {
+      world.state.highMonthSpendCents = snap.adMonthSpendCents;
     }
 
     if (reply.kind === "sync") {
-      if (w.state.adDisconnectedBeforeStep && !w.state.adReconnectedInStep) {
+      if (world.state.adDisconnectedBeforeStep && !world.state.adReconnectedInStep) {
         expect(reply.adAccountsSpendSynced, "disconnected-ad-never-counted-synced").toEqual(0);
       }
 
       if (
-        w.state.adFaultBeforeStep !== "ok" &&
-        !w.state.adSetOkInStep &&
+        world.state.adFaultBeforeStep !== "ok" &&
+        !world.state.adSetOkInStep &&
         sent.action.op !== "releaseHeldSync"
       ) {
         expect(reply.adAccountsSpendSynced, "ad-outage-never-reports-spend-synced").toEqual(0);
       }
 
       if (
-        w.state.syncHeldBeforeStep &&
-        !w.state.releasedHeldInStep &&
+        world.state.syncHeldBeforeStep &&
+        !world.state.releasedHeldInStep &&
         (sent.action.op === "syncWorkspace" || sent.action.op === "syncAll")
       ) {
         assert(

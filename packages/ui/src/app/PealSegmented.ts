@@ -20,9 +20,9 @@ export interface PealSegmentedOptions<T extends string, M, C extends View.Childr
 
 /**
  * Pill track of toggle buttons for one setting with a few values, such as a chart range.
- * Use `PealTabs` when the choice swaps the content below it.
+ * Use `pealTabs` when the choice swaps the content below it.
  */
-export const PealSegmented = <T extends string, M, C extends View.Children<M> = []>(
+export const pealSegmented = <T extends string, M, C extends View.Children<M> = []>(
   h: Html.H<M>,
   options: PealSegmentedOptions<T, M, C>,
 ) => {

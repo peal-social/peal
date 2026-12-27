@@ -1,4 +1,6 @@
+import * as Array from "effect/Array";
 import * as DateTime from "effect/DateTime";
+import { pipe } from "effect/Function";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { CalendarDay } from "./CalendarDay.ts";
@@ -64,8 +66,8 @@ export type TextUnit = typeof TextUnitSchema.Type;
 const graphemes = new Intl.Segmenter("und", { granularity: "grapheme" });
 
 const isPureAscii = (text: string): boolean => {
-  for (let i = 0; i < text.length; i += 1) {
-    if (text.charCodeAt(i) >= 0x80) {
+  for (let index = 0; index < text.length; index += 1) {
+    if (text.charCodeAt(index) >= 0x80) {
       return false;
     }
   }
@@ -77,15 +79,15 @@ const countGraphemes = (text: string): number => {
   let crlfCount = 0;
   let ascii = true;
 
-  for (let i = 0; i < text.length; i += 1) {
-    const code = text.charCodeAt(i);
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
 
     if (code >= 0x80) {
       ascii = false;
       break;
     }
 
-    if (code === 0x0d && i + 1 < text.length && text.charCodeAt(i + 1) === 0x0a) {
+    if (code === 0x0d && index + 1 < text.length && text.charCodeAt(index + 1) === 0x0a) {
       crlfCount += 1;
     }
   }
@@ -106,17 +108,17 @@ const countGraphemes = (text: string): number => {
 const countCodePoints = (text: string): number => {
   let count = 0;
 
-  for (let i = 0; i < text.length; i += 1) {
-    const code = text.charCodeAt(i);
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
 
     if (
       code >= 0xd800 &&
       code <= 0xdbff &&
-      i + 1 < text.length &&
-      text.charCodeAt(i + 1) >= 0xdc00 &&
-      text.charCodeAt(i + 1) <= 0xdfff
+      index + 1 < text.length &&
+      text.charCodeAt(index + 1) >= 0xdc00 &&
+      text.charCodeAt(index + 1) <= 0xdfff
     ) {
-      i += 1;
+      index += 1;
     }
 
     count += 1;
@@ -155,11 +157,11 @@ const allEmojis = /\p{RGI_Emoji}|[#*0-9]\u20E3/gv;
 const codePointsWeightRange = (text: string, start: number, end: number): number => {
   let weight = 0;
 
-  for (let i = start; i < end;) {
-    const cp = text.codePointAt(i) ?? 0;
+  for (let index = start; index < end;) {
+    const cp = text.codePointAt(index) ?? 0;
 
     weight += codePointWeight(cp);
-    i += cp > 0xffff ? 2 : 1;
+    index += cp > 0xffff ? 2 : 1;
   }
 
   return weight;
@@ -211,11 +213,11 @@ const weightedLength = (text: string): number => {
 const utf8BytesOf = (text: string): number => {
   let bytes = 0;
 
-  for (let i = 0; i < text.length;) {
-    const cp = text.codePointAt(i) ?? 0;
+  for (let index = 0; index < text.length;) {
+    const cp = text.codePointAt(index) ?? 0;
 
     bytes += utf8Length(cp);
-    i += cp > 0xffff ? 2 : 1;
+    index += cp > 0xffff ? 2 : 1;
   }
 
   return bytes;
@@ -411,36 +413,44 @@ export const MAX_URL_PULL_VIDEO_BYTES = 1024 * mebibyte;
 const blueskyImage: FormatLimits = { maxByteSize: 2_000_000 };
 const linkedinImage: FormatLimits = { maxPixels: 36_152_320 };
 const xImage: FormatLimits = { maxByteSize: 5 * mebibyte };
+
 const xVideo: FormatLimits = {
   maxByteSize: MAX_BINARY_UPLOAD_VIDEO_BYTES,
   maxDurationMs: 140 * second,
   minDurationMs: 500,
 };
+
 const threadsImage: FormatLimits = {
   aspectRatio: { maximum: 10, minimum: 0.1 },
   maxByteSize: 8 * mebibyte,
 };
+
 const threadsVideo: FormatLimits = {
   aspectRatio: { maximum: 10, minimum: 0.01 },
   maxByteSize: MAX_URL_PULL_VIDEO_BYTES,
   maxDurationMs: 5 * minute,
 };
+
 const facebookImage: FormatLimits = { maxByteSize: 10 * mebibyte };
 const facebookVideo: FormatLimits = { maxByteSize: MAX_URL_PULL_VIDEO_BYTES };
+
 const youtubeVideo: FormatLimits = {
   maxByteSize: MAX_BINARY_UPLOAD_VIDEO_BYTES,
   maxDurationMs: 12 * 60 * minute,
 };
+
 const instagramVideo: FormatLimits = {
   aspectRatio: { maximum: 10, minimum: 0.01 },
   maxByteSize: 300 * mebibyte,
   maxDurationMs: 15 * minute,
   minDurationMs: 3 * second,
 };
+
 const tiktokImage: FormatLimits = {
   maxByteSize: 20 * mebibyte,
   maxPixels: 1920 * 1080,
 };
+
 const tiktokVideo: FormatLimits = {
   maxByteSize: MAX_BINARY_UPLOAD_VIDEO_BYTES,
   maxDurationMs: 10 * minute,
@@ -918,7 +928,7 @@ export const validatePostPart = (
     }
   }
 
-  if (rules.mediaRequired && media.length === 0) {
+  if (rules.mediaRequired && Array.isReadonlyArrayEmpty(media)) {
     issues.push({
       code: "media_required",
       message: `${platform} requires at least one media attachment.`,
@@ -932,7 +942,7 @@ export const validatePostPart = (
     });
   }
 
-  if (rules.media !== undefined && media.length > 0) {
+  if (rules.media !== undefined && Array.isReadonlyArrayNonEmpty(media)) {
     let firstKind: ReturnType<typeof mediaKindOf> | undefined;
     let hasMixedKinds = false;
     let videoCount = 0;
@@ -1050,10 +1060,10 @@ const appendFacetMatches = (
   let linkIdx = 0;
 
   for (const match of text.matchAll(pattern)) {
-    const idx = match.index;
-    if (idx > lastCharIdx) {
-      lastByteOffset += utf8BytesOf(text.slice(lastCharIdx, idx));
-      lastCharIdx = idx;
+    const index = match.index;
+    if (index > lastCharIdx) {
+      lastByteOffset += utf8BytesOf(text.slice(lastCharIdx, index));
+      lastCharIdx = index;
     }
 
     const built = buildFacet(match, lastByteOffset);
@@ -1138,7 +1148,7 @@ export const extractBlueskyFacets = (
   }
 
   return facets.length > 1
-    ? facets.toSorted((a, b) => a.index.byteStart - b.index.byteStart)
+    ? facets.toSorted((first, second) => first.index.byteStart - second.index.byteStart)
     : facets;
 };
 
@@ -1237,9 +1247,13 @@ const ghostPostIssues = (
   const combined = notOnGhostPosts.filter(
     (name) => ![undefined, false, "everyone"].includes(options[name]),
   );
-  const others = combined.length > 0 ? ` It can't have ${combined.join(", ")}.` : "";
+  const others = Array.isReadonlyArrayNonEmpty(combined)
+    ? ` It can't have ${combined.join(", ")}.`
+    : "";
 
-  return mediaTypes.length > 0 || partCount > 1 || combined.length > 0
+  return Array.isReadonlyArrayNonEmpty(mediaTypes) ||
+    partCount > 1 ||
+    Array.isReadonlyArrayNonEmpty(combined)
     ? [
         {
           code: "threads_ghost_post_is_text_only",
@@ -1262,7 +1276,7 @@ const threadsLinkIssues = (
     ];
   }
 
-  return mediaTypes.length > 0
+  return Array.isReadonlyArrayNonEmpty(mediaTypes)
     ? [
         {
           code: "threads_link_attachment_needs_text_only",
@@ -1323,7 +1337,7 @@ const validateBlueskyOptions = (
       ];
     }
 
-    return groups.length === 0
+    return Array.isReadonlyArrayEmpty(groups)
       ? [
           {
             code: "bluesky_limited_replies_need_a_group",
@@ -1333,7 +1347,7 @@ const validateBlueskyOptions = (
       : [];
   }
 
-  return groups.length > 0
+  return Array.isReadonlyArrayNonEmpty(groups)
     ? [
         {
           code: "bluesky_reply_group_needs_limited_replies",
@@ -1356,9 +1370,9 @@ export const splitLinkedInMentions = (
   const byName = new Map(mentioned.map((mention) => [mention.name, mention]));
   const names = [...byName.keys()]
     .filter((name) => name.length > 0)
-    .toSorted((a, b) => b.length - a.length)
+    .toSorted((first, second) => second.length - first.length)
     .map((name) => name.replaceAll(/[$()*+.?[\\\]^{|}]/gu, String.raw`\$&`));
-  if (names.length === 0) {
+  if (Array.isReadonlyArrayEmpty(names)) {
     return [text];
   }
 
@@ -1416,7 +1430,7 @@ const linkedInCardIssues = (
       },
     ];
   }
-  if (mediaTypes.length > 0) {
+  if (Array.isReadonlyArrayNonEmpty(mediaTypes)) {
     return [
       {
         code: "linkedin_link_card_has_no_media",
@@ -1452,19 +1466,17 @@ const tikTokPhotoIssues = (
       },
     ];
   }
-  if (mediaTypes === undefined || mediaTypes.length === 0) {
+  if (mediaTypes === undefined || Array.isReadonlyArrayEmpty(mediaTypes)) {
     return [];
   }
   if (mediaTypes.some((type) => type.startsWith("video/"))) {
-    return tikTokPhotoOptions.flatMap((name) =>
-      options[name] === undefined || options[name] === false
-        ? []
-        : [
-            {
-              code: "tiktok_option_needs_photos",
-              message: `TikTok ${name} works on a photo post only.`,
-            },
-          ],
+    return pipe(
+      tikTokPhotoOptions,
+      Array.filter((name) => options[name] !== undefined && options[name] !== false),
+      Array.map((name) => ({
+        code: "tiktok_option_needs_photos",
+        message: `TikTok ${name} works on a photo post only.`,
+      })),
     );
   }
 

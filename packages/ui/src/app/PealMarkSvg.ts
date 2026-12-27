@@ -10,7 +10,7 @@ export interface PealMarkSvgOptions {
 }
 
 /** Renders Peal's three-ribbon isometric hexagon mark (`peal-b2-tight.svg`) natively in Effect UI. */
-export const PealMarkSvg = <M>(h: Html.H<M>, options?: PealMarkSvgOptions) => {
+export const pealMarkSvg = <M>(h: Html.H<M>, options?: PealMarkSvgOptions) => {
   const size = options?.size ?? 28;
   const prefix = options?.idPrefix ?? "peal-mark";
   const label = options?.title ?? "Peal";

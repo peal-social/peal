@@ -1,12 +1,5 @@
 import type { AdNetwork } from "@peal/shared/Ads";
-import {
-  AD_CHANGE_LABELS,
-  currencyOffset,
-  DEFAULT_MAX_24H_BUDGET_DELTA_PCT,
-  exceedsBudgetChangeLimit,
-  exceedsSpendCeiling,
-  majorDecimalToMinorUnits,
-} from "@peal/shared/Ads";
+import { AD_CHANGE_LABELS, currencyOffset, majorDecimalToMinorUnits } from "@peal/shared/Ads";
 import type { PealAreaChartPoint, PealChartMetricTab } from "@peal/ui/app";
 import {
   adNetworkMeta,
@@ -16,22 +9,24 @@ import {
   formatInteger,
   formatMinorCurrency,
   minorUnitsToInputString,
-  PealAdNetworkLabel,
-  PealAreaChart,
-  PealBadge,
-  PealButton,
-  PealCallout,
-  PealCard,
-  PealEmptyState,
-  PealIcon,
+  pealAdNetworkLabel,
+  pealAreaChart,
+  pealBadge,
+  pealButton,
+  pealCallout,
+  pealCard,
+  pealEmptyState,
+  pealIcon,
   pealIcons,
-  PealInput,
-  PealMeter,
-  PealSwitch,
-  PealTable,
+  pealInput,
+  pealMeter,
+  pealSwitch,
+  pealTable,
   pealTableRowClass,
-  PealTabs,
+  pealTabs,
 } from "@peal/ui/app";
+import * as Array from "effect/Array";
+import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { buildChartDateLabels, remainingDaysInCurrentUtcMonth } from "../../app/AppHelpers.ts";
 import type {
@@ -41,12 +36,20 @@ import type {
   SamplePost,
 } from "../../state/WorkspaceData.ts";
 import { formatAdToken, formatAttributionWindow } from "./AdCopy.ts";
+import {
+  resolveProposalBlocker,
+  resolveProposalWarnings,
+  setsNoBudget,
+  UNKNOWN_CURRENCY_FIX,
+} from "./AdProposalCheck.ts";
 
 type AdsTab = "overview" | "queue" | "accounts";
 type AdsChartRange = "7d" | "14d" | "30d";
 type AdsMetricTab = "spend" | "clicks" | "conversions";
 
 interface AdsViewOptions<M> {
+  /** Says why there are no campaigns to list, or `null` once they have loaded. */
+  readonly campaignsNotice?: View.Content<M, never> | null;
   readonly accounts: readonly SampleAdAccount[];
   readonly activeMetric: AdsMetricTab;
   readonly activeTab: AdsTab;
@@ -139,7 +142,7 @@ const secondaryNetworkSeriesLabel = (campaigns: readonly SampleAdCampaign[]): st
     }
   }
   const nonMeta = [...nonMetaSet];
-  if (nonMeta.length === 0) {
+  if (Array.isReadonlyArrayEmpty(nonMeta)) {
     return "Google Ads";
   }
 
@@ -154,9 +157,8 @@ const buildAdsSeries = (
   campaigns: readonly SampleAdCampaign[],
   metric: AdsMetricTab,
   range: AdsChartRange,
-  isDemoMode: boolean,
 ): readonly PealAreaChartPoint[] => {
-  const labels = buildChartDateLabels(range, isDemoMode);
+  const labels = buildChartDateLabels(range);
   const rawWeights = adsTrendWeights.slice(-labels.length);
   const weightSum = rawWeights.reduce((sum, weight) => sum + weight, 0) || 1;
   const pick = (campaign: SampleAdCampaign): number => {
@@ -184,111 +186,8 @@ const buildAdsSeries = (
   });
 };
 
-interface ProposalBlocker {
-  readonly body: string;
-  readonly title: string;
-}
-
-const UNKNOWN_CURRENCY_MESSAGE = "Currency unknown. Reconnect this account";
-
 const defaultBoostDailyMinorUnits = (currency: string): number =>
   majorDecimalToMinorUnits(currencyOffset(currency) === 1 ? 5000 : 50, currency);
-
-const setsNoBudget = (proposal: Pick<SampleChangeProposal, "kind">): boolean =>
-  proposal.kind === "pauseCampaign" || proposal.kind === "addNegativeKeyword";
-
-/** Whether a change needs room under the caps. Lowering a budget never does. */
-export const adChangeAddsSpend = (
-  proposal: Pick<
-    SampleChangeProposal,
-    "currentDailyBudgetCents" | "kind" | "proposedDailyBudgetCents"
-  >,
-): boolean =>
-  !setsNoBudget(proposal) &&
-  !(
-    proposal.kind === "updateBudget" &&
-    proposal.proposedDailyBudgetCents < (proposal.currentDailyBudgetCents ?? 0)
-  );
-
-const resolveBudgetChangeBlocker = (
-  proposal: SampleChangeProposal,
-  account: SampleAdAccount,
-): ProposalBlocker | null => {
-  if (proposal.kind !== "updateBudget") {
-    return null;
-  }
-
-  const current = proposal.currentDailyBudgetCents ?? 0;
-  if (current <= 0) {
-    return {
-      body: "Peal hasn't read this campaign's daily budget from the ad network yet. Refresh the page in a minute. If this message is still here, reject the proposal and propose it again.",
-      title: "Current budget not confirmed",
-    };
-  }
-
-  const limitPct = account.max24hBudgetDeltaPct ?? DEFAULT_MAX_24H_BUDGET_DELTA_PCT;
-
-  return exceedsBudgetChangeLimit(current, proposal.proposedDailyBudgetCents, limitPct)
-    ? {
-        body: `This moves the daily budget by more than the ${String(limitPct)}% this account allows in 24 hours.`,
-        title: "Changes too much in 24 hours",
-      }
-    : null;
-};
-
-const resolveProposalBlocker = (
-  proposal: SampleChangeProposal,
-  account: SampleAdAccount | undefined,
-  remainingDays: number,
-): ProposalBlocker | null => {
-  if (account === undefined) {
-    return {
-      body: "Connect the ad account and set its caps under Accounts, then approve.",
-      title: "Ad account not connected",
-    };
-  }
-
-  if (account.currency === null) {
-    return {
-      body: UNKNOWN_CURRENCY_MESSAGE,
-      title: "Account currency unknown",
-    };
-  }
-
-  if (account.status !== "writesApproved") {
-    return {
-      body: "Turn on Allow changes for this account, then approve.",
-      title: "Account is read-only",
-    };
-  }
-
-  const budgetChangeBlocker = resolveBudgetChangeBlocker(proposal, account);
-  if (budgetChangeBlocker !== null) {
-    return budgetChangeBlocker;
-  }
-
-  const breachesCap =
-    adChangeAddsSpend(proposal) &&
-    exceedsSpendCeiling(
-      {
-        currency: account.currency,
-        dailyBudgetCapCents: account.dailyBudgetCapCents,
-        monthlySpendCeilingCents: account.monthlySpendCeilingCents,
-      },
-      proposal.proposedDailyBudgetCents,
-      account.currentMonthSpendCents,
-      remainingDays,
-    );
-
-  if (breachesCap) {
-    return {
-      body: `Proposed daily budget (${formatMinorCurrency(proposal.proposedDailyBudgetCents, account.currency)}/day) goes past this account's daily cap or monthly ceiling. It keeps running after this month, so it has to fit a whole month too.`,
-      title: "Exceeds spend ceiling",
-    };
-  }
-
-  return null;
-};
 
 type AdCapFieldParseResult =
   | { readonly ok: true; readonly minorUnits: number }
@@ -340,8 +239,10 @@ interface AdAccountCapValidation {
 /** Validates daily cap and monthly ceiling drafts together against the account currency. */
 export const validateAdAccountCapDrafts = (
   account: Pick<SampleAdAccount, "currency" | "dailyBudgetCapCents" | "monthlySpendCeilingCents">,
-  dailyDraft: string | undefined,
-  monthlyDraft: string | undefined,
+  {
+    dailyDraft,
+    monthlyDraft,
+  }: { readonly dailyDraft: string | undefined; readonly monthlyDraft: string | undefined },
 ): AdAccountCapValidation => {
   const currency = account.currency;
   if (currency === null) {
@@ -382,7 +283,7 @@ const renderProposalSpendMeter = <M>(
     return false;
   }
 
-  return PealMeter(h, {
+  return pealMeter(h, {
     key: `cap-${proposalId}`,
     label: `Spent this month on ${account.name}`,
     max: Math.max(1, account.monthlySpendCeilingCents),
@@ -475,7 +376,10 @@ const WRITTEN_VALUE_LABELS: ReadonlyMap<SampleChangeProposal["kind"], string> = 
   ["createPausedCampaign", "Campaign name"],
 ]);
 
-const renderProposalFact = <M>(h: Html.H<M>, label: string, value: string) =>
+const renderProposalFact = <M>(
+  h: Html.H<M>,
+  { label, value }: { readonly label: string; readonly value: string },
+) =>
   h.div
     .class("min-w-0")
     .children(
@@ -492,18 +396,21 @@ const renderProposalCard = <M>(
   remainingDays: number,
   options: AdsViewOptions<M>,
 ) => {
-  const blocker = resolveProposalBlocker(proposal, account, remainingDays);
-  const blockerId = `proposal-blocker-${proposal.id}`;
   const isPending = proposal.status === "pendingApproval";
+  const blocker = isPending ? resolveProposalBlocker(proposal, account) : null;
+  const warnings =
+    isPending && blocker === null ? resolveProposalWarnings(proposal, account, remainingDays) : [];
+  const notices = blocker === null ? warnings : [blocker];
+  const noticesId = `proposal-notices-${proposal.id}`;
   const currency = account?.currency;
   const approvedBudget = approvedBudgetLabel(proposal, currency);
   const writtenLabel = WRITTEN_VALUE_LABELS.get(proposal.kind);
   const showSpendDelta = proposal.estimatedDailySpendDeltaCents !== 0;
   const noteStyle = verificationNoteStyle(proposal.status);
 
-  return PealCard(h, {
+  return pealCard(h, {
     action: [
-      PealBadge(h, {
+      pealBadge(h, {
         label: proposalLabel[proposal.status],
         tone: proposalTone[proposal.status],
       }),
@@ -521,46 +428,46 @@ const renderProposalCard = <M>(
           .children(
             // A keyword doesn't touch the budget, so Peal doesn't read it for one.
             proposal.kind !== "addNegativeKeyword" &&
-              renderProposalFact(h, "Daily budget now", currentBudgetLabel(proposal, currency)),
-            renderProposalFact(h, "Daily budget after approval", approvedBudget),
+              renderProposalFact(h, {
+                label: "Daily budget now",
+                value: currentBudgetLabel(proposal, currency),
+              }),
+            renderProposalFact(h, { label: "Daily budget after approval", value: approvedBudget }),
             showSpendDelta &&
-              renderProposalFact(
-                h,
-                "Daily spend change",
-                formatDailySpendDelta(proposal.estimatedDailySpendDeltaCents, currency),
-              ),
-            renderProposalFact(h, "Applies to", proposal.targetRef),
+              renderProposalFact(h, {
+                label: "Daily spend change",
+                value: formatDailySpendDelta(proposal.estimatedDailySpendDeltaCents, currency),
+              }),
+            renderProposalFact(h, { label: "Applies to", value: proposal.targetRef }),
             writtenLabel !== undefined &&
-              renderProposalFact(h, writtenLabel, proposal.proposedValue),
+              renderProposalFact(h, { label: writtenLabel, value: proposal.proposedValue }),
           ),
         renderProposalSpendMeter(h, proposal.id, account),
-        blocker !== null &&
-          isPending &&
-          h.div.attr("id", blockerId).children(
-            PealCallout(h, {
-              body: blocker.body,
-              title: blocker.title,
-              tone: "warning",
-            }),
-          ),
+        notices.length > 0 &&
+          h.div
+            .attr("id", noticesId)
+            .class("space-y-3")
+            .children(
+              ...notices.map(({ body, title }) => pealCallout(h, { body, title, tone: "warning" })),
+            ),
         proposal.verificationNote !== null &&
           h.p
             .class(noteStyle.className)
             .children(
-              PealIcon(h, noteStyle.icon, "h-3.5 w-3.5 shrink-0"),
+              pealIcon(h, noteStyle.icon, "h-3.5 w-3.5 shrink-0"),
               proposal.verificationNote,
             ),
         h.div.class("flex flex-wrap items-center justify-end gap-2").children(
           isPending &&
-            PealButton(h, {
+            pealButton(h, {
               children: ["Reject"],
               onPress: options.onRejectProposal(proposal.id),
               size: "sm",
               variant: "secondary",
             }),
           isPending &&
-            PealButton(h, {
-              ...(blocker !== null ? { ariaDescribedBy: blockerId } : {}),
+            pealButton(h, {
+              ...(notices.length > 0 ? { ariaDescribedBy: noticesId } : {}),
               children: [
                 setsNoBudget(proposal)
                   ? "Approve"
@@ -573,7 +480,7 @@ const renderProposalCard = <M>(
               variant: "primary",
             }),
           proposal.status === "verified" &&
-            PealButton(h, {
+            pealButton(h, {
               children: ["Rollback"],
               onPress: options.onRollbackProposal(proposal.id),
               size: "sm",
@@ -593,13 +500,13 @@ const renderConnectAdNetworkButtons = <M>(
   onConnectAdNetwork: (network: AdNetwork) => M,
   options: { readonly showTikTok: boolean },
 ) => [
-  PealButton(h, {
+  pealButton(h, {
     children: ["Connect Meta Ads"],
     onPress: onConnectAdNetwork("meta"),
     size: "sm",
     variant: "secondary",
   }),
-  PealButton(h, {
+  pealButton(h, {
     children: ["Connect Google Ads"],
     onPress: onConnectAdNetwork("google"),
     size: "sm",
@@ -607,7 +514,7 @@ const renderConnectAdNetworkButtons = <M>(
   }),
   ...(options.showTikTok
     ? [
-        PealButton(h, {
+        pealButton(h, {
           children: ["Connect TikTok Ads"],
           onPress: onConnectAdNetwork("tiktok"),
           size: "sm",
@@ -631,7 +538,7 @@ const renderBoostCallout = <M>(
     calloutBody = `Connect a Meta Ads account under Accounts before proposing a boost for "${boostPost.title}".`;
     if (options.onConnectAdNetwork !== undefined) {
       primaryBoostAction.push(
-        PealButton(h, {
+        pealButton(h, {
           children: ["Connect Meta Ads"],
           onPress: options.onConnectAdNetwork("meta"),
           size: "sm",
@@ -640,15 +547,15 @@ const renderBoostCallout = <M>(
       );
     }
   } else if (metaAccount.currency === null) {
-    calloutBody = `${UNKNOWN_CURRENCY_MESSAGE} before proposing a boost for "${boostPost.title}".`;
+    calloutBody = `Currency unknown. Reconnect this account before proposing a boost for "${boostPost.title}".`;
     primaryBoostAction.push(
-      PealButton(h, {
+      pealButton(h, {
         children: ["Go to Accounts"],
         onPress: options.onSelectTab("accounts"),
         size: "sm",
         variant: "secondary",
       }),
-      PealButton(h, {
+      pealButton(h, {
         children: ["Propose boost"],
         disabled: true,
         focusableWhenDisabled: true,
@@ -663,7 +570,7 @@ const renderBoostCallout = <M>(
     calloutBody = `Boost "${boostPost.title}" at ${dailyLabel}/day. It needs approval, and the campaign starts paused.`;
     calloutTone = "info";
     primaryBoostAction.push(
-      PealButton(h, {
+      pealButton(h, {
         children: [`Propose ${dailyLabel}/day boost`],
         onPress: options.onCreateBoostProposal(boostPost.id),
         size: "sm",
@@ -672,10 +579,10 @@ const renderBoostCallout = <M>(
     );
   }
 
-  return PealCallout(h, {
+  return pealCallout(h, {
     action: [
       ...primaryBoostAction,
-      PealButton(h, {
+      pealButton(h, {
         children: ["Cancel"],
         onPress: options.onDismissBoostPrompt,
         size: "sm",
@@ -693,7 +600,10 @@ const campaignGridClass = (showBudget: boolean): string =>
     ? "md:grid-cols-[minmax(0,1fr)_7rem_5rem_6rem_3.5rem_6rem] xl:grid-cols-[minmax(0,1fr)_8rem_7rem_7rem_5rem_7rem]"
     : "md:grid-cols-[minmax(0,1fr)_7rem_5rem_3.5rem_6rem] xl:grid-cols-[minmax(0,1fr)_8rem_7rem_5rem_7rem]";
 
-const renderCampaignFigure = <M>(h: Html.H<M>, mobileLabel: string, value: string) =>
+const renderCampaignFigure = <M>(
+  h: Html.H<M>,
+  { mobileLabel, value }: { readonly mobileLabel: string; readonly value: string },
+) =>
   h.div
     .class("tabular-nums md:text-right")
     .children(
@@ -710,7 +620,7 @@ const renderCampaignTable = <M>(
   const showBudget = campaigns.some((campaign) => (campaign.dailyBudgetCents ?? null) !== null);
   const gridClassName = campaignGridClass(showBudget);
 
-  return PealTable(h, {
+  return pealTable(h, {
     children: campaigns.map((campaign) => {
       const currency = currencyOfCampaign(campaign);
       const dailyBudgetCents = campaign.dailyBudgetCents ?? null;
@@ -726,7 +636,7 @@ const renderCampaignTable = <M>(
                 .class("line-clamp-2 font-medium text-gray-950 dark:text-white")
                 .children(campaign.name),
               h.p
-                .class("truncate text-gray-500 dark:text-obsidian-400")
+                .class("text-gray-500 dark:text-obsidian-400")
                 .children(
                   [
                     ...(campaign.status === "paused" ? ["Paused"] : []),
@@ -735,16 +645,22 @@ const renderCampaignTable = <M>(
                   ].join(" · "),
                 ),
             ),
-          PealAdNetworkLabel(h, { network: campaign.network }),
-          renderCampaignFigure(h, "spent", formatMinorCurrency(campaign.spendCents, currency)),
+          pealAdNetworkLabel(h, { network: campaign.network }),
+          renderCampaignFigure(h, {
+            mobileLabel: "spent",
+            value: formatMinorCurrency(campaign.spendCents, currency),
+          }),
           showBudget &&
-            renderCampaignFigure(
-              h,
-              "a day",
-              dailyBudgetCents === null ? "–" : formatMinorCurrency(dailyBudgetCents, currency),
-            ),
-          renderCampaignFigure(h, "clicks", formatInteger(campaign.clicks)),
-          renderCampaignFigure(h, "conversions", formatInteger(campaign.conversions)),
+            renderCampaignFigure(h, {
+              mobileLabel: "a day",
+              value:
+                dailyBudgetCents === null ? "–" : formatMinorCurrency(dailyBudgetCents, currency),
+            }),
+          renderCampaignFigure(h, { mobileLabel: "clicks", value: formatInteger(campaign.clicks) }),
+          renderCampaignFigure(h, {
+            mobileLabel: "conversions",
+            value: formatInteger(campaign.conversions),
+          }),
         );
     }),
     columns: [
@@ -762,14 +678,14 @@ const renderCampaignTable = <M>(
 const renderAdAccountSpendOverview = <M>(h: Html.H<M>, account: SampleAdAccount) => {
   const accountCurrency = account.currency;
   if (accountCurrency === null) {
-    return PealCallout(h, {
-      body: UNKNOWN_CURRENCY_MESSAGE,
+    return pealCallout(h, {
+      body: UNKNOWN_CURRENCY_FIX,
       title: "Currency unknown",
       tone: "warning",
     });
   }
 
-  return PealMeter(h, {
+  return pealMeter(h, {
     key: `acct-month-${account.id}`,
     label: "Spent this month",
     max: Math.max(1, account.monthlySpendCeilingCents),
@@ -819,25 +735,25 @@ const renderAdAccountCapInputs = <M>(
 
   const fields = resolveAdAccountCapFieldState(account, options);
 
-  return h.div.class("grid grid-cols-1 gap-2.5 sm:grid-cols-2").children(
-    PealInput(h, {
+  return h.div.class("grid grid-cols-1 gap-2.5 sm:max-md:grid-cols-2 xl:grid-cols-2").children(
+    pealInput(h, {
       disabled: fields.currencyUnknown,
       error: capValidation.dailyError,
       id: `ad-daily-cap-${account.id}`,
       label: fields.dailyLabel,
       min: "0",
-      onInput: (val) => onDaily(account.id, val),
+      onInput: (value) => onDaily(account.id, value),
       step: fields.capStep,
       type: "number",
       value: fields.dailyVal,
     }),
-    PealInput(h, {
+    pealInput(h, {
       disabled: fields.currencyUnknown,
       error: capValidation.monthlyError,
       id: `ad-monthly-cap-${account.id}`,
       label: fields.monthlyLabel,
       min: "0",
-      onInput: (val) => onMonthly(account.id, val),
+      onInput: (value) => onMonthly(account.id, value),
       step: fields.capStep,
       type: "number",
       value: fields.monthlyVal,
@@ -860,7 +776,7 @@ const renderAdAccountFooterActions = <M>(
   return h.div.class("flex flex-wrap items-center justify-end gap-2").children(
     showDisconnect &&
       options.onDisconnectAdAccount !== undefined &&
-      PealButton(h, {
+      pealButton(h, {
         children: ["Disconnect"],
         onPress: options.onDisconnectAdAccount(account.id),
         size: "sm",
@@ -868,7 +784,7 @@ const renderAdAccountFooterActions = <M>(
       }),
     showSave &&
       options.onSaveAccountCaps !== undefined &&
-      PealButton(h, {
+      pealButton(h, {
         children: ["Save caps"],
         disabled: save.disabled,
         onPress: options.onSaveAccountCaps(account.id),
@@ -885,18 +801,17 @@ const renderAdAccountCard = <M>(
 ) => {
   const writesEnabled = account.status === "writesApproved";
   const currencyUnknown = account.currency === null;
-  const capValidation = validateAdAccountCapDrafts(
-    account,
-    options.dailyCapDrafts?.[account.id],
-    options.monthlyCeilingDrafts?.[account.id],
-  );
+  const capValidation = validateAdAccountCapDrafts(account, {
+    dailyDraft: options.dailyCapDrafts?.[account.id],
+    monthlyDraft: options.monthlyCeilingDrafts?.[account.id],
+  });
 
-  return PealCard(h, {
+  return pealCard(h, {
     children: [
       h.div.class("space-y-6").children(
         renderAdAccountSpendOverview(h, account),
         renderAdAccountCapInputs(h, account, options, capValidation),
-        PealSwitch(h, {
+        pealSwitch(h, {
           align: "right",
           checked: writesEnabled,
           description: "Owners approve each change, up to these caps.",
@@ -929,8 +844,8 @@ const renderAdsOverviewTab = <M>(
   currencyOfCampaign: (campaign: SampleAdCampaign) => string,
 ) =>
   h.div.class("space-y-8").children(
-    options.campaigns.length > 0 &&
-      PealAreaChart(h, {
+    Array.isReadonlyArrayNonEmpty(options.campaigns) &&
+      pealAreaChart(h, {
         activeRange: options.chartRange,
         formatValue:
           options.activeMetric === "spend"
@@ -942,7 +857,7 @@ const renderAdsOverviewTab = <M>(
         onHoverPoint: options.onHoverChartPoint,
         onSelectRange: options.onSelectChartRange,
         points: showDemoPlot
-          ? buildAdsSeries(options.campaigns, options.activeMetric, options.chartRange, true)
+          ? buildAdsSeries(options.campaigns, options.activeMetric, options.chartRange)
           : [],
         primaryColor: adsChartMetaByMetric[options.activeMetric].color,
         primaryLabel: "Meta Ads",
@@ -951,26 +866,33 @@ const renderAdsOverviewTab = <M>(
         tabs: overviewTabs,
         title: showDemoPlot ? adsChartMetaByMetric[options.activeMetric].title : "Paid ads totals",
       }),
-    options.campaigns.length === 0 &&
-      PealEmptyState(h, {
-        ...(options.onConnectAdNetwork !== undefined
+    Array.isReadonlyArrayEmpty(options.campaigns) && (options.campaignsNotice ?? null),
+    Array.isReadonlyArrayEmpty(options.campaigns) &&
+      (options.campaignsNotice ?? null) === null &&
+      pealEmptyState(h, {
+        ...(Array.isReadonlyArrayEmpty(options.accounts) && options.onConnectAdNetwork !== undefined
           ? {
               action: renderConnectAdNetworkButtons(h, options.onConnectAdNetwork, {
                 showTikTok: options.tiktokAdsConfigured === true,
               }),
             }
           : {}),
-        description: "Connect an ad account to see its campaigns.",
+        description: Array.match(options.accounts, {
+          onEmpty: () => "Connect an ad account to see its campaigns.",
+          onNonEmpty: () =>
+            "Peal lists an account's campaigns after its next sync. That can take up to 30 minutes.",
+        }),
         title: "No campaigns yet",
         icon: pealIcons.megaphone,
       }),
-    options.campaigns.length > 0 && renderCampaignTable(h, options.campaigns, currencyOfCampaign),
+    Array.isReadonlyArrayNonEmpty(options.campaigns) &&
+      renderCampaignTable(h, options.campaigns, currencyOfCampaign),
   );
 
 const renderAdsAccountsTab = <M>(h: Html.H<M>, options: AdsViewOptions<M>) =>
   h.div.class("space-y-4").children(
-    options.accounts.length === 0 &&
-      PealEmptyState(h, {
+    Array.isReadonlyArrayEmpty(options.accounts) &&
+      pealEmptyState(h, {
         ...(options.onConnectAdNetwork !== undefined
           ? {
               action: renderConnectAdNetworkButtons(h, options.onConnectAdNetwork, {
@@ -982,7 +904,7 @@ const renderAdsAccountsTab = <M>(h: Html.H<M>, options: AdsViewOptions<M>) =>
         title: "No ad accounts yet",
         icon: pealIcons.megaphone,
       }),
-    options.accounts.length > 0 &&
+    Array.isReadonlyArrayNonEmpty(options.accounts) &&
       h.div
         .class("grid grid-cols-1 gap-4 md:grid-cols-2")
         .children(options.accounts.map((account) => renderAdAccountCard(h, account, options))),
@@ -994,13 +916,15 @@ const renderAdsQueueTab = <M>(
   accountById: ReadonlyMap<string, SampleAdAccount>,
   remainingDays: number,
 ) =>
-  options.proposals.length === 0
-    ? PealEmptyState(h, {
+  Array.match(options.proposals, {
+    onEmpty: () =>
+      pealEmptyState(h, {
         description: "Changes proposed by your team or an agent wait here for an owner.",
         title: "Nothing to approve",
         icon: pealIcons.circleCheck,
-      })
-    : h.div
+      }),
+    onNonEmpty: () =>
+      h.div
         .class("space-y-3")
         .children(
           options.proposals.map((proposal) =>
@@ -1012,29 +936,35 @@ const renderAdsQueueTab = <M>(
               options,
             ),
           ),
-        );
+        ),
+  });
 
 const summarizeAdsView = <M>(options: AdsViewOptions<M>) => {
-  const pendingCount = options.proposals.filter((p) => p.status === "pendingApproval").length;
-  const accountById = new Map(options.accounts.map((acct) => [acct.id, acct]));
+  const pendingCount = options.proposals.filter(
+    (proposal) => proposal.status === "pendingApproval",
+  ).length;
+  const accountById = new Map(options.accounts.map((account) => [account.id, account]));
   const currencyOfCampaign = (campaign: SampleAdCampaign): string =>
     campaign.currency ?? accountById.get(campaign.adAccountId)?.currency ?? "USD";
   const spendEntries = options.campaigns.map((campaign) => ({
     amount: campaign.spendCents,
     currency: currencyOfCampaign(campaign),
   }));
-  const distinctCurrencies = Array.from(
+  const distinctCurrencies = globalThis.Array.from(
     new Set(spendEntries.map((entry) => entry.currency.trim().toUpperCase())),
   );
   const firstKnownCurrency =
-    options.accounts.find((acct) => acct.currency !== null)?.currency ?? "USD";
+    options.accounts.find((account) => account.currency !== null)?.currency ?? "USD";
   const formattedTotalSpend = formatCurrencyMinorTotals(spendEntries, {
     emptyCurrency: firstKnownCurrency,
   });
-  const totalClicks = options.campaigns.reduce((sum, c) => sum + c.clicks, 0);
-  const totalConversions = options.campaigns.reduce((sum, c) => sum + c.conversions, 0);
+  const totalClicks = options.campaigns.reduce((sum, campaign) => sum + campaign.clicks, 0);
+  const totalConversions = options.campaigns.reduce(
+    (sum, campaign) => sum + campaign.conversions,
+    0,
+  );
   const metaAccount = options.accounts.find(
-    (acct) => acct.network === "meta" && acct.status !== "disconnected",
+    (account) => account.network === "meta" && account.status !== "disconnected",
   );
   const showDemoPlot = options.isDemoMode === true && distinctCurrencies.length <= 1;
   const singleCurrency =
@@ -1067,11 +997,11 @@ const summarizeAdsView = <M>(options: AdsViewOptions<M>) => {
 const renderAdsTabBar = <M>(h: Html.H<M>, options: AdsViewOptions<M>, pendingCount: number) => {
   const showConnectButtons =
     options.activeTab === "accounts" &&
-    options.accounts.length > 0 &&
+    Array.isReadonlyArrayNonEmpty(options.accounts) &&
     options.onConnectAdNetwork !== undefined;
 
   return h.div.class("flex flex-wrap items-center justify-between gap-3").children(
-    PealTabs(h, {
+    pealTabs(h, {
       active: options.activeTab,
       ariaLabel: "Ads sections",
       items: [
@@ -1096,7 +1026,7 @@ const renderAdsTabBar = <M>(h: Html.H<M>, options: AdsViewOptions<M>, pendingCou
 };
 
 /** Ads: totals and campaigns, changes waiting for an owner, and the accounts with their caps. */
-export const AdsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
+export const adsView = <M>(h: Html.H<M>, options: AdsViewOptions<M>) => {
   const summary = summarizeAdsView(options);
 
   return h.div

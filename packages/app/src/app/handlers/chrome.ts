@@ -1,4 +1,5 @@
 import type { PealThemeMode } from "@peal/ui/app";
+import * as Array from "effect/Array";
 import { Command } from "effect/ui";
 import { isLiveBrowserSession, setActiveBackendWorkspaceId } from "../../api/PealBackendClient.ts";
 import {
@@ -13,6 +14,7 @@ import {
   makeEmptyWorkspaceSnapshot,
   makeInitialWorkspaceSnapshot,
 } from "../../state/WorkspaceData.ts";
+import { awaitFailedSections } from "../../state/WorkspaceSections.ts";
 import { captureAppEvent, captureAppPageview } from "../../telemetry/PostHogClient.ts";
 import { LoadPublicConnectCommand } from "../AppCommands.ts";
 import {
@@ -25,12 +27,14 @@ import {
   isSettingsRoute,
   workspaceAddressOfRoute,
   modalClosePatch,
-  overlayClosePatch,
   postToDraft,
   pushSettingsPage,
   pushWorkspaceSection,
   syncSnapshotWorkspace,
+  toastIdOf,
+  topOverlayClosePatch,
   updateActiveWorkspace,
+  updateWorkspaceById,
 } from "../AppHelpers.ts";
 import { dismissComposerOrWarn } from "./publish.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
@@ -40,11 +44,11 @@ import {
   AppMessage,
   currentBrowserRelativePath,
   isLiveMutating,
-  isPublicUnauthRoute,
   makeHydrateWorkspaceCmd,
   makeSessionHydrateCommand,
   loadPublicReviewCmd,
   mapPublicConnectPayload,
+  needsSignIn,
   prepareTikTokCreatorInfoForDraft,
   resetListWindowsPatch,
   resetSessionStatePatch,
@@ -64,7 +68,7 @@ const maybeHydrateAfterRemoteAction = (
   $: AppUpdate<"RemoteActionCompleted">,
   patch: Partial<AppUpdate<"RemoteActionCompleted">["model"]>,
   workspace: ReturnType<typeof activeWorkspaceOf>,
-  isRollback: boolean,
+  rollbackToastId?: string,
 ) => {
   const canHydrate =
     isLiveMutating($.model) && workspace.id.length > 0 && $.model.authStatus === "authenticated";
@@ -73,15 +77,16 @@ const maybeHydrateAfterRemoteAction = (
   }
 
   const hydration = allocateWorkspaceHydration($.model, workspace.id);
-  const nextStaleWorkspaceIds = isRollback
-    ? addStaleWorkspaceId($.model.staleWorkspaceIds, workspace.id)
-    : $.model.staleWorkspaceIds;
 
   return $.evolve({
     ...patch,
-    ...(isRollback ? { staleWorkspaceIds: nextStaleWorkspaceIds } : {}),
+    ...(rollbackToastId !== undefined
+      ? { staleWorkspaceIds: addStaleWorkspaceId($.model.staleWorkspaceIds, workspace.id) }
+      : {}),
     workspaceHydrationSeq: hydration.workspaceHydrationSeq,
-  }).run(makeHydrateWorkspaceCmd($.model, workspace, hydration.hydrationSeq, false, isRollback));
+  }).run(
+    makeHydrateWorkspaceCmd($.model, workspace, hydration.hydrationSeq, false, rollbackToastId),
+  );
 };
 
 export const chromeHandlers = {
@@ -109,7 +114,7 @@ export const chromeHandlers = {
     return $.evolve({
       browserOnline: online,
       workspaceHydrationSeq: hydration.workspaceHydrationSeq,
-    }).run(makeHydrateWorkspaceCmd($.model, workspace, hydration.hydrationSeq, false, true));
+    }).run(makeHydrateWorkspaceCmd($.model, workspace, hydration.hydrationSeq, false));
   },
 
   ChangedRoute: ($: AppUpdate<"ChangedRoute">, { route }: AppMsg<"ChangedRoute">) => {
@@ -184,7 +189,7 @@ export const chromeHandlers = {
       liveBrowser &&
       !nextIsDemo &&
       $.model.authStatus === "unauthenticated" &&
-      !isPublicUnauthRoute(route)
+      needsSignIn(route)
     ) {
       const redirectPath = currentBrowserRelativePath(route);
 
@@ -252,7 +257,6 @@ export const chromeHandlers = {
           workspace,
           hydration.hydrationSeq,
           activeWorkspaceChanged || needsInitialHydration,
-          needsStaleReload,
         ),
       );
     }
@@ -404,7 +408,10 @@ export const chromeHandlers = {
       route,
       samlVerifyingDomain: false,
       samlVerifyingDomainWorkspaceId: null,
-      snapshot: nextSnapshot,
+      snapshot:
+        hydration !== undefined
+          ? updateWorkspaceById(nextSnapshot, workspace.id, awaitFailedSections)
+          : nextSnapshot,
       submittingModalWorkspaceId: null,
       ...(hydration !== undefined
         ? { workspaceHydrationSeq: hydration.workspaceHydrationSeq }
@@ -413,7 +420,7 @@ export const chromeHandlers = {
       ...syncDraftsForWorkspace(workspace),
     });
 
-    return commands.length > 0 ? nextState.run(...commands) : nextState;
+    return Array.isReadonlyArrayNonEmpty(commands) ? nextState.run(...commands) : nextState;
   },
 
   ChangedSystemTheme: (
@@ -458,7 +465,7 @@ export const chromeHandlers = {
     }
 
     if (hasOpenOverlay($.model)) {
-      return $.evolve(overlayClosePatch);
+      return $.evolve(topOverlayClosePatch($.model));
     }
 
     const inComposer = $.model.route._tag === "PublishNew" || $.model.route._tag === "PublishPost";
@@ -510,6 +517,9 @@ export const chromeHandlers = {
 
   DismissedToast: ($: AppUpdate<"DismissedToast">, { id }: AppMsg<"DismissedToast">) =>
     $.evolve({
+      ...($.model.toasts.some((toast) => toast.id === id)
+        ? {}
+        : { dismissedToastIds: [...$.model.dismissedToastIds, id] }),
       toasts: $.model.toasts.filter((toast) => toast.id !== id),
     }),
 
@@ -602,7 +612,7 @@ export const chromeHandlers = {
     }
 
     if (hasOpenOverlay($.model)) {
-      return $.evolve(overlayClosePatch);
+      return $.evolve(topOverlayClosePatch($.model));
     }
 
     const inComposer = $.model.route._tag === "PublishNew" || $.model.route._tag === "PublishPost";
@@ -642,25 +652,31 @@ export const chromeHandlers = {
     const workspace = activeWorkspaceOf($.model.snapshot);
 
     if (!ok) {
+      // The invitation page shows the error next to its button.
+      const failure =
+        $.model.route._tag === "Invite"
+          ? { authError: error ?? "That didn't work. Try again in a minute." }
+          : {
+              nextSeq: seq + 1,
+              toasts: appendToast(
+                $.model.toasts,
+                seq,
+                failureTitle ?? "That didn't work",
+                "danger",
+                error ?? "Try again in a minute.",
+              ),
+            };
+
       return maybeHydrateAfterRemoteAction(
         $,
         {
-          authError:
-            $.model.route._tag === "Invite" ? (error ?? "Request failed") : $.model.authError,
           authSubmitting: false,
           modalSubmitting: false,
-          nextSeq: seq + 1,
           submittingModalWorkspaceId: null,
-          toasts: appendToast(
-            $.model.toasts,
-            seq,
-            failureTitle ?? "That didn't work",
-            "danger",
-            error ?? "Try again in a minute.",
-          ),
+          ...failure,
         },
         workspace,
-        true,
+        toastIdOf(seq),
       );
     }
 
@@ -681,7 +697,7 @@ export const chromeHandlers = {
       return $.evolve(basePatch).run(makeSessionHydrateCommand($.model.sessionEpoch));
     }
 
-    return maybeHydrateAfterRemoteAction($, basePatch, workspace, false);
+    return maybeHydrateAfterRemoteAction($, basePatch, workspace);
   },
 
   ToggledCommandPalette: ($: AppUpdate<"ToggledCommandPalette">) =>
@@ -693,7 +709,7 @@ export const chromeHandlers = {
     }),
 
   ToggledMobileMenu: ($: AppUpdate<"ToggledMobileMenu">) =>
-    $.evolve({ mobileMenuOpen: !$.model.mobileMenuOpen }),
+    $.evolve({ mobileMenuOpen: !$.model.mobileMenuOpen, workspaceMenuOpen: false }),
 
   ToggledRowMenu: ($: AppUpdate<"ToggledRowMenu">, { rowId }: AppMsg<"ToggledRowMenu">) =>
     $.evolve({

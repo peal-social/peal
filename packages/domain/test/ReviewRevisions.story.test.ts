@@ -61,6 +61,7 @@ const wsId = WorkspaceId.make("ws_revisions");
 const ownerId = UserId.make("usr_owner");
 const postId = PostId.make("post_1");
 const postRef = Post.ref(postId);
+
 const targets = [
   {
     platform: "youtube" as const,
@@ -68,6 +69,7 @@ const targets = [
     targetId: PostTargetId.make("tgt_yt"),
   },
 ];
+
 const createdAs = (id: PostId) =>
   new PostCreated({
     idempotencyKey: "idem_1",
@@ -76,6 +78,7 @@ const createdAs = (id: PostId) =>
     targets,
     workspaceId: wsId,
   });
+
 const updatedTo = (revision: number) =>
   new PostUpdated({
     parts: [{ mediaIds: [], text: "Swapped copy" }],
@@ -84,19 +87,25 @@ const updatedTo = (revision: number) =>
     targets,
     workspaceId: wsId,
   });
+
 const created = createdAs(postId);
 const swapped = updatedTo(1);
+
 const changed = new PostContentChanged({
   currentRevision: 1,
   reason: "This post changed after you opened it. Check the new version, then decide again.",
 });
+
 const human = humanMember(wsId, ownerId, "owner");
+
 const agent = apiKeyMember(wsId, ownerId, "editor", ApiKeyId.make("key_1"), [
   "workspace:read",
   "workspace:write",
   "workspace:publish",
 ]);
+
 const scheduledAt = DateTime.makeUnsafe("2026-12-20T12:00:00Z");
+
 const schedule = (revision?: number) =>
   new SchedulePost({
     postId,
@@ -105,6 +114,7 @@ const schedule = (revision?: number) =>
     timeZone: TimeZone.make("UTC"),
     workspaceId: wsId,
   });
+
 const review = (revision: number) =>
   new ReviewPost({
     comment: null,
@@ -128,9 +138,11 @@ const SilentDispatcher = PublishDispatcher.toLayer(
 const publishing = Story.make(Publishing, {
   layer: PublishingHandlers.pipe(Layer.provide(SilentDispatcher)),
 });
+
 const reviews = Story.make(Reviews, {
   layer: ReviewsHandlers.pipe(Layer.provide(SilentDispatcher)),
 });
+
 const accounts = Story.make(Accounts, {
   layer: AccountsHandlers.pipe(Layer.provide(SilentDispatcher)),
   stub: [ReconnectAlerts],

@@ -106,7 +106,7 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
           const ownerB = UserId.make("usr_sec_owner_b");
 
           const fakeHttp = PublicHttpFake(() => ({ body: "{}", status: 200 }));
-          const cfg = ServerConfigTest({
+          const config = ServerConfigTest({
             apiUrl: "https://api.peal.example",
             appUrl: "https://app.peal.example",
             billingEnabled: true,
@@ -120,7 +120,7 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
           const executor = makeAdExecutorMemory();
 
           const baseInfra = Layer.mergeAll(
-            cfg,
+            config,
             fakeHttp,
             OperationalStoreMemory,
             MailerMemory,
@@ -223,17 +223,17 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
             });
           }).pipe(Effect.provide(sharedLayer));
 
-          const req = (path: string, init: RequestInit) =>
+          const request = (path: string, init: RequestInit) =>
             Effect.promise(() => handler(new Request(`https://api.peal.example${path}`, init)));
 
           // 1. Cross-workspace IDOR blocked (Owner A -> Workspace B)
-          const idorStateRes = yield* req(`/api/enterprise/${wsB}/state`, {
+          const idorStateRes = yield* request(`/api/enterprise/${wsB}/state`, {
             headers: { authorization: "Bearer sec_owner_a" },
             method: "GET",
           });
           expect(idorStateRes.status).toBe(403);
 
-          const idorSamlRes = yield* req(`/api/enterprise/${wsB}/saml`, {
+          const idorSamlRes = yield* request(`/api/enterprise/${wsB}/saml`, {
             body: '{"domain":"beta.example","enabled":true,"metadataUrl":"https://idp.beta.example/meta"}',
             headers: {
               authorization: "Bearer sec_owner_a",
@@ -243,7 +243,7 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
           });
           expect(idorSamlRes.status).toBe(403);
 
-          const idorPresignRes = yield* req("/api/media/presign", {
+          const idorPresignRes = yield* request("/api/media/presign", {
             body: `{"byteSize":1024,"filename":"a.png","mimeType":"image/png","workspaceId":"${wsB}"}`,
             headers: {
               authorization: "Bearer sec_owner_a",
@@ -255,14 +255,14 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
 
           // 2. Non-owner editor & API key blocked from Enterprise owner mutations
           for (const token of ["sec_editor_a", "peal_sk_sec_agent_a"]) {
-            const toggleRes = yield* req(`/api/enterprise/${wsA}/scim/toggle`, {
+            const toggleRes = yield* request(`/api/enterprise/${wsA}/scim/toggle`, {
               body: '{"enabled":true}',
               headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
               method: "POST",
             });
             expect(toggleRes.status).toBe(403);
 
-            const oauthRes = yield* req(`/api/enterprise/${wsA}/oauth-apps`, {
+            const oauthRes = yield* request(`/api/enterprise/${wsA}/oauth-apps`, {
               body: '{"name":"Rogue App","redirectUri":"https://app.example.com/cb","scopes":["workspace:read"]}',
               headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
               method: "POST",
@@ -271,7 +271,7 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
           }
 
           // 3. Internal system token spoofing rejected with 401
-          const spoofRes = yield* req(`/api/enterprise/${wsA}/state`, {
+          const spoofRes = yield* request(`/api/enterprise/${wsA}/state`, {
             headers: {
               "x-peal-internal-system-name": "fake-worker",
               "x-peal-internal-system-token": "peal_sys_guessed_000000000000",
@@ -301,7 +301,7 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
           );
 
           for (const badUri of badRedirectUris) {
-            const res = yield* req(`/api/enterprise/${wsA}/oauth-apps`, {
+            const response = yield* request(`/api/enterprise/${wsA}/oauth-apps`, {
               body: encodeOAuthBody({
                 name: "Bad Redirect App",
                 redirectUri: badUri,
@@ -313,10 +313,10 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
               },
               method: "POST",
             });
-            expect(res.status).toBe(400);
+            expect(response.status).toBe(400);
           }
 
-          const badScopeRes = yield* req(`/api/enterprise/${wsA}/oauth-apps`, {
+          const badScopeRes = yield* request(`/api/enterprise/${wsA}/oauth-apps`, {
             body: '{"name":"Escalated App","redirectUri":"https://app.example.com/cb","scopes":["ads:approve"]}',
             headers: {
               authorization: "Bearer sec_owner_a",
@@ -326,7 +326,7 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
           });
           expect(badScopeRes.status).toBe(400);
 
-          const goodLocalOAuthRes = yield* req(`/api/enterprise/${wsA}/oauth-apps`, {
+          const goodLocalOAuthRes = yield* request(`/api/enterprise/${wsA}/oauth-apps`, {
             body: '{"name":"Local CLI","redirectUri":"http://localhost:8787/callback","scopes":["workspace:read","ads:propose"]}',
             headers: {
               authorization: "Bearer sec_owner_a",
@@ -337,7 +337,7 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
           expect(goodLocalOAuthRes.status).toBe(201);
 
           // 5. SAML metadataUrl SSRF and invalid domain rejected with 400
-          const badSamlUrlRes = yield* req(`/api/enterprise/${wsA}/saml`, {
+          const badSamlUrlRes = yield* request(`/api/enterprise/${wsA}/saml`, {
             body: '{"domain":"alpha.example","enabled":true,"metadataUrl":"http://169.254.169.254/latest/meta-data/"}',
             headers: {
               authorization: "Bearer sec_owner_a",
@@ -347,7 +347,7 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
           });
           expect(badSamlUrlRes.status).toBe(400);
 
-          const badSamlDomainRes = yield* req(`/api/enterprise/${wsA}/saml`, {
+          const badSamlDomainRes = yield* request(`/api/enterprise/${wsA}/saml`, {
             body: '{"domain":"not a domain!!","enabled":true,"metadataUrl":"https://idp.alpha.example/meta"}',
             headers: {
               authorization: "Bearer sec_owner_a",
@@ -358,7 +358,7 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
           expect(badSamlDomainRes.status).toBe(400);
 
           // 6. Media presign rejects invalid sizes & disallowed MIME types (never swallowed by local fallback)
-          const zeroSizeRes = yield* req("/api/media/presign", {
+          const zeroSizeRes = yield* request("/api/media/presign", {
             body: `{"byteSize":0,"filename":"empty.png","mimeType":"image/png","workspaceId":"${wsA}"}`,
             headers: {
               authorization: "Bearer sec_owner_a",
@@ -368,7 +368,7 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
           });
           expect(zeroSizeRes.status).toBe(400);
 
-          const hugeSizeRes = yield* req("/api/media/presign", {
+          const hugeSizeRes = yield* request("/api/media/presign", {
             body: `{"byteSize":9999999999,"filename":"huge.png","mimeType":"image/png","workspaceId":"${wsA}"}`,
             headers: {
               authorization: "Bearer sec_owner_a",
@@ -378,7 +378,7 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
           });
           expect(hugeSizeRes.status).toBe(400);
 
-          const svgRes = yield* req("/api/media/presign", {
+          const svgRes = yield* request("/api/media/presign", {
             body: `{"byteSize":256,"filename":"xss.svg","mimeType":"image/svg+xml","workspaceId":"${wsA}"}`,
             headers: {
               authorization: "Bearer sec_owner_a",
@@ -389,11 +389,11 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
           expect(svgRes.status).toBe(400);
 
           // 7. PostHog relay blocks non-GET/POST methods
-          const badMethodRelay = yield* req("/pulse/site/e/capture", { method: "DELETE" });
+          const badMethodRelay = yield* request("/pulse/site/e/capture", { method: "DELETE" });
           expect(badMethodRelay.status).toBe(405);
 
           // 8. Persisted Workspace API Keys: scope allowlist, auth + duplicate Bearer resilience, cross-tenant revoke isolation, immediate revocation (BUG-041 & BUG-042)
-          const badKeyScope = yield* req(`/api/enterprise/${wsA}/api-keys`, {
+          const badKeyScope = yield* request(`/api/enterprise/${wsA}/api-keys`, {
             body: '{"name":"Escalated Key","scopes":["ads:approve"]}',
             headers: {
               authorization: "Bearer sec_owner_a",
@@ -403,7 +403,7 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
           });
           expect(badKeyScope.status).toBe(400);
 
-          const createdKeyRes = yield* req(`/api/enterprise/${wsA}/api-keys`, {
+          const createdKeyRes = yield* request(`/api/enterprise/${wsA}/api-keys`, {
             body: '{"name":"CI Automation Key","scopes":["workspace:read","workspace:write"]}',
             headers: {
               authorization: "Bearer sec_owner_a",
@@ -421,22 +421,22 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
           )(createdKeyBody);
           expect(createdKey.secret.startsWith("peal_sk_")).toBe(true);
 
-          const keyAuthedRes = yield* req(`/api/enterprise/${wsA}/state`, {
+          const keyAuthedRes = yield* request(`/api/enterprise/${wsA}/state`, {
             headers: { authorization: `Bearer ${createdKey.secret}` },
           });
           expect(keyAuthedRes.status).toBe(200);
 
-          const dupBearerRes = yield* req(`/api/enterprise/${wsA}/state`, {
+          const dupBearerRes = yield* request(`/api/enterprise/${wsA}/state`, {
             headers: { authorization: `Bearer ${createdKey.secret}, Bearer ${createdKey.secret}` },
           });
           expect(dupBearerRes.status).toBe(200);
 
-          const mismatchedBearerRes = yield* req(`/api/enterprise/${wsA}/state`, {
+          const mismatchedBearerRes = yield* request(`/api/enterprise/${wsA}/state`, {
             headers: { authorization: `Bearer ${createdKey.secret}, Bearer peal_sk_other` },
           });
           expect(mismatchedBearerRes.status).toBe(401);
 
-          const crossTenantRevoke = yield* req(
+          const crossTenantRevoke = yield* request(
             `/api/enterprise/${wsB}/api-keys/${createdKey.apiKey.id}`,
             {
               headers: { authorization: "Bearer sec_owner_b" },
@@ -445,7 +445,7 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
           );
           expect(crossTenantRevoke.status).toBe(404);
 
-          const ownerRevoke = yield* req(
+          const ownerRevoke = yield* request(
             `/api/enterprise/${wsA}/api-keys/${createdKey.apiKey.id}`,
             {
               headers: { authorization: "Bearer sec_owner_a" },
@@ -454,15 +454,15 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
           );
           expect(ownerRevoke.status).toBe(200);
 
-          const revokedRes = yield* req(`/api/enterprise/${wsA}/state`, {
+          const revokedRes = yield* request(`/api/enterprise/${wsA}/state`, {
             headers: { authorization: `Bearer ${createdKey.secret}` },
           });
           expect(revokedRes.status).toBe(401);
 
           // Universal HTTP security headers on 200, 401, 404, and CORS OPTIONS preflight responses
-          const healthRes = yield* req("/healthz", { method: "GET" });
-          const notFoundRes = yield* req("/__nonexistent_security_probe__", { method: "GET" });
-          const preflightRes = yield* req("/healthz", {
+          const healthRes = yield* request("/healthz", { method: "GET" });
+          const notFoundRes = yield* request("/__nonexistent_security_probe__", { method: "GET" });
+          const preflightRes = yield* request("/healthz", {
             headers: {
               "access-control-request-method": "GET",
               origin: "https://app.peal.example",
@@ -477,11 +477,11 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
             "https://app.peal.example",
           );
 
-          for (const res of [healthRes, revokedRes, notFoundRes, preflightRes]) {
-            expect(res.headers.get("x-content-type-options")).toBe("nosniff");
-            expect(res.headers.get("x-frame-options")).toBe("DENY");
-            expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
-            expect(res.headers.get("permissions-policy")).toBe(
+          for (const response of [healthRes, revokedRes, notFoundRes, preflightRes]) {
+            expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+            expect(response.headers.get("x-frame-options")).toBe("DENY");
+            expect(response.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+            expect(response.headers.get("permissions-policy")).toBe(
               "camera=(), microphone=(), geolocation=(), interest-cohort=()",
             );
           }
@@ -510,18 +510,16 @@ describe("Security, SSRF, RBAC, IDOR, and Input Validation Hardening", () => {
       }),
     ).toBe("https://eu.posthog.com");
     expect(
-      resolveSafeAppRedirectUrl(
-        "/settings/billing",
-        "/home",
-        `https://app.peal.example${manySlashes}`,
-      ),
+      resolveSafeAppRedirectUrl("/settings/billing", {
+        fallbackPath: "/home",
+        appUrl: `https://app.peal.example${manySlashes}`,
+      }),
     ).toBe("https://app.peal.example/settings/billing");
     expect(
-      resolveSafeAppRedirectUrl(
-        "https://evil.example/phish",
-        "/home",
-        `https://app.peal.example${manySlashes}`,
-      ),
+      resolveSafeAppRedirectUrl("https://evil.example/phish", {
+        fallbackPath: "/home",
+        appUrl: `https://app.peal.example${manySlashes}`,
+      }),
     ).toBeNull();
 
     expect(performance.now() - startedAt).toBeLessThan(500);

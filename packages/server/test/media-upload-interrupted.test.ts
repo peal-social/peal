@@ -46,18 +46,26 @@ const startUpload = (workspaceId: string) =>
     }).pipe(Effect.provide(server.services));
     const store = yield* OperationalStore.pipe(Effect.provide(server.services));
     const initiated = yield* server
-      .request("POST", "/v1/media/uploads", apiKey, {
-        byteSize: DECLARED_BYTES,
-        fileName: "clip.mp4",
-        mimeType: "video/mp4",
-        multipart: true,
-        partSizeBytes: 5 * MIB,
+      .request("/v1/media/uploads", {
+        body: {
+          byteSize: DECLARED_BYTES,
+          fileName: "clip.mp4",
+          mimeType: "video/mp4",
+          multipart: true,
+          partSizeBytes: 5 * MIB,
+        },
+        key: apiKey,
+        method: "POST",
       })
       .pipe(Effect.flatMap((response) => Effect.promise(() => response.json())));
     const upload = Schema.decodeUnknownSync(InitiatedSchema)(initiated).data;
     const path = `/v1/media/uploads/${upload.mediaId}`;
-    const complete = server.request("POST", `${path}/complete`, apiKey, PARTS);
-    const abort = server.request("DELETE", path, apiKey);
+    const complete = server.request(`${path}/complete`, {
+      body: PARTS,
+      key: apiKey,
+      method: "POST",
+    });
+    const abort = server.request(path, { key: apiKey, method: "DELETE" });
 
     /** Sends a request and has the client give up while storage still hasn't answered. */
     const giveUpDuring = (call: StalledCall, method: "DELETE" | "POST") =>

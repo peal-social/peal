@@ -299,7 +299,7 @@ const withMockBrowserEnv = <A>(
 
   const mockDocument = {
     get cookie(): string {
-      return [...cookieJar.entries()].map(([k, v]) => `${k}=${v}`).join("; ");
+      return [...cookieJar.entries()].map(([name, value]) => `${name}=${value}`).join("; ");
     },
     set cookie(raw: string) {
       cookieWrites.push(raw);
@@ -434,7 +434,7 @@ const makeTestAppLayer = (initialPath: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_test", "ws_northstar"),
+    makeAppPersistenceLayer({ userId: "user_test", workspaceId: "ws_northstar" }),
   );
 
 describe("PostHog opt-in analytics consent (Client)", () => {
@@ -1182,7 +1182,7 @@ const makeSessionBundle = (input: {
       name: input.name,
       twoFactorEnabled: false,
     },
-    workspaces: input.workspaces.map((ws) => ({ id: ws.id, role: "owner" as const })),
+    workspaces: input.workspaces.map((workspace) => ({ id: workspace.id, role: "owner" as const })),
   },
   sessionError: null,
   sessions: [] as const,
@@ -1191,6 +1191,7 @@ const makeSessionBundle = (input: {
 
 const analyticsConsentSubKey = (userId: string): string =>
   `analyticsConsent:${JSON.stringify(userId)}`;
+
 const postHogSubKey = (userId: string): string => `postHog:${JSON.stringify(userId)}`;
 
 describe("PostHog opt-in analytics consent (App state & views)", () => {
@@ -1198,7 +1199,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
     "10. signed in undecided hides postHog subscription; accept activates it and saves; decline removes it",
     () =>
       Effect.gen(function* () {
-        const ws = makeEmptyWorkspaceRecord({
+        const workspace = makeEmptyWorkspaceRecord({
           id: "ws_live",
           name: "Live Workspace",
           slug: "live",
@@ -1213,7 +1214,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
           { pathname: "/live/publish" },
           Effect.gen(function* () {
             const story = yield* Story.make(App, {
-              route: AppRoute.Publish({ params: { workspace: ws.slug } }),
+              route: AppRoute.Publish({ params: { workspace: workspace.slug } }),
             }).pipe(Effect.provide(makeTestAppLayer("/live/publish")));
             story.loaded("persistedWorkspace", story.model.snapshot);
 
@@ -1224,7 +1225,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
                 email: "alex@northstar.example",
                 name: "Alex Rivera",
                 userId: "user_live_1",
-                workspaces: [ws],
+                workspaces: [workspace],
               }),
             );
             story.loaded("persistedWorkspace", story.model.snapshot);
@@ -1272,7 +1273,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
     "11. moving to /review/:token, /connect/:token, /invite/:slug, /demo, or signing out drops both subscriptions",
     () =>
       Effect.gen(function* () {
-        const ws = makeEmptyWorkspaceRecord({
+        const workspace = makeEmptyWorkspaceRecord({
           id: "ws_live",
           name: "Live Workspace",
           slug: "live",
@@ -1290,7 +1291,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
           Effect.gen(function* () {
             for (const targetRoute of routesToTest) {
               const story = yield* Story.make(App, {
-                route: AppRoute.Publish({ params: { workspace: ws.slug } }),
+                route: AppRoute.Publish({ params: { workspace: workspace.slug } }),
               }).pipe(Effect.provide(makeTestAppLayer("/live/publish")));
               story.loaded("persistedWorkspace", story.model.snapshot);
 
@@ -1301,7 +1302,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
                   email: "alex@northstar.example",
                   name: "Alex Rivera",
                   userId: "user_live_1",
-                  workspaces: [ws],
+                  workspaces: [workspace],
                 }),
               );
               story.loaded("persistedWorkspace", story.model.snapshot);
@@ -1341,7 +1342,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
 
               // Also check the banner is never shown on visitor/demo routes even if undecided.
               const routeScene = yield* HtmlScene.make(App, {
-                route: AppRoute.Publish({ params: { workspace: ws.slug } }),
+                route: AppRoute.Publish({ params: { workspace: workspace.slug } }),
               }).pipe(Effect.provide(makeTestAppLayer("/live/publish")));
               routeScene.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
               routeScene.resolve(
@@ -1351,7 +1352,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
                   email: "alex@northstar.example",
                   name: "Alex Rivera",
                   userId: "user_live_1",
-                  workspaces: [ws],
+                  workspaces: [workspace],
                 }),
               );
               routeScene.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
@@ -1388,7 +1389,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
 
             // Also check sign-out drops both subscriptions and hides the banner.
             const signOutStory = yield* Story.make(App, {
-              route: AppRoute.Publish({ params: { workspace: ws.slug } }),
+              route: AppRoute.Publish({ params: { workspace: workspace.slug } }),
             }).pipe(Effect.provide(makeTestAppLayer("/live/publish")));
             signOutStory.loaded("persistedWorkspace", signOutStory.model.snapshot);
             signOutStory.resolve(
@@ -1398,7 +1399,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
                 email: "alex@northstar.example",
                 name: "Alex Rivera",
                 userId: "user_live_1",
-                workspaces: [ws],
+                workspaces: [workspace],
               }),
             );
             signOutStory.loaded("persistedWorkspace", signOutStory.model.snapshot);
@@ -1435,7 +1436,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
 
   it.effect("12. ignores ResolvedAnalyticsConsent belonging to a previous user", () =>
     Effect.gen(function* () {
-      const ws = makeEmptyWorkspaceRecord({
+      const workspace = makeEmptyWorkspaceRecord({
         id: "ws_live",
         name: "Live Workspace",
         slug: "live",
@@ -1445,7 +1446,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
         { pathname: "/live/publish" },
         Effect.gen(function* () {
           const story = yield* Story.make(App, {
-            route: AppRoute.Publish({ params: { workspace: ws.slug } }),
+            route: AppRoute.Publish({ params: { workspace: workspace.slug } }),
           }).pipe(Effect.provide(makeTestAppLayer("/live/publish")));
           story.loaded("persistedWorkspace", story.model.snapshot);
 
@@ -1456,7 +1457,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
               email: "second@northstar.example",
               name: "Second User",
               userId: "user_second",
-              workspaces: [ws],
+              workspaces: [workspace],
             }),
           );
           story.loaded("persistedWorkspace", story.model.snapshot);
@@ -1498,7 +1499,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
     "14. Accept and Decline are both accessible buttons, Cookie Policy link respects billing mode, and Privacy switch reflects every state",
     () =>
       Effect.gen(function* () {
-        const ws = makeEmptyWorkspaceRecord({
+        const workspace = makeEmptyWorkspaceRecord({
           id: "ws_live",
           name: "Live Workspace",
           slug: "live",
@@ -1519,7 +1520,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
                 email: "alex@northstar.example",
                 name: "Alex Rivera",
                 userId: "user_live_1",
-                workspaces: [ws],
+                workspaces: [workspace],
               }),
             );
             scene.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
@@ -1562,7 +1563,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
           { pathname: "/live/publish" },
           Effect.gen(function* () {
             const selfHostScene = yield* HtmlScene.make(App, {
-              route: AppRoute.Publish({ params: { workspace: ws.slug } }),
+              route: AppRoute.Publish({ params: { workspace: workspace.slug } }),
             }).pipe(Effect.provide(makeTestAppLayer("/live/publish")));
             selfHostScene.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
 
@@ -1573,7 +1574,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
                 email: "admin@selfhost.example",
                 name: "Self Hoster",
                 userId: "user_self_host",
-                workspaces: [ws],
+                workspaces: [workspace],
               }),
             );
             selfHostScene.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
@@ -1598,7 +1599,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
     "15. cross-user hydration via BrowserSessionHydrated or EmailAuthCompleted immediately drops postHog until user B resolves",
     () =>
       Effect.gen(function* () {
-        const ws = makeEmptyWorkspaceRecord({
+        const workspace = makeEmptyWorkspaceRecord({
           id: "ws_live",
           name: "Live Workspace",
           slug: "live",
@@ -1609,7 +1610,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
           Effect.gen(function* () {
             // Path A: BrowserSessionHydrated switches user_a (granted) -> user_b.
             const hydrateStory = yield* Story.make(App, {
-              route: AppRoute.Publish({ params: { workspace: ws.slug } }),
+              route: AppRoute.Publish({ params: { workspace: workspace.slug } }),
             }).pipe(Effect.provide(makeTestAppLayer("/live/publish")));
             hydrateStory.loaded("persistedWorkspace", hydrateStory.model.snapshot);
 
@@ -1620,7 +1621,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
                 email: "a@northstar.example",
                 name: "User A",
                 userId: "user_a",
-                workspaces: [ws],
+                workspaces: [workspace],
               }),
             );
             hydrateStory.loaded("persistedWorkspace", hydrateStory.model.snapshot);
@@ -1643,7 +1644,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
                 sessions: [],
                 twoFactorEnabled: false,
                 userId: "user_b",
-                workspaces: [ws],
+                workspaces: [workspace],
               }),
             );
             assert.equal(hydrateStory.model.analyticsConsent, "unavailable");
@@ -1654,7 +1655,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
 
             // Path B: EmailAuthCompleted switches user_a (granted) -> user_b.
             const emailStory = yield* Story.make(App, {
-              route: AppRoute.Publish({ params: { workspace: ws.slug } }),
+              route: AppRoute.Publish({ params: { workspace: workspace.slug } }),
             }).pipe(Effect.provide(makeTestAppLayer("/live/publish")));
             emailStory.loaded("persistedWorkspace", emailStory.model.snapshot);
 
@@ -1665,7 +1666,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
                 email: "a@northstar.example",
                 name: "User A",
                 userId: "user_a",
-                workspaces: [ws],
+                workspaces: [workspace],
               }),
             );
             emailStory.loaded("persistedWorkspace", emailStory.model.snapshot);
@@ -1690,11 +1691,11 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
                 twoFactorEnabled: false,
                 twoFactorRequired: false,
                 userId: "user_b",
-                workspaces: [ws],
+                workspaces: [workspace],
               }),
             );
             emailStory.resolve(
-              AppNavigation.WorkspaceIndex.replace({ params: { workspace: ws.slug } }),
+              AppNavigation.WorkspaceIndex.replace({ params: { workspace: workspace.slug } }),
               "navigated",
             );
             assert.equal(emailStory.model.analyticsConsent, "unavailable");
@@ -1709,7 +1710,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
     "15b. switching to a user without a workspace stops PostHog and resets consent on both sign-in paths",
     () =>
       Effect.gen(function* () {
-        const ws = makeEmptyWorkspaceRecord({
+        const workspace = makeEmptyWorkspaceRecord({
           id: "ws_live",
           name: "Live Workspace",
           slug: "live",
@@ -1724,7 +1725,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
               const fake = makeFakePostHog();
 
               const story = yield* Story.make(App, {
-                route: AppRoute.Publish({ params: { workspace: ws.slug } }),
+                route: AppRoute.Publish({ params: { workspace: workspace.slug } }),
               }).pipe(Effect.provide(makeTestAppLayer("/live/publish")));
               story.loaded("persistedWorkspace", story.model.snapshot);
               story.resolve(
@@ -1734,7 +1735,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
                   email: "a@northstar.example",
                   name: "User A",
                   userId: "user_a",
-                  workspaces: [ws],
+                  workspaces: [workspace],
                 }),
               );
               story.loaded("persistedWorkspace", story.model.snapshot);
@@ -1810,7 +1811,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
 
   it.effect("16. account deletion clears peal:analytics-consent while sign-out preserves it", () =>
     Effect.gen(function* () {
-      const ws = makeEmptyWorkspaceRecord({
+      const workspace = makeEmptyWorkspaceRecord({
         id: "ws_live",
         name: "Live Workspace",
         slug: "live",
@@ -1828,7 +1829,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
         Effect.gen(function* () {
           saveAnalyticsConsentRecord(consentRecord, local);
           const signOutStory = yield* Story.make(App, {
-            route: AppRoute.Publish({ params: { workspace: ws.slug } }),
+            route: AppRoute.Publish({ params: { workspace: workspace.slug } }),
           }).pipe(Effect.provide(makeTestAppLayer("/live/publish")));
           signOutStory.loaded("persistedWorkspace", signOutStory.model.snapshot);
           signOutStory.resolve(
@@ -1838,7 +1839,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
               email: "alex@northstar.example",
               name: "Alex Rivera",
               userId: "user_live_1",
-              workspaces: [ws],
+              workspaces: [workspace],
             }),
           );
           signOutStory.loaded("persistedWorkspace", signOutStory.model.snapshot);
@@ -1850,7 +1851,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
 
           // Account deletion removes the persisted consent record.
           const deleteStory = yield* Story.make(App, {
-            route: AppRoute.Publish({ params: { workspace: ws.slug } }),
+            route: AppRoute.Publish({ params: { workspace: workspace.slug } }),
           }).pipe(Effect.provide(makeTestAppLayer("/live/publish")));
           deleteStory.loaded("persistedWorkspace", deleteStory.model.snapshot);
           deleteStory.resolve(
@@ -1860,7 +1861,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
               email: "alex@northstar.example",
               name: "Alex Rivera",
               userId: "user_live_1",
-              workspaces: [ws],
+              workspaces: [workspace],
             }),
           );
           deleteStory.loaded("persistedWorkspace", deleteStory.model.snapshot);

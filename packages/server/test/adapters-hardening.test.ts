@@ -69,12 +69,12 @@ const makeTestCreds = (externalAccountId: string, handle: string) => ({
   handle,
 });
 
-const decodeRequestBody = (req: HttpClientRequest.HttpClientRequest): string =>
-  req.body._tag === "Uint8Array" ? new TextDecoder().decode(req.body.body) : "";
+const decodeRequestBody = (request: HttpClientRequest.HttpClientRequest): string =>
+  request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
 
 const advancePollingClock = (steps: number) =>
   Effect.gen(function* () {
-    for (let i = 0; i < steps; i += 1) {
+    for (let index = 0; index < steps; index += 1) {
       yield* TestClock.adjust(Duration.seconds(5));
     }
   });
@@ -251,19 +251,19 @@ describe("pollUntilReady and fail-closed video polling", () => {
         let igCounter = 0;
         let pollChildCalls = 0;
 
-        const fakeHttp = PublicHttpFake((req) => {
-          if (req.url.includes("/media_publish")) {
+        const fakeHttp = PublicHttpFake((request) => {
+          if (request.url.includes("/media_publish")) {
             events.push("publish");
             return { body: JSON.stringify({ id: "ig_pub_carousel_1" }), status: 200 };
           }
-          if (req.url.includes("/media") && req.method === "POST") {
-            const body = decodeRequestBody(req);
+          if (request.url.includes("/media") && request.method === "POST") {
+            const body = decodeRequestBody(request);
             igCounter += 1;
             const id = body.includes("CAROUSEL") ? "ig_parent_1" : `ig_child_${String(igCounter)}`;
             events.push(`create:${id}`);
             return { body: JSON.stringify({ id }), status: 200 };
           }
-          if (req.url.includes("ig_child_1") && req.method === "GET") {
+          if (request.url.includes("ig_child_1") && request.method === "GET") {
             pollChildCalls += 1;
             events.push(`poll:ig_child_1:${String(pollChildCalls)}`);
             return {
@@ -274,7 +274,7 @@ describe("pollUntilReady and fail-closed video polling", () => {
               status: 200,
             };
           }
-          if (req.url.includes("ig_parent_1") && req.method === "GET") {
+          if (request.url.includes("ig_parent_1") && request.method === "GET") {
             events.push("poll:ig_parent_1");
             return {
               body: JSON.stringify({ id: "ig_parent_1", status_code: "FINISHED" }),
@@ -317,14 +317,14 @@ describe("pollUntilReady and fail-closed video polling", () => {
         }).pipe(Effect.provide(SocialAdapterRegistryLive.pipe(Layer.provideMerge(fakeHttp))));
 
         // Undefined status_code must NEVER be treated as FINISHED
-        const undefinedStatusHttp = PublicHttpFake((req) => {
-          if (req.url.includes("/media_publish")) {
+        const undefinedStatusHttp = PublicHttpFake((request) => {
+          if (request.url.includes("/media_publish")) {
             return { body: JSON.stringify({ id: "should_not_publish" }), status: 200 };
           }
-          if (req.url.includes("/media") && req.method === "POST") {
+          if (request.url.includes("/media") && request.method === "POST") {
             return { body: JSON.stringify({ id: "ig_undef_1" }), status: 200 };
           }
-          if (req.url.includes("ig_undef_1") && req.method === "GET") {
+          if (request.url.includes("ig_undef_1") && request.method === "GET") {
             return { body: JSON.stringify({ id: "ig_undef_1" }), status: 200 };
           }
           return { body: "{}", status: 200 };
@@ -367,13 +367,13 @@ describe("pollUntilReady and fail-closed video polling", () => {
         const events: string[] = [];
         let thCounter = 0;
 
-        const fakeHttp = PublicHttpFake((req) => {
-          if (req.url.includes("/threads_publish")) {
+        const fakeHttp = PublicHttpFake((request) => {
+          if (request.url.includes("/threads_publish")) {
             events.push("publish");
             return { body: JSON.stringify({ id: "th_pub_1" }), status: 200 };
           }
-          if (req.url.includes("/threads") && req.method === "POST") {
-            const payload = `${req.url} ${decodeRequestBody(req)}`;
+          if (request.url.includes("/threads") && request.method === "POST") {
+            const payload = `${request.url} ${decodeRequestBody(request)}`;
             thCounter += 1;
             const id = payload.includes("CAROUSEL")
               ? "th_parent_1"
@@ -381,11 +381,11 @@ describe("pollUntilReady and fail-closed video polling", () => {
             events.push(`create:${id}`);
             return { body: JSON.stringify({ id }), status: 200 };
           }
-          if (req.url.includes("th_child_1") && req.method === "GET") {
+          if (request.url.includes("th_child_1") && request.method === "GET") {
             events.push("poll:th_child_1");
             return { body: JSON.stringify({ id: "th_child_1", status: "FINISHED" }), status: 200 };
           }
-          if (req.url.includes("th_parent_1") && req.method === "GET") {
+          if (request.url.includes("th_parent_1") && request.method === "GET") {
             events.push("poll:th_parent_1");
             return { body: JSON.stringify({ id: "th_parent_1", status: "FINISHED" }), status: 200 };
           }
@@ -423,11 +423,11 @@ describe("pollUntilReady and fail-closed video polling", () => {
         }).pipe(Effect.provide(SocialAdapterRegistryLive.pipe(Layer.provideMerge(fakeHttp))));
 
         let authPollAttempts = 0;
-        const forbiddenHttp = PublicHttpFake((req) => {
-          if (req.url.includes("/threads") && req.method === "POST") {
+        const forbiddenHttp = PublicHttpFake((request) => {
+          if (request.url.includes("/threads") && request.method === "POST") {
             return { body: JSON.stringify({ id: "th_vid_403" }), status: 200 };
           }
-          if (req.url.includes("th_vid_403") && req.method === "GET") {
+          if (request.url.includes("th_vid_403") && request.method === "GET") {
             authPollAttempts += 1;
             return { body: JSON.stringify({ error: { message: "Forbidden" } }), status: 403 };
           }
@@ -468,21 +468,21 @@ describe("pollUntilReady and fail-closed video polling", () => {
     () =>
       Effect.gen(function* () {
         let tweetCalled = false;
-        const fakeHttp = PublicHttpFake((req) => {
-          if (req.url.startsWith("https://cdn.peal.example/")) {
+        const fakeHttp = PublicHttpFake((request) => {
+          if (request.url.startsWith("https://cdn.peal.example/")) {
             return {
               body: "video-bytes",
               headers: { "content-type": "video/mp4" },
               status: 200,
             };
           }
-          if (req.url.includes("api.x.com/2/media/upload/initialize")) {
+          if (request.url.includes("api.x.com/2/media/upload/initialize")) {
             return { body: JSON.stringify({ data: { id: "x_vid_1" } }), status: 200 };
           }
-          if (req.url.includes("append")) {
+          if (request.url.includes("append")) {
             return { body: "{}", status: 204 };
           }
-          if (req.url.includes("finalize")) {
+          if (request.url.includes("finalize")) {
             return {
               body: JSON.stringify({
                 data: { id: "x_vid_1", processing_info: { check_after_secs: 1, state: "pending" } },
@@ -490,7 +490,7 @@ describe("pollUntilReady and fail-closed video polling", () => {
               status: 200,
             };
           }
-          if (req.url.includes("api.x.com/2/media/upload") && req.method === "GET") {
+          if (request.url.includes("api.x.com/2/media/upload") && request.method === "GET") {
             return {
               body: JSON.stringify({
                 data: {
@@ -501,7 +501,7 @@ describe("pollUntilReady and fail-closed video polling", () => {
               status: 200,
             };
           }
-          if (req.url.includes("api.x.com/2/tweets") && req.method === "POST") {
+          if (request.url.includes("api.x.com/2/tweets") && request.method === "POST") {
             tweetCalled = true;
             return { body: JSON.stringify({ data: { id: "tw_bad" } }), status: 201 };
           }
@@ -510,9 +510,9 @@ describe("pollUntilReady and fail-closed video polling", () => {
 
         yield* Effect.gen(function* () {
           const registry = yield* SocialAdapterRegistry;
-          const x = registry.get("x");
+          const xAdapter = registry.get("x");
           const fiber = yield* Effect.forkChild(
-            x.publish({
+            xAdapter.publish({
               credentials: makeTestCreds("x_user_1", "@northwind"),
               media: [
                 {
@@ -542,21 +542,21 @@ describe("pollUntilReady and fail-closed video polling", () => {
     () =>
       Effect.gen(function* () {
         let tweetCalled = false;
-        const readyHttp = PublicHttpFake((req) => {
-          if (req.url.startsWith("https://cdn.peal.example/")) {
+        const readyHttp = PublicHttpFake((request) => {
+          if (request.url.startsWith("https://cdn.peal.example/")) {
             return {
               body: "video-bytes",
               headers: { "content-type": "video/mp4" },
               status: 200,
             };
           }
-          if (req.url.includes("api.x.com/2/media/upload/initialize")) {
+          if (request.url.includes("api.x.com/2/media/upload/initialize")) {
             return { body: JSON.stringify({ data: { id: "x_vid_ready" } }), status: 200 };
           }
-          if (req.url.includes("append")) {
+          if (request.url.includes("append")) {
             return { body: "{}", status: 204 };
           }
-          if (req.url.includes("finalize")) {
+          if (request.url.includes("finalize")) {
             return {
               body: JSON.stringify({
                 data: {
@@ -567,13 +567,13 @@ describe("pollUntilReady and fail-closed video polling", () => {
               status: 200,
             };
           }
-          if (req.url.includes("api.x.com/2/media/upload") && req.method === "GET") {
+          if (request.url.includes("api.x.com/2/media/upload") && request.method === "GET") {
             return {
               body: JSON.stringify({ data: { id: "x_vid_ready" } }),
               status: 200,
             };
           }
-          if (req.url.includes("api.x.com/2/tweets") && req.method === "POST") {
+          if (request.url.includes("api.x.com/2/tweets") && request.method === "POST") {
             tweetCalled = true;
             return { body: JSON.stringify({ data: { id: "tw_vid_ok" } }), status: 201 };
           }
@@ -582,9 +582,9 @@ describe("pollUntilReady and fail-closed video polling", () => {
 
         yield* Effect.gen(function* () {
           const registry = yield* SocialAdapterRegistry;
-          const x = registry.get("x");
+          const xAdapter = registry.get("x");
           const fiber = yield* Effect.forkChild(
-            x.publish({
+            xAdapter.publish({
               credentials: makeTestCreds("x_user_1", "@northwind"),
               media: [
                 {
@@ -604,21 +604,21 @@ describe("pollUntilReady and fail-closed video polling", () => {
         }).pipe(Effect.provide(SocialAdapterRegistryLive.pipe(Layer.provideMerge(readyHttp))));
 
         let missingDataTweetCalled = false;
-        const missingDataHttp = PublicHttpFake((req) => {
-          if (req.url.startsWith("https://cdn.peal.example/")) {
+        const missingDataHttp = PublicHttpFake((request) => {
+          if (request.url.startsWith("https://cdn.peal.example/")) {
             return {
               body: "video-bytes",
               headers: { "content-type": "video/mp4" },
               status: 200,
             };
           }
-          if (req.url.includes("api.x.com/2/media/upload/initialize")) {
+          if (request.url.includes("api.x.com/2/media/upload/initialize")) {
             return { body: JSON.stringify({ data: { id: "x_vid_empty" } }), status: 200 };
           }
-          if (req.url.includes("append")) {
+          if (request.url.includes("append")) {
             return { body: "{}", status: 204 };
           }
-          if (req.url.includes("finalize")) {
+          if (request.url.includes("finalize")) {
             return {
               body: JSON.stringify({
                 data: {
@@ -629,10 +629,10 @@ describe("pollUntilReady and fail-closed video polling", () => {
               status: 200,
             };
           }
-          if (req.url.includes("api.x.com/2/media/upload") && req.method === "GET") {
+          if (request.url.includes("api.x.com/2/media/upload") && request.method === "GET") {
             return { body: JSON.stringify({}), status: 200 };
           }
-          if (req.url.includes("api.x.com/2/tweets") && req.method === "POST") {
+          if (request.url.includes("api.x.com/2/tweets") && request.method === "POST") {
             missingDataTweetCalled = true;
             return { body: JSON.stringify({ data: { id: "tw_bad" } }), status: 201 };
           }
@@ -641,9 +641,9 @@ describe("pollUntilReady and fail-closed video polling", () => {
 
         yield* Effect.gen(function* () {
           const registry = yield* SocialAdapterRegistry;
-          const x = registry.get("x");
+          const xAdapter = registry.get("x");
           const fiber = yield* Effect.forkChild(
-            x.publish({
+            xAdapter.publish({
               credentials: makeTestCreds("x_user_1", "@northwind"),
               media: [
                 {
@@ -672,21 +672,21 @@ describe("pollUntilReady and fail-closed video polling", () => {
 
   it.effect("Bluesky video polling fails with retryable pre_publish_error on timeout", () =>
     Effect.gen(function* () {
-      const fakeHttp = PublicHttpFake((req) => {
-        if (req.url.startsWith("https://cdn.peal.example/")) {
+      const fakeHttp = PublicHttpFake((request) => {
+        if (request.url.startsWith("https://cdn.peal.example/")) {
           return {
             body: "video-bytes",
             headers: { "content-type": "video/mp4" },
             status: 200,
           };
         }
-        if (req.url.includes("app.bsky.video.uploadVideo")) {
+        if (request.url.includes("app.bsky.video.uploadVideo")) {
           return {
             body: JSON.stringify({ jobId: "job_stuck_1", state: "JOB_STATE_CREATED" }),
             status: 200,
           };
         }
-        if (req.url.includes("app.bsky.video.getJobStatus")) {
+        if (request.url.includes("app.bsky.video.getJobStatus")) {
           return {
             body: JSON.stringify({
               jobStatus: { did: "did:plc:nw", jobId: "job_stuck_1", state: "JOB_STATE_CREATED" },
@@ -739,8 +739,8 @@ describe("GoogleAdsAdapter and MetaAdsAdapter hardening", () => {
         let includeBudgetMicros = true;
         let failConvQuery = false;
 
-        const fakeHttp = PublicHttpFake((req) => {
-          if (req.url.includes("campaignCriteria:mutate")) {
+        const fakeHttp = PublicHttpFake((request) => {
+          if (request.url.includes("campaignCriteria:mutate")) {
             return {
               body: JSON.stringify({
                 results: [{ resourceName: "customers/1234567890/campaignCriteria/998877~777" }],
@@ -748,8 +748,8 @@ describe("GoogleAdsAdapter and MetaAdsAdapter hardening", () => {
               status: 200,
             };
           }
-          if (req.url.includes("googleAds:search")) {
-            const body = decodeRequestBody(req);
+          if (request.url.includes("googleAds:search")) {
+            const body = decodeRequestBody(request);
             if (body.includes("FROM campaign_criterion")) {
               return {
                 body: JSON.stringify({ results: [{ campaignCriterion: criterionResponse }] }),
@@ -873,31 +873,31 @@ describe("GoogleAdsAdapter and MetaAdsAdapter hardening", () => {
         let failVerify = false;
         let includeDailyBudget = false;
 
-        const fakeHttp = PublicHttpFake((req) => {
-          if (req.url.includes("/campaigns") && req.method === "POST") {
+        const fakeHttp = PublicHttpFake((request) => {
+          if (request.url.includes("/campaigns") && request.method === "POST") {
             createCampaignCalls += 1;
             return { body: JSON.stringify({ id: "meta_camp_temp_1" }), status: 200 };
           }
-          if (req.url.includes("/adsets") && req.method === "POST") {
+          if (request.url.includes("/adsets") && request.method === "POST") {
             return { body: JSON.stringify({ id: "meta_adset_1" }), status: 200 };
           }
-          if (req.url.includes("/adcreatives") && req.method === "POST") {
+          if (request.url.includes("/adcreatives") && request.method === "POST") {
             return { body: JSON.stringify({ id: "meta_creative_1" }), status: 200 };
           }
-          if (req.url.includes("/ads") && req.method === "POST") {
+          if (request.url.includes("/ads") && request.method === "POST") {
             return { body: JSON.stringify({ id: "meta_ad_1" }), status: 200 };
           }
-          if (req.url.includes("/meta_camp_temp_1") && req.method === "POST") {
-            const body = decodeRequestBody(req);
+          if (request.url.includes("/meta_camp_temp_1") && request.method === "POST") {
+            const body = decodeRequestBody(request);
             if (body.includes("DELETED")) {
               deletedCampaignId = "meta_camp_temp_1";
             }
             return { body: JSON.stringify({ success: true }), status: 200 };
           }
-          if (req.url.includes("/meta_camp_temp_1") && req.method === "GET" && failVerify) {
+          if (request.url.includes("/meta_camp_temp_1") && request.method === "GET" && failVerify) {
             return { body: JSON.stringify({ error: { message: "verify failed" } }), status: 500 };
           }
-          if (req.url.includes("/meta_camp_no_budget") && req.method === "GET") {
+          if (request.url.includes("/meta_camp_no_budget") && request.method === "GET") {
             return {
               body: JSON.stringify({
                 account_id: "555001",
@@ -971,43 +971,39 @@ describe("GoogleAdsAdapter and MetaAdsAdapter hardening", () => {
 
 describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", () => {
   it("formats peal_oauth_state SameSite/Secure attributes based on appUrl/apiUrl origins", () => {
-    const crossSite = formatOAuthStateSetCookie(
-      "ost_abc",
-      "https://app.peal-web.example",
-      "https://api.peal-cloud.example",
-      600,
-    );
+    const crossSite = formatOAuthStateSetCookie("ost_abc", {
+      appUrl: "https://app.peal-web.example",
+      apiUrl: "https://api.peal-cloud.example",
+      maxAgeSec: 600,
+    });
     expect(crossSite).toContain("SameSite=None");
     expect(crossSite).toContain("Secure");
     expect(crossSite).toContain("HttpOnly");
     expect(crossSite).toContain("Path=/api/oauth");
 
-    const crossSiteClear = formatOAuthStateSetCookie(
-      "",
-      "https://app.peal-web.example",
-      "https://api.peal-cloud.example",
-      0,
-    );
+    const crossSiteClear = formatOAuthStateSetCookie("", {
+      appUrl: "https://app.peal-web.example",
+      apiUrl: "https://api.peal-cloud.example",
+      maxAgeSec: 0,
+    });
     expect(crossSiteClear).toContain("Max-Age=0");
     expect(crossSiteClear).toContain("SameSite=None");
     expect(crossSiteClear).toContain("Secure");
 
-    const sameSite = formatOAuthStateSetCookie(
-      "ost_abc",
-      "https://app.peal.example",
-      "https://api.peal.example",
-      600,
-    );
+    const sameSite = formatOAuthStateSetCookie("ost_abc", {
+      appUrl: "https://app.peal.example",
+      apiUrl: "https://api.peal.example",
+      maxAgeSec: 600,
+    });
     expect(sameSite).toContain("SameSite=Lax");
     expect(sameSite).toContain("Secure");
     expect(sameSite).not.toContain("SameSite=None");
 
-    const localHttp = formatOAuthStateSetCookie(
-      "ost_abc",
-      "http://localhost:3000",
-      "http://localhost:3001",
-      600,
-    );
+    const localHttp = formatOAuthStateSetCookie("ost_abc", {
+      appUrl: "http://localhost:3000",
+      apiUrl: "http://localhost:3001",
+      maxAgeSec: 600,
+    });
     expect(localHttp).toContain("SameSite=Lax");
     expect(localHttp).not.toContain("Secure");
   });
@@ -1015,20 +1011,22 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
     "resolveSocialProfile and resolveAdAccountProfile fail closed without fabricating IDs",
     () =>
       Effect.gen(function* () {
-        const fakeHttp = PublicHttpFake((req) => {
-          if (req.url.includes("api.linkedin.com/v2/userinfo")) {
+        const fakeHttp = PublicHttpFake((request) => {
+          if (request.url.includes("api.linkedin.com/v2/userinfo")) {
             return { body: "{}", status: 500 };
           }
-          if (req.url.includes("graph.facebook.com/v27.0/me/accounts")) {
+          if (request.url.includes("graph.facebook.com/v27.0/me/accounts")) {
             return { body: JSON.stringify({ data: [] }), status: 200 };
           }
-          if (req.url.includes("api.x.com/2/users/me")) {
+          if (request.url.includes("api.x.com/2/users/me")) {
             return { body: "not-json", status: 200 };
           }
-          if (req.url.includes("graph.facebook.com/v27.0/me/adaccounts")) {
+          if (request.url.includes("graph.facebook.com/v27.0/me/adaccounts")) {
             return { body: JSON.stringify({ data: [] }), status: 200 };
           }
-          if (req.url.includes("googleads.googleapis.com/v26/customers:listAccessibleCustomers")) {
+          if (
+            request.url.includes("googleads.googleapis.com/v26/customers:listAccessibleCustomers")
+          ) {
             return { body: JSON.stringify({ resourceNames: [] }), status: 200 };
           }
           return { body: "{}", status: 500 };
@@ -1111,27 +1109,37 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
           const ownerId = UserId.make("usr_oauth_hard");
           let igHasBusinessAccount = false;
 
-          const fakeHttp = PublicHttpFake((req) => {
-            const parsedUrl = new URL(req.url);
-            if (req.url === "https://www.linkedin.com/oauth/v2/accessToken") {
+          const fakeHttp = PublicHttpFake((request) => {
+            const parsedUrl = new URL(request.url);
+            if (request.url === "https://www.linkedin.com/oauth/v2/accessToken") {
               return {
                 body: JSON.stringify({ access_token: "li_tok", expires_in: 3600 }),
                 status: 200,
               };
             }
-            if (req.url === "https://api.linkedin.com/v2/userinfo") {
+            if (request.url === "https://api.linkedin.com/v2/userinfo") {
               return {
                 body: JSON.stringify({ name: "Hard Owner", sub: "li_real_1" }),
                 status: 200,
               };
             }
-            if (matchesRoute(parsedUrl, "graph.facebook.com", "/oauth/access_token")) {
+            if (
+              matchesRoute(parsedUrl, {
+                host: "graph.facebook.com",
+                pathFragment: "/oauth/access_token",
+              })
+            ) {
               return {
                 body: JSON.stringify({ access_token: "meta_user_tok", expires_in: 3600 }),
                 status: 200,
               };
             }
-            if (matchesRoutePrefix(parsedUrl, "graph.facebook.com", "/v27.0/me/accounts")) {
+            if (
+              matchesRoutePrefix(parsedUrl, {
+                host: "graph.facebook.com",
+                pathPrefix: "/v27.0/me/accounts",
+              })
+            ) {
               return {
                 body: JSON.stringify({
                   data: igHasBusinessAccount
@@ -1151,7 +1159,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             return { body: "{}", status: 200 };
           });
 
-          const cfg = ServerConfigTest({
+          const config = ServerConfigTest({
             apiUrl: "https://api.peal.example",
             appUrl: "https://app.peal.example",
             linkedinClientId: Option.some("li_cid"),
@@ -1163,14 +1171,14 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
           const runtime = makePealRuntimeInMemory({ manual: true });
           const payments = makePaymentProviderMemory();
           const baseInfra = Layer.mergeAll(
-            cfg,
+            config,
             fakeHttp,
             OperationalStoreMemory,
             MailerMemory,
             PostHogServiceMemory,
             MediaStorageMemory,
             SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-            AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+            AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, config))),
           );
           const authAndVault = Layer.mergeAll(
             PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
@@ -1202,7 +1210,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
           const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
           yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-          const req = (path: string, init?: RequestInit) =>
+          const request = (path: string, init?: RequestInit) =>
             Effect.promise(() => handler(new Request(`https://api.peal.example${path}`, init)));
 
           yield* Effect.gen(function* () {
@@ -1244,13 +1252,13 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             yield* runtime.control.drain;
 
             const StateRespSchema = Schema.Struct({ state: Schema.String });
-            const readState = (res: Response) =>
-              Effect.promise(() => res.json()).pipe(
+            const readState = (response: Response) =>
+              Effect.promise(() => response.json()).pipe(
                 Effect.map((raw) => Schema.decodeUnknownSync(StateRespSchema)(raw).state),
               );
 
             // 1. /start sets HttpOnly; SameSite=Lax; Secure state-binding cookie
-            const liStartRes = yield* req(`/api/oauth/${wsId}/social/linkedin/start`, {
+            const liStartRes = yield* request(`/api/oauth/${wsId}/social/linkedin/start`, {
               headers: { authorization: "Bearer tok_hard_owner" },
               method: "POST",
             });
@@ -1264,33 +1272,33 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             const liState = yield* readState(liStartRes);
 
             // Missing or wrong state cookie is rejected with 400 WITHOUT burning victim's OAuth state
-            const missingCookieCb = yield* req(
+            const missingCookieCb = yield* request(
               `/api/oauth/social/linkedin/callback?code=c1&state=${encodeURIComponent(liState)}`,
             );
             expect(missingCookieCb.status).toBe(400);
 
-            const wrongCookieCb = yield* req(
+            const wrongCookieCb = yield* request(
               `/api/oauth/social/linkedin/callback?code=c1&state=${encodeURIComponent(liState)}`,
               { headers: { cookie: "peal_oauth_state=ost_wrong_attacker_cookie" } },
             );
             expect(wrongCookieCb.status).toBe(400);
             expect(wrongCookieCb.headers.get("set-cookie")).toBeNull();
 
-            const wrongCookieErrCb = yield* req(
+            const wrongCookieErrCb = yield* request(
               `/api/oauth/social/linkedin/callback?error=access_denied&state=${encodeURIComponent(liState)}`,
               { headers: { cookie: "peal_oauth_state=ost_wrong_attacker_cookie" } },
             );
             expect(wrongCookieErrCb.status).toBe(400);
             expect(wrongCookieErrCb.headers.get("set-cookie")).toBeNull();
 
-            const missingCookieErrCb = yield* req(
+            const missingCookieErrCb = yield* request(
               `/api/oauth/social/linkedin/callback?error=access_denied&state=${encodeURIComponent(liState)}`,
             );
             expect(missingCookieErrCb.status).toBe(400);
             expect(missingCookieErrCb.headers.get("set-cookie")).toBeNull();
 
             // Victim's state survived all forged callbacks and still succeeds with the real cookie
-            const survivedCb = yield* req(
+            const survivedCb = yield* request(
               `/api/oauth/social/linkedin/callback?code=c_real&state=${encodeURIComponent(liState)}`,
               { headers: { cookie: liCookiePair } },
             );
@@ -1299,13 +1307,13 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             expect(survivedCb.headers.get("set-cookie") ?? "").toContain("Max-Age=0");
 
             // Second flow issues a distinct state cookie and clears cookie on completion
-            const liStart2Res = yield* req(`/api/oauth/${wsId}/social/linkedin/start`, {
+            const liStart2Res = yield* request(`/api/oauth/${wsId}/social/linkedin/start`, {
               headers: { authorization: "Bearer tok_hard_owner" },
               method: "POST",
             });
             const liCookie2 = (liStart2Res.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
             const liState2 = yield* readState(liStart2Res);
-            const okCb = yield* req(
+            const okCb = yield* request(
               `/api/oauth/social/linkedin/callback?code=c2&state=${encodeURIComponent(liState2)}`,
               { headers: { cookie: liCookie2 } },
             );
@@ -1314,14 +1322,14 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             expect(liCookiePair).not.toBe(liCookie2);
 
             // 2. ?error=, ?code=, and cross-kind callbacks with mismatched provider return 400 and preserve the state row
-            const mismatchStart = yield* req(`/api/oauth/${wsId}/social/linkedin/start`, {
+            const mismatchStart = yield* request(`/api/oauth/${wsId}/social/linkedin/start`, {
               headers: { authorization: "Bearer tok_hard_owner" },
               method: "POST",
             });
             const mismatchCookie =
               (mismatchStart.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
             const mismatchState = yield* readState(mismatchStart);
-            const mismatchErrCb = yield* req(
+            const mismatchErrCb = yield* request(
               `/api/oauth/social/x/callback?error=access_denied&state=${encodeURIComponent(mismatchState)}`,
               { headers: { cookie: mismatchCookie } },
             );
@@ -1329,7 +1337,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             const afterMismatchErr = yield* store.peekOAuthState(mismatchState);
             expect(afterMismatchErr).not.toBeNull();
 
-            const mismatchCodeCb = yield* req(
+            const mismatchCodeCb = yield* request(
               `/api/oauth/social/x/callback?code=c_wrong&state=${encodeURIComponent(mismatchState)}`,
               { headers: { cookie: mismatchCookie } },
             );
@@ -1337,7 +1345,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             const afterMismatchCode = yield* store.peekOAuthState(mismatchState);
             expect(afterMismatchCode).not.toBeNull();
 
-            const crossKindCodeCb = yield* req(
+            const crossKindCodeCb = yield* request(
               `/api/oauth/ads/meta/callback?code=c_wrong_kind&state=${encodeURIComponent(mismatchState)}`,
               { headers: { cookie: mismatchCookie } },
             );
@@ -1346,7 +1354,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             expect(afterCrossKind).not.toBeNull();
 
             // Original LinkedIn state still survives and completes after mismatched provider/kind callbacks
-            const survivedMismatchCb = yield* req(
+            const survivedMismatchCb = yield* request(
               `/api/oauth/social/linkedin/callback?error=access_denied&state=${encodeURIComponent(mismatchState)}`,
               { headers: { cookie: mismatchCookie } },
             );
@@ -1359,13 +1367,13 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
 
             // 3. Instagram callback with no linked IG Business Account redirects with oauth_error and stores NO credential
             igHasBusinessAccount = false;
-            const igStart = yield* req(`/api/oauth/${wsId}/social/instagram/start`, {
+            const igStart = yield* request(`/api/oauth/${wsId}/social/instagram/start`, {
               headers: { authorization: "Bearer tok_hard_owner" },
               method: "POST",
             });
             const igCookie = (igStart.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
             const igState = yield* readState(igStart);
-            const igFailCb = yield* req(
+            const igFailCb = yield* request(
               `/api/oauth/social/instagram/callback?code=ig1&state=${encodeURIComponent(igState)}`,
               { headers: { cookie: igCookie } },
             );
@@ -1374,7 +1382,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
               "oauth_error=no_instagram_business_account",
             );
             const storedAfterFail = yield* vault.listWorkspaceSocialCredentials(wsId);
-            expect(storedAfterFail.some((c) => c.platform === "instagram")).toBe(false);
+            expect(storedAfterFail.some((stored) => stored.platform === "instagram")).toBe(false);
           }).pipe(Effect.provide(sharedLayer));
         }),
       ),
@@ -1388,14 +1396,14 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
           const wsId = WorkspaceId.make("ws_oauth_xsite");
           const ownerId = UserId.make("usr_oauth_xsite");
 
-          const fakeHttp = PublicHttpFake((req) => {
-            if (req.url === "https://www.linkedin.com/oauth/v2/accessToken") {
+          const fakeHttp = PublicHttpFake((request) => {
+            if (request.url === "https://www.linkedin.com/oauth/v2/accessToken") {
               return {
                 body: JSON.stringify({ access_token: "li_xsite_tok", expires_in: 3600 }),
                 status: 200,
               };
             }
-            if (req.url === "https://api.linkedin.com/v2/userinfo") {
+            if (request.url === "https://api.linkedin.com/v2/userinfo") {
               return {
                 body: JSON.stringify({ name: "XSite Client", sub: "li_xsite_1" }),
                 status: 200,
@@ -1404,7 +1412,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             return { body: "{}", status: 200 };
           });
 
-          const cfg = ServerConfigTest({
+          const config = ServerConfigTest({
             apiUrl: "https://api.peal-host.example",
             appUrl: "https://app.tenant-ui.example",
             billingEnabled: false,
@@ -1417,14 +1425,14 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
           const runtime = makePealRuntimeInMemory({ manual: true });
           const payments = makePaymentProviderMemory();
           const baseInfra = Layer.mergeAll(
-            cfg,
+            config,
             fakeHttp,
             OperationalStoreMemory,
             MailerMemory,
             PostHogServiceMemory,
             MediaStorageMemory,
             SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-            AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+            AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, config))),
           );
           const authAndVault = Layer.mergeAll(
             PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
@@ -1456,7 +1464,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
           const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
           yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-          const req = (path: string, init?: RequestInit) =>
+          const request = (path: string, init?: RequestInit) =>
             Effect.promise(() =>
               handler(new Request(`https://api.peal-host.example${path}`, init)),
             );
@@ -1499,13 +1507,13 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             yield* runtime.control.drain;
 
             const StateRespSchema = Schema.Struct({ state: Schema.String });
-            const readState = (res: Response) =>
-              Effect.promise(() => res.json()).pipe(
+            const readState = (response: Response) =>
+              Effect.promise(() => response.json()).pipe(
                 Effect.map((raw) => Schema.decodeUnknownSync(StateRespSchema)(raw).state),
               );
 
             // Owner /start emits SameSite=None; Secure on cross-site HTTPS
-            const ownerStart = yield* req(`/api/oauth/${wsId}/social/linkedin/start`, {
+            const ownerStart = yield* request(`/api/oauth/${wsId}/social/linkedin/start`, {
               headers: { authorization: "Bearer tok_xsite_owner" },
               method: "POST",
             });
@@ -1515,7 +1523,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             expect(ownerSetCookie).toContain("Secure");
 
             // Create Connect Link and verify social + ads /start set SameSite=None; Secure cookie
-            const clCreate = yield* req(`/api/workspaces/${wsId}/connect-links`, {
+            const clCreate = yield* request(`/api/workspaces/${wsId}/connect-links`, {
               body: JSON.stringify({
                 allowedAdNetworks: ["meta"],
                 allowedPlatforms: ["linkedin"],
@@ -1534,7 +1542,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
               clRaw,
             ).token;
 
-            const visSocialStart = yield* req(
+            const visSocialStart = yield* request(
               `/api/public/connect/${clToken}/social/linkedin/start`,
               { method: "POST" },
             );
@@ -1547,12 +1555,12 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             const visSocialState = yield* readState(visSocialStart);
 
             // Visitor callback without cookie fails 400 and preserves state
-            const visForgedCb = yield* req(
+            const visForgedCb = yield* request(
               `/api/oauth/social/linkedin/callback?code=c_vis&state=${encodeURIComponent(visSocialState)}`,
             );
             expect(visForgedCb.status).toBe(400);
 
-            const visOkCb = yield* req(
+            const visOkCb = yield* request(
               `/api/oauth/social/linkedin/callback?code=c_vis&state=${encodeURIComponent(visSocialState)}`,
               { headers: { cookie: visSocialCookie } },
             );
@@ -1564,7 +1572,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             expect(visClearCookie).toContain("Secure");
 
             // Public Connect Link ads /start also emits SameSite=None; Secure cookie and enforces CSRF on callback
-            const visAdStart = yield* req(`/api/public/connect/${clToken}/ads/meta/start`, {
+            const visAdStart = yield* request(`/api/public/connect/${clToken}/ads/meta/start`, {
               method: "POST",
             });
             expect(visAdStart.status).toBe(200);
@@ -1575,20 +1583,20 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             const visAdCookie = visAdSetCookie.split(";")[0] ?? "";
             const visAdState = yield* readState(visAdStart);
 
-            const visAdForgedCb = yield* req(
+            const visAdForgedCb = yield* request(
               `/api/oauth/ads/meta/callback?error=access_denied&state=${encodeURIComponent(visAdState)}`,
             );
             expect(visAdForgedCb.status).toBe(400);
             expect(visAdForgedCb.headers.get("set-cookie")).toBeNull();
 
-            const visAdWrongCookieCb = yield* req(
+            const visAdWrongCookieCb = yield* request(
               `/api/oauth/ads/meta/callback?code=c_ad_wrong&state=${encodeURIComponent(visAdState)}`,
               { headers: { cookie: "peal_oauth_state=oad_wrong_attacker_cookie" } },
             );
             expect(visAdWrongCookieCb.status).toBe(400);
             expect(visAdWrongCookieCb.headers.get("set-cookie")).toBeNull();
 
-            const visAdWrongProviderCb = yield* req(
+            const visAdWrongProviderCb = yield* request(
               `/api/oauth/ads/google/callback?error=access_denied&state=${encodeURIComponent(visAdState)}`,
               { headers: { cookie: visAdCookie } },
             );
@@ -1596,7 +1604,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             const afterAdWrongErr = yield* store.peekOAuthState(visAdState);
             expect(afterAdWrongErr).not.toBeNull();
 
-            const visAdWrongProviderCodeCb = yield* req(
+            const visAdWrongProviderCodeCb = yield* request(
               `/api/oauth/ads/google/callback?code=c_ad_wrong_provider&state=${encodeURIComponent(visAdState)}`,
               { headers: { cookie: visAdCookie } },
             );
@@ -1604,7 +1612,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
             const afterAdWrongCode = yield* store.peekOAuthState(visAdState);
             expect(afterAdWrongCode).not.toBeNull();
 
-            const visAdErrCb = yield* req(
+            const visAdErrCb = yield* request(
               `/api/oauth/ads/meta/callback?error=access_denied&state=${encodeURIComponent(visAdState)}`,
               { headers: { cookie: visAdCookie } },
             );

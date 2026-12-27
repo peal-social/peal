@@ -1,4 +1,6 @@
 import { SubscribableEventType } from "@peal/shared/WebhookEvents";
+import * as Array from "effect/Array";
+import { pipe } from "effect/Function";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -94,16 +96,14 @@ export const allWebhookEvents: readonly CanonicalWebhookEventType[] =
 
 /** Grouped canonical webhook events for the Create Webhook modal picker. */
 export const webhookEventGroups: readonly WebhookEventGroup[] = groupDefinitions.map((group) => ({
-  events: allWebhookEvents.flatMap((eventType) =>
-    canonicalEventMeta[eventType].group === group.id
-      ? [
-          {
-            eventType,
-            group: group.id,
-            label: canonicalEventMeta[eventType].label,
-          },
-        ]
-      : [],
+  events: pipe(
+    allWebhookEvents,
+    Array.filter((eventType) => canonicalEventMeta[eventType].group === group.id),
+    Array.map((eventType) => ({
+      eventType,
+      group: group.id,
+      label: canonicalEventMeta[eventType].label,
+    })),
   ),
   id: group.id,
   label: group.label,
@@ -111,12 +111,12 @@ export const webhookEventGroups: readonly WebhookEventGroup[] = groupDefinitions
 
 /** Human-readable tooltip label for any subscribed webhook event, including legacy `connection.*` aliases. */
 export const webhookEventLabel = (eventName: string): string => {
-  const decoded = Schema.decodeUnknownOption(SubscribableEventType)(eventName);
-  if (Option.isNone(decoded)) {
+  const maybeEventType = Schema.decodeUnknownOption(SubscribableEventType)(eventName);
+  if (Option.isNone(maybeEventType)) {
     return eventName;
   }
 
-  const eventType = decoded.value;
+  const eventType = maybeEventType.value;
   if (isCanonicalWebhookEvent(eventType)) {
     return canonicalEventMeta[eventType].label;
   }

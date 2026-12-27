@@ -31,6 +31,7 @@ import {
   refreshAdOAuthToken,
   refreshSocialOAuthToken,
 } from "../http/OAuthConnectRoutes.ts";
+import { accessEndReason } from "../mail/AccessEndReason.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { takeOwnerMail } from "../mail/UserMail.ts";
 import { workspaceDisplayName } from "../mail/WorkspaceDisplayName.ts";
@@ -154,10 +155,10 @@ const withSerializedAccountRefreshLock = <A, R>(
           : Effect.scoped(
               Effect.gen(function* () {
                 const sql = maybeSql.value;
-                const conn = yield* sql.reserve;
+                const connection = yield* sql.reserve;
                 const lockKey = `peal_token_refresh:${accountRefId}`;
                 const onConn = <B, E>(query: Effect.Effect<B, E>) =>
-                  query.pipe(Effect.provideService(sql.transactionService, [conn, 0]));
+                  query.pipe(Effect.provideService(sql.transactionService, [connection, 0]));
                 const tryAdvisoryLock = SqlSchema.findOneOption({
                   Request: Schema.String,
                   Result: AdvisoryLockRowSchema,
@@ -245,8 +246,7 @@ const isSameEncryptedCredential = (
 
 const isRowHealthyAt = (
   row: EncryptedOAuthTokenRecord,
-  nowMs: number,
-  refreshLeadMs: number,
+  { nowMs, refreshLeadMs }: { readonly nowMs: number; readonly refreshLeadMs: number },
 ): boolean => row.expiresAtMs === null || row.expiresAtMs > nowMs + refreshLeadMs;
 
 type EncryptedRowLookup =
@@ -263,14 +263,14 @@ const readCurrentEncryptedRow = (
 ): Effect.Effect<EncryptedRowLookup> =>
   store.getEncryptedToken(accountRefId).pipe(
     Effect.result,
-    Effect.flatMap((res) => {
-      if (Result.isSuccess(res)) {
+    Effect.flatMap((result) => {
+      if (Result.isSuccess(result)) {
         return Effect.succeed<EncryptedRowLookup>(
-          res.success === null ? { _tag: "missing" } : { _tag: "found", row: res.success },
+          result.success === null ? { _tag: "missing" } : { _tag: "found", row: result.success },
         );
       }
 
-      const formatted = formatTaggedError(res.failure);
+      const formatted = formatTaggedError(result.failure);
 
       return warnWorkerFailure({
         entityId: accountRefId,
@@ -557,10 +557,17 @@ const getCurrentEncryptedRow = (
 
 const attemptAdTokenRefresh = (
   token: EncryptedOAuthTokenRecord,
-  beforeRow: EncryptedOAuthTokenRecord,
-  network: AdNetwork,
-  nowMs: number,
-  refreshLeadMs: number,
+  {
+    beforeRow,
+    network,
+    nowMs,
+    refreshLeadMs,
+  }: {
+    readonly beforeRow: EncryptedOAuthTokenRecord;
+    readonly network: AdNetwork;
+    readonly nowMs: number;
+    readonly refreshLeadMs: number;
+  },
 ): Effect.Effect<
   RefreshAttemptOutcome,
   never,
@@ -654,11 +661,19 @@ const attemptAdTokenRefresh = (
 
 const attemptSocialTokenRefresh = (
   token: EncryptedOAuthTokenRecord,
-  beforeRow: EncryptedOAuthTokenRecord,
-  platform: SocialPlatform,
-  nowMs: number,
-  refreshLeadMs: number,
-  headers: Readonly<Record<string, string>>,
+  {
+    beforeRow,
+    platform,
+    nowMs,
+    refreshLeadMs,
+    headers,
+  }: {
+    readonly beforeRow: EncryptedOAuthTokenRecord;
+    readonly platform: SocialPlatform;
+    readonly nowMs: number;
+    readonly refreshLeadMs: number;
+    readonly headers: Readonly<Record<string, string>>;
+  },
 ): Effect.Effect<
   RefreshAttemptOutcome,
   never,
@@ -867,14 +882,13 @@ export const renewSocialLogin = (input: {
         }
         const nowMs = yield* Clock.currentTimeMillis;
 
-        return yield* attemptSocialTokenRefresh(
-          row,
-          row,
-          row.platform,
+        return yield* attemptSocialTokenRefresh(row, {
+          beforeRow: row,
+          platform: row.platform,
           nowMs,
-          input.neededForMs,
-          input.headers,
-        );
+          refreshLeadMs: input.neededForMs,
+          headers: input.headers,
+        });
       }),
       isIndependentBlueskyServer(input.serviceUrl),
     );
@@ -1062,13 +1076,12 @@ export const runTokenHealthOnce = ({
 
                 const nowMs = yield* Clock.currentTimeMillis;
                 const todayBucket = String(Math.floor(nowMs / 86_400_000));
-                const refreshOutcome = yield* attemptAdTokenRefresh(
-                  token,
+                const refreshOutcome = yield* attemptAdTokenRefresh(token, {
                   beforeRow,
-                  adNetwork,
+                  network: adNetwork,
                   nowMs,
-                  leadMs,
-                );
+                  refreshLeadMs: leadMs,
+                });
                 if (
                   refreshOutcome.kind === "healthy_skip" ||
                   refreshOutcome.kind === "disconnected_purged"
@@ -1134,18 +1147,15 @@ export const runTokenHealthOnce = ({
 
                     adAccountsAlerted += 1;
                     const reconnectUrl = `${appBase}/${encodeURIComponent(beforeRow.workspaceId)}/ads?reconnect=${encodeURIComponent(beforeRow.accountRefId)}`;
-                    const adPlatformLabel = Match.value(adNetwork).pipe(
-                      Match.when("google", () => "Google Ads"),
-                      Match.when("meta", () => "Meta Ads"),
-                      Match.when("tiktok", () => "TikTok Ads"),
-                      Match.when("x", () => "X Ads"),
-                      Match.exhaustive,
-                    );
-                    const refreshSuffix = refreshFailed ? " Automatic token refresh failed." : "";
-                    const within72hSuffix = within72h ? " (within 72 hours)" : "";
-                    const reason = isExpired
-                      ? `${adPlatformLabel} OAuth token expired at ${DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs))}.${refreshSuffix} Reconnect to resume spend sync and approved Change Sheets.`
-                      : `${adPlatformLabel} OAuth token expires on ${DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs))}${within72hSuffix}.${refreshSuffix} Reconnect before spend sync pauses.`;
+                    const reason = `${accessEndReason({
+                      endsAt: DateTime.makeUnsafe(expiresAtMs),
+                      isEnded: isExpired,
+                      renewalFailed: refreshFailed,
+                    })} ${
+                      isExpired
+                        ? "Peal can't update spend or run approved changes until you reconnect."
+                        : "After that, Peal can't update spend or run approved changes."
+                    }`;
 
                     return {
                       beforeRow,
@@ -1200,14 +1210,13 @@ export const runTokenHealthOnce = ({
 
               const nowMs = yield* Clock.currentTimeMillis;
               const todayBucket = String(Math.floor(nowMs / 86_400_000));
-              const refreshOutcome = yield* attemptSocialTokenRefresh(
-                token,
+              const refreshOutcome = yield* attemptSocialTokenRefresh(token, {
                 beforeRow,
-                socialPlatform,
+                platform: socialPlatform,
                 nowMs,
-                leadMs,
+                refreshLeadMs: leadMs,
                 headers,
-              );
+              });
               if (
                 refreshOutcome.kind === "healthy_skip" ||
                 refreshOutcome.kind === "disconnected_purged"
@@ -1232,7 +1241,6 @@ export const runTokenHealthOnce = ({
               }
 
               const socialAccountId = SocialAccountId.make(beforeRow.accountRefId);
-              const refreshSuffix = refreshFailed ? " Automatic token refresh failed." : "";
 
               const healDomainIfSuperseded = Effect.gen(function* () {
                 const postMarkRow = yield* getCurrentEncryptedRow(store, beforeRow.accountRefId);
@@ -1241,7 +1249,7 @@ export const runTokenHealthOnce = ({
                 }
                 if (!isSameEncryptedCredential(beforeRow, postMarkRow)) {
                   const healNowMs = yield* Clock.currentTimeMillis;
-                  if (isRowHealthyAt(postMarkRow, healNowMs, leadMs)) {
+                  if (isRowHealthyAt(postMarkRow, { nowMs: healNowMs, refreshLeadMs: leadMs })) {
                     yield* peal
                       .RefreshSocialAccountToken(
                         new RefreshSocialAccountToken({
@@ -1305,7 +1313,11 @@ export const runTokenHealthOnce = ({
                   yield* peal
                     .MarkNeedsReconnect(
                       new MarkNeedsReconnect({
-                        reason: `OAuth access token expired at ${DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs))}.${refreshSuffix}`,
+                        reason: accessEndReason({
+                          endsAt: DateTime.makeUnsafe(expiresAtMs),
+                          isEnded: true,
+                          renewalFailed: refreshFailed,
+                        }),
                         socialAccountId,
                         workspaceId,
                       }),
@@ -1400,14 +1412,17 @@ export const runTokenHealthOnce = ({
                 }
 
                 const reconnectUrl = `${appBase}/${encodeURIComponent(beforeRow.workspaceId)}/settings/connections?reconnect=${encodeURIComponent(beforeRow.accountRefId)}`;
-                const within72hSuffix = within72h ? " (within 72 hours)" : "";
 
                 return {
                   beforeRow,
                   idempotencyKeyFor: (to) =>
                     `token-expiring-3d-${beforeRow.accountRefId}-${expiryDayBucket}-${todayBucket}-${to}`,
                   platform: socialPlatform,
-                  reason: `OAuth token expires on ${DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs))}${within72hSuffix}.${refreshSuffix} Reconnect before scheduled posts run.`,
+                  reason: accessEndReason({
+                    endsAt: DateTime.makeUnsafe(expiresAtMs),
+                    isEnded: false,
+                    renewalFailed: refreshFailed,
+                  }),
                   reconnectUrl,
                 } satisfies PendingOwnerAlert;
               }

@@ -12,6 +12,7 @@ import {
   uploadMedia,
 } from "@distilled.cloud/x/x";
 import { xLinksIn } from "@peal/shared/XLinks";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -80,7 +81,7 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
       return [];
     }
 
-    const creds = XCredentials.fromBearerToken({
+    const credentialsLayer = XCredentials.fromBearerToken({
       bearerToken: credentials.accessToken,
     });
     const maxResults = Math.min(100, Math.max(5, Math.trunc(limit)));
@@ -89,9 +90,9 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
       max_results: maxResults,
       tweet_fields: ["created_at", "public_metrics"],
     }).pipe(
-      Effect.provide(creds),
+      Effect.provide(credentialsLayer),
       Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyDistilledError("x", String(err))),
+      Effect.mapError((error) => classifyDistilledError("x", String(error))),
     );
 
     const handleSlug = credentials.handle.replace(/^@/, "");
@@ -99,23 +100,24 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
     const fallbackPublishedAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
 
     return (response.data ?? []).map((tweet) => {
-      const m = tweet.public_metrics;
+      const metrics = tweet.public_metrics;
       const shares =
-        m !== undefined && (m.retweet_count !== undefined || m.quote_count !== undefined)
-          ? (m.retweet_count ?? 0) + (m.quote_count ?? 0)
+        metrics !== undefined &&
+        (metrics.retweet_count !== undefined || metrics.quote_count !== undefined)
+          ? (metrics.retweet_count ?? 0) + (metrics.quote_count ?? 0)
           : null;
 
       return {
         clicks: null,
-        comments: m?.reply_count ?? null,
+        comments: metrics?.reply_count ?? null,
         externalPostId: tweet.id,
-        impressions: m?.impression_count ?? null,
-        likes: m?.like_count ?? null,
+        impressions: metrics?.impression_count ?? null,
+        likes: metrics?.like_count ?? null,
         permalink: `https://x.com/${handleSlug}/status/${tweet.id}`,
         platform: "x" as const,
         publishedAtIso: tweet.created_at ?? fallbackPublishedAtIso,
         reach: null,
-        saves: m?.bookmark_count ?? null,
+        saves: metrics?.bookmark_count ?? null,
         shares,
         source: "native" as const,
         views: null,
@@ -134,11 +136,11 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
         : []),
     ].filter((segment) => segment.trim().length > 0);
     let allSegments = nonEmptySegments;
-    if (allSegments.length === 0 && input.media.length > 0) {
+    if (Array.isReadonlyArrayEmpty(allSegments) && Array.isReadonlyArrayNonEmpty(input.media)) {
       allSegments = [""];
     }
 
-    if (allSegments.length === 0) {
+    if (Array.isReadonlyArrayEmpty(allSegments)) {
       return yield* new SocialAdapterError({
         kind: "content_rejected",
         platform: "x",
@@ -172,7 +174,7 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
     yield* requireValidOptions(input);
     const { conversation, disclosures } = xPostFields(input.targetOptions);
 
-    const creds = XCredentials.fromBearerToken({
+    const credentials = XCredentials.fromBearerToken({
       bearerToken: input.credentials.accessToken,
     });
 
@@ -197,7 +199,7 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
         if (!isVideo && bytes.byteLength <= X_DIRECT_UPLOAD_MAX_BYTES) {
           const uploaded = yield* runPrePublishDistilled(
             "x",
-            creds,
+            credentials,
             httpClient,
             uploadMedia({
               media: bytesToBase64(bytes),
@@ -209,7 +211,7 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
         } else {
           const init = yield* runPrePublishDistilled(
             "x",
-            creds,
+            credentials,
             httpClient,
             initializeMediaUpload({
               media_category: mediaCategory,
@@ -232,7 +234,7 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
             const chunk = bytes.subarray(offset, offset + X_CHUNK_BYTES);
             yield* runPrePublishDistilled(
               "x",
-              creds,
+              credentials,
               httpClient,
               appendMediaUpload({
                 id: uploadId,
@@ -245,7 +247,7 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
 
           const finalized = yield* runPrePublishDistilled(
             "x",
-            creds,
+            credentials,
             httpClient,
             finalizeMediaUpload({ id: uploadId }),
           );
@@ -265,7 +267,7 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
                   ? Effect.succeed(finalized.data)
                   : runPrePublishDistilled(
                       "x",
-                      creds,
+                      credentials,
                       httpClient,
                       getMediaUploadStatus({
                         command: "STATUS",
@@ -320,7 +322,7 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
         if (asset.altText !== undefined && asset.altText.trim().length > 0) {
           yield* runDistilled(
             "x",
-            creds,
+            credentials,
             httpClient,
             createMediaMetadata({
               id: mediaId,
@@ -344,15 +346,15 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
         : [];
     let previousId: string | undefined;
 
-    for (const [idx, segment] of allSegments.entries()) {
+    for (const [index, segment] of allSegments.entries()) {
       const responseExit = yield* runDistilled(
         "x",
-        creds,
+        credentials,
         httpClient,
         createPosts({
           ...disclosures,
-          ...(idx === 0 ? conversation : {}),
-          ...(idx === 0 && uploadedMediaIds.length > 0
+          ...(index === 0 ? conversation : {}),
+          ...(index === 0 && uploadedMediaIds.length > 0
             ? { media: { media_ids: uploadedMediaIds } }
             : {}),
           ...(previousId !== undefined ? { reply: { in_reply_to_tweet_id: previousId } } : {}),
@@ -363,9 +365,9 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
       if (responseExit._tag === "Failure") {
         // Mid-thread failure safety: once the root post is live, return partial success with a
         // warning instead of failing the target and double-posting the root on retry.
-        if (threadIds.length >= 1) {
+        if (Array.isReadonlyArrayNonEmpty(threadIds)) {
           warnings.push(
-            `Root post published to X, but reply #${String(idx + 1)} failed: ${responseExit.failure.reason}`,
+            `Root post published to X, but reply #${String(index + 1)} failed: ${responseExit.failure.reason}`,
           );
           break;
         }
@@ -375,9 +377,9 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
 
       const postId = responseExit.success.data?.id;
       if (postId === undefined || postId.length === 0) {
-        if (threadIds.length >= 1) {
+        if (Array.isReadonlyArrayNonEmpty(threadIds)) {
           warnings.push(
-            `Root post published to X, but reply #${String(idx + 1)} returned no post id.`,
+            `Root post published to X, but reply #${String(index + 1)} returned no post id.`,
           );
           break;
         }
@@ -417,13 +419,13 @@ export const makeXAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformA
   }),
 
   verifyLive: Effect.fn(function* (credentials, externalPostId) {
-    const creds = XCredentials.fromBearerToken({
+    const credentialsLayer = XCredentials.fromBearerToken({
       bearerToken: credentials.accessToken,
     });
 
     const response = yield* runDistilled(
       "x",
-      creds,
+      credentialsLayer,
       httpClient,
       getPostsById({ id: externalPostId }),
     );

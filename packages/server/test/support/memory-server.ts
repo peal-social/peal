@@ -129,7 +129,10 @@ export const startMemoryServer = (options?: {
     );
     yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-    const post = (path: string, token: string, body: string) =>
+    const post = (
+      path: string,
+      { body, token }: { readonly body: string; readonly token: string },
+    ) =>
       Effect.promise(async () => {
         const response = await handler(
           new Request(`https://api.peal.example${path}`, {
@@ -166,15 +169,17 @@ export const startMemoryServer = (options?: {
       handler,
       post,
       rpc: (token: string, messages: readonly Schema.Json[]) =>
-        post("/rpc", token, messages.map((message) => `${encodeJson(message)}\n`).join("")),
+        post("/rpc", {
+          body: messages.map((message) => `${encodeJson(message)}\n`).join(""),
+          token,
+        }),
       runtime,
       /** Sends a command over `/v1`, as an SDK does. */
       send: (token: string, command: string, input: Schema.Json, commandId?: string) =>
-        post(
-          `/v1/${command}`,
+        post(`/v1/${command}`, {
+          body: encodeJson(commandId === undefined ? { input } : { commandId, input }),
           token,
-          encodeJson(commandId === undefined ? { input } : { commandId, input }),
-        ),
+        }),
       /** Signs `userId` in under `token`, in `workspaceId` when it is given a role. */
       signIn: (
         token: string,

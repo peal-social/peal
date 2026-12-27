@@ -70,6 +70,7 @@ const NoopPublishDispatcher = PublishDispatcher.toLayer(
 );
 
 let webhookTagSeq = 0;
+
 const expectAccountWebhooks = (subjectId: string, count = 2) =>
   Array.from({ length: count }, () => {
     webhookTagSeq += 1;
@@ -234,14 +235,14 @@ describe("Accounts model", () => {
       ...expectAccountWebhooks(liId),
       Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
       Story.view(WorkspaceConnections, wsId, (view) => {
-        const li = view.connections[liId];
-        const x = view.connections[xId];
+        const linkedInConnection = view.connections[liId];
+        const xConnection = view.connections[xId];
 
         return (
-          li?.status === "needsReconnect" &&
-          li.loginKind === "linkedinPage" &&
-          x?.xAnalyticsOptIn === true &&
-          x.loginKind === null
+          linkedInConnection?.status === "needsReconnect" &&
+          linkedInConnection.loginKind === "linkedinPage" &&
+          xConnection?.xAnalyticsOptIn === true &&
+          xConnection.loginKind === null
         );
       }),
       Story.when(new DisconnectSocialAccount({ socialAccountId: liId, workspaceId: wsId })),

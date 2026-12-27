@@ -98,7 +98,18 @@ const allowanceSuite = <E>(
         Effect.gen(function* () {
           const store = yield* OperationalStore;
           const id = randomTokenHex(6);
-          const send = (userId: string, workspaceId: string, to: string, billingEnabled = true) =>
+          const send = (
+            userId: string,
+            {
+              billingEnabled = true,
+              to,
+              workspaceId,
+            }: {
+              readonly billingEnabled?: boolean;
+              readonly to: string;
+              readonly workspaceId: string;
+            },
+          ) =>
             takeUserMail({
               billingEnabled,
               store,
@@ -119,32 +130,41 @@ const allowanceSuite = <E>(
           // A new workspace is on the free plan. Opening more of them gives no extra mail.
           yield* expectValue(
             countSent(30, (index) =>
-              send("u1", `ws${String(index)}`, `a${String(index)}_${id}@client.example`),
+              send("u1", {
+                to: `a${String(index)}_${id}@client.example`,
+                workspaceId: `ws${String(index)}`,
+              }),
             ),
             freeDailyMailLimit,
           );
           // Nor does adding members to one workspace.
           yield* expectValue(
             countSent(30, (index) =>
-              send(`m${String(index)}`, "ws_team", `b${String(index)}_${id}@client.example`),
+              send(`m${String(index)}`, {
+                to: `b${String(index)}_${id}@client.example`,
+                workspaceId: "ws_team",
+              }),
             ),
             freeDailyMailLimit,
           );
           // One address is protected across unrelated senders, whatever its letter case.
           yield* expectValue(
             countSent(20, (index) =>
-              send(
-                `s${String(index)}`,
-                `ws_s${String(index)}`,
-                index % 2 === 0 ? `victim_${id}@client.example` : `VICTIM_${id}@Client.example`,
-              ),
+              send(`s${String(index)}`, {
+                to: index % 2 === 0 ? `victim_${id}@client.example` : `VICTIM_${id}@Client.example`,
+                workspaceId: `ws_s${String(index)}`,
+              }),
             ),
             recipientDailyMailLimit,
           );
           // Self-hosted servers have no plans, and still have a limit.
           yield* expectValue(
             countSent(paidDailyMailLimit + 5, (index) =>
-              send("u_self", "ws_self", `c${String(index)}_${id}@client.example`, false),
+              send("u_self", {
+                billingEnabled: false,
+                to: `c${String(index)}_${id}@client.example`,
+                workspaceId: "ws_self",
+              }),
             ),
             paidDailyMailLimit,
           );

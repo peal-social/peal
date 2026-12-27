@@ -5,6 +5,7 @@ import {
   PealApi,
 } from "@peal/domain";
 import { AdAccountId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Mac from "effect/crypto/Mac";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -104,7 +105,7 @@ export interface VerifiedMetaSignedRequest {
 }
 
 const bytesToHex = (bytes: Uint8Array): string =>
-  Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  globalThis.Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
 const encodeBase64UrlBytes = (bytes: Uint8Array): string => {
   let binary = "";
@@ -127,8 +128,8 @@ const decodeBase64UrlBytes = (encoded: string): Uint8Array | null => {
   try {
     const binary = globalThis.atob(padded);
     const bytes = new Uint8Array(binary.length);
-    for (let idx = 0; idx < binary.length; idx += 1) {
-      bytes[idx] = binary.codePointAt(idx) ?? 0;
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.codePointAt(index) ?? 0;
     }
 
     return bytes;
@@ -524,9 +525,9 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
     > =>
       Effect.gen(function* () {
         const workspaceIds = yield* store.listDistinctTokenWorkspaces.pipe(
-          Effect.tapError((err) =>
+          Effect.tapError((error) =>
             Effect.logWarning(
-              `Failed listing token workspaces for ${input.provider} ${input.action}: ${err.reason}`,
+              `Failed listing token workspaces for ${input.provider} ${input.action}: ${error.reason}`,
             ),
           ),
           Effect.mapError(() =>
@@ -540,9 +541,9 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
         const matched: EncryptedOAuthTokenRecord[] = [];
         for (const workspaceId of workspaceIds) {
           const tokens = yield* store.listWorkspaceTokens(workspaceId).pipe(
-            Effect.tapError((err) =>
+            Effect.tapError((error) =>
               Effect.logWarning(
-                `Failed listing tokens for workspace ${workspaceId} during ${input.provider} ${input.action}: ${err.reason}`,
+                `Failed listing tokens for workspace ${workspaceId} during ${input.provider} ${input.action}: ${error.reason}`,
               ),
             ),
             Effect.mapError(() =>
@@ -570,11 +571,13 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
       if (event.targetId.length === 0) {
         return null;
       }
-      const parsed = Schema.decodeOption(MetaComplianceAuditMetadataJson)(event.metadataJson);
-      if (Option.isNone(parsed)) {
+      const maybeMetadata = Schema.decodeOption(MetaComplianceAuditMetadataJson)(
+        event.metadataJson,
+      );
+      if (Option.isNone(maybeMetadata)) {
         return null;
       }
-      const meta = parsed.value;
+      const meta = maybeMetadata.value;
       if (
         meta.action !== "deauthorize" ||
         meta.provider !== provider ||
@@ -597,9 +600,9 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
       readonly provider: MetaComplianceProvider;
     }): Effect.Effect<readonly ComplianceAccount[], HttpServerResponse.HttpServerResponse> =>
       Effect.gen(function* () {
-        const lookupFailed = (err: OperationalStoreError) =>
+        const lookupFailed = (error: OperationalStoreError) =>
           Effect.logWarning(
-            `Failed looking up earlier ${input.provider} deauthorizations: ${err.reason}`,
+            `Failed looking up earlier ${input.provider} deauthorizations: ${error.reason}`,
           ).pipe(
             Effect.andThen(
               Effect.fail(
@@ -678,9 +681,9 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
               input.asidHash,
             )
             .pipe(
-              Effect.tapError((err) =>
+              Effect.tapError((error) =>
                 Effect.logWarning(
-                  `Failed scrubbing ${input.provider} deauthorization asidHash: ${err.reason}`,
+                  `Failed scrubbing ${input.provider} deauthorization asidHash: ${error.reason}`,
                 ),
               ),
               Effect.mapError(() =>
@@ -759,8 +762,8 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
       const socialAccountId = SocialAccountId.make(input.entry.accountRefId);
       const reconnectReason =
         input.provider === "threads"
-          ? "Revoked via Threads deauthorize callback"
-          : "Revoked via Meta deauthorize callback";
+          ? "Peal's access was removed in this account's Threads settings."
+          : "Peal's access was removed in this account's Facebook or Instagram settings.";
 
       return input.action === "data_deletion"
         ? peal
@@ -791,7 +794,7 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
       OperationalStore | TokenVault | AuthService | typeof PealApi.Client.Identifier
     > =>
       Effect.gen(function* () {
-        if (input.accounts.length === 0) {
+        if (Array.isReadonlyArrayEmpty(input.accounts)) {
           yield* scrubPriorDeauthorizations(input);
 
           return 0;
@@ -842,11 +845,11 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
         let unfinished = 0;
         for (const entry of input.accounts) {
           yield* revokeAccount(entry).pipe(
-            Effect.catch((err) => {
+            Effect.catch((error) => {
               unfinished += 1;
 
               return Effect.logWarning(
-                `Failed ${input.provider} ${input.action} for account ${entry.accountRefId} in workspace ${entry.workspaceId}: ${formatTaggedError(err).reason}`,
+                `Failed ${input.provider} ${input.action} for account ${entry.accountRefId} in workspace ${entry.workspaceId}: ${formatTaggedError(error).reason}`,
               );
             }),
           );
@@ -888,8 +891,8 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
         const rawSecret = Redacted.value(secretOpt.value);
         const rawSignedRequest = yield* extractSignedRequestFromBody(request);
         const verified = yield* verifyMetaSignedRequest(rawSignedRequest, rawSecret).pipe(
-          Effect.mapError((err) =>
-            HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: err.status }),
+          Effect.mapError((error) =>
+            HttpServerResponse.jsonUnsafe({ error: error.reason }, { status: error.status }),
           ),
         );
         const asidHash = yield* computeKeyedAsidHash(rawSecret, provider, verified.userId);
@@ -944,9 +947,9 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
             status: initialStatus,
           })
           .pipe(
-            Effect.catch((err) =>
+            Effect.catch((error) =>
               Effect.logWarning(
-                `Failed recording ${provider} data deletion status for ${confirmationCode}: ${err.reason}`,
+                `Failed recording ${provider} data deletion status for ${confirmationCode}: ${error.reason}`,
               ).pipe(
                 Effect.andThen(
                   Effect.fail(
@@ -983,9 +986,9 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
           yield* store
             .activateMetaDeletionRequest(confirmationCode, readyAtIso)
             .pipe(
-              Effect.catch((err) =>
+              Effect.catch((error) =>
                 Effect.logWarning(
-                  `Failed activating ${provider} data deletion status for ${confirmationCode}: ${err.reason}`,
+                  `Failed activating ${provider} data deletion status for ${confirmationCode}: ${error.reason}`,
                 ).pipe(
                   Effect.andThen(
                     Effect.fail(
@@ -1021,7 +1024,7 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
           url: statusUrl,
         });
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withServices,
       );
 
@@ -1066,9 +1069,9 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
             url: `${siteOrigin}/legal/data-deletion?code=${encodeURIComponent(record.confirmationCode)}`,
           });
         }),
-        Effect.catch((err) =>
+        Effect.catch((error) =>
           Effect.logWarning(
-            `Failed looking up data deletion status for ${rawCode}: ${err.reason}`,
+            `Failed looking up data deletion status for ${rawCode}: ${error.reason}`,
           ).pipe(
             Effect.as(
               noStoreJson({ error: "Unable to look up data deletion status", ok: false }, 503),

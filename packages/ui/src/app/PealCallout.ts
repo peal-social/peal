@@ -2,7 +2,7 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
 import type { PealIconNode } from "./PealIcon.ts";
-import { PealIcon, pealIcons } from "./PealIcon.ts";
+import { pealIcon, pealIcons } from "./PealIcon.ts";
 
 export type PealCalloutTone = "info" | "warning" | "danger" | "success";
 
@@ -48,7 +48,7 @@ export interface PealCalloutOptions<M, A extends View.Children<M> = []> {
 }
 
 /** Notice about something on the page. The tone picks its icon and colour. */
-export const PealCallout = <M, A extends View.Children<M> = []>(
+export const pealCallout = <M, A extends View.Children<M> = []>(
   h: Html.H<M>,
   options: PealCalloutOptions<M, A>,
 ) => {
@@ -69,7 +69,7 @@ export const PealCallout = <M, A extends View.Children<M> = []>(
       h.div
         .class("flex min-w-0 flex-1 basis-60 items-start gap-3")
         .children(
-          PealIcon(h, icon, cx("mt-0.5 h-4 w-4 shrink-0", iconClass)),
+          pealIcon(h, icon, cx("mt-0.5 h-4 w-4 shrink-0", iconClass)),
           h.div
             .class("min-w-0 space-y-1")
             .children(

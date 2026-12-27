@@ -224,7 +224,7 @@ describe("views added after events were removed", () => {
         yield* recordThenRemove.pipe(
           Effect.provide(meteringTelling([]).pipe(Layer.provide(platform))),
         );
-        yield* forgetViews(databaseUrl, "Metering");
+        yield* forgetViews(databaseUrl, { model: "Metering" });
         const told: string[] = [];
         yield* Effect.gen(function* () {
           yield* buildsTheViews(told);

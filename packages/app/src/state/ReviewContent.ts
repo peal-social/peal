@@ -1,4 +1,5 @@
 import { SocialPlatform } from "@peal/shared/Platforms";
+import * as Array from "effect/Array";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
@@ -74,7 +75,7 @@ const settingValue = (value: Schema.Json): string => {
   if (Predicate.isString(value) || Predicate.isNumber(value)) {
     return String(value);
   }
-  if (Array.isArray(value) && value.every(Predicate.isString)) {
+  if (globalThis.Array.isArray(value) && value.every(Predicate.isString)) {
     return value.join(", ");
   }
 
@@ -101,7 +102,7 @@ export const toReviewTarget = (target: ReviewTargetSource): ReviewTarget => {
     ...(label !== undefined && label.length > 0 ? { accountLabel: label } : {}),
     ...(Predicate.isString(cover) ? { coverMediaId: cover } : {}),
     firstComment: target.firstComment?.trim() ?? "",
-    ...(target.overrideParts !== undefined && target.overrideParts.length > 0
+    ...(target.overrideParts !== undefined && Array.isReadonlyArrayNonEmpty(target.overrideParts)
       ? { parts: target.overrideParts.map(toReviewPart) }
       : {}),
     platform: target.platform,

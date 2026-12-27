@@ -1,5 +1,5 @@
 import type { PlanTier } from "@peal/shared/Pricing";
-import { cx, PealButton, PealModal, PealPlatformAvatar } from "@peal/ui/app";
+import { cx, pealButton, pealModal, pealPlatformAvatar } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import type { SampleWorkspace } from "../../state/WorkspaceData.ts";
 import { accountLimitOnPlan } from "../../state/WorkspaceData.ts";
@@ -16,14 +16,14 @@ interface KeepAccountsModalOptions<M> {
 }
 
 /** Asks which accounts stay active before a move to a plan that covers fewer of them. */
-export const KeepAccountsModal = <M>(h: Html.H<M>, options: KeepAccountsModalOptions<M>) => {
+export const keepAccountsModal = <M>(h: Html.H<M>, options: KeepAccountsModalOptions<M>) => {
   const limit =
     accountLimitOnPlan(options.workspace, options.tier) ?? options.keptAccountIds.length;
   const { connections } = options.workspace;
   const pausedCount = Math.max(0, connections.length - limit);
   const full = options.keptAccountIds.length >= limit;
 
-  return PealModal(h, {
+  return pealModal(h, {
     children: [
       h.p
         .class("text-[13px] leading-relaxed text-muted-foreground")
@@ -64,7 +64,7 @@ export const KeepAccountsModal = <M>(h: Html.H<M>, options: KeepAccountsModalOpt
                   ),
                 )
                 .children(kept ? "✓" : ""),
-              PealPlatformAvatar(h, { platform: connection.platform }),
+              pealPlatformAvatar(h, { platform: connection.platform }),
               h.span
                 .class("min-w-0 flex-1")
                 .children(
@@ -89,13 +89,13 @@ export const KeepAccountsModal = <M>(h: Html.H<M>, options: KeepAccountsModalOpt
     ],
     description: `${options.planName} covers ${String(limit)} accounts and you have ${String(connections.length)}, so ${String(pausedCount)} will be paused.`,
     footer: [
-      PealButton(h, {
+      pealButton(h, {
         children: [options.submitting ? "Saving…" : `Continue to ${options.planName}`],
         disabled: options.submitting,
         onPress: options.onConfirm,
         variant: "primary",
       }),
-      PealButton(h, {
+      pealButton(h, {
         children: ["Keep current plan"],
         disabled: options.submitting,
         onPress: options.onClose,

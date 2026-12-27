@@ -22,9 +22,9 @@ const normalizePositiveInt = (value: number | null | undefined): number | null =
   return Math.round(value);
 };
 
-const gcd = (a: number, b: number): number => {
-  let x = Math.abs(Math.trunc(a));
-  let y = Math.abs(Math.trunc(b));
+const gcd = (first: number, second: number): number => {
+  let x = Math.abs(Math.trunc(first));
+  let y = Math.abs(Math.trunc(second));
 
   while (y !== 0) {
     const next = x % y;
@@ -43,22 +43,22 @@ export const formatMediaDimensions = (
   width: number | null | undefined,
   height: number | null | undefined,
 ): string => {
-  const w = normalizePositiveInt(width);
-  const h = normalizePositiveInt(height);
+  const pixelWidth = normalizePositiveInt(width);
+  const pixelHeight = normalizePositiveInt(height);
 
-  if (w === null || h === null) {
+  if (pixelWidth === null || pixelHeight === null) {
     return "Original";
   }
 
-  const divisor = gcd(w, h);
-  const rw = w / divisor;
-  const rh = h / divisor;
+  const divisor = gcd(pixelWidth, pixelHeight);
+  const ratioWidth = pixelWidth / divisor;
+  const ratioHeight = pixelHeight / divisor;
 
-  if (rw <= 21 && rh <= 21) {
-    return `${String(w)}×${String(h)} (${String(rw)}:${String(rh)})`;
+  if (ratioWidth <= 21 && ratioHeight <= 21) {
+    return `${String(pixelWidth)}×${String(pixelHeight)} (${String(ratioWidth)}:${String(ratioHeight)})`;
   }
 
-  return `${String(w)}×${String(h)}`;
+  return `${String(pixelWidth)}×${String(pixelHeight)}`;
 };
 
 /**

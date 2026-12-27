@@ -41,8 +41,7 @@ const getPollingStatesForVault = (
 
 const getSocialAccountPollingState = (
   vault: TokenVault["Service"],
-  workspaceId: string,
-  accountRefId: string,
+  { workspaceId, accountRefId }: { readonly workspaceId: string; readonly accountRefId: string },
 ): SocialAccountPollingState | undefined =>
   socialAccountPollingByVault.get(vault)?.get(socialAccountPollingKey(workspaceId, accountRefId));
 
@@ -52,9 +51,15 @@ const getSocialAccountPollingState = (
  */
 export const markSocialAccountPublished = (
   vault: TokenVault["Service"],
-  workspaceId: string,
-  accountRefId: string,
-  publishedAtMs: number,
+  {
+    workspaceId,
+    accountRefId,
+    publishedAtMs,
+  }: {
+    readonly workspaceId: string;
+    readonly accountRefId: string;
+    readonly publishedAtMs: number;
+  },
 ): void => {
   const states = getPollingStatesForVault(vault);
   const key = socialAccountPollingKey(workspaceId, accountRefId);
@@ -65,8 +70,7 @@ export const markSocialAccountPublished = (
 /** Clears cached cadence state so resuming, re-opting in, or reconnecting sweeps immediately. */
 export const forgetSocialAccountPollingState = (
   vault: TokenVault["Service"],
-  workspaceId: string,
-  accountRefId: string,
+  { workspaceId, accountRefId }: { readonly workspaceId: string; readonly accountRefId: string },
 ): void => {
   socialAccountPollingByVault
     .get(vault)
@@ -75,11 +79,19 @@ export const forgetSocialAccountPollingState = (
 
 export const recordSocialAccountSyncSuccess = (
   vault: TokenVault["Service"],
-  workspaceId: string,
-  accountRefId: string,
-  lastSyncedAt: number,
-  newestPostAt: number | undefined,
-  serverScope: Exclude<SocialServerScope, "all">,
+  {
+    workspaceId,
+    accountRefId,
+    lastSyncedAt,
+    newestPostAt,
+    serverScope,
+  }: {
+    readonly workspaceId: string;
+    readonly accountRefId: string;
+    readonly lastSyncedAt: number;
+    readonly newestPostAt: number | undefined;
+    readonly serverScope: Exclude<SocialServerScope, "all">;
+  },
 ): void => {
   const states = getPollingStatesForVault(vault);
   const key = socialAccountPollingKey(workspaceId, accountRefId);
@@ -152,13 +164,20 @@ const isSocialAccountDueForScheduledSync = (
 
 export const shouldSyncSocialAccountNow = (
   vault: TokenVault["Service"],
-  workspaceId: string,
-  accountRefId: string,
-  nowMs: number,
-  respectPollingCadence: boolean | undefined,
+  {
+    workspaceId,
+    accountRefId,
+    nowMs,
+    respectPollingCadence,
+  }: {
+    readonly workspaceId: string;
+    readonly accountRefId: string;
+    readonly nowMs: number;
+    readonly respectPollingCadence: boolean | undefined;
+  },
 ): boolean =>
   respectPollingCadence !== true ||
   isSocialAccountDueForScheduledSync(
-    getSocialAccountPollingState(vault, workspaceId, accountRefId),
+    getSocialAccountPollingState(vault, { workspaceId, accountRefId }),
     nowMs,
   );

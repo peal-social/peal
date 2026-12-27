@@ -39,7 +39,7 @@ const openScreen = ({ path, route }: (typeof screens)[number], status: BatchStat
       Effect.provide([
         Router.memory({ routes: AppRoute, url: path }),
         WorkspaceSnapshotQuery.layerSample,
-        makeAppPersistenceLayer("user_revoke", sample.id),
+        makeAppPersistenceLayer({ userId: "user_revoke", workspaceId: sample.id }),
       ]),
     );
     story.loaded("persistedWorkspace", snapshot);

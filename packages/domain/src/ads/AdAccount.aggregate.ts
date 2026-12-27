@@ -10,6 +10,7 @@ import {
   Iso4217Currency,
 } from "@peal/shared/Ads";
 import { AdAccountId, WorkspaceId } from "@peal/shared/Ids";
+import * as Array from "effect/Array";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -34,6 +35,7 @@ export class InvalidSpendCeiling extends Domain.Rejection("InvalidSpendCeiling")
 export class AdAccountNotApprovedForWrites extends Domain.Rejection(
   "AdAccountNotApprovedForWrites",
 ) {}
+
 export class AdSpendCeilingExceeded extends Domain.Rejection("AdSpendCeilingExceeded", {
   dailyBudgetCapCents: AdCents,
   monthlySpendCeilingCents: AdCents,
@@ -563,7 +565,7 @@ export const withoutChange = (changeIds: readonly string[], changeId: string): r
   changeIds.filter((id) => id !== changeId);
 
 export const isOverlapping = (earlierChangeIds: readonly string[]): boolean =>
-  earlierChangeIds.length > 0;
+  Array.isReadonlyArrayNonEmpty(earlierChangeIds);
 
 /** The change a campaign goes on counting for once a later one is over, or empty. */
 export const lastWaitingChange = (changeIds: readonly string[]): string => changeIds.at(-1) ?? "";
@@ -767,9 +769,15 @@ const baselineOver24h = (
  */
 export const budgetBaselineOver24h = (
   recent: readonly RecentBudgetChange[],
-  change: DailyBudgetChange,
-  max24hBudgetDeltaPct: number,
-  nowMs: number,
+  {
+    change,
+    max24hBudgetDeltaPct,
+    nowMs,
+  }: {
+    readonly change: DailyBudgetChange;
+    readonly max24hBudgetDeltaPct: number;
+    readonly nowMs: number;
+  },
 ): number => {
   const confirmed = baselineOver24h(
     recent.filter((earlier) => earlier.confirmed),
@@ -777,7 +785,11 @@ export const budgetBaselineOver24h = (
     nowMs,
   );
 
-  return exceedsBudgetChangeLimit(confirmed, change.toDailyBudgetCents, max24hBudgetDeltaPct)
+  return exceedsBudgetChangeLimit({
+    baselineMinorUnits: confirmed,
+    maxDeltaPct: max24hBudgetDeltaPct,
+    proposedMinorUnits: change.toDailyBudgetCents,
+  })
     ? confirmed
     : baselineOver24h(recent, change, nowMs);
 };
@@ -785,20 +797,37 @@ export const budgetBaselineOver24h = (
 /** Whether a change, added to every other one in the last 24 hours, moves a budget too far. */
 export const exceeds24hBudgetChange = (
   recent: readonly RecentBudgetChange[],
-  change: DailyBudgetChange,
-  max24hBudgetDeltaPct: number,
-  nowMs: number,
-): boolean =>
-  exceedsBudgetChangeLimit(
-    budgetBaselineOver24h(recent, change, max24hBudgetDeltaPct, nowMs),
-    change.toDailyBudgetCents,
+  {
+    change,
     max24hBudgetDeltaPct,
-  );
+    nowMs,
+  }: {
+    readonly change: DailyBudgetChange;
+    readonly max24hBudgetDeltaPct: number;
+    readonly nowMs: number;
+  },
+): boolean =>
+  exceedsBudgetChangeLimit({
+    baselineMinorUnits: budgetBaselineOver24h(recent, { change, max24hBudgetDeltaPct, nowMs }),
+    maxDeltaPct: max24hBudgetDeltaPct,
+    proposedMinorUnits: change.toDailyBudgetCents,
+  });
+
+/**
+ * Whether a daily budget is above the owner's daily cap. The cap holds for whatever Peal writes, so
+ * lowering a budget to an amount that is still above it is refused too.
+ */
+export const exceedsDailyCap = (
+  dailyBudgetCents: number,
+  ceiling: Pick<AdSpendCeiling, "dailyBudgetCapCents">,
+): boolean => dailyBudgetCents > ceiling.dailyBudgetCapCents;
 
 export const reachedCampaignCreationLimit = (
   createdAtMs: readonly number[],
-  maxCampaignsCreatedPer24h: number,
-  nowMs: number,
+  {
+    maxCampaignsCreatedPer24h,
+    nowMs,
+  }: { readonly maxCampaignsCreatedPer24h: number; readonly nowMs: number },
 ): boolean =>
   createdAtMs.filter((atMs) => atMs > nowMs - DAY_MS).length >= maxCampaignsCreatedPer24h;
 
@@ -942,10 +971,10 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
     RecordAdAccountCleanup,
   ],
   decide: {
-    AdoptAdAccountChangeLimits: Effect.fn(function* (state, cmd) {
+    AdoptAdAccountChangeLimits: Effect.fn(function* (state, command) {
       yield* requireSystem("adopt saved ad change limits");
 
-      if (state._tag !== "Connected" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag !== "Connected" || state.workspaceId !== command.workspaceId) {
         return yield* new AdAccountNotFound();
       }
 
@@ -955,18 +984,18 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
 
       return [
         new AdAccountWritesConfigured({
-          adAccountId: cmd.adAccountId,
+          adAccountId: command.adAccountId,
           ceiling: state.ceiling,
-          changeLimits: cmd.changeLimits,
+          changeLimits: command.changeLimits,
           status: state.status,
-          workspaceId: cmd.workspaceId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    AuthorizeAdAccountWrite: Effect.fn(function* (state, cmd) {
+    AuthorizeAdAccountWrite: Effect.fn(function* (state, command) {
       yield* requireSystem("write to an ad network");
 
-      if (state._tag !== "Connected" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag !== "Connected" || state.workspaceId !== command.workspaceId) {
         return yield* new AdAccountNotFound();
       }
 
@@ -974,28 +1003,28 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         return yield* new AdAccountNotApprovedForWrites();
       }
 
-      if (cmd.dailyBudgetCents > state.ceiling.dailyBudgetCapCents) {
+      if (exceedsDailyCap(command.dailyBudgetCents, state.ceiling)) {
         return yield* new AdSpendCeilingExceeded({
           dailyBudgetCapCents: state.ceiling.dailyBudgetCapCents,
           monthlySpendCeilingCents: state.ceiling.monthlySpendCeilingCents,
-          proposedDailyBudgetCents: cmd.dailyBudgetCents,
+          proposedDailyBudgetCents: command.dailyBudgetCents,
         });
       }
 
-      return awaitsFirstRun(state.committedTargetBudgets, cmd.changeId)
+      return awaitsFirstRun(state.committedTargetBudgets, command.changeId)
         ? [
             new AdAccountWriteStarted({
-              adAccountId: cmd.adAccountId,
-              changeId: cmd.changeId,
-              workspaceId: cmd.workspaceId,
+              adAccountId: command.adAccountId,
+              changeId: command.changeId,
+              workspaceId: command.workspaceId,
             }),
           ]
         : [];
     }),
-    ConfigureAdAccountWrites: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "configure ad write approvals and spend caps");
+    ConfigureAdAccountWrites: Effect.fn(function* (state, command) {
+      yield* requireHumanOwner(command.workspaceId, "configure ad write approvals and spend caps");
 
-      if (state._tag !== "Connected" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag !== "Connected" || state.workspaceId !== command.workspaceId) {
         return yield* new AdAccountNotFound();
       }
 
@@ -1003,42 +1032,44 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         return yield* new AdAccountDisconnectedError();
       }
 
-      if (cmd.dailyBudgetCapCents > cmd.monthlySpendCeilingCents) {
+      if (command.dailyBudgetCapCents > command.monthlySpendCeilingCents) {
         return yield* new InvalidSpendCeiling();
       }
 
-      if (cmd.enableWrites && state.currency === undefined) {
+      if (command.enableWrites && state.currency === undefined) {
         return yield* new AdAccountCurrencyUnknown();
       }
 
       if (
-        cmd.currency !== undefined &&
+        command.currency !== undefined &&
         state.currency !== undefined &&
-        cmd.currency !== state.currency
+        command.currency !== state.currency
       ) {
         return yield* new InvalidSpendCeiling();
       }
 
-      const nextStatus: AdAccountStatus = cmd.enableWrites ? "writesApproved" : "connectedReadOnly";
+      const nextStatus: AdAccountStatus = command.enableWrites
+        ? "writesApproved"
+        : "connectedReadOnly";
 
       return [
         new AdAccountWritesConfigured({
-          adAccountId: cmd.adAccountId,
+          adAccountId: command.adAccountId,
           ceiling: {
             currency: state.currency ?? ("USD" as const),
-            dailyBudgetCapCents: cmd.dailyBudgetCapCents,
-            monthlySpendCeilingCents: cmd.monthlySpendCeilingCents,
+            dailyBudgetCapCents: command.dailyBudgetCapCents,
+            monthlySpendCeilingCents: command.monthlySpendCeilingCents,
           },
-          ...changeLimitsAfter(state, cmd),
+          ...changeLimitsAfter(state, command),
           status: nextStatus,
-          workspaceId: cmd.workspaceId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    ConnectAdAccount: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "connections:manage");
+    ConnectAdAccount: Effect.fn(function* (state, command) {
+      yield* requireWorkspaceAccess(command.workspaceId, "connections:manage");
 
-      if (state._tag === "Connected" && state.workspaceId !== cmd.workspaceId) {
+      if (state._tag === "Connected" && state.workspaceId !== command.workspaceId) {
         return yield* new Forbidden({
           reason: "Ad account belongs to a different workspace.",
         });
@@ -1046,21 +1077,21 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
 
       return [
         new AdAccountConnected({
-          adAccountId: cmd.adAccountId,
-          ...(cmd.currency !== undefined ? { currency: cmd.currency } : {}),
-          defaultAttributionWindow: cmd.defaultAttributionWindow,
-          displayName: cmd.displayName,
-          externalAccountId: cmd.externalAccountId,
-          network: cmd.network,
-          vaultRef: cmd.vaultRef,
-          workspaceId: cmd.workspaceId,
+          adAccountId: command.adAccountId,
+          ...(command.currency !== undefined ? { currency: command.currency } : {}),
+          defaultAttributionWindow: command.defaultAttributionWindow,
+          displayName: command.displayName,
+          externalAccountId: command.externalAccountId,
+          network: command.network,
+          vaultRef: command.vaultRef,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    DisconnectAdAccount: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "disconnect an ad account");
+    DisconnectAdAccount: Effect.fn(function* (state, command) {
+      yield* requireHumanOwner(command.workspaceId, "disconnect an ad account");
 
-      if (state._tag !== "Connected" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag !== "Connected" || state.workspaceId !== command.workspaceId) {
         return yield* new AdAccountNotFound();
       }
 
@@ -1070,112 +1101,114 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
 
       return [
         new AdAccountDisconnected({
-          adAccountId: cmd.adAccountId,
-          workspaceId: cmd.workspaceId,
+          adAccountId: command.adAccountId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    RecordAdAccountCleanup: Effect.fn(function* (state, cmd) {
+    RecordAdAccountCleanup: Effect.fn(function* (state, command) {
       yield* requireSystem("record that an ad account was cleaned up");
 
       // Connected again since, or not cleaned up yet: the list keeps it as it is for the next sweep.
       return state._tag === "Connected" &&
-        state.workspaceId === cmd.workspaceId &&
+        state.workspaceId === command.workspaceId &&
         state.externalAccountId === cleanedUpExternalAccountId &&
         isCleanedUpAdAccount(state)
         ? [
             new AdAccountCleanedUp({
-              adAccountId: cmd.adAccountId,
+              adAccountId: command.adAccountId,
               committedDailyBudgetCents: state.committedDailyBudgetCents,
               ...(state.currency !== undefined ? { currency: state.currency } : {}),
-              workspaceId: cmd.workspaceId,
+              workspaceId: command.workspaceId,
             }),
           ]
         : [];
     }),
-    ReleaseAdAccountCommittedSpend: Effect.fn(function* (state, cmd) {
+    ReleaseAdAccountCommittedSpend: Effect.fn(function* (state, command) {
       yield* requireSystem("release committed ad spend");
 
-      if (state._tag !== "Connected" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag !== "Connected" || state.workspaceId !== command.workspaceId) {
         return yield* new AdAccountNotFound();
       }
 
       const budgets = committedBudgetsOf(state);
-      const currentForTarget = dailyBudgetOf(budgets, cmd.targetRef);
+      const currentForTarget = dailyBudgetOf(budgets, command.targetRef);
 
       if (
-        awaitsChange(state.committedTargetBudgets, cmd.targetRef) ||
-        currentForTarget !== cmd.expectedTargetDailyBudgetCents ||
-        currentForTarget === cmd.restoredTargetDailyBudgetCents
+        awaitsChange(state.committedTargetBudgets, command.targetRef) ||
+        currentForTarget !== command.expectedTargetDailyBudgetCents ||
+        currentForTarget === command.restoredTargetDailyBudgetCents
       ) {
         return [];
       }
 
       return [
         new AdAccountCommittedSpendUpdated({
-          adAccountId: cmd.adAccountId,
+          adAccountId: command.adAccountId,
           committedDailyBudgetCents: totalDailyBudgetWith(
             budgets,
-            cmd.targetRef,
-            cmd.restoredTargetDailyBudgetCents,
+            command.targetRef,
+            command.restoredTargetDailyBudgetCents,
             false,
           ),
-          targetDailyBudgetCents: cmd.restoredTargetDailyBudgetCents,
-          targetRef: cmd.targetRef,
-          workspaceId: cmd.workspaceId,
+          targetDailyBudgetCents: command.restoredTargetDailyBudgetCents,
+          targetRef: command.targetRef,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    SettleAdAccountChange: Effect.fn(function* (state, cmd) {
+    SettleAdAccountChange: Effect.fn(function* (state, command) {
       yield* requireSystem("settle an ad change");
 
-      if (state._tag !== "Connected" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag !== "Connected" || state.workspaceId !== command.workspaceId) {
         return yield* new AdAccountNotFound();
       }
 
       const budgets = committedBudgetsOf(state);
       const settled = {
-        budgetChanged: cmd.budgetChanged,
-        changeId: cmd.changeId,
-        recordedEarlier: cmd.recordedEarlier === true,
-        targetRef: cmd.targetRef,
+        budgetChanged: command.budgetChanged,
+        changeId: command.changeId,
+        recordedEarlier: command.recordedEarlier === true,
+        targetRef: command.targetRef,
       };
 
       return [
         ...(isOpenChange(budgets, state.recentBudgetChanges, settled)
           ? [
               new AdAccountChangeSettled({
-                adAccountId: cmd.adAccountId,
-                ...(cmd.budgetChanged !== undefined ? { budgetChanged: cmd.budgetChanged } : {}),
-                changeId: cmd.changeId,
-                ...(cmd.recordedEarlier === true ? { recordedEarlier: true as const } : {}),
-                targetRef: cmd.targetRef,
-                workspaceId: cmd.workspaceId,
+                adAccountId: command.adAccountId,
+                ...(command.budgetChanged !== undefined
+                  ? { budgetChanged: command.budgetChanged }
+                  : {}),
+                changeId: command.changeId,
+                ...(command.recordedEarlier === true ? { recordedEarlier: true as const } : {}),
+                targetRef: command.targetRef,
+                workspaceId: command.workspaceId,
               }),
             ]
           : []),
-        ...(cmd.dailyBudgetCents !== undefined &&
-        settlesOnAnotherBudget(budgets, settled, cmd.dailyBudgetCents)
+        ...(command.dailyBudgetCents !== undefined &&
+        settlesOnAnotherBudget(budgets, settled, command.dailyBudgetCents)
           ? [
               new AdAccountCommittedSpendUpdated({
-                adAccountId: cmd.adAccountId,
+                adAccountId: command.adAccountId,
                 committedDailyBudgetCents: totalDailyBudgetOnceSettled(
                   budgets,
                   settled,
-                  cmd.dailyBudgetCents,
+                  command.dailyBudgetCents,
                 ),
-                targetDailyBudgetCents: cmd.dailyBudgetCents,
-                targetRef: cmd.targetRef,
-                workspaceId: cmd.workspaceId,
+                targetDailyBudgetCents: command.dailyBudgetCents,
+                targetRef: command.targetRef,
+                workspaceId: command.workspaceId,
               }),
             ]
           : []),
       ];
     }),
-    SyncAdAccountMonthSpend: Effect.fn(function* (state, cmd) {
+    SyncAdAccountMonthSpend: Effect.fn(function* (state, command) {
       yield* requireSystem("sync ad account spend");
 
-      if (state._tag !== "Connected" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag !== "Connected" || state.workspaceId !== command.workspaceId) {
         return yield* new AdAccountNotFound();
       }
 
@@ -1183,12 +1216,12 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         return yield* new AdAccountDisconnectedError();
       }
 
-      const { running } = cmd;
+      const { running } = command;
       const budgets = committedBudgetsOf(state);
 
       if (
-        state.currentMonthSpendCents === cmd.currentMonthSpendCents &&
-        (cmd.currency === undefined || state.currency === cmd.currency) &&
+        state.currentMonthSpendCents === command.currentMonthSpendCents &&
+        (command.currency === undefined || state.currency === command.currency) &&
         (running === undefined || isSameRead(budgets, state.runningBudgetsRead, running))
       ) {
         return [];
@@ -1208,10 +1241,10 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
                 running,
               }
             : {}),
-          adAccountId: cmd.adAccountId,
-          ...(cmd.currency !== undefined ? { currency: cmd.currency } : {}),
-          currentMonthSpendCents: cmd.currentMonthSpendCents,
-          workspaceId: cmd.workspaceId,
+          adAccountId: command.adAccountId,
+          ...(command.currency !== undefined ? { currency: command.currency } : {}),
+          currentMonthSpendCents: command.currentMonthSpendCents,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
@@ -1460,7 +1493,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         state.ceiling.dailyBudgetCapCents === 0 &&
         state.ceiling.monthlySpendCeilingCents === 0),
   },
-  keyOf: (cmd) => cmd.adAccountId,
+  keyOf: (command) => command.adAccountId,
   reply: {
     ConnectAdAccount: (state) => ({
       adAccountId: state._tag === "Connected" ? state.adAccountId : AdAccountId.make("absent"),

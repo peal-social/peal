@@ -19,7 +19,7 @@ const KINDS_RUN_AS_WRITTEN: ReadonlySet<AdChangeKind> = new Set([
  */
 const describeProposer = (actor: Actor | undefined, proposal: AdChangeProposalRecord): string => {
   if (actor?._tag !== "Member" || actor.userId !== proposal.proposedByUserId) {
-    return "unknown";
+    return "Unknown";
   }
 
   const recorded = proposal.proposedByCredentialId;
@@ -28,12 +28,17 @@ const describeProposer = (actor: Actor | undefined, proposal: AdChangeProposalRe
     Match.tagsExhaustive({
       ApiKey: ({ apiKeyId }) =>
         apiKeyId === recorded
-          ? `an agent or app using API key ${plainMailText(apiKeyId, 120)}`
-          : "unknown",
+          ? `An agent or app using API key ${plainMailText(apiKeyId, 120)}`
+          : "Unknown",
       OAuthMcp: ({ clientId }) =>
-        clientId === recorded ? `an agent connected as ${plainMailText(clientId, 120)}` : "unknown",
-      Session: () =>
-        recorded === undefined ? `${actor.email ?? actor.userId} (team member)` : "unknown",
+        clientId === recorded ? `An agent connected as ${plainMailText(clientId, 120)}` : "Unknown",
+      Session: () => {
+        if (recorded !== undefined) {
+          return "Unknown";
+        }
+
+        return actor.email === undefined ? "A team member" : `${actor.email} (team member)`;
+      },
     }),
   );
 };

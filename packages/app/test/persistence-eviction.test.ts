@@ -5,6 +5,7 @@ import { Query, Router } from "effect/ui";
 import { Story } from "effect/ui/testing";
 import { App, AppMessage } from "../src/App.ts";
 import { AppNavigation } from "../src/app/AppHelpers.ts";
+import type { PersistedSessionScope } from "../src/persistence/AppPersistence.ts";
 import {
   ANALYTICS_CONSENT_STORAGE_KEY,
   clearAllUserPersistence,
@@ -24,16 +25,16 @@ import {
 } from "../src/state/WorkspaceData.ts";
 import { makeMemoryStorage, withLiveBrowser } from "./live-browser.ts";
 
-const queryKeyFor = (userId: string, workspaceId: string, argsWorkspaceId = workspaceId): string =>
+const queryKeyFor = (scope: PersistedSessionScope, argsWorkspaceId = scope.workspaceId): string =>
   JSON.stringify([
-    persistencePrefixFor(userId, workspaceId),
+    persistencePrefixFor(scope.userId, scope.workspaceId),
     "peal/WorkspaceSnapshotQuery",
     JSON.stringify({ workspaceId: argsWorkspaceId }),
   ]);
 
-const makeSessionQueryLayer = (userId: string, workspaceId: string, storage: Storage) =>
+const makeSessionQueryLayer = (scope: PersistedSessionScope, storage: Storage) =>
   Layer.merge(WorkspaceSnapshotQuery.layerSample, Query.layer()).pipe(
-    Layer.provide(makeAppPersistenceLayer(userId, workspaceId, storage)),
+    Layer.provide(makeAppPersistenceLayer(scope, storage)),
   );
 
 describe("localStorage workspace cache eviction and unauthenticated persistence guard", () => {
@@ -56,9 +57,18 @@ describe("localStorage workspace cache eviction and unauthenticated persistence 
           ],
           ["peal:u1:ws1:meta", JSON.stringify({ logoColor: "#415eee" })],
           ["peal:u1:ws10:meta", JSON.stringify({ logoColor: "#111111" })],
-          [queryKeyFor("u1", "ws10"), '{"version":"2.3.0","timestamp":1,"savedAt":1,"value":{}}'],
-          [queryKeyFor("u1", "ws2"), '{"version":"2.3.0","timestamp":1,"savedAt":1,"value":{}}'],
-          [queryKeyFor("u2", "ws1"), '{"version":"2.3.0","timestamp":1,"savedAt":1,"value":{}}'],
+          [
+            queryKeyFor({ userId: "u1", workspaceId: "ws10" }),
+            '{"version":"2.3.0","timestamp":1,"savedAt":1,"value":{}}',
+          ],
+          [
+            queryKeyFor({ userId: "u1", workspaceId: "ws2" }),
+            '{"version":"2.3.0","timestamp":1,"savedAt":1,"value":{}}',
+          ],
+          [
+            queryKeyFor({ userId: "u2", workspaceId: "ws1" }),
+            '{"version":"2.3.0","timestamp":1,"savedAt":1,"value":{}}',
+          ],
           ['["other","key"]', "keep"],
           ["[broken-json", "keep"],
         ]);
@@ -66,25 +76,28 @@ describe("localStorage workspace cache eviction and unauthenticated persistence 
 
         // Run a real QueryPersistence.layerKvs write and close its scope so it flushes to storage.
         yield* WorkspaceSnapshotQuery.get({ workspaceId: "ws1" }).pipe(
-          Effect.provide(makeSessionQueryLayer("u1", "ws1", storage)),
+          Effect.provide(makeSessionQueryLayer({ userId: "u1", workspaceId: "ws1" }, storage)),
         );
 
-        const persistedKey = queryKeyFor("u1", "ws1");
+        const persistedKey = queryKeyFor({ userId: "u1", workspaceId: "ws1" });
         assert.isTrue(
           local.has(persistedKey),
           "QueryPersistence.layerKvs should write JSON-array key for authenticated user+workspace",
         );
 
-        const removedCount = clearWorkspacePersistence("u1", "ws1", storage);
+        const removedCount = clearWorkspacePersistence(
+          { userId: "u1", workspaceId: "ws1" },
+          storage,
+        );
         assert.equal(removedCount, 2);
         assert.isFalse(local.has(persistedKey));
         assert.isFalse(local.has("peal:u1:ws1:meta"));
 
         // Preserves sibling workspace (including prefix-similar ws10), other user, global prefs, and foreign keys.
         assert.isTrue(local.has("peal:u1:ws10:meta"));
-        assert.isTrue(local.has(queryKeyFor("u1", "ws10")));
-        assert.isTrue(local.has(queryKeyFor("u1", "ws2")));
-        assert.isTrue(local.has(queryKeyFor("u2", "ws1")));
+        assert.isTrue(local.has(queryKeyFor({ userId: "u1", workspaceId: "ws10" })));
+        assert.isTrue(local.has(queryKeyFor({ userId: "u1", workspaceId: "ws2" })));
+        assert.isTrue(local.has(queryKeyFor({ userId: "u2", workspaceId: "ws1" })));
         assert.strictEqual(local.get(THEME_STORAGE_KEY), "dark");
         assert.strictEqual(local.get(ONBOARDING_STORAGE_KEY), "creator");
         assert.strictEqual(local.get(DEFAULT_WORKSPACE_STORAGE_KEY), "northstar");
@@ -99,23 +112,23 @@ describe("localStorage workspace cache eviction and unauthenticated persistence 
       [THEME_STORAGE_KEY, "light"],
       [ANALYTICS_CONSENT_STORAGE_KEY, '{"choice":"granted"}'],
       ["peal:u1:ws1:meta", '{"logoColor":"#415eee"}'],
-      [queryKeyFor("u1", "ws1"), '{"value":{}}'],
-      [queryKeyFor("u1", "ws2"), '{"value":{}}'],
+      [queryKeyFor({ userId: "u1", workspaceId: "ws1" }), '{"value":{}}'],
+      [queryKeyFor({ userId: "u1", workspaceId: "ws2" }), '{"value":{}}'],
       ["peal:u10:ws1:meta", '{"logoColor":"#222222"}'],
-      [queryKeyFor("u10", "ws1"), '{"value":{}}'],
-      [queryKeyFor("u2", "ws1"), '{"value":{}}'],
+      [queryKeyFor({ userId: "u10", workspaceId: "ws1" }), '{"value":{}}'],
+      [queryKeyFor({ userId: "u2", workspaceId: "ws1" }), '{"value":{}}'],
     ]);
     const storage = makeMemoryStorage(local);
 
     const removedCount = clearUserPersistence("u1", storage);
     assert.equal(removedCount, 3);
     assert.isFalse(local.has("peal:u1:ws1:meta"));
-    assert.isFalse(local.has(queryKeyFor("u1", "ws1")));
-    assert.isFalse(local.has(queryKeyFor("u1", "ws2")));
+    assert.isFalse(local.has(queryKeyFor({ userId: "u1", workspaceId: "ws1" })));
+    assert.isFalse(local.has(queryKeyFor({ userId: "u1", workspaceId: "ws2" })));
 
     assert.isTrue(local.has("peal:u10:ws1:meta"));
-    assert.isTrue(local.has(queryKeyFor("u10", "ws1")));
-    assert.isTrue(local.has(queryKeyFor("u2", "ws1")));
+    assert.isTrue(local.has(queryKeyFor({ userId: "u10", workspaceId: "ws1" })));
+    assert.isTrue(local.has(queryKeyFor({ userId: "u2", workspaceId: "ws1" })));
     assert.strictEqual(local.get(THEME_STORAGE_KEY), "light");
     assert.isTrue(local.has(ANALYTICS_CONSENT_STORAGE_KEY));
   });
@@ -127,9 +140,9 @@ describe("localStorage workspace cache eviction and unauthenticated persistence 
       [DEFAULT_WORKSPACE_STORAGE_KEY, "acme"],
       [ANALYTICS_CONSENT_STORAGE_KEY, '{"choice":"declined"}'],
       ["peal:u1:ws1:meta", '{"logoColor":"#415eee"}'],
-      [queryKeyFor("u1", "ws1"), '{"value":{}}'],
-      [queryKeyFor("u2", "ws9"), '{"value":{}}'],
-      [queryKeyFor("anonymous", "pending", ""), '{"value":{}}'],
+      [queryKeyFor({ userId: "u1", workspaceId: "ws1" }), '{"value":{}}'],
+      [queryKeyFor({ userId: "u2", workspaceId: "ws9" }), '{"value":{}}'],
+      [queryKeyFor({ userId: "anonymous", workspaceId: "pending" }, ""), '{"value":{}}'],
       ['["other","key"]', "keep"],
     ]);
     const storage = makeMemoryStorage(local);
@@ -151,13 +164,15 @@ describe("localStorage workspace cache eviction and unauthenticated persistence 
       const storage = makeMemoryStorage(local);
 
       yield* WorkspaceSnapshotQuery.get({ workspaceId: "" }).pipe(
-        Effect.provide(makeSessionQueryLayer("anonymous", "pending", storage)),
+        Effect.provide(
+          makeSessionQueryLayer({ userId: "anonymous", workspaceId: "pending" }, storage),
+        ),
       );
       yield* WorkspaceSnapshotQuery.get({ workspaceId: "" }).pipe(
-        Effect.provide(makeSessionQueryLayer("u1", "pending", storage)),
+        Effect.provide(makeSessionQueryLayer({ userId: "u1", workspaceId: "pending" }, storage)),
       );
       yield* WorkspaceSnapshotQuery.get({ workspaceId: "" }).pipe(
-        Effect.provide(makeSessionQueryLayer("", "", storage)),
+        Effect.provide(makeSessionQueryLayer({ userId: "", workspaceId: "" }, storage)),
       );
 
       assert.deepStrictEqual(
@@ -177,7 +192,9 @@ describe("localStorage workspace cache eviction and unauthenticated persistence 
 
         yield* Effect.scoped(
           Effect.gen(function* () {
-            const env = yield* Layer.build(makeSessionQueryLayer("u1", "ws1", storage));
+            const env = yield* Layer.build(
+              makeSessionQueryLayer({ userId: "u1", workspaceId: "ws1" }, storage),
+            );
             yield* WorkspaceSnapshotQuery.get({ workspaceId: "ws1" }).pipe(Effect.provide(env));
             // Evict while the batched write is still pending before scope close flushes.
             clearUserPersistence("u1", storage);
@@ -207,7 +224,7 @@ describe("localStorage workspace cache eviction and unauthenticated persistence 
           Layer.mergeAll(
             Router.memory({ routes: AppRoute, url }),
             WorkspaceSnapshotQuery.layerSample,
-            makeAppPersistenceLayer(userId, workspaceId),
+            makeAppPersistenceLayer({ userId, workspaceId }),
           );
 
         // 1. Sign-out evicts signed-in user's JSON-array QueryPersistence key while keeping other user + prefs.
@@ -215,8 +232,8 @@ describe("localStorage workspace cache eviction and unauthenticated persistence 
           [THEME_STORAGE_KEY, "dark"],
           [ANALYTICS_CONSENT_STORAGE_KEY, '{"choice":"declined"}'],
           [`peal:${userId}:${workspaceId}:meta`, '{"logoColor":"#415eee"}'],
-          [queryKeyFor(userId, workspaceId), '{"value":{}}'],
-          [queryKeyFor("other_user", "ws_other"), '{"value":{}}'],
+          [queryKeyFor({ userId, workspaceId }), '{"value":{}}'],
+          [queryKeyFor({ userId: "other_user", workspaceId: "ws_other" }), '{"value":{}}'],
         ]);
 
         const signOutStory = yield* Story.make(App, {
@@ -240,18 +257,20 @@ describe("localStorage workspace cache eviction and unauthenticated persistence 
         signOutStory.resolve(AppNavigation.Login.replace(), "navigated");
         signOutStory.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
 
-        assert.isFalse(signOutLocal.has(queryKeyFor(userId, workspaceId)));
+        assert.isFalse(signOutLocal.has(queryKeyFor({ userId, workspaceId })));
         assert.isFalse(signOutLocal.has(`peal:${userId}:${workspaceId}:meta`));
-        assert.isTrue(signOutLocal.has(queryKeyFor("other_user", "ws_other")));
+        assert.isTrue(
+          signOutLocal.has(queryKeyFor({ userId: "other_user", workspaceId: "ws_other" })),
+        );
         assert.strictEqual(signOutLocal.get(THEME_STORAGE_KEY), "dark");
         assert.isTrue(signOutLocal.has(ANALYTICS_CONSENT_STORAGE_KEY));
 
         // 2. Session expiry evicts ALL users' JSON-array QueryPersistence keys.
         const expiryLocal = new Map<string, string>([
           [THEME_STORAGE_KEY, "dark"],
-          [queryKeyFor(userId, workspaceId), '{"value":{}}'],
-          [queryKeyFor("other_user", "ws_other"), '{"value":{}}'],
-          [queryKeyFor("anonymous", "pending", ""), '{"value":{}}'],
+          [queryKeyFor({ userId, workspaceId }), '{"value":{}}'],
+          [queryKeyFor({ userId: "other_user", workspaceId: "ws_other" }), '{"value":{}}'],
+          [queryKeyFor({ userId: "anonymous", workspaceId: "pending" }, ""), '{"value":{}}'],
         ]);
 
         const expiryStory = yield* Story.make(App, {
@@ -293,7 +312,7 @@ describe("localStorage workspace cache eviction and unauthenticated persistence 
         const deleteLocal = new Map<string, string>([
           [THEME_STORAGE_KEY, "dark"],
           [ANALYTICS_CONSENT_STORAGE_KEY, '{"choice":"granted"}'],
-          [queryKeyFor(userId, workspaceId), '{"value":{}}'],
+          [queryKeyFor({ userId, workspaceId }), '{"value":{}}'],
         ]);
 
         const deleteStory = yield* Story.make(App, {

@@ -22,6 +22,7 @@ export const isUnkeptInput = (object: string, key: string): boolean =>
 export const maxUnlistedSources = 1000;
 
 const PerSource = Schema.Record(Schema.String, Schema.Unknown);
+
 const ViewSnapshot = Schema.Struct({
   checkpoints: PerSource,
   emitted: Schema.optionalKey(PerSource),
@@ -29,6 +30,7 @@ const ViewSnapshot = Schema.Struct({
   last: Schema.optionalKey(Schema.Struct({ stream: Schema.String })),
   state: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)),
 });
+
 const decodeViewSnapshot = Schema.decodeUnknownOption(ViewSnapshot);
 const isList = Schema.is(PerSource);
 const hasRevisions = Schema.is(Schema.Struct({ taken: PerSource }));
@@ -66,7 +68,15 @@ const withRecentRevisions = <Value>(value: Value): Value => {
  * `maxUnlistedSources` others. All it is for is to skip an event that is delivered twice. The
  * rewrites it took are kept in bounds in the same way.
  */
-export const withRecentSources = <Value>(object: string, key: string, value: Value): Value => {
+export const withRecentSources = <Value>({
+  object,
+  key,
+  value,
+}: {
+  readonly object: string;
+  readonly key: string;
+  readonly value: Value;
+}): Value => {
   if ((key !== "snapshot" && key !== "revs") || !viewObject.test(object)) {
     return value;
   }

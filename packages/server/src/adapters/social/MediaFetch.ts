@@ -107,24 +107,24 @@ export const fetchMediaBytes = (
 
     const safeUrl = yield* validateOutboundUrl(url).pipe(
       Effect.mapError(
-        (err) =>
+        (error) =>
           new SocialAdapterError({
             kind: "media_rejected",
             platform,
-            reason: `Blocked unsafe media URL: ${err.reason}`,
+            reason: `Blocked unsafe media URL: ${error.reason}`,
           }),
       ),
     );
 
     const response = yield* httpClient.execute(HttpClientRequest.get(safeUrl.toString())).pipe(
       Effect.provideService(OutboundByteLimit, maxBytes),
-      Effect.mapError((err) =>
-        maxBytes < allowedBytes && isResponseTooLarge(err)
+      Effect.mapError((error) =>
+        maxBytes < allowedBytes && isResponseTooLarge(error)
           ? largerThanRecorded
           : new SocialAdapterError({
               kind: "pre_publish_error",
               platform,
-              reason: `Failed to download media bytes: ${describeHttpFailure(err)}`,
+              reason: `Failed to download media bytes: ${describeHttpFailure(error)}`,
             }),
       ),
     );
@@ -151,11 +151,11 @@ export const fetchMediaBytes = (
 
     const buffer = yield* response.arrayBuffer.pipe(
       Effect.mapError(
-        (err) =>
+        (error) =>
           new SocialAdapterError({
             kind: "pre_publish_error",
             platform,
-            reason: `Failed to buffer media response: ${describeHttpFailure(err)}`,
+            reason: `Failed to buffer media response: ${describeHttpFailure(error)}`,
           }),
       ),
     );
@@ -194,11 +194,11 @@ export const uploadBinaryPut = (
   Effect.gen(function* () {
     const safeUploadUrl = yield* validateOutboundUrl(uploadUrl).pipe(
       Effect.mapError(
-        (err) =>
+        (error) =>
           new SocialAdapterError({
             kind: "media_rejected",
             platform,
-            reason: `Blocked unsafe upload URL: ${err.reason}`,
+            reason: `Blocked unsafe upload URL: ${error.reason}`,
           }),
       ),
     );
@@ -216,11 +216,11 @@ export const uploadBinaryPut = (
 
     const response = yield* httpClient.execute(request).pipe(
       Effect.mapError(
-        (err) =>
+        (error) =>
           new SocialAdapterError({
             kind: "pre_publish_error",
             platform,
-            reason: `Binary upload PUT failed: ${describeHttpFailure(err)}`,
+            reason: `Binary upload PUT failed: ${describeHttpFailure(error)}`,
           }),
       ),
     );

@@ -1,7 +1,8 @@
-import { currencyOffset, exceedsSpendCeiling, majorDecimalToMinorUnits } from "@peal/shared/Ads";
+import { currencyOffset, majorDecimalToMinorUnits } from "@peal/shared/Ads";
 import { formatMinorCurrency } from "@peal/ui/app";
 import { Command } from "effect/ui";
-import { adChangeAddsSpend, validateAdAccountCapDrafts } from "../../features/ads/AdsView.ts";
+import { resolveProposalBlocker } from "../../features/ads/AdProposalCheck.ts";
+import { validateAdAccountCapDrafts } from "../../features/ads/AdsView.ts";
 import { ANALYTICS_PAGE_SIZE, buildOrganicCsv } from "../../features/analytics/AnalyticsView.ts";
 import { workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
 import type { SampleChangeProposal, SampleWorkspace } from "../../state/WorkspaceData.ts";
@@ -19,7 +20,6 @@ import {
   activeWorkspaceOf,
   appendToast,
   AppNavigation,
-  remainingDaysInCurrentUtcMonth,
   updateActiveWorkspace,
 } from "../AppHelpers.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
@@ -27,54 +27,6 @@ import { AppMessage, isLiveMutating, mapRemoteAction, triggerCsvBlobDownload } f
 
 const defaultBoostDailyMinorUnits = (currency: string): number =>
   majorDecimalToMinorUnits(currencyOffset(currency) === 1 ? 5000 : 50, currency);
-
-const resolveApprovalBlockerToast = (
-  account: SampleWorkspace["adAccounts"][number] | undefined,
-  target: SampleChangeProposal,
-): { readonly description: string; readonly title: string } | null => {
-  if (account === undefined) {
-    return {
-      description: "Connect the ad account under Accounts, then approve.",
-      title: "Ad account not connected",
-    };
-  }
-
-  if (account.currency === null) {
-    return {
-      description: "Reconnect the ad account so Peal can read its currency, then approve.",
-      title: "Currency unknown. Reconnect this account",
-    };
-  }
-
-  if (account.status !== "writesApproved") {
-    return {
-      description: 'Turn on "Allow changes" for this account, then approve.',
-      title: "Account is read-only",
-    };
-  }
-
-  const remainingDays = remainingDaysInCurrentUtcMonth();
-  if (
-    adChangeAddsSpend(target) &&
-    exceedsSpendCeiling(
-      {
-        currency: account.currency,
-        dailyBudgetCapCents: account.dailyBudgetCapCents,
-        monthlySpendCeilingCents: account.monthlySpendCeilingCents,
-      },
-      target.proposedDailyBudgetCents,
-      account.currentMonthSpendCents,
-      remainingDays,
-    )
-  ) {
-    return {
-      description: `${formatMinorCurrency(target.proposedDailyBudgetCents, account.currency)}/day exceeds ${account.name} limits.`,
-      title: "Over the spending limit",
-    };
-  }
-
-  return null;
-};
 
 type ValidatedAdAccountCapsResult =
   | {
@@ -115,18 +67,20 @@ const extractCapParseError = (
 
 const resolveValidatedAdAccountCaps = (
   account: SampleWorkspace["adAccounts"][number],
-  dailyDraft: string | undefined,
-  monthlyDraft: string | undefined,
+  {
+    dailyDraft,
+    monthlyDraft,
+  }: { readonly dailyDraft: string | undefined; readonly monthlyDraft: string | undefined },
 ): ValidatedAdAccountCapsResult => {
   if (account.currency === null) {
     return {
       description: "Reconnect this ad account, then set its caps.",
       ok: false,
-      title: "Currency unknown. Reconnect this account",
+      title: "Currency unknown",
     };
   }
 
-  const validation = validateAdAccountCapDrafts(account, dailyDraft, monthlyDraft);
+  const validation = validateAdAccountCapDrafts(account, { dailyDraft, monthlyDraft });
   const { dailyResult, monthlyResult } = validation;
   const draftError = extractCapDraftError(validation);
   if (draftError !== null || dailyResult === null || monthlyResult === null) {
@@ -159,10 +113,17 @@ const parseMinorUnitCaps = (
 
 const applyUpdatedAdAccountCaps = (
   $: AppUpdate<"SavedAdAccountCaps">,
-  workspaceId: string,
-  account: SampleWorkspace["adAccounts"][number],
-  dailyBudgetCapCents: number,
-  monthlySpendCeilingCents: number,
+  {
+    account,
+    dailyBudgetCapCents,
+    monthlySpendCeilingCents,
+    workspaceId,
+  }: {
+    readonly account: SampleWorkspace["adAccounts"][number];
+    readonly dailyBudgetCapCents: number;
+    readonly monthlySpendCeilingCents: number;
+    readonly workspaceId: string;
+  },
 ) => {
   const seq = $.model.nextSeq;
   const { [account.id]: _clearedDaily, ...remainingDailyCapDrafts } = $.model.adDailyCapDrafts;
@@ -173,9 +134,9 @@ const applyUpdatedAdAccountCaps = (
     adDailyCapDrafts: remainingDailyCapDrafts,
     adMonthlyCeilingDrafts: remainingMonthlyCeilingDrafts,
     nextSeq: seq + 1,
-    snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-      ...ws,
-      adAccounts: ws.adAccounts.map((item) =>
+    snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+      ...workspace,
+      adAccounts: workspace.adAccounts.map((item) =>
         item.id === account.id ? { ...item, dailyBudgetCapCents, monthlySpendCeilingCents } : item,
       ),
     })),
@@ -190,7 +151,7 @@ const applyUpdatedAdAccountCaps = (
         enableWrites: account.status === "writesApproved",
         monthlySpendCeilingCents,
         workspaceId,
-      }).pipe(Command.map((res) => mapRemoteAction(res))),
+      }).pipe(Command.map((result) => mapRemoteAction(result))),
     );
   }
 
@@ -211,7 +172,7 @@ export const adsHandlers = {
 
     const account = workspace.adAccounts.find((item) => item.id === target.adAccountId);
     const seq = $.model.nextSeq;
-    const blocker = resolveApprovalBlockerToast(account, target);
+    const blocker = resolveProposalBlocker(target, account);
 
     if (blocker !== null || account === undefined) {
       return $.evolve({
@@ -221,7 +182,7 @@ export const adsHandlers = {
           seq,
           blocker?.title ?? "Ad account not connected",
           "warning",
-          blocker?.description,
+          blocker?.body,
         ),
       });
     }
@@ -236,11 +197,11 @@ export const adsHandlers = {
           proposalId,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: res.ok ? "Change approved" : null,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
+              successMessage: result.ok ? "Change approved" : null,
             }),
           ),
         ),
@@ -249,9 +210,9 @@ export const adsHandlers = {
 
     return $.evolve({
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        changeProposals: ws.changeProposals.map((proposal) =>
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        changeProposals: workspace.changeProposals.map((proposal) =>
           proposal.id === proposalId
             ? {
                 ...proposal,
@@ -337,8 +298,8 @@ export const adsHandlers = {
 
     const next = $.evolve({
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
         xBillingMode: mode,
       })),
       toasts: appendToast($.model.toasts, seq, "X app changed", "success"),
@@ -351,10 +312,10 @@ export const adsHandlers = {
           monthlyCapCents: workspace.xMonthlyCapCents,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               successMessage: null,
             }),
           ),
@@ -403,7 +364,7 @@ export const adsHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "Currency unknown. Reconnect this account",
+          "Currency unknown",
           "warning",
           "Reconnect your Meta Ads account under Accounts, then boost the post.",
         ),
@@ -436,11 +397,11 @@ export const adsHandlers = {
           targetRef: `adset_boost_${post.id}`,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: res.ok ? "Boost sent for approval" : null,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
+              successMessage: result.ok ? "Boost sent for approval" : null,
             }),
           ),
         ),
@@ -471,9 +432,9 @@ export const adsHandlers = {
       adsTab: "queue" as const,
       boostPostId: null,
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        changeProposals: [proposal, ...ws.changeProposals],
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        changeProposals: [proposal, ...workspace.changeProposals],
       })),
       toasts: appendToast($.model.toasts, seq, "Boost sent for approval", "info"),
     });
@@ -488,9 +449,9 @@ export const adsHandlers = {
 
     const next = $.evolve({
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        adAccounts: ws.adAccounts.filter((acct) => acct.id !== accountId),
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        adAccounts: workspace.adAccounts.filter((account) => account.id !== accountId),
       })),
       toasts: appendToast($.model.toasts, seq, "Ad account disconnected", "info"),
     });
@@ -501,10 +462,10 @@ export const adsHandlers = {
           adAccountId: accountId,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               successMessage: null,
             }),
           ),
@@ -565,9 +526,9 @@ export const adsHandlers = {
 
     const next = $.evolve({
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        changeProposals: ws.changeProposals.map((proposal) =>
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        changeProposals: workspace.changeProposals.map((proposal) =>
           proposal.id === proposalId ? { ...proposal, status: "rejected" as const } : proposal,
         ),
       })),
@@ -581,10 +542,10 @@ export const adsHandlers = {
           reason: "Rejected by an owner",
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               successMessage: null,
             }),
           ),
@@ -614,11 +575,11 @@ export const adsHandlers = {
               proposalId,
               workspaceId: workspace.id,
             }).pipe(
-              Command.map((res) =>
+              Command.map((result) =>
                 AppMessage.RemoteActionCompleted({
-                  error: res.ok ? null : res.error,
-                  ok: res.ok,
-                  successMessage: res.ok ? "Rollback started" : null,
+                  error: result.ok ? null : result.error,
+                  ok: result.ok,
+                  successMessage: result.ok ? "Rollback started" : null,
                 }),
               ),
             ),
@@ -627,9 +588,9 @@ export const adsHandlers = {
 
     return $.evolve({
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        changeProposals: ws.changeProposals.map((proposal) =>
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        changeProposals: workspace.changeProposals.map((proposal) =>
           proposal.id === proposalId
             ? {
                 ...proposal,
@@ -653,11 +614,10 @@ export const adsHandlers = {
       return $.model;
     }
 
-    const resolved = resolveValidatedAdAccountCaps(
-      account,
-      $.model.adDailyCapDrafts[accountId],
-      $.model.adMonthlyCeilingDrafts[accountId],
-    );
+    const resolved = resolveValidatedAdAccountCaps(account, {
+      dailyDraft: $.model.adDailyCapDrafts[accountId],
+      monthlyDraft: $.model.adMonthlyCeilingDrafts[accountId],
+    });
     if (!resolved.ok) {
       const seq = $.model.nextSeq;
 
@@ -667,13 +627,12 @@ export const adsHandlers = {
       });
     }
 
-    return applyUpdatedAdAccountCaps(
-      $,
-      workspace.id,
+    return applyUpdatedAdAccountCaps($, {
       account,
-      resolved.dailyBudgetCapCents,
-      resolved.monthlySpendCeilingCents,
-    );
+      dailyBudgetCapCents: resolved.dailyBudgetCapCents,
+      monthlySpendCeilingCents: resolved.monthlySpendCeilingCents,
+      workspaceId: workspace.id,
+    });
   },
 
   ToggledAdAccountWrites: (
@@ -689,7 +648,7 @@ export const adsHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "Currency unknown. Reconnect this account",
+          "Currency unknown",
           "warning",
           "Reconnect this ad account first.",
         ),
@@ -698,9 +657,9 @@ export const adsHandlers = {
 
     const next = $.evolve({
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        adAccounts: ws.adAccounts.map((item) =>
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        adAccounts: workspace.adAccounts.map((item) =>
           item.id === accountId
             ? {
                 ...item,
@@ -726,10 +685,10 @@ export const adsHandlers = {
           monthlySpendCeilingCents: account.monthlySpendCeilingCents,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               successMessage: null,
             }),
           ),

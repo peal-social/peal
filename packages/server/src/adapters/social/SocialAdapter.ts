@@ -403,9 +403,9 @@ const classifyByMessage = (message: string): SocialAdapterErrorKind => {
   return "network_error";
 };
 
-const formatFallbackValue = (err: DistilledErrorInput): string => {
+const formatFallbackValue = (error: DistilledErrorInput): string => {
   try {
-    const serialized = JSON.stringify(err);
+    const serialized = JSON.stringify(error);
     if (serialized !== undefined && serialized.length > 0 && serialized !== "{}") {
       return serialized;
     }
@@ -420,21 +420,23 @@ const formatFallbackValue = (err: DistilledErrorInput): string => {
  * What went wrong with a request, without its address. Networks and storage sign the addresses files
  * go to, and members read failure reasons.
  */
-export const describeHttpFailure = (err: HttpClientError): string => {
-  const detail = err.reason.description ?? err.reason._tag;
+export const describeHttpFailure = (error: HttpClientError): string => {
+  const detail = error.reason.description ?? error.reason._tag;
 
-  return err.response === undefined ? detail : `${detail} (HTTP ${String(err.response.status)})`;
+  return error.response === undefined
+    ? detail
+    : `${detail} (HTTP ${String(error.response.status)})`;
 };
 
 const formatDistilledReason = (
-  err: DistilledErrorInput,
+  error: DistilledErrorInput,
   structured: typeof StructuredDistilledErrorSchema.Type | undefined,
 ): string => {
-  if (Schema.is(Schema.String)(err)) {
-    return err;
+  if (Schema.is(Schema.String)(error)) {
+    return error;
   }
-  if (isHttpClientError(err)) {
-    return describeHttpFailure(err);
+  if (isHttpClientError(error)) {
+    return describeHttpFailure(error);
   }
 
   if (structured !== undefined) {
@@ -451,11 +453,11 @@ const formatDistilledReason = (
     }
   }
 
-  if (err instanceof Error) {
-    return err.message;
+  if (error instanceof Error) {
+    return error.message;
   }
 
-  return formatFallbackValue(err);
+  return formatFallbackValue(error);
 };
 
 const NestedErrorCauseSchema = Schema.Struct({
@@ -468,8 +470,8 @@ const NestedErrorCauseSchema = Schema.Struct({
  * `OutboundDnsLookupError`, proving no HTTP bytes were sent to the upstream platform.
  * Post-flight and redirect DNS lookup failures remain ambiguous `network_error`s.
  */
-export const isPreFlightDnsLookupError = (err: DistilledErrorInput): boolean => {
-  let current: unknown = err;
+export const isPreFlightDnsLookupError = (error: DistilledErrorInput): boolean => {
+  let current: unknown = error;
   for (let depth = 0; depth < 6; depth += 1) {
     if (Schema.is(OutboundDnsLookupError)(current)) {
       return current.phase === "pre_flight";
@@ -504,18 +506,18 @@ export const isPreFlightDnsLookupError = (err: DistilledErrorInput): boolean => 
 
 export const classifyDistilledError = (
   platform: SocialPlatform,
-  err: DistilledErrorInput,
+  error: DistilledErrorInput,
 ): SocialAdapterError => {
-  if (Schema.is(SocialAdapterError)(err)) {
-    return err;
+  if (Schema.is(SocialAdapterError)(error)) {
+    return error;
   }
 
   const structured = Option.getOrUndefined(
-    Schema.decodeUnknownOption(StructuredDistilledErrorSchema)(err),
+    Schema.decodeUnknownOption(StructuredDistilledErrorSchema)(error),
   );
-  const reason = formatDistilledReason(err, structured);
+  const reason = formatDistilledReason(error, structured);
 
-  if (isPreFlightDnsLookupError(err)) {
+  if (isPreFlightDnsLookupError(error)) {
     return new SocialAdapterError({ kind: "pre_publish_error", platform, reason });
   }
 
@@ -549,14 +551,14 @@ export const classifyDistilledError = (
  * `PostDispatchWorker` releases the publish fingerprint and retries instead of settling as
  * unrecoverable `unconfirmed`.
  */
-export const asPrePublishError = (err: SocialAdapterError): SocialAdapterError =>
-  err.kind === "network_error"
+export const asPrePublishError = (error: SocialAdapterError): SocialAdapterError =>
+  error.kind === "network_error"
     ? new SocialAdapterError({
         kind: "pre_publish_error",
-        platform: err.platform,
-        reason: err.reason,
+        platform: error.platform,
+        reason: error.reason,
       })
-    : err;
+    : error;
 
 /**
  * Shared runner providing credentials + SSRF-guarded `HttpClient` to a `@distilled.cloud/*`
@@ -569,14 +571,14 @@ export const runDistilled = <
   CE extends DistilledErrorInput = never,
 >(
   platform: SocialPlatform,
-  creds: Layer.Layer<C, CE>,
+  credentials: Layer.Layer<C, CE>,
   httpClient: HttpClient.HttpClient,
   effect: Effect.Effect<A, E, C | HttpClient.HttpClient>,
 ): Effect.Effect<A, SocialAdapterError> =>
   effect.pipe(
     Effect.provideService(HttpClient.HttpClient, httpClient),
-    Effect.provide(creds),
-    Effect.mapError((err) => classifyDistilledError(platform, err)),
+    Effect.provide(credentials),
+    Effect.mapError((error) => classifyDistilledError(platform, error)),
   );
 
 /**
@@ -591,11 +593,11 @@ export const runPrePublishDistilled = <
   CE extends DistilledErrorInput = never,
 >(
   platform: SocialPlatform,
-  creds: Layer.Layer<C, CE>,
+  credentials: Layer.Layer<C, CE>,
   httpClient: HttpClient.HttpClient,
   effect: Effect.Effect<A, E, C | HttpClient.HttpClient>,
 ): Effect.Effect<A, SocialAdapterError> =>
-  runDistilled(platform, creds, httpClient, effect).pipe(Effect.mapError(asPrePublishError));
+  runDistilled(platform, credentials, httpClient, effect).pipe(Effect.mapError(asPrePublishError));
 
 export type PollStepResult<A> =
   | { readonly _tag: "done"; readonly value: A }
@@ -614,8 +616,10 @@ export const defaultPollBackoffMs = (attempt: number): number => {
   return 5000;
 };
 
-export const isTransientSocialAdapterError = (err: SocialAdapterError): boolean =>
-  err.kind === "network_error" || err.kind === "pre_publish_error" || err.kind === "rate_limited";
+export const isTransientSocialAdapterError = (error: SocialAdapterError): boolean =>
+  error.kind === "network_error" ||
+  error.kind === "pre_publish_error" ||
+  error.kind === "rate_limited";
 
 /**
  * Polls an asynchronous media container/transcoding job with progressive backoff (~2+ min window

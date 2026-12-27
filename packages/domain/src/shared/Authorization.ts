@@ -127,8 +127,7 @@ export const requireSystem = (
 /** Requires a human browser session (`Session`) with a workspace capability (or `System`). */
 export const requireHumanWorkspaceAccess = (
   workspaceId: WorkspaceId,
-  capability: string,
-  action: string,
+  { action, capability }: { readonly action: string; readonly capability: string },
 ): Effect.Effect<Actor, Forbidden | HumanSessionRequired, CurrentActor> =>
   Effect.gen(function* () {
     const actor = yield* CurrentActor;

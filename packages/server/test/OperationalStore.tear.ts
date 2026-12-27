@@ -153,7 +153,10 @@ const storeHost = host<StoreApp, Act, typeof ReplySchema.Type, Snap>({
       const claimed = await app.runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* OperationalStore;
-          const jobs = yield* store.claimDueJobs("publishPost", 1, action.leaseMs);
+          const jobs = yield* store.claimDueJobs("publishPost", {
+            limit: 1,
+            leaseMs: action.leaseMs,
+          });
           yield* refreshStoreSnapshot(app);
 
           return jobs;
@@ -175,7 +178,11 @@ const storeHost = host<StoreApp, Act, typeof ReplySchema.Type, Snap>({
       const after = await app.runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* OperationalStore;
-          yield* store.completeJob("ws_tear", action.jobId, action.attempts);
+          yield* store.completeJob({
+            workspaceId: "ws_tear",
+            jobId: action.jobId,
+            expectedAttempts: action.attempts,
+          });
           yield* refreshStoreSnapshot(app);
 
           return yield* store.getJob(action.jobId);
@@ -194,7 +201,11 @@ const storeHost = host<StoreApp, Act, typeof ReplySchema.Type, Snap>({
       const after = await app.runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* OperationalStore;
-          yield* store.completeJob("ws_tear", action.jobId, action.staleAttempts);
+          yield* store.completeJob({
+            workspaceId: "ws_tear",
+            jobId: action.jobId,
+            expectedAttempts: action.staleAttempts,
+          });
           yield* refreshStoreSnapshot(app);
 
           return yield* store.getJob(action.jobId);
@@ -213,13 +224,13 @@ const storeHost = host<StoreApp, Act, typeof ReplySchema.Type, Snap>({
       const after = await app.runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* OperationalStore;
-          yield* store.failJob(
-            "ws_tear",
-            action.jobId,
-            "429 rate limited",
-            FIXED_RUN_AT_MS,
-            action.attempts,
-          );
+          yield* store.failJob({
+            workspaceId: "ws_tear",
+            jobId: action.jobId,
+            reason: "429 rate limited",
+            retryAtMs: FIXED_RUN_AT_MS,
+            expectedAttempts: action.attempts,
+          });
           yield* refreshStoreSnapshot(app);
 
           return yield* store.getJob(action.jobId);
@@ -235,7 +246,7 @@ const storeHost = host<StoreApp, Act, typeof ReplySchema.Type, Snap>({
     }
 
     if (action.op === "acquireFp") {
-      const res = await app.runtime.runPromise(
+      const result = await app.runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* OperationalStore;
 
@@ -250,8 +261,8 @@ const storeHost = host<StoreApp, Act, typeof ReplySchema.Type, Snap>({
       );
 
       return {
-        duplicate: res.duplicate,
-        existingPostId: res.existingPostId,
+        duplicate: result.duplicate,
+        existingPostId: result.existingPostId,
         fp: action.fp,
         kind: "fp",
         postId: action.postId,
@@ -287,17 +298,17 @@ const storeHost = host<StoreApp, Act, typeof ReplySchema.Type, Snap>({
 });
 
 export default test<Act, State, { readonly store: typeof storeHost }>({
-  act(w, action) {
+  act(world, action) {
     if (action.op === "enqueue") {
-      w.state.nextJob += 1;
-      w.state.enqueued.push(action.jobId);
-      w.state.maxAttemptsByJob[action.jobId] = action.maxAttempts;
+      world.state.nextJob += 1;
+      world.state.enqueued.push(action.jobId);
+      world.state.maxAttemptsByJob[action.jobId] = action.maxAttempts;
     }
 
-    w.hosts.store.send(action);
+    world.hosts.store.send(action);
   },
-  check(w) {
-    const snap = w.snapshots.store;
+  check(world) {
+    const snap = world.snapshots.store;
 
     for (const completedId of snap.completedJobs) {
       assert(
@@ -315,12 +326,12 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
       );
     }
   },
-  choices(w): Choice<Act>[] {
+  choices(world): Choice<Act>[] {
     const list: Choice<Act>[] = [
       choice<Act>(
         {
-          jobId: `job_${String(w.state.nextJob)}`,
-          maxAttempts: w.state.nextJob % 2 === 0 ? 2 : 3,
+          jobId: `job_${String(world.state.nextJob)}`,
+          maxAttempts: world.state.nextJob % 2 === 0 ? 2 : 3,
           op: "enqueue",
         },
         2,
@@ -333,9 +344,9 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
       choice<Act>({ fp: "fp_a", op: "releaseFp", postId: "post_2" }),
     ];
 
-    const firstRunning = w.snapshots.store.runningJobs[0];
+    const firstRunning = world.snapshots.store.runningJobs[0];
     if (firstRunning !== undefined) {
-      const currentAttempts = w.snapshots.store.runningAttempts[firstRunning] ?? 1;
+      const currentAttempts = world.snapshots.store.runningAttempts[firstRunning] ?? 1;
       list.push(choice<Act>({ attempts: currentAttempts, jobId: firstRunning, op: "complete" }, 2));
       list.push(choice<Act>({ attempts: currentAttempts, jobId: firstRunning, op: "failRetry" }));
       if (currentAttempts > 1) {
@@ -354,23 +365,23 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
   hosts: { store: storeHost },
   id: "operational-store-queue-and-dedupe",
   maxSteps: 18,
-  reply(w, sent, rawReply) {
-    const decoded = Schema.decodeUnknownOption(ReplySchema)(rawReply);
-    if (Option.isNone(decoded)) {
+  reply(world, sent, rawReply) {
+    const maybeReply = Schema.decodeUnknownOption(ReplySchema)(rawReply);
+    if (Option.isNone(maybeReply)) {
       return;
     }
 
-    const reply = decoded.value;
+    const reply = maybeReply.value;
 
     if (reply.kind === "claimed") {
       for (const job of reply.jobs) {
         assert(
-          !w.state.completed.includes(job.id),
+          !world.state.completed.includes(job.id),
           "completed-never-reclaimed",
           `Completed job ${job.id} was claimed again by ${reply.worker}`,
         );
         assert(
-          !w.state.deadLettered.includes(job.id),
+          !world.state.deadLettered.includes(job.id),
           "dead-letter-never-reclaimed",
           `Dead-lettered job ${job.id} was claimed again by ${reply.worker}`,
         );
@@ -380,10 +391,10 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
           `Job ${job.id} exceeded maxAttempts (${String(job.attempts)} > ${String(job.maxAttempts)})`,
         );
 
-        const prevAttempts = w.state.inFlightAttempts[job.id];
+        const prevAttempts = world.state.inFlightAttempts[job.id];
         if (prevAttempts !== undefined) {
           assert(
-            w.state.leaseExpiredIds.includes(job.id),
+            world.state.leaseExpiredIds.includes(job.id),
             "exclusive-job-claim",
             `Running job ${job.id} with active lease was claimed twice concurrently by ${reply.worker}`,
           );
@@ -394,21 +405,21 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
           );
         }
 
-        w.state.inFlightAttempts[job.id] = job.attempts;
-        const expIdx = w.state.leaseExpiredIds.indexOf(job.id);
+        world.state.inFlightAttempts[job.id] = job.attempts;
+        const expIdx = world.state.leaseExpiredIds.indexOf(job.id);
         if (sent.action.op === "claim" && sent.action.leaseMs === 0) {
           if (expIdx < 0) {
-            w.state.leaseExpiredIds.push(job.id);
+            world.state.leaseExpiredIds.push(job.id);
           }
         } else if (expIdx >= 0) {
-          w.state.leaseExpiredIds.splice(expIdx, 1);
+          world.state.leaseExpiredIds.splice(expIdx, 1);
         }
       }
       return;
     }
 
     if (sent.action.op === "staleComplete" && reply.kind === "checked") {
-      if (!w.state.completed.includes(sent.action.jobId)) {
+      if (!world.state.completed.includes(sent.action.jobId)) {
         assert(
           reply.status !== "completed",
           "stale-worker-fenced",
@@ -420,9 +431,9 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
 
     if (sent.action.op === "complete" && reply.kind === "checked") {
       if (reply.status === "completed") {
-        delete w.state.inFlightAttempts[sent.action.jobId];
-        if (!w.state.completed.includes(sent.action.jobId)) {
-          w.state.completed.push(sent.action.jobId);
+        delete world.state.inFlightAttempts[sent.action.jobId];
+        if (!world.state.completed.includes(sent.action.jobId)) {
+          world.state.completed.push(sent.action.jobId);
         }
       }
       return;
@@ -430,23 +441,23 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
 
     if (sent.action.op === "failRetry" && reply.kind === "checked") {
       if (reply.status === "pending" || reply.status === "failed") {
-        delete w.state.inFlightAttempts[sent.action.jobId];
-        if (reply.status === "failed" && !w.state.deadLettered.includes(sent.action.jobId)) {
-          w.state.deadLettered.push(sent.action.jobId);
+        delete world.state.inFlightAttempts[sent.action.jobId];
+        if (reply.status === "failed" && !world.state.deadLettered.includes(sent.action.jobId)) {
+          world.state.deadLettered.push(sent.action.jobId);
         }
       }
       return;
     }
 
     if (reply.kind === "fp") {
-      const currentOwner = w.state.activeFpOwner[reply.fp];
+      const currentOwner = world.state.activeFpOwner[reply.fp];
       if (!reply.duplicate) {
         assert(
           currentOwner === undefined,
           "fingerprint-mutually-exclusive",
           `Fingerprint ${reply.fp} acquired by ${reply.postId} while held by ${String(currentOwner)}`,
         );
-        w.state.activeFpOwner[reply.fp] = reply.postId;
+        world.state.activeFpOwner[reply.fp] = reply.postId;
       } else {
         expect(reply.existingPostId, "duplicate-reports-owner").toEqual(currentOwner ?? null);
       }
@@ -454,8 +465,8 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
     }
 
     if (sent.action.op === "releaseFp") {
-      if (w.state.activeFpOwner[sent.action.fp] === sent.action.postId) {
-        delete w.state.activeFpOwner[sent.action.fp];
+      if (world.state.activeFpOwner[sent.action.fp] === sent.action.postId) {
+        delete world.state.activeFpOwner[sent.action.fp];
       }
     }
   },

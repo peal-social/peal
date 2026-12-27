@@ -69,7 +69,7 @@ const connectThrough = (input: {
         });
         yield* runtime.control.drain;
 
-        const res = yield* req("/v1/connections/bluesky/app-password", {
+        const response = yield* req("/v1/connections/bluesky/app-password", {
           body: JSON.stringify({
             appPassword: "app-pass",
             identifier: input.session.handle,
@@ -78,7 +78,7 @@ const connectThrough = (input: {
           headers: apiHeaders,
           method: "POST",
         });
-        const raw = yield* Effect.promise(() => res.json());
+        const raw = yield* Effect.promise(() => response.json());
         const store = yield* OperationalStore;
         const connected = yield* vault.getSocialCredential(CONNECTED_ID, { workspaceId });
 
@@ -86,8 +86,8 @@ const connectThrough = (input: {
           accountCount: yield* store.countWorkspaceTokens(workspaceId, "social"),
           connectedServer: connected.credentials.serviceUrl,
           connectedToken: Redacted.value(connected.credentials.accessToken),
-          message: res.ok ? null : Schema.decodeUnknownSync(ErrorResponse)(raw).error.message,
-          status: res.status,
+          message: response.ok ? null : Schema.decodeUnknownSync(ErrorResponse)(raw).error.message,
+          status: response.status,
         };
       }).pipe(Effect.provide(sharedLayer));
     }),

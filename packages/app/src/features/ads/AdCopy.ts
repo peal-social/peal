@@ -1,3 +1,4 @@
+import * as Array from "effect/Array";
 /** Turns an API token such as `dailyBudget` or `demo_booked` into "Daily budget" or "Demo booked". */
 export const formatAdToken = (token: string): string => {
   const words = token
@@ -26,7 +27,7 @@ export const formatAttributionWindow = (window: string): string => {
   const parts = [...window.matchAll(/(\d+)d_([a-z]+)/gu)];
   const isFullyRead = parts.map(([match]) => match).join("_") === window;
 
-  return parts.length > 0 && isFullyRead
+  return Array.isReadonlyArrayNonEmpty(parts) && isFullyRead
     ? parts.map(([, days, action]) => `${days ?? ""}-day ${action ?? ""}`).join(", ")
     : window;
 };

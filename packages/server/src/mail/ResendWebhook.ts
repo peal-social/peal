@@ -46,6 +46,7 @@ const ALERT_EVENT_TYPES = new Set([
 ]);
 
 const SAFE_BOUNCE_TYPES = new Set(["Permanent", "Transient", "Undetermined"]);
+
 const SAFE_BOUNCE_SUBTYPES = new Set([
   "AttachmentRejected",
   "ContentRejected",
@@ -55,6 +56,7 @@ const SAFE_BOUNCE_SUBTYPES = new Set([
   "NoEmail",
   "Undetermined",
 ]);
+
 const SAFE_FAILURE_REASON_RE = /^[a-z0-9_.-]{1,64}$/iu;
 
 const AlertDataSchema = Schema.Struct({
@@ -152,8 +154,8 @@ export const processResendWebhook = (input: {
     }).pipe(
       Effect.provide(TimingSafeEqualNode.layer),
       Effect.catchTags({
-        ResendWebhookPayloadParseError: (err) => failResendWebhook(400, "payload", err.message),
-        ResendWebhookSignatureError: (err) => failResendWebhook(400, "signature", err.message),
+        ResendWebhookPayloadParseError: (error) => failResendWebhook(400, "payload", error.message),
+        ResendWebhookSignatureError: (error) => failResendWebhook(400, "signature", error.message),
       }),
     );
 

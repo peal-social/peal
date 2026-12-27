@@ -17,6 +17,7 @@ import {
 import { PostId, PostTargetId, SocialAccountId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
 import { RuntimeContext } from "alchemy/RuntimeContext";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -24,6 +25,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import { pipe } from "effect/Function";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
@@ -201,7 +203,7 @@ const makeFakeDomainObjectsSqlClient = (options?: {
       }
 
       if (normalized.includes("WHERE KEY = '~ALARM'")) {
-        const result: Array<{ readonly object: string }> = [];
+        const result: globalThis.Array<{ readonly object: string }> = [];
         for (const [obj, kv] of rows) {
           if (kv.has("~alarm")) {
             result.push({ object: obj });
@@ -219,14 +221,14 @@ const makeFakeDomainObjectsSqlClient = (options?: {
         if (kv === undefined) {
           return [];
         }
-        return Array.from(kv.entries()).map(([key, value]) => ({ key, value }));
+        return globalThis.Array.from(kv.entries()).map(([key, value]) => ({ key, value }));
       }
 
       if (normalized.startsWith("INSERT INTO ALCHEMY_DOMAIN_OBJECTS")) {
-        for (let idx = 0; idx + 3 < params.length; idx += 4) {
-          const objectName = readSqlStringParam(params, idx);
-          const key = readSqlStringParam(params, idx + 1);
-          const value = readSqlStringParam(params, idx + 2);
+        for (let index = 0; index + 3 < params.length; index += 4) {
+          const objectName = readSqlStringParam(params, index);
+          const key = readSqlStringParam(params, index + 1);
+          const value = readSqlStringParam(params, index + 2);
           getObjectMap(objectName).set(key, value);
           writeLog.push(`PUT:${objectName}:${key}`);
         }
@@ -243,8 +245,8 @@ const makeFakeDomainObjectsSqlClient = (options?: {
           const objectName = readSqlStringParam(params, 0);
           const kv = rows.get(objectName);
           if (kv !== undefined) {
-            for (let idx = 1; idx < params.length; idx += 1) {
-              kv.delete(readSqlStringParam(params, idx));
+            for (let index = 1; index < params.length; index += 1) {
+              kv.delete(readSqlStringParam(params, index));
             }
           }
           return [];
@@ -253,9 +255,9 @@ const makeFakeDomainObjectsSqlClient = (options?: {
         for (const [obj, kv] of rows) {
           const matches = domainObjectBelongsToWorkspace(obj, kv, workspaceId);
           if (matches) {
-            for (const key of Array.from(kv.keys())) {
-              const val = kv.get(key) ?? "";
-              if (!(key === "meta" && val.includes('"_tag":"Erased"'))) {
+            for (const key of globalThis.Array.from(kv.keys())) {
+              const value = kv.get(key) ?? "";
+              if (!(key === "meta" && value.includes('"_tag":"Erased"'))) {
                 kv.delete(key);
               }
             }
@@ -311,19 +313,35 @@ describe("OperationalStore queue fencing, dead-lettering, and parity hardening",
         });
 
         // Worker A claims attempt 1 with a 1s lease.
-        const firstClaim = yield* store.claimDueJobs("webhookDelivery", 10, 1_000);
+        const firstClaim = yield* store.claimDueJobs("webhookDelivery", {
+          limit: 10,
+          leaseMs: 1_000,
+        });
         expect(firstClaim).toHaveLength(1);
         expect(firstClaim[0]?.attempts).toBe(1);
 
         // Lease expires; Worker B reclaims as attempt 2 with a 1s lease.
         yield* TestClock.adjust(Duration.seconds(2));
-        const secondClaim = yield* store.claimDueJobs("webhookDelivery", 10, 1_000);
+        const secondClaim = yield* store.claimDueJobs("webhookDelivery", {
+          limit: 10,
+          leaseMs: 1_000,
+        });
         expect(secondClaim).toHaveLength(1);
         expect(secondClaim[0]?.attempts).toBe(2);
 
         // Stale Worker A tries completeJob and failJob with old fencing token (1): both MUST be ignored!
-        yield* store.completeJob("ws_1", "job_fence_1", 1);
-        yield* store.failJob("ws_1", "job_fence_1", "stale error", null, 1);
+        yield* store.completeJob({
+          workspaceId: "ws_1",
+          jobId: "job_fence_1",
+          expectedAttempts: 1,
+        });
+        yield* store.failJob({
+          workspaceId: "ws_1",
+          jobId: "job_fence_1",
+          reason: "stale error",
+          retryAtMs: null,
+          expectedAttempts: 1,
+        });
         const stillRunning = yield* store.getJob("job_fence_1");
         expect(stillRunning?.status).toBe("running");
         expect(stillRunning?.attempts).toBe(2);
@@ -331,7 +349,10 @@ describe("OperationalStore queue fencing, dead-lettering, and parity hardening",
 
         // Worker B also crashes and its final-attempt lease expires -> next claimDueJobs dead-letters it!
         yield* TestClock.adjust(Duration.seconds(2));
-        const thirdClaim = yield* store.claimDueJobs("webhookDelivery", 10, 1_000);
+        const thirdClaim = yield* store.claimDueJobs("webhookDelivery", {
+          limit: 10,
+          leaseMs: 1_000,
+        });
         expect(thirdClaim).toHaveLength(0);
 
         const deadLettered = yield* store.getJob("job_fence_1");
@@ -339,7 +360,11 @@ describe("OperationalStore queue fencing, dead-lettering, and parity hardening",
         expect(deadLettered?.lastError).toBe(FINAL_ATTEMPT_LEASE_EXPIRED_ERROR);
 
         // Worker B arriving late after dead-lettering is also fenced out.
-        yield* store.completeJob("ws_1", "job_fence_1", 2);
+        yield* store.completeJob({
+          workspaceId: "ws_1",
+          jobId: "job_fence_1",
+          expectedAttempts: 2,
+        });
         expect((yield* store.getJob("job_fence_1"))?.status).toBe("failed");
 
         // Re-enqueueing a failed job from another workspace fails; same workspace resets it cleanly.
@@ -382,14 +407,20 @@ describe("OperationalStore queue fencing, dead-lettering, and parity hardening",
           targetRef: "post_reap_1",
           workspaceId: "ws_1",
         });
-        const pubClaim = yield* store.claimDueJobs("publishPost", 10, 1_000);
+        const pubClaim = yield* store.claimDueJobs("publishPost", { limit: 10, leaseMs: 1_000 });
         expect(pubClaim).toHaveLength(1);
         yield* TestClock.adjust(Duration.seconds(2));
-        const pubAfterExpiry = yield* store.claimDueJobs("publishPost", 10, 1_000);
+        const pubAfterExpiry = yield* store.claimDueJobs("publishPost", {
+          limit: 10,
+          leaseMs: 1_000,
+        });
         expect(pubAfterExpiry).toHaveLength(0);
         const pubBeforeReap = yield* store.getJob("job_pub_reap_1");
         expect(pubBeforeReap?.status).toBe("running");
-        const reaped = yield* store.reapExpiredFinalAttemptJobs("publishPost", 10, 1_000);
+        const reaped = yield* store.reapExpiredFinalAttemptJobs("publishPost", {
+          limit: 10,
+          leaseMs: 1_000,
+        });
         expect(reaped).toHaveLength(1);
         const pubAfterReap = yield* store.getJob("job_pub_reap_1");
         expect(pubAfterReap?.status).toBe("running");
@@ -427,8 +458,8 @@ describe("OperationalStore queue fencing, dead-lettering, and parity hardening",
           targetRef: "early",
           workspaceId: "ws_a",
         });
-        const ordered = yield* store.claimDueJobs("webhookDelivery", 10);
-        expect(ordered.map((j) => j.id)).toEqual(["job_early", "job_late"]);
+        const ordered = yield* store.claimDueJobs("webhookDelivery", { limit: 10 });
+        expect(ordered.map((job) => job.id)).toEqual(["job_early", "job_late"]);
 
         // Deterministic workspace ordering when requestedWorkspaceId is omitted.
         yield* store.upsertMembership({
@@ -719,8 +750,8 @@ describe("Background workers hardening (PostDispatch, Erasure, LiveVerification,
         let failFingerprint = true;
         let publishCallCount = 0;
 
-        const fakeHttp = PublicHttpFake((req) => {
-          if (req.url.includes("com.atproto.repo.createRecord")) {
+        const fakeHttp = PublicHttpFake((request) => {
+          if (request.url.includes("com.atproto.repo.createRecord")) {
             publishCallCount += 1;
             return {
               body: JSON.stringify({ cid: "cid_1", uri: "at://did:plc:1/app.bsky.feed.post/1" }),
@@ -1040,10 +1071,10 @@ describe("Background workers hardening (PostDispatch, Erasure, LiveVerification,
         expect(Exit.isFailure(posthogFailExit)).toBe(true);
 
         // 4. MediaStorageLive fails on truncated S3 response without NextContinuationToken.
-        const truncatedS3Client = HttpClient.make((req) =>
+        const truncatedS3Client = HttpClient.make((request) =>
           Effect.succeed(
             HttpClientResponse.fromWeb(
-              req,
+              request,
               new Response(
                 `<?xml version="1.0" encoding="UTF-8"?>
                 <ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
@@ -1148,14 +1179,14 @@ describe("Background workers hardening (PostDispatch, Erasure, LiveVerification,
         const releaseRefresh = yield* Deferred.make<void>();
         let refreshCalls = 0;
 
-        const slowRefreshClient = HttpClient.make((req) =>
+        const slowRefreshClient = HttpClient.make((request) =>
           Effect.gen(function* () {
-            if (req.url.includes("api.x.com/2/oauth2/token")) {
+            if (request.url.includes("api.x.com/2/oauth2/token")) {
               refreshCalls += 1;
               yield* Deferred.succeed(refreshStarted, undefined);
               yield* Deferred.await(releaseRefresh);
               return HttpClientResponse.fromWeb(
-                req,
+                request,
                 new Response(
                   JSON.stringify({
                     access_token: "rotated_access_token",
@@ -1167,7 +1198,7 @@ describe("Background workers hardening (PostDispatch, Erasure, LiveVerification,
               );
             }
 
-            return HttpClientResponse.fromWeb(req, new Response("{}", { status: 200 }));
+            return HttpClientResponse.fromWeb(request, new Response("{}", { status: 200 }));
           }),
         );
 
@@ -1282,10 +1313,16 @@ describe("Background workers hardening (PostDispatch, Erasure, LiveVerification,
           });
 
           // Advance attempt counter to 10 so backoff hits the final 15h step (54,000s) of WEBHOOK_RETRY_BACKOFF_SECONDS.
-          for (let i = 0; i < 10; i += 1) {
-            const claimed = yield* store.claimDueJobs("webhookDelivery", 10);
+          for (let index = 0; index < 10; index += 1) {
+            const claimed = yield* store.claimDueJobs("webhookDelivery", { limit: 10 });
             expect(claimed).toHaveLength(1);
-            yield* store.failJob(wsId, "wh_job_cap", "prior", nowMs - 1_000, claimed[0]?.attempts);
+            yield* store.failJob({
+              workspaceId: wsId,
+              jobId: "wh_job_cap",
+              reason: "prior",
+              retryAtMs: nowMs - 1_000,
+              expectedAttempts: claimed[0]?.attempts,
+            });
           }
 
           const beforeTick = yield* Clock.currentTimeMillis;
@@ -1362,11 +1399,11 @@ describe("EnterpriseAuth fail-closed client verification, strict revocation, and
           expect(signUpRes.status).toBe(200);
           const cookie = signUpRes.headers.get("set-cookie") ?? "";
           const signUpJson = yield* Effect.promise(() => signUpRes.json());
-          const signedUp = Schema.decodeUnknownOption(
+          const maybeSignUp = Schema.decodeUnknownOption(
             Schema.Struct({ user: Schema.Struct({ id: Schema.String }) }),
           )(signUpJson);
-          expect(Option.isSome(signedUp)).toBe(true);
-          const userId = Option.isSome(signedUp) ? signedUp.value.user.id : "";
+          expect(Option.isSome(maybeSignUp)).toBe(true);
+          const userId = Option.isSome(maybeSignUp) ? maybeSignUp.value.user.id : "";
 
           yield* store.upsertMembership({
             email: "nondestructive@peal.example",
@@ -1431,9 +1468,9 @@ describe("EnterpriseAuth fail-closed client verification, strict revocation, and
           const rawOpaque = "opaque_active_fail_closed_tok_456";
           const hashedOpaque = yield* sha256Base64UrlUnpadded(rawOpaque);
           yield* Effect.promise(async () => {
-            const ctx = await betterAuth.auth.$context;
+            const context = await betterAuth.auth.$context;
             const grantedAt = new Date();
-            await ctx.adapter.create({
+            await context.adapter.create({
               data: {
                 clientId: appReg.clientId,
                 createdAt: grantedAt,
@@ -1444,7 +1481,7 @@ describe("EnterpriseAuth fail-closed client verification, strict revocation, and
               },
               model: "oauthConsent",
             });
-            await ctx.adapter.create({
+            await context.adapter.create({
               data: {
                 clientId: appReg.clientId,
                 createdAt: grantedAt,
@@ -1463,8 +1500,8 @@ describe("EnterpriseAuth fail-closed client verification, strict revocation, and
           expect(verifiedOk.workspaceId).toBe("ws_keep_me");
 
           failOAuthLookup = true;
-          const verifiedOnError = yield* betterAuth.verifyOAuthBearer(rawOpaque);
-          expect(verifiedOnError.active).toBe(false);
+          const failedCheck = yield* betterAuth.verifyOAuthBearer(rawOpaque).pipe(Effect.flip);
+          expect(failedCheck._tag).toBe("CredentialReadError");
           expect(new EnterpriseAuthError({ reason: "typed" })._tag).toBe("EnterpriseAuthError");
         }).pipe(Effect.provide(fullLayer));
       }),
@@ -1699,7 +1736,10 @@ describe("StripeWebhook hardening (payment_method.detached, upsert propagation, 
             Effect.gen(function* () {
               const nowSec = Math.floor((yield* Clock.currentTimeMillis) / 1000);
               const rawBody = JSON.stringify(payload);
-              const sig = yield* signStripeWebhookPayload(rawBody, stripeSecret, nowSec);
+              const sig = yield* signStripeWebhookPayload(rawBody, {
+                secret: stripeSecret,
+                timestampSeconds: nowSec,
+              });
 
               return yield* processStripeWebhook({ rawBody, signatureHeader: sig });
             });
@@ -1913,9 +1953,9 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
         let rateLimitB = true;
         let ambigNetworkErrorA = false;
 
-        const fakeHttp = PublicHttpFake((req) => {
-          if (req.url.includes("com.atproto.repo.createRecord")) {
-            const authHeader = req.headers["authorization"] ?? "";
+        const fakeHttp = PublicHttpFake((request) => {
+          if (request.url.includes("com.atproto.repo.createRecord")) {
+            const authHeader = request.headers["authorization"] ?? "";
             if (authHeader.includes("jwt_soc_mt_a")) {
               callsA += 1;
               if (ambigNetworkErrorA) {
@@ -2104,7 +2144,12 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
           const job = yield* store.getJob(publishJobId(wsId, postId).id);
           expect(job).not.toBeNull();
           expect(job?.attempts).toBe(1);
-          yield* store.failJob(wsId, publishJobId(wsId, postId).id, "retry now", nowMs - 1_000);
+          yield* store.failJob({
+            workspaceId: wsId,
+            jobId: publishJobId(wsId, postId).id,
+            reason: "retry now",
+            retryAtMs: nowMs - 1_000,
+          });
 
           const secondRun = yield* runPostDispatchOnce(10);
           expect(secondRun.deduplicatedTargets).toBe(1);
@@ -2161,7 +2206,12 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
           const ambigRetryJob = yield* store.getJob(ambigJobId);
           expect(ambigRetryJob).not.toBeNull();
           expect(ambigRetryJob?.attempts).toBe(1);
-          yield* store.failJob(wsId, ambigJobId, "retry now", nowMs - 1_000);
+          yield* store.failJob({
+            workspaceId: wsId,
+            jobId: ambigJobId,
+            reason: "retry now",
+            retryAtMs: nowMs - 1_000,
+          });
 
           const ambigSecondRun = yield* runPostDispatchOnce(10);
           expect(ambigSecondRun.deduplicatedTargets).toBe(1);
@@ -2177,8 +2227,11 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
             ),
           ).toBe(true);
           expect(
-            sentEmailsAfterAmbig.flatMap(({ email }) =>
-              email.kind === "postPublishFailed" ? [email.workspaceName] : [],
+            pipe(
+              sentEmailsAfterAmbig,
+              Array.map(({ email }) => email),
+              Array.filter((email) => email.kind === "postPublishFailed"),
+              Array.map((email) => email.workspaceName),
             ),
           ).toContain("MT Workspace");
         }).pipe(Effect.provide(fullLayer));
@@ -2251,7 +2304,7 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
           expect(audits).toHaveLength(1);
           expect(audits[0]?.id).toBe(`aud_wh:${wsId}:post_det_1:post.published`);
 
-          const jobs = yield* store.claimDueJobs("webhookDelivery", 10);
+          const jobs = yield* store.claimDueJobs("webhookDelivery", { limit: 10 });
           expect(jobs).toHaveLength(1);
           expect(jobs[0]?.id).toBe(`wh:${wsId}:wh_ep_det:post_det_1:post.published`);
 
@@ -2270,7 +2323,7 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
           expect(eraseJob).not.toBeNull();
           expect(eraseJob?.kind).toBe("erasure");
           yield* TestClock.adjust("20 seconds");
-          const allEraseJobs = yield* store.claimDueJobs("erasure", 10);
+          const allEraseJobs = yield* store.claimDueJobs("erasure", { limit: 10 });
           expect(allEraseJobs).toHaveLength(1);
           expect(allEraseJobs[0]?.id).toBe(`erase:${wsId}`);
         }).pipe(Effect.provide(fullLayer));
@@ -2363,11 +2416,10 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
             Effect.gen(function* () {
               const rawBody = JSON.stringify(payload);
               const nowSeconds = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-              const signatureHeader = yield* signStripeWebhookPayload(
-                rawBody,
-                webhookSecret,
-                nowSeconds,
-              );
+              const signatureHeader = yield* signStripeWebhookPayload(rawBody, {
+                secret: webhookSecret,
+                timestampSeconds: nowSeconds,
+              });
               return yield* processStripeWebhook({ rawBody, signatureHeader });
             });
 
@@ -2578,7 +2630,9 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
             tier: "scale",
             workspaceId: "ws_pg_1",
           });
-          const billingSql = queries.find((q) => q.includes("INSERT INTO peal_workspace_billing"));
+          const billingSql = queries.find((query) =>
+            query.includes("INSERT INTO peal_workspace_billing"),
+          );
           expect(billingSql).toContain(
             "WHERE peal_workspace_billing.last_stripe_event_created IS NULL OR excluded.last_stripe_event_created IS NULL OR excluded.last_stripe_event_created >= peal_workspace_billing.last_stripe_event_created",
           );
@@ -2595,21 +2649,27 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
             }),
           );
           expect(Exit.isFailure(conflictExit)).toBe(true);
-          const webhookSql = queries.find((q) => q.includes("INSERT INTO peal_webhook_endpoints"));
+          const webhookSql = queries.find((query) =>
+            query.includes("INSERT INTO peal_webhook_endpoints"),
+          );
           expect(webhookSql).toContain(
             "WHERE peal_webhook_endpoints.workspace_id = excluded.workspace_id",
           );
 
           const peekMissing = yield* store.peekOAuthState("st_1");
           expect(peekMissing).toBeNull();
-          expect(queries.some((q) => q.includes("SELECT * FROM peal_oauth_states"))).toBe(true);
+          expect(queries.some((query) => query.includes("SELECT * FROM peal_oauth_states"))).toBe(
+            true,
+          );
 
           const consumeMismatch = yield* store.consumeOAuthState("st_1", {
             kind: "social",
             provider: "bluesky",
           });
           expect(consumeMismatch).toBeNull();
-          const consumeSql = queries.find((q) => q.includes("DELETE FROM peal_oauth_states"));
+          const consumeSql = queries.find((query) =>
+            query.includes("DELETE FROM peal_oauth_states"),
+          );
           expect(consumeSql).toContain("AND kind =");
           expect(consumeSql).toContain("AND provider =");
 
@@ -2626,7 +2686,7 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
             targetId: "post_1",
             workspaceId: "ws_pg_1",
           });
-          const auditSql = queries.find((q) => q.includes("INSERT INTO peal_audit_events"));
+          const auditSql = queries.find((query) => query.includes("INSERT INTO peal_audit_events"));
           expect(auditSql).toContain("ON CONFLICT (id) DO NOTHING");
         }).pipe(Effect.provide(storeLayer));
       }),
@@ -2679,8 +2739,8 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
         );
         yield* TestClock.adjust("50 millis");
         yield* Fiber.join(fiber1);
-        expect(calls.filter((q) => q.includes("pg_advisory_unlock_all()"))).toHaveLength(2);
-        expect(calls.some((q) => q.includes("pg_terminate_backend"))).toBe(false);
+        expect(calls.filter((query) => query.includes("pg_advisory_unlock_all()"))).toHaveLength(2);
+        expect(calls.some((query) => query.includes("pg_terminate_backend"))).toBe(false);
 
         // Case 2: unlock and unlock_all always fail -> terminates backend session.
         calls.length = 0;
@@ -2690,8 +2750,10 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
         );
         yield* TestClock.adjust("50 millis");
         yield* Fiber.join(fiber2);
-        expect(calls.filter((q) => q.includes("pg_advisory_unlock_all()"))).toHaveLength(2);
-        expect(calls.some((q) => q.includes("pg_terminate_backend(pg_backend_pid())"))).toBe(true);
+        expect(calls.filter((query) => query.includes("pg_advisory_unlock_all()"))).toHaveLength(2);
+        expect(
+          calls.some((query) => query.includes("pg_terminate_backend(pg_backend_pid())")),
+        ).toBe(true);
       }),
   );
 
@@ -2825,18 +2887,18 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
         yield* Effect.gen(function* () {
           const store = yield* OperationalStore;
 
-          const readySql = queries.find((q) => q.includes("AS ready"));
+          const readySql = queries.find((query) => query.includes("AS ready"));
           expect(readySql).toContain("column_name = 'oauth_client_id'");
 
-          const createSql = queries.find((q) =>
-            q.includes("CREATE TABLE IF NOT EXISTS peal_oauth_tokens"),
+          const createSql = queries.find((query) =>
+            query.includes("CREATE TABLE IF NOT EXISTS peal_oauth_tokens"),
           );
           expect(createSql).toContain("oauth_client_id TEXT");
 
           const alterSql = queries.find(
-            (q) =>
-              q.includes("ALTER TABLE peal_oauth_tokens") &&
-              q.includes("ADD COLUMN IF NOT EXISTS oauth_client_id TEXT"),
+            (query) =>
+              query.includes("ALTER TABLE peal_oauth_tokens") &&
+              query.includes("ADD COLUMN IF NOT EXISTS oauth_client_id TEXT"),
           );
           expect(alterSql).toBeDefined();
 
@@ -2857,14 +2919,18 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
             workspaceId: "ws_pg_oauth",
             xAnalyticsOptIn: false,
           });
-          const upsertSql = queries.find((q) => q.includes("INSERT INTO peal_oauth_tokens"));
+          const upsertSql = queries.find((query) =>
+            query.includes("INSERT INTO peal_oauth_tokens"),
+          );
           expect(upsertSql).toContain(
             "oauth_client_id = COALESCE(excluded.oauth_client_id, peal_oauth_tokens.oauth_client_id)",
           );
 
           yield* store.stampMissingXClientId("ws_pg_oauth", "byo_stamp_1");
           const stampSql = queries.find(
-            (q) => q.includes("UPDATE peal_oauth_tokens") && q.includes("oauth_client_id IS NULL"),
+            (query) =>
+              query.includes("UPDATE peal_oauth_tokens") &&
+              query.includes("oauth_client_id IS NULL"),
           );
           expect(stampSql).toContain("account_kind = 'social'");
           expect(stampSql).toContain("platform = 'x'");

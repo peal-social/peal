@@ -8,6 +8,7 @@ import { Session } from "../shared/Session.middleware.ts";
 export const StripeId = Schema.NonEmptyString.check(Schema.isMaxLength(128));
 export const NonNegativeCents = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 export const PositivePostCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
+
 export const UsageMonth = Schema.String.annotate({
   description: "UTC calendar month in YYYY-MM format",
 });
@@ -18,6 +19,7 @@ export class ActiveSubscriptionBlocksCardRemoval extends Domain.Rejection(
   "ActiveSubscriptionBlocksCardRemoval",
 ) {}
 export class XLinkPostBlockedOnCloud extends Domain.Rejection("XLinkPostBlockedOnCloud") {}
+
 export class XMonthlyCapExceeded extends Domain.Rejection("XMonthlyCapExceeded", {
   capCents: NonNegativeCents,
   projectedSpendCents: NonNegativeCents,
