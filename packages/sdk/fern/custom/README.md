@@ -4,7 +4,6 @@ Fern generates [`peal-typescript-sdk`](https://github.com/peal-social/peal-types
 
 - signature checks for webhooks (`constructEvent`, `construct_event`)
 - the `PEAL_BASE_URL` environment variable
-- the README people read on GitHub, npm, and PyPI
 
 Each SDK repository lists its copies in `.fernignore`, so Fern leaves them alone.
 
@@ -12,7 +11,6 @@ Each SDK repository lists its copies in `.fernignore`, so Fern leaves them alone
 | -------------------------------------------- | --------------------------------------- |
 | `typescript/.fernignore`                     | `.fernignore`                           |
 | `typescript/AGENTS.md.template`              | `AGENTS.md`                             |
-| `typescript/README.md.template`              | `README.md`                             |
 | `typescript/index.ts.template`               | `src/index.ts`                          |
 | `typescript/PealClient.ts.template`          | `src/wrapper/PealClient.ts`             |
 | `typescript/webhooks.ts`                     | `src/wrapper/webhooks.ts`               |
@@ -20,7 +18,6 @@ Each SDK repository lists its copies in `.fernignore`, so Fern leaves them alone
 | `typescript/rename-to-esm-files.js.template` | `scripts/rename-to-esm-files.js`        |
 | `python/.fernignore`                         | `.fernignore`                           |
 | `python/AGENTS.md.template`                  | `AGENTS.md`                             |
-| `python/README.md.template`                  | `README.md`                             |
 | `python/client.py`                           | `src/peal_social/client.py`             |
 | `python/webhooks_custom.py`                  | `src/peal_social/webhooks_custom.py`    |
 | `python/test_client.py`                      | `tests/custom/test_client.py`           |
