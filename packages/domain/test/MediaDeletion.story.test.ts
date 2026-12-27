@@ -26,9 +26,12 @@ const mediaRef = MediaAsset.ref(mediaId);
 
 const asOwnerOf = (id: WorkspaceId) =>
   Story.provide(CurrentActor, humanMember(id, ownerId, "owner"));
+
 const inLibrary = (listed: boolean) => Story.provide(LibraryFile, { listed });
+
 const deleteFrom = (id: WorkspaceId) =>
   Story.when(new DeleteMediaAsset({ mediaId, workspaceId: id }));
+
 const reservedByOther = {
   byteSize: 9,
   contentType: "image/png" as const,

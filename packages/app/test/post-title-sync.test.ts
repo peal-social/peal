@@ -73,7 +73,7 @@ const makeMemoryStorage = (backing: Map<string, string>) => ({
     backing.clear();
   },
   getItem: (key: string) => backing.get(key) ?? null,
-  key: (idx: number) => Array.from(backing.keys())[idx] ?? null,
+  key: (index: number) => Array.from(backing.keys())[index] ?? null,
   get length() {
     return backing.size;
   },
@@ -283,7 +283,7 @@ const withMockLiveFetch = async <A>(
 const makeTestAppLayer = (initialPath = "/northstar/publish") =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
-    makeAppPersistenceLayer("usr_title_test", "ws_northstar"),
+    makeAppPersistenceLayer({ userId: "usr_title_test", workspaceId: "ws_northstar" }),
     WorkspaceSnapshotQuery.layerSample,
   );
 
@@ -344,13 +344,13 @@ const extractRpcRequestsFromLine = (line: string) => {
   const parsed: unknown = JSON.parse(trimmed);
   const items = Array.isArray(parsed) ? parsed : [parsed];
   return items.flatMap((item) => {
-    const decoded = Schema.decodeUnknownOption(RpcWireRequestSchema)(item);
-    return decoded._tag === "Some" && decoded.value._tag === "Request"
+    const maybeRequest = Schema.decodeUnknownOption(RpcWireRequestSchema)(item);
+    return maybeRequest._tag === "Some" && maybeRequest.value._tag === "Request"
       ? [
           {
-            id: decoded.value.id ?? 0,
-            payload: decoded.value.payload ?? {},
-            tag: decoded.value.tag ?? "",
+            id: maybeRequest.value.id ?? 0,
+            payload: maybeRequest.value.payload ?? {},
+            tag: maybeRequest.value.tag ?? "",
           },
         ]
       : [];
@@ -388,7 +388,7 @@ describe("PR B: server-side post title sync across devices", () => {
         { ...baseWs, posts: serverMappedOnB, postsSynced: true },
         ["posts"],
       );
-      const postOnB = mergedOnB.posts.find((p) => p.id === "post_sync_1");
+      const postOnB = mergedOnB.posts.find((post) => post.id === "post_sync_1");
       assert.isDefined(postOnB);
       assert.strictEqual(postOnB.title, "Q4 Launch Plan");
       assert.strictEqual(postOnB.titleDerived, false);
@@ -396,15 +396,18 @@ describe("PR B: server-side post title sync across devices", () => {
 
       // Persisting on B must NOT write title to localStorage because titleSynced is true.
       persistWorkspaceLocalMeta("usr_b", mergedOnB);
-      const metaOnB = readWorkspaceLocalMeta("usr_b", "ws_sync");
+      const metaOnB = readWorkspaceLocalMeta({ userId: "usr_b", workspaceId: "ws_sync" });
       assert.isUndefined(metaOnB?.postMetaById?.["post_sync_1"]?.title);
 
       // 2. Device B clears the title (server stores ""); Device A still has the old title in memory AND localStorage.
-      saveWorkspaceLocalMeta("usr_a", "ws_sync", {
-        postMetaById: {
-          post_sync_1: { title: "Stale Local Title on Device A" },
+      saveWorkspaceLocalMeta(
+        { userId: "usr_a", workspaceId: "ws_sync" },
+        {
+          postMetaById: {
+            post_sync_1: { title: "Stale Local Title on Device A" },
+          },
         },
-      });
+      );
       const existingOnA: SampleWorkspace = {
         ...baseWs,
         posts: [
@@ -438,7 +441,7 @@ describe("PR B: server-side post title sync across devices", () => {
         { ...baseWs, posts: clearedServerMapped, postsSynced: true },
         ["posts"],
       );
-      const postOnA = mergedOnA.posts.find((p) => p.id === "post_sync_1");
+      const postOnA = mergedOnA.posts.find((post) => post.id === "post_sync_1");
       assert.isDefined(postOnA);
       assert.strictEqual(postOnA.title, "Body line 1");
       assert.strictEqual(postOnA.titleDerived, true);
@@ -446,7 +449,7 @@ describe("PR B: server-side post title sync across devices", () => {
 
       // Re-persisting on A drops the stale title from localStorage.
       persistWorkspaceLocalMeta("usr_a", mergedOnA);
-      const metaOnA = readWorkspaceLocalMeta("usr_a", "ws_sync");
+      const metaOnA = readWorkspaceLocalMeta({ userId: "usr_a", workspaceId: "ws_sync" });
       assert.isUndefined(metaOnA?.postMetaById?.["post_sync_1"]?.title);
     });
   });
@@ -456,8 +459,8 @@ describe("PR B: server-side post title sync across devices", () => {
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
+        const workspace = snapshot.workspaces[0];
+        assert.isDefined(workspace);
 
         // Server returns a legacy post with NO title key.
         const incomingLegacy = mapDomainPostsViewToSamplePosts(
@@ -479,18 +482,21 @@ describe("PR B: server-side post title sync across devices", () => {
 
         // On Device A: localStorage holds the custom legacy title.
         withMockLiveBrowser(() => {
-          saveWorkspaceLocalMeta("usr_a", ws.id, {
-            postMetaById: {
-              post_legacy_1: { title: "Device A Legacy Title" },
+          saveWorkspaceLocalMeta(
+            { userId: "usr_a", workspaceId: workspace.id },
+            {
+              postMetaById: {
+                post_legacy_1: { title: "Device A Legacy Title" },
+              },
             },
-          });
+          );
           const mergedA = mergeHydratedWorkspace(
             "usr_a",
             undefined,
-            { ...ws, posts: incomingLegacy, postsSynced: true },
+            { ...workspace, posts: incomingLegacy, postsSynced: true },
             ["posts"],
           );
-          const legacyOnA = mergedA.posts.find((p) => p.id === "post_legacy_1");
+          const legacyOnA = mergedA.posts.find((post) => post.id === "post_legacy_1");
           assert.isDefined(legacyOnA);
           assert.strictEqual(legacyOnA.title, "Device A Legacy Title");
           assert.strictEqual(legacyOnA.titleDerived, false);
@@ -499,7 +505,9 @@ describe("PR B: server-side post title sync across devices", () => {
           // Persisting on A retains the legacy title while unsynced.
           persistWorkspaceLocalMeta("usr_a", mergedA);
           assert.strictEqual(
-            readWorkspaceLocalMeta("usr_a", ws.id)?.postMetaById?.["post_legacy_1"]?.title,
+            readWorkspaceLocalMeta({ userId: "usr_a", workspaceId: workspace.id })?.postMetaById?.[
+              "post_legacy_1"
+            ]?.title,
             "Device A Legacy Title",
           );
 
@@ -507,7 +515,7 @@ describe("PR B: server-side post title sync across devices", () => {
           const mergedDerivedLocal = mergeHydratedWorkspace(
             "usr_c",
             {
-              ...ws,
+              ...workspace,
               posts: [
                 makeSamplePost({
                   id: "post_legacy_1",
@@ -517,7 +525,7 @@ describe("PR B: server-side post title sync across devices", () => {
                 }),
               ],
             },
-            { ...ws, posts: incomingLegacy, postsSynced: true },
+            { ...workspace, posts: incomingLegacy, postsSynced: true },
             ["posts"],
           );
           assert.strictEqual(mergedDerivedLocal.posts[0]?.title, "Legacy body line");
@@ -526,12 +534,14 @@ describe("PR B: server-side post title sync across devices", () => {
 
         // Device B opens the unsynced legacy post -> Title field is empty; saving body edit omits `title`.
         const wsOnB: SampleWorkspace = {
-          ...ws,
+          ...workspace,
           posts: incomingLegacy,
         };
         const storyB = yield* Story.make(App, {
-          route: AppRoute.PublishPost({ params: { postId: "post_legacy_1", workspace: ws.slug } }),
-        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/publish/post_legacy_1`)));
+          route: AppRoute.PublishPost({
+            params: { postId: "post_legacy_1", workspace: workspace.slug },
+          }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${workspace.slug}/publish/post_legacy_1`)));
         storyB.loaded("persistedWorkspace", snapshot);
 
         withMockLiveBrowser(() => {
@@ -579,7 +589,7 @@ describe("PR B: server-side post title sync across devices", () => {
             { data: { postId: "post_legacy_1" }, ok: true },
           );
           const savedOnB = storyB.model.snapshot.workspaces[0]?.posts.find(
-            (p) => p.id === "post_legacy_1",
+            (post) => post.id === "post_legacy_1",
           );
           assert.isDefined(savedOnB);
           assert.strictEqual(savedOnB.title, "Edited on Device B");
@@ -601,7 +611,7 @@ describe("PR B: server-side post title sync across devices", () => {
             }),
             { error: null, failedSections: [], loadedSections: ["posts"], workspace: currentWsB },
           );
-        }, `/${ws.slug}/publish/post_legacy_1`);
+        }, `/${workspace.slug}/publish/post_legacy_1`);
 
         // Device A opens the unsynced legacy post with its custom title -> Title field shows it, and saving sends it!
         const legacyPostA = makeSamplePost({
@@ -612,12 +622,14 @@ describe("PR B: server-side post title sync across devices", () => {
           titleSynced: false,
         });
         const wsOnA: SampleWorkspace = {
-          ...ws,
+          ...workspace,
           posts: [legacyPostA],
         };
         const storyA = yield* Story.make(App, {
-          route: AppRoute.PublishPost({ params: { postId: "post_legacy_1", workspace: ws.slug } }),
-        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/publish/post_legacy_1`)));
+          route: AppRoute.PublishPost({
+            params: { postId: "post_legacy_1", workspace: workspace.slug },
+          }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${workspace.slug}/publish/post_legacy_1`)));
         storyA.loaded("persistedWorkspace", snapshot);
 
         withMockLiveBrowser(() => {
@@ -663,7 +675,7 @@ describe("PR B: server-side post title sync across devices", () => {
             { data: { postId: "post_legacy_1" }, ok: true },
           );
           const savedOnA = storyA.model.snapshot.workspaces[0]?.posts.find(
-            (p) => p.id === "post_legacy_1",
+            (post) => post.id === "post_legacy_1",
           );
           assert.isDefined(savedOnA);
           assert.strictEqual(savedOnA.title, "Device A Legacy Title");
@@ -685,7 +697,7 @@ describe("PR B: server-side post title sync across devices", () => {
             }),
             { error: null, failedSections: [], loadedSections: ["posts"], workspace: currentWsA },
           );
-        }, `/${ws.slug}/publish/post_legacy_1`);
+        }, `/${workspace.slug}/publish/post_legacy_1`);
       }).pipe(Effect.scoped),
   );
 
@@ -735,11 +747,14 @@ describe("PR B: server-side post title sync across devices", () => {
             name: "Trim 63",
             slug: "t63",
           });
-          saveWorkspaceLocalMeta("usr_trim63", baseWs.id, {
-            postMetaById: {
-              post_space_63: { title: longPrefix },
+          saveWorkspaceLocalMeta(
+            { userId: "usr_trim63", workspaceId: baseWs.id },
+            {
+              postMetaById: {
+                post_space_63: { title: longPrefix },
+              },
             },
-          });
+          );
           const incomingSpace63 = mapDomainPostsViewToSamplePosts(
             {
               post_space_63: {
@@ -761,7 +776,7 @@ describe("PR B: server-side post title sync across devices", () => {
             { ...baseWs, posts: incomingSpace63, postsSynced: true },
             ["posts"],
           );
-          const mergedPost63 = mergedSpace63.posts.find((p) => p.id === "post_space_63");
+          const mergedPost63 = mergedSpace63.posts.find((post) => post.id === "post_space_63");
           assert.isDefined(mergedPost63);
           assert.strictEqual(mergedPost63.title, longPrefix);
           assert.strictEqual(mergedPost63.titleDerived, true);
@@ -770,22 +785,22 @@ describe("PR B: server-side post title sync across devices", () => {
 
         // In live mode, saving a synced untitled post sends `title: ""` (NOT the first line).
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
+        const workspace = snapshot.workspaces[0];
+        assert.isDefined(workspace);
         const wsWithUntitled: SampleWorkspace = {
-          ...ws,
+          ...workspace,
           posts: [untitledDraft],
         };
 
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.PublishPost({
-            params: { postId: "post_untitled_draft", workspace: ws.slug },
+            params: { postId: "post_untitled_draft", workspace: workspace.slug },
           }),
-        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/publish/post_untitled_draft`)));
-        s.loaded("persistedWorkspace", snapshot);
+        }).pipe(Effect.provide(makeTestAppLayer(`/${workspace.slug}/publish/post_untitled_draft`)));
+        story.loaded("persistedWorkspace", snapshot);
 
         withMockLiveBrowser(() => {
-          s.send(
+          story.send(
             AppMessage.BrowserSessionHydrated({
               authenticated: true,
               billingEnabled: false,
@@ -794,31 +809,31 @@ describe("PR B: server-side post title sync across devices", () => {
               googleEnabled: false,
               name: "Maya Chen",
               oauthProviders: null,
-              sessionEpoch: s.model.sessionEpoch,
+              sessionEpoch: story.model.sessionEpoch,
               sessions: [],
               twoFactorEnabled: true,
               userId: "usr_maya",
               workspaces: [wsWithUntitled],
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
+          story.loaded("persistedWorkspace", story.model.snapshot);
 
-          assert.strictEqual(s.model.composerDraft.title, "");
-          s.send(AppMessage.ChangedComposerText({ value: "Updated first line\nLine two" }));
-          s.send(AppMessage.SavedComposerPost({ status: "draft" }));
+          assert.strictEqual(story.model.composerDraft.title, "");
+          story.send(AppMessage.ChangedComposerText({ value: "Updated first line\nLine two" }));
+          story.send(AppMessage.SavedComposerPost({ status: "draft" }));
 
-          s.resolve(
+          story.resolve(
             SavePostCommand.make({
               connections: [...wsWithUntitled.connections],
               editingPostId: "post_untitled_draft",
-              instagramFormat: s.model.composerDraft.instagramFormat,
+              instagramFormat: story.model.composerDraft.instagramFormat,
               mediaIds: [],
               mode: "draft",
               platforms: ["linkedin"],
               scheduledAt: null,
               text: "Updated first line\nLine two",
               threadFollowUp: "",
-              tiktokMode: s.model.composerDraft.tiktokMode,
+              tiktokMode: story.model.composerDraft.tiktokMode,
               timeZone: wsWithUntitled.timezone,
               title: "",
               workspaceId: wsWithUntitled.id,
@@ -828,18 +843,18 @@ describe("PR B: server-side post title sync across devices", () => {
             { data: { postId: "post_untitled_draft" }, ok: true },
           );
 
-          const saved = s.model.snapshot.workspaces[0]?.posts.find(
-            (p) => p.id === "post_untitled_draft",
+          const saved = story.model.snapshot.workspaces[0]?.posts.find(
+            (post) => post.id === "post_untitled_draft",
           );
           assert.isDefined(saved);
           assert.strictEqual(saved.title, "Updated first line");
           assert.strictEqual(saved.titleDerived, true);
           assert.strictEqual(saved.titleSynced, true);
-          assert.strictEqual(s.model.composerDraft.title, "");
+          assert.strictEqual(story.model.composerDraft.title, "");
 
-          const currentWs = s.model.snapshot.workspaces[0];
+          const currentWs = story.model.snapshot.workspaces[0];
           assert.isDefined(currentWs);
-          s.resolve(
+          story.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
               userEmail: "maya@northstar.example",
@@ -852,12 +867,12 @@ describe("PR B: server-side post title sync across devices", () => {
             }),
             { error: null, failedSections: [], loadedSections: ["posts"], workspace: currentWs },
           );
-        }, `/${ws.slug}/publish/post_untitled_draft`);
+        }, `/${workspace.slug}/publish/post_untitled_draft`);
 
         // In demo mode, saving without a title derives from text and keeps titleDerived: true.
         const demoStory = yield* Story.make(App, {
-          route: AppRoute.PublishNew({ params: { workspace: ws.slug } }),
-        }).pipe(Effect.provide(makeTestAppLayer(`/demo/${ws.slug}/publish/new`)));
+          route: AppRoute.PublishNew({ params: { workspace: workspace.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/demo/${workspace.slug}/publish/new`)));
         demoStory.loaded("persistedWorkspace", snapshot);
         demoStory.send(AppMessage.ChangedComposerText({ value: "Demo line one\nDemo line two" }));
         demoStory.send(AppMessage.SavedComposerPost({ status: "draft" }));
@@ -865,7 +880,7 @@ describe("PR B: server-side post title sync across devices", () => {
         assert.isDefined(demoSaved);
         demoStory.resolve(
           AppNavigation.PublishPost.replace({
-            params: { postId: demoSaved.id, workspace: ws.slug },
+            params: { postId: demoSaved.id, workspace: workspace.slug },
           }),
           "navigated",
         );
@@ -882,9 +897,9 @@ describe("PR B: server-side post title sync across devices", () => {
     const rpcHandler = async (_url: string, init?: RequestInit): Promise<Response> => {
       const requests = await parseRpcRequests(init?.body);
 
-      const responses = requests.map((req) => {
-        const tag = req.tag;
-        capturedCalls.push({ payloadJson: JSON.stringify(req.payload), tag });
+      const responses = requests.map((request) => {
+        const tag = request.tag;
+        capturedCalls.push({ payloadJson: JSON.stringify(request.payload), tag });
 
         if (tag.includes("CreatePost") && failFirstCreate) {
           failFirstCreate = false;
@@ -899,7 +914,7 @@ describe("PR B: server-side post title sync across devices", () => {
                 },
               ],
             },
-            requestId: req.id,
+            requestId: request.id,
           });
         }
 
@@ -916,7 +931,7 @@ describe("PR B: server-side post title sync across devices", () => {
               version: 1,
             },
           },
-          requestId: req.id,
+          requestId: request.id,
         });
       });
 
@@ -951,8 +966,8 @@ describe("PR B: server-side post title sync across devices", () => {
     );
 
     assert.isTrue(retryRes.ok);
-    const createCall = capturedCalls.find((c) => c.tag.includes("CreatePost"));
-    const retryUpdateCall = capturedCalls.find((c) => c.tag.includes("UpdatePost"));
+    const createCall = capturedCalls.find((call) => call.tag.includes("CreatePost"));
+    const retryUpdateCall = capturedCalls.find((call) => call.tag.includes("UpdatePost"));
     assert.isDefined(createCall);
     assert.isDefined(retryUpdateCall);
 
@@ -985,7 +1000,7 @@ describe("PR B: server-side post title sync across devices", () => {
     );
 
     assert.isTrue(omitRes.ok);
-    const directUpdate = capturedCalls.find((c) => c.tag.includes("UpdatePost"));
+    const directUpdate = capturedCalls.find((call) => call.tag.includes("UpdatePost"));
     assert.isDefined(directUpdate);
     assert.strictEqual(decodeWireTitleField(directUpdate.payloadJson).hasTitle, false);
   });
@@ -995,8 +1010,8 @@ describe("PR B: server-side post title sync across devices", () => {
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
+        const workspace = snapshot.workspaces[0];
+        assert.isDefined(workspace);
 
         const longTitle = "L".repeat(maxPostTitleLength);
         const sourcePost = makeSamplePost({
@@ -1007,17 +1022,17 @@ describe("PR B: server-side post title sync across devices", () => {
           titleSynced: true,
         });
         const wsWithLongPost: SampleWorkspace = {
-          ...ws,
+          ...workspace,
           posts: [sourcePost],
         };
 
-        const s = yield* Story.make(App, {
-          route: AppRoute.Publish({ params: { workspace: ws.slug } }),
-        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/publish`)));
-        s.loaded("persistedWorkspace", snapshot);
+        const story = yield* Story.make(App, {
+          route: AppRoute.Publish({ params: { workspace: workspace.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${workspace.slug}/publish`)));
+        story.loaded("persistedWorkspace", snapshot);
 
         withMockLiveBrowser(() => {
-          s.send(
+          story.send(
             AppMessage.BrowserSessionHydrated({
               authenticated: true,
               billingEnabled: false,
@@ -1026,27 +1041,29 @@ describe("PR B: server-side post title sync across devices", () => {
               googleEnabled: false,
               name: "Maya Chen",
               oauthProviders: null,
-              sessionEpoch: s.model.sessionEpoch,
+              sessionEpoch: story.model.sessionEpoch,
               sessions: [],
               twoFactorEnabled: true,
               userId: "usr_maya",
               workspaces: [wsWithLongPost],
             }),
           );
-          s.loaded("persistedWorkspace", s.model.snapshot);
+          story.loaded("persistedWorkspace", story.model.snapshot);
 
-          s.send(AppMessage.DuplicatedPost({ postId: "post_dup_src" }));
+          story.send(AppMessage.DuplicatedPost({ postId: "post_dup_src" }));
 
           const expectedCopyTitle = `${"L".repeat(maxPostTitleLength - 7)} (Copy)`;
           assert.strictEqual(expectedCopyTitle.length, maxPostTitleLength);
 
-          const copy = s.model.snapshot.workspaces[0]?.posts.find((p) => p.id !== "post_dup_src");
+          const copy = story.model.snapshot.workspaces[0]?.posts.find(
+            (post) => post.id !== "post_dup_src",
+          );
           assert.isDefined(copy);
           assert.strictEqual(copy.title, expectedCopyTitle);
           assert.isUndefined(copy.titleSynced);
           assert.isUndefined(copy.titleDerived);
 
-          s.resolve(
+          story.resolve(
             SavePostCommand.make({
               connections: [...wsWithLongPost.connections],
               editingPostId: null,
@@ -1067,9 +1084,9 @@ describe("PR B: server-side post title sync across devices", () => {
             { data: { postId: "post_dup_saved" }, ok: true },
           );
 
-          const currentWs = s.model.snapshot.workspaces[0];
+          const currentWs = story.model.snapshot.workspaces[0];
           assert.isDefined(currentWs);
-          s.resolve(
+          story.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
               userEmail: "maya@northstar.example",
@@ -1082,7 +1099,7 @@ describe("PR B: server-side post title sync across devices", () => {
             }),
             { error: null, failedSections: [], loadedSections: ["posts"], workspace: currentWs },
           );
-        }, `/${ws.slug}/publish`);
+        }, `/${workspace.slug}/publish`);
       }).pipe(Effect.scoped),
   );
 

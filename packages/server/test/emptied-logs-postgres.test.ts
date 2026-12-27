@@ -39,7 +39,14 @@ const systemHeaders = Effect.flatMap(AuthService, (auth) =>
   auth.internalSystemHeaders("emptied-history-test"),
 );
 
-const record = (account: SocialAccountId, post: string, syncedAtMs: number, views: number) =>
+const record = (
+  account: SocialAccountId,
+  {
+    post,
+    syncedAtMs,
+    views,
+  }: { readonly post: string; readonly syncedAtMs: number; readonly views: number },
+) =>
   Effect.gen(function* () {
     const peal = yield* PealApi.Client;
     const headers = yield* systemHeaders;
@@ -158,12 +165,12 @@ const sweptDatabase = Effect.gen(function* () {
   const nowMs = yield* Clock.currentTimeMillis;
   yield* Effect.gen(function* () {
     yield* connectAccount;
-    yield* record(connected, "kept", nowMs, 1);
-    yield* record(connected, "kept", nowMs, 2);
-    yield* record(connected, "trimmed", nowMs - 100 * DAY_MS, 1);
-    yield* record(connected, "trimmed", nowMs, 5);
-    yield* record(disconnected, "gone", nowMs, 71);
-    yield* record(disconnected, "gone", nowMs, 72);
+    yield* record(connected, { post: "kept", syncedAtMs: nowMs, views: 1 });
+    yield* record(connected, { post: "kept", syncedAtMs: nowMs, views: 2 });
+    yield* record(connected, { post: "trimmed", syncedAtMs: nowMs - 100 * DAY_MS, views: 1 });
+    yield* record(connected, { post: "trimmed", syncedAtMs: nowMs, views: 5 });
+    yield* record(disconnected, { post: "gone", syncedAtMs: nowMs, views: 71 });
+    yield* record(disconnected, { post: "gone", syncedAtMs: nowMs, views: 72 });
     yield* recordAds(nowMs);
     yield* readUntil(
       readLists,
@@ -221,21 +228,23 @@ const leaveStuckScan = (databaseUrl: string) =>
       },
     });
     const ref = { id: `${disconnected}:gone`, source: "PostMetricSnapshot" };
-    yield* storeRows(databaseUrl, "Peal.WorkspaceOrganicAnalyticsViewRun/~run", {
-      ...jobs("drive"),
-      [`run:${stored}`]: {
-        phase: "discover",
-        plan: { singleSource: false, sources: ["PostMetricSnapshot"] },
+    yield* storeRows(databaseUrl, {
+      object: "Peal.WorkspaceOrganicAnalyticsViewRun/~run",
+      rows: {
+        ...jobs("drive"),
+        [`run:${stored}`]: {
+          phase: "discover",
+          plan: { singleSource: false, sources: ["PostMetricSnapshot"] },
+        },
       },
     });
-    yield* storeRows(
-      databaseUrl,
-      `Peal.WorkspaceOrganicAnalyticsViewRun/~scan/${ref.source}/${ref.id}`,
-      {
+    yield* storeRows(databaseUrl, {
+      object: `Peal.WorkspaceOrganicAnalyticsViewRun/~scan/${ref.source}/${ref.id}`,
+      rows: {
         ...jobs("bf-scan"),
         [`bf:sc:${stored}`]: { live: false, ref, scanned: false, started: true, through: 0 },
       },
-    );
+    });
   });
 
 describe.skipIf(postgresUrl.length === 0)("a server that starts on emptied logs", () => {
@@ -257,7 +266,7 @@ describe.skipIf(postgresUrl.length === 0)("a server that starts on emptied logs"
       () =>
         Effect.gen(function* () {
           const databaseUrl = yield* sweptDatabase;
-          yield* forgetViews(databaseUrl, "Peal", view);
+          yield* forgetViews(databaseUrl, { model: "Peal", view });
           yield* prepare(databaseUrl);
 
           yield* Effect.gen(function* () {
@@ -279,8 +288,8 @@ describe.skipIf(postgresUrl.length === 0)("a server that starts on emptied logs"
             expect(holdingRemoved).toEqual([]);
 
             const nowMs = yield* Clock.currentTimeMillis;
-            yield* record(connected, "kept", nowMs, 3);
-            yield* record(disconnected, "gone", nowMs, 1);
+            yield* record(connected, { post: "kept", syncedAtMs: nowMs, views: 3 });
+            yield* record(disconnected, { post: "gone", syncedAtMs: nowMs, views: 1 });
             yield* expectListed({
               ...listed,
               [`${connected}:kept`]: 3,

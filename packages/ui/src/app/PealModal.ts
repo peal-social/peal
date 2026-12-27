@@ -2,7 +2,7 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
 import { cx } from "../tokens/cx.ts";
-import { PealIcon, pealIcons } from "./PealIcon.ts";
+import { pealIcon, pealIcons } from "./PealIcon.ts";
 
 export type PealModalSize = "sm" | "md" | "lg";
 
@@ -31,7 +31,7 @@ const modalWidthClasses: Readonly<Record<PealModalSize, string>> = {
 };
 
 /** Dialog in a gray frame: the title and close button on the frame, the content on an inner sheet. */
-export const PealModal = <
+export const pealModal = <
   M,
   C extends View.Children<M, never> = [],
   F extends View.Children<M, never> = [],
@@ -115,7 +115,7 @@ export const PealModal = <
                         )
                         .on("click", () => (isSubmitting ? undefined : options.onClose)),
                     )
-                    .children(PealIcon(h, pealIcons.x, "h-4 w-4")),
+                    .children(pealIcon(h, pealIcons.x, "h-4 w-4")),
                 ),
                 h.div
                   .class(
@@ -123,7 +123,12 @@ export const PealModal = <
                   )
                   .children(
                     h.div
-                      .class("flex-1 space-y-6 overflow-y-auto p-6 sm:p-8")
+                      .class(
+                        cx(
+                          "flex-1 space-y-6 overflow-y-auto px-6 pt-6 sm:px-8 sm:pt-8",
+                          hasFooter ? "pb-2" : "pb-6 sm:pb-8",
+                        ),
+                      )
                       .children(
                         options.description !== undefined &&
                           dialog
@@ -136,7 +141,9 @@ export const PealModal = <
                     hasFooter &&
                       options.footer !== undefined &&
                       h.footer
-                        .class("flex flex-wrap items-center gap-2 px-6 pb-6 sm:px-8 sm:pb-8")
+                        .class(
+                          "flex flex-wrap items-center gap-2 px-6 pt-4 pb-6 sm:px-8 sm:pt-6 sm:pb-8",
+                        )
                         .children(options.footer),
                   ),
               ),

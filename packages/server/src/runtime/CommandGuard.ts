@@ -38,6 +38,7 @@ import {
 } from "@peal/domain";
 import type { UnsentTargetOptions } from "@peal/shared/TargetOptions";
 import { unsentOptionsIn } from "@peal/shared/TargetOptions";
+import * as Array from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -66,6 +67,7 @@ const isAuthorizationFailure = Schema.is(
     NotSignedIn,
   ]),
 );
+
 const RefusalSchema = Schema.Struct({ _tag: Schema.String });
 const isRefusal = Schema.is(RefusalSchema);
 const isCommandIdReused = Schema.is(Domain.CommandIdReused);
@@ -100,7 +102,9 @@ const hmacSha256Hex = (masterSecret: string, message: string): Effect.Effect<str
     );
     const mac = await globalThis.crypto.subtle.sign("HMAC", key, utf8Encoder.encode(message));
 
-    return Array.from(new Uint8Array(mac), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    return globalThis.Array.from(new Uint8Array(mac), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
   });
 
 /**
@@ -141,15 +145,19 @@ const redactWebhookRegistration = (command: Command): Effect.Effect<Command> => 
     });
   });
 };
+
 const isStoredPostList = Schema.is(
   Schema.Struct({ posts: Schema.Record(Schema.String, Schema.Struct({ status: PostStatus })) }),
 );
+
 const encodePostContent = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
+
 const encodeInput = Schema.encodeUnknownEffect(
   Schema.fromJsonString(
     Schema.toCodecJson(Schema.Union([ApproveAdChange, RecordReviewDecision, RollbackAdChange])),
   ),
 );
+
 const encodeIdParts = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
 
 /**
@@ -292,10 +300,17 @@ const requireStillMember = (
 const sendAsCaller = (
   readReviewBatch: ReadReviewBatch,
   client: ClientImpl,
-  command: Command,
-  actor: Actor,
-  commandId: string,
-  principal: string,
+  {
+    command,
+    actor,
+    commandId,
+    principal,
+  }: {
+    readonly command: Command;
+    readonly actor: Actor;
+    readonly commandId: string;
+    readonly principal: string;
+  },
 ) =>
   Effect.gen(function* () {
     const aggregate = Peal.aggregates.find(
@@ -342,33 +357,38 @@ const sendGuarded = (
   }
 
   return Effect.gen(function* () {
-    const actor = yield* Effect.serviceOption(CurrentActor);
-    if (Option.isNone(actor)) {
+    const maybeActor = yield* Effect.serviceOption(CurrentActor);
+    if (Option.isNone(maybeActor)) {
       return yield* new NotSignedIn();
     }
 
-    const principal = principalOf(actor.value);
+    const principal = principalOf(maybeActor.value);
 
     return principal === null
       ? yield* send(client, command, options)
-      : yield* sendAsCaller(readReviewBatch, client, command, actor.value, commandId, principal);
+      : yield* sendAsCaller(readReviewBatch, client, {
+          command,
+          actor: maybeActor.value,
+          commandId,
+          principal,
+        });
   });
 };
 
 /** Whether the caller may write this post. Only they learn anything about it or its workspace. */
 const mayWritePost = (command: CreatePost | UpdatePost): Effect.Effect<boolean> =>
   Effect.gen(function* () {
-    const actor = yield* Effect.serviceOption(CurrentActor);
-    if (Option.isNone(actor)) {
+    const maybeActor = yield* Effect.serviceOption(CurrentActor);
+    if (Option.isNone(maybeActor)) {
       return false;
     }
-    const access = yield* requireWorkspaceAccess(
+    const maybeAccess = yield* requireWorkspaceAccess(
       command.workspaceId,
       "workspace:write",
       "workspace:write",
-    ).pipe(Effect.provideService(CurrentActor, actor.value), Effect.option);
+    ).pipe(Effect.provideService(CurrentActor, maybeActor.value), Effect.option);
 
-    return Option.isSome(access);
+    return Option.isSome(maybeAccess);
   });
 
 /**
@@ -413,7 +433,7 @@ const requireSentOptions = (
         targetId,
       })),
     );
-    if (unsent.length === 0) {
+    if (Array.isReadonlyArrayEmpty(unsent)) {
       return;
     }
 
@@ -454,16 +474,16 @@ const requirePublishablePost = (
 
 const mayRegisterWebhook = (command: RegisterWebhookEndpoint): Effect.Effect<boolean> =>
   Effect.gen(function* () {
-    const actor = yield* Effect.serviceOption(CurrentActor);
-    if (Option.isNone(actor)) {
+    const maybeActor = yield* Effect.serviceOption(CurrentActor);
+    if (Option.isNone(maybeActor)) {
       return false;
     }
-    const access = yield* requireHumanOwner(
+    const maybeAccess = yield* requireHumanOwner(
       command.workspaceId,
       "register a webhook endpoint",
-    ).pipe(Effect.provideService(CurrentActor, actor.value), Effect.option);
+    ).pipe(Effect.provideService(CurrentActor, maybeActor.value), Effect.option);
 
-    return Option.isSome(access);
+    return Option.isSome(maybeAccess);
   });
 
 /** Rejects private, loopback, metadata, or credentialed webhook URLs immediately at registration. */
@@ -475,9 +495,9 @@ const requireValidWebhookUrl = (command: Command): Effect.Effect<void, Forbidden
 
     yield* validateOutboundUrl(command.url).pipe(
       Effect.mapError(
-        (err) =>
+        (error) =>
           new Forbidden({
-            reason: `Webhook URL is not allowed: ${err.reason}`,
+            reason: `Webhook URL is not allowed: ${error.reason}`,
           }),
       ),
     );

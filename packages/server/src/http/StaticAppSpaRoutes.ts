@@ -1,11 +1,30 @@
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as HttpRouter from "effect/http/HttpRouter";
-import type * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerError from "effect/http/HttpServerError";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import { ServerConfig } from "../config/ServerConfig.ts";
+import { requestPathname } from "./GuardedPaths.ts";
+
+/** First path segments that programs call. An unknown address under one is never the web app's. */
+const MACHINE_SEGMENTS: ReadonlySet<string> = new Set([
+  "api",
+  "assets",
+  "healthz",
+  "llms.txt",
+  "mcp",
+  "oauth",
+  "openapi.json",
+  "pulse",
+  "readyz",
+  "rpc",
+  "v1",
+  "webhooks",
+]);
 
 const contentTypeForPath = (filePath: string): string => {
   if (filePath.endsWith(".js") || filePath.endsWith(".mjs")) {
@@ -75,9 +94,9 @@ const parseQualityWeight = (rawValue: string): number | null => {
   return quality <= 1 ? quality : null;
 };
 
-const directiveAcceptsBrotli = (directive: string): boolean => {
-  const [rawCoding, ...params] = directive.split(";");
-  if (rawCoding?.trim().toLowerCase() !== "br") {
+const directiveAccepts = (directive: string, wanted: string): boolean => {
+  const [rawValue, ...params] = directive.split(";");
+  if (rawValue?.trim().toLowerCase() !== wanted) {
     return false;
   }
 
@@ -100,13 +119,44 @@ const directiveAcceptsBrotli = (directive: string): boolean => {
 };
 
 const acceptsBrotli = (acceptEncoding: string | undefined): boolean =>
-  acceptEncoding !== undefined && acceptEncoding.split(",").some(directiveAcceptsBrotli);
+  acceptEncoding !== undefined &&
+  acceptEncoding.split(",").some((directive) => directiveAccepts(directive, "br"));
+
+/** Browsers name `text/html` when they open a page; scripts, images and API clients don't. */
+const acceptsHtml = (accept: string | undefined): boolean =>
+  accept !== undefined &&
+  accept.split(",").some((directive) => directiveAccepts(directive, "text/html"));
+
+/** Reads the first segment as the router does: any letter case, percent-encoding or extra slashes. */
+const isMachinePath = (requestUrl: string): boolean => {
+  const rawSegment = requestPathname(requestUrl).split("/")[1] ?? "";
+  const segment = (safeDecodePathname(rawSegment).split("/")[0] ?? "").toLowerCase();
+
+  return segment.startsWith(".") || MACHINE_SEGMENTS.has(segment);
+};
+
+const isPageNavigation = (request: HttpServerRequest.HttpServerRequest): boolean =>
+  (request.method === "GET" || request.method === "HEAD") &&
+  acceptsHtml(request.headers["accept"]) &&
+  !isMachinePath(request.url);
+
+const isRouteNotFound = (cause: Cause.Cause<unknown>): boolean => {
+  const error = Option.getOrUndefined(Cause.findErrorOption(cause));
+
+  return HttpServerError.isHttpServerError(error) && error.reason._tag === "RouteNotFound";
+};
 
 const buildAssetResponse = (
   bytes: Uint8Array,
-  contentType: string,
-  cacheControl: string,
-  encoding: "br" | "identity",
+  {
+    contentType,
+    cacheControl,
+    encoding,
+  }: {
+    readonly contentType: string;
+    readonly cacheControl: string;
+    readonly encoding: "br" | "identity";
+  },
 ): HttpServerResponse.HttpServerResponse => {
   let response = HttpServerResponse.uint8Array(bytes, {
     contentType,
@@ -163,7 +213,11 @@ export const StaticAppSpaRoutes = HttpRouter.use(
     const indexBrResponse =
       indexBrBytes === null
         ? null
-        : buildAssetResponse(indexBrBytes, "text/html; charset=utf-8", "no-cache", "br");
+        : buildAssetResponse(indexBrBytes, {
+            contentType: "text/html; charset=utf-8",
+            cacheControl: "no-cache",
+            encoding: "br",
+          });
 
     const getIndexResponse = (useBrotli: boolean): HttpServerResponse.HttpServerResponse =>
       useBrotli && indexBrResponse !== null ? indexBrResponse : indexResponse;
@@ -179,11 +233,19 @@ export const StaticAppSpaRoutes = HttpRouter.use(
 
     const loadCachedAsset = (
       cacheKey: string,
-      filePath: string,
-      contentType: string,
-      cacheControl: string,
-      encoding: "br" | "identity",
-      isInsideDist: boolean,
+      {
+        filePath,
+        contentType,
+        cacheControl,
+        encoding,
+        isInsideDist,
+      }: {
+        readonly filePath: string;
+        readonly contentType: string;
+        readonly cacheControl: string;
+        readonly encoding: "br" | "identity";
+        readonly isInsideDist: boolean;
+      },
     ) =>
       Effect.gen(function* () {
         const cached = staticAssetCache.get(cacheKey);
@@ -205,7 +267,7 @@ export const StaticAppSpaRoutes = HttpRouter.use(
           return null;
         }
 
-        const response = buildAssetResponse(bytes, contentType, cacheControl, encoding);
+        const response = buildAssetResponse(bytes, { contentType, cacheControl, encoding });
         if (staticAssetCache.size < MAX_STATIC_ASSET_CACHE) {
           staticAssetCache.set(cacheKey, response);
         }
@@ -234,27 +296,25 @@ export const StaticAppSpaRoutes = HttpRouter.use(
           : "public, max-age=3600";
 
         if (useBrotli && !cleanRelative.endsWith(".br")) {
-          const brResponse = yield* loadCachedAsset(
-            `br:${cleanRelative}`,
-            `${candidate}.br`,
+          const brResponse = yield* loadCachedAsset(`br:${cleanRelative}`, {
+            filePath: `${candidate}.br`,
             contentType,
             cacheControl,
-            "br",
+            encoding: "br",
             isInsideDist,
-          );
+          });
           if (brResponse !== null) {
             return brResponse;
           }
         }
 
-        const identityResponse = yield* loadCachedAsset(
-          `identity:${cleanRelative}`,
-          candidate,
+        const identityResponse = yield* loadCachedAsset(`identity:${cleanRelative}`, {
+          filePath: candidate,
           contentType,
           cacheControl,
-          "identity",
+          encoding: "identity",
           isInsideDist,
-        );
+        });
         if (identityResponse !== null) {
           return identityResponse;
         }
@@ -303,5 +363,24 @@ export const StaticAppSpaRoutes = HttpRouter.use(
     yield* router.add("GET", "/:workspace/settings", serveIndex);
     yield* router.add("GET", "/:workspace/settings/*", serveIndex);
     yield* router.add("GET", "/:workspace", serveIndex);
+
+    // A person who opens an address no route has gets the app, which shows its not-found page. This
+    // runs once the whole router has found nothing, so unlike a `/*` route it can't hide a route.
+    yield* router.addGlobalMiddleware((app) =>
+      Effect.catchCause(app, (cause) =>
+        Effect.gen(function* () {
+          const request = yield* HttpServerRequest.HttpServerRequest;
+          if (!isRouteNotFound(cause) || !isPageNavigation(request)) {
+            return yield* Effect.failCause(cause);
+          }
+
+          return getIndexResponse(acceptsBrotli(request.headers["accept-encoding"])).pipe(
+            HttpServerResponse.setStatus(404),
+            HttpServerResponse.setHeader("cache-control", "no-store"),
+            HttpServerResponse.setHeader("vary", "Accept, Accept-Encoding"),
+          );
+        }),
+      ),
+    );
   }),
 );

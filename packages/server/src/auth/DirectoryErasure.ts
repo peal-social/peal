@@ -1,4 +1,5 @@
 import type { AuthContext, Where } from "better-auth";
+import * as Array from "effect/Array";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -14,11 +15,13 @@ export class DirectoryErasureError extends Schema.TaggedError<
 }) {}
 
 const BindingRow = Schema.Struct({ provisioningDomainId: Schema.String });
+
 const ExpiredTombstoneRow = Schema.Struct({
   id: Schema.String,
   provisioningDomainId: Schema.String,
   userId: Schema.String,
 });
+
 const IdRow = Schema.Struct({ id: Schema.String });
 const PersonRow = Schema.Struct({ userId: Schema.String });
 
@@ -43,7 +46,7 @@ const findRows = <A>(
     try: () => adapter.findMany<object>({ limit: EVERY_ROW, model, where }),
   }).pipe(
     Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(row))),
-    Effect.catchTag("SchemaError", (err) => Effect.fail(failed(err))),
+    Effect.catchTag("SchemaError", (error) => Effect.fail(failed(error))),
   );
 
 const deleteRows = (
@@ -180,7 +183,9 @@ export const deleteDirectoryData = (
 
     const present = yield* findRows(adapter, PersonRow, "scimUser", [inWorkspace]);
     const removed = yield* findRows(adapter, PersonRow, "scimIdentityTombstone", [inWorkspace]);
-    const people = Array.from(new Set([...present, ...removed].map((row) => row.userId)));
+    const people = globalThis.Array.from(
+      new Set([...present, ...removed].map((row) => row.userId)),
+    );
     for (let start = 0; start < people.length; start += PEOPLE_PER_QUERY) {
       const batch = people.slice(start, start + PEOPLE_PER_QUERY);
       const elsewhere = yield* findRows(adapter, PersonRow, "scimUser", [
@@ -189,7 +194,7 @@ export const deleteDirectoryData = (
       ]);
       const inOthers = new Set(elsewhere.map((row) => row.userId));
       const onlyHere = batch.filter((userId) => !inOthers.has(userId));
-      if (onlyHere.length > 0) {
+      if (Array.isReadonlyArrayNonEmpty(onlyHere)) {
         yield* deleteRows(adapter, "scimSubject", [
           { field: "userId", operator: "in", value: onlyHere },
         ]);

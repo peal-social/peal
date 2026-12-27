@@ -22,7 +22,7 @@ export interface PealTabsOptions<T extends string, M> {
  * Segmented Pill Tabs built on `effect/ui/kit`'s `Tabs`:
  * roving tabindex, ArrowLeft/ArrowRight/Home/End navigation, and pill track styling.
  */
-export const PealTabs = <T extends string, M>(h: Html.H<M>, options: PealTabsOptions<T, M>) =>
+export const pealTabs = <T extends string, M>(h: Html.H<M>, options: PealTabsOptions<T, M>) =>
   Tabs(h, {
     key: options.key ?? `peal-tabs-${options.ariaLabel}`,
     onEmit: {

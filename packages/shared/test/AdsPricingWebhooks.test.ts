@@ -37,18 +37,70 @@ describe("Ads safety guardrails and schemas", () => {
   };
 
   it("blocks daily budgets exceeding the daily cap or projected monthly ceiling", () => {
-    expect(exceedsSpendCeiling(ceiling, 10_000, 300_000, 10)).toBe(false);
-    expect(exceedsSpendCeiling(ceiling, 10_001, 0, 1)).toBe(true);
-    expect(exceedsSpendCeiling(ceiling, 10_000, 300_001, 10)).toBe(true);
-    expect(exceedsSpendCeiling(ceiling, -100, 0, 10)).toBe(true);
+    expect(
+      exceedsSpendCeiling(ceiling, {
+        currentMonthSpendCents: 300_000,
+        proposedDailyBudgetCents: 10_000,
+        remainingDaysInMonth: 10,
+      }),
+    ).toBe(false);
+    expect(
+      exceedsSpendCeiling(ceiling, {
+        currentMonthSpendCents: 0,
+        proposedDailyBudgetCents: 10_001,
+        remainingDaysInMonth: 1,
+      }),
+    ).toBe(true);
+    expect(
+      exceedsSpendCeiling(ceiling, {
+        currentMonthSpendCents: 300_001,
+        proposedDailyBudgetCents: 10_000,
+        remainingDaysInMonth: 10,
+      }),
+    ).toBe(true);
+    expect(
+      exceedsSpendCeiling(ceiling, {
+        currentMonthSpendCents: 0,
+        proposedDailyBudgetCents: -100,
+        remainingDaysInMonth: 10,
+      }),
+    ).toBe(true);
     // Cumulative committed daily budget cannot bypass monthly ceiling
-    expect(exceedsSpendCeiling(ceiling, 6_000, 300_000, 10, 5_000)).toBe(true);
-    expect(exceedsSpendCeiling(ceiling, 5_000, 300_000, 10, 5_000)).toBe(false);
+    expect(
+      exceedsSpendCeiling(ceiling, {
+        committedDailyBudgetCents: 5_000,
+        currentMonthSpendCents: 300_000,
+        proposedDailyBudgetCents: 6_000,
+        remainingDaysInMonth: 10,
+      }),
+    ).toBe(true);
+    expect(
+      exceedsSpendCeiling(ceiling, {
+        committedDailyBudgetCents: 5_000,
+        currentMonthSpendCents: 300_000,
+        proposedDailyBudgetCents: 5_000,
+        remainingDaysInMonth: 10,
+      }),
+    ).toBe(false);
   });
 
   it("blocks daily budgets that pass the ceiling over a whole month, however few days are left", () => {
-    expect(exceedsSpendCeiling(ceiling, 6_000, 0, 1, 6_903)).toBe(false);
-    expect(exceedsSpendCeiling(ceiling, 6_000, 0, 1, 6_904)).toBe(true);
+    expect(
+      exceedsSpendCeiling(ceiling, {
+        committedDailyBudgetCents: 6_903,
+        currentMonthSpendCents: 0,
+        proposedDailyBudgetCents: 6_000,
+        remainingDaysInMonth: 1,
+      }),
+    ).toBe(false);
+    expect(
+      exceedsSpendCeiling(ceiling, {
+        committedDailyBudgetCents: 6_904,
+        currentMonthSpendCents: 0,
+        proposedDailyBudgetCents: 6_000,
+        remainingDaysInMonth: 1,
+      }),
+    ).toBe(true);
   });
 
   it("rejects path traversal and delimiter injection in branded IDs", () => {
@@ -70,7 +122,7 @@ describe("Ads safety guardrails and schemas", () => {
   });
 
   it("decodes structured Change Sheet proposals and attribution-tagged performance rows", () => {
-    const proposal = Schema.decodeOption(AdChangeProposalSummary)({
+    const maybeProposal = Schema.decodeOption(AdChangeProposalSummary)({
       adAccountId: AdAccountId.make("adacct_meta_1"),
       campaignId: AdCampaignId.make("camp_1"),
       currentValue: "$50.00/day",
@@ -87,9 +139,9 @@ describe("Ads safety guardrails and schemas", () => {
       targetRef: "campaign:camp_1",
     });
 
-    expect(Option.isSome(proposal)).toBe(true);
+    expect(Option.isSome(maybeProposal)).toBe(true);
 
-    const metrics = Schema.decodeOption(AdPerformanceRow)({
+    const maybeMetrics = Schema.decodeOption(AdPerformanceRow)({
       adAccountId: AdAccountId.make("adacct_google_1"),
       attributionWindow: "30d_click",
       campaignId: AdCampaignId.make("camp_g_1"),
@@ -103,7 +155,7 @@ describe("Ads safety guardrails and schemas", () => {
       spendCents: 42_500,
     });
 
-    expect(Option.isSome(metrics)).toBe(true);
+    expect(Option.isSome(maybeMetrics)).toBe(true);
   });
 });
 
@@ -207,7 +259,7 @@ describe("Standard Webhooks catalogue", () => {
 
     if (adProposedSchema !== undefined) {
       const envelope = deliveryOf(adProposedSchema);
-      const decoded = Schema.decodeOption(envelope)({
+      const maybeEvent = Schema.decodeOption(envelope)({
         data: {
           adAccountId: AdAccountId.make("adacct_1"),
           kind: "pauseCampaign",
@@ -220,7 +272,7 @@ describe("Standard Webhooks catalogue", () => {
         type: "ad_change.proposed",
       });
 
-      expect(Option.isSome(decoded)).toBe(true);
+      expect(Option.isSome(maybeEvent)).toBe(true);
     }
   });
 

@@ -8,18 +8,22 @@ import { Locator, Story } from "effect/ui/testing";
 import type { OAuthConsentDetails, OAuthGrantRemote } from "../src/api/PealBackendClient.ts";
 import { App, AppMessage } from "../src/App.ts";
 import {
+  AcceptInvitationCommand,
   DeleteOAuthAppCommand,
   LoadBrowserSessionCommand,
   RevokeOAuthAppCommand,
   RevokeOAuthGrantCommand,
   SubmitOAuthConsentCommand,
 } from "../src/app/AppCommands.ts";
+import { AppNavigation } from "../src/app/AppHelpers.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import type { SampleWorkspace } from "../src/state/WorkspaceData.ts";
 import {
   makeEmptyWorkspaceRecord,
   makeEmptyWorkspaceSnapshot,
+  makeInitialWorkspaceSnapshot,
+  WorkspaceHydrationSection,
   WorkspaceSnapshotQuery,
 } from "../src/state/WorkspaceData.ts";
 
@@ -66,7 +70,7 @@ const testLayer = (url: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_1", "ws_a"),
+    makeAppPersistenceLayer({ userId: "user_1", workspaceId: "ws_a" }),
   );
 
 const signedInSession = (firstWorkspace: SampleWorkspace = wsA) => ({
@@ -117,6 +121,7 @@ const details = (overrides: Partial<OAuthConsentDetails> = {}): OAuthConsentDeta
 const consentRoute = AppRoute.OAuthConsent({
   search: { client_id: "cl_1", scope: "workspace:read workspace:publish" },
 });
+
 const consentKey = `oauthConsentDetails:${JSON.stringify(CONSENT_QUERY)}`;
 const allow = HtmlLocator.role("button", { name: "Allow access" });
 
@@ -201,6 +206,58 @@ describe("OAuth consent page", () => {
       assert.equal(story.model.authError, "Choose the workspace this app can use.");
       assert.isFalse(story.model.authSubmitting);
     }),
+  );
+
+  it.effect("says once why access wasn't allowed, next to the button", () =>
+    inBrowser(
+      { pathname: "/oauth/consent", search: `?${CONSENT_QUERY}` },
+      Effect.gen(function* () {
+        const scene = yield* openSignedIn(consentRoute, `/oauth/consent?${CONSENT_QUERY}`);
+        scene.subscription(
+          consentKey,
+          AppMessage.OAuthConsentDetailsLoaded({
+            details: details({ workspaceIds: ["ws_a"] }),
+            error: null,
+          }),
+        );
+        scene.click(allow);
+        scene.resolve(
+          SubmitOAuthConsentCommand.make({
+            accept: true,
+            oauthQuery: CONSENT_QUERY,
+            workspaceId: "ws_a",
+          }),
+          { accepted: false, error: "This request expired.", ok: false, redirected: false },
+        );
+        scene.expect(Locator.text("This request expired.")).toHaveCount(1);
+        scene.expect(HtmlLocator.role("region", { name: "Notifications" })).toBeAbsent();
+        scene.expect(allow).toBeDisabled(false);
+      }),
+    ),
+  );
+
+  it.effect("says once why an invitation wasn't accepted, next to the button", () =>
+    inBrowser(
+      { pathname: "/invite/inv_1" },
+      Effect.gen(function* () {
+        const scene = yield* openSignedIn(
+          AppRoute.Invite({ params: { slug: "inv_1" }, search: { workspace: "ws_c" } }),
+          "/invite/inv_1?workspace=ws_c",
+        );
+        scene.click(HtmlLocator.role("button", { name: "Accept invitation" }));
+        scene.resolve(
+          AcceptInvitationCommand.make({
+            email: "alex@peal.example",
+            invitationId: "inv_1",
+            userId: "user_1",
+            workspaceId: "ws_c",
+          }),
+          { error: "This invitation expired.", ok: false, status: 409 },
+        );
+        scene.expect(Locator.text("This invitation expired.")).toHaveCount(1);
+        scene.expect(HtmlLocator.role("region", { name: "Notifications" })).toBeAbsent();
+      }),
+    ),
   );
 
   it.effect("offers a retry when the session check fails, then shows the request", () =>
@@ -381,7 +438,7 @@ describe("Connected apps in settings", () => {
             name: "Revoke access for Workspace App, alex@peal.example",
           });
           const pick = () =>
-            scene.childEmit(Menu, "action-menu-Actions for Workspace App", {
+            scene.childEmit(Menu, "oauth-app-menu-oapp_1", {
               _tag: "Picked",
               value: itemId,
             });
@@ -404,5 +461,170 @@ describe("Connected apps in settings", () => {
         }),
       ),
     );
+  }
+
+  const owner = { email: "alex@peal.example", id: "user_1", name: "Alex", role: "owner" as const };
+  const allBut = (failed: WorkspaceHydrationSection) => ({
+    failed: [failed],
+    loaded: WorkspaceHydrationSection.literals.filter((section) => section !== failed),
+  });
+  const everythingLoaded = { failed: [], loaded: WorkspaceHydrationSection.literals };
+  const [sampleWorkspace] = makeInitialWorkspaceSnapshot().workspaces;
+  const notices = [
+    {
+      absent: "Free plan",
+      left: "Your plan didn't load",
+      page: "billing",
+      retry: true,
+      route: AppRoute.SettingsBilling({ params: { workspace: "ws_a" } }),
+      shown: "Couldn't load your plan",
+      workspace: { ...wsA, members: [owner], sections: allBut("entitlements") },
+    },
+    {
+      absent: "No webhooks yet",
+      left: "Webhooks didn't load",
+      page: "webhooks",
+      retry: true,
+      route: AppRoute.SettingsWebhooks({ params: { workspace: "ws_a" } }),
+      shown: "Couldn't load webhooks",
+      workspace: { ...wsA, members: [owner], sections: allBut("webhooks") },
+    },
+    {
+      absent: "No events yet",
+      page: "security",
+      retry: false,
+      route: AppRoute.SettingsSecurity({ params: { workspace: "ws_a" } }),
+      shown: "Only owners can see security settings",
+      workspace: {
+        ...wsA,
+        members: [{ ...owner, role: "editor" as const }],
+        sections: allBut("webhooks"),
+      },
+    },
+    {
+      absent: "No logs yet",
+      page: "logs",
+      retry: false,
+      route: AppRoute.SettingsLogs({ params: { workspace: "ws_a" } }),
+      shown: "Only owners and editors can see logs",
+      workspace: {
+        ...wsA,
+        members: [{ ...owner, role: "approver" as const }],
+        sections: allBut("enterprise"),
+      },
+    },
+    {
+      absent: "No media yet",
+      left: "Media didn't load",
+      page: "media",
+      retry: true,
+      route: AppRoute.Media({ params: { workspace: "ws_a" } }),
+      shown: "Couldn't load media",
+      workspace: { ...wsA, members: [owner], sections: allBut("media") },
+    },
+    {
+      absent: "No analytics yet",
+      left: "Analytics didn't load",
+      page: "analytics",
+      retry: true,
+      route: AppRoute.Analytics({ params: { workspace: "ws_a" } }),
+      shown: "Couldn't load analytics",
+      workspace: { ...wsA, members: [owner], sections: allBut("analytics") },
+    },
+    {
+      absent: "Create webhook",
+      page: "webhooks (as an editor)",
+      retry: false,
+      route: AppRoute.SettingsWebhooks({ params: { workspace: "ws_a" } }),
+      shown: "Only owners can see webhooks",
+      workspace: {
+        ...wsA,
+        members: [{ ...owner, role: "editor" as const }],
+        sections: allBut("webhooks"),
+      },
+    },
+    {
+      absent: "Register app",
+      page: "OAuth",
+      retry: false,
+      route: AppRoute.SettingsOAuthApps({ params: { workspace: "ws_a" } }),
+      shown: "Only owners and editors can see OAuth apps",
+      workspace: {
+        ...wsA,
+        members: [{ ...owner, role: "approver" as const }],
+        sections: allBut("enterprise"),
+      },
+    },
+    {
+      absent: "Connect an ad account to see its campaigns.",
+      page: "ads (with an ad account)",
+      retry: false,
+      route: AppRoute.Ads({ params: { workspace: "ws_a" } }),
+      shown:
+        "Peal lists an account's campaigns after its next sync. That can take up to 30 minutes.",
+      workspace: {
+        ...wsA,
+        adAccounts: sampleWorkspace?.adAccounts ?? [],
+        members: [owner],
+        sections: everythingLoaded,
+      },
+    },
+    {
+      absent: "Connect an account to see how its posts do.",
+      page: "analytics (with an account)",
+      retry: false,
+      route: AppRoute.Analytics({ params: { workspace: "ws_a" } }),
+      shown: "Results show up here after Peal reads them from your accounts.",
+      workspace: {
+        ...wsA,
+        connections: sampleWorkspace?.connections ?? [],
+        members: [owner],
+        sections: everythingLoaded,
+      },
+    },
+    {
+      absent: "No ad accounts",
+      left: "Not loaded",
+      page: "overview",
+      retry: true,
+      route: AppRoute.WorkspaceIndex({ params: { workspace: "ws_a" } }),
+      shown: "Couldn't load ads",
+      workspace: { ...wsA, members: [owner], sections: allBut("ads") },
+    },
+  ];
+  for (const { absent, left = "", page, retry, route, shown, workspace } of notices) {
+    it.effect(`says why the ${page} page has nothing to show, instead of calling it empty`, () => {
+      const path = AppRoute.printPath(route);
+
+      return inBrowser(
+        { pathname: path },
+        Effect.gen(function* () {
+          const scene = yield* openSignedIn(route, path, workspace);
+          if (page === "overview") {
+            scene.resolve(
+              AppNavigation.WorkspaceIndex.replace({ params: { workspace: "ws_a" } }),
+              "navigated",
+            );
+          }
+          scene.expect(Locator.text(shown)).toExist();
+          scene.expect(Locator.text(absent)).toBeAbsent();
+          if (retry) {
+            // The toast has the message and the only button. The page doesn't repeat them.
+            scene.expect(Locator.text(left)).toBeAbsent();
+            scene.expect(Locator.text("Not available")).toExist();
+            scene.expect(HtmlLocator.role("button", { name: "Try again" })).toHaveCount(1);
+            // Closing the toast leaves neither a false empty state nor a dead end.
+            scene.click(HtmlLocator.role("button", { name: "Dismiss notification" }));
+            scene.expect(Locator.text(shown)).toBeAbsent();
+            scene.expect(Locator.text(absent)).toBeAbsent();
+            scene.expect(Locator.text(left)).toExist();
+            scene.expect(Locator.text("Not available")).toBeAbsent();
+            scene.expect(HtmlLocator.role("button", { name: "Try again" })).toExist();
+          } else {
+            scene.expect(HtmlLocator.role("button", { name: "Try again" })).toBeAbsent();
+          }
+        }),
+      );
+    });
   }
 });

@@ -36,6 +36,7 @@ import {
 import { BACKUP_LOCK_DAYS, BACKUP_RETENTION_DAYS } from "../src/postgres-backup.ts";
 import SiteStackDefault, { SiteStack, siteStackProgram } from "../src/site.stack.ts";
 import TelemetryStackDefault, {
+  BACKUP_MISSING_RANGE_MINUTES,
   TELEMETRY_STACK_NAME,
   TelemetryStack,
   telemetryAxiomProviders,
@@ -74,22 +75,31 @@ const assertValidStripeBillingPortals = (
   for (const priceId of expectedPriceIds) {
     const planName = priceId.slice("Peal".length, -"PlanPrice".length);
     const productId = `Peal${planName}Product`;
-    assert.deepEqual(upstreamResourceIds(readProp(resources, priceId, "product")), [productId]);
+    assert.deepEqual(
+      upstreamResourceIds(readProp(resources, { key: "product", logicalId: priceId })),
+      [productId],
+    );
     // Buyers see this at checkout, so it has to say which plan they are paying for.
-    assert.equal(readProp(resources, productId, "description"), `${planName} plan`);
-    // Managed Payments refuses to sell a product without an eligible tax code.
-    assert.equal(readProp(resources, productId, "taxCode"), "txcd_10103001");
     assert.equal(
-      readProp(resources, priceId, "taxBehavior"),
+      readProp(resources, { key: "description", logicalId: productId }),
+      `${planName} plan`,
+    );
+    // Managed Payments refuses to sell a product without an eligible tax code.
+    assert.equal(readProp(resources, { key: "taxCode", logicalId: productId }), "txcd_10103001");
+    assert.equal(
+      readProp(resources, { key: "taxBehavior", logicalId: priceId }),
       "exclusive",
       `${stageLabel}: VAT must be added to ${priceId}, not taken out of it`,
     );
   }
 
   // The server raises the Scale quantity to the account count, so a flat unit price would overcharge.
-  assert.isUndefined(readProp(resources, "PealScalePlanPrice", "unitAmount"));
-  assert.equal(readProp(resources, "PealScalePlanPrice", "tiersMode"), "graduated");
-  assert.deepEqual(readProp(resources, "PealScalePlanPrice", "tiers"), [
+  assert.isUndefined(readProp(resources, { key: "unitAmount", logicalId: "PealScalePlanPrice" }));
+  assert.equal(
+    readProp(resources, { key: "tiersMode", logicalId: "PealScalePlanPrice" }),
+    "graduated",
+  );
+  assert.deepEqual(readProp(resources, { key: "tiers", logicalId: "PealScalePlanPrice" }), [
     { flatAmount: 9900, unitAmount: 0, upTo: 100 },
     { unitAmount: 100, upTo: "inf" },
   ]);
@@ -152,9 +162,11 @@ const assertValidStripeBillingPortals = (
       );
 
       for (const priceLogicalId of priceLogicalIds) {
-        const productIds = upstreamResourceIds(readProp(resources, priceLogicalId, "product"));
-        const currency = readProp(resources, priceLogicalId, "currency");
-        const recurring = readProp(resources, priceLogicalId, "recurring");
+        const productIds = upstreamResourceIds(
+          readProp(resources, { key: "product", logicalId: priceLogicalId }),
+        );
+        const currency = readProp(resources, { key: "currency", logicalId: priceLogicalId });
+        const recurring = readProp(resources, { key: "recurring", logicalId: priceLogicalId });
         const interval = Predicate.isObject(recurring) ? recurring["interval"] : undefined;
 
         assert.equal(productIds.length, 1, `${stageLabel}: ${priceLogicalId} must have 1 product`);
@@ -198,13 +210,16 @@ const assertValidStripeBillingPortals = (
     resources["PealBillingPortal"],
     `${stageLabel}: legacy PealBillingPortal logical ID must be absent`,
   );
-  const customerFeatures = readProp(resources, "PealCustomerPortal", "features");
+  const customerFeatures = readProp(resources, {
+    key: "features",
+    logicalId: "PealCustomerPortal",
+  });
   assert.isTrue(Predicate.isObject(customerFeatures));
   if (Predicate.isObject(customerFeatures)) {
     assert.deepEqual(customerFeatures["subscriptionUpdate"], { enabled: false });
   }
 
-  const srvEnv = readProp(resources, "PealServer", "environment");
+  const srvEnv = readProp(resources, { key: "environment", logicalId: "PealServer" });
   assert.isTrue(Predicate.isObject(srvEnv));
   if (Predicate.isObject(srvEnv)) {
     assert.deepEqual(upstreamResourceIds(srvEnv["STRIPE_BILLING_PORTAL_CONFIGURATION"]), [
@@ -528,14 +543,14 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           Effect.scoped,
         );
 
-        const assetsProp = readProp(compiled.resources, "Site", "assets");
+        const assetsProp = readProp(compiled.resources, { key: "assets", logicalId: "Site" });
         assert.isTrue(Predicate.isObject(assetsProp));
 
         if (Predicate.isObject(assetsProp)) {
           assert.equal(assetsProp["notFoundHandling"], "404-page");
         }
 
-        const sourceProp = readProp(compiled.resources, "Site", "source");
+        const sourceProp = readProp(compiled.resources, { key: "source", logicalId: "Site" });
         assert.isTrue(Predicate.isObject(sourceProp));
 
         if (Predicate.isObject(sourceProp)) {
@@ -590,7 +605,10 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
 
         // Staging must not collide with ServerConfig's rejected dev placeholders
         // and must pin per-stage Axiom datasets so NODE_ENV=production never routes to peal-prod-*.
-        const devSrvEnv = readProp(devCompiled.resources, "PealServer", "environment");
+        const devSrvEnv = readProp(devCompiled.resources, {
+          key: "environment",
+          logicalId: "PealServer",
+        });
         assert.isTrue(Predicate.isObject(devSrvEnv));
 
         if (Predicate.isObject(devSrvEnv)) {
@@ -755,7 +773,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           Effect.scoped,
         );
         assert.equal(
-          readProp(prodTaggedCompiled.resources, "PealServer", "image"),
+          readProp(prodTaggedCompiled.resources, { key: "image", logicalId: "PealServer" }),
           "ghcr.io/peal-social/peal:v1.2.3",
         );
 
@@ -778,86 +796,191 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.equal(prodCompiled.resources["PealPostgresData"]?.RemovalPolicy, "protect");
         assert.equal(prodCompiled.resources["PealMediaBucket"]?.RemovalPolicy, "protect");
 
-        assert.equal(readProp(prodCompiled.resources, "PealPostgres", "start"), true);
-        assert.isDefined(readProp(prodCompiled.resources, "PealPostgres", "healthcheck"));
-        assert.equal(readProp(prodCompiled.resources, "PealPostgres", "init"), true);
-        assert.equal(readProp(prodCompiled.resources, "PealPostgres", "stopTimeout"), "60 seconds");
-        assert.equal(readProp(prodCompiled.resources, "PealPostgres", "noNewPrivileges"), true);
-        assert.deepEqual(readProp(prodCompiled.resources, "PealPostgres", "capDrop"), ["ALL"]);
-        assert.deepEqual(readProp(prodCompiled.resources, "PealPostgres", "capAdd"), [
-          "CHOWN",
-          "DAC_OVERRIDE",
-          "FOWNER",
-          "SETGID",
-          "SETUID",
-        ]);
-        assert.equal(readProp(prodCompiled.resources, "PealPostgres", "logDriver"), "json-file");
-        assert.deepEqual(readProp(prodCompiled.resources, "PealPostgres", "logOptions"), {
-          "max-file": "5",
-          "max-size": "25m",
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "start", logicalId: "PealPostgres" }),
+          true,
+        );
+        assert.isDefined(
+          readProp(prodCompiled.resources, { key: "healthcheck", logicalId: "PealPostgres" }),
+        );
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "init", logicalId: "PealPostgres" }),
+          true,
+        );
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "stopTimeout", logicalId: "PealPostgres" }),
+          "60 seconds",
+        );
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "noNewPrivileges", logicalId: "PealPostgres" }),
+          true,
+        );
+        assert.deepEqual(
+          readProp(prodCompiled.resources, { key: "capDrop", logicalId: "PealPostgres" }),
+          ["ALL"],
+        );
+        assert.deepEqual(
+          readProp(prodCompiled.resources, { key: "capAdd", logicalId: "PealPostgres" }),
+          ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"],
+        );
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "logDriver", logicalId: "PealPostgres" }),
+          "json-file",
+        );
+        assert.deepEqual(
+          readProp(prodCompiled.resources, { key: "logOptions", logicalId: "PealPostgres" }),
+          {
+            "max-file": "5",
+            "max-size": "25m",
+          },
+        );
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "memory", logicalId: "PealPostgres" }),
+          "8g",
+        );
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "pidsLimit", logicalId: "PealPostgres" }),
+          512,
+        );
+        const pgImage = readProp(prodCompiled.resources, {
+          key: "image",
+          logicalId: "PealPostgres",
         });
-        assert.equal(readProp(prodCompiled.resources, "PealPostgres", "memory"), "8g");
-        assert.equal(readProp(prodCompiled.resources, "PealPostgres", "pidsLimit"), 512);
-        const pgImage = readProp(prodCompiled.resources, "PealPostgres", "image");
         assert.isTrue(
           Predicate.isString(pgImage) && /^postgres:18@sha256:[a-f0-9]{64}$/u.test(pgImage),
         );
 
-        assert.equal(readProp(prodCompiled.resources, "PealServer", "start"), true);
         assert.equal(
-          readProp(prodCompiled.resources, "PealServer", "image"),
+          readProp(prodCompiled.resources, { key: "start", logicalId: "PealServer" }),
+          true,
+        );
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "image", logicalId: "PealServer" }),
           prodPinnedServerImage,
         );
-        assert.equal(readProp(prodCompiled.resources, "PealServer", "init"), true);
-        assert.equal(readProp(prodCompiled.resources, "PealServer", "stopTimeout"), "30 seconds");
-        assert.equal(readProp(prodCompiled.resources, "PealServer", "noNewPrivileges"), true);
-        assert.deepEqual(readProp(prodCompiled.resources, "PealServer", "capDrop"), ["ALL"]);
-        assert.isUndefined(readProp(prodCompiled.resources, "PealServer", "capAdd"));
-        assert.equal(readProp(prodCompiled.resources, "PealServer", "logDriver"), "json-file");
-        assert.deepEqual(readProp(prodCompiled.resources, "PealServer", "logOptions"), {
-          "max-file": "5",
-          "max-size": "25m",
-        });
-        assert.equal(readProp(prodCompiled.resources, "PealServer", "memory"), "4g");
-        assert.equal(readProp(prodCompiled.resources, "PealServer", "pidsLimit"), 512);
-        const serverHealthcheck = readProp(prodCompiled.resources, "PealServer", "healthcheck");
-        assert.isTrue(Predicate.isObject(serverHealthcheck));
-        if (Predicate.isObject(serverHealthcheck)) {
-          const cmd = serverHealthcheck["cmd"];
-          assert.isTrue(Array.isArray(cmd) && cmd.some((arg) => String(arg).includes("/readyz")));
-          assert.isFalse(Array.isArray(cmd) && cmd.some((arg) => String(arg).includes("/healthz")));
-        }
-        assert.isUndefined(readProp(prodCompiled.resources, "PealServer", "ports"));
-
-        assert.equal(readProp(prodCompiled.resources, "PealCloudflared", "start"), true);
-        assert.equal(readProp(prodCompiled.resources, "PealCloudflared", "init"), true);
         assert.equal(
-          readProp(prodCompiled.resources, "PealCloudflared", "stopTimeout"),
+          readProp(prodCompiled.resources, { key: "init", logicalId: "PealServer" }),
+          true,
+        );
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "stopTimeout", logicalId: "PealServer" }),
           "30 seconds",
         );
-        assert.equal(readProp(prodCompiled.resources, "PealCloudflared", "noNewPrivileges"), true);
-        assert.deepEqual(readProp(prodCompiled.resources, "PealCloudflared", "capDrop"), ["ALL"]);
-        assert.isUndefined(readProp(prodCompiled.resources, "PealCloudflared", "capAdd"));
-        assert.equal(readProp(prodCompiled.resources, "PealCloudflared", "logDriver"), "json-file");
-        assert.deepEqual(readProp(prodCompiled.resources, "PealCloudflared", "logOptions"), {
-          "max-file": "5",
-          "max-size": "25m",
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "noNewPrivileges", logicalId: "PealServer" }),
+          true,
+        );
+        assert.deepEqual(
+          readProp(prodCompiled.resources, { key: "capDrop", logicalId: "PealServer" }),
+          ["ALL"],
+        );
+        assert.isUndefined(
+          readProp(prodCompiled.resources, { key: "capAdd", logicalId: "PealServer" }),
+        );
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "logDriver", logicalId: "PealServer" }),
+          "json-file",
+        );
+        assert.deepEqual(
+          readProp(prodCompiled.resources, { key: "logOptions", logicalId: "PealServer" }),
+          {
+            "max-file": "5",
+            "max-size": "25m",
+          },
+        );
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "memory", logicalId: "PealServer" }),
+          "4g",
+        );
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "pidsLimit", logicalId: "PealServer" }),
+          512,
+        );
+        const serverHealthcheck = readProp(prodCompiled.resources, {
+          key: "healthcheck",
+          logicalId: "PealServer",
         });
-        assert.equal(readProp(prodCompiled.resources, "PealCloudflared", "memory"), "512m");
-        assert.equal(readProp(prodCompiled.resources, "PealCloudflared", "pidsLimit"), 128);
-        const cloudflaredLabels = readProp(prodCompiled.resources, "PealCloudflared", "labels");
+        assert.isTrue(Predicate.isObject(serverHealthcheck));
+        if (Predicate.isObject(serverHealthcheck)) {
+          const command = serverHealthcheck["cmd"];
+          assert.isTrue(
+            Array.isArray(command) && command.some((arg) => String(arg).includes("/readyz")),
+          );
+          assert.isFalse(
+            Array.isArray(command) && command.some((arg) => String(arg).includes("/healthz")),
+          );
+        }
+        assert.isUndefined(
+          readProp(prodCompiled.resources, { key: "ports", logicalId: "PealServer" }),
+        );
+
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "start", logicalId: "PealCloudflared" }),
+          true,
+        );
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "init", logicalId: "PealCloudflared" }),
+          true,
+        );
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "stopTimeout", logicalId: "PealCloudflared" }),
+          "30 seconds",
+        );
+        assert.equal(
+          readProp(prodCompiled.resources, {
+            key: "noNewPrivileges",
+            logicalId: "PealCloudflared",
+          }),
+          true,
+        );
+        assert.deepEqual(
+          readProp(prodCompiled.resources, { key: "capDrop", logicalId: "PealCloudflared" }),
+          ["ALL"],
+        );
+        assert.isUndefined(
+          readProp(prodCompiled.resources, { key: "capAdd", logicalId: "PealCloudflared" }),
+        );
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "logDriver", logicalId: "PealCloudflared" }),
+          "json-file",
+        );
+        assert.deepEqual(
+          readProp(prodCompiled.resources, { key: "logOptions", logicalId: "PealCloudflared" }),
+          {
+            "max-file": "5",
+            "max-size": "25m",
+          },
+        );
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "memory", logicalId: "PealCloudflared" }),
+          "512m",
+        );
+        assert.equal(
+          readProp(prodCompiled.resources, { key: "pidsLimit", logicalId: "PealCloudflared" }),
+          128,
+        );
+        const cloudflaredLabels = readProp(prodCompiled.resources, {
+          key: "labels",
+          logicalId: "PealCloudflared",
+        });
         assert.isTrue(Predicate.isObject(cloudflaredLabels));
         if (Predicate.isObject(cloudflaredLabels)) {
           assert.isUndefined(cloudflaredLabels["peal.server-container-id"]);
           assert.equal(cloudflaredLabels["peal.stage"], "prod");
           assert.isDefined(cloudflaredLabels["peal.tunnel-id"]);
         }
-        const cfImage = readProp(prodCompiled.resources, "PealCloudflared", "image");
+        const cfImage = readProp(prodCompiled.resources, {
+          key: "image",
+          logicalId: "PealCloudflared",
+        });
         assert.isTrue(
           Predicate.isString(cfImage) &&
             /^cloudflare\/cloudflared:2026\.2\.0@sha256:[a-f0-9]{64}$/u.test(cfImage),
         );
-        const r2Cors = readProp(prodCompiled.resources, "PealMediaBucket", "cors");
+        const r2Cors = readProp(prodCompiled.resources, {
+          key: "cors",
+          logicalId: "PealMediaBucket",
+        });
         const uploadRules = Schema.decodeUnknownSync(
           Schema.Array(
             Schema.Struct({
@@ -873,11 +996,15 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         );
 
         // Networks download media from the address the server hands out.
-        assert.deepEqual(readProp(prodCompiled.resources, "PealMediaBucket", "domains"), [
-          { minTLS: "1.2", name: "media.peal.social" },
-        ]);
+        assert.deepEqual(
+          readProp(prodCompiled.resources, { key: "domains", logicalId: "PealMediaBucket" }),
+          [{ minTLS: "1.2", name: "media.peal.social" }],
+        );
 
-        const srvEnv = readProp(prodCompiled.resources, "PealServer", "environment");
+        const srvEnv = readProp(prodCompiled.resources, {
+          key: "environment",
+          logicalId: "PealServer",
+        });
         assert.isTrue(Predicate.isObject(srvEnv));
 
         if (Predicate.isObject(srvEnv)) {
@@ -924,11 +1051,10 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           ),
           Effect.scoped,
         );
-        const srvEnvWithResendWebhook = readProp(
-          prodWithResendWebhook.resources,
-          "PealServer",
-          "environment",
-        );
+        const srvEnvWithResendWebhook = readProp(prodWithResendWebhook.resources, {
+          key: "environment",
+          logicalId: "PealServer",
+        });
         assert.isTrue(Predicate.isObject(srvEnvWithResendWebhook));
         if (Predicate.isObject(srvEnvWithResendWebhook)) {
           assert.isDefined(srvEnvWithResendWebhook["RESEND_WEBHOOK_SECRET"]);
@@ -937,11 +1063,16 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         // Prefers persisted PealTelemetry state references over deploy env vars when available
         const makeCreatedTelemetryResource = (
           fqn: string,
-          resourceType: string,
-          attr:
-            | { readonly name: string }
-            | { readonly name: string; readonly otelEndpoint: string }
-            | { readonly id: string; readonly token: Redacted.Redacted<string> },
+          {
+            attr,
+            resourceType,
+          }: {
+            readonly attr:
+              | { readonly name: string }
+              | { readonly name: string; readonly otelEndpoint: string }
+              | { readonly id: string; readonly token: Redacted.Redacted<string> };
+            readonly resourceType: string;
+          },
         ) => ({
           attr,
           bindings: [],
@@ -965,23 +1096,31 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
             state: Alchemy.inMemoryState({
               PealTelemetry: {
                 staging: {
-                  LogsDataset: makeCreatedTelemetryResource("LogsDataset", "Axiom.Dataset", {
-                    name: "peal-staging-logs",
+                  LogsDataset: makeCreatedTelemetryResource("LogsDataset", {
+                    attr: {
+                      name: "peal-staging-logs",
+                    },
+                    resourceType: "Axiom.Dataset",
                   }),
-                  MetricsDataset: makeCreatedTelemetryResource("MetricsDataset", "Axiom.Dataset", {
-                    name: "peal-staging-metrics",
+                  MetricsDataset: makeCreatedTelemetryResource("MetricsDataset", {
+                    attr: {
+                      name: "peal-staging-metrics",
+                    },
+                    resourceType: "Axiom.Dataset",
                   }),
-                  OtelIngestToken: makeCreatedTelemetryResource(
-                    "OtelIngestToken",
-                    "Axiom.ApiToken",
-                    {
+                  OtelIngestToken: makeCreatedTelemetryResource("OtelIngestToken", {
+                    attr: {
                       id: "tok_staging",
                       token: Redacted.make("xaat-from-telemetry-state"),
                     },
-                  ),
-                  TracesDataset: makeCreatedTelemetryResource("TracesDataset", "Axiom.Dataset", {
-                    name: "peal-staging-traces",
-                    otelEndpoint: "https://eu-central-1.aws.edge.axiom.co",
+                    resourceType: "Axiom.ApiToken",
+                  }),
+                  TracesDataset: makeCreatedTelemetryResource("TracesDataset", {
+                    attr: {
+                      name: "peal-staging-traces",
+                      otelEndpoint: "https://eu-central-1.aws.edge.axiom.co",
+                    },
+                    resourceType: "Axiom.Dataset",
                   }),
                 },
               },
@@ -1001,7 +1140,10 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           Effect.scoped,
         );
 
-        const stateWiredEnv = readProp(stateWiredCompiled.resources, "PealServer", "environment");
+        const stateWiredEnv = readProp(stateWiredCompiled.resources, {
+          key: "environment",
+          logicalId: "PealServer",
+        });
         assert.isTrue(Predicate.isObject(stateWiredEnv));
         if (Predicate.isObject(stateWiredEnv)) {
           assert.isTrue(Output.isOutput(stateWiredEnv["AXIOM_API_TOKEN"]));
@@ -1030,20 +1172,33 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
       );
 
       assert.isTrue(
-        Output.isOutput(readProp(compiled.resources, "OtelIngestToken", "datasetCapabilities")),
+        Output.isOutput(
+          readProp(compiled.resources, {
+            key: "datasetCapabilities",
+            logicalId: "OtelIngestToken",
+          }),
+        ),
       );
 
       // Verify monitor APL queries match Axiom's otel:traces:v1 / otel:logs:v1 schema
       const serverMonitorApl = yield* Output.evaluate(
-        readProp(compiled.resources, "ServerErrorSpansMonitor", "aplQuery"),
+        readProp(compiled.resources, { key: "aplQuery", logicalId: "ServerErrorSpansMonitor" }),
         { TracesDataset: { name: "peal-prod-traces" } },
       ).pipe(Effect.provide(Alchemy.inMemoryState()));
       const domainMonitorApl = yield* Output.evaluate(
-        readProp(compiled.resources, "DomainHandlerErrorsMonitor", "aplQuery"),
+        readProp(compiled.resources, { key: "aplQuery", logicalId: "DomainHandlerErrorsMonitor" }),
         { TracesDataset: { name: "peal-prod-traces" } },
       ).pipe(Effect.provide(Alchemy.inMemoryState()));
       const logsMonitorApl = yield* Output.evaluate(
-        readProp(compiled.resources, "ErrorLogsSpikeMonitor", "aplQuery"),
+        readProp(compiled.resources, { key: "aplQuery", logicalId: "ErrorLogsSpikeMonitor" }),
+        { LogsDataset: { name: "peal-prod-logs" } },
+      ).pipe(Effect.provide(Alchemy.inMemoryState()));
+      const backupFailedApl = yield* Output.evaluate(
+        readProp(compiled.resources, { key: "aplQuery", logicalId: "BackupFailedMonitor" }),
+        { LogsDataset: { name: "peal-prod-logs" } },
+      ).pipe(Effect.provide(Alchemy.inMemoryState()));
+      const backupMissingApl = yield* Output.evaluate(
+        readProp(compiled.resources, { key: "aplQuery", logicalId: "BackupMissingMonitor" }),
         { LogsDataset: { name: "peal-prod-logs" } },
       ).pipe(Effect.provide(Alchemy.inMemoryState()));
 
@@ -1084,6 +1239,65 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.notInclude(logsMonitorApl, "severityText");
       }
 
+      assert.isTrue(Predicate.isString(backupFailedApl));
+      if (Predicate.isString(backupFailedApl)) {
+        assert.include(
+          backupFailedApl,
+          `tostring(column_ifexists("service.name", "")) == "peal-backup"`,
+        );
+        assert.include(backupFailedApl, `column_ifexists("severity_number", 0) >= 17`);
+      }
+      assert.equal(
+        readProp(compiled.resources, { key: "operator", logicalId: "BackupFailedMonitor" }),
+        "Above",
+      );
+      assert.equal(
+        readProp(compiled.resources, { key: "threshold", logicalId: "BackupFailedMonitor" }),
+        0,
+      );
+      assert.equal(
+        readProp(compiled.resources, { key: "alertOnNoData", logicalId: "BackupFailedMonitor" }),
+        false,
+      );
+
+      assert.isTrue(Predicate.isString(backupMissingApl));
+      if (Predicate.isString(backupMissingApl)) {
+        assert.include(
+          backupMissingApl,
+          `tostring(column_ifexists("service.name", "")) == "peal-backup"`,
+        );
+        assert.include(
+          backupMissingApl,
+          `tostring(column_ifexists("body", "")) == "peal-backup: backup completed"`,
+        );
+        assert.include(backupMissingApl, "| summarize count()");
+        assert.notInclude(backupMissingApl, "bin_auto");
+      }
+      assert.equal(
+        readProp(compiled.resources, { key: "operator", logicalId: "BackupMissingMonitor" }),
+        "Below",
+      );
+      assert.equal(
+        readProp(compiled.resources, { key: "threshold", logicalId: "BackupMissingMonitor" }),
+        1,
+      );
+      assert.equal(
+        readProp(compiled.resources, { key: "alertOnNoData", logicalId: "BackupMissingMonitor" }),
+        true,
+      );
+      assert.equal(
+        readProp(compiled.resources, { key: "rangeMinutes", logicalId: "BackupMissingMonitor" }),
+        BACKUP_MISSING_RANGE_MINUTES,
+      );
+      const serverBackupScope = readFileSync(
+        resolve(import.meta.dirname, "../../server/src/backup/BackupScope.ts"),
+        "utf8",
+      );
+      assert.include(
+        serverBackupScope,
+        `export const BACKUP_HEALTH_MAX_AGE_HOURS = ${String(BACKUP_MISSING_RANGE_MINUTES / 60)};`,
+      );
+
       // Non-HTTPS and credentialed alert webhook URLs must fail closed
       for (const badUrl of [
         "http://alerts.peal.example/hook",
@@ -1107,11 +1321,10 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         ),
         Effect.scoped,
       );
-      const plainProps = readProp(
-        plainWebhookCompiled.resources,
-        "OpsAlertWebhookNotifier",
-        "properties",
-      );
+      const plainProps = readProp(plainWebhookCompiled.resources, {
+        key: "properties",
+        logicalId: "OpsAlertWebhookNotifier",
+      });
       assert.isTrue(Predicate.isObject(plainProps));
       if (Predicate.isObject(plainProps)) {
         assert.isDefined(plainProps["webhook"]);
@@ -1128,11 +1341,10 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         ),
         Effect.scoped,
       );
-      const customProps = readProp(
-        secretWebhookCompiled.resources,
-        "OpsAlertWebhookNotifier",
-        "properties",
-      );
+      const customProps = readProp(secretWebhookCompiled.resources, {
+        key: "properties",
+        logicalId: "OpsAlertWebhookNotifier",
+      });
       assert.isTrue(Predicate.isObject(customProps));
       if (Predicate.isObject(customProps)) {
         const customWebhook = customProps["customWebhook"];
@@ -1196,10 +1408,13 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         Effect.scoped,
       );
       assert.equal(
-        readProp(telegramCompiled.resources, "TelegramAlertNotifier", "name"),
+        readProp(telegramCompiled.resources, { key: "name", logicalId: "TelegramAlertNotifier" }),
         "peal-prod-telegram",
       );
-      const tgProps = readProp(telegramCompiled.resources, "TelegramAlertNotifier", "properties");
+      const tgProps = readProp(telegramCompiled.resources, {
+        key: "properties",
+        logicalId: "TelegramAlertNotifier",
+      });
       assert.isTrue(Predicate.isObject(tgProps));
       if (Predicate.isObject(tgProps)) {
         const tgWebhook = tgProps["customWebhook"];
@@ -1221,15 +1436,20 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         "ServerErrorSpansMonitor",
         "DomainHandlerErrorsMonitor",
         "ErrorLogsSpikeMonitor",
+        "BackupFailedMonitor",
+        "BackupMissingMonitor",
       ]) {
-        const ids = readProp(telegramCompiled.resources, monitorId, "notifierIds");
+        const ids = readProp(telegramCompiled.resources, {
+          key: "notifierIds",
+          logicalId: monitorId,
+        });
         assert.isTrue(Array.isArray(ids));
         if (Array.isArray(ids)) {
           assert.equal(ids.length, 1);
         }
       }
 
-      // Setting both webhook URL and Telegram pair attaches both notifiers to all 3 monitors
+      // Setting both webhook URL and Telegram pair attaches both notifiers to all 5 monitors
       const bothCompiled = yield* testTelemetryStack.pipe(
         Effect.provide(
           makeTestHarness("prod", {
@@ -1244,8 +1464,10 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         "ServerErrorSpansMonitor",
         "DomainHandlerErrorsMonitor",
         "ErrorLogsSpikeMonitor",
+        "BackupFailedMonitor",
+        "BackupMissingMonitor",
       ]) {
-        const ids = readProp(bothCompiled.resources, monitorId, "notifierIds");
+        const ids = readProp(bothCompiled.resources, { key: "notifierIds", logicalId: monitorId });
         assert.isTrue(Array.isArray(ids));
         if (Array.isArray(ids)) {
           assert.equal(ids.length, 2);
@@ -1274,8 +1496,11 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         );
 
         for (const id of ["PealTypeScriptSdkRepo", "PealPythonSdkRepo"]) {
-          assert.equal(readProp(unsetCompiled.resources, id, "autoInit"), true);
-          assert.equal(readProp(unsetCompiled.resources, id, "licenseTemplate"), "apache-2.0");
+          assert.equal(readProp(unsetCompiled.resources, { key: "autoInit", logicalId: id }), true);
+          assert.equal(
+            readProp(unsetCompiled.resources, { key: "licenseTemplate", logicalId: id }),
+            "apache-2.0",
+          );
         }
 
         const unsetIds = Object.keys(unsetCompiled.resources);
@@ -1305,56 +1530,95 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isTrue(unsetIds.includes("PealProductionCloudflareAccountId"));
         assert.isFalse(unsetIds.includes("PealCiDriftEnv"));
         assert.equal(
-          readProp(unsetCompiled.resources, "PealSitePreviewCloudflareToken", "name"),
+          readProp(unsetCompiled.resources, {
+            key: "name",
+            logicalId: "PealSitePreviewCloudflareToken",
+          }),
           "peal-site-preview-ci",
         );
         assert.equal(
-          readProp(unsetCompiled.resources, "PealStacksPlanCloudflareToken", "name"),
+          readProp(unsetCompiled.resources, {
+            key: "name",
+            logicalId: "PealStacksPlanCloudflareToken",
+          }),
           "peal-stacks-plan-ci",
         );
         assert.equal(
-          readProp(unsetCompiled.resources, "PealStacksDriftCloudflareToken", "name"),
+          readProp(unsetCompiled.resources, {
+            key: "name",
+            logicalId: "PealStacksDriftCloudflareToken",
+          }),
           "peal-stacks-drift-ci",
         );
         assert.equal(
-          readProp(unsetCompiled.resources, "PealStagingCloudflareToken", "name"),
+          readProp(unsetCompiled.resources, {
+            key: "name",
+            logicalId: "PealStagingCloudflareToken",
+          }),
           "peal-staging-ci",
         );
         assert.equal(
-          readProp(unsetCompiled.resources, "PealProductionCloudflareToken", "name"),
+          readProp(unsetCompiled.resources, {
+            key: "name",
+            logicalId: "PealProductionCloudflareToken",
+          }),
           "peal-production-ci",
         );
 
         // PealMainRuleset adopts and reconciles GitHub's live "main: CI must pass" squash merge-queue ruleset
-        assert.equal(readProp(unsetCompiled.resources, "PealMainRuleset", "owner"), "peal-social");
-        assert.equal(readProp(unsetCompiled.resources, "PealMainRuleset", "repository"), "peal");
         assert.equal(
-          readProp(unsetCompiled.resources, "PealMainRuleset", "name"),
+          readProp(unsetCompiled.resources, { key: "owner", logicalId: "PealMainRuleset" }),
+          "peal-social",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "repository", logicalId: "PealMainRuleset" }),
+          "peal",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "name", logicalId: "PealMainRuleset" }),
           "main: CI must pass",
         );
-        assert.equal(readProp(unsetCompiled.resources, "PealMainRuleset", "target"), "branch");
-        assert.equal(readProp(unsetCompiled.resources, "PealMainRuleset", "enforcement"), "active");
-        assert.deepEqual(readProp(unsetCompiled.resources, "PealMainRuleset", "conditions"), {
-          include: ["~DEFAULT_BRANCH"],
-        });
-        assert.deepEqual(readProp(unsetCompiled.resources, "PealMainRuleset", "bypassActors"), [
-          {
-            actorId: 5,
-            actorType: "RepositoryRole",
-            bypassMode: "pull_request",
-          },
-        ]);
-        assert.deepEqual(readProp(unsetCompiled.resources, "PealMainRuleset", "mergeQueue"), {
-          checkResponseTimeoutMinutes: 60,
-          groupingStrategy: "ALLGREEN",
-          maxEntriesToBuild: 5,
-          maxEntriesToMerge: 5,
-          mergeMethod: "SQUASH",
-          minEntriesToMerge: 1,
-          minEntriesToMergeWaitMinutes: 0,
-        });
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "target", logicalId: "PealMainRuleset" }),
+          "branch",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "enforcement", logicalId: "PealMainRuleset" }),
+          "active",
+        );
         assert.deepEqual(
-          readProp(unsetCompiled.resources, "PealMainRuleset", "requiredStatusChecks"),
+          readProp(unsetCompiled.resources, { key: "conditions", logicalId: "PealMainRuleset" }),
+          {
+            include: ["~DEFAULT_BRANCH"],
+          },
+        );
+        assert.deepEqual(
+          readProp(unsetCompiled.resources, { key: "bypassActors", logicalId: "PealMainRuleset" }),
+          [
+            {
+              actorId: 5,
+              actorType: "RepositoryRole",
+              bypassMode: "pull_request",
+            },
+          ],
+        );
+        assert.deepEqual(
+          readProp(unsetCompiled.resources, { key: "mergeQueue", logicalId: "PealMainRuleset" }),
+          {
+            checkResponseTimeoutMinutes: 60,
+            groupingStrategy: "ALLGREEN",
+            maxEntriesToBuild: 5,
+            maxEntriesToMerge: 5,
+            mergeMethod: "SQUASH",
+            minEntriesToMerge: 1,
+            minEntriesToMergeWaitMinutes: 0,
+          },
+        );
+        assert.deepEqual(
+          readProp(unsetCompiled.resources, {
+            key: "requiredStatusChecks",
+            logicalId: "PealMainRuleset",
+          }),
           {
             checks: [{ context: "ci", integrationId: 15368 }],
             strictRequiredStatusChecksPolicy: false,
@@ -1362,46 +1626,76 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         );
 
         assert.equal(
-          readProp(unsetCompiled.resources, "PealSitePreviewEnv", "owner"),
+          readProp(unsetCompiled.resources, { key: "owner", logicalId: "PealSitePreviewEnv" }),
           "peal-social",
         );
-        assert.equal(readProp(unsetCompiled.resources, "PealSitePreviewEnv", "repository"), "peal");
         assert.equal(
-          readProp(unsetCompiled.resources, "PealSitePreviewEnv", "name"),
+          readProp(unsetCompiled.resources, { key: "repository", logicalId: "PealSitePreviewEnv" }),
+          "peal",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "name", logicalId: "PealSitePreviewEnv" }),
           "site-preview",
         );
 
         assert.equal(
-          readProp(unsetCompiled.resources, "PealStacksPlanEnv", "owner"),
+          readProp(unsetCompiled.resources, { key: "owner", logicalId: "PealStacksPlanEnv" }),
           "peal-social",
         );
-        assert.equal(readProp(unsetCompiled.resources, "PealStacksPlanEnv", "repository"), "peal");
-        assert.equal(readProp(unsetCompiled.resources, "PealStacksPlanEnv", "name"), "stacks-plan");
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "repository", logicalId: "PealStacksPlanEnv" }),
+          "peal",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "name", logicalId: "PealStacksPlanEnv" }),
+          "stacks-plan",
+        );
         assert.isUndefined(
-          readProp(unsetCompiled.resources, "PealStacksPlanEnv", "deploymentBranchPolicy"),
+          readProp(unsetCompiled.resources, {
+            key: "deploymentBranchPolicy",
+            logicalId: "PealStacksPlanEnv",
+          }),
         );
 
         assert.equal(
-          readProp(unsetCompiled.resources, "PealStacksDriftEnv", "owner"),
+          readProp(unsetCompiled.resources, { key: "owner", logicalId: "PealStacksDriftEnv" }),
           "peal-social",
         );
-        assert.equal(readProp(unsetCompiled.resources, "PealStacksDriftEnv", "repository"), "peal");
         assert.equal(
-          readProp(unsetCompiled.resources, "PealStacksDriftEnv", "name"),
+          readProp(unsetCompiled.resources, { key: "repository", logicalId: "PealStacksDriftEnv" }),
+          "peal",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "name", logicalId: "PealStacksDriftEnv" }),
           "stacks-drift",
         );
         assert.deepEqual(
-          readProp(unsetCompiled.resources, "PealStacksDriftEnv", "deploymentBranchPolicy"),
+          readProp(unsetCompiled.resources, {
+            key: "deploymentBranchPolicy",
+            logicalId: "PealStacksDriftEnv",
+          }),
           {
             customBranchPolicies: ["main"],
           },
         );
 
-        assert.equal(readProp(unsetCompiled.resources, "PealStagingEnv", "owner"), "peal-social");
-        assert.equal(readProp(unsetCompiled.resources, "PealStagingEnv", "repository"), "peal");
-        assert.equal(readProp(unsetCompiled.resources, "PealStagingEnv", "name"), "staging");
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "owner", logicalId: "PealStagingEnv" }),
+          "peal-social",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "repository", logicalId: "PealStagingEnv" }),
+          "peal",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "name", logicalId: "PealStagingEnv" }),
+          "staging",
+        );
         assert.deepEqual(
-          readProp(unsetCompiled.resources, "PealStagingEnv", "deploymentBranchPolicy"),
+          readProp(unsetCompiled.resources, {
+            key: "deploymentBranchPolicy",
+            logicalId: "PealStagingEnv",
+          }),
           {
             customBranchPolicies: ["main"],
             customTagPolicies: ["v*"],
@@ -1409,20 +1703,35 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         );
 
         assert.equal(
-          readProp(unsetCompiled.resources, "PealProductionEnv", "owner"),
+          readProp(unsetCompiled.resources, { key: "owner", logicalId: "PealProductionEnv" }),
           "peal-social",
         );
-        assert.equal(readProp(unsetCompiled.resources, "PealProductionEnv", "repository"), "peal");
-        assert.equal(readProp(unsetCompiled.resources, "PealProductionEnv", "name"), "production");
         assert.equal(
-          readProp(unsetCompiled.resources, "PealProductionEnv", "preventSelfReview"),
+          readProp(unsetCompiled.resources, { key: "repository", logicalId: "PealProductionEnv" }),
+          "peal",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "name", logicalId: "PealProductionEnv" }),
+          "production",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, {
+            key: "preventSelfReview",
+            logicalId: "PealProductionEnv",
+          }),
           false,
         );
-        assert.deepEqual(readProp(unsetCompiled.resources, "PealProductionEnv", "reviewers"), {
-          users: ["maximebrmd"],
-        });
         assert.deepEqual(
-          readProp(unsetCompiled.resources, "PealProductionEnv", "deploymentBranchPolicy"),
+          readProp(unsetCompiled.resources, { key: "reviewers", logicalId: "PealProductionEnv" }),
+          {
+            users: ["maximebrmd"],
+          },
+        );
+        assert.deepEqual(
+          readProp(unsetCompiled.resources, {
+            key: "deploymentBranchPolicy",
+            logicalId: "PealProductionEnv",
+          }),
           {
             customBranchPolicies: ["main"],
             customTagPolicies: ["v*"],
@@ -1430,13 +1739,22 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         );
 
         assert.equal(
-          readProp(unsetCompiled.resources, "PealNpmReleaseEnv", "owner"),
+          readProp(unsetCompiled.resources, { key: "owner", logicalId: "PealNpmReleaseEnv" }),
           "peal-social",
         );
-        assert.equal(readProp(unsetCompiled.resources, "PealNpmReleaseEnv", "repository"), "peal");
-        assert.equal(readProp(unsetCompiled.resources, "PealNpmReleaseEnv", "name"), "npm-release");
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "repository", logicalId: "PealNpmReleaseEnv" }),
+          "peal",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "name", logicalId: "PealNpmReleaseEnv" }),
+          "npm-release",
+        );
         assert.deepEqual(
-          readProp(unsetCompiled.resources, "PealNpmReleaseEnv", "deploymentBranchPolicy"),
+          readProp(unsetCompiled.resources, {
+            key: "deploymentBranchPolicy",
+            logicalId: "PealNpmReleaseEnv",
+          }),
           {
             customTagPolicies: ["v*"],
           },
@@ -1463,18 +1781,24 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
 
         const assertEnvSecretWiring = (
           resources: Record<string, Alchemy.ResourceLike>,
-          logicalId: string,
-          expectedName: string,
-          expectedEnvId: string,
+          {
+            expectedEnvId,
+            expectedName,
+            logicalId,
+          }: {
+            readonly expectedEnvId: string;
+            readonly expectedName: string;
+            readonly logicalId: string;
+          },
         ) => {
-          assert.equal(readProp(resources, logicalId, "owner"), "peal-social");
-          assert.equal(readProp(resources, logicalId, "repository"), "peal");
-          assert.equal(readProp(resources, logicalId, "name"), expectedName);
+          assert.equal(readProp(resources, { key: "owner", logicalId }), "peal-social");
+          assert.equal(readProp(resources, { key: "repository", logicalId }), "peal");
+          assert.equal(readProp(resources, { key: "name", logicalId }), expectedName);
 
-          const envRef = readProp(resources, logicalId, "environment");
+          const envRef = readProp(resources, { key: "environment", logicalId });
           assert.deepEqual(upstreamResourceIds(envRef), [expectedEnvId]);
 
-          assert.isTrue(Output.isOutput(readProp(resources, logicalId, "value")));
+          assert.isTrue(Output.isOutput(readProp(resources, { key: "value", logicalId })));
         };
 
         for (const [prefix, envId] of [
@@ -1484,18 +1808,16 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           ["PealStaging", "PealStagingEnv"],
           ["PealProduction", "PealProductionEnv"],
         ] as const) {
-          assertEnvSecretWiring(
-            unsetCompiled.resources,
-            `${prefix}CloudflareApiToken`,
-            "CLOUDFLARE_API_TOKEN",
-            envId,
-          );
-          assertEnvSecretWiring(
-            unsetCompiled.resources,
-            `${prefix}CloudflareAccountId`,
-            "CLOUDFLARE_ACCOUNT_ID",
-            envId,
-          );
+          assertEnvSecretWiring(unsetCompiled.resources, {
+            expectedEnvId: envId,
+            expectedName: "CLOUDFLARE_API_TOKEN",
+            logicalId: `${prefix}CloudflareApiToken`,
+          });
+          assertEnvSecretWiring(unsetCompiled.resources, {
+            expectedEnvId: envId,
+            expectedName: "CLOUDFLARE_ACCOUNT_ID",
+            logicalId: `${prefix}CloudflareAccountId`,
+          });
         }
 
         // Caller Cloudflare provider env vars (as set in CI plan/drift runs) must NOT
@@ -1733,20 +2055,29 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         );
 
         assert.equal(
-          readProp(compiled.resources, "PealUptimeDockerHost", "docker"),
+          readProp(compiled.resources, { key: "docker", logicalId: "PealUptimeDockerHost" }),
           "host=ssh://ops@sandbox-ssh.peal.example",
         );
         assert.equal(
-          readProp(compiled.resources, "PealUptimeDockerHost", "name"),
+          readProp(compiled.resources, { key: "name", logicalId: "PealUptimeDockerHost" }),
           "peal-uptime-host",
         );
-        assert.equal(readProp(compiled.resources, "MonitorData", "name"), "peal-uptime-monitor");
+        assert.equal(
+          readProp(compiled.resources, { key: "name", logicalId: "MonitorData" }),
+          "peal-uptime-monitor",
+        );
         assert.equal(compiled.resources["MonitorData"]?.RemovalPolicy, "retain");
         assert.equal(compiled.resources["MonitorData"]?.Adopt, true);
-        assert.equal(readProp(compiled.resources, "StatusData", "name"), "peal-uptime-status");
+        assert.equal(
+          readProp(compiled.resources, { key: "name", logicalId: "StatusData" }),
+          "peal-uptime-status",
+        );
         assert.equal(compiled.resources["StatusData"]?.RemovalPolicy, "retain");
         assert.isUndefined(compiled.resources["StatusData"]?.Adopt);
-        assert.equal(readProp(compiled.resources, "CaddyData", "name"), "peal-uptime-caddy-data");
+        assert.equal(
+          readProp(compiled.resources, { key: "name", logicalId: "CaddyData" }),
+          "peal-uptime-caddy-data",
+        );
         assert.equal(compiled.resources["CaddyData"]?.RemovalPolicy, "retain");
         assert.equal(compiled.resources["CaddyData"]?.Adopt, true);
         assert.equal(compiled.output.dnsResolver, "1.1.1.1");
@@ -2012,18 +2343,23 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
 
         // Bucket: EU + weur + protected in prod + lifecycle 432000s + lock 345600s + lock < lifecycle
         assert.equal(prodEnabled.resources["PealBackupBucket"]?.RemovalPolicy, "protect");
-        assert.equal(readProp(prodEnabled.resources, "PealBackupBucket", "jurisdiction"), "eu");
-        assert.equal(readProp(prodEnabled.resources, "PealBackupBucket", "locationHint"), "weur");
         assert.equal(
-          readProp(prodEnabled.resources, "PealBackupBucket", "name"),
+          readProp(prodEnabled.resources, { key: "jurisdiction", logicalId: "PealBackupBucket" }),
+          "eu",
+        );
+        assert.equal(
+          readProp(prodEnabled.resources, { key: "locationHint", logicalId: "PealBackupBucket" }),
+          "weur",
+        );
+        assert.equal(
+          readProp(prodEnabled.resources, { key: "name", logicalId: "PealBackupBucket" }),
           "peal-prod-postgres-backups",
         );
 
-        const lifecycleRules = readProp(
-          prodEnabled.resources,
-          "PealBackupBucket",
-          "lifecycleRules",
-        );
+        const lifecycleRules = readProp(prodEnabled.resources, {
+          key: "lifecycleRules",
+          logicalId: "PealBackupBucket",
+        });
         assert.isTrue(Array.isArray(lifecycleRules));
         let expireMaxAge = -1;
         let abortMaxAge = -1;
@@ -2053,7 +2389,10 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.equal(abortMaxAge, 86_400);
         assert.equal(expireMaxAge, 432_000);
 
-        const locks = readProp(prodEnabled.resources, "PealBackupBucket", "locks");
+        const locks = readProp(prodEnabled.resources, {
+          key: "locks",
+          logicalId: "PealBackupBucket",
+        });
         assert.isTrue(Array.isArray(locks));
         let lockMaxAge = -1;
         if (Array.isArray(locks) && Predicate.isObject(locks[0])) {
@@ -2078,7 +2417,10 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.equal(BACKUP_RETENTION_DAYS, Number(retentionMatch?.groups?.["days"] ?? "-1"));
 
         // Backup S3 token policy references ONLY the backup bucket (resolved via Output graph)
-        const tokenPolicies = readProp(prodEnabled.resources, "PealBackupS3Token", "policies");
+        const tokenPolicies = readProp(prodEnabled.resources, {
+          key: "policies",
+          logicalId: "PealBackupS3Token",
+        });
         assert.isTrue(Array.isArray(tokenPolicies) && tokenPolicies.length === 1);
         if (Array.isArray(tokenPolicies) && tokenPolicies[0] !== undefined) {
           const resolvedPolicy: unknown = yield* Output.evaluate(tokenPolicies[0], {
@@ -2100,26 +2442,48 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         }
 
         // Sidecar container hardening: no ports, no added caps, capDrop ALL, readOnlyRootFilesystem, user 999:999
-        assert.isUndefined(readProp(prodEnabled.resources, "PealPostgresBackup", "ports"));
-        assert.isUndefined(readProp(prodEnabled.resources, "PealPostgresBackup", "capAdd"));
-        assert.deepEqual(readProp(prodEnabled.resources, "PealPostgresBackup", "capDrop"), ["ALL"]);
+        assert.isUndefined(
+          readProp(prodEnabled.resources, { key: "ports", logicalId: "PealPostgresBackup" }),
+        );
+        assert.isUndefined(
+          readProp(prodEnabled.resources, { key: "capAdd", logicalId: "PealPostgresBackup" }),
+        );
+        assert.deepEqual(
+          readProp(prodEnabled.resources, { key: "capDrop", logicalId: "PealPostgresBackup" }),
+          ["ALL"],
+        );
         assert.equal(
-          readProp(prodEnabled.resources, "PealPostgresBackup", "noNewPrivileges"),
+          readProp(prodEnabled.resources, {
+            key: "noNewPrivileges",
+            logicalId: "PealPostgresBackup",
+          }),
           true,
         );
         assert.equal(
-          readProp(prodEnabled.resources, "PealPostgresBackup", "readOnlyRootFilesystem"),
+          readProp(prodEnabled.resources, {
+            key: "readOnlyRootFilesystem",
+            logicalId: "PealPostgresBackup",
+          }),
           true,
         );
-        assert.equal(readProp(prodEnabled.resources, "PealPostgresBackup", "user"), "999:999");
-        assert.deepEqual(readProp(prodEnabled.resources, "PealPostgresBackup", "tmpfs"), [
-          { path: "/tmp", size: "64m" },
-          { path: "/var/lib/postgresql", size: "1m" },
-        ]);
+        assert.equal(
+          readProp(prodEnabled.resources, { key: "user", logicalId: "PealPostgresBackup" }),
+          "999:999",
+        );
+        assert.deepEqual(
+          readProp(prodEnabled.resources, { key: "tmpfs", logicalId: "PealPostgresBackup" }),
+          [
+            { path: "/tmp", size: "64m" },
+            { path: "/var/lib/postgresql", size: "1m" },
+          ],
+        );
         assert.notEqual(prodEnabled.resources["PealBackupWork"]?.RemovalPolicy, "protect");
 
         // PealServer NEVER receives PEAL_BACKUP_ENCRYPTION_KEY or backup S3 token/bucket credentials
-        const serverEnv = readProp(prodEnabled.resources, "PealServer", "environment");
+        const serverEnv = readProp(prodEnabled.resources, {
+          key: "environment",
+          logicalId: "PealServer",
+        });
         assert.isTrue(Predicate.isObject(serverEnv));
         if (Predicate.isObject(serverEnv)) {
           assert.isUndefined(serverEnv["PEAL_BACKUP_ENCRYPTION_KEY"]);

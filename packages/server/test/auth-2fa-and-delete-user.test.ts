@@ -112,11 +112,11 @@ const decodeBase32 = (input: string): Uint8Array => {
   const output: number[] = [];
 
   for (const ch of cleaned) {
-    const idx = BASE32_ALPHABET.indexOf(ch);
-    if (idx === -1) {
+    const index = BASE32_ALPHABET.indexOf(ch);
+    if (index === -1) {
       throw new Error(`Invalid Base32 character: ${ch}`);
     }
-    value = (value << 5) | idx;
+    value = (value << 5) | index;
     bits += 5;
     if (bits >= 8) {
       output.push((value >>> (bits - 8)) & 0xff);
@@ -190,8 +190,8 @@ class Rfc6265CookieJar {
       const value = first.slice(eqIdx + 1).trim();
       let expired = false;
 
-      for (let i = 1; i < segments.length; i += 1) {
-        const attr = segments[i] ?? "";
+      for (let index = 1; index < segments.length; index += 1) {
+        const attr = segments[index] ?? "";
         const attrEq = attr.indexOf("=");
         const attrKey = (attrEq === -1 ? attr : attr.slice(0, attrEq)).trim().toLowerCase();
         const attrVal = attrEq === -1 ? "" : attr.slice(attrEq + 1).trim();
@@ -238,7 +238,7 @@ const buildMemoryAppLayer = (input: {
   readonly posthogLayer?: Layer.Layer<PostHogService>;
   readonly storeLayer?: Layer.Layer<OperationalStore>;
 }) => {
-  const cfg = ServerConfigTest({
+  const config = ServerConfigTest({
     apiUrl: input.apiUrl,
     appUrl: input.appUrl,
     billingEnabled: false,
@@ -257,7 +257,7 @@ const buildMemoryAppLayer = (input: {
   const adExec = makeAdExecutorMemory();
 
   const baseInfra = Layer.mergeAll(
-    cfg,
+    config,
     fakeHttp,
     input.storeLayer ?? OperationalStoreMemory,
     MailerMemory,
@@ -327,8 +327,8 @@ describe("EnterpriseRoutes multi-cookie Set-Cookie & Better Auth 2FA HTTP lifecy
 
         const readSession = () =>
           Effect.gen(function* () {
-            const res = yield* send("/api/session");
-            return yield* decodeResponseJson(res, SessionResponseSchema);
+            const response = yield* send("/api/session");
+            return yield* decodeResponseJson(response, SessionResponseSchema);
           });
 
         const email = "twofactor@peal.example";
@@ -343,12 +343,14 @@ describe("EnterpriseRoutes multi-cookie Set-Cookie & Better Auth 2FA HTTP lifecy
         expect(signUpRes.headers.get("access-control-allow-credentials")).toBe("true");
         const signUpCookies = jar.applyResponse(signUpRes);
         expect(signUpCookies.length).toBeGreaterThanOrEqual(1);
-        expect(signUpCookies.some((c) => c.includes("__Secure-better-auth.session_token="))).toBe(
-          true,
-        );
-        expect(signUpCookies.some((c) => c.includes("SameSite=None") && c.includes("Secure"))).toBe(
-          true,
-        );
+        expect(
+          signUpCookies.some((cookie) => cookie.includes("__Secure-better-auth.session_token=")),
+        ).toBe(true);
+        expect(
+          signUpCookies.some(
+            (cookie) => cookie.includes("SameSite=None") && cookie.includes("Secure"),
+          ),
+        ).toBe(true);
 
         const signUpBody = yield* decodeResponseJson(signUpRes, SignUpResponseSchema);
         expect(signUpBody.user.email).toBe(email);
@@ -446,11 +448,14 @@ describe("EnterpriseRoutes multi-cookie Set-Cookie & Better Auth 2FA HTTP lifecy
         const verifyLoginCookies = jar.applyResponse(verifyLoginRes);
         expect(verifyLoginCookies.length).toBeGreaterThanOrEqual(2);
         expect(
-          verifyLoginCookies.some((c) => c.startsWith("__Secure-better-auth.session_token=")),
+          verifyLoginCookies.some((cookie) =>
+            cookie.startsWith("__Secure-better-auth.session_token="),
+          ),
         ).toBe(true);
         expect(
           verifyLoginCookies.some(
-            (c) => c.startsWith("__Secure-better-auth.two_factor=") && c.includes("Max-Age=0"),
+            (cookie) =>
+              cookie.startsWith("__Secure-better-auth.two_factor=") && cookie.includes("Max-Age=0"),
           ),
         ).toBe(true);
         expect(jar.has("__Secure-better-auth.session_token")).toBe(true);
@@ -607,10 +612,11 @@ describe("EnterpriseRoutes multi-cookie Set-Cookie & Better Auth 2FA HTTP lifecy
       expect(signInRes.headers.get("access-control-allow-origin")).toBe(appUrl);
       const wireCookies = jar.applyResponse(signInRes);
       expect(wireCookies.length).toBeGreaterThanOrEqual(3);
-      expect(wireCookies.some((c) => c.startsWith("better-auth.two_factor="))).toBe(true);
+      expect(wireCookies.some((cookie) => cookie.startsWith("better-auth.two_factor="))).toBe(true);
       expect(
         wireCookies.some(
-          (c) => c.startsWith("better-auth.session_token=") && c.includes("Max-Age=0"),
+          (cookie) =>
+            cookie.startsWith("better-auth.session_token=") && cookie.includes("Max-Age=0"),
         ),
       ).toBe(true);
 
@@ -772,9 +778,9 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
           const aliceOAuthRawToken = "peal_oauth_alice_token_12345";
           const aliceOAuthHash = yield* sha256Base64UrlUnpadded(aliceOAuthRawToken);
           yield* Effect.promise(async () => {
-            const ctx = await betterAuth.auth.$context;
+            const context = await betterAuth.auth.$context;
             const grantedAt = new Date();
-            await ctx.adapter.create({
+            await context.adapter.create({
               data: {
                 clientId: registeredClient.clientId,
                 createdAt: grantedAt,
@@ -785,7 +791,7 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
               },
               model: "oauthConsent",
             });
-            await ctx.adapter.create({
+            await context.adapter.create({
               data: {
                 clientId: registeredClient.clientId,
                 createdAt: grantedAt,
@@ -967,7 +973,9 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
           const deleteCookies = aliceJar.applyResponse(deleteRes);
           expect(deleteCookies.length).toBeGreaterThanOrEqual(2);
           expect(
-            deleteCookies.some((c) => c.includes("session_token=") && c.includes("Max-Age=0")),
+            deleteCookies.some(
+              (cookie) => cookie.includes("session_token=") && cookie.includes("Max-Age=0"),
+            ),
           ).toBe(true);
           const deleteBody = yield* decodeResponseJson(deleteRes, DeleteUserSuccessSchema);
           expect(deleteBody.success).toBe(true);
@@ -991,12 +999,12 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
           // Shared workspace SAML provider must survive and transfer ownership to co-owner Bob;
           // solo workspace SAML provider must be cleaned up.
           const samlProvidersAfter = yield* Effect.promise(async () => {
-            const ctx = await betterAuth.auth.$context;
-            const shared = await ctx.adapter.findOne<{ readonly userId: string }>({
+            const context = await betterAuth.auth.$context;
+            const shared = await context.adapter.findOne<{ readonly userId: string }>({
               model: "ssoProvider",
               where: [{ field: "providerId", value: sharedSamlProviderId }],
             });
-            const solo = await ctx.adapter.findOne<{ readonly userId: string }>({
+            const solo = await context.adapter.findOne<{ readonly userId: string }>({
               model: "ssoProvider",
               where: [{ field: "providerId", value: soloSamlProviderId }],
             });
@@ -1017,7 +1025,7 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
           const aliceKeyAfter = yield* store.findApiKeyByHash(aliceKeyHash);
           expect(aliceKeyAfter?.revoked).toBe(true);
           const sharedKeysAfter = yield* store.listApiKeys("ws_shared");
-          expect(sharedKeysAfter.some((k) => k.id === "key_alice_shared")).toBe(false);
+          expect(sharedKeysAfter.some((apiKey) => apiKey.id === "key_alice_shared")).toBe(false);
 
           // AuthService rejects Alice's API key and Better Auth rejects Alice's OAuth bearer token & 2FA row
           const aliceApiKeyAuthExit = yield* Effect.exit(
@@ -1029,8 +1037,8 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
           const oauthAfterDelete = yield* betterAuth.verifyOAuthBearer(aliceOAuthRawToken);
           expect(oauthAfterDelete.active).toBe(false);
           const remainingTwoFactor = yield* Effect.promise(async () => {
-            const ctx = await betterAuth.auth.$context;
-            return await ctx.adapter.findOne({
+            const context = await betterAuth.auth.$context;
+            return await context.adapter.findOne({
               model: "twoFactor",
               where: [{ field: "userId", value: alice.id }],
             });
@@ -1096,15 +1104,15 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
         const cookieHeader = jar.toHeader();
 
         yield* Effect.promise(async () => {
-          const ctx = await betterAuth.auth.$context;
-          await ctx.adapter.deleteMany({
+          const context = await betterAuth.auth.$context;
+          await context.adapter.deleteMany({
             model: "account",
             where: [
               { field: "userId", value: userId },
               { field: "providerId", value: "credential" },
             ],
           });
-          await ctx.internalAdapter.linkAccount({
+          await context.internalAdapter.linkAccount({
             accountId: "google_sub_999",
             providerId: "google",
             userId,
@@ -1141,8 +1149,8 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
 
         // Stale session (>24h old) on passwordless account MUST fail with 400 SESSION_EXPIRED
         yield* Effect.promise(async () => {
-          const ctx = await betterAuth.auth.$context;
-          await ctx.adapter.updateMany({
+          const context = await betterAuth.auth.$context;
+          await context.adapter.updateMany({
             model: "session",
             update: { createdAt: new Date(Date.now() - 48 * 60 * 60 * 1000) },
             where: [{ field: "userId", value: userId }],
@@ -1168,8 +1176,8 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
 
         // Refresh session createdAt so passwordless deletion proceeds on a fresh session
         yield* Effect.promise(async () => {
-          const ctx = await betterAuth.auth.$context;
-          await ctx.adapter.updateMany({
+          const context = await betterAuth.auth.$context;
+          await context.adapter.updateMany({
             model: "session",
             update: { createdAt: new Date() },
             where: [{ field: "userId", value: userId }],
@@ -1226,10 +1234,13 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
         yield* Effect.gen(function* () {
           const store = yield* OperationalStore;
 
-          const signUp = (email: string, name: string, password: string) =>
+          const signUp = (
+            email: string,
+            { name, password }: { readonly name: string; readonly password: string },
+          ) =>
             Effect.gen(function* () {
               const jar = new Rfc6265CookieJar();
-              const res = yield* Effect.promise(() =>
+              const response = yield* Effect.promise(() =>
                 handler(
                   new Request(`${apiUrl}/api/auth/sign-up/email`, {
                     body: JSON.stringify({ email, name, password }),
@@ -1238,16 +1249,25 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
                   }),
                 ),
               );
-              expect(res.status).toBe(200);
-              jar.applyResponse(res);
-              const body = yield* decodeResponseJson(res, SignUpResponseSchema);
+              expect(response.status).toBe(200);
+              jar.applyResponse(response);
+              const body = yield* decodeResponseJson(response, SignUpResponseSchema);
 
               return { cookieHeader: jar.toHeader(), password, user: body.user };
             });
 
-          const ownerA = yield* signUp("race-a@peal.example", "Owner A", "OwnerAPass!2026");
-          const ownerB = yield* signUp("race-b@peal.example", "Owner B", "OwnerBPass!2026");
-          const editorC = yield* signUp("race-c@peal.example", "Editor C", "EditorCPass!2026");
+          const ownerA = yield* signUp("race-a@peal.example", {
+            name: "Owner A",
+            password: "OwnerAPass!2026",
+          });
+          const ownerB = yield* signUp("race-b@peal.example", {
+            name: "Owner B",
+            password: "OwnerBPass!2026",
+          });
+          const editorC = yield* signUp("race-c@peal.example", {
+            name: "Editor C",
+            password: "EditorCPass!2026",
+          });
 
           yield* store.upsertMembership({
             email: ownerA.user.email,
@@ -1301,12 +1321,12 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
             ]),
           );
 
-          const statuses = [resA.status, resB.status].toSorted((a, b) => a - b);
+          const statuses = [resA.status, resB.status].toSorted((left, right) => left - right);
           expect(statuses).toEqual([200, 409]);
 
           const remainingMembers = yield* store.listWorkspaceMembers("ws_race_mem");
-          expect(remainingMembers.filter((m) => m.role === "owner").length).toBe(1);
-          expect(remainingMembers.some((m) => m.userId === editorC.user.id)).toBe(true);
+          expect(remainingMembers.filter((member) => member.role === "owner").length).toBe(1);
+          expect(remainingMembers.some((member) => member.userId === editorC.user.id)).toBe(true);
         }).pipe(Effect.provide(sharedLayer));
       }),
   );
@@ -1686,8 +1706,10 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
           const observedRefreshInputs: string[] = [];
 
           const verification = yield* Effect.promise(async () => {
-            const ctx = await betterAuth.auth.$context;
-            const googleProvider = ctx.socialProviders.find((provider) => provider.id === "google");
+            const context = await betterAuth.auth.$context;
+            const googleProvider = context.socialProviders.find(
+              (provider) => provider.id === "google",
+            );
             if (googleProvider === undefined) {
               throw new Error("Expected Google social provider to be configured");
             }
@@ -1701,7 +1723,7 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
               };
             };
 
-            const linked = await ctx.internalAdapter.linkAccount({
+            const linked = await context.internalAdapter.linkAccount({
               accessToken: legacyPlaintextAccess,
               accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
               accountId: "google_sub_encrypted_test",
@@ -1719,7 +1741,7 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
             await betterAuth.auth.api.refreshToken({
               body: { accountId: linked.id, userId: user.id },
             });
-            const rawAfterFirstRefresh = await ctx.adapter.findOne<object>({
+            const rawAfterFirstRefresh = await context.adapter.findOne<object>({
               model: "account",
               where: [{ field: "id", value: linked.id }],
             });
@@ -1733,7 +1755,7 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
             await betterAuth.auth.api.refreshToken({
               body: { accountId: linked.id, userId: user.id },
             });
-            const rawAfterSecondRefresh = await ctx.adapter.findOne<object>({
+            const rawAfterSecondRefresh = await context.adapter.findOne<object>({
               model: "account",
               where: [{ field: "id", value: linked.id }],
             });
@@ -1872,33 +1894,33 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
           // for Alice, plus sibling rows for Bob that must survive Alice's deletion.
           const expiresAt = new Date(Date.now() + 3_600_000);
           yield* Effect.promise(async () => {
-            const ctx = await betterAuth.auth.$context;
-            await ctx.internalAdapter.createVerificationValue({
+            const context = await betterAuth.auth.$context;
+            await context.internalAdapter.createVerificationValue({
               expiresAt,
               identifier: alice.email,
               value: "synthetic_alice_email_verify_token",
             });
-            await ctx.internalAdapter.createVerificationValue({
+            await context.internalAdapter.createVerificationValue({
               expiresAt,
               identifier: alice.email.toUpperCase(),
               value: "synthetic_alice_email_verify_upper",
             });
-            await ctx.internalAdapter.createVerificationValue({
+            await context.internalAdapter.createVerificationValue({
               expiresAt,
               identifier: "reset-password:synthetic_alice_reset",
               value: alice.id,
             });
-            await ctx.internalAdapter.createVerificationValue({
+            await context.internalAdapter.createVerificationValue({
               expiresAt,
               identifier: chosenPasswordIdentifier(alice.id),
               value: "synthetic_alice_signup_hash",
             });
-            await ctx.internalAdapter.createVerificationValue({
+            await context.internalAdapter.createVerificationValue({
               expiresAt,
               identifier: "trust-device-synthetic_bob_browser",
               value: bob.id,
             });
-            await ctx.internalAdapter.createVerificationValue({
+            await context.internalAdapter.createVerificationValue({
               expiresAt,
               identifier: bob.email,
               value: "synthetic_bob_email_verify_token",
@@ -1906,8 +1928,8 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
           });
 
           const rowsBefore = yield* Effect.promise(async () => {
-            const ctx = await betterAuth.auth.$context;
-            const raw = await ctx.adapter.findMany<object>({ model: "verification" });
+            const context = await betterAuth.auth.$context;
+            const raw = await context.adapter.findMany<object>({ model: "verification" });
             return Schema.decodeUnknownSync(VerificationRowSchema)(raw);
           });
           expect(
@@ -1928,8 +1950,8 @@ describe("POST /api/auth/delete-user account deletion & security invariants", ()
           expect(deleteRes.status).toBe(200);
 
           const rowsAfter = yield* Effect.promise(async () => {
-            const ctx = await betterAuth.auth.$context;
-            const raw = await ctx.adapter.findMany<object>({ model: "verification" });
+            const context = await betterAuth.auth.$context;
+            const raw = await context.adapter.findMany<object>({ model: "verification" });
             return Schema.decodeUnknownSync(VerificationRowSchema)(raw);
           });
           expect(rowsAfter.some((row) => row.value === alice.id)).toBe(false);
@@ -2071,7 +2093,7 @@ describe.skipIf(!postgresUrl)(
           const suffix = `${String(Date.now())}_${Math.random().toString(36).slice(2, 8)}`;
           const apiUrl = "https://api.peal.example";
           const appUrl = "https://app.peal.example";
-          const cfg = ServerConfigTest({
+          const config = ServerConfigTest({
             apiUrl,
             appUrl,
             billingEnabled: false,
@@ -2084,7 +2106,7 @@ describe.skipIf(!postgresUrl)(
           const adExec = makeAdExecutorMemory();
 
           const baseInfra = Layer.mergeAll(
-            cfg,
+            config,
             sqlLayer,
             fakeHttp,
             OperationalStorePostgres.pipe(Layer.provide(sqlLayer)),
@@ -2130,10 +2152,13 @@ describe.skipIf(!postgresUrl)(
             const store = yield* OperationalStore;
             const betterAuth = yield* PealBetterAuth;
 
-            const signUpPg = (email: string, name: string, password: string) =>
+            const signUpPg = (
+              email: string,
+              { name, password }: { readonly name: string; readonly password: string },
+            ) =>
               Effect.gen(function* () {
                 const userJar = new Rfc6265CookieJar();
-                const res = yield* Effect.promise(() =>
+                const response = yield* Effect.promise(() =>
                   handler(
                     new Request(`${apiUrl}/api/auth/sign-up/email`, {
                       body: JSON.stringify({ email, name, password }),
@@ -2142,9 +2167,9 @@ describe.skipIf(!postgresUrl)(
                     }),
                   ),
                 );
-                expect(res.status).toBe(200);
-                userJar.applyResponse(res);
-                const body = yield* decodeResponseJson(res, SignUpResponseSchema);
+                expect(response.status).toBe(200);
+                userJar.applyResponse(response);
+                const body = yield* decodeResponseJson(response, SignUpResponseSchema);
 
                 return { jar: userJar, password, user: body.user };
               });
@@ -2153,16 +2178,14 @@ describe.skipIf(!postgresUrl)(
             const workspaceId = `ws_pg_del_${suffix}`;
             const soloWorkspaceId = `ws_pg_solo_${suffix}`;
 
-            const alice = yield* signUpPg(
-              `pg-delete-${suffix}@peal.example`,
-              "PG Delete Tester",
+            const alice = yield* signUpPg(`pg-delete-${suffix}@peal.example`, {
+              name: "PG Delete Tester",
               password,
-            );
-            const sibling = yield* signUpPg(
-              `pg-sibling-${suffix}@peal.example`,
-              "PG Sibling Editor",
-              "PgSiblingPass!2026",
-            );
+            });
+            const sibling = yield* signUpPg(`pg-sibling-${suffix}@peal.example`, {
+              name: "PG Sibling Editor",
+              password: "PgSiblingPass!2026",
+            });
             const user = alice.user;
             const siblingUserId = sibling.user.id;
 
@@ -2244,9 +2267,9 @@ describe.skipIf(!postgresUrl)(
             const pgOAuthToken = `peal_pg_oauth_${suffix}`;
             const pgOAuthHash = yield* sha256Base64UrlUnpadded(pgOAuthToken);
             yield* Effect.promise(async () => {
-              const ctx = await betterAuth.auth.$context;
+              const context = await betterAuth.auth.$context;
               const grantedAt = new Date();
-              await ctx.adapter.create({
+              await context.adapter.create({
                 data: {
                   clientId: pgClient.clientId,
                   createdAt: grantedAt,
@@ -2257,7 +2280,7 @@ describe.skipIf(!postgresUrl)(
                 },
                 model: "oauthConsent",
               });
-              await ctx.adapter.create({
+              await context.adapter.create({
                 data: {
                   clientId: pgClient.clientId,
                   createdAt: grantedAt,
@@ -2393,16 +2416,16 @@ describe.skipIf(!postgresUrl)(
             expect(siblingKeyAfter?.revoked).toBe(false);
 
             const pgPluginRowsAfter = yield* Effect.promise(async () => {
-              const ctx = await betterAuth.auth.$context;
-              const sharedSaml = await ctx.adapter.findOne<{ readonly userId: string }>({
+              const context = await betterAuth.auth.$context;
+              const sharedSaml = await context.adapter.findOne<{ readonly userId: string }>({
                 model: "ssoProvider",
                 where: [{ field: "providerId", value: sharedSamlProviderId }],
               });
-              const soloSaml = await ctx.adapter.findOne<{ readonly userId: string }>({
+              const soloSaml = await context.adapter.findOne<{ readonly userId: string }>({
                 model: "ssoProvider",
                 where: [{ field: "providerId", value: soloSamlProviderId }],
               });
-              const twoFactorRow = await ctx.adapter.findOne({
+              const twoFactorRow = await context.adapter.findOne({
                 model: "twoFactor",
                 where: [{ field: "userId", value: user.id }],
               });
@@ -2427,21 +2450,18 @@ describe.skipIf(!postgresUrl)(
             // Concurrent co-owner deletion race in real Postgres 18:
             // Advisory locks MUST serialize simultaneous co-owner deletions so Carol is never left ownerless.
             const raceWsId = `ws_pg_race_${suffix}`;
-            const raceOwnerA = yield* signUpPg(
-              `pg-race-a-${suffix}@peal.example`,
-              "PG Race Owner A",
-              "PgRaceOwnerA!2026",
-            );
-            const raceOwnerB = yield* signUpPg(
-              `pg-race-b-${suffix}@peal.example`,
-              "PG Race Owner B",
-              "PgRaceOwnerB!2026",
-            );
-            const raceEditorC = yield* signUpPg(
-              `pg-race-c-${suffix}@peal.example`,
-              "PG Race Editor C",
-              "PgRaceEditorC!2026",
-            );
+            const raceOwnerA = yield* signUpPg(`pg-race-a-${suffix}@peal.example`, {
+              name: "PG Race Owner A",
+              password: "PgRaceOwnerA!2026",
+            });
+            const raceOwnerB = yield* signUpPg(`pg-race-b-${suffix}@peal.example`, {
+              name: "PG Race Owner B",
+              password: "PgRaceOwnerB!2026",
+            });
+            const raceEditorC = yield* signUpPg(`pg-race-c-${suffix}@peal.example`, {
+              name: "PG Race Editor C",
+              password: "PgRaceEditorC!2026",
+            });
             yield* store.upsertMembership({
               email: raceOwnerA.user.email,
               mfaEnabled: false,
@@ -2493,20 +2513,21 @@ describe.skipIf(!postgresUrl)(
                 ),
               ]),
             );
-            expect([raceResA.status, raceResB.status].toSorted((a, b) => a - b)).toEqual([
-              200, 409,
-            ]);
+            expect(
+              [raceResA.status, raceResB.status].toSorted((left, right) => left - right),
+            ).toEqual([200, 409]);
             const raceMembersAfter = yield* store.listWorkspaceMembers(raceWsId);
-            expect(raceMembersAfter.filter((m) => m.role === "owner").length).toBe(1);
-            expect(raceMembersAfter.some((m) => m.userId === raceEditorC.user.id)).toBe(true);
+            expect(raceMembersAfter.filter((member) => member.role === "owner").length).toBe(1);
+            expect(raceMembersAfter.some((member) => member.userId === raceEditorC.user.id)).toBe(
+              true,
+            );
 
             // Postgres sole-owner exemption when a `kind = 'erasure'` job exists for the workspace
             const erasingWsId = `ws_pg_erasing_${suffix}`;
-            const erasingOwner = yield* signUpPg(
-              `pg-erasing-${suffix}@peal.example`,
-              "PG Erasing Owner",
-              "PgErasingPass!2026",
-            );
+            const erasingOwner = yield* signUpPg(`pg-erasing-${suffix}@peal.example`, {
+              name: "PG Erasing Owner",
+              password: "PgErasingPass!2026",
+            });
             yield* store.upsertMembership({
               email: erasingOwner.user.email,
               mfaEnabled: false,

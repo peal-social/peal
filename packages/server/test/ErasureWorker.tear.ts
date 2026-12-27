@@ -5,6 +5,7 @@ import { PgClient } from "@effect/sql-pg";
 import { ErasureDeliveryFailed, ErasureNotifier } from "@peal/domain";
 import { UserId, WorkspaceId } from "@peal/shared/Ids";
 import { RuntimeContext } from "alchemy/RuntimeContext";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -303,9 +304,9 @@ const makeFakeDomainSqlLayer = (
           if (!matches) {
             continue;
           }
-          for (const key of Array.from(kv.keys())) {
-            const val = kv.get(key) ?? "";
-            if (!(key === "meta" && val.includes('"_tag":"Erased"'))) {
+          for (const key of globalThis.Array.from(kv.keys())) {
+            const value = kv.get(key) ?? "";
+            if (!(key === "meta" && value.includes('"_tag":"Erased"'))) {
               kv.delete(key);
             }
           }
@@ -535,7 +536,7 @@ const makeBoundaryLayers = (
       const inner = yield* OperationalStore;
       const wrapped: OperationalStoreShape = {
         ...inner,
-        claimDueJobs: (kind, limit, leaseMs, share) =>
+        claimDueJobs: (kind, { limit, leaseMs, share } = {}) =>
           bug === PLANTED_BUG && (kind === "erasure" || kind === "userCleanup")
             ? Effect.gen(function* () {
                 const nowMs = yield* Clock.currentTimeMillis;
@@ -556,8 +557,11 @@ const makeBoundaryLayers = (
                     job.runAtMs <= nowMs,
                 );
                 yield* Effect.yieldNow;
-                const claimed = yield* inner.claimDueJobs(kind, limit, leaseMs, share);
-                if (claimed.length > 0 || dueBeforeYield.length === 0) {
+                const claimed = yield* inner.claimDueJobs(kind, { limit, leaseMs, share });
+                if (
+                  Array.isReadonlyArrayNonEmpty(claimed) ||
+                  Array.isReadonlyArrayEmpty(dueBeforeYield)
+                ) {
                   return claimed;
                 }
 
@@ -567,7 +571,7 @@ const makeBoundaryLayers = (
                   status: "running" as const,
                 }));
               })
-            : inner.claimDueJobs(kind, limit, leaseMs, share),
+            : inner.claimDueJobs(kind, { limit, leaseMs, share }),
         deleteUserData: (userId) =>
           Effect.gen(function* () {
             yield* Effect.yieldNow;
@@ -682,9 +686,9 @@ const makeBoundaryLayers = (
 
           const apps = yield* store.listOAuthApps(workspaceId).pipe(
             Effect.mapError(
-              (err) =>
+              (error) =>
                 new EnterpriseAuthError({
-                  reason: `Failed to list OAuth apps for ${workspaceId}: ${err.reason}`,
+                  reason: `Failed to list OAuth apps for ${workspaceId}: ${error.reason}`,
                 }),
             ),
           );
@@ -1153,26 +1157,30 @@ const captureSnapshot = (
       '"_tag":"Erased"',
     );
     const targetDomainNonTombstoneKeys = [
-      ...Array.from(targetWorkspaceDom?.keys() ?? [])
-        .filter((k) => k !== "meta")
-        .map((k) => `${TARGET_WORKSPACE_OBJECT}:${k}`),
-      ...Array.from(targetPostDom?.keys() ?? []).map((k) => `${TARGET_POST_OBJECT}:${k}`),
+      ...globalThis.Array.from(targetWorkspaceDom?.keys() ?? [])
+        .filter((storageKey) => storageKey !== "meta")
+        .map((storageKey) => `${TARGET_WORKSPACE_OBJECT}:${storageKey}`),
+      ...globalThis.Array.from(targetPostDom?.keys() ?? []).map(
+        (storageKey) => `${TARGET_POST_OBJECT}:${storageKey}`,
+      ),
     ].toSorted();
 
     const siblingWorkspaceDom = app.boundaries.domainRows.get(SIBLING_WORKSPACE_OBJECT);
     const siblingPostDom = app.boundaries.domainRows.get(SIBLING_POST_OBJECT);
     const siblingDomainKeys = [
-      ...Array.from(siblingWorkspaceDom?.keys() ?? []).map(
-        (k) => `${SIBLING_WORKSPACE_OBJECT}:${k}`,
+      ...globalThis.Array.from(siblingWorkspaceDom?.keys() ?? []).map(
+        (storageKey) => `${SIBLING_WORKSPACE_OBJECT}:${storageKey}`,
       ),
-      ...Array.from(siblingPostDom?.keys() ?? []).map((k) => `${SIBLING_POST_OBJECT}:${k}`),
+      ...globalThis.Array.from(siblingPostDom?.keys() ?? []).map(
+        (storageKey) => `${SIBLING_POST_OBJECT}:${storageKey}`,
+      ),
     ].toSorted();
 
     return {
       activeContinuationJobs,
       activeFaults: { ...app.boundaries.faults },
       cleanupUserKeyRevoked: cleanupUserKey?.revoked ?? true,
-      cleanupUserMemberships: cleanupUserMemberships.map((m) => m.workspaceId).toSorted(),
+      cleanupUserMemberships: cleanupUserMemberships.map((member) => member.workspaceId).toSorted(),
       erasureJob: readJobSnap(erasureJob),
       nowMs,
       posthogErasures: [...new Set(posthogErasures)].toSorted(),
@@ -1181,8 +1189,8 @@ const captureSnapshot = (
       siblingDomainKeys,
       siblingKeepKeyRevoked: siblingKeepKey?.revoked ?? true,
       siblingMediaAssetPresent: siblingMedia !== null,
-      siblingMembers: siblingMembers.map((m) => m.userId).toSorted(),
-      siblingOAuthApps: siblingApps.map((a) => a.clientId).toSorted(),
+      siblingMembers: siblingMembers.map((member) => member.userId).toSorted(),
+      siblingOAuthApps: siblingApps.map((oauthApp) => oauthApp.clientId).toSorted(),
       siblingOAuthClients: [
         ...(app.boundaries.authClientsByWorkspace.get(SIBLING_WS) ?? []),
       ].toSorted(),
@@ -1193,8 +1201,8 @@ const captureSnapshot = (
       ].toSorted(),
       siblingStripeCanceled: app.boundaries.stripeCanceledSubs.has("sub_ws10"),
       siblingStripeDetached: app.boundaries.stripeDetachedPms.has("pm_ws10_1"),
-      siblingTokens: siblingTokens.map((t) => t.accountRefId).toSorted(),
-      targetApiKeys: targetApiKeys.map((k) => k.id).toSorted(),
+      siblingTokens: siblingTokens.map((token) => token.accountRefId).toSorted(),
+      targetApiKeys: targetApiKeys.map((apiKey) => apiKey.id).toSorted(),
       targetAuditCount: targetAudit.length,
       targetBillingSub: targetBilling?.stripeSubscriptionId ?? null,
       targetByoXPresent: targetByoX !== null,
@@ -1202,8 +1210,8 @@ const captureSnapshot = (
       targetDomainNonTombstoneKeys,
       targetDomainTombstonePresent,
       targetMediaAssetIds: targetMediaAssets.filter((id): id is string => id !== null),
-      targetMembers: targetMembers.map((m) => m.userId).toSorted(),
-      targetOAuthApps: targetOAuthApps.map((a) => a.clientId).toSorted(),
+      targetMembers: targetMembers.map((member) => member.userId).toSorted(),
+      targetOAuthApps: targetOAuthApps.map((oauthApp) => oauthApp.clientId).toSorted(),
       targetOAuthClients: [
         ...(app.boundaries.authClientsByWorkspace.get(TARGET_WS) ?? []),
       ].toSorted(),
@@ -1214,7 +1222,7 @@ const captureSnapshot = (
       targetSsoProviders: [...(app.boundaries.authSsoByWorkspace.get(TARGET_WS) ?? [])].toSorted(),
       targetStripeCanceled: app.boundaries.stripeCanceledSubs.has("sub_ws1"),
       targetStripeDetached: app.boundaries.stripeDetachedPms.has("pm_ws1_1"),
-      targetTokens: targetTokens.map((t) => t.accountRefId).toSorted(),
+      targetTokens: targetTokens.map((token) => token.accountRefId).toSorted(),
       targetVisitorTokenPresent: targetVisitor !== null,
       targetWebhookCount: targetWebhooks.length,
       userCleanupJob: readJobSnap(userCleanupJob),
@@ -1499,12 +1507,18 @@ const erasureHost = host<ErasureApp, Act, typeof ReplySchema.Type, ErasureSnap>(
         const jobId = `pub_ws1_race_${String(action.seq)}`;
         const nowMs = yield* Clock.currentTimeMillis;
         const claimed = yield* store
-          .claimDueJobs("publishPost", 1)
+          .claimDueJobs("publishPost", { limit: 1 })
           .pipe(Effect.orElseSucceed(() => []));
-        const targetJob = claimed.find((j) => j.workspaceId === TARGET_WS);
+        const targetJob = claimed.find((job) => job.workspaceId === TARGET_WS);
         if (targetJob !== undefined) {
           yield* Effect.yieldNow;
-          yield* store.completeJob(TARGET_WS, targetJob.id, targetJob.attempts).pipe(Effect.ignore);
+          yield* store
+            .completeJob({
+              workspaceId: TARGET_WS,
+              jobId: targetJob.id,
+              expectedAttempts: targetJob.attempts,
+            })
+            .pipe(Effect.ignore);
 
           return {
             created: false,
@@ -1557,17 +1571,17 @@ const erasureHost = host<ErasureApp, Act, typeof ReplySchema.Type, ErasureSnap>(
     app.sched.teardown();
   },
   observe: (app) => observeSnapshot(app),
-  open: async (ctx) => {
+  open: async (context) => {
     const templateAuth = await getTemplateAuth();
     const sched = new EffectHostScheduler({
       autoAdvance: false,
       maxOpsBeforeYield: 6,
       runtime: { epochMillis: INITIAL_CLOCK_MS },
-      seed: ctx.seed,
+      seed: context.seed,
     });
     const boundaries = makeInitialBoundaries();
     const appLayer = Layer.mergeAll(
-      makeBoundaryLayers(boundaries, templateAuth, ctx.bug),
+      makeBoundaryLayers(boundaries, templateAuth, context.bug),
       sched.runtime.layer,
     );
     const runtime = ManagedRuntime.make(appLayer);
@@ -1597,15 +1611,15 @@ const erasureHost = host<ErasureApp, Act, typeof ReplySchema.Type, ErasureSnap>(
 });
 
 export default test<Act, State, { readonly worker: typeof erasureHost }>({
-  act(w, action) {
+  act(world, action) {
     if (action.op === "enqueueErasure") {
-      w.state.erasureEnqueueCount += 1;
+      world.state.erasureEnqueueCount += 1;
     }
 
-    if (w.step !== w.state.lastStep) {
-      w.state.lastStep = w.step;
-      w.state.roundErasureTickFails = 0;
-      w.state.roundErasureTickSuccesses = 0;
+    if (world.step !== world.state.lastStep) {
+      world.state.lastStep = world.step;
+      world.state.roundErasureTickFails = 0;
+      world.state.roundErasureTickSuccesses = 0;
     }
 
     if (
@@ -1614,14 +1628,14 @@ export default test<Act, State, { readonly worker: typeof erasureHost }>({
       action.op === "raceInFlightOAuthApp" ||
       action.op === "raceInFlightPublishJob"
     ) {
-      w.state.nextRaceSeq += 1;
+      world.state.nextRaceSeq += 1;
     }
 
-    w.hosts.worker.send(action);
+    world.hosts.worker.send(action);
   },
   bug: PLANTED_BUG,
-  check(w) {
-    const snap = w.snapshots.worker;
+  check(world) {
+    const snap = world.snapshots.worker;
 
     // 1. Unrelated sibling workspace (ws_10) MUST NEVER be affected by ws_1 erasure.
     assert(
@@ -1731,7 +1745,7 @@ export default test<Act, State, { readonly worker: typeof erasureHost }>({
       }
     }
 
-    if (w.state.userCleanupReportedCount > 0) {
+    if (world.state.userCleanupReportedCount > 0) {
       expect(snap.userCleanupJob, "user-cleanup-deleted-after-completion").toEqual(null);
       expect(snap.cleanupUserMemberships, "user-cleanup-purges-memberships").toEqual([]);
       assert(
@@ -1747,20 +1761,20 @@ export default test<Act, State, { readonly worker: typeof erasureHost }>({
     }
 
     assert(
-      w.state.userCleanupReportedCount <= 1,
+      world.state.userCleanupReportedCount <= 1,
       "user-cleanup-reported-at-most-once",
-      `userCleanup job ${USER_CLEANUP_JOB_ID} was reported cleaned ${String(w.state.userCleanupReportedCount)} times`,
+      `userCleanup job ${USER_CLEANUP_JOB_ID} was reported cleaned ${String(world.state.userCleanupReportedCount)} times`,
     );
 
-    if (w.state.erasureEnqueueCount === 1 && w.state.purgeFailureCount === 0) {
+    if (world.state.erasureEnqueueCount === 1 && world.state.purgeFailureCount === 0) {
       assert(
-        w.state.erasureTickSuccessCount <= 1,
+        world.state.erasureTickSuccessCount <= 1,
         "erasure-tick-fenced-single-completion",
-        `Single erasure job was reported completed ${String(w.state.erasureTickSuccessCount)} times across lease expiry`,
+        `Single erasure job was reported completed ${String(world.state.erasureTickSuccessCount)} times across lease expiry`,
       );
     }
 
-    if (w.state.roundErasureTickSuccesses > 0 && w.state.roundErasureTickFails > 0) {
+    if (world.state.roundErasureTickSuccesses > 0 && world.state.roundErasureTickFails > 0) {
       assert(
         snap.erasureJob !== null,
         "stale-erasure-never-clobbers-reclaimed-retry",
@@ -1769,7 +1783,7 @@ export default test<Act, State, { readonly worker: typeof erasureHost }>({
     }
 
     // 4. Fail-closed invariant before erasure completes: partial step failure must NOT wipe operational data.
-    if (!w.state.erasureSucceededEver) {
+    if (!world.state.erasureSucceededEver) {
       assert(
         snap.targetMembers.includes(OWNER_USER) && snap.targetMembers.includes(MEMBER_USER),
         "partial-failure-preserves-operational-members",
@@ -1780,7 +1794,7 @@ export default test<Act, State, { readonly worker: typeof erasureHost }>({
 
     // 5. Post-erasure zero-leak invariants once deleteWorkspaceData has purged ws_1.
     const operationalPurged =
-      w.state.erasureSucceededEver && !snap.targetMembers.includes(OWNER_USER);
+      world.state.erasureSucceededEver && !snap.targetMembers.includes(OWNER_USER);
     if (operationalPurged) {
       assert(
         !snap.targetMembers.includes(OWNER_USER) && !snap.targetMembers.includes(MEMBER_USER),
@@ -1842,7 +1856,7 @@ export default test<Act, State, { readonly worker: typeof erasureHost }>({
         "post-erasure-no-initial-s3-media-leaked",
         `Initial S3 media object leaked after erasure: ${snap.targetS3Keys.join(", ")}`,
       );
-      for (const [assetId, objectKey] of Object.entries(w.state.racedAssets)) {
+      for (const [assetId, objectKey] of Object.entries(world.state.racedAssets)) {
         if (!snap.targetMediaAssetIds.includes(assetId)) {
           assert(
             !snap.targetS3Keys.includes(objectKey),
@@ -1862,7 +1876,7 @@ export default test<Act, State, { readonly worker: typeof erasureHost }>({
         "post-erasure-no-initial-oauth-client-leaked",
         `Initial Better Auth OAuth client leaked after erasure: ${snap.targetOAuthClients.join(", ")}`,
       );
-      for (const [clientId] of Object.entries(w.state.racedOAuthClients)) {
+      for (const [clientId] of Object.entries(world.state.racedOAuthClients)) {
         if (!snap.targetOAuthApps.includes(clientId)) {
           assert(
             !snap.targetOAuthClients.includes(clientId),
@@ -1877,7 +1891,7 @@ export default test<Act, State, { readonly worker: typeof erasureHost }>({
         "post-erasure-initial-members-erased-in-posthog",
         `Expected ${OWNER_USER} & ${MEMBER_USER} in PostHog erasures, got ${snap.posthogErasures.join(", ")}`,
       );
-      for (const racedUserId of w.state.racedMembers) {
+      for (const racedUserId of world.state.racedMembers) {
         if (!snap.targetMembers.includes(racedUserId)) {
           assert(
             snap.posthogErasures.includes(racedUserId),
@@ -1888,8 +1902,8 @@ export default test<Act, State, { readonly worker: typeof erasureHost }>({
       }
     }
   },
-  choices(w): Choice<Act>[] {
-    const snap = w.snapshots.worker;
+  choices(world): Choice<Act>[] {
+    const snap = world.snapshots.worker;
     const anyFault =
       snap.activeFaults.auth ||
       snap.activeFaults.crashAfterClaim ||
@@ -1907,16 +1921,16 @@ export default test<Act, State, { readonly worker: typeof erasureHost }>({
       choice<Act>({ deltaMs: LEASE_EXPIRY_ADVANCE_MS, op: "advanceClock" }, 2),
     ];
 
-    if (!w.state.erasureSucceededEver) {
+    if (!world.state.erasureSucceededEver) {
       list.push(choice<Act>({ op: "triggerPurge", worker: "p1" }, 2));
       list.push(choice<Act>({ op: "triggerPurge", worker: "p2" }, 1));
       if (snap.erasureJob === null) {
         list.push(choice<Act>({ maxAttempts: 2, op: "enqueueErasure" }, 3));
       }
-      list.push(choice<Act>({ op: "raceInFlightAsset", seq: w.state.nextRaceSeq }, 2));
-      list.push(choice<Act>({ op: "raceInFlightMember", seq: w.state.nextRaceSeq }, 2));
-      list.push(choice<Act>({ op: "raceInFlightOAuthApp", seq: w.state.nextRaceSeq }, 2));
-      list.push(choice<Act>({ op: "raceInFlightPublishJob", seq: w.state.nextRaceSeq }, 2));
+      list.push(choice<Act>({ op: "raceInFlightAsset", seq: world.state.nextRaceSeq }, 2));
+      list.push(choice<Act>({ op: "raceInFlightMember", seq: world.state.nextRaceSeq }, 2));
+      list.push(choice<Act>({ op: "raceInFlightOAuthApp", seq: world.state.nextRaceSeq }, 2));
+      list.push(choice<Act>({ op: "raceInFlightPublishJob", seq: world.state.nextRaceSeq }, 2));
     }
 
     if (anyFault) {
@@ -1927,7 +1941,7 @@ export default test<Act, State, { readonly worker: typeof erasureHost }>({
       list.push(choice<Act>({ enabled: true, op: "setFault", target: "sql" }, 1));
       list.push(choice<Act>({ enabled: true, op: "setFault", target: "posthog" }, 2));
       list.push(choice<Act>({ enabled: true, op: "setFault", target: "userCleanup" }, 1));
-      if (!w.state.erasureSucceededEver) {
+      if (!world.state.erasureSucceededEver) {
         list.push(choice<Act>({ enabled: true, op: "setFault", target: "crashAfterClaim" }, 2));
       }
     }
@@ -1938,48 +1952,48 @@ export default test<Act, State, { readonly worker: typeof erasureHost }>({
   hosts: { worker: erasureHost },
   id: "erasure-worker-concurrency-and-cascade",
   maxSteps: 16,
-  reply(w, _sent, rawReply) {
-    const decoded = Schema.decodeUnknownOption(ReplySchema)(rawReply);
-    if (Option.isNone(decoded)) {
+  reply(world, _sent, rawReply) {
+    const maybeReply = Schema.decodeUnknownOption(ReplySchema)(rawReply);
+    if (Option.isNone(maybeReply)) {
       return;
     }
 
-    const reply = decoded.value;
+    const reply = maybeReply.value;
     if (reply.kind === "purge") {
       if (reply.purged) {
-        w.state.erasureSucceededEver = true;
+        world.state.erasureSucceededEver = true;
       } else {
-        w.state.purgeFailureCount += 1;
+        world.state.purgeFailureCount += 1;
       }
       return;
     }
 
     if (reply.kind === "erasureTick") {
       if (reply.erasedWorkspaces > 0) {
-        w.state.erasureSucceededEver = true;
-        w.state.erasureTickSuccessCount += reply.erasedWorkspaces;
-        w.state.roundErasureTickSuccesses += reply.erasedWorkspaces;
+        world.state.erasureSucceededEver = true;
+        world.state.erasureTickSuccessCount += reply.erasedWorkspaces;
+        world.state.roundErasureTickSuccesses += reply.erasedWorkspaces;
       }
       if (reply.failedErasures > 0) {
-        w.state.roundErasureTickFails += reply.failedErasures;
+        world.state.roundErasureTickFails += reply.failedErasures;
       }
       return;
     }
 
     if (reply.kind === "userCleanupTick" && reply.cleanedUsers > 0) {
-      w.state.userCleanupReportedCount += reply.cleanedUsers;
+      world.state.userCleanupReportedCount += reply.cleanedUsers;
       return;
     }
 
     if (reply.kind === "raced" && reply.created) {
       if (reply.resource === "asset") {
-        w.state.racedAssets[reply.id] = `workspaces/${TARGET_WS}/media/${reply.id}/upload.png`;
+        world.state.racedAssets[reply.id] = `workspaces/${TARGET_WS}/media/${reply.id}/upload.png`;
       } else if (reply.resource === "member") {
-        if (!w.state.racedMembers.includes(reply.id)) {
-          w.state.racedMembers.push(reply.id);
+        if (!world.state.racedMembers.includes(reply.id)) {
+          world.state.racedMembers.push(reply.id);
         }
       } else if (reply.resource === "oauthApp") {
-        w.state.racedOAuthClients[reply.id] = reply.id;
+        world.state.racedOAuthClients[reply.id] = reply.id;
       }
     }
   },

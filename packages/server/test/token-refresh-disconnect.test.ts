@@ -39,7 +39,7 @@ const disconnectBeforeWrite = (refreshed: () => boolean) => {
           reads += 1;
 
           return reads === 2
-            ? base.deleteEncryptedToken(row.workspaceId, accountRefId)
+            ? base.deleteEncryptedToken({ workspaceId: row.workspaceId, accountRefId })
             : Effect.void;
         }),
       ),
@@ -198,7 +198,7 @@ describe("refreshing a token while its account is disconnected", () => {
           const vault = yield* TokenVault;
           const store = yield* OperationalStore;
           const publicHttp = yield* PublicHttp;
-          disconnect = store.deleteEncryptedToken(workspaceId, accountRefId).pipe(Effect.orDie);
+          disconnect = store.deleteEncryptedToken({ workspaceId, accountRefId }).pipe(Effect.orDie);
           yield* vault.storeAdCredential({
             accountRefId,
             credentials: { accessToken: Redacted.make("old"), externalAccountId: "7001" },

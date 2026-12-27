@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { UiSchema } from "effect/ui";
 import { Html, HtmlServer } from "effect/ui/html";
-import { PealBrandLogo } from "../src/app/index.ts";
+import { pealBrandLogo } from "../src/app/index.ts";
 import { brandLogos } from "../src/icons/index.ts";
 
 describe("@peal/ui brand logos", () => {
@@ -25,8 +25,8 @@ describe("@peal/ui brand logos", () => {
         update: { Noop: () => null },
         view: (h) =>
           h.div.children(
-            PealBrandLogo(h, { label: true, logo: "linkedin" }),
-            PealBrandLogo(h, { logo: "bluesky" }),
+            pealBrandLogo(h, { label: true, logo: "linkedin" }),
+            pealBrandLogo(h, { logo: "bluesky" }),
           ),
       });
 

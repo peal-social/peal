@@ -84,34 +84,46 @@ const privateIpv4Gen = gen.oneOf(
       gen.int({ max: 255, min: 0 }),
       gen.int({ max: 255, min: 0 }),
     )
-    .map(([b, c, d]) => `10.${String(b)}.${String(c)}.${String(d)}`),
+    .map(
+      ([secondOctet, thirdOctet, fourthOctet]) =>
+        `10.${String(secondOctet)}.${String(thirdOctet)}.${String(fourthOctet)}`,
+    ),
   gen
     .tuple(
       gen.int({ max: 255, min: 0 }),
       gen.int({ max: 255, min: 0 }),
       gen.int({ max: 255, min: 0 }),
     )
-    .map(([b, c, d]) => `127.${String(b)}.${String(c)}.${String(d)}`),
+    .map(
+      ([secondOctet, thirdOctet, fourthOctet]) =>
+        `127.${String(secondOctet)}.${String(thirdOctet)}.${String(fourthOctet)}`,
+    ),
   gen
     .tuple(gen.int({ max: 255, min: 0 }), gen.int({ max: 255, min: 0 }))
-    .map(([c, d]) => `169.254.${String(c)}.${String(d)}`),
+    .map(([thirdOctet, fourthOctet]) => `169.254.${String(thirdOctet)}.${String(fourthOctet)}`),
   gen
     .tuple(
       gen.int({ max: 31, min: 16 }),
       gen.int({ max: 255, min: 0 }),
       gen.int({ max: 255, min: 0 }),
     )
-    .map(([b, c, d]) => `172.${String(b)}.${String(c)}.${String(d)}`),
+    .map(
+      ([secondOctet, thirdOctet, fourthOctet]) =>
+        `172.${String(secondOctet)}.${String(thirdOctet)}.${String(fourthOctet)}`,
+    ),
   gen
     .tuple(gen.int({ max: 255, min: 0 }), gen.int({ max: 255, min: 0 }))
-    .map(([c, d]) => `192.168.${String(c)}.${String(d)}`),
+    .map(([thirdOctet, fourthOctet]) => `192.168.${String(thirdOctet)}.${String(fourthOctet)}`),
   gen
     .tuple(
       gen.int({ max: 127, min: 64 }),
       gen.int({ max: 255, min: 0 }),
       gen.int({ max: 255, min: 0 }),
     )
-    .map(([b, c, d]) => `100.${String(b)}.${String(c)}.${String(d)}`),
+    .map(
+      ([secondOctet, thirdOctet, fourthOctet]) =>
+        `100.${String(secondOctet)}.${String(thirdOctet)}.${String(fourthOctet)}`,
+    ),
 );
 
 const publishPayloadSchema = Schema.fromJsonString(
@@ -243,31 +255,45 @@ describe("Wave 5 — Tear property-based fuzz tests for adapters, crypto & SSRF"
       }),
       async ({ body, secret, timestampSec }) => {
         const header = await Effect.runPromise(
-          signStripeWebhookPayload(body, secret, timestampSec),
+          signStripeWebhookPayload(body, { secret, timestampSeconds: timestampSec }),
         );
 
         const ok = await Effect.runPromise(
-          verifyStripeWebhookSignature(body, header, secret, (timestampSec + 60) * 1000),
+          verifyStripeWebhookSignature(body, {
+            signatureHeader: header,
+            secret,
+            nowMs: (timestampSec + 60) * 1000,
+          }),
         );
         expect(ok.valid).toBe(true);
 
         const tampered = await Effect.runPromise(
-          verifyStripeWebhookSignature(`${body}x`, header, secret, (timestampSec + 60) * 1000),
+          verifyStripeWebhookSignature(`${body}x`, {
+            signatureHeader: header,
+            secret,
+            nowMs: (timestampSec + 60) * 1000,
+          }),
         );
         expect(tampered.valid).toBe(false);
 
         const replayed = await Effect.runPromise(
-          verifyStripeWebhookSignature(body, header, secret, (timestampSec + 301) * 1000),
+          verifyStripeWebhookSignature(body, {
+            signatureHeader: header,
+            secret,
+            nowMs: (timestampSec + 301) * 1000,
+          }),
         );
         expect(replayed.valid).toBe(false);
 
         const malformedTs = await Effect.runPromise(
-          verifyStripeWebhookSignature(
-            body,
-            header.replace(`t=${String(timestampSec)}`, `t=${String(timestampSec)}abc`),
+          verifyStripeWebhookSignature(body, {
+            signatureHeader: header.replace(
+              `t=${String(timestampSec)}`,
+              `t=${String(timestampSec)}abc`,
+            ),
             secret,
-            (timestampSec + 60) * 1000,
-          ),
+            nowMs: (timestampSec + 60) * 1000,
+          }),
         );
         expect(malformedTs.valid).toBe(false);
       },
@@ -417,9 +443,9 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
         let ytUploadedTitle = "";
         let threadsPubCount = 0;
 
-        const fakeHttp = PublicHttpFake((req) => {
-          const parsedUrl = new URL(req.url);
-          if (req.url === "https://cdn.peal.example/huge.mp4") {
+        const fakeHttp = PublicHttpFake((request) => {
+          const parsedUrl = new URL(request.url);
+          if (request.url === "https://cdn.peal.example/huge.mp4") {
             return {
               body: "small",
               headers: { "content-length": String(250 * 1024 * 1024) },
@@ -427,18 +453,18 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
             };
           }
 
-          if (req.url.startsWith("https://cdn.peal.example/")) {
+          if (request.url.startsWith("https://cdn.peal.example/")) {
             return { body: "binary-bytes", headers: { "content-type": "video/mp4" }, status: 200 };
           }
 
-          if (req.url.includes("app.bsky.video.uploadVideo")) {
+          if (request.url.includes("app.bsky.video.uploadVideo")) {
             return {
               body: JSON.stringify({ jobId: "bsky_job_1", state: "JOB_STATE_PROCESSING" }),
               status: 200,
             };
           }
 
-          if (req.url.includes("app.bsky.video.getJobStatus")) {
+          if (request.url.includes("app.bsky.video.getJobStatus")) {
             bskyStatusChecks += 1;
             if (bskyStatusChecks === 1) {
               return {
@@ -448,7 +474,7 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
                 status: 200,
               };
             }
-            if (req.url.includes("bsky_job_fail")) {
+            if (request.url.includes("bsky_job_fail")) {
               return {
                 body: JSON.stringify({
                   jobStatus: { jobId: "bsky_job_fail", state: "JOB_STATE_FAILED" },
@@ -473,7 +499,7 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
             };
           }
 
-          if (req.url.includes("com.atproto.repo.createRecord")) {
+          if (request.url.includes("com.atproto.repo.createRecord")) {
             return {
               body: JSON.stringify({
                 cid: "bafyreivid1",
@@ -483,7 +509,9 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
             };
           }
 
-          if (matchesRoute(parsedUrl, "graph.threads.net", "/threads_publish")) {
+          if (
+            matchesRoute(parsedUrl, { host: "graph.threads.net", pathFragment: "/threads_publish" })
+          ) {
             threadsPubCount += 1;
             return {
               body: JSON.stringify({ id: `th_id_${String(threadsPubCount)}` }),
@@ -491,11 +519,11 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
             };
           }
 
-          if (matchesRoute(parsedUrl, "graph.threads.net", "/threads")) {
+          if (matchesRoute(parsedUrl, { host: "graph.threads.net", pathFragment: "/threads" })) {
             return { body: JSON.stringify({ id: "th_cont_1" }), status: 200 };
           }
 
-          if (matchesRoute(parsedUrl, "graph.threads.net", "/th_cont_1")) {
+          if (matchesRoute(parsedUrl, { host: "graph.threads.net", pathFragment: "/th_cont_1" })) {
             return {
               body: JSON.stringify({ id: "th_cont_1", status: "FINISHED" }),
               status: 200,
@@ -505,10 +533,10 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
           if (
             isHostOrSubdomain(parsedUrl, "googleapis.com") &&
             parsedUrl.pathname.includes("videos") &&
-            req.method === "POST"
+            request.method === "POST"
           ) {
             const decodedBody =
-              req.body._tag === "Uint8Array" ? utf8Decoder.decode(req.body.body) : "";
+              request.body._tag === "Uint8Array" ? utf8Decoder.decode(request.body.body) : "";
             ytUploadedTitle = decodedBody;
             return {
               body: "",
@@ -519,15 +547,15 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
             };
           }
 
-          if (req.url.includes("upload_id=yt_u1") && req.method === "PUT") {
+          if (request.url.includes("upload_id=yt_u1") && request.method === "PUT") {
             return { body: JSON.stringify({ id: "yt_vid_99" }), status: 200 };
           }
 
-          if (req.url.includes("api.x.com/2/media/upload")) {
+          if (request.url.includes("api.x.com/2/media/upload")) {
             return { body: JSON.stringify({ data: { id: "x_img_1" } }), status: 200 };
           }
 
-          if (req.url.includes("api.x.com/2/tweets") && req.method === "POST") {
+          if (request.url.includes("api.x.com/2/tweets") && request.method === "POST") {
             return {
               body: JSON.stringify({ data: { id: "tw_media_only_1", text: "" } }),
               status: 201,
@@ -542,7 +570,7 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
         yield* Effect.gen(function* () {
           const http = yield* HttpClient.HttpClient;
           const registry = yield* SocialAdapterRegistry;
-          const creds = {
+          const credentials = {
             accessToken: Redacted.make("tok_1"),
             externalAccountId: "did:plc:northwind",
             handle: "@northwind",
@@ -562,7 +590,7 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
           // BUG-032: Bluesky video polls until blob is ready
           const bsky = registry.get("bluesky");
           const bskyVideo = yield* bsky.publish({
-            credentials: creds,
+            credentials: credentials,
             media: [
               { byteSize: 12, mimeType: "video/mp4", url: "https://cdn.peal.example/clip.mp4" },
             ],
@@ -575,7 +603,7 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
           // BUG-033: Threads firstCommentId tracks actual firstComment, not threadParts[0]
           const threads = registry.get("threads");
           const thThread = yield* threads.publish({
-            credentials: creds,
+            credentials: credentials,
             firstComment: "Link in reply",
             media: [],
             targetOptions: { platform: "threads" },
@@ -588,7 +616,7 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
           // BUG-033: YouTube leading newline falls back cleanly to "Untitled Video"
           const yt = registry.get("youtube");
           const ytRes = yield* yt.publish({
-            credentials: creds,
+            credentials: credentials,
             media: [
               { byteSize: 12, mimeType: "video/mp4", url: "https://cdn.peal.example/clip.mp4" },
             ],
@@ -599,9 +627,9 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
           expect(ytUploadedTitle).toContain("Untitled Video");
 
           // BUG-033: X allows media-only posts and rejects completely empty posts
-          const x = registry.get("x");
-          const xMediaOnly = yield* x.publish({
-            credentials: creds,
+          const xAdapter = registry.get("x");
+          const xMediaOnly = yield* xAdapter.publish({
+            credentials: credentials,
             media: [
               { byteSize: 12, mimeType: "image/png", url: "https://cdn.peal.example/img.png" },
             ],
@@ -611,8 +639,8 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
           expect(xMediaOnly.externalPostId).toBe("tw_media_only_1");
 
           const xEmpty = yield* Effect.exit(
-            x.publish({
-              credentials: creds,
+            xAdapter.publish({
+              credentials: credentials,
               media: [],
               targetOptions: { platform: "x" },
               text: "   ",
@@ -677,13 +705,13 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
         });
 
         const fakeHttp = PublicHttpFake(() => ({ body: "{}", status: 200 }));
-        const cfg = ServerConfigTest({ billingEnabled: false });
+        const config = ServerConfigTest({ billingEnabled: false });
         const runtimeHarness = makePealRuntimeInMemory();
         const payments = makePaymentProviderMemory();
         const adExec = makeAdExecutorMemory();
 
         const baseInfra = Layer.mergeAll(
-          cfg,
+          config,
           fakeHttp,
           OperationalStoreMemory,
           MailerMemory,
@@ -828,7 +856,12 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
 
           // Re-schedule immediately to simulate backoff elapsed and lift the rate limit
           shouldRateLimit = false;
-          yield* store.failJob(workspaceId, "job_retry_429", "429 retry ready", nowMs - 500);
+          yield* store.failJob({
+            workspaceId,
+            jobId: "job_retry_429",
+            reason: "429 retry ready",
+            retryAtMs: nowMs - 500,
+          });
 
           // Attempt 2 MUST NOT treat it as duplicate — it publishes cleanly!
           const secondRun = yield* runPostDispatchOnce();
@@ -865,13 +898,13 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
         yield* Effect.gen(function* () {
           const registry = yield* SocialAdapterRegistry;
           const tt = registry.get("tiktok");
-          const creds = {
+          const credentials = {
             accessToken: Redacted.make("tt_tok"),
             externalAccountId: "tt_1",
             handle: "@peal",
           };
-          const req = {
-            credentials: creds,
+          const request = {
+            credentials: credentials,
             media: [
               { byteSize: 1000, mimeType: "video/mp4", url: "https://cdn.example.com/v.mp4" },
             ],
@@ -882,21 +915,21 @@ describe("Wave 5 — Adapter & PostDispatchWorker bug regressions", () => {
             text: "Hello TikTok",
           };
 
-          const authRes = yield* tt.publish(req).pipe(Effect.result);
+          const authRes = yield* tt.publish(request).pipe(Effect.result);
           expect(authRes._tag).toBe("Failure");
           if (authRes._tag === "Failure") {
             expect(authRes.failure.kind).toBe("auth_expired");
           }
 
           mode = "rate429";
-          const rateRes = yield* tt.publish(req).pipe(Effect.result);
+          const rateRes = yield* tt.publish(request).pipe(Effect.result);
           expect(rateRes._tag).toBe("Failure");
           if (rateRes._tag === "Failure") {
             expect(rateRes.failure.kind).toBe("rate_limited");
           }
 
           mode = "verify503";
-          const verifyRes = yield* tt.verifyLive(creds, "pub_123").pipe(Effect.result);
+          const verifyRes = yield* tt.verifyLive(credentials, "pub_123").pipe(Effect.result);
           expect(verifyRes._tag).toBe("Failure");
           if (verifyRes._tag === "Failure") {
             expect(verifyRes.failure.kind).toBe("network_error");

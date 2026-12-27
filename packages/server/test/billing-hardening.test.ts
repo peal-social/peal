@@ -46,6 +46,7 @@ import {
   OperationalStoreMemory,
 } from "../src/db/OperationalStore.ts";
 import { BillingRoutes } from "../src/http/BillingRoutes.ts";
+import { accessEndReason } from "../src/mail/AccessEndReason.ts";
 import { Mailer, MailerLive, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import type { PublicHttp } from "../src/outbound/PublicHttp.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
@@ -71,7 +72,7 @@ const makeStripeHarness = (options?: {
 }) => {
   const secret = options?.stripeWebhookSecret ?? "whsec_billing_hardening";
   const runtime = makePealRuntimeInMemory({ manual: true });
-  const cfg = ServerConfigTest({
+  const config = ServerConfigTest({
     apiUrl: "https://api.peal.example",
     appUrl: "https://app.peal.example",
     billingEnabled: true,
@@ -83,7 +84,7 @@ const makeStripeHarness = (options?: {
     stripeWebhookSecret: Option.some(Redacted.make(secret)),
   });
   const baseInfra = Layer.mergeAll(
-    cfg,
+    config,
     AuthServiceMemory,
     OperationalStoreMemory,
     MailerMemory,
@@ -116,15 +117,15 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
         >([]);
         let failBillingRead = false;
 
-        const fakeHttp = PublicHttpFake((req) =>
+        const fakeHttp = PublicHttpFake((request) =>
           Effect.gen(function* () {
-            const body = readRequestBody(req.body);
+            const body = readRequestBody(request.body);
             yield* Ref.update(stripeCalls, (items) => [
               ...items,
-              { body, method: req.method, url: req.url },
+              { body, method: request.method, url: request.url },
             ]);
 
-            if (req.url.includes("api.stripe.com/v1/subscriptions/sub_active_pro")) {
+            if (request.url.includes("api.stripe.com/v1/subscriptions/sub_active_pro")) {
               return {
                 body: JSON.stringify({
                   cancel_at_period_end: false,
@@ -140,7 +141,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
               };
             }
 
-            if (req.url.includes("api.stripe.com/v1/billing_portal/sessions")) {
+            if (request.url.includes("api.stripe.com/v1/billing_portal/sessions")) {
               return {
                 body: JSON.stringify({
                   id: "bps_switch_1",
@@ -151,7 +152,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
               };
             }
 
-            if (req.url.includes("api.stripe.com/v1/checkout/sessions")) {
+            if (request.url.includes("api.stripe.com/v1/checkout/sessions")) {
               return {
                 body: JSON.stringify({
                   id: "cs_unexpected_double_bill",
@@ -166,7 +167,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           }),
         );
 
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           apiUrl: "https://api.peal.example",
           appUrl: "https://app.peal.example",
           billingEnabled: true,
@@ -197,7 +198,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           }),
         ).pipe(Layer.provide(OperationalStoreMemory));
 
-        const infra = Layer.mergeAll(cfg, AuthServiceMemory, wrappedStoreLayer, fakeHttp);
+        const infra = Layer.mergeAll(config, AuthServiceMemory, wrappedStoreLayer, fakeHttp);
         yield* Effect.scoped(
           Effect.gen(function* () {
             const auth = yield* AuthService;
@@ -206,7 +207,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
               BillingRoutes.pipe(
                 Layer.provide(
                   Layer.mergeAll(
-                    cfg,
+                    config,
                     Layer.succeed(AuthService, auth),
                     Layer.succeed(OperationalStore, store),
                     fakeHttp,
@@ -256,8 +257,10 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
               expect(switchPayload.url).toContain("billing.stripe.com");
 
               const calls = yield* Ref.get(stripeCalls);
-              expect(calls.some((c) => c.url.includes("/v1/checkout/sessions"))).toBe(false);
-              const portalCall = calls.find((c) => c.url.includes("/v1/billing_portal/sessions"));
+              expect(calls.some((call) => call.url.includes("/v1/checkout/sessions"))).toBe(false);
+              const portalCall = calls.find((call) =>
+                call.url.includes("/v1/billing_portal/sessions"),
+              );
               expect(portalCall).toBeDefined();
               const portalParams = new URLSearchParams(portalCall?.body ?? "");
               expect(portalParams.get("customer")).toBe("cus_active_1");
@@ -289,9 +292,11 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
               );
               expect(scaleRes.status).toBe(200);
               const scaleCalls = yield* Ref.get(stripeCalls);
-              expect(scaleCalls.some((c) => c.url.includes("/v1/checkout/sessions"))).toBe(false);
-              const scalePortalCall = scaleCalls.find((c) =>
-                c.url.includes("/v1/billing_portal/sessions"),
+              expect(scaleCalls.some((call) => call.url.includes("/v1/checkout/sessions"))).toBe(
+                false,
+              );
+              const scalePortalCall = scaleCalls.find((call) =>
+                call.url.includes("/v1/billing_portal/sessions"),
               );
               expect(scalePortalCall).toBeDefined();
               const scalePortalParams = new URLSearchParams(scalePortalCall?.body ?? "");
@@ -317,11 +322,11 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
               );
               expect(sameTierRes.status).toBe(200);
               const sameTierCalls = yield* Ref.get(stripeCalls);
-              expect(sameTierCalls.some((c) => c.url.includes("/v1/checkout/sessions"))).toBe(
+              expect(sameTierCalls.some((call) => call.url.includes("/v1/checkout/sessions"))).toBe(
                 false,
               );
-              const sameTierPortalCall = sameTierCalls.find((c) =>
-                c.url.includes("/v1/billing_portal/sessions"),
+              const sameTierPortalCall = sameTierCalls.find((call) =>
+                call.url.includes("/v1/billing_portal/sessions"),
               );
               expect(sameTierPortalCall).toBeDefined();
               const sameTierPortalParams = new URLSearchParams(sameTierPortalCall?.body ?? "");
@@ -330,12 +335,14 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
 
               // Verify audit flows recorded for plan change vs portal homepage
               const audits = yield* store.listAuditEvents(wsId, 10);
-              const switchAudits = audits.filter((a) => a.action === "billing.plan_switch_started");
+              const switchAudits = audits.filter(
+                (audit) => audit.action === "billing.plan_switch_started",
+              );
               expect(switchAudits.length).toBeGreaterThanOrEqual(3);
               const decodeFlow = Schema.decodeUnknownSync(
                 Schema.fromJsonString(Schema.Struct({ flow: Schema.String })),
               );
-              const flows = switchAudits.map((a) => decodeFlow(a.metadataJson).flow);
+              const flows = switchAudits.map((audit) => decodeFlow(audit.metadataJson).flow);
               expect(flows).toContain("subscription_update_confirm");
               expect(flows).toContain("portal_homepage");
 
@@ -389,15 +396,15 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
         let subItems: readonly { readonly id: string; readonly price: { readonly id: string } }[] =
           [{ id: "si_agency_item_1", price: { id: "price_test_agency" } }];
 
-        const fakeHttp = PublicHttpFake((req) =>
+        const fakeHttp = PublicHttpFake((request) =>
           Effect.gen(function* () {
-            const body = readRequestBody(req.body);
+            const body = readRequestBody(request.body);
             yield* Ref.update(stripeCalls, (items) => [
               ...items,
-              { body, method: req.method, url: req.url },
+              { body, method: request.method, url: request.url },
             ]);
 
-            if (req.url.includes("api.stripe.com/v1/subscriptions/sub_active_agency")) {
+            if (request.url.includes("api.stripe.com/v1/subscriptions/sub_active_agency")) {
               return {
                 body: JSON.stringify({
                   cancel_at_period_end: false,
@@ -411,7 +418,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
               };
             }
 
-            if (req.url.includes("api.stripe.com/v1/billing_portal/sessions")) {
+            if (request.url.includes("api.stripe.com/v1/billing_portal/sessions")) {
               return {
                 body: JSON.stringify({
                   id: "bps_switch_2",
@@ -426,7 +433,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           }),
         );
 
-        const runCheckout = (cfg: Layer.Layer<ServerConfig>, tier: "pro" | "agency" | "scale") =>
+        const runCheckout = (config: Layer.Layer<ServerConfig>, tier: "pro" | "agency" | "scale") =>
           Effect.scoped(
             Effect.gen(function* () {
               const auth = yield* AuthService;
@@ -435,7 +442,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
                 BillingRoutes.pipe(
                   Layer.provide(
                     Layer.mergeAll(
-                      cfg,
+                      config,
                       Layer.succeed(AuthService, auth),
                       Layer.succeed(OperationalStore, store),
                       fakeHttp,
@@ -462,7 +469,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
                   workspaceId: wsId,
                 });
                 yield* Ref.set(stripeCalls, []);
-                const res = yield* Effect.promise(() =>
+                const response = yield* Effect.promise(() =>
                   handler(
                     new Request(`https://api.peal.example/api/billing/${wsId}/checkout`, {
                       body: JSON.stringify({ tier }),
@@ -474,17 +481,21 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
                     }),
                   ),
                 );
-                expect(res.status).toBe(200);
+                expect(response.status).toBe(200);
                 const calls = yield* Ref.get(stripeCalls);
-                expect(calls.some((c) => c.url.includes("/v1/checkout/sessions"))).toBe(false);
-                const portalCall = calls.find((c) => c.url.includes("/v1/billing_portal/sessions"));
+                expect(calls.some((call) => call.url.includes("/v1/checkout/sessions"))).toBe(
+                  false,
+                );
+                const portalCall = calls.find((call) =>
+                  call.url.includes("/v1/billing_portal/sessions"),
+                );
                 expect(portalCall).toBeDefined();
 
                 return new URLSearchParams(portalCall?.body ?? "");
               } finally {
                 yield* Effect.promise(() => dispose());
               }
-            }).pipe(Effect.provide([cfg, AuthServiceMemory, OperationalStoreMemory, fakeHttp])),
+            }).pipe(Effect.provide([config, AuthServiceMemory, OperationalStoreMemory, fakeHttp])),
           );
 
         // 1. Agency -> Pro with switch portals set uses bpc_test_switch_pro
@@ -602,11 +613,14 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           Effect.gen(function* () {
             const rawBody = JSON.stringify(payload);
             const nowSec = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-            const sig = yield* signStripeWebhookPayload(rawBody, env.secret, nowSec);
-            const res = yield* processStripeWebhook({ rawBody, signatureHeader: sig });
+            const sig = yield* signStripeWebhookPayload(rawBody, {
+              secret: env.secret,
+              timestampSeconds: nowSec,
+            });
+            const result = yield* processStripeWebhook({ rawBody, signatureHeader: sig });
             yield* env.runtime.control.drain;
 
-            return res;
+            return result;
           });
 
         // 1. updated(active) at created=5000 sets pro on sub_1
@@ -783,10 +797,10 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
     "fetches authoritative subscription state from Stripe on subscription webhooks so a stale incomplete event keeps the live active tier",
     () => {
       const stripeFetchCount = Ref.makeUnsafe(0);
-      const fakeHttp = PublicHttpFake((req) =>
+      const fakeHttp = PublicHttpFake((request) =>
         Effect.gen(function* () {
-          if (req.url.includes("api.stripe.com/v1/subscriptions/sub_live_1")) {
-            yield* Ref.update(stripeFetchCount, (n) => n + 1);
+          if (request.url.includes("api.stripe.com/v1/subscriptions/sub_live_1")) {
+            yield* Ref.update(stripeFetchCount, (count) => count + 1);
 
             return {
               body: JSON.stringify({
@@ -852,12 +866,15 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           type: "customer.subscription.created",
         });
         const nowSec = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-        const sig = yield* signStripeWebhookPayload(rawBody, env.secret, nowSec);
+        const sig = yield* signStripeWebhookPayload(rawBody, {
+          secret: env.secret,
+          timestampSeconds: nowSec,
+        });
 
-        const res = yield* processStripeWebhook({ rawBody, signatureHeader: sig });
+        const result = yield* processStripeWebhook({ rawBody, signatureHeader: sig });
         yield* env.runtime.control.drain;
 
-        expect(res.handled).toBe(true);
+        expect(result.handled).toBe(true);
         const fetches = yield* Ref.get(stripeFetchCount);
         expect(fetches).toBe(1);
         // Authoritative Stripe subscription had status="active" and price="price_test_agency"
@@ -872,8 +889,8 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
       Effect.gen(function* () {
         let stripeMode: "503" | "404" = "503";
 
-        const fakeHttp = PublicHttpFake((req) => {
-          if (req.url.includes("api.stripe.com/v1/subscriptions/")) {
+        const fakeHttp = PublicHttpFake((request) => {
+          if (request.url.includes("api.stripe.com/v1/subscriptions/")) {
             if (stripeMode === "503") {
               return Effect.succeed({
                 body: JSON.stringify({ error: { message: "Stripe temporarily unavailable" } }),
@@ -894,8 +911,8 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           }
 
           if (
-            req.url.includes("api.stripe.com/v1/customers/") &&
-            req.url.includes("/payment_methods")
+            request.url.includes("api.stripe.com/v1/customers/") &&
+            request.url.includes("/payment_methods")
           ) {
             if (stripeMode === "503") {
               return Effect.succeed({
@@ -919,7 +936,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           return Effect.succeed({ body: "{}", status: 200 });
         });
 
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           billingEnabled: true,
           stripeApiKey: Option.some(Redacted.make("sk_test_synthetic_erasure")),
         });
@@ -931,7 +948,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           set: (key: string) => Effect.succeed(key),
         });
         const infra = Layer.mergeAll(
-          cfg,
+          config,
           OperationalStoreMemory,
           PostHogServiceMemory,
           fakeHttp,
@@ -1014,7 +1031,10 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
             Effect.sync(() => {
               xPublishCalls += 1;
               const partCount = 1 + (input.threadParts?.length ?? 0);
-              const threadIds = Array.from({ length: partCount }, (_, i) => `tw_${String(i + 1)}`);
+              const threadIds = Array.from(
+                { length: partCount },
+                (_, index) => `tw_${String(index + 1)}`,
+              );
 
               return {
                 externalPostId: threadIds[0] ?? "tw_1",
@@ -1040,10 +1060,10 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           get: () => fakeXAdapter,
         });
 
-        const cfg = ServerConfigTest({ billingEnabled: true });
+        const config = ServerConfigTest({ billingEnabled: true });
         const runtime = makePealRuntimeInMemory({ manual: true });
         const baseInfra = Layer.mergeAll(
-          cfg,
+          config,
           AuthServiceMemory,
           OperationalStoreMemory,
           MailerMemory,
@@ -1207,10 +1227,10 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
     () =>
       Effect.gen(function* () {
         const resendIdempotencyKeys = yield* Ref.make<readonly string[]>([]);
-        const fakeHttp = PublicHttpFake((req) =>
+        const fakeHttp = PublicHttpFake((request) =>
           Effect.gen(function* () {
-            if (req.url.includes("api.resend.com/emails")) {
-              const key = req.headers["idempotency-key"] ?? "";
+            if (request.url.includes("api.resend.com/emails")) {
+              const key = request.headers["idempotency-key"] ?? "";
               yield* Ref.update(resendIdempotencyKeys, (keys) => [...keys, key]);
 
               return { body: '{"id":"re_reconnect_1"}', status: 200 };
@@ -1220,13 +1240,13 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           }),
         );
 
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           appUrl: "https://app.peal.example",
           resendApiKey: Option.some(Redacted.make("re_test_synthetic_key")),
         });
         const runtime = makePealRuntimeInMemory({ manual: true });
         const baseInfra = Layer.mergeAll(
-          cfg,
+          config,
           AuthServiceMemory,
           OperationalStoreMemory,
           PostHogServiceMemory,
@@ -1336,13 +1356,18 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
 
           const sentAfterExpiring = yield* mailer.getSentEmails;
           const reconnectEmailsAfterExpiring = sentAfterExpiring.filter(
-            (e) => e.email.kind === "accountReconnectRequired",
+            (sent) => sent.email.kind === "accountReconnectRequired",
           );
           expect(reconnectEmailsAfterExpiring.length).toBe(1);
           expect(reconnectEmailsAfterExpiring[0]?.rendered.text).not.toContain("within 48 hours");
           expect(reconnectEmailsAfterExpiring[0]?.rendered.text).toContain(
-            DateTime.formatIso(DateTime.makeUnsafe(expiresIn48hMs)),
+            accessEndReason({ endsAt: DateTime.makeUnsafe(expiresIn48hMs), isEnded: false }),
           );
+          // People read this mail: it names the account and the workspace as they know them.
+          expect(reconnectEmailsAfterExpiring[0]?.email).toMatchObject({
+            connectionHandle: "@reconnectx",
+            workspaceName: "Reconnect WS",
+          });
 
           // 2. Subsequently marking the same account needsReconnect (different reason & event)
           //    MUST use a distinct Resend idempotency key so Resend does not suppress or return 409!
@@ -1361,7 +1386,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           expect(keysAfterRevoked.length).toBe(2);
           expect(keysAfterRevoked[0]).not.toBe(keysAfterRevoked[1]);
 
-          // 3. Policy email for a token expiring 5 days out includes the actual ISO date (never "within 48 hours")
+          // 3. Policy email for a token expiring 5 days out includes the actual date (never "within 48 hours")
           const acc5dId = SocialAccountId.make("sa_reconnect_5d");
           yield* peal.ConnectSocialAccount(
             new ConnectSocialAccount({
@@ -1389,13 +1414,15 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
 
           const allSent = yield* mailer.getSentEmails;
           const fiveDayEmail = allSent.find(
-            (e) =>
-              e.email.kind === "accountReconnectRequired" && e.email.connectionHandle === acc5dId,
+            (sent) =>
+              sent.email.kind === "accountReconnectRequired" &&
+              sent.email.reconnectUrl.endsWith(`?reconnect=${acc5dId}`),
           );
-          expect(fiveDayEmail).toBeDefined();
           expect(fiveDayEmail?.rendered.text).toContain(
-            DateTime.formatIso(DateTime.makeUnsafe(expiresIn5dMs)),
+            accessEndReason({ endsAt: DateTime.makeUnsafe(expiresIn5dMs), isEnded: false }),
           );
+          // Its login isn't stored here, and the mail still names the account.
+          expect(fiveDayEmail?.email).toMatchObject({ connectionHandle: "@five_day_li" });
           expect(fiveDayEmail?.rendered.text).not.toContain("within 48 hours");
 
           // 4. An account ALREADY in expiringSoon without an armed cooldown receives a worker reminder,
@@ -1462,15 +1489,15 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           readonly { readonly method: string; readonly url: string }[]
         >([]);
 
-        const fakeHttp = PublicHttpFake((req) =>
+        const fakeHttp = PublicHttpFake((request) =>
           Effect.gen(function* () {
             yield* Ref.update(stripeCalls, (items) => [
               ...items,
-              { method: req.method, url: req.url },
+              { method: request.method, url: request.url },
             ]);
 
-            if (req.url.includes("api.stripe.com/v1/subscriptions/sub_incomplete_1")) {
-              if (req.method === "GET") {
+            if (request.url.includes("api.stripe.com/v1/subscriptions/sub_incomplete_1")) {
+              if (request.method === "GET") {
                 return {
                   body: JSON.stringify({
                     cancel_at_period_end: false,
@@ -1484,7 +1511,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
                 };
               }
 
-              if (req.method === "DELETE") {
+              if (request.method === "DELETE") {
                 if (cancelFails) {
                   return {
                     body: JSON.stringify({ error: { message: "Stripe delete unavailable" } }),
@@ -1503,7 +1530,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
               }
             }
 
-            if (req.url.includes("api.stripe.com/v1/checkout/sessions")) {
+            if (request.url.includes("api.stripe.com/v1/checkout/sessions")) {
               return {
                 body: JSON.stringify({
                   id: "cs_fresh_after_incomplete",
@@ -1514,7 +1541,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
               };
             }
 
-            if (req.url.includes("api.stripe.com/v1/billing_portal/sessions")) {
+            if (request.url.includes("api.stripe.com/v1/billing_portal/sessions")) {
               return {
                 body: JSON.stringify({
                   id: "bps_unexpected",
@@ -1529,7 +1556,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           }),
         );
 
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           apiUrl: "https://api.peal.example",
           appUrl: "https://app.peal.example",
           billingEnabled: true,
@@ -1539,7 +1566,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           stripePriceScale: Option.some("price_test_scale"),
         });
 
-        const infra = Layer.mergeAll(cfg, AuthServiceMemory, OperationalStoreMemory, fakeHttp);
+        const infra = Layer.mergeAll(config, AuthServiceMemory, OperationalStoreMemory, fakeHttp);
         yield* Effect.scoped(
           Effect.gen(function* () {
             const auth = yield* AuthService;
@@ -1548,7 +1575,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
               BillingRoutes.pipe(
                 Layer.provide(
                   Layer.mergeAll(
-                    cfg,
+                    config,
                     Layer.succeed(AuthService, auth),
                     Layer.succeed(OperationalStore, store),
                     fakeHttp,
@@ -1599,16 +1626,17 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
               const okCalls = yield* Ref.get(stripeCalls);
               expect(
                 okCalls.filter(
-                  (c) =>
-                    c.method === "DELETE" && c.url.includes("/v1/subscriptions/sub_incomplete_1"),
+                  (call) =>
+                    call.method === "DELETE" &&
+                    call.url.includes("/v1/subscriptions/sub_incomplete_1"),
                 ).length,
               ).toBe(1);
               expect(
                 okCalls.filter(
-                  (c) => c.method === "POST" && c.url.includes("/v1/checkout/sessions"),
+                  (call) => call.method === "POST" && call.url.includes("/v1/checkout/sessions"),
                 ).length,
               ).toBe(1);
-              expect(okCalls.some((c) => c.url.includes("/v1/billing_portal/sessions"))).toBe(
+              expect(okCalls.some((call) => call.url.includes("/v1/billing_portal/sessions"))).toBe(
                 false,
               );
 
@@ -1629,10 +1657,12 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
               );
               expect(errRes.status).toBe(502);
               const errCalls = yield* Ref.get(stripeCalls);
-              expect(errCalls.some((c) => c.url.includes("/v1/checkout/sessions"))).toBe(false);
-              expect(errCalls.some((c) => c.url.includes("/v1/billing_portal/sessions"))).toBe(
+              expect(errCalls.some((call) => call.url.includes("/v1/checkout/sessions"))).toBe(
                 false,
               );
+              expect(
+                errCalls.some((call) => call.url.includes("/v1/billing_portal/sessions")),
+              ).toBe(false);
             } finally {
               yield* Effect.promise(() => dispose());
             }
@@ -1646,10 +1676,10 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
     () =>
       Effect.gen(function* () {
         let fetchedStatus: "canceled" | "active" = "canceled";
-        const fakeHttp = PublicHttpFake((req) =>
+        const fakeHttp = PublicHttpFake((request) =>
           Effect.gen(function* () {
-            if (req.url.includes("api.stripe.com/v1/subscriptions/sub_400_check")) {
-              if (req.method === "POST") {
+            if (request.url.includes("api.stripe.com/v1/subscriptions/sub_400_check")) {
+              if (request.method === "POST") {
                 return {
                   body: JSON.stringify({
                     error: {
@@ -1662,7 +1692,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
                 };
               }
 
-              if (req.method === "GET") {
+              if (request.method === "GET") {
                 return {
                   body: JSON.stringify({
                     id: "sub_400_check",
@@ -1678,7 +1708,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           }),
         );
 
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           billingEnabled: true,
           stripeApiKey: Option.some(Redacted.make("sk_test_synthetic_400_check")),
         });
@@ -1689,7 +1719,7 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           id: "test-stripe-400-check",
           set: (key: string) => Effect.succeed(key),
         });
-        const infra = Layer.mergeAll(cfg, fakeHttp, runtimeContextLayer);
+        const infra = Layer.mergeAll(config, fakeHttp, runtimeContextLayer);
         const paymentLayer = StripePaymentProviderLive.pipe(Layer.provide(infra));
 
         yield* Effect.gen(function* () {
@@ -1803,11 +1833,14 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           type: "customer.subscription.deleted",
         });
         const nowSec = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-        const sig = yield* signStripeWebhookPayload(rawBody, env.secret, nowSec);
-        const res = yield* processStripeWebhook({ rawBody, signatureHeader: sig });
+        const sig = yield* signStripeWebhookPayload(rawBody, {
+          secret: env.secret,
+          timestampSeconds: nowSec,
+        });
+        const result = yield* processStripeWebhook({ rawBody, signatureHeader: sig });
         yield* env.runtime.control.drain;
 
-        expect(res.handled).toBe(false);
+        expect(result.handled).toBe(false);
         const billingAfterLate = yield* store.getWorkspaceBilling(wsId);
         const auditsAfterLate = yield* store.listAuditEvents(wsId);
         const logsAfterLate = yield* store.listDeveloperLogs(wsId);
@@ -1823,12 +1856,12 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
     () =>
       Effect.gen(function* () {
         const resendIdempotencyKeys = yield* Ref.make<readonly string[]>([]);
-        const fakeHttp = PublicHttpFake((req) =>
+        const fakeHttp = PublicHttpFake((request) =>
           Effect.gen(function* () {
-            if (req.url.includes("api.resend.com/emails")) {
+            if (request.url.includes("api.resend.com/emails")) {
               yield* Ref.update(resendIdempotencyKeys, (keys) => [
                 ...keys,
-                req.headers["idempotency-key"] ?? "",
+                request.headers["idempotency-key"] ?? "",
               ]);
 
               return { body: '{"id":"re_dedupe_2"}', status: 200 };
@@ -1838,13 +1871,13 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
           }),
         );
 
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           appUrl: "https://app.peal.example",
           resendApiKey: Option.some(Redacted.make("re_test_synthetic_dedupe_2")),
         });
         const runtime = makePealRuntimeInMemory({ manual: true });
         const baseInfra = Layer.mergeAll(
-          cfg,
+          config,
           AuthServiceMemory,
           OperationalStoreMemory,
           PostHogServiceMemory,

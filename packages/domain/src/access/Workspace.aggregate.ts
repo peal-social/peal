@@ -2,8 +2,10 @@ import * as Domain from "@alchemy.run/domain";
 import { UserId, WorkspaceId } from "@peal/shared/Ids";
 import { WorkspaceRole } from "@peal/shared/Roles";
 import { TimeZone } from "@peal/shared/TimeZone";
+import * as Array from "effect/Array";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { pipe } from "effect/Function";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import {
@@ -84,8 +86,10 @@ export const invitationsTo = (
 ): readonly InvitationId[] => {
   const sentTo = email === null ? null : normalizedEmail(email);
 
-  return Object.entries(invitations).flatMap(([id, invitation]) =>
-    normalizedEmail(invitation.email) === sentTo ? [InvitationId.make(id)] : [],
+  return pipe(
+    Object.entries(invitations),
+    Array.filter(([, invitation]) => normalizedEmail(invitation.email) === sentTo),
+    Array.map(([id]) => InvitationId.make(id)),
   );
 };
 
@@ -187,10 +191,10 @@ export class Workspace extends Domain.Aggregate("Workspace", {
     EraseWorkspace,
   ],
   decide: {
-    AcceptInvitation: Effect.fn(function* (state, cmd) {
+    AcceptInvitation: Effect.fn(function* (state, command) {
       const actor = yield* requireSignedInHuman("accept an invitation");
 
-      if (actor._tag !== "System" && actor.userId !== cmd.userId) {
+      if (actor._tag !== "System" && actor.userId !== command.userId) {
         return yield* new Forbidden({ reason: "Cannot accept an invitation for another user." });
       }
 
@@ -207,14 +211,14 @@ export class Workspace extends Domain.Aggregate("Workspace", {
       }
 
       const active = yield* activeState(state);
-      const pending = active.invitations[cmd.invitationId];
+      const pending = active.invitations[command.invitationId];
 
       if (pending === undefined) {
         return yield* new InvitationNotFound();
       }
 
       const expectedEmail = normalizedEmail(pending.email);
-      const commandEmail = normalizedEmail(cmd.email);
+      const commandEmail = normalizedEmail(command.email);
       const authenticatedEmail =
         actor._tag === "System" ? commandEmail : normalizedEmail(actor.email ?? "");
 
@@ -224,50 +228,53 @@ export class Workspace extends Domain.Aggregate("Workspace", {
         });
       }
 
-      if (active.members[cmd.userId] !== undefined) {
+      if (active.members[command.userId] !== undefined) {
         return yield* new MemberAlreadyExists();
       }
 
       const now = yield* DateTime.now;
-      if (!hasOpenInvitation(active.invitations, cmd.invitationId, now)) {
+      if (!hasOpenInvitation(active.invitations, command.invitationId, now)) {
         return yield* new Forbidden({
           reason: "This invitation has expired. Ask a workspace owner for a new one.",
         });
       }
 
-      const others = removeInvitation(active.invitations, cmd.invitationId);
+      const others = removeInvitation(active.invitations, command.invitationId);
 
       return [
         new InvitationAccepted({
-          invitationId: cmd.invitationId,
+          invitationId: command.invitationId,
           role: pending.role,
-          userId: cmd.userId,
+          userId: command.userId,
           withdrawnInvitationIds: invitationsTo(others, pending.email),
         }),
       ];
     }),
-    ChangeMemberRole: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "change member roles");
+    ChangeMemberRole: Effect.fn(function* (state, command) {
+      yield* requireHumanOwner(command.workspaceId, "change member roles");
       const active = yield* activeState(state);
 
-      if (!hasMember(active.members, cmd.userId)) {
+      if (!hasMember(active.members, command.userId)) {
         return yield* new MemberNotFound();
       }
 
-      if (memberHasRole(active.members, cmd.userId, cmd.role)) {
+      if (memberHasRole(active.members, command.userId, command.role)) {
         return [];
       }
 
-      if (memberHasRole(active.members, cmd.userId, "owner") && ownerCount(active.members) <= 1) {
+      if (
+        memberHasRole(active.members, command.userId, "owner") &&
+        ownerCount(active.members) <= 1
+      ) {
         return yield* new LastOwnerRequired();
       }
 
-      return [new MemberRoleChanged({ role: cmd.role, userId: cmd.userId })];
+      return [new MemberRoleChanged({ role: command.role, userId: command.userId })];
     }),
-    CreateWorkspace: Effect.fn(function* (state, cmd) {
+    CreateWorkspace: Effect.fn(function* (state, command) {
       const actor = yield* requireSignedInHuman("create a workspace");
 
-      if (actor._tag !== "System" && actor.userId !== cmd.ownerId) {
+      if (actor._tag !== "System" && actor.userId !== command.ownerId) {
         return yield* new Forbidden({ reason: "Workspace owner must be the signed-in user." });
       }
 
@@ -277,16 +284,16 @@ export class Workspace extends Domain.Aggregate("Workspace", {
 
       return [
         new WorkspaceCreated({
-          name: cmd.name,
-          ownerId: cmd.ownerId,
-          slug: cmd.slug,
-          timeZone: cmd.timeZone,
-          workspaceId: cmd.workspaceId,
+          name: command.name,
+          ownerId: command.ownerId,
+          slug: command.slug,
+          timeZone: command.timeZone,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    EraseWorkspace: Effect.fn(function* (state, cmd) {
-      const actor = yield* requireHumanOwner(cmd.workspaceId, "erase this workspace");
+    EraseWorkspace: Effect.fn(function* (state, command) {
+      const actor = yield* requireHumanOwner(command.workspaceId, "erase this workspace");
 
       if (state._tag === "Erased") {
         return [];
@@ -295,14 +302,14 @@ export class Workspace extends Domain.Aggregate("Workspace", {
       yield* activeState(state);
       const erasedBy = actor._tag === "Member" ? actor.userId : UserId.make("system");
 
-      return [new WorkspaceErased({ erasedBy, workspaceId: cmd.workspaceId })];
+      return [new WorkspaceErased({ erasedBy, workspaceId: command.workspaceId })];
     }),
-    InviteMember: Effect.fn(function* (state, cmd) {
-      const actor = yield* requireHumanOwner(cmd.workspaceId, "invite members");
+    InviteMember: Effect.fn(function* (state, command) {
+      const actor = yield* requireHumanOwner(command.workspaceId, "invite members");
       const active = yield* activeState(state);
 
       const now = yield* DateTime.now;
-      if (hasOpenInvitation(active.invitations, cmd.invitationId, now)) {
+      if (hasOpenInvitation(active.invitations, command.invitationId, now)) {
         return [];
       }
 
@@ -310,33 +317,36 @@ export class Workspace extends Domain.Aggregate("Workspace", {
 
       return [
         new MemberInvited({
-          email: cmd.email,
-          invitationId: cmd.invitationId,
+          email: command.email,
+          invitationId: command.invitationId,
           invitedBy,
-          role: cmd.role,
+          role: command.role,
         }),
       ];
     }),
-    ProvisionMember: Effect.fn(function* (state, cmd) {
+    ProvisionMember: Effect.fn(function* (state, command) {
       yield* requireSystem("provision workspace members");
       const active = yield* activeState(state);
 
-      if (hasMember(active.members, cmd.userId)) {
+      if (hasMember(active.members, command.userId)) {
         return [];
       }
 
-      return [new MemberProvisioned({ role: cmd.role, userId: cmd.userId })];
+      return [new MemberProvisioned({ role: command.role, userId: command.userId })];
     }),
-    RemoveMember: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "remove members");
+    RemoveMember: Effect.fn(function* (state, command) {
+      yield* requireHumanOwner(command.workspaceId, "remove members");
       const active = yield* activeState(state);
 
       // Accepted, so that removing someone again finishes a removal whose sync failed.
-      if (!hasMember(active.members, cmd.userId)) {
+      if (!hasMember(active.members, command.userId)) {
         return [];
       }
 
-      if (memberHasRole(active.members, cmd.userId, "owner") && ownerCount(active.members) <= 1) {
+      if (
+        memberHasRole(active.members, command.userId, "owner") &&
+        ownerCount(active.members) <= 1
+      ) {
         return yield* new LastOwnerRequired();
       }
 
@@ -344,30 +354,30 @@ export class Workspace extends Domain.Aggregate("Workspace", {
 
       return [
         new MemberRemoved({
-          userId: cmd.userId,
+          userId: command.userId,
           withdrawnInvitationIds: invitationsTo(active.invitations, email),
         }),
       ];
     }),
-    RenameWorkspace: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:manage");
+    RenameWorkspace: Effect.fn(function* (state, command) {
+      yield* requireWorkspaceAccess(command.workspaceId, "workspace:manage");
       const active = yield* activeState(state);
 
-      if (active.name === cmd.name && active.timeZone === cmd.timeZone) {
+      if (active.name === command.name && active.timeZone === command.timeZone) {
         return [];
       }
 
-      return [new WorkspaceRenamed({ name: cmd.name, timeZone: cmd.timeZone })];
+      return [new WorkspaceRenamed({ name: command.name, timeZone: command.timeZone })];
     }),
-    RevokeInvitation: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "revoke invitations");
+    RevokeInvitation: Effect.fn(function* (state, command) {
+      yield* requireHumanOwner(command.workspaceId, "revoke invitations");
       const active = yield* activeState(state);
 
-      if (!hasInvitation(active.invitations, cmd.invitationId)) {
+      if (!hasInvitation(active.invitations, command.invitationId)) {
         return yield* new InvitationNotFound();
       }
 
-      return [new InvitationRevoked({ invitationId: cmd.invitationId })];
+      return [new InvitationRevoked({ invitationId: command.invitationId })];
     }),
   },
   evolve: {
@@ -432,7 +442,7 @@ export class Workspace extends Domain.Aggregate("Workspace", {
     ActiveWorkspaceAlwaysHasOwner: (state) =>
       state._tag !== "Active" || ownerCount(state.members) >= 1,
   },
-  keyOf: (cmd) => cmd.workspaceId,
+  keyOf: (command) => command.workspaceId,
   reply: {
     CreateWorkspace: (state) => ({
       workspaceId: state._tag === "Active" ? state.workspaceId : WorkspaceId.make("absent"),

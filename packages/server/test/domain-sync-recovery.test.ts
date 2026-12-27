@@ -10,33 +10,35 @@ import {
 } from "../src/db/OperationalStore.ts";
 import { startMemoryServer } from "./support/memory-server.ts";
 
-const ws = "ws_recovery";
+const workspaceId = "ws_recovery";
 const owner = "usr_owner";
 const guest = "usr_guest";
+
 const guestRow = {
   email: `${guest}@peal.example`,
   mfaEnabled: false,
   name: "Guest",
   role: "editor" as const,
   userId: guest,
-  workspaceId: ws,
+  workspaceId,
 };
-const removeGuest = { userId: guest, workspaceId: ws };
+
+const removeGuest = { userId: guest, workspaceId };
 
 /** A workspace with an owner, and calls to let a guest in as an editor. */
 const startWorkspace = (options?: Parameters<typeof startMemoryServer>[0]) =>
   Effect.gen(function* () {
     const server = yield* startMemoryServer(options);
     yield* server.signIn("person", owner);
-    yield* server.signIn("owner", owner, { id: ws, role: "owner" });
+    yield* server.signIn("owner", owner, { id: workspaceId, role: "owner" });
     yield* server.signIn("guest", guest);
-    yield* server.createWorkspace("person", { id: ws, name: "Recovery", ownerId: owner });
+    yield* server.createWorkspace("person", { id: workspaceId, name: "Recovery", ownerId: owner });
 
     return {
       ...server,
       letGuestIn: (invitationId: string) =>
         Effect.gen(function* () {
-          const invitation = { email: guestRow.email, invitationId, workspaceId: ws };
+          const invitation = { email: guestRow.email, invitationId, workspaceId };
           yield* server.send("owner", "InviteMember", { ...invitation, role: "editor" });
           const accepted = yield* server.send("guest", "AcceptInvitation", {
             ...invitation,
@@ -56,13 +58,12 @@ describe("a committed change while the views are late", () => {
       yield* server.runtime.control.drain;
 
       const removing = yield* server
-        .post(
-          "/v1/RemoveMember",
-          "owner",
-          JSON.stringify({ consistency: "strong", input: removeGuest }),
-        )
+        .post("/v1/RemoveMember", {
+          body: JSON.stringify({ consistency: "strong", input: removeGuest }),
+          token: "owner",
+        })
         .pipe(Effect.forkChild);
-      const membership = yield* server.store.getMembership(ws, guest).pipe(
+      const membership = yield* server.store.getMembership(workspaceId, guest).pipe(
         Effect.repeat({
           schedule: Schedule.spaced("20 millis"),
           times: 50,
@@ -90,7 +91,7 @@ describe("removing what was put back without the domain", () => {
       const again = yield* server.send("owner", "RemoveMember", removeGuest);
 
       expect(again.status).toBe(200);
-      const membership = yield* server.store.getMembership(ws, guest);
+      const membership = yield* server.store.getMembership(workspaceId, guest);
       expect(membership).toBeNull();
     }).pipe(Effect.scoped),
   );
@@ -98,9 +99,9 @@ describe("removing what was put back without the domain", () => {
   it.live("deletes a media record again", () =>
     Effect.gen(function* () {
       const server = yield* startWorkspace();
-      const media = { mediaId: "med_1", workspaceId: ws };
+      const media = { mediaId: "med_1", workspaceId };
       const file = { byteSize: 100, contentType: "image/png" as const, fileName: "a.png" };
-      const objectKey = `workspaces/${ws}/media/med_1/a.png`;
+      const objectKey = `workspaces/${workspaceId}/media/med_1/a.png`;
       yield* server.send("owner", "ReserveMediaUpload", {
         ...media,
         ...file,
@@ -113,11 +114,11 @@ describe("removing what was put back without the domain", () => {
         mediaAssetId: "med_1",
         objectKey,
         publicUrl: "https://cdn.peal.example/a.png",
-        workspaceId: ws,
+        workspaceId,
       });
 
       expect((yield* server.send("owner", "DeleteMediaAsset", media)).status).toBe(200);
-      const asset = yield* server.store.getMediaAsset(ws, "med_1");
+      const asset = yield* server.store.getMediaAsset(workspaceId, "med_1");
       expect(asset).toBeNull();
     }).pipe(Effect.scoped),
   );
@@ -133,7 +134,7 @@ describe("removing what was put back without the domain", () => {
       const resent = yield* remove;
 
       expect(resent).toEqual(first);
-      expect((yield* server.store.getMembership(ws, guest))?.role).toBe("editor");
+      expect((yield* server.store.getMembership(workspaceId, guest))?.role).toBe("editor");
     }).pipe(Effect.scoped),
   );
 });
@@ -176,15 +177,15 @@ describe("a file registered under a key Peal cannot use", () => {
           fileName: "a.png",
           mediaId,
           storageKey,
-          workspaceId: ws,
+          workspaceId,
         });
 
       const refused = yield* reserve("med_1", "uploads/a.png");
-      const corrected = yield* reserve("med_2", `workspaces/${ws}/media/med_2/a.png`);
+      const corrected = yield* reserve("med_2", `workspaces/${workspaceId}/media/med_2/a.png`);
 
       expect(refused.status).toBe(403);
       expect(refused.text).toContain("storageKey");
-      expect(refused.text).toContain(`workspaces/${ws}/`);
+      expect(refused.text).toContain(`workspaces/${workspaceId}/`);
       expect(refused.text).not.toContain("same request");
       expect(corrected.status).toBe(200);
     }).pipe(Effect.scoped),
@@ -199,9 +200,9 @@ describe("a file registered under a key Peal cannot use", () => {
         createdAtIso: "2026-12-20T00:00:00.000Z",
         fileName: "a.png",
         mediaAssetId: "med_1",
-        objectKey: `workspaces/${ws}/media/med_1/a.png`,
+        objectKey: `workspaces/${workspaceId}/media/med_1/a.png`,
         publicUrl: "https://cdn.peal.example/a.png",
-        workspaceId: ws,
+        workspaceId,
       };
       yield* server.store.saveMediaAsset(uploaded);
 
@@ -213,8 +214,8 @@ describe("a file registered under a key Peal cannot use", () => {
           contentType: "image/png",
           fileName: "b.png",
           mediaId: "med_1",
-          storageKey: `workspaces/${ws}/media/med_1/b.png`,
-          workspaceId: ws,
+          storageKey: `workspaces/${workspaceId}/media/med_1/b.png`,
+          workspaceId,
         },
         "reserve",
       );
@@ -226,13 +227,13 @@ describe("a file registered under a key Peal cannot use", () => {
         expect(answer.text).toContain("names another file");
         expect(answer.text).not.toContain("same request");
       }
-      const kept = yield* server.store.getMediaAsset(ws, "med_1");
+      const kept = yield* server.store.getMediaAsset(workspaceId, "med_1");
       expect(kept).toEqual(uploaded);
 
-      const media = { mediaId: "med_1", workspaceId: ws };
+      const media = { mediaId: "med_1", workspaceId };
       expect((yield* server.send("owner", "DeleteMediaAsset", media)).status).toBe(200);
       yield* reserve;
-      const afterDelete = yield* server.store.getMediaAsset(ws, "med_1");
+      const afterDelete = yield* server.store.getMediaAsset(workspaceId, "med_1");
       expect(afterDelete).toBeNull();
     }).pipe(Effect.scoped),
   );

@@ -6,8 +6,13 @@ export interface Props {
 const { columns } = Astro.props;
 ---
 
-<div class="docs-table-wrap">
-  <table>
+<div
+  class="docs-table-wrap"
+  tabindex="0"
+  role="region"
+  aria-label="Scrollable table"
+>
+  <table class={columns.length > 2 ? "max-md:min-w-[40rem]" : undefined}>
     <thead>
       <tr>{columns.map((column) => <th>{column}</th>)}</tr>
     </thead>

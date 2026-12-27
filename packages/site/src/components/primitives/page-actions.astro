@@ -38,7 +38,7 @@ const menuItemClasses =
 ---
 
 <peal-page-actions class={cn("inline-flex items-stretch", className)}>
-  <div class="border-border bg-surface-subtle inline-flex items-stretch rounded-full border">
+  <div class="border-border bg-surface-subtle relative inline-flex items-stretch rounded-full border">
     <CopyButton
       fetchUrl={markdownUrl}
       label="Copy Markdown"
@@ -48,7 +48,7 @@ const menuItemClasses =
       class="text-foreground hover:bg-surface-pill h-8 rounded-l-full rounded-r-none border-0 px-3 text-xs"
     />
     <span aria-hidden="true" class="bg-border w-px self-stretch" />
-    <details data-page-actions-menu class="group relative">
+    <details data-page-actions-menu class="group sm:relative">
       <summary
         data-slot="button"
         aria-label="Open in external tool"
@@ -69,7 +69,7 @@ const menuItemClasses =
       <div
         role="menu"
         aria-label="Page actions"
-        class="border-border bg-background absolute right-0 z-30 mt-2 w-64 origin-top-right overflow-hidden rounded-xl border p-1 shadow-lg"
+        class="border-border bg-background absolute right-0 z-30 mt-2 w-full origin-top-right sm:w-64 overflow-hidden rounded-xl border p-1 shadow-lg"
       >
         <a
           role="menuitem"

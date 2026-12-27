@@ -151,7 +151,7 @@ const makeUiLayer = (initialPath: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_e2e", "ws_northstar")
+    makeAppPersistenceLayer({ userId: "user_e2e", workspaceId: "ws_northstar" })
   );
 
 describe("Peal V2 End-to-End Journeys", () => {
@@ -783,11 +783,10 @@ describe("Peal V2 End-to-End Journeys", () => {
             type: "checkout.session.completed",
           });
 
-          const sigHeader = yield* signStripeWebhookPayload(
-            validPayload,
-            stripeSecret,
-            nowSec
-          );
+          const sigHeader = yield* signStripeWebhookPayload(validPayload, {
+            secret: stripeSecret,
+            timestampSeconds: nowSec,
+          });
 
           const okStripeRes = yield* Effect.promise(
             async () =>

@@ -10,9 +10,11 @@ import {
 import { MediaType, SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
 import { PlanTier, socialAccountLimit, XBillingMode } from "@peal/shared/Pricing";
 import { TikTokPrivacyLevelSchema, YouTubePrivacySchema } from "@peal/shared/TargetOptions";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Query } from "effect/ui";
+import { moveDemoDatesToToday } from "./DemoDates.ts";
 import { PreservedPostParts } from "./PreservedPostParts.ts";
 import { ReviewContent } from "./ReviewContent.ts";
 import { TargetOptionsByKey } from "./TargetSettings.ts";
@@ -214,7 +216,6 @@ export type SampleOrganicMetric = typeof SampleOrganicMetric.Type;
 export const SampleTeamMember = Schema.Struct({
   email: Schema.String,
   id: Schema.String,
-  mfaEnabled: Schema.optional(Schema.Boolean),
   name: Schema.String,
   role: Schema.Literals(["owner", "editor", "approver"]),
 });
@@ -299,6 +300,8 @@ export const SampleWebhookEndpoint = Schema.Struct({
   events: Schema.Array(Schema.String),
   id: Schema.String,
   lastDeliveryStatus: Schema.String,
+  /** Peal made a new secret but couldn't remove this endpoint, so it still gets events. */
+  replaced: Schema.optional(Schema.Boolean),
   signingSecret: Schema.String,
   url: Schema.String,
 });
@@ -355,7 +358,6 @@ export const SampleAccountProfile = Schema.Struct({
   googleEmail: Schema.String,
   id: Schema.optional(Schema.String),
   mfaEnabled: Schema.Boolean,
-  mfaRecoveryRemaining: Schema.Finite,
   name: Schema.String,
   notifications: SampleNotificationPrefs,
   sessions: Schema.Array(SampleUserSession),
@@ -450,6 +452,13 @@ export const SampleWorkspace = Schema.Struct({
   samlSso: SampleSamlConfig,
   sampleDataActive: Schema.Boolean,
   scim: SampleScimConfig,
+  /** Which parts the server has answered for. Absent on sample data, which has nothing to load. */
+  sections: Schema.optional(
+    Schema.Struct({
+      failed: Schema.Array(WorkspaceHydrationSection),
+      loaded: Schema.Array(WorkspaceHydrationSection),
+    }),
+  ),
   slug: Schema.String,
   summaryOnly: Schema.optional(Schema.Boolean),
   timezone: Schema.String,
@@ -510,7 +519,6 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
     googleEmail: "maya@northstar.example",
     id: "user_demo",
     mfaEnabled: true,
-    mfaRecoveryRemaining: 8,
     name: "Maya Chen",
     notifications: {
       adProposals: true,
@@ -913,21 +921,18 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
         {
           email: "maya@northstar.example",
           id: "mem_maya",
-          mfaEnabled: true,
           name: "Maya Chen",
           role: "owner",
         },
         {
           email: "elena@northstar.example",
           id: "mem_elena",
-          mfaEnabled: false,
           name: "Elena Vance",
           role: "editor",
         },
         {
           email: "marcus@northstar.example",
           id: "mem_marcus",
-          mfaEnabled: true,
           name: "Marcus Reid",
           role: "approver",
         },
@@ -1237,7 +1242,6 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
         {
           email: "maya@northstar.example",
           id: "mem_maya_solo",
-          mfaEnabled: true,
           name: "Maya Chen",
           role: "owner",
         },
@@ -1398,6 +1402,7 @@ export const makeEmptyWorkspaceRecord = (input?: {
       syncedGroups: 0,
       tokenPrefix: "",
     },
+    sections: { failed: [], loaded: [] },
     slug,
     timezone: input?.timezone ?? "UTC",
     webhooks: [],
@@ -1421,7 +1426,7 @@ export const makeEmptyWorkspaceSnapshot = (input?: {
 }): WorkspaceSnapshot => {
   const hasExplicitWorkspace =
     input?.workspaceId !== undefined && input.workspaceId.trim().length > 0;
-  const ws = hasExplicitWorkspace
+  const workspace = hasExplicitWorkspace
     ? makeEmptyWorkspaceRecord({
         id: input.workspaceId,
         ...(input.workspaceName !== undefined ? { name: input.workspaceName } : {}),
@@ -1435,7 +1440,7 @@ export const makeEmptyWorkspaceSnapshot = (input?: {
   return {
     account: {
       avatarInitials: initials,
-      defaultWorkspaceSlug: ws?.slug ?? "",
+      defaultWorkspaceSlug: workspace?.slug ?? "",
       email: input?.email ?? "",
       githubConnected: false,
       githubHandle: "",
@@ -1443,7 +1448,6 @@ export const makeEmptyWorkspaceSnapshot = (input?: {
       googleEmail: "",
       id: input?.id ?? "",
       mfaEnabled: false,
-      mfaRecoveryRemaining: 0,
       name: displayName,
       notifications: {
         adProposals: true,
@@ -1454,16 +1458,17 @@ export const makeEmptyWorkspaceSnapshot = (input?: {
       },
       sessions: [],
     },
-    activeWorkspaceId: ws?.id ?? "",
-    workspaces: ws !== null ? [ws] : [],
+    activeWorkspaceId: workspace?.id ?? "",
+    workspaces: workspace !== null ? [workspace] : [],
   };
 };
 
 /**
  * Isolated interactive `/demo` sandbox snapshot (Northstar Robotics) with slug `"demo"`
  * so every internal link stays safely inside `/demo/*` with zero backend mutations.
+ * Its dates follow the current day, or the day of `nowMs`.
  */
-export const makeDemoWorkspaceSnapshot = (): WorkspaceSnapshot => {
+export const makeDemoWorkspaceSnapshot = (nowMs?: number): WorkspaceSnapshot => {
   const base = makeInitialWorkspaceSnapshot();
   const primary = base.workspaces[0];
 
@@ -1472,7 +1477,7 @@ export const makeDemoWorkspaceSnapshot = (): WorkspaceSnapshot => {
   }
 
   const demoPrimary: SampleWorkspace = {
-    ...primary,
+    ...moveDemoDatesToToday(primary, nowMs ?? Effect.runSync(Clock.currentTimeMillis)),
     id: "ws_demo",
     slug: "demo",
   };
@@ -1516,7 +1521,7 @@ export class WorkspaceSnapshotQuery extends Query.Service<WorkspaceSnapshotQuery
   static readonly layerLive = this.toLayer(
     Effect.succeed(({ workspaceId }: { readonly workspaceId: string }) => {
       if (workspaceId === "ws_demo" || workspaceId === "demo") {
-        return Effect.succeed(makeDemoWorkspaceSnapshot());
+        return Effect.map(Clock.currentTimeMillis, makeDemoWorkspaceSnapshot);
       }
 
       return Effect.succeed(makeEmptyWorkspaceSnapshot({ workspaceId }));

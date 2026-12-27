@@ -54,26 +54,26 @@ export const StripePaymentProviderLive = PaymentProvider.toLayer(
           return { canceled: true };
         }
 
-        const creds = yield* requireStripeLayer();
+        const credentials = yield* requireStripeLayer();
         if (args.cancelImmediately) {
           yield* cancelStripeSubscriptionNow(args.stripeSubscriptionId).pipe(
-            Effect.provide(creds),
+            Effect.provide(credentials),
             Effect.provideService(HttpClient.HttpClient, httpClient),
-            Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
+            Effect.mapError((error) => new PaymentSyncFailed({ reason: String(error) })),
           );
         } else {
           yield* UpdateSubscription({
             cancel_at_period_end: true,
             subscription_exposed_id: args.stripeSubscriptionId,
           }).pipe(
-            Effect.provide(creds),
+            Effect.provide(credentials),
             Effect.provideService(HttpClient.HttpClient, httpClient),
             Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void),
             Effect.catchIf(isStripeInvalidRequestOrBadRequestError, (updateErr) =>
               GetSubscription({
                 subscription_exposed_id: args.stripeSubscriptionId,
               }).pipe(
-                Effect.provide(creds),
+                Effect.provide(credentials),
                 Effect.provideService(HttpClient.HttpClient, httpClient),
                 Effect.catchIf(isStripeAlreadyGoneError, () =>
                   Effect.succeed({ status: "canceled" as const }),
@@ -85,7 +85,7 @@ export const StripePaymentProviderLive = PaymentProvider.toLayer(
                 ),
               ),
             ),
-            Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
+            Effect.mapError((error) => new PaymentSyncFailed({ reason: String(error) })),
           );
         }
 
@@ -96,17 +96,17 @@ export const StripePaymentProviderLive = PaymentProvider.toLayer(
           return { detachedCount: 0 };
         }
 
-        const creds = yield* requireStripeLayer();
+        const credentials = yield* requireStripeLayer();
         const listed = yield* GetCustomerPaymentMethods({
           customer: args.stripeCustomerId,
           limit: 100,
         }).pipe(
-          Effect.provide(creds),
+          Effect.provide(credentials),
           Effect.provideService(HttpClient.HttpClient, httpClient),
           Effect.catchIf(isStripeAlreadyGoneError, () =>
             Effect.succeed({ data: [] as readonly { readonly id: string }[] }),
           ),
-          Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
+          Effect.mapError((error) => new PaymentSyncFailed({ reason: String(error) })),
         );
 
         let detachedCount = 0;
@@ -114,7 +114,7 @@ export const StripePaymentProviderLive = PaymentProvider.toLayer(
           listed.data ?? [],
           (pm) =>
             CreatePaymentMethodDetach({ payment_method: pm.id }).pipe(
-              Effect.provide(creds),
+              Effect.provide(credentials),
               Effect.provideService(HttpClient.HttpClient, httpClient),
               Effect.as(true),
               Effect.catchIf(isStripeAlreadyGoneError, () => Effect.succeed(false)),
@@ -125,7 +125,7 @@ export const StripePaymentProviderLive = PaymentProvider.toLayer(
                   }
                 }),
               ),
-              Effect.mapError((err) => new PaymentSyncFailed({ reason: String(err) })),
+              Effect.mapError((error) => new PaymentSyncFailed({ reason: String(error) })),
             ),
           { concurrency: 4, discard: true },
         );

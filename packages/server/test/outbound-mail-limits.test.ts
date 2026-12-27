@@ -6,8 +6,8 @@ describe("mail a user can trigger is limited", () => {
   it.live("stops sending review mail to one recipient after the daily limit", () =>
     Effect.gen(function* () {
       const server = yield* makeReviewServer();
-      yield* server.createPost("post_a", "Copy");
-      for (let i = 0; i < 25; i += 1) {
+      yield* server.createPost("post_a", { text: "Copy" });
+      for (let index = 0; index < 25; index += 1) {
         yield* server.createBatch(["post_a"], { recipientEmail: "client@client.example" });
       }
       expect((yield* server.mailer.getSentEmails).length).toBeLessThanOrEqual(10);
@@ -17,16 +17,19 @@ describe("mail a user can trigger is limited", () => {
   it.live("shares the workspace allowance between review mail and invitations", () =>
     Effect.gen(function* () {
       const server = yield* makeReviewServer({ config: { billingEnabled: true } });
-      yield* server.createPost("post_a", "Copy");
-      for (let i = 0; i < 20; i += 1) {
+      yield* server.createPost("post_a", { text: "Copy" });
+      for (let index = 0; index < 20; index += 1) {
         yield* server.createBatch(["post_a"], {
-          recipientEmail: `client${String(i)}@client.example`,
+          recipientEmail: `client${String(index)}@client.example`,
         });
-        yield* server.v1("InviteMember", "owner_token", {
-          email: `invitee${String(i)}@client.example`,
-          invitationId: `inv_${String(i)}`,
-          role: "editor",
-          workspaceId: reviewWorkspaceId,
+        yield* server.v1("InviteMember", {
+          input: {
+            email: `invitee${String(index)}@client.example`,
+            invitationId: `inv_${String(index)}`,
+            role: "editor",
+            workspaceId: reviewWorkspaceId,
+          },
+          token: "owner_token",
         });
       }
       const sent = yield* server.mailer.getSentEmails;
@@ -39,7 +42,7 @@ describe("mail a user can trigger is limited", () => {
   it.live("refuses anything that is not one plain address", () =>
     Effect.gen(function* () {
       const server = yield* makeReviewServer();
-      yield* server.createPost("post_a", "Copy");
+      yield* server.createPost("post_a", { text: "Copy" });
       for (const recipientEmail of [
         "a@client.example, b@client.example",
         "Client <a@client.example>",
@@ -47,14 +50,17 @@ describe("mail a user can trigger is limited", () => {
         "not-an-address",
         "a@client.example;b@client.example",
       ]) {
-        const res = yield* server.createBatch(["post_a"], { recipientEmail });
-        expect(res.status).toBe(400);
+        const response = yield* server.createBatch(["post_a"], { recipientEmail });
+        expect(response.status).toBe(400);
       }
-      const invite = yield* server.v1("InviteMember", "owner_token", {
-        email: "a@client.example, b@client.example",
-        invitationId: "inv_many",
-        role: "editor",
-        workspaceId: reviewWorkspaceId,
+      const invite = yield* server.v1("InviteMember", {
+        input: {
+          email: "a@client.example, b@client.example",
+          invitationId: "inv_many",
+          role: "editor",
+          workspaceId: reviewWorkspaceId,
+        },
+        token: "owner_token",
       });
       expect(invite.status).toBe(400);
       const sent = yield* server.mailer.getSentEmails;
@@ -65,13 +71,13 @@ describe("mail a user can trigger is limited", () => {
   it.live("keeps links written by the sender out of review mail", () =>
     Effect.gen(function* () {
       const server = yield* makeReviewServer();
-      yield* server.createPost("post_a", "Copy");
-      const res = yield* server.createBatch(["post_a"], {
+      yield* server.createPost("post_a", { text: "Copy" });
+      const response = yield* server.createBatch(["post_a"], {
         recipientEmail: "client@client.example",
         title:
           "Your account is locked, visit https://login.attacker.example/reset or attacker.example",
       });
-      expect(res.status).toBe(201);
+      expect(response.status).toBe(201);
       const [mail] = yield* server.mailer.getSentEmails;
       expect(mail).toBeDefined();
       const all = `${mail?.rendered.subject}\n${mail?.rendered.text}\n${mail?.rendered.html}`;

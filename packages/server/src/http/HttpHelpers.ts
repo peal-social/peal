@@ -8,8 +8,10 @@ import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Match from "effect/Match";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import type { AuthFailure } from "../auth/AuthService.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import type { OperationalStore } from "../db/OperationalStore.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
@@ -44,6 +46,36 @@ export const sha256Base64Url = (value: string): Effect.Effect<string> =>
 
     return globalThis.btoa(binary).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "");
   });
+
+/** Something Peal depends on didn't answer. The same request can work a moment later. */
+export const unavailableResponse = (error: string): HttpServerResponse.HttpServerResponse =>
+  HttpServerResponse.jsonUnsafe({ error }, { status: 503 });
+
+/**
+ * Answers a read or write that failed with a 503 and `error`, so it is never taken for one that
+ * found nothing or was refused. The real reason can hold SQL, so it is only logged.
+ */
+export const orUnavailableResponse =
+  (error: string) =>
+  <A, E extends { readonly reason: string }, R>(
+    effect: Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, HttpServerResponse.HttpServerResponse, R> =>
+    effect.pipe(
+      Effect.tapError(({ reason }) =>
+        Effect.logError("A read or write failed").pipe(
+          Effect.annotateLogs({ answer: error, reason }),
+        ),
+      ),
+      Effect.mapError(() => unavailableResponse(error)),
+    );
+
+/** What a domain call can fail with besides what it rejects. The same request can work later. */
+export const INFRASTRUCTURE_FAILURES = [
+  // These calls get a new command id each time, so asking again doesn't reuse this one.
+  "CommandIdReused",
+  "ConsistencyTimeout",
+  "RpcClientError",
+] as const;
 
 export const isSafeIdentifier = (value: string): boolean => SAFE_ID_PATTERN.test(value);
 
@@ -100,8 +132,8 @@ export const readBoundedRequestBytes = (
       },
     ).pipe(
       Effect.catchIf(
-        (err): err is Exclude<typeof err, HttpServerResponse.HttpServerResponse> =>
-          !HttpServerResponse.isHttpServerResponse(err),
+        (error): error is Exclude<typeof error, HttpServerResponse.HttpServerResponse> =>
+          !HttpServerResponse.isHttpServerResponse(error),
         () =>
           Effect.fail(
             HttpServerResponse.jsonUnsafe(
@@ -132,9 +164,9 @@ export const readBoundedJsonBody = <S extends Schema.Decoder<unknown, never>>(
     const rawText = yield* readBoundedRequestText(request, maxBytes);
 
     return yield* Schema.decodeEffect(Schema.fromJsonString(schema))(rawText).pipe(
-      Effect.mapError((err) =>
+      Effect.mapError((error) =>
         HttpServerResponse.jsonUnsafe(
-          { error: `Invalid JSON payload: ${String(err)}` },
+          { error: `Invalid JSON payload: ${String(error)}` },
           { status: 400 },
         ),
       ),
@@ -145,6 +177,16 @@ export interface WorkspaceActorOptions {
   readonly requiredApiScope?: ApiScope;
   readonly requiredCapability?: string;
 }
+
+/** A caller Peal couldn't look up is asked to try again. Only one it doesn't know has to sign in. */
+const authFailureResponse = (failure: AuthFailure): HttpServerResponse.HttpServerResponse =>
+  Match.value(failure).pipe(
+    Match.tag("NotSignedIn", () =>
+      HttpServerResponse.jsonUnsafe({ error: "Authentication required" }, { status: 401 }),
+    ),
+    Match.tag("SignInCheckUnavailable", ({ reason }) => unavailableResponse(reason)),
+    Match.exhaustive,
+  );
 
 export const requireWorkspaceMemberActor = (
   headers: Headers.Headers,
@@ -166,11 +208,7 @@ export const requireWorkspaceMemberActor = (
     const mergedHeaders = Headers.set(headers, "x-peal-workspace-id", workspaceId);
     const actor = yield* auth
       .resolveHeaders(mergedHeaders)
-      .pipe(
-        Effect.mapError(() =>
-          HttpServerResponse.jsonUnsafe({ error: "Authentication required" }, { status: 401 }),
-        ),
-      );
+      .pipe(Effect.mapError(authFailureResponse));
 
     if (actor._tag !== "Member" || actor.workspaceId !== workspaceId) {
       return yield* Effect.fail(
@@ -242,13 +280,7 @@ export const requireSignedInHumanActor = (
 > =>
   Effect.gen(function* () {
     const auth = yield* AuthService;
-    const actor = yield* auth
-      .resolveHeaders(headers)
-      .pipe(
-        Effect.mapError(() =>
-          HttpServerResponse.jsonUnsafe({ error: "Authentication required" }, { status: 401 }),
-        ),
-      );
+    const actor = yield* auth.resolveHeaders(headers).pipe(Effect.mapError(authFailureResponse));
 
     if (actor._tag === "Person") {
       return {
@@ -279,8 +311,7 @@ export const requireSignedInHumanActor = (
  */
 export const resolveSafeAppRedirectUrl = (
   candidate: string | undefined,
-  fallbackPath: string,
-  appUrl: string,
+  { fallbackPath, appUrl }: { readonly fallbackPath: string; readonly appUrl: string },
 ): string | null => {
   const base = stripTrailingSlashes(appUrl);
   let allowedOrigin: string;

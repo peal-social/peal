@@ -543,10 +543,12 @@ export const makeRequestLimiter = Effect.gen(function* () {
         body._tag === "Stream" ? Stream.orDie(body.stream) : Stream.succeed(body.body),
       ).pipe(Effect.interruptible, Effect.exit);
       if (Exit.isFailure(collected)) {
-        const refusal = Exit.findErrorOption(collected).pipe(Option.filter(Schema.is(Refusal)));
+        const maybeRefusal = Exit.findErrorOption(collected).pipe(
+          Option.filter(Schema.is(Refusal)),
+        );
 
-        return Option.isSome(refusal)
-          ? refusalResponse(refusal.value)
+        return Option.isSome(maybeRefusal)
+          ? refusalResponse(maybeRefusal.value)
           : HttpServerResponse.setBody(
               response,
               HttpBody.stream(Stream.failCause(collected.cause)),

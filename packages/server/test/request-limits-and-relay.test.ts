@@ -139,10 +139,16 @@ beforeAll(async () => {
 afterAll(() => Effect.runPromise(Scope.close(scope, Effect.runSync(Effect.exit(Effect.void)))));
 
 const send = (
-  method: string,
   path: string,
-  body?: string,
-  headers: Readonly<Record<string, string>> = {},
+  {
+    body,
+    headers = {},
+    method,
+  }: {
+    readonly body?: string;
+    readonly headers?: Readonly<Record<string, string>>;
+    readonly method: string;
+  },
 ): Promise<Response> =>
   handler(
     new Request(`https://api.peal.example${path}`, {
@@ -170,10 +176,8 @@ describe("post validation of the largest posts", () => {
       ticks += 1;
     }, 1);
     const media = { byteSize: 1, contentType: "application/pdf" };
-    const response = await send(
-      "POST",
-      "/v1/posts/validate",
-      JSON.stringify({
+    const response = await send("/v1/posts/validate", {
+      body: JSON.stringify({
         parts: Array.from({ length: maxPostParts }, () => ({
           media: Array.from({ length: maxMediaPerPost }, () => media),
           text: "é".repeat(20_000),
@@ -183,7 +187,8 @@ describe("post validation of the largest posts", () => {
           targetId: `tgt_${String(index)}`,
         })),
       }),
-    );
+      method: "POST",
+    });
     clearInterval(timer);
 
     expect(response.status).toBe(200);
@@ -194,10 +199,8 @@ describe("post validation of the largest posts", () => {
   });
 
   it("reports every account when a few share the same rules", async () => {
-    const response = await send(
-      "POST",
-      "/v1/posts/validate",
-      JSON.stringify({
+    const response = await send("/v1/posts/validate", {
+      body: JSON.stringify({
         parts: [{ text: "Synthetic post" }],
         targets: [
           { platform: "instagram", targetId: "ig_1" },
@@ -205,7 +208,8 @@ describe("post validation of the largest posts", () => {
           { platform: "linkedin", targetId: "li_1" },
         ],
       }),
-    );
+      method: "POST",
+    });
 
     expect(await response.json()).toMatchObject({
       data: {
@@ -219,10 +223,8 @@ describe("post validation of the largest posts", () => {
   });
 
   it("reports the same copy on several X accounts once for each account after the first", async () => {
-    const response = await send(
-      "POST",
-      "/v1/posts/validate",
-      JSON.stringify({
+    const response = await send("/v1/posts/validate", {
+      body: JSON.stringify({
         parts: [{ text: "Synthetic post" }],
         targets: [
           { platform: "x", targetId: "x_1" },
@@ -231,7 +233,8 @@ describe("post validation of the largest posts", () => {
           { platform: "x", targetId: "x_3" },
         ],
       }),
-    );
+      method: "POST",
+    });
 
     const { data } = Schema.decodeUnknownSync(
       Schema.Struct({
@@ -248,14 +251,13 @@ describe("post validation of the largest posts", () => {
   });
 
   it("refuses more parts than a post can have", async () => {
-    const response = await send(
-      "POST",
-      "/v1/posts/validate",
-      JSON.stringify({
+    const response = await send("/v1/posts/validate", {
+      body: JSON.stringify({
         parts: Array.from({ length: maxPostParts + 1 }, () => ({ text: "" })),
         targets: [{ platform: "x", targetId: "x_1" }],
       }),
-    );
+      method: "POST",
+    });
 
     expect(response.status).toBe(400);
   });
@@ -270,15 +272,20 @@ describe("REST body limit", () => {
     ["PATCH", "/v1/ads/accounts/ad_1"],
     ["DELETE", "/v1/media/uploads/med_1"],
   ])("refuses an oversized %s body", async (method, path) => {
-    expect((await send(method, path, oversized)).status).toBe(413);
+    expect((await send(path, { body: oversized, method })).status).toBe(413);
   });
 
   it("still reads the body of a PUT and of a DELETE without one", async () => {
     // Both reach their own scope check, so the limit let them through.
     expect(
-      (await send("PUT", "/v1/profiles/by-external/ext_1", '{"displayName":"Synthetic"}')).status,
+      (
+        await send("/v1/profiles/by-external/ext_1", {
+          body: '{"displayName":"Synthetic"}',
+          method: "PUT",
+        })
+      ).status,
     ).toBe(403);
-    expect((await send("DELETE", "/v1/media/uploads/med_1")).status).toBe(403);
+    expect((await send("/v1/media/uploads/med_1", { method: "DELETE" })).status).toBe(403);
   });
 });
 
@@ -306,8 +313,8 @@ describe("other spellings of a path", () => {
     "/V1/posts/validate",
     "/v1/posts/validate/;a=b",
   ])("serves %s with the REST body limit and log", async (path) => {
-    expect((await send("POST", path, validPost)).status).toBe(200);
-    expect((await send("POST", path, oversized)).status).toBe(413);
+    expect((await send(path, { body: validPost, method: "POST" })).status).toBe(200);
+    expect((await send(path, { body: oversized, method: "POST" })).status).toBe(413);
     expect(await Effect.runPromise(loggedEndpoints)).toContain(
       path.replace("//", "/").replace(/;.*$/u, ""),
     );
@@ -325,57 +332,67 @@ describe("other spellings of a path", () => {
     ["POST", "/api/%6dcp"],
     ["POST", "/API/mcp/"],
   ])("refuses an oversized %s %s body", async (method, path) => {
-    expect((await send(method, path, oversized)).status).toBe(413);
+    expect((await send(path, { body: oversized, method })).status).toBe(413);
   });
 
   it("keeps the RPC limit when the request claims to be a WebSocket upgrade", async () => {
-    expect((await send("POST", "/rpc", oversized, { upgrade: "websocket" })).status).toBe(413);
+    expect(
+      (await send("/rpc", { body: oversized, headers: { upgrade: "websocket" }, method: "POST" }))
+        .status,
+    ).toBe(413);
   });
 
   it.each(["/api/mcp", "//api/mcp", "/api//mcp", "/api/%6dcp", "/API/MCP", "/api/mcp;a"])(
     "asks for sign-in on %s",
     async (path) => {
       const accept = { accept: "application/json, text/event-stream" };
-      const anonymous = await send("POST", path, mcpInitialize, { ...accept, authorization: "" });
+      const anonymous = await send(path, {
+        body: mcpInitialize,
+        headers: { ...accept, authorization: "" },
+        method: "POST",
+      });
       expect(anonymous.status).toBe(401);
       expect(anonymous.headers.get("www-authenticate")).toContain("resource_metadata=");
 
-      expect((await send("POST", path, mcpInitialize, accept)).status).toBe(200);
+      expect(
+        (await send(path, { body: mcpInitialize, headers: accept, method: "POST" })).status,
+      ).toBe(200);
     },
   );
 });
 
 describe("body limit of routes without their own", () => {
   it("applies the server's default", async () => {
-    expect((await send("POST", "/test/echo-length", "a".repeat(1024))).status).toBe(200);
-    expect((await send("POST", "/test/echo-length", "a".repeat(2 * 1024 * 1024 + 1))).status).toBe(
-      413,
-    );
+    expect(
+      (await send("/test/echo-length", { body: "a".repeat(1024), method: "POST" })).status,
+    ).toBe(200);
+    expect(
+      (await send("/test/echo-length", { body: "a".repeat(2 * 1024 * 1024 + 1), method: "POST" }))
+        .status,
+    ).toBe(413);
   });
 
   it("does not lower the limit of media uploads", async () => {
     const byteSize = 3 * 1024 * 1024;
     const authorization = "Bearer peal_sk_uploads";
-    const presigned = await send(
-      "POST",
-      "/api/media/presign",
-      JSON.stringify({
+    const presigned = await send("/api/media/presign", {
+      body: JSON.stringify({
         byteSize,
         filename: "large.png",
         mimeType: "image/png",
         workspaceId: "ws_limits",
       }),
-      { authorization },
-    );
+      headers: { authorization },
+      method: "POST",
+    });
     const { mediaAssetId } = Schema.decodeUnknownSync(
       Schema.Struct({ mediaAssetId: Schema.String }),
     )(await presigned.json());
-    const response = await send(
-      "PUT",
-      `/api/media/local/ws_limits/${mediaAssetId}`,
-      "a".repeat(byteSize),
-      { authorization, "content-type": "image/png" },
-    );
+    const response = await send(`/api/media/local/ws_limits/${mediaAssetId}`, {
+      body: "a".repeat(byteSize),
+      headers: { authorization, "content-type": "image/png" },
+      method: "PUT",
+    });
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ byteSize });
@@ -390,7 +407,7 @@ describe("PostHog relay", () => {
     ["/static/lazy-recorder.js", "text/javascript"],
     ["/array/phc_test_key/config", "application/json"],
   ])("serves %s as %s that no page can run as its own document", async (path, contentType) => {
-    const response = await send("GET", `/pulse/site/e${path}`);
+    const response = await send(`/pulse/site/e${path}`, { method: "GET" });
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe(contentType);
@@ -400,7 +417,7 @@ describe("PostHog relay", () => {
   });
 
   it("keeps recording uploads working", async () => {
-    const response = await send("POST", "/pulse/site/e/s/", "{}");
+    const response = await send("/pulse/site/e/s/", { body: "{}", method: "POST" });
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: 1 });
@@ -408,16 +425,24 @@ describe("PostHog relay", () => {
 
   it("prefers cf-connecting-ip over spoofable x-forwarded-for when relaying to PostHog", async () => {
     relayedForwardedFor.length = 0;
-    const cfResponse = await send("POST", "/pulse/site/e/s/", "{}", {
-      "cf-connecting-ip": "198.51.100.7",
-      "x-forwarded-for": "192.0.2.1, 203.0.113.9",
+    const cfResponse = await send("/pulse/site/e/s/", {
+      body: "{}",
+      headers: {
+        "cf-connecting-ip": "198.51.100.7",
+        "x-forwarded-for": "192.0.2.1, 203.0.113.9",
+      },
+      method: "POST",
     });
     expect(cfResponse.status).toBe(200);
     expect(relayedForwardedFor.at(-1)).toBe("198.51.100.7");
 
     relayedForwardedFor.length = 0;
-    const proxyResponse = await send("POST", "/pulse/site/e/s/", "{}", {
-      "x-forwarded-for": "192.0.2.1, 203.0.113.9",
+    const proxyResponse = await send("/pulse/site/e/s/", {
+      body: "{}",
+      headers: {
+        "x-forwarded-for": "192.0.2.1, 203.0.113.9",
+      },
+      method: "POST",
     });
     expect(proxyResponse.status).toBe(200);
     expect(relayedForwardedFor.at(-1)).toBe("203.0.113.9");

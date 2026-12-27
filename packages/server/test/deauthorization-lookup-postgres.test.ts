@@ -26,7 +26,14 @@ describe.skipIf(postgresUrl.length === 0)("deauthorizations in PostgreSQL", () =
         yield* Effect.gen(function* () {
           const sql = yield* SqlClient;
           const store = yield* OperationalStore;
-          const record = (id: string, action: string, workspaceId: string, asidHash: string) =>
+          const record = (
+            id: string,
+            {
+              action,
+              asidHash,
+              workspaceId,
+            }: { readonly action: string; readonly asidHash: string; readonly workspaceId: string },
+          ) =>
             store.recordAuditEvent({
               action,
               actorId: "system:facebook-compliance",
@@ -49,11 +56,31 @@ describe.skipIf(postgresUrl.length === 0)("deauthorizations in PostgreSQL", () =
 
           // What an install holds before it is updated: no index, and metadata of any kind.
           yield* sql.unsafe(`DROP INDEX ${INDEX}`);
-          yield* record("one", "compliance.meta.deauthorized", "ws_one", WANTED);
-          yield* record("two", "compliance.meta.deauthorized", "ws_two", WANTED);
-          yield* record("other_person", "compliance.meta.deauthorized", "ws_one", "b".repeat(64));
-          yield* record("other_app", "compliance.threads.deauthorized", "ws_one", WANTED);
-          yield* record("other_action", "compliance.meta.data_deletion", "ws_one", WANTED);
+          yield* record("one", {
+            action: "compliance.meta.deauthorized",
+            asidHash: WANTED,
+            workspaceId: "ws_one",
+          });
+          yield* record("two", {
+            action: "compliance.meta.deauthorized",
+            asidHash: WANTED,
+            workspaceId: "ws_two",
+          });
+          yield* record("other_person", {
+            action: "compliance.meta.deauthorized",
+            asidHash: "b".repeat(64),
+            workspaceId: "ws_one",
+          });
+          yield* record("other_app", {
+            action: "compliance.threads.deauthorized",
+            asidHash: WANTED,
+            workspaceId: "ws_one",
+          });
+          yield* record("other_action", {
+            action: "compliance.meta.data_deletion",
+            asidHash: WANTED,
+            workspaceId: "ws_one",
+          });
           yield* sql`
             INSERT INTO peal_audit_events (id, workspace_id, actor_id, action, target_id, metadata_json)
             SELECT 'later_' || n, 'ws_one', 'system', 'webhook.post.published', 'post', 'not json'

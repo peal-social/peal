@@ -2,7 +2,7 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
 import type { PealIconNode } from "./PealIcon.ts";
-import { PealIcon } from "./PealIcon.ts";
+import { pealIcon } from "./PealIcon.ts";
 
 export interface PealEmptyStateOptions<M, A extends View.Children<M> = []> {
   readonly action?: A;
@@ -13,7 +13,7 @@ export interface PealEmptyStateOptions<M, A extends View.Children<M> = []> {
 }
 
 /** Bordered box for a list with nothing in it: an icon, what is missing, and the way to fill it. */
-export const PealEmptyState = <M, A extends View.Children<M> = []>(
+export const pealEmptyState = <M, A extends View.Children<M> = []>(
   h: Html.H<M>,
   options: PealEmptyStateOptions<M, A>,
 ) =>
@@ -25,7 +25,7 @@ export const PealEmptyState = <M, A extends View.Children<M> = []>(
       ),
     )
     .children(
-      PealIcon(h, options.icon, "h-6 w-6 text-gray-500 dark:text-obsidian-400"),
+      pealIcon(h, options.icon, "h-6 w-6 text-gray-500 dark:text-obsidian-400"),
       h.div.children(
         h.h2.class("text-base text-gray-950 dark:text-white").children(options.title),
         options.description !== undefined &&

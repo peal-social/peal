@@ -425,24 +425,24 @@ describe("Workspace erasure PostHog cleanup, upstream OAuth/Bluesky revocations,
 
           // Verify all expected upstream revocation calls fired
           const googleRevokes = calls.filter(
-            (c) => c.url === "https://oauth2.googleapis.com/revoke",
+            (call) => call.url === "https://oauth2.googleapis.com/revoke",
           );
-          expect(googleRevokes.map((c) => c.body).toSorted()).toEqual([
+          expect(googleRevokes.map((call) => call.body).toSorted()).toEqual([
             "token=gads_access_only_tok",
             "token=gads_refresh_tok",
             "token=yt_refresh_tok",
           ]);
 
           const ttOrgRevokes = calls.filter(
-            (c) => c.url === "https://open.tiktokapis.com/v2/oauth/revoke/",
+            (call) => call.url === "https://open.tiktokapis.com/v2/oauth/revoke/",
           );
           expect(ttOrgRevokes).toHaveLength(1);
           expect(ttOrgRevokes[0]?.body).toContain("token=tt_org_access_tok");
 
-          const xRevokes = calls.filter((c) => c.url === "https://api.x.com/2/oauth2/revoke");
+          const xRevokes = calls.filter((call) => call.url === "https://api.x.com/2/oauth2/revoke");
           expect(xRevokes).toHaveLength(2);
-          const xByoCall = xRevokes.find((c) => c.body.includes("token=x_refresh_tok"));
-          const xPealCall = xRevokes.find((c) => c.body.includes("token=x_peal_refresh_tok"));
+          const xByoCall = xRevokes.find((call) => call.body.includes("token=x_refresh_tok"));
+          const xPealCall = xRevokes.find((call) => call.body.includes("token=x_peal_refresh_tok"));
           expect(xByoCall?.auth).toBe(
             `Basic ${Buffer.from("x_byo_client_erase:x_byo_secret_erase").toString("base64")}`,
           );
@@ -451,14 +451,16 @@ describe("Workspace erasure PostHog cleanup, upstream OAuth/Bluesky revocations,
           );
 
           const bskyRevokes = calls.filter(
-            (c) => c.url === "https://pds.northstar.example/xrpc/com.atproto.server.deleteSession",
+            (call) =>
+              call.url === "https://pds.northstar.example/xrpc/com.atproto.server.deleteSession",
           );
           expect(bskyRevokes).toHaveLength(1);
           expect(bskyRevokes[0]?.method).toBe("POST");
           expect(bskyRevokes[0]?.auth).toBe("Bearer bsky_refresh_jwt_erase");
 
           const ttAdsRevokes = calls.filter(
-            (c) => c.url === "https://business-api.tiktok.com/open_api/v1.3/oauth2/revoke_token/",
+            (call) =>
+              call.url === "https://business-api.tiktok.com/open_api/v1.3/oauth2/revoke_token/",
           );
           expect(ttAdsRevokes).toHaveLength(1);
           expect(ttAdsRevokes[0]?.body).toContain("tt_ads_exclusive_tok");
@@ -694,7 +696,8 @@ describe("Workspace erasure PostHog cleanup, upstream OAuth/Bluesky revocations,
           const tokenAfterDisconnect = yield* store.getEncryptedToken(socialAccountId);
           expect(tokenAfterDisconnect).toBeNull();
           const discCall = calls.find(
-            (c) => c.url === "https://pds.disconnect.example/xrpc/com.atproto.server.deleteSession",
+            (call) =>
+              call.url === "https://pds.disconnect.example/xrpc/com.atproto.server.deleteSession",
           );
           expect(discCall).toBeDefined();
           expect(discCall?.method).toBe("POST");
@@ -849,8 +852,8 @@ describe("Workspace erasure PostHog cleanup, upstream OAuth/Bluesky revocations,
         const pgStore = yield* makePostgresPlatformStore(sqlClient);
         yield* pgStore.pruneAnalyticsSnapshots(nowMs);
 
-        const pruneQuery = executedSql.find((q) =>
-          q.includes("DELETE FROM peal_analytics_snapshots"),
+        const pruneQuery = executedSql.find((query) =>
+          query.includes("DELETE FROM peal_analytics_snapshots"),
         );
         expect(pruneQuery).toBeDefined();
         expect(pruneQuery).toContain("s.platform_or_network = 'x' AND s.scope <> 'paid_ad'");

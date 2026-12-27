@@ -86,7 +86,7 @@ const renderIconChild = <M>(
 };
 
 /** Renders a crisp 24×24 Lucide icon in pure Effect UI with consistent stroke geometry. */
-export const PealIcon = <M>(
+export const pealIcon = <M>(
   h: Html.H<M>,
   icon: PealIconNode,
   className = "h-4 w-4 shrink-0",

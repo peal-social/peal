@@ -44,6 +44,7 @@ const paidPlan: MemberEntitlements = {
   activeSocialAccountCount: 0,
   maxSocialAccounts: null,
 };
+
 const freePlan: MemberEntitlements = { ...paidPlan, maxSocialAccounts: 3 };
 
 /** A whole month is left for an owner's decision, unless a test says otherwise. */
@@ -51,14 +52,17 @@ export const owner = humanMember(workspaceId, ownerId, "owner", true, {
   entitlements: paidPlan,
   remainingDaysInMonth: 31,
 });
+
 export const ownerOnFreePlan = humanMember(workspaceId, ownerId, "owner", true, {
   entitlements: freePlan,
   remainingDaysInMonth: 31,
 });
+
 export const ownerOnLastDayOfMonth = humanMember(workspaceId, ownerId, "owner", true, {
   entitlements: paidPlan,
   remainingDaysInMonth: 1,
 });
+
 export const agent = apiKeyMember(workspaceId, ownerId, "owner", agentKeyId, [
   "ads:read",
   "ads:propose",
@@ -318,7 +322,12 @@ export const makeAdsWorld = (campaigns: Record<string, FakeCampaign> = {}) => {
       if (last === undefined) {
         return yield* Effect.die(`Nothing was delivered for ${proposalId}`);
       }
-      yield* Effect.promise(() => Bun.sleep(2));
+      yield* Effect.promise(
+        () =>
+          new Promise((resolve) => {
+            setTimeout(resolve, 2);
+          }),
+      );
       yield* last.to.receive(last.delivery);
       yield* settle;
     });

@@ -40,7 +40,7 @@ const renderSwitchCopy = <M>(
     );
 
 /** Toggle switch built on `effect/ui/kit`'s `Switch`. */
-export const PealSwitch = <M>(h: Html.H<M>, options: PealSwitchOptions<M>) => {
+export const pealSwitch = <M>(h: Html.H<M>, options: PealSwitchOptions<M>) => {
   const rightAligned = options.align === "right";
   const described = options.description !== undefined;
 
@@ -61,7 +61,7 @@ export const PealSwitch = <M>(h: Html.H<M>, options: PealSwitchOptions<M>) => {
             })
             .class(
               cx(
-                "relative inline-flex h-[18px] w-[37px] shrink-0 items-center rounded-full border-0 transition-colors duration-150",
+                "tap inline-flex h-[18px] w-[37px] shrink-0 items-center rounded-full border-0 transition-colors duration-150",
                 !rightAligned && described && "mt-0.5",
                 parts.checked ? "bg-blue-500" : "bg-gray-300 dark:bg-obsidian-600",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",

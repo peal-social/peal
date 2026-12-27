@@ -182,12 +182,12 @@ describe("PR #5 Pre-flight validation, HumanSession YouTube approval & rotating-
         const task = withAdvisoryLock(
           "oauth_refresh:conn_tiktok_rotating_1",
           Effect.gen(function* () {
-            const cur = yield* Ref.updateAndGet(activeRef, (n) => n + 1);
-            yield* Ref.update(maxActiveRef, (m) => Math.max(m, cur));
+            const current = yield* Ref.updateAndGet(activeRef, (count) => count + 1);
+            yield* Ref.update(maxActiveRef, (maximum) => Math.max(maximum, current));
             yield* Effect.yieldNow;
             yield* Effect.yieldNow;
-            yield* Ref.update(completedRef, (n) => n + 1);
-            yield* Ref.update(activeRef, (n) => n - 1);
+            yield* Ref.update(completedRef, (count) => count + 1);
+            yield* Ref.update(activeRef, (count) => count - 1);
           }),
         );
 
@@ -211,7 +211,7 @@ describe("PR #5 Pre-flight validation, HumanSession YouTube approval & rotating-
     const xIssueCodes = async (billingEnabled: boolean) => {
       const { dispose, handler } = HttpRouter.toWebHandler(makeServerLayer(billingEnabled));
       try {
-        const res = await handler(
+        const response = await handler(
           new Request("https://api.peal.example/v1/posts/validate", {
             body: JSON.stringify({
               parts: [{ text: "No link here" }],
@@ -224,8 +224,8 @@ describe("PR #5 Pre-flight validation, HumanSession YouTube approval & rotating-
             method: "POST",
           }),
         );
-        expect(res.status).toBe(200);
-        const { data } = Schema.decodeUnknownSync(ValidateEnvelope)(await res.json());
+        expect(response.status).toBe(200);
+        const { data } = Schema.decodeUnknownSync(ValidateEnvelope)(await response.json());
         return data.issues.map((issue) => `${issue.targetId}:${issue.code}`);
       } finally {
         await dispose();
@@ -241,7 +241,7 @@ describe("PR #5 Pre-flight validation, HumanSession YouTube approval & rotating-
 
     try {
       // Pre-flight validation detects TikTok branded+SELF_ONLY violation, X link cost warning, and YouTube HumanSession notice
-      const res = await handler(
+      const response = await handler(
         new Request("https://api.peal.example/v1/posts/validate", {
           body: JSON.stringify({
             parts: [{ text: "Check https://peal.social for the launch!" }],
@@ -264,16 +264,18 @@ describe("PR #5 Pre-flight validation, HumanSession YouTube approval & rotating-
           method: "POST",
         }),
       );
-      expect(res.status).toBe(200);
-      const body = Schema.decodeUnknownSync(ValidateEnvelope)(await res.json());
+      expect(response.status).toBe(200);
+      const body = Schema.decodeUnknownSync(ValidateEnvelope)(await response.json());
       expect(body.data.valid).toBe(false);
       expect(
-        body.data.issues.some((i) => i.code === "tiktok_branded_content_cannot_be_private"),
+        body.data.issues.some((issue) => issue.code === "tiktok_branded_content_cannot_be_private"),
       ).toBe(true);
-      expect(body.data.warnings.some((w) => w.code === "X_LINK_POST_COST_WARNING")).toBe(true);
-      expect(body.data.warnings.some((w) => w.code === "YOUTUBE_HUMAN_APPROVAL_REQUIRED")).toBe(
-        true,
-      );
+      expect(
+        body.data.warnings.some((warning) => warning.code === "X_LINK_POST_COST_WARNING"),
+      ).toBe(true);
+      expect(
+        body.data.warnings.some((warning) => warning.code === "YOUTUBE_HUMAN_APPROVAL_REQUIRED"),
+      ).toBe(true);
 
       // Create a YouTube draft post so approval acts on a real post aggregate
       const createPostRes = await handler(

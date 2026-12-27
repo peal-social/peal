@@ -11,7 +11,13 @@ describe("media files looked up by ID", () => {
   it.live("finds a file that is older than the 200 in the media list", () =>
     Effect.gen(function* () {
       const server = yield* makeReviewServer();
-      const save = (workspaceId: string, mediaAssetId: string, createdAtIso: string) =>
+      const save = (
+        mediaAssetId: string,
+        {
+          createdAtIso,
+          workspaceId,
+        }: { readonly createdAtIso: string; readonly workspaceId: string },
+      ) =>
         server.store.saveMediaAsset({
           byteSize: 10,
           contentType: "image/png",
@@ -22,20 +28,29 @@ describe("media files looked up by ID", () => {
           publicUrl: `https://media.peal.example/${mediaAssetId}.png`,
           workspaceId,
         });
-      yield* save(reviewWorkspaceId, "med_logo", "2026-01-01T00:00:00.000Z");
-      yield* save("ws_other", "med_other", "2026-12-02T00:00:00.000Z");
+      yield* save("med_logo", {
+        createdAtIso: "2026-01-01T00:00:00.000Z",
+        workspaceId: reviewWorkspaceId,
+      });
+      yield* save("med_other", {
+        createdAtIso: "2026-12-02T00:00:00.000Z",
+        workspaceId: "ws_other",
+      });
       for (let index = 0; index < 200; index += 1) {
-        yield* save(reviewWorkspaceId, `med_${String(index)}`, "2026-12-01T00:00:00.000Z");
+        yield* save(`med_${String(index)}`, {
+          createdAtIso: "2026-12-01T00:00:00.000Z",
+          workspaceId: reviewWorkspaceId,
+        });
       }
 
       const list = (query: string, token = "owner_token") =>
         server.request(`/api/media/${reviewWorkspaceId}${query}`, undefined, token);
       const ids = (query: string) =>
         Effect.gen(function* () {
-          const res = yield* list(query);
-          expect(res.status).toBe(200);
+          const response = yield* list(query);
+          expect(response.status).toBe(200);
 
-          return (yield* decodeJson(MediaList, res.text)).mediaAssets.map((asset) => asset.id);
+          return (yield* decodeJson(MediaList, response.text)).mediaAssets.map((asset) => asset.id);
         });
 
       const newest = yield* ids("");
@@ -86,13 +101,15 @@ describe("media files looked up by ID", () => {
         },
       });
 
-      const res = yield* server.request(
+      const response = yield* server.request(
         `/api/media/${reviewWorkspaceId}?ids=${ids.join(",")}`,
         undefined,
         "owner_token",
       );
-      expect(res.status).toBe(200);
-      const found = (yield* decodeJson(MediaList, res.text)).mediaAssets.map((asset) => asset.id);
+      expect(response.status).toBe(200);
+      const found = (yield* decodeJson(MediaList, response.text)).mediaAssets.map(
+        (asset) => asset.id,
+      );
       expect(found).toEqual(ids);
       expect(singleLookups).toBe(0);
       expect(batchLookups).toBe(1);

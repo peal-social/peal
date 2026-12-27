@@ -48,7 +48,7 @@ for (const { layer, name, skip } of stores) {
           targetRef: id,
           workspaceId,
         });
-        const claimed = yield* store.claimDueJobs(kind, 1_000, 0);
+        const claimed = yield* store.claimDueJobs(kind, { limit: 1_000, leaseMs: 0 });
         expect(claimed.find((job) => job.id === id)?.attempts).toBe(1);
 
         return { id, nowMs, workspaceId };
@@ -62,7 +62,7 @@ for (const { layer, name, skip } of stores) {
             const store = yield* OperationalStore;
             const { id, nowMs, workspaceId } = yield* claimOnlyAttempt(kind);
 
-            const claimed = yield* store.claimDueJobs(kind, 1_000, 0);
+            const claimed = yield* store.claimDueJobs(kind, { limit: 1_000, leaseMs: 0 });
 
             expect(claimed.find((job) => job.id === id)).toBeUndefined();
             const job = yield* store.getJob(id);
@@ -82,7 +82,7 @@ for (const { layer, name, skip } of stores) {
         const store = yield* OperationalStore;
         const { id } = yield* claimOnlyAttempt("webhookDelivery");
 
-        yield* store.claimDueJobs("webhookDelivery", 1_000, 0);
+        yield* store.claimDueJobs("webhookDelivery", { limit: 1_000, leaseMs: 0 });
 
         const job = yield* store.getJob(id);
         expect(job?.status).toBe("failed");
@@ -95,11 +95,29 @@ for (const { layer, name, skip } of stores) {
         const store = yield* OperationalStore;
         const { id, nowMs, workspaceId } = yield* claimOnlyAttempt("erasure");
 
-        yield* store.restartJob(workspaceId, id, "stale", nowMs + 60_000, 7);
-        yield* store.restartJob(`${workspaceId}x`, id, "another workspace", nowMs + 60_000, 1);
+        yield* store.restartJob({
+          workspaceId,
+          jobId: id,
+          reason: "stale",
+          runAtMs: nowMs + 60_000,
+          expectedAttempts: 7,
+        });
+        yield* store.restartJob({
+          workspaceId: `${workspaceId}x`,
+          jobId: id,
+          reason: "another workspace",
+          runAtMs: nowMs + 60_000,
+          expectedAttempts: 1,
+        });
         const untouched = yield* store.getJob(id);
         expect(untouched?.status).toBe("running");
-        yield* store.restartJob(workspaceId, id, "Stripe is down", nowMs + 60_000, 1);
+        yield* store.restartJob({
+          workspaceId,
+          jobId: id,
+          reason: "Stripe is down",
+          runAtMs: nowMs + 60_000,
+          expectedAttempts: 1,
+        });
 
         const job = yield* store.getJob(id);
         expect(job).toMatchObject({

@@ -245,9 +245,9 @@ const classifyAdErrorByMessage = (message: string): AdAdapterErrorKind => {
   return "unknown";
 };
 
-const formatAdFallbackValue = (err: DistilledAdErrorInput): string => {
+const formatAdFallbackValue = (error: DistilledAdErrorInput): string => {
   try {
-    const serialized = JSON.stringify(err);
+    const serialized = JSON.stringify(error);
     if (serialized !== undefined && serialized.length > 0 && serialized !== "{}") {
       return serialized;
     }
@@ -259,11 +259,11 @@ const formatAdFallbackValue = (err: DistilledAdErrorInput): string => {
 };
 
 const formatAdErrorReason = (
-  err: DistilledAdErrorInput,
+  error: DistilledAdErrorInput,
   structured: typeof StructuredAdErrorSchema.Type | undefined,
 ): string => {
-  if (Schema.is(Schema.String)(err)) {
-    return err;
+  if (Schema.is(Schema.String)(error)) {
+    return error;
   }
 
   if (structured !== undefined) {
@@ -280,11 +280,11 @@ const formatAdErrorReason = (
     }
   }
 
-  if (err instanceof Error) {
-    return err.message;
+  if (error instanceof Error) {
+    return error.message;
   }
 
-  return formatAdFallbackValue(err);
+  return formatAdFallbackValue(error);
 };
 
 /**
@@ -293,16 +293,16 @@ const formatAdErrorReason = (
  */
 export const classifyAdAdapterError = (
   network: AdNetwork,
-  err: DistilledAdErrorInput,
+  error: DistilledAdErrorInput,
 ): AdAdapterError => {
-  if (Schema.is(AdAdapterError)(err)) {
-    return err;
+  if (Schema.is(AdAdapterError)(error)) {
+    return error;
   }
 
   const structured = Option.getOrUndefined(
-    Schema.decodeUnknownOption(StructuredAdErrorSchema)(err),
+    Schema.decodeUnknownOption(StructuredAdErrorSchema)(error),
   );
-  const reason = formatAdErrorReason(err, structured);
+  const reason = formatAdErrorReason(error, structured);
 
   const tagKind =
     structured?._tag !== undefined ? (AD_ERROR_TAG_KINDS.get(structured._tag) ?? null) : null;
@@ -336,14 +336,14 @@ export const runAdDistilled = <
   CE extends DistilledAdErrorInput = never,
 >(
   network: AdNetwork,
-  creds: Layer.Layer<C, CE>,
+  credentials: Layer.Layer<C, CE>,
   httpClient: HttpClient.HttpClient,
   effect: Effect.Effect<A, E, C | HttpClient.HttpClient>,
 ): Effect.Effect<A, AdAdapterError> =>
   effect.pipe(
-    Effect.provide(creds),
+    Effect.provide(credentials),
     Effect.provideService(HttpClient.HttpClient, httpClient),
-    Effect.mapError((err) => classifyAdAdapterError(network, err)),
+    Effect.mapError((error) => classifyAdAdapterError(network, error)),
   );
 
 /**
@@ -371,9 +371,9 @@ export const normalizeAdCurrency = (
     return undefined;
   }
 
-  const decoded = Schema.decodeOption(Iso4217CurrencySchema)(raw.trim().toUpperCase());
+  const maybeCurrency = Schema.decodeOption(Iso4217CurrencySchema)(raw.trim().toUpperCase());
 
-  return Option.isSome(decoded) ? decoded.value : undefined;
+  return Option.isSome(maybeCurrency) ? maybeCurrency.value : undefined;
 };
 
 /**
@@ -421,8 +421,7 @@ export const isValidIsoDay = (value: string): boolean => {
 /** Validates inclusive `YYYY-MM-DD` daily metric query bounds (`since <= until`). */
 export const validateDailyMetricRange = (
   network: AdNetwork,
-  since: string,
-  until: string,
+  { since, until }: { readonly since: string; readonly until: string },
 ): Effect.Effect<{ readonly since: string; readonly until: string }, AdAdapterError> => {
   if (!isValidIsoDay(since) || !isValidIsoDay(until) || since > until) {
     return Effect.fail(
@@ -574,9 +573,15 @@ export const previousValueBeforeAnyRun = (
 /** Refuses a rollback that would leave a campaign running on more than the owner's limits allow. */
 export const requireRollbackWithinLimit = (
   network: AdNetwork,
-  restoredDailyBudgetCents: number | null,
-  maxDailyBudgetCents: number | undefined,
-  currency: string,
+  {
+    restoredDailyBudgetCents,
+    maxDailyBudgetCents,
+    currency,
+  }: {
+    readonly restoredDailyBudgetCents: number | null;
+    readonly maxDailyBudgetCents: number | undefined;
+    readonly currency: string;
+  },
 ): Effect.Effect<void, AdAdapterError> => {
   if (maxDailyBudgetCents === undefined) {
     return Effect.void;

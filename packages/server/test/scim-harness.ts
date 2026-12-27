@@ -7,11 +7,13 @@ import { makeIdentityApp, readJson } from "./identity-harness.ts";
 
 const TokenBody = Schema.Struct({ token: Schema.String });
 const ScimUser = Schema.Struct({ active: Schema.Boolean, id: Schema.String });
+
 const UserRow = Schema.Struct({
   email: Schema.String,
   emailVerified: Schema.Boolean,
   id: Schema.String,
 });
+
 const MembersBody = Schema.Struct({ members: Schema.Record(Schema.String, Schema.String) });
 
 export const userResource = (email: string, extra: Readonly<Record<string, Schema.Json>> = {}) => ({
@@ -22,6 +24,7 @@ export const userResource = (email: string, extra: Readonly<Record<string, Schem
   userName: email,
   ...extra,
 });
+
 export const patch = (...operations: readonly Schema.JsonObject[]) => ({
   Operations: operations,
   schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
@@ -45,24 +48,34 @@ export const scimWorkspace = (
       const { browser, workspaceId } = owner;
       const verifyDomain = async () => {
         const saved = await app.putSaml(browser, workspaceId, { domain, enabled: false });
-        await app.publishTxtAndVerify(browser, workspaceId, domain, saved.verificationToken);
+        await app.publishTxtAndVerify(browser, {
+          domain,
+          token: saved.verificationToken,
+          workspaceId,
+        });
       };
       const issueToken = async () => {
-        const res = await app.rotateScimToken(browser, workspaceId);
-        expect(res.status).toBe(200);
+        const response = await app.rotateScimToken(browser, workspaceId);
+        expect(response.status).toBe(200);
 
-        return (await readJson(res, TokenBody)).token;
+        return (await readJson(response, TokenBody)).token;
       };
       const create = async (
-        token: string,
         email: string,
-        extra?: Readonly<Record<string, Schema.Json>>,
+        {
+          extra,
+          token,
+        }: { readonly extra?: Readonly<Record<string, Schema.Json>>; readonly token: string },
       ) => {
-        const res = await app.scim(token, "POST", "/Users", userResource(email, extra));
-        expect(res.status).toBe(201);
+        const response = await app.scim("/Users", {
+          body: userResource(email, extra),
+          method: "POST",
+          token,
+        });
+        expect(response.status).toBe(201);
         const user = await findUser(email);
 
-        return { scimId: (await readJson(res, ScimUser)).id, userId: user?.id ?? "" };
+        return { scimId: (await readJson(response, ScimUser)).id, userId: user?.id ?? "" };
       };
       const findUser = async (email: string) => {
         const row = await app.adapter.findOne<object>({
@@ -73,17 +86,17 @@ export const scimWorkspace = (
         return row === null ? null : Schema.decodeUnknownSync(UserRow)(row);
       };
       const listedMembers = async () => {
-        const res = await browser.send(`/v1/WorkspaceMembers/${workspaceId}`, {
+        const response = await browser.send(`/v1/WorkspaceMembers/${workspaceId}`, {
           headers: { "x-peal-workspace-id": workspaceId },
         });
-        expect(res.status).toBe(200);
+        expect(response.status).toBe(200);
 
-        return (await readJson(res, MembersBody)).members;
+        return (await readJson(response, MembersBody)).members;
       };
       /** Reads the list until it says this, because a view follows a change a moment later. */
       const expectListedMembers = async (expected: Readonly<Record<string, string>>) => {
         let listed = await listedMembers();
-        for (let i = 0; i < 100 && !Bun.deepEquals(listed, expected); i += 1) {
+        for (let index = 0; index < 100 && !Bun.deepEquals(listed, expected); index += 1) {
           await Bun.sleep(20);
           listed = await listedMembers();
         }

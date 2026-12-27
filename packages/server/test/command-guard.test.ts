@@ -7,6 +7,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 
 const now = DateTime.makeUnsafe("2027-01-01T00:00:00.000Z");
+
 const as = (actor: Actor) => ({ context: Context.make(CurrentActor, actor), now });
 
 /** A state no decision may look at. */

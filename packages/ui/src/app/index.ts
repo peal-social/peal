@@ -13,72 +13,72 @@ export {
   socialPlatformMeta,
 } from "../tokens/index.ts";
 export {
-  PealActionMenu,
+  pealActionMenu,
   type PealActionMenuItem,
   type PealActionMenuOptions,
 } from "./PealActionMenu.ts";
 export {
-  PealAreaChart,
+  pealAreaChart,
   type PealAreaChartOptions,
   type PealAreaChartPoint,
   type PealChartMetricTab,
 } from "./PealAreaChart.ts";
-export { PealBrandLogo, type PealBrandLogoOptions } from "./PealBrandLogo.ts";
-export { PealBadge, type PealBadgeOptions, type PealBadgeTone } from "./PealBadge.ts";
+export { pealBrandLogo, type PealBrandLogoOptions } from "./PealBrandLogo.ts";
+export { pealBadge, type PealBadgeOptions, type PealBadgeTone } from "./PealBadge.ts";
 export {
-  PealButton,
+  pealButton,
   type PealButtonOptions,
   type PealButtonSize,
   type PealButtonVariant,
 } from "./PealButton.ts";
-export { PealCallout, type PealCalloutOptions, type PealCalloutTone } from "./PealCallout.ts";
-export { PealCard, type PealCardOptions } from "./PealCard.ts";
+export { pealCallout, type PealCalloutOptions, type PealCalloutTone } from "./PealCallout.ts";
+export { pealCard, type PealCardOptions } from "./PealCard.ts";
 export {
-  PealCodeBlock,
+  pealCodeBlock,
   type PealCodeBlockOptions,
   type PealCodeLang,
   type PealCodeSurface,
 } from "./PealCodeBlock.ts";
 export {
-  PealCommandPalette,
+  pealCommandPalette,
   type PealCommandItem,
   type PealCommandPaletteOptions,
 } from "./PealCommandPalette.ts";
-export { PealCopyButton, type PealCopyButtonOptions } from "./PealCopyButton.ts";
+export { pealCopyButton, type PealCopyButtonOptions } from "./PealCopyButton.ts";
 export {
-  PealInput,
-  PealTextarea,
+  pealInput,
+  pealTextarea,
   type PealInputOptions,
   type PealTextareaOptions,
 } from "./PealField.ts";
-export { PealIcon, pealIcons, type PealIconNode } from "./PealIcon.ts";
-export { PealMarkSvg, type PealMarkSvgOptions } from "./PealMarkSvg.ts";
-export { PealMeter, type PealMeterOptions } from "./PealMeter.ts";
-export { PealModal, type PealModalOptions, type PealModalSize } from "./PealModal.ts";
+export { pealIcon, pealIcons, type PealIconNode } from "./PealIcon.ts";
+export { pealMarkSvg, type PealMarkSvgOptions } from "./PealMarkSvg.ts";
+export { pealMeter, type PealMeterOptions } from "./PealMeter.ts";
+export { pealModal, type PealModalOptions, type PealModalSize } from "./PealModal.ts";
 export {
-  PealAdNetworkLabel,
-  PealPlatformAvatar,
-  PealPlatformIcon,
-  PealPlatformLabel,
+  pealAdNetworkLabel,
+  pealPlatformAvatar,
+  pealPlatformIcon,
+  pealPlatformLabel,
   type PealPlatformAvatarOptions,
 } from "./PealPlatform.ts";
 export {
-  PealSegmented,
+  pealSegmented,
   type PealSegmentedItem,
   type PealSegmentedOptions,
 } from "./PealSegmented.ts";
-export { PealSelect, type PealSelectOption, type PealSelectOptions } from "./PealSelect.ts";
-export { PealStandaloneCard } from "./PealStandaloneCard.ts";
-export { PealSwitch, type PealSwitchOptions } from "./PealSwitch.ts";
-export { PealTabs, type PealTabItem, type PealTabsOptions } from "./PealTabs.ts";
+export { pealSelect, type PealSelectOption, type PealSelectOptions } from "./PealSelect.ts";
+export { pealStandaloneCard } from "./PealStandaloneCard.ts";
+export { pealSwitch, type PealSwitchOptions } from "./PealSwitch.ts";
+export { pealTabs, type PealTabItem, type PealTabsOptions } from "./PealTabs.ts";
 export {
-  PealToastStack,
+  pealToastStack,
   type PealToastItem,
   type PealToastStackOptions,
   type PealToastTone,
 } from "./PealToast.ts";
 export {
-  AppShell,
+  appShell,
   type AppShellOptions,
   type PealNavId,
   type PealNavItem,
@@ -87,28 +87,28 @@ export {
   type PealThemeMode,
   type WorkspaceOption,
 } from "./shell/AppShell.ts";
-export { PealCopyField, type PealCopyFieldOptions } from "./PealCopyField.ts";
-export { PealEmptyState, type PealEmptyStateOptions } from "./PealEmptyState.ts";
+export { pealCopyField, type PealCopyFieldOptions } from "./PealCopyField.ts";
+export { pealEmptyState, type PealEmptyStateOptions } from "./PealEmptyState.ts";
 export {
-  PealSettingsGroup,
-  PealSettingsGroupItem,
-  PealSettingsGroupRow,
+  pealSettingsGroup,
+  pealSettingsGroupItem,
+  pealSettingsGroupRow,
   type PealSettingsGroupItemOptions,
   type PealSettingsGroupOptions,
 } from "./PealSettingsGroup.ts";
 export {
-  PealTable,
+  pealTable,
   pealTableRowClass,
   type PealTableColumn,
   type PealTableOptions,
 } from "./PealTable.ts";
-export { PealToolbar, type PealToolbarFilter, type PealToolbarOptions } from "./PealToolbar.ts";
+export { pealToolbar, type PealToolbarFilter, type PealToolbarOptions } from "./PealToolbar.ts";
 export {
-  PealBars,
-  PealListRow,
-  PealWidgetContainer,
-  PealWidgetLink,
-  PealWidgetRow,
+  pealBars,
+  pealListRow,
+  pealWidgetContainer,
+  pealWidgetLink,
+  pealWidgetRow,
   type PealBarItem,
   type PealListRowOptions,
   type PealWidgetContainerOptions,

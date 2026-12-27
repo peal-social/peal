@@ -68,6 +68,7 @@ import { OperationalStore } from "../db/OperationalStore.ts";
 import { adChangeApprovalEmail } from "../mail/AdChangeEmail.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { UNNAMED_WORKSPACE } from "../mail/UnnamedWorkspace.ts";
 import { takeOwnerMail, takeUserMail } from "../mail/UserMail.ts";
 import {
   isObjectKeyOfMedia,
@@ -250,10 +251,10 @@ const DOMAIN_SYNC_RETRY_SCHEDULE = Schedule.exponential("25 millis").pipe(
   Schedule.upTo({ times: 3 }),
 );
 
-const isNonRetryableSyncError = (err: DomainSyncError): boolean =>
-  err.reason.includes("Payload decode failed") ||
-  err.reason.includes("belongs to another workspace") ||
-  err.reason.includes("Invalid storageKey");
+const isNonRetryableSyncError = (error: DomainSyncError): boolean =>
+  error.reason.includes("Payload decode failed") ||
+  error.reason.includes("belongs to another workspace") ||
+  error.reason.includes("Invalid storageKey");
 
 const retryTransientSync = <A, R>(
   run: () => Effect.Effect<A, DomainSyncError, R>,
@@ -261,14 +262,16 @@ const retryTransientSync = <A, R>(
   Effect.suspend(run).pipe(
     Effect.retry({
       schedule: DOMAIN_SYNC_RETRY_SCHEDULE,
-      while: (err) => !isNonRetryableSyncError(err),
+      while: (error) => !isNonRetryableSyncError(error),
     }),
   );
 
 const deliverBestEffortSyncEmail = (
   commandName: string,
-  step: string,
-  send: () => Effect.Effect<void, DomainSyncError>,
+  {
+    step,
+    send,
+  }: { readonly step: string; readonly send: () => Effect.Effect<void, DomainSyncError> },
 ): Effect.Effect<void> =>
   retryTransientSync(send).pipe(
     Effect.catchCause((cause) => {
@@ -276,24 +279,24 @@ const deliverBestEffortSyncEmail = (
         return Effect.interrupt;
       }
 
-      const typedError = Cause.findErrorOption(cause);
-      const err = Option.isSome(typedError)
-        ? typedError.value
+      const maybeError = Cause.findErrorOption(cause);
+      const error = Option.isSome(maybeError)
+        ? maybeError.value
         : new DomainSyncError({
             commandName,
             reason: `${step}: Unexpected defect: ${String(Cause.squash(cause))}`,
           });
-      const defect = Option.isNone(typedError) ? Cause.squash(cause) : undefined;
+      const defect = Option.isNone(maybeError) ? Cause.squash(cause) : undefined;
 
       return Effect.gen(function* () {
         yield* Metric.update(
           Metric.withAttributes(domainSyncErrorsCounter, {
-            command: err.commandName,
+            command: error.commandName,
           }),
           1,
         );
         yield* Effect.logError(
-          `Domain sync email side-effect failed for ${err.commandName}: ${err.reason}`,
+          `Domain sync email side-effect failed for ${error.commandName}: ${error.reason}`,
           ...(defect !== undefined ? [defect] : []),
         );
       });
@@ -373,10 +376,10 @@ const decodeCommandInput = <
     encoding === "decoded" ? schemas.decoded : schemas.wire;
   return Schema.decodeUnknownEffect(decoder)(raw).pipe(
     Effect.mapError(
-      (err) =>
+      (error) =>
         new DomainSyncError({
           commandName,
-          reason: `Payload decode failed: ${String(err)}`,
+          reason: `Payload decode failed: ${String(error)}`,
         }),
     ),
   );
@@ -389,18 +392,18 @@ const SyncErrorDetailsSchema = Schema.Struct({
 
 const decodeSyncErrorDetails = Schema.decodeUnknownOption(SyncErrorDetailsSchema);
 
-const formatSyncError = <E>(err: E): string => {
-  const details = decodeSyncErrorDetails(err);
+const formatSyncError = <E>(error: E): string => {
+  const details = decodeSyncErrorDetails(error);
 
-  return Option.isSome(details) ? `${details.value._tag}: ${details.value.reason}` : String(err);
+  return Option.isSome(details) ? `${details.value._tag}: ${details.value.reason}` : String(error);
 };
 
 const mapSyncError =
   (commandName: string, step: string) =>
-  <E>(err: E): DomainSyncError =>
+  <E>(error: E): DomainSyncError =>
     new DomainSyncError({
       commandName,
-      reason: `${step}: ${formatSyncError(err)}`,
+      reason: `${step}: ${formatSyncError(error)}`,
     });
 
 const whenPresent = <A, E>(
@@ -522,8 +525,10 @@ const syncCommandCore = (input: {
       store
         .applyAtVersion(mark, apply)
         .pipe(
-          Effect.mapError((err) =>
-            isDomainSyncError(err) ? err : mapSyncError(commandName, "applyAtVersion failed")(err),
+          Effect.mapError((error) =>
+            isDomainSyncError(error)
+              ? error
+              : mapSyncError(commandName, "applyAtVersion failed")(error),
           ),
         );
 
@@ -678,21 +683,28 @@ const syncCommandCore = (input: {
 
           const workspaceName = state._tag === "Active" ? state.name : workspaceId;
           const inviteUrl = `${appBase}/invite/${encodeURIComponent(invitationId)}?workspace=${encodeURIComponent(workspaceId)}&name=${encodeURIComponent(workspaceName)}`;
-          yield* deliverBestEffortSyncEmail(commandName, "workspaceInvitation email failed", () =>
-            mailer
-              .send({
-                email: {
-                  inviterName: input.actorEmail ?? input.actorUserId ?? "A workspace owner",
-                  inviteUrl,
-                  kind: "workspaceInvitation",
-                  role: invitation.role,
-                  workspaceName,
-                },
-                idempotencyKey: compositeKey("invite", workspaceId, invitationId, invitation.email),
-                to: invitation.email,
-              })
-              .pipe(step("workspaceInvitation email")),
-          );
+          yield* deliverBestEffortSyncEmail(commandName, {
+            step: "workspaceInvitation email failed",
+            send: () =>
+              mailer
+                .send({
+                  email: {
+                    inviterName: input.actorEmail ?? "A workspace owner",
+                    inviteUrl,
+                    kind: "workspaceInvitation",
+                    role: invitation.role,
+                    workspaceName,
+                  },
+                  idempotencyKey: compositeKey(
+                    "invite",
+                    workspaceId,
+                    invitationId,
+                    invitation.email,
+                  ),
+                  to: invitation.email,
+                })
+                .pipe(step("workspaceInvitation email")),
+          });
         }),
       );
 
@@ -778,13 +790,17 @@ const syncCommandCore = (input: {
         let hasRoom = true;
         const syncPause =
           state.paused === true
-            ? store.setTokenPaused(workspaceId, socialAccountId, true).pipe(step("setTokenPaused"))
-            : store.resumeToken(workspaceId, socialAccountId, limit).pipe(
-                step("resumeToken"),
-                Effect.map((resumed) => {
-                  hasRoom = resumed;
-                }),
-              );
+            ? store
+                .setTokenPaused({ workspaceId, accountRefId: socialAccountId, paused: true })
+                .pipe(step("setTokenPaused"))
+            : store
+                .resumeToken({ workspaceId, accountRefId: socialAccountId, maxAccounts: limit })
+                .pipe(
+                  step("resumeToken"),
+                  Effect.map((resumed) => {
+                    hasRoom = resumed;
+                  }),
+                );
         yield* retryTransientSync(() =>
           follow(
             store,
@@ -792,7 +808,11 @@ const syncCommandCore = (input: {
             syncPause.pipe(
               Effect.andThen(
                 vault
-                  .updateXAnalyticsOptIn(workspaceId, socialAccountId, state.xAnalyticsOptIn)
+                  .updateXAnalyticsOptIn({
+                    workspaceId,
+                    socialAccountId,
+                    enabled: state.xAnalyticsOptIn,
+                  })
                   .pipe(step("updateXAnalyticsOptIn")),
               ),
             ),
@@ -812,7 +832,7 @@ const syncCommandCore = (input: {
           }
 
           const { workspaceId } = state;
-          forgetSocialAccountPollingState(vault, workspaceId, socialAccountId);
+          forgetSocialAccountPollingState(vault, { workspaceId, accountRefId: socialAccountId });
           const mark = {
             // The login only repeats what the domain says, so a resend may finish what failed here.
             allowSameVersion: true,
@@ -826,11 +846,11 @@ const syncCommandCore = (input: {
           }
 
           // Read before deleting: revocation needs the token, and must run after the row is gone.
-          const stored = yield* vault
+          const maybeCredential = yield* vault
             .getSocialCredential(socialAccountId, { workspaceId })
             .pipe(Effect.option);
           const byoXApp =
-            Option.isSome(stored) && stored.value.platform === "x"
+            Option.isSome(maybeCredential) && maybeCredential.value.platform === "x"
               ? yield* vault
                   .getByoXAppCredentials(workspaceId)
                   .pipe(Effect.orElseSucceed(() => null))
@@ -854,7 +874,7 @@ const syncCommandCore = (input: {
               loginKind: linkedinLoginKind,
               maybePublicHttp,
               store,
-              stored,
+              stored: maybeCredential,
               vault,
               workspaceId,
             });
@@ -871,7 +891,7 @@ const syncCommandCore = (input: {
           }
 
           // Read before deleting: revocation needs the token, and must run after the row is gone.
-          const stored = yield* vault
+          const maybeCredential = yield* vault
             .getAdCredential(adAccountId, { workspaceId: state.workspaceId })
             .pipe(Effect.option);
           const deleted = yield* retryTransientSync(() =>
@@ -886,11 +906,11 @@ const syncCommandCore = (input: {
               vault.deleteCredential(state.workspaceId, adAccountId).pipe(step("deleteCredential")),
             ),
           );
-          if (!deleted || Option.isNone(stored) || Option.isNone(maybePublicHttp)) {
+          if (!deleted || Option.isNone(maybeCredential) || Option.isNone(maybePublicHttp)) {
             return;
           }
 
-          const { credentials, network, refreshToken } = stored.value;
+          const { credentials, network, refreshToken } = maybeCredential.value;
           if (network === "tiktok") {
             yield* revokeTikTokAdsTokenIfUnused({
               accessToken: credentials.accessToken,
@@ -947,7 +967,7 @@ const syncCommandCore = (input: {
           // Files registered before keys had to name their media keep the key they already have.
           if (
             existing?.objectKey !== state.storageKey &&
-            !isObjectKeyOfMedia(state.storageKey, workspaceId, mediaId)
+            !isObjectKeyOfMedia(state.storageKey, { workspaceId, mediaAssetId: mediaId })
           ) {
             return yield* new DomainSyncError({
               callerReason: `Peal can't use this storageKey. It must be the objectKey you got when you started the upload, which begins with workspaces/${workspaceId}/. Start a new upload and use the mediaId and objectKey you get.`,
@@ -1185,7 +1205,7 @@ const syncCommandCore = (input: {
           );
           const reviewUrl = `${appBase}/${encodeURIComponent(workspaceId)}/ads?proposal=${encodeURIComponent(proposalId)}`;
           const workspace = yield* committed.workspace(workspaceId);
-          const workspaceName = workspace._tag === "Active" ? workspace.name : workspaceId;
+          const workspaceName = workspace._tag === "Active" ? workspace.name : UNNAMED_WORKSPACE;
           yield* Effect.forEach(
             owners,
             (to) =>
@@ -1203,10 +1223,9 @@ const syncCommandCore = (input: {
                   return;
                 }
 
-                yield* deliverBestEffortSyncEmail(
-                  commandName,
-                  "adChangePendingApproval email failed",
-                  () =>
+                yield* deliverBestEffortSyncEmail(commandName, {
+                  step: "adChangePendingApproval email failed",
+                  send: () =>
                     mailer
                       .send({
                         email: adChangeApprovalEmail({
@@ -1220,7 +1239,7 @@ const syncCommandCore = (input: {
                         to,
                       })
                       .pipe(step("adChangePendingApproval email")),
-                );
+                });
               }),
             { concurrency: 4, discard: true },
           );
@@ -1440,19 +1459,19 @@ const provideBoundServices = (
 const recordSyncFailure = (
   binding: DomainSyncRuntimeBinding,
   headers: Headers.Headers,
-  err: DomainSyncError,
+  error: DomainSyncError,
   strictDomainSync: boolean,
   cause?: Schema.Top["Type"],
 ): Effect.Effect<void> =>
   Effect.gen(function* () {
     yield* Metric.update(
       Metric.withAttributes(domainSyncErrorsCounter, {
-        command: err.commandName,
+        command: error.commandName,
       }),
       1,
     );
     yield* Effect.logError(
-      `Domain sync side-effect failed for ${err.commandName}: ${err.reason}`,
+      `Domain sync side-effect failed for ${error.commandName}: ${error.reason}`,
       ...(cause !== undefined ? [cause] : []),
     );
     if (!strictDomainSync) {
@@ -1461,18 +1480,18 @@ const recordSyncFailure = (
 
     const requestSlot = yield* RequestDomainSyncSlot;
     if (requestSlot !== undefined && requestSlot.error === undefined) {
-      requestSlot.error = err;
+      requestSlot.error = error;
     } else {
       const syncId = headers[INTERNAL_DOMAIN_SYNC_HEADER];
       if (syncId !== undefined) {
         const mappedSlot = binding.syncSlots.get(syncId);
         if (mappedSlot !== undefined && mappedSlot.error === undefined) {
-          mappedSlot.error = err;
+          mappedSlot.error = error;
         }
       }
     }
 
-    return yield* Effect.die(err);
+    return yield* Effect.die(error);
   });
 
 /**
@@ -1554,12 +1573,12 @@ export const runSessionDomainSync = (input: {
         if (Cause.hasInterruptsOnly(cause)) {
           return Effect.interrupt;
         }
-        const typedError = Cause.findErrorOption(cause);
-        if (Option.isSome(typedError)) {
+        const maybeError = Cause.findErrorOption(cause);
+        if (Option.isSome(maybeError)) {
           return recordSyncFailure(
             binding,
             input.headers,
-            typedError.value,
+            maybeError.value,
             config.strictDomainSync,
           );
         }

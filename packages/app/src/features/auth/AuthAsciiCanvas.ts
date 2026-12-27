@@ -113,22 +113,29 @@ const getDecodedScenes = (): readonly [AsciiGrid, AsciiGrid] => {
   return cachedScenes;
 };
 
-const computeMetrics = (width: number, height: number, dpr: number): AsciiCanvasMetrics => {
+const computeMetrics = ({
+  dpr,
+  height,
+  width,
+}: {
+  readonly dpr: number;
+  readonly height: number;
+  readonly width: number;
+}): AsciiCanvasMetrics => {
   const safeWidth = Math.max(160, width);
   const safeHeight = Math.max(160, height);
-  const { drawHeight, drawWidth } = coverCanvas(
-    AUTH_ASCII_GRID,
-    AUTH_ASCII_CELL_ASPECT,
-    safeWidth,
-    safeHeight,
-  );
+  const { drawHeight, drawWidth } = coverCanvas(AUTH_ASCII_GRID, {
+    cellAspect: AUTH_ASCII_CELL_ASPECT,
+    height: safeHeight,
+    width: safeWidth,
+  });
 
   const cellWidth = drawWidth / AUTH_ASCII_COLS;
   const cellHeight = drawHeight / AUTH_ASCII_ROWS;
   const offsetX = (safeWidth - drawWidth) * 0.5;
   // Bias slightly upward so the sculpture frames cleanly above the bottom editorial statement
   const offsetY = (safeHeight - drawHeight) * 0.36;
-  const fontSize = clamp(cellHeight * 0.84, 8.5, 11.5);
+  const fontSize = clamp(cellHeight * 0.84, { max: 11.5, min: 8.5 });
 
   return {
     cellHeight,
@@ -142,7 +149,10 @@ const computeMetrics = (width: number, height: number, dpr: number): AsciiCanvas
   };
 };
 
-const computeRadialBoost = (nx: number, ny: number, frame: FrameState): number => {
+const computeRadialBoost = (
+  frame: FrameState,
+  { nx, ny }: { readonly nx: number; readonly ny: number },
+): number => {
   if (frame.isStatic) {
     return 0;
   }
@@ -157,10 +167,12 @@ const computeRadialBoost = (nx: number, ny: number, frame: FrameState): number =
 };
 
 const computePointerBoost = (
-  col: number,
-  row: number,
-  metrics: AsciiCanvasMetrics,
   pointer: PointerState,
+  {
+    col,
+    metrics,
+    row,
+  }: { readonly col: number; readonly metrics: AsciiCanvasMetrics; readonly row: number },
 ): number => {
   if (pointer.energy <= 0.02) {
     return 0;
@@ -174,17 +186,26 @@ const computePointerBoost = (
 };
 
 const evaluateCell = (
-  col: number,
-  row: number,
-  nx: number,
-  ny: number,
   frame: FrameState,
-  metrics: AsciiCanvasMetrics,
-  pointer: PointerState,
+  {
+    col,
+    metrics,
+    nx,
+    ny,
+    pointer,
+    row,
+  }: {
+    readonly col: number;
+    readonly metrics: AsciiCanvasMetrics;
+    readonly nx: number;
+    readonly ny: number;
+    readonly pointer: PointerState;
+    readonly row: number;
+  },
 ): CellEvaluation | undefined => {
-  const t = frame.isStatic ? 0 : frame.elapsed * 0.72;
-  const waveX = Math.sin(ny * 4.6 - t * 0.58) * 1.45 + Math.cos(nx * 3.4 + t * 0.36) * 0.85;
-  const waveY = Math.sin(nx * 4.4 - t * 0.62) * 0.82 + Math.cos(ny * 2.6 + t * 0.42) * 0.46;
+  const time = frame.isStatic ? 0 : frame.elapsed * 0.72;
+  const waveX = Math.sin(ny * 4.6 - time * 0.58) * 1.45 + Math.cos(nx * 3.4 + time * 0.36) * 0.85;
+  const waveY = Math.sin(nx * 4.4 - time * 0.62) * 0.82 + Math.cos(ny * 2.6 + time * 0.42) * 0.46;
 
   const sampleA = sampleAsciiGrid(frame.sceneA, AUTH_ASCII_GRID, col + waveX, row + waveY);
   const sampleB = sampleAsciiGrid(frame.sceneB, AUTH_ASCII_GRID, col + waveX, row + waveY);
@@ -194,23 +215,26 @@ const evaluateCell = (
   }
 
   // Feather cleanly at the bottom edge so the editorial lockup reads effortlessly
-  const bottomFeather = smoothstep(0.95, 0.74, ny);
+  const bottomFeather = smoothstep(ny, { end: 0.74, start: 0.95 });
   let effectiveLevel = blendedLevel * 1.16 * bottomFeather;
   if (effectiveLevel < 0.42) {
     return undefined;
   }
 
   effectiveLevel +=
-    computeRadialBoost(nx, ny, frame) * Math.min(1, effectiveLevel / 4.2) +
-    computePointerBoost(col, row, metrics, pointer);
+    computeRadialBoost(frame, { nx, ny }) * Math.min(1, effectiveLevel / 4.2) +
+    computePointerBoost(pointer, { col, metrics, row });
 
-  const clampedLevel = clamp(Math.round(effectiveLevel), 0, 15);
+  const clampedLevel = clamp(Math.round(effectiveLevel), { max: 15, min: 0 });
   if (clampedLevel <= 0) {
     return undefined;
   }
 
   const tone = frame.morphWeight < 0.5 ? sampleA.tone : sampleB.tone;
-  const alphaTier = clamp(Math.floor((clampedLevel / 15.2) * ALPHA_TIERS), 0, ALPHA_TIERS - 1);
+  const alphaTier = clamp(Math.floor((clampedLevel / 15.2) * ALPHA_TIERS), {
+    max: ALPHA_TIERS - 1,
+    min: 0,
+  });
 
   return {
     bucket: tone * ALPHA_TIERS + alphaTier,
@@ -231,20 +255,23 @@ const fillBuckets = (
     const rowOffset = row * AUTH_ASCII_COLS;
 
     for (let col = 0; col < AUTH_ASCII_COLS; col += 1) {
-      const evaluated = evaluateCell(
+      const evaluated = evaluateCell(frame, {
         col,
-        row,
-        col / (AUTH_ASCII_COLS - 1),
-        ny,
-        frame,
         metrics,
+        nx: col / (AUTH_ASCII_COLS - 1),
+        ny,
         pointer,
-      );
+        row,
+      });
       if (evaluated === undefined) {
         continue;
       }
 
-      addGlyph(buckets, evaluated.bucket, rowOffset + col, evaluated.glyphCode);
+      addGlyph(buckets, {
+        bucket: evaluated.bucket,
+        cell: rowOffset + col,
+        level: evaluated.glyphCode,
+      });
     }
   }
 };
@@ -253,15 +280,15 @@ const isReducedMotionPreferred = (): boolean =>
   "matchMedia" in globalThis && globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const startAuthAsciiFieldEngine = (canvas: HTMLCanvasElement): (() => void) => {
-  const ctx = canvas.getContext("2d");
-  if (ctx === null) {
+  const context = canvas.getContext("2d");
+  if (context === null) {
     return () => undefined;
   }
 
   const [sceneA, sceneB] = getDecodedScenes();
   const buckets = createGlyphBuckets(BUCKET_COUNT, AUTH_ASCII_CELLS);
   const pointer: PointerState = { energy: 0, x: 0, y: 0 };
-  let metrics = computeMetrics(480, 640, 1);
+  let metrics = computeMetrics({ dpr: 1, height: 640, width: 480 });
   let rafId = 0;
   let lastRenderMs = 0;
   let startMs = performance.now();
@@ -272,7 +299,11 @@ const startAuthAsciiFieldEngine = (canvas: HTMLCanvasElement): (() => void) => {
   const resize = (): void => {
     const rect = canvas.getBoundingClientRect();
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
-    metrics = computeMetrics(Math.round(rect.width), Math.round(rect.height), dpr);
+    metrics = computeMetrics({
+      dpr,
+      height: Math.round(rect.height),
+      width: Math.round(rect.width),
+    });
     canvas.width = Math.round(metrics.width * dpr);
     canvas.height = Math.round(metrics.height * dpr);
   };
@@ -292,15 +323,15 @@ const startAuthAsciiFieldEngine = (canvas: HTMLCanvasElement): (() => void) => {
       sceneB,
     };
 
-    ctx.setTransform(metrics.dpr, 0, 0, metrics.dpr, 0, 0);
-    ctx.clearRect(0, 0, metrics.width, metrics.height);
-    ctx.font = `500 ${metrics.fontSize.toFixed(1)}px "Geist Mono", "JetBrains Mono", ui-monospace, Menlo, monospace`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
+    context.setTransform(metrics.dpr, 0, 0, metrics.dpr, 0, 0);
+    context.clearRect(0, 0, metrics.width, metrics.height);
+    context.font = `500 ${metrics.fontSize.toFixed(1)}px "Geist Mono", "JetBrains Mono", ui-monospace, Menlo, monospace`;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
 
     fillBuckets(buckets, frame, metrics, pointer);
     drawGlyphBuckets(
-      ctx,
+      context,
       buckets,
       isDarkNow() ? DARK_PALETTE : LIGHT_PALETTE,
       AUTH_ASCII_COLS,

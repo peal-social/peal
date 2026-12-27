@@ -10,6 +10,7 @@ import { getJobStatus, uploadVideo } from "@distilled.cloud/bluesky/bsky-video";
 import * as BlueskyCredentials from "@distilled.cloud/bluesky/Credentials";
 import * as BlueskyRetry from "@distilled.cloud/bluesky/Retry";
 import { blueskyHandlesIn, extractBlueskyFacets } from "@peal/shared/PostText";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -31,8 +32,7 @@ export { extractBlueskyFacets, type BlueskyFacet } from "@peal/shared/PostText";
 
 const makeBlueskySessionLayer = (
   accessJwt: Redacted.Redacted<string>,
-  did: string,
-  service?: string,
+  { did, service }: { readonly did: string; readonly service?: string | undefined },
 ) =>
   Layer.succeed(
     BlueskyCredentials.Credentials,
@@ -152,7 +152,7 @@ const resolveMentions = (input: {
       ).pipe(
         Effect.map(({ did }) => [[handle, did]] as const),
         Effect.catchIf(
-          (err) => err.kind === "content_rejected" || !isNeeded,
+          (error) => error.kind === "content_rejected" || !isNeeded,
           () => Effect.succeed([]),
         ),
       ),
@@ -178,7 +178,7 @@ const resolveMentions = (input: {
 /** Everyone a thread mentions, once it is sure that the people who may reply are among them. */
 const mentionsOf = (
   { targetOptions, text, threadParts = [] }: PublishPostInput,
-  creds: ReturnType<typeof makeBlueskySessionLayer>,
+  credentials: ReturnType<typeof makeBlueskySessionLayer>,
   httpClient: HttpClient.HttpClient,
 ) =>
   Effect.gen(function* () {
@@ -187,7 +187,7 @@ const mentionsOf = (
       targetOptions.replies === "limited" &&
       targetOptions.replyMentioned === true;
     const mentions = yield* resolveMentions({
-      creds,
+      creds: credentials,
       httpClient,
       isNeeded,
       texts: [text, ...threadParts],
@@ -328,15 +328,14 @@ export const makeBlueskyAdapter = ({
   uploadClient,
 }: BlueskyHttpClients): SocialPlatformAdapter => ({
   fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
-    const creds = makeBlueskySessionLayer(
-      credentials.accessToken,
-      credentials.externalAccountId,
-      credentials.serviceUrl,
-    );
+    const credentialsLayer = makeBlueskySessionLayer(credentials.accessToken, {
+      did: credentials.externalAccountId,
+      service: credentials.serviceUrl,
+    });
 
     const feed = yield* runDistilled(
       "bluesky",
-      creds,
+      credentialsLayer,
       apiClient,
       getAuthorFeed({
         actor: credentials.externalAccountId,
@@ -377,13 +376,12 @@ export const makeBlueskyAdapter = ({
 
   publish: Effect.fn(function* (input) {
     yield* requireValidOptions(input);
-    const creds = makeBlueskySessionLayer(
-      input.credentials.accessToken,
-      input.credentials.externalAccountId,
-      input.credentials.serviceUrl,
-    );
+    const credentials = makeBlueskySessionLayer(input.credentials.accessToken, {
+      did: input.credentials.externalAccountId,
+      service: input.credentials.serviceUrl,
+    });
 
-    const mentions = yield* mentionsOf(input, creds, apiClient);
+    const mentions = yield* mentionsOf(input, credentials, apiClient);
     const nowMs = yield* Clock.currentTimeMillis;
     const createdAt = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
     const linkCard = input.linkCard;
@@ -422,7 +420,7 @@ export const makeBlueskyAdapter = ({
         );
         const uploadRes = yield* runPrePublishDistilled(
           "bluesky",
-          creds,
+          credentials,
           uploadClient,
           uploadVideo({
             body: bytes,
@@ -440,7 +438,7 @@ export const makeBlueskyAdapter = ({
             poll: () =>
               runPrePublishDistilled(
                 "bluesky",
-                creds,
+                credentials,
                 apiClient,
                 getJobStatus({ jobId: uploadRes.jobId }),
               ).pipe(
@@ -489,7 +487,7 @@ export const makeBlueskyAdapter = ({
           video: blob,
         };
       }
-      if (imageAssets.length > 0) {
+      if (Array.isReadonlyArrayNonEmpty(imageAssets)) {
         const uploadedImages = yield* Effect.forEach(
           imageAssets.slice(0, 4),
           (asset) =>
@@ -504,7 +502,7 @@ export const makeBlueskyAdapter = ({
               );
               const blobRes = yield* runPrePublishDistilled(
                 "bluesky",
-                creds,
+                credentials,
                 uploadClient,
                 uploadBlob({
                   body: bytes,
@@ -575,7 +573,7 @@ export const makeBlueskyAdapter = ({
       text: input.text,
     };
     const root = yield* createPost({
-      creds,
+      creds: credentials,
       did,
       disableQuotes,
       httpClient: apiClient,
@@ -588,11 +586,11 @@ export const makeBlueskyAdapter = ({
     let parentRef = root.ref;
     const threadStartedMs = yield* Clock.currentTimeMillis;
 
-    for (const [idx, part] of (input.threadParts ?? []).entries()) {
+    for (const [index, part] of (input.threadParts ?? []).entries()) {
       const elapsedMs = (yield* Clock.currentTimeMillis) - threadStartedMs;
       if (elapsedMs > THREAD_BUDGET_MS) {
         warnings.push(
-          `Root post published to Bluesky, but the server was too slow to take the thread from reply #${String(idx + 2)} on`,
+          `Root post published to Bluesky, but the server was too slow to take the thread from reply #${String(index + 2)} on`,
         );
         break;
       }
@@ -609,7 +607,7 @@ export const makeBlueskyAdapter = ({
       };
       // The first post decides who may reply to the whole thread. Quotes are up to each post.
       const replyExit = yield* createPost({
-        creds,
+        creds: credentials,
         did,
         disableQuotes,
         httpClient: apiClient,
@@ -620,7 +618,7 @@ export const makeBlueskyAdapter = ({
       if (replyExit._tag === "Failure") {
         // Mid-thread retry safety: preserve root post success instead of double-posting root on retry.
         warnings.push(
-          `Root post published to Bluesky, but thread reply #${String(idx + 2)} failed: ${replyExit.failure.reason}`,
+          `Root post published to Bluesky, but thread reply #${String(index + 2)} failed: ${replyExit.failure.reason}`,
         );
         break;
       }
@@ -652,15 +650,14 @@ export const makeBlueskyAdapter = ({
       });
     }
 
-    const creds = makeBlueskySessionLayer(
-      credentials.accessToken,
-      credentials.externalAccountId,
-      credentials.serviceUrl,
-    );
+    const credentialsLayer = makeBlueskySessionLayer(credentials.accessToken, {
+      did: credentials.externalAccountId,
+      service: credentials.serviceUrl,
+    });
 
     const record = yield* runDistilled(
       "bluesky",
-      creds,
+      credentialsLayer,
       apiClient,
       getRecord({
         collection: parsed.collection,

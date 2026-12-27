@@ -108,23 +108,9 @@ const BROWSER_TEAR_E2E_FILES: ReadonlySet<string> = new Set([
   "packages/e2e/tsconfig.json",
   "packages/e2e/test/app-browser.system.ts",
   "packages/e2e/test/app-bundle.browser.ts",
+  "packages/e2e/test/app-server.browser.ts",
   "packages/e2e/test/replay-masking.browser.ts",
 ]);
-
-export const LIVE_POSTGRES_TEST_FILES = [
-  "packages/e2e/test/postgres-persistence.test.ts",
-  "packages/server/test/analytics-retention-prefilter-postgres.test.ts",
-  "packages/server/test/emptied-logs.test.ts",
-  "packages/server/test/emptied-logs-postgres.test.ts",
-  "packages/server/test/domain-retention-narrowing-postgres.test.ts",
-  "packages/server/test/one-post-reads-postgres.test.ts",
-  "packages/server/test/postgres-platform-store.test.ts",
-  "packages/server/test/auth-2fa-and-delete-user.test.ts",
-  "packages/server/test/publish-lapsed-logins-postgres.test.ts",
-  "packages/server/test/readiness.test.ts",
-  "packages/server/test/restore-runbook-access.test.ts",
-  "packages/server/test/restore-runbook-posts.test.ts",
-] as const;
 
 interface RawWorkspaceNode {
   readonly depNames: readonly string[];
@@ -562,13 +548,7 @@ const addPostgresStep = (
   }
 
   steps.push({
-    cmd: [
-      "bun",
-      "test",
-      "--preload",
-      "./packages/utils/src/test-preload.ts",
-      ...LIVE_POSTGRES_TEST_FILES,
-    ],
+    cmd: ["bun", "run", "test:postgres"],
     env: { PEAL_TEST_POSTGRES_URL: postgresUrl },
     id: "postgres",
     label: "postgres-persistence (PostgreSQL 18 live E2E & server suites)",

@@ -21,6 +21,15 @@ const readableSize = (bytes: number): string =>
     ? `${String(Math.round(bytes / 1_000_000))} MB`
     : `${String(Math.round(bytes / 1000))} KB`;
 
+const tooManyFiles = (message: string): string => {
+  const allowed = countOf(Number(/at most (\d+)/iu.exec(message)?.[1] ?? 1), "file");
+  const fileType = FILE_TYPE_NAMES.get(message.split(" ")[0] ?? "");
+
+  return fileType === undefined
+    ? `Attach at most ${allowed}.`
+    : `A post with ${fileType} takes at most ${allowed}.`;
+};
+
 interface IssueFacts {
   /** The numbers in the validator's sentence, in order. */
   readonly first: number;
@@ -46,10 +55,20 @@ const PLAIN_MESSAGES = new Map<string, (facts: IssueFacts) => string>([
         : `The file is over ${readableSize(first)}.`,
   ],
   ["media_required", () => "Add an image or a video."],
-  ["mixed_media_kinds", () => "Images and videos can't go in the same post."],
+  ["mixed_media_kinds", () => "Images, videos and PDFs can't go in the same post."],
   ["text_too_long", ({ first, second }) => `${countOf(first - second, "character")} too long.`],
+  [
+    "tiktok_branded_content_cannot_be_private",
+    () => "Branded content can't be visible only to you. Pick another audience.",
+  ],
+  [
+    "tiktok_commercial_disclosure_incomplete",
+    () => "Say if the content promotes your brand, a third party, or both.",
+  ],
+  ["tiktok_privacy_level_required", () => "Select an audience."],
   ["too_many_hashtags", ({ first }) => `Use at most ${countOf(first, "hashtag")}.`],
   ["too_many_links", ({ first }) => `Use at most ${countOf(first, "link")}.`],
+  ["too_many_media", ({ message }) => tooManyFiles(message)],
   ["too_many_mentions", ({ first }) => `Use at most ${countOf(first, "mention")}.`],
   ["too_many_videos", ({ first }) => `Attach at most ${countOf(first, "video")}.`],
   [

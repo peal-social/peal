@@ -5,11 +5,12 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
-import { WorkspaceConnectionsSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
+import { workspaceConnectionsSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
 import type { SampleWorkspace } from "../src/state/WorkspaceData.ts";
 import { makeEmptyWorkspaceRecord } from "../src/state/WorkspaceData.ts";
 
 const ProbeMessage = UiSchema.TaggedEnum({ Noop: {} });
+
 const noop = () => ProbeMessage.Noop();
 
 const workspaceWith = (overrides: Partial<SampleWorkspace>): SampleWorkspace => ({
@@ -25,6 +26,7 @@ const workspaceWith = (overrides: Partial<SampleWorkspace>): SampleWorkspace => 
       xAnalyticsOptIn: false,
     },
   ],
+  sections: { failed: [], loaded: ["connections", "entitlements"] },
   ...overrides,
 });
 
@@ -34,7 +36,7 @@ const connectionsScene = (workspace: SampleWorkspace, serverBillingEnabled = tru
       init: ($) => $.set(null),
       update: { Noop: ($) => $.model },
       view: (h) =>
-        WorkspaceConnectionsSettingsView(h, {
+        workspaceConnectionsSettingsView(h, {
           healthFilter: "all",
           onChangeHealthFilter: noop,
           onChangePlatformFilter: noop,
@@ -70,6 +72,16 @@ describe("X stats switch", () => {
     }),
   );
 
+  it.effect("isn't refused because of a plan that hasn't loaded", () =>
+    Effect.gen(function* () {
+      const scene = yield* connectionsScene(
+        workspaceWith({ sections: { failed: ["entitlements"], loaded: ["connections"] } }),
+      );
+      scene.expect(xStats).toHaveAttribute("aria-disabled", false);
+      scene.expect(reason).toBeAbsent();
+    }),
+  );
+
   it.effect("can still be turned off there", () =>
     Effect.gen(function* () {
       const { connections } = workspaceWith({});
@@ -96,6 +108,23 @@ describe("X stats switch", () => {
         scene.expect(xStats).toHaveAttribute("aria-disabled", false);
         scene.expect(reason).toBeAbsent();
       }
+    }),
+  );
+});
+
+describe("connections list", () => {
+  it.effect("shows two accounts that have the same name", () =>
+    Effect.gen(function* () {
+      const { connections } = workspaceWith({});
+      const scene = yield* connectionsScene(
+        workspaceWith({
+          connections: connections.flatMap((connection) => [
+            connection,
+            { ...connection, id: "conn_li", platform: "linkedin" as const },
+          ]),
+        }),
+      );
+      scene.expect(HtmlLocator.role("button", { name: "Actions for Northstar" })).toHaveCount(2);
     }),
   );
 });

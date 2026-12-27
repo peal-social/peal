@@ -50,8 +50,8 @@ const WEBHOOK_SECRET = "whsec_settle";
 const wsId = WorkspaceId.make("ws_settle");
 const utf8Decoder = new TextDecoder();
 
-const routeOf = (req: HttpClientRequest.HttpClientRequest): string =>
-  `${req.method} ${new URL(req.url).pathname}`;
+const routeOf = (request: HttpClientRequest.HttpClientRequest): string =>
+  `${request.method} ${new URL(request.url).pathname}`;
 
 const readBody = (body: HttpBody.HttpBody): string =>
   body._tag === "Uint8Array" ? utf8Decoder.decode(body.body) : "";
@@ -216,20 +216,20 @@ const makeFakeStripe = () => {
     status: state.subscriptionStatus,
   });
 
-  const answer = (req: HttpClientRequest.HttpClientRequest): FakeReply => {
-    const url = new URL(req.url);
+  const answer = (request: HttpClientRequest.HttpClientRequest): FakeReply => {
+    const url = new URL(request.url);
     const params = new URLSearchParams([
       ...url.searchParams,
-      ...new URLSearchParams(readBody(req.body)),
+      ...new URLSearchParams(readBody(request.body)),
     ]);
-    const route = routeOf(req);
+    const route = routeOf(request);
     state.requests.push(route);
 
     if (state.outage(route)) {
       return refuse(503, { message: "Stripe temporarily unavailable" });
     }
 
-    const key = req.headers["idempotency-key"] ?? "";
+    const key = request.headers["idempotency-key"] ?? "";
     if (key !== "" && (bodyOfKey.get(key) ?? params.toString()) !== params.toString()) {
       return refuse(400, {
         message: "Keys for idempotent requests can only be used with the same parameters",
@@ -249,7 +249,7 @@ const makeFakeStripe = () => {
     }
 
     if (url.pathname === `/v1/subscriptions/${SUBSCRIPTION}`) {
-      if (req.method === "GET") {
+      if (request.method === "GET") {
         return reply(subscriptionJson());
       }
       if (state.subscriptionStatus === "canceled") {
@@ -279,7 +279,7 @@ const makeFakeStripe = () => {
       (item) => url.pathname === `/v1/subscriptions/${item.id}`,
     );
     if (other !== undefined) {
-      if (req.method === "DELETE") {
+      if (request.method === "DELETE") {
         other.status = "canceled";
         other.comment = params.get("cancellation_details[comment]");
       }
@@ -321,7 +321,7 @@ const makeFakeStripe = () => {
     }
 
     if (url.pathname === `/v1/customers/${CUSTOMER}/balance_transactions`) {
-      if (req.method === "GET") {
+      if (request.method === "GET") {
         const since = Number(params.get("created[gte]"));
         const start =
           state.balanceChanges.findIndex((item) => item.id === params.get("starting_after")) + 1;
@@ -478,8 +478,8 @@ const makeFakeStripe = () => {
     return reply({});
   };
 
-  const layer = PublicHttpFake((req) =>
-    Effect.suspend(() => state.before(routeOf(req))).pipe(Effect.map(() => answer(req))),
+  const layer = PublicHttpFake((request) =>
+    Effect.suspend(() => state.before(routeOf(request))).pipe(Effect.map(() => answer(request))),
   );
 
   const balance = () => state.balanceChanges.reduce((sum, change) => sum + change.amount, 0);
@@ -611,11 +611,17 @@ const enqueueErasure = Effect.gen(function* () {
   });
 });
 
-const deliverWebhook = (id: string, type: string, object: Schema.Json) =>
+const deliverWebhook = (
+  id: string,
+  { object, type }: { readonly object: Schema.Json; readonly type: string },
+) =>
   Effect.gen(function* () {
     const rawBody = JSON.stringify({ created: 5000, data: { object }, id, type });
     const nowSec = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-    const signatureHeader = yield* signStripeWebhookPayload(rawBody, WEBHOOK_SECRET, nowSec);
+    const signatureHeader = yield* signStripeWebhookPayload(rawBody, {
+      secret: WEBHOOK_SECRET,
+      timestampSeconds: nowSec,
+    });
 
     return yield* processStripeWebhook({ rawBody, signatureHeader });
   });
@@ -894,7 +900,7 @@ describe("Workspace erasure and Stripe", () => {
       }
 
       // The fifth attempt is claimed, then its worker disappears.
-      expect((yield* store.claimDueJobs("erasure", 1))[0]?.attempts).toBe(5);
+      expect((yield* store.claimDueJobs("erasure", { limit: 1 }))[0]?.attempts).toBe(5);
       state.outage = () => false;
       yield* TestClock.adjust("5 minutes");
       expect((yield* runErasureOnce()).erasedWorkspaces).toBe(0);
@@ -1028,11 +1034,14 @@ describe("Workspace erasure and Stripe", () => {
       const store = yield* OperationalStore;
       state.subscriptionStatus = "canceled";
 
-      const outcome = yield* deliverWebhook("evt_late_update", "customer.subscription.updated", {
-        customer: CUSTOMER,
-        id: SUBSCRIPTION,
-        metadata: { workspaceId: wsId },
-        status: "active",
+      const outcome = yield* deliverWebhook("evt_late_update", {
+        object: {
+          customer: CUSTOMER,
+          id: SUBSCRIPTION,
+          metadata: { workspaceId: wsId },
+          status: "active",
+        },
+        type: "customer.subscription.updated",
       });
 
       expect(outcome.handled).toBe(false);
@@ -1075,10 +1084,13 @@ describe("Workspace erasure and Stripe", () => {
       expect((yield* runErasureOnce()).erasedWorkspaces).toBe(1);
 
       for (const type of ["invoice.paid", "invoice.payment_failed"]) {
-        const outcome = yield* deliverWebhook(`evt_late_${type}`, type, {
-          customer: CUSTOMER,
-          id: "in_late",
-          metadata: { workspaceId: wsId },
+        const outcome = yield* deliverWebhook(`evt_late_${type}`, {
+          object: {
+            customer: CUSTOMER,
+            id: "in_late",
+            metadata: { workspaceId: wsId },
+          },
+          type,
         });
         expect(outcome.handled).toBe(false);
       }
@@ -1096,30 +1108,39 @@ const deliverSubscriptionUpdate = (
   id: string,
   state: { readonly priceId: string; readonly subscriptionStatus: string },
 ) =>
-  deliverWebhook(id, "customer.subscription.updated", {
-    customer: CUSTOMER,
-    id: SUBSCRIPTION,
-    items: { data: [{ id: "si_1", price: { id: state.priceId } }] },
-    metadata: { workspaceId: wsId },
-    status: state.subscriptionStatus,
+  deliverWebhook(id, {
+    object: {
+      customer: CUSTOMER,
+      id: SUBSCRIPTION,
+      items: { data: [{ id: "si_1", price: { id: state.priceId } }] },
+      metadata: { workspaceId: wsId },
+      status: state.subscriptionStatus,
+    },
+    type: "customer.subscription.updated",
   });
 
 const deliverSubscriptionDeleted = (id: string) =>
-  deliverWebhook(id, "customer.subscription.deleted", {
-    customer: CUSTOMER,
-    id: SUBSCRIPTION,
-    metadata: { workspaceId: wsId },
-    status: "canceled",
+  deliverWebhook(id, {
+    object: {
+      customer: CUSTOMER,
+      id: SUBSCRIPTION,
+      metadata: { workspaceId: wsId },
+      status: "canceled",
+    },
+    type: "customer.subscription.deleted",
   });
 
 const deliverInvoicePaid = (id: string) =>
-  deliverWebhook(id, "invoice.paid", {
-    customer: CUSTOMER,
-    id: "in_paid",
-    parent: {
-      subscription_details: { metadata: { workspaceId: wsId }, subscription: SUBSCRIPTION },
+  deliverWebhook(id, {
+    object: {
+      customer: CUSTOMER,
+      id: "in_paid",
+      parent: {
+        subscription_details: { metadata: { workspaceId: wsId }, subscription: SUBSCRIPTION },
+      },
+      status: "paid",
     },
-    status: "paid",
+    type: "invoice.paid",
   });
 
 const tierNow = Effect.gen(function* () {
@@ -1498,11 +1519,14 @@ describe("Withdrawal and Stripe", () => {
       expect(new Set(state.refundedPayments).size).toBe(1);
 
       // The end of the plan and a deletion later add nothing.
-      const outcome = yield* deliverWebhook("evt_withdrawn", "customer.subscription.deleted", {
-        customer: CUSTOMER,
-        id: SUBSCRIPTION,
-        metadata: { workspaceId: wsId },
-        status: "canceled",
+      const outcome = yield* deliverWebhook("evt_withdrawn", {
+        object: {
+          customer: CUSTOMER,
+          id: SUBSCRIPTION,
+          metadata: { workspaceId: wsId },
+          status: "canceled",
+        },
+        type: "customer.subscription.deleted",
       });
       expect(outcome.handled).toBe(true);
       yield* enqueueErasure;
@@ -1631,14 +1655,17 @@ describe("A second Stripe subscription", () => {
     subscription: EXTRA,
   };
   const deliverPaidCheckout = (id: string) =>
-    deliverWebhook(id, "checkout.session.completed", {
-      client_reference_id: wsId,
-      customer: "cus_extra",
-      id: "cs_extra",
-      metadata: { planTier: "scale", workspaceId: wsId },
-      payment_status: "paid",
-      status: "complete",
-      subscription: EXTRA,
+    deliverWebhook(id, {
+      object: {
+        client_reference_id: wsId,
+        customer: "cus_extra",
+        id: "cs_extra",
+        metadata: { planTier: "scale", workspaceId: wsId },
+        payment_status: "paid",
+        status: "complete",
+        subscription: EXTRA,
+      },
+      type: "checkout.session.completed",
     });
   const billingNow = Effect.gen(function* () {
     const store = yield* OperationalStore;
@@ -1667,11 +1694,14 @@ describe("A second Stripe subscription", () => {
       expect(failed._tag).toBe("Failure");
       state.outage = () => false;
       yield* deliverPaidCheckout("evt_extra_paid");
-      yield* deliverWebhook("evt_extra_created", "customer.subscription.created", {
-        customer: "cus_extra",
-        id: EXTRA,
-        metadata: { planTier: "scale", workspaceId: wsId },
-        status: "active",
+      yield* deliverWebhook("evt_extra_created", {
+        object: {
+          customer: "cus_extra",
+          id: EXTRA,
+          metadata: { planTier: "scale", workspaceId: wsId },
+          status: "active",
+        },
+        type: "customer.subscription.created",
       });
       yield* drain;
 
@@ -1700,13 +1730,16 @@ describe("A second Stripe subscription", () => {
       expect(state.otherSubscriptions[0]?.status).toBe("canceled");
 
       addInvoice(extraMonth);
-      yield* deliverWebhook("evt_extra_settled", "invoice.paid", {
-        customer: "cus_extra",
-        id: "in_1",
-        parent: {
-          subscription_details: { metadata: { workspaceId: wsId }, subscription: EXTRA },
+      yield* deliverWebhook("evt_extra_settled", {
+        object: {
+          customer: "cus_extra",
+          id: "in_1",
+          parent: {
+            subscription_details: { metadata: { workspaceId: wsId }, subscription: EXTRA },
+          },
+          status: "paid",
         },
-        status: "paid",
+        type: "invoice.paid",
       });
 
       expect(state.refundedPayments).toEqual(["pi_in_1"]);

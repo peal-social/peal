@@ -159,12 +159,26 @@
   max-height: calc(100dvh - 1.5rem);
 }
 
+/* From `sm` the dialog hangs 5rem below the top of the window, so its cap leaves that room too. */
+@media (width >= 40rem) {
+  [data-viewport-cap~="modal-panel"] {
+    max-height: calc(100dvh - 5.75rem);
+  }
+}
+
 [data-viewport-cap~="modal-safe-bottom"] {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 
 [data-viewport-cap~="palette-panel"] {
-  max-height: calc(100dvh - 2.5rem);
+  max-height: calc(100dvh - 2rem);
+}
+
+/* From `sm` the palette starts 15vh down, so the cap leaves that offset out */
+@media (min-width: 40rem) {
+  [data-viewport-cap~="palette-panel"] {
+    max-height: calc(85dvh - 1.5rem);
+  }
 }
 
 [data-viewport-cap~="popover-scroll"] {

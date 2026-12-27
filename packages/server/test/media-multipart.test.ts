@@ -30,12 +30,15 @@ const wsId = WorkspaceId.make("ws_media_1");
 const ownerId = UserId.make("usr_media_owner");
 
 const InitResponseSchema = Schema.Struct({ data: InitiateMediaUploadDto });
+
 const ResignResponseSchema = Schema.Struct({
   data: Schema.Struct({
     parts: Schema.Array(Schema.Struct({ partNumber: Schema.Int, uploadUrl: Schema.String })),
   }),
 });
+
 const ReadyResponseSchema = Schema.Struct({ data: MediaReadyDto });
+
 const FromUrlResponseSchema = Schema.Struct({
   data: Schema.Struct({
     mediaId: Schema.String,

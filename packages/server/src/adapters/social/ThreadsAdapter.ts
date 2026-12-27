@@ -24,11 +24,20 @@ import {
   runPrePublishDistilled,
 } from "./SocialAdapter.ts";
 
-const resolveThreadsPermalink = (
-  handleSlug: string,
-  mediaId: string,
-  meta?: { readonly permalink?: string | undefined; readonly shortcode?: string | undefined },
-): string => {
+const resolveThreadsPermalink = ({
+  handleSlug,
+  mediaId,
+  meta,
+}: {
+  readonly handleSlug: string;
+  readonly mediaId: string;
+  readonly meta?:
+    | {
+        readonly permalink?: string | undefined;
+        readonly shortcode?: string | undefined;
+      }
+    | undefined;
+}): string => {
   if (meta?.permalink !== undefined && meta.permalink.length > 0) {
     return meta.permalink;
   }
@@ -65,13 +74,13 @@ const threadsPostFields = (targetOptions: PublishPostInput["targetOptions"]) => 
  */
 export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPlatformAdapter => ({
   fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
-    const creds = ThreadsCredentials.fromAccessToken({
+    const credentialsLayer = ThreadsCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });
 
     const response = yield* runDistilled(
       "threads",
-      creds,
+      credentialsLayer,
       httpClient,
       listUserThreads({
         fields: ["id", "permalink", "shortcode", "timestamp"],
@@ -95,15 +104,15 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
             metric: ["views", "likes", "replies", "reposts", "quotes", "shares"],
             threads_media_id: id,
           }).pipe(
-            Effect.provide(creds),
+            Effect.provide(credentialsLayer),
             Effect.provideService(HttpClient.HttpClient, httpClient),
             Effect.orElseSucceed(() => ({ data: [] })),
           );
           const rows = insights.data ?? [];
           const pick = (name: string): number | null => {
-            const v = rows.find((m) => m.name === name)?.values?.[0]?.value;
+            const value = rows.find((metric) => metric.name === name)?.values?.[0]?.value;
 
-            return Schema.is(Schema.Finite)(v) ? Math.max(0, Math.trunc(v)) : null;
+            return Schema.is(Schema.Finite)(value) ? Math.max(0, Math.trunc(value)) : null;
           };
 
           const reposts = pick("reposts");
@@ -120,7 +129,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
             externalPostId: id,
             impressions: null,
             likes: pick("likes"),
-            permalink: resolveThreadsPermalink(handleSlug, id, post),
+            permalink: resolveThreadsPermalink({ handleSlug, mediaId: id, meta: post }),
             platform: "threads" as const,
             publishedAtIso: post.timestamp ?? fallbackPublishedAtIso,
             reach: null,
@@ -139,7 +148,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
   publish: Effect.fn(function* (input) {
     yield* requireValidOptions(input);
     const optionFields = threadsPostFields(input.targetOptions);
-    const creds = ThreadsCredentials.fromAccessToken({
+    const credentials = ThreadsCredentials.fromAccessToken({
       accessToken: input.credentials.accessToken,
     });
     const threadsUserId = input.credentials.externalAccountId;
@@ -159,7 +168,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
         poll: () =>
           runPrePublishDistilled(
             "threads",
-            creds,
+            credentials,
             httpClient,
             getContainer({
               fields: ["id", "status", "error_message"],
@@ -209,7 +218,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
 
           return runPrePublishDistilled(
             "threads",
-            creds,
+            credentials,
             httpClient,
             createUserThreads({
               ...(!isVideo && item.altText !== undefined ? { alt_text: item.altText } : {}),
@@ -242,7 +251,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
 
       const parent = yield* runPrePublishDistilled(
         "threads",
-        creds,
+        credentials,
         httpClient,
         createUserThreads({
           children: childIds,
@@ -257,7 +266,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     } else {
       const container = yield* runPrePublishDistilled(
         "threads",
-        creds,
+        credentials,
         httpClient,
         createUserThreads({
           ...(mediaType === "IMAGE" && firstMedia !== undefined
@@ -292,7 +301,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
 
     const published = yield* runDistilled(
       "threads",
-      creds,
+      credentials,
       httpClient,
       createUserThreadsPublish({
         creation_id: containerId,
@@ -324,7 +333,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     for (const reply of replies) {
       const replyContainerExit = yield* runDistilled(
         "threads",
-        creds,
+        credentials,
         httpClient,
         createUserThreads({
           media_type: "TEXT",
@@ -349,7 +358,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
       if (replyContainer.id !== undefined) {
         const replyPubExit = yield* runDistilled(
           "threads",
-          creds,
+          credentials,
           httpClient,
           createUserThreadsPublish({
             creation_id: replyContainer.id,
@@ -377,20 +386,20 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
     }
 
     const handleSlug = input.credentials.handle.replace(/^@/, "");
-    const mediaDetails = yield* getMedia({
+    const maybeMediaDetails = yield* getMedia({
       fields: ["id", "permalink", "shortcode"],
       threads_media_id: rootId,
     }).pipe(
       ThreadsRetry.none,
-      Effect.provide(creds),
+      Effect.provide(credentials),
       Effect.provideService(HttpClient.HttpClient, httpClient),
       Effect.option,
     );
-    const permalink = resolveThreadsPermalink(
+    const permalink = resolveThreadsPermalink({
       handleSlug,
-      rootId,
-      Option.getOrUndefined(mediaDetails),
-    );
+      mediaId: rootId,
+      meta: Option.getOrUndefined(maybeMediaDetails),
+    });
 
     return {
       externalPostId: rootId,
@@ -405,13 +414,13 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
   }),
 
   verifyLive: Effect.fn(function* (credentials, externalPostId) {
-    const creds = ThreadsCredentials.fromAccessToken({
+    const credentialsLayer = ThreadsCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });
 
     const media = yield* runDistilled(
       "threads",
-      creds,
+      credentialsLayer,
       httpClient,
       getMedia({
         fields: ["id", "permalink", "shortcode"],
@@ -424,7 +433,7 @@ export const makeThreadsAdapter = (httpClient: HttpClient.HttpClient): SocialPla
 
     return {
       externalPostId,
-      permalink: resolveThreadsPermalink(handleSlug, externalPostId, media),
+      permalink: resolveThreadsPermalink({ handleSlug, mediaId: externalPostId, meta: media }),
       platform: "threads" as const,
       publiclyVisible: ok,
       verified: ok,

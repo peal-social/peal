@@ -50,8 +50,8 @@ import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
 
 const utf8Decoder = new TextDecoder();
 
-export const decodeRequestBody = (req: HttpClientRequest.HttpClientRequest): string =>
-  req.body._tag === "Uint8Array" ? utf8Decoder.decode(req.body.body) : "";
+export const decodeRequestBody = (request: HttpClientRequest.HttpClientRequest): string =>
+  request.body._tag === "Uint8Array" ? utf8Decoder.decode(request.body.body) : "";
 
 export const jsonReply = (body: Schema.Json, status = 200): FakeHttpReply => ({
   body: JSON.stringify(body),
@@ -197,7 +197,7 @@ export const makeConnectionHarness = (input: {
 }) =>
   Effect.gen(function* () {
     const fakeHttp = PublicHttpFake(input.onOutbound ?? (() => ({ body: "{}", status: 200 })));
-    const cfg = ServerConfigTest({
+    const config = ServerConfigTest({
       apiUrl: "https://api.peal.social",
       appUrl: "https://app.peal.social",
       billingEnabled: true,
@@ -214,14 +214,14 @@ export const makeConnectionHarness = (input: {
     const runtime = makePealRuntimeInMemory({ manual: true });
     const payments = makePaymentProviderMemory();
     const baseInfra = Layer.mergeAll(
-      cfg,
+      config,
       fakeHttp,
       storeLayer,
       MailerMemory,
       PostHogServiceMemory,
       MediaStorageMemory,
       SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-      AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+      AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, config))),
     );
     const authAndVault = Layer.mergeAll(
       PealBetterAuthLive.pipe(Layer.provide(baseInfra)),
@@ -263,10 +263,10 @@ export const makeConnectionHarness = (input: {
     const { dispose, handler } = HttpRouter.toWebHandler(httpLayer, { disableLogger: true });
     yield* Effect.addFinalizer(() => Effect.promise(dispose));
 
-    const req = (path: string, init?: RequestInit) =>
+    const request = (path: string, init?: RequestInit) =>
       Effect.promise(() => handler(new Request(`https://api.peal.social${path}`, init)));
 
-    return { req, runtime, sharedLayer };
+    return { req: request, runtime, sharedLayer };
   });
 
 type ConnectionHarness = Effect.Success<ReturnType<typeof makeConnectionHarness>>;
@@ -477,22 +477,22 @@ const StartResponseSchema = Schema.Struct({
 
 /** Starts an OAuth flow and returns what the browser would send back to the callback. */
 export const startOAuthFlow = (
-  req: ConnectionHarness["req"],
+  request: ConnectionHarness["req"],
   path: string,
   headers: Readonly<Record<string, string>> = {},
 ) =>
   Effect.gen(function* () {
-    const res = yield* req(path, { body: "{}", headers, method: "POST" });
-    expect(res.status).toBe(200);
-    const raw = yield* Effect.promise(() => res.json());
+    const response = yield* request(path, { body: "{}", headers, method: "POST" });
+    expect(response.status).toBe(200);
+    const raw = yield* Effect.promise(() => response.json());
     const { state } = Schema.decodeUnknownSync(StartResponseSchema)(raw);
 
-    return { cookie: (res.headers.get("set-cookie") ?? "").split(";")[0] ?? "", state };
+    return { cookie: (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "", state };
   });
 
 /** Finishes an OAuth flow and returns the query the browser is redirected with. */
 export const finishOAuthFlow = (
-  req: ConnectionHarness["req"],
+  request: ConnectionHarness["req"],
   input: {
     readonly callbackPath: string;
     readonly code: string;
@@ -503,30 +503,30 @@ export const finishOAuthFlow = (
 ) =>
   Effect.gen(function* () {
     const query = new URLSearchParams({ ...input.query, code: input.code, state: started.state });
-    const res = yield* req(`${input.callbackPath}?${query.toString()}`, {
+    const response = yield* request(`${input.callbackPath}?${query.toString()}`, {
       headers: { cookie: started.cookie },
     });
-    expect(res.status).toBe(302);
+    expect(response.status).toBe(302);
 
-    return new URL(res.headers.get("location") ?? "").searchParams;
+    return new URL(response.headers.get("location") ?? "").searchParams;
   });
 
 const CreatedResponse = Schema.Struct({ data: Schema.Struct({ id: Schema.String }) });
 
 /** Creates a customer and a connect session for one X account, and returns the session ID. */
 export const createSocialSession = (
-  req: ConnectionHarness["req"],
+  request: ConnectionHarness["req"],
   headers: Readonly<Record<string, string>>,
 ) =>
   Effect.gen(function* () {
-    const profileRes = yield* req("/v1/profiles", {
+    const profileRes = yield* request("/v1/profiles", {
       body: JSON.stringify({ displayName: "Northstar Client", externalId: "ext_claims" }),
       headers,
       method: "POST",
     });
     const rawProfile = yield* Effect.promise(() => profileRes.json());
     const profile = Schema.decodeUnknownSync(CreatedResponse)(rawProfile);
-    const sessionRes = yield* req("/v1/connect-sessions", {
+    const sessionRes = yield* request("/v1/connect-sessions", {
       body: JSON.stringify({
         platform: "x",
         profileId: profile.data.id,

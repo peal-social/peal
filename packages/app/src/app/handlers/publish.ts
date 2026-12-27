@@ -1,6 +1,6 @@
 import { maxPostTitleLength, maxReviewBatchPosts } from "@peal/domain";
 import { platformRules } from "@peal/shared/PostText";
-import { isXLinkPostBlocked, isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -31,6 +31,7 @@ import type {
   SampleWorkspace,
 } from "../../state/WorkspaceData.ts";
 import { activeConnections } from "../../state/WorkspaceData.ts";
+import { sectionStatus } from "../../state/WorkspaceSections.ts";
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
 import {
   CancelPostCommand,
@@ -58,6 +59,7 @@ import {
   updateActiveWorkspace,
   updateWorkspaceById,
   withLibraryAltText,
+  xPostingLimitsOf,
 } from "../AppHelpers.ts";
 import {
   dayOfWeekInZone,
@@ -108,11 +110,11 @@ const buildPublicReviewDecisionCommand = (input: {
     reviewerName: input.reviewerName,
     token: input.token,
   }).pipe(
-    Command.map((res) =>
+    Command.map((result) =>
       AppMessage.PublicReviewDecisionCompleted({
-        ...(!res.ok && res.status === 409 ? { contentChanged: true } : {}),
-        error: res.ok ? null : res.error,
-        ok: res.ok,
+        ...(!result.ok && result.status === 409 ? { contentChanged: true } : {}),
+        error: result.ok ? null : result.error,
+        ok: result.ok,
         postId: input.postId,
         previousDecision: input.previousDecision,
         previousPostStatus: input.previousPostStatus,
@@ -205,7 +207,7 @@ const filterTargetFirstCommentsForPlatforms = (
     (entry) => selectedPlatforms.has(entry.platform) && entry.firstComment.trim().length > 0,
   );
 
-  return filtered.length > 0 ? filtered : undefined;
+  return Array.match(filtered, { onEmpty: () => undefined, onNonEmpty: () => filtered });
 };
 
 /** The accounts a draft was opened with, by the ID of their target. */
@@ -227,7 +229,7 @@ const collectTargetIdByKeyForSavedPost = (
       targetFirstComments,
     );
     for (const accountId of accountIds) {
-      result[`${platform}:${accountId}`] = targetIdFor(platform, accountId, existing);
+      result[`${platform}:${accountId}`] = targetIdFor(platform, { accountId, existing });
     }
   }
 
@@ -345,7 +347,7 @@ const collectPostAltTextByMediaId = (
   own?: Readonly<Record<string, string>>,
   fallback?: Readonly<Record<string, string>>,
 ): Readonly<Record<string, string>> | undefined => {
-  if (mediaIds.length === 0) {
+  if (Array.isReadonlyArrayEmpty(mediaIds)) {
     return undefined;
   }
 
@@ -503,8 +505,8 @@ const commitQueueSlots = (
 ) => {
   const workspace = activeWorkspaceOf($.model.snapshot);
   const seq = $.model.nextSeq;
-  const nextSnapshot = updateActiveWorkspace($.model.snapshot, (ws) => ({
-    ...ws,
+  const nextSnapshot = updateActiveWorkspace($.model.snapshot, (workspace) => ({
+    ...workspace,
     queueSlots: [...nextSlots],
   }));
   const next = $.evolve({
@@ -520,7 +522,7 @@ const commitQueueSlots = (
           remove: [...change.remove],
           timeZone: workspace.timezone,
           workspaceId: workspace.id,
-        }).pipe(Command.map((res) => mapRemoteAction(res))),
+        }).pipe(Command.map((result) => mapRemoteAction(result))),
       )
     : next;
 };
@@ -758,8 +760,7 @@ const composerAfterSave = (
 
 const applyComposerScheduledAt = (
   draft: ComposerDraft,
-  value: string,
-  timeZone: string,
+  { timeZone, value }: { readonly timeZone: string; readonly value: string },
 ): ComposerDraft => {
   const parsedUtc = parseLocalDateTimeInput(value, timeZone);
 
@@ -807,8 +808,10 @@ export const publishHandlers = {
       });
     }
 
-    const nextSlots = [...existing, { dayOfWeek, time }].toSorted((a, b) =>
-      a.dayOfWeek !== b.dayOfWeek ? a.dayOfWeek - b.dayOfWeek : a.time.localeCompare(b.time),
+    const nextSlots = [...existing, { dayOfWeek, time }].toSorted((left, right) =>
+      left.dayOfWeek !== right.dayOfWeek
+        ? left.dayOfWeek - right.dayOfWeek
+        : left.time.localeCompare(right.time),
     );
 
     return commitQueueSlots(
@@ -849,8 +852,8 @@ export const publishHandlers = {
 
   ChangedCalendarRange: (
     $: AppUpdate<"ChangedCalendarRange">,
-    { range }: AppMsg<"ChangedCalendarRange">,
-  ) => $.evolve({ calendarPeriodOffset: 0, calendarRange: range }),
+    { periodOffset, range }: AppMsg<"ChangedCalendarRange">,
+  ) => $.evolve({ calendarPeriodOffset: periodOffset, calendarRange: range }),
 
   ChangedComposerFirstComment: (
     $: AppUpdate<"ChangedComposerFirstComment">,
@@ -878,7 +881,10 @@ export const publishHandlers = {
     const workspace = activeWorkspaceOf($.model.snapshot);
 
     return $.evolve({
-      composerDraft: applyComposerScheduledAt($.model.composerDraft, value, workspace.timezone),
+      composerDraft: applyComposerScheduledAt($.model.composerDraft, {
+        timeZone: workspace.timezone,
+        value,
+      }),
     });
   },
 
@@ -935,10 +941,10 @@ export const publishHandlers = {
       composerThreadsPlacesStatus: "loading" as const,
     }).run(
       SearchThreadsPlacesCommand.make({ query, socialAccountId, workspaceId: workspace.id }).pipe(
-        Command.map((res) =>
+        Command.map((result) =>
           AppMessage.ThreadsPlacesLoaded({
-            error: res.ok ? null : res.error,
-            places: res.ok ? res.data.places : [],
+            error: result.ok ? null : result.error,
+            places: result.ok ? result.data.places : [],
             query,
             workspaceId: workspace.id,
           }),
@@ -1110,9 +1116,9 @@ export const publishHandlers = {
       nextSeq: seq + 1,
       openRowMenuId: null,
       ...($.model.pinnedPublishPostId === postId ? { pinnedPublishPostId: null } : {}),
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        posts: ws.posts.filter((post) => post.id !== postId),
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        posts: workspace.posts.filter((post) => post.id !== postId),
       })),
       toasts: appendToast($.model.toasts, seq, "Post deleted", "info"),
     });
@@ -1120,10 +1126,10 @@ export const publishHandlers = {
     if (isLiveMutating($.model)) {
       return next.run(
         CancelPostCommand.make({ postId, workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               successMessage: null,
             }),
           ),
@@ -1183,9 +1189,9 @@ export const publishHandlers = {
       nextSeq: seq + 1,
       openRowMenuId: null,
       pinnedPublishPostId: copy.id,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        posts: [copy, ...ws.posts],
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        posts: [copy, ...workspace.posts],
       })),
       toasts: appendToast(
         $.model.toasts,
@@ -1235,10 +1241,10 @@ export const publishHandlers = {
             youtubeOptions: copy.youtubeOptions,
           }),
         ).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               successMessage: null,
             }),
           ),
@@ -1304,7 +1310,7 @@ export const publishHandlers = {
   ) => {
     const workspace = activeWorkspaceOf($.model.snapshot);
     const base = makeDefaultComposerDraft(activeConnections(workspace), workspace.timezone);
-    const schedule = scheduleForDateInZone(date, workspace.timezone);
+    const schedule = scheduleForDateInZone(date, { timeZone: workspace.timezone });
     const nextDraft = {
       ...base,
       dayOfWeek: schedule.dayOfWeek,
@@ -1374,7 +1380,7 @@ export const publishHandlers = {
           .toSorted((left, right) => compareScheduledOrder(left, right, "asc")),
       );
       const postIds = shareable.slice(0, maxReviewBatchPosts).map((post) => post.id);
-      if (postIds.length === 0) {
+      if (Array.isReadonlyArrayEmpty(postIds)) {
         return $.evolve({
           commandPaletteOpen: false,
           commandQuery: "",
@@ -1404,11 +1410,11 @@ export const publishHandlers = {
           title: `Posts from ${workspace.name}`,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.ReviewBatchCreated({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              reviewUrl: res.ok ? res.data.reviewUrl : "",
+              error: result.ok ? null : result.error,
+              ok: result.ok,
+              reviewUrl: result.ok ? result.data.reviewUrl : "",
               workspaceId: workspace.id,
             }),
           ),
@@ -1417,14 +1423,22 @@ export const publishHandlers = {
     }
 
     const token = reviewTokenOf(workspace.reviewShareLink);
-    if (token.length === 0) {
+    // The demo's review link exists only in this browser, so its public page can't open.
+    if ($.model.isDemoMode || token.length === 0) {
       const seq = $.model.nextSeq;
 
       return $.evolve({
         commandPaletteOpen: false,
         commandQuery: "",
         nextSeq: seq + 1,
-        toasts: appendToast($.model.toasts, seq, "No review link available yet", "info"),
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          $.model.isDemoMode
+            ? "Review links can't be shared in the demo"
+            : "No review link available yet",
+          "info",
+        ),
       });
     }
 
@@ -1457,7 +1471,10 @@ export const publishHandlers = {
     }
 
     return $.evolve({
-      composerDraft: applyComposerScheduledAt($.model.composerDraft, nextLocal, workspace.timezone),
+      composerDraft: applyComposerScheduledAt($.model.composerDraft, {
+        timeZone: workspace.timezone,
+        value: nextLocal,
+      }),
     });
   },
 
@@ -1491,7 +1508,9 @@ export const publishHandlers = {
       });
     }
 
-    const targetWorkspace = $.model.snapshot.workspaces.find((ws) => ws.id === workspaceId);
+    const targetWorkspace = $.model.snapshot.workspaces.find(
+      (workspace) => workspace.id === workspaceId,
+    );
     const existingPost = targetWorkspace?.posts.find((item) => item.id === postId);
     const nextPost = buildSavedPostRecord({
       draft,
@@ -1509,13 +1528,13 @@ export const publishHandlers = {
       });
     }
 
-    const nextSnapshot = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => {
-      const exists = ws.posts.some((item) => item.id === postId);
+    const nextSnapshot = updateWorkspaceById($.model.snapshot, workspaceId, (workspace) => {
+      const exists = workspace.posts.some((item) => item.id === postId);
       const posts = exists
-        ? ws.posts.map((item) => (item.id === postId ? nextPost : item))
-        : [nextPost, ...ws.posts];
+        ? workspace.posts.map((item) => (item.id === postId ? nextPost : item))
+        : [nextPost, ...workspace.posts];
 
-      return { ...ws, posts };
+      return { ...workspace, posts };
     });
     persistTargetWorkspaceIfLive($.model, nextSnapshot, workspaceId);
 
@@ -1534,7 +1553,7 @@ export const publishHandlers = {
       });
     }
 
-    const updatedTarget = nextSnapshot.workspaces.find((ws) => ws.id === workspaceId);
+    const updatedTarget = nextSnapshot.workspaces.find((workspace) => workspace.id === workspaceId);
     const hydration =
       updatedTarget !== undefined && updatedTarget.id.length > 0
         ? allocateWorkspaceHydration($.model, updatedTarget.id)
@@ -1568,7 +1587,7 @@ export const publishHandlers = {
       cmds.push(makeHydrateWorkspaceCmd($.model, updatedTarget, hydration.hydrationSeq, false));
     }
 
-    return cmds.length > 0 ? nextState.run(...cmds) : nextState;
+    return Array.isReadonlyArrayNonEmpty(cmds) ? nextState.run(...cmds) : nextState;
   },
 
   PublicReviewDecisionCompleted: (
@@ -1699,7 +1718,8 @@ export const publishHandlers = {
 
     const nextDecision: SampleReviewDecision = {
       comment,
-      decidedAt: isLiveMutating($.model) ? formatTodayUtcLabel() : "Dec 16, 2026",
+      decidedAt:
+        isLiveMutating($.model) || $.model.isDemoMode ? formatTodayUtcLabel() : "Dec 16, 2026",
       decision,
       postId,
       reviewerName: reviewer,
@@ -1794,17 +1814,17 @@ export const publishHandlers = {
 
     const next = $.evolve({
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        posts: ws.posts.map((post) =>
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        posts: workspace.posts.map((post) =>
           post.id === postId
             ? {
                 ...post,
-                dayOfWeek: dayOfWeekInZone(nowUtc, ws.timezone),
+                dayOfWeek: dayOfWeekInZone(nowUtc, workspace.timezone),
                 draftPreservedOnFailure: false,
                 failureReason: null,
                 scheduledAt: nowIso,
-                scheduledAtLabel: formatDateTimeInZone(nowUtc, ws.timezone),
+                scheduledAtLabel: formatDateTimeInZone(nowUtc, workspace.timezone),
                 sortOrder: nowMs,
                 status: "scheduled" as const,
               }
@@ -1821,10 +1841,10 @@ export const publishHandlers = {
           timeZone: workspace.timezone,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               successMessage: null,
             }),
           ),
@@ -1862,8 +1882,8 @@ export const publishHandlers = {
       });
     }
 
-    const nextSnap = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
-      ...ws,
+    const nextSnap = updateWorkspaceById($.model.snapshot, workspaceId, (workspace) => ({
+      ...workspace,
       reviewShareLink: reviewUrl,
     }));
     persistTargetWorkspaceIfLive($.model, nextSnap, workspaceId);
@@ -1889,24 +1909,20 @@ export const publishHandlers = {
   ) => {
     const draft = $.model.composerDraft;
     const workspace = activeWorkspaceOf($.model.snapshot);
-    const xBilling = {
-      billingEnabled: $.model.serverBillingEnabled ?? workspace.planTier !== "selfHosted",
-      tier: workspace.planTier,
-      xBillingMode: workspace.xBillingMode,
-    };
-    const xLinkPostsBlockedOnCloud = isXLinkPostBlocked(xBilling);
+    const xLimits = xPostingLimitsOf(workspace, $.model.serverBillingEnabled);
 
     if (status !== "draft") {
       const activeTikTok = resolveActiveTikTokCreatorInfo($.model, workspace, draft);
       const evaluation = evaluateComposerDraft(
         draft,
         workspace.mediaAssets,
-        xLinkPostsBlockedOnCloud,
+        xLimits.linksBlocked,
         activeConnections(workspace),
         isYouTubeFirstCommentEnabled($.model.oauthProviders),
-        isXPostingUnavailableOnPlan(xBilling),
+        xLimits.postsUnavailable,
         activeTikTok.creatorInfo,
         {
+          connectionsLoaded: sectionStatus(workspace, "connections") === "loaded",
           isLiveMode: isLiveMutating($.model),
           tiktokCreatorInfoError: activeTikTok.creatorInfoError,
           tiktokCreatorInfoStatus: activeTikTok.creatorInfoStatus,
@@ -1921,7 +1937,7 @@ export const publishHandlers = {
           toasts: appendToast(
             $.model.toasts,
             seq,
-            resolveBlockedComposerToastTitle(evaluation, xLinkPostsBlockedOnCloud),
+            resolveBlockedComposerToastTitle(evaluation, xLimits.linksBlocked),
             "danger",
           ),
         });
@@ -2022,12 +2038,12 @@ export const publishHandlers = {
             youtubeOptions: draftWithPendingId.youtubeOptions,
           }),
         ).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.PostSavedRemote({
               draft: draftToSave,
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              postId: res.ok ? res.data.postId : "",
+              error: result.ok ? null : result.error,
+              ok: result.ok,
+              postId: result.ok ? result.data.postId : "",
               status,
               workspaceId: workspace.id,
             }),
@@ -2103,13 +2119,13 @@ export const publishHandlers = {
       });
     }
 
-    const nextSnapshot = updateActiveWorkspace($.model.snapshot, (ws) => {
-      const exists = ws.posts.some((item) => item.id === postId);
+    const nextSnapshot = updateActiveWorkspace($.model.snapshot, (workspace) => {
+      const exists = workspace.posts.some((item) => item.id === postId);
       const posts = exists
-        ? ws.posts.map((item) => (item.id === postId ? nextPost : item))
-        : [nextPost, ...ws.posts];
+        ? workspace.posts.map((item) => (item.id === postId ? nextPost : item))
+        : [nextPost, ...workspace.posts];
 
-      return { ...ws, posts };
+      return { ...workspace, posts };
     });
 
     const savedStatusLabel: Readonly<Record<"draft" | "inReview" | "scheduled", string>> = {
@@ -2187,11 +2203,10 @@ export const publishHandlers = {
     $: AppUpdate<"TikTokCreatorInfoLoaded">,
     { creatorInfo, error, ok, socialAccountId, workspaceId }: AppMsg<"TikTokCreatorInfoLoaded">,
   ) => {
-    const activeTikTokId = resolveMatchingActiveTikTokAccountId(
-      $.model,
-      workspaceId,
+    const activeTikTokId = resolveMatchingActiveTikTokAccountId($.model, {
       socialAccountId,
-    );
+      workspaceId,
+    });
     if (activeTikTokId === null) {
       return $.model;
     }
@@ -2300,9 +2315,9 @@ export const publishHandlers = {
     const next = $.evolve({
       nextSeq: seq + 1,
       openRowMenuId: null,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        posts: ws.posts.map((post) =>
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        posts: workspace.posts.map((post) =>
           post.id === postId
             ? {
                 ...post,
@@ -2327,7 +2342,7 @@ export const publishHandlers = {
             reviewerName,
             revision,
             workspaceId: workspace.id,
-          }).pipe(Command.map((res) => mapRemoteAction(res))),
+          }).pipe(Command.map((result) => mapRemoteAction(result))),
         )
       : next;
   },
@@ -2337,9 +2352,9 @@ export const publishHandlers = {
     { reviewBatchId }: AppMsg<"RevokedReviewBatch">,
   ) => {
     const workspaceId = activeWorkspaceOf($.model.snapshot).id;
-    const nextSnapshot = updateActiveWorkspace($.model.snapshot, (ws) => ({
-      ...ws,
-      reviewBatches: (ws.reviewBatches ?? []).map((batch) =>
+    const nextSnapshot = updateActiveWorkspace($.model.snapshot, (workspace) => ({
+      ...workspace,
+      reviewBatches: (workspace.reviewBatches ?? []).map((batch) =>
         batch.id === reviewBatchId ? { ...batch, status: "revoked" as const } : batch,
       ),
     }));
@@ -2352,7 +2367,7 @@ export const publishHandlers = {
     return isLiveMutating($.model)
       ? next.run(
           RevokeReviewBatchCommand.make({ reviewBatchId, workspaceId }).pipe(
-            Command.map((res) => mapRemoteAction(res)),
+            Command.map((result) => mapRemoteAction(result)),
           ),
         )
       : next;

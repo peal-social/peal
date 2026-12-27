@@ -226,7 +226,9 @@ const isNonFiniteNumericBranch = (value: Schema.Json): boolean => {
 
   const enumVals = value["enum"];
   if (enumVals !== undefined && isJsonArray(enumVals) && enumVals.length > 0) {
-    return enumVals.every((v) => v === "Infinity" || v === "-Infinity" || v === "NaN");
+    return enumVals.every(
+      (enumValue) => enumValue === "Infinity" || enumValue === "-Infinity" || enumValue === "NaN",
+    );
   }
 
   return (

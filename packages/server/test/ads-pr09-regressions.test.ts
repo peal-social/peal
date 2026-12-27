@@ -51,13 +51,13 @@ const makeStubHttpClient = (
       if (request.body._tag === "Uint8Array") {
         bodyText = new TextDecoder().decode(request.body.body);
       }
-      const res = handler(request.url, request.method, bodyText);
+      const response = handler(request.url, request.method, bodyText);
 
       return HttpClientResponse.fromWeb(
         request,
-        new Response(JSON.stringify(res.body), {
+        new Response(JSON.stringify(response.body), {
           headers: { "content-type": "application/json" },
-          status: res.status ?? 200,
+          status: response.status ?? 200,
         }),
       );
     }),
@@ -99,7 +99,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
       Effect.gen(function* () {
         const vault = yield* TokenVault;
         const store = yield* OperationalStore;
-        const ws = "ws_currency_vault";
+        const workspace = "ws_currency_vault";
 
         for (const [id, currency] of [
           ["ad_jpy", "JPY"],
@@ -116,10 +116,13 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
             expiresAtMs: null,
             network: "meta",
             refreshToken: null,
-            workspaceId: ws,
+            workspaceId: workspace,
           });
 
-          const loaded = yield* vault.getAdCredential(id, { network: "meta", workspaceId: ws });
+          const loaded = yield* vault.getAdCredential(id, {
+            network: "meta",
+            workspaceId: workspace,
+          });
           expect(loaded.credentials.currency).toBe(currency);
         }
 
@@ -133,21 +136,25 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
           expiresAtMs: null,
           network: "meta",
           refreshToken: null,
-          workspaceId: ws,
+          workspaceId: workspace,
         });
         const rawLegacy = yield* store.getEncryptedToken("ad_legacy_unknown");
         expect(rawLegacy?.currency).toBeNull();
         const legacy = yield* vault.getAdCredential("ad_legacy_unknown", {
           network: "meta",
-          workspaceId: ws,
+          workspaceId: workspace,
         });
         expect(legacy.credentials.currency).toBeUndefined();
 
         // Backfilling currency updates the stored credential
-        yield* vault.updateAdAccountCurrency(ws, "ad_legacy_unknown", "JPY");
+        yield* vault.updateAdAccountCurrency({
+          workspaceId: workspace,
+          adAccountId: "ad_legacy_unknown",
+          currency: "JPY",
+        });
         const backfilled = yield* vault.getAdCredential("ad_legacy_unknown", {
           network: "meta",
-          workspaceId: ws,
+          workspaceId: workspace,
         });
         expect(backfilled.credentials.currency).toBe("JPY");
       }).pipe(Effect.provide(vaultTestLayer)),
@@ -155,9 +162,9 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
 
     // OAuth profile lookup resolves currency from Meta & Google Ads
     const seenUrls: string[] = [];
-    const fakePublicHttp = PublicHttpFake((req) => {
-      seenUrls.push(req.url);
-      if (req.url.includes("/me/adaccounts")) {
+    const fakePublicHttp = PublicHttpFake((request) => {
+      seenUrls.push(request.url);
+      if (request.url.includes("/me/adaccounts")) {
         return {
           body: JSON.stringify({
             data: [{ account_id: "998877", currency: "JPY", id: "act_998877", name: "Tokyo Meta" }],
@@ -165,13 +172,13 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
           status: 200,
         };
       }
-      if (req.url.includes("/me?fields=id")) {
+      if (request.url.includes("/me?fields=id")) {
         return { body: JSON.stringify({ id: "asid_tokyo_1" }), status: 200 };
       }
-      if (req.url.includes("customers:listAccessibleCustomers")) {
+      if (request.url.includes("customers:listAccessibleCustomers")) {
         return { body: JSON.stringify({ resourceNames: ["customers/1234567890"] }), status: 200 };
       }
-      if (req.url.includes("/v26/customers/1234567890/googleAds:search")) {
+      if (request.url.includes("/v26/customers/1234567890/googleAds:search")) {
         return {
           body: JSON.stringify({
             results: [{ customer: { currencyCode: "EUR", descriptiveName: "Berlin Google Ads" } }],
@@ -202,7 +209,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
       }).pipe(Effect.provide(fakePublicHttp)),
     );
 
-    expect(seenUrls.some((u) => u.includes("fields=account_id,id,name,currency"))).toBe(true);
+    expect(seenUrls.some((url) => url.includes("fields=account_id,id,name,currency"))).toBe(true);
     expect(resolved.metaProfile.currency).toBe("JPY");
     expect(resolved.googleProfile.currency).toBe("EUR");
     expect(resolved.googleProfile.displayName).toBe("Berlin Google Ads");
@@ -214,7 +221,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
 
     // Adapters must refuse budget updates and snapshot fetches while currency is unknown
     const noopClient = makeStubHttpClient(() => ({ body: {} }));
-    for (const [name, res] of await Effect.runPromise(
+    for (const [name, result] of await Effect.runPromise(
       Effect.all(
         [
           makeMetaAdsAdapter(noopClient)
@@ -225,7 +232,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
             })
             .pipe(
               Effect.result,
-              Effect.map((r) => ["meta", r] as const),
+              Effect.map((outcome) => ["meta", outcome] as const),
             ),
           makeGoogleAdsAdapter(noopClient)
             .fetchCampaignSnapshots({
@@ -235,7 +242,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
             })
             .pipe(
               Effect.result,
-              Effect.map((r) => ["google", r] as const),
+              Effect.map((outcome) => ["google", outcome] as const),
             ),
           makeTikTokAdsAdapter(noopClient)
             .fetchCampaignSnapshots({
@@ -245,7 +252,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
             })
             .pipe(
               Effect.result,
-              Effect.map((r) => ["tiktok", r] as const),
+              Effect.map((outcome) => ["tiktok", outcome] as const),
             ),
           makeXAdsAdapter(noopClient, {
             consumerKey: "ck",
@@ -259,13 +266,13 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
             })
             .pipe(
               Effect.result,
-              Effect.map((r) => ["x", r] as const),
+              Effect.map((outcome) => ["x", outcome] as const),
             ),
         ],
         { concurrency: 4 },
       ),
     )) {
-      expect(Result.isFailure(res), `Expected ${name} to fail closed on missing currency`).toBe(
+      expect(Result.isFailure(result), `Expected ${name} to fail closed on missing currency`).toBe(
         true,
       );
     }
@@ -277,11 +284,11 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
     const ccyMissingAccountId = AdAccountId.make("ad_meta_ccy_missing");
     const insightsCalledFor: string[] = [];
 
-    const fakeHttp = PublicHttpFake((req) => {
-      if (req.url.includes("/insights")) {
-        insightsCalledFor.push(req.url);
+    const fakeHttp = PublicHttpFake((request) => {
+      if (request.url.includes("/insights")) {
+        insightsCalledFor.push(request.url);
       }
-      if (req.url.includes("/act_jpy_legacy/insights")) {
+      if (request.url.includes("/act_jpy_legacy/insights")) {
         return {
           body: JSON.stringify({
             data: [
@@ -297,13 +304,13 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
           status: 200,
         };
       }
-      if (req.url.includes("/act_jpy_legacy")) {
+      if (request.url.includes("/act_jpy_legacy")) {
         return {
           body: JSON.stringify({ currency: "JPY", id: "act_jpy_legacy" }),
           status: 200,
         };
       }
-      if (req.url.includes("/act_domain_eur/insights")) {
+      if (request.url.includes("/act_domain_eur/insights")) {
         return {
           body: JSON.stringify({
             data: [
@@ -319,14 +326,14 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
           status: 200,
         };
       }
-      if (req.url.includes("/act_domain_eur")) {
+      if (request.url.includes("/act_domain_eur")) {
         // Must NOT be needed because domain already has currency: "EUR"
         return { body: JSON.stringify({ error: { message: "unexpected lookup" } }), status: 500 };
       }
-      if (req.url.includes("/act_ccy_err")) {
+      if (request.url.includes("/act_ccy_err")) {
         return { body: JSON.stringify({ error: { message: "upstream 500" } }), status: 500 };
       }
-      if (req.url.includes("/act_ccy_missing")) {
+      if (request.url.includes("/act_ccy_missing")) {
         return { body: JSON.stringify({ id: "act_ccy_missing" }), status: 200 };
       }
       return { body: "{}", status: 200 };
@@ -484,8 +491,8 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
         });
         expect(updatedEurCred.credentials.currency).toBe("EUR");
 
-        expect(insightsCalledFor.some((u) => u.includes("act_ccy_err"))).toBe(false);
-        expect(insightsCalledFor.some((u) => u.includes("act_ccy_missing"))).toBe(false);
+        expect(insightsCalledFor.some((url) => url.includes("act_ccy_err"))).toBe(false);
+        expect(insightsCalledFor.some((url) => url.includes("act_ccy_missing"))).toBe(false);
 
         const adsView = yield* peal.WorkspaceAds.get(wsId, { headers: ownerHeaders });
         expect(adsView?.accounts[adAccountId]?.currency).toBe("JPY");
@@ -539,7 +546,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
       });
 
       const adapter = makeMetaAdsAdapter(client);
-      const creds = {
+      const credentials = {
         accessToken: Redacted.make("tok_meta_fx"),
         currency,
         externalAccountId: "act_555001",
@@ -549,7 +556,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
         adapter.fetchCampaignSnapshots({
           attributionWindow: "7d_click",
           conversionAction: "purchase",
-          credentials: creds,
+          credentials: credentials,
         }),
       );
       expect(rows).toHaveLength(1);
@@ -563,7 +570,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
       const resumeBlocked = await Effect.runPromise(
         adapter
           .applyAndVerify({
-            credentials: creds,
+            credentials: credentials,
             field: "status",
             kind: "resumeCampaign",
             proposedDailyBudgetCents: 100_000,
@@ -627,8 +634,8 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
         },
       }),
     );
-    expect(metaRows.map((r) => r.externalCampaignId)).toEqual(["m1", "m2"]);
-    expect(metaRows.reduce((s, r) => s + r.spendUsdCents, 0)).toBe(5_000);
+    expect(metaRows.map((row) => row.externalCampaignId)).toEqual(["m1", "m2"]);
+    expect(metaRows.reduce((sum, row) => sum + row.spendUsdCents, 0)).toBe(5_000);
 
     // 2. TikTok Ads MTD bounds (start_date, end_date, page_size) + multi-page report pagination
     const seenTikTokUrls: string[] = [];
@@ -695,8 +702,8 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
         });
       }).pipe(Effect.provide(TestClock.layer())),
     );
-    expect(ttRows.map((r) => r.externalCampaignId)).toEqual(["tt_1", "tt_2"]);
-    expect(ttRows.reduce((s, r) => s + r.spendUsdCents, 0)).toBe(10_000);
+    expect(ttRows.map((row) => row.externalCampaignId)).toEqual(["tt_1", "tt_2"]);
+    expect(ttRows.reduce((sum, row) => sum + row.spendUsdCents, 0)).toBe(10_000);
     expect(seenTikTokUrls).toHaveLength(2);
     const firstTtUrl = new URL(seenTikTokUrls[0] ?? "https://x.test");
     expect(firstTtUrl.searchParams.get("start_date")).toBe("2026-12-01");
@@ -714,10 +721,10 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
         if (cursor === "x_page_2") {
           return {
             body: {
-              data: Array.from({ length: 5 }, (_, idx) => ({
+              data: Array.from({ length: 5 }, (_, index) => ({
                 entity_status: "ACTIVE",
-                id: `xc_${String(idx + 21)}`,
-                name: `Camp ${String(idx + 21)}`,
+                id: `xc_${String(index + 21)}`,
+                name: `Camp ${String(index + 21)}`,
               })),
               next_cursor: null,
             },
@@ -725,10 +732,10 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
         }
         return {
           body: {
-            data: Array.from({ length: 20 }, (_, idx) => ({
+            data: Array.from({ length: 20 }, (_, index) => ({
               entity_status: "ACTIVE",
-              id: `xc_${String(idx + 1)}`,
-              name: `Camp ${String(idx + 1)}`,
+              id: `xc_${String(index + 1)}`,
+              name: `Camp ${String(index + 1)}`,
             })),
             next_cursor: "x_page_2",
           },
@@ -737,7 +744,9 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
       if (parsed.pathname.endsWith("/active_entities")) {
         return {
           body: {
-            data: Array.from({ length: 25 }, (_, idx) => activeXCampaign(`xc_${String(idx + 1)}`)),
+            data: Array.from({ length: 25 }, (_, index) =>
+              activeXCampaign(`xc_${String(index + 1)}`),
+            ),
           },
         };
       }
@@ -799,8 +808,8 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
     // 3 chunks * 2 batches (20 + 5) = 6 stats requests
     expect(seenEntityBatches).toHaveLength(6);
     // Each of 25 campaigns spent $1.00 across 3 chunks = $3.00 (300 cents) -> total $75.00 (7500 cents)
-    expect(xRows.every((r) => r.spendUsdCents === 300)).toBe(true);
-    expect(xRows.reduce((s, r) => s + r.spendUsdCents, 0)).toBe(7_500);
+    expect(xRows.every((row) => row.spendUsdCents === 300)).toBe(true);
+    expect(xRows.reduce((sum, row) => sum + row.spendUsdCents, 0)).toBe(7_500);
 
     // X Ads stats error MUST propagate instead of silently writing 0 spend!
     failXStats = true;
@@ -1469,10 +1478,10 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
       const sentEmails = await Effect.runPromise(mailer.getSentEmails);
       expect(
         sentEmails.some(
-          (m) =>
-            m.to === "owner-sync@peal.example" &&
-            m.email.kind === "adChangePendingApproval" &&
-            m.email.reviewUrl.includes(sheetId),
+          (sent) =>
+            sent.to === "owner-sync@peal.example" &&
+            sent.email.kind === "adChangePendingApproval" &&
+            sent.email.reviewUrl.includes(sheetId),
         ),
       ).toBe(true);
 
@@ -1502,11 +1511,10 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
       expect(approverApprove.status).toBe(403);
 
       // Peal reads the campaign's live budget before an owner can approve a change to it
-      await waitForCurrentBudget(
-        handler,
-        `https://api.peal.example/v1/ads/change-sheets/${sheetId}`,
-        "peal_sk_sync_agent",
-      );
+      await waitForCurrentBudget(handler, {
+        changeSheetUrl: `https://api.peal.example/v1/ads/change-sheets/${sheetId}`,
+        token: "peal_sk_sync_agent",
+      });
 
       // 5. Owner approves in the web app (/v1/ApproveAdChange) -> REST GET reflects live domain status!
       const appApproveRes = await handler(
@@ -1529,7 +1537,7 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
       expect(appApproveRes.status).toBe(200);
 
       let polled = { approvedBy: null as string | null, status: "pendingApproval" };
-      for (let i = 0; i < 20 && polled.status !== "verified"; i += 1) {
+      for (let index = 0; index < 20 && polled.status !== "verified"; index += 1) {
         await Effect.runPromise(runtime.control.drain);
         const getRes = await handler(
           new Request(`https://api.peal.example/v1/ads/change-sheets/${sheetId}`, {

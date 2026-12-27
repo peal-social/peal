@@ -46,13 +46,18 @@ interface AsciiSample {
   readonly tone: number;
 }
 
-export const clamp = (value: number, min: number, max: number): number =>
-  Math.max(min, Math.min(max, value));
+export const clamp = (
+  value: number,
+  { max, min }: { readonly max: number; readonly min: number },
+): number => Math.max(min, Math.min(max, value));
 
-export const smoothstep = (edge0: number, edge1: number, x: number): number => {
-  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+export const smoothstep = (
+  value: number,
+  { end, start }: { readonly end: number; readonly start: number },
+): number => {
+  const progress = clamp((value - start) / (end - start), { max: 1, min: 0 });
 
-  return t * t * (3 - 2 * t);
+  return progress * progress * (3 - 2 * progress);
 };
 
 /** Reads `!<base 36 length>.`, a run of empty cells. `null` when it has no end. */
@@ -106,8 +111,8 @@ export const sampleAsciiGrid = (
   x: number,
   y: number,
 ): AsciiSample => {
-  const cx = clamp(x, 0, cols - 1.001);
-  const cy = clamp(y, 0, rows - 1.001);
+  const cx = clamp(x, { max: cols - 1.001, min: 0 });
+  const cy = clamp(y, { max: rows - 1.001, min: 0 });
   const x0 = Math.floor(cx);
   const y0 = Math.floor(cy);
   const x1 = Math.min(cols - 1, x0 + 1);
@@ -126,9 +131,11 @@ export const sampleAsciiGrid = (
 /** Fits the grid to the canvas so it covers it, keeping the cells' proportions. */
 export const coverCanvas = (
   { cols, rows }: AsciiGridSize,
-  cellAspect: number,
-  width: number,
-  height: number,
+  {
+    cellAspect,
+    height,
+    width,
+  }: { readonly cellAspect: number; readonly height: number; readonly width: number },
 ): { readonly drawHeight: number; readonly drawWidth: number } => {
   const gridAspect = cols / (rows * cellAspect);
 
@@ -145,9 +152,11 @@ export const createGlyphBuckets = (bucketCount: number, totalCells: number): Gly
 
 export const addGlyph = (
   buckets: GlyphBuckets,
-  bucket: number,
-  cell: number,
-  level: number,
+  {
+    bucket,
+    cell,
+    level,
+  }: { readonly bucket: number; readonly cell: number; readonly level: number },
 ): void => {
   const count = buckets.counts[bucket] ?? 0;
   const cells = buckets.cells.at(bucket);

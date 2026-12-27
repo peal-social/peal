@@ -662,7 +662,7 @@ describe.skipIf(!postgresUrl)("PostgreSQL live readiness (/readyz) integration",
         }
 
         const redactedUrl = Redacted.make(dbUrl);
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           apiUrl: "https://api.peal.example",
           appUrl: "https://app.peal.example",
           billingEnabled: false,
@@ -675,7 +675,7 @@ describe.skipIf(!postgresUrl)("PostgreSQL live readiness (/readyz) integration",
         const adExec = makeAdExecutorMemory();
 
         const baseInfra = Layer.mergeAll(
-          cfg,
+          config,
           sqlLayer,
           fakeHttp,
           OperationalStorePostgres.pipe(Layer.provide(sqlLayer)),

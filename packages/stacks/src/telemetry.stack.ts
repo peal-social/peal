@@ -3,6 +3,7 @@ import * as Alchemy from "alchemy";
 import * as Output from "alchemy/Output";
 import * as Provider from "alchemy/Provider";
 import { Stage } from "alchemy/Stage";
+import * as Array from "effect/Array";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -38,11 +39,11 @@ const HttpsAlertWebhookUrlSchema = Schema.String.pipe(
 const resolveAlertWebhookUrl = (): Config.Config<Option.Option<string>> =>
   Config.option(Config.Redacted("AXIOM_ALERT_WEBHOOK_URL")).pipe(
     Config.flatMap((maybeRaw) => {
-      const trimmed = Option.map(maybeRaw, (raw) => Redacted.value(raw).trim()).pipe(
+      const maybeWebhookUrl = Option.map(maybeRaw, (raw) => Redacted.value(raw).trim()).pipe(
         Option.filter((value) => value.length > 0),
       );
 
-      if (Option.isNone(trimmed)) {
+      if (Option.isNone(maybeWebhookUrl)) {
         return Config.succeed(Option.none<string>());
       }
 
@@ -159,6 +160,17 @@ const domainHandlerErrorsAplQuery = (tracesDataset: string): string =>
 const errorLogsSpikeAplQuery = (logsDataset: string): string =>
   `['${logsDataset}']\n| where ${AXIOM_ERROR_LOG_PREDICATE}\n| summarize count() by bin_auto(_time)`;
 
+const AXIOM_BACKUP_SERVICE_PREDICATE = `tostring(column_ifexists("service.name", "")) == "peal-backup"`;
+
+/** Matches `BACKUP_HEALTH_MAX_AGE_HOURS` (13h, two missed 6h cycles) in `packages/server/src/backup/BackupScope.ts`. */
+export const BACKUP_MISSING_RANGE_MINUTES = 13 * 60;
+
+const backupFailedLogsAplQuery = (logsDataset: string): string =>
+  `['${logsDataset}']\n| where ${AXIOM_BACKUP_SERVICE_PREDICATE}\n| where ${AXIOM_ERROR_LOG_PREDICATE}\n| summarize count() by bin_auto(_time)`;
+
+const backupCompletedLogsAplQuery = (logsDataset: string): string =>
+  `['${logsDataset}']\n| where ${AXIOM_BACKUP_SERVICE_PREDICATE}\n| where tostring(column_ifexists("body", "")) == "peal-backup: backup completed"\n| summarize count()`;
+
 /**
  * EU-resident Axiom OpenTelemetry datasets (`edgeDeployment: "cloud.eu-central-1.aws"`, Frankfurt),
  * scoped ingest token, baseline alert monitors, and optional webhook notifier for Peal V2 server
@@ -257,7 +269,9 @@ export const telemetryStackProgram = Effect.gen(function* () {
     ...(opsNotifier !== undefined ? [opsNotifier.id] : []),
     ...(telegramNotifier !== undefined ? [telegramNotifier.id] : []),
   ];
-  const notifierIds = attachedNotifierIds.length > 0 ? attachedNotifierIds : undefined;
+  const notifierIds = Array.isReadonlyArrayNonEmpty(attachedNotifierIds)
+    ? attachedNotifierIds
+    : undefined;
 
   const serverErrorSpansMonitor = yield* Axiom.Monitor("ServerErrorSpansMonitor", {
     alertOnNoData: false,
@@ -301,7 +315,37 @@ export const telemetryStackProgram = Effect.gen(function* () {
     type: "Threshold",
   });
 
+  const backupFailedMonitor = yield* Axiom.Monitor("BackupFailedMonitor", {
+    alertOnNoData: false,
+    aplQuery: logs.name.pipe(Output.map(backupFailedLogsAplQuery)),
+    description: `Peal ${stage} PostgreSQL backup logged an error or fatal event`,
+    intervalMinutes: 5,
+    name: `Peal ${stage} — Backup Failed`,
+    ...(notifierIds !== undefined ? { notifierIds } : {}),
+    operator: "Above",
+    rangeMinutes: 15,
+    resolvable: true,
+    threshold: 0,
+    type: "Threshold",
+  });
+
+  const backupMissingMonitor = yield* Axiom.Monitor("BackupMissingMonitor", {
+    alertOnNoData: true,
+    aplQuery: logs.name.pipe(Output.map(backupCompletedLogsAplQuery)),
+    description: `Peal ${stage} PostgreSQL backup has not completed in the last 13h`,
+    intervalMinutes: 60,
+    name: `Peal ${stage} — Backup Missing`,
+    ...(notifierIds !== undefined ? { notifierIds } : {}),
+    operator: "Below",
+    rangeMinutes: BACKUP_MISSING_RANGE_MINUTES,
+    resolvable: true,
+    threshold: 1,
+    type: "Threshold",
+  });
+
   return {
+    backupFailedMonitorId: backupFailedMonitor.id,
+    backupMissingMonitorId: backupMissingMonitor.id,
     domainHandlerErrorsMonitorId: domainHandlerErrorsMonitor.id,
     edgeDeployment: PEAL_EU_RESIDENCY.axiomEdgeDeployment,
     errorLogsSpikeMonitorId: errorLogsSpikeMonitor.id,

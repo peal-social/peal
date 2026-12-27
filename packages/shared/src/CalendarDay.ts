@@ -28,15 +28,16 @@ export const isCalendarDate = (date: CalendarParts): boolean =>
   date.day <= daysInMonth(date.year, date.month);
 
 /** Howard Hinnant's civil-to-days algorithm (exact Gregorian days since 1970-01-01, no Date allocation). */
-export const daysFromCivil = (year: number, month: number, day: number): number => {
-  const y = month <= 2 ? year - 1 : year;
-  const era = Math.floor(y / 400);
-  const yoe = y - era * 400;
-  const m = month + (month > 2 ? -3 : 9);
-  const doy = Math.floor((153 * m + 2) / 5) + day - 1;
-  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+export const daysFromCivil = ({ day, month, year }: CalendarParts): number => {
+  const yearFromMarch = month <= 2 ? year - 1 : year;
+  const era = Math.floor(yearFromMarch / 400);
+  const yearOfEra = yearFromMarch - era * 400;
+  const monthFromMarch = month + (month > 2 ? -3 : 9);
+  const dayOfYear = Math.floor((153 * monthFromMarch + 2) / 5) + day - 1;
+  const dayOfEra =
+    yearOfEra * 365 + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100) + dayOfYear;
 
-  return era * 146_097 + doe - 719_468;
+  return era * 146_097 + dayOfEra - 719_468;
 };
 
 const isValidCalendarDayString = (value: string): boolean => {
@@ -64,5 +65,5 @@ export const instantOf = (day: CalendarDay): DateTime.Utc => {
   const month = Number(day.slice(5, 7));
   const dayOfMonth = Number(day.slice(8, 10));
 
-  return DateTime.makeUnsafe(daysFromCivil(year, month, dayOfMonth) * 86_400_000);
+  return DateTime.makeUnsafe(daysFromCivil({ day: dayOfMonth, month, year }) * 86_400_000);
 };

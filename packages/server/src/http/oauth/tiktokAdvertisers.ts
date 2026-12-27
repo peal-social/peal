@@ -121,11 +121,11 @@ export const repairTikTokSiblingTokens = (input: {
 
     return repaired;
   }).pipe(
-    Effect.catch((err) =>
+    Effect.catch((error) =>
       Effect.logWarning(
         "Could not refresh other TikTok ad accounts after a new authorization",
       ).pipe(
-        Effect.annotateLogs({ reason: err.reason, workspaceId: input.workspaceId }),
+        Effect.annotateLogs({ reason: error.reason, workspaceId: input.workspaceId }),
         Effect.as(0),
       ),
     ),

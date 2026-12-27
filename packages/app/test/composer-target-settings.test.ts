@@ -22,7 +22,7 @@ import {
   threadsPlaceSearch,
 } from "../src/app/handlers/shared.ts";
 import type { ComposerDraft } from "../src/features/composer/ComposerView.ts";
-import { ComposerView } from "../src/features/composer/ComposerView.ts";
+import { composerView } from "../src/features/composer/ComposerView.ts";
 import {
   makeAppPersistenceLayer,
   readWorkspaceLocalMeta,
@@ -97,6 +97,7 @@ const WireRequest = Schema.Struct({
   payload: Schema.Unknown,
   tag: Schema.String,
 });
+
 const WireSave = Schema.Struct({
   input: Schema.Struct({
     parts: Schema.optional(
@@ -137,15 +138,15 @@ const sentBy = async (
         return Array.isArray(parsed) ? parsed : [parsed];
       })
       .flatMap((item) => {
-        const request = Schema.decodeUnknownOption(WireRequest)(item);
-        if (request._tag === "None" || request.value._tag !== "Request") {
+        const maybeRequest = Schema.decodeUnknownOption(WireRequest)(item);
+        if (maybeRequest._tag === "None" || maybeRequest.value._tag !== "Request") {
           return [];
         }
-        const { id, payload, tag } = request.value;
-        const wrapped = Schema.decodeUnknownOption(WireSave)(payload);
+        const { id, payload, tag } = maybeRequest.value;
+        const maybeSave = Schema.decodeUnknownOption(WireSave)(payload);
         const { input } =
-          wrapped._tag === "Some"
-            ? wrapped.value
+          maybeSave._tag === "Some"
+            ? maybeSave.value
             : Schema.decodeUnknownSync(WireSave)({ input: payload });
         sent.push({ input, tag: tag.split(".").at(-1) ?? tag });
         const updated = tag.includes("UpdatePost") ? { revision: 4 } : null;
@@ -240,6 +241,7 @@ const approved = {
 } satisfies Settings;
 
 const ProbeMessage = UiSchema.TaggedEnum({ Noop: {} });
+
 const noop = () => ProbeMessage.Noop();
 
 const composerOf = (
@@ -255,7 +257,7 @@ const composerOf = (
     init: ($) => $.set(null),
     update: { Noop: ($) => $.model },
     view: (h) =>
-      ComposerView(h, {
+      composerView(h, {
         connections,
         draft: postToDraft(post, "UTC"),
         mediaAssets,
@@ -607,7 +609,7 @@ describe("scheduling from the composer", () => {
         Effect.provide([
           Router.memory({ routes: AppRoute, url: `/northstar/publish/${post.id}` }),
           WorkspaceSnapshotQuery.layerSample,
-          makeAppPersistenceLayer("user_1", "ws_live"),
+          makeAppPersistenceLayer({ userId: "user_1", workspaceId: "ws_live" }),
         ]),
       );
       story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
@@ -1043,7 +1045,10 @@ describe("scheduling from the composer", () => {
           );
           assert.isTrue(story.model.snapshot.workspaces[0]?.mediaSynced);
           assert.strictEqual(reopen(), edited);
-          const stored = readWorkspaceLocalMeta("user_1", live.id)?.mediaAssets;
+          const stored = readWorkspaceLocalMeta({
+            userId: "user_1",
+            workspaceId: live.id,
+          })?.mediaAssets;
           assert.deepStrictEqual(stored?.find(({ id }) => id === "med_1")?.altTextReplaces, {
             post_1: "Own text",
           });
@@ -1077,8 +1082,11 @@ describe("scheduling from the composer", () => {
         posts: [approvedPost],
       };
       const revisionAfter = (altText: string) =>
-        postToDraft(approvedPost, "UTC", withEditedAltText(workspace, "med_1", altText).mediaAssets)
-          .approvedRevision;
+        postToDraft(
+          approvedPost,
+          "UTC",
+          withEditedAltText(workspace, { altText, assetId: "med_1" }).mediaAssets,
+        ).approvedRevision;
 
       const { revision } = contentWith("Own text");
       assert.strictEqual(postToDraft(approvedPost, "UTC", files).approvedRevision, revision);

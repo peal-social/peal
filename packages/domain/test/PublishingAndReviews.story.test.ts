@@ -123,6 +123,7 @@ const NoopPublishDispatcher = PublishDispatcher.toLayer(
 );
 
 let reviewWebhookTagSeq = 0;
+
 const expectReviewWebhooks = (subjectId: string, count = 1) =>
   Array.from({ length: count }, () => {
     reviewWebhookTagSeq += 1;
@@ -1765,8 +1766,8 @@ describe("Publishing & Reviews models", () => {
         Story.replied({ postId: partialPostId }),
         Story.view(WorkspacePosts, wsId, (view) => {
           const targets = view.posts[partialPostId]?.targets ?? [];
-          expect(targets.find((t) => t.targetId === tgtA)?.status).toBe("pending");
-          expect(targets.find((t) => t.targetId === tgtB)?.status).toBe("pending");
+          expect(targets.find((target) => target.targetId === tgtA)?.status).toBe("pending");
+          expect(targets.find((target) => target.targetId === tgtB)?.status).toBe("pending");
         }),
         Story.when(
           new SchedulePost({
@@ -1896,8 +1897,10 @@ describe("Publishing & Reviews models", () => {
         Story.view(WorkspacePosts, wsId, (view) => {
           const entry = view.posts[partialPostId];
           expect(entry?.status).toBe("partialFailure");
-          expect(entry?.targets?.find((t) => t.targetId === tgtA)?.status).toBe("published");
-          expect(entry?.targets?.find((t) => t.targetId === tgtB)?.status).toBe("failed");
+          expect(entry?.targets?.find((target) => target.targetId === tgtA)?.status).toBe(
+            "published",
+          );
+          expect(entry?.targets?.find((target) => target.targetId === tgtB)?.status).toBe("failed");
         }),
         // UpdatePost on partialFailure MUST preserve tgtA as "published" while resetting tgtB to "pending"
         Story.when(
@@ -1932,8 +1935,12 @@ describe("Publishing & Reviews models", () => {
         Story.view(WorkspacePosts, wsId, (view) => {
           const entry = view.posts[partialPostId];
           expect(entry?.status).toBe("draft");
-          expect(entry?.targets?.find((t) => t.targetId === tgtA)?.status).toBe("published");
-          expect(entry?.targets?.find((t) => t.targetId === tgtB)?.status).toBe("pending");
+          expect(entry?.targets?.find((target) => target.targetId === tgtA)?.status).toBe(
+            "published",
+          );
+          expect(entry?.targets?.find((target) => target.targetId === tgtB)?.status).toBe(
+            "pending",
+          );
         }),
         // Reschedule + StartPostPublishing + only Target B records published -> post settles directly to "published"!
         Story.when(
@@ -2034,8 +2041,12 @@ describe("Publishing & Reviews models", () => {
         Story.view(WorkspacePosts, wsId, (view) => {
           const entry = view.posts[partialPostId];
           expect(entry?.status).toBe("published");
-          expect(entry?.targets?.find((t) => t.targetId === tgtA)?.status).toBe("published");
-          expect(entry?.targets?.find((t) => t.targetId === tgtB)?.status).toBe("published");
+          expect(entry?.targets?.find((target) => target.targetId === tgtA)?.status).toBe(
+            "published",
+          );
+          expect(entry?.targets?.find((target) => target.targetId === tgtB)?.status).toBe(
+            "published",
+          );
         }),
         // Updating a partialFailure post to remove the failed target settles it to "published"
         Story.when(
@@ -2360,11 +2371,11 @@ describe("Publishing & Reviews models", () => {
           expect(summary?.parts?.[0]?.altTextByMediaId).toEqual({
             [mediaA]: "Architecture diagram with latency numbers",
           });
-          expect(summary?.targets?.find((t) => t.targetId === tgtLi)?.firstComment).toBe(
+          expect(summary?.targets?.find((target) => target.targetId === tgtLi)?.firstComment).toBe(
             "Full benchmark report: https://peal.example/q4",
           );
           expect(
-            summary?.targets?.find((t) => t.targetId === tgtX)?.overrideParts?.[0]
+            summary?.targets?.find((target) => target.targetId === tgtX)?.overrideParts?.[0]
               ?.altTextByMediaId,
           ).toEqual({ [mediaA]: "Short X alt text" });
         }),
@@ -2397,7 +2408,7 @@ describe("Publishing & Reviews models", () => {
             [mediaA]: "Updated architecture diagram",
             [mediaB]: "Close-up of sensor enclosure",
           });
-          expect(summary?.targets?.find((t) => t.targetId === tgtLi)?.firstComment).toBe(
+          expect(summary?.targets?.find((target) => target.targetId === tgtLi)?.firstComment).toBe(
             "Updated first comment link: https://peal.example/q4-v2",
           );
         }),
@@ -3135,10 +3146,10 @@ describe("Publishing & Reviews models", () => {
         Story.view(WorkspacePosts, wsId, (view) => {
           const summary = view.posts[postIdWithNewSibling];
           expect(summary?.status).toBe("draft");
-          expect(summary?.targets?.find((t) => t.targetId === "tgt_linkedin_1")?.status).toBe(
-            "published",
-          );
-          expect(summary?.targets?.find((t) => t.targetId === "tgt_bsky_2")?.status).toBe(
+          expect(
+            summary?.targets?.find((target) => target.targetId === "tgt_linkedin_1")?.status,
+          ).toBe("published");
+          expect(summary?.targets?.find((target) => target.targetId === "tgt_bsky_2")?.status).toBe(
             "pending",
           );
         }),
@@ -3433,8 +3444,8 @@ describe("Publishing & Reviews models", () => {
           );
           expect(Exit.isFailure(deniedWh)).toBe(true);
           if (Exit.isFailure(deniedWh)) {
-            const err = Cause.findErrorOption(deniedWh.cause);
-            expect(Option.isSome(err) && err.value._tag === "Forbidden").toBe(true);
+            const maybeError = Cause.findErrorOption(deniedWh.cause);
+            expect(Option.isSome(maybeError) && maybeError.value._tag === "Forbidden").toBe(true);
           }
         }
 
@@ -3454,8 +3465,8 @@ describe("Publishing & Reviews models", () => {
         );
         expect(Exit.isFailure(otherSlots)).toBe(true);
         if (Exit.isFailure(otherSlots)) {
-          const err = Cause.findErrorOption(otherSlots.cause);
-          expect(Option.isSome(err) && err.value._tag === "Forbidden").toBe(true);
+          const maybeError = Cause.findErrorOption(otherSlots.cause);
+          expect(Option.isSome(maybeError) && maybeError.value._tag === "Forbidden").toBe(true);
         }
       }).pipe(Effect.provide(runtimeLayer));
     },

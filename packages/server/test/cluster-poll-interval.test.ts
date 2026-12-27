@@ -119,8 +119,12 @@ describe("PostgresClusterRuntime idle cluster message polling", () => {
 
         expect(REQUIRED_DOMAIN_RELATIONS).toContain("cluster_messages");
         expect(REQUIRED_DOMAIN_RELATIONS).toContain("cluster_replies");
-        expect(sql.executedSql.some((q) => /CREATE TABLE.*cluster_messages/iu.test(q))).toBe(true);
-        expect(sql.executedSql.some((q) => /CREATE TABLE.*cluster_replies/iu.test(q))).toBe(true);
+        expect(
+          sql.executedSql.some((query) => /CREATE TABLE.*cluster_messages/iu.test(query)),
+        ).toBe(true);
+        expect(sql.executedSql.some((query) => /CREATE TABLE.*cluster_replies/iu.test(query))).toBe(
+          true,
+        );
       }),
   );
 });

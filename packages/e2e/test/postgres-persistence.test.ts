@@ -1193,12 +1193,17 @@ describePostgres(
                 expect(dupFp.existingPostId).toBe(postId);
 
                 // 4. FOR UPDATE SKIP LOCKED job claiming works on Postgres 18
-                const claimed = yield* store.claimDueJobs("publishPost", 10);
+                const claimed = yield* store.claimDueJobs("publishPost", {
+                  limit: 10,
+                });
 
                 expect(
                   claimed.some((job) => job.id === `job_pg_${suffix}`)
                 ).toBe(true);
-                yield* store.completeJob(workspaceId, `job_pg_${suffix}`);
+                yield* store.completeJob({
+                  workspaceId,
+                  jobId: `job_pg_${suffix}`,
+                });
 
                 // 5. Enterprise state survived restart
                 const stateRes = yield* Effect.promise(
@@ -1354,7 +1359,7 @@ describePostgres(
                 // 2. Race 10 concurrent workers claiming up to 5 jobs each
                 const claimedBatches = yield* Effect.all(
                   Array.from({ length: 10 }, () =>
-                    store.claimDueJobs("publishPost", 5)
+                    store.claimDueJobs("publishPost", { limit: 5 })
                   ),
                   { concurrency: 10 }
                 );
@@ -1434,13 +1439,16 @@ describePostgres(
                 const [completedJobId] = jobIds;
 
                 if (completedJobId !== undefined) {
-                  yield* store.completeJob(wsId, completedJobId);
-                  yield* store.failJob(
-                    wsId,
-                    completedJobId,
-                    "late timeout",
-                    nowMs - 10_000
-                  );
+                  yield* store.completeJob({
+                    workspaceId: wsId,
+                    jobId: completedJobId,
+                  });
+                  yield* store.failJob({
+                    workspaceId: wsId,
+                    jobId: completedJobId,
+                    reason: "late timeout",
+                    retryAtMs: nowMs - 10_000,
+                  });
                   yield* store.enqueueJob({
                     fingerprint: `fp_job_${completedJobId}`,
                     id: completedJobId,
@@ -1452,10 +1460,9 @@ describePostgres(
                     workspaceId: wsId,
                   });
 
-                  const reclaimed = yield* store.claimDueJobs(
-                    "publishPost",
-                    10
-                  );
+                  const reclaimed = yield* store.claimDueJobs("publishPost", {
+                    limit: 10,
+                  });
 
                   expect(
                     reclaimed.some((job) => job.id === completedJobId)
@@ -1880,8 +1887,7 @@ describePostgres(
 
                 const firstClaim = yield* store.claimDueJobs(
                   "liveVerification",
-                  5,
-                  15
+                  { limit: 5, leaseMs: 15 }
                 );
 
                 expect(
@@ -1894,8 +1900,7 @@ describePostgres(
 
                 const takeoverClaim = yield* store.claimDueJobs(
                   "liveVerification",
-                  5,
-                  60_000
+                  { limit: 5, leaseMs: 60_000 }
                 );
 
                 expect(

@@ -16,7 +16,9 @@ export const buildAppCommandItems = (
     return [];
   }
 
-  const otherWorkspaces = model.snapshot.workspaces.filter((ws) => ws.id !== workspace.id);
+  const otherWorkspaces = model.snapshot.workspaces.filter(
+    (candidate) => candidate.id !== workspace.id,
+  );
 
   return [
     {
@@ -252,14 +254,18 @@ export const buildAppCommandItems = (
       ...(model.theme === "system" ? { meta: "System" } : {}),
       onSelect: AppMessage.ToggledTheme(),
     },
-    ...otherWorkspaces.map((ws): PealCommandItem<AppMessage> => ({
-      group: "Workspaces",
-      id: `ws-${ws.id}`,
-      keywords: "switch workspace",
-      label: `Switch to ${ws.name}`,
-      meta: planBadgeLabel(ws),
-      onSelect: AppMessage.SelectedWorkspace({ workspaceId: ws.id }),
-    })),
+    ...otherWorkspaces.map((workspace): PealCommandItem<AppMessage> => {
+      const plan = planBadgeLabel(workspace);
+
+      return {
+        group: "Workspaces",
+        id: `ws-${workspace.id}`,
+        keywords: "switch workspace",
+        label: `Switch to ${workspace.name}`,
+        ...(plan !== undefined ? { meta: plan } : {}),
+        onSelect: AppMessage.SelectedWorkspace({ workspaceId: workspace.id }),
+      };
+    }),
     ...workspace.posts.map((post): PealCommandItem<AppMessage> => ({
       group: "Posts",
       id: `post-${post.id}`,

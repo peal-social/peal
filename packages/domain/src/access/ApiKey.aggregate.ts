@@ -37,36 +37,36 @@ export type ApiKeyState = typeof ApiKeyState.Type;
 export class ApiKey extends Domain.Aggregate("ApiKey", {
   commands: [IssueApiKey, RevokeApiKey],
   decide: {
-    IssueApiKey: Effect.fn(function* (state, cmd) {
-      const actor = yield* requireHumanOwner(cmd.workspaceId, "issue an API key");
+    IssueApiKey: Effect.fn(function* (state, command) {
+      const actor = yield* requireHumanOwner(command.workspaceId, "issue an API key");
 
       if (state._tag !== "Absent") {
         return yield* new ApiKeyAlreadyExists();
       }
 
-      if (cmd.scopes.length === 0) {
+      if (command.scopes.length === 0) {
         return yield* new EmptyKeyScopes();
       }
 
-      const uniqueScopes = [...new Set(cmd.scopes)];
+      const uniqueScopes = [...new Set(command.scopes)];
       const createdBy = actor._tag === "Member" ? actor.userId : UserId.make("system");
 
       return [
         new ApiKeyIssued({
-          apiKeyId: cmd.apiKeyId,
+          apiKeyId: command.apiKeyId,
           createdBy,
-          digest: cmd.digest,
-          label: cmd.label,
-          prefix: cmd.prefix,
+          digest: command.digest,
+          label: command.label,
+          prefix: command.prefix,
           scopes: uniqueScopes,
-          workspaceId: cmd.workspaceId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    RevokeApiKey: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "revoke an API key");
+    RevokeApiKey: Effect.fn(function* (state, command) {
+      yield* requireHumanOwner(command.workspaceId, "revoke an API key");
 
-      if (state._tag === "Absent" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag === "Absent" || state.workspaceId !== command.workspaceId) {
         return yield* new ApiKeyNotFound();
       }
 
@@ -74,7 +74,7 @@ export class ApiKey extends Domain.Aggregate("ApiKey", {
         return [];
       }
 
-      return [new ApiKeyRevoked({ apiKeyId: cmd.apiKeyId, workspaceId: cmd.workspaceId })];
+      return [new ApiKeyRevoked({ apiKeyId: command.apiKeyId, workspaceId: command.workspaceId })];
     }),
   },
   evolve: {
@@ -98,7 +98,7 @@ export class ApiKey extends Domain.Aggregate("ApiKey", {
   invariants: {
     ActiveKeyHasAtLeastOneScope: (state) => state._tag !== "Active" || state.scopes.length >= 1,
   },
-  keyOf: (cmd) => cmd.apiKeyId,
+  keyOf: (command) => command.apiKeyId,
   reply: {
     IssueApiKey: (state) => ({
       apiKeyId: state._tag === "Active" ? state.apiKeyId : ApiKeyId.make("absent"),

@@ -20,8 +20,10 @@ const elapsedMs = (run: () => void): number => {
 };
 
 /** Places `secret` so the telemetry cap falls `kept` characters into it. */
-const cutInside = (prefix: string, secret: string, kept: number): string =>
-  `${fill("word ", cap - kept - prefix.length)}${prefix}${secret} ${fill("word ", 200)}`;
+const cutInside = (
+  secret: string,
+  { kept, prefix }: { readonly kept: number; readonly prefix: string },
+): string => `${fill("word ", cap - kept - prefix.length)}${prefix}${secret} ${fill("word ", 200)}`;
 
 describe("telemetry redaction of hostile text", () => {
   it.each([
@@ -63,7 +65,7 @@ describe("secrets at the telemetry cap", () => {
     ["an address", "", "203.0.113.42", 10, "203.0"],
     ["a query value", "https://a.example/cb?code=", "syntheticcode", 9, "synthetic"],
   ])("never lets half of %s through", (_name, prefix, secret, kept, leaked) => {
-    const scrubbed = redactTelemetryText(cutInside(prefix, secret, kept));
+    const scrubbed = redactTelemetryText(cutInside(secret, { kept, prefix }));
 
     expect(scrubbed).toEndWith("...[TRUNCATED]");
     expect(scrubbed).not.toContain(leaked);

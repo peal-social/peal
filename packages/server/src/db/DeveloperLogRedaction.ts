@@ -5,7 +5,15 @@ const WHOLE_URL_PATTERN = /^(https?:\/\/)([^/?#\\]*)([\s\S]*)$/iu;
 // A `)` right after the URL belongs to the sentence around it.
 const URL_IN_TEXT_PATTERN = /(https?:\/\/)([^\s/?#)\\]*)(\S*?)(\)?)(?=\s|$)/giu;
 
-const toOriginOnly = (scheme: string, authority: string, rest: string): string => {
+const toOriginOnly = ({
+  scheme,
+  authority,
+  rest,
+}: {
+  readonly scheme: string;
+  readonly authority: string;
+  readonly rest: string;
+}): string => {
   const host = authority.slice(authority.lastIndexOf("@") + 1);
 
   return `${scheme}${host}${rest === "" || rest === "/" ? rest : "/[redacted]"}`;
@@ -55,7 +63,7 @@ export const redactUrlsInText = (text: string): string =>
   text.replace(
     URL_IN_TEXT_PATTERN,
     (_match, scheme: string, authority: string, rest: string, after: string) =>
-      `${toOriginOnly(scheme, authority, rest)}${after}`,
+      `${toOriginOnly({ scheme, authority, rest })}${after}`,
   );
 
 /**
@@ -71,7 +79,7 @@ export const redactDeveloperLogUrls = (log: DeveloperLogRecord): DeveloperLogRec
     : log.endpoint.replace(
         WHOLE_URL_PATTERN,
         (_match, scheme: string, authority: string, rest: string) =>
-          toOriginOnly(scheme, authority, rest),
+          toOriginOnly({ scheme, authority, rest }),
       );
 
   const redactText = (text: string): string =>

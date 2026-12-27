@@ -242,11 +242,15 @@ const REFRESH_TTL_SEC: Readonly<Record<AccountKey, number>> = {
   soc_yt: 3600,
 };
 
-const makeAccessToken = (account: AccountKey, gen: number, rot: number): string =>
-  `acc_${account}_g${String(gen)}_r${String(rot)}`;
+const makeAccessToken = (
+  account: AccountKey,
+  { gen, rot }: { readonly gen: number; readonly rot: number },
+): string => `acc_${account}_g${String(gen)}_r${String(rot)}`;
 
-const makeRefreshToken = (account: AccountKey, gen: number, rot: number): string =>
-  `ref_${account}_g${String(gen)}_r${String(rot)}`;
+const makeRefreshToken = (
+  account: AccountKey,
+  { gen, rot }: { readonly gen: number; readonly rot: number },
+): string => `ref_${account}_g${String(gen)}_r${String(rot)}`;
 
 const parseTokenVersion = (
   token: string,
@@ -263,13 +267,13 @@ const parseTokenVersion = (
     return null;
   }
 
-  const decodedAccount = Schema.decodeUnknownOption(AccountKeySchema)(rawAccount);
-  if (Option.isNone(decodedAccount)) {
+  const maybeAccount = Schema.decodeUnknownOption(AccountKeySchema)(rawAccount);
+  if (Option.isNone(maybeAccount)) {
     return null;
   }
 
   return {
-    account: decodedAccount.value,
+    account: maybeAccount.value,
     version: {
       gen: Number(rawGen),
       rot: Number(rawRot),
@@ -815,8 +819,10 @@ const wrapTokenVaultWithTrackedIo = (
             return work;
           }),
         ).pipe(
-          Effect.flatMap((res) =>
-            res._tag === "Success" ? Effect.succeed(res.success) : Effect.fail(res.failure),
+          Effect.flatMap((result) =>
+            result._tag === "Success"
+              ? Effect.succeed(result.success)
+              : Effect.fail(result.failure),
           ),
         );
 
@@ -839,12 +845,12 @@ const wrapTokenVaultWithTrackedIo = (
         storeAdCredential: (input) => track(vault.storeAdCredential(input)),
         storeByoXAppCredentials: (input) => track(vault.storeByoXAppCredentials(input)),
         storeSocialCredential: (input) => track(vault.storeSocialCredential(input)),
-        updateAdAccountCurrency: (workspaceId, adAccountId, currency) =>
-          vault.updateAdAccountCurrency(workspaceId, adAccountId, currency),
-        updateSocialAccountHandle: (workspaceId, socialAccountId, handle) =>
-          vault.updateSocialAccountHandle(workspaceId, socialAccountId, handle),
-        updateXAnalyticsOptIn: (workspaceId, socialAccountId, enabled) =>
-          vault.updateXAnalyticsOptIn(workspaceId, socialAccountId, enabled),
+        updateAdAccountCurrency: ({ workspaceId, adAccountId, currency }) =>
+          vault.updateAdAccountCurrency({ workspaceId, adAccountId, currency }),
+        updateSocialAccountHandle: ({ workspaceId, socialAccountId, handle }) =>
+          vault.updateSocialAccountHandle({ workspaceId, socialAccountId, handle }),
+        updateXAnalyticsOptIn: ({ workspaceId, socialAccountId, enabled }) =>
+          vault.updateXAnalyticsOptIn({ workspaceId, socialAccountId, enabled }),
       };
     }),
   );
@@ -924,9 +930,9 @@ const makeFakeOAuthPublicHttpLayer = (
         Effect.gen(function* () {
           yield* validateOutboundUrl(request.url).pipe(
             Effect.mapError(
-              (err) =>
+              (error) =>
                 new HttpClientError.HttpClientError({
-                  reason: new HttpClientError.InvalidUrlError({ cause: err, request }),
+                  reason: new HttpClientError.InvalidUrlError({ cause: error, request }),
                 }),
             ),
           );
@@ -959,7 +965,7 @@ const makeFakeOAuthPublicHttpLayer = (
           yield* Effect.yieldNow;
 
           const reply = (status: number, body: string): HttpClientResponse.HttpClientResponse => {
-            const res = HttpClientResponse.fromWeb(
+            const response = HttpClientResponse.fromWeb(
               request,
               new Response(body, {
                 headers: { "content-type": "application/json" },
@@ -967,12 +973,12 @@ const makeFakeOAuthPublicHttpLayer = (
               }),
             );
             // Keep response body reads pure Effects so EffectHostScheduler never races untracked stream Promises.
-            Object.defineProperty(res, "text", {
+            Object.defineProperty(response, "text", {
               configurable: true,
               value: Effect.succeed(body),
             });
 
-            return res;
+            return response;
           };
 
           if (presentedRefresh === null) {
@@ -1055,16 +1061,18 @@ const makeFakeOAuthPublicHttpLayer = (
           const nextRot = Math.max(prevRot, parsedAtEntry.version.rot) + 1;
           state.nextRotByGen.set(parsedAtEntry.version.gen, nextRot);
 
-          const nextAccess = makeAccessToken(
-            parsedAtEntry.account,
-            parsedAtEntry.version.gen,
-            nextRot,
-          );
+          const nextAccess = makeAccessToken(parsedAtEntry.account, {
+            gen: parsedAtEntry.version.gen,
+            rot: nextRot,
+          });
           issuedSecrets.add(nextAccess);
 
           const nextRefresh =
             parsedAtEntry.account === "soc_x"
-              ? makeRefreshToken(parsedAtEntry.account, parsedAtEntry.version.gen, nextRot)
+              ? makeRefreshToken(parsedAtEntry.account, {
+                  gen: parsedAtEntry.version.gen,
+                  rot: nextRot,
+                })
               : undefined;
           if (nextRefresh !== undefined) {
             issuedSecrets.add(nextRefresh);
@@ -1147,12 +1155,12 @@ const seedInitialState = (app: WorkerApp): Effect.Effect<void, unknown, AppEnv> 
     const socYtExp = nowMs - 5 * MINUTE_MS;
     const adGoogleExp = nowMs + 10 * MINUTE_MS;
 
-    const socXAcc = makeAccessToken("soc_x", 1, 0);
-    const socXRef = makeRefreshToken("soc_x", 1, 0);
-    const socYtAcc = makeAccessToken("soc_yt", 1, 0);
-    const socYtRef = makeRefreshToken("soc_yt", 1, 0);
-    const adAcc = makeAccessToken("ad_google", 1, 0);
-    const adRef = makeRefreshToken("ad_google", 1, 0);
+    const socXAcc = makeAccessToken("soc_x", { gen: 1, rot: 0 });
+    const socXRef = makeRefreshToken("soc_x", { gen: 1, rot: 0 });
+    const socYtAcc = makeAccessToken("soc_yt", { gen: 1, rot: 0 });
+    const socYtRef = makeRefreshToken("soc_yt", { gen: 1, rot: 0 });
+    const adAcc = makeAccessToken("ad_google", { gen: 1, rot: 0 });
+    const adRef = makeRefreshToken("ad_google", { gen: 1, rot: 0 });
 
     for (const secret of [socXAcc, socXRef, socYtAcc, socYtRef, adAcc, adRef]) {
       app.issuedSecrets.add(secret);
@@ -1296,8 +1304,8 @@ const performReconnect = (
       pState.mode = "ok";
 
       const freshExpiresAtMs = nowMs + 8 * DAY_MS;
-      const access = makeAccessToken(account, newGen, 0);
-      const refresh = makeRefreshToken(account, newGen, 0);
+      const access = makeAccessToken(account, { gen: newGen, rot: 0 });
+      const refresh = makeRefreshToken(account, { gen: newGen, rot: 0 });
       app.issuedSecrets.add(access);
       app.issuedSecrets.add(refresh);
 
@@ -1408,7 +1416,7 @@ const performExternalRotate = (
         const gen = parsed?.version.gen ?? pState.currentGen;
         const nextRot = Math.max(pState.nextRotByGen.get(gen) ?? 0, parsed?.version.rot ?? 0) + 1;
         pState.nextRotByGen.set(gen, nextRot);
-        const nextAccess = makeAccessToken("ad_google", gen, nextRot);
+        const nextAccess = makeAccessToken("ad_google", { gen, rot: nextRot });
         app.issuedSecrets.add(nextAccess);
         const rotatedExpiresAtMs = nowMs + REFRESH_TTL_SEC.ad_google * 1000;
 
@@ -1446,10 +1454,10 @@ const performExternalRotate = (
       const gen = parsed?.version.gen ?? pState.currentGen;
       const nextRot = Math.max(pState.nextRotByGen.get(gen) ?? 0, parsed?.version.rot ?? 0) + 1;
       pState.nextRotByGen.set(gen, nextRot);
-      const nextAccess = makeAccessToken(account, gen, nextRot);
+      const nextAccess = makeAccessToken(account, { gen, rot: nextRot });
       const nextRefresh =
         account === "soc_x"
-          ? Redacted.make(makeRefreshToken(account, gen, nextRot))
+          ? Redacted.make(makeRefreshToken(account, { gen, rot: nextRot }))
           : stored.refreshToken;
       app.issuedSecrets.add(nextAccess);
       if (nextRefresh !== null) {
@@ -1516,12 +1524,12 @@ const performSetByoX = (
       if (client === "none") {
         yield* vault.deleteByoXAppCredentials(WORKSPACE_ID).pipe(Effect.ignore);
       } else {
-        const creds = byoCredentialsFor(client, secretVersion);
-        nextClientId = creds.clientId;
+        const credentials = byoCredentialsFor(client, secretVersion);
+        nextClientId = credentials.clientId;
         yield* vault
           .storeByoXAppCredentials({
-            clientId: creds.clientId,
-            clientSecret: Redacted.make(creds.clientSecret),
+            clientId: credentials.clientId,
+            clientSecret: Redacted.make(credentials.clientSecret),
             workspaceId: WORKSPACE_ID,
           })
           .pipe(Effect.ignore);
@@ -1968,10 +1976,10 @@ const workerHost = host<WorkerApp, Act, Reply, Snap>({
         app.context,
       ),
     ),
-  open: async (ctx) => {
+  open: async (context) => {
     await warmLazyEffectCachesOnce();
 
-    return openApp(ctx.seed, ctx.bug === PLANTED_BUG);
+    return openApp(context.seed, context.bug === PLANTED_BUG);
   },
   scheduler: (app) => app.scheduler,
   settle: async (app) => {
@@ -1980,16 +1988,16 @@ const workerHost = host<WorkerApp, Act, Reply, Snap>({
 });
 
 export default test<Act, State, { readonly worker: typeof workerHost }>({
-  act(w, action) {
+  act(world, action) {
     if (action.op === "sweep") {
-      w.state.sweepCount += 1;
+      world.state.sweepCount += 1;
     }
 
-    w.hosts.worker.send(action);
+    world.hosts.worker.send(action);
   },
   bug: PLANTED_BUG,
-  check(w) {
-    const snap = w.snapshots.worker;
+  check(world) {
+    const snap = world.snapshots.worker;
 
     // 1. Single-use refresh tokens (X) must never be double-burned, refreshed outside lead window,
     // or refreshed with the wrong OAuth client ID / Basic auth credentials.
@@ -2116,8 +2124,8 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
       }
     }
   },
-  choices(w): Choice<Act>[] {
-    const snap = w.snapshots.worker;
+  choices(world): Choice<Act>[] {
+    const snap = world.snapshots.worker;
     const list: Choice<Act>[] = [
       choice<Act>({ op: "sweep", worker: "w1" }, 4),
       choice<Act>({ op: "sweep", worker: "w2" }, 4),
@@ -2164,12 +2172,12 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
   id: "token-health-worker-concurrency",
   maxSteps: 16,
   reply(_w, _sent, rawReply) {
-    const decoded = Schema.decodeUnknownOption(ReplySchema)(rawReply);
-    if (Option.isNone(decoded)) {
+    const maybeReply = Schema.decodeUnknownOption(ReplySchema)(rawReply);
+    if (Option.isNone(maybeReply)) {
       return;
     }
 
-    const reply = decoded.value;
+    const reply = maybeReply.value;
 
     if (reply.kind === "sweep") {
       assert(

@@ -14,6 +14,7 @@ const EnrolBody = Schema.Struct({
   backupCodes: Schema.Array(Schema.String),
   totpURI: Schema.String,
 });
+
 const SignInBody = Schema.Struct({ twoFactorRedirect: Schema.optional(Schema.Boolean) });
 
 const totp = (uri: string): string => {
@@ -51,20 +52,20 @@ const makeTwoFactorAccount = Effect.fn(function* (
     /** Signs in with the password and says whether Peal asks for a code. */
     const askedForCode = async (browser: TestBrowser) => {
       await browser.send("/api/auth/sign-out", { body: {} });
-      const res = await browser.send("/api/auth/sign-in/email", {
+      const response = await browser.send("/api/auth/sign-in/email", {
         body: { email, password: PASSWORD },
       });
-      expect(res.status).toBe(200);
+      expect(response.status).toBe(200);
 
-      return (await readJson(res, SignInBody)).twoFactorRedirect === true;
+      return (await readJson(response, SignInBody)).twoFactorRedirect === true;
     };
     const signInWithCode = async (trustDevice: boolean | undefined) => {
       const browser = app.newBrowser();
       expect(await askedForCode(browser)).toBe(true);
-      const res = await browser.send("/api/auth/two-factor/verify-totp", {
+      const response = await browser.send("/api/auth/two-factor/verify-totp", {
         body: { code: code(), ...(trustDevice !== undefined ? { trustDevice } : {}) },
       });
-      expect(res.status).toBe(200);
+      expect(response.status).toBe(200);
 
       return browser;
     };

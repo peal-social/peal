@@ -55,20 +55,20 @@ describe("@distilled.cloud/tiktok Effect-native SDK adapter", () => {
       Effect.gen(function* () {
         const requestsRef = yield* Ref.make<CapturedReq[]>([]);
 
-        const fakeHttpLayer = PublicHttpFake((req) =>
+        const fakeHttpLayer = PublicHttpFake((request) =>
           Effect.gen(function* () {
-            const bodyText = decodeBodyText(req.body);
+            const bodyText = decodeBodyText(request.body);
             yield* Ref.update(requestsRef, (prev) => [
               ...prev,
               {
                 bodyText,
-                headers: req.headers,
-                method: req.method,
-                url: req.url,
+                headers: request.headers,
+                method: request.method,
+                url: request.url,
               },
             ]);
 
-            if (req.url.includes("/v2/post/publish/creator_info/query/")) {
+            if (request.url.includes("/v2/post/publish/creator_info/query/")) {
               return {
                 body: JSON.stringify({
                   data: {
@@ -86,7 +86,7 @@ describe("@distilled.cloud/tiktok Effect-native SDK adapter", () => {
               };
             }
 
-            if (req.url.includes("/v2/post/publish/video/init/")) {
+            if (request.url.includes("/v2/post/publish/video/init/")) {
               return {
                 body: JSON.stringify({
                   data: { publish_id: "v_pub_url~v2.99" },
@@ -96,7 +96,7 @@ describe("@distilled.cloud/tiktok Effect-native SDK adapter", () => {
               };
             }
 
-            const parsedUrl = new URL(req.url);
+            const parsedUrl = new URL(request.url);
             if (
               parsedUrl.hostname === "business-api.tiktok.com" &&
               parsedUrl.pathname.includes("comment")
@@ -111,7 +111,7 @@ describe("@distilled.cloud/tiktok Effect-native SDK adapter", () => {
               };
             }
 
-            if (req.url.includes("/v2/post/publish/status/fetch/")) {
+            if (request.url.includes("/v2/post/publish/status/fetch/")) {
               return {
                 body: JSON.stringify({
                   data: {
@@ -124,7 +124,7 @@ describe("@distilled.cloud/tiktok Effect-native SDK adapter", () => {
               };
             }
 
-            if (req.url.includes("/v2/video/list/")) {
+            if (request.url.includes("/v2/video/list/")) {
               return {
                 body: JSON.stringify({
                   data: {
@@ -208,7 +208,9 @@ describe("@distilled.cloud/tiktok Effect-native SDK adapter", () => {
         expect(result.analytics[0]?.clicks).toBeNull();
 
         const reqs = yield* Ref.get(requestsRef);
-        const initReq = reqs.find((r) => r.url.includes("/v2/post/publish/video/init/"));
+        const initReq = reqs.find((request) =>
+          request.url.includes("/v2/post/publish/video/init/"),
+        );
         expect(initReq?.headers["authorization"]).toBe("Bearer tt_access_token_live_123");
         const initJson = Schema.decodeSync(
           Schema.fromJsonString(
@@ -242,7 +244,7 @@ describe("@distilled.cloud/tiktok Effect-native SDK adapter", () => {
         expect(initJson.source_info.source).toBe("PULL_FROM_URL");
 
         // `listVideos` clamps max_count to TikTok's ceiling of 20.
-        const listReq = reqs.find((r) => r.url.includes("/v2/video/list/"));
+        const listReq = reqs.find((request) => request.url.includes("/v2/video/list/"));
         expect(listReq?.url).toContain("fields=");
         expect(listReq?.bodyText).toContain('"max_count":20');
       }),
@@ -254,12 +256,14 @@ describe("@distilled.cloud/tiktok Effect-native SDK adapter", () => {
       Effect.gen(function* () {
         const testErrorCase = (
           errorCode: string,
-          expectedKind: string,
-          expectedSubstring: string,
+          {
+            expectedKind,
+            expectedSubstring,
+          }: { readonly expectedKind: string; readonly expectedSubstring: string },
         ) =>
           Effect.gen(function* () {
-            const fakeLayer = PublicHttpFake((req) => {
-              if (req.url.includes("/v2/post/publish/creator_info/query/")) {
+            const fakeLayer = PublicHttpFake((request) => {
+              if (request.url.includes("/v2/post/publish/creator_info/query/")) {
                 return {
                   body: JSON.stringify({
                     data: { privacy_level_options: ["PUBLIC_TO_EVERYONE"] },
@@ -283,7 +287,7 @@ describe("@distilled.cloud/tiktok Effect-native SDK adapter", () => {
               };
             });
 
-            const res = yield* Effect.gen(function* () {
+            const result = yield* Effect.gen(function* () {
               const publicHttp = yield* PublicHttp;
               const adapter = makeTikTokAdapter(publicHttp, publicHttp.client, {
                 uploadMode: "pull_from_url",
@@ -303,39 +307,46 @@ describe("@distilled.cloud/tiktok Effect-native SDK adapter", () => {
               });
             }).pipe(Effect.provide(fakeLayer), Effect.result);
 
-            expect(Result.isFailure(res)).toBe(true);
-            if (Result.isFailure(res)) {
-              expect(res.failure.kind).toBe(expectedKind);
-              expect(res.failure.reason).toContain(expectedSubstring);
+            expect(Result.isFailure(result)).toBe(true);
+            if (Result.isFailure(result)) {
+              expect(result.failure.kind).toBe(expectedKind);
+              expect(result.failure.reason).toContain(expectedSubstring);
             }
           });
 
-        yield* testErrorCase(
-          "unaudited_client_can_only_post_to_private_accounts",
-          "content_rejected",
-          "UNAUDITED_SELF_ONLY_LOCK",
-        );
-        yield* testErrorCase("access_token_invalid", "auth_expired", "access_token_invalid");
-        yield* testErrorCase("scope_not_authorized", "auth_expired", "scope_not_authorized");
-        yield* testErrorCase(
-          "spam_risk_too_many_posts",
-          "rate_limited",
-          "spam_risk_too_many_posts",
-        );
-        yield* testErrorCase("reached_active_user_cap", "rate_limited", "reached_active_user_cap");
+        yield* testErrorCase("unaudited_client_can_only_post_to_private_accounts", {
+          expectedKind: "content_rejected",
+          expectedSubstring: "UNAUDITED_SELF_ONLY_LOCK",
+        });
+        yield* testErrorCase("access_token_invalid", {
+          expectedKind: "auth_expired",
+          expectedSubstring: "access_token_invalid",
+        });
+        yield* testErrorCase("scope_not_authorized", {
+          expectedKind: "auth_expired",
+          expectedSubstring: "scope_not_authorized",
+        });
+        yield* testErrorCase("spam_risk_too_many_posts", {
+          expectedKind: "rate_limited",
+          expectedSubstring: "spam_risk_too_many_posts",
+        });
+        yield* testErrorCase("reached_active_user_cap", {
+          expectedKind: "rate_limited",
+          expectedSubstring: "reached_active_user_cap",
+        });
 
         // Now verify HTTP-200 `url_ownership_unverified` triggers automatic chunked FILE_UPLOAD via @distilled.cloud/tiktok/Upload!
         const putHeadersRef = yield* Ref.make<ReadonlyArray<Readonly<Record<string, string>>>>([]);
-        const fallbackLayer = PublicHttpFake((req) =>
+        const fallbackLayer = PublicHttpFake((request) =>
           Effect.gen(function* () {
-            if (req.url === "https://cdn.peal.social/fallback.mp4") {
+            if (request.url === "https://cdn.peal.social/fallback.mp4") {
               return {
                 body: "ABCDEFGHIJ",
                 headers: { "content-type": "video/mp4" },
                 status: 200,
               };
             }
-            if (req.url.includes("/v2/post/publish/creator_info/query/")) {
+            if (request.url.includes("/v2/post/publish/creator_info/query/")) {
               return {
                 body: JSON.stringify({
                   data: { privacy_level_options: ["PUBLIC_TO_EVERYONE"] },
@@ -344,8 +355,8 @@ describe("@distilled.cloud/tiktok Effect-native SDK adapter", () => {
                 status: 200,
               };
             }
-            if (req.url.includes("/v2/post/publish/video/init/")) {
-              const bodyText = decodeBodyText(req.body);
+            if (request.url.includes("/v2/post/publish/video/init/")) {
+              const bodyText = decodeBodyText(request.body);
               if (bodyText.includes('"PULL_FROM_URL"')) {
                 return {
                   body: JSON.stringify({
@@ -371,9 +382,12 @@ describe("@distilled.cloud/tiktok Effect-native SDK adapter", () => {
                 status: 200,
               };
             }
-            if (req.url.startsWith("https://open-upload.tiktokapis.com/") && req.method === "PUT") {
-              yield* Ref.update(putHeadersRef, (prev) => [...prev, req.headers]);
-              const range = req.headers["content-range"] ?? "";
+            if (
+              request.url.startsWith("https://open-upload.tiktokapis.com/") &&
+              request.method === "PUT"
+            ) {
+              yield* Ref.update(putHeadersRef, (prev) => [...prev, request.headers]);
+              const range = request.headers["content-range"] ?? "";
 
               return { body: "", status: range.includes("9/10") ? 201 : 206 };
             }
@@ -404,7 +418,9 @@ describe("@distilled.cloud/tiktok Effect-native SDK adapter", () => {
         }).pipe(Effect.provide(fallbackLayer));
 
         expect(fbRes.externalPostId).toBe("v_pub_file_200_fb~v2");
-        expect(fbRes.warnings.some((w) => w.includes("url_ownership_unverified"))).toBe(true);
+        expect(fbRes.warnings.some((warning) => warning.includes("url_ownership_unverified"))).toBe(
+          true,
+        );
 
         const putHeaders = yield* Ref.get(putHeadersRef);
         expect(putHeaders).toHaveLength(2);
@@ -418,7 +434,7 @@ describe("@distilled.cloud/tiktok Effect-native SDK adapter", () => {
   );
 });
 
-describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
+describe("@distilled.cloud/x/ads Effect-native SDK adapter", () => {
   it.effect(
     "executes full lifecycle (listFundingInstruments -> createCampaign -> updateBudget -> pause/resume -> rollback -> listCampaigns + getStats) with fresh RFC 5849 OAuth 1.0a HMAC-SHA1 signatures",
     () =>
@@ -433,25 +449,25 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
         });
 
         const fakeClient = HttpClient.make(
-          Effect.fn(function* (req) {
-            const bodyText = decodeBodyText(req.body);
+          Effect.fn(function* (request) {
+            const bodyText = decodeBodyText(request.body);
             yield* Ref.update(requestsRef, (prev) => [
               ...prev,
               {
                 bodyText,
-                headers: req.headers,
-                method: req.method,
-                url: req.url,
+                headers: request.headers,
+                method: request.method,
+                url: request.url,
               },
             ]);
 
-            const url = new URL(req.url);
+            const url = new URL(request.url);
             const path = url.pathname;
 
             // Funding instruments lookup
-            if (req.method === "GET" && path.endsWith("/funding_instruments")) {
+            if (request.method === "GET" && path.endsWith("/funding_instruments")) {
               return HttpClientResponse.fromWeb(
-                req,
+                request,
                 new Response(
                   JSON.stringify({
                     data: [
@@ -466,7 +482,7 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
             }
 
             // Create campaign
-            if (req.method === "POST" && path.endsWith("/campaigns")) {
+            if (request.method === "POST" && path.endsWith("/campaigns")) {
               const budgetMicros = Number.parseInt(
                 url.searchParams.get("daily_budget_amount_local_micro") ?? "0",
                 10,
@@ -475,7 +491,7 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
               yield* Ref.set(campaignStateRef, { budgetMicros, status });
 
               return HttpClientResponse.fromWeb(
-                req,
+                request,
                 new Response(
                   JSON.stringify({
                     data: {
@@ -494,17 +510,17 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
             }
 
             // Update campaign
-            if (req.method === "PUT" && /\/campaigns\/[^/]+$/u.test(path)) {
+            if (request.method === "PUT" && /\/campaigns\/[^/]+$/u.test(path)) {
               const nextBudget = url.searchParams.get("daily_budget_amount_local_micro");
               const nextStatus = url.searchParams.get("entity_status");
-              const updated = yield* Ref.updateAndGet(campaignStateRef, (cur) => ({
+              const updated = yield* Ref.updateAndGet(campaignStateRef, (current) => ({
                 budgetMicros:
-                  nextBudget !== null ? Number.parseInt(nextBudget, 10) : cur.budgetMicros,
-                status: nextStatus ?? cur.status,
+                  nextBudget !== null ? Number.parseInt(nextBudget, 10) : current.budgetMicros,
+                status: nextStatus ?? current.status,
               }));
 
               return HttpClientResponse.fromWeb(
-                req,
+                request,
                 new Response(
                   JSON.stringify({
                     data: {
@@ -521,16 +537,16 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
             }
 
             // Get single campaign
-            if (req.method === "GET" && /\/campaigns\/[^/]+$/u.test(path)) {
-              const cur = yield* Ref.get(campaignStateRef);
+            if (request.method === "GET" && /\/campaigns\/[^/]+$/u.test(path)) {
+              const current = yield* Ref.get(campaignStateRef);
 
               return HttpClientResponse.fromWeb(
-                req,
+                request,
                 new Response(
                   JSON.stringify({
                     data: {
-                      daily_budget_amount_local_micro: cur.budgetMicros,
-                      entity_status: cur.status,
+                      daily_budget_amount_local_micro: current.budgetMicros,
+                      entity_status: current.status,
                       id: path.split("/").at(-1),
                       name: "Launch Campaign",
                     },
@@ -542,17 +558,17 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
             }
 
             // List campaigns
-            if (req.method === "GET" && path.endsWith("/campaigns")) {
-              const cur = yield* Ref.get(campaignStateRef);
+            if (request.method === "GET" && path.endsWith("/campaigns")) {
+              const current = yield* Ref.get(campaignStateRef);
 
               return HttpClientResponse.fromWeb(
-                req,
+                request,
                 new Response(
                   JSON.stringify({
                     data: [
                       {
-                        daily_budget_amount_local_micro: cur.budgetMicros,
-                        entity_status: cur.status,
+                        daily_budget_amount_local_micro: current.budgetMicros,
+                        entity_status: current.status,
                         id: "xcamp_new_1",
                         name: "Launch Campaign",
                       },
@@ -565,9 +581,9 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
             }
 
             // Campaigns with activity this month
-            if (req.method === "GET" && path.endsWith("/active_entities")) {
+            if (request.method === "GET" && path.endsWith("/active_entities")) {
               return HttpClientResponse.fromWeb(
-                req,
+                request,
                 Response.json({
                   data: [{ entity_id: "xcamp_new_1", placements: ["ALL_ON_TWITTER"] }],
                 }),
@@ -575,9 +591,9 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
             }
 
             // Analytics stats
-            if (req.method === "GET" && path.includes("/stats/accounts/")) {
+            if (request.method === "GET" && path.includes("/stats/accounts/")) {
               return HttpClientResponse.fromWeb(
-                req,
+                request,
                 new Response(
                   JSON.stringify({
                     data: [
@@ -607,7 +623,7 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
             }
 
             return HttpClientResponse.fromWeb(
-              req,
+              request,
               new Response(JSON.stringify({ data: {} }), {
                 headers: { "content-type": "application/json" },
                 status: 200,
@@ -702,9 +718,9 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
         const reqs = yield* Ref.get(requestsRef);
         expect(reqs.length).toBeGreaterThanOrEqual(10);
         const nonces = new Set<string>();
-        for (const req of reqs) {
-          expect(req.url.startsWith(`${X_ADS_BASE}/`)).toBe(true);
-          const auth = req.headers["authorization"] ?? "";
+        for (const request of reqs) {
+          expect(request.url.startsWith(`${X_ADS_BASE}/`)).toBe(true);
+          const auth = request.headers["authorization"] ?? "";
           expect(auth.startsWith("OAuth ")).toBe(true);
           expect(auth).toContain('oauth_consumer_key="x_ck_live"');
           expect(auth).toContain('oauth_token="oauth_tok_1"');
@@ -720,7 +736,8 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
 
         // Verify funding_instrument_id picked the active one (`fi_active_1`), skipping `fi_disabled`.
         const createReq = reqs.find(
-          (r) => r.method === "POST" && new URL(r.url).pathname.endsWith("/campaigns"),
+          (request) =>
+            request.method === "POST" && new URL(request.url).pathname.endsWith("/campaigns"),
         );
         expect(
           new URL(createReq?.url ?? "https://x.test").searchParams.get("funding_instrument_id"),
@@ -735,13 +752,13 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
         // 1. JPY (0-decimal currency): ¥5,000 -> 5,000,000,000 micros (5000 * 1_000_000)!
         let seenBudgetMicros = 0;
         let seenAuthHeader = "";
-        const jpyClient = HttpClient.make((req) => {
-          const url = new URL(req.url);
-          seenAuthHeader = req.headers["authorization"] ?? "";
-          if (req.method === "GET" && url.pathname.endsWith("/funding_instruments")) {
+        const jpyClient = HttpClient.make((request) => {
+          const url = new URL(request.url);
+          seenAuthHeader = request.headers["authorization"] ?? "";
+          if (request.method === "GET" && url.pathname.endsWith("/funding_instruments")) {
             return Effect.succeed(
               HttpClientResponse.fromWeb(
-                req,
+                request,
                 new Response(JSON.stringify({ data: [{ able_to_fund: true, id: "fi_jpy_1" }] }), {
                   headers: { "content-type": "application/json" },
                   status: 200,
@@ -749,7 +766,7 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
               ),
             );
           }
-          if (req.method === "POST" && url.pathname.endsWith("/campaigns")) {
+          if (request.method === "POST" && url.pathname.endsWith("/campaigns")) {
             seenBudgetMicros = Number.parseInt(
               url.searchParams.get("daily_budget_amount_local_micro") ?? "0",
               10,
@@ -757,7 +774,7 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
 
             return Effect.succeed(
               HttpClientResponse.fromWeb(
-                req,
+                request,
                 new Response(
                   JSON.stringify({
                     data: {
@@ -774,7 +791,7 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
 
           return Effect.succeed(
             HttpClientResponse.fromWeb(
-              req,
+              request,
               new Response(
                 JSON.stringify({
                   data: {
@@ -809,10 +826,10 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
         expect(seenAuthHeader).toBe("Bearer bearer_token_only_v2");
 
         // 2. X Ads HTTP 401 UNAUTHORIZED_ACCESS maps to AdAdapterError { kind: "auth_expired" }
-        const unauthClient = HttpClient.make((req) =>
+        const unauthClient = HttpClient.make((request) =>
           Effect.succeed(
             HttpClientResponse.fromWeb(
-              req,
+              request,
               new Response(
                 JSON.stringify({
                   errors: [{ code: "UNAUTHORIZED_ACCESS", message: "Invalid OAuth signature" }],
@@ -839,7 +856,7 @@ describe("@distilled.cloud/x-ads Effect-native SDK adapter", () => {
           expect(unauthRes.failure.kind).toBe("auth_expired");
         }
 
-        // 3. Direct helper `buildOAuth1aAuthorizationHeader` produces RFC 5849 header via @distilled.cloud/x-ads/OAuth1a
+        // 3. Direct helper `buildOAuth1aAuthorizationHeader` produces RFC 5849 header via @distilled.cloud/x/ads/OAuth1a
         const hdr = yield* buildOAuth1aAuthorizationHeader({
           consumerKey: "ck_direct",
           consumerSecret: "cs_direct",

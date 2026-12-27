@@ -83,7 +83,7 @@ interface LinkedInShareStats {
 }
 
 const fetchOrgShareStatsByUrn = (
-  creds: ReturnType<typeof LinkedInCredentials.fromAccessToken>,
+  credentials: ReturnType<typeof LinkedInCredentials.fromAccessToken>,
   httpClient: HttpClient.HttpClient,
   externalAccountId: string,
 ): Effect.Effect<ReadonlyMap<string, LinkedInShareStats>> =>
@@ -96,7 +96,7 @@ const fetchOrgShareStatsByUrn = (
     const statsRes = yield* findOrganizationalEntityShareStatisticsByOrganizationalEntity({
       organizationalEntity: externalAccountId,
     }).pipe(
-      Effect.provide(creds),
+      Effect.provide(credentials),
       Effect.provideService(HttpClient.HttpClient, httpClient),
       Effect.orElseSucceed(() => ({ elements: [] })),
     );
@@ -182,11 +182,11 @@ export const makeLinkedInAdapter = (
         return [];
       }
 
-      const creds = makeLinkedInCreds(credentials.accessToken, apiVersion);
+      const credentialsLayer = makeLinkedInCreds(credentials.accessToken, apiVersion);
 
       const response = yield* runDistilled(
         "linkedin",
-        creds,
+        credentialsLayer,
         httpClient,
         findPostsByAuthor({
           author: credentials.externalAccountId,
@@ -195,7 +195,7 @@ export const makeLinkedInAdapter = (
       );
 
       const statsByUrn = yield* fetchOrgShareStatsByUrn(
-        creds,
+        credentialsLayer,
         httpClient,
         credentials.externalAccountId,
       );
@@ -211,7 +211,7 @@ export const makeLinkedInAdapter = (
 
     publish: Effect.fn(function* (input) {
       yield* requireValidOptions(input);
-      const creds = makeLinkedInCreds(input.credentials.accessToken, apiVersion);
+      const credentials = makeLinkedInCreds(input.credentials.accessToken, apiVersion);
       const authHeader = `Bearer ${Redacted.value(input.credentials.accessToken)}`;
       const ownerUrn = input.credentials.externalAccountId;
 
@@ -230,7 +230,7 @@ export const makeLinkedInAdapter = (
               fetchAssetBytes(asset.url),
               runPrePublishDistilled(
                 "linkedin",
-                creds,
+                credentials,
                 httpClient,
                 initializeUploadImage({
                   initializeUploadRequest: { owner: ownerUrn },
@@ -267,7 +267,7 @@ export const makeLinkedInAdapter = (
               fetchAssetBytes(asset.url),
               runPrePublishDistilled(
                 "linkedin",
-                creds,
+                credentials,
                 httpClient,
                 initializeUploadDocument({
                   initializeUploadRequest: { owner: ownerUrn },
@@ -312,7 +312,7 @@ export const makeLinkedInAdapter = (
           );
           const init = yield* runPrePublishDistilled(
             "linkedin",
-            creds,
+            credentials,
             httpClient,
             initializeUploadVideo({
               initializeUploadRequest: {
@@ -369,7 +369,7 @@ export const makeLinkedInAdapter = (
 
           yield* runPrePublishDistilled(
             "linkedin",
-            creds,
+            credentials,
             httpClient,
             finalizeUploadVideo({
               finalizeUploadRequest: {
@@ -431,7 +431,7 @@ export const makeLinkedInAdapter = (
 
       const created = yield* runDistilled(
         "linkedin",
-        creds,
+        credentials,
         httpClient,
         createPost({
           author: ownerUrn,
@@ -463,7 +463,7 @@ export const makeLinkedInAdapter = (
       if (firstCommentText !== undefined && firstCommentText.trim().length > 0) {
         const commentExit = yield* runDistilled(
           "linkedin",
-          creds,
+          credentials,
           httpClient,
           createSocialActionComment({
             actor: ownerUrn,
@@ -508,11 +508,11 @@ export const makeLinkedInAdapter = (
         };
       }
 
-      const creds = makeLinkedInCreds(credentials.accessToken, apiVersion);
+      const credentialsLayer = makeLinkedInCreds(credentials.accessToken, apiVersion);
 
       const post = yield* runDistilled(
         "linkedin",
-        creds,
+        credentialsLayer,
         httpClient,
         getPost({ postId: externalPostId }),
       );
@@ -546,7 +546,10 @@ export const makeLinkedInAdapter = (
         ...(matchesExpectedVisibility
           ? {}
           : {
-              reason: `LinkedIn lifecycleState=${String(post.lifecycleState)} visibility=${String(post.visibility)} (expected ${expectedVisibility})`,
+              reason:
+                verified && post.lifecycleState === "PUBLISHED"
+                  ? "The audience on LinkedIn isn't the one you chose for this post"
+                  : "LinkedIn hasn't published this post",
             }),
         verified,
       };

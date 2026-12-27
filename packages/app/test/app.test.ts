@@ -7,8 +7,9 @@ import { Html, HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator, Story } from "effect/ui/testing";
 import { App } from "../src/App.ts";
+import { appendToast, buildChartDateLabels } from "../src/app/AppHelpers.ts";
 import { AppMessage } from "../src/app/handlers/shared.ts";
-import { AdsView } from "../src/features/ads/AdsView.ts";
+import { adsView } from "../src/features/ads/AdsView.ts";
 import {
   clearUserPersistence,
   makeAppPersistenceLayer,
@@ -28,8 +29,19 @@ const makeTestAppLayer = (initialPath: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_test", "ws_northstar"),
+    makeAppPersistenceLayer({ userId: "user_test", workspaceId: "ws_northstar" }),
   );
+
+describe("toast text", () => {
+  it("doesn't say its title again when the server's message starts with it", () => {
+    const descriptionOf = (description: string) =>
+      appendToast([], 1, "That didn't work", "danger", description)[0]?.description;
+
+    assert.equal(descriptionOf("That didn't work. Try again."), "Try again.");
+    assert.isUndefined(descriptionOf("That didn't work."));
+    assert.equal(descriptionOf("Peal can't be reached."), "Peal can't be reached.");
+  });
+});
 
 describe("Peal V2 Core Shell, Publish & Onboarding", () => {
   it.effect(
@@ -215,10 +227,10 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
 
         assert.isDefined(northstar);
 
-        const zeroCapAccounts = northstar.adAccounts.map((acct) =>
-          acct.id === "ad_meta_northstar"
-            ? { ...acct, dailyBudgetCapCents: 0, monthlySpendCeilingCents: 0 }
-            : acct,
+        const zeroCapAccounts = northstar.adAccounts.map((account) =>
+          account.id === "ad_meta_northstar"
+            ? { ...account, dailyBudgetCapCents: 0, monthlySpendCeilingCents: 0 }
+            : account,
         );
         const ProbeMessage = UiSchema.TaggedEnum({ Noop: {} });
         const AdsZeroCapProbe = Html.component({
@@ -231,7 +243,7 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
             Noop: ($) => $.model,
           },
           view: (h) =>
-            AdsView(h, {
+            adsView(h, {
               accounts: zeroCapAccounts,
               activeMetric: "spend",
               activeTab: "queue",
@@ -261,7 +273,7 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
   );
 
   it.effect(
-    "renders standalone zero-login /review/:token without AppShell and records client sign-off",
+    "renders standalone zero-login /review/:token without appShell and records client sign-off",
     () =>
       Effect.gen(function* () {
         const rendered = yield* HtmlServer.renderToHtml(App, {
@@ -321,7 +333,8 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
           .expect(HtmlLocator.role("button", { name: "7d" }))
           .toHaveAttribute("aria-pressed", "true");
 
-        analyticsScene.click(HtmlLocator.role("button", { name: /^Dec 14:/u }));
+        const today = buildChartDateLabels("7d").at(-1) ?? "";
+        analyticsScene.click(HtmlLocator.role("button", { name: new RegExp(`^${today}:`, "u") }));
         analyticsScene.expect(Locator.text("Peal:")).toExist();
 
         analyticsScene.click(HtmlLocator.role("button", { name: "Export CSV" }));

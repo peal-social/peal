@@ -322,7 +322,7 @@ const panelClass =
         <div
           id="mobile-nav-drawer"
           data-mobile-drawer
-          class="peal-mobile-drawer border-border bg-background absolute inset-x-0 top-full z-50 flex h-[calc(100dvh-70px)] flex-col justify-between overflow-y-auto border-b px-gutter pt-4 pb-6"
+          class="peal-mobile-drawer border-border bg-background absolute inset-x-0 top-full z-50 flex h-[calc(100dvh-69px)] flex-col justify-between overflow-y-auto border-b px-gutter pt-4 pb-6"
         >
           <nav aria-label="Mobile navigation" class="divide-border divide-y">
             <details open class="group">
@@ -507,6 +507,7 @@ const panelClass =
   interface MegaNavState {
     activeGroup: string | null;
     closeTimer: number | null;
+    openedByHover: boolean;
   }
 
   let headerController: AbortController | null = null;
@@ -594,6 +595,7 @@ const panelClass =
       const navState: MegaNavState = {
         activeGroup: null,
         closeTimer: null,
+        openedByHover: false,
       };
 
       const clearCloseTimer = (): void => {
@@ -607,6 +609,7 @@ const panelClass =
 
       const setOpenGroup = (name: string | null): void => {
         navState.activeGroup = name;
+        navState.openedByHover = false;
 
         for (const group of groups) {
           const groupName = group.dataset["navGroup"] ?? "";
@@ -653,7 +656,11 @@ const panelClass =
             }
 
             clearCloseTimer();
-            setOpenGroup(groupName);
+
+            if (navState.activeGroup !== groupName) {
+              setOpenGroup(groupName);
+              navState.openedByHover = true;
+            }
           },
           { signal }
         );
@@ -687,8 +694,17 @@ const panelClass =
         if (trigger !== null) {
           trigger.addEventListener(
             "click",
-            () => {
+            (event) => {
               clearCloseTimer();
+
+              // The pointer already opened this menu, so its first click keeps it open.
+              // A click from the keyboard has a detail of 0.
+              if (navState.openedByHover && event.detail > 0) {
+                navState.openedByHover = false;
+
+                return;
+              }
+
               setOpenGroup(
                 navState.activeGroup === groupName ? null : groupName
               );

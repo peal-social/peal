@@ -19,7 +19,7 @@ with [Effect 4](https://effect.website) and Alchemy (`@alchemy.run/*`):
 | [`packages/ui`](../packages/ui)         | Split subpath exports: `./tokens`, `./icons`, `./ascii`, `./marketing` (Astro), `./app` (Effect UI primitives + shadcn-style shell)                                                                             |
 | [`packages/app`](../packages/app)       | Effect UI webapp (Vite 8 + `@effect/ui-devtools` + `@alchemy.run/domain/EffectUI` persistence + PostHog)                                                                                                        |
 | [`packages/cli`](../packages/cli)       | Official CLI (`@peal-social/cli`)                                                                                                                                                                               |
-| [`packages/emails`](../packages/emails) | Core transactional email templates                                                                                                                                                                              |
+| [`packages/emails`](../packages/emails) | Transactional emails. `bun run --cwd packages/emails preview` writes them all to `.local/emails`                                                                                                                |
 | [`packages/site`](../packages/site)     | Unified Astro 7 site (marketing, docs, blog, platform specs, OpenAPI reference) and site verification scripts (`packages/site/scripts`)                                                                         |
 | [`packages/stacks`](../packages/stacks) | Alchemy Infrastructure-as-Effect stacks                                                                                                                                                                         |
 | [`packages/e2e`](../packages/e2e)       | Playwright, Chrome DevTools CLI, Effect UI DevTools MCP, and Tear suites                                                                                                                                        |
@@ -45,6 +45,7 @@ bun run check       # strict effect-tsgo patch check + oxfmt --check + effect-ts
 bun run typecheck   # root tsrs --noEmit --fast + cached workspace typecheck via Vite+ (`vp run`)
 bun run test        # repo-wide utils tests (invariants + Dependabot + docs) + cached workspace tests via Vite+
 bun run test:tear   # concurrent Effect model tests (*.tear.ts) via @anomaly/tear
+bun run test:postgres # every test that needs PostgreSQL; set PEAL_TEST_POSTGRES_URL and have the PostgreSQL 18 client tools
 bun run mutate:diff # changes the high-risk lines you touched, one at a time, and checks that a test fails
 bun run build       # cached workspace build via Vite+ (`vp run`)
 ```
@@ -89,9 +90,8 @@ stores, update both policies in `src/pages/legal` with it.
 
 `bun run test:live` reads the platform connections of a real workspace on staging and says which are
 broken, and which platforms have no account connected and so aren't checked. With `--publish` it also
-sends one real post to each test account. It reads the Bluesky one back from Bluesky, and trusts
-the link X returns, because X charges for reads. It only posts to the test accounts listed in
-`packages/e2e/src/check-live-connectors.ts`, and it only calls staging.
+sends one real post to the Bluesky test account and reads it back from Bluesky. It posts nowhere else:
+the account is listed in `packages/e2e/src/check-live-connectors.ts`, and it only calls staging.
 
 It needs `PEAL_LIVE_API_KEY`, an API key of that workspace with `workspace:read`, `workspace:write`,
 and `workspace:publish`. An app deployment runs it after staging, with the secret of that name in the

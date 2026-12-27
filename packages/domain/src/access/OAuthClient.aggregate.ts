@@ -33,35 +33,35 @@ export type OAuthClientState = typeof OAuthClientState.Type;
 export class OAuthClient extends Domain.Aggregate("OAuthClient", {
   commands: [GrantOAuthConsent, RevokeOAuthConsent],
   decide: {
-    GrantOAuthConsent: Effect.fn(function* (state, cmd) {
-      const actor = yield* requireHumanOwner(cmd.workspaceId, "grant MCP OAuth consent");
+    GrantOAuthConsent: Effect.fn(function* (state, command) {
+      const actor = yield* requireHumanOwner(command.workspaceId, "grant MCP OAuth consent");
 
       if (state._tag !== "Absent") {
         return yield* new OAuthConsentAlreadyExists();
       }
 
-      if (cmd.scopes.length === 0) {
+      if (command.scopes.length === 0) {
         return yield* new EmptyOAuthScopes();
       }
 
-      const uniqueScopes = [...new Set(cmd.scopes)];
+      const uniqueScopes = [...new Set(command.scopes)];
       const grantedBy = actor._tag === "Member" ? actor.userId : UserId.make("system");
 
       return [
         new OAuthConsentGranted({
-          clientId: cmd.clientId,
-          clientName: cmd.clientName,
-          consentId: cmd.consentId,
+          clientId: command.clientId,
+          clientName: command.clientName,
+          consentId: command.consentId,
           grantedBy,
           scopes: uniqueScopes,
-          workspaceId: cmd.workspaceId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    RevokeOAuthConsent: Effect.fn(function* (state, cmd) {
-      yield* requireHumanOwner(cmd.workspaceId, "revoke MCP OAuth consent");
+    RevokeOAuthConsent: Effect.fn(function* (state, command) {
+      yield* requireHumanOwner(command.workspaceId, "revoke MCP OAuth consent");
 
-      if (state._tag === "Absent" || state.workspaceId !== cmd.workspaceId) {
+      if (state._tag === "Absent" || state.workspaceId !== command.workspaceId) {
         return yield* new OAuthConsentNotFound();
       }
 
@@ -69,7 +69,9 @@ export class OAuthClient extends Domain.Aggregate("OAuthClient", {
         return [];
       }
 
-      return [new OAuthConsentRevoked({ consentId: cmd.consentId, workspaceId: cmd.workspaceId })];
+      return [
+        new OAuthConsentRevoked({ consentId: command.consentId, workspaceId: command.workspaceId }),
+      ];
     }),
   },
   evolve: {
@@ -91,7 +93,7 @@ export class OAuthClient extends Domain.Aggregate("OAuthClient", {
   invariants: {
     ActiveConsentHasScopes: (state) => state._tag !== "Active" || state.scopes.length >= 1,
   },
-  keyOf: (cmd) => cmd.consentId,
+  keyOf: (command) => command.consentId,
   state: OAuthClientState,
   transitions: {
     RevokedConsentStaysRevoked: ({ after, before }) =>

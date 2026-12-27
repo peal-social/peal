@@ -31,9 +31,11 @@ import {
   WorkspaceId,
 } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
+import * as Array from "effect/Array";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import { pipe } from "effect/Function";
 import * as Headers from "effect/http/Headers";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
@@ -119,15 +121,15 @@ describe("PublicHttp SSRF & response guardrails", () => {
     }).pipe(
       Effect.provide(
         PublicHttpFake(
-          (req) => {
-            if (req.url.endsWith("/redirect-to-meta")) {
+          (request) => {
+            if (request.url.endsWith("/redirect-to-meta")) {
               return {
                 headers: { location: "https://169.254.169.254/latest/meta-data/" },
                 status: 302,
               };
             }
 
-            if (req.url.endsWith("/too-large")) {
+            if (request.url.endsWith("/too-large")) {
               return {
                 headers: { "content-length": "999999" },
                 status: 200,
@@ -325,30 +327,30 @@ describe("MediaStorageLive (@distilled.cloud/s3/Presign)", () => {
           Effect.gen(function* () {
             const parsed = new URL(input.signedUrl);
             const datetime = parsed.searchParams.get("X-Amz-Date") ?? "";
-            const cfg = makeTestServerConfig({ s3Endpoint: input.customEndpoint });
+            const config = makeTestServerConfig({ s3Endpoint: input.customEndpoint });
             const refLayer = Layer.mergeAll(
               Layer.succeed(
                 S3Credentials.Credentials,
                 Effect.succeed({
-                  accessKeyId: Option.getOrThrow(cfg.s3AccessKeyId),
-                  region: cfg.s3Region,
-                  secretAccessKey: Option.getOrThrow(cfg.s3SecretAccessKey),
+                  accessKeyId: Option.getOrThrow(config.s3AccessKeyId),
+                  region: config.s3Region,
+                  secretAccessKey: Option.getOrThrow(config.s3SecretAccessKey),
                   sessionToken: undefined,
                 }),
               ),
-              Layer.succeed(S3Region.Region, Effect.succeed(cfg.s3Region)),
+              Layer.succeed(S3Region.Region, Effect.succeed(config.s3Region)),
               Layer.succeed(
                 S3Endpoint.Endpoint,
                 Effect.succeed(Option.getOrUndefined(input.customEndpoint)),
               ),
             );
             const referenceUrl = yield* S3Presign.presignS3Url({
-              bucket: cfg.s3Bucket,
+              bucket: config.s3Bucket,
               datetime,
               expiresIn: 900,
               key: input.key,
               method: "GET",
-              region: cfg.s3Region,
+              region: config.s3Region,
             }).pipe(Effect.provide(refLayer));
 
             expect(input.signedUrl).toBe(referenceUrl);
@@ -409,15 +411,15 @@ describe("MediaStorageLive (@distilled.cloud/s3/Presign)", () => {
 
             for (const unsafeKey of rejectedKeys) {
               expect(isSafeMediaObjectKey(unsafeKey)).toBe(false);
-              const res = yield* storage.presignDownload(unsafeKey).pipe(Effect.result);
-              expect(Result.isFailure(res)).toBe(true);
-              if (Result.isFailure(res)) {
-                expect(res.failure._tag).toBe("MediaStorageError");
+              const result = yield* storage.presignDownload(unsafeKey).pipe(Effect.result);
+              expect(Result.isFailure(result)).toBe(true);
+              if (Result.isFailure(result)) {
+                expect(result.failure._tag).toBe("MediaStorageError");
                 // Error diagnostics must never emit raw control chars, line separators, or unbounded input.
-                expect(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(res.failure.reason)).toBe(
-                  false,
-                );
-                expect(res.failure.reason.length).toBeLessThanOrEqual(256);
+                expect(
+                  /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(result.failure.reason),
+                ).toBe(false);
+                expect(result.failure.reason.length).toBeLessThanOrEqual(256);
               }
             }
           });
@@ -529,19 +531,19 @@ describe("Distilled Mailer (Resend), PostHog telemetry, and Stripe PaymentProvid
       Effect.gen(function* () {
         const callsRef = yield* Ref.make<readonly string[]>([]);
 
-        const fakeHttp = PublicHttpFake((req) =>
+        const fakeHttp = PublicHttpFake((request) =>
           Effect.gen(function* () {
-            yield* Ref.update(callsRef, (items) => [...items, `${req.method} ${req.url}`]);
+            yield* Ref.update(callsRef, (items) => [...items, `${request.method} ${request.url}`]);
 
-            if (req.url.includes("api.resend.com/emails")) {
+            if (request.url.includes("api.resend.com/emails")) {
               return { body: '{"id":"re_synthetic_1"}', status: 200 };
             }
 
-            if (req.url.includes("/persons/bulk_delete")) {
+            if (request.url.includes("/persons/bulk_delete")) {
               return { body: "{}", status: 200 };
             }
 
-            if (req.url.includes("api.stripe.com/v1/subscriptions/sub_1")) {
+            if (request.url.includes("api.stripe.com/v1/subscriptions/sub_1")) {
               return {
                 body: JSON.stringify({
                   cancel_at_period_end: true,
@@ -553,7 +555,7 @@ describe("Distilled Mailer (Resend), PostHog telemetry, and Stripe PaymentProvid
               };
             }
 
-            if (req.url.includes("api.stripe.com/v1/customers/cus_1/payment_methods")) {
+            if (request.url.includes("api.stripe.com/v1/customers/cus_1/payment_methods")) {
               return {
                 body: JSON.stringify({
                   data: [{ id: "pm_1", object: "payment_method", type: "card" }],
@@ -565,7 +567,7 @@ describe("Distilled Mailer (Resend), PostHog telemetry, and Stripe PaymentProvid
               };
             }
 
-            if (req.url.includes("api.stripe.com/v1/payment_methods/pm_1/detach")) {
+            if (request.url.includes("api.stripe.com/v1/payment_methods/pm_1/detach")) {
               return {
                 body: JSON.stringify({ id: "pm_1", object: "payment_method", type: "card" }),
                 status: 200,
@@ -576,7 +578,7 @@ describe("Distilled Mailer (Resend), PostHog telemetry, and Stripe PaymentProvid
           }),
         );
 
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           billingEnabled: true,
           posthogApiKey: Option.some(Redacted.make("phx_test_personal_key")),
           posthogProjectId: Option.some("12345"),
@@ -585,7 +587,7 @@ describe("Distilled Mailer (Resend), PostHog telemetry, and Stripe PaymentProvid
           stripeApiKey: Option.some(Redacted.make("sk_test_key")),
         });
 
-        const baseInfra = Layer.mergeAll(AuthServiceMemory, cfg, fakeHttp);
+        const baseInfra = Layer.mergeAll(AuthServiceMemory, config, fakeHttp);
         const liveServices = Layer.mergeAll(MailerLive, PostHogServiceLive).pipe(
           Layer.provide(baseInfra),
         );
@@ -676,11 +678,11 @@ describe("Distilled Mailer (Resend), PostHog telemetry, and Stripe PaymentProvid
         }).pipe(Effect.provide(fullLayer));
 
         const calls = yield* Ref.get(callsRef);
-        expect(calls.some((c) => c.includes("api.resend.com/emails"))).toBe(true);
-        expect(calls.some((c) => c.includes("/capture/"))).toBe(true);
-        expect(calls.some((c) => c.includes("/persons/bulk_delete"))).toBe(true);
-        expect(calls.some((c) => c.includes("/v1/subscriptions/sub_1"))).toBe(true);
-        expect(calls.some((c) => c.includes("/v1/payment_methods/pm_1/detach"))).toBe(true);
+        expect(calls.some((call) => call.includes("api.resend.com/emails"))).toBe(true);
+        expect(calls.some((call) => call.includes("/capture/"))).toBe(true);
+        expect(calls.some((call) => call.includes("/persons/bulk_delete"))).toBe(true);
+        expect(calls.some((call) => call.includes("/v1/subscriptions/sub_1"))).toBe(true);
+        expect(calls.some((call) => call.includes("/v1/payment_methods/pm_1/detach"))).toBe(true);
       }),
   );
 });
@@ -799,11 +801,16 @@ describe("Full 7-model PealRuntimeMemory integration", () => {
         expect(connectionsView?.connections[socialId]?.status).toBe("expiringSoon");
 
         const sentEmails = yield* mailer.getSentEmails;
-        expect(sentEmails.some((m) => m.email.kind === "accountReconnectRequired")).toBe(true);
+        expect(sentEmails.some((sent) => sent.email.kind === "accountReconnectRequired")).toBe(
+          true,
+        );
         // Owners read what they called the workspace, not its ID.
         expect(
-          sentEmails.flatMap(({ email }) =>
-            email.kind === "accountReconnectRequired" ? [email.workspaceName] : [],
+          pipe(
+            sentEmails,
+            Array.map(({ email }) => email),
+            Array.filter((email) => email.kind === "accountReconnectRequired"),
+            Array.map((email) => email.workspaceName),
           ),
         ).not.toContain(String(wsId));
 
@@ -865,9 +872,11 @@ describe("Full 7-model PealRuntimeMemory integration", () => {
         yield* runtime.control.drain;
 
         const adExecs = yield* adExecMem.getExecutions();
-        expect(adExecs.some((e) => e.proposalId === propId && e.kind === "applyAndVerify")).toBe(
-          true,
-        );
+        expect(
+          adExecs.some(
+            (execution) => execution.proposalId === propId && execution.kind === "applyAndVerify",
+          ),
+        ).toBe(true);
 
         // 4. GDPR Workspace Erasure triggers PostHog person deletion via ErasureNotifierLive
         yield* access.EraseWorkspace(

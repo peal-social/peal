@@ -291,9 +291,14 @@ describe("Worker observability, retention pruning, and fail-closed Mailer", () =
             workspaceId: "ws_prune",
           });
 
-          yield* store.completeJob("ws_prune", "job_old_completed");
-          yield* store.failJob("ws_prune", "job_old_failed", "Permanent failure", null);
-          yield* store.claimDueJobs("erasure", 1);
+          yield* store.completeJob({ workspaceId: "ws_prune", jobId: "job_old_completed" });
+          yield* store.failJob({
+            workspaceId: "ws_prune",
+            jobId: "job_old_failed",
+            reason: "Permanent failure",
+            retryAtMs: null,
+          });
+          yield* store.claimDueJobs("erasure", { limit: 1 });
 
           // Advance 31 days so old terminal jobs pass the 30-day retention cutoff.
           yield* TestClock.adjust(Duration.days(31));
@@ -309,7 +314,7 @@ describe("Worker observability, retention pruning, and fail-closed Mailer", () =
             targetRef: "post_3",
             workspaceId: "ws_prune",
           });
-          yield* store.completeJob("ws_prune", "job_recent_completed");
+          yield* store.completeJob({ workspaceId: "ws_prune", jobId: "job_recent_completed" });
 
           const summary = yield* runScheduledJobRetentionOnce();
           const prunedMetric = yield* Metric.value(scheduledJobsPrunedTotal);
@@ -338,9 +343,9 @@ describe("Worker observability, retention pruning, and fail-closed Mailer", () =
         Effect.gen(function* () {
           const capture = makeLogCapture();
           const runtime = makePealRuntimeInMemory({ manual: true });
-          const cfg = ServerConfigTest();
+          const config = ServerConfigTest();
           const base = Layer.mergeAll(
-            cfg,
+            config,
             OperationalStoreMemory,
             AuthServiceMemory,
             MailerMemory,

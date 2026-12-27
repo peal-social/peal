@@ -92,16 +92,19 @@ const pretendMeta = (): PretendNetwork => {
 };
 
 const pretendGoogle = (): PretendNetwork => {
-  const campaign = (id: string, budget: string, amountMicros: string) => ({
+  const campaign = (
+    id: string,
+    { amountMicros, budget }: { readonly amountMicros: string; readonly budget: string },
+  ) => ({
     campaign: { resourceName: `customers/123/campaigns/${id}`, status: "ENABLED" },
     campaignBudget: { amountMicros, resourceName: `customers/123/campaignBudgets/${budget}` },
   });
   const http = stub((_url, _isWrite, live) => ({
     results: [
-      campaign("1", "7", String(live * 10_000)),
+      campaign("1", { amountMicros: String(live * 10_000), budget: "7" }),
       // Shares the first campaign's budget, so Google spends it once.
-      campaign("2", "7", String(live * 10_000)),
-      campaign("3", "8", "50000000"),
+      campaign("2", { amountMicros: String(live * 10_000), budget: "7" }),
+      campaign("3", { amountMicros: "50000000", budget: "8" }),
     ],
   }));
 
@@ -124,7 +127,14 @@ const pretendGoogle = (): PretendNetwork => {
 };
 
 const pretendTikTok = (): PretendNetwork => {
-  const row = (id: string, budget: number, budgetMode: string, status: string) => ({
+  const row = (
+    id: string,
+    {
+      budget,
+      budgetMode,
+      status,
+    }: { readonly budget: number; readonly budgetMode: string; readonly status: string },
+  ) => ({
     budget,
     budget_mode: budgetMode,
     campaign_id: id,
@@ -132,10 +142,17 @@ const pretendTikTok = (): PretendNetwork => {
   });
   const adGroup = (
     id: string,
-    campaignId: string,
-    budget: number,
-    status = "ENABLE",
-    secondaryStatus = "ADGROUP_STATUS_DELIVERY_OK",
+    {
+      budget,
+      campaignId,
+      secondaryStatus = "ADGROUP_STATUS_DELIVERY_OK",
+      status = "ENABLE",
+    }: {
+      readonly budget: number;
+      readonly campaignId: string;
+      readonly secondaryStatus?: string;
+      readonly status?: string;
+    },
   ) => ({
     adgroup_id: id,
     budget,
@@ -145,10 +162,10 @@ const pretendTikTok = (): PretendNetwork => {
     secondary_status: secondaryStatus,
   });
   const smartPlus = (live: number) => [
-    row("tt_1", live / 100, "BUDGET_MODE_DAY", "ENABLE"),
-    row("tt_2", 50, "BUDGET_MODE_DYNAMIC_DAILY_BUDGET", "ENABLE"),
-    row("tt_paused", 70, "BUDGET_MODE_DAY", "DISABLE"),
-    row("tt_lifetime", 900, "BUDGET_MODE_TOTAL", "ENABLE"),
+    row("tt_1", { budget: live / 100, budgetMode: "BUDGET_MODE_DAY", status: "ENABLE" }),
+    row("tt_2", { budget: 50, budgetMode: "BUDGET_MODE_DYNAMIC_DAILY_BUDGET", status: "ENABLE" }),
+    row("tt_paused", { budget: 70, budgetMode: "BUDGET_MODE_DAY", status: "DISABLE" }),
+    row("tt_lifetime", { budget: 900, budgetMode: "BUDGET_MODE_TOTAL", status: "ENABLE" }),
   ];
   const lists = (url: string, live: number) => {
     if (url.includes("/smart_plus/campaign/get/")) {
@@ -157,9 +174,13 @@ const pretendTikTok = (): PretendNetwork => {
     if (url.includes("/campaign/get/")) {
       return [
         // In both listings, and spent once.
-        row("tt_1", 100, "BUDGET_MODE_DAY", "ENABLE"),
-        row("tt_standard", 90, "BUDGET_MODE_DAY", "ENABLE"),
-        row("tt_ad_group_budgets", 0, "BUDGET_MODE_INFINITE", "ENABLE"),
+        row("tt_1", { budget: 100, budgetMode: "BUDGET_MODE_DAY", status: "ENABLE" }),
+        row("tt_standard", { budget: 90, budgetMode: "BUDGET_MODE_DAY", status: "ENABLE" }),
+        row("tt_ad_group_budgets", {
+          budget: 0,
+          budgetMode: "BUDGET_MODE_INFINITE",
+          status: "ENABLE",
+        }),
       ];
     }
     if (url.includes("/smart_plus/adgroup/get/")) {
@@ -167,13 +188,18 @@ const pretendTikTok = (): PretendNetwork => {
     }
 
     return [
-      adGroup("group_1", "tt_ad_group_budgets", 20),
-      adGroup("group_2", "tt_ad_group_budgets", 10),
-      adGroup("group_off", "tt_ad_group_budgets", 40, "DISABLE"),
-      adGroup("group_ended", "tt_ad_group_budgets", 40, "ENABLE", "ADGROUP_STATUS_TIME_DONE"),
+      adGroup("group_1", { budget: 20, campaignId: "tt_ad_group_budgets" }),
+      adGroup("group_2", { budget: 10, campaignId: "tt_ad_group_budgets" }),
+      adGroup("group_off", { budget: 40, campaignId: "tt_ad_group_budgets", status: "DISABLE" }),
+      adGroup("group_ended", {
+        budget: 40,
+        campaignId: "tt_ad_group_budgets",
+        secondaryStatus: "ADGROUP_STATUS_TIME_DONE",
+        status: "ENABLE",
+      }),
       // Its campaign has a daily budget of its own, which caps it.
-      adGroup("group_capped", "tt_standard", 30),
-      adGroup("group_of_paused", "tt_paused", 30),
+      adGroup("group_capped", { budget: 30, campaignId: "tt_standard" }),
+      adGroup("group_of_paused", { budget: 30, campaignId: "tt_paused" }),
     ];
   };
   const http = stub((url, isWrite, live) => ({

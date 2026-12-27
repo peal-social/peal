@@ -165,24 +165,24 @@ export const revokeTikTokAdsTokenIfUnused = (input: {
   readonly vault: TokenVaultShape;
 }): Effect.Effect<TikTokRevokeOutcome> =>
   Effect.gen(function* () {
-    const creds = resolveAdAppCredentials(input.config, "tiktok");
-    if (creds === null) {
+    const credentials = resolveAdAppCredentials(input.config, "tiktok");
+    if (credentials === null) {
       return "unconfigured" as const;
     }
 
-    const stillStored = yield* isTokenStillStored(input).pipe(Effect.option);
-    if (Option.isNone(stillStored)) {
+    const maybeStillStored = yield* isTokenStillStored(input).pipe(Effect.option);
+    if (Option.isNone(maybeStillStored)) {
       return "unconfirmed" as const;
     }
-    if (stillStored.value) {
+    if (maybeStillStored.value) {
       return "still_in_use" as const;
     }
 
     const accessToken = Redacted.value(input.accessToken);
     const body = yield* Schema.encodeEffect(TikTokRevokeRequestJson)({
       access_token: accessToken,
-      app_id: creds.clientId,
-      secret: creds.clientSecret,
+      app_id: credentials.clientId,
+      secret: credentials.clientSecret,
     });
     const { code } = yield* postTikTokJson({
       accessToken,

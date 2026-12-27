@@ -41,7 +41,7 @@ describe("own X app credentials", () => {
           });
           yield* runtime.control.drain;
 
-          const res = yield* req(`/api/oauth/${workspaceId}/social/x/byo-app`, {
+          const response = yield* req(`/api/oauth/${workspaceId}/social/x/byo-app`, {
             body: JSON.stringify({
               clientId: ` ${PEAL_X_CLIENT} `,
               clientSecret: "made_up_secret_1234",
@@ -50,7 +50,7 @@ describe("own X app credentials", () => {
             method: "PUT",
           });
 
-          expect(res.status).toBe(400);
+          expect(response.status).toBe(400);
           const store = yield* OperationalStore;
           const saved = yield* store.getByoXApp(workspaceId);
           expect(saved).toBeNull();

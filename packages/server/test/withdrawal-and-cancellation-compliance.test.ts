@@ -84,14 +84,14 @@ const makeComplianceHarness = (scenario: StripeScenario) => {
     OperationalStoreMemory,
     MailerMemory,
     PostHogServiceMemory,
-    PublicHttpFake((req) =>
+    PublicHttpFake((request) =>
       Effect.gen(function* () {
-        const url = new URL(req.url);
-        const route = `${req.method} ${url.pathname}`;
+        const url = new URL(request.url);
+        const route = `${request.method} ${url.pathname}`;
         stripeCalls.push(route);
 
         if (
-          req.method === "GET" &&
+          request.method === "GET" &&
           url.pathname === `/v1/subscriptions/${scenario.subscriptionId}`
         ) {
           if (scenario.onGetSubscription !== undefined) {
@@ -128,7 +128,7 @@ const makeComplianceHarness = (scenario: StripeScenario) => {
           };
         }
 
-        if (req.method === "GET" && url.pathname === "/v1/invoices") {
+        if (request.method === "GET" && url.pathname === "/v1/invoices") {
           const onlyPaid = url.searchParams.get("status") === "paid";
 
           return {
@@ -161,7 +161,7 @@ const makeComplianceHarness = (scenario: StripeScenario) => {
           };
         }
 
-        if (req.method === "GET" && url.pathname === "/v1/invoice_payments") {
+        if (request.method === "GET" && url.pathname === "/v1/invoice_payments") {
           return {
             body: JSON.stringify({
               data: [
@@ -187,7 +187,7 @@ const makeComplianceHarness = (scenario: StripeScenario) => {
           };
         }
 
-        if (req.method === "POST" && url.pathname === "/v1/refunds") {
+        if (request.method === "POST" && url.pathname === "/v1/refunds") {
           return {
             body: JSON.stringify({
               amount: scenario.refundAmount,
@@ -204,7 +204,7 @@ const makeComplianceHarness = (scenario: StripeScenario) => {
         }
 
         if (
-          req.method === "DELETE" &&
+          request.method === "DELETE" &&
           url.pathname === `/v1/subscriptions/${scenario.subscriptionId}`
         ) {
           subscriptionCanceled = true;
@@ -237,7 +237,7 @@ const makeComplianceHarness = (scenario: StripeScenario) => {
           };
         }
 
-        if (req.method === "GET" && url.pathname.startsWith("/v1/charges/")) {
+        if (request.method === "GET" && url.pathname.startsWith("/v1/charges/")) {
           const chargeId = url.pathname.slice("/v1/charges/".length);
           const found = scenario.chargeLookup?.[chargeId];
           if (found !== undefined) {
@@ -254,7 +254,7 @@ const makeComplianceHarness = (scenario: StripeScenario) => {
         }
 
         if (
-          req.method === "GET" &&
+          request.method === "GET" &&
           (url.pathname === "/v1/invoiceitems" || url.pathname.includes("/balance_transactions"))
         ) {
           return {
@@ -670,7 +670,10 @@ describe("Withdrawal receipt currency, ordering, locking, and audit hygiene", ()
               type: "customer.subscription.updated",
             });
             const sigNow = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-            const sig = yield* signStripeWebhookPayload(webhookRaw, WEBHOOK_SECRET, sigNow);
+            const sig = yield* signStripeWebhookPayload(webhookRaw, {
+              secret: WEBHOOK_SECRET,
+              timestampSeconds: sigNow,
+            });
             const webhookFiber = yield* Effect.forkChild(
               processStripeWebhook({ rawBody: webhookRaw, signatureHeader: sig }),
             );
@@ -782,7 +785,10 @@ describe("Art. L215-1-1 cancellation confirmation email & Stripe customer-ID web
           Effect.gen(function* () {
             const rawBody = JSON.stringify(payload);
             const now = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-            const sig = yield* signStripeWebhookPayload(rawBody, WEBHOOK_SECRET, now);
+            const sig = yield* signStripeWebhookPayload(rawBody, {
+              secret: WEBHOOK_SECRET,
+              timestampSeconds: now,
+            });
 
             return yield* processStripeWebhook({ rawBody, signatureHeader: sig });
           });
@@ -824,7 +830,9 @@ describe("Art. L215-1-1 cancellation confirmation email & Stripe customer-ID web
         expect(afterFirst[0]?.rendered.text).toContain("Studio Montmartre");
         expect(afterFirst[0]?.rendered.text).toContain("Agency");
         expect(afterFirst[0]?.rendered.text).toContain("sub_cancel_confirm_1");
-        expect(afterFirst[0]?.rendered.text).toContain(new Date(periodEndSec * 1000).toISOString());
+        expect(afterFirst[0]?.email).toMatchObject({
+          effectiveEndAtIso: new Date(periodEndSec * 1000).toISOString(),
+        });
         expect(afterFirst[0]?.rendered.text).toContain("Free plan");
 
         // A later subscription.updated while ALREADY cancel_at_period_end=true does NOT resend.
@@ -896,7 +904,10 @@ describe("Art. L215-1-1 cancellation confirmation email & Stripe customer-ID web
           Effect.gen(function* () {
             const rawBody = JSON.stringify(payload);
             const now = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-            const sig = yield* signStripeWebhookPayload(rawBody, WEBHOOK_SECRET, now);
+            const sig = yield* signStripeWebhookPayload(rawBody, {
+              secret: WEBHOOK_SECRET,
+              timestampSeconds: now,
+            });
 
             return yield* processStripeWebhook({ rawBody, signatureHeader: sig });
           });

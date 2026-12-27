@@ -30,6 +30,7 @@ const ownerId = UserId.make("usr_owner");
 const anaId = UserId.make("usr_ana");
 const wsRef = Workspace.ref(workspaceId);
 const email = "ana@peal.example";
+
 const workspaceFields = {
   name: "Invitations",
   ownerId,
@@ -40,6 +41,7 @@ const workspaceFields = {
 
 const asOwner = Story.provide(CurrentActor, humanMember(workspaceId, ownerId, "owner"));
 const asAna = Story.provide(CurrentActor, person(anaId, false, { email, emailVerified: true }));
+
 const invite = (id: string, to = email) =>
   [
     Story.when(
@@ -60,6 +62,7 @@ const invite = (id: string, to = email) =>
       }),
     ),
   ] as const;
+
 const accept = (id: string) =>
   Story.when(
     new AcceptInvitation({
@@ -69,6 +72,7 @@ const accept = (id: string) =>
       workspaceId,
     }),
   );
+
 const setUp = [
   Story.clock("2026-12-01T12:00:00Z"),
   Story.provide(CurrentActor, person(ownerId)),

@@ -34,14 +34,20 @@ describe("@peal/ui ascii grids", () => {
   it("covers a canvas that is wider or taller than the grid", () => {
     const size = { cols: 20, rows: 5 };
 
-    assert.deepStrictEqual(coverCanvas(size, 2, 400, 100), { drawHeight: 200, drawWidth: 400 });
-    assert.deepStrictEqual(coverCanvas(size, 2, 100, 100), { drawHeight: 100, drawWidth: 200 });
+    assert.deepStrictEqual(coverCanvas(size, { cellAspect: 2, height: 100, width: 400 }), {
+      drawHeight: 200,
+      drawWidth: 400,
+    });
+    assert.deepStrictEqual(coverCanvas(size, { cellAspect: 2, height: 100, width: 100 }), {
+      drawHeight: 100,
+      drawWidth: 200,
+    });
   });
 
   it("draws each glyph once, at its cell, in its bucket's colour", () => {
     const buckets = createGlyphBuckets(2, 4);
-    addGlyph(buckets, 1, 3, 15);
-    addGlyph(buckets, 9, 0, 1);
+    addGlyph(buckets, { bucket: 1, cell: 3, level: 15 });
+    addGlyph(buckets, { bucket: 9, cell: 0, level: 1 });
 
     const drawn: string[] = [];
     const context = {

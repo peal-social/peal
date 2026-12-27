@@ -94,15 +94,21 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
         const adAccountId = AdAccountId.make("ad_ent_meta");
 
         const metaInsightsShouldFail = { current: false };
-        const fakeHttp = PublicHttpFake((req) => {
-          const parsedUrl = new URL(req.url);
+        const fakeHttp = PublicHttpFake((request) => {
+          const parsedUrl = new URL(request.url);
           if (
-            matchesRoutePrefix(parsedUrl, "open.tiktokapis.com", "/v2/post/publish/video/init/")
+            matchesRoutePrefix(parsedUrl, {
+              host: "open.tiktokapis.com",
+              pathPrefix: "/v2/post/publish/video/init/",
+            })
           ) {
             return { body: JSON.stringify({ data: { publish_id: "tt_live_1" } }), status: 200 };
           }
           if (
-            matchesRoutePrefix(parsedUrl, "open.tiktokapis.com", "/v2/post/publish/status/fetch/")
+            matchesRoutePrefix(parsedUrl, {
+              host: "open.tiktokapis.com",
+              pathPrefix: "/v2/post/publish/status/fetch/",
+            })
           ) {
             return {
               body: JSON.stringify({
@@ -112,8 +118,11 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
             };
           }
           if (
-            matchesRoutePrefix(parsedUrl, "api.linkedin.com", "/rest/posts") &&
-            req.method === "GET"
+            matchesRoutePrefix(parsedUrl, {
+              host: "api.linkedin.com",
+              pathPrefix: "/rest/posts",
+            }) &&
+            request.method === "GET"
           ) {
             return {
               body: JSON.stringify({
@@ -122,7 +131,7 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
               status: 200,
             };
           }
-          if (matchesRoute(parsedUrl, "graph.facebook.com", "/insights")) {
+          if (matchesRoute(parsedUrl, { host: "graph.facebook.com", pathFragment: "/insights" })) {
             if (metaInsightsShouldFail.current) {
               return { body: JSON.stringify({ error: { message: "Meta API 503" } }), status: 503 };
             }
@@ -142,13 +151,13 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
               status: 200,
             };
           }
-          if (req.url === "https://hooks.enterprise.example/peal") {
+          if (request.url === "https://hooks.enterprise.example/peal") {
             return { body: '{"received":true}', status: 200 };
           }
           return { body: "{}", status: 200 };
         });
 
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           apiUrl: "https://api.peal.example",
           appUrl: "https://app.peal.example",
           billingEnabled: true,
@@ -159,7 +168,7 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
         const adExec = makeAdExecutorMemory();
 
         const baseInfra = Layer.mergeAll(
-          cfg,
+          config,
           fakeHttp,
           OperationalStoreMemory,
           MailerMemory,
@@ -367,7 +376,10 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
           );
           expect(badStripeRes.status).toBe(400);
 
-          const validSig = yield* signStripeWebhookPayload(stripePayload, stripeSecret, nowSec);
+          const validSig = yield* signStripeWebhookPayload(stripePayload, {
+            secret: stripeSecret,
+            timestampSeconds: nowSec,
+          });
           const okStripeRes = yield* Effect.promise(() =>
             handler(
               new Request("https://api.peal.example/webhooks/stripe", {
@@ -396,7 +408,10 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
             id: "evt_ent_detach_1",
             type: "payment_method.detached",
           });
-          const detachSig = yield* signStripeWebhookPayload(detachPayload, stripeSecret, nowSec);
+          const detachSig = yield* signStripeWebhookPayload(detachPayload, {
+            secret: stripeSecret,
+            timestampSeconds: nowSec,
+          });
           const detachRes = yield* Effect.promise(() =>
             handler(
               new Request("https://api.peal.example/webhooks/stripe", {
@@ -426,7 +441,10 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
             id: "evt_ent_inc_1",
             type: "customer.subscription.created",
           });
-          const incSig = yield* signStripeWebhookPayload(incompletePayload, stripeSecret, nowSec);
+          const incSig = yield* signStripeWebhookPayload(incompletePayload, {
+            secret: stripeSecret,
+            timestampSeconds: nowSec,
+          });
           const incRes = yield* Effect.promise(() =>
             handler(
               new Request("https://api.peal.example/webhooks/stripe", {
@@ -444,7 +462,10 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
           expect(entitlementsAfterIncomplete?.tier).toBe("free");
 
           // Duplicate Stripe event.id MUST be deduplicated (never double-processed)
-          const replaySig = yield* signStripeWebhookPayload(stripePayload, stripeSecret, nowSec);
+          const replaySig = yield* signStripeWebhookPayload(stripePayload, {
+            secret: stripeSecret,
+            timestampSeconds: nowSec,
+          });
           const replayRes = yield* Effect.promise(() =>
             handler(
               new Request("https://api.peal.example/webhooks/stripe", {
@@ -474,7 +495,10 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
             id: "evt_ent_restore_1",
             type: "checkout.session.completed",
           });
-          const restoreSig = yield* signStripeWebhookPayload(restorePayload, stripeSecret, nowSec);
+          const restoreSig = yield* signStripeWebhookPayload(restorePayload, {
+            secret: stripeSecret,
+            timestampSeconds: nowSec,
+          });
           yield* Effect.promise(() =>
             handler(
               new Request("https://api.peal.example/webhooks/stripe", {
@@ -764,11 +788,11 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
           expect(whRes.failed).toBe(1);
 
           const devLogs = yield* store.listDeveloperLogs(workspaceId);
-          expect(devLogs.some((l) => l.statusCode === 200)).toBe(true);
-          expect(devLogs.some((l) => l.statusCode === 403)).toBe(true);
+          expect(devLogs.some((log) => log.statusCode === 200)).toBe(true);
+          expect(devLogs.some((log) => log.statusCode === 403)).toBe(true);
 
           const sentEmails = yield* mailer.getSentEmails;
-          expect(sentEmails.some((e) => e.to === "owner@enterprise.example")).toBe(true);
+          expect(sentEmails.some((sent) => sent.to === "owner@enterprise.example")).toBe(true);
 
           yield* store.enqueueJob({
             fingerprint: null,

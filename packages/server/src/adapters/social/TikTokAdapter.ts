@@ -10,6 +10,7 @@ import {
 } from "@distilled.cloud/tiktok/tiktok";
 import * as TikTokUpload from "@distilled.cloud/tiktok/Upload";
 import { maxTikTokPhotoDescriptionLength } from "@peal/shared/PostText";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -136,17 +137,20 @@ export const computeTikTokUploadPlan = (
     effectiveChunkSize = Math.floor(videoSize / TIKTOK_MAX_CHUNKS);
   }
 
-  const chunks: readonly TikTokUploadChunk[] = Array.from({ length: totalChunkCount }, (_, idx) => {
-    const firstByte = idx * effectiveChunkSize;
-    const lastByte =
-      idx === totalChunkCount - 1 ? videoSize - 1 : firstByte + effectiveChunkSize - 1;
+  const chunks: readonly TikTokUploadChunk[] = globalThis.Array.from(
+    { length: totalChunkCount },
+    (_, index) => {
+      const firstByte = index * effectiveChunkSize;
+      const lastByte =
+        index === totalChunkCount - 1 ? videoSize - 1 : firstByte + effectiveChunkSize - 1;
 
-    return {
-      byteLength: lastByte - firstByte + 1,
-      firstByte,
-      lastByte,
-    };
-  });
+      return {
+        byteLength: lastByte - firstByte + 1,
+        firstByte,
+        lastByte,
+      };
+    },
+  );
 
   return {
     chunkSize: effectiveChunkSize,
@@ -246,7 +250,10 @@ export const shouldUseTikTokFileUpload = (
   }
 
   if (options?.verifiedPullOrigins !== undefined) {
-    if (options.verifiedPullOrigins.length === 0 || isUnverifiedTikTokPullUrl(mediaUrl)) {
+    if (
+      Array.isReadonlyArrayEmpty(options.verifiedPullOrigins) ||
+      isUnverifiedTikTokPullUrl(mediaUrl)
+    ) {
       return true;
     }
 
@@ -275,21 +282,21 @@ interface TikTokTaggedErrorLike {
   readonly message?: string | undefined;
 }
 
-const formatTikTokErrorDetail = (err: TikTokTaggedErrorLike): string =>
-  err.message ??
-  (err.code !== undefined ? String(err.code) : undefined) ??
-  err._tag ??
+const formatTikTokErrorDetail = (error: TikTokTaggedErrorLike): string =>
+  error.message ??
+  (error.code !== undefined ? String(error.code) : undefined) ??
+  error._tag ??
   "unknown error";
 
-const isUrlOwnershipUnverifiedError = (err: TikTokTaggedErrorLike): boolean => {
-  if (err._tag === "UrlOwnershipUnverified") {
+const isUrlOwnershipUnverifiedError = (error: TikTokTaggedErrorLike): boolean => {
+  if (error._tag === "UrlOwnershipUnverified") {
     return true;
   }
-  if (err.code !== undefined && String(err.code).toLowerCase() === "url_ownership_unverified") {
+  if (error.code !== undefined && String(error.code).toLowerCase() === "url_ownership_unverified") {
     return true;
   }
 
-  return formatTikTokErrorDetail(err).toLowerCase().includes("url_ownership_unverified");
+  return formatTikTokErrorDetail(error).toLowerCase().includes("url_ownership_unverified");
 };
 
 const TIKTOK_AUTH_ERROR_TAGS: ReadonlySet<string> = new Set([
@@ -350,24 +357,24 @@ const classifyTikTokContentCode = (
 };
 
 const mapTikTokSdkError = (
-  err: TikTokTaggedErrorLike | SocialAdapterError,
+  error: TikTokTaggedErrorLike | SocialAdapterError,
   context: string,
 ): SocialAdapterError => {
-  if (Schema.is(SocialAdapterError)(err)) {
-    return err;
+  if (Schema.is(SocialAdapterError)(error)) {
+    return error;
   }
 
-  if (isPreFlightDnsLookupError(err) || isHttpClientError(err)) {
-    return classifyDistilledError("tiktok", err);
+  if (isPreFlightDnsLookupError(error) || isHttpClientError(error)) {
+    return classifyDistilledError("tiktok", error);
   }
 
-  const tag = err._tag;
+  const tag = error._tag;
   if (tag === undefined) {
-    return classifyDistilledError("tiktok", formatTikTokErrorDetail(err));
+    return classifyDistilledError("tiktok", formatTikTokErrorDetail(error));
   }
 
-  const code = err.code !== undefined ? String(err.code) : tag;
-  const reason = `TikTok rejected ${context} (${code}): ${formatTikTokErrorDetail(err)}`;
+  const code = error.code !== undefined ? String(error.code) : tag;
+  const reason = `TikTok rejected ${context} (${code}): ${formatTikTokErrorDetail(error)}`;
 
   if (TIKTOK_AUTH_ERROR_TAGS.has(tag)) {
     return new SocialAdapterError({ kind: "auth_expired", platform: "tiktok", reason });
@@ -390,8 +397,13 @@ const mapTikTokSdkError = (
     });
   }
 
-  return classifyDistilledError("tiktok", formatTikTokErrorDetail(err));
+  return classifyDistilledError("tiktok", formatTikTokErrorDetail(error));
 };
+
+const tiktokNotPublicReason = (status: string): string =>
+  status === "FAILED"
+    ? "TikTok says this post didn't publish"
+    : "TikTok doesn't show this post publicly. It may be private, or TikTok may be holding it back";
 
 const evaluateTikTokLiveVerification = (input: {
   readonly externalPostId: string;
@@ -443,9 +455,7 @@ const evaluateTikTokLiveVerification = (input: {
     ...(matchesExpectedVisibility
       ? {}
       : {
-          reason:
-            input.failReason ??
-            `TikTok publish status=${input.status} with ${String(input.publicIds.length)} publicly visible post id(s) (private/quarantined or unexpected visibility)`,
+          reason: input.failReason ?? tiktokNotPublicReason(input.status),
         }),
     verified: input.status === "PUBLISH_COMPLETE" || input.status === "SEND_TO_USER_INBOX",
   };
@@ -484,9 +494,9 @@ export const TIKTOK_CREATOR_CANNOT_POST_MESSAGES = {
     "This TikTok creator account is currently restricted from posting on TikTok.",
 } as const satisfies Readonly<Record<string, string>>;
 
-const matchTikTokCreatorCannotPostReason = (err: TikTokTaggedErrorLike): string | null => {
-  const detail = formatTikTokErrorDetail(err).toLowerCase();
-  const tag = (err._tag ?? "").toLowerCase();
+const matchTikTokCreatorCannotPostReason = (error: TikTokTaggedErrorLike): string | null => {
+  const detail = formatTikTokErrorDetail(error).toLowerCase();
+  const tag = (error._tag ?? "").toLowerCase();
 
   for (const [code, message] of Object.entries(TIKTOK_CREATOR_CANNOT_POST_MESSAGES)) {
     if (detail.includes(code) || tag.includes(code)) {
@@ -512,15 +522,15 @@ export const queryTikTokCreatorInfo = (
 ): Effect.Effect<TikTokCreatorInfoSummary, SocialAdapterError> =>
   Effect.gen(function* () {
     const ttCreds = TikTokCredentials.fromAccessToken({ accessToken });
-    const res = yield* queryCreatorInfo({}).pipe(
+    const result = yield* queryCreatorInfo({}).pipe(
       TikTokRetry.none,
       Effect.provide(ttCreds),
       Effect.provideService(HttpClient.HttpClient, httpClient),
       Effect.result,
     );
 
-    if (Result.isFailure(res)) {
-      const cannotPostReason = matchTikTokCreatorCannotPostReason(res.failure);
+    if (Result.isFailure(result)) {
+      const cannotPostReason = matchTikTokCreatorCannotPostReason(result.failure);
       if (cannotPostReason !== null) {
         return {
           canPost: false,
@@ -535,10 +545,10 @@ export const queryTikTokCreatorInfo = (
         };
       }
 
-      return yield* asPrePublishError(mapTikTokSdkError(res.failure, "creator_info query"));
+      return yield* asPrePublishError(mapTikTokSdkError(result.failure, "creator_info query"));
     }
 
-    const data = res.success.data;
+    const data = result.success.data;
     const privacyLevelOptions = data?.privacy_level_options ?? [];
     const canPost = privacyLevelOptions.length > 0;
 
@@ -572,7 +582,7 @@ const loadCreatorInfo = (input: {
       TikTokRetry.none,
       Effect.provide(ttCreds),
       Effect.provideService(HttpClient.HttpClient, client),
-      Effect.mapError((err) => asPrePublishError(mapTikTokSdkError(err, "creator_info query"))),
+      Effect.mapError((error) => asPrePublishError(mapTikTokSdkError(error, "creator_info query"))),
     );
     const allowed = data?.privacy_level_options;
     if (allowed?.length === 0) {
@@ -657,7 +667,7 @@ const publishPhotos = (context: {
       TikTokRetry.none,
       Effect.provide(ttCreds),
       Effect.provideService(HttpClient.HttpClient, client),
-      Effect.mapError((err) => mapTikTokSdkError(err, "photo publish")),
+      Effect.mapError((error) => mapTikTokSdkError(error, "photo publish")),
     );
     if (data?.publish_id === undefined || data.publish_id.length === 0) {
       return yield* new SocialAdapterError({
@@ -877,17 +887,17 @@ export const makeTikTokAdapter = (
           TikTokRetry.none,
           Effect.provide(ttCreds),
           Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-          Effect.map((res) => ({
+          Effect.map((response) => ({
             _tag: "ok" as const,
-            publishId: res.data?.publish_id,
-            uploadUrl: res.data?.upload_url,
+            publishId: response.data?.publish_id,
+            uploadUrl: response.data?.upload_url,
           })),
-          Effect.catch((err) => {
-            if (allowUnverifiedFallback && isUrlOwnershipUnverifiedError(err)) {
+          Effect.catch((error) => {
+            if (allowUnverifiedFallback && isUrlOwnershipUnverifiedError(error)) {
               return Effect.succeed({ _tag: "unverified_url" as const });
             }
 
-            const mapped = mapTikTokSdkError(err, "publish");
+            const mapped = mapTikTokSdkError(error, "publish");
             return Effect.fail(isFileUploadInit ? asPrePublishError(mapped) : mapped);
           }),
         );
@@ -976,8 +986,8 @@ export const makeTikTokAdapter = (
               uploadUrl,
             }).pipe(
               Effect.provideService(HttpClient.HttpClient, httpClient),
-              Effect.mapError((err) => {
-                const mapped = mapTikTokSdkError(err, "FILE_UPLOAD chunk");
+              Effect.mapError((error) => {
+                const mapped = mapTikTokSdkError(error, "FILE_UPLOAD chunk");
                 return chunkIndex < lastChunkIndex ? asPrePublishError(mapped) : mapped;
               }),
             ),
@@ -1023,7 +1033,7 @@ export const makeTikTokAdapter = (
       TikTokRetry.none,
       Effect.provide(ttCreds),
       Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-      Effect.mapError((err) => mapTikTokSdkError(err, "status fetch")),
+      Effect.mapError((error) => mapTikTokSdkError(error, "status fetch")),
     );
 
     return evaluateTikTokLiveVerification({

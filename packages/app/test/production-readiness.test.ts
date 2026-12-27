@@ -19,27 +19,31 @@ import {
   remainingDaysInCurrentUtcMonth,
   reviewTokenOf,
 } from "../src/app/AppHelpers.ts";
-import { mergeHydratedWorkspace, persistWorkspaceLocalMeta } from "../src/app/handlers/shared.ts";
+import {
+  isPublicUnauthRoute,
+  mergeHydratedWorkspace,
+  persistWorkspaceLocalMeta,
+} from "../src/app/handlers/shared.ts";
 import { localDateTimeInputToIsoUtc, utcToLocalDateTimeInput } from "../src/app/ScheduleTime.ts";
-import { AdsView } from "../src/features/ads/AdsView.ts";
+import { adsView } from "../src/features/ads/AdsView.ts";
 import { buildOrganicCsv } from "../src/features/analytics/AnalyticsView.ts";
-import { AuthScreenView } from "../src/features/auth/AuthViews.ts";
+import { authScreenView } from "../src/features/auth/AuthViews.ts";
 import {
   evaluateComposerDraft,
   makeDefaultComposerDraft,
 } from "../src/features/composer/ComposerView.ts";
-import { allWebhookEvents, AppModals } from "../src/features/modals/AppModals.ts";
-import { ClientConnectView } from "../src/features/review/ClientConnectView.ts";
-import { AccountSecuritySettingsView } from "../src/features/settings/AccountSettingsViews.ts";
+import { allWebhookEvents, appModals } from "../src/features/modals/AppModals.ts";
+import { clientConnectView } from "../src/features/review/ClientConnectView.ts";
+import { accountSecuritySettingsView } from "../src/features/settings/AccountSettingsViews.ts";
 import {
-  DeveloperMcpSettingsView,
-  DeveloperOAuthAppsSettingsView,
-  DeveloperWebhooksSettingsView,
+  developerMcpSettingsView,
+  developerOAuthAppsSettingsView,
+  developerWebhooksSettingsView,
 } from "../src/features/settings/DeveloperSettingsViews.ts";
 import {
-  WorkspaceBillingSettingsView,
-  WorkspaceMembersSettingsView,
-  WorkspaceSecuritySettingsView,
+  workspaceBillingSettingsView,
+  workspaceMembersSettingsView,
+  workspaceSecuritySettingsView,
 } from "../src/features/settings/WorkspaceSettingsViews.ts";
 import {
   clearUserPersistence,
@@ -84,7 +88,7 @@ const makeTestAppLayer = (initialPath: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_test", "ws_test"),
+    makeAppPersistenceLayer({ userId: "user_test", workspaceId: "ws_test" }),
   );
 
 const ProbeMessage = UiSchema.TaggedEnum({ Noop: {} });
@@ -126,6 +130,16 @@ describe("Production isolation, routes, and demo sandbox", () => {
         assert.include(demoHtml.html, "This is a demo");
         assert.include(demoHtml.html, "Northstar Robotics");
 
+        // An unknown demo address stays in the demo instead of asking its visitor to sign in.
+        const unknownDemoRoute = AppRoute.NotFound({ params: { "*": "demo/nope" } });
+        assert.isTrue(isPublicUnauthRoute(unknownDemoRoute));
+        assert.isFalse(isPublicUnauthRoute(AppRoute.NotFound({ params: { "*": "demos/nope" } })));
+        const unknownDemoHtml = yield* HtmlServer.renderToHtml(App, {
+          route: unknownDemoRoute,
+        }).pipe(Effect.provide(makeTestAppLayer("/demo/nope")));
+        assert.include(unknownDemoHtml.html, "This page doesn't exist");
+        assert.include(unknownDemoHtml.html, 'href="/demo/publish"');
+
         const inviteHtml = yield* HtmlServer.renderToHtml(App, {
           route: AppRoute.Invite({
             params: { slug: "inv_acme_42" },
@@ -146,7 +160,14 @@ describe("Production isolation, routes, and demo sandbox", () => {
           route: AppRoute.OnboardingWelcome({ search: { plan: "agency" } }),
         }).pipe(Effect.provide(makeTestAppLayer("/onboarding/welcome?plan=agency")));
 
-        assert.include(onboardingPlanHtml.html, "Selected plan: agency");
+        assert.include(onboardingPlanHtml.html, "Selected plan: Agency");
+
+        const unknownPlanHtml = yield* HtmlServer.renderToHtml(App, {
+          route: AppRoute.OnboardingWelcome({ search: { plan: "platinum" } }),
+        }).pipe(Effect.provide(makeTestAppLayer("/onboarding/welcome?plan=platinum")));
+
+        assert.include(unknownPlanHtml.html, "Welcome to Peal");
+        assert.notInclude(unknownPlanHtml.html, "Selected plan");
 
         // Root `/` renders without RouteMismatch
         const indexHtml = yield* HtmlServer.renderToHtml(App, {
@@ -220,7 +241,9 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
     assert.deepEqual(defaultDraft.platforms, [firstConn.platform]);
 
     // Selecting an unconnected platform blocks submission
-    const onlyLinkedIn = northstar.connections.filter((c) => c.platform === "linkedin");
+    const onlyLinkedIn = northstar.connections.filter(
+      (connection) => connection.platform === "linkedin",
+    );
     const unconnectedEval = evaluateComposerDraft(
       {
         ...defaultDraft,
@@ -233,13 +256,15 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
     );
     assert.isTrue(unconnectedEval.hasBlockingIssues);
     const ytIssues = unconnectedEval.platformValidations.find(
-      (v) => v.platform === "youtube",
+      (validation) => validation.platform === "youtube",
     )?.issues;
     assert.isDefined(ytIssues);
     assert.isTrue(ytIssues.some((issue) => issue.code === "platform_not_connected"));
 
     // Instagram Reel without a video asset is blocked
-    const imageAsset = northstar.mediaAssets.find((m) => m.contentType.startsWith("image/"));
+    const imageAsset = northstar.mediaAssets.find((asset) =>
+      asset.contentType.startsWith("image/"),
+    );
     assert.isDefined(imageAsset);
     const reelEval = evaluateComposerDraft(
       {
@@ -254,7 +279,9 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
       northstar.connections,
     );
     assert.isTrue(reelEval.hasBlockingIssues);
-    const igIssues = reelEval.platformValidations.find((v) => v.platform === "instagram")?.issues;
+    const igIssues = reelEval.platformValidations.find(
+      (validation) => validation.platform === "instagram",
+    )?.issues;
     assert.isDefined(igIssues);
     assert.isTrue(igIssues.some((issue) => issue.message.includes("video")));
 
@@ -294,7 +321,9 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
-        const scheduledPost = snapshot.workspaces[0]?.posts.find((p) => p.status === "scheduled");
+        const scheduledPost = snapshot.workspaces[0]?.posts.find(
+          (post) => post.status === "scheduled",
+        );
         assert.isDefined(scheduledPost);
 
         const scene = yield* HtmlScene.make(App, {
@@ -319,7 +348,7 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
   it.effect("opens a published post to read, with no way to edit or delete it", () =>
     Effect.gen(function* () {
       const snapshot = makeInitialWorkspaceSnapshot();
-      const published = snapshot.workspaces[0]?.posts.find((p) => p.status === "published");
+      const published = snapshot.workspaces[0]?.posts.find((post) => post.status === "published");
       assert.isDefined(published);
 
       const scene = yield* HtmlScene.make(App, {
@@ -358,7 +387,7 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            AdsView(h, {
+            adsView(h, {
               accounts: [],
               activeMetric: "spend",
               activeTab: "queue",
@@ -401,70 +430,70 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
 });
 
 describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () => {
-  it.effect("prevents sole-owner demotion and renders real per-member MFA badges", () =>
-    Effect.gen(function* () {
-      const snapshot = makeInitialWorkspaceSnapshot();
-      const northstar = snapshot.workspaces[0];
-      assert.isDefined(northstar);
+  it.effect(
+    "prevents sole-owner demotion and says nothing about two-factor, which Peal isn't told",
+    () =>
+      Effect.gen(function* () {
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const northstar = snapshot.workspaces[0];
+        assert.isDefined(northstar);
 
-      const singleOwnerWorkspace = {
-        ...northstar,
-        invitations: [],
-        members: [
-          {
-            avatarInitials: "OS",
-            email: "owner@acme.example",
-            id: "mem_owner",
-            joinedAt: "Dec 1, 2026",
-            mfaEnabled: true,
-            name: "Olivia Smith",
-            role: "owner" as const,
-          },
-          {
-            avatarInitials: "ED",
-            email: "editor@acme.example",
-            id: "mem_editor",
-            joinedAt: "Dec 2, 2026",
-            mfaEnabled: false,
-            name: "Eli Davis",
-            role: "editor" as const,
-          },
-        ],
-      };
+        const singleOwnerWorkspace = {
+          ...northstar,
+          invitations: [],
+          members: [
+            {
+              avatarInitials: "OS",
+              email: "owner@acme.example",
+              id: "mem_owner",
+              joinedAt: "Dec 1, 2026",
+              name: "Olivia Smith",
+              role: "owner" as const,
+            },
+            {
+              avatarInitials: "ED",
+              email: "editor@acme.example",
+              id: "mem_editor",
+              joinedAt: "Dec 2, 2026",
+              name: "Eli Davis",
+              role: "editor" as const,
+            },
+          ],
+        };
 
-      const MembersProbe = Html.component({
-        message: ProbeMessage,
-        model: Schema.Null,
-        name: "MembersProbe",
-      }).make({
-        init: ($) => $.set(null),
-        update: { Noop: ($) => $.model },
-        view: (h) =>
-          WorkspaceMembersSettingsView(h, {
-            onChangeSearch: () => ProbeMessage.Noop(),
-            onClearFilters: ProbeMessage.Noop(),
-            onCloseMenus: ProbeMessage.Noop(),
-            onCopyInviteLink: () => ProbeMessage.Noop(),
-            onOpenInviteModal: ProbeMessage.Noop(),
-            onRemoveMember: () => ProbeMessage.Noop(),
-            onRevokeInvitation: () => ProbeMessage.Noop(),
-            onToggleRowMenu: () => ProbeMessage.Noop(),
-            onUpdateMemberRole: () => ProbeMessage.Noop(),
-            openRowMenuId: null,
-            searchQuery: "",
-            workspace: singleOwnerWorkspace,
-          }),
-      });
+        const MembersProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "MembersProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            workspaceMembersSettingsView(h, {
+              onChangeSearch: () => ProbeMessage.Noop(),
+              onClearFilters: ProbeMessage.Noop(),
+              onCloseMenus: ProbeMessage.Noop(),
+              onCopyInviteLink: () => ProbeMessage.Noop(),
+              onOpenInviteModal: ProbeMessage.Noop(),
+              onRemoveMember: () => ProbeMessage.Noop(),
+              onRevokeInvitation: () => ProbeMessage.Noop(),
+              onToggleRowMenu: () => ProbeMessage.Noop(),
+              onUpdateMemberRole: () => ProbeMessage.Noop(),
+              openRowMenuId: null,
+              searchQuery: "",
+              workspace: singleOwnerWorkspace,
+            }),
+        });
 
-      const rendered = yield* HtmlServer.renderToHtml(MembersProbe, {});
-      assert.include(rendered.html, ">On<");
-      assert.include(rendered.html, ">Off<");
-      // The only owner's role can't be changed, and nobody can remove them.
-      assert.notInclude(rendered.html, "member-role-mem_owner");
-      assert.notInclude(rendered.html, "Actions for Olivia Smith");
-      assert.include(rendered.html, "member-role-mem_editor");
-      assert.include(rendered.html, "Actions for Eli Davis");
-    }),
+        const rendered = yield* HtmlServer.renderToHtml(MembersProbe, {});
+        assert.notInclude(rendered.html, "MFA");
+        assert.notInclude(rendered.html, ">Off<");
+        // The only owner's role can't be changed, and nobody can remove them.
+        assert.notInclude(rendered.html, "member-role-mem_owner");
+        assert.notInclude(rendered.html, "Actions for Olivia Smith");
+        assert.include(rendered.html, "member-role-mem_editor");
+        assert.include(rendered.html, "Actions for Eli Davis");
+      }),
   );
 
   it.effect("renders self-hosted $0 billing view when PEAL_BILLING_ENABLED=false", () =>
@@ -481,7 +510,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
         init: ($) => $.set(null),
         update: { Noop: ($) => $.model },
         view: (h) =>
-          WorkspaceBillingSettingsView(h, {
+          workspaceBillingSettingsView(h, {
             byoXClientIdDraft: "",
             byoXClientSecretDraft: "",
             onChangeByoXClientId: () => ProbeMessage.Noop(),
@@ -521,7 +550,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            AuthScreenView(h, {
+            authScreenView(h, {
               authEmail: "alex@acme.example",
               authError: null,
               authName: "",
@@ -591,7 +620,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
           update: { Noop: ($) => $.model },
           view: (h) =>
             h.div.children(
-              WorkspaceSecuritySettingsView(h, {
+              workspaceSecuritySettingsView(h, {
                 auditCategory: "all",
                 auditSearch: "",
                 copiedFieldId: null,
@@ -616,7 +645,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                 samlMetadataUrlDraft: "https://idp.acme.example/metadata.xml",
                 workspace: multiScopeWorkspace,
               }),
-              DeveloperOAuthAppsSettingsView(h, {
+              developerOAuthAppsSettingsView(h, {
                 copiedFieldId: null,
                 onCloseMenus: ProbeMessage.Noop(),
                 onCopyClientId: () => ProbeMessage.Noop(),
@@ -627,7 +656,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                 openRowMenuId: null,
                 workspace: multiScopeWorkspace,
               }),
-              DeveloperMcpSettingsView(h, {
+              developerMcpSettingsView(h, {
                 activeClient: "generic",
                 copiedFieldId: null,
                 mcpUrl: "https://api.selfhost.example/api/mcp",
@@ -1003,8 +1032,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
     };
 
     saveWorkspaceLocalMeta(
-      "user_1",
-      "ws_1",
+      { userId: "user_1", workspaceId: "ws_1" },
       {
         logoColor: "#415eee",
       },
@@ -1015,10 +1043,10 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
     assert.notInclude(rawSavedMeta, "signingSecret");
     assert.notInclude(rawSavedMeta, "webhooks");
 
-    const loaded = readWorkspaceLocalMeta("user_1", "ws_1", memoryStorage);
+    const loaded = readWorkspaceLocalMeta({ userId: "user_1", workspaceId: "ws_1" }, memoryStorage);
     assert.equal(loaded?.logoColor, "#415eee");
     assert.isFalse("webhooks" in (loaded ?? {}));
-    assert.isNull(readWorkspaceLocalMeta("user_2", "ws_1", memoryStorage));
+    assert.isNull(readWorkspaceLocalMeta({ userId: "user_2", workspaceId: "ws_1" }, memoryStorage));
 
     // Legacy localStorage payloads containing plaintext signingSecret must decode cleanly,
     // drop the legacy webhooks block entirely, and rewrite storage without it.
@@ -1040,7 +1068,10 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
         ],
       }),
     );
-    const loadedLegacy = readWorkspaceLocalMeta("user_1", "ws_legacy", memoryStorage);
+    const loadedLegacy = readWorkspaceLocalMeta(
+      { userId: "user_1", workspaceId: "ws_legacy" },
+      memoryStorage,
+    );
     assert.equal(loadedLegacy?.logoColor, "#ffca00");
     assert.isFalse("clientConnectLink" in (loadedLegacy ?? {}));
     assert.notInclude(memoryStorage.getItem("peal:user_1:ws_legacy:meta") ?? "", "con_legacy");
@@ -1091,8 +1122,8 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
       });
     }
 
-    clearWorkspacePersistence("user_1", "ws_1", memoryStorage);
-    assert.isNull(readWorkspaceLocalMeta("user_1", "ws_1", memoryStorage));
+    clearWorkspacePersistence({ userId: "user_1", workspaceId: "ws_1" }, memoryStorage);
+    assert.isNull(readWorkspaceLocalMeta({ userId: "user_1", workspaceId: "ws_1" }, memoryStorage));
 
     const throwingStorage: Storage = {
       clear: () => {
@@ -1114,7 +1145,9 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
         throw new Error("QuotaExceededError");
       },
     };
-    assert.isDefined(makeAppPersistenceLayer("user_1", "ws_1", throwingStorage));
+    assert.isDefined(
+      makeAppPersistenceLayer({ userId: "user_1", workspaceId: "ws_1" }, throwingStorage),
+    );
   });
 
   it.effect(
@@ -1149,7 +1182,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
           update: { Noop: ($) => $.model },
           view: (h) =>
             h.div.children(
-              AppModals(h, {
+              appModals(h, {
                 activeModal: "twoFactorSetup",
                 apiKeyName: "",
                 apiKeyPreset: "all",
@@ -1226,7 +1259,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
           update: { Noop: ($) => $.model },
           view: (h) =>
             h.div.children(
-              AppModals(h, {
+              appModals(h, {
                 activeModal: "clientConnectLink",
                 apiKeyName: "",
                 apiKeyPreset: "all",
@@ -1276,7 +1309,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                 webhookUrl: "",
                 workspace: emptyWs,
               }),
-              AuthScreenView(h, {
+              authScreenView(h, {
                 authEmail: "alex@acme.example",
                 authError: null,
                 authName: "",
@@ -1306,7 +1339,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                 twoFactorTrustDevice: false,
                 twoFactorUseBackup: false,
               }),
-              DeveloperWebhooksSettingsView(h, {
+              developerWebhooksSettingsView(h, {
                 isLiveMode: true,
                 onCloseMenus: ProbeMessage.Noop(),
                 onCopySigningSecret: () => ProbeMessage.Noop(),
@@ -1319,7 +1352,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                 openRowMenuId: "wh-wh_live_1",
                 workspace: wsWithHook,
               }),
-              AccountSecuritySettingsView(h, {
+              accountSecuritySettingsView(h, {
                 account: makeEmptyWorkspaceSnapshot({
                   email: "alex@acme.example",
                   id: "usr_1",
@@ -1351,7 +1384,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
   );
 
   it.effect(
-    "decodes LinkedIn profileConfigured/pagesConfigured flags and gates LinkedIn Profile vs Company Page in AppModals and ClientConnectView",
+    "decodes LinkedIn profileConfigured/pagesConfigured flags and gates LinkedIn Profile vs Company Page in appModals and clientConnectView",
     () =>
       Effect.gen(function* () {
         const makeProviders = (linkedin: {
@@ -1428,7 +1461,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                 h.output
                   .attrs({ "data-testid": "selected-oauth" })
                   .children(`${model.lastPlatform ?? "none"}:${model.lastLoginKind ?? "none"}`),
-                AppModals(h, {
+                appModals(h, {
                   activeModal: "addConnection",
                   apiKeyName: "",
                   apiKeyPreset: "all",
@@ -1505,7 +1538,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
         profileOnlyScene.click(HtmlLocator.role("button", { name: /LinkedIn Profile/u }));
         profileOnlyScene.expect(Locator.text("linkedin:linkedinProfile")).toExist();
 
-        // 3. Public ClientConnectView splits LinkedIn and respects Pages-only gating
+        // 3. Public clientConnectView splits LinkedIn and respects Pages-only gating
         const PublicConnectProbe = Html.component({
           message: ConnectProbeMessage,
           model: ConnectProbeModel,
@@ -1521,7 +1554,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
           view: (h, model) =>
             h.div.children(
               h.output.children(`${model.lastPlatform ?? "none"}:${model.lastLoginKind ?? "none"}`),
-              ClientConnectView(h, {
+              clientConnectView(h, {
                 allowedPlatforms: ["linkedin", "x"],
                 connectedPlatforms: [],
                 oauthProviders: pagesOnlyProviders,

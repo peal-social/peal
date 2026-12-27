@@ -1,6 +1,10 @@
 import { xLinksIn } from "@peal/shared/PostText";
 import type { PlanTier } from "@peal/shared/Pricing";
-import { monthlyPlanUsdCents } from "@peal/shared/Pricing";
+import {
+  isXLinkPostBlocked,
+  isXPostingUnavailableOnPlan,
+  monthlyPlanUsdCents,
+} from "@peal/shared/Pricing";
 import type { PealNavId, PealSettingsNavId, PealToastItem, PealToastTone } from "@peal/ui/app";
 import { formatUsdCents } from "@peal/ui/app";
 import * as Clock from "effect/Clock";
@@ -23,6 +27,7 @@ import type {
   WorkspaceSnapshot,
 } from "../state/WorkspaceData.ts";
 import { activeConnections, makeEmptyWorkspaceRecord } from "../state/WorkspaceData.ts";
+import { isPlanKnown } from "../state/WorkspaceSections.ts";
 import {
   dayOfWeekInZone,
   daysInCalendarMonth,
@@ -44,7 +49,7 @@ const FALLBACK_EMPTY_WORKSPACE = makeEmptyWorkspaceRecord({
 });
 
 export const activeWorkspaceOf = (snapshot: WorkspaceSnapshot): SampleWorkspace =>
-  snapshot.workspaces.find((ws) => ws.id === snapshot.activeWorkspaceId) ??
+  snapshot.workspaces.find((workspace) => workspace.id === snapshot.activeWorkspaceId) ??
   snapshot.workspaces[0] ??
   FALLBACK_EMPTY_WORKSPACE;
 
@@ -84,7 +89,9 @@ export const workspaceAddressOfRoute = (route: AppRoute): string | null =>
   });
 
 export const isDemoRoute = (route: AppRoute): boolean =>
-  route._tag === "Demo" || workspaceAddressOfRoute(route) === "demo";
+  route._tag === "Demo" ||
+  workspaceAddressOfRoute(route) === "demo" ||
+  (route._tag === "NotFound" && route.params["*"].startsWith("demo/"));
 
 /**
  * Resolves which workspace a signed-in user lands on:
@@ -119,7 +126,7 @@ export const selectBootWorkspace = (
 
   const sessionWorkspaceId = options.sessionWorkspaceId?.trim() ?? "";
   if (sessionWorkspaceId.length > 0) {
-    const bySession = workspaces.find((ws) => ws.id === sessionWorkspaceId);
+    const bySession = workspaces.find((workspace) => workspace.id === sessionWorkspaceId);
     if (bySession !== undefined) {
       return bySession;
     }
@@ -268,11 +275,31 @@ export const overlayClosePatch = {
   workspaceMenuOpen: false,
 };
 
+/** What one Escape or outside press closes: a menu or the palette first, then the drawer behind it. */
+export const topOverlayClosePatch = (model: {
+  readonly commandPaletteOpen: boolean;
+  readonly mobileMenuOpen: boolean;
+  readonly openRowMenuId: string | null;
+  readonly workspaceMenuOpen: boolean;
+}) => ({
+  ...overlayClosePatch,
+  mobileMenuOpen:
+    model.mobileMenuOpen &&
+    (model.commandPaletteOpen || model.openRowMenuId !== null || model.workspaceMenuOpen),
+});
+
 export const copyTextSafely = (text: string): void => {
   if ("navigator" in globalThis && "clipboard" in globalThis.navigator) {
     void globalThis.navigator.clipboard.writeText(text).catch(() => undefined);
   }
 };
+
+/** The ID of the toast added at this step. */
+export const toastIdOf = (seq: number): string => `toast_${String(seq)}`;
+
+/** The server's own words can repeat the title: "That didn't work" and "That didn't work. Try again." */
+const withoutTitle = (title: string, description: string): string =>
+  description.startsWith(`${title}.`) ? description.slice(title.length + 1).trim() : description;
 
 /** One toast at a time: a new one replaces the last, so they never pile up over the page. A warning or an error stays until its time is up. */
 export const appendToast = (
@@ -281,15 +308,14 @@ export const appendToast = (
   title: string,
   tone: PealToastTone = "success",
   description?: string,
-): readonly PealToastItem[] => [
-  ...toasts.filter(({ tone }) => tone === "danger" || tone === "warning").slice(-1),
-  {
-    ...(description !== undefined ? { description } : {}),
-    id: `toast_${String(seq)}`,
-    title,
-    tone,
-  },
-];
+): readonly PealToastItem[] => {
+  const detail = withoutTitle(title, description ?? "");
+
+  return [
+    ...toasts.filter(({ tone }) => tone === "danger" || tone === "warning").slice(-1),
+    { ...(detail.length > 0 ? { description: detail } : {}), id: toastIdOf(seq), title, tone },
+  ];
+};
 
 export type ApiKeyScopePreset = "all" | "readOnly" | "restricted";
 
@@ -314,11 +340,11 @@ export const scopesForPreset = (preset: ApiKeyScopePreset): readonly string[] =>
 };
 
 export const generateRecoveryCodes = (seq: number): readonly string[] =>
-  Array.from({ length: 10 }, (_, idx) => {
-    const a = ((seq * 17 + idx * 31) % 9000) + 1000;
-    const b = ((seq * 23 + idx * 47) % 9000) + 1000;
+  Array.from({ length: 10 }, (_, index) => {
+    const firstGroup = ((seq * 17 + index * 31) % 9000) + 1000;
+    const secondGroup = ((seq * 23 + index * 47) % 9000) + 1000;
 
-    return `PEAL-${String(a)}-${String(b)}`;
+    return `PEAL-${String(firstGroup)}-${String(secondGroup)}`;
   });
 
 interface ParsedMediaDimensions {
@@ -466,30 +492,14 @@ export const formatUtcDateBucket = (raw: string): string => {
   return raw.slice(0, 10) || "Recent";
 };
 
-const DEMO_CHART_DATE_LABELS: readonly string[] = [
-  "Nov 18",
-  "Nov 21",
-  "Nov 24",
-  "Nov 27",
-  "Nov 30",
-  "Dec 02",
-  "Dec 04",
-  "Dec 06",
-  "Dec 08",
-  "Dec 10",
-  "Dec 12",
-  "Dec 14",
-];
-
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Generates deterministic UTC chart X-axis labels (`MMM DD`) for `7d`, `14d`, and `30d` windows.
- * Uses the fixed demo anchor dates only in `/demo`; live workspaces always end on today's UTC date.
+ * The last label is today's UTC date, or the day of `referenceNowMs`.
  */
 export const buildChartDateLabels = (
   range: "7d" | "14d" | "30d",
-  isDemoMode = false,
   referenceNowMs?: number,
 ): readonly string[] => {
   let windowCount = 12;
@@ -502,14 +512,10 @@ export const buildChartDateLabels = (
     stepDays = 2;
   }
 
-  if (isDemoMode) {
-    return DEMO_CHART_DATE_LABELS.slice(-windowCount);
-  }
-
   const endMs = referenceNowMs ?? Effect.runSync(Clock.currentTimeMillis);
   const labels: string[] = [];
-  for (let idx = windowCount - 1; idx >= 0; idx -= 1) {
-    const parts = DateTime.toPartsUtc(DateTime.makeUnsafe(endMs - idx * stepDays * DAY_MS));
+  for (let index = windowCount - 1; index >= 0; index -= 1) {
+    const parts = DateTime.toPartsUtc(DateTime.makeUnsafe(endMs - index * stepDays * DAY_MS));
     const abbr = MONTH_ABBRS[parts.month - 1] ?? "Jan";
     labels.push(`${abbr} ${String(parts.day).padStart(2, "0")}`);
   }
@@ -644,8 +650,8 @@ export const pageTitleOfRoute = (route: AppRoute): string =>
     OAuthConsent: () => "Authorize access",
     OnboardingWelcome: () => "Welcome",
     Publish: () => "Publish",
-    PublishNew: () => "New post",
-    PublishPost: () => "Post",
+    PublishNew: () => "Publish",
+    PublishPost: () => "Publish",
     Review: () => "Review",
     SettingsApiKeys: () => "API Keys",
     SettingsBilling: () => "Billing",
@@ -708,7 +714,41 @@ const planShortName: Readonly<Record<PlanTier, string>> = {
   selfHosted: "Self-hosted",
 };
 
-export const planBadgeLabel = (workspace: SampleWorkspace): string => {
+interface XPostingLimits {
+  readonly linksBlocked: boolean;
+  readonly postsUnavailable: boolean;
+}
+
+/**
+ * What the plan keeps out of posts to X. A plan that hasn't loaded keeps nothing out: the server
+ * still refuses what the real one doesn't allow.
+ */
+export const xPostingLimitsOf = (
+  workspace: SampleWorkspace,
+  serverBillingEnabled: boolean | null | undefined,
+): XPostingLimits => {
+  if (!isPlanKnown(workspace)) {
+    return { linksBlocked: false, postsUnavailable: false };
+  }
+
+  const billing = {
+    billingEnabled: serverBillingEnabled ?? workspace.planTier !== "selfHosted",
+    tier: workspace.planTier,
+    xBillingMode: workspace.xBillingMode,
+  };
+
+  return {
+    linksBlocked: isXLinkPostBlocked(billing),
+    postsUnavailable: isXPostingUnavailableOnPlan(billing),
+  };
+};
+
+/** The plan and its price, or `undefined` while the plan isn't known. */
+export const planBadgeLabel = (workspace: SampleWorkspace): string | undefined => {
+  if (!isPlanKnown(workspace)) {
+    return undefined;
+  }
+
   if (workspace.planTier === "selfHosted") {
     return "Self-hosted · $0";
   }
@@ -779,8 +819,7 @@ const savedAltTextOf = (post: SamplePost): Readonly<Record<string, string>> => {
 /** The workspace after a person edits a file's alt text in the media library. */
 export const withEditedAltText = (
   workspace: SampleWorkspace,
-  assetId: string,
-  altText: string,
+  { altText, assetId }: { readonly altText: string; readonly assetId: string },
 ): SampleWorkspace => {
   const altTextReplaces = Object.fromEntries(
     workspace.posts
@@ -890,8 +929,8 @@ export const stripXLinksFromText = (source: string): string => {
       break;
     }
 
-    for (let idx = links.length - 1; idx >= 0; idx -= 1) {
-      const link = links[idx];
+    for (let index = links.length - 1; index >= 0; index -= 1) {
+      const link = links[index];
 
       if (link !== undefined) {
         cleaned = `${cleaned.slice(0, link.start)} ${cleaned.slice(link.end)}`;
@@ -963,7 +1002,7 @@ export const billingFlagsOf = ({
  * replace seeded sample rows so deleted OAuth apps never resurrect across reloads.
  */
 export const mergeEnterpriseStateIntoWorkspace = (
-  ws: SampleWorkspace,
+  workspace: SampleWorkspace,
   remote: EnterpriseBackendState,
   options?: { readonly authoritative?: boolean },
 ): SampleWorkspace => {
@@ -971,7 +1010,7 @@ export const mergeEnterpriseStateIntoWorkspace = (
   const remoteApiKeys = remote.apiKeys;
 
   return {
-    ...ws,
+    ...workspace,
     ...billingFlagsOf(remote),
     apiKeys:
       remoteApiKeys !== undefined && (remoteApiKeys.length > 0 || authoritative)
@@ -983,7 +1022,7 @@ export const mergeEnterpriseStateIntoWorkspace = (
             prefix: key.prefix,
             scopes: [...key.scopes],
           }))
-        : ws.apiKeys,
+        : workspace.apiKeys,
     auditLogs:
       remote.auditLogs.length > 0 || authoritative
         ? remote.auditLogs.map((item) => ({
@@ -996,7 +1035,7 @@ export const mergeEnterpriseStateIntoWorkspace = (
             target: item.targetId,
             timestamp: item.createdAtIso,
           }))
-        : ws.auditLogs,
+        : workspace.auditLogs,
     developerLogs:
       remote.developerLogs.length > 0 || authoritative
         ? remote.developerLogs.map((log) => ({
@@ -1010,7 +1049,7 @@ export const mergeEnterpriseStateIntoWorkspace = (
             statusCode: log.statusCode,
             timestamp: log.createdAtIso,
           }))
-        : ws.developerLogs,
+        : workspace.developerLogs,
     oauthApps:
       remote.oauthApps.length > 0 || authoritative
         ? remote.oauthApps.map((app) => ({
@@ -1022,37 +1061,37 @@ export const mergeEnterpriseStateIntoWorkspace = (
             scopes: [...app.scopes],
             status: app.status,
           }))
-        : ws.oauthApps,
+        : workspace.oauthApps,
     samlSso: {
-      acsUrl: remote.saml.acsUrl || ws.samlSso.acsUrl,
+      acsUrl: remote.saml.acsUrl || workspace.samlSso.acsUrl,
       certificate: authoritative
         ? (remote.saml.certificate ?? "")
-        : (remote.saml.certificate ?? ws.samlSso.certificate ?? ""),
-      domain: authoritative ? remote.saml.domain : remote.saml.domain || ws.samlSso.domain,
+        : (remote.saml.certificate ?? workspace.samlSso.certificate ?? ""),
+      domain: authoritative ? remote.saml.domain : remote.saml.domain || workspace.samlSso.domain,
       domainVerified: remote.saml.domainVerified,
       enabled: remote.saml.enabled,
-      entityId: remote.saml.entityId || ws.samlSso.entityId,
+      entityId: remote.saml.entityId || workspace.samlSso.entityId,
       entryPoint: authoritative
         ? (remote.saml.entryPoint ?? "")
-        : (remote.saml.entryPoint ?? ws.samlSso.entryPoint ?? ""),
+        : (remote.saml.entryPoint ?? workspace.samlSso.entryPoint ?? ""),
       issuer: authoritative
         ? (remote.saml.issuer ?? "")
-        : (remote.saml.issuer ?? ws.samlSso.issuer ?? ""),
+        : (remote.saml.issuer ?? workspace.samlSso.issuer ?? ""),
       metadataUrl: authoritative
         ? remote.saml.metadataUrl
-        : remote.saml.metadataUrl || ws.samlSso.metadataUrl,
+        : remote.saml.metadataUrl || workspace.samlSso.metadataUrl,
       verificationToken: authoritative
         ? (remote.saml.verificationToken ?? "")
-        : (remote.saml.verificationToken ?? ws.samlSso.verificationToken ?? ""),
+        : (remote.saml.verificationToken ?? workspace.samlSso.verificationToken ?? ""),
     },
     scim: {
       enabled: remote.scim.enabled,
-      endpointUrl: remote.scim.endpointUrl || ws.scim.endpointUrl,
-      lastSyncAt: remote.scim.lastSyncedAt || ws.scim.lastSyncAt,
+      endpointUrl: remote.scim.endpointUrl || workspace.scim.endpointUrl,
+      lastSyncAt: remote.scim.lastSyncedAt || workspace.scim.lastSyncAt,
       syncedGroups: remote.scim.syncedMembersCount,
       tokenPrefix: authoritative
         ? remote.scim.tokenPrefix
-        : remote.scim.tokenPrefix || ws.scim.tokenPrefix,
+        : remote.scim.tokenPrefix || workspace.scim.tokenPrefix,
     },
   };
 };

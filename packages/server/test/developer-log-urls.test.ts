@@ -159,7 +159,7 @@ describe("developer log URLs", () => {
       ),
     );
 
-    expect(logs.map((log) => log.statusCode).toSorted((a, b) => a - b)).toEqual([
+    expect(logs.map((log) => log.statusCode).toSorted((left, right) => left - right)).toEqual([
       200, 200, 403, 502,
     ]);
     expect(JSON.stringify(logs)).not.toContain("synthetic");

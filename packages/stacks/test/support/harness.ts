@@ -37,8 +37,7 @@ export const makeTestHarness = (stage: string, env: Record<string, string>) => {
 
 export const readProp = (
   resources: Record<string, Alchemy.ResourceLike>,
-  logicalId: string,
-  key: string,
+  { key, logicalId }: { readonly key: string; readonly logicalId: string },
 ): unknown => {
   const rawProps: unknown = resources[logicalId]?.Props;
   assert.isTrue(Predicate.isObject(rawProps), `Expected object Props for ${logicalId}`);

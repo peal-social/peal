@@ -7,6 +7,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -17,6 +18,8 @@ const INDEX_HTML = "<!doctype html><html><body>peal-spa-shell</body></html>";
 const APP_JS_V1 = 'console.log("v1");'.repeat(32);
 const APP_JS_V2 = 'console.log("v2");';
 const STYLES_CSS = "body { margin: 0; }";
+/** The first bytes of any PNG file. */
+const LOGO_PNG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
 const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"></svg>';
 
 const compressBr = (content: string): Buffer => {
@@ -48,6 +51,19 @@ interface TestFixture {
   readonly stylesCssPath: string;
 }
 
+/** Routes of other modules, as `main.ts` merges them next to the static app. */
+const OtherModuleRoutes = HttpRouter.use(
+  Effect.fn(function* (router) {
+    yield* router.add("GET", "/other/module/page", HttpServerResponse.text("other-module"));
+    yield* router.add("GET", "/other/:kind/:id", HttpServerResponse.text("other-param"));
+    yield* router.add("GET", "/other/refused/page/:id", HttpServerResponse.empty({ status: 404 }));
+    yield* router.add("*", "/files/*", HttpServerResponse.text("other-wildcard"));
+    yield* router.add("POST", "/other/post/only/route", HttpServerResponse.text("posted"));
+  }),
+);
+
+const BROWSER_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+
 const makeFixture = (): TestFixture => {
   const rootDir = mkdtempSync(path.join(tmpdir(), "peal-static-spa-"));
   const distDir = path.join(rootDir, "dist");
@@ -57,7 +73,8 @@ const makeFixture = (): TestFixture => {
   const stylesCssPath = path.join(assetsDir, "styles.css");
   const stylesCssBrPath = `${stylesCssPath}.br`;
 
-  mkdirSync(assetsDir, { recursive: true });
+  mkdirSync(path.join(assetsDir, "email"), { recursive: true });
+  writeFileSync(path.join(assetsDir, "email", "peal-mark-v1.png"), LOGO_PNG);
   writeFileSync(path.join(distDir, "index.html"), INDEX_HTML);
   writeFileSync(path.join(distDir, "index.html.br"), INDEX_HTML_BR);
   writeFileSync(path.join(distDir, "favicon.svg"), FAVICON_SVG);
@@ -99,7 +116,10 @@ const makeFixture = (): TestFixture => {
     ]),
   );
 
-  const { dispose, handler } = HttpRouter.toWebHandler(routesLayer, { disableLogger: true });
+  const { dispose, handler } = HttpRouter.toWebHandler(
+    Layer.mergeAll(OtherModuleRoutes, routesLayer),
+    { disableLogger: true },
+  );
 
   return {
     appJsBrPath,
@@ -116,6 +136,161 @@ const makeFixture = (): TestFixture => {
 };
 
 describe("StaticAppSpaRoutes", () => {
+  it("opens the app with status 404 when a browser asks for an address no route has", async () => {
+    const fixture = makeFixture();
+
+    try {
+      for (const pathname of ["/nope/abc", "/nope/abc/def?x=1", "/acme/settingz/", "/apix/abc"]) {
+        const response = await fixture.handler(
+          new Request(`http://peal.local${pathname}`, { headers: { accept: BROWSER_ACCEPT } }),
+        );
+
+        expect(response.status, pathname).toBe(404);
+        expect(response.headers.get("content-type"), pathname).toContain("text/html");
+        expect(response.headers.get("cache-control"), pathname).toBe("no-store");
+        expect(response.headers.get("x-frame-options"), pathname).toBe("DENY");
+        expect(await response.text(), pathname).toBe(INDEX_HTML);
+      }
+
+      const brRes = await fixture.handler(
+        new Request("http://peal.local/nope/abc", {
+          headers: { accept: BROWSER_ACCEPT, "accept-encoding": "br" },
+        }),
+      );
+      expect(brRes.status).toBe(404);
+      expect(brRes.headers.get("content-encoding")).toBe("br");
+      expect(brotliDecompressSync(Buffer.from(await brRes.arrayBuffer())).toString("utf8")).toBe(
+        INDEX_HTML,
+      );
+
+      // The 404 must not leak into the shell that real pages get.
+      const home = await fixture.handler(new Request("http://peal.local/"));
+      expect(home.status).toBe(200);
+      expect(home.headers.get("cache-control")).toBe("no-cache");
+    } finally {
+      await fixture.dispose();
+      fixture.cleanup();
+    }
+  });
+
+  it("lets a mail app load the logo of the emails", async () => {
+    const fixture = makeFixture();
+
+    try {
+      const response = await fixture.handler(
+        new Request("http://peal.local/assets/email/peal-mark-v1.png", {
+          headers: { "accept-encoding": "gzip, br", referer: "https://mail.example/" },
+        }),
+      );
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("image/png");
+      expect(response.headers.get("content-encoding")).toBeNull();
+      expect(response.headers.get("cross-origin-resource-policy")).toBeNull();
+      expect(new Uint8Array(await response.arrayBuffer())).toEqual(LOGO_PNG);
+    } finally {
+      await fixture.dispose();
+      fixture.cleanup();
+    }
+  });
+
+  it("keeps the empty 404 for unknown machine addresses, even for a browser", async () => {
+    const fixture = makeFixture();
+
+    try {
+      const machinePaths = [
+        "/api/nope",
+        "/API/nope",
+        "//api/nope",
+        "/%61pi/nope",
+        "/api%2Fnope/abc",
+        "/api/%zz",
+        `/api/${"x".repeat(500)}`,
+        "/oauth/nope",
+        "/.well-known/nope",
+        "/v1/Nope/key",
+        "/rpc/nope",
+        "/webhooks/nope",
+        "/pulse/site/nope",
+      ];
+
+      for (const pathname of machinePaths) {
+        const response = await fixture.handler(
+          new Request(`http://peal.local${pathname}`, { headers: { accept: BROWSER_ACCEPT } }),
+        );
+
+        expect(response.status, pathname).toBe(404);
+        expect(response.headers.get("content-type"), pathname).toBeNull();
+        expect(await response.text(), pathname).toBe("");
+      }
+
+      const asset = await fixture.handler(
+        new Request("http://peal.local/assets/gone.js", { headers: { accept: BROWSER_ACCEPT } }),
+      );
+      expect(asset.status).toBe(404);
+      expect(await asset.text()).toBe("");
+    } finally {
+      await fixture.dispose();
+      fixture.cleanup();
+    }
+  });
+
+  it("keeps the empty 404 for requests that aren't a browser opening a page", async () => {
+    const fixture = makeFixture();
+
+    try {
+      const requests: ReadonlyArray<RequestInit> = [
+        {},
+        { headers: { accept: "*/*" } },
+        { headers: { accept: "application/json" } },
+        { headers: { accept: "image/avif,image/webp,*/*;q=0.8" } },
+        { headers: { accept: "application/json, text/html;q=0" } },
+        { headers: { accept: BROWSER_ACCEPT }, method: "POST" },
+        { headers: { accept: BROWSER_ACCEPT }, method: "DELETE" },
+      ];
+
+      for (const init of requests) {
+        const response = await fixture.handler(new Request("http://peal.local/nope/abc", init));
+
+        expect(response.status, JSON.stringify(init)).toBe(404);
+        expect(response.headers.get("content-type"), JSON.stringify(init)).toBeNull();
+        expect(await response.text(), JSON.stringify(init)).toBe("");
+      }
+    } finally {
+      await fixture.dispose();
+      fixture.cleanup();
+    }
+  });
+
+  it("never replaces what a route of another module answers", async () => {
+    const fixture = makeFixture();
+
+    try {
+      const answers: ReadonlyArray<readonly [string, string, number, string]> = [
+        ["GET", "/other/module/page", 200, "other-module"],
+        ["GET", "/other/some/thing", 200, "other-param"],
+        ["GET", "/files/a/b/c", 200, "other-wildcard"],
+        ["POST", "/other/post/only/route", 200, "posted"],
+        ["GET", "/other/refused/page/1", 404, ""],
+      ];
+
+      for (const [method, pathname, status, body] of answers) {
+        const response = await fixture.handler(
+          new Request(`http://peal.local${pathname}`, {
+            headers: { accept: BROWSER_ACCEPT },
+            method,
+          }),
+        );
+
+        expect(response.status, pathname).toBe(status);
+        expect(await response.text(), pathname).toBe(body);
+      }
+    } finally {
+      await fixture.dispose();
+      fixture.cleanup();
+    }
+  });
+
   it("returns uncached 404 for missing /assets/* paths with a file extension", async () => {
     const fixture = makeFixture();
 
@@ -131,12 +306,12 @@ describe("StaticAppSpaRoutes", () => {
       ];
 
       for (const pathname of missingPaths) {
-        const res = await fixture.handler(new Request(`http://peal.local${pathname}`));
-        const body = await res.text();
+        const response = await fixture.handler(new Request(`http://peal.local${pathname}`));
+        const body = await response.text();
 
-        expect(res.status, pathname).toBe(404);
-        expect(res.headers.get("cache-control"), pathname).toBe("no-store");
-        expect(res.headers.get("x-content-type-options"), pathname).toBe("nosniff");
+        expect(response.status, pathname).toBe(404);
+        expect(response.headers.get("cache-control"), pathname).toBe("no-store");
+        expect(response.headers.get("x-content-type-options"), pathname).toBe("nosniff");
         expect(body, pathname).not.toContain("peal-spa-shell");
         expect(body, pathname).not.toContain("top-secret");
       }
@@ -167,11 +342,11 @@ describe("StaticAppSpaRoutes", () => {
       ];
 
       for (const pathname of spaPaths) {
-        const res = await fixture.handler(new Request(`http://peal.local${pathname}`));
-        const body = await res.text();
+        const response = await fixture.handler(new Request(`http://peal.local${pathname}`));
+        const body = await response.text();
 
-        expect(res.status, pathname).toBe(200);
-        expect(res.headers.get("content-type"), pathname).toContain("text/html");
+        expect(response.status, pathname).toBe(200);
+        expect(response.headers.get("content-type"), pathname).toContain("text/html");
         expect(body, pathname).toBe(INDEX_HTML);
       }
     } finally {
@@ -205,8 +380,10 @@ describe("StaticAppSpaRoutes", () => {
     const fixture = makeFixture();
 
     try {
-      for (let i = 0; i < 300; i += 1) {
-        const missRes = await fixture.handler(new Request(`http://peal.local/assets/miss-${i}.js`));
+      for (let index = 0; index < 300; index += 1) {
+        const missRes = await fixture.handler(
+          new Request(`http://peal.local/assets/miss-${index}.js`),
+        );
         expect(missRes.status).toBe(404);
         expect(missRes.headers.get("cache-control")).toBe("no-store");
         expect(missRes.headers.get("x-content-type-options")).toBe("nosniff");
@@ -252,23 +429,23 @@ describe("StaticAppSpaRoutes", () => {
         "gzip, br;q=0.5",
         "br;ext;foo=1;q=0.5",
       ]) {
-        const res = await fixture.handler(
+        const response = await fixture.handler(
           new Request("http://peal.local/assets/app.js", {
             headers: { "accept-encoding": acceptEncoding },
           }),
         );
-        const compressed = Buffer.from(await res.arrayBuffer());
+        const compressed = Buffer.from(await response.arrayBuffer());
 
-        expect(res.status, acceptEncoding).toBe(200);
-        expect(res.headers.get("content-encoding"), acceptEncoding).toBe("br");
-        expect(res.headers.get("vary"), acceptEncoding).toBe("Accept-Encoding");
-        expect(res.headers.get("content-type"), acceptEncoding).toBe(
+        expect(response.status, acceptEncoding).toBe(200);
+        expect(response.headers.get("content-encoding"), acceptEncoding).toBe("br");
+        expect(response.headers.get("vary"), acceptEncoding).toBe("Accept-Encoding");
+        expect(response.headers.get("content-type"), acceptEncoding).toBe(
           "application/javascript; charset=utf-8",
         );
-        expect(res.headers.get("cache-control"), acceptEncoding).toBe(
+        expect(response.headers.get("cache-control"), acceptEncoding).toBe(
           "public, max-age=31536000, immutable",
         );
-        expect(res.headers.get("x-content-type-options"), acceptEncoding).toBe("nosniff");
+        expect(response.headers.get("x-content-type-options"), acceptEncoding).toBe("nosniff");
         expect(brotliDecompressSync(compressed).toString("utf8"), acceptEncoding).toBe(APP_JS_V1);
       }
 
@@ -332,17 +509,17 @@ describe("StaticAppSpaRoutes", () => {
 
       for (const headers of nonBrHeaders) {
         const label = headers["accept-encoding"] ?? "<missing>";
-        const res = await fixture.handler(
+        const response = await fixture.handler(
           new Request("http://peal.local/assets/app.js", { headers }),
         );
 
-        expect(res.status, label).toBe(200);
-        expect(res.headers.get("content-encoding"), label).toBeNull();
-        expect(res.headers.get("vary"), label).toBe("Accept-Encoding");
-        expect(res.headers.get("content-type"), label).toBe(
+        expect(response.status, label).toBe(200);
+        expect(response.headers.get("content-encoding"), label).toBeNull();
+        expect(response.headers.get("vary"), label).toBe("Accept-Encoding");
+        expect(response.headers.get("content-type"), label).toBe(
           "application/javascript; charset=utf-8",
         );
-        expect(await res.text(), label).toBe(APP_JS_V1);
+        expect(await response.text(), label).toBe(APP_JS_V1);
       }
     } finally {
       await fixture.dispose();
@@ -354,19 +531,19 @@ describe("StaticAppSpaRoutes", () => {
     const fixture = makeFixture();
 
     try {
-      const res = await fixture.handler(
+      const response = await fixture.handler(
         new Request("http://peal.local/assets/app.js", {
           headers: { "accept-encoding": "gzip, br" },
           method: "HEAD",
         }),
       );
 
-      expect(res.status).toBe(200);
-      expect(res.headers.get("content-encoding")).toBe("br");
-      expect(res.headers.get("vary")).toBe("Accept-Encoding");
-      expect(res.headers.get("content-type")).toBe("application/javascript; charset=utf-8");
-      expect(res.headers.get("content-length")).toBe(String(APP_JS_V1_BR.byteLength));
-      expect(await res.text()).toBe("");
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-encoding")).toBe("br");
+      expect(response.headers.get("vary")).toBe("Accept-Encoding");
+      expect(response.headers.get("content-type")).toBe("application/javascript; charset=utf-8");
+      expect(response.headers.get("content-length")).toBe(String(APP_JS_V1_BR.byteLength));
+      expect(await response.text()).toBe("");
     } finally {
       await fixture.dispose();
       fixture.cleanup();

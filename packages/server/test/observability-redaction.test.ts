@@ -258,12 +258,12 @@ describe("Observability telemetry redaction", () => {
           capturedLogAnnotations.push(annotations);
         });
 
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           apiUrl: "https://api.peal.example",
           appUrl: "https://app.peal.example",
         });
         const core = Layer.mergeAll(
-          cfg,
+          config,
           AuthServiceMemory,
           OperationalStoreMemory,
           MailerMemory,
@@ -321,9 +321,9 @@ describe("Observability telemetry redaction", () => {
             ),
           ];
 
-          for (const req of requests) {
-            const res = yield* Effect.promise(() => handler(req));
-            expect(res.status).toBe(404);
+          for (const request of requests) {
+            const response = yield* Effect.promise(() => handler(request));
+            expect(response.status).toBe(404);
           }
         } finally {
           yield* Effect.promise(dispose);
@@ -724,9 +724,9 @@ describe("Axiom OTLP config and layer behavior", () => {
         }).pipe(Effect.provide(layer));
 
         const captured = yield* Ref.get(capturedRef);
-        const tracesReq = captured.find((req) => req.url.endsWith("/v1/traces"));
-        const logsReq = captured.find((req) => req.url.endsWith("/v1/logs"));
-        const metricsReq = captured.find((req) => req.url.endsWith("/v1/metrics"));
+        const tracesReq = captured.find((request) => request.url.endsWith("/v1/traces"));
+        const logsReq = captured.find((request) => request.url.endsWith("/v1/logs"));
+        const metricsReq = captured.find((request) => request.url.endsWith("/v1/metrics"));
 
         expect(tracesReq).toBeDefined();
         expect(tracesReq?.datasetHeader).toBe("peal-prod-traces");
@@ -735,7 +735,7 @@ describe("Axiom OTLP config and layer behavior", () => {
         expect(metricsReq).toBeDefined();
         expect(metricsReq?.metricsDatasetHeader).toBe("peal-prod-metrics");
 
-        const combinedBodies = captured.map((req) => req.body).join("\n");
+        const combinedBodies = captured.map((request) => request.body).join("\n");
 
         for (const secret of [
           SYNTHETIC_EMAIL,

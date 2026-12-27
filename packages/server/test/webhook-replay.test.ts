@@ -91,7 +91,10 @@ const makeHarness = (workspaceId: WorkspaceId) =>
 
 const longId = (prefix: string): string => prefix.padEnd(128, "0");
 
-const webhookJob = (workspaceId: WorkspaceId, subjectId: string, identity: string) =>
+const webhookJob = (
+  workspaceId: WorkspaceId,
+  { identity, subjectId }: { readonly identity: string; readonly subjectId: string },
+) =>
   [
     webhookJobId({
       endpointId: ENDPOINT_ID,
@@ -150,7 +153,7 @@ test.each([
 
     try {
       await Effect.runPromise(
-        enqueueJobOnce(opStore, ...webhookJob(workspaceId, subjectId, identity)),
+        enqueueJobOnce(opStore, ...webhookJob(workspaceId, { identity, subjectId })),
       );
 
       const replayed = new Set<string>();
@@ -205,7 +208,10 @@ test("a delivery id is logged only once retries are over, and it can then be rep
   };
 
   try {
-    const [jobId, job] = webhookJob(workspaceId, "post_1766500000000_12", "seq_5");
+    const [jobId, job] = webhookJob(workspaceId, {
+      identity: "seq_5",
+      subjectId: "post_1766500000000_12",
+    });
     await Effect.runPromise(enqueueJobOnce(opStore, jobId, job));
 
     for (let attempt = 1; attempt < WEBHOOK_MAX_ATTEMPTS; attempt += 1) {
@@ -259,7 +265,10 @@ test("a delivery waits and can be replayed when its endpoint couldn't be read or
   };
 
   try {
-    const [jobId, job] = webhookJob(workspaceId, "post_1766500000000_12", "seq_5");
+    const [jobId, job] = webhookJob(workspaceId, {
+      identity: "seq_5",
+      subjectId: "post_1766500000000_12",
+    });
     await Effect.runPromise(enqueueJobOnce(opStore, jobId, job));
     expect(await deliver()).toMatchObject({ failed: 0, retried: 1 });
     isDatabaseAway = false;
@@ -268,7 +277,10 @@ test("a delivery waits and can be replayed when its endpoint couldn't be read or
 
     // When every attempt fails that way, the delivery is kept for a replay.
     isDatabaseAway = true;
-    const [lostId, lost] = webhookJob(workspaceId, "post_1766500000000_13", "seq_6");
+    const [lostId, lost] = webhookJob(workspaceId, {
+      identity: "seq_6",
+      subjectId: "post_1766500000000_13",
+    });
     await Effect.runPromise(enqueueJobOnce(opStore, lostId, lost));
     for (let attempt = 1; attempt < WEBHOOK_MAX_ATTEMPTS; attempt += 1) {
       expect(await deliver()).toMatchObject({ quarantined: 0, retried: 1 });

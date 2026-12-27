@@ -169,14 +169,14 @@ const makeStubHttpClient = (
 ): HttpClient.HttpClient =>
   HttpClient.make((request) => {
     const bodyText = extractRequestBodyText(request.body);
-    const res = handler({ bodyText, method: request.method, url: request.url });
+    const response = handler({ bodyText, method: request.method, url: request.url });
 
     return Effect.succeed(
       HttpClientResponse.fromWeb(
         request,
-        new Response(JSON.stringify(res.body), {
+        new Response(JSON.stringify(response.body), {
           headers: { "content-type": "application/json" },
-          status: res.status ?? 200,
+          status: response.status ?? 200,
         }),
       ),
     );
@@ -721,8 +721,8 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
         const queries: string[] = [];
 
         const httpClient = makeStubHttpClient(({ bodyText, url }) => {
-          const parsed = Schema.decodeOption(GoogleSearchBodySchema)(bodyText);
-          const query = parsed._tag === "Some" ? parsed.value.query : "";
+          const maybeSearch = Schema.decodeOption(GoogleSearchBodySchema)(bodyText);
+          const query = maybeSearch._tag === "Some" ? maybeSearch.value.query : "";
           queries.push(query);
 
           if (query.includes("DURING THIS_MONTH")) {
@@ -1175,9 +1175,9 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           const metaSpendSum = metaAdsBody.data.reduce((sum, row) => sum + row.spendMinorUnits, 0);
           expect(metaSpendSum).toBe(5000);
 
-          const metaDay1 = metaAdsBody.data.find((r) => r.day === "2026-12-11");
-          const metaDay2 = metaAdsBody.data.find((r) => r.day === "2026-12-17");
-          const metaDay3 = metaAdsBody.data.find((r) => r.day === "2026-12-18");
+          const metaDay1 = metaAdsBody.data.find((row) => row.day === "2026-12-11");
+          const metaDay2 = metaAdsBody.data.find((row) => row.day === "2026-12-17");
+          const metaDay3 = metaAdsBody.data.find((row) => row.day === "2026-12-18");
           expect(metaDay1?.isFinalized).toBe(true);
           expect(metaDay2?.isFinalized).toBe(false);
           expect(metaDay3?.isFinalized).toBe(false);
@@ -1204,9 +1204,13 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
             0,
           );
           expect(googleSpendSum).toBe(5000);
-          expect(googleAdsBody.data.find((r) => r.day === "2026-12-10")?.isFinalized).toBe(true);
-          expect(googleAdsBody.data.find((r) => r.day === "2026-12-17")?.isFinalized).toBe(false);
-          expect(googleAdsBody.data.every((r) => r.reach === null)).toBe(true);
+          expect(googleAdsBody.data.find((row) => row.day === "2026-12-10")?.isFinalized).toBe(
+            true,
+          );
+          expect(googleAdsBody.data.find((row) => row.day === "2026-12-17")?.isFinalized).toBe(
+            false,
+          );
+          expect(googleAdsBody.data.every((row) => row.reach === null)).toBe(true);
 
           // Query /v1/analytics/delta?since=0 with ads:read -> all 6 daily rows returned
           const deltaRes = yield* Effect.promise(() =>
@@ -1295,7 +1299,7 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           const kwdAccountId = AdAccountId.make("ad_google_kwd_e2e");
 
           const harness = yield* makeWorkerHarness({
-            fetchCampaignSnapshots: (network, creds, attributionWindow, conversionAction) =>
+            fetchCampaignSnapshots: (network, credentials, attributionWindow, conversionAction) =>
               Effect.succeed([
                 {
                   attributionWindow,
@@ -1304,7 +1308,7 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
                   conversionAction,
                   conversionValueUsdCents: 0,
                   conversions: 0,
-                  currency: creds.currency ?? "USD",
+                  currency: credentials.currency ?? "USD",
                   externalCampaignId: "cmp_1",
                   impressions: 0,
                   network,
@@ -1429,44 +1433,46 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
             Effect.provide(harness.sharedLayer),
           );
 
-          const res = yield* Effect.promise(() =>
+          const response = yield* Effect.promise(() =>
             harness.handler(
               new Request("https://api.peal.example/v1/analytics/ads", {
                 headers: { authorization: "Bearer peal_sk_paid_read" },
               }),
             ),
           );
-          expect(res.status).toBe(200);
-          const rawBody = yield* Effect.promise(() => res.json());
+          expect(response.status).toBe(200);
+          const rawBody = yield* Effect.promise(() => response.json());
           const body = Schema.decodeUnknownSync(PaidAdsResponseSchema)(rawBody);
 
-          const allZero = body.data.find((r) => r.day === "2026-12-15");
+          const allZero = body.data.find((row) => row.day === "2026-12-15");
           expect(allZero?.ctr).toBeNull();
           expect(allZero?.cpcMinorUnits).toBeNull();
           expect(allZero?.cpmMinorUnits).toBeNull();
           expect(allZero?.roas).toBeNull();
           expect(allZero?.reach).toBe(0);
 
-          const noClicks = body.data.find((r) => r.day === "2026-12-16");
+          const noClicks = body.data.find((row) => row.day === "2026-12-16");
           expect(noClicks?.ctr).toBe(0);
           expect(noClicks?.cpcMinorUnits).toBeNull();
           expect(noClicks?.cpmMinorUnits).toBe(5000);
           expect(noClicks?.roas).toBe(0);
 
-          const zeroSpend = body.data.find((r) => r.day === "2026-12-17");
+          const zeroSpend = body.data.find((row) => row.day === "2026-12-17");
           expect(zeroSpend?.ctr).toBe(0.01);
           expect(zeroSpend?.cpcMinorUnits).toBe(0);
           expect(zeroSpend?.cpmMinorUnits).toBe(0);
           expect(zeroSpend?.roas).toBeNull();
 
-          const nullConv = body.data.find((r) => r.day === "2026-12-18" && r.network === "meta");
+          const nullConv = body.data.find(
+            (row) => row.day === "2026-12-18" && row.network === "meta",
+          );
           expect(nullConv?.currency).toBe("JPY");
           expect(nullConv?.conversionValueMinorUnits).toBeNull();
           expect(nullConv?.roas).toBeNull();
           expect(nullConv?.cpcMinorUnits).toBe(200);
           expect(nullConv?.cpmMinorUnits).toBe(10_000);
 
-          const kwdRow = body.data.find((r) => r.network === "google");
+          const kwdRow = body.data.find((row) => row.network === "google");
           expect(kwdRow?.currency).toBe("KWD");
           expect(kwdRow?.spendMinorUnits).toBe(12_345);
           expect(kwdRow?.conversionValueMinorUnits).toBe(45_678);
@@ -1495,14 +1501,14 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           let disconnectedMidFetchOnce = false;
 
           const harness = yield* makeWorkerHarness({
-            fetchCampaignSnapshots: (network, creds, attributionWindow, conversionAction) =>
+            fetchCampaignSnapshots: (network, credentials, attributionWindow, conversionAction) =>
               Effect.gen(function* () {
-                mtdFetchedFor.push(creds.externalAccountId);
+                mtdFetchedFor.push(credentials.externalAccountId);
 
                 // Disconnect mid-fetch so the worker passes the initial `status === "disconnected"`
                 // pre-check and hits `SyncAdAccountMonthSpend` rejection in the `AdAccount` aggregate.
                 if (
-                  creds.externalAccountId === "act_disconnected" &&
+                  credentials.externalAccountId === "act_disconnected" &&
                   !disconnectedMidFetchOnce &&
                   disconnectMidFetch !== null
                 ) {
@@ -1518,8 +1524,8 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
                     conversionAction,
                     conversionValueUsdCents: 20_000,
                     conversions: 4,
-                    currency: creds.currency ?? "USD",
-                    externalCampaignId: `cmp_${creds.externalAccountId}`,
+                    currency: credentials.currency ?? "USD",
+                    externalCampaignId: `cmp_${credentials.externalAccountId}`,
                     impressions: 5000,
                     network,
                     spendUsdCents: 31_000,
@@ -1600,7 +1606,7 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
               recordAnalyticsSnapshots: (workspaceId, rows) => {
                 if (
                   failMode === "store_error" &&
-                  rows.some((r) => r.adAccountId === failingMetaId)
+                  rows.some((row) => row.adAccountId === failingMetaId)
                 ) {
                   return Effect.fail(
                     new PlatformStoreError({ reason: "simulated snapshot write failure" }),
@@ -1674,9 +1680,9 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           expect(dailyFetchedFor).not.toContain("act_disconnected");
           expect(
             logCapture.entries.some(
-              (e) =>
-                e.annotations["operation"] === "sync_ad_month_spend" &&
-                e.annotations["entityId"] === disconnectedMetaId,
+              (entry) =>
+                entry.annotations["operation"] === "sync_ad_month_spend" &&
+                entry.annotations["entityId"] === disconnectedMetaId,
             ),
           ).toBe(true);
 
@@ -1698,9 +1704,9 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           );
           expect(
             logCapture.entries.some(
-              (e) =>
-                e.annotations["operation"] === "fetch_daily_paid_metrics" &&
-                e.annotations["entityId"] === failingMetaId,
+              (entry) =>
+                entry.annotations["operation"] === "fetch_daily_paid_metrics" &&
+                entry.annotations["entityId"] === failingMetaId,
             ),
           ).toBe(true);
 
@@ -1713,9 +1719,9 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           expect(summary2.adAccountsSpendSynced).toBe(2);
           expect(
             logCapture.entries.some(
-              (e) =>
-                e.annotations["operation"] === "fetch_daily_paid_metrics" &&
-                e.annotations["entityId"] === failingMetaId,
+              (entry) =>
+                entry.annotations["operation"] === "fetch_daily_paid_metrics" &&
+                entry.annotations["entityId"] === failingMetaId,
             ),
           ).toBe(true);
 
@@ -1728,9 +1734,9 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           expect(summary3.adAccountsSpendSynced).toBe(2);
           expect(
             logCapture.entries.some(
-              (e) =>
-                e.annotations["operation"] === "record_paid_analytics_snapshots" &&
-                e.annotations["entityId"] === failingMetaId,
+              (entry) =>
+                entry.annotations["operation"] === "record_paid_analytics_snapshots" &&
+                entry.annotations["entityId"] === failingMetaId,
             ),
           ).toBe(true);
 
@@ -1744,9 +1750,9 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           expect(summary4.adAccountsSpendSynced).toBe(2);
           expect(
             logCapture.entries.some(
-              (e) =>
-                e.annotations["operation"] === "record_paid_analytics_snapshots" &&
-                e.annotations["entityId"] === failingMetaId,
+              (entry) =>
+                entry.annotations["operation"] === "record_paid_analytics_snapshots" &&
+                entry.annotations["entityId"] === failingMetaId,
             ),
           ).toBe(true);
 
@@ -1944,9 +1950,9 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           expect(listCallsForTiktok).toBe(0);
           expect(
             logCapture.entries.some(
-              (e) =>
-                e.annotations["operation"] === "record_paid_analytics_snapshots" &&
-                e.annotations["entityId"] === metaAccountId,
+              (entry) =>
+                entry.annotations["operation"] === "record_paid_analytics_snapshots" &&
+                entry.annotations["entityId"] === metaAccountId,
             ),
           ).toBe(true);
 
@@ -1960,20 +1966,20 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           expect(recordCalls).toBe(1);
           expect(
             logCapture.entries.some(
-              (e) =>
-                e.annotations["operation"] === "record_paid_analytics_snapshots" &&
-                e.annotations["entityId"] === metaAccountId,
+              (entry) =>
+                entry.annotations["operation"] === "record_paid_analytics_snapshots" &&
+                entry.annotations["entityId"] === metaAccountId,
             ),
           ).toBe(true);
 
-          const res = yield* Effect.promise(() =>
+          const response = yield* Effect.promise(() =>
             harness.handler(
               new Request("https://api.peal.example/v1/analytics/ads", {
                 headers: { authorization: "Bearer peal_sk_paid_read" },
               }),
             ),
           );
-          const rawBody = yield* Effect.promise(() => res.json());
+          const rawBody = yield* Effect.promise(() => response.json());
           const body = Schema.decodeUnknownSync(PaidAdsResponseSchema)(rawBody);
           expect(body.data.length).toBe(1);
           expect(body.data[0]).toMatchObject({
@@ -2071,7 +2077,7 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
             const opStore = yield* OperationalStore;
             const vault = yield* TokenVault;
             const peal = yield* PealApi.Client;
-            const ws = WorkspaceId.make("ws_no_pstore");
+            const workspace = WorkspaceId.make("ws_no_pstore");
             const uid = UserId.make("usr_no_pstore");
             yield* opStore.upsertMembership({
               email: "owner@nostore.example",
@@ -2079,7 +2085,7 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
               name: "Owner",
               role: "owner",
               userId: uid,
-              workspaceId: ws,
+              workspaceId: workspace,
             });
             yield* auth.registerSession({ secondFactor: true, token: "tok_np", userId: uid });
             yield* auth.registerSession({
@@ -2087,7 +2093,7 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
               secondFactor: true,
               token: "tok_no",
               userId: uid,
-              workspaceId: ws,
+              workspaceId: workspace,
             });
             const pHeaders = Headers.fromInput({ authorization: "Bearer tok_np" });
             const oHeaders = Headers.fromInput({ authorization: "Bearer tok_no" });
@@ -2097,7 +2103,7 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
                 ownerId: uid,
                 slug: "no-pstore",
                 timeZone: TimeZone.make("UTC"),
-                workspaceId: ws,
+                workspaceId: workspace,
               }),
               { headers: pHeaders },
             );
@@ -2111,10 +2117,10 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
               ownerHeaders: oHeaders,
               peal,
               vault,
-              workspaceId: ws,
+              workspaceId: workspace,
             });
             yield* runtimeNoStore.control.drain;
-            const noStoreSummary = yield* syncWorkspaceMetricsOnce({ workspaceId: ws });
+            const noStoreSummary = yield* syncWorkspaceMetricsOnce({ workspaceId: workspace });
             expect(noStoreSummary.adAccountsSpendSynced).toBe(1);
           }).pipe(Effect.provide(noStoreShared));
 
@@ -2630,7 +2636,7 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
             },
           });
 
-          for (const acct of [
+          for (const account of [
             {
               externalAccountId: "adv_revoked",
               id: ttRevokedId,
@@ -2663,11 +2669,11 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
             },
           ]) {
             yield* connectTestAdAccount({
-              adAccountId: acct.id,
+              adAccountId: account.id,
               currency: "USD",
-              displayName: acct.name,
-              externalAccountId: acct.externalAccountId,
-              network: acct.network,
+              displayName: account.name,
+              externalAccountId: account.externalAccountId,
+              network: account.network,
               ownerHeaders: harness.ownerHeaders,
               peal: harness.peal,
               vault: harness.vault,
@@ -3094,8 +3100,8 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
                   Effect.fail(
                     new AdAdapterError({ kind: "unknown", network: "meta", reason: "unused" }),
                   ),
-                fetchAccountCurrency: (creds) =>
-                  creds.externalAccountId === "act_curr_fail"
+                fetchAccountCurrency: (credentials) =>
+                  credentials.externalAccountId === "act_curr_fail"
                     ? Effect.fail(
                         new AdAdapterError({
                           kind: "network_error",
@@ -3123,17 +3129,17 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
             },
           });
 
-          for (const acct of [
+          for (const account of [
             { currency: undefined, ext: "act_curr_fail", id: failCurrId },
             { currency: undefined, ext: "act_curr_null", id: nullCurrId },
             { currency: "USD" as const, ext: "act_curr_known", id: knownCurrId },
           ]) {
             yield* harness.vault.storeAdCredential({
-              accountRefId: acct.id,
+              accountRefId: account.id,
               credentials: {
-                accessToken: Redacted.make(`tok_${acct.id}`),
-                ...(acct.currency !== undefined ? { currency: acct.currency } : {}),
-                externalAccountId: acct.ext,
+                accessToken: Redacted.make(`tok_${account.id}`),
+                ...(account.currency !== undefined ? { currency: account.currency } : {}),
+                externalAccountId: account.ext,
               },
               expiresAtMs: null,
               network: "meta",
@@ -3145,9 +3151,17 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           let backfillCalls = 0;
           const spyVault = Layer.succeed(TokenVault, {
             ...harness.vault,
-            updateAdAccountCurrency: (wsId, accountId, ccy) => {
+            updateAdAccountCurrency: ({
+              workspaceId: wsId,
+              adAccountId: accountId,
+              currency: ccy,
+            }) => {
               backfillCalls += 1;
-              return harness.vault.updateAdAccountCurrency(wsId, accountId, ccy);
+              return harness.vault.updateAdAccountCurrency({
+                workspaceId: wsId,
+                adAccountId: accountId,
+                currency: ccy,
+              });
             },
           });
 
@@ -3210,14 +3224,14 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           let failOnce = true;
           const flakyDisconnectPeal = Layer.succeed(PealApi.Client, {
             ...harness.peal,
-            DisconnectAdAccount: (cmd, opts) => {
-              if (cmd.adAccountId === retryAcctId && failOnce) {
+            DisconnectAdAccount: (command, options) => {
+              if (command.adAccountId === retryAcctId && failOnce) {
                 failOnce = false;
                 return Effect.fail(
                   new Forbidden({ reason: "Simulated transient disconnect failure" }),
                 );
               }
-              return harness.peal.DisconnectAdAccount(cmd, opts);
+              return harness.peal.DisconnectAdAccount(command, options);
             },
           });
 

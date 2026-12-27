@@ -6,35 +6,35 @@ import { Html, HtmlServer } from "effect/ui/html";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { Locator, TestHost } from "effect/ui/testing";
 import {
-  AppShell,
-  PealActionMenu,
-  PealAreaChart,
-  PealBadge,
-  PealBars,
-  PealButton,
-  PealCallout,
-  PealCard,
-  PealCodeBlock,
-  PealCommandPalette,
-  PealCopyButton,
-  PealEmptyState,
-  PealInput,
-  PealListRow,
-  PealMeter,
-  PealModal,
-  PealPlatformIcon,
-  PealSegmented,
-  PealSelect,
-  PealSettingsGroup,
-  PealSettingsGroupItem,
-  PealSwitch,
-  PealTable,
-  PealTabs,
-  PealTextarea,
-  PealToastStack,
-  PealWidgetContainer,
-  PealWidgetLink,
-  PealWidgetRow,
+  appShell,
+  pealActionMenu,
+  pealAreaChart,
+  pealBadge,
+  pealBars,
+  pealButton,
+  pealCallout,
+  pealCard,
+  pealCodeBlock,
+  pealCommandPalette,
+  pealCopyButton,
+  pealEmptyState,
+  pealInput,
+  pealListRow,
+  pealMeter,
+  pealModal,
+  pealPlatformIcon,
+  pealSegmented,
+  pealSelect,
+  pealSettingsGroup,
+  pealSettingsGroupItem,
+  pealSwitch,
+  pealTable,
+  pealTabs,
+  pealTextarea,
+  pealToastStack,
+  pealWidgetContainer,
+  pealWidgetLink,
+  pealWidgetRow,
   pealIcons,
 } from "../src/app/index.ts";
 import type { PealNavId, PealSettingsNavId } from "../src/app/index.ts";
@@ -60,7 +60,7 @@ const makePointer = (overrides?: Partial<Html.PointerPayload>): Html.PointerPayl
   ...overrides,
 });
 
-describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
+describe("@peal/ui appShell modifier-click and overlay accessibility", () => {
   const ShellMessage = UiSchema.TaggedEnum({
     Back: {},
     ClosedPopovers: {},
@@ -110,7 +110,7 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
       ToggledWorkspaceMenu: ($) => $.evolve({ workspaceMenuOpen: !$.model.workspaceMenuOpen }),
     },
     view: (h, model) =>
-      AppShell(h, {
+      appShell(h, {
         activeNav: "publish",
         activeSettingsNav: "general",
         activeWorkspace: {
@@ -203,7 +203,7 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
       }),
   );
 
-  it.effect("keeps AppShell popover and drawer backdrops out of button Tab order", () =>
+  it.effect("keeps appShell popover and drawer backdrops out of button Tab order", () =>
     Effect.gen(function* () {
       const scene = yield* HtmlScene.make(ShellHarness, { sidebarMode: "workspace" });
       scene.click(HtmlLocator.role("button", { name: /Northstar/u }));
@@ -215,31 +215,28 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
     }),
   );
 
-  it.effect("closes AppShell workspace menu and mobile drawer on Escape", () =>
-    Effect.gen(function* () {
-      const play = yield* HtmlPlay.make(ShellHarness, { sidebarMode: "workspace" });
+  it.effect(
+    "closes appShell workspace menu on Escape and draws the mobile drawer as a dialog",
+    () =>
+      Effect.gen(function* () {
+        const play = yield* HtmlPlay.make(ShellHarness, { sidebarMode: "workspace" });
 
-      yield* play.click(HtmlLocator.role("button", { name: /Northstar/u }));
-      assert.isTrue(play.root.model()?.workspaceMenuOpen);
+        yield* play.click(HtmlLocator.role("button", { name: /Northstar/u }));
+        assert.isTrue(play.root.model()?.workspaceMenuOpen);
 
-      yield* play.keydown(HtmlLocator.role("button", { name: /Northstar/u }), "Escape");
-      assert.isFalse(play.root.model()?.workspaceMenuOpen);
+        yield* play.keydown(HtmlLocator.role("button", { name: /Northstar/u }), "Escape");
+        assert.isFalse(play.root.model()?.workspaceMenuOpen);
 
-      yield* play.click(HtmlLocator.role("button", { name: "Open navigation menu" }));
-      assert.isTrue(play.root.model()?.mobileOpen);
+        yield* play.click(HtmlLocator.role("button", { name: "Open navigation menu" }));
+        assert.isTrue(play.root.model()?.mobileOpen);
 
-      yield* play.keydown(
-        Locator.inside(
-          HtmlLocator.role("complementary", { name: "Mobile navigation" }),
-          HtmlLocator.role("button", { name: /Northstar/u }),
-        ),
-        "Escape",
-      );
-      assert.isFalse(play.root.model()?.mobileOpen);
-    }).pipe(Effect.provide(TestHost.layer())),
+        yield* play.expect(HtmlLocator.role("dialog", { name: "Mobile navigation" })).toExist();
+        yield* play.click(HtmlLocator.role("button", { name: "Close navigation" }));
+        assert.isFalse(play.root.model()?.mobileOpen);
+      }).pipe(Effect.provide(TestHost.layer())),
   );
 
-  it.effect("renders an AGPL-3.0 Corresponding Source link in the AppShell sidebar footer", () =>
+  it.effect("renders an AGPL-3.0 Corresponding Source link in the appShell sidebar footer", () =>
     Effect.gen(function* () {
       const workspaceScene = yield* HtmlScene.make(ShellHarness, {
         sidebarMode: "workspace",
@@ -263,7 +260,7 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
   );
 });
 
-describe("@peal/ui PealCommandPalette keyboard navigation and ARIA", () => {
+describe("@peal/ui pealCommandPalette keyboard navigation and ARIA", () => {
   const PaletteMessage = UiSchema.TaggedEnum({
     ChangedQuery: { query: Schema.String },
     Closed: {},
@@ -296,7 +293,7 @@ describe("@peal/ui PealCommandPalette keyboard navigation and ARIA", () => {
       Selected: ($, { id }) => $.evolve({ open: false, selected: [...$.model.selected, id] }),
     },
     view: (h, model) =>
-      PealCommandPalette(h, {
+      pealCommandPalette(h, {
         // Deliberately interleaved groups to verify visual group ordering matches ArrowDown order
         items: [
           {
@@ -385,7 +382,7 @@ describe("@peal/ui PealCommandPalette keyboard navigation and ARIA", () => {
           Selected: ($, { id }) => $.evolve({ open: false, selected: [...$.model.selected, id] }),
         },
         view: (h, model) =>
-          PealCommandPalette(h, {
+          pealCommandPalette(h, {
             items: [
               {
                 group: "Navigation",
@@ -457,7 +454,7 @@ describe("@peal/ui PealCommandPalette keyboard navigation and ARIA", () => {
             Selected: ($, { id }) => $.evolve({ open: false, selected: [...$.model.selected, id] }),
           },
           view: (h, model) =>
-            PealCommandPalette(h, {
+            pealCommandPalette(h, {
               items: [
                 {
                   group: "Navigate",
@@ -465,11 +462,11 @@ describe("@peal/ui PealCommandPalette keyboard navigation and ARIA", () => {
                   label: "Overview",
                   onSelect: PaletteMessage.Selected({ id: "nav-home" }),
                 },
-                ...Array.from({ length: 200 }, (_, i) => ({
+                ...Array.from({ length: 200 }, (_, index) => ({
                   group: "Posts",
-                  id: `post-${String(i)}`,
-                  label: `Synthetic post ${String(i)}`,
-                  onSelect: PaletteMessage.Selected({ id: `post-${String(i)}` }),
+                  id: `post-${String(index)}`,
+                  label: `Synthetic post ${String(index)}`,
+                  onSelect: PaletteMessage.Selected({ id: `post-${String(index)}` }),
                 })),
               ],
               onChangeQuery: (query) => PaletteMessage.ChangedQuery({ query }),
@@ -537,7 +534,7 @@ describe("@peal/ui PealCommandPalette keyboard navigation and ARIA", () => {
   );
 });
 
-describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, and PealAreaChart", () => {
+describe("@peal/ui pealModal, pealTabs, PealField, pealMeter, pealEmptyState, and pealAreaChart", () => {
   const SimpleMessage = UiSchema.TaggedEnum({
     Closed: {},
     Noop: {},
@@ -546,7 +543,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
   });
 
   it.effect(
-    "PealModal links title/description ARIA, excludes backdrop button, and closes once",
+    "pealModal links title/description ARIA, excludes backdrop button, and closes once",
     () =>
       Effect.gen(function* () {
         const ModalHarness = Html.component({
@@ -565,7 +562,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
             SelectedTab: ($) => $.model,
           },
           view: (h, model) =>
-            PealModal(h, {
+            pealModal(h, {
               children: [h.p.children("Body")],
               description: "Confirm action details.",
               onClose: SimpleMessage.Closed(),
@@ -586,7 +583,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
       }).pipe(Effect.provide(TestHost.layer())),
   );
 
-  it.effect("PealTabs sets roving tabindex and switches tabs on click and arrow keys", () =>
+  it.effect("pealTabs sets roving tabindex and switches tabs on click and arrow keys", () =>
     Effect.gen(function* () {
       const TabsHarness = Html.component({
         message: SimpleMessage,
@@ -605,7 +602,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
             $.evolve({ active: id, selectCount: $.model.selectCount + 1 }),
         },
         view: (h, model) =>
-          PealTabs(h, {
+          pealTabs(h, {
             active: model.active,
             ariaLabel: "Sections",
             items: [
@@ -658,14 +655,14 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
           },
           view: (h) =>
             h.div.children(
-              PealInput(h, {
+              pealInput(h, {
                 error: "Name is required",
                 id: "ws-name",
                 label: "Name",
                 onInput: () => SimpleMessage.Noop(),
                 value: "",
               }),
-              PealInput(h, {
+              pealInput(h, {
                 disabled: true,
                 hint: "Immutable workspace slug",
                 id: "ws-slug",
@@ -673,7 +670,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
                 onInput: () => SimpleMessage.Noop(),
                 value: "northstar",
               }),
-              PealTextarea(h, {
+              pealTextarea(h, {
                 error: "Too long",
                 id: "post-copy",
                 label: "Copy",
@@ -702,7 +699,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
   );
 
   it.effect(
-    "PealMeter stays amber at exact valid limit (100%) and turns red only when strictly over limit",
+    "pealMeter stays amber at exact valid limit (100%) and turns red only when strictly over limit",
     () =>
       Effect.gen(function* () {
         const MeterHarness = Html.component({
@@ -724,10 +721,10 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
             h.div.children(
               h.div
                 .attr("data-case", "exact")
-                .children(PealMeter(h, { key: "m-exact", label: "Exact", max: 280, value: 280 })),
+                .children(pealMeter(h, { key: "m-exact", label: "Exact", max: 280, value: 280 })),
               h.div
                 .attr("data-case", "over")
-                .children(PealMeter(h, { key: "m-over", label: "Over", max: 280, value: 281 })),
+                .children(pealMeter(h, { key: "m-over", label: "Over", max: 280, value: 281 })),
             ),
         });
 
@@ -743,7 +740,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
   );
 
   it.effect(
-    "PealEmptyState uses h2, PealAreaChart includes secondary series in aria-label, and cascade fixes hold",
+    "pealEmptyState uses h2, pealAreaChart includes secondary series in aria-label, and cascade fixes hold",
     () =>
       Effect.gen(function* () {
         const VisualHarness = Html.component({
@@ -763,12 +760,12 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
           },
           view: (h) =>
             h.div.children(
-              PealEmptyState(h, {
+              pealEmptyState(h, {
                 description: "Nothing scheduled yet.",
                 icon: pealIcons.calendar,
                 title: "No posts yet",
               }),
-              PealAreaChart(h, {
+              pealAreaChart(h, {
                 idPrefix: "perf",
                 onHoverPoint: () => SimpleMessage.Noop(),
                 points: [{ label: "Dec 14", primary: 1200, secondary: 340 }],
@@ -776,33 +773,33 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
                 secondaryLabel: "Native",
                 title: "Impressions",
               }),
-              PealActionMenu(h, {
+              pealActionMenu(h, {
                 ariaLabel: "Row actions",
                 items: [{ id: "edit", label: "Edit", onSelect: SimpleMessage.Noop() }],
                 onClose: SimpleMessage.Closed(),
                 onToggle: SimpleMessage.Noop(),
                 open: true,
               }),
-              PealButton(h, {
+              pealButton(h, {
                 children: ["Delete"],
                 variant: "danger",
               }),
-              PealButton(h, {
+              pealButton(h, {
                 children: ["Disabled"],
                 disabled: true,
                 variant: "primary",
               }),
-              PealSwitch(h, {
+              pealSwitch(h, {
                 checked: false,
                 label: "Auto-sync",
                 onToggle: () => SimpleMessage.Noop(),
               }),
-              PealCodeBlock(h, {
+              pealCodeBlock(h, {
                 className: "border-0 bg-transparent p-0",
                 code: '{"ok":true}',
                 lang: "json",
               }),
-              PealCodeBlock(h, {
+              pealCodeBlock(h, {
                 className: "rounded-md",
                 code: '{"ok":true}',
                 lang: "json",
@@ -813,27 +810,27 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
 
         const { html } = yield* HtmlServer.renderToHtml(VisualHarness, {});
 
-        // PealEmptyState uses h2, never skips to h3
+        // pealEmptyState uses h2, never skips to h3
         assert.include(html, "<h2");
         assert.notInclude(html, "<h3");
 
-        // PealAreaChart includes both primary and secondary series in scrubber aria-label
+        // pealAreaChart includes both primary and secondary series in scrubber aria-label
         assert.include(html, 'aria-label="Dec 14: Peal 1.2k, Native 340"');
 
-        // PealActionMenu open trigger has no border-transparent vs border-border clash, and no backdrop button
+        // pealActionMenu open trigger has no border-transparent vs border-border clash, and no backdrop button
         const menuTrigger = /<button[^>]*aria-label="Row actions"[^>]*>/u.exec(html);
         assert.isNotNull(menuTrigger);
         assert.include(menuTrigger[0], "border-border");
         assert.notInclude(menuTrigger[0], "border-transparent");
         assert.notInclude(html, 'aria-label="Close row actions"');
 
-        // Unchecked PealSwitch thumb stays light in dark mode (no dark:bg-obsidian-950 dark cutout)
+        // Unchecked pealSwitch thumb stays light in dark mode (no dark:bg-obsidian-950 dark cutout)
         const switchThumb = /<span[^>]*data-unchecked[^>]*><\/span>/u.exec(html);
         assert.isNotNull(switchThumb);
         assert.include(switchThumb[0], "bg-white");
         assert.notInclude(switchThumb[0], "dark:bg-obsidian-950");
 
-        // PealCodeBlock omits conflicting default box classes when caller overrides them
+        // pealCodeBlock omits conflicting default box classes when caller overrides them
         const preMatches = [...html.matchAll(/<pre[^>]*>/gu)].map((match) => match[0]);
         assert.equal(preMatches.length, 2);
         const embeddedPre = preMatches[0] ?? "";
@@ -848,7 +845,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
   );
 
   it.effect(
-    "renders PealToastStack as top-layer popover, ignores empty PealField errors, preserves PealCodeBlock padding axes, and supports distinct PealModal/PealTabs keys",
+    "renders pealToastStack as top-layer popover, ignores empty PealField errors, preserves pealCodeBlock padding axes, and supports distinct pealModal/PealTabs keys",
     () =>
       Effect.gen(function* () {
         const SsrMessage = UiSchema.TaggedEnum({
@@ -866,7 +863,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
           },
           view: (h) =>
             h.div.children(
-              PealInput(h, {
+              pealInput(h, {
                 error: "   ",
                 hint: "Visible hint",
                 id: "empty-err",
@@ -874,12 +871,12 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
                 onInput: () => SsrMessage.Noop(),
                 value: "",
               }),
-              PealCodeBlock(h, {
+              pealCodeBlock(h, {
                 className: "px-2 sm:p-0",
                 code: "echo ok",
                 lang: "bash",
               }),
-              PealTabs(h, {
+              pealTabs(h, {
                 active: "a1",
                 ariaLabel: "View",
                 items: [
@@ -889,7 +886,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
                 key: "tabs-a",
                 onSelect: () => SsrMessage.Noop(),
               }),
-              PealTabs(h, {
+              pealTabs(h, {
                 active: "b1",
                 ariaLabel: "View",
                 items: [
@@ -899,21 +896,21 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
                 key: "tabs-b",
                 onSelect: () => SsrMessage.Noop(),
               }),
-              PealModal(h, {
+              pealModal(h, {
                 children: [h.p.children("First modal")],
                 key: "modal-a",
                 onClose: SsrMessage.Noop(),
                 open: false,
                 title: "Modal A",
               }),
-              PealModal(h, {
+              pealModal(h, {
                 children: [h.p.children("Second modal")],
                 key: "modal-b",
                 onClose: SsrMessage.Noop(),
                 open: true,
                 title: "Modal B",
               }),
-              PealToastStack(h, {
+              pealToastStack(h, {
                 onDismiss: () => SsrMessage.Noop(),
                 toasts: [{ id: "t1", title: "Copied to clipboard", tone: "success" }],
               }),
@@ -933,7 +930,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
         assert.include(emptyErrInput[0], 'aria-describedby="empty-err-hint"');
         assert.include(html, 'id="empty-err-hint"');
 
-        // PealCodeBlock preserves vertical padding when only px-2 is passed (and ignores responsive sm:p-0)
+        // pealCodeBlock preserves vertical padding when only px-2 is passed (and ignores responsive sm:p-0)
         const preMatch = /<pre[^>]*data-language="bash"[^>]*>/u.exec(html);
         assert.isNotNull(preMatch);
         assert.include(preMatch[0], "p-4");
@@ -942,7 +939,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
   );
 
   it.effect(
-    "keeps PealToastStack interactive while PealModal is open and handles standalone Escape across popovers",
+    "keeps pealToastStack interactive while pealModal is open and handles standalone Escape across popovers",
     () =>
       Effect.gen(function* () {
         const EdgeMessage = UiSchema.TaggedEnum({
@@ -951,6 +948,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
           ClosedModalB: {},
           DismissedToast: { id: Schema.String },
           Noop: {},
+          RetriedToast: { id: Schema.String },
           SelectedTabA: { id: Schema.String },
           SelectedTabB: { id: Schema.String },
         });
@@ -961,6 +959,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
             actionMenuOpen: Schema.Boolean,
             modalAOpen: Schema.Boolean,
             modalBOpen: Schema.Boolean,
+            retried: Schema.Array(Schema.String),
             tabA: Schema.String,
             tabB: Schema.String,
             toasts: Schema.Array(Schema.String),
@@ -971,6 +970,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
             actionMenuOpen: true,
             modalAOpen: false,
             modalBOpen: true,
+            retried: [],
             tabA: "a1",
             tabB: "b1",
             toasts: ["t1"],
@@ -987,20 +987,22 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
 
             Noop: ($) => $.model,
 
+            RetriedToast: ($, { id }) => $.evolve({ retried: (ids) => [...ids, id] }),
+
             SelectedTabA: ($, { id }) => $.evolve({ tabA: id }),
 
             SelectedTabB: ($, { id }) => $.evolve({ tabB: id }),
           },
           view: (h, model) =>
             h.div.children(
-              PealActionMenu(h, {
+              pealActionMenu(h, {
                 ariaLabel: "Item actions",
                 items: [{ id: "del", label: "Delete", onSelect: EdgeMessage.Noop() }],
                 onClose: EdgeMessage.ClosedActionMenu(),
                 onToggle: EdgeMessage.Noop(),
                 open: model.actionMenuOpen,
               }),
-              PealTabs(h, {
+              pealTabs(h, {
                 active: model.tabA,
                 ariaLabel: "View",
                 items: [
@@ -1010,7 +1012,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
                 key: "tabs-a",
                 onSelect: (id) => EdgeMessage.SelectedTabA({ id }),
               }),
-              PealTabs(h, {
+              pealTabs(h, {
                 active: model.tabB,
                 ariaLabel: "View",
                 items: [
@@ -1020,23 +1022,25 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
                 key: "tabs-b",
                 onSelect: (id) => EdgeMessage.SelectedTabB({ id }),
               }),
-              PealModal(h, {
+              pealModal(h, {
                 children: [h.p.children("First modal")],
                 key: "modal-a",
                 onClose: EdgeMessage.ClosedModalA(),
                 open: model.modalAOpen,
                 title: "Modal A",
               }),
-              PealModal(h, {
+              pealModal(h, {
                 children: [h.p.children("Second modal")],
                 key: "modal-b",
                 onClose: EdgeMessage.ClosedModalB(),
                 open: model.modalBOpen,
                 title: "Modal B",
               }),
-              PealToastStack(h, {
+              pealToastStack(h, {
+                onAction: (id) => EdgeMessage.RetriedToast({ id }),
                 onDismiss: (id) => EdgeMessage.DismissedToast({ id }),
                 toasts: model.toasts.map((id) => ({
+                  actionLabel: "Try again",
                   id,
                   title: "Copied to clipboard",
                   tone: "success",
@@ -1047,7 +1051,9 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, an
 
         const play = yield* HtmlPlay.make(EdgeHarness, {});
 
-        // While modalB is open, PealToastStack remains exposed (not inert) and dismissible without closing modalB
+        // While modalB is open, pealToastStack remains exposed (not inert), and its buttons work without closing modalB
+        yield* play.click(HtmlLocator.role("button", { name: "Try again" }));
+        assert.deepStrictEqual(play.root.model()?.retried, ["t1"]);
         yield* play.click(HtmlLocator.role("button", { name: "Dismiss notification" }));
         assert.deepStrictEqual(play.root.model()?.toasts, []);
         assert.isTrue(play.root.model()?.modalBOpen);
@@ -1106,17 +1112,17 @@ describe("@peal/ui dashboard layout and widget primitives", () => {
     },
     view: (h) =>
       h.div.children(
-        PealWidgetRow(h, {
+        pealWidgetRow(h, {
           children: [
-            PealWidgetContainer(h, {
+            pealWidgetContainer(h, {
               action: [
-                PealWidgetLink(h, {
+                pealWidgetLink(h, {
                   onPress: LayoutMsg.ClickedWidgetLink(),
                   target: "Analytics",
                 }),
               ],
               children: [
-                PealBars(h, {
+                pealBars(h, {
                   bars: [
                     { formatted: "1,200", key: "oct", label: "Oct", value: 1200 },
                     { formatted: "2,400", key: "nov", label: "Nov", value: 2400 },
@@ -1133,9 +1139,9 @@ describe("@peal/ui dashboard layout and widget primitives", () => {
               headline: [h.span.children("7,200")],
               title: "Organic Reach",
             }),
-            PealWidgetContainer(h, {
+            pealWidgetContainer(h, {
               children: [
-                PealListRow(h, {
+                pealListRow(h, {
                   children: [h.span.children("Scheduled posts")],
                   onPress: LayoutMsg.SelectedListItem({ id: "scheduled" }),
                   trailing: [h.span.children("6")],
@@ -1145,9 +1151,9 @@ describe("@peal/ui dashboard layout and widget primitives", () => {
             }),
           ],
         }),
-        PealSettingsGroup(h, {
+        pealSettingsGroup(h, {
           children: [
-            PealSettingsGroupItem(h, {
+            pealSettingsGroupItem(h, {
               children: [h.span.children("Configured")],
               description: "Daily cadence",
               layout: "inline",
@@ -1178,7 +1184,7 @@ describe("@peal/ui dashboard layout and widget primitives", () => {
   );
 });
 
-describe("@peal/ui currency, compact count, top-layer PealActionMenu, and responsive AppShell SVG IDs", () => {
+describe("@peal/ui currency, compact count, top-layer pealActionMenu, and responsive appShell SVG IDs", () => {
   it("formats 0-, 2-, and 3-decimal ISO-4217 currencies, groups mixed totals without summing, preserves fractional inputs, and promotes 999960 to 1M", () => {
     assert.strictEqual(formatMinorCurrency(5000, "JPY"), "¥5,000");
     assert.strictEqual(formatMinorCurrency(10_000, "KRW"), "₩10,000");
@@ -1213,7 +1219,7 @@ describe("@peal/ui currency, compact count, top-layer PealActionMenu, and respon
   });
 
   it.live(
-    "renders PealActionMenu as a top-layer popover outside container overflow with keyboard arrow navigation and Enter selection",
+    "renders pealActionMenu as a top-layer popover outside container overflow with keyboard arrow navigation and Enter selection",
     () =>
       Effect.gen(function* () {
         const MenuMsg = UiSchema.TaggedEnum({
@@ -1240,10 +1246,10 @@ describe("@peal/ui currency, compact count, top-layer PealActionMenu, and respon
             Toggled: ($) => $.evolve({ open: !$.model.open }),
           },
           view: (h, model) =>
-            PealTable(h, {
+            pealTable(h, {
               children: [
                 h.div.key("row-1").children(
-                  PealActionMenu(h, {
+                  pealActionMenu(h, {
                     ariaLabel: "Row 1 actions",
                     items: [
                       { id: "edit", label: "Edit post", onSelect: MenuMsg.Picked({ id: "edit" }) },
@@ -1296,7 +1302,7 @@ describe("@peal/ui currency, compact count, top-layer PealActionMenu, and respon
   );
 
   it.effect(
-    "assigns distinct SVG clip-path IDs across AppShell desktop sidebar, mobile drawer, and mobile top bar",
+    "assigns distinct SVG clip-path IDs across appShell desktop sidebar, mobile drawer, and mobile top bar",
     () =>
       Effect.gen(function* () {
         const LogoMsg = UiSchema.TaggedEnum({ Noop: {} });
@@ -1308,7 +1314,7 @@ describe("@peal/ui currency, compact count, top-layer PealActionMenu, and respon
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            AppShell(h, {
+            appShell(h, {
               activeNav: "publish",
               activeWorkspace: {
                 id: "ws_1",
@@ -1339,7 +1345,9 @@ describe("@peal/ui currency, compact count, top-layer PealActionMenu, and respon
         });
 
         const { html } = yield* HtmlServer.renderToHtml(LogoHarness, {});
-        const clipIds = [...html.matchAll(/<clipPath[^>]*id="([^"]+)"/gu)].map((m) => m[1] ?? "");
+        const clipIds = [...html.matchAll(/<clipPath[^>]*id="([^"]+)"/gu)].map(
+          (match) => match[1] ?? "",
+        );
 
         assert.isAtLeast(clipIds.length, 9);
         assert.strictEqual(new Set(clipIds).size, clipIds.length);
@@ -1350,7 +1358,7 @@ describe("@peal/ui currency, compact count, top-layer PealActionMenu, and respon
   );
 });
 
-describe("@peal/ui PealSelect, PealSegmented, chart axis, and platform marks", () => {
+describe("@peal/ui pealSelect, pealSegmented, chart axis, and platform marks", () => {
   const ChoiceMessage = UiSchema.TaggedEnum({
     ChangedRole: { value: Schema.String },
     PickedRange: { value: Schema.String },
@@ -1369,7 +1377,7 @@ describe("@peal/ui PealSelect, PealSegmented, chart axis, and platform marks", (
     },
     view: (h, model) =>
       h.div.children(
-        PealSelect(h, {
+        pealSelect(h, {
           hideLabel: true,
           id: "member-role",
           label: "Role for Elena",
@@ -1380,13 +1388,13 @@ describe("@peal/ui PealSelect, PealSegmented, chart axis, and platform marks", (
           ],
           value: model.role,
         }),
-        PealSegmented(h, {
+        pealSegmented(h, {
           ariaLabel: "Preview connection",
           items: [
             { children: ["7d"], id: "7d" },
             {
               ariaLabel: "Preview LinkedIn",
-              children: [PealPlatformIcon(h, "linkedin")],
+              children: [pealPlatformIcon(h, "linkedin")],
               id: "linkedin",
             },
           ],
@@ -1427,7 +1435,7 @@ describe("@peal/ui PealSelect, PealSegmented, chart axis, and platform marks", (
           PickedRange: ($) => $.model,
         },
         view: (h) =>
-          PealAreaChart(h, {
+          pealAreaChart(h, {
             idPrefix: "axis",
             points: [
               { label: "Dec 01", primary: 1200 },
@@ -1444,6 +1452,44 @@ describe("@peal/ui PealSelect, PealSegmented, chart axis, and platform marks", (
       }
     }),
   );
+
+  it.effect("pealAreaChart keeps the tooltip clear of both points when they sit near the top", () =>
+    Effect.gen(function* () {
+      const TooltipHarness = Html.component({
+        message: ChoiceMessage,
+        model: Schema.Null,
+        name: "ChartTooltipHarness",
+      }).make({
+        init: ($) => $.set(null),
+        update: {
+          ChangedRole: ($) => $.model,
+
+          PickedRange: ($) => $.model,
+        },
+        view: (h) =>
+          pealAreaChart(h, {
+            hoveredIndex: 0,
+            idPrefix: "tooltip",
+            points: [
+              { label: "Dec 01", primary: 180, secondary: 150 },
+              { label: "Dec 02", primary: 190, secondary: 160 },
+            ],
+            primaryLabel: "Meta Ads",
+            secondaryLabel: "Google Ads",
+            title: "Spend",
+          }),
+      });
+
+      const { html } = yield* HtmlServer.renderToHtml(TooltipHarness, {});
+      const pointTops = [...html.matchAll(/top:([\d.]+)px;background-color/gu)].map((match) =>
+        Number(match[1]),
+      );
+      const tooltipTop = Number(/translateX\([^)]*\);top:([\d.]+)px/u.exec(html)?.[1]);
+
+      assert.lengthOf(pointTops, 2);
+      assert.isAbove(tooltipTop, Math.max(...pointTops));
+    }),
+  );
 });
 
 describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
@@ -1456,7 +1502,7 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
   });
 
   it.effect(
-    "gives PealSwitch an accessible name, renders PealWidgetContainer as h2, and wires PealButton/PealSelect/PealToast/PealCopyButton/PealCodeBlock",
+    "gives pealSwitch an accessible name, renders pealWidgetContainer as h2, and wires pealButton/PealSelect/PealToast/PealCopyButton/PealCodeBlock",
     () =>
       Effect.gen(function* () {
         const SsrHarness = Html.component({
@@ -1478,18 +1524,18 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
           },
           view: (h) =>
             h.div.children(
-              PealSwitch(h, {
+              pealSwitch(h, {
                 checked: false,
                 label: "Email digests",
                 onToggle: () => WaveMsg.Noop(),
               }),
-              PealButton(h, {
+              pealButton(h, {
                 ariaBusy: true,
                 ariaDescribedBy: "save-help",
                 children: ["Save"],
                 title: "Save draft",
               }),
-              PealSelect(h, {
+              pealSelect(h, {
                 describedBy: "extra-help",
                 error: "Choose a timezone",
                 id: "tz",
@@ -1498,9 +1544,9 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
                 options: [{ label: "UTC", value: "UTC" }],
                 value: "UTC",
               }),
-              PealWidgetContainer(h, {
+              pealWidgetContainer(h, {
                 action: [
-                  PealWidgetLink(h, {
+                  pealWidgetLink(h, {
                     onPress: WaveMsg.Noop(),
                     target: "Reports",
                   }),
@@ -1508,33 +1554,33 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
                 children: [h.p.children("Widget body")],
                 title: "Channel mix",
               }),
-              PealToastStack(h, {
+              pealToastStack(h, {
                 onDismiss: () => WaveMsg.Noop(),
                 toasts: [
                   { id: "t-ok", title: "Saved", tone: "success" },
                   { id: "t-err", title: "Failed", tone: "danger" },
                 ],
               }),
-              PealCopyButton(h, {
+              pealCopyButton(h, {
                 ariaLabel: "Copy token",
                 copied: true,
                 label: "Copy",
                 onCopy: WaveMsg.Noop(),
               }),
-              PealCodeBlock(h, {
+              pealCodeBlock(h, {
                 code: "const ok = true;",
                 lang: "text",
               }),
-              PealCard(h, {
+              pealCard(h, {
                 children: [h.p.children("Card body")],
                 title: "Long workspace configuration title",
               }),
-              PealCallout(h, {
+              pealCallout(h, {
                 body: "Beta rollout active.",
                 title: "Note",
                 tone: "info",
               }),
-              PealBadge(h, {
+              pealBadge(h, {
                 label: "Draft",
                 tone: "yellow",
               }),
@@ -1543,30 +1589,30 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
 
         const { html } = yield* HtmlServer.renderToHtml(SsrHarness, {});
 
-        // PealSwitch accessible name
+        // pealSwitch accessible name
         const switchBtn = /<button[^>]*data-slot="switch"[^>]*>/u.exec(html);
         assert.isNotNull(switchBtn);
         assert.include(switchBtn[0], 'aria-label="Email digests"');
 
-        // PealButton wires aria-busy, aria-describedby, title, and title
+        // pealButton wires aria-busy, aria-describedby, title, and title
         const saveBtn = /<button[^>]*title="Save draft"[^>]*>/u.exec(html);
         assert.isNotNull(saveBtn);
         assert.include(saveBtn[0], 'aria-busy="true"');
         assert.include(saveBtn[0], 'aria-describedby="save-help"');
 
-        // PealSelect combines error id and describedBy
+        // pealSelect combines error id and describedBy
         const selectEl = /<select[^>]*id="tz"[^>]*>/u.exec(html);
         assert.isNotNull(selectEl);
         assert.include(selectEl[0], 'aria-invalid="true"');
         assert.include(selectEl[0], 'aria-describedby="tz-error extra-help"');
         assert.include(html, 'id="tz-error"');
 
-        // PealWidgetContainer renders h2 (not h3) and PealWidgetLink names its target
+        // pealWidgetContainer renders h2 (not h3) and pealWidgetLink names its target
         assert.include(html, "Channel mix");
         assert.notInclude(html, "<h3");
         assert.include(html, 'View all<span class="sr-only"> in Reports</span>');
 
-        // PealToastStack sits below the top bar on a phone and separates status/alert regions (no nesting)
+        // pealToastStack sits below the top bar on a phone and separates status/alert regions (no nesting)
         assert.include(html, "top-16");
         assert.include(html, "sm:bottom-5");
         assert.include(html, 'data-slot="toaster"');
@@ -1575,10 +1621,10 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
         assert.notInclude(toasterTag[0], 'role="status"');
         assert.include(html, 'role="alert"');
 
-        // PealCopyButton announces copied status in a sibling live region
+        // pealCopyButton announces copied status in a sibling live region
         assert.include(html, "Copied to clipboard");
 
-        // PealCodeBlock is keyboard focusable for horizontal scrolling
+        // pealCodeBlock is keyboard focusable for horizontal scrolling
         const preEl = /<pre[^>]*>/u.exec(html);
         assert.isNotNull(preEl);
         assert.include(preEl[0], 'tabindex="0"');
@@ -1588,7 +1634,7 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
       }),
   );
 
-  it.effect("PealModal blocks dismissal while submitting or when dismiss options are false", () =>
+  it.effect("pealModal blocks dismissal while submitting or when dismiss options are false", () =>
     Effect.gen(function* () {
       const SubmittingModalHarness = Html.component({
         message: WaveMsg,
@@ -1608,7 +1654,7 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
           ToggledMobile: ($) => $.model,
         },
         view: (h, model) =>
-          PealModal(h, {
+          pealModal(h, {
             children: [h.p.children("Saving changes")],
             dismissOnEscape: false,
             dismissOnOutsidePress: false,
@@ -1630,7 +1676,7 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
   );
 
   it.effect(
-    "AppShell renders drawer Close navigation button, mobile alert bell, and closes drawer on Escape from trigger",
+    "appShell renders drawer Close navigation button, mobile alert bell, and closes drawer from that button",
     () =>
       Effect.gen(function* () {
         const MobileShellHarness = Html.component({
@@ -1651,7 +1697,7 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
             ToggledMobile: ($) => $.evolve({ mobileOpen: !$.model.mobileOpen }),
           },
           view: (h, model) =>
-            AppShell(h, {
+            appShell(h, {
               activeNav: "publish",
               activeWorkspace: {
                 id: "ws_1",
@@ -1693,13 +1739,13 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
           .expect(HtmlLocator.role("button", { name: "2 connection alerts" }))
           .toHaveCount(3);
 
-        yield* play.keydown(HtmlLocator.role("button", { name: "Open navigation menu" }), "Escape");
+        yield* play.click(HtmlLocator.role("button", { name: "Close navigation" }));
         assert.isFalse(play.root.model()?.mobileOpen);
       }).pipe(Effect.provide(TestHost.layer())),
   );
 
   it.effect(
-    "PealCommandPalette lets Home/End move input caret when query is non-empty and exposes status text",
+    "pealCommandPalette lets Home/End move input caret when query is non-empty and exposes status text",
     () =>
       Effect.gen(function* () {
         const QueryPaletteHarness = Html.component({
@@ -1720,7 +1766,7 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
             ToggledMobile: ($) => $.model,
           },
           view: (h, model) =>
-            PealCommandPalette(h, {
+            pealCommandPalette(h, {
               items: [
                 { group: "Nav", id: "posts-a", label: "Posts A", onSelect: WaveMsg.Noop() },
                 { group: "Nav", id: "posts-b", label: "Posts B", onSelect: WaveMsg.Noop() },
@@ -1748,7 +1794,7 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
   );
 
   it.effect(
-    "PealAreaChart ignores touch pointerenter, clears hover on blur, and renders single-point dot",
+    "pealAreaChart ignores touch pointerenter, clears hover on blur, and renders single-point dot",
     () =>
       Effect.gen(function* () {
         const ChartHarness = Html.component({
@@ -1769,7 +1815,7 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
             ToggledMobile: ($) => $.model,
           },
           view: (h, model) =>
-            PealAreaChart(h, {
+            pealAreaChart(h, {
               hoveredIndex: model.hovered,
               idPrefix: "single",
               onHoverPoint: (index) => WaveMsg.Hovered({ index }),

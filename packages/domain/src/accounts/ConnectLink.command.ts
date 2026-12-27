@@ -9,9 +9,11 @@ import { ShareLinkExpiryOutOfRange, ShareLinkIssuer } from "../shared/ShareLink.
 import { WorkspaceListFull } from "../shared/WorkspaceListLimits.ts";
 
 export const ConnectLinkLabel = Schema.NonEmptyString.check(Schema.isMaxLength(120));
+
 export const ConnectTokenDigest = Schema.Redacted(
   Schema.NonEmptyString.check(Schema.isMaxLength(256)),
 );
+
 export const AllowedAdNetworks = Schema.Array(AdNetwork);
 export const AllowedPlatforms = Schema.Array(SocialPlatform);
 

@@ -85,6 +85,7 @@ const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
 export const OutboundByteLimit = Context.Reference<number>("Peal/OutboundByteLimit", {
   defaultValue: () => Number.POSITIVE_INFINITY,
 });
+
 const DEFAULT_TIMEOUT_MS = 15_000;
 
 const BLOCKED_HOSTNAMES = new Set([
@@ -117,65 +118,65 @@ const parseIpv4Octets = (host: string): readonly [number, number, number, number
     octets.push(value);
   }
 
-  const [a, b, c, d] = octets;
-  if (a === undefined || b === undefined || c === undefined || d === undefined) {
+  const [first, second, third, fourth] = octets;
+  if (first === undefined || second === undefined || third === undefined || fourth === undefined) {
     return null;
   }
 
-  return [a, b, c, d];
+  return [first, second, third, fourth];
 };
 
 const isBlockedIpv4 = (octets: readonly [number, number, number, number]): string | null => {
-  const [a, b] = octets;
-  if (a === 0) {
+  const [first, second] = octets;
+  if (first === 0) {
     return "0.0.0.0/8 unspecified network";
   }
 
-  if (a === 10) {
+  if (first === 10) {
     return "10.0.0.0/8 private RFC1918 network";
   }
 
-  if (a === 100 && b >= 64 && b <= 127) {
+  if (first === 100 && second >= 64 && second <= 127) {
     return "100.64.0.0/10 shared CGNAT space";
   }
 
-  if (a === 127) {
+  if (first === 127) {
     return "127.0.0.0/8 loopback network";
   }
 
-  if (a === 169 && b === 254) {
+  if (first === 169 && second === 254) {
     return "169.254.0.0/16 link-local and cloud metadata range";
   }
 
-  if (a === 172 && b >= 16 && b <= 31) {
+  if (first === 172 && second >= 16 && second <= 31) {
     return "172.16.0.0/12 private RFC1918 network";
   }
 
-  if (a === 192 && b === 0 && octets[2] === 0) {
+  if (first === 192 && second === 0 && octets[2] === 0) {
     return "192.0.0.0/24 IETF protocol assignments";
   }
 
-  if (a === 192 && b === 0 && octets[2] === 2) {
+  if (first === 192 && second === 0 && octets[2] === 2) {
     return "192.0.2.0/24 documentation/test network";
   }
 
-  if (a === 192 && b === 168) {
+  if (first === 192 && second === 168) {
     return "192.168.0.0/16 private RFC1918 network";
   }
 
-  if (a === 198 && (b === 18 || b === 19)) {
+  if (first === 198 && (second === 18 || second === 19)) {
     return "198.18.0.0/15 benchmark private range";
   }
 
-  if (a === 198 && b === 51 && octets[2] === 100) {
+  if (first === 198 && second === 51 && octets[2] === 100) {
     return "198.51.100.0/24 documentation/test network";
   }
 
-  if (a === 203 && b === 0 && octets[2] === 113) {
+  if (first === 203 && second === 0 && octets[2] === 113) {
     return "203.0.113.0/24 documentation/test network";
   }
 
-  if (a >= 224) {
+  if (first >= 224) {
     return "multicast or reserved IPv4 range";
   }
 
@@ -510,11 +511,11 @@ const resolveOutboundTarget = (
     const resolver =
       options?.dnsResolver ?? ((name: string) => dnsLookup(name, { all: true, verbatim: true }));
     const records = yield* Effect.tryPromise({
-      catch: (err) =>
+      catch: (error) =>
         new OutboundDnsLookupError({
           host,
           ...phaseProp,
-          reason: `DNS lookup failed for "${host}": ${String(err)}`,
+          reason: `DNS lookup failed for "${host}": ${String(error)}`,
           url: rawUrl,
         }),
       try: () => resolver(host),
@@ -725,11 +726,11 @@ const buildWebResponseSafe = (
   }
 
   return Effect.try({
-    catch: (err) =>
+    catch: (error) =>
       new HttpClientError.HttpClientError({
         reason: new HttpClientError.TransportError({
-          cause: err,
-          description: `Failed to construct HTTP response for status ${String(status)}: ${String(err)}`,
+          cause: error,
+          description: `Failed to construct HTTP response for status ${String(status)}: ${String(error)}`,
           request,
         }),
       }),
@@ -827,12 +828,12 @@ const buildGuardedClient = (
 
   const mapOutboundValidationError =
     (request: HttpClientRequest.HttpClientRequest, prefix: string) =>
-    (err: SsrfBlockedError | OutboundDnsLookupError): HttpClientError.HttpClientError => {
-      if (err._tag === "OutboundDnsLookupError") {
+    (error: SsrfBlockedError | OutboundDnsLookupError): HttpClientError.HttpClientError => {
+      if (error._tag === "OutboundDnsLookupError") {
         return new HttpClientError.HttpClientError({
           reason: new HttpClientError.TransportError({
-            cause: err,
-            description: err.reason,
+            cause: error,
+            description: error.reason,
             request,
           }),
         });
@@ -840,8 +841,8 @@ const buildGuardedClient = (
 
       return new HttpClientError.HttpClientError({
         reason: new HttpClientError.InvalidUrlError({
-          cause: err,
-          description: `${prefix}: ${err.reason}`,
+          cause: error,
+          description: `${prefix}: ${error.reason}`,
           request,
         }),
       });
@@ -975,15 +976,15 @@ const TOO_LARGE_RESPONSE =
   /^Response (?:declared|streamed) (\d+) bytes, exceeding \d+ byte limit$/u;
 
 /** Whether a guarded client refused a response because of its size. */
-export const isResponseTooLarge = (err: HttpClientError.HttpClientError): boolean =>
-  TOO_LARGE_RESPONSE.test(err.reason.description ?? "");
+export const isResponseTooLarge = (error: HttpClientError.HttpClientError): boolean =>
+  TOO_LARGE_RESPONSE.test(error.reason.description ?? "");
 
 const mapSizeError = (
-  err: HttpClientError.HttpClientError,
+  error: HttpClientError.HttpClientError,
   url: string,
   maxBytes: number,
 ): HttpClientError.HttpClientError | OutboundResponseTooLargeError => {
-  const description = err.reason.description ?? "";
+  const description = error.reason.description ?? "";
   const match = TOO_LARGE_RESPONSE.exec(description);
 
   if (match !== null) {
@@ -996,19 +997,19 @@ const mapSizeError = (
     });
   }
 
-  return err;
+  return error;
 };
 
 const mapExecutionError = (
-  err: HttpClientError.HttpClientError,
+  error: HttpClientError.HttpClientError,
   url: string,
   maxBytes: number,
 ): HttpClientError.HttpClientError | OutboundResponseTooLargeError | SsrfBlockedError => {
-  if (err.reason._tag === "InvalidUrlError" && Schema.is(SsrfBlockedError)(err.reason.cause)) {
-    return err.reason.cause;
+  if (error.reason._tag === "InvalidUrlError" && Schema.is(SsrfBlockedError)(error.reason.cause)) {
+    return error.reason.cause;
   }
 
-  return mapSizeError(err, url, maxBytes);
+  return mapSizeError(error, url, maxBytes);
 };
 
 const isPolicyEmpty = (policy: OutboundUrlPolicy): boolean =>
@@ -1041,14 +1042,14 @@ const makePublicHttpService = (
 
       return yield* client
         .execute(request)
-        .pipe(Effect.mapError((err) => mapExecutionError(err, request.url, maxBytes)));
+        .pipe(Effect.mapError((error) => mapExecutionError(error, request.url, maxBytes)));
     },
   );
 
   const execute: PublicHttpShape["execute"] = (request) =>
     guardedClient
       .execute(request)
-      .pipe(Effect.mapError((err) => mapExecutionError(err, request.url, defaultMaxBytes)));
+      .pipe(Effect.mapError((error) => mapExecutionError(error, request.url, defaultMaxBytes)));
 
   return {
     client: guardedClient,

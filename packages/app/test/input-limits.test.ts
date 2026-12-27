@@ -261,7 +261,7 @@ describe("saving input that is over a server limit", () => {
 
   it("returns an error for any other command the schema refuses", async () => {
     await expectRefused(
-      () => renameWorkspaceRpc("ws_live", "a".repeat(200), "UTC"),
+      () => renameWorkspaceRpc("ws_live", { name: "a".repeat(200), timeZone: "UTC" }),
       "Something went wrong. Check what you entered, then try again.",
     );
   });
@@ -278,7 +278,7 @@ describe("saving input that is over a server limit", () => {
       }).pipe(
         Effect.provide([
           Router.memory({ routes: AppRoute, url: "/northstar/publish/new" }),
-          makeAppPersistenceLayer("usr_limits", "ws_live"),
+          makeAppPersistenceLayer({ userId: "usr_limits", workspaceId: "ws_live" }),
           WorkspaceSnapshotQuery.layerSample,
         ]),
       );

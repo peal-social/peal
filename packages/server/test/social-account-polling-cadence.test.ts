@@ -39,54 +39,48 @@ describe("SocialAccountPollingCadence", () => {
         pruneAbsentWorkspacePollingStates(vault, "ws_a", [], "platforms");
 
         // Record quiet accounts across two workspaces and both server scopes.
-        recordSocialAccountSyncSuccess(
-          vault,
-          "ws_a",
-          "plat_present",
-          BASE_MS,
-          oldPostMs,
-          "platforms",
-        );
-        recordSocialAccountSyncSuccess(
-          vault,
-          "ws_a",
-          "plat_absent",
-          BASE_MS,
-          oldPostMs,
-          "platforms",
-        );
-        recordSocialAccountSyncSuccess(
-          vault,
-          "ws_a",
-          "indep_present",
-          BASE_MS,
-          oldPostMs,
-          "independent",
-        );
-        recordSocialAccountSyncSuccess(
-          vault,
-          "ws_a",
-          "indep_absent",
-          BASE_MS,
-          oldPostMs,
-          "independent",
-        );
-        recordSocialAccountSyncSuccess(
-          vault,
-          "ws_b",
-          "other_ws_plat",
-          BASE_MS,
-          oldPostMs,
-          "platforms",
-        );
-        recordSocialAccountSyncSuccess(
-          vault,
-          "ws_b",
-          "other_ws_indep",
-          BASE_MS,
-          oldPostMs,
-          "independent",
-        );
+        recordSocialAccountSyncSuccess(vault, {
+          workspaceId: "ws_a",
+          accountRefId: "plat_present",
+          lastSyncedAt: BASE_MS,
+          newestPostAt: oldPostMs,
+          serverScope: "platforms",
+        });
+        recordSocialAccountSyncSuccess(vault, {
+          workspaceId: "ws_a",
+          accountRefId: "plat_absent",
+          lastSyncedAt: BASE_MS,
+          newestPostAt: oldPostMs,
+          serverScope: "platforms",
+        });
+        recordSocialAccountSyncSuccess(vault, {
+          workspaceId: "ws_a",
+          accountRefId: "indep_present",
+          lastSyncedAt: BASE_MS,
+          newestPostAt: oldPostMs,
+          serverScope: "independent",
+        });
+        recordSocialAccountSyncSuccess(vault, {
+          workspaceId: "ws_a",
+          accountRefId: "indep_absent",
+          lastSyncedAt: BASE_MS,
+          newestPostAt: oldPostMs,
+          serverScope: "independent",
+        });
+        recordSocialAccountSyncSuccess(vault, {
+          workspaceId: "ws_b",
+          accountRefId: "other_ws_plat",
+          lastSyncedAt: BASE_MS,
+          newestPostAt: oldPostMs,
+          serverScope: "platforms",
+        });
+        recordSocialAccountSyncSuccess(vault, {
+          workspaceId: "ws_b",
+          accountRefId: "other_ws_indep",
+          lastSyncedAt: BASE_MS,
+          newestPostAt: oldPostMs,
+          serverScope: "independent",
+        });
 
         // All six quiet accounts should be skipped 30 minutes later.
         for (const [workspaceId, accountRefId] of [
@@ -98,7 +92,12 @@ describe("SocialAccountPollingCadence", () => {
           ["ws_b", "other_ws_indep"],
         ] as const) {
           expect(
-            shouldSyncSocialAccountNow(vault, workspaceId, accountRefId, thirtyMinLater, true),
+            shouldSyncSocialAccountNow(vault, {
+              workspaceId,
+              accountRefId,
+              nowMs: thirtyMinLater,
+              respectPollingCadence: true,
+            }),
           ).toBe(false);
         }
 
@@ -110,23 +109,53 @@ describe("SocialAccountPollingCadence", () => {
           "platforms",
         );
 
-        expect(shouldSyncSocialAccountNow(vault, "ws_a", "plat_absent", thirtyMinLater, true)).toBe(
-          true,
-        );
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_a", "plat_present", thirtyMinLater, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_a",
+            accountRefId: "plat_absent",
+            nowMs: thirtyMinLater,
+            respectPollingCadence: true,
+          }),
+        ).toBe(true);
+        expect(
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_a",
+            accountRefId: "plat_present",
+            nowMs: thirtyMinLater,
+            respectPollingCadence: true,
+          }),
         ).toBe(false);
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_a", "indep_present", thirtyMinLater, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_a",
+            accountRefId: "indep_present",
+            nowMs: thirtyMinLater,
+            respectPollingCadence: true,
+          }),
         ).toBe(false);
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_a", "indep_absent", thirtyMinLater, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_a",
+            accountRefId: "indep_absent",
+            nowMs: thirtyMinLater,
+            respectPollingCadence: true,
+          }),
         ).toBe(false);
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_b", "other_ws_plat", thirtyMinLater, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_b",
+            accountRefId: "other_ws_plat",
+            nowMs: thirtyMinLater,
+            respectPollingCadence: true,
+          }),
         ).toBe(false);
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_b", "other_ws_indep", thirtyMinLater, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_b",
+            accountRefId: "other_ws_indep",
+            nowMs: thirtyMinLater,
+            respectPollingCadence: true,
+          }),
         ).toBe(false);
 
         // Pruning ws_a in "independent" scope removes ONLY ws_a/indep_absent.
@@ -138,35 +167,80 @@ describe("SocialAccountPollingCadence", () => {
         );
 
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_a", "indep_absent", thirtyMinLater, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_a",
+            accountRefId: "indep_absent",
+            nowMs: thirtyMinLater,
+            respectPollingCadence: true,
+          }),
         ).toBe(true);
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_a", "indep_present", thirtyMinLater, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_a",
+            accountRefId: "indep_present",
+            nowMs: thirtyMinLater,
+            respectPollingCadence: true,
+          }),
         ).toBe(false);
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_a", "plat_present", thirtyMinLater, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_a",
+            accountRefId: "plat_present",
+            nowMs: thirtyMinLater,
+            respectPollingCadence: true,
+          }),
         ).toBe(false);
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_b", "other_ws_plat", thirtyMinLater, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_b",
+            accountRefId: "other_ws_plat",
+            nowMs: thirtyMinLater,
+            respectPollingCadence: true,
+          }),
         ).toBe(false);
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_b", "other_ws_indep", thirtyMinLater, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_b",
+            accountRefId: "other_ws_indep",
+            nowMs: thirtyMinLater,
+            respectPollingCadence: true,
+          }),
         ).toBe(false);
 
         // Default ("all") scope prunes absent entries across both scopes in ws_a without touching ws_b.
         pruneAbsentWorkspacePollingStates(vault, "ws_a", [{ accountRefId: "plat_present" }]);
 
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_a", "plat_present", thirtyMinLater, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_a",
+            accountRefId: "plat_present",
+            nowMs: thirtyMinLater,
+            respectPollingCadence: true,
+          }),
         ).toBe(false);
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_a", "indep_present", thirtyMinLater, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_a",
+            accountRefId: "indep_present",
+            nowMs: thirtyMinLater,
+            respectPollingCadence: true,
+          }),
         ).toBe(true);
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_b", "other_ws_plat", thirtyMinLater, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_b",
+            accountRefId: "other_ws_plat",
+            nowMs: thirtyMinLater,
+            respectPollingCadence: true,
+          }),
         ).toBe(false);
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_b", "other_ws_indep", thirtyMinLater, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_b",
+            accountRefId: "other_ws_indep",
+            nowMs: thirtyMinLater,
+            respectPollingCadence: true,
+          }),
         ).toBe(false);
       }),
   );
@@ -179,46 +253,103 @@ describe("SocialAccountPollingCadence", () => {
         const oldPostMs = BASE_MS - 2 * DAY_MS;
 
         // First sync is always due.
-        expect(shouldSyncSocialAccountNow(vault, "ws_1", "acc_1", BASE_MS, true)).toBe(true);
+        expect(
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_1",
+            accountRefId: "acc_1",
+            nowMs: BASE_MS,
+            respectPollingCadence: true,
+          }),
+        ).toBe(true);
 
-        recordSocialAccountSyncSuccess(vault, "ws_1", "acc_1", BASE_MS, oldPostMs, "platforms");
+        recordSocialAccountSyncSuccess(vault, {
+          workspaceId: "ws_1",
+          accountRefId: "acc_1",
+          lastSyncedAt: BASE_MS,
+          newestPostAt: oldPostMs,
+          serverScope: "platforms",
+        });
 
         // Quiet account skips at 30m and 1h59m, becomes due at 2h, and always runs when cadence is disabled.
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_1", "acc_1", BASE_MS + 30 * 60 * 1000, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_1",
+            accountRefId: "acc_1",
+            nowMs: BASE_MS + 30 * 60 * 1000,
+            respectPollingCadence: true,
+          }),
         ).toBe(false);
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_1", "acc_1", BASE_MS + 2 * HOUR_MS - 1, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_1",
+            accountRefId: "acc_1",
+            nowMs: BASE_MS + 2 * HOUR_MS - 1,
+            respectPollingCadence: true,
+          }),
         ).toBe(false);
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_1", "acc_1", BASE_MS + 2 * HOUR_MS, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_1",
+            accountRefId: "acc_1",
+            nowMs: BASE_MS + 2 * HOUR_MS,
+            respectPollingCadence: true,
+          }),
         ).toBe(true);
-        expect(shouldSyncSocialAccountNow(vault, "ws_1", "acc_1", BASE_MS + 1000, false)).toBe(
-          true,
-        );
+        expect(
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_1",
+            accountRefId: "acc_1",
+            nowMs: BASE_MS + 1000,
+            respectPollingCadence: false,
+          }),
+        ).toBe(true);
 
         // Publishing marks the account active for 24h even if an in-flight sync finishes right after.
-        markSocialAccountPublished(vault, "ws_1", "acc_1", BASE_MS + 1000);
-        recordSocialAccountSyncSuccess(
-          vault,
-          "ws_1",
-          "acc_1",
-          BASE_MS + 2000,
-          oldPostMs,
-          "platforms",
-        );
+        markSocialAccountPublished(vault, {
+          workspaceId: "ws_1",
+          accountRefId: "acc_1",
+          publishedAtMs: BASE_MS + 1000,
+        });
+        recordSocialAccountSyncSuccess(vault, {
+          workspaceId: "ws_1",
+          accountRefId: "acc_1",
+          lastSyncedAt: BASE_MS + 2000,
+          newestPostAt: oldPostMs,
+          serverScope: "platforms",
+        });
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_1", "acc_1", BASE_MS + 30 * 60 * 1000, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_1",
+            accountRefId: "acc_1",
+            nowMs: BASE_MS + 30 * 60 * 1000,
+            respectPollingCadence: true,
+          }),
         ).toBe(true);
 
         // Explicitly forgetting clears cached state so the next sweep runs immediately.
-        recordSocialAccountSyncSuccess(vault, "ws_1", "acc_2", BASE_MS, oldPostMs, "independent");
+        recordSocialAccountSyncSuccess(vault, {
+          workspaceId: "ws_1",
+          accountRefId: "acc_2",
+          lastSyncedAt: BASE_MS,
+          newestPostAt: oldPostMs,
+          serverScope: "independent",
+        });
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_1", "acc_2", BASE_MS + 30 * 60 * 1000, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_1",
+            accountRefId: "acc_2",
+            nowMs: BASE_MS + 30 * 60 * 1000,
+            respectPollingCadence: true,
+          }),
         ).toBe(false);
-        forgetSocialAccountPollingState(vault, "ws_1", "acc_2");
+        forgetSocialAccountPollingState(vault, { workspaceId: "ws_1", accountRefId: "acc_2" });
         expect(
-          shouldSyncSocialAccountNow(vault, "ws_1", "acc_2", BASE_MS + 30 * 60 * 1000, true),
+          shouldSyncSocialAccountNow(vault, {
+            workspaceId: "ws_1",
+            accountRefId: "acc_2",
+            nowMs: BASE_MS + 30 * 60 * 1000,
+            respectPollingCadence: true,
+          }),
         ).toBe(true);
 
         expect(

@@ -596,7 +596,7 @@ describe("quiet social account metrics polling", () => {
           expect(calls).toBe(1);
 
           // Advance through quiet skips at t=30m, 1h, 1h30m, then trigger sweep 2 at t=2h which holds on publishRaceGate.
-          for (let i = 0; i < 3; i += 1) {
+          for (let index = 0; index < 3; index += 1) {
             yield* supervisor.advanceTick;
           }
           yield* supervisor.advanceTickWithoutWaiting;
@@ -623,7 +623,7 @@ describe("quiet social account metrics polling", () => {
 
           // Advance 23h30m more to t=26h (exact 24h since publish at t=2h):
           // ticks at 3h..25h30m all run (46 ticks -> calls = 49), then t=26h is quiet and skips.
-          for (let i = 0; i < 46; i += 1) {
+          for (let index = 0; index < 46; index += 1) {
             yield* supervisor.advanceTick;
           }
           expect(calls).toBe(49);
@@ -794,7 +794,11 @@ describe("quiet social account metrics polling", () => {
           expect(calls.get("UC_soc_steady")).toBe(1);
 
           // Pause, opt out of X analytics, and disconnect before the next sweep.
-          yield* harness.opStore.setTokenPaused(harness.workspaceId, pausedId, true);
+          yield* harness.opStore.setTokenPaused({
+            workspaceId: harness.workspaceId,
+            accountRefId: pausedId,
+            paused: true,
+          });
           yield* harness.peal.SetXAnalyticsOptIn(
             new SetXAnalyticsOptIn({
               enabled: false,
@@ -821,7 +825,11 @@ describe("quiet social account metrics polling", () => {
           expect(calls.get("UC_soc_steady")).toBe(1);
 
           // Resume, opt back in, and reconnect with the same IDs.
-          yield* harness.opStore.setTokenPaused(harness.workspaceId, pausedId, false);
+          yield* harness.opStore.setTokenPaused({
+            workspaceId: harness.workspaceId,
+            accountRefId: pausedId,
+            paused: false,
+          });
           yield* harness.peal.SetXAnalyticsOptIn(
             new SetXAnalyticsOptIn({
               enabled: true,

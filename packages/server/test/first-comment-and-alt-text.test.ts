@@ -361,12 +361,12 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         expect(summary.publishedTargets).toBe(3);
         expect((yield* Metric.value(warningMetric)).count).toBe(beforeCleanWarnings);
 
-        const liCall = harness.calls.find((c) => c.platform === "linkedin");
+        const liCall = harness.calls.find((call) => call.platform === "linkedin");
         expect(liCall?.text).toBe("Main cross-platform launch post");
         expect(liCall?.firstComment).toBe("Read the full Q4 benchmark: https://peal.example/q4");
         expect(liCall?.threadParts).toBeUndefined();
         // Part-2 media must NOT be flattened onto part 0; blank altText must be omitted.
-        expect(liCall?.media.map((m) => ({ altText: m.altText, url: m.url }))).toEqual([
+        expect(liCall?.media.map((media) => ({ altText: media.altText, url: media.url }))).toEqual([
           {
             altText: "Hero lidar enclosure in daylight",
             url: `https://cdn.peal.example/workspaces/${wsId}/media/${mediaRoot}/hero.jpg`,
@@ -377,15 +377,15 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           },
         ]);
 
-        const igCall = harness.calls.find((c) => c.platform === "instagram");
+        const igCall = harness.calls.find((call) => call.platform === "instagram");
         expect(igCall?.firstComment).toBe("Instagram first comment");
         expect(igCall?.threadParts).toBeUndefined();
 
-        const xCall = harness.calls.find((c) => c.platform === "x");
+        const xCall = harness.calls.find((call) => call.platform === "x");
         expect(xCall?.text).toBe("Short X hook");
         expect(xCall?.firstComment).toBeUndefined();
         expect(xCall?.threadParts).toEqual(["X thread reply 2/2"]);
-        expect(xCall?.media.map((m) => ({ altText: m.altText, url: m.url }))).toEqual([
+        expect(xCall?.media.map((media) => ({ altText: media.altText, url: media.url }))).toEqual([
           {
             altText: "Concise X alt text",
             url: `https://cdn.peal.example/workspaces/${wsId}/media/${mediaRoot}/hero.jpg`,
@@ -478,18 +478,18 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         expect(summary.publishedTargets).toBe(7);
 
         for (const commentPlatform of ["linkedin", "instagram", "facebook"] as const) {
-          const call = harness.calls.find((c) => c.platform === commentPlatform);
+          const call = harness.calls.find((candidate) => candidate.platform === commentPlatform);
           expect(call?.firstComment).toBe("Link in first comment / follow-up");
           expect(call?.threadParts).toBeUndefined();
         }
 
         // YouTube MUST NOT silently turn part 2 of a multi-part post into a first comment
-        const ytFallbackCall = harness.calls.find((c) => c.platform === "youtube");
+        const ytFallbackCall = harness.calls.find((call) => call.platform === "youtube");
         expect(ytFallbackCall?.firstComment).toBeUndefined();
         expect(ytFallbackCall?.threadParts).toBeUndefined();
 
         for (const threadPlatform of ["x", "bluesky", "threads"] as const) {
-          const call = harness.calls.find((c) => c.platform === threadPlatform);
+          const call = harness.calls.find((candidate) => candidate.platform === threadPlatform);
           expect(call?.firstComment).toBeUndefined();
           expect(call?.threadParts).toEqual(["Link in first comment / follow-up"]);
         }
@@ -556,10 +556,11 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         const secondSummary = yield* runPostDispatchOnce(10);
         expect(secondSummary.publishedTargets).toBe(2);
         expect(
-          harness.calls.find((c) => c.text === "Blank explicit firstComment body")?.firstComment,
+          harness.calls.find((call) => call.text === "Blank explicit firstComment body")
+            ?.firstComment,
         ).toBe("Fallback from part 2");
         expect(
-          harness.calls.find((c) => c.text === "Blank part 2 body")?.firstComment,
+          harness.calls.find((call) => call.text === "Blank part 2 body")?.firstComment,
         ).toBeUndefined();
       }).pipe(Effect.provide(harness.fullLayer));
     },
@@ -774,16 +775,26 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
           ttlMs: 86_400_000,
           workspaceId: wsId,
         });
-        yield* store.confirmPublishFingerprint(wsId, liAcc, expFp);
+        yield* store.confirmPublishFingerprint({
+          workspaceId: wsId,
+          accountRefId: liAcc,
+          fingerprint: expFp,
+        });
 
         // Drive the job to its final attempt and expire its lease so settleExpiredFinalAttemptJobs runs.
         const jobId = publishJobId(wsId, expPostId).id;
         for (let attempt = 1; attempt <= 3; attempt += 1) {
           yield* TestClock.adjust("1 minute");
-          yield* store.claimDueJobs("publishPost", 10);
+          yield* store.claimDueJobs("publishPost", { limit: 10 });
           if (attempt < 3) {
             const nowAfterClaim = yield* Clock.currentTimeMillis;
-            yield* store.failJob(wsId, jobId, "transient", nowAfterClaim, attempt);
+            yield* store.failJob({
+              workspaceId: wsId,
+              jobId,
+              reason: "transient",
+              retryAtMs: nowAfterClaim,
+              expectedAttempts: attempt,
+            });
           }
         }
         yield* TestClock.adjust(Duration.minutes(10));
@@ -862,7 +873,7 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         expect((yield* Metric.value(missingScopeMetric)).count).toBe(beforeMissingScopeCount);
 
         const ytGrantedCall = harness.calls.find(
-          (c) => c.platform === "youtube" && c.text === "YouTube demo video",
+          (call) => call.platform === "youtube" && call.text === "YouTube demo video",
         );
         expect(ytGrantedCall?.firstComment).toBe("Chapters: 00:00 Intro, 01:20 Walkthrough");
 
@@ -928,10 +939,10 @@ describe("PostDispatchWorker firstComment, altTextByMediaId, comment follow-up f
         expect(reconnectWarnings).toHaveLength(2);
 
         const legacyFbCall = harness.calls.find(
-          (c) => c.platform === "facebook" && c.text === "Legacy scope post body",
+          (call) => call.platform === "facebook" && call.text === "Legacy scope post body",
         );
         const legacyYtCall = harness.calls.find(
-          (c) => c.platform === "youtube" && c.text === "Legacy scope post body",
+          (call) => call.platform === "youtube" && call.text === "Legacy scope post body",
         );
         expect(legacyFbCall?.firstComment).toBeUndefined();
         expect(legacyYtCall?.firstComment).toBeUndefined();

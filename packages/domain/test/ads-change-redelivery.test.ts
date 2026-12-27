@@ -593,7 +593,13 @@ describe("a rollback that is asked again after it failed", () => {
 });
 
 describe("a change to a new campaign that waits when its creation is settled", () => {
-  const change = (id: string, targetRef: string, dailyBudgetCents: number) => ({
+  const change = (
+    id: string,
+    {
+      dailyBudgetCents,
+      targetRef,
+    }: { readonly dailyBudgetCents: number; readonly targetRef: string },
+  ) => ({
     dailyBudgetCents,
     id,
     kind: "resumeCampaign" as const,
@@ -613,7 +619,9 @@ describe("a change to a new campaign that waits when its creation is settled", (
       // The campaign is still paused, so the sync doesn't see it.
       yield* world.sync();
       yield* expectCounted(world, 50_000);
-      const early = yield* world.change(change("prop_early", "camp_2", 60_000));
+      const early = yield* world.change(
+        change("prop_early", { dailyBudgetCents: 60_000, targetRef: "camp_2" }),
+      );
       expect(early.rejected).toBe("AdSpendCeilingExceeded");
 
       yield* world.deliverAgain(waiting);
@@ -624,7 +632,9 @@ describe("a change to a new campaign that waits when its creation is settled", (
       yield* world.sync();
       yield* expectCommitted(world, 40_000);
       yield* expectCounted(world, 40_000);
-      const later = yield* world.change(change("prop_later", "camp_2", 60_000));
+      const later = yield* world.change(
+        change("prop_later", { dailyBudgetCents: 60_000, targetRef: "camp_2" }),
+      );
       expect(later.rejected).toBeNull();
     });
 
@@ -640,7 +650,9 @@ describe("a change to a new campaign that waits when its creation is settled", (
       // A whole month left: this allows 100,000 a day in total.
       yield* world.configure({ monthlySpendCeilingCents: 3_100_000 });
       yield* world.sync();
-      const waiting = yield* world.propose(change("prop_resume", "created_1", 50_000));
+      const waiting = yield* world.propose(
+        change("prop_resume", { dailyBudgetCents: 50_000, targetRef: "created_1" }),
+      );
       const services = yield* Effect.context<Effect.Services<ReturnType<World["approve"]>>>();
       world.hooks.before = {
         command: "SettleAdAccountChange",
@@ -671,7 +683,9 @@ describe("a change to a new campaign that waits when its creation is settled", (
       const created = yield* world.change(creation);
       world.hooks.interruptCommand = "";
       world.hooks.interruptBefore = true;
-      const waiting = yield* world.change(change("prop_resume", "created_1", 50_000));
+      const waiting = yield* world.change(
+        change("prop_resume", { dailyBudgetCents: 50_000, targetRef: "created_1" }),
+      );
       world.hooks.interruptBefore = false;
       expect([created.rejected, waiting.rejected]).toEqual([null, null]);
 

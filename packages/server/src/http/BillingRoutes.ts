@@ -101,20 +101,23 @@ const parisDateTimeFormatter = new Intl.DateTimeFormat("en-CA", {
 });
 
 const computeEasterSundayUtcDay = (year: number): number => {
-  const a = year % 19;
-  const b = Math.floor(year / 100);
-  const c = year % 100;
-  const d = Math.floor(b / 4);
-  const e = b % 4;
-  const f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d - g + 15) % 30;
-  const i = Math.floor(c / 4);
-  const k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7;
-  const m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const month = Math.floor((h + l - 7 * m + 114) / 31);
-  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  const metonicYear = year % 19;
+  const century = Math.floor(year / 100);
+  const yearOfCentury = year % 100;
+  const centuryLeapDays = Math.floor(century / 4);
+  const centuryRemainder = century % 4;
+  const lunarCorrection = Math.floor((century + 8) / 25);
+  const lunarShift = Math.floor((century - lunarCorrection + 1) / 3);
+  const daysToFullMoon = (19 * metonicYear + century - centuryLeapDays - lunarShift + 15) % 30;
+  const leapYearsOfCentury = Math.floor(yearOfCentury / 4);
+  const yearsSinceLeapYear = yearOfCentury % 4;
+  const daysToSunday =
+    (32 + 2 * centuryRemainder + 2 * leapYearsOfCentury - daysToFullMoon - yearsSinceLeapYear) % 7;
+  const lateFullMoonCorrection = Math.floor(
+    (metonicYear + 11 * daysToFullMoon + 22 * daysToSunday) / 451,
+  );
+  const month = Math.floor((daysToFullMoon + daysToSunday - 7 * lateFullMoonCorrection + 114) / 31);
+  const day = ((daysToFullMoon + daysToSunday - 7 * lateFullMoonCorrection + 114) % 31) + 1;
 
   return Math.floor(Date.UTC(year, month - 1, day) / 86_400_000);
 };
@@ -146,7 +149,7 @@ const isFrenchPublicHolidayUtcDay = (utcDayIndex: number): boolean => {
 const parisWallClockOffsetMs = (utcMs: number): number => {
   const parts = parisDateTimeFormatter.formatToParts(utcMs);
   const pick = (type: Intl.DateTimeFormatPartTypes): number =>
-    Number(parts.find((p) => p.type === type)?.value ?? "0");
+    Number(parts.find((part) => part.type === type)?.value ?? "0");
   const asUtcMs = Date.UTC(
     pick("year"),
     pick("month") - 1,
@@ -344,7 +347,7 @@ const toPendingWithdrawalRecord = (
     return null;
   }
   const requestedAtIso = meta?.requestedAtIso ?? ev.createdAtIso;
-  const parsedDt = Option.orElse(DateTime.make(requestedAtIso), () =>
+  const maybeRequestedAt = Option.orElse(DateTime.make(requestedAtIso), () =>
     DateTime.make(ev.createdAtIso),
   );
 
@@ -352,7 +355,9 @@ const toPendingWithdrawalRecord = (
     planTier: meta?.planTier ?? "pro",
     referenceId,
     requestedAtIso,
-    requestedAtMs: Option.isSome(parsedDt) ? DateTime.toEpochMillis(parsedDt.value) : 0,
+    requestedAtMs: Option.isSome(maybeRequestedAt)
+      ? DateTime.toEpochMillis(maybeRequestedAt.value)
+      : 0,
     subscriptionId,
   };
 };
@@ -365,9 +370,9 @@ const findPendingWithdrawalRequest = (
     const events = yield* store
       .listAuditEvents(workspaceId, 50)
       .pipe(
-        Effect.mapError((err) =>
+        Effect.mapError((error) =>
           HttpServerResponse.jsonUnsafe(
-            { error: `Failed to inspect pending withdrawal records: ${err.reason}` },
+            { error: `Failed to inspect pending withdrawal records: ${error.reason}` },
             { status: 500 },
           ),
         ),
@@ -419,9 +424,9 @@ const recordDurableWithdrawalDeclaration = (input: {
         workspaceId: input.workspaceId,
       })
       .pipe(
-        Effect.mapError((err) =>
+        Effect.mapError((error) =>
           HttpServerResponse.jsonUnsafe(
-            { error: `Failed to record withdrawal declaration: ${err.reason}` },
+            { error: `Failed to record withdrawal declaration: ${error.reason}` },
             { status: 500 },
           ),
         ),
@@ -506,9 +511,9 @@ const verifyEligibleWithdrawalSubscription = (input: {
       Effect.provide(input.stripeCredsLayer),
       Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
       Effect.catchIf(isStripeAlreadyGoneError, () => Effect.succeed(null)),
-      Effect.mapError((err) =>
+      Effect.mapError((error) =>
         HttpServerResponse.jsonUnsafe(
-          { error: `Failed to verify Stripe subscription for withdrawal: ${String(err)}` },
+          { error: `Failed to verify Stripe subscription for withdrawal: ${String(error)}` },
           { status: 502 },
         ),
       ),
@@ -578,9 +583,9 @@ const syncDowngradedBillingDomain = (input: {
       )
       .pipe(
         Effect.catchTag("BillingNotActive", () => Effect.void),
-        Effect.catch((err) =>
+        Effect.catch((error) =>
           Effect.logWarning("Domain billing downgrade after withdrawal failed").pipe(
-            Effect.annotateLogs({ error: String(err), workspaceId: input.workspaceId }),
+            Effect.annotateLogs({ error: String(error), workspaceId: input.workspaceId }),
           ),
         ),
       );
@@ -689,14 +694,14 @@ const sendWithdrawalAcknowledgmentEmail = (input: {
         times: 2,
       }),
       Effect.as(true),
-      Effect.catch((err) =>
+      Effect.catch((error) =>
         Effect.logWarning("Failed to deliver withdrawal acknowledgment email").pipe(
           Effect.annotateLogs({
-            error: err.reason,
+            error: error.reason,
             referenceId: input.referenceId,
             workspaceId: input.workspaceId,
           }),
-          Effect.andThen(enqueueRetryAndRecordFailure(err.reason)),
+          Effect.andThen(enqueueRetryAndRecordFailure(error.reason)),
         ),
       ),
     );
@@ -748,9 +753,9 @@ const loadWorkspaceBillingOr500 = (store: OperationalStore["Service"], workspace
   store
     .getWorkspaceBilling(workspaceId)
     .pipe(
-      Effect.mapError((err) =>
+      Effect.mapError((error) =>
         HttpServerResponse.jsonUnsafe(
-          { error: `Failed to read workspace billing state: ${err.reason}` },
+          { error: `Failed to read workspace billing state: ${error.reason}` },
           { status: 500 },
         ),
       ),
@@ -784,9 +789,9 @@ const tryStartPlanSwitchPortalSession = (input: {
       Effect.provide(input.stripeCredsLayer),
       Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
       Effect.catchIf(isStripeAlreadyGoneError, () => Effect.succeed(null)),
-      Effect.mapError((err) =>
+      Effect.mapError((error) =>
         HttpServerResponse.jsonUnsafe(
-          { error: `Failed to verify existing Stripe subscription: ${String(err)}` },
+          { error: `Failed to verify existing Stripe subscription: ${String(error)}` },
           { status: 502 },
         ),
       ),
@@ -803,9 +808,9 @@ const tryStartPlanSwitchPortalSession = (input: {
         Effect.provide(input.stripeCredsLayer),
         Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
         Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void),
-        Effect.mapError((err) =>
+        Effect.mapError((error) =>
           HttpServerResponse.jsonUnsafe(
-            { error: `Failed to cancel incomplete Stripe subscription: ${String(err)}` },
+            { error: `Failed to cancel incomplete Stripe subscription: ${String(error)}` },
             { status: 502 },
           ),
         ),
@@ -832,9 +837,9 @@ const tryStartPlanSwitchPortalSession = (input: {
         ),
         Effect.provide(input.stripeCredsLayer),
         Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
-        Effect.mapError((err) =>
+        Effect.mapError((error) =>
           HttpServerResponse.jsonUnsafe(
-            { error: `Failed to verify existing Stripe invoices: ${String(err)}` },
+            { error: `Failed to verify existing Stripe invoices: ${String(error)}` },
             { status: 502 },
           ),
         ),
@@ -865,9 +870,9 @@ const tryStartPlanSwitchPortalSession = (input: {
     }).pipe(
       Effect.provide(input.stripeCredsLayer),
       Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
-      Effect.mapError((err) =>
+      Effect.mapError((error) =>
         HttpServerResponse.jsonUnsafe(
-          { error: `Stripe Billing Portal plan switch failed: ${String(err)}` },
+          { error: `Stripe Billing Portal plan switch failed: ${String(error)}` },
           { status: 502 },
         ),
       ),
@@ -963,16 +968,14 @@ export const BillingRoutes = HttpRouter.use(
           );
         }
 
-        const successUrl = resolveSafeAppRedirectUrl(
-          body.successUrl,
-          `/${encodeURIComponent(workspaceId)}/settings/billing?checkout=success`,
-          config.appUrl,
-        );
-        const cancelUrl = resolveSafeAppRedirectUrl(
-          body.cancelUrl,
-          `/${encodeURIComponent(workspaceId)}/settings/billing?checkout=cancelled`,
-          config.appUrl,
-        );
+        const successUrl = resolveSafeAppRedirectUrl(body.successUrl, {
+          fallbackPath: `/${encodeURIComponent(workspaceId)}/settings/billing?checkout=success`,
+          appUrl: config.appUrl,
+        });
+        const cancelUrl = resolveSafeAppRedirectUrl(body.cancelUrl, {
+          fallbackPath: `/${encodeURIComponent(workspaceId)}/settings/billing?checkout=cancelled`,
+          appUrl: config.appUrl,
+        });
 
         if (successUrl === null || cancelUrl === null) {
           return HttpServerResponse.jsonUnsafe(
@@ -987,9 +990,9 @@ export const BillingRoutes = HttpRouter.use(
         const connectedAccounts = yield* store
           .countWorkspaceTokens(workspaceId, "social")
           .pipe(
-            Effect.mapError((err) =>
+            Effect.mapError((error) =>
               HttpServerResponse.jsonUnsafe(
-                { error: `Failed to count connected accounts: ${err.reason}` },
+                { error: `Failed to count connected accounts: ${error.reason}` },
                 { status: 500 },
               ),
             ),
@@ -1031,9 +1034,9 @@ export const BillingRoutes = HttpRouter.use(
             const alreadyPaid = yield* closeLatestCheckout(workspaceId).pipe(
               Effect.provide(activeStripeCreds),
               Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-              Effect.mapError((err) =>
+              Effect.mapError((error) =>
                 HttpServerResponse.jsonUnsafe(
-                  { error: `Failed to close the earlier Stripe Checkout: ${String(err)}` },
+                  { error: `Failed to close the earlier Stripe Checkout: ${String(error)}` },
                   { status: 502 },
                 ),
               ),
@@ -1075,9 +1078,9 @@ export const BillingRoutes = HttpRouter.use(
             }).pipe(
               Effect.provide(activeStripeCreds),
               Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-              Effect.mapError((err) =>
+              Effect.mapError((error) =>
                 HttpServerResponse.jsonUnsafe(
-                  { error: `Stripe Checkout session creation failed: ${String(err)}` },
+                  { error: `Stripe Checkout session creation failed: ${String(error)}` },
                   { status: 502 },
                 ),
               ),
@@ -1106,7 +1109,7 @@ export const BillingRoutes = HttpRouter.use(
           url: session.url,
         });
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withServices,
       ),
     );
@@ -1121,9 +1124,9 @@ export const BillingRoutes = HttpRouter.use(
         yield* store
           .setKeptAccounts(workspaceId, body.accountIds)
           .pipe(
-            Effect.mapError((err) =>
+            Effect.mapError((error) =>
               HttpServerResponse.jsonUnsafe(
-                { error: `Failed to save the accounts to keep: ${err.reason}` },
+                { error: `Failed to save the accounts to keep: ${error.reason}` },
                 { status: 500 },
               ),
             ),
@@ -1140,7 +1143,7 @@ export const BillingRoutes = HttpRouter.use(
 
         return HttpServerResponse.jsonUnsafe({ ok: true });
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withServices,
       ),
     );
@@ -1160,11 +1163,10 @@ export const BillingRoutes = HttpRouter.use(
           Effect.orElseSucceed(() => ({ returnUrl: undefined })),
         );
 
-        const returnUrl = resolveSafeAppRedirectUrl(
-          body.returnUrl,
-          `/${encodeURIComponent(workspaceId)}/settings/billing`,
-          config.appUrl,
-        );
+        const returnUrl = resolveSafeAppRedirectUrl(body.returnUrl, {
+          fallbackPath: `/${encodeURIComponent(workspaceId)}/settings/billing`,
+          appUrl: config.appUrl,
+        });
 
         if (returnUrl === null) {
           return HttpServerResponse.jsonUnsafe(
@@ -1191,9 +1193,9 @@ export const BillingRoutes = HttpRouter.use(
         }).pipe(
           Effect.provide(activeStripeCreds),
           Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-          Effect.mapError((err) =>
+          Effect.mapError((error) =>
             HttpServerResponse.jsonUnsafe(
-              { error: `Stripe Billing Portal creation failed: ${String(err)}` },
+              { error: `Stripe Billing Portal creation failed: ${String(error)}` },
               { status: 502 },
             ),
           ),
@@ -1213,7 +1215,7 @@ export const BillingRoutes = HttpRouter.use(
           url: portalSession.url,
         });
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withServices,
       ),
     );
@@ -1296,9 +1298,9 @@ export const BillingRoutes = HttpRouter.use(
               }).pipe(
                 Effect.provide(activeStripeCreds),
                 Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-                Effect.mapError((err) =>
+                Effect.mapError((error) =>
                   HttpServerResponse.jsonUnsafe(
-                    { error: `Stripe could not complete the withdrawal: ${String(err)}` },
+                    { error: `Stripe could not complete the withdrawal: ${String(error)}` },
                     { status: 502 },
                   ),
                 ),
@@ -1315,10 +1317,10 @@ export const BillingRoutes = HttpRouter.use(
                   tier: "free",
                 })
                 .pipe(
-                  Effect.mapError((err) =>
+                  Effect.mapError((error) =>
                     HttpServerResponse.jsonUnsafe(
                       {
-                        error: `Failed to persist downgraded workspace billing state: ${err.reason}`,
+                        error: `Failed to persist downgraded workspace billing state: ${error.reason}`,
                       },
                       { status: 500 },
                     ),
@@ -1394,7 +1396,7 @@ export const BillingRoutes = HttpRouter.use(
             }),
           );
         }).pipe(
-          Effect.catch((res) => Effect.succeed(res)),
+          Effect.catch((response) => Effect.succeed(response)),
           withServices,
         ),
       ),

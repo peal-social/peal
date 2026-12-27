@@ -194,7 +194,7 @@ const makeSpySnapshotsLayer = (
     PostMetricSnapshot,
     Effect.map(PostMetricSnapshot, (inner) => ({
       ...inner,
-      rewrite: (target, rewrite, opts) => {
+      rewrite: (target, rewrite, options) => {
         if (rewrite._tag === "PruneExpiredOrganicPostMetrics") {
           const id = Schema.is(Schema.String)(target) ? target : target.id;
           rewrittenTargets.push(id);
@@ -203,7 +203,7 @@ const makeSpySnapshotsLayer = (
           }
         }
 
-        return inner.rewrite(target, rewrite, opts);
+        return inner.rewrite(target, rewrite, options);
       },
     })),
   );
@@ -782,8 +782,10 @@ describe.skipIf(postgresUrl.length === 0)(
 
             // Verify ONLY the 5 aged posts received `rw:` rows; fresh + 35d LinkedIn + Workspace B got ZERO
             const rwRows = yield* listRewriteObjects;
-            expect(rwRows.map((r) => r.object).toSorted()).toEqual(
-              expectedRewritten.map((k) => `Peal.PostMetricSnapshotAggregate/${k}`).toSorted(),
+            expect(rwRows.map((row) => row.object).toSorted()).toEqual(
+              expectedRewritten
+                .map((rewrittenId) => `Peal.PostMetricSnapshotAggregate/${rewrittenId}`)
+                .toSorted(),
             );
 
             // Verify event counts: trimmed posts kept their fresh event (1); untouched 35d LinkedIn kept both (2)
@@ -957,7 +959,7 @@ describe.skipIf(postgresUrl.length === 0)(
             expect(liBeforeEvents).toBe(1);
 
             const rwRows = yield* listRewriteObjects;
-            expect(rwRows.map((r) => r.object).toSorted()).toEqual(
+            expect(rwRows.map((row) => row.object).toSorted()).toEqual(
               [
                 `Peal.PostMetricSnapshotAggregate/${liAcc}:li_before_cutoff`,
                 `Peal.PostMetricSnapshotAggregate/${ytAcc}:yt_before_cutoff`,

@@ -1,4 +1,4 @@
-// Checks the platform connections of a real workspace on staging, and can publish to test accounts.
+// Checks the platform connections of a real workspace on staging, and can publish to a Bluesky test account.
 //
 // Usage: PEAL_LIVE_API_KEY=peal_sk_… bun run test:live [--publish]
 //
@@ -23,12 +23,12 @@ import { reportConnections } from "./connector-report.ts";
 const API_URL = "https://staging-api.peal.social";
 
 /**
- * The only accounts this may post to: test accounts nobody follows. Other platforms are connected
- * through real brand or personal accounts, so for those it only reads the connection.
+ * The only account this may post to: a test account nobody follows, where posting is free. Other
+ * platforms cost money per post or are connected through real brand or personal accounts, so for
+ * those it only reads the connection.
  */
 const POSTABLE_HANDLES: ReadonlySet<string> = new Set([
   "bluesky:pealsandbox.bsky.social",
-  "x:peal_social_sb",
 ]);
 
 const PUBLISH_ATTEMPTS = 40;
@@ -200,10 +200,7 @@ const publishTo = (
         post?.status === "published" &&
         Predicate.isString(target?.permalink)
       ) {
-        // X charges for every post it reads, so there the link Peal got back has to do.
-        if (account.platform === "bluesky") {
-          yield* confirmOnBluesky(api, target.permalink, text);
-        }
+        yield* confirmOnBluesky(api, target.permalink, text);
 
         return target.permalink;
       }

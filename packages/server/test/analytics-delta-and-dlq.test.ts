@@ -328,22 +328,22 @@ describe("PR #7 — Strictly separated analytics, 202 backfillPending, /delta sc
 
   test("webhook 8-step backoff, immediate 4xx DLQ quarantine, usage DLQ count, and DLQ replay work end to end", async () => {
     expect(WEBHOOK_RETRY_BACKOFF_SECONDS).toEqual([10, 30, 120, 600, 1800, 3600, 14_400, 54_000]);
-    expect(classifyWebhookDeliveryFailure(404, 1, 8)).toEqual({
+    expect(classifyWebhookDeliveryFailure(404, { attempt: 1, maxAttempts: 8 })).toEqual({
       backoffMs: null,
       quarantineToDlq: true,
       retryable: false,
     });
-    expect(classifyWebhookDeliveryFailure(422, 1, 8)).toEqual({
+    expect(classifyWebhookDeliveryFailure(422, { attempt: 1, maxAttempts: 8 })).toEqual({
       backoffMs: null,
       quarantineToDlq: true,
       retryable: false,
     });
-    expect(classifyWebhookDeliveryFailure(503, 1, 8)).toEqual({
+    expect(classifyWebhookDeliveryFailure(503, { attempt: 1, maxAttempts: 8 })).toEqual({
       backoffMs: 10_000,
       quarantineToDlq: false,
       retryable: true,
     });
-    expect(classifyWebhookDeliveryFailure(503, 8, 8)).toEqual({
+    expect(classifyWebhookDeliveryFailure(503, { attempt: 8, maxAttempts: 8 })).toEqual({
       backoffMs: null,
       quarantineToDlq: true,
       retryable: false,

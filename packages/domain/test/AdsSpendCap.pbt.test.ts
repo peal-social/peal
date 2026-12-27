@@ -21,9 +21,7 @@ describe("Ads spend-ceiling property-based invariants (@anomaly/tear)", () => {
       }) => {
         const blocked = exceedsSpendCeiling(
           { currency: "USD", dailyBudgetCapCents, monthlySpendCeilingCents },
-          proposedDailyBudgetCents,
-          currentMonthSpendCents,
-          remainingDaysInMonth,
+          { currentMonthSpendCents, proposedDailyBudgetCents, remainingDaysInMonth },
         );
 
         const projected = currentMonthSpendCents + proposedDailyBudgetCents * remainingDaysInMonth;

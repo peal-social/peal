@@ -403,10 +403,10 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
           const viewAfterR1 = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
           expect(viewAfterR1?.posts[postId]?.status).toBe("partialFailure");
           expect(
-            viewAfterR1?.posts[postId]?.targets?.find((t) => t.targetId === tgtA)?.status,
+            viewAfterR1?.posts[postId]?.targets?.find((target) => target.targetId === tgtA)?.status,
           ).toBe("published");
           expect(
-            viewAfterR1?.posts[postId]?.targets?.find((t) => t.targetId === tgtB)?.status,
+            viewAfterR1?.posts[postId]?.targets?.find((target) => target.targetId === tgtB)?.status,
           ).toBe("failed");
 
           // Advance clock (within 23h OR past 23h fingerprint TTL) and allow target B to succeed
@@ -427,10 +427,12 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             const viewAfterEdit = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
             expect(viewAfterEdit?.posts[postId]?.status).toBe("draft");
             expect(
-              viewAfterEdit?.posts[postId]?.targets?.find((t) => t.targetId === tgtA)?.status,
+              viewAfterEdit?.posts[postId]?.targets?.find((target) => target.targetId === tgtA)
+                ?.status,
             ).toBe("published");
             expect(
-              viewAfterEdit?.posts[postId]?.targets?.find((t) => t.targetId === tgtB)?.status,
+              viewAfterEdit?.posts[postId]?.targets?.find((target) => target.targetId === tgtB)
+                ?.status,
             ).toBe("pending");
           }
 
@@ -445,14 +447,18 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
           const viewAfterR2 = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
           expect(viewAfterR2?.posts[postId]?.status).toBe("published");
           expect(
-            viewAfterR2?.posts[postId]?.targets?.find((t) => t.targetId === tgtA)?.status,
+            viewAfterR2?.posts[postId]?.targets?.find((target) => target.targetId === tgtA)?.status,
           ).toBe("published");
           expect(
-            viewAfterR2?.posts[postId]?.targets?.find((t) => t.targetId === tgtB)?.status,
+            viewAfterR2?.posts[postId]?.targets?.find((target) => target.targetId === tgtB)?.status,
           ).toBe("published");
 
-          const callsA = harness.calls.filter((c) => c.externalAccountId.startsWith("ext_a_"));
-          const callsB = harness.calls.filter((c) => c.externalAccountId.startsWith("ext_b_"));
+          const callsA = harness.calls.filter((call) =>
+            call.externalAccountId.startsWith("ext_a_"),
+          );
+          const callsB = harness.calls.filter((call) =>
+            call.externalAccountId.startsWith("ext_b_"),
+          );
           expect(callsA).toHaveLength(1);
           expect(callsB).toHaveLength(1);
         }).pipe(Effect.provide(harness.fullLayer));
@@ -574,7 +580,11 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             ttlMs: 23 * 60 * 60 * 1000,
             workspaceId: wsId,
           });
-          yield* store.confirmPublishFingerprint(wsId, socA, fp2);
+          yield* store.confirmPublishFingerprint({
+            workspaceId: wsId,
+            accountRefId: socA,
+            fingerprint: fp2,
+          });
 
           yield* peal.SchedulePost(
             new SchedulePost({
@@ -1230,7 +1240,12 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
 
           // Store recovers -> attempt 2 publishes WITH the media!
           failMediaRead = false;
-          yield* store.failJob(wsId, transientJobId, "retry now", nowMs - 1_000);
+          yield* store.failJob({
+            workspaceId: wsId,
+            jobId: transientJobId,
+            reason: "retry now",
+            retryAtMs: nowMs - 1_000,
+          });
           const transientAttempt2 = yield* runPostDispatchOnce(10);
           expect(transientAttempt2.publishedTargets).toBe(1);
           expect(harness.calls).toHaveLength(1);
@@ -1270,7 +1285,12 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
           );
           yield* waitForJob(harness.runtime, exhaustedJobId);
           // Re-enqueue with maxAttempts = 1 so attempt 1 is the final attempt
-          yield* store.failJob(wsId, exhaustedJobId, "prep", null);
+          yield* store.failJob({
+            workspaceId: wsId,
+            jobId: exhaustedJobId,
+            reason: "prep",
+            retryAtMs: null,
+          });
           yield* store.enqueueJob({
             fingerprint: null,
             id: exhaustedJobId,
@@ -1770,10 +1790,10 @@ describe("PR-08b: Partial-failure target preservation, media persistence & REST 
             const finalView = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
             expect(finalView?.posts[postId]?.status).toBe("published");
             expect(
-              harness.calls.filter((c) => c.externalAccountId.startsWith("ext_a_")),
+              harness.calls.filter((call) => call.externalAccountId.startsWith("ext_a_")),
             ).toHaveLength(1);
             expect(
-              harness.calls.filter((c) => c.externalAccountId.startsWith("ext_b_")),
+              harness.calls.filter((call) => call.externalAccountId.startsWith("ext_b_")),
             ).toHaveLength(1);
 
             // 5. Retrying an unconfirmed target -> 409 CONFLICT

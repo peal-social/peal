@@ -1,32 +1,33 @@
 import type { PealActionMenuItem, PealCodeLang } from "@peal/ui/app";
 import {
   cx,
-  PealActionMenu,
-  PealBadge,
-  PealButton,
-  PealCallout,
-  PealCodeBlock,
-  PealCopyButton,
-  PealCopyField,
-  PealEmptyState,
-  PealIcon,
+  pealActionMenu,
+  pealBadge,
+  pealButton,
+  pealCodeBlock,
+  pealCopyButton,
+  pealCopyField,
+  pealEmptyState,
+  pealIcon,
   pealIcons,
-  PealSettingsGroup,
-  PealSettingsGroupItem,
-  PealSettingsGroupRow,
-  PealTable,
+  pealSettingsGroup,
+  pealSettingsGroupItem,
+  pealSettingsGroupRow,
+  pealTable,
   pealTableRowClass,
-  PealTabs,
-  PealToolbar,
+  pealTabs,
+  pealToolbar,
 } from "@peal/ui/app";
+import * as Array from "effect/Array";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { Html } from "effect/ui/html";
 import type { OAuthGrantRemote } from "../../api/PealBackendClient.ts";
 import { parseLogTimestampMs } from "../../app/AppHelpers.ts";
 import { formatDateTimeInZone } from "../../app/ScheduleTime.ts";
+import type { SectionNoticeContent } from "../../app/views/SectionNotice.ts";
 import type { SampleDeveloperLog, SampleWorkspace } from "../../state/WorkspaceData.ts";
-import { ConnectedAppsCard } from "./ConnectedAppsCard.ts";
+import { connectedAppsCard } from "./ConnectedAppsCard.ts";
 import { webhookEventLabel } from "./WebhookEventCatalog.ts";
 
 type McpClientTab = "claude" | "cursor" | "codex" | "generic";
@@ -84,6 +85,8 @@ const isLogStatusFilter = (value: string): value is DevLogStatusFilter =>
   value === "all" || value === "2xx" || value === "errors";
 
 interface DeveloperApiKeysViewOptions<M> {
+  /** Shown instead of "No API keys yet" when the keys haven't loaded. */
+  readonly notice?: SectionNoticeContent<M>;
   readonly onCloseMenus: M;
   readonly onOpenCreateApiKeyModal: M;
   readonly onRevokeApiKey: (keyId: string) => M;
@@ -95,14 +98,15 @@ interface DeveloperApiKeysViewOptions<M> {
 const API_KEYS_GRID_CLASS = "md:grid-cols-[minmax(0,1fr)_11rem_7rem_2rem]";
 
 /** `/:workspace/settings/api-keys`: one row per key. The full key is shown once, when it's made. */
-export const DeveloperApiKeysSettingsView = <M>(
+export const developerApiKeysSettingsView = <M>(
   h: Html.H<M>,
   options: DeveloperApiKeysViewOptions<M>,
 ) =>
   options.workspace.apiKeys.length === 0
-    ? PealEmptyState(h, {
+    ? (options.notice ??
+      pealEmptyState(h, {
         action: [
-          PealButton(h, {
+          pealButton(h, {
             children: ["Create API key"],
             onPress: options.onOpenCreateApiKeyModal,
             variant: "secondary",
@@ -111,8 +115,8 @@ export const DeveloperApiKeysSettingsView = <M>(
         description: "Keys work with the API, the CLI, and the SDKs.",
         icon: pealIcons.keyRound,
         title: "No API keys yet",
-      })
-    : PealTable(h, {
+      }))
+    : pealTable(h, {
         children: options.workspace.apiKeys.map((apiKey) =>
           h.div
             .key(apiKey.id)
@@ -136,8 +140,9 @@ export const DeveloperApiKeysSettingsView = <M>(
                 .class("tabular-nums text-gray-500 dark:text-obsidian-400")
                 .children(apiKey.lastUsedAt),
               h.div.class("flex justify-end max-md:ml-auto").children(
-                PealActionMenu(h, {
+                pealActionMenu(h, {
                   ariaLabel: `Actions for ${apiKey.name}`,
+                  key: `api-key-menu-${apiKey.id}`,
                   items: [
                     {
                       danger: true,
@@ -158,6 +163,8 @@ export const DeveloperApiKeysSettingsView = <M>(
       });
 
 interface DeveloperOAuthAppsViewOptions<M> {
+  /** Shown instead of "No OAuth apps yet" when the apps haven't loaded. */
+  readonly notice?: SectionNoticeContent<M>;
   /** Undefined in the demo, which has no consent page. */
   readonly connectedApps?: {
     readonly error: string | null;
@@ -178,25 +185,26 @@ interface DeveloperOAuthAppsViewOptions<M> {
 const OAUTH_GRID_CLASS = "md:grid-cols-[minmax(0,1fr)_16rem_2rem]";
 
 /** `/:workspace/settings/oauth-apps`: apps registered here, then the apps people let in. */
-export const DeveloperOAuthAppsSettingsView = <M>(
+export const developerOAuthAppsSettingsView = <M>(
   h: Html.H<M>,
   options: DeveloperOAuthAppsViewOptions<M>,
 ) =>
   h.div.class("space-y-8").children(
     options.workspace.oauthApps.length === 0
-      ? PealEmptyState(h, {
-          action: [
-            PealButton(h, {
-              children: ["Register app"],
-              onPress: options.onOpenRegisterOAuthModal,
-              variant: "secondary",
-            }),
-          ],
-          description: "For an app that signs people in to this workspace. MCP doesn't need one.",
-          icon: pealIcons.appWindow,
-          title: "No OAuth apps yet",
-        })
-      : PealTable(h, {
+      ? (options.notice ??
+          pealEmptyState(h, {
+            action: [
+              pealButton(h, {
+                children: ["Register app"],
+                onPress: options.onOpenRegisterOAuthModal,
+                variant: "secondary",
+              }),
+            ],
+            description: "For an app that signs people in to this workspace. MCP doesn't need one.",
+            icon: pealIcons.appWindow,
+            title: "No OAuth apps yet",
+          }))
+      : pealTable(h, {
           children: options.workspace.oauthApps.map((app) =>
             h.div
               .key(app.id)
@@ -211,7 +219,7 @@ export const DeveloperOAuthAppsSettingsView = <M>(
                         h.p
                           .class("truncate font-medium text-gray-950 dark:text-white")
                           .children(app.name),
-                        app.status !== "active" && PealBadge(h, { label: "Revoked" }),
+                        app.status !== "active" && pealBadge(h, { label: "Revoked" }),
                       ),
                     h.p
                       .attr("title", app.scopes.join(", "))
@@ -222,15 +230,16 @@ export const DeveloperOAuthAppsSettingsView = <M>(
                   h.span
                     .class("truncate font-mono text-xs text-gray-500 dark:text-obsidian-400")
                     .children(app.clientId),
-                  PealCopyButton(h, {
+                  pealCopyButton(h, {
                     ariaLabel: `Copy client ID for ${app.name}`,
                     copied: options.copiedFieldId === `oauth-${app.id}`,
                     onCopy: options.onCopyClientId(app.id, app.clientId),
                   }),
                 ),
                 h.div.class("flex justify-end max-md:ml-auto").children(
-                  PealActionMenu(h, {
+                  pealActionMenu(h, {
                     ariaLabel: `Actions for ${app.name}`,
+                    key: `oauth-app-menu-${app.id}`,
                     items: [
                       ...(app.status === "active"
                         ? [
@@ -259,7 +268,7 @@ export const DeveloperOAuthAppsSettingsView = <M>(
           gridClassName: OAUTH_GRID_CLASS,
         }),
     options.connectedApps !== undefined &&
-      ConnectedAppsCard(h, {
+      connectedAppsCard(h, {
         emptyText: "No app or agent has access to this workspace.",
         error: options.connectedApps.error,
         grants: options.connectedApps.grants,
@@ -279,14 +288,14 @@ interface DeveloperMcpViewOptions<M> {
 }
 
 /** `/:workspace/settings/mcp`: the server address, and the setup for each client. */
-export const DeveloperMcpSettingsView = <M>(h: Html.H<M>, options: DeveloperMcpViewOptions<M>) => {
+export const developerMcpSettingsView = <M>(h: Html.H<M>, options: DeveloperMcpViewOptions<M>) => {
   const endpointUrl = options.mcpUrl ?? mcpEndpointUrl;
 
-  return PealSettingsGroup(h, {
+  return pealSettingsGroup(h, {
     children: [
-      PealSettingsGroupItem(h, {
+      pealSettingsGroupItem(h, {
         children: [
-          PealCopyField(h, {
+          pealCopyField(h, {
             copied: options.copiedFieldId === "mcp-endpoint",
             hideLabel: true,
             id: "mcp-endpoint",
@@ -298,11 +307,11 @@ export const DeveloperMcpSettingsView = <M>(h: Html.H<M>, options: DeveloperMcpV
         description: "Your client opens Peal so you can sign in.",
         title: "Server URL",
       }),
-      PealSettingsGroupRow(h, {
+      pealSettingsGroupRow(h, {
         children: [
           h.div.class("flex items-center justify-between gap-2").children(
             h.div.class("min-w-0 overflow-x-auto").children(
-              PealTabs(h, {
+              pealTabs(h, {
                 active: options.activeClient,
                 ariaLabel: "MCP client",
                 items: [
@@ -314,13 +323,14 @@ export const DeveloperMcpSettingsView = <M>(h: Html.H<M>, options: DeveloperMcpV
                 onSelect: options.onSelectClient,
               }),
             ),
-            PealCopyButton(h, {
+            pealCopyButton(h, {
               ariaLabel: "Copy config",
               copied: options.copiedFieldId === "mcp-snippet",
               onCopy: options.onCopySnippet,
             }),
           ),
-          PealCodeBlock(h, {
+          pealCodeBlock(h, {
+            className: "dark:bg-obsidian-950",
             code: buildMcpSnippets(endpointUrl)[options.activeClient],
             lang: mcpSnippetLangs[options.activeClient],
           }),
@@ -332,6 +342,8 @@ export const DeveloperMcpSettingsView = <M>(h: Html.H<M>, options: DeveloperMcpV
 };
 
 interface DeveloperWebhooksViewOptions<M> {
+  /** Shown instead of "No webhooks yet" when the webhooks haven't loaded. */
+  readonly notice?: SectionNoticeContent<M>;
   readonly isLiveMode?: boolean;
   readonly onCloseMenus: M;
   readonly onCopySigningSecret: (webhookId: string) => M;
@@ -389,34 +401,31 @@ const buildWebhookMenuItems = <M>(
 ];
 
 /** `/:workspace/settings/webhooks`: one row per endpoint, with how its last delivery went. */
-export const DeveloperWebhooksSettingsView = <M>(
+export const developerWebhooksSettingsView = <M>(
   h: Html.H<M>,
   options: DeveloperWebhooksViewOptions<M>,
 ) => {
-  const { webhooks, webhooksSynced } = options.workspace;
+  const { webhooks } = options.workspace;
 
   if (webhooks.length === 0) {
-    return options.isLiveMode === true && webhooksSynced !== true
-      ? PealCallout(h, {
-          body: "Only workspace owners can see them.",
-          title: "Webhooks unavailable",
-          tone: "info",
-        })
-      : PealEmptyState(h, {
-          action: [
-            PealButton(h, {
-              children: ["Create webhook"],
-              onPress: options.onOpenCreateWebhookModal,
-              variant: "secondary",
-            }),
-          ],
-          description: "Get a signed request when something happens in Peal.",
-          icon: pealIcons.webhook,
-          title: "No webhooks yet",
-        });
+    return (
+      options.notice ??
+      pealEmptyState(h, {
+        action: [
+          pealButton(h, {
+            children: ["Create webhook"],
+            onPress: options.onOpenCreateWebhookModal,
+            variant: "secondary",
+          }),
+        ],
+        description: "Get a signed request when something happens in Peal.",
+        icon: pealIcons.webhook,
+        title: "No webhooks yet",
+      })
+    );
   }
 
-  return PealTable(h, {
+  return pealTable(h, {
     children: webhooks.map((hook) =>
       h.div
         .key(hook.id)
@@ -432,7 +441,8 @@ export const DeveloperWebhooksSettingsView = <M>(
                     .attr("title", hook.url)
                     .class("truncate font-medium text-gray-950 dark:text-white")
                     .children(hook.url),
-                  !hook.active && PealBadge(h, { label: "Paused" }),
+                  !hook.active && pealBadge(h, { label: "Paused" }),
+                  hook.replaced === true && pealBadge(h, { label: "Old secret", tone: "yellow" }),
                 ),
               h.p
                 .attr("title", hook.events.join(", "))
@@ -450,9 +460,11 @@ export const DeveloperWebhooksSettingsView = <M>(
               hook.lastDeliveryStatus === "" ? "Nothing sent yet" : hook.lastDeliveryStatus,
             ),
           h.div.class("flex justify-end max-md:ml-auto").children(
-            PealActionMenu(h, {
+            pealActionMenu(h, {
               ariaLabel: `Actions for ${hook.url}`,
               items: buildWebhookMenuItems(options, hook),
+              // Two endpoints can share an address, and the label is the key otherwise.
+              key: `webhook-menu-${hook.id}`,
               onClose: options.onCloseMenus,
               onToggle: options.onToggleRowMenu(`wh-${hook.id}`),
               open: options.openRowMenuId === `wh-${hook.id}`,
@@ -466,6 +478,8 @@ export const DeveloperWebhooksSettingsView = <M>(
 };
 
 interface DeveloperLogsViewOptions<M> {
+  /** Shown instead of "No logs yet" when the logs haven't loaded. */
+  readonly notice?: SectionNoticeContent<M>;
   readonly copiedFieldId: string | null;
   readonly expandedLogId: string | null;
   readonly kindFilter: DevLogKindFilter;
@@ -474,17 +488,22 @@ interface DeveloperLogsViewOptions<M> {
   readonly onChangeStatusFilter: (status: DevLogStatusFilter) => M;
   readonly onClearFilters: M;
   readonly onCloseMenus: M;
-  readonly onCopyLogPayload: (fieldId: string, label: string, payload: string) => M;
+  readonly onCopyLogPayload: (copied: {
+    readonly fieldId: string;
+    readonly label: string;
+    readonly payload: string;
+  }) => M;
   readonly onToggleExpandLog: (logId: string) => M;
   readonly searchQuery: string;
   readonly statusFilter: DevLogStatusFilter;
   readonly workspace: SampleWorkspace;
 }
 
-const LOGS_GRID_CLASS = "md:grid-cols-[minmax(0,1fr)_10rem_4rem_5rem_10rem_1rem]";
+const LOGS_GRID_CLASS =
+  "md:grid-cols-[minmax(0,1fr)_9rem_3rem_4rem_8.5rem_1rem] xl:grid-cols-[minmax(0,1fr)_10rem_4rem_5rem_10rem_1rem]";
 
 /** `/:workspace/settings/logs`: API requests and webhook deliveries. A row opens its payloads. */
-export const DeveloperLogsSettingsView = <M>(
+export const developerLogsSettingsView = <M>(
   h: Html.H<M>,
   options: DeveloperLogsViewOptions<M>,
 ) => {
@@ -523,10 +542,13 @@ export const DeveloperLogsSettingsView = <M>(
       right.id.localeCompare(left.id),
   );
   const hasLogs = options.workspace.developerLogs.length > 0;
+  if (!hasLogs && options.notice !== undefined && options.notice !== null) {
+    return options.notice;
+  }
 
   return h.div.class("space-y-6").children(
     hasLogs &&
-      PealToolbar(h, {
+      pealToolbar(h, {
         filters: [
           {
             id: "dev-logs-kind",
@@ -558,12 +580,13 @@ export const DeveloperLogsSettingsView = <M>(
           value: options.searchQuery,
         },
       }),
-    sorted.length === 0
-      ? PealEmptyState(h, {
+    Array.match(sorted, {
+      onEmpty: () =>
+        pealEmptyState(h, {
           ...(hasLogs
             ? {
                 action: [
-                  PealButton(h, {
+                  pealButton(h, {
                     children: ["Clear filters"],
                     onPress: options.onClearFilters,
                     variant: "secondary",
@@ -573,8 +596,9 @@ export const DeveloperLogsSettingsView = <M>(
             : { description: "API requests and webhook deliveries show up here." }),
           icon: pealIcons.scrollText,
           title: hasLogs ? "No matching logs" : "No logs yet",
-        })
-      : PealTable(h, {
+        }),
+      onNonEmpty: () =>
+        pealTable(h, {
           children: sorted.map((entry) => {
             const expanded = options.expandedLogId === entry.id;
 
@@ -606,21 +630,25 @@ export const DeveloperLogsSettingsView = <M>(
                     .class("tabular-nums text-gray-500 dark:text-obsidian-400")
                     .children(`${String(entry.latencyMs)} ms`),
                   h.span
-                    .class(
-                      "min-w-0 truncate tabular-nums text-gray-500 max-md:flex-1 md:text-right dark:text-obsidian-400",
-                    )
+                    .class("flex flex-1 items-center justify-between gap-3 md:contents")
                     .children(
-                      formatDateTimeInZone(
-                        entry.timestamp,
-                        options.workspace.timezone,
-                        entry.timestamp,
+                      h.span
+                        .class(
+                          "whitespace-nowrap tabular-nums text-gray-500 md:text-right dark:text-obsidian-400",
+                        )
+                        .children(
+                          formatDateTimeInZone(
+                            entry.timestamp,
+                            options.workspace.timezone,
+                            entry.timestamp,
+                          ),
+                        ),
+                      pealIcon(
+                        h,
+                        expanded ? pealIcons.chevronUp : pealIcons.chevronDown,
+                        "h-4 w-4 shrink-0 text-gray-500 dark:text-obsidian-400",
                       ),
                     ),
-                  PealIcon(
-                    h,
-                    expanded ? pealIcons.chevronUp : pealIcons.chevronDown,
-                    "h-4 w-4 text-gray-500 max-md:ml-auto dark:text-obsidian-400",
-                  ),
                 ),
               expanded &&
                 h.div
@@ -633,17 +661,17 @@ export const DeveloperLogsSettingsView = <M>(
                         h.p
                           .class("text-sm text-gray-500 dark:text-obsidian-400")
                           .children("Request payload"),
-                        PealCopyButton(h, {
+                        pealCopyButton(h, {
                           ariaLabel: `Copy request payload for ${entry.id}`,
                           copied: options.copiedFieldId === `req-${entry.id}`,
-                          onCopy: options.onCopyLogPayload(
-                            `req-${entry.id}`,
-                            "Request payload",
-                            entry.requestSummary,
-                          ),
+                          onCopy: options.onCopyLogPayload({
+                            fieldId: `req-${entry.id}`,
+                            label: "Request payload",
+                            payload: entry.requestSummary,
+                          }),
                         }),
                       ),
-                      PealCodeBlock(h, {
+                      pealCodeBlock(h, {
                         className: "rounded-md",
                         code: formatJsonPayload(entry.requestSummary),
                         lang: "json",
@@ -655,17 +683,17 @@ export const DeveloperLogsSettingsView = <M>(
                         h.p
                           .class("text-sm text-gray-500 dark:text-obsidian-400")
                           .children("Response body"),
-                        PealCopyButton(h, {
+                        pealCopyButton(h, {
                           ariaLabel: `Copy response body for ${entry.id}`,
                           copied: options.copiedFieldId === `res-${entry.id}`,
-                          onCopy: options.onCopyLogPayload(
-                            `res-${entry.id}`,
-                            "Response body",
-                            entry.responseSummary,
-                          ),
+                          onCopy: options.onCopyLogPayload({
+                            fieldId: `res-${entry.id}`,
+                            label: "Response body",
+                            payload: entry.responseSummary,
+                          }),
                         }),
                       ),
-                      PealCodeBlock(h, {
+                      pealCodeBlock(h, {
                         className: "rounded-md",
                         code: formatJsonPayload(entry.responseSummary),
                         lang: "json",
@@ -685,5 +713,6 @@ export const DeveloperLogsSettingsView = <M>(
           ],
           gridClassName: LOGS_GRID_CLASS,
         }),
+    }),
   );
 };

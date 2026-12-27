@@ -11,7 +11,7 @@ import { majorDecimalToMinorUnits, microsToMinorUnits, minorUnitsToMicros } from
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
-import type { AdNetworkAdapter, RollbackAdChangeInput } from "./AdAdapter.ts";
+import type { AdCredentials, AdNetworkAdapter, RollbackAdChangeInput } from "./AdAdapter.ts";
 import {
   AdAdapterError,
   classifyAdAdapterError,
@@ -117,7 +117,7 @@ const searchGoogleAdsAllPages = (input: {
     let pageToken: string | undefined;
 
     for (let page = 0; page < 100; page += 1) {
-      const res = yield* searchCustomersGoogleAds({
+      const response = yield* searchCustomersGoogleAds({
         customerId: input.customerId,
         ...(input.loginCustomerId !== undefined ? { loginCustomerId: input.loginCustomerId } : {}),
         ...(pageToken !== undefined ? { pageToken } : {}),
@@ -125,12 +125,12 @@ const searchGoogleAdsAllPages = (input: {
       }).pipe(
         Effect.provide(input.creds),
         Effect.provideService(HttpClient.HttpClient, input.httpClient),
-        Effect.mapError((err) => classifyAdAdapterError("google", err)),
+        Effect.mapError((error) => classifyAdAdapterError("google", error)),
       );
-      for (const row of res.results ?? []) {
+      for (const row of response.results ?? []) {
         allRows.push(row);
       }
-      const nextToken = res.nextPageToken?.trim();
+      const nextToken = response.nextPageToken?.trim();
       if (nextToken === undefined || nextToken.length === 0 || nextToken === pageToken) {
         break;
       }
@@ -244,12 +244,17 @@ const buildGoogleDailyRow = (input: {
   ];
 };
 
-const validateOwnedResource = (
-  pattern: RegExp,
-  resourceName: string,
-  expectedCustomerId: string,
-  label: string,
-): Effect.Effect<string, AdAdapterError> => {
+const validateOwnedResource = ({
+  pattern,
+  resourceName,
+  expectedCustomerId,
+  label,
+}: {
+  readonly pattern: RegExp;
+  readonly resourceName: string;
+  readonly expectedCustomerId: string;
+  readonly label: string;
+}): Effect.Effect<string, AdAdapterError> => {
   const match = pattern.exec(resourceName);
   if (match === null) {
     return Effect.fail(
@@ -274,7 +279,7 @@ const validateOwnedResource = (
   return Effect.succeed(resourceName);
 };
 
-/** The customer account a change is written to, and how to reach it. */
+/** The customer account a call reads or changes, and how to reach it. */
 interface GoogleAdsConnection {
   readonly creds: ReturnType<typeof GcpCredentials.fromAccessToken>;
   readonly customerId: string;
@@ -289,12 +294,12 @@ const removeCreatedCriterion = Effect.fnUntraced(function* (
 ) {
   const { creds, customerId, httpClient, loginCustomerId } = connection;
   const criterionResourceName = input.previousValueSnapshot.slice("removeCriterion:".length);
-  yield* validateOwnedResource(
-    GOOGLE_CRITERION_RESOURCE_RE,
-    criterionResourceName,
-    customerId,
-    "criterion",
-  );
+  yield* validateOwnedResource({
+    pattern: GOOGLE_CRITERION_RESOURCE_RE,
+    resourceName: criterionResourceName,
+    expectedCustomerId: customerId,
+    label: "criterion",
+  });
 
   yield* runAdDistilled(
     "google",
@@ -327,20 +332,19 @@ const restoreCampaignBudget = Effect.fnUntraced(function* (
     });
   }
 
-  yield* validateOwnedResource(
-    GOOGLE_BUDGET_RESOURCE_RE,
-    budgetResourceName,
-    customerId,
-    "campaignBudget",
-  );
+  yield* validateOwnedResource({
+    pattern: GOOGLE_BUDGET_RESOURCE_RE,
+    resourceName: budgetResourceName,
+    expectedCustomerId: customerId,
+    label: "campaignBudget",
+  });
   if (input.maxDailyBudgetCents !== undefined) {
     const currency = yield* requireAdCurrency("google", input.credentials.currency);
-    yield* requireRollbackWithinLimit(
-      "google",
-      microsToMinor(amountMicros, currency),
-      input.maxDailyBudgetCents,
+    yield* requireRollbackWithinLimit("google", {
+      restoredDailyBudgetCents: microsToMinor(amountMicros, currency),
+      maxDailyBudgetCents: input.maxDailyBudgetCents,
       currency,
-    );
+    });
   }
 
   yield* runAdDistilled(
@@ -370,12 +374,12 @@ const restoreCampaignStatus = Effect.fnUntraced(function* (
   status: "ENABLED" | "PAUSED",
 ) {
   const { creds, customerId, httpClient, loginCustomerId } = connection;
-  const campaignRef = yield* validateOwnedResource(
-    GOOGLE_CAMPAIGN_RESOURCE_RE,
-    input.targetRef,
-    customerId,
-    "campaign",
-  );
+  const campaignRef = yield* validateOwnedResource({
+    pattern: GOOGLE_CAMPAIGN_RESOURCE_RE,
+    resourceName: input.targetRef,
+    expectedCustomerId: customerId,
+    label: "campaign",
+  });
   if (status === "ENABLED" && input.maxDailyBudgetCents !== undefined) {
     const currency = yield* requireAdCurrency("google", input.credentials.currency);
     const [row] = yield* searchGoogleAdsAllPages({
@@ -386,12 +390,12 @@ const restoreCampaignStatus = Effect.fnUntraced(function* (
       query: `SELECT campaign.resource_name, campaign_budget.amount_micros FROM campaign WHERE campaign.resource_name = '${campaignRef}'`,
     });
     const amountMicros = row?.campaignBudget?.amountMicros;
-    yield* requireRollbackWithinLimit(
-      "google",
-      amountMicros === undefined ? null : microsToMinor(amountMicros, currency),
-      input.maxDailyBudgetCents,
+    yield* requireRollbackWithinLimit("google", {
+      restoredDailyBudgetCents:
+        amountMicros === undefined ? null : microsToMinor(amountMicros, currency),
+      maxDailyBudgetCents: input.maxDailyBudgetCents,
       currency,
-    );
+    });
   }
 
   yield* runAdDistilled(
@@ -453,6 +457,16 @@ export const makeGoogleAdsAdapter = (
           }),
         );
 
+  const connectTo = (
+    credentials: AdCredentials,
+  ): Effect.Effect<GoogleAdsConnection, AdAdapterError> =>
+    Effect.map(resolveHttpClient(), (httpClient) => ({
+      creds: GcpCredentials.fromAccessToken({ accessToken: credentials.accessToken }),
+      customerId: credentials.externalAccountId.replaceAll("-", ""),
+      httpClient,
+      loginCustomerId: credentials.loginCustomerId?.replaceAll("-", ""),
+    }));
+
   return {
     applyAndVerify: Effect.fn(
       function* (input) {
@@ -466,13 +480,13 @@ export const makeGoogleAdsAdapter = (
 
         const httpClient = yield* resolveHttpClient();
         const customerId = input.credentials.externalAccountId.replaceAll("-", "");
-        const campaignRef = yield* validateOwnedResource(
-          GOOGLE_CAMPAIGN_RESOURCE_RE,
-          input.targetRef,
-          customerId,
-          "campaign",
-        );
-        const creds = GcpCredentials.fromAccessToken({
+        const campaignRef = yield* validateOwnedResource({
+          pattern: GOOGLE_CAMPAIGN_RESOURCE_RE,
+          resourceName: input.targetRef,
+          expectedCustomerId: customerId,
+          label: "campaign",
+        });
+        const credentials = GcpCredentials.fromAccessToken({
           accessToken: input.credentials.accessToken,
         });
         const loginCustomerId = input.credentials.loginCustomerId?.replaceAll("-", "");
@@ -481,7 +495,10 @@ export const makeGoogleAdsAdapter = (
           customerId,
           ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
           query: `SELECT campaign.resource_name, campaign.status, campaign_budget.resource_name, campaign_budget.amount_micros FROM campaign WHERE campaign.resource_name = '${campaignRef}'`,
-        }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+        }).pipe(
+          Effect.provide(credentials),
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+        );
 
         const beforeRow = beforeRes.results?.[0];
         let previousValueSnapshot = beforeRow?.campaign?.status ?? "PAUSED";
@@ -491,7 +508,7 @@ export const makeGoogleAdsAdapter = (
         if (input.kind === "addNegativeKeyword") {
           const created = yield* runAdDistilled(
             "google",
-            creds,
+            credentials,
             httpClient,
             mutateCustomersCampaignCriteria({
               customerId,
@@ -520,12 +537,12 @@ export const makeGoogleAdsAdapter = (
             });
           }
 
-          yield* validateOwnedResource(
-            GOOGLE_CRITERION_RESOURCE_RE,
-            criterionResourceName,
-            customerId,
-            "criterion",
-          );
+          yield* validateOwnedResource({
+            pattern: GOOGLE_CRITERION_RESOURCE_RE,
+            resourceName: criterionResourceName,
+            expectedCustomerId: customerId,
+            label: "criterion",
+          });
           createdCriterionResourceName = criterionResourceName;
           previousValueSnapshot = `removeCriterion:${criterionResourceName}`;
         } else if (input.kind === "updateBudget") {
@@ -539,12 +556,12 @@ export const makeGoogleAdsAdapter = (
             });
           }
 
-          yield* validateOwnedResource(
-            GOOGLE_BUDGET_RESOURCE_RE,
-            budgetResourceName,
-            customerId,
-            "campaignBudget",
-          );
+          yield* validateOwnedResource({
+            pattern: GOOGLE_BUDGET_RESOURCE_RE,
+            resourceName: budgetResourceName,
+            expectedCustomerId: customerId,
+            label: "campaignBudget",
+          });
 
           const prevMicros = beforeRow?.campaignBudget?.amountMicros;
           if (prevMicros === undefined || !DIGITS_ONLY_RE.test(prevMicros)) {
@@ -574,7 +591,7 @@ export const makeGoogleAdsAdapter = (
 
           yield* runAdDistilled(
             "google",
-            creds,
+            credentials,
             httpClient,
             mutateCustomersCampaignBudgets({
               customerId,
@@ -622,7 +639,7 @@ export const makeGoogleAdsAdapter = (
 
           yield* runAdDistilled(
             "google",
-            creds,
+            credentials,
             httpClient,
             mutateCustomersCampaigns({
               customerId,
@@ -645,7 +662,10 @@ export const makeGoogleAdsAdapter = (
             customerId,
             ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
             query: `SELECT campaign_criterion.resource_name, campaign_criterion.keyword.text, campaign_criterion.negative FROM campaign_criterion WHERE campaign_criterion.resource_name = '${createdCriterionResourceName}'`,
-          }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+          }).pipe(
+            Effect.provide(credentials),
+            Effect.provideService(HttpClient.HttpClient, httpClient),
+          );
 
           const criterionRow = afterCriterionRes.results?.[0]?.campaignCriterion;
           const verifiedText = criterionRow?.keyword?.text;
@@ -672,7 +692,10 @@ export const makeGoogleAdsAdapter = (
           customerId,
           ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
           query: `SELECT campaign.resource_name, campaign.status, campaign_budget.amount_micros FROM campaign WHERE campaign.resource_name = '${campaignRef}'`,
-        }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
+        }).pipe(
+          Effect.provide(credentials),
+          Effect.provideService(HttpClient.HttpClient, httpClient),
+        );
 
         const afterRow = afterRes.results?.[0];
         let liveVerifiedValue = "";
@@ -695,18 +718,15 @@ export const makeGoogleAdsAdapter = (
           previousValueSnapshot,
         };
       },
-      Effect.mapError((err) => classifyAdAdapterError("google", err)),
+      Effect.mapError((error) => classifyAdAdapterError("google", error)),
       Effect.tapError(recordAdAdapterErrorMetric),
     ),
 
     fetchRunningBudgets: Effect.fn(function* (credentials) {
       const currency = yield* requireAdCurrency("google", credentials.currency);
-      const httpClient = yield* resolveHttpClient();
+      const connection = yield* connectTo(credentials);
       const rows = yield* searchGoogleAdsAllPages({
-        creds: GcpCredentials.fromAccessToken({ accessToken: credentials.accessToken }),
-        customerId: credentials.externalAccountId.replaceAll("-", ""),
-        httpClient,
-        loginCustomerId: credentials.loginCustomerId?.replaceAll("-", ""),
+        ...connection,
         query:
           "SELECT campaign.resource_name, campaign_budget.resource_name, campaign_budget.amount_micros FROM campaign WHERE campaign.status = 'ENABLED' AND campaign.serving_status != 'ENDED'",
       });
@@ -730,24 +750,18 @@ export const makeGoogleAdsAdapter = (
     }, Effect.tapError(recordAdAdapterErrorMetric)),
 
     fetchAccountCurrency: Effect.fn(function* (credentials) {
-      const httpClient = yield* resolveHttpClient();
-      const creds = GcpCredentials.fromAccessToken({
-        accessToken: credentials.accessToken,
-      });
-      const customerId = credentials.externalAccountId.replaceAll("-", "");
-      const loginCustomerId = credentials.loginCustomerId?.replaceAll("-", "");
-
-      const res = yield* searchCustomersGoogleAds({
+      const { creds, customerId, httpClient, loginCustomerId } = yield* connectTo(credentials);
+      const response = yield* searchCustomersGoogleAds({
         customerId,
         ...(loginCustomerId !== undefined ? { loginCustomerId } : {}),
         query: "SELECT customer.currency_code FROM customer LIMIT 1",
       }).pipe(
         Effect.provide(creds),
         Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.mapError((err) => classifyAdAdapterError("google", err)),
+        Effect.mapError((error) => classifyAdAdapterError("google", error)),
       );
 
-      return normalizeAdCurrency(res.results?.[0]?.customer?.currencyCode) ?? null;
+      return normalizeAdCurrency(response.results?.[0]?.customer?.currencyCode) ?? null;
     }, Effect.tapError(recordAdAdapterErrorMetric)),
 
     fetchCampaignSnapshots: Effect.fn(function* ({
@@ -756,28 +770,23 @@ export const makeGoogleAdsAdapter = (
       credentials,
     }) {
       const currency = yield* requireAdCurrency("google", credentials.currency);
-      const httpClient = yield* resolveHttpClient();
-      const creds = GcpCredentials.fromAccessToken({
-        accessToken: credentials.accessToken,
-      });
-      const customerId = credentials.externalAccountId.replaceAll("-", "");
-      const loginCustomerId = credentials.loginCustomerId?.replaceAll("-", "");
+      const connection = yield* connectTo(credentials);
       const filteredAction = yield* parseGoogleConversionFilter(conversionAction);
-
-      const searchPages = (query: string) =>
-        searchGoogleAdsAllPages({ creds, customerId, httpClient, loginCustomerId, query });
 
       // Run true month-to-date (`THIS_MONTH`) traffic/cost query and optional conversion-action
       // query concurrently (GAQL prohibits combining both in one SELECT).
-      const mainQuery = searchPages(
-        "SELECT campaign.id, campaign.name, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value, metrics.all_conversions FROM campaign WHERE segments.date DURING THIS_MONTH",
-      );
+      const mainQuery = searchGoogleAdsAllPages({
+        ...connection,
+        query:
+          "SELECT campaign.id, campaign.name, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value, metrics.all_conversions FROM campaign WHERE segments.date DURING THIS_MONTH",
+      });
 
       const convQuery =
         filteredAction !== null
-          ? searchPages(
-              `SELECT campaign.id, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date DURING THIS_MONTH AND segments.conversion_action_name = '${filteredAction}'`,
-            ).pipe(
+          ? searchGoogleAdsAllPages({
+              ...connection,
+              query: `SELECT campaign.id, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date DURING THIS_MONTH AND segments.conversion_action_name = '${filteredAction}'`,
+            }).pipe(
               Effect.mapError(
                 (classified) =>
                   new AdAdapterError({
@@ -841,28 +850,22 @@ export const makeGoogleAdsAdapter = (
       since,
       until,
     }) {
-      const range = yield* validateDailyMetricRange("google", since, until);
+      const range = yield* validateDailyMetricRange("google", { since, until });
       const currency = yield* requireAdCurrency("google", credentials.currency);
-      const httpClient = yield* resolveHttpClient();
-      const creds = GcpCredentials.fromAccessToken({
-        accessToken: credentials.accessToken,
-      });
-      const customerId = credentials.externalAccountId.replaceAll("-", "");
-      const loginCustomerId = credentials.loginCustomerId?.replaceAll("-", "");
+      const connection = yield* connectTo(credentials);
       const filteredAction = yield* parseGoogleConversionFilter(conversionAction);
 
-      const searchPages = (query: string) =>
-        searchGoogleAdsAllPages({ creds, customerId, httpClient, loginCustomerId, query });
-
-      const mainQuery = searchPages(
-        `SELECT campaign.id, campaign.name, segments.date, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value, metrics.all_conversions FROM campaign WHERE segments.date BETWEEN '${range.since}' AND '${range.until}'`,
-      );
+      const mainQuery = searchGoogleAdsAllPages({
+        ...connection,
+        query: `SELECT campaign.id, campaign.name, segments.date, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions, metrics.conversions_value, metrics.all_conversions FROM campaign WHERE segments.date BETWEEN '${range.since}' AND '${range.until}'`,
+      });
 
       const convQuery =
         filteredAction !== null
-          ? searchPages(
-              `SELECT campaign.id, segments.date, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date BETWEEN '${range.since}' AND '${range.until}' AND segments.conversion_action_name = '${filteredAction}'`,
-            ).pipe(
+          ? searchGoogleAdsAllPages({
+              ...connection,
+              query: `SELECT campaign.id, segments.date, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date BETWEEN '${range.since}' AND '${range.until}' AND segments.conversion_action_name = '${filteredAction}'`,
+            }).pipe(
               Effect.mapError(
                 (classified) =>
                   new AdAdapterError({
@@ -898,19 +901,15 @@ export const makeGoogleAdsAdapter = (
     readCampaignBudget: Effect.fn(
       function* ({ credentials, targetRef }) {
         const currency = yield* requireAdCurrency("google", credentials.currency);
-        const httpClient = yield* resolveHttpClient();
-        const customerId = credentials.externalAccountId.replaceAll("-", "");
-        const campaignRef = yield* validateOwnedResource(
-          GOOGLE_CAMPAIGN_RESOURCE_RE,
-          targetRef,
-          customerId,
-          "campaign",
-        );
+        const connection = yield* connectTo(credentials);
+        const campaignRef = yield* validateOwnedResource({
+          pattern: GOOGLE_CAMPAIGN_RESOURCE_RE,
+          resourceName: targetRef,
+          expectedCustomerId: connection.customerId,
+          label: "campaign",
+        });
         const [row] = yield* searchGoogleAdsAllPages({
-          creds: GcpCredentials.fromAccessToken({ accessToken: credentials.accessToken }),
-          customerId,
-          httpClient,
-          loginCustomerId: credentials.loginCustomerId?.replaceAll("-", ""),
+          ...connection,
           query: `SELECT campaign.resource_name, campaign.status, campaign_budget.resource_name, campaign_budget.amount_micros FROM campaign WHERE campaign.resource_name = '${campaignRef}'`,
         });
         if (row === undefined) {
@@ -928,20 +927,13 @@ export const makeGoogleAdsAdapter = (
           dailyBudgetCents: dailyBudgetCents > 0 ? dailyBudgetCents : null,
         };
       },
-      Effect.mapError((err) => classifyAdAdapterError("google", err)),
+      Effect.mapError((error) => classifyAdAdapterError("google", error)),
       Effect.tapError(recordAdAdapterErrorMetric),
     ),
 
     rollbackChange: Effect.fn(
       function* (input) {
-        const httpClient = yield* resolveHttpClient();
-        const creds = GcpCredentials.fromAccessToken({
-          accessToken: input.credentials.accessToken,
-        });
-        const customerId = input.credentials.externalAccountId.replaceAll("-", "");
-        const loginCustomerId = input.credentials.loginCustomerId?.replaceAll("-", "");
-
-        const connection = { creds, customerId, httpClient, loginCustomerId };
+        const connection = yield* connectTo(input.credentials);
         const { previousValueSnapshot } = input;
 
         if (previousValueSnapshot.startsWith("removeCriterion:")) {
@@ -960,7 +952,7 @@ export const makeGoogleAdsAdapter = (
 
         return { reverted: true };
       },
-      Effect.mapError((err) => classifyAdAdapterError("google", err)),
+      Effect.mapError((error) => classifyAdAdapterError("google", error)),
       Effect.tapError(recordAdAdapterErrorMetric),
     ),
   };

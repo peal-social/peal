@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { checkProperty, gen } from "@anomaly/tear/pbt";
 import type { AdChangeProposalId } from "@peal/shared/Ids";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import { pipe } from "effect/Function";
 import { adAccountId, HOUR_MS, makeAdsWorld } from "./support/adNetwork.ts";
 
 const DAYS_LEFT = 31;
@@ -283,10 +285,12 @@ describe("ad spend safety over any sequence of approvals, rollbacks, restarts an
                   // A budget someone raised in the ad network is where the next change starts from.
                   const start = Math.max(
                     dayAgo?.budget ?? 0,
-                    ...raisedOutside.flatMap((raise) =>
-                      raise.campaign === campaign && raise.at > hoursPassed - 24
-                        ? [raise.budget]
-                        : [],
+                    ...pipe(
+                      raisedOutside,
+                      Array.filter(
+                        (raise) => raise.campaign === campaign && raise.at > hoursPassed - 24,
+                      ),
+                      Array.map((raise) => raise.budget),
                     ),
                   );
                   const limit = (start * (100 + MAX_DELTA_PCT)) / 100;

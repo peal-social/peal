@@ -15,6 +15,7 @@ const everythingSent: UnsentTargetOptions = {
   x: [],
   youtube: [],
 };
+
 const visibilityUnsent: UnsentTargetOptions = { ...everythingSent, linkedin: ["visibility"] };
 
 const postWith = (
@@ -68,9 +69,12 @@ describe("post options Peal can't send yet", () => {
     Effect.gen(function* () {
       const server = yield* makeReviewServer({ unsentOptions: visibilityUnsent });
       const create = (options: Readonly<Record<string, Schema.Json>>) =>
-        server.v1("CreatePost", "owner_token", {
-          ...postWith(options),
-          idempotencyKey: "idem_options",
+        server.v1("CreatePost", {
+          input: {
+            ...postWith(options),
+            idempotencyKey: "idem_options",
+          },
+          token: "owner_token",
         });
 
       const refused = yield* create({ visibility: "connections" });
@@ -84,19 +88,21 @@ describe("post options Peal can't send yet", () => {
       });
 
       // Someone who may not write here is refused as before.
-      const outsider = yield* server.v1("CreatePost", "person_token", {
-        ...postWith({ visibility: "connections" }),
-        idempotencyKey: "idem_outsider",
+      const outsider = yield* server.v1("CreatePost", {
+        input: {
+          ...postWith({ visibility: "connections" }),
+          idempotencyKey: "idem_outsider",
+        },
+        token: "person_token",
       });
       expect(outsider.status).not.toBe(200);
       expect(outsider.text).not.toContain("PostOptionNotSent");
 
       expect((yield* create({ disableReshare: true })).status).toBe(200);
-      const updated = yield* server.v1(
-        "UpdatePost",
-        "owner_token",
-        postWith({ visibility: "public" }),
-      );
+      const updated = yield* server.v1("UpdatePost", {
+        input: postWith({ visibility: "public" }),
+        token: "owner_token",
+      });
       expect(updated.status).toBe(422);
       expect(updated.text).toContain("PostOptionNotSent");
 
@@ -126,15 +132,18 @@ describe("post options Peal can't send yet", () => {
     Effect.gen(function* () {
       const linkedin: Array<UnsentTargetOptions["linkedin"][number]> = [];
       const server = yield* makeReviewServer({ unsentOptions: { ...everythingSent, linkedin } });
-      const created = yield* server.v1("CreatePost", "owner_token", {
-        ...postWith({ visibility: "connections" }),
-        idempotencyKey: "idem_options",
+      const created = yield* server.v1("CreatePost", {
+        input: {
+          ...postWith({ visibility: "connections" }),
+          idempotencyKey: "idem_options",
+        },
+        token: "owner_token",
       });
       expect(created.status).toBe(200);
 
       linkedin.push("visibility", "disableReshare");
       const update = (options: Readonly<Record<string, Schema.Json>>, account?: string) =>
-        server.v1("UpdatePost", "owner_token", postWith(options, account));
+        server.v1("UpdatePost", { input: postWith(options, account), token: "owner_token" });
 
       expect((yield* update({ visibility: "connections" })).status).toBe(200);
       const added = yield* update({ disableReshare: true, visibility: "connections" });

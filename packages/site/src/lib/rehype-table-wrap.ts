@@ -128,6 +128,47 @@ const isTableNode = (node: HastNode): boolean => {
   );
 };
 
+// Where an identifier may wrap in a narrow cell: `BETTER_|AUTH_|SECRET`, `api/|oauth`, `delivery|Mode`.
+const CODE_BREAK_PATTERN =
+  /(?<=[\p{L}\p{N}][_.:=@-])(?=\p{L})|(?<=[\p{L}\p{N}/]\/)(?=\p{L})|(?<=\p{Ll})(?=\p{Lu})/u;
+
+// Shorter names stay whole: any table column has room for them.
+const LONGEST_WHOLE_NAME = 16;
+
+const breakableText = (node: HastNode): HastNode[] =>
+  node.type === "text" &&
+  node.value !== undefined &&
+  node.value.length > LONGEST_WHOLE_NAME
+    ? node.value
+        .split(CODE_BREAK_PATTERN)
+        .flatMap((value, index): HastNode[] =>
+          index === 0
+            ? [{ type: "text", value }]
+            : [
+                { children: [], tagName: "wbr", type: "element" },
+                { type: "text", value },
+              ]
+        )
+    : [node];
+
+const addCodeBreaks = (node: HastNode): void => {
+  const { children } = node;
+
+  if (children === undefined) {
+    return;
+  }
+
+  if (node.type === "element" && node.tagName === "code") {
+    children.splice(0, children.length, ...children.flatMap(breakableText));
+
+    return;
+  }
+
+  for (const child of children) {
+    addCodeBreaks(child);
+  }
+};
+
 const createTableWrapper = (tableNode: HastNode): HastNode => ({
   children: [tableNode],
   properties: {
@@ -157,6 +198,8 @@ const wrapTablesInTree = (node: HastNode): void => {
     }
 
     if (isTableNode(child)) {
+      addCodeBreaks(child);
+
       if (!parentIsWrapper) {
         children[index] = createTableWrapper(child);
       }
@@ -172,6 +215,7 @@ const wrapTablesInTree = (node: HastNode): void => {
  * Zero-dependency rehype plugin that wraps bare `<table>` elements in
  * `<div class="docs-table-wrap" tabindex="0" role="region" aria-label="Scrollable table">`
  * unless their parent already carries `.docs-table-wrap`.
+ * Inline code in those tables gets `<wbr>` hints, so long names wrap between words.
  */
 export const rehypeTableWrap =
   (): HastTransformer =>

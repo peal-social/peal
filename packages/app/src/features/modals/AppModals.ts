@@ -5,17 +5,18 @@ import { extraSocialAccounts, monthlyPlanUsdCents, planRateCard } from "@peal/sh
 import {
   cx,
   formatUsdCents,
-  PealButton,
-  PealCallout,
-  PealCopyButton,
-  PealCopyField,
-  PealInput,
-  PealModal,
-  PealPlatformAvatar,
-  PealSegmented,
-  PealSelect,
+  pealButton,
+  pealCallout,
+  pealCopyButton,
+  pealCopyField,
+  pealInput,
+  pealModal,
+  pealPlatformAvatar,
+  pealSegmented,
+  pealSelect,
   socialPlatformMeta,
 } from "@peal/ui/app";
+import * as Array from "effect/Array";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { LinkedInLoginKind, OAuthProvidersStatus } from "../../api/PealBackendClient.ts";
@@ -23,9 +24,10 @@ import type { ApiKeyScopePreset } from "../../app/AppHelpers.ts";
 import { allApiKeyScopes, isMemberRole } from "../../app/AppHelpers.ts";
 import type { SampleTeamMember, SampleWorkspace } from "../../state/WorkspaceData.ts";
 import { accountLimitOnPlan, activeConnections } from "../../state/WorkspaceData.ts";
+import { isPlanKnown } from "../../state/WorkspaceSections.ts";
 import { allWebhookEvents, webhookEventGroups } from "../settings/WebhookEventCatalog.ts";
 import { planDisplayName } from "../settings/WorkspaceSettingsViews.ts";
-import { KeepAccountsModal } from "./KeepAccountsModal.ts";
+import { keepAccountsModal } from "./KeepAccountsModal.ts";
 
 export { allWebhookEvents, webhookEventGroups };
 
@@ -102,7 +104,11 @@ interface AppModalsOptions<M> {
   readonly onConfirmTwoFactorSetup?: M;
   readonly onConfirmWithdrawContract?: M;
   readonly onConnectPlatform: (platform: SocialPlatform, loginKind?: LinkedInLoginKind) => M;
-  readonly onCopyValue: (fieldId: string, label: string, value: string) => M;
+  readonly onCopyValue: (copied: {
+    readonly fieldId: string;
+    readonly label: string;
+    readonly value: string;
+  }) => M;
   readonly onPickUploadFile?: M;
   readonly onResetClientConnectLink: M;
   readonly onSelectApiKeyPreset: (preset: ApiKeyScopePreset) => M;
@@ -245,17 +251,18 @@ const renderWebhookEventOption = <M>(
       options.label,
     );
 
-const renderCreateWebhookModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>, busy: boolean) => {
+const renderCreateWebhookModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
+  const busy = options.submitting === true;
   const trimmedUrl = options.webhookUrl.trim();
   const urlValid = isValidHttpsUrl(trimmedUrl);
-  const canSubmit = !busy && urlValid && options.webhookEvents.length > 0;
+  const canSubmit = !busy && urlValid && Array.isReadonlyArrayNonEmpty(options.webhookEvents);
 
-  return PealModal(h, {
+  return pealModal(h, {
     children: [
       renderModalForm(h, {
         canSubmit,
         children: [
-          PealInput(h, {
+          pealInput(h, {
             error:
               options.webhookUrl.length > 0 && !urlValid
                 ? "Enter an address that starts with https://."
@@ -269,7 +276,7 @@ const renderCreateWebhookModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>,
           }),
           h.div.class("space-y-3").children(
             h.span.class("block text-sm text-gray-950 dark:text-white").children("Events"),
-            options.webhookEvents.length === 0 &&
+            Array.isReadonlyArrayEmpty(options.webhookEvents) &&
               h.p
                 .attr("role", "alert")
                 .class("text-xs text-red-600 dark:text-red-400")
@@ -300,13 +307,13 @@ const renderCreateWebhookModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>,
       }),
     ],
     footer: [
-      PealButton(h, {
+      pealButton(h, {
         children: [busy ? "Creating…" : "Create webhook"],
         disabled: !canSubmit,
         onPress: options.onSubmitCreateWebhook,
         variant: "primary",
       }),
-      PealButton(h, {
+      pealButton(h, {
         children: ["Cancel"],
         disabled: busy,
         onPress: options.onClose,
@@ -321,1022 +328,993 @@ const renderCreateWebhookModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>,
   });
 };
 
-/** Renders the active centered minimalist modal for creation, sharing, reveals, and destructive guards. */
-export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
-  const { activeModal, workspace } = options;
+const renderCreateWorkspaceModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
   const hostPrefix = options.hostPrefix ?? "app.peal.social/";
   const busy = options.submitting === true;
+  const nameValid = options.newWorkspaceName.trim().length > 0;
+  const canSubmit = !busy && nameValid;
 
-  if (activeModal === "none") {
+  return pealModal(h, {
+    children: [
+      renderModalForm(h, {
+        canSubmit,
+        children: [
+          pealInput(h, {
+            error:
+              options.newWorkspaceName.length > 0 && !nameValid ? "Enter a workspace name." : null,
+            id: "modal-ws-name",
+            label: "Workspace name",
+            onInput: options.onChangeNewWorkspaceName,
+            placeholder: "Acme Studio",
+            value: options.newWorkspaceName,
+          }),
+          h.div.class("space-y-1.5").children(
+            h.label
+              .attr("for", "modal-ws-slug")
+              .class("block text-sm text-gray-950 dark:text-white")
+              .children("Workspace URL"),
+            h.div
+              .class(
+                "flex min-h-10 overflow-hidden rounded-xl border border-border bg-card shadow-xs focus-within:border-blue-400 focus-within:ring-[3px] focus-within:ring-blue-500/15",
+              )
+              .children(
+                h.span
+                  .class(
+                    "inline-flex max-w-[45%] items-center truncate border-r border-border bg-sidebar px-3 font-mono text-xs text-muted-foreground select-none",
+                  )
+                  .children(hostPrefix),
+                h.input
+                  .attrs({ id: "modal-ws-slug", placeholder: "acme-studio", type: "text" })
+                  .class(
+                    "h-8.5 min-w-0 flex-1 bg-transparent px-3 font-mono text-xs text-foreground focus:outline-none",
+                  )
+                  .value(options.newWorkspaceSlug)
+                  .on("input", ({ value }) => options.onChangeNewWorkspaceSlug(value)),
+              ),
+          ),
+        ],
+        onSubmit: options.onSubmitCreateWorkspace,
+      }),
+    ],
+    footer: [
+      pealButton(h, {
+        children: [busy ? "Creating…" : "Create workspace"],
+        disabled: !canSubmit,
+        onPress: options.onSubmitCreateWorkspace,
+        variant: "primary",
+      }),
+      pealButton(h, {
+        children: ["Cancel"],
+        disabled: busy,
+        onPress: options.onClose,
+        variant: "ghost",
+      }),
+    ],
+    onClose: options.onClose,
+    open: true,
+    submitting: busy,
+    title: "New workspace",
+  });
+};
+
+const renderClientConnectLinkModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
+  const { workspace } = options;
+  const busy = options.submitting === true;
+  const hasLink = workspace.clientConnectLink.trim().length > 0;
+
+  return pealModal(h, {
+    children: [
+      hasLink &&
+        pealCopyField(h, {
+          copied: options.copiedFieldId === "client-connect-link",
+          id: "modal-connect-link-url",
+          label: "Client link",
+          onCopy: options.onCopyValue({
+            fieldId: "client-connect-link",
+            label: "Client link",
+            value: workspace.clientConnectLink,
+          }),
+          value: workspace.clientConnectLink,
+        }),
+    ],
+    description: `Anyone with this link can connect accounts to ${workspace.name}. They don't need a Peal login.`,
+    footer: hasLink
+      ? [
+          pealButton(h, { children: ["Done"], onPress: options.onClose }),
+          pealButton(h, {
+            children: ["New link"],
+            disabled: busy,
+            onPress: options.onResetClientConnectLink,
+            variant: "ghost",
+          }),
+        ]
+      : [
+          pealButton(h, {
+            children: ["Generate link"],
+            disabled: busy,
+            focusableWhenDisabled: true,
+            onPress: options.onResetClientConnectLink,
+          }),
+          pealButton(h, { children: ["Cancel"], onPress: options.onClose, variant: "ghost" }),
+        ],
+    onClose: options.onClose,
+    open: true,
+    submitting: busy,
+    title: "Client link",
+  });
+};
+
+interface ModalConnectionOption {
+  readonly configured: boolean;
+  readonly key: string;
+  readonly label: string;
+  readonly loginKind?: LinkedInLoginKind;
+  readonly platform: SocialPlatform;
+  readonly subtitle: string;
+}
+
+const toConnectionOption = (
+  option: Omit<ModalConnectionOption, "subtitle">,
+): ModalConnectionOption => ({
+  ...option,
+  subtitle: option.configured ? "" : "Not set up on this server",
+});
+
+type SocialProviders = OAuthProvidersStatus["social"];
+
+const linkedInConnectionOptions = (
+  provider: SocialProviders["linkedin"] | undefined,
+): readonly ModalConnectionOption[] => [
+  toConnectionOption({
+    configured: provider?.profileConfigured ?? provider?.configured ?? true,
+    key: "modal-conn-linkedin-profile",
+    label: "LinkedIn Profile",
+    loginKind: "linkedinProfile",
+    platform: "linkedin",
+  }),
+  toConnectionOption({
+    configured: provider?.pagesConfigured ?? provider?.configured ?? true,
+    key: "modal-conn-linkedin-page",
+    label: "LinkedIn Company Page",
+    loginKind: "linkedinPage",
+    platform: "linkedin",
+  }),
+];
+
+const connectionOptionsOf = (
+  providers: SocialProviders | undefined,
+): readonly ModalConnectionOption[] =>
+  allSocialPlatforms.flatMap((platform) => {
+    if (platform === "linkedin") {
+      return linkedInConnectionOptions(providers?.linkedin);
+    }
+
+    const configured = providers?.[platform]?.configured ?? true;
+
+    return [
+      toConnectionOption({
+        configured,
+        key: `modal-conn-${platform}`,
+        label:
+          platform === "tiktok" && configured
+            ? "Continue with TikTok"
+            : socialPlatformMeta[platform].label,
+        platform,
+      }),
+    ];
+  });
+
+const renderBlueskyConnectForm = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
+  const busy = options.submitting === true;
+  const identifier = options.blueskyIdentifier ?? "";
+  const appPassword = options.blueskyAppPassword ?? "";
+  const canConnect = !busy && identifier.trim().length > 0 && appPassword.trim().length > 0;
+
+  return (
+    options.onChangeBlueskyIdentifier !== undefined &&
+    options.onChangeBlueskyAppPassword !== undefined &&
+    options.onSubmitConnectBluesky !== undefined &&
+    renderModalForm(h, {
+      canSubmit: canConnect,
+      children: [
+        h.div.class("space-y-3 border-t border-border pt-4").children(
+          h.div.class("space-y-1").children(
+            h.p
+              .class("text-xs font-medium text-foreground")
+              .children("Connect Bluesky with an App Password"),
+            h.p.class("text-[11px] text-muted-foreground").children(
+              "Create a dedicated App Password in ",
+              h.a
+                .attrs({
+                  "aria-describedby": "modal-add-conn-new-tab",
+                  href: "https://bsky.app/settings/app-passwords",
+                  rel: "noopener noreferrer",
+                  target: "_blank",
+                })
+                .class("underline hover:text-foreground")
+                .children("Bluesky Settings"),
+              ". Never enter your main Bluesky account password.",
+            ),
+          ),
+          h.div.class("grid grid-cols-1 gap-2 sm:grid-cols-2").children(
+            pealInput(h, {
+              id: "modal-bsky-handle",
+              label: "Handle or DID",
+              onInput: options.onChangeBlueskyIdentifier,
+              placeholder: "studio.bsky.social",
+              value: identifier,
+            }),
+            pealInput(h, {
+              autocomplete: "off",
+              id: "modal-bsky-password",
+              label: "App Password",
+              onInput: options.onChangeBlueskyAppPassword,
+              placeholder: "xxxx-xxxx-xxxx-xxxx",
+              type: "password",
+              value: appPassword,
+            }),
+          ),
+          h.div.class("flex justify-end").children(
+            pealButton(h, {
+              children: [busy ? "Connecting…" : "Connect Bluesky"],
+              disabled: !canConnect,
+              onPress: options.onSubmitConnectBluesky,
+              size: "sm",
+              variant: "primary",
+            }),
+          ),
+        ),
+      ],
+      onSubmit: options.onSubmitConnectBluesky,
+    })
+  );
+};
+
+const renderConnectionTermsNote = <M>(h: Html.H<M>) =>
+  h.p.class("text-xs text-muted-foreground").children(
+    "You sign in on each network, so Peal never sees your password. Connecting YouTube is subject to the ",
+    h.a
+      .attrs({
+        "aria-describedby": "modal-add-conn-new-tab",
+        href: "https://www.youtube.com/t/terms",
+        rel: "noopener noreferrer",
+        target: "_blank",
+      })
+      .class("underline hover:text-foreground")
+      .children("YouTube Terms of Service"),
+    " and ",
+    h.a
+      .attrs({
+        "aria-describedby": "modal-add-conn-new-tab",
+        href: "https://policies.google.com/privacy",
+        rel: "noopener noreferrer",
+        target: "_blank",
+      })
+      .class("underline hover:text-foreground")
+      .children("Google Privacy Policy"),
+    "; revoke Google access anytime in ",
+    h.a
+      .attrs({
+        "aria-describedby": "modal-add-conn-new-tab",
+        href: "https://myaccount.google.com/permissions",
+        rel: "noopener noreferrer",
+        target: "_blank",
+      })
+      .class("underline hover:text-foreground")
+      .children("Google Account Security Settings"),
+    ".",
+    h.span.attr("id", "modal-add-conn-new-tab").class("sr-only").children(" (opens in new tab)"),
+  );
+
+const renderAddConnectionModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
+  const busy = options.submitting === true;
+
+  const connectionOptions = connectionOptionsOf(options.oauthProviders?.social);
+
+  const plan = planRateCard[options.workspace.planTier];
+  const nextAccountCostsExtra =
+    extraSocialAccounts(
+      options.workspace.planTier,
+      activeConnections(options.workspace).length + 1,
+    ) > 0;
+
+  return pealModal(h, {
+    children: [
+      !isPlanKnown(options.workspace) &&
+        pealCallout(h, {
+          body: `On Scale, each account past ${String(planRateCard.scale.includedSocialAccounts ?? 0)} adds ${formatUsdCents(planRateCard.scale.extraSocialAccountUsdCents ?? 0)} a month (+ applicable tax).`,
+          key: "account-price-unknown",
+          title: "Peal hasn't loaded this workspace's plan",
+        }),
+      nextAccountCostsExtra &&
+        pealCallout(h, {
+          body: `Your plan includes ${String(plan.includedSocialAccounts ?? 0)}. You're only charged for the days a new account is connected.`,
+          key: "extra-account-price",
+          title: `Each new account adds ${formatUsdCents(plan.extraSocialAccountUsdCents ?? 0)} a month (+ applicable tax)`,
+        }),
+      h.div.class("grid grid-cols-1 gap-2 sm:grid-cols-2").children(
+        connectionOptions.map((option) => {
+          const buttonBase = h.button
+            .key(option.key)
+            .attrs(
+              option.configured
+                ? { type: "button" }
+                : { "aria-disabled": "true", disabled: "", type: "button" },
+            )
+            .class(
+              option.configured
+                ? "flex items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition-colors hover:border-gray-400 hover:bg-background dark:hover:border-obsidian-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+                : "flex items-center gap-2.5 rounded-xl border border-border bg-card/60 px-3 py-2.5 text-left opacity-60 cursor-not-allowed",
+            );
+
+          const button = option.configured
+            ? buttonBase.on("click", options.onConnectPlatform(option.platform, option.loginKind))
+            : buttonBase;
+
+          return button.children(
+            pealPlatformAvatar(h, { platform: option.platform }),
+            h.div
+              .class("min-w-0")
+              .children(
+                h.p.class("text-sm break-words text-foreground").children(option.label),
+                option.subtitle.length > 0 &&
+                  h.p.class("truncate text-xs text-muted-foreground").children(option.subtitle),
+              ),
+          );
+        }),
+      ),
+      renderBlueskyConnectForm(h, options),
+      renderConnectionTermsNote(h),
+    ],
+    footer: [
+      pealButton(h, {
+        children: ["Cancel"],
+        disabled: busy,
+        onPress: options.onClose,
+        variant: "ghost",
+      }),
+    ],
+    onClose: options.onClose,
+    open: true,
+    size: "md",
+    submitting: busy,
+    title: "Add connection",
+  });
+};
+
+const renderInviteMemberModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
+  const busy = options.submitting === true;
+  const emailValid = EMAIL_ADDRESS_RE.test(options.inviteEmail.trim());
+  const canSubmit = !busy && emailValid;
+
+  return pealModal(h, {
+    children: [
+      renderModalForm(h, {
+        canSubmit,
+        children: [
+          pealInput(h, {
+            error:
+              options.inviteEmail.length > 0 && !emailValid ? "Enter a valid email address." : null,
+            id: "modal-invite-email",
+            label: "Email address",
+            onInput: options.onChangeInviteEmail,
+            placeholder: "teammate@company.example",
+            type: "email",
+            value: options.inviteEmail,
+          }),
+          pealSelect(h, {
+            id: "modal-invite-role",
+            label: "Role",
+            onChange: (value) => options.onChangeInviteRole(isMemberRole(value) ? value : "editor"),
+            options: [
+              { label: "Editor: draft, schedule, and publish", value: "editor" },
+              { label: "Approver: review and approve posts", value: "approver" },
+              { label: "Owner: full access and ad approvals", value: "owner" },
+            ],
+            value: options.inviteRole,
+          }),
+        ],
+        onSubmit: options.onSubmitInviteMember,
+      }),
+    ],
+    footer: [
+      pealButton(h, {
+        children: [busy ? "Sending…" : "Send invitation"],
+        disabled: !canSubmit,
+        onPress: options.onSubmitInviteMember,
+        variant: "primary",
+      }),
+      pealButton(h, {
+        children: ["Cancel"],
+        disabled: busy,
+        onPress: options.onClose,
+        variant: "ghost",
+      }),
+    ],
+    onClose: options.onClose,
+    open: true,
+    submitting: busy,
+    title: "Invite member",
+  });
+};
+
+const renderApiKeyScopes = <M>(h: Html.H<M>, options: AppModalsOptions<M>) =>
+  h.div.class("space-y-1.5").children(
+    h.span.class("block text-sm text-gray-950 dark:text-white").children("Scopes"),
+    h.div.class("flex flex-wrap gap-1.5").children(
+      allApiKeyScopes.map((scope) => {
+        const selected = options.apiKeyScopes.includes(scope);
+
+        return h.button
+          .key(`scope-toggle-${scope}`)
+          .attrs({ "aria-pressed": selected ? "true" : "false", type: "button" })
+          .class(
+            cx(
+              "cursor-pointer rounded-full border px-3 py-1 font-mono text-[11px] font-medium transition-colors pointer-coarse:min-h-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              selected
+                ? "border-blue-500 bg-blue-50 text-blue-600 dark:border-blue-400 dark:bg-blue-500/20 dark:text-blue-200"
+                : "border-border bg-card text-muted-foreground hover:text-foreground",
+            ),
+          )
+          .on("click", options.onToggleApiKeyScope(scope))
+          .children(scope);
+      }),
+    ),
+    Array.isReadonlyArrayEmpty(options.apiKeyScopes) &&
+      h.p
+        .attr("role", "alert")
+        .class("text-xs text-red-600 dark:text-red-400")
+        .children("Pick at least one scope."),
+  );
+
+const renderCreateApiKeyModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
+  const busy = options.submitting === true;
+  const nameValid = options.apiKeyName.trim().length >= 2;
+  const hasScope = Array.isReadonlyArrayNonEmpty(options.apiKeyScopes);
+  const canSubmit = !busy && nameValid && hasScope;
+
+  return pealModal(h, {
+    children: [
+      renderModalForm(h, {
+        canSubmit,
+        children: [
+          pealInput(h, {
+            error:
+              options.apiKeyName.length > 0 && !nameValid ? "Enter at least 2 characters." : null,
+            id: "modal-api-key-name",
+            label: "Name",
+            onInput: options.onChangeApiKeyName,
+            placeholder: "Release script",
+            value: options.apiKeyName,
+          }),
+          h.div.class("space-y-2").children(
+            h.span.class("block text-sm text-gray-950 dark:text-white").children("Permissions"),
+            h.div.children(
+              pealSegmented(h, {
+                ariaLabel: "API key permission preset",
+                items: presetDescriptions.map((preset) => ({
+                  children: [preset.label],
+                  id: preset.id,
+                })),
+                onSelect: options.onSelectApiKeyPreset,
+                value: options.apiKeyPreset,
+              }),
+            ),
+            h.p
+              .class("text-xs text-muted-foreground")
+              .children(
+                presetDescriptions.find((preset) => preset.id === options.apiKeyPreset)
+                  ?.description ?? "",
+              ),
+          ),
+          options.apiKeyPreset === "restricted" && renderApiKeyScopes(h, options),
+        ],
+        onSubmit: options.onSubmitCreateApiKey,
+      }),
+    ],
+    footer: [
+      pealButton(h, {
+        children: [busy ? "Creating…" : "Create API key"],
+        disabled: !canSubmit,
+        onPress: options.onSubmitCreateApiKey,
+        variant: "primary",
+      }),
+      pealButton(h, {
+        children: ["Cancel"],
+        disabled: busy,
+        onPress: options.onClose,
+        variant: "ghost",
+      }),
+    ],
+    onClose: options.onClose,
+    open: true,
+    size: "md",
+    submitting: busy,
+    title: "Create API key",
+  });
+};
+
+const renderTokenRevealModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) =>
+  pealModal(h, {
+    children: [
+      pealCopyField(h, {
+        copied: options.copiedFieldId === "reveal-secret",
+        hideLabel: true,
+        id: "modal-reveal-secret",
+        label: options.revealTokenLabel,
+        onCopy: options.onCopyValue({
+          fieldId: "reveal-secret",
+          label: options.revealTokenLabel,
+          value: options.revealTokenValue,
+        }),
+        value: options.revealTokenValue,
+      }),
+    ],
+    description: "Copy it now. Peal won't show it again.",
+    footer: [pealButton(h, { children: ["Done"], onPress: options.onClose })],
+    dismissOnEscape: false,
+    dismissOnOutsidePress: false,
+    onClose: options.onClose,
+    open: true,
+    title: options.revealTokenLabel,
+  });
+
+const renderRegisterOAuthAppModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
+  const busy = options.submitting === true;
+  const nameValid = options.oauthAppName.trim().length >= 2;
+  const redirectValid = isValidOAuthRedirect(options.oauthRedirectUri);
+  const canSubmit = !busy && nameValid && redirectValid;
+
+  return pealModal(h, {
+    children: [
+      renderModalForm(h, {
+        canSubmit,
+        children: [
+          pealInput(h, {
+            error:
+              options.oauthAppName.length > 0 && !nameValid ? "Enter at least 2 characters." : null,
+            id: "modal-oauth-name",
+            label: "Application name",
+            onInput: options.onChangeOAuthAppName,
+            placeholder: "Internal Editorial Bot",
+            value: options.oauthAppName,
+          }),
+          pealInput(h, {
+            error:
+              options.oauthRedirectUri.length > 0 && !redirectValid
+                ? "Use an https:// URL (or http://localhost for local development)."
+                : null,
+            id: "modal-oauth-redirect",
+            label: "Redirect URI",
+            onInput: options.onChangeOAuthRedirectUri,
+            placeholder: "https://cms.company.example/oauth/callback",
+            type: "url",
+            value: options.oauthRedirectUri,
+          }),
+        ],
+        onSubmit: options.onSubmitRegisterOAuthApp,
+      }),
+    ],
+    footer: [
+      pealButton(h, {
+        children: [busy ? "Registering…" : "Register app"],
+        disabled: !canSubmit,
+        onPress: options.onSubmitRegisterOAuthApp,
+        variant: "primary",
+      }),
+      pealButton(h, {
+        children: ["Cancel"],
+        disabled: busy,
+        onPress: options.onClose,
+        variant: "ghost",
+      }),
+    ],
+    onClose: options.onClose,
+    open: true,
+    submitting: busy,
+    title: "Register app",
+  });
+};
+
+const renderUploadMediaModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
+  const busy = options.submitting === true;
+  const canSubmit = !busy && options.uploadFilename.trim().length > 0;
+
+  return pealModal(h, {
+    children: [
+      renderModalForm(h, {
+        canSubmit,
+        children: [
+          h.div.class("space-y-1.5").children(
+            h.label
+              .attr("for", "modal-upload-file")
+              .class("block text-sm text-gray-950 dark:text-white")
+              .children("File"),
+            h.input
+              .attr("id", "modal-upload-file")
+              .attr("type", "file")
+              .attr("accept", "image/*,video/mp4,video/quicktime,application/pdf")
+              .class(
+                "block w-full cursor-pointer rounded-xl border border-dashed border-gray-300 bg-gray-50 p-3 text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-obsidian-600 dark:bg-obsidian-800 file:mr-3 file:rounded-full file:border-0 file:bg-gray-900 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-white dark:file:bg-obsidian-50 dark:file:text-obsidian-800",
+              )
+              .on("change", () => options.onPickUploadFile ?? options.onSubmitUploadMedia),
+          ),
+          pealInput(h, {
+            id: "modal-upload-alt",
+            label: "Alt text",
+            onInput: options.onChangeUploadAltText,
+            placeholder: "What the picture shows, for screen readers",
+            value: options.uploadAltText,
+          }),
+        ],
+        onSubmit: options.onSubmitUploadMedia,
+      }),
+    ],
+    footer: [
+      pealButton(h, {
+        children: [busy ? "Uploading…" : "Upload"],
+        disabled: !canSubmit,
+        onPress: options.onSubmitUploadMedia,
+        variant: "primary",
+      }),
+      pealButton(h, {
+        children: ["Cancel"],
+        disabled: busy,
+        onPress: options.onClose,
+        variant: "ghost",
+      }),
+    ],
+    onClose: options.onClose,
+    open: true,
+    submitting: busy,
+    title: "Upload media",
+  });
+};
+
+const renderDeleteWorkspaceModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
+  const { workspace } = options;
+  const busy = options.submitting === true;
+  const slugMatches = options.deleteWorkspaceSlugConfirm.trim() === workspace.slug;
+  const canConfirm = !busy && slugMatches;
+  const planKnown = isPlanKnown(workspace);
+  const hasPaidPlan =
+    planKnown && workspace.planTier !== "free" && workspace.planTier !== "selfHosted";
+  const activePlanName = planDisplayName[workspace.planTier];
+
+  return pealModal(h, {
+    children: [
+      renderModalForm(h, {
+        canSubmit: canConfirm,
+        children: [
+          hasPaidPlan &&
+            pealCallout(h, {
+              body: `Deleting this workspace immediately cancels its ${activePlanName} subscription without waiting for the end of the billing period and without a refund for unused time. To withdraw within 14 days for a full refund, use Settings > Billing first.`,
+              key: "delete-workspace-paid-plan-warning",
+              title: `Active ${activePlanName} subscription ends immediately without refund`,
+            }),
+          !planKnown &&
+            pealCallout(h, {
+              body: "If this workspace has a paid plan, deleting it ends that plan now, without a refund for unused time. To withdraw within 14 days for a full refund, use Settings > Billing first.",
+              key: "delete-workspace-plan-unknown",
+              title: "Peal hasn't loaded this workspace's plan",
+            }),
+          pealInput(h, {
+            error:
+              options.deleteWorkspaceSlugConfirm.length > 0 && !slugMatches
+                ? `Type "${workspace.slug}" exactly to match.`
+                : null,
+            id: "modal-delete-ws-slug",
+            label: `Type "${workspace.slug}" to confirm`,
+            onInput: options.onChangeDeleteWorkspaceSlug,
+            placeholder: workspace.slug,
+            value: options.deleteWorkspaceSlugConfirm,
+          }),
+        ],
+        onSubmit: options.onConfirmDeleteWorkspace,
+      }),
+    ],
+    description: `Deletes ${workspace.name} with its posts, accounts, and analytics. This can't be undone.`,
+    footer: [
+      pealButton(h, {
+        children: [busy ? "Deleting…" : "Delete"],
+        disabled: !canConfirm,
+        onPress: options.onConfirmDeleteWorkspace,
+        variant: "danger",
+      }),
+      pealButton(h, {
+        children: ["Cancel"],
+        disabled: busy,
+        onPress: options.onClose,
+        variant: "ghost",
+      }),
+    ],
+    onClose: options.onClose,
+    open: true,
+    submitting: busy,
+    title: "Delete workspace",
+  });
+};
+
+const renderDeleteAccountModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
+  const busy = options.submitting === true;
+  const phraseMatches = options.deleteAccountConfirm.trim().toLowerCase() === "delete my account";
+  const canConfirm = !busy && phraseMatches;
+
+  return pealModal(h, {
+    children: [
+      renderModalForm(h, {
+        canSubmit: canConfirm,
+        children: [
+          pealInput(h, {
+            error:
+              options.deleteAccountConfirm.length > 0 && !phraseMatches
+                ? 'Type "delete my account" to confirm.'
+                : null,
+            id: "modal-delete-acct-phrase",
+            label: 'Type "delete my account" to confirm',
+            onInput: options.onChangeDeleteAccountConfirm,
+            placeholder: "delete my account",
+            value: options.deleteAccountConfirm,
+          }),
+          options.onChangeDeleteAccountPassword !== undefined &&
+            h.div.class("space-y-1.5").children(
+              h.label
+                .attr("for", "modal-delete-acct-password")
+                .class("block text-sm text-gray-950 dark:text-white")
+                .children("Current password, if you have one"),
+              h.input
+                .attrs({
+                  autocomplete: "current-password",
+                  id: "modal-delete-acct-password",
+                  placeholder: "••••••••••••",
+                  type: "password",
+                })
+                .class(
+                  "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 shadow-xs transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue-400 focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-white dark:placeholder:text-obsidian-400",
+                )
+                .value(options.deleteAccountPassword ?? "")
+                .on("input", ({ value }) => options.onChangeDeleteAccountPassword?.(value)),
+            ),
+        ],
+        onSubmit: options.onConfirmDeleteAccount,
+      }),
+    ],
+    description:
+      "Deletes your account and signs you out everywhere. If you're the only owner of a workspace, delete it or make someone else an owner first.",
+    footer: [
+      pealButton(h, {
+        children: [busy ? "Deleting…" : "Delete"],
+        disabled: !canConfirm,
+        onPress: options.onConfirmDeleteAccount,
+        variant: "danger",
+      }),
+      pealButton(h, {
+        children: ["Cancel"],
+        disabled: busy,
+        onPress: options.onClose,
+        variant: "ghost",
+      }),
+    ],
+    onClose: options.onClose,
+    open: true,
+    submitting: busy,
+    title: "Delete account",
+  });
+};
+
+const renderKeepAccountsModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
+  const { workspace } = options;
+  const busy = options.submitting === true;
+  if (options.onConfirmKeptAccounts === undefined || options.onToggleKeptAccount === undefined) {
     return null;
   }
 
-  if (activeModal === "createWorkspace") {
-    const nameValid = options.newWorkspaceName.trim().length > 0;
-    const canSubmit = !busy && nameValid;
+  const tier = options.keepAccountsTier ?? "free";
 
-    return PealModal(h, {
-      children: [
-        renderModalForm(h, {
-          canSubmit,
-          children: [
-            PealInput(h, {
-              error:
-                options.newWorkspaceName.length > 0 && !nameValid
-                  ? "Enter a workspace name."
-                  : null,
-              id: "modal-ws-name",
-              label: "Workspace name",
-              onInput: options.onChangeNewWorkspaceName,
-              placeholder: "Acme Studio",
-              value: options.newWorkspaceName,
-            }),
-            h.div.class("space-y-1.5").children(
-              h.label
-                .attr("for", "modal-ws-slug")
-                .class("block text-sm text-gray-950 dark:text-white")
-                .children("Workspace URL"),
-              h.div
-                .class(
-                  "flex min-h-10 overflow-hidden rounded-xl border border-border bg-card shadow-xs focus-within:border-blue-400 focus-within:ring-[3px] focus-within:ring-blue-500/15",
-                )
-                .children(
-                  h.span
-                    .class(
-                      "inline-flex max-w-[45%] items-center truncate border-r border-border bg-sidebar px-3 font-mono text-xs text-muted-foreground select-none",
-                    )
-                    .children(hostPrefix),
-                  h.input
-                    .attrs({ id: "modal-ws-slug", placeholder: "acme-studio", type: "text" })
-                    .class(
-                      "h-8.5 min-w-0 flex-1 bg-transparent px-3 font-mono text-xs text-foreground focus:outline-none",
-                    )
-                    .value(options.newWorkspaceSlug)
-                    .on("input", ({ value }) => options.onChangeNewWorkspaceSlug(value)),
-                ),
-            ),
-          ],
-          onSubmit: options.onSubmitCreateWorkspace,
-        }),
-      ],
-      footer: [
-        PealButton(h, {
-          children: [busy ? "Creating…" : "Create workspace"],
-          disabled: !canSubmit,
-          onPress: options.onSubmitCreateWorkspace,
-          variant: "primary",
-        }),
-        PealButton(h, {
-          children: ["Cancel"],
-          disabled: busy,
-          onPress: options.onClose,
-          variant: "ghost",
-        }),
-      ],
-      onClose: options.onClose,
-      open: true,
-      submitting: busy,
-      title: "New workspace",
-    });
-  }
+  return keepAccountsModal(h, {
+    keptAccountIds: options.keptAccountIds ?? [],
+    onClose: options.onClose,
+    onConfirm: options.onConfirmKeptAccounts,
+    onToggle: options.onToggleKeptAccount,
+    planName: planDisplayName[tier],
+    submitting: busy,
+    tier,
+    workspace,
+  });
+};
 
-  if (activeModal === "clientConnectLink") {
-    const hasLink = workspace.clientConnectLink.trim().length > 0;
+const renderCheckoutTerms = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
+  const accepted = options.checkoutTermsAccepted === true;
+  const checkboxButton = h.button
+    .attrs({
+      "aria-checked": accepted ? "true" : "false",
+      "aria-label": "I accept Peal's Terms of Service and acknowledge the Privacy Policy",
+      "data-slot": "checkbox",
+      id: "modal-checkout-terms",
+      role: "checkbox",
+      type: "button",
+    })
+    .class(
+      cx(
+        "mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+        accepted
+          ? "border-[#415eee] bg-[#415eee] text-white"
+          : "border-border bg-background text-transparent",
+      ),
+    );
 
-    return PealModal(h, {
-      children: [
-        hasLink &&
-          PealCopyField(h, {
-            copied: options.copiedFieldId === "client-connect-link",
-            id: "modal-connect-link-url",
-            label: "Client link",
-            onCopy: options.onCopyValue(
-              "client-connect-link",
-              "Client link",
-              workspace.clientConnectLink,
-            ),
-            value: workspace.clientConnectLink,
-          }),
-      ],
-      description: `Anyone with this link can connect accounts to ${workspace.name}. They don't need a Peal login.`,
-      footer: hasLink
-        ? [
-            PealButton(h, { children: ["Done"], onPress: options.onClose }),
-            PealButton(h, {
-              children: ["New link"],
-              disabled: busy,
-              onPress: options.onResetClientConnectLink,
-              variant: "ghost",
-            }),
-          ]
-        : [
-            PealButton(h, {
-              children: ["Generate link"],
-              disabled: busy,
-              focusableWhenDisabled: true,
-              onPress: options.onResetClientConnectLink,
-            }),
-            PealButton(h, { children: ["Cancel"], onPress: options.onClose, variant: "ghost" }),
-          ],
-      onClose: options.onClose,
-      open: true,
-      submitting: busy,
-      title: "Client link",
-    });
-  }
-
-  if (activeModal === "addConnection") {
-    const providers = options.oauthProviders?.social;
-    const canConnectBsky =
-      (options.blueskyIdentifier ?? "").trim().length > 0 &&
-      (options.blueskyAppPassword ?? "").trim().length > 0;
-
-    interface ModalConnectionOption {
-      readonly configured: boolean;
-      readonly key: string;
-      readonly label: string;
-      readonly loginKind?: LinkedInLoginKind;
-      readonly platform: SocialPlatform;
-      readonly subtitle: string;
-    }
-
-    const connectionOptions: ModalConnectionOption[] = [];
-    for (const platform of allSocialPlatforms) {
-      if (platform === "linkedin") {
-        const linkedinInfo = providers?.linkedin;
-        const profileConfigured =
-          linkedinInfo !== undefined
-            ? (linkedinInfo.profileConfigured ?? linkedinInfo.configured)
-            : true;
-        const pagesConfigured =
-          linkedinInfo !== undefined
-            ? (linkedinInfo.pagesConfigured ?? linkedinInfo.configured)
-            : true;
-
-        connectionOptions.push(
-          {
-            configured: profileConfigured,
-            key: "modal-conn-linkedin-profile",
-            label: "LinkedIn Profile",
-            loginKind: "linkedinProfile",
-            platform: "linkedin",
-            subtitle: profileConfigured ? "" : "Not set up on this server",
-          },
-          {
-            configured: pagesConfigured,
-            key: "modal-conn-linkedin-page",
-            label: "LinkedIn Company Page",
-            loginKind: "linkedinPage",
-            platform: "linkedin",
-            subtitle: pagesConfigured ? "" : "Not set up on this server",
-          },
-        );
-      } else {
-        const meta = socialPlatformMeta[platform];
-        const providerInfo = providers?.[platform];
-        const configured = providerInfo !== undefined ? providerInfo.configured : true;
-        let subtitle = "";
-        if (!configured) {
-          subtitle = "Not set up on this server";
-        } else if (platform === "bluesky") {
-          subtitle = "";
-        }
-
-        connectionOptions.push({
-          configured,
-          key: `modal-conn-${platform}`,
-          label: platform === "tiktok" && configured ? "Continue with TikTok" : meta.label,
-          platform,
-          subtitle,
-        });
-      }
-    }
-
-    const plan = planRateCard[options.workspace.planTier];
-    const nextAccountCostsExtra =
-      extraSocialAccounts(
-        options.workspace.planTier,
-        activeConnections(options.workspace).length + 1,
-      ) > 0;
-
-    return PealModal(h, {
-      children: [
-        nextAccountCostsExtra &&
-          PealCallout(h, {
-            body: `Your plan includes ${String(plan.includedSocialAccounts ?? 0)}. You're only charged for the days a new account is connected.`,
-            key: "extra-account-price",
-            title: `Each new account adds ${formatUsdCents(plan.extraSocialAccountUsdCents ?? 0)} a month (+ applicable tax)`,
-          }),
-        h.div.class("grid grid-cols-1 gap-2 sm:grid-cols-2").children(
-          connectionOptions.map((option) => {
-            const buttonBase = h.button
-              .key(option.key)
-              .attrs(
-                option.configured
-                  ? { type: "button" }
-                  : { "aria-disabled": "true", disabled: "", type: "button" },
-              )
-              .class(
-                option.configured
-                  ? "flex items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition-colors hover:border-gray-400 hover:bg-background dark:hover:border-obsidian-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-                  : "flex items-center gap-2.5 rounded-xl border border-border bg-card/60 px-3 py-2.5 text-left opacity-60 cursor-not-allowed",
-              );
-
-            const button = option.configured
-              ? buttonBase.on("click", options.onConnectPlatform(option.platform, option.loginKind))
-              : buttonBase;
-
-            return button.children(
-              PealPlatformAvatar(h, { platform: option.platform }),
-              h.div
-                .class("min-w-0")
-                .children(
-                  h.p.class("truncate text-sm text-foreground").children(option.label),
-                  option.subtitle.length > 0 &&
-                    h.p.class("truncate text-xs text-muted-foreground").children(option.subtitle),
-                ),
-            );
-          }),
-        ),
-        options.onChangeBlueskyIdentifier !== undefined &&
-          options.onChangeBlueskyAppPassword !== undefined &&
-          options.onSubmitConnectBluesky !== undefined &&
-          renderModalForm(h, {
-            canSubmit: !busy && canConnectBsky,
-            children: [
-              h.div.class("space-y-3 border-t border-border pt-4").children(
-                h.div.class("space-y-1").children(
-                  h.p
-                    .class("text-xs font-medium text-foreground")
-                    .children("Connect Bluesky with an App Password"),
-                  h.p.class("text-[11px] text-muted-foreground").children(
-                    "Create a dedicated App Password in ",
-                    h.a
-                      .attrs({
-                        "aria-describedby": "modal-add-conn-new-tab",
-                        href: "https://bsky.app/settings/app-passwords",
-                        rel: "noopener noreferrer",
-                        target: "_blank",
-                      })
-                      .class("underline hover:text-foreground")
-                      .children("Bluesky Settings"),
-                    ". Never enter your main Bluesky account password.",
-                  ),
-                ),
-                h.div.class("grid grid-cols-1 gap-2 sm:grid-cols-2").children(
-                  PealInput(h, {
-                    id: "modal-bsky-handle",
-                    label: "Handle or DID",
-                    onInput: options.onChangeBlueskyIdentifier,
-                    placeholder: "studio.bsky.social",
-                    value: options.blueskyIdentifier ?? "",
-                  }),
-                  PealInput(h, {
-                    autocomplete: "off",
-                    id: "modal-bsky-password",
-                    label: "App Password",
-                    onInput: options.onChangeBlueskyAppPassword,
-                    placeholder: "xxxx-xxxx-xxxx-xxxx",
-                    type: "password",
-                    value: options.blueskyAppPassword ?? "",
-                  }),
-                ),
-                h.div.class("flex justify-end").children(
-                  PealButton(h, {
-                    children: [busy ? "Connecting…" : "Connect Bluesky"],
-                    disabled: busy || !canConnectBsky,
-                    onPress: options.onSubmitConnectBluesky,
-                    size: "sm",
-                    variant: "primary",
-                  }),
-                ),
-              ),
-            ],
-            onSubmit: options.onSubmitConnectBluesky,
-          }),
-        h.p.class("text-xs text-muted-foreground").children(
-          "You sign in on each network, so Peal never sees your password. Connecting YouTube is subject to the ",
-          h.a
-            .attrs({
-              "aria-describedby": "modal-add-conn-new-tab",
-              href: "https://www.youtube.com/t/terms",
-              rel: "noopener noreferrer",
-              target: "_blank",
-            })
-            .class("underline hover:text-foreground")
-            .children("YouTube Terms of Service"),
-          " and ",
-          h.a
-            .attrs({
-              "aria-describedby": "modal-add-conn-new-tab",
-              href: "https://policies.google.com/privacy",
-              rel: "noopener noreferrer",
-              target: "_blank",
-            })
-            .class("underline hover:text-foreground")
-            .children("Google Privacy Policy"),
-          "; revoke Google access anytime in ",
-          h.a
-            .attrs({
-              "aria-describedby": "modal-add-conn-new-tab",
-              href: "https://myaccount.google.com/permissions",
-              rel: "noopener noreferrer",
-              target: "_blank",
-            })
-            .class("underline hover:text-foreground")
-            .children("Google Account Security Settings"),
-          ".",
-          h.span
-            .attr("id", "modal-add-conn-new-tab")
-            .class("sr-only")
-            .children(" (opens in new tab)"),
-        ),
-      ],
-      footer: [
-        PealButton(h, {
-          children: ["Cancel"],
-          disabled: busy,
-          onPress: options.onClose,
-          variant: "ghost",
-        }),
-      ],
-      onClose: options.onClose,
-      open: true,
-      size: "md",
-      submitting: busy,
-      title: "Add connection",
-    });
-  }
-
-  if (activeModal === "inviteMember") {
-    const emailValid = EMAIL_ADDRESS_RE.test(options.inviteEmail.trim());
-    const canSubmit = !busy && emailValid;
-
-    return PealModal(h, {
-      children: [
-        renderModalForm(h, {
-          canSubmit,
-          children: [
-            PealInput(h, {
-              error:
-                options.inviteEmail.length > 0 && !emailValid
-                  ? "Enter a valid email address."
-                  : null,
-              id: "modal-invite-email",
-              label: "Email address",
-              onInput: options.onChangeInviteEmail,
-              placeholder: "teammate@company.example",
-              type: "email",
-              value: options.inviteEmail,
-            }),
-            PealSelect(h, {
-              id: "modal-invite-role",
-              label: "Role",
-              onChange: (value) =>
-                options.onChangeInviteRole(isMemberRole(value) ? value : "editor"),
-              options: [
-                { label: "Editor: draft, schedule, and publish", value: "editor" },
-                { label: "Approver: review and approve posts", value: "approver" },
-                { label: "Owner: full access and ad approvals", value: "owner" },
-              ],
-              value: options.inviteRole,
-            }),
-          ],
-          onSubmit: options.onSubmitInviteMember,
-        }),
-      ],
-      footer: [
-        PealButton(h, {
-          children: [busy ? "Sending…" : "Send invitation"],
-          disabled: !canSubmit,
-          onPress: options.onSubmitInviteMember,
-          variant: "primary",
-        }),
-        PealButton(h, {
-          children: ["Cancel"],
-          disabled: busy,
-          onPress: options.onClose,
-          variant: "ghost",
-        }),
-      ],
-      onClose: options.onClose,
-      open: true,
-      submitting: busy,
-      title: "Invite member",
-    });
-  }
-
-  if (activeModal === "createApiKey") {
-    const nameValid = options.apiKeyName.trim().length >= 2;
-    const hasScope = options.apiKeyScopes.length > 0;
-    const canSubmit = !busy && nameValid && hasScope;
-
-    return PealModal(h, {
-      children: [
-        renderModalForm(h, {
-          canSubmit,
-          children: [
-            PealInput(h, {
-              error:
-                options.apiKeyName.length > 0 && !nameValid ? "Enter at least 2 characters." : null,
-              id: "modal-api-key-name",
-              label: "Name",
-              onInput: options.onChangeApiKeyName,
-              placeholder: "Release script",
-              value: options.apiKeyName,
-            }),
-            h.div.class("space-y-2").children(
-              h.span.class("block text-sm text-gray-950 dark:text-white").children("Permissions"),
-              h.div.children(
-                PealSegmented(h, {
-                  ariaLabel: "API key permission preset",
-                  items: presetDescriptions.map((preset) => ({
-                    children: [preset.label],
-                    id: preset.id,
-                  })),
-                  onSelect: options.onSelectApiKeyPreset,
-                  value: options.apiKeyPreset,
-                }),
-              ),
-              h.p
-                .class("text-xs text-muted-foreground")
-                .children(
-                  presetDescriptions.find((p) => p.id === options.apiKeyPreset)?.description ?? "",
-                ),
-            ),
-            options.apiKeyPreset === "restricted" &&
-              h.div.class("space-y-1.5").children(
-                h.span.class("block text-sm text-gray-950 dark:text-white").children("Scopes"),
-                h.div.class("flex flex-wrap gap-1.5").children(
-                  allApiKeyScopes.map((scope) => {
-                    const selected = options.apiKeyScopes.includes(scope);
-
-                    return h.button
-                      .key(`scope-toggle-${scope}`)
-                      .attrs({ "aria-pressed": selected ? "true" : "false", type: "button" })
-                      .class(
-                        cx(
-                          "cursor-pointer rounded-full border px-3 py-1 font-mono text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                          selected
-                            ? "border-blue-500 bg-blue-50 text-blue-600 dark:border-blue-400 dark:bg-blue-500/20 dark:text-blue-200"
-                            : "border-border bg-card text-muted-foreground hover:text-foreground",
-                        ),
-                      )
-                      .on("click", options.onToggleApiKeyScope(scope))
-                      .children(scope);
-                  }),
-                ),
-                !hasScope &&
-                  h.p
-                    .attr("role", "alert")
-                    .class("text-xs text-red-600 dark:text-red-400")
-                    .children("Pick at least one scope."),
-              ),
-          ],
-          onSubmit: options.onSubmitCreateApiKey,
-        }),
-      ],
-      footer: [
-        PealButton(h, {
-          children: [busy ? "Creating…" : "Create API key"],
-          disabled: !canSubmit,
-          onPress: options.onSubmitCreateApiKey,
-          variant: "primary",
-        }),
-        PealButton(h, {
-          children: ["Cancel"],
-          disabled: busy,
-          onPress: options.onClose,
-          variant: "ghost",
-        }),
-      ],
-      onClose: options.onClose,
-      open: true,
-      size: "md",
-      submitting: busy,
-      title: "Create API key",
-    });
-  }
-
-  if (activeModal === "tokenReveal") {
-    return PealModal(h, {
-      children: [
-        PealCopyField(h, {
-          copied: options.copiedFieldId === "reveal-secret",
-          hideLabel: true,
-          id: "modal-reveal-secret",
-          label: options.revealTokenLabel,
-          onCopy: options.onCopyValue(
-            "reveal-secret",
-            options.revealTokenLabel,
-            options.revealTokenValue,
-          ),
-          value: options.revealTokenValue,
-        }),
-      ],
-      description: "Copy it now. Peal won't show it again.",
-      footer: [PealButton(h, { children: ["Done"], onPress: options.onClose })],
-      dismissOnEscape: false,
-      dismissOnOutsidePress: false,
-      onClose: options.onClose,
-      open: true,
-      title: options.revealTokenLabel,
-    });
-  }
-
-  if (activeModal === "registerOAuthApp") {
-    const nameValid = options.oauthAppName.trim().length >= 2;
-    const redirectValid = isValidOAuthRedirect(options.oauthRedirectUri);
-    const canSubmit = !busy && nameValid && redirectValid;
-
-    return PealModal(h, {
-      children: [
-        renderModalForm(h, {
-          canSubmit,
-          children: [
-            PealInput(h, {
-              error:
-                options.oauthAppName.length > 0 && !nameValid
-                  ? "Enter at least 2 characters."
-                  : null,
-              id: "modal-oauth-name",
-              label: "Application name",
-              onInput: options.onChangeOAuthAppName,
-              placeholder: "Internal Editorial Bot",
-              value: options.oauthAppName,
-            }),
-            PealInput(h, {
-              error:
-                options.oauthRedirectUri.length > 0 && !redirectValid
-                  ? "Use an https:// URL (or http://localhost for local development)."
-                  : null,
-              id: "modal-oauth-redirect",
-              label: "Redirect URI",
-              onInput: options.onChangeOAuthRedirectUri,
-              placeholder: "https://cms.company.example/oauth/callback",
-              type: "url",
-              value: options.oauthRedirectUri,
-            }),
-          ],
-          onSubmit: options.onSubmitRegisterOAuthApp,
-        }),
-      ],
-      footer: [
-        PealButton(h, {
-          children: [busy ? "Registering…" : "Register app"],
-          disabled: !canSubmit,
-          onPress: options.onSubmitRegisterOAuthApp,
-          variant: "primary",
-        }),
-        PealButton(h, {
-          children: ["Cancel"],
-          disabled: busy,
-          onPress: options.onClose,
-          variant: "ghost",
-        }),
-      ],
-      onClose: options.onClose,
-      open: true,
-      submitting: busy,
-      title: "Register app",
-    });
-  }
-
-  if (activeModal === "createWebhook") {
-    return renderCreateWebhookModal(h, options, busy);
-  }
-
-  if (activeModal === "uploadMedia") {
-    const canSubmit = !busy && options.uploadFilename.trim().length > 0;
-
-    return PealModal(h, {
-      children: [
-        renderModalForm(h, {
-          canSubmit,
-          children: [
-            h.div.class("space-y-1.5").children(
-              h.label
-                .attr("for", "modal-upload-file")
-                .class("block text-sm text-gray-950 dark:text-white")
-                .children("File"),
-              h.input
-                .attr("id", "modal-upload-file")
-                .attr("type", "file")
-                .attr("accept", "image/*,video/mp4,video/quicktime,application/pdf")
-                .class(
-                  "block w-full cursor-pointer rounded-xl border border-dashed border-gray-300 bg-gray-50 p-3 text-xs text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-obsidian-600 dark:bg-obsidian-800 file:mr-3 file:rounded-full file:border-0 file:bg-gray-900 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-white dark:file:bg-obsidian-50 dark:file:text-obsidian-800",
-                )
-                .on("change", () => options.onPickUploadFile ?? options.onSubmitUploadMedia),
-            ),
-            PealInput(h, {
-              id: "modal-upload-alt",
-              label: "Alt text",
-              onInput: options.onChangeUploadAltText,
-              placeholder: "What the picture shows, for screen readers",
-              value: options.uploadAltText,
-            }),
-          ],
-          onSubmit: options.onSubmitUploadMedia,
-        }),
-      ],
-      footer: [
-        PealButton(h, {
-          children: [busy ? "Uploading…" : "Upload"],
-          disabled: !canSubmit,
-          onPress: options.onSubmitUploadMedia,
-          variant: "primary",
-        }),
-        PealButton(h, {
-          children: ["Cancel"],
-          disabled: busy,
-          onPress: options.onClose,
-          variant: "ghost",
-        }),
-      ],
-      onClose: options.onClose,
-      open: true,
-      submitting: busy,
-      title: "Upload media",
-    });
-  }
-
-  if (activeModal === "deleteWorkspace") {
-    const slugMatches = options.deleteWorkspaceSlugConfirm.trim() === workspace.slug;
-    const canConfirm = !busy && slugMatches;
-    const hasPaidPlan = workspace.planTier !== "free" && workspace.planTier !== "selfHosted";
-    const activePlanName = planDisplayName[workspace.planTier];
-
-    return PealModal(h, {
-      children: [
-        renderModalForm(h, {
-          canSubmit: canConfirm,
-          children: [
-            hasPaidPlan &&
-              PealCallout(h, {
-                body: `Deleting this workspace immediately cancels its ${activePlanName} subscription without waiting for the end of the billing period and without a refund for unused time. To withdraw within 14 days for a full refund, use Settings > Billing first.`,
-                key: "delete-workspace-paid-plan-warning",
-                title: `Active ${activePlanName} subscription ends immediately without refund`,
-              }),
-            PealInput(h, {
-              error:
-                options.deleteWorkspaceSlugConfirm.length > 0 && !slugMatches
-                  ? `Type "${workspace.slug}" exactly to match.`
-                  : null,
-              id: "modal-delete-ws-slug",
-              label: `Type "${workspace.slug}" to confirm`,
-              onInput: options.onChangeDeleteWorkspaceSlug,
-              placeholder: workspace.slug,
-              value: options.deleteWorkspaceSlugConfirm,
-            }),
-          ],
-          onSubmit: options.onConfirmDeleteWorkspace,
-        }),
-      ],
-      description: `Deletes ${workspace.name} with its posts, accounts, and analytics. This can't be undone.`,
-      footer: [
-        PealButton(h, {
-          children: [busy ? "Deleting…" : "Delete"],
-          disabled: !canConfirm,
-          onPress: options.onConfirmDeleteWorkspace,
-          variant: "danger",
-        }),
-        PealButton(h, {
-          children: ["Cancel"],
-          disabled: busy,
-          onPress: options.onClose,
-          variant: "ghost",
-        }),
-      ],
-      onClose: options.onClose,
-      open: true,
-      submitting: busy,
-      title: "Delete workspace",
-    });
-  }
-
-  if (activeModal === "deleteAccount") {
-    const phraseMatches = options.deleteAccountConfirm.trim().toLowerCase() === "delete my account";
-    const canConfirm = !busy && phraseMatches;
-
-    return PealModal(h, {
-      children: [
-        renderModalForm(h, {
-          canSubmit: canConfirm,
-          children: [
-            PealInput(h, {
-              error:
-                options.deleteAccountConfirm.length > 0 && !phraseMatches
-                  ? 'Type "delete my account" to confirm.'
-                  : null,
-              id: "modal-delete-acct-phrase",
-              label: 'Type "delete my account" to confirm',
-              onInput: options.onChangeDeleteAccountConfirm,
-              placeholder: "delete my account",
-              value: options.deleteAccountConfirm,
-            }),
-            options.onChangeDeleteAccountPassword !== undefined &&
-              h.div.class("space-y-1.5").children(
-                h.label
-                  .attr("for", "modal-delete-acct-password")
-                  .class("block text-sm text-gray-950 dark:text-white")
-                  .children("Current password, if you have one"),
-                h.input
-                  .attrs({
-                    autocomplete: "current-password",
-                    id: "modal-delete-acct-password",
-                    placeholder: "••••••••••••",
-                    type: "password",
-                  })
-                  .class(
-                    "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 shadow-xs transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue-400 focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-white dark:placeholder:text-obsidian-400",
-                  )
-                  .value(options.deleteAccountPassword ?? "")
-                  .on("input", ({ value }) => options.onChangeDeleteAccountPassword?.(value)),
-              ),
-          ],
-          onSubmit: options.onConfirmDeleteAccount,
-        }),
-      ],
-      description:
-        "Deletes your account and signs you out everywhere. If you're the only owner of a workspace, delete it or make someone else an owner first.",
-      footer: [
-        PealButton(h, {
-          children: [busy ? "Deleting…" : "Delete"],
-          disabled: !canConfirm,
-          onPress: options.onConfirmDeleteAccount,
-          variant: "danger",
-        }),
-        PealButton(h, {
-          children: ["Cancel"],
-          disabled: busy,
-          onPress: options.onClose,
-          variant: "ghost",
-        }),
-      ],
-      onClose: options.onClose,
-      open: true,
-      submitting: busy,
-      title: "Delete account",
-    });
-  }
-
-  if (
-    activeModal === "keepAccounts" &&
-    options.onConfirmKeptAccounts !== undefined &&
-    options.onToggleKeptAccount !== undefined
-  ) {
-    const tier = options.keepAccountsTier ?? "free";
-
-    return KeepAccountsModal(h, {
-      keptAccountIds: options.keptAccountIds ?? [],
-      onClose: options.onClose,
-      onConfirm: options.onConfirmKeptAccounts,
-      onToggle: options.onToggleKeptAccount,
-      planName: planDisplayName[tier],
-      submitting: busy,
-      tier,
-      workspace,
-    });
-  }
-
-  if (activeModal === "confirmCheckout") {
-    const tier = options.checkoutConfirmTier ?? "pro";
-    const planName = planDisplayName[tier];
-    const ent = planRateCard[tier];
-    const connectedCount = activeConnections(workspace).length;
-    const extraCount = extraSocialAccounts(tier, connectedCount);
-    const totalMonthlyCents = monthlyPlanUsdCents(tier, connectedCount);
-    const accepted = options.checkoutTermsAccepted === true;
-    const canContinue = !busy && accepted;
-    const checkboxButton = h.button
-      .attrs({
-        "aria-checked": accepted ? "true" : "false",
-        "aria-label": "I accept Peal's Terms of Service and acknowledge the Privacy Policy",
-        "data-slot": "checkbox",
-        id: "modal-checkout-terms",
-        role: "checkbox",
-        type: "button",
-      })
-      .class(
-        cx(
-          "mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
-          accepted
-            ? "border-[#415eee] bg-[#415eee] text-white"
-            : "border-border bg-background text-transparent",
-        ),
-      );
-
-    return PealModal(h, {
-      children: [
-        h.div
+  return h.div
+    .class(
+      "flex items-start gap-2.5 rounded-xl border border-border bg-card p-3 text-xs leading-relaxed text-foreground",
+    )
+    .children(
+      (options.onToggleCheckoutTermsAccepted !== undefined
+        ? checkboxButton.on("click", options.onToggleCheckoutTermsAccepted)
+        : checkboxButton
+      ).children("✓"),
+      h.div.class("min-w-0").children(
+        h.label
+          .attr("for", "modal-checkout-terms")
+          .class("cursor-pointer select-none")
+          .children("I accept Peal's "),
+        h.a
+          .attrs({
+            "aria-describedby": "modal-checkout-new-tab",
+            href: "https://peal.social/legal/terms-of-service",
+            rel: "noopener noreferrer",
+            target: "_blank",
+          })
           .class(
-            "space-y-2 rounded-xl border border-border bg-gray-50/70 px-4 py-3 text-xs leading-relaxed text-muted-foreground dark:bg-obsidian-800/80",
+            "font-medium underline underline-offset-2 transition-colors hover:text-[#415eee] dark:hover:text-blue-300",
           )
-          .children(
-            h.div
-              .class("flex items-baseline justify-between gap-3")
-              .children(
-                h.span
-                  .class("text-[13px] font-semibold text-foreground")
-                  .children(`${planName} plan`),
-                h.span
-                  .class("font-mono text-[13px] font-semibold tabular-nums text-foreground")
-                  .children(`${formatUsdCents(totalMonthlyCents)}/month USD`),
-              ),
-            extraCount > 0 &&
-              ent.extraSocialAccountUsdCents !== null &&
-              h.p.children(
-                `Includes ${String(ent.includedSocialAccounts ?? 0)} social accounts (${formatUsdCents(ent.monthlyPriceUsdCents)}/mo) plus ${String(extraCount)} extra at ${formatUsdCents(ent.extraSocialAccountUsdCents)}/mo each.`,
-              ),
-            h.p.children(
-              "Plus applicable tax. Sold through Link, LLC (a Stripe company) as merchant of record. Checkout shows the final total including tax before you pay.",
-            ),
-            h.p.children(
-              "Monthly auto-renewal with no fixed term. Cancel anytime online in Settings → Billing (stops renewal at period end).",
-            ),
-            h.p.children(
-              "14-day consumer right of withdrawal: consumers can withdraw within 14 days of subscribing for an immediate end and full refund with no fee (French Consumer Code, Art. L221-18). Using Peal during those 14 days does not waive this right.",
-            ),
-          ),
-        h.div
+          .children("Terms of Service"),
+        h.label
+          .attr("for", "modal-checkout-terms")
+          .class("cursor-pointer select-none")
+          .children(" and acknowledge the "),
+        h.a
+          .attrs({
+            "aria-describedby": "modal-checkout-new-tab",
+            href: "https://peal.social/legal/privacy-policy",
+            rel: "noopener noreferrer",
+            target: "_blank",
+          })
           .class(
-            "flex items-start gap-2.5 rounded-xl border border-border bg-card p-3 text-xs leading-relaxed text-foreground",
+            "font-medium underline underline-offset-2 transition-colors hover:text-[#415eee] dark:hover:text-blue-300",
           )
-          .children(
-            (options.onToggleCheckoutTermsAccepted !== undefined
-              ? checkboxButton.on("click", options.onToggleCheckoutTermsAccepted)
-              : checkboxButton
-            ).children("✓"),
-            h.div.class("min-w-0").children(
-              h.label
-                .attr("for", "modal-checkout-terms")
-                .class("cursor-pointer select-none")
-                .children("I accept Peal's "),
-              h.a
-                .attrs({
-                  "aria-describedby": "modal-checkout-new-tab",
-                  href: "https://peal.social/legal/terms-of-service",
-                  rel: "noopener noreferrer",
-                  target: "_blank",
-                })
-                .class(
-                  "font-medium underline underline-offset-2 transition-colors hover:text-[#415eee] dark:hover:text-blue-300",
-                )
-                .children("Terms of Service"),
-              h.label
-                .attr("for", "modal-checkout-terms")
-                .class("cursor-pointer select-none")
-                .children(" and acknowledge the "),
-              h.a
-                .attrs({
-                  "aria-describedby": "modal-checkout-new-tab",
-                  href: "https://peal.social/legal/privacy-policy",
-                  rel: "noopener noreferrer",
-                  target: "_blank",
-                })
-                .class(
-                  "font-medium underline underline-offset-2 transition-colors hover:text-[#415eee] dark:hover:text-blue-300",
-                )
-                .children("Privacy Policy"),
-              h.label
-                .attr("for", "modal-checkout-terms")
-                .class("cursor-pointer select-none")
-                .children("."),
+          .children("Privacy Policy"),
+        h.label
+          .attr("for", "modal-checkout-terms")
+          .class("cursor-pointer select-none")
+          .children("."),
+        h.span
+          .attr("id", "modal-checkout-new-tab")
+          .class("sr-only")
+          .children(" (opens in new tab)"),
+      ),
+    );
+};
+
+const renderConfirmCheckoutModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
+  const { workspace } = options;
+  const busy = options.submitting === true;
+  const tier = options.checkoutConfirmTier ?? "pro";
+  const planName = planDisplayName[tier];
+  const ent = planRateCard[tier];
+  const connectedCount = activeConnections(workspace).length;
+  const extraCount = extraSocialAccounts(tier, connectedCount);
+  const totalMonthlyCents = monthlyPlanUsdCents(tier, connectedCount);
+  const accepted = options.checkoutTermsAccepted === true;
+  const canContinue = !busy && accepted;
+  return pealModal(h, {
+    children: [
+      h.div
+        .class(
+          "space-y-2 rounded-xl border border-border bg-gray-50/70 px-4 py-3 text-xs leading-relaxed text-muted-foreground dark:bg-obsidian-800/80",
+        )
+        .children(
+          h.div
+            .class("flex items-baseline justify-between gap-3")
+            .children(
               h.span
-                .attr("id", "modal-checkout-new-tab")
-                .class("sr-only")
-                .children(" (opens in new tab)"),
+                .class("text-[13px] font-semibold text-foreground")
+                .children(`${planName} plan`),
+              h.span
+                .class("font-mono text-[13px] font-semibold tabular-nums text-foreground")
+                .children(`${formatUsdCents(totalMonthlyCents)}/month USD`),
             ),
-          ),
-      ],
-      description: `Review your ${planName} subscription terms for ${workspace.name} before continuing to Stripe Checkout.`,
-      footer: [
-        PealButton(h, {
-          ariaBusy: busy,
-          children: ["Continue to payment"],
-          disabled: !canContinue,
-          ...(options.onConfirmCheckoutPlan !== undefined
-            ? { onPress: options.onConfirmCheckoutPlan }
-            : {}),
-          variant: "primary",
-        }),
-        PealButton(h, {
-          children: ["Cancel"],
-          disabled: busy,
-          onPress: options.onClose,
-          variant: "ghost",
-        }),
-      ],
-      onClose: options.onClose,
-      open: true,
-      submitting: busy,
-      title: `Subscribe to ${planName}`,
-    });
-  }
-
-  if (activeModal === "cancelPlan") {
-    const freeAccounts = accountLimitOnPlan(workspace, "free") ?? 0;
-    const pausedOnFree = workspace.connections.length - freeAccounts;
-    const planName = planDisplayName[workspace.planTier];
-    const upcomingInvoiceDate = workspace.invoices.find(
-      (invoice) => invoice.status === "upcoming",
-    )?.date;
-    const effectiveEndLabel =
-      workspace.billingPeriodEnd !== undefined &&
-      workspace.billingPeriodEnd !== null &&
-      workspace.billingPeriodEnd.length > 0
-        ? workspace.billingPeriodEnd
-        : (upcomingInvoiceDate ?? null);
-    const trimmedAccountEmail = options.accountEmail?.trim() ?? "";
-    const ownerEmail =
-      workspace.members.find((member) => member.role === "owner")?.email.trim() ?? "";
-    const resolvedEmail = trimmedAccountEmail || ownerEmail;
-    const confirmationEmail = resolvedEmail.length > 0 ? resolvedEmail : null;
-
-    return PealModal(h, {
-      children: [
-        h.div
-          .class(
-            "space-y-1.5 rounded-xl bg-gray-50 px-4 py-3 text-xs leading-relaxed text-muted-foreground dark:bg-obsidian-800",
-          )
-          .children(
-            h.p
-              .class("font-medium text-foreground")
-              .children(`Plan: ${workspace.name} — Peal Cloud ${planName} plan`),
+          extraCount > 0 &&
+            ent.extraSocialAccountUsdCents !== null &&
             h.p.children(
-              effectiveEndLabel !== null
-                ? `Effective termination: end of current billing period (${effectiveEndLabel}). No further renewals will be billed.`
-                : "Effective termination: end of the current billing period. No further renewals will be billed.",
+              `Includes ${String(ent.includedSocialAccounts ?? 0)} social accounts (${formatUsdCents(ent.monthlyPriceUsdCents)}/mo) plus ${String(extraCount)} extra at ${formatUsdCents(ent.extraSocialAccountUsdCents)}/mo each.`,
             ),
-            confirmationEmail !== null &&
-              h.p.children(`A cancellation confirmation will be emailed to ${confirmationEmail}.`),
+          h.p.children(
+            "Plus applicable tax. Sold through Link, LLC (a Stripe company) as merchant of record. Checkout shows the final total including tax before you pay.",
           ),
-        pausedOnFree > 0 &&
-          PealCallout(h, {
-            ...(options.onChooseAccountsToKeep !== undefined && freeAccounts > 0
-              ? {
-                  action: [
-                    PealButton(h, {
-                      children: ["Choose accounts"],
-                      onPress: options.onChooseAccountsToKeep,
-                      size: "sm",
-                      variant: "secondary",
-                    }),
-                  ],
-                }
-              : {}),
-            body:
-              freeAccounts > 0
-                ? "They stay connected and keep their history, but stop publishing. Peal keeps your busiest accounts unless you choose."
-                : "Only one of your Free workspaces can use social accounts. These stay connected and keep their history, but stop publishing.",
-            key: "cancel-paused-accounts",
-            title:
-              freeAccounts > 0
-                ? `Free covers ${String(freeAccounts)} accounts, so ${String(pausedOnFree)} will be paused`
-                : `You already have a Free workspace, so ${pausedOnFree === 1 ? "the account here" : `all ${String(pausedOnFree)} accounts here`} will be paused`,
-          }),
-        h.p
-          .class("text-[13px] leading-relaxed text-muted-foreground")
-          .children("Posts, drafts, and analytics exports stay."),
-      ],
-      footer: [
-        PealButton(h, {
-          ariaBusy: busy,
-          children: ["Confirm cancellation"],
-          disabled: busy,
-          onPress: options.onConfirmCancelPlan,
-          variant: "danger",
-        }),
-        PealButton(h, {
-          children: ["Keep plan"],
-          disabled: busy,
-          onPress: options.onClose,
-          variant: "ghost",
-        }),
-      ],
-      onClose: options.onClose,
-      open: true,
-      submitting: busy,
-      title: "Cancel subscription",
-    });
-  }
+          h.p.children(
+            "Monthly auto-renewal with no fixed term. Cancel anytime online in Settings → Billing (stops renewal at period end).",
+          ),
+          h.p.children(
+            "14-day consumer right of withdrawal: consumers can withdraw within 14 days of subscribing for an immediate end and full refund with no fee (French Consumer Code, Art. L221-18). Using Peal during those 14 days does not waive this right.",
+          ),
+        ),
+      renderCheckoutTerms(h, options),
+    ],
+    description: `Review your ${planName} subscription terms for ${workspace.name} before continuing to Stripe Checkout.`,
+    footer: [
+      pealButton(h, {
+        ariaBusy: busy,
+        children: ["Continue to payment"],
+        disabled: !canContinue,
+        ...(options.onConfirmCheckoutPlan !== undefined
+          ? { onPress: options.onConfirmCheckoutPlan }
+          : {}),
+        variant: "primary",
+      }),
+      pealButton(h, {
+        children: ["Cancel"],
+        disabled: busy,
+        onPress: options.onClose,
+        variant: "ghost",
+      }),
+    ],
+    onClose: options.onClose,
+    open: true,
+    submitting: busy,
+    title: `Subscribe to ${planName}`,
+  });
+};
 
-  if (activeModal === "withdrawContract") {
-    const consumerName = options.withdrawConsumerName ?? "";
-    const consumerEmail = options.withdrawConsumerEmail ?? "";
-    const nameValid = consumerName.trim().length > 0;
-    const emailValid = EMAIL_ADDRESS_RE.test(consumerEmail.trim());
-    const canConfirm = !busy && nameValid && emailValid;
-    const withdrawPlanName = planDisplayName[workspace.planTier];
-    const withdrawBody = [
-      options.withdrawError !== undefined &&
-        options.withdrawError !== null &&
-        PealCallout(h, {
-          body: options.withdrawError,
-          key: "withdraw-error",
-          title: "Withdrawal failed",
-          tone: "danger",
-        }),
+/** When the paid period ends, or `null` when neither the plan nor an invoice says so. */
+const cancellationEndOf = (workspace: SampleWorkspace): string | null =>
+  workspace.billingPeriodEnd ||
+  (workspace.invoices.find((invoice) => invoice.status === "upcoming")?.date ?? null);
+
+const confirmationEmailOf = <M>(options: AppModalsOptions<M>): string | null =>
+  options.accountEmail?.trim() ||
+  options.workspace.members.find((member) => member.role === "owner")?.email.trim() ||
+  null;
+
+const renderPausedAccountsCallout = <M>(
+  h: Html.H<M>,
+  options: AppModalsOptions<M>,
+  { freeAccounts, pausedOnFree }: { readonly freeAccounts: number; readonly pausedOnFree: number },
+) =>
+  pealCallout(h, {
+    ...(options.onChooseAccountsToKeep !== undefined && freeAccounts > 0
+      ? {
+          action: [
+            pealButton(h, {
+              children: ["Choose accounts"],
+              onPress: options.onChooseAccountsToKeep,
+              size: "sm",
+              variant: "secondary",
+            }),
+          ],
+        }
+      : {}),
+    body:
+      freeAccounts > 0
+        ? "They stay connected and keep their history, but stop publishing. Peal keeps your busiest accounts unless you choose."
+        : "Only one of your Free workspaces can use social accounts. These stay connected and keep their history, but stop publishing.",
+    key: "cancel-paused-accounts",
+    title:
+      freeAccounts > 0
+        ? `Free covers ${String(freeAccounts)} accounts, so ${String(pausedOnFree)} will be paused`
+        : `You already have a Free workspace, so ${pausedOnFree === 1 ? "the account here" : `all ${String(pausedOnFree)} accounts here`} will be paused`,
+  });
+
+const renderCancelPlanModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
+  const { workspace } = options;
+  const busy = options.submitting === true;
+  const freeAccounts = accountLimitOnPlan(workspace, "free") ?? 0;
+  const pausedOnFree = workspace.connections.length - freeAccounts;
+  const planName = planDisplayName[workspace.planTier];
+  const effectiveEndLabel = cancellationEndOf(workspace);
+  const confirmationEmail = confirmationEmailOf(options);
+
+  return pealModal(h, {
+    children: [
       h.div
         .class(
           "space-y-1.5 rounded-xl bg-gray-50 px-4 py-3 text-xs leading-relaxed text-muted-foreground dark:bg-obsidian-800",
@@ -1344,185 +1322,275 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
         .children(
           h.p
             .class("font-medium text-foreground")
-            .children(`Contract: ${workspace.name} — Peal Cloud ${withdrawPlanName} plan`),
+            .children(`Plan: ${workspace.name} — Peal Cloud ${planName} plan`),
           h.p.children(
-            "Confirming ends the paid plan immediately, moves the workspace to Free (keeping all posts and drafts), refunds everything you paid for this subscription to your original payment method with no fee, and emails you a timestamped acknowledgment right away.",
+            effectiveEndLabel !== null
+              ? `Effective termination: end of current billing period (${effectiveEndLabel}). No further renewals will be billed.`
+              : "Effective termination: end of the current billing period. No further renewals will be billed.",
           ),
+          confirmationEmail !== null &&
+            h.p.children(`A cancellation confirmation will be emailed to ${confirmationEmail}.`),
         ),
-      options.onChangeWithdrawName !== undefined &&
-        PealInput(h, {
-          autocomplete: "name",
-          error: consumerName.length > 0 && !nameValid ? "Enter your full name." : null,
-          id: "modal-withdraw-name",
-          label: "Full name",
-          onInput: options.onChangeWithdrawName,
-          placeholder: "Your full name",
-          type: "text",
-          value: consumerName,
-        }),
-      options.onChangeWithdrawEmail !== undefined &&
-        PealInput(h, {
-          autocomplete: "email",
-          error: consumerEmail.length > 0 && !emailValid ? "Enter a valid email address." : null,
-          id: "modal-withdraw-email",
-          label: "Email for timestamped acknowledgment",
-          onInput: options.onChangeWithdrawEmail,
-          placeholder: "you@example.com",
-          type: "email",
-          value: consumerEmail,
-        }),
-    ];
+      pausedOnFree > 0 && renderPausedAccountsCallout(h, options, { freeAccounts, pausedOnFree }),
+      h.p
+        .class("text-[13px] leading-relaxed text-muted-foreground")
+        .children("Posts, drafts, and analytics exports stay."),
+    ],
+    footer: [
+      pealButton(h, {
+        ariaBusy: busy,
+        children: ["Confirm cancellation"],
+        disabled: busy,
+        onPress: options.onConfirmCancelPlan,
+        variant: "danger",
+      }),
+      pealButton(h, {
+        children: ["Keep plan"],
+        disabled: busy,
+        onPress: options.onClose,
+        variant: "ghost",
+      }),
+    ],
+    onClose: options.onClose,
+    open: true,
+    submitting: busy,
+    title: "Cancel subscription",
+  });
+};
 
-    return PealModal(h, {
-      children: [
-        options.onConfirmWithdrawContract !== undefined
-          ? renderModalForm(h, {
-              canSubmit: canConfirm,
-              children: withdrawBody,
-              onSubmit: options.onConfirmWithdrawContract,
-            })
-          : h.div.class("space-y-4").children(...withdrawBody),
-      ],
-      description:
-        "Exercise your 14-day statutory right of withdrawal (French Consumer Code, Articles L221-18 and L221-21).",
-      footer: [
-        PealButton(h, {
-          ariaBusy: busy,
-          children: ["Confirm withdrawal"],
-          disabled: !canConfirm,
-          ...(options.onConfirmWithdrawContract !== undefined
-            ? { onPress: options.onConfirmWithdrawContract }
-            : {}),
-          variant: "danger",
-        }),
-        PealButton(h, {
-          children: ["Keep plan"],
-          disabled: busy,
-          onPress: options.onClose,
-          variant: "ghost",
-        }),
-      ],
-      onClose: options.onClose,
-      open: true,
-      submitting: busy,
-      title: "Withdraw from contract",
-    });
+const withdrawalDraftOf = <M>(options: AppModalsOptions<M>) => {
+  const email = options.withdrawConsumerEmail ?? "";
+  const name = options.withdrawConsumerName ?? "";
+
+  return {
+    email,
+    emailValid: EMAIL_ADDRESS_RE.test(email.trim()),
+    name,
+    nameValid: name.trim().length > 0,
+  };
+};
+
+const renderWithdrawFields = <M>(
+  h: Html.H<M>,
+  options: AppModalsOptions<M>,
+  draft: ReturnType<typeof withdrawalDraftOf>,
+) =>
+  [
+    options.onChangeWithdrawName !== undefined &&
+      pealInput(h, {
+        autocomplete: "name",
+        error: draft.name.length > 0 && !draft.nameValid ? "Enter your full name." : null,
+        id: "modal-withdraw-name",
+        label: "Full name",
+        onInput: options.onChangeWithdrawName,
+        placeholder: "Your full name",
+        type: "text",
+        value: draft.name,
+      }),
+    options.onChangeWithdrawEmail !== undefined &&
+      pealInput(h, {
+        autocomplete: "email",
+        error: draft.email.length > 0 && !draft.emailValid ? "Enter a valid email address." : null,
+        id: "modal-withdraw-email",
+        label: "Email for timestamped acknowledgment",
+        onInput: options.onChangeWithdrawEmail,
+        placeholder: "you@example.com",
+        type: "email",
+        value: draft.email,
+      }),
+  ] as const;
+
+const renderWithdrawContractModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
+  const { workspace } = options;
+  const busy = options.submitting === true;
+  const draft = withdrawalDraftOf(options);
+  const canConfirm = !busy && draft.nameValid && draft.emailValid;
+  const withdrawPlanName = planDisplayName[workspace.planTier];
+  const withdrawBody = [
+    options.withdrawError !== undefined &&
+      options.withdrawError !== null &&
+      pealCallout(h, {
+        body: options.withdrawError,
+        key: "withdraw-error",
+        title: "Withdrawal failed",
+        tone: "danger",
+      }),
+    h.div
+      .class(
+        "space-y-1.5 rounded-xl bg-gray-50 px-4 py-3 text-xs leading-relaxed text-muted-foreground dark:bg-obsidian-800",
+      )
+      .children(
+        h.p
+          .class("font-medium text-foreground")
+          .children(`Contract: ${workspace.name} — Peal Cloud ${withdrawPlanName} plan`),
+        h.p.children(
+          "Confirming ends the paid plan immediately, moves the workspace to Free (keeping all posts and drafts), refunds everything you paid for this subscription to your original payment method with no fee, and emails you a timestamped acknowledgment right away.",
+        ),
+      ),
+    ...renderWithdrawFields(h, options, draft),
+  ];
+
+  return pealModal(h, {
+    children: [
+      options.onConfirmWithdrawContract !== undefined
+        ? renderModalForm(h, {
+            canSubmit: canConfirm,
+            children: withdrawBody,
+            onSubmit: options.onConfirmWithdrawContract,
+          })
+        : h.div.class("space-y-4").children(...withdrawBody),
+    ],
+    description:
+      "Exercise your 14-day statutory right of withdrawal (French Consumer Code, Articles L221-18 and L221-21).",
+    footer: [
+      pealButton(h, {
+        ariaBusy: busy,
+        children: ["Confirm withdrawal"],
+        disabled: !canConfirm,
+        ...(options.onConfirmWithdrawContract !== undefined
+          ? { onPress: options.onConfirmWithdrawContract }
+          : {}),
+        variant: "danger",
+      }),
+      pealButton(h, {
+        children: ["Keep plan"],
+        disabled: busy,
+        onPress: options.onClose,
+        variant: "ghost",
+      }),
+    ],
+    onClose: options.onClose,
+    open: true,
+    submitting: busy,
+    title: "Withdraw from contract",
+  });
+};
+
+const totpSecretOf = (totpUri: string): string => {
+  try {
+    return new URL(totpUri).searchParams.get("secret") ?? "";
+  } catch {
+    return "";
   }
+};
 
-  if (activeModal === "twoFactorSetup") {
-    const totpUri = options.twoFactorTotpUri ?? "";
-    const parsedSecret = (() => {
-      try {
-        return new URL(totpUri).searchParams.get("secret") ?? "";
-      } catch {
-        return "";
-      }
-    })();
-    const setupCode = options.twoFactorSetupCode ?? "";
-    const trimmedSetupCode = setupCode.trim();
-    const canVerify = !busy && trimmedSetupCode.length >= 6;
-    const showCodeError = setupCode.length > 0 && trimmedSetupCode.length < 6;
-    const twoFactorBody = [
-      options.twoFactorSetupError !== undefined &&
-        options.twoFactorSetupError !== null &&
-        PealCallout(h, {
-          body: options.twoFactorSetupError,
-          key: "two-factor-setup-error",
-          title: "Verification failed",
-          tone: "danger",
-        }),
-      parsedSecret.length > 0 &&
-        PealCopyField(h, {
-          copied: options.copiedFieldId === "totp-secret",
-          id: "modal-totp-secret",
+const renderSetupCodeField = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
+  const setupCode = options.twoFactorSetupCode ?? "";
+  const showCodeError = setupCode.length > 0 && setupCode.trim().length < 6;
+
+  return h.div.class("space-y-1.5").children(
+    h.label
+      .attr("for", "modal-totp-verify-code")
+      .class("block text-sm text-gray-950 dark:text-white")
+      .children("6-digit code from the app"),
+    h.input
+      .attrs({
+        "aria-describedby": showCodeError ? "modal-totp-verify-code-error" : undefined,
+        "aria-invalid": showCodeError ? "true" : undefined,
+        autocomplete: "one-time-code",
+        id: "modal-totp-verify-code",
+        inputmode: "numeric",
+        maxlength: "6",
+        pattern: "[0-9]{6}",
+        placeholder: "123456",
+        type: "text",
+      })
+      .class(
+        cx(
+          "h-10 w-full rounded-xl border bg-white px-3.5 text-sm text-gray-950 shadow-xs transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:outline-none focus:ring-[3px] dark:bg-obsidian-800 dark:text-white dark:placeholder:text-obsidian-400 font-mono tracking-wider",
+          showCodeError
+            ? "border-red-400 focus:border-red-500 focus:ring-red-500/20"
+            : "border-gray-200 focus:border-blue-400 focus:ring-blue-500/15 dark:border-obsidian-700",
+        ),
+      )
+      .value(setupCode)
+      .on("input", ({ value }) => options.onChangeTwoFactorSetupCode?.(value)),
+    showCodeError &&
+      h.p
+        .attrs({ id: "modal-totp-verify-code-error", role: "alert" })
+        .class("text-xs text-red-600 dark:text-red-400")
+        .children("Enter all 6 digits."),
+  );
+};
+
+const renderTwoFactorSetupModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
+  const busy = options.submitting === true;
+  const totpUri = options.twoFactorTotpUri ?? "";
+  const parsedSecret = totpSecretOf(totpUri);
+  const canVerify = !busy && (options.twoFactorSetupCode ?? "").trim().length >= 6;
+  const twoFactorBody = [
+    options.twoFactorSetupError !== undefined &&
+      options.twoFactorSetupError !== null &&
+      pealCallout(h, {
+        body: options.twoFactorSetupError,
+        key: "two-factor-setup-error",
+        title: "Verification failed",
+        tone: "danger",
+      }),
+    parsedSecret.length > 0 &&
+      pealCopyField(h, {
+        copied: options.copiedFieldId === "totp-secret",
+        id: "modal-totp-secret",
+        label: "Setup key",
+        onCopy: options.onCopyValue({
+          fieldId: "totp-secret",
           label: "Setup key",
-          onCopy: options.onCopyValue("totp-secret", "Setup key", parsedSecret),
           value: parsedSecret,
         }),
-      totpUri.length > 0 &&
-        PealCopyField(h, {
-          copied: options.copiedFieldId === "totp-uri",
-          id: "modal-totp-uri",
-          label: "Or the setup link",
-          onCopy: options.onCopyValue("totp-uri", "Setup link", totpUri),
-          value: totpUri,
-        }),
-      h.div.class("space-y-1.5").children(
-        h.label
-          .attr("for", "modal-totp-verify-code")
-          .class("block text-sm text-gray-950 dark:text-white")
-          .children("6-digit code from the app"),
-        h.input
-          .attrs({
-            "aria-describedby": showCodeError ? "modal-totp-verify-code-error" : undefined,
-            "aria-invalid": showCodeError ? "true" : undefined,
-            autocomplete: "one-time-code",
-            id: "modal-totp-verify-code",
-            inputmode: "numeric",
-            maxlength: "6",
-            pattern: "[0-9]{6}",
-            placeholder: "123456",
-            type: "text",
+        value: parsedSecret,
+      }),
+    totpUri.length > 0 &&
+      pealCopyField(h, {
+        copied: options.copiedFieldId === "totp-uri",
+        id: "modal-totp-uri",
+        label: "Or the setup link",
+        onCopy: options.onCopyValue({ fieldId: "totp-uri", label: "Setup link", value: totpUri }),
+        value: totpUri,
+      }),
+    renderSetupCodeField(h, options),
+  ];
+
+  return pealModal(h, {
+    children: [
+      options.onConfirmTwoFactorSetup !== undefined
+        ? renderModalForm(h, {
+            canSubmit: canVerify,
+            children: twoFactorBody,
+            onSubmit: options.onConfirmTwoFactorSetup,
           })
-          .class(
-            cx(
-              "h-10 w-full rounded-xl border bg-white px-3.5 text-sm text-gray-950 shadow-xs transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:outline-none focus:ring-[3px] dark:bg-obsidian-800 dark:text-white dark:placeholder:text-obsidian-400 font-mono tracking-wider",
-              showCodeError
-                ? "border-red-400 focus:border-red-500 focus:ring-red-500/20"
-                : "border-gray-200 focus:border-blue-400 focus:ring-blue-500/15 dark:border-obsidian-700",
-            ),
-          )
-          .value(setupCode)
-          .on("input", ({ value }) => options.onChangeTwoFactorSetupCode?.(value)),
-        showCodeError &&
-          h.p
-            .attrs({ id: "modal-totp-verify-code-error", role: "alert" })
-            .class("text-xs text-red-600 dark:text-red-400")
-            .children("Enter all 6 digits."),
-      ),
-    ];
+        : h.div.class("space-y-4").children(...twoFactorBody),
+    ],
+    description:
+      "Add the key to your authenticator app or password manager, then enter the code it shows.",
+    footer: [
+      pealButton(h, {
+        children: [busy ? "Verifying…" : "Turn on"],
+        disabled: !canVerify,
+        ...(options.onConfirmTwoFactorSetup !== undefined
+          ? { onPress: options.onConfirmTwoFactorSetup }
+          : {}),
+        variant: "primary",
+      }),
+      pealButton(h, {
+        children: ["Cancel"],
+        disabled: busy,
+        onPress: options.onClose,
+        variant: "ghost",
+      }),
+    ],
+    dismissOnEscape: false,
+    dismissOnOutsidePress: false,
+    onClose: options.onClose,
+    open: true,
+    submitting: busy,
+    title: "Set up authenticator app",
+  });
+};
 
-    return PealModal(h, {
-      children: [
-        options.onConfirmTwoFactorSetup !== undefined
-          ? renderModalForm(h, {
-              canSubmit: canVerify,
-              children: twoFactorBody,
-              onSubmit: options.onConfirmTwoFactorSetup,
-            })
-          : h.div.class("space-y-4").children(...twoFactorBody),
-      ],
-      description:
-        "Add the key to your authenticator app or password manager, then enter the code it shows.",
-      footer: [
-        PealButton(h, {
-          children: [busy ? "Verifying…" : "Turn on"],
-          disabled: !canVerify,
-          ...(options.onConfirmTwoFactorSetup !== undefined
-            ? { onPress: options.onConfirmTwoFactorSetup }
-            : {}),
-          variant: "primary",
-        }),
-        PealButton(h, {
-          children: ["Cancel"],
-          disabled: busy,
-          onPress: options.onClose,
-          variant: "ghost",
-        }),
-      ],
-      dismissOnEscape: false,
-      dismissOnOutsidePress: false,
-      onClose: options.onClose,
-      open: true,
-      submitting: busy,
-      title: "Set up authenticator app",
-    });
-  }
-
-  // recoveryCodes modal
+const renderRecoveryCodesModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
   const joinedCodes = options.recoveryCodes.join("\n");
 
-  return PealModal(h, {
+  return pealModal(h, {
     children: [
       h.div
         .class("grid grid-cols-2 gap-2")
@@ -1536,17 +1604,21 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
               .children(code),
           ),
         ),
-      PealCopyButton(h, {
+      pealCopyButton(h, {
         ariaLabel: "Copy all recovery codes",
         copied: options.copiedFieldId === "recovery-codes",
         label: "Copy all",
-        onCopy: options.onCopyValue("recovery-codes", "Recovery codes", joinedCodes),
+        onCopy: options.onCopyValue({
+          fieldId: "recovery-codes",
+          label: "Recovery codes",
+          value: joinedCodes,
+        }),
       }),
     ],
     description:
       "Each code signs you in once if you lose your authenticator app. Save them in a password manager. Earlier codes no longer work.",
     footer: [
-      PealButton(h, {
+      pealButton(h, {
         children: ["Done"],
         onPress: options.onClose,
         variant: "primary",
@@ -1558,4 +1630,30 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
     open: true,
     title: "Recovery codes",
   });
+};
+
+/** Renders the active centered minimalist modal for creation, sharing, reveals, and destructive guards. */
+export const appModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
+  const renderByModal = {
+    none: () => null,
+    createWorkspace: () => renderCreateWorkspaceModal(h, options),
+    clientConnectLink: () => renderClientConnectLinkModal(h, options),
+    addConnection: () => renderAddConnectionModal(h, options),
+    inviteMember: () => renderInviteMemberModal(h, options),
+    createApiKey: () => renderCreateApiKeyModal(h, options),
+    tokenReveal: () => renderTokenRevealModal(h, options),
+    registerOAuthApp: () => renderRegisterOAuthAppModal(h, options),
+    createWebhook: () => renderCreateWebhookModal(h, options),
+    uploadMedia: () => renderUploadMediaModal(h, options),
+    deleteWorkspace: () => renderDeleteWorkspaceModal(h, options),
+    deleteAccount: () => renderDeleteAccountModal(h, options),
+    keepAccounts: () => renderKeepAccountsModal(h, options),
+    confirmCheckout: () => renderConfirmCheckoutModal(h, options),
+    cancelPlan: () => renderCancelPlanModal(h, options),
+    withdrawContract: () => renderWithdrawContractModal(h, options),
+    twoFactorSetup: () => renderTwoFactorSetupModal(h, options),
+    recoveryCodes: () => renderRecoveryCodesModal(h, options),
+  } satisfies Record<ActiveModalKind, () => unknown>;
+
+  return renderByModal[options.activeModal]();
 };
