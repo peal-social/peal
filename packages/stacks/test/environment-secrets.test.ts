@@ -105,7 +105,7 @@ describe("secrets of GitHub environments", () => {
       assert.isAbove(secrets.length, 0);
 
       for (const id of secrets) {
-        const environment = readProp(resources, id, "environment");
+        const environment = readProp(resources, { key: "environment", logicalId: id });
         assert.isTrue(Output.isPropExpr(environment), `${id} must read one output`);
         assert.isTrue(
           Output.isPropExpr(environment) && environment.identifier === "name",

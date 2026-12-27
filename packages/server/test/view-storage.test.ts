@@ -18,17 +18,18 @@ const snapshotOf = (sources: readonly string[], listed: Schema.JsonObject) => ({
   state: { accounts: {}, proposals: listed },
   version: 7,
 });
+
 const sourcesOf = (count: number) =>
   Array.from({ length: count }, (_, index) => `AdChangeProposal/prop_${String(index)}`);
 
 describe("what a view remembers of the objects it heard from", () => {
   it("is all it lists, and the last thousand others", () => {
     const sources = sourcesOf(maxUnlistedSources + 51);
-    const kept = withRecentSources(
-      ADS,
-      "snapshot",
-      snapshotOf(sources, { prop_0: {}, prop_7: {} }),
-    );
+    const kept = withRecentSources({
+      object: ADS,
+      key: "snapshot",
+      value: snapshotOf(sources, { prop_0: {}, prop_7: {} }),
+    });
 
     // The two it lists stay, and so does the one it heard from last.
     expect(Object.keys(kept.checkpoints)).toEqual(
@@ -40,9 +41,13 @@ describe("what a view remembers of the objects it heard from", () => {
 
   it("orders them by when it heard from each", () => {
     const sources = sourcesOf(3);
-    const kept = withRecentSources(ADS, "snapshot", {
-      ...snapshotOf(sources, {}),
-      last: { seq: 3, stream: "AdChangeProposal/prop_0" },
+    const kept = withRecentSources({
+      object: ADS,
+      key: "snapshot",
+      value: {
+        ...snapshotOf(sources, {}),
+        last: { seq: 3, stream: "AdChangeProposal/prop_0" },
+      },
     });
 
     expect(Object.keys(kept.checkpoints)).toEqual([
@@ -54,9 +59,13 @@ describe("what a view remembers of the objects it heard from", () => {
 
   it("keeps a campaign that is listed without its workspace", () => {
     const campaign = "AdCampaignSnapshot/ws_1:ad_1:cmp_1";
-    const kept = withRecentSources("Peal.WorkspaceAnalyticsViewV1/ws_1", "snapshot", {
-      ...snapshotOf([campaign, ...sourcesOf(maxUnlistedSources + 1)], {}),
-      state: { organicPosts: {}, paidCampaigns: { "ad_1:cmp_1": {} } },
+    const kept = withRecentSources({
+      object: "Peal.WorkspaceAnalyticsViewV1/ws_1",
+      key: "snapshot",
+      value: {
+        ...snapshotOf([campaign, ...sourcesOf(maxUnlistedSources + 1)], {}),
+        state: { organicPosts: {}, paidCampaigns: { "ad_1:cmp_1": {} } },
+      },
     });
 
     expect(Object.keys(kept.checkpoints)).toHaveLength(maxUnlistedSources + 2);
@@ -70,21 +79,27 @@ describe("what a view remembers of the objects it heard from", () => {
       pending: 2,
       taken: Object.fromEntries(sources.map((source, index) => [source, index])),
     };
-    const kept = withRecentSources(ADS, "revs", revs);
+    const kept = withRecentSources({ object: ADS, key: "revs", value: revs });
 
     expect(kept).toMatchObject({ n: 4, pending: 2 });
     expect(Object.keys(kept.taken)).toEqual(sources.slice(51));
     expect(kept.taken["AdChangeProposal/prop_51"]).toBe(51);
-    expect(withRecentSources(ADS, "revs", kept)).toEqual(kept);
-    expect(withRecentSources("Peal.PostAggregate/post_1", "revs", revs)).toBe(revs);
+    expect(withRecentSources({ object: ADS, key: "revs", value: kept })).toEqual(kept);
+    expect(
+      withRecentSources({ object: "Peal.PostAggregate/post_1", key: "revs", value: revs }),
+    ).toBe(revs);
   });
 
   it("touches nothing else that is stored", () => {
     const snapshot = snapshotOf(sourcesOf(maxUnlistedSources + 51), {});
 
-    expect(withRecentSources("Peal.PostAggregate/post_1", "snapshot", snapshot)).toBe(snapshot);
-    expect(withRecentSources(POSTS, "routed", snapshot)).toBe(snapshot);
-    expect(withRecentSources(POSTS, "snapshot", { state: null })).toEqual({ state: null });
+    expect(
+      withRecentSources({ object: "Peal.PostAggregate/post_1", key: "snapshot", value: snapshot }),
+    ).toBe(snapshot);
+    expect(withRecentSources({ object: POSTS, key: "routed", value: snapshot })).toBe(snapshot);
+    expect(withRecentSources({ object: POSTS, key: "snapshot", value: { state: null } })).toEqual({
+      state: null,
+    });
   });
 });
 

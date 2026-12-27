@@ -19,7 +19,7 @@ describe.skipIf(postgresUrl.length === 0)("review approvals on PostgreSQL", () =
         const token = yield* Effect.scoped(
           Effect.gen(function* () {
             const server = yield* start;
-            expect((yield* server.createPost(postId, "Reviewed copy")).status).toBe(200);
+            expect((yield* server.createPost(postId, { text: "Reviewed copy" })).status).toBe(200);
             const created = yield* server.createBatch([postId]);
             expect(created.status).toBe(201);
             const batch = yield* decodeJson(BatchCreated, created.text);

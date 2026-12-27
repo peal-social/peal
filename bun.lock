@@ -111,6 +111,9 @@
     },
     "packages/oxlint": {
       "name": "@peal/oxlint",
+      "devDependencies": {
+        "@oxlint/plugins": "1.98.0",
+      },
     },
     "packages/sdk": {
       "name": "@peal/sdk",

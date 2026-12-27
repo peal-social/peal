@@ -76,8 +76,8 @@ const computeExpectedBackoffMs = (attempt: number): number => {
   return (WEBHOOK_RETRY_BACKOFF_SECONDS[index] ?? 54_000) * 1000;
 };
 
-const decodeRequestBody = (req: HttpClientRequest.HttpClientRequest): string =>
-  req.body._tag === "Uint8Array" ? new TextDecoder().decode(req.body.body) : "";
+const decodeRequestBody = (request: HttpClientRequest.HttpClientRequest): string =>
+  request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
 
 const secretForVersion = (endpointId: EndpointId, version: SecretVersion): string => {
   const [v1, v2, v3] = ENDPOINT_CONFIG[endpointId].secrets;
@@ -526,7 +526,7 @@ const makeInstrumentedStoreLayer = (
 
       return {
         ...inner,
-        claimDueJobs: (kind, limit = 20, leaseMs = JOB_LEASE_MS, share) =>
+        claimDueJobs: (kind, { limit = 20, leaseMs = JOB_LEASE_MS, share } = {}) =>
           Effect.gen(function* () {
             const app = getApp();
             const nowMs = app.clock.now();
@@ -546,14 +546,16 @@ const makeInstrumentedStoreLayer = (
                   pendingDue.push(job);
                 }
               }
-              pendingDue.sort((a, b) =>
-                a.runAtMs !== b.runAtMs ? a.runAtMs - b.runAtMs : a.id.localeCompare(b.id),
+              pendingDue.sort((left, right) =>
+                left.runAtMs !== right.runAtMs
+                  ? left.runAtMs - right.runAtMs
+                  : left.id.localeCompare(right.id),
               );
 
               // Simulates a non-locking SELECT followed by async work before UPDATE/claim.
               yield* Effect.yieldNow;
 
-              const actualClaimed = yield* inner.claimDueJobs(kind, limit, leaseMs, share);
+              const actualClaimed = yield* inner.claimDueJobs(kind, { limit, leaseMs, share });
               const claimed =
                 actualClaimed.length > 0
                   ? actualClaimed
@@ -579,7 +581,7 @@ const makeInstrumentedStoreLayer = (
               return claimed;
             }
 
-            const claimed = yield* inner.claimDueJobs(kind, limit, leaseMs, share);
+            const claimed = yield* inner.claimDueJobs(kind, { limit, leaseMs, share });
             for (const job of claimed) {
               const before = preClaimJobs.get(job.id);
               app.activeAttemptByJob.set(job.id, job.attempts);
@@ -939,7 +941,7 @@ const webhookWorkerHost = host<WorkerApp, Act, typeof ReplySchema.Type, Snap>({
     },
     wireDeliveries: sortByKey(app.wireDeliveries, (wire) => wire.wireKey),
   }),
-  open: async (ctx) => {
+  open: async (context) => {
     const clock = makeVirtualClock(BASE_TIME_MS);
     const clockLayer = Layer.succeed(Clock.Clock, clock.clock);
     const configLayer = ServerConfigTest();
@@ -953,7 +955,7 @@ const webhookWorkerHost = host<WorkerApp, Act, typeof ReplySchema.Type, Snap>({
       return appRef;
     };
 
-    const storeLayer = makeInstrumentedStoreLayer(getApp, ctx.bug);
+    const storeLayer = makeInstrumentedStoreLayer(getApp, context.bug);
     const httpLayer = makeImmediatePublicHttpLayer(getApp);
     const fullLayer = Layer.mergeAll(configLayer, storeLayer, httpLayer).pipe(
       Layer.provideMerge(clockLayer),
@@ -1006,7 +1008,7 @@ const webhookWorkerHost = host<WorkerApp, Act, typeof ReplySchema.Type, Snap>({
 
     const app: WorkerApp = {
       activeAttemptByJob: new Map(),
-      bug: ctx.bug,
+      bug: context.bug,
       claimEvents: [],
       clock,
       developerLogs: [],
@@ -1059,39 +1061,39 @@ const promoteStepEpochIfNeeded = (state: State, step: number): void => {
 };
 
 export default test<Act, State, { readonly worker: typeof webhookWorkerHost }>({
-  act(w, action) {
-    promoteStepEpochIfNeeded(w.state, w.step);
+  act(world, action) {
+    promoteStepEpochIfNeeded(world.state, world.step);
 
-    if (action.op === "enqueue" && w.state.enqueuedJobs[action.jobId] === undefined) {
-      w.state.enqueuedJobs[action.jobId] = {
+    if (action.op === "enqueue" && world.state.enqueuedJobs[action.jobId] === undefined) {
+      world.state.enqueuedJobs[action.jobId] = {
         endpointId: action.endpointId,
         kind: action.kind,
         maxAttempts: action.maxAttempts,
       };
-      w.state.nextJob += 1;
+      world.state.nextJob += 1;
       if (action.kind === "ssrf") {
-        w.state.enqueuedSsrf = true;
+        world.state.enqueuedSsrf = true;
       } else if (action.kind === "malformed") {
-        w.state.enqueuedMalformed = true;
+        world.state.enqueuedMalformed = true;
       } else if (action.kind === "deletedEndpoint") {
-        w.state.enqueuedDeleted = true;
+        world.state.enqueuedDeleted = true;
       }
     }
 
-    w.hosts.worker.send(action);
+    world.hosts.worker.send(action);
   },
   bug: BUG_NON_ATOMIC_CLAIM,
-  check(w) {
-    const snap = w.snapshots.worker;
-    const wireBeforeStepSet = new Set(w.state.wireKeysBeforeStep);
-    const settledRevokedSet = new Set(w.state.settledRevokedEndpoints);
-    const settledCompletedSet = new Set(w.state.settledCompletedJobs);
-    const settledFailedSet = new Set(w.state.settledFailedJobs);
+  check(world) {
+    const snap = world.snapshots.worker;
+    const wireBeforeStepSet = new Set(world.state.wireKeysBeforeStep);
+    const settledRevokedSet = new Set(world.state.settledRevokedEndpoints);
+    const settledCompletedSet = new Set(world.state.settledCompletedJobs);
+    const settledFailedSet = new Set(world.state.settledFailedJobs);
 
     // 1. Global claim-to-outcome conservation law.
     const unreported = snap.heldCalls.reduce((sum, call) => sum + call.settledBefore + 1, 0);
     expect(
-      w.state.totalCompletedSummaryCount + unreported,
+      world.state.totalCompletedSummaryCount + unreported,
       "claimed-jobs-conserved-across-outcomes",
     ).toEqual(snap.claimEvents.length);
 
@@ -1111,7 +1113,7 @@ export default test<Act, State, { readonly worker: typeof webhookWorkerHost }>({
         `Job ${job.id} exceeded maxAttempts (${String(job.attempts)} > ${String(job.maxAttempts)})`,
       );
 
-      const enqueuedMeta = w.state.enqueuedJobs[job.id];
+      const enqueuedMeta = world.state.enqueuedJobs[job.id];
       if (enqueuedMeta !== undefined && job.status === "failed") {
         if (enqueuedMeta.kind === "malformed") {
           expect(job.lastError, "malformed-payload-error-reason").toEqual(
@@ -1133,7 +1135,7 @@ export default test<Act, State, { readonly worker: typeof webhookWorkerHost }>({
       }
     }
 
-    for (const completedId of w.state.settledCompletedJobs) {
+    for (const completedId of world.state.settledCompletedJobs) {
       const current = jobsById.get(completedId);
       assert(
         current !== undefined && current.status === "completed",
@@ -1142,7 +1144,7 @@ export default test<Act, State, { readonly worker: typeof webhookWorkerHost }>({
       );
     }
 
-    for (const failedId of w.state.settledFailedJobs) {
+    for (const failedId of world.state.settledFailedJobs) {
       const current = jobsById.get(failedId);
       assert(
         current !== undefined && current.status === "failed",
@@ -1181,22 +1183,22 @@ export default test<Act, State, { readonly worker: typeof webhookWorkerHost }>({
 
     for (const [jobId, events] of claimsByJob) {
       const ordered = events.toSorted((left, right) => left.attempt - right.attempt);
-      for (let idx = 1; idx < ordered.length; idx += 1) {
-        const prev = ordered[idx - 1];
-        const curr = ordered[idx];
-        if (prev === undefined || curr === undefined) {
+      for (let index = 1; index < ordered.length; index += 1) {
+        const prev = ordered[index - 1];
+        const current = ordered[index];
+        if (prev === undefined || current === undefined) {
           continue;
         }
         assert(
-          curr.attempt > prev.attempt,
+          current.attempt > prev.attempt,
           "monotonic-claim-attempt",
-          `Claim attempt did not advance for ${jobId}: ${String(curr.attempt)} <= ${String(prev.attempt)}`,
+          `Claim attempt did not advance for ${jobId}: ${String(current.attempt)} <= ${String(prev.attempt)}`,
         );
-        if (curr.reclaimedFromRunning) {
+        if (current.reclaimedFromRunning) {
           assert(
-            curr.claimedAtMs >= prev.leaseExpiresAtMs,
+            current.claimedAtMs >= prev.leaseExpiresAtMs,
             "exclusive-active-lease-claim",
-            `Job ${jobId} was reclaimed while active lease had not expired (${String(curr.claimedAtMs)} < ${String(prev.leaseExpiresAtMs)})`,
+            `Job ${jobId} was reclaimed while active lease had not expired (${String(current.claimedAtMs)} < ${String(prev.leaseExpiresAtMs)})`,
           );
         }
       }
@@ -1244,7 +1246,7 @@ export default test<Act, State, { readonly worker: typeof webhookWorkerHost }>({
         `Invalid Standard Webhooks HMAC signature on ${wire.jobId} attempt ${String(wire.attempt)}`,
       );
 
-      const enqueuedMeta = w.state.enqueuedJobs[wire.jobId];
+      const enqueuedMeta = world.state.enqueuedJobs[wire.jobId];
       if (enqueuedMeta !== undefined) {
         assert(
           enqueuedMeta.kind !== "ssrf",
@@ -1280,8 +1282,8 @@ export default test<Act, State, { readonly worker: typeof webhookWorkerHost }>({
           `Dead-lettered job ${wire.jobId} was delivered again on the wire`,
         );
 
-        const minAllowedVersion = w.state.settledSecretVersion[wire.endpointId];
-        const maxAllowedVersion = w.state.secretVersion[wire.endpointId];
+        const minAllowedVersion = world.state.settledSecretVersion[wire.endpointId];
+        const maxAllowedVersion = world.state.secretVersion[wire.endpointId];
         assert(
           wire.matchedSecretVersion !== null &&
             wire.matchedSecretVersion >= minAllowedVersion &&
@@ -1403,7 +1405,7 @@ export default test<Act, State, { readonly worker: typeof webhookWorkerHost }>({
         );
       }
 
-      const enqueuedMeta = w.state.enqueuedJobs[job.id];
+      const enqueuedMeta = world.state.enqueuedJobs[job.id];
       if (enqueuedMeta?.kind === "ssrf" && job.status === "failed") {
         const ssrfRec = records.find((rec) => rec.attempt === 1);
         assert(
@@ -1414,11 +1416,11 @@ export default test<Act, State, { readonly worker: typeof webhookWorkerHost }>({
       }
     }
   },
-  choices(w): Choice<Act>[] {
-    const snap = w.snapshots.worker;
+  choices(world): Choice<Act>[] {
+    const snap = world.snapshots.worker;
     const list: Choice<Act>[] = [];
-    const totalJobs = Object.keys(w.state.enqueuedJobs).length;
-    const nextIdx = w.state.nextJob;
+    const totalJobs = Object.keys(world.state.enqueuedJobs).length;
+    const nextIdx = world.state.nextJob;
     const nextMaxAttempts = nextIdx % 2 === 0 ? 2 : 3;
 
     if (totalJobs < 6) {
@@ -1446,7 +1448,7 @@ export default test<Act, State, { readonly worker: typeof webhookWorkerHost }>({
           2,
         ),
       );
-      if (!w.state.enqueuedSsrf) {
+      if (!world.state.enqueuedSsrf) {
         list.push(
           choice<Act>(
             {
@@ -1460,7 +1462,7 @@ export default test<Act, State, { readonly worker: typeof webhookWorkerHost }>({
           ),
         );
       }
-      if (!w.state.enqueuedMalformed) {
+      if (!world.state.enqueuedMalformed) {
         list.push(
           choice<Act>(
             {
@@ -1474,7 +1476,7 @@ export default test<Act, State, { readonly worker: typeof webhookWorkerHost }>({
           ),
         );
       }
-      if (!w.state.enqueuedDeleted) {
+      if (!world.state.enqueuedDeleted) {
         list.push(
           choice<Act>(
             {
@@ -1564,23 +1566,23 @@ export default test<Act, State, { readonly worker: typeof webhookWorkerHost }>({
   hosts: { worker: webhookWorkerHost },
   id: "webhook-delivery-worker",
   maxSteps: 18,
-  reply(w, _sent, rawReply) {
-    const decoded = Schema.decodeUnknownOption(ReplySchema)(rawReply);
-    if (Option.isNone(decoded)) {
+  reply(world, _sent, rawReply) {
+    const maybeReply = Schema.decodeUnknownOption(ReplySchema)(rawReply);
+    if (Option.isNone(maybeReply)) {
       return;
     }
 
-    const reply = decoded.value;
+    const reply = maybeReply.value;
 
     if (reply.kind === "tickDone" || reply.kind === "heldResolved") {
-      w.state.totalCompletedSummaryCount +=
+      world.state.totalCompletedSummaryCount +=
         reply.summary.delivered + reply.summary.retried + reply.summary.failed;
     }
 
     if (reply.kind === "endpointRevoked") {
       const endpointId: EndpointId = reply.endpointId === "ep_alpha" ? "ep_alpha" : "ep_beta";
-      if (!w.state.revokedEndpoints.includes(endpointId)) {
-        w.state.revokedEndpoints.push(endpointId);
+      if (!world.state.revokedEndpoints.includes(endpointId)) {
+        world.state.revokedEndpoints.push(endpointId);
       }
     }
 
@@ -1592,21 +1594,21 @@ export default test<Act, State, { readonly worker: typeof webhookWorkerHost }>({
       } else if (reply.version === 2) {
         version = 2;
       }
-      w.state.secretVersion[endpointId] = version;
+      world.state.secretVersion[endpointId] = version;
     }
 
-    const snap = w.snapshots.worker;
+    const snap = world.snapshots.worker;
     for (const job of snap.jobs) {
-      if (job.status === "completed" && !w.state.completedJobs.includes(job.id)) {
-        w.state.completedJobs.push(job.id);
+      if (job.status === "completed" && !world.state.completedJobs.includes(job.id)) {
+        world.state.completedJobs.push(job.id);
       }
-      if (job.status === "failed" && !w.state.failedJobs.includes(job.id)) {
-        w.state.failedJobs.push(job.id);
+      if (job.status === "failed" && !world.state.failedJobs.includes(job.id)) {
+        world.state.failedJobs.push(job.id);
       }
     }
     for (const wire of snap.wireDeliveries) {
-      if (!w.state.seenWireKeys.includes(wire.wireKey)) {
-        w.state.seenWireKeys.push(wire.wireKey);
+      if (!world.state.seenWireKeys.includes(wire.wireKey)) {
+        world.state.seenWireKeys.push(wire.wireKey);
       }
     }
   },

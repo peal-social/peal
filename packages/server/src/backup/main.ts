@@ -198,9 +198,9 @@ const executeCommand = (command: BackupCliCommand, config: BackupConfigValues) =
 
     return yield* Match.value(command).pipe(
       Match.tagsExhaustive({
-        drill: (cmd) =>
+        drill: (command) =>
           runDrill({
-            ...(cmd.backupId !== undefined ? { backupId: cmd.backupId } : {}),
+            ...(command.backupId !== undefined ? { backupId: command.backupId } : {}),
             encryptionKey: config.encryptionKey,
             pathEnv: config.pathEnv,
             store,
@@ -244,14 +244,14 @@ const executeCommand = (command: BackupCliCommand, config: BackupConfigValues) =
             store,
             workDir: config.workDir,
           }).pipe(Effect.asVoid),
-        restore: (cmd) =>
+        restore: (command) =>
           restoreBackup({
-            backupId: cmd.backupId,
+            backupId: command.backupId,
             databaseUrl: config.databaseUrl,
             encryptionKey: config.encryptionKey,
             pathEnv: config.pathEnv,
             store,
-            targetDatabase: cmd.targetDatabase,
+            targetDatabase: command.targetDatabase,
             workDir: config.workDir,
           }).pipe(Effect.asVoid),
         run: () =>

@@ -11,14 +11,14 @@ export const workspaceDisplayName = (
   fallback: string = UNNAMED_WORKSPACE,
 ): Effect.Effect<string> =>
   Effect.gen(function* () {
-    const auth = yield* Effect.serviceOption(AuthService);
-    const peal = yield* Effect.serviceOption(PealApi.Client);
-    if (Option.isNone(auth) || Option.isNone(peal)) {
+    const maybeAuth = yield* Effect.serviceOption(AuthService);
+    const maybePeal = yield* Effect.serviceOption(PealApi.Client);
+    if (Option.isNone(maybeAuth) || Option.isNone(maybePeal)) {
       return fallback;
     }
 
-    const headers = yield* auth.value.internalSystemHeaders("workspace-mail");
-    const workspace = yield* peal.value.WorkspaceMembers.get(WorkspaceId.make(workspaceId), {
+    const headers = yield* maybeAuth.value.internalSystemHeaders("workspace-mail");
+    const workspace = yield* maybePeal.value.WorkspaceMembers.get(WorkspaceId.make(workspaceId), {
       headers,
     });
     const name = workspace?.name?.trim() ?? "";

@@ -7,7 +7,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import {
   ComposerDraft,
-  ComposerView,
+  composerView,
   makeDefaultComposerDraft,
 } from "../src/features/composer/ComposerView.ts";
 
@@ -32,7 +32,7 @@ const ComposerWithDeletedFile = Html.component({
       }),
   },
   view: (h, model) =>
-    ComposerView(h, {
+    composerView(h, {
       connections: [],
       draft: model.draft,
       mediaAssets: [],

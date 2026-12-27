@@ -263,11 +263,11 @@ export const resolveDockerSshEndpointFor = (
       )
     : Config.option(Config.String(envName)).pipe(
         Config.flatMap((maybeRaw) => {
-          const trimmed = Option.map(maybeRaw, (raw) => raw.trim()).pipe(
+          const maybeEndpoint = Option.map(maybeRaw, (raw) => raw.trim()).pipe(
             Option.filter((value) => value.length > 0),
           );
 
-          if (Option.isNone(trimmed)) {
+          if (Option.isNone(maybeEndpoint)) {
             return Config.succeed(Option.none<string>());
           }
 

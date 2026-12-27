@@ -2,17 +2,18 @@ import type { PealAreaChartPoint, PealChartMetricTab } from "@peal/ui/app";
 import {
   formatCompactCount,
   formatInteger,
-  PealAreaChart,
-  PealButton,
-  PealEmptyState,
+  pealAreaChart,
+  pealButton,
+  pealEmptyState,
   pealIcons,
-  PealPlatformLabel,
-  PealSettingsGroup,
-  PealSettingsGroupRow,
-  PealTable,
+  pealPlatformLabel,
+  pealSettingsGroup,
+  pealSettingsGroupRow,
+  pealTable,
   pealTableRowClass,
-  PealTabs,
+  pealTabs,
 } from "@peal/ui/app";
+import * as Array from "effect/Array";
 import type { Html } from "effect/ui/html";
 import { buildChartDateLabels } from "../../app/AppHelpers.ts";
 import { DEFAULT_LIST_PAGE_SIZE, memoizeLast, showMoreLabel } from "../../app/ListWindow.ts";
@@ -103,28 +104,28 @@ const buildOrganicSeries = (
 ): readonly PealAreaChartPoint[] => {
   const labels = buildChartDateLabels(range);
   const weights = organicTrendWeights.slice(-labels.length);
-  const weightSum = weights.reduce((sum, w) => sum + w, 0) || 1;
+  const weightSum = weights.reduce((sum, weight) => sum + weight, 0) || 1;
 
   const totalFor = (origin: "peal" | "native"): number =>
     rows
-      .filter((r) => r.origin === origin)
-      .reduce((sum, r) => {
+      .filter((row) => row.origin === origin)
+      .reduce((sum, row) => {
         if (metric === "impressions") {
-          return sum + r.impressions;
+          return sum + row.impressions;
         }
 
         if (metric === "engagements") {
-          return sum + r.likes + r.comments + r.shares;
+          return sum + row.likes + row.comments + row.shares;
         }
 
-        return sum + r.views;
+        return sum + row.views;
       }, 0);
 
   const pealTotal = totalFor("peal");
   const nativeTotal = totalFor("native");
 
-  return labels.map((label, idx) => {
-    const share = (weights[idx] ?? 0) / weightSum;
+  return labels.map((label, index) => {
+    const share = (weights[index] ?? 0) / weightSum;
 
     return {
       label,
@@ -148,11 +149,15 @@ const sumOrganicMetrics = (rows: readonly SampleOrganicMetric[]) =>
     { comments: 0, impressions: 0, likes: 0, shares: 0, views: 0 },
   );
 
-const resolveOrganicChartTitle = (
-  hasMixedYouTube: boolean,
-  isDemoMode: boolean,
-  activeTitle: string,
-): string => {
+const resolveOrganicChartTitle = ({
+  activeTitle,
+  hasMixedYouTube,
+  isDemoMode,
+}: {
+  readonly activeTitle: string;
+  readonly hasMixedYouTube: boolean;
+  readonly isDemoMode: boolean;
+}): string => {
   if (hasMixedYouTube) {
     return isDemoMode
       ? `${activeTitle} (excl. YouTube)`
@@ -169,9 +174,9 @@ const renderYouTubeMetrics = <M>(
   youtubeTotals: ReturnType<typeof sumOrganicMetrics>,
   hasTotalsAbove: boolean,
 ) =>
-  PealSettingsGroup(h, {
+  pealSettingsGroup(h, {
     children: [
-      PealSettingsGroupRow(h, {
+      pealSettingsGroupRow(h, {
         children: [
           h.dl.class("grid grid-cols-2 gap-6 sm:grid-cols-5").children(
             [
@@ -225,10 +230,10 @@ const buildOrganicMetricTabs = <M>(input: {
   }));
 
 const renderAnalyticsEmptyState = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>) => {
-  if (options.metrics.length > 0) {
-    return PealEmptyState(h, {
+  if (Array.isReadonlyArrayNonEmpty(options.metrics)) {
+    return pealEmptyState(h, {
       action: [
-        PealButton(h, {
+        pealButton(h, {
           children: ["Clear filter"],
           onPress: options.onSelectOriginFilter("all"),
           variant: "secondary",
@@ -244,18 +249,18 @@ const renderAnalyticsEmptyState = <M>(h: Html.H<M>, options: AnalyticsViewOption
   }
 
   if (options.hasConnections === true) {
-    return PealEmptyState(h, {
+    return pealEmptyState(h, {
       description: "Results show up here after Peal reads them from your accounts.",
       icon: pealIcons.barChart3,
       title: "No analytics yet",
     });
   }
 
-  return PealEmptyState(h, {
+  return pealEmptyState(h, {
     ...(options.onOpenConnections !== undefined
       ? {
           action: [
-            PealButton(h, {
+            pealButton(h, {
               children: ["Add connection"],
               onPress: options.onOpenConnections,
               variant: "secondary",
@@ -297,7 +302,7 @@ const renderAnalyticsRow = <M>(h: Html.H<M>, row: SampleOrganicMetric) =>
         .attr("title", row.postTitle)
         .class("min-w-0 truncate font-medium text-gray-950 max-md:w-full dark:text-white")
         .children(row.postTitle),
-      PealPlatformLabel(h, { platform: row.platform }),
+      pealPlatformLabel(h, { platform: row.platform }),
       renderAnalyticsMetricCell(h, "impressions", row.impressions),
       renderAnalyticsMetricCell(h, "likes", row.likes),
       renderAnalyticsMetricCell(h, "comments", row.comments),
@@ -313,7 +318,7 @@ const renderAnalyticsTable = <M>(
 ) => {
   const visible = filtered.length <= visibleCount ? filtered : filtered.slice(0, visibleCount);
 
-  return PealTable(h, {
+  return pealTable(h, {
     children: visible.map((row) => h.lazy(renderAnalyticsRow<M>, row)),
     columns: [
       { label: "Post" },
@@ -326,7 +331,7 @@ const renderAnalyticsTable = <M>(
     ...(visible.length < filtered.length && onLoadMore !== undefined
       ? {
           footer: [
-            PealButton(h, {
+            pealButton(h, {
               children: [showMoreLabel(visible.length, filtered.length)],
               key: "analytics-show-more",
               onPress: onLoadMore,
@@ -346,7 +351,7 @@ const renderAnalyticsOriginBar = <M>(
   filteredCount: number,
 ) =>
   h.div.class("flex flex-wrap items-center justify-between gap-3").children(
-    PealTabs(h, {
+    pealTabs(h, {
       active: options.originFilter,
       ariaLabel: "Filter posts by where they were published",
       items: [
@@ -356,7 +361,7 @@ const renderAnalyticsOriginBar = <M>(
       ],
       onSelect: options.onSelectOriginFilter,
     }),
-    PealButton(h, {
+    pealButton(h, {
       children: ["Export CSV"],
       disabled: filteredCount === 0,
       onPress: options.onDownloadCsv,
@@ -371,7 +376,8 @@ const computeAnalyticsSummary = <M>(
 ) => {
   const youtubeRows = filtered.filter((row) => row.platform === "youtube");
   const nonYoutubeRows = filtered.filter((row) => row.platform !== "youtube");
-  const hasMixedYouTube = youtubeRows.length > 0 && nonYoutubeRows.length > 0;
+  const hasMixedYouTube =
+    Array.isReadonlyArrayNonEmpty(youtubeRows) && Array.isReadonlyArrayNonEmpty(nonYoutubeRows);
   const chartSourceRows = hasMixedYouTube ? nonYoutubeRows : filtered;
   const totals = sumOrganicMetrics(chartSourceRows);
   const engagements = totals.likes + totals.comments + totals.shares;
@@ -380,7 +386,8 @@ const computeAnalyticsSummary = <M>(
     activeMeta: chartMetaFor(options.activeMetric),
     chartSourceRows,
     hasMixedYouTube,
-    isYouTubeOnly: youtubeRows.length > 0 && nonYoutubeRows.length === 0,
+    isYouTubeOnly:
+      Array.isReadonlyArrayNonEmpty(youtubeRows) && Array.isReadonlyArrayEmpty(nonYoutubeRows),
     metricTabs: buildOrganicMetricTabs({
       activeMetric: options.activeMetric,
       engagements,
@@ -402,7 +409,7 @@ const renderAnalyticsSummarySection = <M>(
 
   return [
     !summary.isYouTubeOnly &&
-      PealAreaChart(h, {
+      pealAreaChart(h, {
         activeRange: options.chartRange,
         hidePlot: !isDemoMode,
         hoveredIndex: options.hoveredChartIndex,
@@ -417,11 +424,11 @@ const renderAnalyticsSummarySection = <M>(
         secondaryColor: "#a1a1aa",
         secondaryLabel: "Native",
         tabs: summary.metricTabs,
-        title: resolveOrganicChartTitle(
-          summary.hasMixedYouTube,
+        title: resolveOrganicChartTitle({
+          activeTitle: summary.activeMeta.title,
+          hasMixedYouTube: summary.hasMixedYouTube,
           isDemoMode,
-          summary.activeMeta.title,
-        ),
+        }),
       }),
     summary.youtubeRowsCount > 0 &&
       renderYouTubeMetrics(
@@ -434,13 +441,14 @@ const renderAnalyticsSummarySection = <M>(
 };
 
 /** Organic analytics: totals with a trend, YouTube's own numbers, and one row per post. */
-export const AnalyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>) => {
+export const analyticsView = <M>(h: Html.H<M>, options: AnalyticsViewOptions<M>) => {
   const filtered = filterOrganicMetrics(options.metrics, options.originFilter);
 
   return h.div
     .class("space-y-8")
     .children(
-      options.metrics.length > 0 && renderAnalyticsOriginBar(h, options, filtered.length),
+      Array.isReadonlyArrayNonEmpty(options.metrics) &&
+        renderAnalyticsOriginBar(h, options, filtered.length),
       ...(filtered.length > 0
         ? [
             ...renderAnalyticsSummarySection(h, options, filtered),

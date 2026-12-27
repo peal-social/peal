@@ -17,10 +17,12 @@ import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"] ?? "";
+
 const uniqueId = (prefix: string): string =>
   `${prefix}_${globalThis.crypto.randomUUID().replaceAll("-", "")}`;
 
 const sqlLayer = Layer.suspend(() => makePostgresSqlLayer(Redacted.make(postgresUrl), 4));
+
 const stores = [
   { layer: OperationalStoreMemory, name: "in memory", skip: false },
   {
@@ -130,9 +132,13 @@ const finishAll = (workspaceIds: readonly string[], ids: readonly string[]) =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
     const jobs = workspaceIds.flatMap((workspaceId) => ids.map((id) => ({ id, workspaceId })));
-    yield* Effect.forEach(jobs, ({ id, workspaceId }) => store.completeJob(workspaceId, id), {
-      concurrency: 1,
-    });
+    yield* Effect.forEach(
+      jobs,
+      ({ id, workspaceId }) => store.completeJob({ workspaceId, jobId: id }),
+      {
+        concurrency: 1,
+      },
+    );
   });
 
 for (const { layer, name, skip } of stores) {
@@ -145,9 +151,9 @@ for (const { layer, name, skip } of stores) {
         const busyIds = yield* enqueueJobs({ count: 5, kind, runAtMs: 1000, workspaceId: busy });
         const quietIds = yield* enqueueJobs({ count: 2, kind, runAtMs: 2000, workspaceId: quiet });
 
-        const first = yield* claimOwn([busy, quiet], kind, 2);
+        const first = yield* claimOwn([busy, quiet], kind, { limit: 2 });
         expect(first.map(({ id }) => id)).toEqual([busyIds[0], quietIds[0]]);
-        const second = yield* claimOwn([busy, quiet], kind, 3);
+        const second = yield* claimOwn([busy, quiet], kind, { limit: 3 });
         expect(second.map(({ id }) => id)).toEqual([busyIds[1], busyIds[2], quietIds[1]]);
 
         yield* finishAll([busy, quiet], [...busyIds, ...quietIds]);
@@ -170,9 +176,13 @@ for (const { layer, name, skip } of stores) {
 
         const served: string[] = [];
         for (let round = 0; round < 10; round += 1) {
-          for (const job of yield* claimOwn(all, kind, 1)) {
+          for (const job of yield* claimOwn(all, kind, { limit: 1 })) {
             served.push(job.workspaceId);
-            yield* store.completeJob(job.workspaceId, job.id, job.attempts);
+            yield* store.completeJob({
+              workspaceId: job.workspaceId,
+              jobId: job.id,
+              expectedAttempts: job.attempts,
+            });
           }
         }
 
@@ -203,7 +213,7 @@ for (const { layer, name, skip } of stores) {
           workspaceId: backdated,
         });
 
-        const claimed = yield* claimOwn([waiting, backdated], kind, 1);
+        const claimed = yield* claimOwn([waiting, backdated], kind, { limit: 1 });
         expect(claimed.map(({ id }) => id)).toEqual([first]);
 
         yield* finishAll([waiting, backdated], [first, second]);
@@ -222,9 +232,10 @@ for (const { layer, name, skip } of stores) {
           (workspaceId) => enqueueJobs({ count: 3, runAtMs: 1000, workspaceId }),
           { concurrency: 1 },
         );
-        const claim = claimOwn(all, "publishPost", 50, ONE_MINUTE, {
-          independentServers: NO_LIMIT,
-          perWorkspace: 2,
+        const claim = claimOwn(all, "publishPost", {
+          leaseMs: ONE_MINUTE,
+          limit: 50,
+          share: { independentServers: NO_LIMIT, perWorkspace: 2 },
         }).pipe(Effect.map((jobs) => jobs.map((job) => job.workspaceId)));
 
         const first = yield* claim;
@@ -265,16 +276,17 @@ for (const { layer, name, skip } of stores) {
         const store = yield* OperationalStore;
         const workspaceId = uniqueId("ws_many");
         const ids = yield* enqueueJobs({ count: 4, runAtMs: 1000, workspaceId });
-        const claim = claimOwn([workspaceId], "publishPost", 4, ONE_MINUTE, {
-          independentServers: NO_LIMIT,
-          perWorkspace: 2,
+        const claim = claimOwn([workspaceId], "publishPost", {
+          leaseMs: ONE_MINUTE,
+          limit: 4,
+          share: { independentServers: NO_LIMIT, perWorkspace: 2 },
         }).pipe(Effect.map((jobs) => jobs.map(({ id }) => id)));
 
         const first = yield* claim;
         expect(first).toEqual(ids.slice(0, 2));
         const whileBothRun = yield* claim;
         expect(whileBothRun).toEqual([]);
-        yield* store.completeJob(workspaceId, ids[0] ?? "");
+        yield* store.completeJob({ workspaceId, jobId: ids[0] ?? "" });
         const afterOneEnded = yield* claim;
         expect(afterOneEnded).toEqual([ids[2] ?? ""]);
 
@@ -302,16 +314,17 @@ for (const { layer, name, skip } of stores) {
           (workspaceId, index) => enqueueJobs({ count: 1, runAtMs: 1000 + index, workspaceId }),
           { concurrency: 1 },
         );
-        const claim = claimOwn(all, "publishPost", 6, ONE_MINUTE, {
-          independentServers: 2,
-          perWorkspace: 2,
+        const claim = claimOwn(all, "publishPost", {
+          leaseMs: ONE_MINUTE,
+          limit: 6,
+          share: { independentServers: 2, perWorkspace: 2 },
         }).pipe(Effect.map((jobs) => jobs.map((job) => job.workspaceId)));
 
         const first = yield* claim;
         expect(first).toEqual([...independent.slice(0, 2), ...onBluesky]);
         const whileTwoRun = yield* claim;
         expect(whileTwoRun).toEqual([]);
-        yield* store.completeJob(independent[0] ?? "", ids[0]?.[0] ?? "");
+        yield* store.completeJob({ workspaceId: independent[0] ?? "", jobId: ids[0]?.[0] ?? "" });
         const afterOneEnded = yield* claim;
         expect(afterOneEnded).toEqual(independent.slice(2));
 
@@ -324,19 +337,24 @@ for (const { layer, name, skip } of stores) {
         const store = yield* OperationalStore;
         const workspaceId = uniqueId("ws_lease");
         const [id = ""] = yield* enqueueJobs({ count: 1, runAtMs: 1000, workspaceId });
-        const claim = (leaseMs: number) => claimOwn([workspaceId], "publishPost", 1, leaseMs);
+        const claim = (leaseMs: number) =>
+          claimOwn([workspaceId], "publishPost", { leaseMs, limit: 1 });
 
         const first = yield* claim(0);
         expect(first).toMatchObject([{ attempts: 1, id }]);
-        yield* store.renewJobLease(workspaceId, id, 1);
+        yield* store.renewJobLease({ workspaceId, jobId: id, expectedAttempts: 1 });
         const renewed = yield* claim(0);
         expect(renewed).toEqual([]);
 
-        yield* store.renewJobLease(workspaceId, id, 1, 0);
+        yield* store.renewJobLease({ workspaceId, jobId: id, expectedAttempts: 1, leaseMs: 0 });
         const second = yield* claim(0);
         expect(second).toMatchObject([{ attempts: 2, id }]);
-        yield* store.renewJobLease(workspaceId, id, 1);
-        yield* store.renewJobLease(uniqueId("ws_other"), id, 2);
+        yield* store.renewJobLease({ workspaceId, jobId: id, expectedAttempts: 1 });
+        yield* store.renewJobLease({
+          workspaceId: uniqueId("ws_other"),
+          jobId: id,
+          expectedAttempts: 2,
+        });
         const third = yield* claim(ONE_MINUTE);
         expect(third).toMatchObject([{ attempts: 3, id }]);
 

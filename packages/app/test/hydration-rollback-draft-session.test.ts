@@ -32,12 +32,12 @@ import {
 import { AppNavigation } from "../src/app/AppHelpers.ts";
 import { mergeHydratedWorkspace } from "../src/app/handlers/shared.ts";
 import { makeDefaultComposerDraft } from "../src/features/composer/ComposerView.ts";
-import { PublishView } from "../src/features/publish/PublishView.ts";
+import { publishView } from "../src/features/publish/PublishView.ts";
 import {
-  AccountNotificationsSettingsView,
-  AccountSecuritySettingsView,
+  accountNotificationsSettingsView,
+  accountSecuritySettingsView,
 } from "../src/features/settings/AccountSettingsViews.ts";
-import { WorkspaceGeneralSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
+import { workspaceGeneralSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
 import {
   makeAppPersistenceLayer,
   readDefaultWorkspaceSlug,
@@ -58,7 +58,7 @@ const makeTestAppLayer = (initialPath: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_pr12_test", "ws_northstar"),
+    makeAppPersistenceLayer({ userId: "user_pr12_test", workspaceId: "ws_northstar" }),
   );
 
 const makeMemoryStorage = (backing: Map<string, string>) => ({
@@ -66,7 +66,7 @@ const makeMemoryStorage = (backing: Map<string, string>) => ({
     backing.clear();
   },
   getItem: (key: string) => backing.get(key) ?? null,
-  key: (idx: number) => Array.from(backing.keys())[idx] ?? null,
+  key: (index: number) => Array.from(backing.keys())[index] ?? null,
   get length() {
     return backing.size;
   },
@@ -274,10 +274,10 @@ const urlOfFetchInput = (input: string | URL | Request): string => {
 };
 
 const samplePrimaryWorkspace = () => {
-  const ws = makeInitialWorkspaceSnapshot().workspaces[0];
-  assert.isDefined(ws);
+  const workspace = makeInitialWorkspaceSnapshot().workspaces[0];
+  assert.isDefined(workspace);
 
-  return ws;
+  return workspace;
 };
 
 let activeMockFetch: typeof fetch | null = null;
@@ -336,13 +336,13 @@ const extractRpcRequestsFromLine = (line: string) => {
   const parsed: unknown = JSON.parse(trimmed);
   const items = Array.isArray(parsed) ? parsed : [parsed];
   return items.flatMap((item) => {
-    const decoded = Schema.decodeUnknownOption(RpcWireRequestSchema)(item);
-    return decoded._tag === "Some" && decoded.value._tag === "Request"
+    const maybeRequest = Schema.decodeUnknownOption(RpcWireRequestSchema)(item);
+    return maybeRequest._tag === "Some" && maybeRequest.value._tag === "Request"
       ? [
           {
-            id: decoded.value.id ?? 0,
-            payload: decoded.value.payload ?? {},
-            tag: decoded.value.tag ?? "",
+            id: maybeRequest.value.id ?? 0,
+            payload: maybeRequest.value.payload ?? {},
+            tag: maybeRequest.value.tag ?? "",
           },
         ]
       : [];
@@ -374,11 +374,11 @@ describe("a change the server didn't take", () => {
     ] as const;
 
     for (const [answer, status, words] of cases) {
-      const res = await cancelAgainst(answer);
-      assert.isFalse(res.ok);
-      if (!res.ok) {
-        assert.strictEqual(res.status, status);
-        assert.include(res.error, words);
+      const result = await cancelAgainst(answer);
+      assert.isFalse(result.ok);
+      if (!result.ok) {
+        assert.strictEqual(result.status, status);
+        assert.include(result.error, words);
       }
     }
   });
@@ -448,7 +448,9 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
             },
           );
 
-          const activeAfter = storyUrl.model.snapshot.workspaces.find((ws) => ws.id === wsB.id);
+          const activeAfter = storyUrl.model.snapshot.workspaces.find(
+            (workspace) => workspace.id === wsB.id,
+          );
           assert.equal(activeAfter?.planTier, "pro");
           assert.equal(activeAfter?.posts.length, 1);
           assert.isFalse(activeAfter?.summaryOnly);
@@ -504,7 +506,8 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
             },
           );
           assert.equal(
-            storyDefault.model.snapshot.workspaces.find((ws) => ws.id === wsB.id)?.planTier,
+            storyDefault.model.snapshot.workspaces.find((workspace) => workspace.id === wsB.id)
+              ?.planTier,
             "pro",
           );
         }, "/");
@@ -576,7 +579,8 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
             },
           );
           assert.equal(
-            storyInvite.model.snapshot.workspaces.find((ws) => ws.id === wsB.id)?.planTier,
+            storyInvite.model.snapshot.workspaces.find((workspace) => workspace.id === wsB.id)
+              ?.planTier,
             "pro",
           );
         }, `/invite/inv_beta?workspace=${wsB.id}`);
@@ -648,70 +652,70 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
     () =>
       Effect.gen(function* () {
         const wsA = samplePrimaryWorkspace();
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.PublishNew({ params: { workspace: wsA.slug } }),
         }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/publish/new`)));
-        s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
         withMockLiveBrowser(() => {
-          s.send(AppMessage.ChangedComposerTitle({ value: "Launch Post" }));
-          s.send(AppMessage.ChangedComposerText({ value: "Shipping the new release today." }));
-          s.send(AppMessage.SavedComposerPost({ status: "scheduled" }));
+          story.send(AppMessage.ChangedComposerTitle({ value: "Launch Post" }));
+          story.send(AppMessage.ChangedComposerText({ value: "Shipping the new release today." }));
+          story.send(AppMessage.SavedComposerPost({ status: "scheduled" }));
 
-          const allocatedId = s.model.composerDraft.pendingPostId;
+          const allocatedId = story.model.composerDraft.pendingPostId;
           if (!Predicate.isString(allocatedId) || allocatedId.length === 0) {
             assert.fail("Expected allocated pendingPostId on composerDraft");
           }
-          assert.isNull(s.model.composerDraft.editingPostId);
+          assert.isNull(story.model.composerDraft.editingPostId);
 
           const saveCmd = SavePostCommand.make({
             connections: [...wsA.connections],
             editingPostId: null,
-            instagramFormat: s.model.composerDraft.instagramFormat,
-            mediaIds: [...s.model.composerDraft.mediaIds],
+            instagramFormat: story.model.composerDraft.instagramFormat,
+            mediaIds: [...story.model.composerDraft.mediaIds],
             mode: "schedule",
             pendingPostId: allocatedId,
-            platforms: [...s.model.composerDraft.platforms],
-            scheduledAt: s.model.composerDraft.scheduledAt ?? null,
-            text: s.model.composerDraft.text,
-            threadFollowUp: s.model.composerDraft.threadFollowUp,
-            tiktokMode: s.model.composerDraft.tiktokMode,
+            platforms: [...story.model.composerDraft.platforms],
+            scheduledAt: story.model.composerDraft.scheduledAt ?? null,
+            text: story.model.composerDraft.text,
+            threadFollowUp: story.model.composerDraft.threadFollowUp,
+            tiktokMode: story.model.composerDraft.tiktokMode,
             timeZone: wsA.timezone,
             title: "Launch Post",
             workspaceId: wsA.id,
-            xOverrideText: s.model.composerDraft.xOverrideText,
+            xOverrideText: story.model.composerDraft.xOverrideText,
             xThreadFollowUpOverride: null,
           });
 
           // First attempt fails after CreatePost may have succeeded.
-          s.resolve(saveCmd, {
+          story.resolve(saveCmd, {
             error: "Peal can't be reached. Check your connection and try again.",
             ok: false,
             status: 0,
           });
-          assert.equal(s.model.composerDraft.pendingPostId, allocatedId);
-          assert.isNull(s.model.composerDraft.editingPostId);
+          assert.equal(story.model.composerDraft.pendingPostId, allocatedId);
+          assert.isNull(story.model.composerDraft.editingPostId);
 
           // Second click reuses the EXACT same pendingPostId!
-          s.send(AppMessage.SavedComposerPost({ status: "scheduled" }));
-          assert.equal(s.model.composerDraft.pendingPostId, allocatedId);
-          s.resolve(saveCmd, { data: { postId: allocatedId }, ok: true });
-          s.resolve(
+          story.send(AppMessage.SavedComposerPost({ status: "scheduled" }));
+          assert.equal(story.model.composerDraft.pendingPostId, allocatedId);
+          story.resolve(saveCmd, { data: { postId: allocatedId }, ok: true });
+          story.resolve(
             AppNavigation.Publish.push({
               params: { workspace: wsA.slug },
               search: { view: "list" },
             }),
             "navigated",
           );
-          const currentWs = s.model.snapshot.workspaces[0];
+          const currentWs = story.model.snapshot.workspaces[0];
           assert.isDefined(currentWs);
-          s.resolve(
+          story.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: true,
-              userEmail: s.model.snapshot.account.email,
-              userId: s.model.snapshot.account.id ?? "",
-              userName: s.model.snapshot.account.name,
-              userTwoFactorEnabled: s.model.snapshot.account.mfaEnabled,
+              userEmail: story.model.snapshot.account.email,
+              userId: story.model.snapshot.account.id ?? "",
+              userName: story.model.snapshot.account.name,
+              userTwoFactorEnabled: story.model.snapshot.account.mfaEnabled,
               workspaceId: wsA.id,
               workspaceName: wsA.name,
               workspaceSlug: wsA.slug,
@@ -725,11 +729,13 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
           );
           // The post is in the list once, and the composer is ready for another.
           assert.lengthOf(
-            (s.model.snapshot.workspaces[0]?.posts ?? []).filter(({ id }) => id === allocatedId),
+            (story.model.snapshot.workspaces[0]?.posts ?? []).filter(
+              ({ id }) => id === allocatedId,
+            ),
             1,
           );
-          assert.isNull(s.model.composerDraft.editingPostId);
-          assert.isNull(s.model.composerDraft.pendingPostId);
+          assert.isNull(story.model.composerDraft.editingPostId);
+          assert.isNull(story.model.composerDraft.pendingPostId);
         }, `/${wsA.slug}/publish/new`);
 
         // Wire-level verification: CreatePost returning PostAlreadyExists falls back to UpdatePost + SchedulePost.
@@ -751,15 +757,15 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
           withMockLiveFetch(
             async (_input, init) => {
               const requests = await parseRpcRequests(init?.body);
-              const responses = requests.map((req) => {
-                rpcTags.push(req.tag);
-                const payloadStr = JSON.stringify(req.payload);
+              const responses = requests.map((request) => {
+                rpcTags.push(request.tag);
+                const payloadStr = JSON.stringify(request.payload);
                 const match = /"postId":"([^"]+)"/u.exec(payloadStr);
                 if (match?.[1] !== undefined) {
                   rpcPostIds.push(match[1]);
                 }
 
-                if (req.tag.includes("CreatePost")) {
+                if (request.tag.includes("CreatePost")) {
                   return JSON.stringify({
                     _tag: "Exit",
                     exit: {
@@ -771,7 +777,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
                         },
                       ],
                     },
-                    requestId: req.id,
+                    requestId: request.id,
                   });
                 }
 
@@ -782,12 +788,12 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
                     value: {
                       commandId: "cmd_ok",
                       commits: [{ stream: "post", version: 2 }],
-                      reply: req.tag.includes("UpdatePost") ? { revision: 1 } : null,
+                      reply: request.tag.includes("UpdatePost") ? { revision: 1 } : null,
                       stream: "post",
                       version: 2,
                     },
                   },
-                  requestId: req.id,
+                  requestId: request.id,
                 });
               });
 
@@ -822,9 +828,9 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         if (retryResult.ok) {
           assert.equal(retryResult.data.postId, "post_stable_retry_1");
         }
-        assert.isTrue(rpcTags.some((t) => t.includes("CreatePost")));
-        assert.isTrue(rpcTags.some((t) => t.includes("UpdatePost")));
-        assert.isTrue(rpcTags.some((t) => t.includes("SchedulePost")));
+        assert.isTrue(rpcTags.some((tag) => tag.includes("CreatePost")));
+        assert.isTrue(rpcTags.some((tag) => tag.includes("UpdatePost")));
+        assert.isTrue(rpcTags.some((tag) => tag.includes("SchedulePost")));
         assert.deepStrictEqual(Array.from(new Set(rpcPostIds)), ["post_stable_retry_1"]);
 
         // Wire-level verification: network error is NOT reported as "That didn't work. Try again."
@@ -866,10 +872,10 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
     () =>
       Effect.gen(function* () {
         const wsA = samplePrimaryWorkspace();
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.Publish({ params: { workspace: wsA.slug } }),
         }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/publish`)));
-        s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
         // 1. Live hydrateLiveWorkspaceDetailed captures failure cleanly when network is down.
         const liveFail = yield* Effect.promise(() =>
@@ -893,13 +899,13 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         assert.isNotNull(liveFail.error);
 
         // 2. Dispatching failed WorkspaceHydratedRemote does NOT wipe posts, connections, members, or plan.
-        const initialWs = s.model.snapshot.workspaces[0];
+        const initialWs = story.model.snapshot.workspaces[0];
         assert.isDefined(initialWs);
         const initialPostsCount = initialWs.posts.length;
         const initialConnsCount = initialWs.connections.length;
         const initialPlan = initialWs.planTier;
 
-        s.send(
+        story.send(
           AppMessage.WorkspaceHydratedRemote({
             error: liveFail.error,
             failedSections: [...liveFail.failedSections],
@@ -910,14 +916,14 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
           }),
         );
 
-        const afterFailedRefresh = s.model.snapshot.workspaces[0];
+        const afterFailedRefresh = story.model.snapshot.workspaces[0];
         assert.isDefined(afterFailedRefresh);
         assert.equal(afterFailedRefresh.posts.length, initialPostsCount);
         assert.equal(afterFailedRefresh.connections.length, initialConnsCount);
         assert.equal(afterFailedRefresh.planTier, initialPlan);
 
         // 3. Partial hydration updates only loaded sections (members) while preserving unloaded sections (posts).
-        s.send(
+        story.send(
           AppMessage.WorkspaceHydratedRemote({
             error: "Posts view failed",
             failedSections: ["posts"],
@@ -934,7 +940,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
             },
           }),
         );
-        const afterPartial = s.model.snapshot.workspaces[0];
+        const afterPartial = story.model.snapshot.workspaces[0];
         assert.isDefined(afterPartial);
         assert.equal(afterPartial.name, "Updated Team Name");
         assert.equal(afterPartial.members.length, 1);
@@ -948,34 +954,34 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
     () =>
       Effect.gen(function* () {
         const wsA = samplePrimaryWorkspace();
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.SettingsMembers({ params: { workspace: wsA.slug } }),
         }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/settings/members`)));
-        s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
         withMockLiveBrowser(() => {
           const memberToRemove = wsA.members[1];
           assert.isDefined(memberToRemove);
-          s.send(AppMessage.RemovedMember({ memberId: memberToRemove.id }));
-          assert.equal(s.model.snapshot.workspaces[0]?.members.length, wsA.members.length - 1);
+          story.send(AppMessage.RemovedMember({ memberId: memberToRemove.id }));
+          assert.equal(story.model.snapshot.workspaces[0]?.members.length, wsA.members.length - 1);
 
           // Server rejects with Forbidden -> RemoteActionCompleted triggers workspace reload!
-          s.resolve(
+          story.resolve(
             RemoveMemberCommand.make({
               userId: memberToRemove.id,
               workspaceId: wsA.id,
             }),
             { error: "Forbidden", ok: false, status: 403 },
           );
-          assert.equal(s.model.workspaceHydrationSeq[wsA.id], 1);
+          assert.equal(story.model.workspaceHydrationSeq[wsA.id], 1);
 
-          s.resolve(
+          story.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: true,
-              userEmail: s.model.snapshot.account.email,
-              userId: s.model.snapshot.account.id ?? "",
-              userName: s.model.snapshot.account.name,
-              userTwoFactorEnabled: s.model.snapshot.account.mfaEnabled,
+              userEmail: story.model.snapshot.account.email,
+              userId: story.model.snapshot.account.id ?? "",
+              userName: story.model.snapshot.account.name,
+              userTwoFactorEnabled: story.model.snapshot.account.mfaEnabled,
               workspaceId: wsA.id,
               workspaceName: wsA.name,
               workspaceSlug: wsA.slug,
@@ -989,7 +995,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
           );
 
           // Member is restored after rollback hydration!
-          assert.equal(s.model.snapshot.workspaces[0]?.members.length, wsA.members.length);
+          assert.equal(story.model.snapshot.workspaces[0]?.members.length, wsA.members.length);
         }, `/${wsA.slug}/settings/members`);
 
         // Public review decision rollback on server error:
@@ -1054,12 +1060,12 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         const wsA = samplePrimaryWorkspace();
         const wsB = makeEmptyWorkspaceRecord({ id: "ws_beta", name: "Beta", slug: "beta" });
 
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.Publish({ params: { workspace: wsA.slug } }),
         }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/publish`)));
-        s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
-        s.send(
+        story.send(
           AppMessage.BrowserSessionHydrated({
             authenticated: true,
             billingEnabled: true,
@@ -1068,7 +1074,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
             googleEnabled: false,
             name: "Maya Chen",
             oauthProviders: null,
-            sessionEpoch: s.model.sessionEpoch,
+            sessionEpoch: story.model.sessionEpoch,
             sessions: [],
             twoFactorEnabled: false,
             userId: "user_maya",
@@ -1079,48 +1085,51 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         // Open existing post A -> close composer -> draft must be completely reset.
         const postA = wsA.posts[0];
         assert.isDefined(postA);
-        s.send(AppMessage.OpenedPostInComposer({ postId: postA.id }));
-        s.resolve(
+        story.send(AppMessage.OpenedPostInComposer({ postId: postA.id }));
+        story.resolve(
           AppNavigation.PublishPost.push({ params: { postId: postA.id, workspace: wsA.slug } }),
           "navigated",
         );
-        assert.equal(s.model.composerDraft.editingPostId, postA.id);
+        assert.equal(story.model.composerDraft.editingPostId, postA.id);
 
-        s.send(AppMessage.ClosedComposer());
-        s.resolve(
+        story.send(AppMessage.ClosedComposer());
+        story.resolve(
           AppNavigation.Publish.push({
             params: { workspace: wsA.slug },
-            search: { view: s.model.publishViewMode },
+            search: { view: story.model.publishViewMode },
           }),
           "navigated",
         );
-        assert.isNull(s.model.composerDraft.editingPostId);
-        assert.equal(s.model.composerDraft.text, "");
+        assert.isNull(story.model.composerDraft.editingPostId);
+        assert.equal(story.model.composerDraft.text, "");
 
         // Open post A again -> switch to workspace B -> attach media B must NOT hold post A's ID or text.
-        s.send(AppMessage.OpenedPostInComposer({ postId: postA.id }));
-        s.resolve(
+        story.send(AppMessage.OpenedPostInComposer({ postId: postA.id }));
+        story.resolve(
           AppNavigation.PublishPost.push({ params: { postId: postA.id, workspace: wsA.slug } }),
           "navigated",
         );
-        assert.equal(s.model.composerDraft.editingPostId, postA.id);
+        assert.equal(story.model.composerDraft.editingPostId, postA.id);
 
-        s.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
-        s.loaded("persistedWorkspace", s.model.snapshot);
-        s.resolve(
+        story.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
+        story.loaded("persistedWorkspace", story.model.snapshot);
+        story.resolve(
           AppNavigation.WorkspaceIndex.push({
             params: { workspace: wsB.slug },
           }),
           "navigated",
         );
-        assert.isNull(s.model.composerDraft.editingPostId);
-        assert.equal(s.model.composerDraft.text, "");
+        assert.isNull(story.model.composerDraft.editingPostId);
+        assert.equal(story.model.composerDraft.text, "");
 
-        s.send(AppMessage.AttachedMediaToComposer({ assetId: "med_beta_1" }));
-        s.resolve(AppNavigation.PublishNew.push({ params: { workspace: wsB.slug } }), "navigated");
-        assert.isNull(s.model.composerDraft.editingPostId);
-        assert.equal(s.model.composerDraft.text, "");
-        assert.deepStrictEqual(s.model.composerDraft.mediaIds, ["med_beta_1"]);
+        story.send(AppMessage.AttachedMediaToComposer({ assetId: "med_beta_1" }));
+        story.resolve(
+          AppNavigation.PublishNew.push({ params: { workspace: wsB.slug } }),
+          "navigated",
+        );
+        assert.isNull(story.model.composerDraft.editingPostId);
+        assert.equal(story.model.composerDraft.text, "");
+        assert.deepStrictEqual(story.model.composerDraft.mediaIds, ["med_beta_1"]);
       }).pipe(Effect.scoped),
   );
 
@@ -1129,18 +1138,18 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
+        const workspace = snapshot.workspaces[0];
+        assert.isDefined(workspace);
         const account = snapshot.account;
 
-        // 1. Live mode WorkspaceGeneralSettingsView hides slug input & upload image; demo mode keeps them.
+        // 1. Live mode workspaceGeneralSettingsView hides slug input & upload image; demo mode keeps them.
         const wsLiveHtml = (yield* renderViewHtml((h) =>
-          WorkspaceGeneralSettingsView(h, {
+          workspaceGeneralSettingsView(h, {
             copiedFieldId: null,
             erasureCompleted: false,
             isLiveMode: true,
-            logoColorDraft: ws.logoColor,
-            nameDraft: ws.name,
+            logoColorDraft: workspace.logoColor,
+            nameDraft: workspace.name,
             onChangeLogoColorDraft: () => ProbeMessage.Noop(),
             onChangeNameDraft: () => ProbeMessage.Noop(),
             onChangeSlugDraft: () => ProbeMessage.Noop(),
@@ -1149,9 +1158,9 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
             onOpenDeleteWorkspaceModal: ProbeMessage.Noop(),
             onSaveWorkspaceIdentity: ProbeMessage.Noop(),
             onSaveWorkspaceTimezone: ProbeMessage.Noop(),
-            slugDraft: ws.slug,
-            timezoneDraft: ws.timezone,
-            workspace: ws,
+            slugDraft: workspace.slug,
+            timezoneDraft: workspace.timezone,
+            workspace: workspace,
           }),
         )).html;
 
@@ -1159,12 +1168,12 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         assert.include(wsLiveHtml, "ws-general-name");
 
         const wsDemoHtml = (yield* renderViewHtml((h) =>
-          WorkspaceGeneralSettingsView(h, {
+          workspaceGeneralSettingsView(h, {
             copiedFieldId: null,
             erasureCompleted: false,
             isLiveMode: false,
-            logoColorDraft: ws.logoColor,
-            nameDraft: ws.name,
+            logoColorDraft: workspace.logoColor,
+            nameDraft: workspace.name,
             onChangeLogoColorDraft: () => ProbeMessage.Noop(),
             onChangeNameDraft: () => ProbeMessage.Noop(),
             onChangeSlugDraft: () => ProbeMessage.Noop(),
@@ -1173,16 +1182,16 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
             onOpenDeleteWorkspaceModal: ProbeMessage.Noop(),
             onSaveWorkspaceIdentity: ProbeMessage.Noop(),
             onSaveWorkspaceTimezone: ProbeMessage.Noop(),
-            slugDraft: ws.slug,
-            timezoneDraft: ws.timezone,
-            workspace: ws,
+            slugDraft: workspace.slug,
+            timezoneDraft: workspace.timezone,
+            workspace: workspace,
           }),
         )).html;
         assert.include(wsDemoHtml, "ws-general-slug");
 
-        // 2. Live mode AccountNotificationsSettingsView hides fake switches.
+        // 2. Live mode accountNotificationsSettingsView hides fake switches.
         const notifLiveHtml = (yield* renderViewHtml((h) =>
-          AccountNotificationsSettingsView(h, {
+          accountNotificationsSettingsView(h, {
             isLiveMode: true,
             notifications: account.notifications,
             onToggleNotification: () => ProbeMessage.Noop(),
@@ -1190,9 +1199,9 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         )).html;
         assert.notInclude(notifLiveHtml, 'role="switch"');
 
-        // 3. AccountSecuritySettingsView MFA copy accurately states sign-in only.
+        // 3. accountSecuritySettingsView MFA copy accurately states sign-in only.
         const mfaHtml = (yield* renderViewHtml((h) =>
-          AccountSecuritySettingsView(h, {
+          accountSecuritySettingsView(h, {
             account,
             isLiveMode: true,
             onRegenerateRecoveryCodes: ProbeMessage.Noop(),
@@ -1210,25 +1219,25 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         assert.isFalse(/\d+ of \d+ left/u.test(mfaHtml));
 
         // 4. Live handlers ignore non-persisted slug, and notification toggles.
-        const s = yield* Story.make(App, {
-          route: AppRoute.SettingsGeneral({ params: { workspace: ws.slug } }),
-        }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/settings`)));
-        s.loaded("persistedWorkspace", snapshot);
+        const story = yield* Story.make(App, {
+          route: AppRoute.SettingsGeneral({ params: { workspace: workspace.slug } }),
+        }).pipe(Effect.provide(makeTestAppLayer(`/${workspace.slug}/settings`)));
+        story.loaded("persistedWorkspace", snapshot);
 
         withMockLiveBrowser(() => {
-          const toastsBefore = s.model.toasts.length;
-          s.send(AppMessage.ChangedWorkspaceSlugDraft({ slug: "changed-slug" }));
-          s.send(AppMessage.SavedWorkspaceIdentity());
-          assert.equal(s.model.snapshot.workspaces[0]?.slug, ws.slug);
-          assert.equal(s.model.toasts.length, toastsBefore);
+          const toastsBefore = story.model.toasts.length;
+          story.send(AppMessage.ChangedWorkspaceSlugDraft({ slug: "changed-slug" }));
+          story.send(AppMessage.SavedWorkspaceIdentity());
+          assert.equal(story.model.snapshot.workspaces[0]?.slug, workspace.slug);
+          assert.equal(story.model.toasts.length, toastsBefore);
 
-          const prevWeekly = s.model.snapshot.account.notifications.weeklyDigest;
-          s.send(
+          const prevWeekly = story.model.snapshot.account.notifications.weeklyDigest;
+          story.send(
             AppMessage.ToggledAccountNotification({ enabled: !prevWeekly, key: "weeklyDigest" }),
           );
-          assert.equal(s.model.snapshot.account.notifications.weeklyDigest, prevWeekly);
-          assert.equal(s.model.toasts.length, toastsBefore);
-        }, `/${ws.slug}/settings`);
+          assert.equal(story.model.snapshot.account.notifications.weeklyDigest, prevWeekly);
+          assert.equal(story.model.toasts.length, toastsBefore);
+        }, `/${workspace.slug}/settings`);
       }).pipe(Effect.scoped),
   );
 
@@ -1383,38 +1392,38 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
 
         // 3. Failed sign-out in live mode keeps session active and shows danger toast.
         const wsA = samplePrimaryWorkspace();
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.Publish({ params: { workspace: wsA.slug } }),
         }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/publish`)));
-        s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
         withMockLiveBrowser(() => {
-          s.send(AppMessage.SignedOut());
+          story.send(AppMessage.SignedOut());
           // Session is NOT cleared yet while sign-out request is in flight.
-          assert.equal(s.model.authStatus, "authenticated");
-          assert.equal(s.model.snapshot.activeWorkspaceId, wsA.id);
+          assert.equal(story.model.authStatus, "authenticated");
+          assert.equal(story.model.snapshot.activeWorkspaceId, wsA.id);
 
-          s.resolve(SignOutSessionCommand.make(), {
+          story.resolve(SignOutSessionCommand.make(), {
             error: "Service unavailable",
             ok: false,
             status: 503,
           });
           // Failed sign-out keeps session active and displays error toast!
-          assert.equal(s.model.authStatus, "authenticated");
-          assert.equal(s.model.snapshot.activeWorkspaceId, wsA.id);
+          assert.equal(story.model.authStatus, "authenticated");
+          assert.equal(story.model.snapshot.activeWorkspaceId, wsA.id);
           assert.isTrue(
-            s.model.toasts.some(
+            story.model.toasts.some(
               (toast) => toast.tone === "danger" && toast.title === "Could not sign out",
             ),
           );
 
           // Retrying sign-out and succeeding clears session and navigates to /login.
-          s.send(AppMessage.SignedOut());
-          s.resolve(SignOutSessionCommand.make(), { data: {}, ok: true });
-          s.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
-          s.resolve(AppNavigation.Login.replace(), "navigated");
-          assert.equal(s.model.authStatus, "unauthenticated");
-          assert.equal(s.model.snapshot.activeWorkspaceId, "");
+          story.send(AppMessage.SignedOut());
+          story.resolve(SignOutSessionCommand.make(), { data: {}, ok: true });
+          story.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
+          story.resolve(AppNavigation.Login.replace(), "navigated");
+          assert.equal(story.model.authStatus, "unauthenticated");
+          assert.equal(story.model.snapshot.activeWorkspaceId, "");
         }, `/${wsA.slug}/publish`);
 
         // 4. signOutRemote preserves auth cookie active flag when sign-out fails with 500.
@@ -1472,7 +1481,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         };
 
         const cardsHtml = (yield* renderViewHtml((h) =>
-          PublishView(h, {
+          publishView(h, {
             calendarRange: "week",
             composer: {
               connections: base.connections,
@@ -1573,11 +1582,11 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
   it.effect("keeps the BYO X app state when only GET byo-app answers 503", () =>
     Effect.gen(function* () {
       const wsA = samplePrimaryWorkspace();
-      const s = yield* Story.make(App, {
+      const story = yield* Story.make(App, {
         route: AppRoute.SettingsBilling({ params: { workspace: wsA.slug } }),
       }).pipe(Effect.provide(makeTestAppLayer(`/${wsA.slug}/settings/billing`)));
-      s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-      s.send(
+      story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+      story.send(
         AppMessage.ByoXAppUpdatedRemote({
           clientId: "x_client_kept",
           configured: true,
@@ -1587,7 +1596,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
           workspaceId: wsA.id,
         }),
       );
-      const toastCount = s.model.toasts.length;
+      const toastCount = story.model.toasts.length;
 
       const hydrated = yield* Effect.promise(() =>
         withMockLiveFetch(
@@ -1608,8 +1617,8 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
               return new Response(
                 requests
                   .map(
-                    (req) =>
-                      `${JSON.stringify({ _tag: "Exit", exit: { _tag: "Success", value: null }, requestId: req.id })}\n`,
+                    (request) =>
+                      `${JSON.stringify({ _tag: "Exit", exit: { _tag: "Success", value: null }, requestId: request.id })}\n`,
                   )
                   .join(""),
                 { headers: { "content-type": "application/ndjson" }, status: 200 },
@@ -1634,22 +1643,22 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
       assert.include(hydrated.failedSections, "byoXApp");
       assert.include(hydrated.loadedSections, "members");
 
-      s.send(
+      story.send(
         AppMessage.WorkspaceHydratedRemote({
           error: hydrated.error,
           failedSections: [...hydrated.failedSections],
-          hydrationSeq: s.model.workspaceHydrationSeq[wsA.id] ?? 0,
+          hydrationSeq: story.model.workspaceHydrationSeq[wsA.id] ?? 0,
           loadedSections: ["members", "entitlements"],
           syncDrafts: false,
           workspace: hydrated.workspace,
         }),
       );
 
-      const after = s.model.snapshot.workspaces[0];
+      const after = story.model.snapshot.workspaces[0];
       assert.equal(after?.byoXAppClientId, "x_client_kept");
       assert.isTrue(after?.byoXAppConfigured);
       assert.equal(after?.byoXConnectionsOnOtherClient, 2);
-      assert.equal(s.model.toasts.length, toastCount);
+      assert.equal(story.model.toasts.length, toastCount);
     }).pipe(Effect.scoped),
   );
 });

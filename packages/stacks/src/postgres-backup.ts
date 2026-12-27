@@ -17,6 +17,7 @@ export const BACKUP_LOCK_DAYS = 4;
 const BACKUP_DOCKER_DIR = decodeURIComponent(
   new URL("../docker/postgres-backup", import.meta.url).pathname,
 );
+
 const BACKUP_DOCKERFILE_PATH = decodeURIComponent(
   new URL("../docker/postgres-backup/Dockerfile", import.meta.url).pathname,
 );

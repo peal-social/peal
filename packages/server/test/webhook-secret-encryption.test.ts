@@ -47,9 +47,11 @@ import { enqueueWorkspaceWebhookEvent } from "../src/workers/WebhookEmitter.ts";
 import { startMemoryServer } from "./support/memory-server.ts";
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+
 const encodePersistedWebhookState = Schema.encodeSync(
   Schema.fromJsonString(Schema.toCodecJson(WebhookEndpointState)),
 );
+
 const isWebhookEndpointState = Schema.is(WebhookEndpointState);
 
 const TEST_ENCRYPTION_KEY = Redacted.value(makeTestServerConfig().encryptionKey);
@@ -110,14 +112,14 @@ describe("Webhook signing secret encryption before domain persistence", () => {
         const { server, wsId } = yield* startOwnerWorkspace();
         const plaintextSecret = `whsec_${btoa("synthetic_rest_webhook_key_32b!")}`;
 
-        const res = yield* server.send("owner_tok", "RegisterWebhookEndpoint", {
+        const response = yield* server.send("owner_tok", "RegisterWebhookEndpoint", {
           endpointId: "wh_rest_enc_1",
           events: ["post.published", "post.failed"],
           secret: plaintextSecret,
           url: "https://hooks.rest-enc.example/peal",
           workspaceId: wsId,
         });
-        expect(res.status).toBe(200);
+        expect(response.status).toBe(200);
         yield* server.runtime.control.drain;
 
         // 1. Domain aggregate state & WorkspaceWebhooks view NEVER contain the plaintext secret
@@ -252,15 +254,15 @@ describe("Webhook signing secret encryption before domain persistence", () => {
         expect(deliverySummary.delivered).toBe(1);
         expect(delivered.length).toBe(1);
 
-        const req = delivered[0];
-        expect(req).toBeDefined();
+        const deliveredRequest = delivered[0];
+        expect(deliveredRequest).toBeDefined();
         const expectedSignature = yield* signStandardWebhook({
-          body: req?.body ?? "",
-          eventId: req?.headers["webhook-id"] ?? "",
+          body: deliveredRequest?.body ?? "",
+          eventId: deliveredRequest?.headers["webhook-id"] ?? "",
           secret: plaintextSecret,
-          timestampSeconds: Number(req?.headers["webhook-timestamp"] ?? "0"),
+          timestampSeconds: Number(deliveredRequest?.headers["webhook-timestamp"] ?? "0"),
         });
-        expect(req?.headers["webhook-signature"]).toBe(expectedSignature);
+        expect(deliveredRequest?.headers["webhook-signature"]).toBe(expectedSignature);
       }).pipe(Effect.scoped),
   );
 

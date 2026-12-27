@@ -63,6 +63,9 @@ export const executeAndCompleteIdempotency = (worker: WorkerId) => {
 };
 
 export const uniqueProfilePerExternalId = () => profileCount <= 1;
+
 export const expiredSessionCannotFinalize = () => !finalizedAfterExpiry;
+
 export const connectSessionFinalizedAtMostOnce = () => !finalizedTwice;
+
 export const idempotencyAtMostOnce = () => idempExecutions <= 1;

@@ -19,6 +19,7 @@ import {
 type Posts = (typeof WorkspacePosts)["~state"];
 
 const workspaceId = WorkspaceId.make("ws_size");
+
 const targets = [
   {
     firstComment: "First",
@@ -27,7 +28,9 @@ const targets = [
     targetId: PostTargetId.make("tgt_size"),
   },
 ];
+
 const mebibyte = 1024 * 1024;
+
 const partsOf = (length: number) => [{ mediaIds: [], text: "a".repeat(length) }];
 
 const inputOf = <Event extends { readonly postId: PostId }>(event: Event) => ({
@@ -59,6 +62,7 @@ const created = (postId: string, length: number) =>
       workspaceId,
     }),
   );
+
 const cancelled = (postId: string) =>
   inputOf(new PostCancelled({ postId: PostId.make(postId), workspaceId }));
 

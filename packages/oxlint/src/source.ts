@@ -1,4 +1,4 @@
-import type { Context, ESTree } from "@oxlint/plugins"
+import type { Context, ESTree, Scope, Variable } from "@oxlint/plugins"
 
 type Node = ESTree.Node
 
@@ -57,4 +57,61 @@ export const containsDelegatedYield = (node: Node): boolean => {
   }
   visit(node)
   return found
+}
+
+/** The names a file binds to Effect's modules, such as `Array` or `Option`, each with the module it stands for. */
+export const effectModulesOf = (program: ESTree.Program): ReadonlyMap<string, string> => {
+  const modules = new Map<string, string>()
+  for (const statement of program.body) {
+    if (statement.type !== "ImportDeclaration" || !/^effect(\/|$)/.test(statement.source.value)) continue
+    for (const specifier of statement.specifiers) {
+      if (specifier.type === "ImportNamespaceSpecifier") {
+        modules.set(specifier.local.name, statement.source.value.split("/").at(-1) ?? "")
+      } else if (specifier.type === "ImportSpecifier" && specifier.imported.type === "Identifier") {
+        modules.set(specifier.local.name, specifier.imported.name)
+      }
+    }
+  }
+  return modules
+}
+
+export const variableOf = (context: Context, identifier: Node, name: string): Variable | undefined => {
+  for (let scope: Scope | null = context.sourceCode.getScope(identifier); scope !== null; scope = scope.upper) {
+    const variable = scope.set.get(name)
+    if (variable !== undefined) return variable
+  }
+  return undefined
+}
+
+/** What a callback answers: an arrow's expression, or the `return` a block consists of. */
+export const returnedBy = (node: Node | null | undefined): Node | undefined => {
+  if (node?.type !== "ArrowFunctionExpression") return undefined
+  if (node.body.type !== "BlockStatement") return node.body
+  const only = node.body.body.length === 1 ? node.body.body[0] : undefined
+  return only?.type === "ReturnStatement" ? (only.argument ?? undefined) : undefined
+}
+
+export const isEmptyArray = (node: Node | null | undefined): boolean =>
+  node?.type === "ArrayExpression" && node.elements.length === 0
+
+export const isSingletonArray = (node: Node | null | undefined): boolean =>
+  node?.type === "ArrayExpression" && node.elements.length === 1 && node.elements[0]?.type !== "SpreadElement"
+
+// `Effect.fn(body)`, `Effect.fnUntraced(body)` and `Effect.fn("span")(body)`.
+const isEffectFn = (node: Node): boolean =>
+  node.type === "CallExpression"
+    ? isEffectFn(node.callee)
+    : objectName(node) === "Effect" && ["fn", "fnUntraced"].includes(memberName(node) ?? "")
+
+/** The name a function is declared under: `function name`, `const name = () =>` or `const name = Effect.fn(...)`. */
+export const declaredNameOf = (fn: Node): ESTree.BindingIdentifier | undefined => {
+  if (fn.type === "FunctionDeclaration") return fn.id ?? undefined
+  let value = fn
+  if (value.parent?.type === "CallExpression" && value.parent.callee !== value && isEffectFn(value.parent)) {
+    value = value.parent
+  }
+  const declarator = value.parent
+  return declarator?.type === "VariableDeclarator" && declarator.init === value && declarator.id.type === "Identifier"
+    ? declarator.id
+    : undefined
 }

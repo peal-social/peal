@@ -54,7 +54,9 @@ const applyWebhookSecretRevealWithHydration = (
   },
 ) => {
   const seq = $.model.nextSeq;
-  const updatedTarget = options.nextSnap.workspaces.find((ws) => ws.id === options.workspaceId);
+  const updatedTarget = options.nextSnap.workspaces.find(
+    (workspace) => workspace.id === options.workspaceId,
+  );
   const hydration =
     updatedTarget !== undefined && updatedTarget.id.length > 0
       ? allocateWorkspaceHydration($.model, updatedTarget.id)
@@ -125,8 +127,8 @@ export const enterpriseHandlers = {
       });
     }
 
-    const nextSnapshot = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
-      ...ws,
+    const nextSnapshot = updateWorkspaceById($.model.snapshot, workspaceId, (workspace) => ({
+      ...workspace,
       apiKeys: [
         {
           createdAt,
@@ -136,7 +138,7 @@ export const enterpriseHandlers = {
           prefix,
           scopes: [...scopes],
         },
-        ...ws.apiKeys.filter((item) => item.id !== id),
+        ...workspace.apiKeys.filter((item) => item.id !== id),
       ],
     }));
 
@@ -275,22 +277,22 @@ export const enterpriseHandlers = {
           scopes,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
-            res.ok && res.apiKey !== null
+          Command.map((result) =>
+            result.ok && result.apiKey !== null
               ? AppMessage.ApiKeyCreatedRemote({
-                  createdAt: res.apiKey.createdAtIso,
+                  createdAt: result.apiKey.createdAtIso,
                   error: null,
-                  id: res.apiKey.id,
-                  name: res.apiKey.name,
+                  id: result.apiKey.id,
+                  name: result.apiKey.name,
                   ok: true,
-                  prefix: res.apiKey.prefix,
-                  scopes: [...res.apiKey.scopes],
-                  secret: res.secret,
+                  prefix: result.apiKey.prefix,
+                  scopes: [...result.apiKey.scopes],
+                  secret: result.secret,
                   workspaceId: workspace.id,
                 })
               : AppMessage.ApiKeyCreatedRemote({
                   createdAt: "",
-                  error: res.error,
+                  error: result.error,
                   id: "",
                   name,
                   ok: false,
@@ -316,8 +318,8 @@ export const enterpriseHandlers = {
       nextSeq: seq + 1,
       revealTokenLabel: "API key",
       revealTokenValue: fullSecret,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
         apiKeys: [
           {
             createdAt: "Just now",
@@ -327,7 +329,7 @@ export const enterpriseHandlers = {
             prefix,
             scopes,
           },
-          ...ws.apiKeys,
+          ...workspace.apiKeys,
         ],
       })),
       toasts: appendToast($.model.toasts, seq, `API key "${name}" created`, "success"),
@@ -355,23 +357,23 @@ export const enterpriseHandlers = {
           scopes,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
-            res.ok && res.app !== null
+          Command.map((result) =>
+            result.ok && result.app !== null
               ? AppMessage.OAuthAppRegisteredRemote({
-                  clientId: res.app.clientId,
-                  clientSecret: res.clientSecret,
+                  clientId: result.app.clientId,
+                  clientSecret: result.clientSecret,
                   error: null,
-                  id: res.app.id,
-                  name: res.app.name,
+                  id: result.app.id,
+                  name: result.app.name,
                   ok: true,
-                  redirectUri: res.app.redirectUri,
-                  scopes: [...res.app.scopes],
+                  redirectUri: result.app.redirectUri,
+                  scopes: [...result.app.scopes],
                   workspaceId: workspace.id,
                 })
               : AppMessage.OAuthAppRegisteredRemote({
                   clientId: "",
                   clientSecret: null,
-                  error: res.error,
+                  error: result.error,
                   id: "",
                   name,
                   ok: false,
@@ -389,8 +391,8 @@ export const enterpriseHandlers = {
       newOAuthAppName: "",
       newOAuthRedirectUri: "",
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
         oauthApps: [
           {
             clientId: `peal_oauth_${String(seq)}f1a`,
@@ -401,7 +403,7 @@ export const enterpriseHandlers = {
             scopes,
             status: "active" as const,
           },
-          ...ws.oauthApps,
+          ...workspace.oauthApps,
         ],
       })),
       toasts: appendToast($.model.toasts, seq, `Registered "${name}"`, "success"),
@@ -430,20 +432,20 @@ export const enterpriseHandlers = {
           url,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
-            res.ok
+          Command.map((result) =>
+            result.ok
               ? AppMessage.RemoteWebhookCreated({
-                  endpointId: res.data.endpointId,
+                  endpointId: result.data.endpointId,
                   error: null,
                   events: [...events],
                   ok: true,
-                  secret: res.data.secret,
+                  secret: result.data.secret,
                   url,
                   workspaceId: workspace.id,
                 })
               : AppMessage.RemoteWebhookCreated({
                   endpointId: "",
-                  error: res.error,
+                  error: result.error,
                   events: [],
                   ok: false,
                   secret: "",
@@ -460,8 +462,8 @@ export const enterpriseHandlers = {
       newWebhookEvents: [...defaultWebhookEvents],
       newWebhookUrl: "",
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
         webhooks: [
           {
             active: true,
@@ -471,7 +473,7 @@ export const enterpriseHandlers = {
             signingSecret: `whsec_demo_${String(seq)}92ab`,
             url,
           },
-          ...ws.webhooks,
+          ...workspace.webhooks,
         ],
       })),
       toasts: appendToast($.model.toasts, seq, "Webhook created", "success"),
@@ -486,13 +488,13 @@ export const enterpriseHandlers = {
     if (isLiveMutating($.model)) {
       return $.evolve({ openRowMenuId: null }).run(
         DeleteOAuthAppCommand.make({ appId, workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.EnterpriseStateHydrated({
               authoritative: true,
-              error: res.ok ? null : res.error,
-              notice: res.ok ? "App deleted" : null,
-              ...(res.ok && clientId !== undefined ? { revokedClientId: clientId } : {}),
-              state: res.state,
+              error: result.ok ? null : result.error,
+              notice: result.ok ? "App deleted" : null,
+              ...(result.ok && clientId !== undefined ? { revokedClientId: clientId } : {}),
+              state: result.state,
               workspaceId: workspace.id,
             }),
           ),
@@ -503,9 +505,9 @@ export const enterpriseHandlers = {
     return $.evolve({
       nextSeq: seq + 1,
       openRowMenuId: null,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        oauthApps: ws.oauthApps.filter((app) => app.id !== appId),
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        oauthApps: workspace.oauthApps.filter((app) => app.id !== appId),
       })),
       toasts: appendToast($.model.toasts, seq, "App deleted", "info"),
     });
@@ -525,10 +527,10 @@ export const enterpriseHandlers = {
         openRowMenuId: null,
       }).run(
         RevokeWebhookCommand.make({ endpointId: webhookId, workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.OldWebhookDeleteCompleted({
               // Someone else may have deleted it already.
-              deleted: res.ok || res.status === 404,
+              deleted: result.ok || result.status === 404,
               webhookId,
               workspaceId: workspace.id,
             }),
@@ -537,9 +539,9 @@ export const enterpriseHandlers = {
       );
     }
 
-    const nextSnap = updateActiveWorkspace($.model.snapshot, (ws) => ({
-      ...ws,
-      webhooks: ws.webhooks.filter((hook) => hook.id !== webhookId),
+    const nextSnap = updateActiveWorkspace($.model.snapshot, (workspace) => ({
+      ...workspace,
+      webhooks: workspace.webhooks.filter((hook) => hook.id !== webhookId),
     }));
 
     const next = $.evolve({
@@ -552,10 +554,10 @@ export const enterpriseHandlers = {
     if (isLiveMutating($.model)) {
       return next.run(
         RevokeWebhookCommand.make({ endpointId: webhookId, workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               successMessage: null,
             }),
           ),
@@ -608,8 +610,8 @@ export const enterpriseHandlers = {
       });
     }
 
-    const decoded = Schema.decodeUnknownOption(EnterpriseBackendStateSchema)(state);
-    if (Option.isNone(decoded)) {
+    const maybeEnterpriseState = Schema.decodeUnknownOption(EnterpriseBackendStateSchema)(state);
+    if (Option.isNone(maybeEnterpriseState)) {
       if (!isTargetActive) {
         return Object.keys(settled).length > 0 ? $.evolve(settled) : $.model;
       }
@@ -623,7 +625,7 @@ export const enterpriseHandlers = {
         : $.evolve(settled);
     }
 
-    const remote = decoded.value;
+    const remote = maybeEnterpriseState.value;
     const useAuthoritative = authoritative === true || !$.model.isDemoMode;
 
     return $.evolve({
@@ -653,8 +655,8 @@ export const enterpriseHandlers = {
               : remote.saml.metadataUrl || $.model.samlMetadataUrlDraft,
           }
         : {}),
-      snapshot: updateWorkspaceById($.model.snapshot, workspaceId, (ws) =>
-        mergeEnterpriseStateIntoWorkspace(ws, remote, { authoritative: useAuthoritative }),
+      snapshot: updateWorkspaceById($.model.snapshot, workspaceId, (workspace) =>
+        mergeEnterpriseStateIntoWorkspace(workspace, remote, { authoritative: useAuthoritative }),
       ),
     });
   },
@@ -699,8 +701,8 @@ export const enterpriseHandlers = {
       });
     }
 
-    const nextSnapshot = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
-      ...ws,
+    const nextSnapshot = updateWorkspaceById($.model.snapshot, workspaceId, (workspace) => ({
+      ...workspace,
       oauthApps: [
         {
           clientId,
@@ -711,7 +713,7 @@ export const enterpriseHandlers = {
           scopes: [...scopes],
           status: "active" as const,
         },
-        ...ws.oauthApps.filter((app) => app.id !== id && app.clientId !== clientId),
+        ...workspace.oauthApps.filter((app) => app.id !== id && app.clientId !== clientId),
       ],
     }));
 
@@ -768,9 +770,9 @@ export const enterpriseHandlers = {
             toasts: appendToast($.model.toasts, seq, "Old endpoint deleted", "info"),
           }
         : {}),
-      snapshot: updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
-        ...ws,
-        webhooks: ws.webhooks.filter((hook) => hook.id !== webhookId),
+      snapshot: updateWorkspaceById($.model.snapshot, workspaceId, (workspace) => ({
+        ...workspace,
+        webhooks: workspace.webhooks.filter((hook) => hook.id !== webhookId),
       })),
       workspaceHydrationSeq,
     }).run(makeHydrateWorkspaceCmd($.model, workspace, hydrationSeq, false));
@@ -805,11 +807,11 @@ export const enterpriseHandlers = {
       });
     }
 
-    const nextSnap = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => {
-      const existing = ws.webhooks.find((hook) => hook.id === endpointId);
+    const nextSnap = updateWorkspaceById($.model.snapshot, workspaceId, (workspace) => {
+      const existing = workspace.webhooks.find((hook) => hook.id === endpointId);
 
       return {
-        ...ws,
+        ...workspace,
         webhooks: [
           {
             active: true,
@@ -819,7 +821,7 @@ export const enterpriseHandlers = {
             signingSecret: secret,
             url,
           },
-          ...ws.webhooks.filter((hook) => hook.id !== endpointId),
+          ...workspace.webhooks.filter((hook) => hook.id !== endpointId),
         ],
       };
     });
@@ -845,12 +847,12 @@ export const enterpriseHandlers = {
     if (isLiveMutating($.model)) {
       return $.evolve({ openRowMenuId: null }).run(
         RevokeApiKeyCommand.make({ keyId, workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.EnterpriseStateHydrated({
               authoritative: true,
-              error: res.ok ? null : res.error,
-              notice: res.ok ? "API key revoked" : null,
-              state: res.state,
+              error: result.ok ? null : result.error,
+              notice: result.ok ? "API key revoked" : null,
+              state: result.state,
               workspaceId: workspace.id,
             }),
           ),
@@ -861,9 +863,9 @@ export const enterpriseHandlers = {
     return $.evolve({
       nextSeq: seq + 1,
       openRowMenuId: null,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        apiKeys: ws.apiKeys.filter((item) => item.id !== keyId),
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        apiKeys: workspace.apiKeys.filter((item) => item.id !== keyId),
       })),
       toasts: appendToast($.model.toasts, seq, "API key revoked", "info"),
     });
@@ -877,13 +879,13 @@ export const enterpriseHandlers = {
     if (isLiveMutating($.model)) {
       return $.evolve({ openRowMenuId: null }).run(
         RevokeOAuthAppCommand.make({ appId, workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.EnterpriseStateHydrated({
               authoritative: true,
-              error: res.ok ? null : res.error,
-              notice: res.ok ? "App revoked" : null,
-              ...(res.ok && clientId !== undefined ? { revokedClientId: clientId } : {}),
-              state: res.state,
+              error: result.ok ? null : result.error,
+              notice: result.ok ? "App revoked" : null,
+              ...(result.ok && clientId !== undefined ? { revokedClientId: clientId } : {}),
+              state: result.state,
               workspaceId: workspace.id,
             }),
           ),
@@ -894,9 +896,9 @@ export const enterpriseHandlers = {
     return $.evolve({
       nextSeq: seq + 1,
       openRowMenuId: null,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        oauthApps: ws.oauthApps.map((app) =>
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        oauthApps: workspace.oauthApps.map((app) =>
           app.id === appId ? { ...app, status: "revoked" as const } : app,
         ),
       })),
@@ -912,17 +914,17 @@ export const enterpriseHandlers = {
     if (isLiveMutating($.model)) {
       return $.evolve({ copiedFieldId: null }).run(
         RotateScimTokenCommand.make({ workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
-            res.ok && res.scim !== null
+          Command.map((result) =>
+            result.ok && result.scim !== null
               ? AppMessage.ScimTokenRotatedRemote({
                   error: null,
                   ok: true,
-                  token: res.token,
-                  tokenPrefix: res.scim.tokenPrefix,
+                  token: result.token,
+                  tokenPrefix: result.scim.tokenPrefix,
                   workspaceId: workspace.id,
                 })
               : AppMessage.ScimTokenRotatedRemote({
-                  error: res.error,
+                  error: result.error,
                   ok: false,
                   token: "",
                   tokenPrefix: "",
@@ -942,9 +944,9 @@ export const enterpriseHandlers = {
       nextSeq: seq + 1,
       revealTokenLabel: "Directory sync token",
       revealTokenValue: fullSecret,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        scim: { ...ws.scim, tokenPrefix: prefix },
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        scim: { ...workspace.scim, tokenPrefix: prefix },
       })),
       toasts: appendToast($.model.toasts, seq, "New directory sync token ready", "success"),
     });
@@ -970,14 +972,14 @@ export const enterpriseHandlers = {
           url: hook.url,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.WebhookRotatedRemote({
-              error: res.ok ? null : res.error,
-              newEndpointId: res.ok ? res.data.endpointId : "",
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              newEndpointId: result.ok ? result.data.endpointId : "",
+              ok: result.ok,
               oldEndpointId: hook.id,
-              oldEndpointRevoked: res.ok && res.data.oldEndpointRevoked,
-              secret: res.ok ? res.data.secret : "",
+              oldEndpointRevoked: result.ok && result.data.oldEndpointRevoked,
+              secret: result.ok ? result.data.secret : "",
               workspaceId: workspace.id,
             }),
           ),
@@ -994,9 +996,9 @@ export const enterpriseHandlers = {
       openRowMenuId: null,
       revealTokenLabel: "Webhook signing secret",
       revealTokenValue: nextSecret,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        webhooks: ws.webhooks.map((hook) =>
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        webhooks: workspace.webhooks.map((hook) =>
           hook.id === webhookId ? { ...hook, signingSecret: nextSecret } : hook,
         ),
       })),
@@ -1015,7 +1017,7 @@ export const enterpriseHandlers = {
     }
 
     const seq = $.model.nextSeq;
-    const decoded = Schema.decodeUnknownOption(EnterpriseBackendStateSchema)(state);
+    const maybeEnterpriseState = Schema.decodeUnknownOption(EnterpriseBackendStateSchema)(state);
 
     return $.evolve({
       ...clearSaml,
@@ -1031,10 +1033,12 @@ export const enterpriseHandlers = {
             ),
           }
         : {}),
-      ...(Option.isSome(decoded)
+      ...(Option.isSome(maybeEnterpriseState)
         ? {
-            snapshot: updateWorkspaceById($.model.snapshot, workspaceId, (ws) =>
-              mergeEnterpriseStateIntoWorkspace(ws, decoded.value, { authoritative: true }),
+            snapshot: updateWorkspaceById($.model.snapshot, workspaceId, (workspace) =>
+              mergeEnterpriseStateIntoWorkspace(workspace, maybeEnterpriseState.value, {
+                authoritative: true,
+              }),
             ),
           }
         : {}),
@@ -1062,12 +1066,12 @@ export const enterpriseHandlers = {
           metadataUrl: url,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.EnterpriseStateHydrated({
               authoritative: true,
-              error: res.ok ? null : res.error,
-              notice: res.ok ? (res.registrationWarning ?? "Single sign-on saved") : null,
-              state: res.state,
+              error: result.ok ? null : result.error,
+              notice: result.ok ? (result.registrationWarning ?? "Single sign-on saved") : null,
+              state: result.state,
               workspaceId: workspace.id,
             }),
           ),
@@ -1078,10 +1082,10 @@ export const enterpriseHandlers = {
     return $.evolve({
       nextSeq: seq + 1,
       samlMetadataUrlDraft: url,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
         samlSso: {
-          ...ws.samlSso,
+          ...workspace.samlSso,
           certificate,
           domain,
           entryPoint,
@@ -1120,9 +1124,9 @@ export const enterpriseHandlers = {
       });
     }
 
-    const nextSnapshot = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
-      ...ws,
-      scim: { ...ws.scim, enabled: true, tokenPrefix },
+    const nextSnapshot = updateWorkspaceById($.model.snapshot, workspaceId, (workspace) => ({
+      ...workspace,
+      scim: { ...workspace.scim, enabled: true, tokenPrefix },
     }));
 
     return $.evolve({
@@ -1163,13 +1167,13 @@ export const enterpriseHandlers = {
           endpointId: webhookId,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.WebhookTestCompleted({
-              deliveryStatus: res.ok
-                ? `${res.data.data.status.toUpperCase()}${res.data.data.statusCode !== null ? ` (${String(res.data.data.statusCode)})` : ""} · ${res.data.data.eventType}`
+              deliveryStatus: result.ok
+                ? `${result.data.data.status.toUpperCase()}${result.data.data.statusCode !== null ? ` (${String(result.data.data.statusCode)})` : ""} · ${result.data.data.eventType}`
                 : "Test delivery failed",
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               webhookId,
               workspaceId: workspace.id,
             }),
@@ -1181,9 +1185,9 @@ export const enterpriseHandlers = {
     return $.evolve({
       nextSeq: seq + 1,
       openRowMenuId: null,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        webhooks: ws.webhooks.map((hook) =>
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        webhooks: workspace.webhooks.map((hook) =>
           hook.id === webhookId
             ? { ...hook, lastDeliveryStatus: "200 OK · 98ms (test event verified)" }
             : hook,
@@ -1202,9 +1206,9 @@ export const enterpriseHandlers = {
     }
 
     const seq = $.model.nextSeq;
-    const nextSnapshot = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
-      ...ws,
-      webhooks: ws.webhooks.map((hook) =>
+    const nextSnapshot = updateWorkspaceById($.model.snapshot, workspaceId, (workspace) => ({
+      ...workspace,
+      webhooks: workspace.webhooks.map((hook) =>
         hook.id === webhookId ? { ...hook, lastDeliveryStatus: deliveryStatus } : hook,
       ),
     }));
@@ -1258,15 +1262,15 @@ export const enterpriseHandlers = {
           metadataUrl: $.model.samlMetadataUrlDraft.trim() || workspace.samlSso.metadataUrl,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.EnterpriseStateHydrated({
               authoritative: true,
-              error: res.ok ? null : res.error,
-              notice: res.ok
-                ? (res.registrationWarning ??
+              error: result.ok ? null : result.error,
+              notice: result.ok
+                ? (result.registrationWarning ??
                   (enabled ? "Single sign-on is on" : "Single sign-on is off"))
                 : null,
-              state: res.state,
+              state: result.state,
               workspaceId: workspace.id,
             }),
           ),
@@ -1276,9 +1280,9 @@ export const enterpriseHandlers = {
 
     return $.evolve({
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        samlSso: { ...ws.samlSso, enabled },
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        samlSso: { ...workspace.samlSso, enabled },
       })),
       toasts: appendToast(
         $.model.toasts,
@@ -1301,12 +1305,12 @@ export const enterpriseHandlers = {
 
       return $.evolve({ nextSeq: seq + 1 }).run(
         ToggleScimCommand.make({ enabled, workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.EnterpriseStateHydrated({
               authoritative: true,
-              error: res.ok ? null : res.error,
-              notice: res.ok ? scimSuccessNotice : null,
-              state: res.state,
+              error: result.ok ? null : result.error,
+              notice: result.ok ? scimSuccessNotice : null,
+              state: result.state,
               workspaceId: workspace.id,
             }),
           ),
@@ -1316,9 +1320,9 @@ export const enterpriseHandlers = {
 
     return $.evolve({
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        scim: { ...ws.scim, enabled },
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        scim: { ...workspace.scim, enabled },
       })),
       toasts: appendToast(
         $.model.toasts,
@@ -1338,9 +1342,9 @@ export const enterpriseHandlers = {
     return $.evolve({
       nextSeq: seq + 1,
       openRowMenuId: null,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        webhooks: ws.webhooks.map((hook) =>
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        webhooks: workspace.webhooks.map((hook) =>
           hook.id === webhookId ? { ...hook, active: !hook.active } : hook,
         ),
       })),
@@ -1367,9 +1371,9 @@ export const enterpriseHandlers = {
 
       return $.evolve({
         nextSeq: seq + 1,
-        snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-          ...ws,
-          samlSso: { ...ws.samlSso, domainVerified: true },
+        snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+          ...workspace,
+          samlSso: { ...workspace.samlSso, domainVerified: true },
         })),
         toasts: appendToast($.model.toasts, seq, "Domain verified", "success"),
       });
@@ -1384,12 +1388,12 @@ export const enterpriseHandlers = {
       samlVerifyingDomainWorkspaceId: workspace.id,
     }).run(
       VerifySamlDomainCommand.make({ workspaceId: workspace.id }).pipe(
-        Command.map((res) =>
+        Command.map((result) =>
           AppMessage.SamlDomainVerifiedRemote({
-            error: res.error,
-            reason: res.reason,
-            state: res.state,
-            verified: res.verified,
+            error: result.error,
+            reason: result.reason,
+            state: result.state,
+            verified: result.verified,
             workspaceId: workspace.id,
           }),
         ),
@@ -1432,9 +1436,9 @@ export const enterpriseHandlers = {
       });
     }
 
-    const nextSnap = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
-      ...ws,
-      webhooks: ws.webhooks.flatMap((hook) =>
+    const nextSnap = updateWorkspaceById($.model.snapshot, workspaceId, (workspace) => ({
+      ...workspace,
+      webhooks: workspace.webhooks.flatMap((hook) =>
         hook.id === oldEndpointId
           ? [
               { ...hook, id: newEndpointId, signingSecret: secret },

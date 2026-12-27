@@ -1,5 +1,6 @@
 import type { PlanTier } from "@peal/shared/Pricing";
 import type { ApiScope, WorkspaceRole } from "@peal/shared/Roles";
+import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -9,6 +10,7 @@ import type { JobWake } from "../workers/JobWake.ts";
 
 export type AuditCategory = "ads" | "auth" | "keys" | "connections" | "workspace";
 export type AuditActorKind = "human" | "agent" | "system";
+
 export type ScheduledJobKind =
   | "publishPost"
   | "liveVerification"
@@ -17,6 +19,7 @@ export type ScheduledJobKind =
   | "userCleanup"
   | "mediaDeletion"
   | "withdrawalEmailRetry";
+
 export type ScheduledJobStatus = "pending" | "running" | "completed" | "failed";
 export type MetaDeletionProvider = "facebook" | "threads";
 export type MetaDeletionStatus = "revoking" | "pending_purge" | "completed";
@@ -313,10 +316,12 @@ export const UNLIMITED_JOB_SHARE: JobShare = {
 };
 
 export const DEFAULT_JOB_LEASE_MS = 5 * 60 * 1000;
+
 export const foreignJobIdError = (jobId: string): OperationalStoreError =>
   new OperationalStoreError({ reason: `Job "${jobId}" belongs to another workspace` });
 
 export const FINAL_ATTEMPT_LEASE_EXPIRED_ERROR = "Job lease expired on final attempt";
+
 /**
  * Jobs that delete someone's data. The request never expires, so a job that used up its attempts
  * starts a new round of them instead of failing.
@@ -326,6 +331,7 @@ export const LASTING_JOB_KINDS: readonly ScheduledJobKind[] = [
   "mediaDeletion",
   "userCleanup",
 ];
+
 /** How long such a job waits before a new round of attempts. */
 export const JOB_ROUND_DELAY_MS = 60 * 60 * 1000;
 
@@ -392,7 +398,7 @@ export const evaluateUserDeletionSafety = (
 ): UserDeletionSafety => {
   const membersByWorkspace = new Map<
     string,
-    Array<{ readonly role: string; readonly userId: string }>
+    globalThis.Array<{ readonly role: string; readonly userId: string }>
   >();
 
   for (const member of workspaceMembers) {
@@ -406,7 +412,7 @@ export const evaluateUserDeletionSafety = (
 
   const blockedWorkspaceIds: string[] = [];
   const survivingOwnersByWorkspace: Record<string, readonly string[]> = {};
-  const sortedWorkspaceIds = Array.from(membersByWorkspace.keys()).toSorted();
+  const sortedWorkspaceIds = globalThis.Array.from(membersByWorkspace.keys()).toSorted();
 
   for (const workspaceId of sortedWorkspaceIds) {
     const members = membersByWorkspace.get(workspaceId) ?? [];
@@ -418,11 +424,11 @@ export const evaluateUserDeletionSafety = (
 
     if (
       targetMembership?.role === "owner" &&
-      otherOwners.length === 0 &&
+      Array.isReadonlyArrayEmpty(otherOwners) &&
       !erasingWorkspaceIds.has(workspaceId)
     ) {
       blockedWorkspaceIds.push(workspaceId);
-    } else if (otherOwners.length > 0) {
+    } else if (Array.isReadonlyArrayNonEmpty(otherOwners)) {
       survivingOwnersByWorkspace[workspaceId] = otherOwners;
     }
   }
@@ -521,11 +527,11 @@ export interface OperationalStoreShape {
     accountKind: "social" | "ad",
   ) => Effect.Effect<number, OperationalStoreError>;
   /** With `expectedAccessTokenCiphertext`, only deletes a row that still holds that token. */
-  readonly deleteEncryptedToken: (
-    workspaceId: string,
-    accountRefId: string,
-    expectedAccessTokenCiphertext?: string,
-  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly deleteEncryptedToken: (input: {
+    readonly workspaceId: string;
+    readonly accountRefId: string;
+    readonly expectedAccessTokenCiphertext?: string;
+  }) => Effect.Effect<void, OperationalStoreError>;
   readonly getEncryptedToken: (
     accountRefId: string,
   ) => Effect.Effect<EncryptedOAuthTokenRecord | null, OperationalStoreError>;
@@ -579,35 +585,35 @@ export interface OperationalStoreShape {
    * then it stays paused and the answer is `false`. Counted under the lock connecting takes, so
    * accounts resumed or connected at the same time can't pass the limit together.
    */
-  readonly resumeToken: (
-    workspaceId: string,
-    accountRefId: string,
-    maxAccounts: number | null,
-  ) => Effect.Effect<boolean, OperationalStoreError>;
-  readonly setTokenPaused: (
-    workspaceId: string,
-    accountRefId: string,
-    paused: boolean,
-  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly resumeToken: (input: {
+    readonly workspaceId: string;
+    readonly accountRefId: string;
+    readonly maxAccounts: number | null;
+  }) => Effect.Effect<boolean, OperationalStoreError>;
+  readonly setTokenPaused: (input: {
+    readonly workspaceId: string;
+    readonly accountRefId: string;
+    readonly paused: boolean;
+  }) => Effect.Effect<void, OperationalStoreError>;
   readonly stampMissingXClientId: (
     workspaceId: string,
     clientId: string,
   ) => Effect.Effect<void, OperationalStoreError>;
-  readonly updateTokenCurrency: (
-    workspaceId: string,
-    accountRefId: string,
-    currency: string,
-  ) => Effect.Effect<void, OperationalStoreError>;
-  readonly updateTokenHandle: (
-    workspaceId: string,
-    accountRefId: string,
-    handle: string,
-  ) => Effect.Effect<void, OperationalStoreError>;
-  readonly updateTokenXAnalyticsOptIn: (
-    workspaceId: string,
-    accountRefId: string,
-    enabled: boolean,
-  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly updateTokenCurrency: (input: {
+    readonly workspaceId: string;
+    readonly accountRefId: string;
+    readonly currency: string;
+  }) => Effect.Effect<void, OperationalStoreError>;
+  readonly updateTokenHandle: (input: {
+    readonly workspaceId: string;
+    readonly accountRefId: string;
+    readonly handle: string;
+  }) => Effect.Effect<void, OperationalStoreError>;
+  readonly updateTokenXAnalyticsOptIn: (input: {
+    readonly workspaceId: string;
+    readonly accountRefId: string;
+    readonly enabled: boolean;
+  }) => Effect.Effect<void, OperationalStoreError>;
 
   // Scheduled jobs + 23h publish dedupe fingerprint
   readonly cancelJob: (
@@ -629,11 +635,11 @@ export interface OperationalStoreShape {
     },
     OperationalStoreError
   >;
-  readonly confirmPublishFingerprint: (
-    workspaceId: string,
-    accountRefId: string,
-    fingerprint: string,
-  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly confirmPublishFingerprint: (input: {
+    readonly workspaceId: string;
+    readonly accountRefId: string;
+    readonly fingerprint: string;
+  }) => Effect.Effect<void, OperationalStoreError>;
   /**
    * Leases due jobs to the caller. Holders (see `getShareHolder`) take turns: each one's oldest job
    * comes before anyone's second, jobs that are already running count as turns taken, and between
@@ -641,9 +647,11 @@ export interface OperationalStoreShape {
    */
   readonly claimDueJobs: (
     kind: ScheduledJobKind,
-    limit?: number,
-    leaseMs?: number,
-    share?: JobShare,
+    options?: {
+      readonly limit?: number | undefined;
+      readonly leaseMs?: number | undefined;
+      readonly share?: JobShare | undefined;
+    },
   ) => Effect.Effect<readonly ScheduledJobRecord[], OperationalStoreError>;
   /**
    * Who a workspace shares its part of the server with. A paid workspace has a part of its own. All
@@ -652,17 +660,17 @@ export interface OperationalStoreShape {
    */
   readonly getShareHolder: (workspaceId: string) => Effect.Effect<string, OperationalStoreError>;
   /** Keeps a job that is still running with the worker that claimed it. */
-  readonly renewJobLease: (
-    workspaceId: string,
-    jobId: string,
-    expectedAttempts: number,
-    leaseMs?: number,
-  ) => Effect.Effect<void, OperationalStoreError>;
-  readonly completeJob: (
-    workspaceId: string,
-    jobId: string,
-    expectedAttempts?: number,
-  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly renewJobLease: (input: {
+    readonly workspaceId: string;
+    readonly jobId: string;
+    readonly expectedAttempts: number;
+    readonly leaseMs?: number;
+  }) => Effect.Effect<void, OperationalStoreError>;
+  readonly completeJob: (input: {
+    readonly workspaceId: string;
+    readonly jobId: string;
+    readonly expectedAttempts?: number | undefined;
+  }) => Effect.Effect<void, OperationalStoreError>;
   /** Deletes a job row that is already in `completed` state (e.g., `userCleanup` containing a userId). */
   readonly deleteCompletedJob: (
     workspaceId: string,
@@ -684,21 +692,21 @@ export interface OperationalStoreShape {
    * Has the job tried again at `retryAtMs`. With `null` or no attempt left, it has failed, or it
    * starts over for the request that arrived while it ran.
    */
-  readonly failJob: (
-    workspaceId: string,
-    jobId: string,
-    reason: string,
-    retryAtMs: number | null,
-    expectedAttempts?: number,
-  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly failJob: (input: {
+    readonly workspaceId: string;
+    readonly jobId: string;
+    readonly reason: string;
+    readonly retryAtMs: number | null;
+    readonly expectedAttempts?: number | undefined;
+  }) => Effect.Effect<void, OperationalStoreError>;
   /** Gives a running job a full set of attempts again, starting at `runAtMs`. */
-  readonly restartJob: (
-    workspaceId: string,
-    jobId: string,
-    reason: string,
-    runAtMs: number,
-    expectedAttempts: number,
-  ) => Effect.Effect<void, OperationalStoreError>;
+  readonly restartJob: (input: {
+    readonly workspaceId: string;
+    readonly jobId: string;
+    readonly reason: string;
+    readonly runAtMs: number;
+    readonly expectedAttempts: number;
+  }) => Effect.Effect<void, OperationalStoreError>;
   readonly getJob: (
     jobId: string,
   ) => Effect.Effect<ScheduledJobRecord | null, OperationalStoreError>;
@@ -732,8 +740,7 @@ export interface OperationalStoreShape {
   ) => Effect.Effect<number, OperationalStoreError>;
   readonly reapExpiredFinalAttemptJobs: (
     kind: ScheduledJobKind,
-    limit?: number,
-    leaseMs?: number,
+    options?: { readonly limit?: number; readonly leaseMs?: number },
   ) => Effect.Effect<readonly ScheduledJobRecord[], OperationalStoreError>;
   readonly releaseFingerprint: (
     fingerprint: string,

@@ -1,7 +1,8 @@
+import * as Array from "effect/Array";
 import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
 import { formatCompactCount } from "../tokens/format.ts";
-import { PealSegmented } from "./PealSegmented.ts";
+import { pealSegmented } from "./PealSegmented.ts";
 
 export interface PealAreaChartPoint {
   readonly label: string;
@@ -53,9 +54,9 @@ const buildSmoothLinePath = (coords: readonly Coord[]): string => {
 
   let path = `M${first.x.toFixed(1)},${first.y.toFixed(1)}`;
 
-  for (let i = 0; i < coords.length - 1; i += 1) {
-    const current = coords[i];
-    const next = coords[i + 1];
+  for (let index = 0; index < coords.length - 1; index += 1) {
+    const current = coords[index];
+    const next = coords[index + 1];
 
     if (current !== undefined && next !== undefined) {
       const midX = ((current.x + next.x) / 2).toFixed(1);
@@ -117,8 +118,10 @@ const renderMetricTabInner = <M>(h: Html.H<M>, tab: PealChartMetricTab<M>) => [
 const renderMetricTab = <M>(
   h: Html.H<M>,
   tab: PealChartMetricTab<M>,
-  hidePlot: boolean,
-  allTabsInteractive: boolean,
+  {
+    allTabsInteractive,
+    hidePlot,
+  }: { readonly allTabsInteractive: boolean; readonly hidePlot: boolean },
 ) => {
   const tabInner = renderMetricTabInner(h, tab);
 
@@ -388,10 +391,12 @@ const renderSeriesLegendSwatch = <M>(h: Html.H<M>, color: string) =>
 const renderChartTabStrip = <M>(
   h: Html.H<M>,
   options: PealAreaChartOptions<M>,
-  hidePlot: boolean,
-  allTabsInteractive: boolean,
+  {
+    allTabsInteractive,
+    hidePlot,
+  }: { readonly allTabsInteractive: boolean; readonly hidePlot: boolean },
 ) => {
-  if (options.tabs === undefined || options.tabs.length === 0) {
+  if (options.tabs === undefined || Array.isReadonlyArrayEmpty(options.tabs)) {
     return false;
   }
 
@@ -407,11 +412,11 @@ const renderChartTabStrip = <M>(
         tabGridClass(options.tabs.length),
       ),
     )
-    .children(options.tabs.map((tab) => renderMetricTab(h, tab, hidePlot, allTabsInteractive)));
+    .children(options.tabs.map((tab) => renderMetricTab(h, tab, { allTabsInteractive, hidePlot })));
 };
 
-const renderChartHeader = <M>(h: Html.H<M>, ctx: ChartPlotContext<M>) => {
-  const { options } = ctx;
+const renderChartHeader = <M>(h: Html.H<M>, context: ChartPlotContext<M>) => {
+  const { options } = context;
   const onSelectRange = options.onSelectRange;
 
   return h.div.class("flex flex-wrap items-center justify-between gap-3").children(
@@ -420,19 +425,19 @@ const renderChartHeader = <M>(h: Html.H<M>, ctx: ChartPlotContext<M>) => {
         "flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-gray-500 dark:text-obsidian-400",
       )
       .children(
-        !ctx.hasTabs &&
+        !context.hasTabs &&
           h.h2.class("text-base text-gray-950 dark:text-white").children(options.title),
         h.span
           .class("inline-flex items-center gap-2")
-          .children(renderSeriesLegendSwatch(h, ctx.primaryColor), options.primaryLabel),
-        ctx.hasSecondary &&
+          .children(renderSeriesLegendSwatch(h, context.primaryColor), options.primaryLabel),
+        context.hasSecondary &&
           options.secondaryLabel !== undefined &&
           h.span
             .class("inline-flex items-center gap-2")
-            .children(renderSeriesLegendSwatch(h, ctx.secondaryColor), options.secondaryLabel),
+            .children(renderSeriesLegendSwatch(h, context.secondaryColor), options.secondaryLabel),
       ),
     onSelectRange !== undefined &&
-      PealSegmented(h, {
+      pealSegmented(h, {
         ariaLabel: "Chart time range",
         items: ranges.map((range) => ({ children: [range], id: range })),
         key: `${options.idPrefix}-range`,
@@ -442,47 +447,50 @@ const renderChartHeader = <M>(h: Html.H<M>, ctx: ChartPlotContext<M>) => {
   );
 };
 
-const renderGradientStops = <M>(h: Html.H<M>, color: string, topOpacity: string) => [
+const renderGradientStops = <M>(
+  h: Html.H<M>,
+  { color, topOpacity }: { readonly color: string; readonly topOpacity: string },
+) => [
   h.stop.attrs({ offset: "5%", "stop-color": color, "stop-opacity": topOpacity }),
   h.stop.attrs({ offset: "95%", "stop-color": color, "stop-opacity": "0.01" }),
 ];
 
-const renderChartGradientDefs = <M>(h: Html.H<M>, ctx: ChartPlotContext<M>) =>
+const renderChartGradientDefs = <M>(h: Html.H<M>, context: ChartPlotContext<M>) =>
   h.defs(
     h.linearGradient
       .attrs({
-        id: `${ctx.options.idPrefix}-grad-primary`,
+        id: `${context.options.idPrefix}-grad-primary`,
         x1: "0",
         x2: "0",
         y1: "0",
         y2: "1",
       })
-      .children(...renderGradientStops(h, ctx.primaryColor, "0.20")),
-    ctx.hasSecondary &&
+      .children(...renderGradientStops(h, { color: context.primaryColor, topOpacity: "0.20" })),
+    context.hasSecondary &&
       h.linearGradient
         .attrs({
-          id: `${ctx.options.idPrefix}-grad-secondary`,
+          id: `${context.options.idPrefix}-grad-secondary`,
           x1: "0",
           x2: "0",
           y1: "0",
           y2: "1",
         })
-        .children(...renderGradientStops(h, ctx.secondaryColor, "0.16")),
+        .children(...renderGradientStops(h, { color: context.secondaryColor, topOpacity: "0.16" })),
   );
 
-const renderChartSvg = <M>(h: Html.H<M>, ctx: ChartPlotContext<M>) =>
+const renderChartSvg = <M>(h: Html.H<M>, context: ChartPlotContext<M>) =>
   h.svg
     .attrs({
-      "aria-label": ctx.options.title,
+      "aria-label": context.options.title,
       preserveAspectRatio: "none",
       role: "img",
-      viewBox: `0 0 ${String(ctx.width)} ${String(ctx.height)}`,
+      viewBox: `0 0 ${String(context.width)} ${String(context.height)}`,
     })
     .class("block h-[210px] w-full overflow-visible")
     .children(
-      renderChartGradientDefs(h, ctx),
-      ...ctx.gridValues.map((value) => {
-        const y = ctx.yOf(value).toFixed(1);
+      renderChartGradientDefs(h, context),
+      ...context.gridValues.map((value) => {
+        const lineY = context.yOf(value).toFixed(1);
 
         return h.line
           .key(`grid-${String(value)}`)
@@ -491,80 +499,83 @@ const renderChartSvg = <M>(h: Html.H<M>, ctx: ChartPlotContext<M>) =>
             stroke: "currentColor",
             "stroke-width": "1",
             "vector-effect": "non-scaling-stroke",
-            x1: String(ctx.padX),
-            x2: String(ctx.width - ctx.padX),
-            y1: y,
-            y2: y,
+            x1: String(context.padX),
+            x2: String(context.width - context.padX),
+            y1: lineY,
+            y2: lineY,
           });
       }),
-      ctx.hasSecondary &&
+      context.hasSecondary &&
         h.path.attrs({
-          d: buildAreaPath(ctx.secondaryCoords, ctx.baselineY),
-          fill: `url(#${ctx.options.idPrefix}-grad-secondary)`,
+          d: buildAreaPath(context.secondaryCoords, context.baselineY),
+          fill: `url(#${context.options.idPrefix}-grad-secondary)`,
         }),
       h.path.attrs({
-        d: buildAreaPath(ctx.primaryCoords, ctx.baselineY),
-        fill: `url(#${ctx.options.idPrefix}-grad-primary)`,
+        d: buildAreaPath(context.primaryCoords, context.baselineY),
+        fill: `url(#${context.options.idPrefix}-grad-primary)`,
       }),
-      ctx.hasSecondary &&
+      context.hasSecondary &&
         h.path.attrs({
-          d: buildSmoothLinePath(ctx.secondaryCoords),
+          d: buildSmoothLinePath(context.secondaryCoords),
           fill: "none",
-          stroke: ctx.secondaryColor,
+          stroke: context.secondaryColor,
           "stroke-linecap": "round",
           "stroke-width": "1.75",
           "vector-effect": "non-scaling-stroke",
         }),
       h.path.attrs({
-        d: buildSmoothLinePath(ctx.primaryCoords),
+        d: buildSmoothLinePath(context.primaryCoords),
         fill: "none",
-        stroke: ctx.primaryColor,
+        stroke: context.primaryColor,
         "stroke-linecap": "round",
         "stroke-width": "2",
         "vector-effect": "non-scaling-stroke",
       }),
-      ctx.activePrimaryCoord !== undefined &&
+      context.activePrimaryCoord !== undefined &&
         h.line.class("text-gray-400 dark:text-obsidian-500").attrs({
           stroke: "currentColor",
           "stroke-dasharray": "2 2",
           "stroke-width": "1",
           "vector-effect": "non-scaling-stroke",
-          x1: ctx.activePrimaryCoord.x.toFixed(1),
-          x2: ctx.activePrimaryCoord.x.toFixed(1),
-          y1: String(ctx.padTop),
-          y2: String(ctx.baselineY),
+          x1: context.activePrimaryCoord.x.toFixed(1),
+          x2: context.activePrimaryCoord.x.toFixed(1),
+          y1: String(context.padTop),
+          y2: String(context.baselineY),
         }),
     );
 
-const formatHitBandAriaLabel = <M>(ctx: ChartPlotContext<M>, point: PealAreaChartPoint): string => {
-  const base = `${point.label}: ${ctx.options.primaryLabel} ${ctx.formatter(point.primary)}`;
+const formatHitBandAriaLabel = <M>(
+  context: ChartPlotContext<M>,
+  point: PealAreaChartPoint,
+): string => {
+  const base = `${point.label}: ${context.options.primaryLabel} ${context.formatter(point.primary)}`;
   if (
-    !ctx.hasSecondary ||
-    ctx.options.secondaryLabel === undefined ||
+    !context.hasSecondary ||
+    context.options.secondaryLabel === undefined ||
     point.secondary === undefined
   ) {
     return base;
   }
 
-  return `${base}, ${ctx.options.secondaryLabel} ${ctx.formatter(point.secondary)}`;
+  return `${base}, ${context.options.secondaryLabel} ${context.formatter(point.secondary)}`;
 };
 
 const renderChartHitBand = <M>(
   h: Html.H<M>,
-  ctx: ChartPlotContext<M>,
+  context: ChartPlotContext<M>,
   onHoverPoint: (index: number | null) => M,
   point: PealAreaChartPoint,
   index: number,
 ) => {
-  const isActive = ctx.activeIdx === index;
+  const isActive = context.activeIdx === index;
   // Points sit on the plot's edges, so the outer bands are half as wide to stay centred on theirs.
-  const isOuterBand = ctx.lastIndex > 0 && (index === 0 || index === ctx.lastIndex);
+  const isOuterBand = context.lastIndex > 0 && (index === 0 || index === context.lastIndex);
   const bandGrow = isOuterBand ? "0.5" : "1";
 
   return h.button
-    .key(`${ctx.options.idPrefix}-hit-${String(index)}-${point.label}`)
+    .key(`${context.options.idPrefix}-hit-${String(index)}-${point.label}`)
     .attrs({
-      "aria-label": formatHitBandAriaLabel(ctx, point),
+      "aria-label": formatHitBandAriaLabel(context, point),
       style: `flex:${bandGrow} 1 0%;`,
       type: "button",
     })
@@ -582,8 +593,8 @@ const renderChartHitBand = <M>(
     .on("click", onHoverPoint(index));
 };
 
-const renderChartHitBands = <M>(h: Html.H<M>, ctx: ChartPlotContext<M>) => {
-  const onHoverPoint = ctx.options.onHoverPoint;
+const renderChartHitBands = <M>(h: Html.H<M>, context: ChartPlotContext<M>) => {
+  const onHoverPoint = context.options.onHoverPoint;
   if (onHoverPoint === undefined) {
     return false;
   }
@@ -592,8 +603,8 @@ const renderChartHitBands = <M>(h: Html.H<M>, ctx: ChartPlotContext<M>) => {
     .class("absolute inset-x-0 top-0 flex h-[210px] items-stretch")
     .on("pointerleave", onHoverPoint(null))
     .children(
-      ctx.options.points.map((point, index) =>
-        renderChartHitBand(h, ctx, onHoverPoint, point, index),
+      context.options.points.map((point, index) =>
+        renderChartHitBand(h, context, onHoverPoint, point, index),
       ),
     );
 };
@@ -620,46 +631,52 @@ const renderSeriesPointDot = <M>(
     );
 };
 
-const renderActiveTooltip = <M>(h: Html.H<M>, ctx: ChartPlotContext<M>) => {
-  if (ctx.activePoint === undefined || ctx.activePrimaryCoord === undefined) {
+const renderActiveTooltip = <M>(h: Html.H<M>, context: ChartPlotContext<M>) => {
+  if (context.activePoint === undefined || context.activePrimaryCoord === undefined) {
     return false;
   }
 
   return h.div
-    .attrs({ "aria-hidden": "true", style: ctx.tooltipStyle })
+    .attrs({ "aria-hidden": "true", style: context.tooltipStyle })
     .class(
       "pointer-events-none absolute z-10 min-w-28 whitespace-nowrap rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] leading-snug shadow-md dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/50",
     )
     .children(
-      h.p.class("font-medium text-gray-900 dark:text-white").children(ctx.activePoint.label),
+      h.p.class("font-medium text-gray-900 dark:text-white").children(context.activePoint.label),
       h.p
         .class("inline-flex items-center gap-1.5 tabular-nums text-muted-foreground")
         .children(
           h.span
-            .attr("style", `background-color:${ctx.primaryColor}`)
+            .attr("style", `background-color:${context.primaryColor}`)
             .class("h-1.5 w-1.5 shrink-0 rounded-[1px]"),
-          `${ctx.options.primaryLabel}: ${ctx.primaryReadout}`,
+          `${context.options.primaryLabel}: ${context.primaryReadout}`,
         ),
-      ctx.hasSecondary &&
-        ctx.options.secondaryLabel !== undefined &&
+      context.hasSecondary &&
+        context.options.secondaryLabel !== undefined &&
         h.p
           .class("flex items-center gap-1.5 tabular-nums text-muted-foreground")
           .children(
             h.span
-              .attr("style", `background-color:${ctx.secondaryColor}`)
+              .attr("style", `background-color:${context.secondaryColor}`)
               .class("h-1.5 w-1.5 shrink-0 rounded-[1px]"),
-            `${ctx.options.secondaryLabel}: ${ctx.secondaryReadout}`,
+            `${context.options.secondaryLabel}: ${context.secondaryReadout}`,
           ),
     );
 };
 
-const isAxisTickHiddenOnMobile = (
-  pointCount: number,
-  index: number,
-  lastIndex: number,
-  position: number,
-  labelCount: number,
-): boolean => {
+const isAxisTickHiddenOnMobile = ({
+  index,
+  labelCount,
+  lastIndex,
+  pointCount,
+  position,
+}: {
+  readonly index: number;
+  readonly labelCount: number;
+  readonly lastIndex: number;
+  readonly pointCount: number;
+  readonly position: number;
+}): boolean => {
   if (pointCount > 14) {
     return index !== 0 && index !== lastIndex && position !== Math.floor((labelCount - 1) / 2);
   }
@@ -674,64 +691,70 @@ const isAxisTickHiddenOnMobile = (
 
 const renderXAxisTick = <M>(
   h: Html.H<M>,
-  ctx: ChartPlotContext<M>,
+  context: ChartPlotContext<M>,
   tick: AxisLabelTick,
   position: number,
 ) => {
   const { index, label } = tick;
-  const hideOnMobile = isAxisTickHiddenOnMobile(
-    ctx.options.points.length,
+  const hideOnMobile = isAxisTickHiddenOnMobile({
     index,
-    ctx.lastIndex,
+    labelCount: context.axisLabels.length,
+    lastIndex: context.lastIndex,
+    pointCount: context.options.points.length,
     position,
-    ctx.axisLabels.length,
-  );
+  });
   let alignClass = "-translate-x-1/2";
   if (index === 0) {
     alignClass = "";
-  } else if (index === ctx.lastIndex) {
+  } else if (index === context.lastIndex) {
     alignClass = "-translate-x-full";
   }
 
   return h.span
     .key(`axis-${String(index)}-${label}`)
-    .attr("style", `left:${((ctx.xOf(index) / ctx.width) * 100).toFixed(2)}%`)
+    .attr("style", `left:${((context.xOf(index) / context.width) * 100).toFixed(2)}%`)
     .class(cx("absolute top-0 whitespace-nowrap", alignClass, hideOnMobile && "max-sm:hidden"))
     .children(label);
 };
 
 const renderChartPlot = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>, hasTabs: boolean) => {
-  const ctx = buildChartPlotContext(options, hasTabs);
-  const primaryDot = ctx.activePrimaryCoord ?? ctx.singlePrimaryCoord;
-  const secondaryDot = ctx.hasSecondary
-    ? (ctx.activeSecondaryCoord ?? ctx.singleSecondaryCoord)
+  const context = buildChartPlotContext(options, hasTabs);
+  const primaryDot = context.activePrimaryCoord ?? context.singlePrimaryCoord;
+  const secondaryDot = context.hasSecondary
+    ? (context.activeSecondaryCoord ?? context.singleSecondaryCoord)
     : undefined;
 
   return h.div.class("p-6").children(
-    renderChartHeader(h, ctx),
+    renderChartHeader(h, context),
     h.div.class("relative mt-6 w-full pl-14").children(
       h.div.class("relative w-full").children(
-        renderChartSvg(h, ctx),
-        ctx.gridValues.map((value) =>
+        renderChartSvg(h, context),
+        context.gridValues.map((value) =>
           h.span
             .key(`grid-label-${String(value)}`)
             .attrs({
               "aria-hidden": "true",
-              style: `top:${((ctx.yOf(value) / ctx.height) * PLOT_HEIGHT_PX).toFixed(1)}px`,
+              style: `top:${((context.yOf(value) / context.height) * PLOT_HEIGHT_PX).toFixed(1)}px`,
             })
             .class(
               "pointer-events-none absolute -left-14 w-12 -translate-y-1/2 text-right text-[11px] leading-none tabular-nums text-muted-foreground",
             )
-            .children(ctx.formatter(value)),
+            .children(context.formatter(value)),
         ),
-        renderChartHitBands(h, ctx),
-        renderSeriesPointDot(h, primaryDot, ctx.primaryColor, ctx.width, ctx.height),
-        renderSeriesPointDot(h, secondaryDot, ctx.secondaryColor, ctx.width, ctx.height),
-        renderActiveTooltip(h, ctx),
+        renderChartHitBands(h, context),
+        renderSeriesPointDot(h, primaryDot, context.primaryColor, context.width, context.height),
+        renderSeriesPointDot(
+          h,
+          secondaryDot,
+          context.secondaryColor,
+          context.width,
+          context.height,
+        ),
+        renderActiveTooltip(h, context),
         h.div
           .class("relative mt-3 h-4 text-[11px] tabular-nums text-muted-foreground")
           .children(
-            ctx.axisLabels.map((tick, position) => renderXAxisTick(h, ctx, tick, position)),
+            context.axisLabels.map((tick, position) => renderXAxisTick(h, context, tick, position)),
           ),
       ),
     ),
@@ -743,9 +766,9 @@ const renderChartPlot = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>, hasT
  * supports integrated metric-tab headers directly atop the plot (zero detached KPI clutter),
  * smooth cubic gradients, labelled hairline gridlines, hover scrubbing cursor, and `7d`/`14d`/`30d` toggle.
  */
-export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>) => {
+export const pealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>) => {
   const hidePlot = options.hidePlot === true;
-  const hasTabs = options.tabs !== undefined && options.tabs.length > 0;
+  const hasTabs = options.tabs !== undefined && Array.isReadonlyArrayNonEmpty(options.tabs);
   const allTabsInteractive =
     !hidePlot &&
     options.tabs !== undefined &&
@@ -759,7 +782,7 @@ export const PealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
       ),
     )
     .children(
-      renderChartTabStrip(h, options, hidePlot, allTabsInteractive),
+      renderChartTabStrip(h, options, { allTabsInteractive, hidePlot }),
       !hidePlot && renderChartPlot(h, options, hasTabs),
     );
 };

@@ -12,15 +12,15 @@ import type { TimeZone } from "./TimeZone.ts";
 const between = (minimum: number, maximum: number) =>
   Schema.Int.check(Schema.isBetween({ minimum, maximum }));
 
-const utcEpochMillis = (
-  year: number,
-  month: number,
-  day: number,
-  hour: number,
-  minute: number,
+const utcEpochMillis = ({
+  day,
+  hour,
+  minute,
+  month,
   second = 0,
-): number =>
-  daysFromCivil(year, month, day) * 86_400_000 + ((hour * 60 + minute) * 60 + second) * 1000;
+  year,
+}: LocalDate & LocalTime & { readonly second?: number }): number =>
+  daysFromCivil({ day, month, year }) * 86_400_000 + ((hour * 60 + minute) * 60 + second) * 1000;
 
 /** A calendar date without a time zone, e.g. `{ year: 2026, month: 12, day: 15 }`. */
 export const LocalDate = Schema.Struct({
@@ -94,7 +94,7 @@ const offsetMillisAt = (formatter: Intl.DateTimeFormat, epochMs: number): number
 
   const flooredMs = Math.floor(epochMs / 1000) * 1000;
 
-  return utcEpochMillis(year, month, day, hour, minute, second) - flooredMs;
+  return utcEpochMillis({ day, hour, minute, month, second, year }) - flooredMs;
 };
 
 // Bisects the exact millisecond of a DST transition between `beforeMs` and `afterMs`.
@@ -102,9 +102,11 @@ const offsetMillisAt = (formatter: Intl.DateTimeFormat, epochMs: number): number
 // refines to millisecond precision only if the transition is sub-minute.
 const transitionBetweenMs = (
   formatter: Intl.DateTimeFormat,
-  beforeMs: number,
-  afterMs: number,
-  offsetAfter: number,
+  {
+    afterMs,
+    beforeMs,
+    offsetAfter,
+  }: { readonly afterMs: number; readonly beforeMs: number; readonly offsetAfter: number },
 ): number => {
   let low = beforeMs;
   let high = afterMs;
@@ -157,7 +159,13 @@ export const fromWallClock = (
   time: LocalTime,
   timeZone: TimeZone,
 ): DateTime.Utc => {
-  const wallMs = utcEpochMillis(date.year, date.month, date.day, time.hour, time.minute);
+  const wallMs = utcEpochMillis({
+    day: date.day,
+    hour: time.hour,
+    minute: time.minute,
+    month: date.month,
+    year: date.year,
+  });
 
   if (UTC_TIME_ZONES.has(timeZone)) {
     return DateTime.makeUnsafe(wallMs);
@@ -196,6 +204,10 @@ export const fromWallClock = (
   const afterTransitionOffset = offsetMillisAt(formatter, gapAfter);
 
   return DateTime.makeUnsafe(
-    transitionBetweenMs(formatter, gapBefore, gapAfter, afterTransitionOffset),
+    transitionBetweenMs(formatter, {
+      afterMs: gapAfter,
+      beforeMs: gapBefore,
+      offsetAfter: afterTransitionOffset,
+    }),
   );
 };

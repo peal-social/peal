@@ -97,8 +97,8 @@ export const makeDirectoryMembers: Effect.Effect<
                 }),
               ),
             ),
-            Effect.mapError((err) =>
-              err._tag === "DirectoryMembersError" ? err : unexpected("add")(err),
+            Effect.mapError((error) =>
+              error._tag === "DirectoryMembersError" ? error : unexpected("add")(error),
             ),
           );
       }),
@@ -126,8 +126,8 @@ export const makeDirectoryMembers: Effect.Effect<
                 ),
               WorkspaceNotActive: () => Effect.void,
             }),
-            Effect.mapError((err) =>
-              err._tag === "DirectoryMembersError" ? err : unexpected("remove")(err),
+            Effect.mapError((error) =>
+              error._tag === "DirectoryMembersError" ? error : unexpected("remove")(error),
             ),
           );
       }),
@@ -183,8 +183,8 @@ export const syncDirectoryMember = (
 
     return true;
   }).pipe(
-    Effect.catchTag("OperationalStoreError", (err) =>
-      Effect.fail(new DirectoryMembersError({ conflict: false, reason: err.reason })),
+    Effect.catchTag("OperationalStoreError", (error) =>
+      Effect.fail(new DirectoryMembersError({ conflict: false, reason: error.reason })),
     ),
   );
 
@@ -205,10 +205,10 @@ export const adoptDirectoryMembers = (
           const row = yield* store.getMembership(member.workspaceId, member.userId);
           if (row !== null && (yield* members.roleOf(member)) === null) {
             yield* members.provision({ ...member, role: DIRECTORY_ROLE }).pipe(
-              Effect.retry({ schedule: STARTUP_RETRY, while: (err) => !err.conflict }),
+              Effect.retry({ schedule: STARTUP_RETRY, while: (error) => !error.conflict }),
               // An erased workspace has no member list to add anyone to.
               Effect.catchIf(
-                (err) => err.conflict,
+                (error) => error.conflict,
                 () => Effect.void,
               ),
             );
@@ -242,7 +242,7 @@ export const removeMembersWithoutAccount = (
       Effect.forEach(
         (member) =>
           members.remove(member).pipe(
-            Effect.retry({ schedule: STARTUP_RETRY, while: (err) => !err.conflict }),
+            Effect.retry({ schedule: STARTUP_RETRY, while: (error) => !error.conflict }),
             // A workspace whose only owner is gone needs someone to give it a new one.
             Effect.catchCause((cause) =>
               Effect.logWarning(

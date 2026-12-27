@@ -138,7 +138,7 @@ export const makeReviewServer = (options?: {
       token?: string,
     ) =>
       Effect.promise(async () => {
-        const res = await handler(
+        const response = await handler(
           new Request(`${API}${path}`, {
             ...(init?.body !== undefined
               ? { body: JSON.stringify(init.body), method: "POST" }
@@ -150,11 +150,13 @@ export const makeReviewServer = (options?: {
             },
           }),
         );
-        return { headers: res.headers, status: res.status, text: await res.text() };
+        return { headers: response.headers, status: response.status, text: await response.text() };
       });
 
-    const v1 = (command: string, token: string, input: Schema.Json) =>
-      request(`/v1/${command}`, { body: { input } }, token);
+    const v1 = (
+      command: string,
+      { input, token }: { readonly input: Schema.Json; readonly token: string },
+    ) => request(`/v1/${command}`, { body: { input } }, token);
 
     yield* request("/healthz");
     if (auth === undefined || mailer === undefined || peal === undefined || store === undefined) {
@@ -197,24 +199,33 @@ export const makeReviewServer = (options?: {
       )
       .pipe(Effect.catchTag("WorkspaceAlreadyExists", () => Effect.void));
 
-    const createPost = (postId: string, text: string, mediaIds: readonly string[] = []) =>
-      v1("CreatePost", "owner_token", {
-        idempotencyKey: `idem_${postId}`,
-        parts: [{ mediaIds: [...mediaIds], text }],
-        postId,
-        targets: [
-          { platform: "linkedin", socialAccountId: "sa_li_1", targetId: `tgt_${postId}_li` },
-        ],
-        workspaceId,
+    const createPost = (
+      postId: string,
+      { mediaIds = [], text }: { readonly mediaIds?: readonly string[]; readonly text: string },
+    ) =>
+      v1("CreatePost", {
+        input: {
+          idempotencyKey: `idem_${postId}`,
+          parts: [{ mediaIds: [...mediaIds], text }],
+          postId,
+          targets: [
+            { platform: "linkedin", socialAccountId: "sa_li_1", targetId: `tgt_${postId}_li` },
+          ],
+          workspaceId,
+        },
+        token: "owner_token",
       });
     const updatePost = (postId: string, text: string) =>
-      v1("UpdatePost", "agent_token", {
-        parts: [{ mediaIds: [], text }],
-        postId,
-        targets: [
-          { platform: "linkedin", socialAccountId: "sa_li_1", targetId: `tgt_${postId}_li` },
-        ],
-        workspaceId,
+      v1("UpdatePost", {
+        input: {
+          parts: [{ mediaIds: [], text }],
+          postId,
+          targets: [
+            { platform: "linkedin", socialAccountId: "sa_li_1", targetId: `tgt_${postId}_li` },
+          ],
+          workspaceId,
+        },
+        token: "agent_token",
       });
     const createBatch = (
       postIds: readonly string[],

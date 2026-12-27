@@ -27,8 +27,8 @@ const teamWorkspace = (postgres: string | undefined) =>
       return person;
     });
     const invite = async (invitationId: string, email = ana.email) => {
-      const res = await command("InviteMember", { email, invitationId, role: "owner" });
-      expect(res.status).toBe(200);
+      const response = await command("InviteMember", { email, invitationId, role: "owner" });
+      expect(response.status).toBe(200);
     };
     const accept = async (invitationId: string) =>
       (
@@ -39,11 +39,11 @@ const teamWorkspace = (postgres: string | undefined) =>
         )
       ).status;
     const pendingInvitations = async () => {
-      const res = await owner.browser.send(`/v1/WorkspaceMembers/${owner.workspaceId}`, {
+      const response = await owner.browser.send(`/v1/WorkspaceMembers/${owner.workspaceId}`, {
         headers: { "x-peal-workspace-id": owner.workspaceId },
       });
 
-      return Object.keys((await readJson(res, InvitationsBody)).invitations);
+      return Object.keys((await readJson(response, InvitationsBody)).invitations);
     };
     const deleteAccount = async (browser: TestBrowser) =>
       (await browser.send("/api/auth/delete-user", { body: { password: PASSWORD } })).status;
@@ -87,11 +87,13 @@ const suite = (postgres: string | undefined) => {
         const token = await team.issueToken();
         const email = `synced@${domain}`;
         await invite("inv_before_sync", email);
-        const { scimId, userId } = await team.create(token, email);
+        const { scimId, userId } = await team.create(email, { token });
         await team.expectListedMembers({ [owner.userId]: "owner", [userId]: "editor" });
 
         const off = patch({ op: "replace", path: "active", value: false });
-        expect((await app.scim(token, "PATCH", `/Users/${scimId}`, off)).status).toBe(200);
+        expect(
+          (await app.scim(`/Users/${scimId}`, { body: off, method: "PATCH", token })).status,
+        ).toBe(200);
         await team.expectListedMembers({ [owner.userId]: "owner" });
         expect(await pendingInvitations()).toEqual([]);
       });

@@ -1,10 +1,10 @@
 import { PlanTier } from "@peal/shared/Pricing";
 import {
-  PealButton,
-  PealInput,
-  PealMarkSvg,
-  PealSettingsGroup,
-  PealSettingsGroupItem,
+  pealButton,
+  pealInput,
+  pealMarkSvg,
+  pealSettingsGroup,
+  pealSettingsGroupItem,
 } from "@peal/ui/app";
 import * as Schema from "effect/Schema";
 import type { Html } from "effect/ui/html";
@@ -26,7 +26,7 @@ interface OnboardingWelcomeViewOptions<M> {
 }
 
 /** `/onboarding/welcome`: a name for the workspace, then one of two ways to start. */
-export const OnboardingWelcomeView = <M>(
+export const onboardingWelcomeView = <M>(
   h: Html.H<M>,
   options: OnboardingWelcomeViewOptions<M>,
 ) => {
@@ -41,9 +41,9 @@ export const OnboardingWelcomeView = <M>(
     readonly onPress: M;
     readonly title: string;
   }) =>
-    PealSettingsGroupItem(h, {
+    pealSettingsGroupItem(h, {
       children: [
-        PealButton(h, {
+        pealButton(h, {
           ariaLabel: choice.label,
           children: [busy ? "Setting up…" : "Continue"],
           disabled: busy,
@@ -61,7 +61,7 @@ export const OnboardingWelcomeView = <M>(
   return h.div
     .class("flex min-h-dvh flex-col bg-white px-4 py-8 dark:bg-obsidian-950 dark:text-white")
     .children(
-      PealMarkSvg(h, { idPrefix: "welcome-mark", size: 28 }),
+      pealMarkSvg(h, { idPrefix: "welcome-mark", size: 28 }),
       h.main.class("mx-auto my-auto w-full max-w-lg space-y-8 py-10").children(
         h.div
           .class("space-y-1")
@@ -75,7 +75,7 @@ export const OnboardingWelcomeView = <M>(
                 .children(`Selected plan: ${planName}`),
           ),
         onChangeWorkspaceName !== undefined &&
-          PealInput(h, {
+          pealInput(h, {
             hint: "You can change it later.",
             id: "onboarding-workspace-name",
             label: "Workspace name",
@@ -84,7 +84,7 @@ export const OnboardingWelcomeView = <M>(
             placeholder: "My Studio",
             value: options.workspaceName ?? "",
           }),
-        PealSettingsGroup(h, {
+        pealSettingsGroup(h, {
           children: [
             renderChoice({
               description: "Plan, schedule, and measure your posts",
@@ -108,14 +108,14 @@ export const OnboardingWelcomeView = <M>(
         )
         .children(
           options.email.trim().length > 0 && h.p.children(`Signed in as ${options.email}`),
-          PealButton(h, {
+          pealButton(h, {
             children: [options.switchAccountNotice ? "Signing out…" : "Use another account"],
             onPress: options.onSwitchAccount,
             size: "sm",
             variant: "secondary",
           }),
           onDeleteAccount !== undefined &&
-            PealButton(h, {
+            pealButton(h, {
               children: ["Delete account"],
               onPress: onDeleteAccount,
               size: "sm",

@@ -53,13 +53,13 @@ const makeStubHttpClient = (
       if (request.body._tag === "Uint8Array") {
         bodyText = new TextDecoder().decode(request.body.body);
       }
-      const res = handler(request.url, request.method, bodyText);
+      const response = handler(request.url, request.method, bodyText);
 
       return HttpClientResponse.fromWeb(
         request,
-        new Response(JSON.stringify(res.body), {
+        new Response(JSON.stringify(response.body), {
           headers: { "content-type": "application/json" },
-          status: res.status ?? 200,
+          status: response.status ?? 200,
         }),
       );
     }),
@@ -402,11 +402,10 @@ describe("PR #8 — Paid Ads safety containment, Option A native currencies, Tik
         learningPhaseWarning: true,
         status: "pendingApproval",
       });
-      await waitForCurrentBudget(
-        handler,
-        `http://peal.test/v1/ads/change-sheets/${overCapSheet.id}`,
-        "peal_sk_ads_agent",
-      );
+      await waitForCurrentBudget(handler, {
+        changeSheetUrl: `http://peal.test/v1/ads/change-sheets/${overCapSheet.id}`,
+        token: "peal_sk_ads_agent",
+      });
       const overCapApproval = await handler(
         new Request(`http://peal.test/v1/ads/change-sheets/${overCapSheet.id}/approve`, {
           body: JSON.stringify({ expectedDailyBudgetMinorUnits: 16_000 }),
@@ -471,11 +470,10 @@ describe("PR #8 — Paid Ads safety containment, Option A native currencies, Tik
       ).toBe("HUMAN_SESSION_REQUIRED");
 
       // Peal reads the campaign's live budget before an owner can approve a change to it
-      await waitForCurrentBudget(
-        handler,
-        `http://peal.test/v1/ads/change-sheets/${sheet.data.id}`,
-        "peal_sk_ads_agent",
-      );
+      await waitForCurrentBudget(handler, {
+        changeSheetUrl: `http://peal.test/v1/ads/change-sheets/${sheet.data.id}`,
+        token: "peal_sk_ads_agent",
+      });
 
       // Human owner approves (verified via in-memory AdExecutor) & rolls back
       const approveOk = await handler(

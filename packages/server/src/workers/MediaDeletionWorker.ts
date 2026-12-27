@@ -101,7 +101,7 @@ export const runMediaDeletionOnce = (
           : Effect.succeed(0);
       });
 
-    const jobs = yield* store.claimDueJobs("mediaDeletion", limit).pipe(
+    const jobs = yield* store.claimDueJobs("mediaDeletion", { limit }).pipe(
       orElseWarnWorkerFailure({
         fallback: () => [],
         message: "Failed to claim due mediaDeletion jobs",
@@ -126,7 +126,11 @@ export const runMediaDeletionOnce = (
           // Nothing of an erased workspace stays, this job included.
           yield* isOfWorkspace
             ? store.cancelJob(job.workspaceId, job.id)
-            : store.completeJob(job.workspaceId, job.id, job.attempts);
+            : store.completeJob({
+                workspaceId: job.workspaceId,
+                jobId: job.id,
+                expectedAttempts: job.attempts,
+              });
 
           return;
         }

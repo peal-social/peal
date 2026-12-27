@@ -290,9 +290,14 @@ const matchTldLengthAt = (input: string, tldStart: number): number => {
       let end = tldStart + 4;
 
       while (end < input.length) {
-        const c = input.charCodeAt(end);
+        const code = input.charCodeAt(end);
 
-        if ((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 45) {
+        if (
+          (code >= 48 && code <= 57) ||
+          (code >= 65 && code <= 90) ||
+          (code >= 97 && code <= 122) ||
+          code === 45
+        ) {
           end += 1;
         } else {
           break;
@@ -307,9 +312,9 @@ const matchTldLengthAt = (input: string, tldStart: number): number => {
     let end = tldStart + 1;
 
     while (end < input.length) {
-      const c = input.charCodeAt(end);
+      const code = input.charCodeAt(end);
 
-      if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122)) {
+      if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122)) {
         end += 1;
       } else {
         break;
@@ -358,13 +363,19 @@ const matchTldLengthAt = (input: string, tldStart: number): number => {
 // from `labelStart`, may not contain `_`, and a top-level domain X knows must follow.
 const domainEndAt = (
   input: string,
-  labelStart: number,
-  dot: number,
-  allowUnderscoreInPenultimate: boolean,
+  {
+    allowUnderscoreInPenultimate,
+    dot,
+    labelStart,
+  }: {
+    readonly allowUnderscoreInPenultimate: boolean;
+    readonly dot: number;
+    readonly labelStart: number;
+  },
 ): number => {
   if (!allowUnderscoreInPenultimate) {
-    for (let k = labelStart; k < dot; k += 1) {
-      if (input.charCodeAt(k) === 95) {
+    for (let index = labelStart; index < dot; index += 1) {
+      if (input.charCodeAt(index) === 95) {
         return -1;
       }
     }
@@ -375,20 +386,29 @@ const domainEndAt = (
   return tldLength > 0 ? dot + 1 + tldLength : -1;
 };
 
-// Finds the longest valid domain end offset inside `input[candStart..candEnd]`.
+// Finds the longest valid domain end offset inside `input[candidateStart..candidateEnd]`.
 const findLongestValidDomainEnd = (
   input: string,
-  candStart: number,
-  candEnd: number,
-  allowUnderscoreInPenultimate: boolean,
+  {
+    allowUnderscoreInPenultimate,
+    candidateEnd,
+    candidateStart,
+  }: {
+    readonly allowUnderscoreInPenultimate: boolean;
+    readonly candidateEnd: number;
+    readonly candidateStart: number;
+  },
 ): number => {
-  let labelStart = candStart;
+  let labelStart = candidateStart;
   let longest = -1;
 
-  for (let i = candStart; i < candEnd; i += 1) {
-    if (input.charCodeAt(i) === 46) {
-      longest = Math.max(longest, domainEndAt(input, labelStart, i, allowUnderscoreInPenultimate));
-      labelStart = i + 1;
+  for (let index = candidateStart; index < candidateEnd; index += 1) {
+    if (input.charCodeAt(index) === 46) {
+      longest = Math.max(
+        longest,
+        domainEndAt(input, { allowUnderscoreInPenultimate, dot: index, labelStart }),
+      );
+      labelStart = index + 1;
     }
   }
 
@@ -405,10 +425,16 @@ const hasValidAsciiDomain = (input: string): boolean => {
       return false;
     }
 
-    const candStart = match.index;
-    const candEnd = candStart + match[0].length;
+    const candidateStart = match.index;
+    const candidateEnd = candidateStart + match[0].length;
 
-    if (findLongestValidDomainEnd(input, candStart, candEnd, true) !== -1) {
+    if (
+      findLongestValidDomainEnd(input, {
+        allowUnderscoreInPenultimate: true,
+        candidateEnd,
+        candidateStart,
+      }) !== -1
+    ) {
       return true;
     }
   }
@@ -442,45 +468,53 @@ const damp = 700;
 const initialBias = 72;
 const initialN = 128;
 
-const adapt = (delta: number, points: number, first: boolean): number => {
+const adapt = ({
+  delta,
+  first,
+  points,
+}: {
+  readonly delta: number;
+  readonly first: boolean;
+  readonly points: number;
+}): number => {
   let scaled = Math.floor(first ? delta / damp : delta / 2);
   scaled += Math.floor(scaled / points);
-  let k = 0;
+  let offset = 0;
 
   while (scaled > Math.floor(((base - tMin) * tMax) / 2)) {
     scaled = Math.floor(scaled / (base - tMin));
-    k += base;
+    offset += base;
   }
 
-  return Math.floor(k + ((base - tMin + 1) * scaled) / (scaled + skew));
+  return Math.floor(offset + ((base - tMin + 1) * scaled) / (scaled + skew));
 };
 
 const digitOf = (digit: number): string =>
   String.fromCodePoint(digit < 26 ? digit + 97 : digit + 22);
 
-const threshold = (k: number, bias: number): number => {
-  if (k <= bias) {
+const threshold = (position: number, bias: number): number => {
+  if (position <= bias) {
     return tMin;
   }
 
-  return k >= bias + tMax ? tMax : k - bias;
+  return position >= bias + tMax ? tMax : position - bias;
 };
 
 // A delta as punycode's variable-length digits.
 const deltaDigits = (delta: number, bias: number): string => {
   let digits = "";
-  let q = delta;
-  let k = base;
-  let t = threshold(k, bias);
+  let remaining = delta;
+  let position = base;
+  let digitThreshold = threshold(position, bias);
 
-  while (q >= t) {
-    digits += digitOf(t + ((q - t) % (base - t)));
-    q = Math.floor((q - t) / (base - t));
-    k += base;
-    t = threshold(k, bias);
+  while (remaining >= digitThreshold) {
+    digits += digitOf(digitThreshold + ((remaining - digitThreshold) % (base - digitThreshold)));
+    remaining = Math.floor((remaining - digitThreshold) / (base - digitThreshold));
+    position += base;
+    digitThreshold = threshold(position, bias);
   }
 
-  return digits + digitOf(q);
+  return digits + digitOf(remaining);
 };
 
 const punycodeOf = (label: string): string => {
@@ -495,7 +529,7 @@ const punycodeOf = (label: string): string => {
     output += "-";
   }
 
-  let n = initialN;
+  let currentPoint = initialN;
   let delta = 0;
   let bias = initialBias;
 
@@ -503,27 +537,27 @@ const punycodeOf = (label: string): string => {
     let next = Number.POSITIVE_INFINITY;
 
     for (const point of points) {
-      if (point >= n && point < next) {
+      if (point >= currentPoint && point < next) {
         next = point;
       }
     }
 
-    delta += (next - n) * (handled + 1);
-    n = next;
+    delta += (next - currentPoint) * (handled + 1);
+    currentPoint = next;
 
     for (const point of points) {
-      if (point < n) {
+      if (point < currentPoint) {
         delta += 1;
-      } else if (point === n) {
+      } else if (point === currentPoint) {
         output += deltaDigits(delta, bias);
-        bias = adapt(delta, handled + 1, handled === basic.length);
+        bias = adapt({ delta, first: handled === basic.length, points: handled + 1 });
         delta = 0;
         handled += 1;
       }
     }
 
     delta += 1;
-    n += 1;
+    currentPoint += 1;
   }
 
   return output;
@@ -546,22 +580,22 @@ const asciiLabel = (label: string): string =>
 const isValidDomain = (folded: string, host: string): boolean => {
   let labelStart = 0;
 
-  for (let i = 0; i <= host.length; i += 1) {
-    if (i === host.length || host.charCodeAt(i) === 46) {
+  for (let index = 0; index <= host.length; index += 1) {
+    if (index === host.length || host.charCodeAt(index) === 46) {
       // Punycode writes at least one character for each one in the label, which takes at
       // most two UTF-16 units, so a longer label needs no encoding to be refused.
-      if (i - labelStart > maxLabelLength * 2) {
+      if (index - labelStart > maxLabelLength * 2) {
         return false;
       }
 
-      const label = host.slice(labelStart, i);
+      const label = host.slice(labelStart, index);
       const length = nonAscii.test(label) ? asciiLabel(label).length : label.length;
 
       if (length < 1 || length > maxLabelLength) {
         return false;
       }
 
-      labelStart = i + 1;
+      labelStart = index + 1;
     }
   }
 
@@ -586,6 +620,8 @@ export interface XLink {
 // Where a link the pattern matched lies in the text.
 interface Matched {
   readonly end: number;
+  readonly hasPath: boolean;
+  readonly host: string;
   // Where its domain ends.
   readonly hostEnd: number;
   readonly start: number;
@@ -595,9 +631,7 @@ interface Matched {
 // last one running to the end of the link when it has a path.
 const bareLinks = (
   text: string,
-  host: string,
-  hasPath: boolean,
-  { end, hostEnd, start }: Matched,
+  { end, hasPath, host, hostEnd, start }: Matched,
 ): readonly XLink[] => {
   // Fast path: 99%+ of bare links have a pure ASCII `[a-z0-9.-]+` host, which is
   // already a single valid ASCII domain match (already TLD-validated).
@@ -623,15 +657,19 @@ const bareLinks = (
       break;
     }
 
-    const candStart = match.index;
-    const candEnd = candStart + match[0].length;
-    const validEnd = findLongestValidDomainEnd(host, candStart, candEnd, true);
+    const candidateStart = match.index;
+    const candidateEnd = candidateStart + match[0].length;
+    const validEnd = findLongestValidDomainEnd(host, {
+      allowUnderscoreInPenultimate: true,
+      candidateEnd,
+      candidateStart,
+    });
 
     if (validEnd !== -1) {
       found.push({
         end: start + validEnd,
-        start: start + candStart,
-        url: text.slice(start + candStart, start + validEnd),
+        start: start + candidateStart,
+        url: text.slice(start + candidateStart, start + validEnd),
       });
       asciiDomainCandidatePattern.lastIndex = validEnd;
     }
@@ -654,7 +692,10 @@ const bareLinks = (
 
 // A link with a scheme, a `t.co` one cut after its slug, which may be no
 // longer than 40.
-const schemedLink = (text: string, url: string, start: number): readonly XLink[] => {
+const schemedLink = (
+  text: string,
+  { start, url }: { readonly start: number; readonly url: string },
+): readonly XLink[] => {
   const short = shortLink.exec(url);
 
   if (short === null) {
@@ -675,15 +716,27 @@ const schemedLink = (text: string, url: string, start: number): readonly XLink[]
 
 const emitLinksOf = (
   text: string,
-  folded: string,
-  before: string,
-  scheme: string,
-  start: number,
-  hostStart: number,
-  hostEnd: number,
-  end: number,
-  hasPath: boolean,
-  out: XLink[],
+  {
+    before,
+    end,
+    folded,
+    hasPath,
+    hostEnd,
+    hostStart,
+    out,
+    scheme,
+    start,
+  }: {
+    readonly before: string;
+    readonly end: number;
+    readonly folded: string;
+    readonly hasPath: boolean;
+    readonly hostEnd: number;
+    readonly hostStart: number;
+    readonly out: XLink[];
+    readonly scheme: string;
+    readonly start: number;
+  },
 ): void => {
   const bare = scheme === "";
   // twitter-text reads UTF-16 units: after a character outside the Basic
@@ -702,7 +755,7 @@ const emitLinksOf = (
   }
 
   if (!bare) {
-    for (const link of schemedLink(text, folded.slice(start, end), start)) {
+    for (const link of schemedLink(text, { start, url: folded.slice(start, end) })) {
       out.push(link);
     }
 
@@ -713,8 +766,10 @@ const emitLinksOf = (
     return;
   }
 
-  for (const link of bareLinks(text, folded.slice(hostStart, hostEnd), hasPath, {
+  for (const link of bareLinks(text, {
     end,
+    hasPath,
+    host: folded.slice(hostStart, hostEnd),
     hostEnd,
     start,
   })) {
@@ -747,7 +802,10 @@ const characterBefore = (folded: string, index: number): string => {
 };
 
 // The `http://` or `https://` that ends at `index`, when a link may begin with it.
-const schemeBefore = (folded: string, from: number, index: number): HostCandidate | undefined => {
+const schemeBefore = (
+  folded: string,
+  { from, index }: { readonly from: number; readonly index: number },
+): HostCandidate | undefined => {
   const tail = folded.slice(Math.max(0, index - defaultScheme.length), index);
   const scheme = /https?:\/\/$/iu.exec(tail)?.[0];
 
@@ -767,9 +825,11 @@ const schemeBefore = (folded: string, from: number, index: number): HostCandidat
 // follows, where a link without a scheme may begin.
 const bareStartIn = (
   folded: string,
-  from: number,
-  runStart: number,
-  runEnd: number,
+  {
+    from,
+    runEnd,
+    runStart,
+  }: { readonly from: number; readonly runEnd: number; readonly runStart: number },
 ): HostCandidate | undefined => {
   let before = runStart === 0 ? "" : characterBefore(folded, runStart);
   let start = runStart;
@@ -828,10 +888,10 @@ const nextHostCandidate = (folded: string, from: number): HostCandidate | undefi
 
     const schemed = isLabelJoiner(folded.charCodeAt(runStart))
       ? undefined
-      : schemeBefore(folded, from, runStart);
+      : schemeBefore(folded, { from, index: runStart });
     const found =
       schemed === undefined
-        ? bareStartIn(folded, from, runStart, runEnd)
+        ? bareStartIn(folded, { from, runEnd, runStart })
         : { ...schemed, firstDot: runEnd };
 
     if (found !== undefined) {
@@ -868,16 +928,22 @@ const chainEndAfter = (folded: string, firstDot: number): number => {
 
 // If an unmatched dotted chain ended right before `://` (e.g. `foo.bar.https://x.com`), read
 // again from the character before `http`/`https`, so the link with that scheme is found.
-const rewindBeforeEmbeddedScheme = (folded: string, candStart: number, candEnd: number): number => {
-  const scheme = folded.startsWith("://", candEnd)
-    ? /https?$/iu.exec(folded.slice(Math.max(candStart, candEnd - 6), candEnd))?.[0]
+const rewindBeforeEmbeddedScheme = (
+  folded: string,
+  {
+    candidateEnd,
+    candidateStart,
+  }: { readonly candidateEnd: number; readonly candidateStart: number },
+): number => {
+  const scheme = folded.startsWith("://", candidateEnd)
+    ? /https?$/iu.exec(folded.slice(Math.max(candidateStart, candidateEnd - 6), candidateEnd))?.[0]
     : undefined;
 
-  if (scheme === undefined || candEnd - scheme.length <= candStart) {
-    return candEnd;
+  if (scheme === undefined || candidateEnd - scheme.length <= candidateStart) {
+    return candidateEnd;
   }
 
-  const start = candEnd - scheme.length;
+  const start = candidateEnd - scheme.length;
 
   return start - characterBefore(folded, start).length;
 };
@@ -915,14 +981,25 @@ export const xLinksIn = (text: string): readonly XLink[] => {
     if (firstDot < chainEnd) {
       // Still in the chain of the previous link, which took its longest domain: only the
       // first label, which that link cut short, can make another one.
-      hostEnd = domainEndAt(folded, hostStart, firstDot, false);
+      hostEnd = domainEndAt(folded, {
+        allowUnderscoreInPenultimate: false,
+        dot: firstDot,
+        labelStart: hostStart,
+      });
     } else {
       chainEnd = chainEndAfter(folded, firstDot);
-      hostEnd = findLongestValidDomainEnd(folded, hostStart, chainEnd, false);
+      hostEnd = findLongestValidDomainEnd(folded, {
+        allowUnderscoreInPenultimate: false,
+        candidateEnd: chainEnd,
+        candidateStart: hostStart,
+      });
     }
 
     if (hostEnd === -1) {
-      from = rewindBeforeEmbeddedScheme(folded, hostStart, chainEnd);
+      from = rewindBeforeEmbeddedScheme(folded, {
+        candidateEnd: chainEnd,
+        candidateStart: hostStart,
+      });
       continue;
     }
 
@@ -932,7 +1009,17 @@ export const xLinksIn = (text: string): readonly XLink[] => {
     const hasPath = tailMatch?.groups?.["path"] !== undefined;
     const end = hostEnd + tailLen;
 
-    emitLinksOf(text, folded, before, scheme, start, hostStart, hostEnd, end, hasPath, results);
+    emitLinksOf(text, {
+      before,
+      end,
+      folded,
+      hasPath,
+      hostEnd,
+      hostStart,
+      out: results,
+      scheme,
+      start,
+    });
 
     from = end;
   }

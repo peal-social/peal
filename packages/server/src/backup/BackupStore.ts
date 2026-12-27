@@ -69,9 +69,15 @@ const assertSafeKey = (key: string): Effect.Effect<string, BackupStoreError> => 
 
 const writeHashedStreamToFile = <E>(
   fs: FileSystem.FileSystem,
-  source: Stream.Stream<Uint8Array, E>,
-  destPath: string,
-  errorLabel: string,
+  {
+    source,
+    destPath,
+    errorLabel,
+  }: {
+    readonly source: Stream.Stream<Uint8Array, E>;
+    readonly destPath: string;
+    readonly errorLabel: string;
+  },
 ): Effect.Effect<EncryptedFileResult, BackupStoreError> =>
   Effect.gen(function* () {
     const hasher = new Bun.CryptoHasher("sha256");
@@ -194,12 +200,11 @@ export const makeS3BackupStore = (
           onError: (cause) => makeStoreError("downloadToFile", cause),
         });
 
-        const result = yield* writeHashedStreamToFile(
-          fs,
-          stream,
-          partialPath,
-          "downloadToFile.write",
-        ).pipe(Effect.tapError(() => fs.remove(partialPath, { force: true }).pipe(Effect.ignore)));
+        const result = yield* writeHashedStreamToFile(fs, {
+          source: stream,
+          destPath: partialPath,
+          errorLabel: "downloadToFile.write",
+        }).pipe(Effect.tapError(() => fs.remove(partialPath, { force: true }).pipe(Effect.ignore)));
 
         yield* fs.rename(partialPath, localPath).pipe(
           Effect.mapError((cause) => makeStoreError("downloadToFile.rename", cause)),
@@ -300,7 +305,11 @@ export const makeDirectoryBackupStore = (
     ): Effect.Effect<EncryptedFileResult, BackupStoreError> =>
       resolveKeyPath(key).pipe(
         Effect.flatMap((src) =>
-          writeHashedStreamToFile(fs, fs.stream(src), localPath, "downloadToFile"),
+          writeHashedStreamToFile(fs, {
+            source: fs.stream(src),
+            destPath: localPath,
+            errorLabel: "downloadToFile",
+          }),
         ),
       );
 
@@ -336,12 +345,14 @@ export const makeDirectoryBackupStore = (
                 return children;
               }
 
-              const mtime = Option.flatMap(stat.mtime, (date) => DateTime.make(date.getTime()));
+              const maybeModifiedAt = Option.flatMap(stat.mtime, (date) =>
+                DateTime.make(date.getTime()),
+              );
 
               return [
                 {
                   key: relKey,
-                  lastModified: mtime,
+                  lastModified: maybeModifiedAt,
                   size: Number(stat.size),
                 },
               ];

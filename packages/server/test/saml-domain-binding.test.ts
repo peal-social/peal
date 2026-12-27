@@ -34,12 +34,11 @@ const samlWorkspaceWith = (config: Partial<ServerConfigValues>) =>
         domain: DOMAIN,
         enabled: true,
       });
-      await app.publishTxtAndVerify(
-        owner.browser,
-        owner.workspaceId,
-        DOMAIN,
-        saved.verificationToken,
-      );
+      await app.publishTxtAndVerify(owner.browser, {
+        domain: DOMAIN,
+        token: saved.verificationToken,
+        workspaceId: owner.workspaceId,
+      });
       const findUser = async (email: string) => {
         const row = await app.adapter.findOne<object>({
           model: "user",
@@ -62,8 +61,8 @@ const expectRefused = async (
   subject: { readonly email: string; readonly nameId: string },
 ) => {
   const browser = app.newBrowser();
-  const res = await idp.signIn(browser, owner.workspaceId, subject);
-  expect(res.headers.get("location")).toContain("error=email_outside_saml_domain");
+  const response = await idp.signIn(browser, owner.workspaceId, subject);
+  expect(response.headers.get("location")).toContain("error=email_outside_saml_domain");
   expect((await browser.session()).authenticated).toBe(false);
 };
 
@@ -76,11 +75,11 @@ describe("SAML sign-in stays inside the verified domain", () => {
         const { app, findUser, idp, owner } = workspace;
         yield* Effect.promise(async () => {
           const employee = app.newBrowser();
-          const res = await idp.signIn(employee, owner.workspaceId, {
+          const response = await idp.signIn(employee, owner.workspaceId, {
             email: `Employee@${DOMAIN.toUpperCase()}`,
             nameId: "employee-1",
           });
-          expect(res.headers.get("location")).not.toContain("error=");
+          expect(response.headers.get("location")).not.toContain("error=");
           expect((await employee.session()).user?.email).toBe(`employee@${DOMAIN}`);
 
           const outsiders = [
@@ -177,7 +176,11 @@ describe("SAML sign-in stays inside the verified domain", () => {
           });
           expect(attempt.status).toBe(404);
 
-          await app.publishTxtAndVerify(browser, workspaceId, DOMAIN, changed.verificationToken);
+          await app.publishTxtAndVerify(browser, {
+            domain: DOMAIN,
+            token: changed.verificationToken,
+            workspaceId,
+          });
         }
 
         const employee = app.newBrowser();
@@ -200,11 +203,13 @@ describe("SAML sign-in stays inside the verified domain", () => {
 
 /** What the sign-in page does: it only knows the domain someone typed. */
 const startByDomain = async (app: SamlWorkspace["app"], domain: string) => {
-  const res = await app.newBrowser().send("/api/auth/sign-in/sso", {
+  const response = await app.newBrowser().send("/api/auth/sign-in/sso", {
     body: { callbackURL: `${APP_URL}/`, domain },
   });
 
-  return res.status === 200 ? new URL((await readJson(res, RedirectStart)).url).host : res.status;
+  return response.status === 200
+    ? new URL((await readJson(response, RedirectStart)).url).host
+    : response.status;
 };
 
 const domainClaimSuite = (postgres: string | undefined) => {
@@ -232,7 +237,11 @@ const domainClaimSuite = (postgres: string | undefined) => {
           return { browser, save, token: (await save()).verificationToken, workspaceId };
         };
         const verify = async (owner: Awaited<ReturnType<typeof claim>>) => {
-          await app.publishTxtAndVerify(owner.browser, owner.workspaceId, domain, owner.token);
+          await app.publishTxtAndVerify(owner.browser, {
+            domain,
+            token: owner.token,
+            workspaceId: owner.workspaceId,
+          });
         };
 
         await claim(`first-${suffix}`);
@@ -288,7 +297,7 @@ const makeCompany = (app: SamlWorkspace["app"]) =>
       domain,
       enabled: true,
     });
-    await app.publishTxtAndVerify(browser, workspaceId, domain, verificationToken);
+    await app.publishTxtAndVerify(browser, { domain, token: verificationToken, workspaceId });
     const signIn = async (person: ReturnType<typeof app.newBrowser>, email: string) =>
       await idp.signIn(person, workspaceId, { email, nameId: email });
 
@@ -328,7 +337,7 @@ describe.skipIf(!postgresUrl)("SAML claims on one domain, on PostgreSQL", () => 
                   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`,
             });
             // Long enough for the sign-ins to take every connection, if nothing holds them back.
-            for (let i = 0; i < 75; i += 1) {
+            for (let index = 0; index < 75; index += 1) {
               const { count } = yield* countWaiting(undefined);
               if (count >= connections) {
                 break;
@@ -345,7 +354,7 @@ describe.skipIf(!postgresUrl)("SAML claims on one domain, on PostgreSQL", () => 
         );
       }).pipe(Effect.provide(makePostgresSqlLayer(Redacted.make(url), 1)));
       const answers = yield* Fiber.join(signIns);
-      expect(new Set(answers.map((res) => res.status))).toEqual(new Set([302]));
+      expect(new Set(answers.map((response) => response.status))).toEqual(new Set([302]));
     }).pipe(Effect.scoped),
   );
 
@@ -542,10 +551,10 @@ describe("Confirming an email address", () => {
         expect((await browser.session()).user?.emailVerified).toBe(true);
 
         const other = app.newBrowser();
-        const res = await other.send("/api/auth/sign-in/email", {
+        const response = await other.send("/api/auth/sign-in/email", {
           body: { email, password: "SyntheticPassword!2026" },
         });
-        expect(res.status).toBe(200);
+        expect(response.status).toBe(200);
       });
     }).pipe(Effect.scoped),
   );
@@ -560,13 +569,13 @@ const responseWith = (assertionContent: string, messageSignature = "", namespace
 // Reading a response takes the only thread, so a small one that makes it slow stops every request.
 describe("a SAML response that would take long to read", () => {
   const post = async ({ app, owner }: SamlWorkspace, response: string) => {
-    const res = await app
+    const answer = await app
       .newBrowser()
       .send(`/api/auth/sso/saml2/sp/acs/peal_${owner.workspaceId}`, {
         form: { SAMLResponse: Buffer.from(response).toString("base64") },
       });
 
-    return new URL(res.headers.get("location") ?? "").searchParams.get("error");
+    return new URL(answer.headers.get("location") ?? "").searchParams.get("error");
   };
 
   it.live("is refused before its signature is checked", () =>
@@ -575,7 +584,9 @@ describe("a SAML response that would take long to read", () => {
       const signature = signatureWith(1, 2);
       yield* Effect.promise(async () => {
         const children = (count: number, prefix = "") =>
-          Array.from({ length: count }, (_, i) => `<${prefix}e${String(i % 90)}/>`).join("");
+          Array.from({ length: count }, (_, index) => `<${prefix}e${String(index % 90)}/>`).join(
+            "",
+          );
         const slow = {
           // Canonicalization writes the namespace again on each child, with every quote as `&quot;`.
           "a long namespace on many children": responseWith(
@@ -594,7 +605,7 @@ describe("a SAML response that would take long to read", () => {
             `${signature}${children(40).replaceAll("/>", ">")}x${children(40).replaceAll("<", "</").replaceAll("/>", ">")}`,
           ),
           "many attributes on one element": responseWith(
-            `${signature}<e ${Array.from({ length: 31 }, (_, i) => `a${String(i)}=""`).join(" ")}/>`,
+            `${signature}<e ${Array.from({ length: 31 }, (_, index) => `a${String(index)}=""`).join(" ")}/>`,
           ),
           "many children of one element": responseWith(signature + children(125)),
           "many elements of different names": responseWith(
@@ -622,7 +633,7 @@ describe("a SAML response that would take long to read", () => {
         // At the limits, it is the signature that is wrong.
         const namespaces = Array.from(
           { length: 20 },
-          (_, i) => ` xmlns:p${String(i)}="urn:${"n".repeat(196)}"`,
+          (_, index) => ` xmlns:p${String(index)}="urn:${"n".repeat(196)}"`,
         ).join("");
         const allowed = responseWith(
           `${signature}${children(70)}${"<saml:AuthnStatement/>".repeat(20)}<saml:AttributeStatement>${"<saml:Attribute/>".repeat(99)}<saml:Attribute>${'<p1:AttributeValue p2:a="" p3:a=""/>'.repeat(500)}</saml:Attribute></saml:AttributeStatement>`,

@@ -211,8 +211,13 @@ export interface BudgetDeltaEvaluation {
  * (default `20%`) and hard-block 24h delta ceiling (default `50%`).
  */
 export const evaluateBudgetDeltaPct = (
-  currentBudgetMinorUnits: number,
-  proposedBudgetMinorUnits: number,
+  {
+    currentBudgetMinorUnits,
+    proposedBudgetMinorUnits,
+  }: {
+    readonly currentBudgetMinorUnits: number;
+    readonly proposedBudgetMinorUnits: number;
+  },
   options?: {
     readonly learningPhaseWarnDeltaPct?: number;
     readonly max24hBudgetDeltaPct?: number;
@@ -247,11 +252,15 @@ export const evaluateBudgetDeltaPct = (
  * Whether going from `baselineMinorUnits` to `proposedMinorUnits` moves a daily budget by more than
  * `maxDeltaPct` percent, up or down. Compared in whole minor units, so nothing is rounded away.
  */
-export const exceedsBudgetChangeLimit = (
-  baselineMinorUnits: number,
-  proposedMinorUnits: number,
-  maxDeltaPct: number,
-): boolean =>
+export const exceedsBudgetChangeLimit = ({
+  baselineMinorUnits,
+  maxDeltaPct,
+  proposedMinorUnits,
+}: {
+  readonly baselineMinorUnits: number;
+  readonly maxDeltaPct: number;
+  readonly proposedMinorUnits: number;
+}): boolean =>
   baselineMinorUnits <= 0 ||
   proposedMinorUnits * 100 > baselineMinorUnits * (100 + maxDeltaPct) ||
   proposedMinorUnits * 100 < baselineMinorUnits * (100 - maxDeltaPct);
@@ -437,10 +446,17 @@ export const passesMonthlyCeiling = (month: {
  */
 export const exceedsSpendCeiling = (
   ceiling: AdSpendCeiling,
-  proposedDailyBudgetCents: number,
-  currentMonthSpendCents: number,
-  remainingDaysInMonth: number,
-  committedDailyBudgetCents = 0,
+  {
+    committedDailyBudgetCents = 0,
+    currentMonthSpendCents,
+    proposedDailyBudgetCents,
+    remainingDaysInMonth,
+  }: {
+    readonly committedDailyBudgetCents?: number;
+    readonly currentMonthSpendCents: number;
+    readonly proposedDailyBudgetCents: number;
+    readonly remainingDaysInMonth: number;
+  },
 ): boolean => {
   if (
     !Number.isFinite(ceiling.dailyBudgetCapCents) ||

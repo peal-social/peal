@@ -435,18 +435,22 @@ export const decodeJwtExpiryMs = (token: string): number | null => {
     const padLen = (4 - (normalized.length % 4)) % 4;
     const binary = globalThis.atob(`${normalized}${"=".repeat(padLen)}`);
     const bytes = new Uint8Array(binary.length);
-    for (let idx = 0; idx < binary.length; idx += 1) {
-      bytes[idx] = binary.codePointAt(idx) ?? 0;
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.codePointAt(index) ?? 0;
     }
 
-    const decoded = Schema.decodeOption(Schema.fromJsonString(JwtPayloadExpirySchema))(
+    const maybePayload = Schema.decodeOption(Schema.fromJsonString(JwtPayloadExpirySchema))(
       new TextDecoder().decode(bytes),
     );
-    if (Option.isNone(decoded) || !Number.isFinite(decoded.value.exp) || decoded.value.exp <= 0) {
+    if (
+      Option.isNone(maybePayload) ||
+      !Number.isFinite(maybePayload.value.exp) ||
+      maybePayload.value.exp <= 0
+    ) {
       return null;
     }
 
-    return Math.round(decoded.value.exp * 1000);
+    return Math.round(maybePayload.value.exp * 1000);
   } catch {
     return null;
   }
@@ -462,17 +466,19 @@ export const parseExpiresInSec = (raw: number | string | undefined): ParsedExpir
     return { kind: "absent" };
   }
 
-  const numOpt = Schema.decodeUnknownOption(Schema.Finite)(raw);
-  if (Option.isSome(numOpt)) {
-    return numOpt.value > 0 ? { kind: "valid", seconds: numOpt.value } : { kind: "invalid" };
+  const maybeNumber = Schema.decodeUnknownOption(Schema.Finite)(raw);
+  if (Option.isSome(maybeNumber)) {
+    return maybeNumber.value > 0
+      ? { kind: "valid", seconds: maybeNumber.value }
+      : { kind: "invalid" };
   }
 
-  const strOpt = Schema.decodeUnknownOption(Schema.String)(raw);
-  if (Option.isNone(strOpt)) {
+  const maybeText = Schema.decodeUnknownOption(Schema.String)(raw);
+  if (Option.isNone(maybeText)) {
     return { kind: "invalid" };
   }
 
-  const trimmed = strOpt.value.trim();
+  const trimmed = maybeText.value.trim();
   if (!/^\d+(?:\.\d+)?$/u.test(trimmed)) {
     return { kind: "invalid" };
   }
@@ -496,22 +502,22 @@ export const hasOAuthTokenError = (
       continue;
     }
 
-    const strOpt = Schema.decodeUnknownOption(Schema.String)(candidate);
-    if (Option.isSome(strOpt)) {
-      const normalized = strOpt.value.trim().toLowerCase();
+    const maybeText = Schema.decodeUnknownOption(Schema.String)(candidate);
+    if (Option.isSome(maybeText)) {
+      const normalized = maybeText.value.trim().toLowerCase();
       if (normalized.length > 0 && normalized !== "ok") {
         return true;
       }
       continue;
     }
 
-    const objOpt = Schema.decodeUnknownOption(OAuthTokenErrorObjectSchema)(candidate);
-    if (Option.isSome(objOpt)) {
-      const code = objOpt.value.code?.trim().toLowerCase() ?? "";
+    const maybeErrorObject = Schema.decodeUnknownOption(OAuthTokenErrorObjectSchema)(candidate);
+    if (Option.isSome(maybeErrorObject)) {
+      const code = maybeErrorObject.value.code?.trim().toLowerCase() ?? "";
       if (code.length > 0 && code !== "ok") {
         return true;
       }
-      if ((objOpt.value.message?.trim().length ?? 0) > 0 && code !== "ok") {
+      if ((maybeErrorObject.value.message?.trim().length ?? 0) > 0 && code !== "ok") {
         return true;
       }
     }

@@ -1,4 +1,4 @@
-import { PealButton, PealCallout } from "@peal/ui/app";
+import { pealButton, pealCallout } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 
 interface AnalyticsConsentBannerOptions<M> {
@@ -11,12 +11,12 @@ interface AnalyticsConsentBannerOptions<M> {
  * In-flow PostHog opt-in banner shown to signed-in users whose choice is still undecided.
  * Uses equal-prominence Decline / Accept controls and never blocks page interaction.
  */
-export const AnalyticsConsentBanner = <M>(
+export const analyticsConsentBanner = <M>(
   h: Html.H<M>,
   options: AnalyticsConsentBannerOptions<M>,
 ) =>
   h.section.attr("aria-label", "Analytics consent").children(
-    PealCallout(h, {
+    pealCallout(h, {
       action: [
         options.showCookiePolicyLink &&
           h.a
@@ -35,13 +35,13 @@ export const AnalyticsConsentBanner = <M>(
             .attr("id", "analytics-consent-cookie-new-tab")
             .class("sr-only")
             .children(" (opens in new tab)"),
-        PealButton(h, {
+        pealButton(h, {
           children: ["Decline"],
           onPress: options.onDecline,
           size: "sm",
           variant: "secondary",
         }),
-        PealButton(h, {
+        pealButton(h, {
           children: ["Accept"],
           onPress: options.onAccept,
           size: "sm",

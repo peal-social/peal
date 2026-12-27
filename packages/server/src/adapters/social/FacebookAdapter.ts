@@ -35,9 +35,11 @@ interface FormatPublishInput {
 }
 
 const UploadStartedSchema = Schema.Struct({ video_id: Schema.NonEmptyString });
+
 type StoryAnswer = Effect.Success<
   ReturnType<typeof createPagePhotoStories> | ReturnType<typeof createPageVideoStories>
 >;
+
 const PostIdSchema = Schema.Struct({ post_id: Schema.Union([Schema.String, Schema.Finite]) });
 
 /** The id in the answer to a published story, or an empty string without one. */
@@ -341,7 +343,7 @@ export const makeFacebookAdapter = (
   uploadClient: HttpClient.HttpClient = httpClient,
 ): SocialPlatformAdapter => ({
   fetchNativePosts: Effect.fn(function* (credentials, limit = 20) {
-    const creds = MetaCredentials.fromAccessToken({
+    const credentialsLayer = MetaCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });
 
@@ -350,7 +352,7 @@ export const makeFacebookAdapter = (
       limit,
       page_id: credentials.externalAccountId,
     }).pipe(
-      Effect.provide(creds),
+      Effect.provide(credentialsLayer),
       Effect.provideService(HttpClient.HttpClient, httpClient),
       Effect.orElseSucceed(() => ({ data: [] })),
     );
@@ -373,15 +375,15 @@ export const makeFacebookAdapter = (
             metric: ["post_media_view", "post_total_media_view_unique"],
             page_post_id: postId,
           }).pipe(
-            Effect.provide(creds),
+            Effect.provide(credentialsLayer),
             Effect.provideService(HttpClient.HttpClient, httpClient),
             Effect.orElseSucceed(() => ({ data: [] })),
           );
           const metricRows = insights.data ?? [];
           const pick = (name: string): number | null => {
-            const v = metricRows.find((m) => m.name === name)?.values?.[0]?.value;
+            const value = metricRows.find((metric) => metric.name === name)?.values?.[0]?.value;
 
-            return Schema.is(Schema.Finite)(v) ? Math.max(0, Math.trunc(v)) : null;
+            return Schema.is(Schema.Finite)(value) ? Math.max(0, Math.trunc(value)) : null;
           };
 
           const rawShares = post.shares;
@@ -413,12 +415,12 @@ export const makeFacebookAdapter = (
   platform: "facebook",
 
   publish: Effect.fn(function* (input) {
-    const creds = MetaCredentials.fromAccessToken({
+    const credentials = MetaCredentials.fromAccessToken({
       accessToken: input.credentials.accessToken,
     });
     const targetOptions = input.targetOptions.platform === "facebook" ? input.targetOptions : null;
     const format = targetOptions?.format ?? "feed";
-    const context = { creds, httpClient, input, uploadClient };
+    const context = { creds: credentials, httpClient, input, uploadClient };
     const postId = yield* publishInFormat(context, format, targetOptions?.videoTitle?.trim());
 
     if (postId.length === 0) {
@@ -444,13 +446,13 @@ export const makeFacebookAdapter = (
   }),
 
   verifyLive: Effect.fn(function* (credentials, externalPostId) {
-    const creds = MetaCredentials.fromAccessToken({
+    const credentialsLayer = MetaCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });
 
     const post = yield* runDistilled(
       "facebook",
-      creds,
+      credentialsLayer,
       httpClient,
       getPagePost({
         fields: ["id", "permalink_url"],

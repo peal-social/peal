@@ -6,7 +6,7 @@ import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 import type { ThreadsPlacePickerOptions } from "../src/features/composer/ThreadsPlacePicker.ts";
-import { ThreadsPlacePicker } from "../src/features/composer/ThreadsPlacePicker.ts";
+import { threadsPlacePicker } from "../src/features/composer/ThreadsPlacePicker.ts";
 import { ComposerThreadsOptions } from "../src/state/WorkspaceData.ts";
 
 const PickerMessage = UiSchema.TaggedEnum({
@@ -34,7 +34,7 @@ const pickerWith = (state: Partial<ThreadsPlacePickerOptions<PickerMessage>>) =>
     view: (h, model) =>
       h.div.children(
         h.output.children(JSON.stringify(model)),
-        ThreadsPlacePicker(h, {
+        threadsPlacePicker(h, {
           chosen: undefined,
           error: null,
           onChoose: (options) => PickerMessage.Chose({ options }),
@@ -49,6 +49,7 @@ const pickerWith = (state: Partial<ThreadsPlacePickerOptions<PickerMessage>>) =>
   });
 
 const seen = (state: typeof Seen.Type) => JSON.stringify(state);
+
 const button = (name: string) => HtmlLocator.role("button", { name });
 
 describe("the place picker for Threads", () => {

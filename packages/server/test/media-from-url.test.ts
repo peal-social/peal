@@ -26,6 +26,7 @@ const ReadySchema = Schema.Struct({
     status: Schema.Literal("ready"),
   }),
 });
+
 const ErrorSchema = Schema.Struct({
   error: Schema.Struct({ message: Schema.String, retryable: Schema.Boolean }),
 });
@@ -46,10 +47,14 @@ const makeIngest = (
     }).pipe(Effect.provide(server.services));
     const store = yield* OperationalStore.pipe(Effect.provide(server.services));
     const fromUrl = (body: Readonly<Record<string, string>>) =>
-      server.request("POST", "/v1/media/from-url", apiKey, {
-        fileName: "hero.png",
-        sourceUrl: SOURCE,
-        ...body,
+      server.request("/v1/media/from-url", {
+        body: {
+          fileName: "hero.png",
+          sourceUrl: SOURCE,
+          ...body,
+        },
+        key: apiKey,
+        method: "POST",
       });
 
     return { fromUrl, s3, store, wsId };
@@ -183,9 +188,13 @@ describe("media added by URL", () => {
           scopes: ["workspace:read", "workspace:write"],
           workspaceId: "ws_url_storage_down",
         });
-        const response = yield* server.request("POST", "/v1/media/from-url", apiKey, {
-          fileName: "hero.png",
-          sourceUrl: SOURCE,
+        const response = yield* server.request("/v1/media/from-url", {
+          body: {
+            fileName: "hero.png",
+            sourceUrl: SOURCE,
+          },
+          key: apiKey,
+          method: "POST",
         });
         const assets = yield* store.listMediaAssets(wsId);
         expect(response.status).toBe(503);
@@ -219,7 +228,10 @@ describe("media added by URL", () => {
         });
         yield* Effect.gen(function* () {
           const store = yield* OperationalStore;
-          const prepare = (sourceUrl: string, workspaceId: string, owner: string) =>
+          const prepare = (
+            sourceUrl: string,
+            { owner, workspaceId }: { readonly owner: string; readonly workspaceId: string },
+          ) =>
             Effect.gen(function* () {
               const { apiKey, ownerId, wsId } = yield* seedWorkspaceWithKey({
                 owner,
@@ -244,9 +256,13 @@ describe("media added by URL", () => {
               });
 
               return {
-                send: server.request("POST", "/v1/media/from-url", apiKey, {
-                  fileName: "clip.png",
-                  sourceUrl,
+                send: server.request("/v1/media/from-url", {
+                  body: {
+                    fileName: "clip.png",
+                    sourceUrl,
+                  },
+                  key: apiKey,
+                  method: "POST",
                 }),
               };
             });
@@ -254,15 +270,17 @@ describe("media added by URL", () => {
           const slow = yield* Effect.forEach(
             [1, 2, 3, 4],
             (index) =>
-              prepare(
-                "https://slow.example.com/a.png",
-                `ws_slow_${String(index)}`,
-                "usr_slow",
-              ).pipe(Effect.flatMap(({ send }) => Effect.forkScoped(send))),
+              prepare("https://slow.example.com/a.png", {
+                owner: "usr_slow",
+                workspaceId: `ws_slow_${String(index)}`,
+              }).pipe(Effect.flatMap(({ send }) => Effect.forkScoped(send))),
             { concurrency: 1 },
           );
           yield* Queue.take(arrived);
-          const customer = yield* prepare(SOURCE, "ws_url_customer", "usr_customer");
+          const customer = yield* prepare(SOURCE, {
+            owner: "usr_customer",
+            workspaceId: "ws_url_customer",
+          });
           const answer = yield* customer.send;
           expect(answer.status).toBe(200);
 

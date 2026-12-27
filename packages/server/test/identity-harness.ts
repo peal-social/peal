@@ -50,15 +50,17 @@ const SessionBody = Schema.Struct({
   ),
   workspaces: Schema.Array(Schema.Struct({ id: Schema.String, role: Schema.String })),
 });
+
 const SamlBody = Schema.Struct({
   saml: Schema.Struct({ domainVerified: Schema.Boolean, verificationToken: Schema.String }),
 });
+
 const VerifyBody = Schema.Struct({ verified: Schema.Boolean });
 const BootstrapBody = Schema.Struct({ workspaceId: Schema.String });
 
 /** Reads a JSON response body with a schema, so tests never touch an untyped value. */
-export const readJson = async <A>(res: Response, schema: Schema.Decoder<A>): Promise<A> =>
-  Schema.decodeUnknownSync(schema)(await res.json());
+export const readJson = async <A>(response: Response, schema: Schema.Decoder<A>): Promise<A> =>
+  Schema.decodeUnknownSync(schema)(await response.json());
 
 /** One browser with its own cookies, talking to the app over its public HTTP routes. */
 export class TestBrowser {
@@ -96,14 +98,14 @@ export class TestBrowser {
       }
       body = JSON.stringify(init.body);
     }
-    const res = await this.handler(
+    const response = await this.handler(
       new Request(new URL(path, API_URL).href, {
         ...(body !== undefined ? { body } : {}),
         headers,
         method: init.method ?? (body !== undefined ? "POST" : "GET"),
       }),
     );
-    for (const line of res.headers.getSetCookie()) {
+    for (const line of response.headers.getSetCookie()) {
       const [pair = "", ...attributes] = line.split(";");
       const eq = pair.indexOf("=");
       const name = pair.slice(0, eq);
@@ -115,7 +117,7 @@ export class TestBrowser {
       }
     }
 
-    return res;
+    return response;
   }
 
   async session() {
@@ -225,10 +227,10 @@ const makeIdentityFlows = <Server, Adapter>(deps: {
 
   const signUp = async (email: string) => {
     const browser = new TestBrowser(handler);
-    const res = await browser.send("/api/auth/sign-up/email", {
+    const response = await browser.send("/api/auth/sign-up/email", {
       body: { email, name: "Synthetic Person", password: PASSWORD },
     });
-    expect(res.status).toBe(200);
+    expect(response.status).toBe(200);
     if (!(await browser.session()).authenticated) {
       await openVerificationMail(email, browser);
     }
@@ -276,27 +278,32 @@ const makeIdentityFlows = <Server, Adapter>(deps: {
   };
 
   const putSaml = async (browser: TestBrowser, workspaceId: string, body: Schema.Json) => {
-    const res = await browser.send(`/api/enterprise/${workspaceId}/saml`, { body, method: "PUT" });
-    expect(res.status).toBe(200);
+    const response = await browser.send(`/api/enterprise/${workspaceId}/saml`, {
+      body,
+      method: "PUT",
+    });
+    expect(response.status).toBe(200);
 
-    return (await readJson(res, SamlBody)).saml;
+    return (await readJson(response, SamlBody)).saml;
   };
 
   const checkDomain = async (browser: TestBrowser, workspaceId: string) => {
-    const res = await browser.send(`/api/enterprise/${workspaceId}/saml/verify-domain`, {
+    const response = await browser.send(`/api/enterprise/${workspaceId}/saml/verify-domain`, {
       body: {},
     });
-    expect(res.status).toBe(200);
+    expect(response.status).toBe(200);
 
-    return (await readJson(res, VerifyBody)).verified;
+    return (await readJson(response, VerifyBody)).verified;
   };
 
   /** Publishes the TXT record for the saved domain, as someone with DNS access would. */
   const publishTxtAndVerify = async (
     browser: TestBrowser,
-    workspaceId: string,
-    domain: string,
-    token: string,
+    {
+      domain,
+      token,
+      workspaceId,
+    }: { readonly domain: string; readonly token: string; readonly workspaceId: string },
   ) => {
     dnsTxt.set(`_peal-sso-verify.${domain}`, [[token]]);
     expect(await checkDomain(browser, workspaceId)).toBe(true);
@@ -306,7 +313,14 @@ const makeIdentityFlows = <Server, Adapter>(deps: {
     await browser.send(`/api/enterprise/${workspaceId}/scim/rotate-token`, { body: {} });
 
   /** Sends a request the way an identity provider does: bearer token, no cookies. */
-  const scim = async (token: string, method: string, path: string, body?: Schema.Json) =>
+  const scim = async (
+    path: string,
+    {
+      body,
+      method,
+      token,
+    }: { readonly body?: Schema.Json; readonly method: string; readonly token: string },
+  ) =>
     await new TestBrowser(handler).send(`/api/auth/scim/v2${path}`, {
       ...(body !== undefined ? { body } : {}),
       headers: { authorization: `Bearer ${token}`, "content-type": "application/scim+json" },

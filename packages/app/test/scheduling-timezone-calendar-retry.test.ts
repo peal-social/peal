@@ -28,8 +28,8 @@ import {
   utcToLocalDateTimeInput,
 } from "../src/app/ScheduleTime.ts";
 import { ComposerDraft } from "../src/features/composer/ComposerView.ts";
-import { PublishView } from "../src/features/publish/PublishView.ts";
-import { WorkspaceGeneralSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
+import { publishView } from "../src/features/publish/PublishView.ts";
+import { workspaceGeneralSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import type { SampleConnection, SamplePost } from "../src/state/WorkspaceData.ts";
@@ -46,7 +46,7 @@ const makeTestAppLayer = (initialPath: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url: initialPath }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_sched_test", "ws_northstar"),
+    makeAppPersistenceLayer({ userId: "user_sched_test", workspaceId: "ws_northstar" }),
   );
 
 const RpcWireRequestSchema = Schema.Struct({
@@ -118,13 +118,13 @@ const withMockLiveRpc = async <A>(fn: (calls: CapturedRpcCall[]) => Promise<A>):
       const parsed: unknown = JSON.parse(trimmed);
       const items = Array.isArray(parsed) ? parsed : [parsed];
       for (const item of items) {
-        const decoded = Schema.decodeUnknownOption(RpcWireRequestSchema)(item);
-        if (decoded._tag !== "Some" || decoded.value._tag !== "Request") {
+        const maybeRequest = Schema.decodeUnknownOption(RpcWireRequestSchema)(item);
+        if (maybeRequest._tag !== "Some" || maybeRequest.value._tag !== "Request") {
           continue;
         }
 
-        const tag = decoded.value.tag ?? "";
-        calls.push({ payloadJson: JSON.stringify(decoded.value.payload ?? {}), tag });
+        const tag = maybeRequest.value.tag ?? "";
+        calls.push({ payloadJson: JSON.stringify(maybeRequest.value.payload ?? {}), tag });
         const updateReply = tag.includes("UpdatePost") ? { revision: 1 } : null;
         responses.push(
           JSON.stringify({
@@ -139,7 +139,7 @@ const withMockLiveRpc = async <A>(fn: (calls: CapturedRpcCall[]) => Promise<A>):
                 version: 1,
               },
             },
-            requestId: decoded.value.id ?? 0,
+            requestId: maybeRequest.value.id ?? 0,
           }),
         );
       }
@@ -245,7 +245,7 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
     assert.equal(nyAfternoonIso, "2027-01-15T20:30:00.000Z");
 
     await withMockLiveRpc(async (calls) => {
-      const res = await savePostRpc({
+      const result = await savePostRpc({
         connections: [sampleLinkedInConnection],
         editingPostId: null,
         instagramFormat: "feed",
@@ -263,7 +263,7 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
         xThreadFollowUpOverride: null,
       });
 
-      assert.isTrue(res.ok);
+      assert.isTrue(result.ok);
       const scheduleCall = calls.find((call) => call.tag.includes("SchedulePost"));
       assert.isDefined(scheduleCall);
       const fields = extractScheduleFields(scheduleCall);
@@ -285,7 +285,7 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
     assert.equal(dstFallIso, "2027-11-07T05:30:00.000Z");
 
     await withMockLiveRpc(async (calls) => {
-      const res = await savePostRpc({
+      const result = await savePostRpc({
         connections: [sampleLinkedInConnection],
         editingPostId: null,
         instagramFormat: "feed",
@@ -303,7 +303,7 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
         xThreadFollowUpOverride: null,
       });
 
-      assert.isTrue(res.ok);
+      assert.isTrue(result.ok);
       const scheduleCall = calls.find((call) => call.tag.includes("SchedulePost"));
       assert.isDefined(scheduleCall);
       assert.equal(extractScheduleFields(scheduleCall).scheduledAt, "2027-03-14T07:30:00.000Z");
@@ -315,7 +315,7 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
     assert.equal(laterTodayIso, "2027-01-15T21:45:00.000Z");
 
     await withMockLiveRpc(async (calls) => {
-      const res = await savePostRpc({
+      const result = await savePostRpc({
         connections: [sampleLinkedInConnection],
         editingPostId: null,
         instagramFormat: "feed",
@@ -333,7 +333,7 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
         xThreadFollowUpOverride: null,
       });
 
-      assert.isTrue(res.ok);
+      assert.isTrue(result.ok);
       const scheduleCall = calls.find((call) => call.tag.includes("SchedulePost"));
       assert.isDefined(scheduleCall);
       const fields = extractScheduleFields(scheduleCall);
@@ -366,7 +366,7 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
     assert.equal(editDraft.scheduledAtLocal, "2027-02-05T15:15");
 
     await withMockLiveRpc(async (calls) => {
-      const res = await savePostRpc({
+      const result = await savePostRpc({
         connections: [sampleLinkedInConnection],
         editingPostId: editDraft.editingPostId,
         instagramFormat: editDraft.instagramFormat,
@@ -384,7 +384,7 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
         xThreadFollowUpOverride: null,
       });
 
-      assert.isTrue(res.ok);
+      assert.isTrue(result.ok);
       const scheduleCall = calls.find((call) => call.tag.includes("SchedulePost"));
       assert.isDefined(scheduleCall);
       assert.equal(extractScheduleFields(scheduleCall).scheduledAt, "2027-02-05T20:15:00.000Z");
@@ -393,7 +393,7 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
     // 5. Refusing past schedule times sends zero RPC requests
     await withMockLiveRpc(async (calls) => {
       const pastIso = localDateTimeInputToIsoUtc("2027-01-15T08:00", "America/New_York");
-      const res = await savePostRpc({
+      const result = await savePostRpc({
         connections: [sampleLinkedInConnection],
         editingPostId: null,
         instagramFormat: "feed",
@@ -411,8 +411,8 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
         xThreadFollowUpOverride: null,
       });
 
-      assert.isFalse(res.ok);
-      assert.include(res.error, "future");
+      assert.isFalse(result.ok);
+      assert.include(result.error, "future");
       assert.equal(calls.length, 0);
     });
   });
@@ -464,14 +464,14 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
     const retryNowMs = Date.UTC(2027, 0, 15, 18, 22, 30);
 
     await withMockLiveRpc(async (calls) => {
-      const res = await retryPostRpc({
+      const result = await retryPostRpc({
         nowMs: retryNowMs,
         postId: "post_partial_fail_1",
         timeZone: "America/New_York",
         workspaceId: "ws_ny",
       });
 
-      assert.isTrue(res.ok);
+      assert.isTrue(result.ok);
       assert.equal(calls.length, 1);
       const firstCall = calls[0];
       assert.isDefined(firstCall);
@@ -536,17 +536,17 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
   });
 
   it.effect(
-    "renders all IANA timezones plus stored custom timezone in WorkspaceGeneralSettingsView",
+    "renders all IANA timezones plus stored custom timezone in workspaceGeneralSettingsView",
     () =>
       Effect.gen(function* () {
-        const ws = makeEmptyWorkspaceRecord({
+        const workspace = makeEmptyWorkspaceRecord({
           id: "ws_tz",
           name: "Berlin Team",
           slug: "berlin-team",
           timezone: "Europe/Berlin",
         });
 
-        const list = supportedTimeZonesForSelect([ws.timezone, "Pacific/Auckland"]);
+        const list = supportedTimeZonesForSelect([workspace.timezone, "Pacific/Auckland"]);
         assert.isAbove(list.length, 50);
         assert.include(list, "Europe/Berlin");
         assert.include(list, "Pacific/Auckland");
@@ -560,11 +560,11 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            WorkspaceGeneralSettingsView(h, {
+            workspaceGeneralSettingsView(h, {
               copiedFieldId: null,
               erasureCompleted: false,
-              logoColorDraft: ws.logoColor,
-              nameDraft: ws.name,
+              logoColorDraft: workspace.logoColor,
+              nameDraft: workspace.name,
               onChangeLogoColorDraft: () => ProbeMessage.Noop(),
               onChangeNameDraft: () => ProbeMessage.Noop(),
               onChangeSlugDraft: () => ProbeMessage.Noop(),
@@ -573,9 +573,9 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
               onOpenDeleteWorkspaceModal: ProbeMessage.Noop(),
               onSaveWorkspaceIdentity: ProbeMessage.Noop(),
               onSaveWorkspaceTimezone: ProbeMessage.Noop(),
-              slugDraft: ws.slug,
+              slugDraft: workspace.slug,
               timezoneDraft: "Europe/Berlin",
-              workspace: ws,
+              workspace: workspace,
             }),
         });
 
@@ -730,7 +730,7 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
           init: ($) => $.set(null),
           update: { Noop: ($) => $.model },
           view: (h) =>
-            PublishView(h, {
+            publishView(h, {
               calendarRange: "week",
               composer: {
                 connections: [sampleLinkedInConnection],
@@ -824,7 +824,7 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
 
         story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         const beforeScheduledCount =
-          story.model.snapshot.workspaces[0]?.posts.filter((p) => p.status === "scheduled")
+          story.model.snapshot.workspaces[0]?.posts.filter((post) => post.status === "scheduled")
             .length ?? 0;
 
         story.send(
@@ -835,13 +835,13 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
         );
 
         const reviewedPost = story.model.snapshot.workspaces[0]?.posts.find(
-          (p) => p.id === "post_story_reel",
+          (post) => post.id === "post_story_reel",
         );
         assert.isDefined(reviewedPost);
         assert.equal(reviewedPost.status, "approved");
 
         const afterScheduledCount =
-          story.model.snapshot.workspaces[0]?.posts.filter((p) => p.status === "scheduled")
+          story.model.snapshot.workspaces[0]?.posts.filter((post) => post.status === "scheduled")
             .length ?? 0;
         assert.equal(afterScheduledCount, beforeScheduledCount);
 
@@ -860,7 +860,7 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
         );
 
         const extReviewed = reviewStory.model.snapshot.workspaces[0]?.posts.find(
-          (p) => p.id === "post_story_reel",
+          (post) => post.id === "post_story_reel",
         );
         assert.equal(extReviewed?.status, "approved");
 
@@ -868,7 +868,7 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
         story.send(AppMessage.ChangedWorkspaceTimezoneDraft({ timezone: "Asia/Tokyo" }));
         story.send(AppMessage.SavedWorkspaceTimezone());
         const carousel = story.model.snapshot.workspaces[0]?.posts.find(
-          (p) => p.id === "post_launch_carousel",
+          (post) => post.id === "post_launch_carousel",
         );
         assert.isDefined(carousel);
         // 2026-12-16T14:30:00.000Z in Asia/Tokyo (+09:00) is Wed, Dec 16 · 23:30
@@ -996,8 +996,10 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
       Effect.gen(function* () {
         const makeScheduledPost = (
           id: string,
-          scheduledAt: string,
-          status: SamplePost["status"] = "scheduled",
+          {
+            scheduledAt,
+            status = "scheduled",
+          }: { readonly scheduledAt: string; readonly status?: SamplePost["status"] | undefined },
         ): SamplePost => ({
           dayOfWeek: "Mon",
           draftPreservedOnFailure: false,
@@ -1114,8 +1116,14 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
         const occupiedWorkspace = {
           ...emptyFirstWs,
           posts: [
-            makeScheduledPost("post_occupying_first", firstOpenIso, "scheduled"),
-            makeScheduledPost("post_draft_at_second", secondOpenIso, "draft"),
+            makeScheduledPost("post_occupying_first", {
+              scheduledAt: firstOpenIso,
+              status: "scheduled",
+            }),
+            makeScheduledPost("post_draft_at_second", {
+              scheduledAt: secondOpenIso,
+              status: "draft",
+            }),
           ],
           queueSlots: slots,
           timezone: "America/New_York",
@@ -1164,7 +1172,7 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
         // 4. All queue slots occupied over the next 8 weeks -> shows info toast and leaves draft unchanged
         const singleSlot = [{ dayOfWeek: 1, time: "09:00" }];
         const filledIsos: string[] = [];
-        for (let idx = 0; idx < 10; idx += 1) {
+        for (let index = 0; index < 10; index += 1) {
           const next = nextOpenQueueSlot(singleSlot, "America/New_York", filledIsos, nowMs);
           if (next === null) {
             break;
@@ -1179,8 +1187,11 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
 
         const fullWorkspace = {
           ...emptyFirstWs,
-          posts: filledIsos.map((iso, idx) =>
-            makeScheduledPost(`post_full_${String(idx)}`, iso, "scheduled"),
+          posts: filledIsos.map((iso, index) =>
+            makeScheduledPost(`post_full_${String(index)}`, {
+              scheduledAt: iso,
+              status: "scheduled",
+            }),
           ),
           queueSlots: singleSlot,
           timezone: "America/New_York",

@@ -33,18 +33,18 @@ interface RecordedRequest {
   readonly url: string;
 }
 
-const decodeRequestBody = (req: HttpClientRequest.HttpClientRequest): string =>
-  req.body._tag === "Uint8Array" ? utf8Decoder.decode(req.body.body) : "";
+const decodeRequestBody = (request: HttpClientRequest.HttpClientRequest): string =>
+  request.body._tag === "Uint8Array" ? utf8Decoder.decode(request.body.body) : "";
 
 const decodeFormFields = (
-  req: HttpClientRequest.HttpClientRequest,
+  request: HttpClientRequest.HttpClientRequest,
 ): ReadonlyMap<string, string> => {
   const fields = new Map<string, string>();
-  if (req.body._tag !== "FormData") {
+  if (request.body._tag !== "FormData") {
     return fields;
   }
 
-  for (const [key, value] of req.body.formData.entries()) {
+  for (const [key, value] of request.body.formData.entries()) {
     if (Schema.is(Schema.String)(value)) {
       fields.set(key, value);
     }
@@ -52,12 +52,12 @@ const decodeFormFields = (
   return fields;
 };
 
-const recordRequest = (req: HttpClientRequest.HttpClientRequest): RecordedRequest => ({
-  bodyText: decodeRequestBody(req),
-  formFields: decodeFormFields(req),
-  headers: { ...req.headers },
-  method: req.method,
-  url: req.url,
+const recordRequest = (request: HttpClientRequest.HttpClientRequest): RecordedRequest => ({
+  bodyText: decodeRequestBody(request),
+  formFields: decodeFormFields(request),
+  headers: { ...request.headers },
+  method: request.method,
+  url: request.url,
 });
 
 const makeCreds = (externalAccountId: string, handle: string) => ({
@@ -74,18 +74,18 @@ describe("Platform adapters production readiness", () => {
         expect(MetaCredentials.DEFAULT_API_VERSION).toBe("v27.0");
 
         const requestsRef = yield* Ref.make<readonly RecordedRequest[]>([]);
-        const fakeHttp = PublicHttpFake((req) =>
+        const fakeHttp = PublicHttpFake((request) =>
           Effect.gen(function* () {
-            yield* Ref.update(requestsRef, (items) => [...items, recordRequest(req)]);
-            const parsedUrl = new URL(req.url);
+            yield* Ref.update(requestsRef, (items) => [...items, recordRequest(request)]);
+            const parsedUrl = new URL(request.url);
 
             if (parsedUrl.pathname.includes("/media_publish")) {
               return { body: JSON.stringify({ id: "ig_v27_post_1" }), status: 200 };
             }
-            if (parsedUrl.pathname.includes("/media") && req.method === "POST") {
+            if (parsedUrl.pathname.includes("/media") && request.method === "POST") {
               return { body: JSON.stringify({ id: "ig_v27_container_1" }), status: 200 };
             }
-            if (parsedUrl.pathname.includes("/feed") && req.method === "POST") {
+            if (parsedUrl.pathname.includes("/feed") && request.method === "POST") {
               return { body: JSON.stringify({ id: "page_v27_post_1" }), status: 200 };
             }
             if (parsedUrl.pathname.includes("/insights")) {
@@ -103,12 +103,12 @@ describe("Platform adapters production readiness", () => {
           }),
         );
 
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           googleAdsDeveloperToken: Option.some(Redacted.make("dev_tok_v26")),
         });
         const layer = Layer.mergeAll(
           SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
-          AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, cfg))),
+          AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, config))),
         );
 
         yield* Effect.gen(function* () {
@@ -186,11 +186,11 @@ describe("Platform adapters production readiness", () => {
         const requestsRef = yield* Ref.make<readonly RecordedRequest[]>([]);
         let failComment = false;
 
-        const fakeHttp = PublicHttpFake((req) =>
+        const fakeHttp = PublicHttpFake((request) =>
           Effect.gen(function* () {
-            yield* Ref.update(requestsRef, (items) => [...items, recordRequest(req)]);
+            yield* Ref.update(requestsRef, (items) => [...items, recordRequest(request)]);
 
-            if (req.url.includes("/comments") && req.method === "POST") {
+            if (request.url.includes("/comments") && request.method === "POST") {
               if (failComment) {
                 return {
                   body: JSON.stringify({
@@ -205,13 +205,13 @@ describe("Platform adapters production readiness", () => {
               }
               return { body: JSON.stringify({ id: "ig_comment_901" }), status: 200 };
             }
-            if (req.url.includes("/media_publish") && req.method === "POST") {
+            if (request.url.includes("/media_publish") && request.method === "POST") {
               return { body: JSON.stringify({ id: "ig_pub_501" }), status: 200 };
             }
-            if (req.url.includes("/media") && req.method === "POST") {
+            if (request.url.includes("/media") && request.method === "POST") {
               return { body: JSON.stringify({ id: "ig_cont_501" }), status: 200 };
             }
-            if (req.url.includes("/ig_cont_501") && req.method === "GET") {
+            if (request.url.includes("/ig_cont_501") && request.method === "GET") {
               return {
                 body: JSON.stringify({ id: "ig_cont_501", status_code: "FINISHED" }),
                 status: 200,
@@ -226,11 +226,11 @@ describe("Platform adapters production readiness", () => {
 
         yield* Effect.gen(function* () {
           const ig = (yield* SocialAdapterRegistry).get("instagram");
-          const creds = makeCreds("17841400999", "@northwind");
+          const credentials = makeCreds("17841400999", "@northwind");
 
           // 1. Feed photo + firstComment succeeds and returns firstCommentId
           const feedRes = yield* ig.publish({
-            credentials: creds,
+            credentials: credentials,
             firstComment: "Link and full breakdown in bio!",
             media: [
               {
@@ -250,7 +250,7 @@ describe("Platform adapters production readiness", () => {
           // 2. Non-fatal comment failure preserves published post and records warning
           failComment = true;
           const warnRes = yield* ig.publish({
-            credentials: creds,
+            credentials: credentials,
             firstComment: "Follow-up hashtags #launch",
             media: [
               {
@@ -271,7 +271,7 @@ describe("Platform adapters production readiness", () => {
           // 3. Story skips firstComment without hitting /comments and records warning
           failComment = false;
           const storyRes = yield* ig.publish({
-            credentials: creds,
+            credentials: credentials,
             firstComment: "Should be skipped on Stories",
             media: [
               {
@@ -374,11 +374,11 @@ describe("Platform adapters production readiness", () => {
     () =>
       Effect.gen(function* () {
         const requestsRef = yield* Ref.make<readonly RecordedRequest[]>([]);
-        const fakeHttp = PublicHttpFake((req) =>
+        const fakeHttp = PublicHttpFake((request) =>
           Effect.gen(function* () {
-            yield* Ref.update(requestsRef, (items) => [...items, recordRequest(req)]);
+            yield* Ref.update(requestsRef, (items) => [...items, recordRequest(request)]);
 
-            if (req.url.includes("/v2/post/publish/creator_info/query/")) {
+            if (request.url.includes("/v2/post/publish/creator_info/query/")) {
               return {
                 body: JSON.stringify({
                   data: {
@@ -395,7 +395,7 @@ describe("Platform adapters production readiness", () => {
                 status: 200,
               };
             }
-            if (req.url.includes("/v2/post/publish/video/init/")) {
+            if (request.url.includes("/v2/post/publish/video/init/")) {
               return {
                 body: JSON.stringify({
                   data: { publish_id: "v_pub_url~v2.999" },
@@ -413,12 +413,12 @@ describe("Platform adapters production readiness", () => {
 
         yield* Effect.gen(function* () {
           const tt = (yield* SocialAdapterRegistry).get("tiktok");
-          const creds = makeCreds("tt_open_1", "@northwind");
+          const credentials = makeCreds("tt_open_1", "@northwind");
 
           // 1. Disallowed privacy_level is rejected before calling video/init
           const disallowedExit = yield* Effect.exit(
             tt.publish({
-              credentials: creds,
+              credentials: credentials,
               media: [
                 {
                   byteSize: 2_000_000,
@@ -447,7 +447,7 @@ describe("Platform adapters production readiness", () => {
           // 2. Branded content with SELF_ONLY is rejected pre-flight
           const brandedSelfOnlyExit = yield* Effect.exit(
             tt.publish({
-              credentials: creds,
+              credentials: credentials,
               media: [
                 {
                   byteSize: 2_000_000,
@@ -468,7 +468,7 @@ describe("Platform adapters production readiness", () => {
 
           // 3. Allowed privacy_level succeeds and merges creator_info + TikTokOptions into post_info
           const okRes = yield* tt.publish({
-            credentials: creds,
+            credentials: credentials,
             media: [
               {
                 byteSize: 2_000_000,
@@ -533,18 +533,18 @@ describe("Platform adapters production readiness", () => {
         const videoBytesPayload = "0123456789"; // 10 bytes for deterministic multi-chunk verification
         let rejectPullOnce = false;
 
-        const fakeHttp = PublicHttpFake((req) =>
+        const fakeHttp = PublicHttpFake((request) =>
           Effect.gen(function* () {
-            yield* Ref.update(requestsRef, (items) => [...items, recordRequest(req)]);
+            yield* Ref.update(requestsRef, (items) => [...items, recordRequest(request)]);
 
-            if (req.method === "GET" && req.url.endsWith(".mp4")) {
+            if (request.method === "GET" && request.url.endsWith(".mp4")) {
               return {
                 body: videoBytesPayload,
                 headers: { "content-type": "video/mp4" },
                 status: 200,
               };
             }
-            if (req.url.includes("/v2/post/publish/creator_info/query/")) {
+            if (request.url.includes("/v2/post/publish/creator_info/query/")) {
               return {
                 body: JSON.stringify({
                   data: {
@@ -556,10 +556,10 @@ describe("Platform adapters production readiness", () => {
               };
             }
             if (
-              req.url.includes("/v2/post/publish/video/init/") ||
-              req.url.includes("/v2/post/publish/inbox/video/init/")
+              request.url.includes("/v2/post/publish/video/init/") ||
+              request.url.includes("/v2/post/publish/inbox/video/init/")
             ) {
-              const bodyText = decodeRequestBody(req);
+              const bodyText = decodeRequestBody(request);
               if (bodyText.includes('"PULL_FROM_URL"') && rejectPullOnce) {
                 rejectPullOnce = false;
                 return {
@@ -573,7 +573,7 @@ describe("Platform adapters production readiness", () => {
                 };
               }
               if (bodyText.includes('"FILE_UPLOAD"')) {
-                const isInbox = req.url.includes("/inbox/video/init/");
+                const isInbox = request.url.includes("/inbox/video/init/");
                 return {
                   body: JSON.stringify({
                     data: {
@@ -594,17 +594,17 @@ describe("Platform adapters production readiness", () => {
                 status: 200,
               };
             }
-            const parsedUrl = new URL(req.url);
+            const parsedUrl = new URL(request.url);
             if (
               parsedUrl.protocol === "https:" &&
               parsedUrl.hostname === "open-upload.tiktokapis.com" &&
-              req.method === "PUT"
+              request.method === "PUT"
             ) {
-              const range = req.headers["content-range"] ?? "";
+              const range = request.headers["content-range"] ?? "";
               const isFinal = range.includes("9/10");
               return { body: "", status: isFinal ? 201 : 206 };
             }
-            if (req.url.includes("/v2/post/publish/status/fetch/")) {
+            if (request.url.includes("/v2/post/publish/status/fetch/")) {
               return {
                 body: JSON.stringify({
                   data: {
@@ -628,7 +628,7 @@ describe("Platform adapters production readiness", () => {
 
         yield* Effect.gen(function* () {
           const tt = (yield* SocialAdapterRegistry).get("tiktok");
-          const res = yield* tt.publish({
+          const result = yield* tt.publish({
             credentials: makeCreds("tt_prod_1", "@northwind"),
             media: [
               {
@@ -644,7 +644,7 @@ describe("Platform adapters production readiness", () => {
             },
             text: "Proactive file upload when S3_PUBLIC_BASE_URL unset",
           });
-          expect(res.externalPostId).toBe("v_pub_file~v2.1");
+          expect(result.externalPostId).toBe("v_pub_file~v2.1");
         }).pipe(Effect.provide(unsetLayer));
 
         // 2. Custom S3_PUBLIC_BASE_URL where TikTok rejects PULL_FROM_URL with url_ownership_unverified -> automatic FILE_UPLOAD fallback
@@ -658,7 +658,7 @@ describe("Platform adapters production readiness", () => {
 
         yield* Effect.gen(function* () {
           const tt = (yield* SocialAdapterRegistry).get("tiktok");
-          const res = yield* tt.publish({
+          const result = yield* tt.publish({
             credentials: makeCreds("tt_prod_2", "@northwind"),
             media: [
               {
@@ -674,10 +674,10 @@ describe("Platform adapters production readiness", () => {
             },
             text: "Fallback to FILE_UPLOAD on url_ownership_unverified",
           });
-          expect(res.externalPostId).toBe("v_pub_file~v2.1");
-          expect(res.warnings.some((warning) => warning.includes("url_ownership_unverified"))).toBe(
-            true,
-          );
+          expect(result.externalPostId).toBe("v_pub_file~v2.1");
+          expect(
+            result.warnings.some((warning) => warning.includes("url_ownership_unverified")),
+          ).toBe(true);
         }).pipe(Effect.provide(customCdnLayer));
 
         // 3. Multi-chunk FILE_UPLOAD + Draft/Inbox (video.upload scope: skips creator_info/query and omits post_info)
@@ -795,21 +795,21 @@ describe("Platform adapters production readiness", () => {
         const requestsRef = yield* Ref.make<readonly RecordedRequest[]>([]);
         let photoCounter = 0;
 
-        const fakeHttp = PublicHttpFake((req) =>
+        const fakeHttp = PublicHttpFake((request) =>
           Effect.gen(function* () {
-            yield* Ref.update(requestsRef, (items) => [...items, recordRequest(req)]);
+            yield* Ref.update(requestsRef, (items) => [...items, recordRequest(request)]);
 
-            if (req.url.includes("/photos") && req.method === "POST") {
+            if (request.url.includes("/photos") && request.method === "POST") {
               photoCounter += 1;
               return {
                 body: JSON.stringify({ id: `fb_photo_${String(photoCounter)}` }),
                 status: 200,
               };
             }
-            if (req.url.includes("/feed") && req.method === "POST") {
+            if (request.url.includes("/feed") && request.method === "POST") {
               return { body: JSON.stringify({ id: "page_55_multi_1" }), status: 200 };
             }
-            if (req.url.includes("/videos") && req.method === "POST") {
+            if (request.url.includes("/videos") && request.method === "POST") {
               return { body: JSON.stringify({ id: "page_55_vid_1" }), status: 200 };
             }
 
@@ -821,10 +821,10 @@ describe("Platform adapters production readiness", () => {
 
         yield* Effect.gen(function* () {
           const fb = (yield* SocialAdapterRegistry).get("facebook");
-          const creds = makeCreds("page_55", "Northwind");
+          const credentials = makeCreds("page_55", "Northwind");
 
           const multiRes = yield* fb.publish({
-            credentials: creds,
+            credentials: credentials,
             media: [
               {
                 altText: "Slide 1",
@@ -845,7 +845,7 @@ describe("Platform adapters production readiness", () => {
           expect(multiRes.externalPostId).toBe("page_55_multi_1");
 
           const singleRes = yield* fb.publish({
-            credentials: creds,
+            credentials: credentials,
             media: [
               {
                 altText: "Single shot",
@@ -860,7 +860,7 @@ describe("Platform adapters production readiness", () => {
           expect(singleRes.externalPostId).toBe("fb_photo_3");
 
           const videoRes = yield* fb.publish({
-            credentials: creds,
+            credentials: credentials,
             media: [
               {
                 byteSize: 3_000_000,
@@ -908,13 +908,13 @@ describe("Platform adapters production readiness", () => {
         const requestsRef = yield* Ref.make<readonly RecordedRequest[]>([]);
         let liCounter = 0;
 
-        const fakeHttp = PublicHttpFake((req) =>
+        const fakeHttp = PublicHttpFake((request) =>
           Effect.gen(function* () {
-            yield* Ref.update(requestsRef, (items) => [...items, recordRequest(req)]);
-            const parsedUrl = new URL(req.url);
+            yield* Ref.update(requestsRef, (items) => [...items, recordRequest(request)]);
+            const parsedUrl = new URL(request.url);
 
             if (
-              req.method === "GET" &&
+              request.method === "GET" &&
               parsedUrl.protocol === "https:" &&
               parsedUrl.hostname === "cdn.peal.example"
             ) {
@@ -943,14 +943,14 @@ describe("Platform adapters production readiness", () => {
             if (
               parsedUrl.protocol === "https:" &&
               parsedUrl.hostname === "upload.linkedin.example" &&
-              req.method === "PUT"
+              request.method === "PUT"
             ) {
               return { body: "", status: 201 };
             }
             if (
               parsedUrl.hostname === "api.linkedin.com" &&
               parsedUrl.pathname.startsWith("/rest/posts") &&
-              req.method === "POST"
+              request.method === "POST"
             ) {
               liCounter += 1;
               return {
@@ -965,7 +965,7 @@ describe("Platform adapters production readiness", () => {
             if (
               parsedUrl.hostname === "api.linkedin.com" &&
               parsedUrl.pathname.startsWith("/rest/socialActions/") &&
-              req.method === "POST"
+              request.method === "POST"
             ) {
               return { body: JSON.stringify({ id: "li_comment_1" }), status: 201 };
             }
@@ -1004,7 +1004,7 @@ describe("Platform adapters production readiness", () => {
             if (
               parsedUrl.hostname === "api.x.com" &&
               parsedUrl.pathname.startsWith("/2/media/upload") &&
-              req.method === "POST"
+              request.method === "POST"
             ) {
               return {
                 body: JSON.stringify({ data: { id: "x_img_1", media_key: "3_x_img_1" } }),
@@ -1014,14 +1014,14 @@ describe("Platform adapters production readiness", () => {
             if (
               parsedUrl.hostname === "api.x.com" &&
               parsedUrl.pathname.startsWith("/2/media/metadata") &&
-              req.method === "POST"
+              request.method === "POST"
             ) {
               return { body: JSON.stringify({ data: { id: "x_img_1" } }), status: 200 };
             }
             if (
               parsedUrl.hostname === "api.x.com" &&
               parsedUrl.pathname.startsWith("/2/tweets") &&
-              req.method === "POST"
+              request.method === "POST"
             ) {
               return {
                 body: JSON.stringify({ data: { id: "x_post_1", text: "ok" } }),
@@ -1077,9 +1077,9 @@ describe("Platform adapters production readiness", () => {
           ).toBe(true);
 
           // 3. X direct image upload + chunked video upload with OAuth2 Bearer token (`media.write` scope)
-          const x = registry.get("x");
+          const xAdapter = registry.get("x");
           const xCreds = makeCreds("x_user_99", "@northwind");
-          const xImgPost = yield* x.publish({
+          const xImgPost = yield* xAdapter.publish({
             credentials: xCreds,
             media: [
               {
@@ -1094,7 +1094,7 @@ describe("Platform adapters production readiness", () => {
           });
           expect(xImgPost.externalPostId).toBe("x_post_1");
 
-          const xVidPost = yield* x.publish({
+          const xVidPost = yield* xAdapter.publish({
             credentials: xCreds,
             media: [
               {

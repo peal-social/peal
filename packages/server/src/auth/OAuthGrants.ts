@@ -8,8 +8,11 @@ import {
   getSessionFromCtx,
   sessionMiddleware,
 } from "better-auth/api";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import { pipe } from "effect/Function";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { OperationalStoreShape } from "../db/OperationalStore.ts";
 import { sha256Hex } from "../db/OperationalStore.ts";
@@ -93,7 +96,7 @@ const displayClientName = (name: string | null | undefined, clientId: string): s
   const cleaned = (name ?? "").replace(/[\p{C}\s]+/gu, " ").trim();
 
   return cleaned.length > 0
-    ? Array.from(cleaned).slice(0, MAX_CLIENT_NAME_CHARS).join("")
+    ? globalThis.Array.from(cleaned).slice(0, MAX_CLIENT_NAME_CHARS).join("")
     : clientId;
 };
 
@@ -184,7 +187,7 @@ export const listOAuthGrants = async (
       where: ownerWhere(owner),
     })
   ).flatMap((row) => Option.toArray(decodeConsentRow(row)));
-  if (grants.length === 0) {
+  if (Array.isReadonlyArrayEmpty(grants)) {
     return [];
   }
 
@@ -218,7 +221,11 @@ export const listOAuthGrants = async (
     ),
   );
   const workspaceClientIds = new Set(
-    workspaceApps.flatMap((app) => (app !== null ? [app.clientId] : [])),
+    pipe(
+      workspaceApps,
+      Array.filter(Predicate.isNotNull),
+      Array.map((app) => app.clientId),
+    ),
   );
 
   return grants.map((row) => ({
@@ -299,12 +306,12 @@ export const oauthGrants = (store: OperationalStoreShape) =>
       oauth2ConsentDetails: createAuthEndpoint(
         "/oauth2/consent-details",
         { method: "POST", use: [sessionMiddleware] },
-        async (ctx) => {
+        async (context) => {
           const request = await getOAuthProviderState();
           const query = new URLSearchParams(request?.query ?? "");
           const clientId = query.get("client_id") ?? "";
           const client = decodeClientRow(
-            await ctx.context.adapter.findOne<object>({
+            await context.context.adapter.findOne<object>({
               model: "oauthClient",
               where: [{ field: "clientId", value: clientId }],
             }),
@@ -317,11 +324,11 @@ export const oauthGrants = (store: OperationalStoreShape) =>
           }
 
           const [memberships, workspaceApp] = await Promise.all([
-            Effect.runPromise(store.listMembershipsForUser(ctx.context.session.user.id)),
+            Effect.runPromise(store.listMembershipsForUser(context.context.session.user.id)),
             Effect.runPromise(store.findOAuthAppByClientId(clientId)),
           ]);
 
-          return ctx.json({
+          return context.json({
             clientName: displayClientName(client.value.name, clientId),
             redirectHost: redirectHostOf(query.get("redirect_uri") ?? ""),
             scopes: splitScopes(query.get("scope") ?? ""),
@@ -337,15 +344,15 @@ export const oauthGrants = (store: OperationalStoreShape) =>
     hooks: {
       before: [
         {
-          handler: createAuthMiddleware(async (ctx) => {
+          handler: createAuthMiddleware(async (context) => {
             const request = await getOAuthProviderState();
-            const session = await getSessionFromCtx(ctx);
+            const session = await getSessionFromCtx(context);
             // Refusing access needs no workspace. Better Auth rejects the other two cases itself.
-            if (!isApprovalBody(ctx.body) || request === null || session === null) {
+            if (!isApprovalBody(context.body) || request === null || session === null) {
               return;
             }
 
-            const choice = decodeWorkspaceChoice(ctx.body);
+            const choice = decodeWorkspaceChoice(context.body);
             if (Option.isNone(choice)) {
               throw new APIError("BAD_REQUEST", {
                 code: "WORKSPACE_REQUIRED",
@@ -372,11 +379,11 @@ export const oauthGrants = (store: OperationalStoreShape) =>
 
             await chosenWorkspace.set(workspaceId);
           }),
-          matcher: (ctx) => ctx.path === "/oauth2/consent",
+          matcher: (context) => context.path === "/oauth2/consent",
         },
         {
-          handler: createAuthMiddleware(async (ctx) => {
-            const body = decodeRefreshBody(ctx.body);
+          handler: createAuthMiddleware(async (context) => {
+            const body = decodeRefreshBody(context.body);
             if (Option.isNone(body)) {
               return;
             }
@@ -384,7 +391,7 @@ export const oauthGrants = (store: OperationalStoreShape) =>
             // Better Auth stores refresh tokens as unpadded base64url SHA-256 digests.
             const digest = await Effect.runPromise(sha256Hex(body.value.refresh_token));
             const token = decodeRefreshTokenRow(
-              await ctx.context.adapter.findOne<object>({
+              await context.context.adapter.findOne<object>({
                 model: "oauthRefreshToken",
                 where: [
                   { field: "token", value: Buffer.from(digest, "hex").toString("base64url") },
@@ -395,7 +402,7 @@ export const oauthGrants = (store: OperationalStoreShape) =>
               return;
             }
 
-            const grant = await findOAuthGrant(ctx.context.adapter, {
+            const grant = await findOAuthGrant(context.context.adapter, {
               clientId: token.value.clientId,
               issuedAtMs: toMs(token.value.createdAt),
               userId: token.value.userId,
@@ -410,7 +417,7 @@ export const oauthGrants = (store: OperationalStoreShape) =>
               throw invalidGrant();
             }
           }),
-          matcher: (ctx) => ctx.path === "/oauth2/token",
+          matcher: (context) => context.path === "/oauth2/token",
         },
       ],
     },

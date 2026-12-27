@@ -35,9 +35,15 @@ const roleInWorkspace = (
  */
 export const restrictedSectionStatus = (
   workspace: Pick<SampleWorkspace, "members" | "sections">,
-  userId: string | undefined,
-  capability: string,
-  section: WorkspaceHydrationSection,
+  {
+    capability,
+    section,
+    userId,
+  }: {
+    readonly capability: string;
+    readonly section: WorkspaceHydrationSection;
+    readonly userId: string | undefined;
+  },
 ): SectionStatus => {
   if (workspace.sections === undefined) {
     return "loaded";

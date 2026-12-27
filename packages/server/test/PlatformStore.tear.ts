@@ -86,7 +86,7 @@ const PROPOSED_DAILY = 10_000;
 const storeHost = host<StoreApp, Act, Reply, Snap>({
   act: async (app, action) => {
     if (action.op === "upsertProfile") {
-      const res = await app.runtime.runPromise(
+      const result = await app.runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* PlatformStore;
 
@@ -99,15 +99,15 @@ const storeHost = host<StoreApp, Act, Reply, Snap>({
       );
 
       return {
-        created: res.created,
+        created: result.created,
         externalId: action.externalId,
         kind: "profile",
-        profileId: res.profile.id,
+        profileId: result.profile.id,
       };
     }
 
     if (action.op === "reserveIdemp") {
-      const res = await app.runtime.runPromise(
+      const result = await app.runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* PlatformStore;
 
@@ -121,7 +121,7 @@ const storeHost = host<StoreApp, Act, Reply, Snap>({
         }),
       );
 
-      return { hash: action.hash, key: action.key, kind: "idemp", outcome: res.kind };
+      return { hash: action.hash, key: action.key, kind: "idemp", outcome: result.kind };
     }
 
     if (action.op === "completeIdemp") {
@@ -160,7 +160,7 @@ const storeHost = host<StoreApp, Act, Reply, Snap>({
     }
 
     if (action.op === "claimUpload") {
-      const res = await app.runtime.runPromise(
+      const result = await app.runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* PlatformStore;
 
@@ -172,19 +172,23 @@ const storeHost = host<StoreApp, Act, Reply, Snap>({
         }),
       );
 
-      return { kind: "upload", outcome: res.kind, target: action.target };
+      return { kind: "upload", outcome: result.kind, target: action.target };
     }
 
     if (action.op === "claimDlqReplay") {
-      const res = await app.runtime.runPromise(
+      const result = await app.runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* PlatformStore;
 
-          return yield* store.claimWebhookDlqForReplay(WS, "wh_ep_1", DLQ_ID);
+          return yield* store.claimWebhookDlqForReplay({
+            workspaceId: WS,
+            endpointId: "wh_ep_1",
+            deliveryId: DLQ_ID,
+          });
         }),
       );
 
-      return { kind: "dlq", outcome: res.kind };
+      return { kind: "dlq", outcome: result.kind };
     }
 
     if (action.op === "setSafety") {
@@ -209,7 +213,7 @@ const storeHost = host<StoreApp, Act, Reply, Snap>({
     }
 
     if (action.op === "approveSheet") {
-      const res = await app.runtime.runPromise(
+      const result = await app.runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* PlatformStore;
 
@@ -221,11 +225,11 @@ const storeHost = host<StoreApp, Act, Reply, Snap>({
         }),
       );
 
-      return { kind: "sheet", op: "approve", outcome: res.kind };
+      return { kind: "sheet", op: "approve", outcome: result.kind };
     }
 
     if (action.op === "rejectSheet") {
-      const res = await app.runtime.runPromise(
+      const result = await app.runtime.runPromise(
         Effect.gen(function* () {
           const store = yield* PlatformStore;
 
@@ -236,10 +240,10 @@ const storeHost = host<StoreApp, Act, Reply, Snap>({
         }),
       );
 
-      return { kind: "sheet", op: "reject", outcome: res.kind };
+      return { kind: "sheet", op: "reject", outcome: result.kind };
     }
 
-    const res = await app.runtime.runPromise(
+    const rolledBack = await app.runtime.runPromise(
       Effect.gen(function* () {
         const store = yield* PlatformStore;
 
@@ -250,7 +254,7 @@ const storeHost = host<StoreApp, Act, Reply, Snap>({
       }),
     );
 
-    return { kind: "sheet", op: "rollback", outcome: res.kind };
+    return { kind: "sheet", op: "rollback", outcome: rolledBack.kind };
   },
   close: async (app) => {
     await app.runtime.dispose();
@@ -334,8 +338,8 @@ const storeHost = host<StoreApp, Act, Reply, Snap>({
 });
 
 export default test<Act, State, { readonly store: typeof storeHost }>({
-  act(w, action) {
-    const mutable = w.state as {
+  act(world, action) {
+    const mutable = world.state as {
       currentStep: number;
       stepReleasedKeys: Record<string, number>;
       stepSafetyChoices: SafetySnapshot[];
@@ -344,11 +348,12 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
       stepStartWritesEnabled: boolean;
     };
 
-    if (mutable.currentStep !== w.step) {
-      mutable.currentStep = w.step;
-      mutable.stepStartWritesEnabled = w.snapshots.store?.writesEnabled ?? w.state.writesEnabled;
-      mutable.stepStartDailyCap = w.snapshots.store?.dailyCap ?? w.state.dailyCap;
-      mutable.stepStartIdempCompleted = { ...w.state.idempCompleted };
+    if (mutable.currentStep !== world.step) {
+      mutable.currentStep = world.step;
+      mutable.stepStartWritesEnabled =
+        world.snapshots.store?.writesEnabled ?? world.state.writesEnabled;
+      mutable.stepStartDailyCap = world.snapshots.store?.dailyCap ?? world.state.dailyCap;
+      mutable.stepStartIdempCompleted = { ...world.state.idempCompleted };
       mutable.stepSafetyChoices = [];
       mutable.stepReleasedKeys = {};
     }
@@ -362,32 +367,32 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
       mutable.stepReleasedKeys[action.key] = (mutable.stepReleasedKeys[action.key] ?? 0) + 1;
     }
 
-    w.hosts.store.send(action);
+    world.hosts.store.send(action);
   },
-  check(w) {
+  check(world) {
     assert(
-      w.snapshots.store.profileCountForExtA <= 1,
+      world.snapshots.store.profileCountForExtA <= 1,
       "unique-profile-external-id",
-      `Duplicate profiles found for ext_a: ${String(w.snapshots.store.profileCountForExtA)}`,
+      `Duplicate profiles found for ext_a: ${String(world.snapshots.store.profileCountForExtA)}`,
     );
     assert(
-      w.state.uploadClaimCount <= 1,
+      world.state.uploadClaimCount <= 1,
       "upload-claimed-at-most-once",
-      `Upload session claimed ${String(w.state.uploadClaimCount)} times`,
+      `Upload session claimed ${String(world.state.uploadClaimCount)} times`,
     );
     assert(
-      w.state.dlqClaimCount <= 1,
+      world.state.dlqClaimCount <= 1,
       "dlq-replayed-at-most-once",
-      `DLQ entry replayed ${String(w.state.dlqClaimCount)} times`,
+      `DLQ entry replayed ${String(world.state.dlqClaimCount)} times`,
     );
-    if (w.state.stepSafetyChoices.length === 1) {
-      const expected = w.state.stepSafetyChoices[0];
+    if (world.state.stepSafetyChoices.length === 1) {
+      const expected = world.state.stepSafetyChoices[0];
       if (expected !== undefined) {
         assert(
-          w.snapshots.store.writesEnabled === expected.enableWrites &&
-            w.snapshots.store.dailyCap === expected.dailyCap,
+          world.snapshots.store.writesEnabled === expected.enableWrites &&
+            world.snapshots.store.dailyCap === expected.dailyCap,
           "safety-config-persisted",
-          `Expected safety (${String(expected.enableWrites)}, ${String(expected.dailyCap)}), got (${String(w.snapshots.store.writesEnabled)}, ${String(w.snapshots.store.dailyCap)})`,
+          `Expected safety (${String(expected.enableWrites)}, ${String(expected.dailyCap)}), got (${String(world.snapshots.store.writesEnabled)}, ${String(world.snapshots.store.dailyCap)})`,
         );
       }
     }
@@ -415,16 +420,16 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
   hosts: { store: storeHost },
   id: "platform-store-concurrency-and-safety",
   maxSteps: 16,
-  reply(w, _sent, rawReply) {
-    const decoded = Schema.decodeUnknownOption(ReplySchema)(rawReply);
-    if (Option.isNone(decoded)) {
+  reply(world, _sent, rawReply) {
+    const maybeReply = Schema.decodeUnknownOption(ReplySchema)(rawReply);
+    if (Option.isNone(maybeReply)) {
       return;
     }
 
-    const reply = decoded.value;
+    const reply = maybeReply.value;
 
     if (reply.kind === "profile") {
-      const prev = w.state.profileIdByExt[reply.externalId];
+      const prev = world.state.profileIdByExt[reply.externalId];
       if (prev !== undefined) {
         assert(
           prev === reply.profileId,
@@ -432,7 +437,7 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
           `Upsert created second profile ${reply.profileId} when ${prev} already existed`,
         );
       } else {
-        w.state.profileIdByExt[reply.externalId] = reply.profileId;
+        world.state.profileIdByExt[reply.externalId] = reply.profileId;
       }
       return;
     }
@@ -440,53 +445,53 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
     if (reply.kind === "idemp") {
       if (reply.outcome === "reserved") {
         assert(
-          w.state.stepStartIdempCompleted[reply.key] !== true,
+          world.state.stepStartIdempCompleted[reply.key] !== true,
           "completed-idemp-never-re-reserved",
           `Completed idempotency key ${reply.key} was reserved again`,
         );
-        const count = (w.state.idempExecCount[reply.key] ?? 0) + 1;
-        w.state.idempExecCount[reply.key] = count;
-        const allowedInStep = 1 + (w.state.stepReleasedKeys[reply.key] ?? 0);
+        const count = (world.state.idempExecCount[reply.key] ?? 0) + 1;
+        world.state.idempExecCount[reply.key] = count;
+        const allowedInStep = 1 + (world.state.stepReleasedKeys[reply.key] ?? 0);
         assert(
           count <= allowedInStep,
           "idempotency-at-most-once",
           `Idempotency key ${reply.key} reserved ${String(count)} times without release (allowed ${String(allowedInStep)})`,
         );
       } else if (reply.outcome === "released") {
-        if (w.state.idempCompleted[reply.key] !== true) {
-          w.state.idempExecCount[reply.key] = Math.max(
+        if (world.state.idempCompleted[reply.key] !== true) {
+          world.state.idempExecCount[reply.key] = Math.max(
             0,
-            (w.state.idempExecCount[reply.key] ?? 0) - 1,
+            (world.state.idempExecCount[reply.key] ?? 0) - 1,
           );
         }
       } else if (reply.outcome === "stored") {
-        w.state.idempCompleted[reply.key] = true;
-        w.state.idempExecCount[reply.key] = 0;
+        world.state.idempCompleted[reply.key] = true;
+        world.state.idempExecCount[reply.key] = 0;
       }
       return;
     }
 
     if (reply.kind === "upload" && reply.outcome === "claimed") {
-      const mutable = w.state as { uploadClaimCount: number };
+      const mutable = world.state as { uploadClaimCount: number };
       mutable.uploadClaimCount += 1;
       return;
     }
 
     if (reply.kind === "dlq" && reply.outcome === "claimed") {
-      const mutable = w.state as { dlqClaimCount: number };
+      const mutable = world.state as { dlqClaimCount: number };
       mutable.dlqClaimCount += 1;
       return;
     }
 
     if (reply.kind === "safety") {
-      const mutable = w.state as { dailyCap: number; writesEnabled: boolean };
+      const mutable = world.state as { dailyCap: number; writesEnabled: boolean };
       mutable.writesEnabled = reply.enableWrites;
       mutable.dailyCap = reply.dailyCap;
       return;
     }
 
     if (reply.kind === "sheet") {
-      const mutable = w.state as {
+      const mutable = world.state as {
         sheetEverApproved: boolean;
         sheetEverRejected: boolean;
         sheetEverRolledBack: boolean;
@@ -495,18 +500,20 @@ export default test<Act, State, { readonly store: typeof storeHost }>({
       if (reply.op === "approve" && reply.outcome === "approved") {
         const candidateSafety: readonly SafetySnapshot[] = [
           {
-            dailyCap: w.state.stepStartDailyCap,
-            enableWrites: w.state.stepStartWritesEnabled,
+            dailyCap: world.state.stepStartDailyCap,
+            enableWrites: world.state.stepStartWritesEnabled,
           },
-          ...w.state.stepSafetyChoices,
+          ...world.state.stepSafetyChoices,
         ];
         assert(
-          candidateSafety.some((s) => s.enableWrites),
+          candidateSafety.some((candidate) => candidate.enableWrites),
           "approval-requires-writes-enabled",
           "Change sheet was approved while writesEnabled was false",
         );
         assert(
-          candidateSafety.some((s) => s.enableWrites && s.dailyCap >= PROPOSED_DAILY),
+          candidateSafety.some(
+            (candidate) => candidate.enableWrites && candidate.dailyCap >= PROPOSED_DAILY,
+          ),
           "approval-respects-daily-cap",
           `Change sheet with daily budget ${String(PROPOSED_DAILY)} was approved when dailyCap was below the proposed budget`,
         );

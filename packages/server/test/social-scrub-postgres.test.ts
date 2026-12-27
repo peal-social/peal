@@ -24,6 +24,7 @@ import { ownDatabase, postgresUrl } from "./support/postgres-database.ts";
 import { buildPostgresRuntime } from "./support/postgres-runtime.ts";
 
 const workspaceId = WorkspaceId.make("ws_social_scrub_pg");
+
 const systemHeaders = Effect.flatMap(AuthService, (auth) =>
   auth.internalSystemHeaders("social-scrub-postgres-test"),
 );

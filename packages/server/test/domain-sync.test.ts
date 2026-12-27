@@ -119,7 +119,14 @@ const DefectingMailerLayer: Layer.Layer<Mailer> = Layer.succeed(Mailer, {
 
 type WebHandler = (request: Request) => Promise<Response>;
 
-const postV1 = (handler: WebHandler, command: string, token: string, input: Schema.Json) =>
+const postV1 = (
+  handler: WebHandler,
+  {
+    command,
+    input,
+    token,
+  }: { readonly command: string; readonly input: Schema.Json; readonly token: string },
+) =>
   Effect.promise(() =>
     handler(
       new Request(`https://api.peal.example/v1/${command}`, {
@@ -343,11 +350,15 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
 
         yield* createSyncWorkspace(mailHarness, mailHandler, "mail-best-effort-ws");
 
-        const inviteRes = yield* postV1(mailHandler, "InviteMember", "owner_token", {
-          email: "teammate@strict.example",
-          invitationId: "inv_strict_1",
-          role: "editor",
-          workspaceId: wsId,
+        const inviteRes = yield* postV1(mailHandler, {
+          command: "InviteMember",
+          input: {
+            email: "teammate@strict.example",
+            invitationId: "inv_strict_1",
+            role: "editor",
+            workspaceId: wsId,
+          },
+          token: "owner_token",
         });
         expect(inviteRes.status).toBe(200);
 
@@ -464,11 +475,15 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
 
         yield* createSyncWorkspace(defectMailHarness, defectMailHandler, "defect-mail-ws");
 
-        const defectInviteRes = yield* postV1(defectMailHandler, "InviteMember", "owner_token", {
-          email: "defect-mail@strict.example",
-          invitationId: "inv_defect_mail_1",
-          role: "editor",
-          workspaceId: wsId,
+        const defectInviteRes = yield* postV1(defectMailHandler, {
+          command: "InviteMember",
+          input: {
+            email: "defect-mail@strict.example",
+            invitationId: "inv_defect_mail_1",
+            role: "editor",
+            workspaceId: wsId,
+          },
+          token: "owner_token",
         });
         expect(defectInviteRes.status).toBe(200);
 
@@ -498,13 +513,17 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
 
         yield* createSyncWorkspace(storeHarness, storeHandler, "strict-store-ws");
 
-        const storeV1Res = yield* postV1(storeHandler, "IssueApiKey", "owner_token", {
-          apiKeyId: "key_strict_v1",
-          digest: "digest_strict_v1",
-          label: "Strict V1",
-          prefix: "peal_sk_v1",
-          scopes: ["workspace:read"],
-          workspaceId: wsId,
+        const storeV1Res = yield* postV1(storeHandler, {
+          command: "IssueApiKey",
+          input: {
+            apiKeyId: "key_strict_v1",
+            digest: "digest_strict_v1",
+            label: "Strict V1",
+            prefix: "peal_sk_v1",
+            scopes: ["workspace:read"],
+            workspaceId: wsId,
+          },
+          token: "owner_token",
         });
         expect(storeV1Res.status).toBe(500);
         const rawV1Body = yield* Effect.promise(() => storeV1Res.json());
@@ -584,13 +603,17 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
 
           yield* createSyncWorkspace(harness, handler, entry.slug);
 
-          const keyRes = yield* postV1(handler, "IssueApiKey", "owner_token", {
-            apiKeyId: `key_${entry.slug}`,
-            digest: `digest_${entry.slug}`,
-            label: `Key ${entry.slug}`,
-            prefix: "peal_sk_md",
-            scopes: ["workspace:read"],
-            workspaceId: wsId,
+          const keyRes = yield* postV1(handler, {
+            command: "IssueApiKey",
+            input: {
+              apiKeyId: `key_${entry.slug}`,
+              digest: `digest_${entry.slug}`,
+              label: `Key ${entry.slug}`,
+              prefix: "peal_sk_md",
+              scopes: ["workspace:read"],
+              workspaceId: wsId,
+            },
+            token: "owner_token",
           });
           expect(keyRes.status).toBe(entry.expected);
         }
@@ -725,9 +748,13 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
             version: 1,
           });
           const inviteEmails = yield* mailer.getSentEmails;
-          const actorEmailMail = inviteEmails.findLast((e) => e.to === "actor-email@sync.example");
-          const uidMail = inviteEmails.findLast((e) => e.to === "uid-fallback@sync.example");
-          const anonMail = inviteEmails.findLast((e) => e.to === "anon-fallback@sync.example");
+          const actorEmailMail = inviteEmails.findLast(
+            (sent) => sent.to === "actor-email@sync.example",
+          );
+          const uidMail = inviteEmails.findLast((sent) => sent.to === "uid-fallback@sync.example");
+          const anonMail = inviteEmails.findLast(
+            (sent) => sent.to === "anon-fallback@sync.example",
+          );
           expect(
             actorEmailMail?.email.kind === "workspaceInvitation" &&
               actorEmailMail.email.inviterName,
@@ -740,7 +767,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           );
 
           // The invitation goes to the committed address, whatever the payload names.
-          expect(inviteEmails.some((e) => e.to === "someone-else@sync.example")).toBe(false);
+          expect(inviteEmails.some((sent) => sent.to === "someone-else@sync.example")).toBe(false);
 
           // AcceptInvitation gives nothing to someone the workspace does not count as a member
           yield* syncDomainCommandPayload({
@@ -1240,13 +1267,17 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         expect(legitRpcInvite.status).toBe(200);
         expect(legitRpcInvite.text).toContain('"Success"');
 
-        const legitV1Key = yield* postV1(handler, "IssueApiKey", "attacker_owner", {
-          apiKeyId: "key_legit_v1",
-          digest: "digest_legit_v1",
-          label: "Legit V1 Key",
-          prefix: "peal_sk_v1",
-          scopes: ["workspace:read"],
-          workspaceId: attackerWsId,
+        const legitV1Key = yield* postV1(handler, {
+          command: "IssueApiKey",
+          input: {
+            apiKeyId: "key_legit_v1",
+            digest: "digest_legit_v1",
+            label: "Legit V1 Key",
+            prefix: "peal_sk_v1",
+            scopes: ["workspace:read"],
+            workspaceId: attackerWsId,
+          },
+          token: "attacker_owner",
         });
         expect(legitV1Key.status).toBe(200);
         const storedLegitV1Key = yield* store.findApiKeyByHash("digest_legit_v1");
@@ -1267,22 +1298,30 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           workspaceId: attackerWsId,
           xAnalyticsOptIn: false,
         });
-        const connectSocialRes = yield* postV1(handler, "ConnectSocialAccount", "attacker_owner", {
-          displayName: "Attacker X",
-          externalAccountId: "ext_atk_x_1",
-          handle: "@attacker",
-          loginKind: null,
-          platform: "x",
-          socialAccountId: "soc_attacker_x_1",
-          tokenExpiresAt: null,
-          vaultRef: "vault_atk_x_1",
-          workspaceId: attackerWsId,
+        const connectSocialRes = yield* postV1(handler, {
+          command: "ConnectSocialAccount",
+          input: {
+            displayName: "Attacker X",
+            externalAccountId: "ext_atk_x_1",
+            handle: "@attacker",
+            loginKind: null,
+            platform: "x",
+            socialAccountId: "soc_attacker_x_1",
+            tokenExpiresAt: null,
+            vaultRef: "vault_atk_x_1",
+            workspaceId: attackerWsId,
+          },
+          token: "attacker_owner",
         });
         expect(connectSocialRes.status).toBe(200);
-        const xOptInRes = yield* postV1(handler, "SetXAnalyticsOptIn", "attacker_owner", {
-          enabled: true,
-          socialAccountId: "soc_attacker_x_1",
-          workspaceId: attackerWsId,
+        const xOptInRes = yield* postV1(handler, {
+          command: "SetXAnalyticsOptIn",
+          input: {
+            enabled: true,
+            socialAccountId: "soc_attacker_x_1",
+            workspaceId: attackerWsId,
+          },
+          token: "attacker_owner",
         });
         expect(xOptInRes.status).toBe(200);
         const updatedXCred = yield* vault.getSocialCredential("soc_attacker_x_1");
@@ -1434,13 +1473,17 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         yield* createSyncWorkspace(harness, handler, "retry-sync-ws");
 
         // Transient OperationalStore failure recovers on attempt 3
-        const issueRes = yield* postV1(handler, "IssueApiKey", "owner_token", {
-          apiKeyId: "key_retry_ok",
-          digest: "digest_retry_ok",
-          label: "Retry Key",
-          prefix: "peal_sk_ret",
-          scopes: ["workspace:read"],
-          workspaceId: wsId,
+        const issueRes = yield* postV1(handler, {
+          command: "IssueApiKey",
+          input: {
+            apiKeyId: "key_retry_ok",
+            digest: "digest_retry_ok",
+            label: "Retry Key",
+            prefix: "peal_sk_ret",
+            scopes: ["workspace:read"],
+            workspaceId: wsId,
+          },
+          token: "owner_token",
         });
         expect(issueRes.status).toBe(200);
         expect(saveApiKeyAttempts).toBe(3);
@@ -1471,9 +1514,13 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         saveVisitorAttempts = 0;
 
         // Persistent OperationalStore failure retries bounded (1 initial + 3 retries = 4) and returns 500
-        const revokeRes = yield* postV1(handler, "RevokeApiKey", "owner_token", {
-          apiKeyId: "key_retry_ok",
-          workspaceId: wsId,
+        const revokeRes = yield* postV1(handler, {
+          command: "RevokeApiKey",
+          input: {
+            apiKeyId: "key_retry_ok",
+            workspaceId: wsId,
+          },
+          token: "owner_token",
         });
         expect(revokeRes.status).toBe(500);
         expect(revokeApiKeyAttempts).toBe(4);
@@ -1483,12 +1530,16 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         expect(revokeBody.reason).not.toContain("persistent DB failure");
 
         // Cross-workspace token collision is non-retryable (fails on attempt 1 with 500)
-        const conflictRes = yield* postV1(handler, "CreateReviewBatch", "owner_token", {
-          expiresAt: DateTime.formatIso(conflictExpiry),
-          postIds: ["post_conflict_1"],
-          reviewBatchId: "rvb_conflict_1",
-          title: "Conflict Review",
-          workspaceId: wsId,
+        const conflictRes = yield* postV1(handler, {
+          command: "CreateReviewBatch",
+          input: {
+            expiresAt: DateTime.formatIso(conflictExpiry),
+            postIds: ["post_conflict_1"],
+            reviewBatchId: "rvb_conflict_1",
+            title: "Conflict Review",
+            workspaceId: wsId,
+          },
+          token: "owner_token",
         });
         expect(conflictRes.status).toBe(500);
         expect(saveVisitorAttempts).toBe(1);
@@ -1529,21 +1580,25 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
 
         const linkStart = yield* DateTime.now;
         const expiresAt = DateTime.formatIso(DateTime.add(linkStart, { days: 7 }));
-        const linkTokenOf = (res: Response) =>
+        const linkTokenOf = (response: Response) =>
           Effect.map(
-            Effect.promise(() => res.text()),
+            Effect.promise(() => response.text()),
             (text) =>
               /\/(?:review|connect)\/((?:rev|con)_[0-9a-f]{40})/u.exec(text)?.[1] ??
               "no-link-in-reply",
           );
 
         // 1. /v1/CreateReviewBatch -> public review GET + decision POST -> /v1/RevokeReviewBatch -> 404
-        const v1ReviewRes = yield* postV1(handler, "CreateReviewBatch", "owner_token", {
-          expiresAt,
-          postIds: ["post_v1_rev_1"],
-          reviewBatchId: "rvb_v1_sync_1",
-          title: "V1 Launch Review",
-          workspaceId: wsId,
+        const v1ReviewRes = yield* postV1(handler, {
+          command: "CreateReviewBatch",
+          input: {
+            expiresAt,
+            postIds: ["post_v1_rev_1"],
+            reviewBatchId: "rvb_v1_sync_1",
+            title: "V1 Launch Review",
+            workspaceId: wsId,
+          },
+          token: "owner_token",
         });
         expect(v1ReviewRes.status).toBe(200);
         const v1ReviewToken = yield* linkTokenOf(v1ReviewRes);
@@ -1563,11 +1618,15 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         )(rawPublicV1Review);
         expect(publicV1ReviewBody.reviewBatchId).toBe("rvb_v1_sync_1");
         expect(publicV1ReviewBody.title).toBe("V1 Launch Review");
-        expect(publicV1ReviewBody.posts.map((p) => p.postId)).toEqual(["post_v1_rev_1"]);
+        expect(publicV1ReviewBody.posts.map((post) => post.postId)).toEqual(["post_v1_rev_1"]);
 
-        const revokeV1Review = yield* postV1(handler, "RevokeReviewBatch", "owner_token", {
-          reviewBatchId: "rvb_v1_sync_1",
-          workspaceId: wsId,
+        const revokeV1Review = yield* postV1(handler, {
+          command: "RevokeReviewBatch",
+          input: {
+            reviewBatchId: "rvb_v1_sync_1",
+            workspaceId: wsId,
+          },
+          token: "owner_token",
         });
         expect(revokeV1Review.status).toBe(200);
 
@@ -1643,14 +1702,18 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         expect(publicMcpReview.status).toBe(200);
 
         // 3. /v1/CreateConnectLink and /rpc CreateConnectLink -> public connect GET returns 200
-        const v1ConnectRes = yield* postV1(handler, "CreateConnectLink", "owner_token", {
-          allowedAdNetworks: ["meta"],
-          allowedPlatforms: ["linkedin", "x"],
-          connectLinkId: "clk_v1_sync_1",
-          expiresAt,
-          label: "Client V1 Connect",
-          maxUses: 3,
-          workspaceId: wsId,
+        const v1ConnectRes = yield* postV1(handler, {
+          command: "CreateConnectLink",
+          input: {
+            allowedAdNetworks: ["meta"],
+            allowedPlatforms: ["linkedin", "x"],
+            connectLinkId: "clk_v1_sync_1",
+            expiresAt,
+            label: "Client V1 Connect",
+            maxUses: 3,
+            workspaceId: wsId,
+          },
+          token: "owner_token",
         });
         expect(v1ConnectRes.status).toBe(200);
         const v1ConnectToken = yield* linkTokenOf(v1ConnectRes);
@@ -1711,9 +1774,13 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         );
         expect(publicRpcConnect.status).toBe(200);
 
-        const revokeV1Connect = yield* postV1(handler, "RevokeConnectLink", "owner_token", {
-          connectLinkId: "clk_v1_sync_1",
-          workspaceId: wsId,
+        const revokeV1Connect = yield* postV1(handler, {
+          command: "RevokeConnectLink",
+          input: {
+            connectLinkId: "clk_v1_sync_1",
+            workspaceId: wsId,
+          },
+          token: "owner_token",
         });
         expect(revokeV1Connect.status).toBe(200);
 
@@ -1723,14 +1790,18 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         expect(publicV1ConnectAfterRevoke.status).toBe(404);
 
         // 4. /api/workspaces/:workspaceId/{review-batches,connect-links} persist visitor token exactly ONCE (no double-write)
-        const routePostRes = yield* postV1(handler, "CreatePost", "owner_token", {
-          idempotencyKey: "idem_route_1",
-          parts: [{ mediaIds: [], text: "Shared through the app route" }],
-          postId: "post_route_1",
-          targets: [
-            { platform: "linkedin", socialAccountId: "sa_li_route", targetId: "tgt_route_1" },
-          ],
-          workspaceId: wsId,
+        const routePostRes = yield* postV1(handler, {
+          command: "CreatePost",
+          input: {
+            idempotencyKey: "idem_route_1",
+            parts: [{ mediaIds: [], text: "Shared through the app route" }],
+            postId: "post_route_1",
+            targets: [
+              { platform: "linkedin", socialAccountId: "sa_li_route", targetId: "tgt_route_1" },
+            ],
+            workspaceId: wsId,
+          },
+          token: "owner_token",
         });
         expect(routePostRes.status).toBe(200);
 
@@ -1873,18 +1944,26 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
 
         // Attacker replays cross-workspace IssueApiKey + RevokeApiKey using victim's apiKeyId
         const attackerDigest = yield* sha256Hex("sk_test_synthetic_attacker_secret");
-        const issueAttackRes = yield* postV1(handler, "IssueApiKey", "attacker_owner", {
-          apiKeyId: "key_shared_victim_id",
-          digest: attackerDigest,
-          label: "Attacker Collision",
-          prefix: "sk_test_atk",
-          scopes: ["workspace:read"],
-          workspaceId: wsAttacker,
+        const issueAttackRes = yield* postV1(handler, {
+          command: "IssueApiKey",
+          input: {
+            apiKeyId: "key_shared_victim_id",
+            digest: attackerDigest,
+            label: "Attacker Collision",
+            prefix: "sk_test_atk",
+            scopes: ["workspace:read"],
+            workspaceId: wsAttacker,
+          },
+          token: "attacker_owner",
         });
         expect(issueAttackRes.status).toBe(200);
-        const revokeAttackRes = yield* postV1(handler, "RevokeApiKey", "attacker_owner", {
-          apiKeyId: "key_shared_victim_id",
-          workspaceId: wsAttacker,
+        const revokeAttackRes = yield* postV1(handler, {
+          command: "RevokeApiKey",
+          input: {
+            apiKeyId: "key_shared_victim_id",
+            workspaceId: wsAttacker,
+          },
+          token: "attacker_owner",
         });
         expect(revokeAttackRes.status).toBe(200);
 
@@ -1941,19 +2020,27 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           userId: memberId,
         });
         expect(
-          (yield* postV1(handler, "InviteMember", "owner_token", {
-            email: "member@sync.example",
-            invitationId: "inv_unint_1",
-            role: "editor",
-            workspaceId: wsId,
+          (yield* postV1(handler, {
+            command: "InviteMember",
+            input: {
+              email: "member@sync.example",
+              invitationId: "inv_unint_1",
+              role: "editor",
+              workspaceId: wsId,
+            },
+            token: "owner_token",
           })).status,
         ).toBe(200);
         expect(
-          (yield* postV1(handler, "AcceptInvitation", "member_person", {
-            email: "member@sync.example",
-            invitationId: "inv_unint_1",
-            userId: memberId,
-            workspaceId: wsId,
+          (yield* postV1(handler, {
+            command: "AcceptInvitation",
+            input: {
+              email: "member@sync.example",
+              invitationId: "inv_unint_1",
+              userId: memberId,
+              workspaceId: wsId,
+            },
+            token: "member_person",
           })).status,
         ).toBe(200);
 
@@ -2060,13 +2147,17 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         );
 
         saveMediaAttempts = 0;
-        const foreignReserveRes = yield* postV1(handler, "ReserveMediaUpload", "atk_media_owner", {
-          byteSize: 2048,
-          contentType: "image/png",
-          fileName: "plan.png",
-          mediaId: "med_poison_1",
-          storageKey: "workspaces/ws_victim/media/med_secret/plan.png",
-          workspaceId: wsAttacker,
+        const foreignReserveRes = yield* postV1(handler, {
+          command: "ReserveMediaUpload",
+          input: {
+            byteSize: 2048,
+            contentType: "image/png",
+            fileName: "plan.png",
+            mediaId: "med_poison_1",
+            storageKey: "workspaces/ws_victim/media/med_secret/plan.png",
+            workspaceId: wsAttacker,
+          },
+          token: "atk_media_owner",
         });
         expect(foreignReserveRes.status).toBe(403);
         expect(saveMediaAttempts).toBe(0);
@@ -2087,24 +2178,32 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         });
 
         saveMediaAttempts = 0;
-        const reserveRes = yield* postV1(handler, "ReserveMediaUpload", "atk_media_owner", {
-          byteSize: 2048,
-          contentType: "image/png",
-          fileName: "plan.png",
-          mediaId: "med_preexisting_poison",
-          storageKey: `workspaces/${wsAttacker}/media/med_preexisting_poison/plan.png`,
-          workspaceId: wsAttacker,
+        const reserveRes = yield* postV1(handler, {
+          command: "ReserveMediaUpload",
+          input: {
+            byteSize: 2048,
+            contentType: "image/png",
+            fileName: "plan.png",
+            mediaId: "med_preexisting_poison",
+            storageKey: `workspaces/${wsAttacker}/media/med_preexisting_poison/plan.png`,
+            workspaceId: wsAttacker,
+          },
+          token: "atk_media_owner",
         });
         expect(reserveRes.status).toBe(500);
 
-        const markReadyPoisonRes = yield* postV1(handler, "MarkMediaReady", "atk_media_owner", {
-          byteSize: 4096,
-          durationMs: null,
-          height: 100,
-          mediaId: "med_preexisting_poison",
-          sha256: "abc123",
-          width: 100,
-          workspaceId: wsAttacker,
+        const markReadyPoisonRes = yield* postV1(handler, {
+          command: "MarkMediaReady",
+          input: {
+            byteSize: 4096,
+            durationMs: null,
+            height: 100,
+            mediaId: "med_preexisting_poison",
+            sha256: "abc123",
+            width: 100,
+            workspaceId: wsAttacker,
+          },
+          token: "atk_media_owner",
         });
         expect(markReadyPoisonRes.status).toBe(500);
         expect(saveMediaAttempts).toBe(0);
@@ -2189,35 +2288,39 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         });
 
         expect(
-          (yield* postV1(handler, "CreatePost", "owner_token", {
-            idempotencyKey: "idem_rev_media_1",
-            parts: [
-              {
-                altTextByMediaId: {
-                  med_rev_hero: "Hero architecture diagram",
-                },
-                mediaIds: ["med_rev_hero", "med_rev_foreign"],
-                text: "Review post with media",
-              },
-            ],
-            postId: "post_rev_media_1",
-            targets: [
-              {
-                overrideParts: [
-                  {
-                    altTextByMediaId: {
-                      med_rev_override: "Override vertical clip",
-                    },
-                    mediaIds: ["med_rev_override"],
-                    text: "Instagram override",
+          (yield* postV1(handler, {
+            command: "CreatePost",
+            input: {
+              idempotencyKey: "idem_rev_media_1",
+              parts: [
+                {
+                  altTextByMediaId: {
+                    med_rev_hero: "Hero architecture diagram",
                   },
-                ],
-                platform: "instagram",
-                socialAccountId: "sa_ig_1",
-                targetId: "tgt_rev_ig_1",
-              },
-            ],
-            workspaceId: wsId,
+                  mediaIds: ["med_rev_hero", "med_rev_foreign"],
+                  text: "Review post with media",
+                },
+              ],
+              postId: "post_rev_media_1",
+              targets: [
+                {
+                  overrideParts: [
+                    {
+                      altTextByMediaId: {
+                        med_rev_override: "Override vertical clip",
+                      },
+                      mediaIds: ["med_rev_override"],
+                      text: "Instagram override",
+                    },
+                  ],
+                  platform: "instagram",
+                  socialAccountId: "sa_ig_1",
+                  targetId: "tgt_rev_ig_1",
+                },
+              ],
+              workspaceId: wsId,
+            },
+            token: "owner_token",
           })).status,
         ).toBe(200);
 
@@ -2347,24 +2450,32 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         expect(presigned.objectKey).not.toContain("#");
         expect(presigned.objectKey).not.toContain("?");
 
-        const reserveRes = yield* postV1(handler, "ReserveMediaUpload", "owner_token", {
-          byteSize: 12,
-          contentType: "image/png",
-          fileName: rawFilename,
-          mediaId,
-          storageKey: presigned.objectKey,
-          workspaceId: wsId,
+        const reserveRes = yield* postV1(handler, {
+          command: "ReserveMediaUpload",
+          input: {
+            byteSize: 12,
+            contentType: "image/png",
+            fileName: rawFilename,
+            mediaId,
+            storageKey: presigned.objectKey,
+            workspaceId: wsId,
+          },
+          token: "owner_token",
         });
         expect(reserveRes.status).toBe(200);
 
-        const markReadyRes = yield* postV1(handler, "MarkMediaReady", "owner_token", {
-          byteSize: 12,
-          durationMs: null,
-          height: 10,
-          mediaId,
-          sha256: "deadbeef1234",
-          width: 10,
-          workspaceId: wsId,
+        const markReadyRes = yield* postV1(handler, {
+          command: "MarkMediaReady",
+          input: {
+            byteSize: 12,
+            durationMs: null,
+            height: 10,
+            mediaId,
+            sha256: "deadbeef1234",
+            width: 10,
+            workspaceId: wsId,
+          },
+          token: "owner_token",
         });
         expect(markReadyRes.status).toBe(200);
 
@@ -2390,42 +2501,54 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         yield* createSyncWorkspace(harness, handler, "review-timezone-ws");
 
         expect(
-          (yield* postV1(handler, "CreatePost", "owner_token", {
-            idempotencyKey: "idem_rev_tz_1",
-            parts: [{ mediaIds: [], text: "Scheduled in New York" }],
-            postId: "post_rev_tz_1",
-            targets: [
-              {
-                platform: "linkedin",
-                socialAccountId: "sa_li_tz_1",
-                targetId: "tgt_rev_tz_1",
-              },
-            ],
-            workspaceId: wsId,
+          (yield* postV1(handler, {
+            command: "CreatePost",
+            input: {
+              idempotencyKey: "idem_rev_tz_1",
+              parts: [{ mediaIds: [], text: "Scheduled in New York" }],
+              postId: "post_rev_tz_1",
+              targets: [
+                {
+                  platform: "linkedin",
+                  socialAccountId: "sa_li_tz_1",
+                  targetId: "tgt_rev_tz_1",
+                },
+              ],
+              workspaceId: wsId,
+            },
+            token: "owner_token",
           })).status,
         ).toBe(200);
         expect(
-          (yield* postV1(handler, "SchedulePost", "owner_token", {
-            postId: "post_rev_tz_1",
-            scheduledAt: "2026-12-24T20:00:00.000Z",
-            timeZone: "America/New_York",
-            workspaceId: wsId,
+          (yield* postV1(handler, {
+            command: "SchedulePost",
+            input: {
+              postId: "post_rev_tz_1",
+              scheduledAt: "2026-12-24T20:00:00.000Z",
+              timeZone: "America/New_York",
+              workspaceId: wsId,
+            },
+            token: "owner_token",
           })).status,
         ).toBe(200);
 
         expect(
-          (yield* postV1(handler, "CreatePost", "owner_token", {
-            idempotencyKey: "idem_rev_tz_2",
-            parts: [{ mediaIds: [], text: "Unscheduled draft post" }],
-            postId: "post_rev_tz_2",
-            targets: [
-              {
-                platform: "linkedin",
-                socialAccountId: "sa_li_tz_1",
-                targetId: "tgt_rev_tz_2",
-              },
-            ],
-            workspaceId: wsId,
+          (yield* postV1(handler, {
+            command: "CreatePost",
+            input: {
+              idempotencyKey: "idem_rev_tz_2",
+              parts: [{ mediaIds: [], text: "Unscheduled draft post" }],
+              postId: "post_rev_tz_2",
+              targets: [
+                {
+                  platform: "linkedin",
+                  socialAccountId: "sa_li_tz_1",
+                  targetId: "tgt_rev_tz_2",
+                },
+              ],
+              workspaceId: wsId,
+            },
+            token: "owner_token",
           })).status,
         ).toBe(200);
 
@@ -2489,68 +2612,84 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         yield* createSyncWorkspace(harness, handler, "review-title-ws");
 
         expect(
-          (yield* postV1(handler, "CreatePost", "owner_token", {
-            idempotencyKey: "idem_rev_title_set",
-            parts: [{ mediaIds: [], text: "Post with explicit title" }],
-            postId: "post_rev_title_set",
-            targets: [
-              {
-                platform: "linkedin",
-                socialAccountId: "sa_li_title_1",
-                targetId: "tgt_rev_title_1",
-              },
-            ],
-            title: "  Q4 Launch Brief  ",
-            workspaceId: wsId,
+          (yield* postV1(handler, {
+            command: "CreatePost",
+            input: {
+              idempotencyKey: "idem_rev_title_set",
+              parts: [{ mediaIds: [], text: "Post with explicit title" }],
+              postId: "post_rev_title_set",
+              targets: [
+                {
+                  platform: "linkedin",
+                  socialAccountId: "sa_li_title_1",
+                  targetId: "tgt_rev_title_1",
+                },
+              ],
+              title: "  Q4 Launch Brief  ",
+              workspaceId: wsId,
+            },
+            token: "owner_token",
           })).status,
         ).toBe(200);
 
         expect(
-          (yield* postV1(handler, "CreatePost", "owner_token", {
-            idempotencyKey: "idem_rev_title_missing",
-            parts: [{ mediaIds: [], text: "Post without title" }],
-            postId: "post_rev_title_missing",
-            targets: [
-              {
-                platform: "linkedin",
-                socialAccountId: "sa_li_title_1",
-                targetId: "tgt_rev_title_2",
-              },
-            ],
-            workspaceId: wsId,
+          (yield* postV1(handler, {
+            command: "CreatePost",
+            input: {
+              idempotencyKey: "idem_rev_title_missing",
+              parts: [{ mediaIds: [], text: "Post without title" }],
+              postId: "post_rev_title_missing",
+              targets: [
+                {
+                  platform: "linkedin",
+                  socialAccountId: "sa_li_title_1",
+                  targetId: "tgt_rev_title_2",
+                },
+              ],
+              workspaceId: wsId,
+            },
+            token: "owner_token",
           })).status,
         ).toBe(200);
 
         expect(
-          (yield* postV1(handler, "CreatePost", "owner_token", {
-            idempotencyKey: "idem_rev_title_cleared",
-            parts: [{ mediaIds: [], text: "Post whose title gets cleared" }],
-            postId: "post_rev_title_cleared",
-            targets: [
-              {
-                platform: "linkedin",
-                socialAccountId: "sa_li_title_1",
-                targetId: "tgt_rev_title_3",
-              },
-            ],
-            title: "Temporary draft title",
-            workspaceId: wsId,
+          (yield* postV1(handler, {
+            command: "CreatePost",
+            input: {
+              idempotencyKey: "idem_rev_title_cleared",
+              parts: [{ mediaIds: [], text: "Post whose title gets cleared" }],
+              postId: "post_rev_title_cleared",
+              targets: [
+                {
+                  platform: "linkedin",
+                  socialAccountId: "sa_li_title_1",
+                  targetId: "tgt_rev_title_3",
+                },
+              ],
+              title: "Temporary draft title",
+              workspaceId: wsId,
+            },
+            token: "owner_token",
           })).status,
         ).toBe(200);
 
         expect(
-          (yield* postV1(handler, "UpdatePost", "owner_token", {
-            parts: [{ mediaIds: [], text: "Post whose title gets cleared" }],
-            postId: "post_rev_title_cleared",
-            targets: [
-              {
-                platform: "linkedin",
-                socialAccountId: "sa_li_title_1",
-                targetId: "tgt_rev_title_3",
-              },
-            ],
-            title: "   ",
-            workspaceId: wsId,
+          (yield* postV1(handler, {
+            command: "UpdatePost",
+            input: {
+              parts: [{ mediaIds: [], text: "Post whose title gets cleared" }],
+              postId: "post_rev_title_cleared",
+              targets: [
+                {
+                  platform: "linkedin",
+                  socialAccountId: "sa_li_title_1",
+                  targetId: "tgt_rev_title_3",
+                },
+              ],
+              title: "   ",
+              workspaceId: wsId,
+            },
+            token: "owner_token",
           })).status,
         ).toBe(200);
 
@@ -2591,9 +2730,13 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           }),
         )(rawReviewBody);
 
-        const setPost = reviewBody.posts.find((p) => p.postId === "post_rev_title_set");
-        const missingPost = reviewBody.posts.find((p) => p.postId === "post_rev_title_missing");
-        const clearedPost = reviewBody.posts.find((p) => p.postId === "post_rev_title_cleared");
+        const setPost = reviewBody.posts.find((post) => post.postId === "post_rev_title_set");
+        const missingPost = reviewBody.posts.find(
+          (post) => post.postId === "post_rev_title_missing",
+        );
+        const clearedPost = reviewBody.posts.find(
+          (post) => post.postId === "post_rev_title_cleared",
+        );
 
         expect(setPost?.title).toBe("Q4 Launch Brief");
         expect(missingPost).toBeDefined();
@@ -2622,12 +2765,16 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         yield* createSyncWorkspace(harness, handler, "webhooks-rpc-guard-ws");
 
         const secret = "whsec_synthetic_rpc_never_leak_0123456789";
-        const registerRes = yield* postV1(handler, "RegisterWebhookEndpoint", "owner_token", {
-          endpointId: "wh_rpc_guard_1",
-          events: ["post.published", "post.failed"],
-          secret,
-          url: "https://hooks.rpc-guard.example/peal",
-          workspaceId: wsId,
+        const registerRes = yield* postV1(handler, {
+          command: "RegisterWebhookEndpoint",
+          input: {
+            endpointId: "wh_rpc_guard_1",
+            events: ["post.published", "post.failed"],
+            secret,
+            url: "https://hooks.rpc-guard.example/peal",
+            workspaceId: wsId,
+          },
+          token: "owner_token",
         });
         expect(registerRes.status).toBe(200);
 
@@ -2882,10 +3029,10 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         );
         expect(slotB.error).toBeUndefined();
         expect(revokeUrls).toHaveLength(1);
-        const afterUnbound = yield* vault
+        const maybeUnboundCredential = yield* vault
           .getAdCredential(accUnbound, { workspaceId: wsId })
           .pipe(Effect.option);
-        expect(Option.isNone(afterUnbound)).toBe(true);
+        expect(Option.isNone(maybeUnboundCredential)).toBe(true);
       }).pipe(Effect.scoped),
   );
 });

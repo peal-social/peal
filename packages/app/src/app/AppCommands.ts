@@ -3,6 +3,7 @@ import { SocialPlatform } from "@peal/shared/Platforms";
 import { XBillingMode } from "@peal/shared/Pricing";
 import { WorkspaceRole } from "@peal/shared/Roles";
 import { SubscribableEventType } from "@peal/shared/WebhookEvents";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -158,10 +159,15 @@ const redirectBrowser = (url: string): boolean => {
 
 export const mapBetterAuthSessions = (
   items: readonly BetterAuthSessionItem[] | null,
-  currentSessionId: string | null = null,
-  currentSessionToken: string | null = null,
+  {
+    currentSessionId = null,
+    currentSessionToken = null,
+  }: {
+    readonly currentSessionId?: string | null | undefined;
+    readonly currentSessionToken?: string | null | undefined;
+  },
 ): readonly SampleUserSession[] => {
-  if (items === null || items.length === 0) {
+  if (items === null || Array.isReadonlyArrayEmpty(items)) {
     return [];
   }
 
@@ -198,8 +204,8 @@ export const mapBetterAuthSessions = (
 
   const anyMatched = hasCurrentHint && sorted.some(matchesCurrent);
 
-  return sorted.map((item, idx) => ({
-    current: anyMatched ? matchesCurrent(item) : idx === 0,
+  return sorted.map((item, index) => ({
+    current: anyMatched ? matchesCurrent(item) : index === 0,
     device: item.userAgent?.trim() || "Browser session",
     id: item.token,
     ip: item.ipAddress?.trim() || "Current network",
@@ -208,7 +214,7 @@ export const mapBetterAuthSessions = (
   }));
 };
 
-interface AuthenticatedBundleResult {
+export interface AuthenticatedBundleResult {
   readonly billingEnabled: boolean | null;
   readonly oauthProviders: OAuthProvidersStatus | null;
   readonly runtimeConfig: Awaited<ReturnType<typeof bootRuntimeConfig>>;
@@ -250,20 +256,22 @@ const resolveImmediatePrimaryWorkspaceIndex = (
 
   const routeAddress = options.routeAddress?.trim() ?? "";
   if (routeAddress.length > 0) {
-    const byRouteId = workspaces.findIndex((ws) => ws.id === routeAddress);
+    const byRouteId = workspaces.findIndex((workspace) => workspace.id === routeAddress);
 
     return byRouteId >= 0 ? byRouteId : null;
   }
 
   const defaultAddress = options.defaultAddress.trim();
   if (defaultAddress.length > 0) {
-    const byDefaultId = workspaces.findIndex((ws) => ws.id === defaultAddress);
+    const byDefaultId = workspaces.findIndex((workspace) => workspace.id === defaultAddress);
 
     return byDefaultId >= 0 ? byDefaultId : null;
   }
 
   if (options.sessionWorkspaceId !== null) {
-    const bySessionId = workspaces.findIndex((ws) => ws.id === options.sessionWorkspaceId);
+    const bySessionId = workspaces.findIndex(
+      (workspace) => workspace.id === options.sessionWorkspaceId,
+    );
     if (bySessionId >= 0) {
       return bySessionId;
     }
@@ -349,14 +357,14 @@ export const hydrateAuthenticatedBundle = async (): Promise<AuthenticatedBundleR
 
   const rawSessionsPromise = listAccountSessionsRemote();
   const hydratedWorkspaces = await (async (): Promise<readonly SampleWorkspace[]> => {
-    if (emptyWorkspaces.length === 0) {
+    if (Array.isReadonlyArrayEmpty(emptyWorkspaces)) {
       return [];
     }
 
     if (immediatePrimaryIdx !== null) {
       return Promise.all(
-        emptyWorkspaces.map((empty, idx) =>
-          idx === immediatePrimaryIdx
+        emptyWorkspaces.map((empty, index) =>
+          index === immediatePrimaryIdx
             ? hydratePrimaryWorkspace(empty, sessionUser)
             : hydrateLiveWorkspaceSummary(empty.id, empty),
         ),
@@ -385,11 +393,10 @@ export const hydrateAuthenticatedBundle = async (): Promise<AuthenticatedBundleR
     runtimeConfig,
     session,
     sessionError: null,
-    sessions: mapBetterAuthSessions(
-      rawSessions,
-      session.currentSessionId ?? null,
-      session.currentSessionToken ?? null,
-    ),
+    sessions: mapBetterAuthSessions(rawSessions, {
+      currentSessionId: session.currentSessionId ?? null,
+      currentSessionToken: session.currentSessionToken ?? null,
+    }),
     workspaces: hydratedWorkspaces,
   };
 };
@@ -459,28 +466,28 @@ export const BootstrapWorkspaceCommand = Command.make(
   },
   (args) =>
     Effect.promise(async () => {
-      const res = await bootstrapWorkspaceRemote({
+      const result = await bootstrapWorkspaceRemote({
         name: args.name.trim(),
         slug: args.slug.trim(),
         timeZone: deviceTimeZone(),
       });
 
-      if (!res.ok) {
+      if (!result.ok) {
         return {
-          error: res.error,
+          error: result.error,
           ok: false as const,
           workspace: null as SampleWorkspace | null,
         };
       }
 
       const base = makeEmptyWorkspaceRecord({
-        billingEnabled: res.data.billingEnabled,
-        id: res.data.workspaceId,
-        name: res.data.name,
-        slug: res.data.slug,
-        timezone: res.data.timeZone,
+        billingEnabled: result.data.billingEnabled,
+        id: result.data.workspaceId,
+        name: result.data.name,
+        slug: result.data.slug,
+        timezone: result.data.timeZone,
       });
-      const hydrated = await hydrateLiveWorkspace(res.data.workspaceId, base, {
+      const hydrated = await hydrateLiveWorkspace(result.data.workspaceId, base, {
         email: args.userEmail,
         id: args.userId,
         name: args.userName,
@@ -546,12 +553,12 @@ export const VerifySamlDomainCommand = Command.make(
   { args: Schema.Struct({ workspaceId: Schema.String }) },
   ({ workspaceId }) =>
     Effect.promise(async () => {
-      const res = await verifySamlDomainRemote(workspaceId);
-      if (!res.ok) {
+      const result = await verifySamlDomainRemote(workspaceId);
+      if (!result.ok) {
         return {
-          error: res.error,
+          error: result.error,
           ok: false as const,
-          reason: res.error,
+          reason: result.error,
           state: null,
           txtHost: null as string | null,
           verificationToken: null as string | null,
@@ -564,11 +571,11 @@ export const VerifySamlDomainCommand = Command.make(
       return {
         error: null as string | null,
         ok: true as const,
-        reason: res.data.reason ?? null,
+        reason: result.data.reason ?? null,
         state: refreshed,
-        txtHost: res.data.txtHost ?? null,
-        verificationToken: res.data.verificationToken ?? null,
-        verified: res.data.verified,
+        txtHost: result.data.txtHost ?? null,
+        verificationToken: result.data.verificationToken ?? null,
+        verified: result.data.verified,
       };
     }),
 );
@@ -583,9 +590,9 @@ export const ToggleScimCommand = Command.make(
   },
   ({ enabled, workspaceId }) =>
     Effect.promise(async () => {
-      const res = await toggleScimRemote(workspaceId, enabled);
-      if (!res.ok) {
-        return { error: res.error, ok: false as const, state: null };
+      const result = await toggleScimRemote(workspaceId, enabled);
+      if (!result.ok) {
+        return { error: result.error, ok: false as const, state: null };
       }
 
       const refreshed = await fetchEnterpriseState(workspaceId);
@@ -599,10 +606,10 @@ export const RotateScimTokenCommand = Command.make(
   { args: Schema.Struct({ workspaceId: Schema.String }) },
   ({ workspaceId }) =>
     Effect.promise(async () => {
-      const res = await rotateScimTokenRemote(workspaceId);
-      if (!res.ok) {
+      const result = await rotateScimTokenRemote(workspaceId);
+      if (!result.ok) {
         return {
-          error: res.error,
+          error: result.error,
           ok: false as const,
           scim: null,
           token: "",
@@ -612,8 +619,8 @@ export const RotateScimTokenCommand = Command.make(
       return {
         error: null as string | null,
         ok: true as const,
-        scim: res.data.scim,
-        token: res.data.token,
+        scim: result.data.scim,
+        token: result.data.token,
       };
     }),
 );
@@ -630,19 +637,19 @@ export const RegisterOAuthAppCommand = Command.make(
   },
   ({ name, redirectUri, scopes, workspaceId }) =>
     Effect.promise(async () => {
-      const res = await registerOAuthAppRemote(workspaceId, { name, redirectUri, scopes });
-      if (!res.ok) {
+      const result = await registerOAuthAppRemote(workspaceId, { name, redirectUri, scopes });
+      if (!result.ok) {
         return {
           app: null,
           clientSecret: null as string | null,
-          error: res.error,
+          error: result.error,
           ok: false as const,
         };
       }
 
       return {
-        app: res.data.app,
-        clientSecret: res.data.clientSecret,
+        app: result.data.app,
+        clientSecret: result.data.clientSecret,
         error: null as string | null,
         ok: true as const,
       };
@@ -654,9 +661,9 @@ export const RevokeOAuthAppCommand = Command.make(
   { args: Schema.Struct({ appId: Schema.String, workspaceId: Schema.String }) },
   ({ appId, workspaceId }) =>
     Effect.promise(async () => {
-      const res = await revokeOAuthAppRemote(workspaceId, appId);
-      if (!res.ok) {
-        return { error: res.error, ok: false as const, state: null };
+      const result = await revokeOAuthAppRemote(workspaceId, appId);
+      if (!result.ok) {
+        return { error: result.error, ok: false as const, state: null };
       }
 
       const refreshed = await fetchEnterpriseState(workspaceId);
@@ -670,9 +677,9 @@ export const DeleteOAuthAppCommand = Command.make(
   { args: Schema.Struct({ appId: Schema.String, workspaceId: Schema.String }) },
   ({ appId, workspaceId }) =>
     Effect.promise(async () => {
-      const res = await deleteOAuthAppRemote(workspaceId, appId);
-      if (!res.ok) {
-        return { error: res.error, ok: false as const, state: null };
+      const result = await deleteOAuthAppRemote(workspaceId, appId);
+      if (!result.ok) {
+        return { error: result.error, ok: false as const, state: null };
       }
 
       const refreshed = await fetchEnterpriseState(workspaceId);
@@ -698,21 +705,21 @@ export const CreateApiKeyCommand = Command.make(
   },
   ({ name, scopes, workspaceId }) =>
     Effect.promise(async () => {
-      const res = await createApiKeyRemote(workspaceId, { name, scopes });
-      if (!res.ok) {
+      const result = await createApiKeyRemote(workspaceId, { name, scopes });
+      if (!result.ok) {
         return {
           apiKey: null,
-          error: res.error,
+          error: result.error,
           ok: false as const,
           secret: "",
         };
       }
 
       return {
-        apiKey: res.data.apiKey,
+        apiKey: result.data.apiKey,
         error: null as string | null,
         ok: true as const,
-        secret: res.data.secret,
+        secret: result.data.secret,
       };
     }),
 );
@@ -722,9 +729,9 @@ export const RevokeApiKeyCommand = Command.make(
   { args: Schema.Struct({ keyId: Schema.String, workspaceId: Schema.String }) },
   ({ keyId, workspaceId }) =>
     Effect.promise(async () => {
-      const res = await revokeApiKeyRemote(workspaceId, keyId);
-      if (!res.ok) {
-        return { error: res.error, ok: false as const, state: null };
+      const result = await revokeApiKeyRemote(workspaceId, keyId);
+      if (!result.ok) {
+        return { error: result.error, ok: false as const, state: null };
       }
 
       const refreshed = await fetchEnterpriseState(workspaceId);
@@ -735,10 +742,17 @@ export const RevokeApiKeyCommand = Command.make(
 
 const resolveUploadMetadata = async (
   file: File,
-  resolvedMimeType: string,
-  width: number | null | undefined,
-  height: number | null | undefined,
-  durationMs: number | null | undefined,
+  {
+    durationMs,
+    height,
+    resolvedMimeType,
+    width,
+  }: {
+    readonly durationMs: number | null | undefined;
+    readonly height: number | null | undefined;
+    readonly resolvedMimeType: string;
+    readonly width: number | null | undefined;
+  },
 ) => {
   const hasExplicitDimensions =
     width !== undefined && width !== null && height !== undefined && height !== null;
@@ -785,7 +799,12 @@ export const PickAndUploadMediaFileCommand = Command.make(
       }
 
       const resolvedMimeType = file.type || "application/octet-stream";
-      const meta = await resolveUploadMetadata(file, resolvedMimeType, width, height, durationMs);
+      const meta = await resolveUploadMetadata(file, {
+        durationMs,
+        height,
+        resolvedMimeType,
+        width,
+      });
       const safeAlt = altText ?? "";
 
       if (!isLiveBrowserSession()) {
@@ -902,15 +921,15 @@ export const SubmitEmailAuthCommand = Command.make(
       const oauthQuery = pendingOAuthQuery?.trim() || undefined;
       const result =
         mode === "signup"
-          ? await signUpWithEmailRemote(
-              name || email.split("@")[0] || "Member",
+          ? await signUpWithEmailRemote({
+              callbackURL: appUrl("/onboarding/welcome"),
               email,
-              password,
-              appUrl("/onboarding/welcome"),
+              name: name || email.split("@")[0] || "Member",
               oauthQuery,
+              password,
               termsAcceptedVersion,
-            )
-          : await signInWithEmailRemote(email, password, oauthQuery);
+            })
+          : await signInWithEmailRemote({ email, oauthQuery, password });
 
       if (!result.ok) {
         return {
@@ -1043,8 +1062,8 @@ export const ContinueOAuthAuthorizeCommand = Command.make(
         return { error: "Missing OAuth authorization query.", ok: false as const };
       }
 
-      const res = await continueOAuthAuthorizeRemote(trimmed);
-      const targetUrl = res.ok ? (res.data.url ?? res.data.redirectURI) : undefined;
+      const result = await continueOAuthAuthorizeRemote(trimmed);
+      const targetUrl = result.ok ? (result.data.url ?? result.data.redirectURI) : undefined;
       if (targetUrl !== undefined && redirectBrowser(targetUrl)) {
         return { error: null as string | null, ok: true as const };
       }
@@ -1054,7 +1073,7 @@ export const ContinueOAuthAuthorizeCommand = Command.make(
       }
 
       return {
-        error: res.ok ? "Could not resume OAuth authorization." : res.error,
+        error: result.ok ? "Could not resume OAuth authorization." : result.error,
         ok: false as const,
       };
     }),
@@ -1074,20 +1093,19 @@ export const StartSocialAuthCommand = Command.make(
     Effect.promise(async () => {
       const target = appUrl(callbackPath || "/");
       const oauthQuery = pendingOAuthQuery?.trim() ?? "";
-      const res =
+      const result =
         linkToAccount === true
           ? await initiateSocialLinkRemote(provider, target)
-          : await initiateSocialSignInRemote(
-              provider,
-              target,
-              oauthQuery.length > 0 ? oauthQuery : undefined,
-            );
+          : await initiateSocialSignInRemote(provider, {
+              callbackURL: target,
+              oauthQuery: oauthQuery.length > 0 ? oauthQuery : undefined,
+            });
 
-      if (!res.ok) {
-        return { error: res.error, ok: false as const };
+      if (!result.ok) {
+        return { error: result.error, ok: false as const };
       }
 
-      const nextUrl = res.data.url ?? res.data.redirectURI;
+      const nextUrl = result.data.url ?? result.data.redirectURI;
       if (nextUrl !== undefined && redirectBrowser(nextUrl)) {
         return { error: null as string | null, ok: true as const };
       }
@@ -1110,16 +1128,15 @@ export const SubmitSamlSsoCommand = Command.make(
   ({ domain, pendingOAuthQuery }) =>
     Effect.promise(async () => {
       const oauthQuery = pendingOAuthQuery?.trim() ?? "";
-      const res = await initiateSamlSsoRemote(
-        domain,
-        appUrl("/"),
-        oauthQuery.length > 0 ? oauthQuery : undefined,
-      );
-      if (!res.ok) {
-        return { error: res.error, ok: false as const, redirectUrl: null as string | null };
+      const result = await initiateSamlSsoRemote(domain, {
+        callbackURL: appUrl("/"),
+        oauthQuery: oauthQuery.length > 0 ? oauthQuery : undefined,
+      });
+      if (!result.ok) {
+        return { error: result.error, ok: false as const, redirectUrl: null as string | null };
       }
 
-      const targetUrl = res.data.url ?? res.data.redirectURI;
+      const targetUrl = result.data.url ?? result.data.redirectURI;
       if (targetUrl !== undefined && redirectBrowser(targetUrl)) {
         return { error: null as string | null, ok: true as const, redirectUrl: targetUrl };
       }
@@ -1147,13 +1164,13 @@ export const SubmitOAuthConsentCommand = Command.make(
         oauthQuery.trim().length > 0
           ? oauthQuery.trim()
           : (globalThis.window?.location?.search?.slice(1) ?? "");
-      const res = await submitOAuthConsentRemote(accept, rawQuery, workspaceId);
+      const result = await submitOAuthConsentRemote({ accept, oauthQuery: rawQuery, workspaceId });
 
-      if (!res.ok) {
-        return { accepted: accept, error: res.error, ok: false as const, redirected: false };
+      if (!result.ok) {
+        return { accepted: accept, error: result.error, ok: false as const, redirected: false };
       }
 
-      const targetUrl = res.data.url ?? res.data.redirectURI;
+      const targetUrl = result.data.url ?? result.data.redirectURI;
       if (targetUrl !== undefined && redirectBrowser(targetUrl)) {
         return {
           accepted: accept,
@@ -1244,12 +1261,12 @@ export const ToggleAccountTwoFactorCommand = Command.make(
   ({ enable, password }) =>
     Effect.promise(async () => {
       if (enable) {
-        const res = await enableTwoFactorRemote(password);
-        if (!res.ok) {
+        const result = await enableTwoFactorRemote(password);
+        if (!result.ok) {
           return {
             backupCodes: [] as readonly string[],
             enabled: false,
-            error: res.error,
+            error: result.error,
             ok: false as const,
             pendingVerification: false,
             totpUri: "",
@@ -1257,21 +1274,21 @@ export const ToggleAccountTwoFactorCommand = Command.make(
         }
 
         return {
-          backupCodes: res.data.backupCodes ?? [],
+          backupCodes: result.data.backupCodes ?? [],
           enabled: false,
           error: null as string | null,
           ok: true as const,
           pendingVerification: true,
-          totpUri: res.data.totpURI ?? "",
+          totpUri: result.data.totpURI ?? "",
         };
       }
 
-      const res = await disableTwoFactorRemote(password);
-      if (!res.ok) {
+      const result = await disableTwoFactorRemote(password);
+      if (!result.ok) {
         return {
           backupCodes: [] as readonly string[],
           enabled: true,
-          error: res.error,
+          error: result.error,
           ok: false as const,
           pendingVerification: false,
           totpUri: "",
@@ -1294,9 +1311,9 @@ export const ConfirmTwoFactorSetupCommand = Command.make(
   { args: Schema.Struct({ code: Schema.String }) },
   ({ code }) =>
     Effect.promise(async () => {
-      const res = await verifyTwoFactorTotpRemote(code.trim());
-      if (!res.ok) {
-        return { error: res.error, ok: false as const };
+      const result = await verifyTwoFactorTotpRemote(code.trim());
+      if (!result.ok) {
+        return { error: result.error, ok: false as const };
       }
 
       return { error: null as string | null, ok: true as const };
@@ -1308,13 +1325,13 @@ export const RegenerateBackupCodesCommand = Command.make(
   { args: Schema.Struct({ password: Schema.String }) },
   ({ password }) =>
     Effect.promise(async () => {
-      const res = await generateBackupCodesRemote(password);
-      if (!res.ok) {
-        return { backupCodes: [] as readonly string[], error: res.error, ok: false as const };
+      const result = await generateBackupCodesRemote(password);
+      if (!result.ok) {
+        return { backupCodes: [] as readonly string[], error: result.error, ok: false as const };
       }
 
       return {
-        backupCodes: res.data.backupCodes ?? [],
+        backupCodes: result.data.backupCodes ?? [],
         error: null as string | null,
         ok: true as const,
       };
@@ -1339,12 +1356,12 @@ export const StartSocialOAuthCommand = Command.make(
   },
   ({ loginKind, platform, returnTo, workspaceId }) =>
     Effect.promise(async () => {
-      const res = await startSocialOAuthRemote(workspaceId, platform, returnTo, loginKind);
-      if (!res.ok) {
-        return { error: res.error, ok: false as const };
+      const result = await startSocialOAuthRemote(workspaceId, platform, returnTo, loginKind);
+      if (!result.ok) {
+        return { error: result.error, ok: false as const };
       }
 
-      redirectBrowser(res.data.authorizationUrl);
+      redirectBrowser(result.data.authorizationUrl);
 
       return { error: null as string | null, ok: true as const };
     }),
@@ -1362,7 +1379,7 @@ export const ConnectBlueskyCommand = Command.make(
   },
   ({ appPassword, identifier, serviceUrl, workspaceId }) =>
     Effect.promise(async () => {
-      const res = await connectBlueskyRemote(workspaceId, {
+      const result = await connectBlueskyRemote(workspaceId, {
         appPassword,
         identifier,
         ...(serviceUrl !== undefined && serviceUrl.trim().length > 0
@@ -1370,11 +1387,11 @@ export const ConnectBlueskyCommand = Command.make(
           : {}),
       });
 
-      if (!res.ok) {
-        return { account: null, error: res.error, ok: false as const };
+      if (!result.ok) {
+        return { account: null, error: result.error, ok: false as const };
       }
 
-      return { account: res.data, error: null as string | null, ok: true as const };
+      return { account: result.data, error: null as string | null, ok: true as const };
     }),
 );
 
@@ -1408,12 +1425,12 @@ export const StartAdOAuthCommand = Command.make(
   },
   ({ network, returnTo, workspaceId }) =>
     Effect.promise(async () => {
-      const res = await startAdOAuthRemote(workspaceId, network, returnTo);
-      if (!res.ok) {
-        return { error: res.error, ok: false as const };
+      const result = await startAdOAuthRemote(workspaceId, network, returnTo);
+      if (!result.ok) {
+        return { error: result.error, ok: false as const };
       }
 
-      redirectBrowser(res.data.authorizationUrl);
+      redirectBrowser(result.data.authorizationUrl);
 
       return { error: null as string | null, ok: true as const };
     }),
@@ -1427,9 +1444,9 @@ export const SaveKeptAccountsCommand = Command.make(
   },
   ({ accountIds, workspaceId }) =>
     Effect.promise(async () => {
-      const res = await saveKeptAccountsRemote(workspaceId, accountIds);
+      const result = await saveKeptAccountsRemote(workspaceId, accountIds);
 
-      return { error: res.ok ? null : res.error, ok: res.ok };
+      return { error: result.ok ? null : result.error, ok: result.ok };
     }),
 );
 
@@ -1445,19 +1462,19 @@ export const StartBillingCheckoutCommand = Command.make(
   },
   ({ termsAcceptedVersion, tier, workspaceAddress, workspaceId }) =>
     Effect.promise(async () => {
-      const res = await startBillingCheckoutRemote(workspaceId, {
+      const result = await startBillingCheckoutRemote(workspaceId, {
         cancelUrl: appUrl(`/${workspaceAddress}/settings/billing?checkout=cancelled`),
         successUrl: appUrl(`/${workspaceAddress}/settings/billing?checkout=success`),
         ...(termsAcceptedVersion !== undefined ? { termsAcceptedVersion } : {}),
         tier,
       });
 
-      if (!res.ok) {
-        return { error: res.error, ok: false as const };
+      if (!result.ok) {
+        return { error: result.error, ok: false as const };
       }
 
-      if (res.data.url !== null) {
-        redirectBrowser(res.data.url);
+      if (result.data.url !== null) {
+        redirectBrowser(result.data.url);
       }
 
       return { error: null as string | null, ok: true as const };
@@ -1474,17 +1491,17 @@ export const OpenBillingPortalCommand = Command.make(
   },
   ({ workspaceAddress, workspaceId }) =>
     Effect.promise(async () => {
-      const res = await openBillingPortalRemote(
+      const result = await openBillingPortalRemote(
         workspaceId,
         appUrl(`/${workspaceAddress}/settings/billing`),
       );
 
-      if (!res.ok) {
-        return { error: res.error, ok: false as const };
+      if (!result.ok) {
+        return { error: result.error, ok: false as const };
       }
 
-      if (res.data.url !== null) {
-        redirectBrowser(res.data.url);
+      if (result.data.url !== null) {
+        redirectBrowser(result.data.url);
       }
 
       return { error: null as string | null, ok: true as const };
@@ -1502,16 +1519,16 @@ export const WithdrawBillingContractCommand = Command.make(
   },
   ({ consumerEmail, consumerName, workspaceId }) =>
     Effect.promise(async () => {
-      const res = await withdrawBillingContractRemote(workspaceId, {
+      const result = await withdrawBillingContractRemote(workspaceId, {
         consumerEmail: consumerEmail.trim(),
         consumerName: consumerName.trim(),
       });
 
-      if (!res.ok) {
+      if (!result.ok) {
         return {
           acknowledgedEmail: null as string | null,
           emailDelivered: false,
-          error: res.error,
+          error: result.error,
           ok: false as const,
           referenceId: null as string | null,
           refundedAmountFormatted: null as string | null,
@@ -1520,13 +1537,13 @@ export const WithdrawBillingContractCommand = Command.make(
       }
 
       return {
-        acknowledgedEmail: res.data.acknowledgedEmail,
-        emailDelivered: res.data.emailDelivered,
+        acknowledgedEmail: result.data.acknowledgedEmail,
+        emailDelivered: result.data.emailDelivered,
         error: null as string | null,
         ok: true as const,
-        referenceId: res.data.referenceId,
-        refundedAmountFormatted: res.data.refundedAmountFormatted ?? null,
-        refundedCents: res.data.refundedCents,
+        referenceId: result.data.referenceId,
+        refundedAmountFormatted: result.data.refundedAmountFormatted ?? null,
+        refundedCents: result.data.refundedCents,
       };
     }),
 );
@@ -1579,7 +1596,7 @@ export const SearchThreadsPlacesCommand = Command.make(
     }),
   },
   ({ query, socialAccountId, workspaceId }) =>
-    Effect.promise(() => fetchThreadsPlacesRemote(workspaceId, socialAccountId, query)),
+    Effect.promise(() => fetchThreadsPlacesRemote(workspaceId, { query, socialAccountId })),
 );
 
 export const SavePostCommand = Command.make(
@@ -1664,7 +1681,7 @@ export const SetXAnalyticsOptInCommand = Command.make(
     }),
   },
   ({ enabled, socialAccountId, workspaceId }) =>
-    Effect.promise(() => setXAnalyticsOptInRpc(workspaceId, socialAccountId, enabled)),
+    Effect.promise(() => setXAnalyticsOptInRpc(workspaceId, { enabled, socialAccountId })),
 );
 
 export const ProposeAdChangeCommand = Command.make(
@@ -1757,7 +1774,7 @@ export const RenameWorkspaceCommand = Command.make(
     }),
   },
   ({ name, timeZone, workspaceId }) =>
-    Effect.promise(() => renameWorkspaceRpc(workspaceId, name, timeZone)),
+    Effect.promise(() => renameWorkspaceRpc(workspaceId, { name, timeZone })),
 );
 
 export const InviteMemberCommand = Command.make(
@@ -1802,7 +1819,7 @@ export const ChangeMemberRoleCommand = Command.make(
     }),
   },
   ({ role, userId, workspaceId }) =>
-    Effect.promise(() => changeMemberRoleRpc(workspaceId, userId, role)),
+    Effect.promise(() => changeMemberRoleRpc(workspaceId, { role, userId })),
 );
 
 export const RemoveMemberCommand = Command.make(
@@ -1941,12 +1958,12 @@ export const StartPublicConnectSocialCommand = Command.make(
   },
   ({ loginKind, platform, token }) =>
     Effect.promise(async () => {
-      const res = await startPublicConnectSocialRemote(token, platform, loginKind);
-      if (!res.ok) {
-        return { error: res.error, ok: false as const };
+      const result = await startPublicConnectSocialRemote(token, platform, loginKind);
+      if (!result.ok) {
+        return { error: result.error, ok: false as const };
       }
 
-      redirectBrowser(res.data.authorizationUrl);
+      redirectBrowser(result.data.authorizationUrl);
 
       return { error: null as string | null, ok: true as const };
     }),
@@ -1957,12 +1974,12 @@ export const StartPublicConnectAdCommand = Command.make(
   { args: Schema.Struct({ network: AdNetwork, token: Schema.String }) },
   ({ network, token }) =>
     Effect.promise(async () => {
-      const res = await startPublicConnectAdRemote(token, network);
-      if (!res.ok) {
-        return { error: res.error, ok: false as const };
+      const result = await startPublicConnectAdRemote(token, network);
+      if (!result.ok) {
+        return { error: result.error, ok: false as const };
       }
 
-      redirectBrowser(res.data.authorizationUrl);
+      redirectBrowser(result.data.authorizationUrl);
 
       return { error: null as string | null, ok: true as const };
     }),
@@ -2048,7 +2065,7 @@ export const SendTestWebhookCommand = Command.make(
     }),
   },
   ({ endpointId, eventType, workspaceId }) =>
-    Effect.promise(() => sendTestWebhookRemote(workspaceId, endpointId, eventType)),
+    Effect.promise(() => sendTestWebhookRemote(workspaceId, { endpointId, eventType })),
 );
 
 export const SaveAnalyticsConsentCommand = Command.make(

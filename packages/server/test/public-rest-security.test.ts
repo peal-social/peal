@@ -343,7 +343,10 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
         );
 
         // Wrong workspace cannot delete victim's token via store or vault
-        yield* store.deleteEncryptedToken("ws_attacker", "soc_victim_1");
+        yield* store.deleteEncryptedToken({
+          workspaceId: "ws_attacker",
+          accountRefId: "soc_victim_1",
+        });
         const afterStoreWrongWs = yield* store.getEncryptedToken("soc_victim_1");
         expect(afterStoreWrongWs?.workspaceId).toBe("ws_victim");
 
@@ -371,10 +374,10 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
     await Effect.runPromise(
       Effect.gen(function* () {
         const store = yield* OperationalStore;
-        yield* store.deleteEncryptedToken("ws_pg_owner", "ad_pg_1");
+        yield* store.deleteEncryptedToken({ workspaceId: "ws_pg_owner", accountRefId: "ad_pg_1" });
       }).pipe(Effect.provide(OperationalStorePostgres.pipe(Layer.provide(sqlLayer)))),
     );
-    const deleteSql = queries.find((q) => q.includes("DELETE FROM peal_oauth_tokens"));
+    const deleteSql = queries.find((query) => query.includes("DELETE FROM peal_oauth_tokens"));
     expect(deleteSql).toBeDefined();
     expect(deleteSql).toContain("WHERE workspace_id = $1 AND account_ref_id = $2");
   });
@@ -560,13 +563,13 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
 
       // Write-only key (without workspace:read) gets 403 on read routes
       for (const path of ["/v1/profiles", "/v1/usage", "/v1/analytics/posts"]) {
-        const res = await handler(
+        const response = await handler(
           new Request(`https://api.peal.example${path}`, { headers: writeOnlyHeaders }),
         );
-        expect(res.status).toBe(403);
-        expect(Schema.decodeUnknownSync(ErrorEnvelopeSchema)(await res.json()).error.code).toBe(
-          "FORBIDDEN_SCOPE",
-        );
+        expect(response.status).toBe(403);
+        expect(
+          Schema.decodeUnknownSync(ErrorEnvelopeSchema)(await response.json()).error.code,
+        ).toBe("FORBIDDEN_SCOPE");
       }
 
       // Read-only key gets 403 FORBIDDEN_SCOPE on EVERY write/publish route
@@ -599,17 +602,17 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
       ];
 
       for (const [method, path, body] of writeAttempts) {
-        const res = await handler(
+        const response = await handler(
           new Request(`https://api.peal.example${path}`, {
             ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
             headers: roHeaders,
             method,
           }),
         );
-        expect(res.status).toBe(403);
-        expect(Schema.decodeUnknownSync(ErrorEnvelopeSchema)(await res.json()).error.code).toBe(
-          "FORBIDDEN_SCOPE",
-        );
+        expect(response.status).toBe(403);
+        expect(
+          Schema.decodeUnknownSync(ErrorEnvelopeSchema)(await response.json()).error.code,
+        ).toBe("FORBIDDEN_SCOPE");
       }
 
       // retryPostTarget requires workspace:publish (workspace:write alone is rejected with 403)
@@ -773,7 +776,7 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
         yield* store.setByoXAppConfigured("ws_pg_byo", true);
       }).pipe(Effect.provide(OperationalStorePostgres.pipe(Layer.provide(sqlLayer)))),
     );
-    const byoSql = queries.find((q) => q.includes("INSERT INTO peal_workspace_billing"));
+    const byoSql = queries.find((query) => query.includes("INSERT INTO peal_workspace_billing"));
     expect(byoSql).toBeDefined();
     expect(byoSql).toContain(
       "ON CONFLICT (workspace_id) DO UPDATE SET byo_x_app_configured = excluded.byo_x_app_configured, updated_at = now()",
@@ -888,11 +891,10 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
       // Once WorkspaceAds.get recovers, approval succeeds
       failAdsView = false;
       // Peal reads the campaign's live budget before an owner can approve a change to it
-      await waitForCurrentBudget(
-        handler,
-        `https://api.peal.example/v1/ads/change-sheets/${sheetId}`,
-        "sess_owner_a",
-      );
+      await waitForCurrentBudget(handler, {
+        changeSheetUrl: `https://api.peal.example/v1/ads/change-sheets/${sheetId}`,
+        token: "sess_owner_a",
+      });
       const recoveredApprove = await handler(
         new Request(`https://api.peal.example/v1/ads/change-sheets/${sheetId}/approve`, {
           body: JSON.stringify({ expectedDailyBudgetMinorUnits: 3_500 }),
@@ -971,15 +973,15 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
     try {
       outage.active = true;
       for (const [method, path, body] of requests) {
-        const res = await handler(
+        const response = await handler(
           new Request(`https://api.peal.example${path}`, {
             ...(body === undefined ? {} : { body: JSON.stringify(body) }),
             headers: { authorization: "Bearer sess_owner_a", "content-type": "application/json" },
             method,
           }),
         );
-        const text = await res.text();
-        expect({ method, path, status: res.status }).toEqual({ method, path, status: 503 });
+        const text = await response.text();
+        expect({ method, path, status: response.status }).toEqual({ method, path, status: 503 });
         expect(text).toContain('"code":"UPSTREAM_UNAVAILABLE"');
         expect(text).toContain('"retryable":true');
         expect(text).not.toContain("SELECT");
@@ -1166,7 +1168,7 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
     const nowParts = DateTime.toPartsUtc(nowUtc);
     const prevMonthYear = nowParts.month === 1 ? nowParts.year - 1 : nowParts.year;
     const prevMonth = nowParts.month === 1 ? 12 : nowParts.month - 1;
-    const pad2 = (n: number) => String(n).padStart(2, "0");
+    const pad2 = (part: number) => String(part).padStart(2, "0");
 
     const currentMonthDate = DateTime.makeUnsafe(
       `${String(nowParts.year)}-${pad2(nowParts.month)}-01T12:00:00.000Z`,
@@ -1214,13 +1216,13 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
     );
 
     try {
-      const res = await handler(
+      const response = await handler(
         new Request("https://api.peal.example/v1/usage", {
           headers: { authorization: "Bearer sk_test_synthetic_ro" },
         }),
       );
-      expect(res.status).toBe(200);
-      const body = Schema.decodeUnknownSync(UsageEnvelopeSchema)(await res.json());
+      expect(response.status).toBe(200);
+      const body = Schema.decodeUnknownSync(UsageEnvelopeSchema)(await response.json());
       expect(body.data.postsPublishedThisMonth).toBe(2);
     } finally {
       await dispose();
@@ -1274,7 +1276,11 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
 
       // DLQ entry must NOT be marked replayed
       const dlqAfterFailure = await Effect.runPromise(
-        platformStore.getWebhookDlqEntry(wsA, "ep_retry_1", "whd_retry_err_1"),
+        platformStore.getWebhookDlqEntry({
+          workspaceId: wsA,
+          endpointId: "ep_retry_1",
+          deliveryId: "whd_retry_err_1",
+        }),
       );
       expect(dlqAfterFailure._tag).toBe("Some");
       if (dlqAfterFailure._tag === "Some") {
@@ -1323,10 +1329,10 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
         metaAppSecret: Redacted.make(metaSecret),
         wrapOpStore: (inner) => ({
           ...inner,
-          deleteEncryptedToken: (workspaceId, accountRefId) =>
+          deleteEncryptedToken: ({ workspaceId, accountRefId }) =>
             failMode === "delete_token"
               ? Effect.fail(new OperationalStoreError({ reason: "simulated delete outage" }))
-              : inner.deleteEncryptedToken(workspaceId, accountRefId),
+              : inner.deleteEncryptedToken({ workspaceId, accountRefId }),
           listDistinctTokenWorkspaces: Effect.suspend(() =>
             failMode === "list_workspaces"
               ? Effect.fail(

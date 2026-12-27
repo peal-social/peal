@@ -21,7 +21,7 @@ export interface PealBadgeOptions {
 }
 
 /** Small state chip. Leave it out when the state is the normal one. */
-export const PealBadge = <M>(h: Html.H<M>, options: PealBadgeOptions) => {
+export const pealBadge = <M>(h: Html.H<M>, options: PealBadgeOptions) => {
   const tone = options.tone ?? "neutral";
   const span = h.span.class(
     cx(

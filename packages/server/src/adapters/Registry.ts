@@ -71,7 +71,7 @@ export const SocialAdapterRegistryLive: Layer.Layer<
       mediaHttpClient,
       linkedinApiVersion !== undefined ? { apiVersion: linkedinApiVersion } : undefined,
     );
-    const x = makeXAdapter(mediaHttpClient);
+    const xAdapter = makeXAdapter(mediaHttpClient);
     const instagram = makeInstagramAdapter(httpClient);
     const facebook = makeFacebookAdapter(
       httpClient,
@@ -103,7 +103,7 @@ export const SocialAdapterRegistryLive: Layer.Layer<
     const get = (platform: SocialPlatform) =>
       Match.value(platform).pipe(
         Match.when("linkedin", () => linkedin),
-        Match.when("x", () => x),
+        Match.when("x", () => xAdapter),
         Match.when("instagram", () => instagram),
         Match.when("facebook", () => facebook),
         Match.when("tiktok", () => tiktok),
@@ -114,7 +114,7 @@ export const SocialAdapterRegistryLive: Layer.Layer<
       );
 
     return {
-      all: [linkedin, x, instagram, facebook, tiktok, youtube, threads, bluesky],
+      all: [linkedin, xAdapter, instagram, facebook, tiktok, youtube, threads, bluesky],
       get,
     };
   }),
@@ -146,7 +146,7 @@ export const AdAdapterRegistryLive: Layer.Layer<AdAdapterRegistry, never, HttpCl
         requireDeveloperToken: false,
       });
       const tiktok = makeTikTokAdsAdapter(httpClient);
-      const x = makeXAdsAdapter(httpClient, {
+      const xAdsAdapter = makeXAdsAdapter(httpClient, {
         ...(Option.isSome(xAdsConsumerKey) ? { consumerKey: xAdsConsumerKey.value } : {}),
         ...(Option.isSome(xAdsConsumerSecret) ? { consumerSecret: xAdsConsumerSecret.value } : {}),
         enabled: xAdsEnabled,
@@ -157,7 +157,7 @@ export const AdAdapterRegistryLive: Layer.Layer<AdAdapterRegistry, never, HttpCl
           Match.when("meta", () => meta),
           Match.when("google", () => google),
           Match.when("tiktok", () => tiktok),
-          Match.when("x", () => x),
+          Match.when("x", () => xAdsAdapter),
           Match.exhaustive,
         );
 
@@ -165,10 +165,10 @@ export const AdAdapterRegistryLive: Layer.Layer<AdAdapterRegistry, never, HttpCl
     }),
   );
 
-const toExecutionError = (err: AdAdapterError | AdExecutionError): AdExecutionError =>
+const toExecutionError = (error: AdAdapterError | AdExecutionError): AdExecutionError =>
   new AdExecutionError({
-    ...(err.nothingWritten === true ? { nothingWritten: true as const } : {}),
-    reason: err.reason,
+    ...(error.nothingWritten === true ? { nothingWritten: true as const } : {}),
+    reason: error.reason,
   });
 
 /**
@@ -247,8 +247,8 @@ const decodeWebhookSecretBytes = (secret: string): Uint8Array<ArrayBuffer> => {
       const buffer = new ArrayBuffer(binary.length);
       const bytes = new Uint8Array(buffer);
 
-      for (let idx = 0; idx < binary.length; idx += 1) {
-        bytes[idx] = binary.codePointAt(idx) ?? 0;
+      for (let index = 0; index < binary.length; index += 1) {
+        bytes[index] = binary.codePointAt(index) ?? 0;
       }
 
       return bytes;
@@ -271,8 +271,8 @@ export const signStandardWebhook = (input: {
   readonly timestampSeconds: number;
 }): Effect.Effect<string, PublishDispatchFailed> =>
   Effect.tryPromise({
-    catch: (err) =>
-      new PublishDispatchFailed({ reason: `Webhook HMAC signing failed: ${String(err)}` }),
+    catch: (error) =>
+      new PublishDispatchFailed({ reason: `Webhook HMAC signing failed: ${String(error)}` }),
     try: async () => {
       const encoder = new TextEncoder();
       const key = await globalThis.crypto.subtle.importKey(
@@ -332,7 +332,7 @@ export const deliverStandardWebhook = (input: {
       event_id: input.eventId,
       timestamp: timestampSeconds,
       type: input.eventType,
-    }).pipe(Effect.mapError((err) => new PublishDispatchFailed({ reason: String(err) })));
+    }).pipe(Effect.mapError((error) => new PublishDispatchFailed({ reason: String(error) })));
     const signature = yield* signStandardWebhook({
       body,
       eventId: input.eventId,
@@ -349,7 +349,7 @@ export const deliverStandardWebhook = (input: {
     );
 
     const response = yield* tracedByHost(request, publicHttp.execute(request)).pipe(
-      Effect.mapError((err) => new PublishDispatchFailed({ reason: String(err) })),
+      Effect.mapError((error) => new PublishDispatchFailed({ reason: String(error) })),
     );
 
     if (response.status < 200 || response.status >= 300) {

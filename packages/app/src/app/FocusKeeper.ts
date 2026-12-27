@@ -1,3 +1,4 @@
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 
@@ -131,7 +132,7 @@ const installFocusKeeper = (page: Document): (() => void) => {
   };
 
   const observer = new MutationObserver(() => {
-    if (history.length > 0 && page.activeElement === page.body) {
+    if (Array.isReadonlyArrayNonEmpty(history) && page.activeElement === page.body) {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(restore);
     }

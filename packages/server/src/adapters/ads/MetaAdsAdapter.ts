@@ -80,13 +80,13 @@ export const parseMetaAdAccountUsage = (
   if (rawHeader === null || rawHeader === undefined || rawHeader.trim().length === 0) {
     return { maxPct: 0, regainAccessMinutes: 0, throttle: false };
   }
-  const decoded = Schema.decodeOption(MetaBucuHeaderSchema)(rawHeader);
-  if (decoded._tag === "None") {
+  const maybeUsageByAccount = Schema.decodeOption(MetaBucuHeaderSchema)(rawHeader);
+  if (maybeUsageByAccount._tag === "None") {
     return { maxPct: 0, regainAccessMinutes: 0, throttle: false };
   }
   let maxPct = 0;
   let regainAccessMinutes = 0;
-  for (const entries of Object.values(decoded.value)) {
+  for (const entries of Object.values(maybeUsageByAccount.value)) {
     for (const entry of entries) {
       maxPct = Math.max(
         maxPct,
@@ -160,11 +160,15 @@ const parseMetaDailyBudget = (raw: string | undefined, currency: string): number
 
 const normalizeMetaAccountId = (raw: string): string => raw.trim().replace(/^act_/u, "");
 
-const verifyMetaCampaignOwnership = (
-  campaignAccountId: string | undefined,
-  expectedAccountId: string,
-  campaignId: string,
-): Effect.Effect<void, AdAdapterError> => {
+const verifyMetaCampaignOwnership = ({
+  campaignAccountId,
+  expectedAccountId,
+  campaignId,
+}: {
+  readonly campaignAccountId: string | undefined;
+  readonly expectedAccountId: string;
+  readonly campaignId: string;
+}): Effect.Effect<void, AdAdapterError> => {
   if (
     campaignAccountId === undefined ||
     normalizeMetaAccountId(campaignAccountId) !== normalizeMetaAccountId(expectedAccountId)
@@ -197,24 +201,27 @@ type MetaInsightsRow = NonNullable<
 
 const collectMetaInsightRows = (
   httpClient: HttpClient.HttpClient,
-  creds: MetaCredsLayer,
+  credentials: MetaCredsLayer,
   request: Parameters<typeof listAdAccountInsights.pages>[0],
 ): Effect.Effect<readonly MetaInsightsRow[], AdAdapterError> =>
   listAdAccountInsights.pages(request).pipe(
     Stream.runCollect,
     Effect.map((pages) => pages.flatMap((page) => page.data ?? [])),
-    Effect.provide(creds),
+    Effect.provide(credentials),
     Effect.provideService(HttpClient.HttpClient, httpClient),
-    Effect.mapError((err) => classifyAdAdapterError("meta", err)),
+    Effect.mapError((error) => classifyAdAdapterError("meta", error)),
   );
 
 const extractMetaActionMetrics = (
   row: MetaInsightsRow,
-  conversionAction: string,
-  currency: string,
+  { conversionAction, currency }: { readonly conversionAction: string; readonly currency: string },
 ) => {
-  const matchingAction = (row.actions ?? []).find((a) => a.action_type === conversionAction);
-  const matchingValue = (row.action_values ?? []).find((a) => a.action_type === conversionAction);
+  const matchingAction = (row.actions ?? []).find(
+    (action) => action.action_type === conversionAction,
+  );
+  const matchingValue = (row.action_values ?? []).find(
+    (action) => action.action_type === conversionAction,
+  );
 
   return {
     conversionValueMinorUnits: toMetaMinorUnits(matchingValue?.value, currency),
@@ -241,11 +248,10 @@ const buildMetaDailyRow = (input: {
     return [];
   }
 
-  const { conversionValueMinorUnits, conversions } = extractMetaActionMetrics(
-    input.row,
-    input.conversionAction,
-    input.currency,
-  );
+  const { conversionValueMinorUnits, conversions } = extractMetaActionMetrics(input.row, {
+    conversionAction: input.conversionAction,
+    currency: input.currency,
+  });
 
   return [
     {
@@ -268,7 +274,7 @@ const buildMetaDailyRow = (input: {
 
 const attachMetaBoostEntities = (
   httpClient: HttpClient.HttpClient,
-  creds: MetaCredsLayer,
+  credentials: MetaCredsLayer,
   input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0],
   campaignId: string,
   boostDailyBudgetCents: number,
@@ -278,7 +284,7 @@ const attachMetaBoostEntities = (
   Effect.gen(function* () {
     const adSetRes = yield* runAdDistilled(
       "meta",
-      creds,
+      credentials,
       httpClient,
       createAdAccountAdsets({
         ad_account_id: input.credentials.externalAccountId,
@@ -294,8 +300,8 @@ const attachMetaBoostEntities = (
       }).pipe(MetaRetry.none),
     ).pipe(Effect.tapError(cleanupCampaign));
 
-    const parsedAdSetId = Schema.decodeUnknownOption(Schema.String)(adSetRes["id"]);
-    const adSetId = parsedAdSetId._tag === "Some" ? parsedAdSetId.value : undefined;
+    const maybeAdSetId = Schema.decodeUnknownOption(Schema.String)(adSetRes["id"]);
+    const adSetId = maybeAdSetId._tag === "Some" ? maybeAdSetId.value : undefined;
     if (adSetId === undefined || adSetId.length === 0) {
       yield* cleanupCampaign();
 
@@ -308,7 +314,7 @@ const attachMetaBoostEntities = (
 
     const creativeRes = yield* runAdDistilled(
       "meta",
-      creds,
+      credentials,
       httpClient,
       createAdAccountAdcreatives({
         ad_account_id: input.credentials.externalAccountId,
@@ -330,7 +336,7 @@ const attachMetaBoostEntities = (
 
     yield* runAdDistilled(
       "meta",
-      creds,
+      credentials,
       httpClient,
       createAdAccountAds({
         ad_account_id: input.credentials.externalAccountId,
@@ -344,7 +350,7 @@ const attachMetaBoostEntities = (
 
 const createPausedMetaCampaign = (
   httpClient: HttpClient.HttpClient,
-  creds: MetaCredsLayer,
+  credentials: MetaCredsLayer,
   input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0],
 ) =>
   Effect.gen(function* () {
@@ -366,7 +372,7 @@ const createPausedMetaCampaign = (
 
     const created = yield* runAdDistilled(
       "meta",
-      creds,
+      credentials,
       httpClient,
       createAdAccountCampaigns({
         ad_account_id: input.credentials.externalAccountId,
@@ -393,7 +399,7 @@ const createPausedMetaCampaign = (
     const cleanupCampaign = () =>
       updateCampaign({ campaign_id: newId, status: "DELETED" }).pipe(
         MetaRetry.none,
-        Effect.provide(creds),
+        Effect.provide(credentials),
         Effect.provideService(HttpClient.HttpClient, httpClient),
         Effect.ignore,
       );
@@ -405,7 +411,7 @@ const createPausedMetaCampaign = (
     ) {
       yield* attachMetaBoostEntities(
         httpClient,
-        creds,
+        credentials,
         input,
         newId,
         boostDailyBudgetCents,
@@ -416,7 +422,7 @@ const createPausedMetaCampaign = (
 
     const verified = yield* runAdDistilled(
       "meta",
-      creds,
+      credentials,
       httpClient,
       getCampaign({
         campaign_id: newId,
@@ -432,7 +438,7 @@ const createPausedMetaCampaign = (
 
 const applyExistingMetaCampaignUpdate = (
   httpClient: HttpClient.HttpClient,
-  creds: MetaCredsLayer,
+  credentials: MetaCredsLayer,
   input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0],
   before: { readonly daily_budget?: string | undefined; readonly status?: string | undefined },
 ) =>
@@ -457,7 +463,7 @@ const applyExistingMetaCampaignUpdate = (
 
       yield* runAdDistilled(
         "meta",
-        creds,
+        credentials,
         httpClient,
         updateCampaign({
           campaign_id: input.targetRef,
@@ -504,7 +510,7 @@ const applyExistingMetaCampaignUpdate = (
     const nextStatus = input.kind === "pauseCampaign" ? "PAUSED" : "ACTIVE";
     yield* runAdDistilled(
       "meta",
-      creds,
+      credentials,
       httpClient,
       updateCampaign({
         campaign_id: input.targetRef,
@@ -523,12 +529,12 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
     withAdvisoryLock(
       `meta_ads_write:${normalizeMetaAccountId(input.credentials.externalAccountId)}`,
       Effect.gen(function* () {
-        const creds = MetaCredentials.fromAccessToken({
+        const credentials = MetaCredentials.fromAccessToken({
           accessToken: input.credentials.accessToken,
         });
 
         if (input.kind === "createPausedCampaign" || input.kind === "boostOrganicPost") {
-          return yield* createPausedMetaCampaign(httpClient, creds, input);
+          return yield* createPausedMetaCampaign(httpClient, credentials, input);
         }
 
         if (input.kind === "addNegativeKeyword") {
@@ -543,20 +549,20 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
           campaign_id: input.targetRef,
           fields: ["id", "account_id", "status", "daily_budget"],
         }).pipe(
-          Effect.provide(creds),
+          Effect.provide(credentials),
           Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyAdAdapterError("meta", err)),
+          Effect.mapError((error) => classifyAdAdapterError("meta", error)),
         );
 
-        yield* verifyMetaCampaignOwnership(
-          before.account_id,
-          input.credentials.externalAccountId,
-          input.targetRef,
-        );
+        yield* verifyMetaCampaignOwnership({
+          campaignAccountId: before.account_id,
+          expectedAccountId: input.credentials.externalAccountId,
+          campaignId: input.targetRef,
+        });
 
         const { expectedValue, previousValueSnapshot } = yield* applyExistingMetaCampaignUpdate(
           httpClient,
-          creds,
+          credentials,
           input,
           before,
         );
@@ -565,9 +571,9 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
           campaign_id: input.targetRef,
           fields: ["id", "account_id", "status", "daily_budget"],
         }).pipe(
-          Effect.provide(creds),
+          Effect.provide(credentials),
           Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.mapError((err) => classifyAdAdapterError("meta", err)),
+          Effect.mapError((error) => classifyAdAdapterError("meta", error)),
         );
 
         const liveVerifiedValue =
@@ -587,15 +593,15 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
         };
       }),
     ).pipe(
-      Effect.mapError((err) =>
-        Schema.is(AdAdapterError)(err) ? err : classifyAdAdapterError("meta", err),
+      Effect.mapError((error) =>
+        Schema.is(AdAdapterError)(error) ? error : classifyAdAdapterError("meta", error),
       ),
       Effect.tapError(recordAdAdapterErrorMetric),
     ),
 
   fetchRunningBudgets: Effect.fn(function* (credentials) {
     const currency = yield* requireAdCurrency("meta", credentials.currency);
-    const creds = MetaCredentials.fromAccessToken({
+    const credentialsLayer = MetaCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });
     const request = {
@@ -619,9 +625,9 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
       ],
       { concurrency: 2 },
     ).pipe(
-      Effect.provide(creds),
+      Effect.provide(credentialsLayer),
       Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyAdAdapterError("meta", err)),
+      Effect.mapError((error) => classifyAdAdapterError("meta", error)),
     );
     const campaigns = campaignPages.flatMap((page) => page.data ?? []);
     const adSets = adSetPages.flatMap((page) => page.data ?? []);
@@ -639,16 +645,16 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
   }, Effect.tapError(recordAdAdapterErrorMetric)),
 
   fetchAccountCurrency: Effect.fn(function* (credentials) {
-    const creds = MetaCredentials.fromAccessToken({
+    const credentialsLayer = MetaCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });
     const account = yield* getAdAccount({
       ad_account_id: credentials.externalAccountId,
       fields: ["currency"],
     }).pipe(
-      Effect.provide(creds),
+      Effect.provide(credentialsLayer),
       Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError((err) => classifyAdAdapterError("meta", err)),
+      Effect.mapError((error) => classifyAdAdapterError("meta", error)),
     );
 
     return normalizeAdCurrency(account.currency) ?? null;
@@ -677,12 +683,12 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
     credentials,
   }) {
     const currency = yield* requireAdCurrency("meta", credentials.currency);
-    const creds = MetaCredentials.fromAccessToken({
+    const credentialsLayer = MetaCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });
 
     // Archived and deleted campaigns are never in this list: `fetchMonthSpend` counts them.
-    const rows = yield* collectMetaInsightRows(httpClient, creds, {
+    const rows = yield* collectMetaInsightRows(httpClient, credentialsLayer, {
       action_attribution_windows: toMetaAttributionWindows(attributionWindow),
       ad_account_id: credentials.externalAccountId,
       date_preset: "this_month",
@@ -705,11 +711,10 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
         return [];
       }
 
-      const { conversionValueMinorUnits, conversions } = extractMetaActionMetrics(
-        row,
+      const { conversionValueMinorUnits, conversions } = extractMetaActionMetrics(row, {
         conversionAction,
         currency,
-      );
+      });
 
       return [
         {
@@ -736,13 +741,13 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
     since,
     until,
   }) {
-    const range = yield* validateDailyMetricRange("meta", since, until);
+    const range = yield* validateDailyMetricRange("meta", { since, until });
     const currency = yield* requireAdCurrency("meta", credentials.currency);
-    const creds = MetaCredentials.fromAccessToken({
+    const credentialsLayer = MetaCredentials.fromAccessToken({
       accessToken: credentials.accessToken,
     });
 
-    const rows = yield* collectMetaInsightRows(httpClient, creds, {
+    const rows = yield* collectMetaInsightRows(httpClient, credentialsLayer, {
       action_attribution_windows: toMetaAttributionWindows(attributionWindow),
       ad_account_id: credentials.externalAccountId,
       fields: [
@@ -785,11 +790,11 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
         fields: ["id", "account_id", "status", "daily_budget"],
       }),
     );
-    yield* verifyMetaCampaignOwnership(
-      campaign.account_id,
-      credentials.externalAccountId,
-      targetRef,
-    );
+    yield* verifyMetaCampaignOwnership({
+      campaignAccountId: campaign.account_id,
+      expectedAccountId: credentials.externalAccountId,
+      campaignId: targetRef,
+    });
 
     return {
       active: campaign.status === "ACTIVE",
@@ -802,7 +807,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
     withAdvisoryLock(
       `meta_ads_write:${normalizeMetaAccountId(input.credentials.externalAccountId)}`,
       Effect.gen(function* () {
-        const creds = MetaCredentials.fromAccessToken({
+        const credentials = MetaCredentials.fromAccessToken({
           accessToken: input.credentials.accessToken,
         });
 
@@ -819,17 +824,20 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
           const existing = yield* getCampaign({
             campaign_id: createdCampaignId,
             fields: ["id", "account_id"],
-          }).pipe(Effect.provide(creds), Effect.provideService(HttpClient.HttpClient, httpClient));
-
-          yield* verifyMetaCampaignOwnership(
-            existing.account_id,
-            input.credentials.externalAccountId,
-            createdCampaignId,
+          }).pipe(
+            Effect.provide(credentials),
+            Effect.provideService(HttpClient.HttpClient, httpClient),
           );
+
+          yield* verifyMetaCampaignOwnership({
+            campaignAccountId: existing.account_id,
+            expectedAccountId: input.credentials.externalAccountId,
+            campaignId: createdCampaignId,
+          });
 
           yield* runAdDistilled(
             "meta",
-            creds,
+            credentials,
             httpClient,
             updateCampaign({
               campaign_id: createdCampaignId,
@@ -842,7 +850,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
 
         const existing = yield* runAdDistilled(
           "meta",
-          creds,
+          credentials,
           httpClient,
           getCampaign({
             campaign_id: input.targetRef,
@@ -850,26 +858,25 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
           }),
         );
 
-        yield* verifyMetaCampaignOwnership(
-          existing.account_id,
-          input.credentials.externalAccountId,
-          input.targetRef,
-        );
+        yield* verifyMetaCampaignOwnership({
+          campaignAccountId: existing.account_id,
+          expectedAccountId: input.credentials.externalAccountId,
+          campaignId: input.targetRef,
+        });
 
         if (/^\d+$/u.test(input.previousValueSnapshot)) {
           const prevCents = Number.parseInt(input.previousValueSnapshot, 10);
           if (input.maxDailyBudgetCents !== undefined) {
             const currency = yield* requireAdCurrency("meta", input.credentials.currency);
-            yield* requireRollbackWithinLimit(
-              "meta",
-              metaAmountToMinorUnits(prevCents, currency),
-              input.maxDailyBudgetCents,
+            yield* requireRollbackWithinLimit("meta", {
+              restoredDailyBudgetCents: metaAmountToMinorUnits(prevCents, currency),
+              maxDailyBudgetCents: input.maxDailyBudgetCents,
               currency,
-            );
+            });
           }
           yield* runAdDistilled(
             "meta",
-            creds,
+            credentials,
             httpClient,
             updateCampaign({
               campaign_id: input.targetRef,
@@ -883,16 +890,15 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
         if (input.previousValueSnapshot === "ACTIVE" || input.previousValueSnapshot === "PAUSED") {
           if (input.previousValueSnapshot === "ACTIVE" && input.maxDailyBudgetCents !== undefined) {
             const currency = yield* requireAdCurrency("meta", input.credentials.currency);
-            yield* requireRollbackWithinLimit(
-              "meta",
-              parseMetaDailyBudget(existing.daily_budget, currency),
-              input.maxDailyBudgetCents,
+            yield* requireRollbackWithinLimit("meta", {
+              restoredDailyBudgetCents: parseMetaDailyBudget(existing.daily_budget, currency),
+              maxDailyBudgetCents: input.maxDailyBudgetCents,
               currency,
-            );
+            });
           }
           yield* runAdDistilled(
             "meta",
-            creds,
+            credentials,
             httpClient,
             updateCampaign({
               campaign_id: input.targetRef,
@@ -910,8 +916,8 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
         });
       }),
     ).pipe(
-      Effect.mapError((err) =>
-        Schema.is(AdAdapterError)(err) ? err : classifyAdAdapterError("meta", err),
+      Effect.mapError((error) =>
+        Schema.is(AdAdapterError)(error) ? error : classifyAdAdapterError("meta", error),
       ),
       Effect.tapError(recordAdAdapterErrorMetric),
     ),

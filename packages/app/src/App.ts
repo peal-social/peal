@@ -1,5 +1,6 @@
 import type { PealNavItem, PealSettingsNavItem } from "@peal/ui/app";
-import { AppShell, cx, PealCommandPalette, PealToastStack } from "@peal/ui/app";
+import { appShell, cx, pealCommandPalette, pealToastStack } from "@peal/ui/app";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -63,8 +64,8 @@ import {
 } from "./app/views/AppWorkspaceRouter.ts";
 import { workspaceToastAction, workspaceToastsOf } from "./app/WorkspaceToasts.ts";
 import { makeDefaultComposerDraft } from "./features/composer/ComposerView.ts";
-import { OnboardingBanner } from "./features/onboarding/OnboardingBanner.ts";
-import { AnalyticsConsentBanner } from "./features/privacy/AnalyticsConsentBanner.ts";
+import { onboardingBanner } from "./features/onboarding/OnboardingBanner.ts";
+import { analyticsConsentBanner } from "./features/privacy/AnalyticsConsentBanner.ts";
 import type { PublishViewMode } from "./features/publish/PublishView.ts";
 import { defaultWebhookEvents } from "./features/settings/WebhookEventCatalog.ts";
 import {} from "./features/settings/WorkspaceSettingsViews.ts";
@@ -90,8 +91,10 @@ export { AppMessage };
 
 const isOnboardingBannerVisible = (
   route: AppRoute,
-  sampleDataActive: boolean,
-  isDemoMode: boolean,
+  {
+    isDemoMode,
+    sampleDataActive,
+  }: { readonly isDemoMode: boolean; readonly sampleDataActive: boolean },
 ): boolean => {
   const showBannerRoute =
     route._tag === "Demo" ||
@@ -419,7 +422,7 @@ export const App = Html.component({
       );
     }
 
-    return startupCommands.length > 0
+    return Array.isReadonlyArrayNonEmpty(startupCommands)
       ? $.set(initialModel).run(...startupCommands)
       : $.set(initialModel);
   },
@@ -631,10 +634,10 @@ export const App = Html.component({
         : []),
     ];
 
-    const ctx = { model, runtimeHostPrefix, runtimeMcpUrl, workspace };
+    const context = { model, runtimeHostPrefix, runtimeMcpUrl, workspace };
 
     return h.div.class(cx("min-h-screen", isDark && "dark")).children(
-      AppShell(h, {
+      appShell(h, {
         activeNav,
         activeSettingsNav,
         activeWorkspace: {
@@ -647,19 +650,22 @@ export const App = Html.component({
         backToWorkspaceHref: overviewHref,
         children: [
           shouldShowAnalyticsConsentBanner(model) &&
-            AnalyticsConsentBanner(h, {
+            analyticsConsentBanner(h, {
               onAccept: AppMessage.ChoseAnalyticsConsent({ choice: "granted" }),
               onDecline: AppMessage.ChoseAnalyticsConsent({ choice: "declined" }),
               showCookiePolicyLink: model.serverBillingEnabled === true,
             }),
           h.div.class("space-y-6").children(
-            isOnboardingBannerVisible(model.route, workspace.sampleDataActive, model.isDemoMode) &&
-              OnboardingBanner(h, {
+            isOnboardingBannerVisible(model.route, {
+              isDemoMode: model.isDemoMode,
+              sampleDataActive: workspace.sampleDataActive,
+            }) &&
+              onboardingBanner(h, {
                 demoMode: model.isDemoMode,
                 onDismissSampleBanner: AppMessage.DismissedSampleBanner(),
                 onSignIn: AppMessage.NavigatedToLogin(),
               }),
-            renderMainWorkspaceRoute(h, ctx),
+            renderMainWorkspaceRoute(h, context),
           ),
         ],
         expiringConnectionsCount: expiringConnections,
@@ -682,23 +688,23 @@ export const App = Html.component({
         settingsNavItems,
         sidebarMode,
         workspaceMenuOpen: model.workspaceMenuOpen,
-        workspaces: model.snapshot.workspaces.map((ws) => ({
-          id: ws.id,
-          logoColor: ws.logoColor,
-          logoInitials: ws.logoInitials,
-          name: ws.name,
-          slug: ws.slug,
+        workspaces: model.snapshot.workspaces.map((workspace) => ({
+          id: workspace.id,
+          logoColor: workspace.logoColor,
+          logoInitials: workspace.logoInitials,
+          name: workspace.name,
+          slug: workspace.slug,
         })),
       }),
-      renderWorkspaceModals(h, ctx),
-      PealCommandPalette(h, {
+      renderWorkspaceModals(h, context),
+      pealCommandPalette(h, {
         items: buildAppCommandItems(model, workspace, isDark, expiringConnections),
         onChangeQuery: (query) => AppMessage.ChangedCommandQuery({ query }),
         onClose: AppMessage.ClosedOverlays(),
         open: model.commandPaletteOpen,
         query: model.commandQuery,
       }),
-      PealToastStack(h, {
+      pealToastStack(h, {
         aboveFooter: model.route._tag === "PublishNew" || model.route._tag === "PublishPost",
         onAction: workspaceToastAction,
         onDismiss: (id) => AppMessage.DismissedToast({ id }),

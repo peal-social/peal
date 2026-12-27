@@ -26,7 +26,7 @@ const appLayer = (url: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_clickwrap", "ws_free"),
+    makeAppPersistenceLayer({ userId: "user_clickwrap", workspaceId: "ws_free" }),
   );
 
 const makeRuntimeConfig = (options: {
@@ -342,11 +342,11 @@ describe("Affirmative clickwrap consent on signup and pre-checkout", () => {
           sections: { failed: [], loaded: ["entitlements" as const] },
         };
         yield* liveBrowser("/northstar/settings/billing");
-        const s = yield* Story.make(App, {
+        const story = yield* Story.make(App, {
           route: AppRoute.SettingsBilling({ params: { workspace: "northstar" } }),
         }).pipe(Effect.provide(appLayer("/northstar/settings/billing")));
-        s.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-        s.resolve(LoadBrowserSessionCommand.make({}), {
+        story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
+        story.resolve(LoadBrowserSessionCommand.make({}), {
           billingEnabled: true,
           oauthProviders: null,
           runtimeConfig: makeRuntimeConfig({
@@ -369,25 +369,25 @@ describe("Affirmative clickwrap consent on signup and pre-checkout", () => {
           sessions: [],
           workspaces: [freeWorkspace],
         });
-        s.loaded("persistedWorkspace", s.model.snapshot);
+        story.loaded("persistedWorkspace", story.model.snapshot);
 
-        s.send(AppMessage.ChangedPlanTier({ tier: "agency" }));
-        expect(s.model.activeModal).toBe("confirmCheckout");
-        expect(s.model.checkoutConfirmTier).toBe("agency");
-        expect(s.model.checkoutTermsAccepted).toBe(false);
+        story.send(AppMessage.ChangedPlanTier({ tier: "agency" }));
+        expect(story.model.activeModal).toBe("confirmCheckout");
+        expect(story.model.checkoutConfirmTier).toBe("agency");
+        expect(story.model.checkoutTermsAccepted).toBe(false);
 
         // Must remain open and emit zero commands until accepted.
-        s.send(AppMessage.ConfirmedCheckoutPlan());
-        expect(s.model.activeModal).toBe("confirmCheckout");
+        story.send(AppMessage.ConfirmedCheckoutPlan());
+        expect(story.model.activeModal).toBe("confirmCheckout");
 
-        s.send(AppMessage.ToggledCheckoutTermsAccepted());
-        expect(s.model.checkoutTermsAccepted).toBe(true);
+        story.send(AppMessage.ToggledCheckoutTermsAccepted());
+        expect(story.model.checkoutTermsAccepted).toBe(true);
 
-        s.send(AppMessage.ConfirmedCheckoutPlan());
-        expect(s.model.activeModal).toBe("none");
-        expect(s.model.checkoutTermsAccepted).toBe(false);
+        story.send(AppMessage.ConfirmedCheckoutPlan());
+        expect(story.model.activeModal).toBe("none");
+        expect(story.model.checkoutTermsAccepted).toBe(false);
 
-        s.resolve(
+        story.resolve(
           StartBillingCheckoutCommand.make({
             termsAcceptedVersion: CURRENT_TERMS_VERSION,
             tier: "agency",
@@ -396,7 +396,7 @@ describe("Affirmative clickwrap consent on signup and pre-checkout", () => {
           }),
           { error: null, ok: true as const },
         );
-        s.resolve(HydrateWorkspaceCommand, {
+        story.resolve(HydrateWorkspaceCommand, {
           error: null,
           failedSections: [],
           loadedSections: [],

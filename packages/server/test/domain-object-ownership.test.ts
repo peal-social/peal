@@ -8,9 +8,12 @@ import {
 } from "../src/runtime/DomainObjectOwnership.ts";
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+
 const stateRow = (state: { readonly [field: string]: Schema.Json }) =>
   new Map([["meta", encodeJson({ state, version: 1 })]]);
+
 const owned = (workspaceId: string) => stateRow({ _tag: "Existing", workspaceId });
+
 const none = new Map<string, string>();
 
 describe("domainObjectBelongsToWorkspace", () => {

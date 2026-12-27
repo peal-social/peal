@@ -148,9 +148,15 @@ const isRouteNotFound = (cause: Cause.Cause<unknown>): boolean => {
 
 const buildAssetResponse = (
   bytes: Uint8Array,
-  contentType: string,
-  cacheControl: string,
-  encoding: "br" | "identity",
+  {
+    contentType,
+    cacheControl,
+    encoding,
+  }: {
+    readonly contentType: string;
+    readonly cacheControl: string;
+    readonly encoding: "br" | "identity";
+  },
 ): HttpServerResponse.HttpServerResponse => {
   let response = HttpServerResponse.uint8Array(bytes, {
     contentType,
@@ -207,7 +213,11 @@ export const StaticAppSpaRoutes = HttpRouter.use(
     const indexBrResponse =
       indexBrBytes === null
         ? null
-        : buildAssetResponse(indexBrBytes, "text/html; charset=utf-8", "no-cache", "br");
+        : buildAssetResponse(indexBrBytes, {
+            contentType: "text/html; charset=utf-8",
+            cacheControl: "no-cache",
+            encoding: "br",
+          });
 
     const getIndexResponse = (useBrotli: boolean): HttpServerResponse.HttpServerResponse =>
       useBrotli && indexBrResponse !== null ? indexBrResponse : indexResponse;
@@ -223,11 +233,19 @@ export const StaticAppSpaRoutes = HttpRouter.use(
 
     const loadCachedAsset = (
       cacheKey: string,
-      filePath: string,
-      contentType: string,
-      cacheControl: string,
-      encoding: "br" | "identity",
-      isInsideDist: boolean,
+      {
+        filePath,
+        contentType,
+        cacheControl,
+        encoding,
+        isInsideDist,
+      }: {
+        readonly filePath: string;
+        readonly contentType: string;
+        readonly cacheControl: string;
+        readonly encoding: "br" | "identity";
+        readonly isInsideDist: boolean;
+      },
     ) =>
       Effect.gen(function* () {
         const cached = staticAssetCache.get(cacheKey);
@@ -249,7 +267,7 @@ export const StaticAppSpaRoutes = HttpRouter.use(
           return null;
         }
 
-        const response = buildAssetResponse(bytes, contentType, cacheControl, encoding);
+        const response = buildAssetResponse(bytes, { contentType, cacheControl, encoding });
         if (staticAssetCache.size < MAX_STATIC_ASSET_CACHE) {
           staticAssetCache.set(cacheKey, response);
         }
@@ -278,27 +296,25 @@ export const StaticAppSpaRoutes = HttpRouter.use(
           : "public, max-age=3600";
 
         if (useBrotli && !cleanRelative.endsWith(".br")) {
-          const brResponse = yield* loadCachedAsset(
-            `br:${cleanRelative}`,
-            `${candidate}.br`,
+          const brResponse = yield* loadCachedAsset(`br:${cleanRelative}`, {
+            filePath: `${candidate}.br`,
             contentType,
             cacheControl,
-            "br",
+            encoding: "br",
             isInsideDist,
-          );
+          });
           if (brResponse !== null) {
             return brResponse;
           }
         }
 
-        const identityResponse = yield* loadCachedAsset(
-          `identity:${cleanRelative}`,
-          candidate,
+        const identityResponse = yield* loadCachedAsset(`identity:${cleanRelative}`, {
+          filePath: candidate,
           contentType,
           cacheControl,
-          "identity",
+          encoding: "identity",
           isInsideDist,
-        );
+        });
         if (identityResponse !== null) {
           return identityResponse;
         }

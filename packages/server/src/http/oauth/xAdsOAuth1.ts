@@ -66,8 +66,8 @@ export const buildXAdsOAuth1FlowHeader = (input: {
     ];
 
     const queryParams: Array<readonly [string, string]> = [];
-    for (const [k, v] of parsedUrl.searchParams.entries()) {
-      queryParams.push([k, v]);
+    for (const [name, value] of parsedUrl.searchParams.entries()) {
+      queryParams.push([name, value]);
     }
 
     const baseUrl = XAdsOAuth1a.normalizeBaseUrl(parsedUrl);
@@ -79,10 +79,10 @@ export const buildXAdsOAuth1FlowHeader = (input: {
     );
     const signature = yield* XAdsOAuth1a.hmacSha1Base64(signingKey, baseString).pipe(
       Effect.mapError(
-        (err) =>
+        (error) =>
           new XAdsOAuth1Error({
             code: "oauth1_sign_failed",
-            reason: `Failed to sign X Ads OAuth 1.0a request: ${String(err)}`,
+            reason: `Failed to sign X Ads OAuth 1.0a request: ${String(error)}`,
           }),
       ),
     );
@@ -93,7 +93,10 @@ export const buildXAdsOAuth1FlowHeader = (input: {
     ];
 
     return `OAuth ${headerParams
-      .map(([k, v]) => `${XAdsOAuth1a.percentEncode(k)}="${XAdsOAuth1a.percentEncode(v)}"`)
+      .map(
+        ([name, value]) =>
+          `${XAdsOAuth1a.percentEncode(name)}="${XAdsOAuth1a.percentEncode(value)}"`,
+      )
       .join(", ")}`;
   });
 
@@ -118,29 +121,29 @@ export const requestXAdsOAuth1Token = (input: {
       url: X_ADS_REQUEST_TOKEN_URL,
     });
 
-    const req = HttpClientRequest.post(X_ADS_REQUEST_TOKEN_URL).pipe(
+    const request = HttpClientRequest.post(X_ADS_REQUEST_TOKEN_URL).pipe(
       HttpClientRequest.setHeader("authorization", authHeader),
       HttpClientRequest.setHeader("accept", "*/*"),
     );
 
-    const res = yield* input.publicHttp.execute(req).pipe(
+    const response = yield* input.publicHttp.execute(request).pipe(
       Effect.mapError(
-        (err) =>
+        (error) =>
           new XAdsOAuth1Error({
             code: "request_token_failed",
-            reason: `X Ads OAuth 1.0a request_token network error: ${String(err)}`,
+            reason: `X Ads OAuth 1.0a request_token network error: ${String(error)}`,
           }),
       ),
     );
 
-    if (res.status < 200 || res.status >= 300) {
+    if (response.status < 200 || response.status >= 300) {
       return yield* new XAdsOAuth1Error({
         code: "request_token_failed",
-        reason: `X Ads OAuth 1.0a request_token returned HTTP ${String(res.status)}`,
+        reason: `X Ads OAuth 1.0a request_token returned HTTP ${String(response.status)}`,
       });
     }
 
-    const bodyText = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
+    const bodyText = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
     const parsed = new URLSearchParams(bodyText);
     const oauthToken = parsed.get("oauth_token")?.trim() ?? "";
     const oauthTokenSecret = parsed.get("oauth_token_secret")?.trim() ?? "";
@@ -179,29 +182,29 @@ export const exchangeXAdsOAuth1Token = (input: {
       url: X_ADS_ACCESS_TOKEN_URL,
     });
 
-    const req = HttpClientRequest.post(X_ADS_ACCESS_TOKEN_URL).pipe(
+    const request = HttpClientRequest.post(X_ADS_ACCESS_TOKEN_URL).pipe(
       HttpClientRequest.setHeader("authorization", authHeader),
       HttpClientRequest.setHeader("accept", "*/*"),
     );
 
-    const res = yield* input.publicHttp.execute(req).pipe(
+    const response = yield* input.publicHttp.execute(request).pipe(
       Effect.mapError(
-        (err) =>
+        (error) =>
           new XAdsOAuth1Error({
             code: "token_exchange_failed",
-            reason: `X Ads OAuth 1.0a access_token network error: ${String(err)}`,
+            reason: `X Ads OAuth 1.0a access_token network error: ${String(error)}`,
           }),
       ),
     );
 
-    if (res.status < 200 || res.status >= 300) {
+    if (response.status < 200 || response.status >= 300) {
       return yield* new XAdsOAuth1Error({
         code: "token_exchange_failed",
-        reason: `X Ads OAuth 1.0a access_token returned HTTP ${String(res.status)}`,
+        reason: `X Ads OAuth 1.0a access_token returned HTTP ${String(response.status)}`,
       });
     }
 
-    const bodyText = yield* res.text.pipe(Effect.orElseSucceed(() => ""));
+    const bodyText = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
     const parsed = new URLSearchParams(bodyText);
     const finalToken = parsed.get("oauth_token")?.trim() ?? "";
     const finalSecret = parsed.get("oauth_token_secret")?.trim() ?? "";
@@ -263,10 +266,10 @@ export const resolveXAdAccountProfile = (input: {
       Effect.provide(credsLayer),
       Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
       Effect.mapError(
-        (err) =>
+        (error) =>
           new XAdsOAuth1Error({
             code: "profile_lookup_failed",
-            reason: `X Ads account lookup failed: ${String(err)}`,
+            reason: `X Ads account lookup failed: ${String(error)}`,
           }),
       ),
     );
@@ -274,8 +277,8 @@ export const resolveXAdAccountProfile = (input: {
     const accounts = pages
       .flatMap((page) => page.data ?? [])
       .filter(
-        (acct): acct is typeof acct & { readonly id: string } =>
-          acct.id !== undefined && acct.id.length > 0 && acct.deleted !== true,
+        (account): account is typeof account & { readonly id: string } =>
+          account.id !== undefined && account.id.length > 0 && account.deleted !== true,
       );
 
     const primary = accounts[0];
@@ -290,8 +293,8 @@ export const resolveXAdAccountProfile = (input: {
       XAdsRetry.none,
       Effect.provide(credsLayer),
       Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
-      Effect.map((res) => {
-        for (const fi of res.data ?? []) {
+      Effect.map((response) => {
+        for (const fi of response.data ?? []) {
           const normalized = normalizeAdCurrency(fi.currency);
           if (normalized !== undefined) {
             return normalized;

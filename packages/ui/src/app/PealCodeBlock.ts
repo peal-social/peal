@@ -101,18 +101,18 @@ const scanWhile = (
 };
 
 const scanDoubleQuoted = (line: string, start: number): number => {
-  let i = start + 1;
+  let index = start + 1;
 
-  while (i < line.length) {
-    const code = line.charCodeAt(i);
+  while (index < line.length) {
+    const code = line.charCodeAt(index);
     if (code === CHAR_DOUBLE_QUOTE) {
-      return i + 1;
+      return index + 1;
     }
     if (code === CHAR_BACKSLASH) {
-      i += i + 1 < line.length ? 2 : 1;
+      index += index + 1 < line.length ? 2 : 1;
       continue;
     }
-    i += 1;
+    index += 1;
   }
 
   return line.length;
@@ -123,7 +123,10 @@ const scanSingleQuoted = (line: string, start: number): number => {
   return close === -1 ? line.length : close + 1;
 };
 
-const scanNumberStart = (line: string, start: number, boundaryStart: number): number => {
+const scanNumberStart = (
+  line: string,
+  { boundaryStart, start }: { readonly boundaryStart: number; readonly start: number },
+): number => {
   const first = line.charCodeAt(start);
   if (first === CHAR_MINUS) {
     return start + 1 < line.length && isDigit(line.charCodeAt(start + 1)) ? start + 1 : -1;
@@ -150,8 +153,11 @@ const scanExponent = (line: string, pos: number): number => {
     : -1;
 };
 
-const scanNumber = (line: string, start: number, boundaryStart: number): number => {
-  const digitsStart = scanNumberStart(line, start, boundaryStart);
+const scanNumber = (
+  line: string,
+  { boundaryStart, start }: { readonly boundaryStart: number; readonly start: number },
+): number => {
+  const digitsStart = scanNumberStart(line, { boundaryStart, start });
   if (digitsStart === -1) {
     return -1;
   }
@@ -171,9 +177,15 @@ const scanNumber = (line: string, start: number, boundaryStart: number): number 
 
 const matchKeyword = (
   line: string,
-  start: number,
-  boundaryStart: number,
-  keywords: readonly string[],
+  {
+    boundaryStart,
+    keywords,
+    start,
+  }: {
+    readonly boundaryStart: number;
+    readonly keywords: readonly string[];
+    readonly start: number;
+  },
 ): number => {
   if (start > boundaryStart && isWord(line.charCodeAt(start - 1))) {
     return -1;
@@ -190,15 +202,21 @@ const matchKeyword = (
 
 const scanConstant = (
   line: string,
-  start: number,
-  boundaryStart: number,
-  keywords: readonly string[],
+  {
+    boundaryStart,
+    keywords,
+    start,
+  }: {
+    readonly boundaryStart: number;
+    readonly keywords: readonly string[];
+    readonly start: number;
+  },
 ): number => {
   const code = line.charCodeAt(start);
   if (code === CHAR_MINUS || isDigit(code)) {
-    return scanNumber(line, start, boundaryStart);
+    return scanNumber(line, { boundaryStart, start });
   }
-  return matchKeyword(line, start, boundaryStart, keywords);
+  return matchKeyword(line, { boundaryStart, keywords, start });
 };
 
 const pushToken = (
@@ -243,22 +261,22 @@ const scanSpan = (
   tokens: HighlightedToken[],
   matchAt: (index: number) => TokenMatch | undefined,
 ): void => {
-  let i = start;
+  let index = start;
   let plainStart = start;
 
-  while (i < end) {
-    const matched = matchAt(i);
+  while (index < end) {
+    const matched = matchAt(index);
     if (matched === undefined) {
-      i += 1;
+      index += 1;
       continue;
     }
 
     const [matchEnd, kind] = matched;
-    if (i > plainStart) {
-      pushToken(tokens, line.slice(plainStart, i), fallbackKind, surface);
+    if (index > plainStart) {
+      pushToken(tokens, line.slice(plainStart, index), fallbackKind, surface);
     }
-    pushToken(tokens, line.slice(i, matchEnd), kind, surface);
-    i = matchEnd;
+    pushToken(tokens, line.slice(index, matchEnd), kind, surface);
+    index = matchEnd;
     plainStart = matchEnd;
   }
 
@@ -272,18 +290,22 @@ const isJsonKeyFollow = (line: string, afterQuote: number): boolean => {
   return cursor < line.length && line.charCodeAt(cursor) === CHAR_COLON;
 };
 
-const matchJsonToken = (line: string, i: number): TokenMatch | undefined => {
-  if (line.charCodeAt(i) === CHAR_DOUBLE_QUOTE) {
-    const end = scanDoubleQuoted(line, i);
+const matchJsonToken = (line: string, index: number): TokenMatch | undefined => {
+  if (line.charCodeAt(index) === CHAR_DOUBLE_QUOTE) {
+    const end = scanDoubleQuoted(line, index);
     return [end, isJsonKeyFollow(line, end) ? "key" : "string"];
   }
-  const constantEnd = scanConstant(line, i, 0, jsonKeywords);
+  const constantEnd = scanConstant(line, {
+    boundaryStart: 0,
+    keywords: jsonKeywords,
+    start: index,
+  });
   return constantEnd === -1 ? undefined : [constantEnd, "constant"];
 };
 
 const tokenizeJsonLine = (line: string, surface: PealCodeSurface): readonly HighlightedToken[] => {
   const tokens: HighlightedToken[] = [];
-  scanSpan(line, 0, line.length, "plain", surface, tokens, (i) => matchJsonToken(line, i));
+  scanSpan(line, 0, line.length, "plain", surface, tokens, (index) => matchJsonToken(line, index));
   return tokens;
 };
 
@@ -310,10 +332,10 @@ const findTomlSection = (
 };
 
 const findTomlAssignEnd = (line: string): number => {
-  for (let i = 0; i < line.length; i += 1) {
-    const code = line.charCodeAt(i);
+  for (let index = 0; index < line.length; index += 1) {
+    const code = line.charCodeAt(index);
     if (code === CHAR_EQUALS) {
-      return i + 1;
+      return index + 1;
     }
     if (code === CHAR_HASH || code === CHAR_DOUBLE_QUOTE || code === CHAR_SINGLE_QUOTE) {
       return -1;
@@ -329,25 +351,32 @@ const tokenizeTomlSectionName = (
   surface: PealCodeSurface,
   tokens: HighlightedToken[],
 ): void => {
-  scanSpan(line, start, end, "plain", surface, tokens, (i) =>
-    isTomlSectionChar(line.charCodeAt(i))
-      ? [scanWhile(line, i + 1, end, isTomlSectionChar), "entity"]
+  scanSpan(line, start, end, "plain", surface, tokens, (index) =>
+    isTomlSectionChar(line.charCodeAt(index))
+      ? [scanWhile(line, index + 1, end, isTomlSectionChar), "entity"]
       : undefined,
   );
 };
 
-const matchTomlValueToken = (line: string, i: number, start: number): TokenMatch | undefined => {
-  const code = line.charCodeAt(i);
+const matchTomlValueToken = (
+  line: string,
+  { index, start }: { readonly index: number; readonly start: number },
+): TokenMatch | undefined => {
+  const code = line.charCodeAt(index);
   if (code === CHAR_HASH) {
     return [line.length, "comment"];
   }
   if (code === CHAR_DOUBLE_QUOTE) {
-    return [scanDoubleQuoted(line, i), "string"];
+    return [scanDoubleQuoted(line, index), "string"];
   }
   if (code === CHAR_SINGLE_QUOTE) {
-    return [scanSingleQuoted(line, i), "string"];
+    return [scanSingleQuoted(line, index), "string"];
   }
-  const constantEnd = scanConstant(line, i, start, tomlKeywords);
+  const constantEnd = scanConstant(line, {
+    boundaryStart: start,
+    keywords: tomlKeywords,
+    start: index,
+  });
   return constantEnd === -1 ? undefined : [constantEnd, "constant"];
 };
 
@@ -357,8 +386,8 @@ const tokenizeTomlValue = (
   surface: PealCodeSurface,
   tokens: HighlightedToken[],
 ): void => {
-  scanSpan(line, start, line.length, "plain", surface, tokens, (i) =>
-    matchTomlValueToken(line, i, start),
+  scanSpan(line, start, line.length, "plain", surface, tokens, (index) =>
+    matchTomlValueToken(line, { index, start }),
   );
 };
 
@@ -394,18 +423,18 @@ const pushBashDoubleQuoted = (
 ): void => {
   let hasClosingBrace = true;
 
-  scanSpan(text, 0, text.length, "string", surface, tokens, (i) => {
-    if (text.charCodeAt(i) !== CHAR_DOLLAR || i + 1 >= text.length) {
+  scanSpan(text, 0, text.length, "string", surface, tokens, (index) => {
+    if (text.charCodeAt(index) !== CHAR_DOLLAR || index + 1 >= text.length) {
       return undefined;
     }
-    const next = text.charCodeAt(i + 1);
+    const next = text.charCodeAt(index + 1);
     if (isAlphaOrUnderscore(next)) {
-      return [scanWhile(text, i + 2, text.length, isWord), "plain"];
+      return [scanWhile(text, index + 2, text.length, isWord), "plain"];
     }
     if (next !== CHAR_LEFT_BRACE || !hasClosingBrace) {
       return undefined;
     }
-    const close = text.indexOf("}", i + 2);
+    const close = text.indexOf("}", index + 2);
     if (close === -1) {
       hasClosingBrace = false;
       return undefined;
@@ -431,7 +460,7 @@ const scanBashUrlOrMethod = (line: string, start: number): number => {
       return scanWhile(line, start + prefixLen + 1, line.length, isBashWordChar);
     }
   }
-  return matchKeyword(line, start, 0, bashHttpMethods);
+  return matchKeyword(line, { boundaryStart: 0, keywords: bashHttpMethods, start });
 };
 
 type BashTokenResult = readonly [
@@ -442,41 +471,41 @@ type BashTokenResult = readonly [
 
 const scanBashQuotedOrSpecial = (
   line: string,
-  i: number,
+  index: number,
   expectCommand: boolean,
 ): BashTokenResult | undefined => {
-  const code = line.charCodeAt(i);
+  const code = line.charCodeAt(index);
   if (isWhitespace(code)) {
-    return [scanWhile(line, i + 1, line.length, isWhitespace), "plain", false];
+    return [scanWhile(line, index + 1, line.length, isWhitespace), "plain", false];
   }
   if (code === CHAR_HASH) {
     return [line.length, "comment", false];
   }
   if (code === CHAR_DOUBLE_QUOTE) {
-    return [scanDoubleQuoted(line, i), "double-quoted", true];
+    return [scanDoubleQuoted(line, index), "double-quoted", true];
   }
   if (code === CHAR_SINGLE_QUOTE) {
-    return [scanSingleQuoted(line, i), "string", true];
+    return [scanSingleQuoted(line, index), "string", true];
   }
   if (code === CHAR_BACKSLASH) {
-    return i + 1 === line.length
+    return index + 1 === line.length
       ? [line.length, "operator", false]
-      : [i + 1, expectCommand ? "entity" : "plain", true];
+      : [index + 1, expectCommand ? "entity" : "plain", true];
   }
   return undefined;
 };
 
-const scanBashWord = (line: string, i: number, expectCommand: boolean): BashTokenResult => {
-  const flagEnd = scanBashFlag(line, i);
+const scanBashWord = (line: string, index: number, expectCommand: boolean): BashTokenResult => {
+  const flagEnd = scanBashFlag(line, index);
   if (flagEnd !== -1) {
     return [flagEnd, "constant", true];
   }
-  const urlOrMethodEnd = scanBashUrlOrMethod(line, i);
+  const urlOrMethodEnd = scanBashUrlOrMethod(line, index);
   if (urlOrMethodEnd !== -1) {
     return [urlOrMethodEnd, "string", true];
   }
   return [
-    scanWhile(line, i + 1, line.length, isBashWordChar),
+    scanWhile(line, index + 1, line.length, isBashWordChar),
     expectCommand ? "entity" : "plain",
     true,
   ];
@@ -489,20 +518,21 @@ const tokenizeBashLine = (
 ): readonly HighlightedToken[] => {
   const tokens: HighlightedToken[] = [];
   let expectCommand = !isContinuation;
-  let i = 0;
+  let index = 0;
 
-  while (i < line.length) {
+  while (index < line.length) {
     const [end, kind, clearsCommand] =
-      scanBashQuotedOrSpecial(line, i, expectCommand) ?? scanBashWord(line, i, expectCommand);
+      scanBashQuotedOrSpecial(line, index, expectCommand) ??
+      scanBashWord(line, index, expectCommand);
     if (kind === "double-quoted") {
-      pushBashDoubleQuoted(line.slice(i, end), surface, tokens);
+      pushBashDoubleQuoted(line.slice(index, end), surface, tokens);
     } else {
-      pushToken(tokens, line.slice(i, end), kind, surface);
+      pushToken(tokens, line.slice(index, end), kind, surface);
     }
     if (clearsCommand) {
       expectCommand = false;
     }
-    i = end;
+    index = end;
   }
 
   return tokens;
@@ -548,7 +578,7 @@ const buildPreClass = (surface: PealCodeSurface, className: string | undefined):
  * Pure Effect UI syntax-highlighted code block backed by a lightweight linear-time tokenizer.
  * Renders structured DOM token spans with zero raw HTML injection and full SSR/Light/Dark support.
  */
-export const PealCodeBlock = <M>(h: Html.H<M>, options: PealCodeBlockOptions) => {
+export const pealCodeBlock = <M>(h: Html.H<M>, options: PealCodeBlockOptions) => {
   const surface = options.surface ?? "dark";
   const lines = tokenizeCode(options.code, options.lang, surface);
 

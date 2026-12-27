@@ -131,9 +131,9 @@ const startRawHttpServer = (
       }
       resolve({
         close: () =>
-          new Promise<void>((res) => {
+          new Promise<void>((resolveClosed) => {
             server.close(() => {
-              res();
+              resolveClosed();
             });
           }),
         port: addr.port,
@@ -452,7 +452,8 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
           },
           {
             commitPattern: /\/post\/publish\/video\/init/,
-            makeAdapter: (p, h) => makeTikTokAdapter(p, h, { uploadMode: "pull_from_url" }),
+            makeAdapter: (publicHttp, h) =>
+              makeTikTokAdapter(publicHttp, h, { uploadMode: "pull_from_url" }),
             media: [
               { byteSize: 4, mimeType: "video/mp4", url: "https://cdn.peal.example/clip.mp4" },
             ],
@@ -466,12 +467,12 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
             let commitHits = 0;
 
             const fakeLayer = PublicHttpFake(
-              (req) => {
-                const url = new URL(req.url);
-                if (req.method === "GET" && url.pathname.endsWith("/container_1")) {
+              (request) => {
+                const url = new URL(request.url);
+                if (request.method === "GET" && url.pathname.endsWith("/container_1")) {
                   return { body: JSON.stringify({ status: "FINISHED" }), status: 200 };
                 }
-                if (req.method === "GET") {
+                if (request.method === "GET") {
                   return { body: "video-bytes", status: 200 };
                 }
                 if (url.pathname.includes("creator_info/query")) {
@@ -506,7 +507,7 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
               { timeoutMs: 35 },
             );
 
-            const res = yield* Effect.gen(function* () {
+            const result = yield* Effect.gen(function* () {
               const pub = yield* PublicHttp;
               const http = yield* HttpClient.HttpClient;
               const adapter = entry.makeAdapter(pub, http);
@@ -525,7 +526,7 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
                 .pipe(Effect.result);
             }).pipe(Effect.provide(fakeLayer));
 
-            expect(Result.isFailure(res)).toBe(true);
+            expect(Result.isFailure(result)).toBe(true);
             expect(commitHits, `${entry.name} (${mode}) must never retry commit`).toBe(1);
           }
         }
@@ -545,8 +546,8 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
         // Meta Ads campaign create timeout -> exactly 1 POST
         let metaHits = 0;
         const metaLayer = PublicHttpFake(
-          (req) => {
-            if (req.method === "POST") {
+          (request) => {
+            if (request.method === "POST") {
               metaHits += 1;
               return Effect.never;
             }
@@ -572,8 +573,8 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
         // Google Ads mutateCustomersCampaigns timeout -> exactly 1 mutate POST
         let googleMutateHits = 0;
         const googleLayer = PublicHttpFake(
-          (req) => {
-            if (req.url.includes("googleAds:search")) {
+          (request) => {
+            if (request.url.includes("googleAds:search")) {
               return {
                 body: JSON.stringify({
                   results: [
@@ -592,7 +593,7 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
                 status: 200,
               };
             }
-            if (req.url.includes("campaigns:mutate")) {
+            if (request.url.includes("campaigns:mutate")) {
               googleMutateHits += 1;
               return Effect.never;
             }
@@ -618,8 +619,8 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
         // TikTok Ads createSmartPlusCampaign timeout -> exactly 1 POST
         let tiktokHits = 0;
         const tiktokLayer = PublicHttpFake(
-          (req) => {
-            if (req.method === "POST") {
+          (request) => {
+            if (request.method === "POST") {
               tiktokHits += 1;
               return Effect.never;
             }
@@ -646,8 +647,8 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
         // X Ads status update timeout -> exactly 1 PUT
         let xAdsPutHits = 0;
         const xAdsLayer = PublicHttpFake(
-          (req) => {
-            if (req.method === "GET") {
+          (request) => {
+            if (request.method === "GET") {
               return {
                 body: JSON.stringify({
                   data: {
@@ -659,7 +660,7 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
                 status: 200,
               };
             }
-            if (req.method === "PUT") {
+            if (request.method === "PUT") {
               xAdsPutHits += 1;
               return Effect.never;
             }
@@ -695,12 +696,12 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
         // 1. Adapter-level: Instagram container creation 503 returns pre_publish_error (never network_error)
         let containerCalls = 0;
         let publishCalls = 0;
-        const igHttp = PublicHttpFake((req) => {
-          if (req.url.includes("/media_publish")) {
+        const igHttp = PublicHttpFake((request) => {
+          if (request.url.includes("/media_publish")) {
             publishCalls += 1;
             return { body: JSON.stringify({ id: "ig_pub_ok" }), status: 200 };
           }
-          if (req.url.includes("/media") && req.method === "POST") {
+          if (request.url.includes("/media") && request.method === "POST") {
             containerCalls += 1;
             return {
               body: JSON.stringify({ error: { message: "Temporary Graph error" } }),
@@ -799,7 +800,12 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
 
           // Re-arm job due now and run attempt 2: must NOT settle as unconfirmed, must publish!
           const nowMs = yield* Clock.currentTimeMillis;
-          yield* store.failJob(wsId, jobId, "retry now", nowMs - 1_000);
+          yield* store.failJob({
+            workspaceId: wsId,
+            jobId,
+            reason: "retry now",
+            retryAtMs: nowMs - 1_000,
+          });
           const second = yield* runPostDispatchOnce(10);
           expect(second.publishedTargets).toBe(1);
           expect(second.failedTargets).toBe(0);
@@ -817,14 +823,14 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
     () =>
       Effect.gen(function* () {
         let pollCalls = 0;
-        const fakeHttp = PublicHttpFake((req) => {
-          if (req.url.includes("/media_publish")) {
+        const fakeHttp = PublicHttpFake((request) => {
+          if (request.url.includes("/media_publish")) {
             return { body: JSON.stringify({ id: "ig_slow_vid_pub" }), status: 200 };
           }
-          if (req.url.includes("/media") && req.method === "POST") {
+          if (request.url.includes("/media") && request.method === "POST") {
             return { body: JSON.stringify({ id: "ig_slow_container" }), status: 200 };
           }
-          if (req.url.includes("ig_slow_container") && req.method === "GET") {
+          if (request.url.includes("ig_slow_container") && request.method === "GET") {
             pollCalls += 1;
             return {
               body: JSON.stringify({
@@ -884,30 +890,30 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
             currentStatus = okStatus;
             const status = yield* Effect.gen(function* () {
               const http = yield* PublicHttp;
-              const res = yield* http.execute(
+              const response = yield* http.execute(
                 HttpClientRequest.post(`http://127.0.0.1:${String(rawServer.port)}/`),
               );
 
-              return res.status;
+              return response.status;
             }).pipe(Effect.provide(liveLayer));
             expect(status).toBe(okStatus);
           }
 
           for (const badStatus of [600, 999] as const) {
             currentStatus = badStatus;
-            const res = yield* Effect.gen(function* () {
+            const result = yield* Effect.gen(function* () {
               const http = yield* PublicHttp;
               return yield* http.execute(
                 HttpClientRequest.post(`http://127.0.0.1:${String(rawServer.port)}/`),
               );
             }).pipe(Effect.provide(liveLayer), Effect.result);
 
-            expect(Result.isFailure(res)).toBe(true);
-            if (Result.isFailure(res)) {
-              expect(res.failure._tag).toBe("HttpClientError");
-              if (res.failure._tag === "HttpClientError") {
-                expect(res.failure.reason._tag).toBe("TransportError");
-                expect(res.failure.reason.description).toContain(
+            expect(Result.isFailure(result)).toBe(true);
+            if (Result.isFailure(result)) {
+              expect(result.failure._tag).toBe("HttpClientError");
+              if (result.failure._tag === "HttpClientError") {
+                expect(result.failure.reason._tag).toBe("TransportError");
+                expect(result.failure.reason.description).toContain(
                   `out-of-range HTTP status ${String(badStatus)}`,
                 );
               }
@@ -971,8 +977,8 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
 
         // PostDispatchWorker: defect in one tenant's job never interrupts sibling tenant's publish
         const { fullLayer, runtime } = makeDispatchHarness({
-          fakeHttpLayer: PublicHttpFake((req) => {
-            if (req.url.includes("com.atproto.repo.createRecord")) {
+          fakeHttpLayer: PublicHttpFake((request) => {
+            if (request.url.includes("com.atproto.repo.createRecord")) {
               return {
                 body: JSON.stringify({
                   cid: "cid_sibling",
@@ -994,13 +1000,13 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
 
         yield* Effect.gen(function* () {
           const peal = yield* PealApi.Client;
-          const a = yield* setupWorkspaceAndAccount({
+          const tenantA = yield* setupWorkspaceAndAccount({
             externalAccountId: "did:plc:def_a",
             platform: "bluesky",
             socialAccountId: "soc_def_a",
             workspaceId: "ws_def_a",
           });
-          const b = yield* setupWorkspaceAndAccount({
+          const tenantB = yield* setupWorkspaceAndAccount({
             externalAccountId: "did:plc:def_b",
             platform: "bluesky",
             socialAccountId: "soc_def_b",
@@ -1008,24 +1014,24 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
           });
 
           yield* createAndScheduleDuePost({
-            ownerHeaders: a.ownerHeaders,
+            ownerHeaders: tenantA.ownerHeaders,
             parts: [{ mediaIds: [], text: "Tenant A triggers defect" }],
             platform: "bluesky",
             postId: "post_defect_a",
             runtime,
-            socialAccountId: a.socId,
+            socialAccountId: tenantA.socId,
             targetId: "tgt_def_a",
-            workspaceId: a.wsId,
+            workspaceId: tenantA.wsId,
           });
           const { postId: postIdB } = yield* createAndScheduleDuePost({
-            ownerHeaders: b.ownerHeaders,
+            ownerHeaders: tenantB.ownerHeaders,
             parts: [{ mediaIds: [], text: "Tenant B must still publish" }],
             platform: "bluesky",
             postId: "post_defect_b",
             runtime,
-            socialAccountId: b.socId,
+            socialAccountId: tenantB.socId,
             targetId: "tgt_def_b",
-            workspaceId: b.wsId,
+            workspaceId: tenantB.wsId,
           });
 
           const summary = yield* runPostDispatchOnce(10);
@@ -1034,7 +1040,9 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
           expect(summary.retriedJobs).toBe(1);
 
           yield* runtime.control.drain;
-          const viewB = yield* peal.WorkspacePosts.get(b.wsId, { headers: b.ownerHeaders });
+          const viewB = yield* peal.WorkspacePosts.get(tenantB.wsId, {
+            headers: tenantB.ownerHeaders,
+          });
           expect(viewB?.posts[postIdB]?.status).toBe("published");
         }).pipe(Effect.provide(fullLayer));
       }),
@@ -1049,8 +1057,8 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
         let publishHits = 0;
 
         const harnessA = makeDispatchHarness({
-          fakeHttpLayer: PublicHttpFake((req) => {
-            if (req.url.includes("com.atproto.repo.createRecord")) {
+          fakeHttpLayer: PublicHttpFake((request) => {
+            if (request.url.includes("com.atproto.repo.createRecord")) {
               publishHits += 1;
               return {
                 body: JSON.stringify({
@@ -1064,8 +1072,8 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
           }),
           wrapStore: (base) => ({
             ...base,
-            confirmPublishFingerprint: (workspaceId, accountRefId, fingerprint) =>
-              base.confirmPublishFingerprint(workspaceId, accountRefId, fingerprint).pipe(
+            confirmPublishFingerprint: ({ workspaceId, accountRefId, fingerprint }) =>
+              base.confirmPublishFingerprint({ workspaceId, accountRefId, fingerprint }).pipe(
                 Effect.andThen(
                   Effect.suspend(() => {
                     if (crashOnce) {
@@ -1109,7 +1117,12 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
 
           // Attempt 2 runs: hits confirmed fingerprint branch, records published in domain, zero duplicate publish!
           const nowMs = yield* Clock.currentTimeMillis;
-          yield* store.failJob(wsId, jobId, "reclaim", nowMs - 1_000);
+          yield* store.failJob({
+            workspaceId: wsId,
+            jobId,
+            reason: "reclaim",
+            retryAtMs: nowMs - 1_000,
+          });
           const second = yield* runPostDispatchOnce(10);
           expect(second.deduplicatedTargets).toBe(1);
           expect(second.completedJobs).toBe(1);
@@ -1160,7 +1173,7 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
             workspaceId: "ws_d8_b",
           });
           // Claim with 0ms lease so it is immediately expired on final attempt (attempts=1 === maxAttempts=1)
-          const claimed = yield* store.claimDueJobs("publishPost", 10, 0);
+          const claimed = yield* store.claimDueJobs("publishPost", { limit: 10, leaseMs: 0 });
           expect(claimed).toHaveLength(1);
 
           yield* peal.StartPostPublishing(new StartPostPublishing({ postId, workspaceId: wsId }), {
@@ -1191,8 +1204,8 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
       Effect.gen(function* () {
         let failTokenRead = true;
         const { fullLayer, runtime } = makeDispatchHarness({
-          fakeHttpLayer: PublicHttpFake((req) => {
-            if (req.url.includes("com.atproto.repo.createRecord")) {
+          fakeHttpLayer: PublicHttpFake((request) => {
+            if (request.url.includes("com.atproto.repo.createRecord")) {
               return {
                 body: JSON.stringify({
                   cid: "cid_d9",
@@ -1245,7 +1258,12 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
           // Store recovers -> attempt 2 publishes cleanly!
           failTokenRead = false;
           const nowMs = yield* Clock.currentTimeMillis;
-          yield* store.failJob(wsId, jobId, "retry now", nowMs - 1_000);
+          yield* store.failJob({
+            workspaceId: wsId,
+            jobId,
+            reason: "retry now",
+            retryAtMs: nowMs - 1_000,
+          });
           const second = yield* runPostDispatchOnce(10);
           expect(second.publishedTargets).toBe(1);
 
@@ -1336,8 +1354,8 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
 
         let createCount = 0;
         const { fullLayer, runtime } = makeDispatchHarness({
-          fakeHttpLayer: PublicHttpFake((req) => {
-            if (req.url.includes("com.atproto.repo.createRecord")) {
+          fakeHttpLayer: PublicHttpFake((request) => {
+            if (request.url.includes("com.atproto.repo.createRecord")) {
               createCount += 1;
               return {
                 body: JSON.stringify({
@@ -1559,8 +1577,8 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
         }).pipe(Effect.provide(xHarness.fullLayer));
 
         // 2. YouTube quotaExceeded 403 -> rate_limited (NOT network_error, NOT auth_expired)
-        const ytQuotaHttp = PublicHttpFake((req) =>
-          req.method === "GET"
+        const ytQuotaHttp = PublicHttpFake((request) =>
+          request.method === "GET"
             ? { body: "video-bytes", status: 200 }
             : {
                 body: JSON.stringify({
@@ -1607,8 +1625,8 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
         let saveFailCount = 0;
         let refreshCalls = 0;
 
-        const fakeRefreshHttp = PublicHttpFake((req) => {
-          if (req.url.includes("api.x.com/2/oauth2/token")) {
+        const fakeRefreshHttp = PublicHttpFake((request) => {
+          if (request.url.includes("api.x.com/2/oauth2/token")) {
             refreshCalls += 1;
             return Effect.gen(function* () {
               yield* Deferred.succeed(refreshStarted, undefined);
@@ -1712,8 +1730,8 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
         let persistentSaveAttempts = 0;
         let persistentRefreshCalls = 0;
         const persistentFailHarness = makeDispatchHarness({
-          fakeHttpLayer: PublicHttpFake((req) => {
-            if (req.url.includes("api.x.com/2/oauth2/token")) {
+          fakeHttpLayer: PublicHttpFake((request) => {
+            if (request.url.includes("api.x.com/2/oauth2/token")) {
               persistentRefreshCalls += 1;
               return {
                 body: JSON.stringify({

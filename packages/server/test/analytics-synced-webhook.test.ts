@@ -451,9 +451,15 @@ const sampleOrganicPost = (
 
 const sampleDailyPaidRow = (
   network: AdNetwork,
-  externalCampaignId: string,
-  day: string,
-  spendMinorUnits: number,
+  {
+    day,
+    externalCampaignId,
+    spendMinorUnits,
+  }: {
+    readonly day: string;
+    readonly externalCampaignId: string;
+    readonly spendMinorUnits: number;
+  },
 ): DailyAdCampaignMetricRow => ({
   attributionWindow: "1d_view_7d_click",
   campaignName: `Campaign ${externalCampaignId}`,
@@ -485,7 +491,11 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
             fetchPaidDaily: ({ network }) =>
               emitRows
                 ? Effect.succeed([
-                    sampleDailyPaidRow(network, "cmp_unchanged_1", "2026-12-18", 1500),
+                    sampleDailyPaidRow(network, {
+                      day: "2026-12-18",
+                      externalCampaignId: "cmp_unchanged_1",
+                      spendMinorUnits: 1500,
+                    }),
                   ])
                 : Effect.succeed([]),
           });
@@ -515,7 +525,7 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
           yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
             Effect.provide(harness.sharedLayer),
           );
-          const zeroRowJobs = yield* harness.opStore.claimDueJobs("webhookDelivery", 50);
+          const zeroRowJobs = yield* harness.opStore.claimDueJobs("webhookDelivery", { limit: 50 });
           expect(zeroRowJobs).toEqual([]);
 
           // 2. First real write -> emits organic + paid events
@@ -523,14 +533,16 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
           yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
             Effect.provide(harness.sharedLayer),
           );
-          const firstJobs = yield* harness.opStore.claimDueJobs("webhookDelivery", 50);
+          const firstJobs = yield* harness.opStore.claimDueJobs("webhookDelivery", { limit: 50 });
           expect(firstJobs.length).toBe(2);
 
           // 3. Re-sync with identical metrics -> PlatformStore skips unchanged rows (written=0) -> NO new jobs
           yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
             Effect.provide(harness.sharedLayer),
           );
-          const unchangedJobs = yield* harness.opStore.claimDueJobs("webhookDelivery", 50);
+          const unchangedJobs = yield* harness.opStore.claimDueJobs("webhookDelivery", {
+            limit: 50,
+          });
           expect(unchangedJobs).toEqual([]);
         }),
       ),
@@ -599,7 +611,7 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
           const expectedHighestSeq = delta.nextSeq;
           expect(expectedHighestSeq).toBe(5);
 
-          const jobs = yield* harness.opStore.claimDueJobs("webhookDelivery", 50);
+          const jobs = yield* harness.opStore.claimDueJobs("webhookDelivery", { limit: 50 });
           expect(jobs.length).toBe(1);
 
           const job = jobs[0];
@@ -633,7 +645,7 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
 
           // No webhook.queued.* audit row should be written
           const audits = yield* harness.opStore.listAuditEvents(harness.workspaceId, 100);
-          expect(audits.filter((a) => a.action.startsWith("webhook.queued."))).toEqual([]);
+          expect(audits.filter((audit) => audit.action.startsWith("webhook.queued."))).toEqual([]);
         }),
       ),
   );
@@ -647,14 +659,30 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
             fetchPaidDaily: ({ credentials, network }) => {
               if (credentials.externalAccountId === "act_meta_existing") {
                 return Effect.succeed([
-                  sampleDailyPaidRow(network, "meta_cmp_1", "2026-12-17", 2100),
-                  sampleDailyPaidRow(network, "meta_cmp_1", "2026-12-18", 2400),
+                  sampleDailyPaidRow(network, {
+                    day: "2026-12-17",
+                    externalCampaignId: "meta_cmp_1",
+                    spendMinorUnits: 2100,
+                  }),
+                  sampleDailyPaidRow(network, {
+                    day: "2026-12-18",
+                    externalCampaignId: "meta_cmp_1",
+                    spendMinorUnits: 2400,
+                  }),
                 ]);
               }
               if (credentials.externalAccountId === "2222222222") {
                 return Effect.succeed([
-                  sampleDailyPaidRow(network, "google_cmp_1", "2026-12-01", 3300),
-                  sampleDailyPaidRow(network, "google_cmp_1", "2026-12-18", 4100),
+                  sampleDailyPaidRow(network, {
+                    day: "2026-12-01",
+                    externalCampaignId: "google_cmp_1",
+                    spendMinorUnits: 3300,
+                  }),
+                  sampleDailyPaidRow(network, {
+                    day: "2026-12-18",
+                    externalCampaignId: "google_cmp_1",
+                    spendMinorUnits: 4100,
+                  }),
                 ]);
               }
               return Effect.succeed([]);
@@ -716,7 +744,7 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
           const expectedHighestPaidSeq = delta.nextSeq;
           expect(expectedHighestPaidSeq).toBe(5);
 
-          const jobs = yield* harness.opStore.claimDueJobs("webhookDelivery", 50);
+          const jobs = yield* harness.opStore.claimDueJobs("webhookDelivery", { limit: 50 });
           expect(jobs.length).toBe(1);
 
           const job = jobs[0];
@@ -764,7 +792,13 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
             fetchNativePosts: (platform) =>
               Effect.succeed([sampleOrganicPost(platform, "both_post_1", organicLikes)]),
             fetchPaidDaily: ({ network }) =>
-              Effect.succeed([sampleDailyPaidRow(network, "both_cmp_1", "2026-12-18", paidSpend)]),
+              Effect.succeed([
+                sampleDailyPaidRow(network, {
+                  day: "2026-12-18",
+                  externalCampaignId: "both_cmp_1",
+                  spendMinorUnits: paidSpend,
+                }),
+              ]),
           });
 
           yield* connectSocial({
@@ -799,23 +833,29 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
             sinceSeq: 0,
             workspaceId: harness.workspaceId,
           });
-          const organicSeq1 = allDelta.items.find((i) => i.scope === "organic_post")?.deltaSeq;
-          const paidSeq1 = allDelta.items.find((i) => i.scope === "paid_ad")?.deltaSeq;
+          const organicSeq1 = allDelta.items.find(
+            (item) => item.scope === "organic_post",
+          )?.deltaSeq;
+          const paidSeq1 = allDelta.items.find((item) => item.scope === "paid_ad")?.deltaSeq;
           expect(organicSeq1).toBeDefined();
           expect(paidSeq1).toBeDefined();
 
-          const sweep1Jobs = yield* harness.opStore.claimDueJobs("webhookDelivery", 50);
+          const sweep1Jobs = yield* harness.opStore.claimDueJobs("webhookDelivery", { limit: 50 });
           expect(sweep1Jobs.length).toBe(2);
 
-          const sweep1Envelopes = sweep1Jobs.map((j) => ({
-            envelope: decodeAnalyticsSyncedJob(j.payloadJson).envelope,
-            id: j.id,
+          const sweep1Envelopes = sweep1Jobs.map((job) => ({
+            envelope: decodeAnalyticsSyncedJob(job.payloadJson).envelope,
+            id: job.id,
           }));
           const organicEvt = sweep1Envelopes.find(
-            (e) => e.envelope.type === "analytics.synced" && e.envelope.data.kind === "organicPost",
+            (delivery) =>
+              delivery.envelope.type === "analytics.synced" &&
+              delivery.envelope.data.kind === "organicPost",
           );
           const paidEvt = sweep1Envelopes.find(
-            (e) => e.envelope.type === "analytics.synced" && e.envelope.data.kind === "adCampaign",
+            (delivery) =>
+              delivery.envelope.type === "analytics.synced" &&
+              delivery.envelope.data.kind === "adCampaign",
           );
           expect(organicEvt).toBeDefined();
           expect(paidEvt).toBeDefined();
@@ -845,7 +885,7 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
           yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
             Effect.provide(harness.sharedLayer),
           );
-          const sweep2Jobs = yield* harness.opStore.claimDueJobs("webhookDelivery", 50);
+          const sweep2Jobs = yield* harness.opStore.claimDueJobs("webhookDelivery", { limit: 50 });
           expect(sweep2Jobs.length).toBe(1);
           const sweep2Env = decodeAnalyticsSyncedJob(sweep2Jobs[0]?.payloadJson ?? "").envelope;
           expect(sweep2Env.type).toBe("analytics.synced");
@@ -860,7 +900,7 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
           yield* syncWorkspaceMetricsOnce({ workspaceId: harness.workspaceId }).pipe(
             Effect.provide(harness.sharedLayer),
           );
-          const sweep3Jobs = yield* harness.opStore.claimDueJobs("webhookDelivery", 50);
+          const sweep3Jobs = yield* harness.opStore.claimDueJobs("webhookDelivery", { limit: 50 });
           expect(sweep3Jobs.length).toBe(1);
           const sweep3Env = decodeAnalyticsSyncedJob(sweep3Jobs[0]?.payloadJson ?? "").envelope;
           expect(sweep3Env.type).toBe("analytics.synced");
@@ -889,7 +929,13 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
             fetchNativePosts: (platform) =>
               Effect.succeed([sampleOrganicPost(platform, "err_post_1", 10)]),
             fetchPaidDaily: ({ network }) =>
-              Effect.succeed([sampleDailyPaidRow(network, "err_cmp_1", "2026-12-18", 1200)]),
+              Effect.succeed([
+                sampleDailyPaidRow(network, {
+                  day: "2026-12-18",
+                  externalCampaignId: "err_cmp_1",
+                  spendMinorUnits: 1200,
+                }),
+              ]),
             wrapOpStore: (inner) => ({
               ...inner,
               enqueueJob: (job) => {
@@ -991,7 +1037,9 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
           );
           expect(defectWarnings.length).toBe(1);
 
-          const paidJobsAfterDefect = yield* harness.opStore.claimDueJobs("webhookDelivery", 50);
+          const paidJobsAfterDefect = yield* harness.opStore.claimDueJobs("webhookDelivery", {
+            limit: 50,
+          });
           expect(paidJobsAfterDefect.length).toBe(1);
           const paidEnv = decodeAnalyticsSyncedJob(
             paidJobsAfterDefect[0]?.payloadJson ?? "",
@@ -1021,12 +1069,11 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
               ]),
             fetchPaidDaily: ({ credentials, network }) =>
               Effect.succeed([
-                sampleDailyPaidRow(
-                  network,
-                  `${credentials.externalAccountId}_cmp`,
-                  "2026-12-18",
-                  1800,
-                ),
+                sampleDailyPaidRow(network, {
+                  day: "2026-12-18",
+                  externalCampaignId: `${credentials.externalAccountId}_cmp`,
+                  spendMinorUnits: 1800,
+                }),
               ]),
             wrapPlatformStore: (inner) => ({
               ...inner,
@@ -1095,14 +1142,16 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
             Effect.provide(harness.sharedLayer),
           );
 
-          const jobs = yield* harness.opStore.claimDueJobs("webhookDelivery", 50);
+          const jobs = yield* harness.opStore.claimDueJobs("webhookDelivery", { limit: 50 });
           expect(jobs.length).toBe(2);
-          const envelopes = jobs.map((j) => decodeAnalyticsSyncedJob(j.payloadJson).envelope);
+          const envelopes = jobs.map((job) => decodeAnalyticsSyncedJob(job.payloadJson).envelope);
           const org = envelopes.find(
-            (e) => e.type === "analytics.synced" && e.data.kind === "organicPost",
+            (envelope) =>
+              envelope.type === "analytics.synced" && envelope.data.kind === "organicPost",
           );
           const paid = envelopes.find(
-            (e) => e.type === "analytics.synced" && e.data.kind === "adCampaign",
+            (envelope) =>
+              envelope.type === "analytics.synced" && envelope.data.kind === "adCampaign",
           );
           expect(org?.type === "analytics.synced" ? org.data.deltaCursor : null).toBe("40");
           expect(paid?.type === "analytics.synced" ? paid.data.deltaCursor : null).toBe("30");
@@ -1123,7 +1172,9 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
           );
           expect(omitWarnings).toEqual([]);
 
-          const jobsAfterOmit = yield* harness.opStore.claimDueJobs("webhookDelivery", 50);
+          const jobsAfterOmit = yield* harness.opStore.claimDueJobs("webhookDelivery", {
+            limit: 50,
+          });
           expect(jobsAfterOmit).toEqual([]);
         }),
       ),
@@ -1151,7 +1202,13 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
               }
               return Effect.yieldNow.pipe(
                 Effect.andThen(Effect.yieldNow),
-                Effect.as([sampleDailyPaidRow(network, "cmp_healthy_b_1", "2026-12-18", 350)]),
+                Effect.as([
+                  sampleDailyPaidRow(network, {
+                    day: "2026-12-18",
+                    externalCampaignId: "cmp_healthy_b_1",
+                    spendMinorUnits: 350,
+                  }),
+                ]),
               );
             },
             fetchPaidMtd: ({ credentials, network }) => {
@@ -1236,13 +1293,19 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
           expect(delta.items.some((item) => item.scope === "organic_post")).toBe(true);
           expect(delta.items.some((item) => item.scope === "paid_ad")).toBe(true);
 
-          const jobs = yield* harness.opStore.claimDueJobs("webhookDelivery", 50);
+          const jobs = yield* harness.opStore.claimDueJobs("webhookDelivery", { limit: 50 });
           const envelopes = jobs.map((job) => decodeAnalyticsSyncedJob(job.payloadJson).envelope);
           expect(
-            envelopes.filter((e) => e.type === "analytics.synced" && e.data.kind === "organicPost"),
+            envelopes.filter(
+              (envelope) =>
+                envelope.type === "analytics.synced" && envelope.data.kind === "organicPost",
+            ),
           ).toHaveLength(1);
           expect(
-            envelopes.filter((e) => e.type === "analytics.synced" && e.data.kind === "adCampaign"),
+            envelopes.filter(
+              (envelope) =>
+                envelope.type === "analytics.synced" && envelope.data.kind === "adCampaign",
+            ),
           ).toHaveLength(1);
 
           const socialDefectWarn = logCapture.entries.find(
@@ -1275,7 +1338,13 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
           const harness = yield* makeHarness({
             fetchPaidDaily: ({ network }) => {
               dailySyncRan = true;
-              return Effect.succeed([sampleDailyPaidRow(network, "good", "2026-12-18", 700)]);
+              return Effect.succeed([
+                sampleDailyPaidRow(network, {
+                  day: "2026-12-18",
+                  externalCampaignId: "good",
+                  spendMinorUnits: 700,
+                }),
+              ]);
             },
             fetchPaidMtd: ({ network }) =>
               Effect.succeed([
@@ -1342,7 +1411,7 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
           expect(recordedPaid[0]?.conversions).toBe(0);
           expect(recordedPaid[0]?.currency).toBe("USD");
 
-          const jobs = yield* harness.opStore.claimDueJobs("webhookDelivery", 50);
+          const jobs = yield* harness.opStore.claimDueJobs("webhookDelivery", { limit: 50 });
           expect(jobs).toHaveLength(1);
           const firstJob = jobs[0];
           expect(firstJob).toBeDefined();
@@ -1380,15 +1449,15 @@ describe("PR F: analytics.synced webhook emission in MetricsSyncWorker", () => {
             },
             fetchPaidMtd: ({ network }) =>
               Effect.succeed(
-                [Number.NaN, 700, Number.POSITIVE_INFINITY, -50, 12.9].map((spend, idx) => ({
+                [Number.NaN, 700, Number.POSITIVE_INFINITY, -50, 12.9].map((spend, index) => ({
                   attributionWindow: "1d_view_7d_click" as const,
-                  campaignName: `Campaign ${String(idx)}`,
+                  campaignName: `Campaign ${String(index)}`,
                   clicks: 1,
                   conversionAction: "purchase",
                   conversionValueUsdCents: 0,
                   conversions: 0,
                   currency: "USD",
-                  externalCampaignId: `cmp_${String(idx)}`,
+                  externalCampaignId: `cmp_${String(index)}`,
                   impressions: 10,
                   network,
                   spendUsdCents: spend,

@@ -61,8 +61,8 @@ const makeLogCapture = () => {
 
   const logger = Logger.make(({ fiber, logLevel, message }) => {
     const normalized: Record<string, string> = {};
-    for (const [k, v] of Object.entries(fiber.getRef(References.CurrentLogAnnotations))) {
-      normalized[k] = String(v);
+    for (const [key, value] of Object.entries(fiber.getRef(References.CurrentLogAnnotations))) {
+      normalized[key] = String(value);
     }
     entries.push({
       annotations: normalized,
@@ -164,7 +164,14 @@ const makePaidRetentionHarness = () =>
     const ownerId = UserId.make("usr_paid_ret_owner");
     const otherOwnerId = UserId.make("usr_paid_ret_other");
 
-    const createWs = (wsId: WorkspaceId, userId: UserId, slug: string, tokenPrefix: string) =>
+    const createWs = (
+      wsId: WorkspaceId,
+      {
+        slug,
+        tokenPrefix,
+        userId,
+      }: { readonly slug: string; readonly tokenPrefix: string; readonly userId: UserId },
+    ) =>
       Effect.gen(function* () {
         yield* opStore.upsertMembership({
           email: `${slug}@paid-ret.example`,
@@ -199,13 +206,16 @@ const makePaidRetentionHarness = () =>
         return ownerHeaders;
       });
 
-    const ownerHeaders = yield* createWs(workspaceId, ownerId, "paid-ret-1", "tok_pr1");
-    const otherOwnerHeaders = yield* createWs(
-      otherWorkspaceId,
-      otherOwnerId,
-      "paid-ret-2",
-      "tok_pr2",
-    );
+    const ownerHeaders = yield* createWs(workspaceId, {
+      slug: "paid-ret-1",
+      tokenPrefix: "tok_pr1",
+      userId: ownerId,
+    });
+    const otherOwnerHeaders = yield* createWs(otherWorkspaceId, {
+      slug: "paid-ret-2",
+      tokenPrefix: "tok_pr2",
+      userId: otherOwnerId,
+    });
     const sysHeaders = yield* auth.internalSystemHeaders("paid-retention-test");
 
     const seedAdAccount = (input: {
@@ -302,7 +312,7 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
     () =>
       Effect.scoped(
         Effect.gen(function* () {
-          const h = yield* makePaidRetentionHarness();
+          const harness = yield* makePaidRetentionHarness();
 
           const metaDisc = AdAccountId.make("ad_meta_disc");
           const googleDisc = AdAccountId.make("ad_google_disc");
@@ -310,87 +320,91 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
           const metaKeep = AdAccountId.make("ad_meta_keep");
           const otherWsAcct = AdAccountId.make("ad_other_ws");
 
-          yield* h.seedAdAccount({
+          yield* harness.seedAdAccount({
             adAccountId: metaDisc,
             campaignId: AdCampaignId.make("cmp_meta_disc"),
             displayName: "Secret Meta Brand",
             externalAccountId: "act_meta_disc_1",
-            headers: h.ownerHeaders,
+            headers: harness.ownerHeaders,
             network: "meta",
             spendCents: 11_000,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
-          yield* h.seedAdAccount({
+          yield* harness.seedAdAccount({
             adAccountId: googleDisc,
             campaignId: AdCampaignId.make("cmp_google_disc"),
             displayName: "Secret Google Brand",
             externalAccountId: "123-456-7890",
-            headers: h.ownerHeaders,
+            headers: harness.ownerHeaders,
             network: "google",
             spendCents: 22_000,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
-          yield* h.seedAdAccount({
+          yield* harness.seedAdAccount({
             adAccountId: tiktokDisc,
             campaignId: AdCampaignId.make("cmp_tiktok_disc"),
             displayName: "Secret TikTok Brand",
             externalAccountId: "777888999",
-            headers: h.ownerHeaders,
+            headers: harness.ownerHeaders,
             network: "tiktok",
             spendCents: 33_000,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
-          yield* h.seedAdAccount({
+          yield* harness.seedAdAccount({
             adAccountId: metaKeep,
             campaignId: AdCampaignId.make("cmp_meta_keep"),
             displayName: "Active Meta Account",
             externalAccountId: "act_meta_keep_1",
-            headers: h.ownerHeaders,
+            headers: harness.ownerHeaders,
             network: "meta",
             spendCents: 44_000,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
-          yield* h.seedAdAccount({
+          yield* harness.seedAdAccount({
             adAccountId: otherWsAcct,
             campaignId: AdCampaignId.make("cmp_other_ws"),
             displayName: "Other Workspace Account",
             externalAccountId: "act_other_ws_1",
-            headers: h.otherOwnerHeaders,
+            headers: harness.otherOwnerHeaders,
             network: "tiktok",
             spendCents: 55_000,
-            workspaceId: h.otherWorkspaceId,
+            workspaceId: harness.otherWorkspaceId,
           });
 
           // Disconnect one account of each network (Meta, Google, TikTok) and delete their tokens
           for (const acctId of [metaDisc, googleDisc, tiktokDisc]) {
-            yield* h.peal.DisconnectAdAccount(
-              new DisconnectAdAccount({ adAccountId: acctId, workspaceId: h.workspaceId }),
-              { headers: h.ownerHeaders },
+            yield* harness.peal.DisconnectAdAccount(
+              new DisconnectAdAccount({ adAccountId: acctId, workspaceId: harness.workspaceId }),
+              { headers: harness.ownerHeaders },
             );
-            yield* h.vault.deleteCredential(h.workspaceId, acctId);
+            yield* harness.vault.deleteCredential(harness.workspaceId, acctId);
           }
-          yield* h.drain;
+          yield* harness.drain;
 
-          const summary = yield* runScheduledJobRetentionOnce().pipe(Effect.provide(h.sharedLayer));
-          yield* h.drain;
+          const summary = yield* runScheduledJobRetentionOnce().pipe(
+            Effect.provide(harness.sharedLayer),
+          );
+          yield* harness.drain;
 
           expect(summary.domainPaidCampaignsPurged).toBe(3);
           expect(summary.disconnectedAdAccountsScrubbed).toBe(3);
           expect(summary.leftoverAdTokensDeleted).toBe(0);
 
-          const analytics = yield* h.peal.WorkspaceAnalytics.get(h.workspaceId, {
-            headers: h.ownerHeaders,
+          const analytics = yield* harness.peal.WorkspaceAnalytics.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
           });
           expect(Object.keys(analytics?.paidCampaigns ?? {})).toEqual([
             workspacePaidCampaignKey(metaKeep, AdCampaignId.make("cmp_meta_keep")),
           ]);
 
-          const ads = yield* h.peal.WorkspaceAds.get(h.workspaceId, { headers: h.ownerHeaders });
+          const ads = yield* harness.peal.WorkspaceAds.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
+          });
           for (const acctId of [metaDisc, googleDisc, tiktokDisc]) {
             expect(ads?.accounts[acctId]?.status).toBe("disconnected");
             expect(ads?.accounts[acctId]?.displayName).toBe("Disconnected ad account");
             expect(ads?.accounts[acctId]?.currentMonthSpendCents).toBe(0);
-            const aggState = yield* h.adAccounts.get(acctId);
+            const aggState = yield* harness.adAccounts.get(acctId);
             expect(aggState._tag).toBe("Connected");
             if (aggState._tag === "Connected") {
               expect(aggState.displayName).toBe("Disconnected ad account");
@@ -402,16 +416,19 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
           // Active account untouched
           expect(ads?.accounts[metaKeep]?.displayName).toBe("Active Meta Account");
           expect(ads?.accounts[metaKeep]?.currentMonthSpendCents).toBe(44_000);
-          const keepAgg = yield* h.adAccounts.get(metaKeep);
+          const keepAgg = yield* harness.adAccounts.get(metaKeep);
           expect(keepAgg._tag).toBe("Connected");
           if (keepAgg._tag === "Connected") {
             expect(keepAgg.externalAccountId).toBe("act_meta_keep_1");
           }
 
           // Other workspace untouched
-          const otherAnalytics = yield* h.peal.WorkspaceAnalytics.get(h.otherWorkspaceId, {
-            headers: h.otherOwnerHeaders,
-          });
+          const otherAnalytics = yield* harness.peal.WorkspaceAnalytics.get(
+            harness.otherWorkspaceId,
+            {
+              headers: harness.otherOwnerHeaders,
+            },
+          );
           expect(
             otherAnalytics?.paidCampaigns[
               workspacePaidCampaignKey(otherWsAcct, AdCampaignId.make("cmp_other_ws"))
@@ -421,9 +438,9 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
           // Second sweep on the next UTC day does NOT re-scrub already-scrubbed accounts
           yield* TestClock.adjust(Duration.hours(25));
           const summaryDay2 = yield* runScheduledJobRetentionOnce().pipe(
-            Effect.provide(h.sharedLayer),
+            Effect.provide(harness.sharedLayer),
           );
-          yield* h.drain;
+          yield* harness.drain;
           expect(summaryDay2.domainPaidCampaignsPurged).toBe(0);
           expect(summaryDay2.disconnectedAdAccountsScrubbed).toBe(0);
         }),
@@ -435,25 +452,25 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
     () =>
       Effect.scoped(
         Effect.gen(function* () {
-          const h = yield* makePaidRetentionHarness();
+          const harness = yield* makePaidRetentionHarness();
           const leftoverId = AdAccountId.make("ad_leftover_tok");
           const campaignId = AdCampaignId.make("cmp_leftover");
           const nowMs = yield* Clock.currentTimeMillis;
           const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
 
-          yield* h.seedAdAccount({
+          yield* harness.seedAdAccount({
             adAccountId: leftoverId,
             campaignId,
             displayName: "Leftover Token Ads",
             externalAccountId: "act_leftover_1",
-            headers: h.ownerHeaders,
+            headers: harness.ownerHeaders,
             network: "meta",
             spendCents: 9900,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
 
           // Seed a daily `paid_ad` snapshot row in PlatformStore
-          yield* h.platformStore.recordAnalyticsSnapshots(h.workspaceId, [
+          yield* harness.platformStore.recordAnalyticsSnapshots(harness.workspaceId, [
             {
               adAccountId: leftoverId,
               connectionId: null,
@@ -467,12 +484,12 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
           ]);
 
           // Disconnect in domain, then simulate a leftover token whose deletion failed during REST disconnect
-          yield* h.peal.DisconnectAdAccount(
-            new DisconnectAdAccount({ adAccountId: leftoverId, workspaceId: h.workspaceId }),
-            { headers: h.ownerHeaders },
+          yield* harness.peal.DisconnectAdAccount(
+            new DisconnectAdAccount({ adAccountId: leftoverId, workspaceId: harness.workspaceId }),
+            { headers: harness.ownerHeaders },
           );
-          yield* h.drain;
-          yield* h.vault.storeAdCredential({
+          yield* harness.drain;
+          yield* harness.vault.storeAdCredential({
             accountRefId: leftoverId,
             credentials: {
               accessToken: Redacted.make(`tok_${leftoverId}`),
@@ -482,27 +499,29 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
             expiresAtMs: null,
             network: "meta",
             refreshToken: null,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
-          const leftoverTokenBefore = yield* h.opStore.getEncryptedToken(leftoverId);
+          const leftoverTokenBefore = yield* harness.opStore.getEncryptedToken(leftoverId);
           expect(leftoverTokenBefore).not.toBeNull();
 
           // ONE retention run deletes the leftover token FIRST, purges domain data, AND deletes paid_ad rows!
-          const summary = yield* runScheduledJobRetentionOnce().pipe(Effect.provide(h.sharedLayer));
-          yield* h.drain;
+          const summary = yield* runScheduledJobRetentionOnce().pipe(
+            Effect.provide(harness.sharedLayer),
+          );
+          yield* harness.drain;
 
           expect(summary.leftoverAdTokensDeleted).toBe(1);
           expect(summary.domainPaidCampaignsPurged).toBe(1);
           expect(summary.disconnectedAdAccountsScrubbed).toBe(1);
           expect(summary.analyticsSnapshotsPruned).toBe(1);
-          const leftoverTokenAfter = yield* h.opStore.getEncryptedToken(leftoverId);
+          const leftoverTokenAfter = yield* harness.opStore.getEncryptedToken(leftoverId);
           expect(leftoverTokenAfter).toBeNull();
 
-          const remainingSnaps = yield* h.platformStore.listAnalyticsSnapshots({
+          const remainingSnaps = yield* harness.platformStore.listAnalyticsSnapshots({
             adAccountId: leftoverId,
             limit: 50,
             scope: "paid_ad",
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
           expect(remainingSnaps.items).toHaveLength(0);
         }),
@@ -512,33 +531,33 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
   it.effect("deletes nothing when token lookup fails during domain paid retention", () =>
     Effect.scoped(
       Effect.gen(function* () {
-        const h = yield* makePaidRetentionHarness();
+        const harness = yield* makePaidRetentionHarness();
         const capture = makeLogCapture();
         const acctId = AdAccountId.make("ad_err_keep");
         const campId = AdCampaignId.make("cmp_err_keep");
 
-        yield* h.seedAdAccount({
+        yield* harness.seedAdAccount({
           adAccountId: acctId,
           campaignId: campId,
           displayName: "Keep On DB Error",
           externalAccountId: "act_err_keep",
-          headers: h.ownerHeaders,
+          headers: harness.ownerHeaders,
           network: "google",
           spendCents: 12_345,
-          workspaceId: h.workspaceId,
+          workspaceId: harness.workspaceId,
         });
 
         const failingTokensStore = Layer.succeed(OperationalStore, {
-          ...h.opStore,
+          ...harness.opStore,
           listAllAdTokenAccountRefs: Effect.fail(
             new OperationalStoreError({ reason: "Simulated Postgres timeout" }),
           ),
         });
 
         const summary = yield* runScheduledJobRetentionOnce().pipe(
-          Effect.provide([h.sharedLayer, failingTokensStore, capture.layer]),
+          Effect.provide([harness.sharedLayer, failingTokensStore, capture.layer]),
         );
-        yield* h.drain;
+        yield* harness.drain;
 
         expect(summary.domainPaidCampaignsPurged).toBe(0);
         expect(summary.disconnectedAdAccountsScrubbed).toBe(0);
@@ -548,8 +567,8 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
           ),
         ).toBe(true);
 
-        const analytics = yield* h.peal.WorkspaceAnalytics.get(h.workspaceId, {
-          headers: h.ownerHeaders,
+        const analytics = yield* harness.peal.WorkspaceAnalytics.get(harness.workspaceId, {
+          headers: harness.ownerHeaders,
         });
         expect(analytics?.paidCampaigns[workspacePaidCampaignKey(acctId, campId)]?.spendCents).toBe(
           12_345,
@@ -563,7 +582,7 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
     () =>
       Effect.scoped(
         Effect.gen(function* () {
-          const h = yield* makePaidRetentionHarness();
+          const harness = yield* makePaidRetentionHarness();
           const retryAcct = AdAccountId.make("ad_retry_purge");
           const retryCamp = AdCampaignId.make("cmp_retry_purge");
           const pendingViewAcct = AdAccountId.make("ad_pending_view");
@@ -572,24 +591,24 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
           const overlapCamp = AdCampaignId.make("cmp_overlap_sync");
 
           // 1. Disconnected account whose campaign purge will fail on sweep 1
-          yield* h.seedAdAccount({
+          yield* harness.seedAdAccount({
             adAccountId: retryAcct,
             campaignId: retryCamp,
             displayName: "Retry Purge Ads",
             externalAccountId: "act_retry_1",
-            headers: h.ownerHeaders,
+            headers: harness.ownerHeaders,
             network: "meta",
             spendCents: 7000,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
-          yield* h.peal.DisconnectAdAccount(
-            new DisconnectAdAccount({ adAccountId: retryAcct, workspaceId: h.workspaceId }),
-            { headers: h.ownerHeaders },
+          yield* harness.peal.DisconnectAdAccount(
+            new DisconnectAdAccount({ adAccountId: retryAcct, workspaceId: harness.workspaceId }),
+            { headers: harness.ownerHeaders },
           );
-          yield* h.vault.deleteCredential(h.workspaceId, retryAcct);
+          yield* harness.vault.deleteCredential(harness.workspaceId, retryAcct);
 
           // 2. Account with an active token in vault, but NOT yet in WorkspaceAds view -> must be KEPT
-          yield* h.vault.storeAdCredential({
+          yield* harness.vault.storeAdCredential({
             accountRefId: pendingViewAcct,
             credentials: {
               accessToken: Redacted.make("tok_pending_view"),
@@ -599,10 +618,10 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
             expiresAtMs: null,
             network: "google",
             refreshToken: null,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
           const pendingSyncedAtMs = yield* Clock.currentTimeMillis;
-          yield* h.peal.RecordPaidCampaignSnapshot(
+          yield* harness.peal.RecordPaidCampaignSnapshot(
             new RecordPaidCampaignSnapshot({
               row: {
                 adAccountId: pendingViewAcct,
@@ -618,52 +637,58 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
                 spendCents: 2500,
               },
               syncedAt: DateTime.makeUnsafe(pendingSyncedAtMs),
-              workspaceId: h.workspaceId,
+              workspaceId: harness.workspaceId,
             }),
-            { headers: h.sysHeaders },
+            { headers: harness.sysHeaders },
           );
 
           // 3. Account disconnected, then a late overlapping sync writes a campaign row after disconnect
-          yield* h.seedAdAccount({
+          yield* harness.seedAdAccount({
             adAccountId: overlapAcct,
             campaignId: AdCampaignId.make("cmp_initial_overlap"),
             displayName: "Overlap Sync Ads",
             externalAccountId: "act_overlap_1",
-            headers: h.ownerHeaders,
+            headers: harness.ownerHeaders,
             network: "tiktok",
             spendCents: 3000,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
-          yield* h.peal.DisconnectAdAccount(
-            new DisconnectAdAccount({ adAccountId: overlapAcct, workspaceId: h.workspaceId }),
-            { headers: h.ownerHeaders },
+          yield* harness.peal.DisconnectAdAccount(
+            new DisconnectAdAccount({ adAccountId: overlapAcct, workspaceId: harness.workspaceId }),
+            { headers: harness.ownerHeaders },
           );
-          yield* h.vault.deleteCredential(h.workspaceId, overlapAcct);
-          yield* h.drain;
+          yield* harness.vault.deleteCredential(harness.workspaceId, overlapAcct);
+          yield* harness.drain;
 
           // Sweep 1: fail purge for retryCamp once
-          const targetKey = adCampaignSnapshotKey(h.workspaceId, retryAcct, retryCamp);
+          const targetKey = adCampaignSnapshotKey(harness.workspaceId, {
+            adAccountId: retryAcct,
+            campaignId: retryCamp,
+          });
           const failOnceSnapshots = Layer.succeed(AdCampaignSnapshot, {
-            ...h.campaignSnapshots,
-            rewrite: (target, rewrite, opts) => {
+            ...harness.campaignSnapshots,
+            rewrite: (target, rewrite, options) => {
               const id = Schema.is(Schema.String)(target) ? target : target.id;
               if (id === targetKey) {
                 return Effect.die(new Error("Simulated transient purge failure"));
               }
-              return h.campaignSnapshots.rewrite(target, rewrite, opts);
+              return harness.campaignSnapshots.rewrite(target, rewrite, options);
             },
           });
 
           const sweep1 = yield* runScheduledJobRetentionOnce().pipe(
-            Effect.provide([h.sharedLayer, failOnceSnapshots]),
+            Effect.provide([harness.sharedLayer, failOnceSnapshots]),
           );
-          yield* h.drain;
+          yield* harness.drain;
 
           // overlapAcct's initial campaign was purged; retryCamp stayed because purge failed
           expect(sweep1.domainPaidCampaignsPurged).toBe(1);
-          const analyticsAfterSweep1 = yield* h.peal.WorkspaceAnalytics.get(h.workspaceId, {
-            headers: h.ownerHeaders,
-          });
+          const analyticsAfterSweep1 = yield* harness.peal.WorkspaceAnalytics.get(
+            harness.workspaceId,
+            {
+              headers: harness.ownerHeaders,
+            },
+          );
           expect(
             analyticsAfterSweep1?.paidCampaigns[workspacePaidCampaignKey(retryAcct, retryCamp)],
           ).toBeDefined();
@@ -675,7 +700,7 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
 
           // Simulate a late overlapping sync writing a campaign row for overlapAcct after disconnect
           const overlapSyncedAtMs = yield* Clock.currentTimeMillis;
-          yield* h.peal.RecordPaidCampaignSnapshot(
+          yield* harness.peal.RecordPaidCampaignSnapshot(
             new RecordPaidCampaignSnapshot({
               row: {
                 adAccountId: overlapAcct,
@@ -691,20 +716,25 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
                 spendCents: 1500,
               },
               syncedAt: DateTime.makeUnsafe(overlapSyncedAtMs),
-              workspaceId: h.workspaceId,
+              workspaceId: harness.workspaceId,
             }),
-            { headers: h.sysHeaders },
+            { headers: harness.sysHeaders },
           );
-          yield* h.drain;
+          yield* harness.drain;
 
           // Sweep 2 (healthy): retries retryCamp AND purges the late overlapping row; keeps pendingViewAcct!
-          const sweep2 = yield* runScheduledJobRetentionOnce().pipe(Effect.provide(h.sharedLayer));
-          yield* h.drain;
+          const sweep2 = yield* runScheduledJobRetentionOnce().pipe(
+            Effect.provide(harness.sharedLayer),
+          );
+          yield* harness.drain;
 
           expect(sweep2.domainPaidCampaignsPurged).toBe(2);
-          const analyticsAfterSweep2 = yield* h.peal.WorkspaceAnalytics.get(h.workspaceId, {
-            headers: h.ownerHeaders,
-          });
+          const analyticsAfterSweep2 = yield* harness.peal.WorkspaceAnalytics.get(
+            harness.workspaceId,
+            {
+              headers: harness.ownerHeaders,
+            },
+          );
           expect(Object.keys(analyticsAfterSweep2?.paidCampaigns ?? {})).toEqual([
             workspacePaidCampaignKey(pendingViewAcct, pendingViewCamp),
           ]);
@@ -717,44 +747,44 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
     () =>
       Effect.scoped(
         Effect.gen(function* () {
-          const h = yield* makePaidRetentionHarness();
+          const harness = yield* makePaidRetentionHarness();
           const capture = makeLogCapture();
 
           // 1. Account already named "Disconnected ad account" with real externalAccountId -> still scrubs externalAccountId
           const nameAlreadyScrubbed = AdAccountId.make("ad_partial_name");
-          yield* h.seedAdAccount({
+          yield* harness.seedAdAccount({
             adAccountId: nameAlreadyScrubbed,
             campaignId: AdCampaignId.make("cmp_partial_name"),
             displayName: "Disconnected ad account",
             externalAccountId: "act_still_real",
-            headers: h.ownerHeaders,
+            headers: harness.ownerHeaders,
             network: "meta",
             spendCents: 0,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
           // 2. Account with externalAccountId "removed" and real displayName -> still scrubs displayName
           const extAlreadyScrubbed = AdAccountId.make("ad_partial_ext");
-          yield* h.seedAdAccount({
+          yield* harness.seedAdAccount({
             adAccountId: extAlreadyScrubbed,
             campaignId: AdCampaignId.make("cmp_partial_ext"),
             displayName: "Still Real Brand Name",
             externalAccountId: "removed",
-            headers: h.ownerHeaders,
+            headers: harness.ownerHeaders,
             network: "google",
             spendCents: 0,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
 
           for (const id of [nameAlreadyScrubbed, extAlreadyScrubbed]) {
-            yield* h.peal.DisconnectAdAccount(
-              new DisconnectAdAccount({ adAccountId: id, workspaceId: h.workspaceId }),
-              { headers: h.ownerHeaders },
+            yield* harness.peal.DisconnectAdAccount(
+              new DisconnectAdAccount({ adAccountId: id, workspaceId: harness.workspaceId }),
+              { headers: harness.ownerHeaders },
             );
           }
-          yield* h.drain;
+          yield* harness.drain;
 
           // Re-seed a leftover token on extAlreadyScrubbed and fail deleteEncryptedToken
-          yield* h.vault.storeAdCredential({
+          yield* harness.vault.storeAdCredential({
             accountRefId: extAlreadyScrubbed,
             credentials: {
               accessToken: Redacted.make("tok_fail_del"),
@@ -764,11 +794,11 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
             expiresAtMs: null,
             network: "google",
             refreshToken: null,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
 
           const failingDeleteStore = Layer.succeed(OperationalStore, {
-            ...h.opStore,
+            ...harness.opStore,
             deleteEncryptedToken: () =>
               Effect.fail(new OperationalStoreError({ reason: "Simulated delete failure" })),
           });
@@ -776,41 +806,40 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
           const seenRewriteIds: { readonly id: string; readonly rewriteId: string | undefined }[] =
             [];
           const spyAdAccounts = Layer.succeed(AdAccount, {
-            ...h.adAccounts,
-            rewrite: (target, rewrite, opts) => {
+            ...harness.adAccounts,
+            rewrite: (target, rewrite, options) => {
               const id = Schema.is(Schema.String)(target) ? target : target.id;
-              seenRewriteIds.push({ id, rewriteId: opts?.rewriteId });
-              return h.adAccounts.rewrite(target, rewrite, opts);
+              seenRewriteIds.push({ id, rewriteId: options?.rewriteId });
+              return harness.adAccounts.rewrite(target, rewrite, options);
             },
           });
 
-          const targetKey = adCampaignSnapshotKey(
-            h.workspaceId,
-            nameAlreadyScrubbed,
-            AdCampaignId.make("cmp_partial_name"),
-          );
+          const targetKey = adCampaignSnapshotKey(harness.workspaceId, {
+            adAccountId: nameAlreadyScrubbed,
+            campaignId: AdCampaignId.make("cmp_partial_name"),
+          });
           const failingPurge = Layer.succeed(AdCampaignSnapshot, {
-            ...h.campaignSnapshots,
-            rewrite: (target, rewrite, opts) => {
+            ...harness.campaignSnapshots,
+            rewrite: (target, rewrite, options) => {
               const id = Schema.is(Schema.String)(target) ? target : target.id;
               if (id === targetKey) {
                 return Effect.die(new Error("Simulated purge failure"));
               }
-              return h.campaignSnapshots.rewrite(target, rewrite, opts);
+              return harness.campaignSnapshots.rewrite(target, rewrite, options);
             },
           });
 
           const nowMs = yield* Clock.currentTimeMillis;
           const summary1 = yield* pruneDomainPaidDataOnce(nowMs).pipe(
             Effect.provide([
-              h.sharedLayer,
+              harness.sharedLayer,
               failingDeleteStore,
               spyAdAccounts,
               failingPurge,
               capture.layer,
             ]),
           );
-          yield* h.drain;
+          yield* harness.drain;
 
           // Failed deleteEncryptedToken does NOT increment leftoverAdTokensDeleted, yet disconnected campaign STILL purges!
           expect(summary1.ok).toBe(false);
@@ -820,26 +849,26 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
 
           // Healthy retry sweep succeeds for the previously-failing campaign and returns ok: true.
           const summaryRetry = yield* pruneDomainPaidDataOnce(nowMs).pipe(
-            Effect.provide(h.sharedLayer),
+            Effect.provide(harness.sharedLayer),
           );
-          yield* h.drain;
+          yield* harness.drain;
           expect(summaryRetry.ok).toBe(true);
           expect(summaryRetry.domainPaidCampaignsPurged).toBe(1);
           expect(summaryRetry.leftoverAdTokensDeleted).toBe(1);
 
           // nameAlreadyScrubbed looked scrubbed in view -> received daily rewriteId; extAlreadyScrubbed did not -> undefined rewriteId
-          const nameCall = seenRewriteIds.find((c) => c.id === nameAlreadyScrubbed);
-          const extCall = seenRewriteIds.find((c) => c.id === extAlreadyScrubbed);
+          const nameCall = seenRewriteIds.find((seen) => seen.id === nameAlreadyScrubbed);
+          const extCall = seenRewriteIds.find((seen) => seen.id === extAlreadyScrubbed);
           expect(nameCall?.rewriteId).toBe("scrub_disconnected:2026-12-22");
           expect(extCall?.rewriteId).toBeUndefined();
 
-          const aggName = yield* h.adAccounts.get(nameAlreadyScrubbed);
-          const aggExt = yield* h.adAccounts.get(extAlreadyScrubbed);
+          const aggName = yield* harness.adAccounts.get(nameAlreadyScrubbed);
+          const aggExt = yield* harness.adAccounts.get(extAlreadyScrubbed);
           expect(aggName._tag === "Connected" && aggName.externalAccountId).toBe("removed");
           expect(aggExt._tag === "Connected" && aggExt.displayName).toBe("Disconnected ad account");
 
           // Re-seed a leftover token so the client-only context below verifies token cleanup without aggregates.
-          yield* h.vault.storeAdCredential({
+          yield* harness.vault.storeAdCredential({
             accountRefId: extAlreadyScrubbed,
             credentials: {
               accessToken: Redacted.make("tok_client_only_del"),
@@ -849,15 +878,15 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
             expiresAtMs: null,
             network: "google",
             refreshToken: null,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
 
           // Client-only context without AdCampaignSnapshot / AdAccount services still deletes the
           // leftover token from OperationalStore while skipping aggregate rewrites cleanly.
           const clientOnlyLayer = Layer.mergeAll(
-            Layer.succeed(OperationalStore, h.opStore),
-            Layer.succeed(AuthService, h.auth),
-            Layer.succeed(PealApi.Client, h.peal),
+            Layer.succeed(OperationalStore, harness.opStore),
+            Layer.succeed(AuthService, harness.auth),
+            Layer.succeed(PealApi.Client, harness.peal),
           );
           const clientOnlySummary = yield* pruneDomainPaidDataOnce(nowMs).pipe(
             Effect.provide(clientOnlyLayer),
@@ -877,7 +906,7 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
     () =>
       Effect.scoped(
         Effect.gen(function* () {
-          const h = yield* makePaidRetentionHarness();
+          const harness = yield* makePaidRetentionHarness();
           const capture = makeLogCapture();
           const steadyAcct = AdAccountId.make("ad_steady_batch");
           const steadyCamp = AdCampaignId.make("cmp_steady_batch");
@@ -894,7 +923,7 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
           const nowMs = yield* Clock.currentTimeMillis;
 
           // Active account already present before batched discovery -> must NOT trigger getEncryptedToken
-          yield* h.vault.storeAdCredential({
+          yield* harness.vault.storeAdCredential({
             accountRefId: steadyAcct,
             credentials: {
               accessToken: Redacted.make("tok_steady_batch"),
@@ -904,10 +933,10 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
             expiresAtMs: null,
             network: "meta",
             refreshToken: null,
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
           });
           // Token with wrong kind ("social") and token in another workspace -> neither may protect a campaign in h.workspaceId
-          yield* h.vault.storeSocialCredential({
+          yield* harness.vault.storeSocialCredential({
             accountRefId: socialKindAcct,
             credentials: {
               accessToken: Redacted.make("tok_social_kind"),
@@ -918,10 +947,10 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
             platform: "bluesky",
             refreshToken: null,
             scopes: "",
-            workspaceId: h.workspaceId,
+            workspaceId: harness.workspaceId,
             xAnalyticsOptIn: false,
           });
-          yield* h.vault.storeAdCredential({
+          yield* harness.vault.storeAdCredential({
             accountRefId: otherWsAcct,
             credentials: {
               accessToken: Redacted.make("tok_other_ws"),
@@ -931,7 +960,7 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
             expiresAtMs: null,
             network: "meta",
             refreshToken: null,
-            workspaceId: h.otherWorkspaceId,
+            workspaceId: harness.otherWorkspaceId,
           });
 
           for (const [adAccountId, campaignId, spendCents] of [
@@ -942,7 +971,7 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
             [socialKindAcct, socialKindCamp, 6400],
             [otherWsAcct, otherWsCamp, 7500],
           ] as const) {
-            yield* h.peal.RecordPaidCampaignSnapshot(
+            yield* harness.peal.RecordPaidCampaignSnapshot(
               new RecordPaidCampaignSnapshot({
                 row: {
                   adAccountId,
@@ -958,17 +987,17 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
                   spendCents,
                 },
                 syncedAt: DateTime.makeUnsafe(nowMs),
-                workspaceId: h.workspaceId,
+                workspaceId: harness.workspaceId,
               }),
-              { headers: h.sysHeaders },
+              { headers: harness.sysHeaders },
             );
           }
-          yield* h.drain;
+          yield* harness.drain;
 
           const recheckedIds: string[] = [];
           let listDistinctCalls = 0;
           const raceAndErrStore = Layer.succeed(OperationalStore, {
-            ...h.opStore,
+            ...harness.opStore,
             getEncryptedToken: (accountRefId) => {
               recheckedIds.push(accountRefId);
 
@@ -976,11 +1005,11 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
                 ? Effect.fail(
                     new OperationalStoreError({ reason: "Simulated token re-check timeout" }),
                   )
-                : h.opStore.getEncryptedToken(accountRefId);
+                : harness.opStore.getEncryptedToken(accountRefId);
             },
-            listAllAdTokenAccountRefs: h.opStore.listAllAdTokenAccountRefs.pipe(
+            listAllAdTokenAccountRefs: harness.opStore.listAllAdTokenAccountRefs.pipe(
               Effect.tap(() =>
-                h.vault
+                harness.vault
                   .storeAdCredential({
                     accountRefId: raceAcct,
                     credentials: {
@@ -991,7 +1020,7 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
                     expiresAtMs: null,
                     network: "meta",
                     refreshToken: null,
-                    workspaceId: h.workspaceId,
+                    workspaceId: harness.workspaceId,
                   })
                   .pipe(Effect.orDie),
               ),
@@ -999,16 +1028,16 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
             listDistinctWorkspaces: Effect.suspend(() => {
               listDistinctCalls += 1;
 
-              return h.opStore.listDistinctWorkspaces;
+              return harness.opStore.listDistinctWorkspaces;
             }),
           });
 
           // 1. Pre-discovered workspaces skip listDistinctWorkspaces and protect steady/race/err while purging orphan/social/otherWs
           const summary = yield* pruneDomainPaidDataOnce(nowMs, {
             adsWorkspaces: [],
-            analyticsWorkspaces: [h.workspaceId],
-          }).pipe(Effect.provide([h.sharedLayer, raceAndErrStore, capture.layer]));
-          yield* h.drain;
+            analyticsWorkspaces: [harness.workspaceId],
+          }).pipe(Effect.provide([harness.sharedLayer, raceAndErrStore, capture.layer]));
+          yield* harness.drain;
 
           expect(listDistinctCalls).toBe(0);
           expect(recheckedIds).not.toContain(steadyAcct);
@@ -1020,8 +1049,8 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
             ),
           ).toBe(true);
 
-          const analytics = yield* h.peal.WorkspaceAnalytics.get(h.workspaceId, {
-            headers: h.ownerHeaders,
+          const analytics = yield* harness.peal.WorkspaceAnalytics.get(harness.workspaceId, {
+            headers: harness.ownerHeaders,
           });
           expect(Object.keys(analytics?.paidCampaigns ?? {}).toSorted()).toEqual(
             [
@@ -1038,7 +1067,9 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
               execute: () => {
                 sqlDiscoveryRuns += 1;
 
-                return Effect.succeed([{ view_kind: "analytics", workspace_id: h.workspaceId }]);
+                return Effect.succeed([
+                  { view_kind: "analytics", workspace_id: harness.workspaceId },
+                ]);
               },
               executeRaw: () => Effect.succeed([]),
               executeStream: () => {
@@ -1055,7 +1086,7 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
 
           yield* pruneDomainPaidDataOnce(nowMs).pipe(
             Effect.provide([
-              h.sharedLayer,
+              harness.sharedLayer,
               raceAndErrStore,
               Layer.succeed(SqlClient.SqlClient, stubSql),
             ]),

@@ -170,7 +170,7 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
         }).pipe(
           Effect.provide(resendCredsLayer),
           Effect.provideService(HttpClient.HttpClient, httpClient),
-          Effect.tapError((err) =>
+          Effect.tapError((error) =>
             Metric.update(
               Metric.withAttributes(mailDeliveryFailuresTotal, {
                 reason: "provider_error",
@@ -181,14 +181,14 @@ export const MailerLive: Layer.Layer<Mailer, never, ServerConfig | HttpClient.Ht
                 Effect.logError("Transactional email delivery failed via Resend").pipe(
                   Effect.annotateLogs({
                     emailKind: email.kind,
-                    errorTag: err._tag,
+                    errorTag: error._tag,
                     hasIdempotencyKey: idempotencyKey !== undefined,
                   }),
                 ),
               ),
             ),
           ),
-          Effect.mapError((err) => new MailDeliveryError({ reason: String(err) })),
+          Effect.mapError((error) => new MailDeliveryError({ reason: String(error) })),
         );
 
         const record: SentEmailRecord = {
@@ -239,10 +239,12 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
       notifyReconnectRequired: Effect.fn(function* (args) {
         const reconnectUrl = `${config.appUrl.replace(/\/+$/, "")}/${encodeURIComponent(args.workspaceId)}/settings/connections?reconnect=${encodeURIComponent(args.socialAccountId)}`;
         const ownerEmails = Option.isSome(maybeStore)
-          ? yield* maybeStore.value
-              .listOwnerEmails(args.workspaceId)
-              // Dying has the event delivered again, once the database answers.
-              .pipe(Effect.orDie)
+          ? yield* (
+              maybeStore.value
+                .listOwnerEmails(args.workspaceId)
+                // Dying has the event delivered again, once the database answers.
+                .pipe(Effect.orDie)
+            )
           : [];
         const fromDomain = config.emailFrom.split("@")[1]?.replace(/>.*$/u, "").trim();
         const fallbackRecipients =
@@ -297,7 +299,7 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
               });
             }),
           { concurrency: 4, discard: true },
-        ).pipe(Effect.mapError(([err]) => new ReconnectAlertFailed({ reason: err.reason })));
+        ).pipe(Effect.mapError(([error]) => new ReconnectAlertFailed({ reason: error.reason })));
 
         return { delivered: true };
       }),

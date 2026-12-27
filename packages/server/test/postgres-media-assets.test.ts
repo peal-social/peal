@@ -70,7 +70,7 @@ describe.skipIf(postgresUrl === undefined || postgresUrl.length === 0)(
           });
           const outcomes = yield* Effect.forEach(
             [0, 1, 2, 3],
-            (i) => store.saveMediaAsset(asset(i)),
+            (index) => store.saveMediaAsset(asset(index)),
             {
               concurrency: "unbounded",
             },
@@ -215,7 +215,7 @@ describe.skipIf(postgresUrl === undefined || postgresUrl.length === 0)(
             yield* save(wsB, "med_other");
             yield* save(wsB, "med_logo");
 
-            const batch20Ids = Array.from({ length: 20 }, (_, i) => `m_${String(20 - i)}`);
+            const batch20Ids = Array.from({ length: 20 }, (_, index) => `m_${String(20 - index)}`);
             for (const mediaAssetId of batch20Ids) {
               yield* save(wsA, mediaAssetId);
             }

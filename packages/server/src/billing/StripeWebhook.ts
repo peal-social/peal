@@ -12,6 +12,7 @@ import { SingleEmailAddress } from "@peal/shared/EmailAddress";
 import { WorkspaceId } from "@peal/shared/Ids";
 import type { PlanTier } from "@peal/shared/Pricing";
 import { planRateCard } from "@peal/shared/Pricing";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -185,8 +186,7 @@ const computeHmacSha256Hex = async (secret: string, payload: string): Promise<st
  */
 export const signStripeWebhookPayload = (
   rawBody: string,
-  secret: string,
-  timestampSeconds: number,
+  { secret, timestampSeconds }: { readonly secret: string; readonly timestampSeconds: number },
 ): Effect.Effect<string> =>
   Effect.promise(async () => {
     const sig = await computeHmacSha256Hex(secret, `${String(timestampSeconds)}.${rawBody}`);
@@ -199,9 +199,11 @@ export const signStripeWebhookPayload = (
  */
 export const verifyStripeWebhookSignature = (
   rawBody: string,
-  signatureHeader: string,
-  secret: string,
-  nowMs: number,
+  {
+    signatureHeader,
+    secret,
+    nowMs,
+  }: { readonly signatureHeader: string; readonly secret: string; readonly nowMs: number },
 ): Effect.Effect<{ readonly reason?: string; readonly valid: boolean }> =>
   Effect.promise(async () => {
     let timestamp: number | null = null;
@@ -219,7 +221,7 @@ export const verifyStripeWebhookSignature = (
       }
     }
 
-    if (timestamp === null || candidates.length === 0) {
+    if (timestamp === null || Array.isReadonlyArrayEmpty(candidates)) {
       return { reason: "Malformed Stripe-Signature header", valid: false };
     }
 
@@ -577,7 +579,7 @@ const sendCancellationConfirmationEmails = (input: {
     const workspaceName = nonEmpty(membersView?.name) ?? input.workspaceId;
     const appOrigin = input.appUrl.replace(/\/+$/u, "");
     const settingsUrl = `${appOrigin}/${encodeURIComponent(input.workspaceId)}/settings/billing`;
-    const uniqueOwners = Array.from(
+    const uniqueOwners = globalThis.Array.from(
       new Set(ownerEmails.map((email) => email.trim()).filter((email) => email.length > 0)),
     );
 
@@ -602,12 +604,12 @@ const sendCancellationConfirmationEmails = (input: {
               schedule: Schedule.exponential(Duration.millis(100), 2),
               times: 2,
             }),
-            Effect.catch((err) =>
+            Effect.catch((error) =>
               Effect.logWarning(
                 "Failed to deliver subscription cancellation confirmation email",
               ).pipe(
                 Effect.annotateLogs({
-                  error: err.reason,
+                  error: error.reason,
                   subscriptionId: input.confirmation.subscriptionId,
                   workspaceId: input.workspaceId,
                 }),
@@ -860,12 +862,12 @@ const sendContractConfirmationEmail = (input: {
             Effect.ignore,
           ),
         ),
-        Effect.catch((err) =>
+        Effect.catch((error) =>
           Effect.logWarning(
             "Failed to deliver subscription contract confirmation email; scheduling durable retry",
           ).pipe(
             Effect.annotateLogs({
-              error: err.reason,
+              error: error.reason,
               subscriptionId: input.subscriptionId,
               workspaceId: input.workspaceId,
             }),
@@ -927,12 +929,11 @@ export const processStripeWebhook = (input: {
       return yield* failStripeWebhook(400, "signature", "Missing Stripe-Signature header");
     }
 
-    const verification = yield* verifyStripeWebhookSignature(
-      input.rawBody,
-      input.signatureHeader,
-      Redacted.value(config.stripeWebhookSecret.value),
+    const verification = yield* verifyStripeWebhookSignature(input.rawBody, {
+      signatureHeader: input.signatureHeader,
+      secret: Redacted.value(config.stripeWebhookSecret.value),
       nowMs,
-    );
+    });
 
     if (!verification.valid) {
       return yield* failStripeWebhook(
@@ -960,11 +961,11 @@ export const processStripeWebhook = (input: {
           const isProcessed = yield* store
             .hasStripeEvent(event.id)
             .pipe(
-              Effect.catch((err) =>
+              Effect.catch((error) =>
                 failStripeWebhook(
                   500,
                   "dedupe",
-                  `Failed to look up the Stripe event: ${err.reason}`,
+                  `Failed to look up the Stripe event: ${error.reason}`,
                 ),
               ),
             );
@@ -982,11 +983,11 @@ export const processStripeWebhook = (input: {
           yield* store
             .recordStripeEvent(event.id)
             .pipe(
-              Effect.catch((err) =>
+              Effect.catch((error) =>
                 failStripeWebhook(
                   500,
                   "dedupe",
-                  `Failed to record the processed Stripe event: ${err.reason}`,
+                  `Failed to record the processed Stripe event: ${error.reason}`,
                 ),
               ),
             );
@@ -1047,11 +1048,11 @@ export const processStripeWebhook = (input: {
 
         return yield* store.findWorkspaceBillingByCustomerId(customerId).pipe(
           Effect.map((billing) => billing?.workspaceId ?? null),
-          Effect.catch((err) =>
+          Effect.catch((error) =>
             failStripeWebhook(
               500,
               "billing_store",
-              `Failed to look up workspace billing by Stripe customer ID: ${err.reason}`,
+              `Failed to look up workspace billing by Stripe customer ID: ${error.reason}`,
             ),
           ),
         );
@@ -1082,11 +1083,11 @@ export const processStripeWebhook = (input: {
           const existingBilling = yield* store
             .getWorkspaceBilling(workspaceId)
             .pipe(
-              Effect.catch((err) =>
+              Effect.catch((error) =>
                 failStripeWebhook(
                   500,
                   "billing_store",
-                  `Failed to read workspace billing snapshot: ${err.reason}`,
+                  `Failed to read workspace billing snapshot: ${error.reason}`,
                 ),
               ),
             );
@@ -1109,11 +1110,11 @@ export const processStripeWebhook = (input: {
           ) =>
             call(GetSubscription({ subscription_exposed_id: subscriptionId })).pipe(
               Effect.catchIf(isStripeAlreadyGoneError, () => Effect.succeed(null)),
-              Effect.catch((err) =>
+              Effect.catch((error) =>
                 failStripeWebhook(
                   500,
                   "stripe_fetch",
-                  `Failed to fetch authoritative Stripe subscription ${subscriptionId}: ${String(err)}`,
+                  `Failed to fetch authoritative Stripe subscription ${subscriptionId}: ${String(error)}`,
                 ),
               ),
             );
@@ -1123,11 +1124,11 @@ export const processStripeWebhook = (input: {
             subscriptionId: string,
           ) =>
             call(undoExtraStripeSubscription({ subscriptionId, workspaceId })).pipe(
-              Effect.catch((err) =>
+              Effect.catch((error) =>
                 failStripeWebhook(
                   500,
                   "stripe_fetch",
-                  `Failed to refund the extra Stripe subscription ${subscriptionId}: ${String(err)}`,
+                  `Failed to refund the extra Stripe subscription ${subscriptionId}: ${String(error)}`,
                 ),
               ),
             );
@@ -1238,11 +1239,11 @@ export const processStripeWebhook = (input: {
           const isPlanPaid = (call: NonNullable<typeof callStripe>, subscriptionId: string) =>
             call(readStripeInvoiceStanding(subscriptionId)).pipe(
               Effect.map((standing) => standing === "paidUp"),
-              Effect.catch((err) =>
+              Effect.catch((error) =>
                 failStripeWebhook(
                   500,
                   "stripe_fetch",
-                  `Failed to fetch the invoices of Stripe subscription ${subscriptionId}: ${String(err)}`,
+                  `Failed to fetch the invoices of Stripe subscription ${subscriptionId}: ${String(error)}`,
                 ),
               ),
             );
@@ -1286,11 +1287,11 @@ export const processStripeWebhook = (input: {
                     Effect.catchTag("BillingNotActive", () => createIfWorkspaceExists),
                   );
             }).pipe(
-              Effect.catch((err) =>
+              Effect.catch((error) =>
                 failStripeWebhook(
                   500,
                   "domain_sync",
-                  `Failed to apply Stripe tier update: ${String(err)}`,
+                  `Failed to apply Stripe tier update: ${String(error)}`,
                 ),
               ),
             );
@@ -1544,11 +1545,11 @@ export const processStripeWebhook = (input: {
               .pipe(
                 Effect.as(true),
                 Effect.catchTag("BillingNotActive", () => Effect.succeed(false)),
-                Effect.catch((err) =>
+                Effect.catch((error) =>
                   failStripeWebhook(
                     500,
                     "domain_sync",
-                    `Failed to apply Stripe subscription deletion: ${String(err)}`,
+                    `Failed to apply Stripe subscription deletion: ${String(error)}`,
                   ),
                 ),
               );
@@ -1647,11 +1648,11 @@ export const processStripeWebhook = (input: {
             const currentEntitlements = yield* peal.WorkspaceEntitlements.get(workspaceId, {
               headers,
             }).pipe(
-              Effect.catch((err) =>
+              Effect.catch((error) =>
                 failStripeWebhook(
                   500,
                   "domain_sync",
-                  `Failed to read workspace entitlements for payment_method.detached: ${String(err)}`,
+                  `Failed to read workspace entitlements for payment_method.detached: ${String(error)}`,
                 ),
               ),
             );
@@ -1671,11 +1672,11 @@ export const processStripeWebhook = (input: {
                 )
                 .pipe(
                   Effect.catchTag("BillingNotActive", () => Effect.void),
-                  Effect.catch((err) =>
+                  Effect.catch((error) =>
                     failStripeWebhook(
                       500,
                       "domain_sync",
-                      `Failed to clear payment method on free workspace: ${String(err)}`,
+                      `Failed to clear payment method on free workspace: ${String(error)}`,
                     ),
                   ),
                 );
@@ -1703,11 +1704,11 @@ export const processStripeWebhook = (input: {
                 ? store.upsertWorkspaceBilling(snapshot).pipe(Effect.as(true))
                 : store.updateWorkspaceBilling(snapshot)
             ).pipe(
-              Effect.catch((err) =>
+              Effect.catch((error) =>
                 failStripeWebhook(
                   500,
                   "billing_store",
-                  `Failed to persist workspace billing snapshot: ${err.reason}`,
+                  `Failed to persist workspace billing snapshot: ${error.reason}`,
                 ),
               ),
             );

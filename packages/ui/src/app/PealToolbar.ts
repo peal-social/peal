@@ -1,8 +1,8 @@
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
-import { PealIcon, pealIcons } from "./PealIcon.ts";
+import { pealIcon, pealIcons } from "./PealIcon.ts";
 import type { PealSelectOption } from "./PealSelect.ts";
-import { PealSelect } from "./PealSelect.ts";
+import { pealSelect } from "./PealSelect.ts";
 
 export interface PealToolbarFilter<M> {
   readonly id: string;
@@ -24,7 +24,7 @@ export interface PealToolbarOptions<M, L extends View.Children<M> = []> {
 }
 
 /** One row above a list: view tabs, a search field, and one select per filter. */
-export const PealToolbar = <M, L extends View.Children<M> = []>(
+export const pealToolbar = <M, L extends View.Children<M> = []>(
   h: Html.H<M>,
   options: PealToolbarOptions<M, L>,
 ) => {
@@ -36,7 +36,7 @@ export const PealToolbar = <M, L extends View.Children<M> = []>(
       h.div.class("flex flex-wrap items-center gap-2 max-sm:w-full lg:gap-4").children(
         search !== undefined &&
           h.div.class("relative w-60 max-sm:w-full").children(
-            PealIcon(
+            pealIcon(
               h,
               pealIcons.search,
               "pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-obsidian-400",
@@ -56,7 +56,7 @@ export const PealToolbar = <M, L extends View.Children<M> = []>(
               .on("input", ({ value }) => search.onChange(value)),
           ),
         filters.map((filter) =>
-          PealSelect(h, {
+          pealSelect(h, {
             className: "max-sm:min-w-32 max-sm:flex-1",
             hideLabel: true,
             id: filter.id,

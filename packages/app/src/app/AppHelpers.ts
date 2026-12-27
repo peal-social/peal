@@ -49,7 +49,7 @@ const FALLBACK_EMPTY_WORKSPACE = makeEmptyWorkspaceRecord({
 });
 
 export const activeWorkspaceOf = (snapshot: WorkspaceSnapshot): SampleWorkspace =>
-  snapshot.workspaces.find((ws) => ws.id === snapshot.activeWorkspaceId) ??
+  snapshot.workspaces.find((workspace) => workspace.id === snapshot.activeWorkspaceId) ??
   snapshot.workspaces[0] ??
   FALLBACK_EMPTY_WORKSPACE;
 
@@ -126,7 +126,7 @@ export const selectBootWorkspace = (
 
   const sessionWorkspaceId = options.sessionWorkspaceId?.trim() ?? "";
   if (sessionWorkspaceId.length > 0) {
-    const bySession = workspaces.find((ws) => ws.id === sessionWorkspaceId);
+    const bySession = workspaces.find((workspace) => workspace.id === sessionWorkspaceId);
     if (bySession !== undefined) {
       return bySession;
     }
@@ -340,11 +340,11 @@ export const scopesForPreset = (preset: ApiKeyScopePreset): readonly string[] =>
 };
 
 export const generateRecoveryCodes = (seq: number): readonly string[] =>
-  Array.from({ length: 10 }, (_, idx) => {
-    const a = ((seq * 17 + idx * 31) % 9000) + 1000;
-    const b = ((seq * 23 + idx * 47) % 9000) + 1000;
+  Array.from({ length: 10 }, (_, index) => {
+    const firstGroup = ((seq * 17 + index * 31) % 9000) + 1000;
+    const secondGroup = ((seq * 23 + index * 47) % 9000) + 1000;
 
-    return `PEAL-${String(a)}-${String(b)}`;
+    return `PEAL-${String(firstGroup)}-${String(secondGroup)}`;
   });
 
 interface ParsedMediaDimensions {
@@ -514,8 +514,8 @@ export const buildChartDateLabels = (
 
   const endMs = referenceNowMs ?? Effect.runSync(Clock.currentTimeMillis);
   const labels: string[] = [];
-  for (let idx = windowCount - 1; idx >= 0; idx -= 1) {
-    const parts = DateTime.toPartsUtc(DateTime.makeUnsafe(endMs - idx * stepDays * DAY_MS));
+  for (let index = windowCount - 1; index >= 0; index -= 1) {
+    const parts = DateTime.toPartsUtc(DateTime.makeUnsafe(endMs - index * stepDays * DAY_MS));
     const abbr = MONTH_ABBRS[parts.month - 1] ?? "Jan";
     labels.push(`${abbr} ${String(parts.day).padStart(2, "0")}`);
   }
@@ -819,8 +819,7 @@ const savedAltTextOf = (post: SamplePost): Readonly<Record<string, string>> => {
 /** The workspace after a person edits a file's alt text in the media library. */
 export const withEditedAltText = (
   workspace: SampleWorkspace,
-  assetId: string,
-  altText: string,
+  { altText, assetId }: { readonly altText: string; readonly assetId: string },
 ): SampleWorkspace => {
   const altTextReplaces = Object.fromEntries(
     workspace.posts
@@ -930,8 +929,8 @@ export const stripXLinksFromText = (source: string): string => {
       break;
     }
 
-    for (let idx = links.length - 1; idx >= 0; idx -= 1) {
-      const link = links[idx];
+    for (let index = links.length - 1; index >= 0; index -= 1) {
+      const link = links[index];
 
       if (link !== undefined) {
         cleaned = `${cleaned.slice(0, link.start)} ${cleaned.slice(link.end)}`;
@@ -1003,7 +1002,7 @@ export const billingFlagsOf = ({
  * replace seeded sample rows so deleted OAuth apps never resurrect across reloads.
  */
 export const mergeEnterpriseStateIntoWorkspace = (
-  ws: SampleWorkspace,
+  workspace: SampleWorkspace,
   remote: EnterpriseBackendState,
   options?: { readonly authoritative?: boolean },
 ): SampleWorkspace => {
@@ -1011,7 +1010,7 @@ export const mergeEnterpriseStateIntoWorkspace = (
   const remoteApiKeys = remote.apiKeys;
 
   return {
-    ...ws,
+    ...workspace,
     ...billingFlagsOf(remote),
     apiKeys:
       remoteApiKeys !== undefined && (remoteApiKeys.length > 0 || authoritative)
@@ -1023,7 +1022,7 @@ export const mergeEnterpriseStateIntoWorkspace = (
             prefix: key.prefix,
             scopes: [...key.scopes],
           }))
-        : ws.apiKeys,
+        : workspace.apiKeys,
     auditLogs:
       remote.auditLogs.length > 0 || authoritative
         ? remote.auditLogs.map((item) => ({
@@ -1036,7 +1035,7 @@ export const mergeEnterpriseStateIntoWorkspace = (
             target: item.targetId,
             timestamp: item.createdAtIso,
           }))
-        : ws.auditLogs,
+        : workspace.auditLogs,
     developerLogs:
       remote.developerLogs.length > 0 || authoritative
         ? remote.developerLogs.map((log) => ({
@@ -1050,7 +1049,7 @@ export const mergeEnterpriseStateIntoWorkspace = (
             statusCode: log.statusCode,
             timestamp: log.createdAtIso,
           }))
-        : ws.developerLogs,
+        : workspace.developerLogs,
     oauthApps:
       remote.oauthApps.length > 0 || authoritative
         ? remote.oauthApps.map((app) => ({
@@ -1062,37 +1061,37 @@ export const mergeEnterpriseStateIntoWorkspace = (
             scopes: [...app.scopes],
             status: app.status,
           }))
-        : ws.oauthApps,
+        : workspace.oauthApps,
     samlSso: {
-      acsUrl: remote.saml.acsUrl || ws.samlSso.acsUrl,
+      acsUrl: remote.saml.acsUrl || workspace.samlSso.acsUrl,
       certificate: authoritative
         ? (remote.saml.certificate ?? "")
-        : (remote.saml.certificate ?? ws.samlSso.certificate ?? ""),
-      domain: authoritative ? remote.saml.domain : remote.saml.domain || ws.samlSso.domain,
+        : (remote.saml.certificate ?? workspace.samlSso.certificate ?? ""),
+      domain: authoritative ? remote.saml.domain : remote.saml.domain || workspace.samlSso.domain,
       domainVerified: remote.saml.domainVerified,
       enabled: remote.saml.enabled,
-      entityId: remote.saml.entityId || ws.samlSso.entityId,
+      entityId: remote.saml.entityId || workspace.samlSso.entityId,
       entryPoint: authoritative
         ? (remote.saml.entryPoint ?? "")
-        : (remote.saml.entryPoint ?? ws.samlSso.entryPoint ?? ""),
+        : (remote.saml.entryPoint ?? workspace.samlSso.entryPoint ?? ""),
       issuer: authoritative
         ? (remote.saml.issuer ?? "")
-        : (remote.saml.issuer ?? ws.samlSso.issuer ?? ""),
+        : (remote.saml.issuer ?? workspace.samlSso.issuer ?? ""),
       metadataUrl: authoritative
         ? remote.saml.metadataUrl
-        : remote.saml.metadataUrl || ws.samlSso.metadataUrl,
+        : remote.saml.metadataUrl || workspace.samlSso.metadataUrl,
       verificationToken: authoritative
         ? (remote.saml.verificationToken ?? "")
-        : (remote.saml.verificationToken ?? ws.samlSso.verificationToken ?? ""),
+        : (remote.saml.verificationToken ?? workspace.samlSso.verificationToken ?? ""),
     },
     scim: {
       enabled: remote.scim.enabled,
-      endpointUrl: remote.scim.endpointUrl || ws.scim.endpointUrl,
-      lastSyncAt: remote.scim.lastSyncedAt || ws.scim.lastSyncAt,
+      endpointUrl: remote.scim.endpointUrl || workspace.scim.endpointUrl,
+      lastSyncAt: remote.scim.lastSyncedAt || workspace.scim.lastSyncAt,
       syncedGroups: remote.scim.syncedMembersCount,
       tokenPrefix: authoritative
         ? remote.scim.tokenPrefix
-        : remote.scim.tokenPrefix || ws.scim.tokenPrefix,
+        : remote.scim.tokenPrefix || workspace.scim.tokenPrefix,
     },
   };
 };

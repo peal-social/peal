@@ -29,8 +29,9 @@ import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/Post
 import { blueskyIdentityReply } from "./connection-harness.ts";
 
 const utf8Decoder = new TextDecoder();
-const decodeBody = (req: HttpClientRequest.HttpClientRequest): string =>
-  req.body._tag === "Uint8Array" ? utf8Decoder.decode(req.body.body) : "";
+
+const decodeBody = (request: HttpClientRequest.HttpClientRequest): string =>
+  request.body._tag === "Uint8Array" ? utf8Decoder.decode(request.body.body) : "";
 
 const wsA = WorkspaceId.make("ws_tenant_a");
 const wsB = WorkspaceId.make("ws_tenant_b");

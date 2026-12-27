@@ -86,7 +86,9 @@ const oversizedPosts = [
   ["text", post({ parts: [part({ text: longText })] })],
   [
     "media",
-    post({ parts: [part({ mediaIds: times(maxMediaPerPost + 1, (i) => `med_${String(i)}`) })] }),
+    post({
+      parts: [part({ mediaIds: times(maxMediaPerPost + 1, (index) => `med_${String(index)}`) })],
+    }),
   ],
   [
     "alt text",

@@ -33,12 +33,12 @@ describe("the address of a workspace", () => {
   it("always leads back to it, and stays the same when the person joins another one", () => {
     // A workspace that isn't loaded yet has its ID as its slug.
     const slugs = (id: string) => ["acme", "beta", "demo", id];
-    const lists = slugs("ws_a").flatMap((a) =>
-      slugs("ws_b").flatMap((b) =>
-        slugs("ws_c").map((c) => [
-          workspace("ws_a", a),
-          workspace("ws_b", b),
-          workspace("ws_c", c),
+    const lists = slugs("ws_a").flatMap((firstSlug) =>
+      slugs("ws_b").flatMap((secondSlug) =>
+        slugs("ws_c").map((thirdSlug) => [
+          workspace("ws_a", firstSlug),
+          workspace("ws_b", secondSlug),
+          workspace("ws_c", thirdSlug),
         ]),
       ),
     );
@@ -88,7 +88,7 @@ describe("two workspaces with the same slug", () => {
         Effect.provide([
           Router.memory({ routes: AppRoute, url: `/${address}/publish` }),
           WorkspaceSnapshotQuery.layerSample,
-          makeAppPersistenceLayer("user_1", "ws_a"),
+          makeAppPersistenceLayer({ userId: "user_1", workspaceId: "ws_a" }),
         ]),
       );
       story.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());

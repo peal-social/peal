@@ -20,6 +20,7 @@ import {
 } from "better-auth/api";
 import { getMigrations } from "better-auth/db/migration";
 import { jwt, twoFactor } from "better-auth/plugins";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -132,9 +133,9 @@ export const recordSignupTermsAcceptance = (input: {
       workspaceId: "_account",
     });
   }).pipe(
-    Effect.catch((err) =>
+    Effect.catch((error) =>
       Effect.logWarning("Failed to persist signup Terms acceptance audit event").pipe(
-        Effect.annotateLogs({ error: err.reason, userId: input.userId }),
+        Effect.annotateLogs({ error: error.reason, userId: input.userId }),
       ),
     ),
   );
@@ -181,6 +182,7 @@ export const handleCreatedUserTermsAcceptance = (input: {
  * app, and Peal does not use these notices, so an app cannot ask for them.
  */
 const BackchannelLogoutTargetSchema = Schema.Struct({ backchannel_logout_uri: Schema.Unknown });
+
 const asksForBackchannelLogout = Schema.is(
   Schema.Union([
     BackchannelLogoutTargetSchema,
@@ -212,14 +214,17 @@ const withoutBackchannelLogout =
 const USER_CLEANUP_RETRY_SCHEDULE = Schedule.exponential("100 millis").pipe(
   Schedule.upTo({ times: 3 }),
 );
+
 const USER_CLEANUP_RETRY_DELAY_MS = 15_000;
 const USER_ANALYTICS_ERASURE_DELAY_MS = 60_000;
 export const USER_CLEANUP_JOB_WORKSPACE_ID = "__system_user_cleanup__";
+
 const UserCleanupJobPayloadJson = Schema.fromJsonString(
   Schema.Struct({
     userId: Schema.String,
   }),
 );
+
 const encodeUserCleanupPayload = Schema.encodeEffect(UserCleanupJobPayloadJson);
 
 /** Stores the job that deletes what is left of a deleted account, due after `delayMs`. */
@@ -330,11 +335,13 @@ export class CredentialReadError extends Schema.TaggedError<
  */
 const readCredential = <A>(read: () => Promise<A>): Effect.Effect<A | null, CredentialReadError> =>
   Effect.tryPromise({
-    catch: (err) =>
-      isAPIError(err) && err.statusCode < 500
+    catch: (error) =>
+      isAPIError(error) && error.statusCode < 500
         ? null
         : new CredentialReadError({
-            reason: String(err instanceof Error && err.cause !== undefined ? err.cause : err),
+            reason: String(
+              error instanceof Error && error.cause !== undefined ? error.cause : error,
+            ),
           }),
     try: read,
   }).pipe(Effect.catchIf(Predicate.isNull, () => Effect.succeed(null)));
@@ -477,15 +484,15 @@ const DeleteUserBodySchema = Schema.Struct({
 });
 
 /** Refuses what a request may not contain, whatever the rest of it says. */
-const refuseUnsupportedInput = (ctx: GenericEndpointContext) => {
-  if (namedAccountPaths.has(ctx.path) && hasTooLongName(ctx.body)) {
+const refuseUnsupportedInput = (context: GenericEndpointContext) => {
+  if (namedAccountPaths.has(context.path) && hasTooLongName(context.body)) {
     throw new APIError("BAD_REQUEST", {
       code: "NAME_TOO_LONG",
       message: `Use a name of at most ${String(maxUserNameLength)} characters.`,
     });
   }
 
-  if (ctx.path.includes("/oauth2/") && asksForBackchannelLogout(ctx.body)) {
+  if (context.path.includes("/oauth2/") && asksForBackchannelLogout(context.body)) {
     throw new APIError("BAD_REQUEST", {
       error: "invalid_client_metadata",
       error_description: "backchannel_logout_uri is not supported",
@@ -494,19 +501,19 @@ const refuseUnsupportedInput = (ctx: GenericEndpointContext) => {
 };
 
 /** Asks for the current password before an account that has one is deleted without a mailed link. */
-const requirePasswordToDelete = async (ctx: GenericEndpointContext) => {
-  const decodedBody = Schema.decodeUnknownOption(DeleteUserBodySchema)(ctx.body);
-  const token = Option.isSome(decodedBody) ? decodedBody.value.token : undefined;
+const requirePasswordToDelete = async (context: GenericEndpointContext) => {
+  const maybeBody = Schema.decodeUnknownOption(DeleteUserBodySchema)(context.body);
+  const token = Option.isSome(maybeBody) ? maybeBody.value.token : undefined;
   if (token !== undefined && token.length > 0) {
     return;
   }
 
-  const password = Option.isSome(decodedBody) ? decodedBody.value.password : undefined;
+  const password = Option.isSome(maybeBody) ? maybeBody.value.password : undefined;
   if (password !== undefined && password.length > 0) {
     return;
   }
 
-  const session = await getSessionFromCtx(ctx, {
+  const session = await getSessionFromCtx(context, {
     disableCookieCache: true,
     disableRefresh: true,
   });
@@ -514,7 +521,7 @@ const requirePasswordToDelete = async (ctx: GenericEndpointContext) => {
     return;
   }
 
-  const credentialAccount = await ctx.context.internalAdapter.findCredentialAccount(
+  const credentialAccount = await context.context.internalAdapter.findCredentialAccount(
     session.user.id,
   );
   if (
@@ -555,8 +562,9 @@ interface EffectKyselyConnection extends DatabaseConnection {
   readonly rawConn: Connection;
 }
 
-const isEffectKyselyConnection = (conn: DatabaseConnection): conn is EffectKyselyConnection =>
-  "closeScope" in conn && "rawConn" in conn;
+const isEffectKyselyConnection = (
+  connection: DatabaseConnection,
+): connection is EffectKyselyConnection => "closeScope" in connection && "rawConn" in connection;
 
 /**
  * Kysely PostgreSQL dialect backed directly by `@effect/sql-pg` `SqlClient`,
@@ -663,7 +671,7 @@ const DIRECTORY_WRITE_LIMIT = 4;
 const SSO_CALLBACK_LIMIT = 4;
 
 interface MemoryDbStore {
-  [table: string]: Array<object>;
+  [table: string]: globalThis.Array<object>;
 }
 
 const isCrossSiteHttps = (appUrl: string, apiUrl: string): boolean => {
@@ -978,13 +986,13 @@ const buildBetterAuthInstance = (input: {
   /** Directory updates of an entry that is still inactive, whose person may need a link once it is active. */
   const updatesOfInactiveEntries = new WeakSet<Request>();
 
-  const noteInactiveEntry = async (ctx: GenericEndpointContext) => {
-    const params = Schema.decodeUnknownOption(DirectoryUserParams)(ctx.params);
-    const entry = Option.isSome(params)
-      ? await findDirectoryEntry(ctx.context, params.value.userId)
+  const noteInactiveEntry = async (context: GenericEndpointContext) => {
+    const maybeParams = Schema.decodeUnknownOption(DirectoryUserParams)(context.params);
+    const entry = Option.isSome(maybeParams)
+      ? await findDirectoryEntry(context.context, maybeParams.value.userId)
       : null;
-    if (entry !== null && !entry.active && ctx.request !== undefined) {
-      updatesOfInactiveEntries.add(ctx.request);
+    if (entry !== null && !entry.active && context.request !== undefined) {
+      updatesOfInactiveEntries.add(context.request);
     }
   };
 
@@ -1104,71 +1112,71 @@ const buildBetterAuthInstance = (input: {
       sendVerificationEmail,
     },
     hooks: {
-      after: createAuthMiddleware(async (ctx) => {
-        const { returned } = ctx.context;
+      after: createAuthMiddleware(async (context) => {
+        const { returned } = context.context;
         const failed = isAPIError(returned);
-        if (ctx.path === "/sign-up/email" && !failed) {
-          await rememberChosenPassword(ctx);
+        if (context.path === "/sign-up/email" && !failed) {
+          await rememberChosenPassword(context);
 
           return;
         }
         if (
-          ctx.path === "/sign-in/email" &&
+          context.path === "/sign-in/email" &&
           failed &&
           returned.body?.code === "EMAIL_NOT_VERIFIED"
         ) {
-          await rememberChosenPassword(ctx);
+          await rememberChosenPassword(context);
 
           throw confirmationLinkSent();
         }
-        if (ctx.path === "/scim/v2/Users" && ctx.method === "POST" && !failed) {
-          const created = Schema.decodeUnknownOption(DirectoryUserResource)(returned);
-          if (Option.isSome(created)) {
-            await invitePersonToConfirm(ctx.context, created.value.id);
+        if (context.path === "/scim/v2/Users" && context.method === "POST" && !failed) {
+          const maybeCreatedUser = Schema.decodeUnknownOption(DirectoryUserResource)(returned);
+          if (Option.isSome(maybeCreatedUser)) {
+            await invitePersonToConfirm(context.context, maybeCreatedUser.value.id);
           }
 
           return;
         }
-        if (ctx.path === DIRECTORY_USER_PATH) {
-          const params = Schema.decodeUnknownOption(DirectoryUserParams)(ctx.params);
+        if (context.path === DIRECTORY_USER_PATH) {
+          const maybeParams = Schema.decodeUnknownOption(DirectoryUserParams)(context.params);
           if (
             !failed &&
-            Option.isSome(params) &&
-            ctx.request !== undefined &&
-            updatesOfInactiveEntries.has(ctx.request)
+            Option.isSome(maybeParams) &&
+            context.request !== undefined &&
+            updatesOfInactiveEntries.has(context.request)
           ) {
-            await invitePersonToConfirm(ctx.context, params.value.userId);
+            await invitePersonToConfirm(context.context, maybeParams.value.userId);
           }
 
           return;
         }
 
-        const userId = ctx.context.session?.user.id;
-        if (userId === undefined || !FORGET_TRUSTED_BROWSERS_PATHS.has(ctx.path) || failed) {
+        const userId = context.context.session?.user.id;
+        if (userId === undefined || !FORGET_TRUSTED_BROWSERS_PATHS.has(context.path) || failed) {
           return;
         }
 
-        await ctx.context.adapter.deleteMany({
+        await context.context.adapter.deleteMany({
           model: "verification",
           where: [{ field: "value", value: userId }, ANY_TRUSTED_BROWSER],
         });
       }),
-      before: createAuthMiddleware(async (ctx) => {
-        refuseUnsupportedInput(ctx);
+      before: createAuthMiddleware(async (context) => {
+        refuseUnsupportedInput(context);
 
-        if (ctx.path === "/verify-email") {
-          await checkConfirmationLink(ctx, `${appBase}/login?confirm=email`);
-        } else if (ctx.path === "/sign-in/email") {
-          await confirmWithPassword(ctx);
+        if (context.path === "/verify-email") {
+          await checkConfirmationLink(context, `${appBase}/login?confirm=email`);
+        } else if (context.path === "/sign-in/email") {
+          await confirmWithPassword(context);
         } else if (
-          ctx.path === DIRECTORY_USER_PATH &&
-          (ctx.method === "PUT" || ctx.method === "PATCH")
+          context.path === DIRECTORY_USER_PATH &&
+          (context.method === "PUT" || context.method === "PATCH")
         ) {
-          await noteInactiveEntry(ctx);
-        } else if (ctx.path === "/delete-user") {
-          await requirePasswordToDelete(ctx);
-        } else if (ctx.path === SAML_RESPONSE_PATH) {
-          refuseOversizedSamlResponse(ctx, `${appBase}/login`);
+          await noteInactiveEntry(context);
+        } else if (context.path === "/delete-user") {
+          await requirePasswordToDelete(context);
+        } else if (context.path === SAML_RESPONSE_PATH) {
+          refuseOversizedSamlResponse(context, `${appBase}/login`);
         }
       }),
     },
@@ -1196,11 +1204,11 @@ const buildBetterAuthInstance = (input: {
         customAccessTokenClaims: ({ referenceId }) =>
           referenceId !== undefined ? { [OAUTH_WORKSPACE_CLAIM]: referenceId } : {},
         customUserInfoClaims: async ({ jwt: payload }) => {
-          const claims = Schema.decodeOption(JwtOAuthClaimsSchema)(payload);
+          const maybeClaims = Schema.decodeOption(JwtOAuthClaimsSchema)(payload);
           if (
             isGrantActive === null ||
-            Option.isNone(claims) ||
-            !(await isGrantActive(jwtGrantKey(claims.value)))
+            Option.isNone(maybeClaims) ||
+            !(await isGrantActive(jwtGrantKey(maybeClaims.value)))
           ) {
             throw new APIError("UNAUTHORIZED", {
               error: "invalid_token",
@@ -1310,7 +1318,7 @@ const buildBetterAuthInstance = (input: {
         enabled: true,
       },
       // Runs for new, newly linked and returning people alike.
-      validateUserInfo: async ({ source, user }, ctx) => {
+      validateUserInfo: async ({ source, user }, context) => {
         if (source.method !== "sso-saml" && source.method !== "sso-oidc") {
           return;
         }
@@ -1319,29 +1327,29 @@ const buildBetterAuthInstance = (input: {
           error: "email_outside_saml_domain",
           errorDescription: "This email address isn't on the domain verified for this sign-in.",
         };
-        if (ctx === null) {
+        if (context === null) {
           return rejected;
         }
 
         // Runs inside the sign-in's transaction, so it must not wait for a second connection.
-        const database = await getCurrentAdapter(ctx.context.adapter);
-        const provider = Schema.decodeUnknownOption(SsoProviderDomainRowSchema)(
+        const database = await getCurrentAdapter(context.context.adapter);
+        const maybeProvider = Schema.decodeUnknownOption(SsoProviderDomainRowSchema)(
           await database.findOne<object>({
             model: "ssoProvider",
             where: [{ field: "providerId", value: source.sso?.providerId ?? "" }],
           }),
         );
-        if (Option.isNone(provider) || provider.value.domainVerified !== true) {
+        if (Option.isNone(maybeProvider) || maybeProvider.value.domainVerified !== true) {
           return rejected;
         }
 
         const emails = [user.email ?? ""];
         if (source.action !== "create-user") {
-          const account = await ctx.context.internalAdapter.findUserById(user.id ?? "");
+          const account = await context.context.internalAdapter.findUserById(user.id ?? "");
           emails.push(account?.email ?? "");
         }
 
-        if (!emails.every((email) => isEmailOnDomain(email, provider.value.domain))) {
+        if (!emails.every((email) => isEmailOnDomain(email, maybeProvider.value.domain))) {
           return rejected;
         }
         if (source.action !== "create-user") {
@@ -1352,7 +1360,7 @@ const buildBetterAuthInstance = (input: {
         const renamed = await database.findOne<object>({
           model: "scimUser",
           where: [
-            { field: "provisioningDomainId", value: provider.value.organizationId ?? "" },
+            { field: "provisioningDomainId", value: maybeProvider.value.organizationId ?? "" },
             { field: "primaryEmail", mode: "insensitive", value: user.email ?? "" },
           ],
         });
@@ -1373,10 +1381,10 @@ const buildBetterAuthInstance = (input: {
   };
 
   transferOwnedSsoProviders = async (userId, survivingOwnersByWorkspace) => {
-    const ctx = await auth.$context;
+    const context = await auth.$context;
     let rawProviders: readonly object[];
     try {
-      rawProviders = await ctx.adapter.findMany<object>({
+      rawProviders = await context.adapter.findMany<object>({
         model: "ssoProvider",
         where: [{ field: "userId", value: userId }],
       });
@@ -1394,12 +1402,12 @@ const buildBetterAuthInstance = (input: {
     }
 
     for (const rawProvider of rawProviders) {
-      const decoded = Schema.decodeUnknownOption(SsoProviderOwnerRowSchema)(rawProvider);
-      if (Option.isNone(decoded)) {
+      const maybeProvider = Schema.decodeUnknownOption(SsoProviderOwnerRowSchema)(rawProvider);
+      if (Option.isNone(maybeProvider)) {
         continue;
       }
 
-      const workspaceId = decoded.value.organizationId;
+      const workspaceId = maybeProvider.value.organizationId;
       if (workspaceId === null || workspaceId === undefined || workspaceId.length === 0) {
         continue;
       }
@@ -1428,7 +1436,7 @@ const buildBetterAuthInstance = (input: {
       let transferred = false;
       for (const candidateOwnerId of candidateOwnerIds) {
         try {
-          const existingOwner = await ctx.adapter.findOne<{ readonly id: string }>({
+          const existingOwner = await context.adapter.findOne<{ readonly id: string }>({
             model: "user",
             where: [{ field: "id", value: candidateOwnerId }],
           });
@@ -1436,10 +1444,10 @@ const buildBetterAuthInstance = (input: {
             continue;
           }
 
-          await ctx.adapter.update({
+          await context.adapter.update({
             model: "ssoProvider",
             update: { userId: existingOwner.id },
-            where: [{ field: "id", value: decoded.value.id }],
+            where: [{ field: "id", value: maybeProvider.value.id }],
           });
           transferred = true;
           break;
@@ -1461,7 +1469,7 @@ const buildBetterAuthInstance = (input: {
     (await findOAuthGrant((await auth.$context).adapter, key)) !== null;
 
   cleanupDeletedUserPluginData = async (userId: string, email: string) => {
-    const ctx = await auth.$context;
+    const context = await auth.$context;
     for (const model of [
       "oauthAccessToken",
       "oauthRefreshToken",
@@ -1475,7 +1483,7 @@ const buildBetterAuthInstance = (input: {
       "scimIdentityTombstone",
     ]) {
       try {
-        await ctx.adapter.deleteMany({
+        await context.adapter.deleteMany({
           model,
           where: [{ field: "userId", value: userId }],
         });
@@ -1493,7 +1501,7 @@ const buildBetterAuthInstance = (input: {
     ];
     for (const selector of verificationSelectors) {
       try {
-        await ctx.adapter.deleteMany({
+        await context.adapter.deleteMany({
           model: "verification",
           where: [selector],
         });
@@ -1646,18 +1654,20 @@ const isLoopbackHttpRedirect = (uri: string): boolean => {
   }
 };
 
-const formatBetterAuthFailure = (err: Error | string): string => {
-  const decoded = Schema.decodeUnknownOption(AuthErrorBodySchema)(err);
+const formatBetterAuthFailure = (error: Error | string): string => {
+  const maybeErrorBody = Schema.decodeUnknownOption(AuthErrorBodySchema)(error);
 
-  if (Option.isSome(decoded)) {
-    const desc =
-      decoded.value.body?.error_description ?? decoded.value.body?.message ?? decoded.value.message;
-    if (desc !== undefined && desc.length > 0) {
-      return desc;
+  if (Option.isSome(maybeErrorBody)) {
+    const description =
+      maybeErrorBody.value.body?.error_description ??
+      maybeErrorBody.value.body?.message ??
+      maybeErrorBody.value.message;
+    if (description !== undefined && description.length > 0) {
+      return description;
     }
   }
 
-  return err instanceof Error ? err.message : err;
+  return error instanceof Error ? error.message : error;
 };
 
 /**
@@ -1721,9 +1731,9 @@ export const PealBetterAuthLive: Layer.Layer<
 
     if (Option.isSome(maybeSql)) {
       yield* Effect.tryPromise({
-        catch: (err) =>
+        catch: (error) =>
           new EnterpriseAuthError({
-            reason: `Better Auth Postgres migration failed: ${String(err)}`,
+            reason: `Better Auth Postgres migration failed: ${String(error)}`,
           }),
         try: async () => {
           const migrations = await getMigrations(auth.options);
@@ -1758,8 +1768,8 @@ export const PealBetterAuthLive: Layer.Layer<
     } else if (memoryDb !== null) {
       const targetMemoryDb = memoryDb;
       yield* Effect.promise(async () => {
-        const ctx = await auth.$context;
-        for (const [key, table] of Object.entries(ctx.tables)) {
+        const context = await auth.$context;
+        for (const [key, table] of Object.entries(context.tables)) {
           targetMemoryDb[key] = targetMemoryDb[key] ?? [];
           if (table.modelName !== undefined) {
             targetMemoryDb[table.modelName] = targetMemoryDb[table.modelName] ?? [];
@@ -1770,9 +1780,9 @@ export const PealBetterAuthLive: Layer.Layer<
 
     // Earlier versions let a directory manage the accounts it created. See `reconcileUser`.
     yield* Effect.tryPromise({
-      catch: (err) =>
+      catch: (error) =>
         new EnterpriseAuthError({
-          reason: `Could not release accounts managed by a directory: ${String(err)}`,
+          reason: `Could not release accounts managed by a directory: ${String(error)}`,
         }),
       try: async () => {
         const { adapter } = await auth.$context;
@@ -1804,29 +1814,29 @@ export const PealBetterAuthLive: Layer.Layer<
 
     const listLinkedProviders: PealBetterAuthShape["listLinkedProviders"] = (userId) =>
       Effect.tryPromise({
-        catch: (err) =>
+        catch: (error) =>
           new EnterpriseAuthError({
-            reason: `Failed to list linked auth providers: ${String(err)}`,
+            reason: `Failed to list linked auth providers: ${String(error)}`,
           }),
         try: async () => {
-          const ctx = await auth.$context;
-          const rawAccounts = await ctx.adapter.findMany<object>({
+          const context = await auth.$context;
+          const rawAccounts = await context.adapter.findMany<object>({
             model: "account",
             select: ["providerId"],
             where: [{ field: "userId", value: userId }],
           });
           const providerSet = new Set<string>();
           for (const rawAccount of rawAccounts) {
-            const parsedAccount = Schema.decodeOption(LinkedAccountRowSchema)(rawAccount);
-            const providerId = Option.isSome(parsedAccount)
-              ? parsedAccount.value.providerId?.trim().toLowerCase()
+            const maybeAccount = Schema.decodeOption(LinkedAccountRowSchema)(rawAccount);
+            const providerId = Option.isSome(maybeAccount)
+              ? maybeAccount.value.providerId?.trim().toLowerCase()
               : undefined;
             if (providerId !== undefined && providerId.length > 0 && providerId !== "credential") {
               providerSet.add(providerId);
             }
           }
 
-          return Array.from(providerSet);
+          return globalThis.Array.from(providerSet);
         },
       });
 
@@ -1837,35 +1847,35 @@ export const PealBetterAuthLive: Layer.Layer<
           return null;
         }
 
-        const decoded = Schema.decodeOption(SessionUserSchema)(result.user);
-        if (Option.isNone(decoded)) {
+        const maybeUser = Schema.decodeOption(SessionUserSchema)(result.user);
+        if (Option.isNone(maybeUser)) {
           return null;
         }
 
-        const decodedSession = Schema.decodeOption(SessionRecordSchema)(result.session);
-        const sessionId = Option.isSome(decodedSession) ? decodedSession.value.id : null;
-        const sessionToken = Option.isSome(decodedSession) ? decodedSession.value.token : null;
+        const maybeSession = Schema.decodeOption(SessionRecordSchema)(result.session);
+        const sessionId = Option.isSome(maybeSession) ? maybeSession.value.id : null;
+        const sessionToken = Option.isSome(maybeSession) ? maybeSession.value.token : null;
 
         return {
-          email: decoded.value.email,
-          emailVerified: decoded.value.emailVerified === true,
-          name: decoded.value.name,
+          email: maybeUser.value.email,
+          emailVerified: maybeUser.value.emailVerified === true,
+          name: maybeUser.value.name,
           secondFactorVerified:
-            Option.isSome(decodedSession) && decodedSession.value.secondFactorVerified === true,
+            Option.isSome(maybeSession) && maybeSession.value.secondFactorVerified === true,
           sessionId,
           sessionToken,
-          twoFactorEnabled: decoded.value.twoFactorEnabled === true,
-          userId: decoded.value.id,
+          twoFactorEnabled: maybeUser.value.twoFactorEnabled === true,
+          userId: maybeUser.value.id,
         };
       });
 
     const listDirectoryMembers: PealBetterAuthShape["listDirectoryMembers"] = Effect.tryPromise({
-      catch: (err) =>
-        new EnterpriseAuthError({ reason: `Failed to list directory members: ${String(err)}` }),
+      catch: (error) =>
+        new EnterpriseAuthError({ reason: `Failed to list directory members: ${String(error)}` }),
       try: async () => {
-        const ctx = await auth.$context;
+        const context = await auth.$context;
 
-        return await ctx.adapter.findMany<object>({
+        return await context.adapter.findMany<object>({
           limit: 2_147_483_647,
           model: "scimUser",
           where: [{ field: "active", value: true }],
@@ -1879,9 +1889,9 @@ export const PealBetterAuthLive: Layer.Layer<
           workspaceId: entry.provisioningDomainId,
         })),
       ),
-      Effect.catchTag("SchemaError", (err) =>
+      Effect.catchTag("SchemaError", (error) =>
         Effect.fail(
-          new EnterpriseAuthError({ reason: `Unreadable directory members: ${String(err)}` }),
+          new EnterpriseAuthError({ reason: `Unreadable directory members: ${String(error)}` }),
         ),
       ),
     );
@@ -1892,14 +1902,16 @@ export const PealBetterAuthLive: Layer.Layer<
       scopes,
     }) =>
       Effect.tryPromise({
-        catch: (err) =>
+        catch: (error) =>
           new EnterpriseAuthError({
             reason: `OAuth 2.1 client registration failed: ${formatBetterAuthFailure(
-              err instanceof Error ? err : String(err),
+              error instanceof Error ? error : String(error),
             )}`,
           }),
         try: async () => {
-          const normalizedScopes = Array.from(new Set(["openid", "profile", "email", ...scopes]));
+          const normalizedScopes = globalThis.Array.from(
+            new Set(["openid", "profile", "email", ...scopes]),
+          );
           const isNativeLoopback = isLoopbackHttpRedirect(redirectUri);
           const registered = await auth.api.registerOAuthClient({
             body: {
@@ -1922,18 +1934,18 @@ export const PealBetterAuthLive: Layer.Layer<
 
     const revokeOAuthClientStrict: PealBetterAuthShape["revokeOAuthClientStrict"] = (clientId) =>
       Effect.tryPromise({
-        catch: (err) =>
+        catch: (error) =>
           new EnterpriseAuthError({
-            reason: `Failed to revoke OAuth client "${clientId}": ${String(err)}`,
+            reason: `Failed to revoke OAuth client "${clientId}": ${String(error)}`,
           }),
         try: async () => {
-          const ctx = await auth.$context;
-          await ctx.adapter.updateMany({
+          const context = await auth.$context;
+          await context.adapter.updateMany({
             model: "oauthClient",
             update: { disabled: true },
             where: [{ field: "clientId", value: clientId }],
           });
-          await deleteOAuthGrants(ctx.adapter, [{ field: "clientId", value: clientId }]);
+          await deleteOAuthGrants(context.adapter, [{ field: "clientId", value: clientId }]);
         },
       });
 
@@ -1942,22 +1954,22 @@ export const PealBetterAuthLive: Layer.Layer<
 
     const listOAuthGrants: PealBetterAuthShape["listOAuthGrants"] = (owner) =>
       Effect.tryPromise({
-        catch: (err) =>
-          new EnterpriseAuthError({ reason: `Failed to list connected apps: ${String(err)}` }),
+        catch: (error) =>
+          new EnterpriseAuthError({ reason: `Failed to list connected apps: ${String(error)}` }),
         try: async () => listStoredOAuthGrants((await auth.$context).adapter, store, owner),
       });
 
     const revokeOAuthGrant: PealBetterAuthShape["revokeOAuthGrant"] = (grantId, owner) =>
       Effect.tryPromise({
-        catch: (err) =>
-          new EnterpriseAuthError({ reason: `Failed to revoke app access: ${String(err)}` }),
+        catch: (error) =>
+          new EnterpriseAuthError({ reason: `Failed to revoke app access: ${String(error)}` }),
         try: async () => revokeStoredOAuthGrant((await auth.$context).adapter, grantId, owner),
       });
 
     const emailOf: PealBetterAuthShape["emailOf"] = (userId) =>
       Effect.tryPromise({
-        catch: (err) =>
-          new EnterpriseAuthError({ reason: `Failed to look up an account: ${String(err)}` }),
+        catch: (error) =>
+          new EnterpriseAuthError({ reason: `Failed to look up an account: ${String(error)}` }),
         try: async () =>
           (await (await auth.$context).internalAdapter.findUserById(userId))?.email ?? null,
       });
@@ -1970,9 +1982,9 @@ export const PealBetterAuthLive: Layer.Layer<
       userId,
     ) =>
       Effect.tryPromise({
-        catch: (err) =>
+        catch: (error) =>
           new EnterpriseAuthError({
-            reason: `Failed to delete a member's app access: ${String(err)}`,
+            reason: `Failed to delete a member's app access: ${String(error)}`,
           }),
         try: async () =>
           deleteOAuthGrants((await auth.$context).adapter, memberGrantsWhere(workspaceId, userId)),
@@ -2014,22 +2026,22 @@ export const PealBetterAuthLive: Layer.Layer<
           wantAssertionsSigned: true,
         }).pipe(
           Effect.mapError(
-            (err) =>
+            (error) =>
               new EnterpriseAuthError({
-                reason: `Failed to serialize SAML 2.0 configuration: ${String(err)}`,
+                reason: `Failed to serialize SAML 2.0 configuration: ${String(error)}`,
               }),
           ),
         );
 
         yield* Effect.tryPromise({
-          catch: (err) =>
+          catch: (error) =>
             new EnterpriseAuthError({
-              reason: `SAML 2.0 provider persistence failed: ${String(err)}`,
+              reason: `SAML 2.0 provider persistence failed: ${String(error)}`,
             }),
           try: async () => {
-            const ctx = await auth.$context;
+            const context = await auth.$context;
             if (!input.domainVerified) {
-              await ctx.adapter.deleteMany({
+              await context.adapter.deleteMany({
                 model: "ssoProvider",
                 where: [{ field: "providerId", value: input.providerId }],
               });
@@ -2037,7 +2049,7 @@ export const PealBetterAuthLive: Layer.Layer<
               return;
             }
 
-            const ownerUser = await ctx.adapter.findOne<{ readonly id: string }>({
+            const ownerUser = await context.adapter.findOne<{ readonly id: string }>({
               model: "user",
               where: [{ field: "id", value: input.ownerUserId }],
             });
@@ -2047,13 +2059,13 @@ export const PealBetterAuthLive: Layer.Layer<
               );
             }
 
-            const existing = await ctx.adapter.findOne<{ readonly id: string }>({
+            const existing = await context.adapter.findOne<{ readonly id: string }>({
               model: "ssoProvider",
               where: [{ field: "providerId", value: input.providerId }],
             });
 
             if (existing !== null) {
-              await ctx.adapter.update({
+              await context.adapter.update({
                 model: "ssoProvider",
                 update: {
                   domain: input.domain,
@@ -2068,7 +2080,7 @@ export const PealBetterAuthLive: Layer.Layer<
               return;
             }
 
-            await ctx.adapter.create({
+            await context.adapter.create({
               data: {
                 domain: input.domain,
                 domainVerified: input.domainVerified,
@@ -2086,13 +2098,13 @@ export const PealBetterAuthLive: Layer.Layer<
 
     const disableSamlProvider: PealBetterAuthShape["disableSamlProvider"] = (providerId) =>
       Effect.tryPromise({
-        catch: (err) =>
+        catch: (error) =>
           new EnterpriseAuthError({
-            reason: `Failed to disable SAML provider "${providerId}": ${String(err)}`,
+            reason: `Failed to disable SAML provider "${providerId}": ${String(error)}`,
           }),
         try: async () => {
-          const ctx = await auth.$context;
-          await ctx.adapter.deleteMany({
+          const context = await auth.$context;
+          await context.adapter.deleteMany({
             model: "ssoProvider",
             where: [{ field: "providerId", value: providerId }],
           });
@@ -2139,9 +2151,9 @@ export const PealBetterAuthLive: Layer.Layer<
       Effect.gen(function* () {
         const apps = yield* store.listOAuthApps(workspaceId).pipe(
           Effect.mapError(
-            (err) =>
+            (error) =>
               new EnterpriseAuthError({
-                reason: `Failed to list OAuth apps for workspace "${workspaceId}": ${err.reason}`,
+                reason: `Failed to list OAuth apps for workspace "${workspaceId}": ${error.reason}`,
               }),
           ),
         );
@@ -2150,14 +2162,16 @@ export const PealBetterAuthLive: Layer.Layer<
         }
 
         yield* Effect.tryPromise({
-          catch: (err) =>
+          catch: (error) =>
             new EnterpriseAuthError({
-              reason: `Failed to delete Better Auth grants and SSO providers for workspace "${workspaceId}": ${String(err)}`,
+              reason: `Failed to delete Better Auth grants and SSO providers for workspace "${workspaceId}": ${String(error)}`,
             }),
           try: async () => {
-            const ctx = await auth.$context;
-            await deleteOAuthGrants(ctx.adapter, [{ field: "referenceId", value: workspaceId }]);
-            await ctx.adapter.deleteMany({
+            const context = await auth.$context;
+            await deleteOAuthGrants(context.adapter, [
+              { field: "referenceId", value: workspaceId },
+            ]);
+            await context.adapter.deleteMany({
               model: "ssoProvider",
               where: [{ field: "organizationId", value: workspaceId }],
             });
@@ -2166,9 +2180,9 @@ export const PealBetterAuthLive: Layer.Layer<
 
         yield* deleteDirectoryData(authAdapter, store, workspaceId).pipe(
           Effect.mapError(
-            (err) =>
+            (error) =>
               new EnterpriseAuthError({
-                reason: `Failed to delete directory data for workspace "${workspaceId}": ${err.reason}`,
+                reason: `Failed to delete directory data for workspace "${workspaceId}": ${error.reason}`,
               }),
           ),
         );
@@ -2182,9 +2196,9 @@ export const PealBetterAuthLive: Layer.Layer<
     ) =>
       pruneExpiredScimTombstones(authAdapter, store, olderThanMs).pipe(
         Effect.mapError(
-          (err) =>
+          (error) =>
             new EnterpriseAuthError({
-              reason: `Failed to prune expired SCIM identity tombstones: ${err.reason}`,
+              reason: `Failed to prune expired SCIM identity tombstones: ${error.reason}`,
             }),
         ),
       );
@@ -2200,17 +2214,17 @@ export const PealBetterAuthLive: Layer.Layer<
         }
 
         const rawClient = yield* readCredential(async () => {
-          const ctx = await auth.$context;
+          const context = await auth.$context;
 
-          return await ctx.adapter.findOne<object>({
+          return await context.adapter.findOne<object>({
             model: "oauthClient",
             where: [{ field: "clientId", value: clientId }],
           });
         });
 
         if (rawClient !== null) {
-          const decodedClient = Schema.decodeOption(OAuthClientRowSchema)(rawClient);
-          if (Option.isNone(decodedClient) || decodedClient.value.disabled === true) {
+          const maybeClient = Schema.decodeOption(OAuthClientRowSchema)(rawClient);
+          if (Option.isNone(maybeClient) || maybeClient.value.disabled === true) {
             return { allowed: false as const };
           }
         }
@@ -2228,9 +2242,9 @@ export const PealBetterAuthLive: Layer.Layer<
         }
 
         const rawSession = yield* readCredential(async () => {
-          const ctx = await auth.$context;
+          const context = await auth.$context;
 
-          return await ctx.adapter.findOne<object>({
+          return await context.adapter.findOne<object>({
             model: "session",
             where: [{ field: "id", value: sessionId }],
           });
@@ -2240,12 +2254,12 @@ export const PealBetterAuthLive: Layer.Layer<
           return false;
         }
 
-        const decodedSession = Schema.decodeOption(SessionRowSchema)(rawSession);
-        if (Option.isNone(decodedSession)) {
+        const maybeSession = Schema.decodeOption(SessionRowSchema)(rawSession);
+        if (Option.isNone(maybeSession)) {
           return false;
         }
 
-        const expMs = toMs(decodedSession.value.expiresAt);
+        const expMs = toMs(maybeSession.value.expiresAt);
 
         return expMs === null || expMs > nowMs;
       });
@@ -2304,12 +2318,12 @@ export const PealBetterAuthLive: Layer.Layer<
             return { active: false, scopes: [] };
           }
 
-          const decodedClaims = Schema.decodeOption(JwtOAuthClaimsSchema)(jwtPayload);
-          if (Option.isNone(decodedClaims)) {
+          const maybeClaims = Schema.decodeOption(JwtOAuthClaimsSchema)(jwtPayload);
+          if (Option.isNone(maybeClaims)) {
             return { active: false, scopes: [] };
           }
 
-          const claims = decodedClaims.value;
+          const claims = maybeClaims.value;
           const key = jwtGrantKey(claims);
           if (key.userId.length === 0 || key.clientId.length === 0) {
             return { active: false, scopes: [] };
@@ -2325,9 +2339,9 @@ export const PealBetterAuthLive: Layer.Layer<
         // 2. Verify opaque OAuth access tokens (Better Auth stores SHA-256 base64url unpadded hashes)
         const hashedToken = yield* sha256Base64UrlUnpadded(token);
         const rawRow = yield* readCredential(async () => {
-          const ctx = await auth.$context;
+          const context = await auth.$context;
 
-          return await ctx.adapter.findOne<object>({
+          return await context.adapter.findOne<object>({
             model: "oauthAccessToken",
             where: [{ field: "token", value: hashedToken }],
           });
@@ -2337,12 +2351,12 @@ export const PealBetterAuthLive: Layer.Layer<
           return { active: false, scopes: [] };
         }
 
-        const decoded = Schema.decodeOption(OAuthAccessTokenRowSchema)(rawRow);
-        if (Option.isNone(decoded)) {
+        const maybeRow = Schema.decodeOption(OAuthAccessTokenRowSchema)(rawRow);
+        if (Option.isNone(maybeRow)) {
           return { active: false, scopes: [] };
         }
 
-        const row = decoded.value;
+        const row = maybeRow.value;
         // Better Auth `@better-auth/oauth-provider` stores `revoked` as `Date | null` (or ISO string / boolean).
         const isRevoked =
           row.revoked !== undefined && row.revoked !== null && row.revoked !== false;
@@ -2369,8 +2383,8 @@ export const PealBetterAuthLive: Layer.Layer<
         }
 
         if (
-          tokenResources.length > 0 &&
-          !tokenResources.some((res) => res === mcpResourceUrl || res === apiBase)
+          Array.isReadonlyArrayNonEmpty(tokenResources) &&
+          !tokenResources.some((resource) => resource === mcpResourceUrl || resource === apiBase)
         ) {
           return { active: false, scopes: [] };
         }
@@ -2440,9 +2454,9 @@ export const PealBetterAuthLive: Layer.Layer<
             : Effect.scoped(
                 Effect.gen(function* () {
                   const sql = maybeSql.value;
-                  const conn = yield* sql.reserve;
+                  const connection = yield* sql.reserve;
                   const onConn = <A, E>(query: Effect.Effect<A, E>) =>
-                    query.pipe(Effect.provideService(sql.transactionService, [conn, 0]));
+                    query.pipe(Effect.provideService(sql.transactionService, [connection, 0]));
 
                   return yield* Effect.acquireUseRelease(
                     onConn(

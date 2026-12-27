@@ -204,7 +204,7 @@ describe("approving an ad change in the app", () => {
       Effect.provide([
         Router.memory({ routes: AppRoute, url: "/northstar/ads" }),
         WorkspaceSnapshotQuery.layerSample,
-        makeAppPersistenceLayer("user_test", "ws_northstar"),
+        makeAppPersistenceLayer({ userId: "user_test", workspaceId: "ws_northstar" }),
       ]),
     );
 

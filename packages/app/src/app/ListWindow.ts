@@ -17,7 +17,7 @@ export const memoizeLast = <const A extends readonly unknown[], R>(
       !hasLast ||
       lastArgs === undefined ||
       lastArgs.length !== args.length ||
-      args.some((arg, idx) => !Object.is(arg, lastArgs?.[idx]))
+      args.some((arg, index) => !Object.is(arg, lastArgs?.[index]))
     ) {
       lastResult = compute(...args);
       lastArgs = args;

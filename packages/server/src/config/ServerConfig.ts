@@ -303,8 +303,8 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
     Config.withDefault(false),
   ),
 }).pipe(
-  Config.map((cfg) => ({
-    ...cfg,
+  Config.map((config) => ({
+    ...config,
     strictDomainSync: true,
   })),
 );

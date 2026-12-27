@@ -10,6 +10,7 @@ import {
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
 
 const WORKSPACE = "ws_sync";
+
 const person = {
   email: "person@directory.example",
   name: "Directory Name",

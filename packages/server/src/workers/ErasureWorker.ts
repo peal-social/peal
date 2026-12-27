@@ -272,7 +272,7 @@ const cancelWorkspaceStripeBilling = (
       return;
     }
 
-    const creds = StripeCredentials.credentials({
+    const credentials = StripeCredentials.credentials({
       apiKey: config.stripeApiKey.value,
     });
     const client = maybePublicHttp.value.client;
@@ -290,12 +290,12 @@ const cancelWorkspaceStripeBilling = (
               workspaceId,
             }),
       ),
-      Effect.provide(creds),
+      Effect.provide(credentials),
       Effect.provideService(HttpClient.HttpClient, client),
       Effect.provideService(OperationalStore, store),
       Effect.mapError(
-        (err) =>
-          new ErasureDeliveryFailed({ reason: `Stripe Checkout closing failed: ${String(err)}` }),
+        (error) =>
+          new ErasureDeliveryFailed({ reason: `Stripe Checkout closing failed: ${String(error)}` }),
       ),
     );
 
@@ -309,22 +309,22 @@ const cancelWorkspaceStripeBilling = (
       }
 
       return yield* findLiveStripeSubscription(customerId).pipe(
-        Effect.provide(creds),
+        Effect.provide(credentials),
         Effect.provideService(HttpClient.HttpClient, client),
-        Effect.catch((err) =>
+        Effect.catch((error) =>
           isLastAttempt
             ? warnWorkerFailure({
                 entityId: workspaceId,
-                errorTag: err._tag,
+                errorTag: error._tag,
                 message: "Erasing the workspace without looking up its Stripe subscription",
                 operation: "find_stripe_subscription",
-                reason: String(err),
+                reason: String(error),
                 worker: "erasure",
                 workspaceId,
               }).pipe(Effect.as(null))
             : Effect.fail(
                 new ErasureDeliveryFailed({
-                  reason: `Stripe subscription lookup failed: ${String(err)}`,
+                  reason: `Stripe subscription lookup failed: ${String(error)}`,
                 }),
               ),
         ),
@@ -334,12 +334,12 @@ const cancelWorkspaceStripeBilling = (
     const endSubscription = (id: string | null) =>
       id !== null
         ? cancelStripeSubscriptionNow(id).pipe(
-            Effect.provide(creds),
+            Effect.provide(credentials),
             Effect.provideService(HttpClient.HttpClient, client),
             Effect.mapError(
-              (err) =>
+              (error) =>
                 new ErasureDeliveryFailed({
-                  reason: `Stripe subscription cancellation failed for ${id}: ${String(err)}`,
+                  reason: `Stripe subscription cancellation failed for ${id}: ${String(error)}`,
                 }),
             ),
           )
@@ -351,15 +351,15 @@ const cancelWorkspaceStripeBilling = (
             customer: billing.stripeCustomerId,
             limit: 100,
           }).pipe(
-            Effect.provide(creds),
+            Effect.provide(credentials),
             Effect.provideService(HttpClient.HttpClient, client),
             Effect.catchIf(isStripeAlreadyGoneError, () =>
               Effect.succeed({ data: [] as readonly { readonly id: string }[] }),
             ),
             Effect.mapError(
-              (err) =>
+              (error) =>
                 new ErasureDeliveryFailed({
-                  reason: `Stripe payment method listing failed for ${billing.stripeCustomerId}: ${String(err)}`,
+                  reason: `Stripe payment method listing failed for ${billing.stripeCustomerId}: ${String(error)}`,
                 }),
             ),
             Effect.flatMap((listed) =>
@@ -367,14 +367,14 @@ const cancelWorkspaceStripeBilling = (
                 listed.data ?? [],
                 (pm) =>
                   CreatePaymentMethodDetach({ payment_method: pm.id }).pipe(
-                    Effect.provide(creds),
+                    Effect.provide(credentials),
                     Effect.provideService(HttpClient.HttpClient, client),
                     Effect.asVoid,
                     Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void),
                     Effect.mapError(
-                      (err) =>
+                      (error) =>
                         new ErasureDeliveryFailed({
-                          reason: `Stripe payment method detach failed for ${pm.id}: ${String(err)}`,
+                          reason: `Stripe payment method detach failed for ${pm.id}: ${String(error)}`,
                         }),
                     ),
                   ),
@@ -411,12 +411,14 @@ const collectUnseenIds = (
  */
 const claimFencedCompletion = (
   store: OperationalStore["Service"],
-  workspaceId: string,
-  jobId: string,
-  expectedAttempts: number,
+  {
+    workspaceId,
+    jobId,
+    expectedAttempts,
+  }: { readonly workspaceId: string; readonly jobId: string; readonly expectedAttempts: number },
 ): Effect.Effect<boolean, OperationalStoreError> =>
   Effect.gen(function* () {
-    yield* store.completeJob(workspaceId, jobId, expectedAttempts);
+    yield* store.completeJob({ workspaceId, jobId, expectedAttempts });
     const current = yield* store.getJob(jobId);
 
     return (
@@ -480,9 +482,9 @@ const purgePlatformStoreIfNeeded = (
     ? Effect.succeed(purgedTables)
     : maybePlatformStore.value.deleteWorkspaceData(workspaceId).pipe(
         Effect.mapBoth({
-          onFailure: (err) =>
+          onFailure: (error) =>
             new ErasureDeliveryFailed({
-              reason: `PlatformStore workspace erasure failed: ${err.reason}`,
+              reason: `PlatformStore workspace erasure failed: ${error.reason}`,
             }),
           onSuccess: (platform) => purgedTables + platform.purgedTables,
         }),
@@ -523,9 +525,9 @@ const executeWorkspaceCascade = (input: {
             )
             .pipe(
               Effect.mapError(
-                (err) =>
+                (error) =>
                   new ErasureDeliveryFailed({
-                    reason: `S3 media erasure failed: ${err.reason}`,
+                    reason: `S3 media erasure failed: ${error.reason}`,
                   }),
               ),
             )
@@ -536,9 +538,9 @@ const executeWorkspaceCascade = (input: {
       Option.isSome(maybeBetterAuth)
         ? maybeBetterAuth.value.deleteWorkspaceAuthDataStrict(input.workspaceId).pipe(
             Effect.mapError(
-              (err) =>
+              (error) =>
                 new ErasureDeliveryFailed({
-                  reason: `Better Auth workspace erasure failed: ${err.reason}`,
+                  reason: `Better Auth workspace erasure failed: ${error.reason}`,
                 }),
             ),
           )
@@ -591,9 +593,9 @@ const executeWorkspaceCascade = (input: {
           ),
         ),
         Effect.mapError(
-          (err) =>
+          (error) =>
             new ErasureDeliveryFailed({
-              reason: `Domain object erasure failed for workspace ${input.workspaceId}: ${String(err)}`,
+              reason: `Domain object erasure failed for workspace ${input.workspaceId}: ${String(error)}`,
             }),
         ),
       );
@@ -606,7 +608,9 @@ const executeWorkspaceCascade = (input: {
         const eligible: string[] = [];
         for (const userId of userIds) {
           const memberships = yield* store.listMembershipsForUser(userId);
-          const hasOtherWorkspace = memberships.some((m) => m.workspaceId !== input.workspaceId);
+          const hasOtherWorkspace = memberships.some(
+            (membership) => membership.workspaceId !== input.workspaceId,
+          );
           if (!hasOtherWorkspace) {
             eligible.push(userId);
           }
@@ -682,12 +686,11 @@ const executeWorkspaceCascade = (input: {
         workspaceId: input.workspaceId,
       });
 
-      const wonLease = yield* claimFencedCompletion(
-        store,
-        input.workspaceId,
-        input.leaseFence.jobId,
-        input.leaseFence.expectedAttempts,
-      );
+      const wonLease = yield* claimFencedCompletion(store, {
+        workspaceId: input.workspaceId,
+        jobId: input.leaseFence.jobId,
+        expectedAttempts: input.leaseFence.expectedAttempts,
+      });
       if (!wonLease) {
         yield* store.cancelJob(input.workspaceId, continuationJobId).pipe(
           catchAndWarnWorkerFailure({
@@ -828,7 +831,7 @@ export const runErasureOnce = (
 ): Effect.Effect<ErasureRunSummary, never, OperationalStore | PostHogService> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
-    const jobs = yield* store.claimDueJobs("erasure", limit).pipe(
+    const jobs = yield* store.claimDueJobs("erasure", { limit }).pipe(
       orElseWarnWorkerFailure({
         fallback: () => [],
         message: "Failed to claim due erasure jobs",
@@ -858,7 +861,13 @@ export const runErasureOnce = (
 
           if (parsed === null) {
             yield* store
-              .failJob(job.workspaceId, job.id, "Malformed erasure job payload", null, job.attempts)
+              .failJob({
+                workspaceId: job.workspaceId,
+                jobId: job.id,
+                reason: "Malformed erasure job payload",
+                retryAtMs: null,
+                expectedAttempts: job.attempts,
+              })
               .pipe(
                 catchAndWarnWorkerFailure({
                   entityId: job.id,
@@ -976,7 +985,7 @@ export const runUserCleanupOnce = (
     const store = yield* OperationalStore;
     const posthog = yield* PostHogService;
     const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
-    const jobs = yield* store.claimDueJobs("userCleanup", limit).pipe(
+    const jobs = yield* store.claimDueJobs("userCleanup", { limit }).pipe(
       orElseWarnWorkerFailure({
         fallback: () => [],
         message: "Failed to claim due userCleanup jobs",
@@ -1007,13 +1016,13 @@ export const runUserCleanupOnce = (
 
           if (parsed === null) {
             yield* store
-              .failJob(
-                job.workspaceId,
-                job.id,
-                "Malformed userCleanup job payload",
-                null,
-                job.attempts,
-              )
+              .failJob({
+                workspaceId: job.workspaceId,
+                jobId: job.id,
+                reason: "Malformed userCleanup job payload",
+                retryAtMs: null,
+                expectedAttempts: job.attempts,
+              })
               .pipe(
                 catchAndWarnWorkerFailure({
                   entityId: job.id,
@@ -1080,12 +1089,11 @@ export const runUserCleanupOnce = (
             return;
           }
 
-          const wonLease = yield* claimFencedCompletion(
-            store,
-            job.workspaceId,
-            job.id,
-            job.attempts,
-          ).pipe(
+          const wonLease = yield* claimFencedCompletion(store, {
+            workspaceId: job.workspaceId,
+            jobId: job.id,
+            expectedAttempts: job.attempts,
+          }).pipe(
             orElseWarnWorkerFailure({
               entityId: job.id,
               fallback: () => false,
@@ -1159,7 +1167,9 @@ export const ErasureCascadeLive = ErasureNotifier.toLayer(
             // due once this run must be over. If that fails, dying has the event delivered again.
             const memberUserIds = yield* store.listWorkspaceMembers(args.workspaceId).pipe(
               Effect.map((members) =>
-                Array.from(new Set<string>([...members.map((m) => m.userId), args.erasedBy])),
+                Array.from(
+                  new Set<string>([...members.map((member) => member.userId), args.erasedBy]),
+                ),
               ),
               Effect.tap((userIds) => scheduleJob(userIds, DEFAULT_JOB_LEASE_MS)),
               Effect.orDie,
@@ -1197,7 +1207,7 @@ export const ErasureCascadeLive = ErasureNotifier.toLayer(
 
           return { purged: erased };
         },
-        Effect.mapError((err) => new ErasureDeliveryFailed({ reason: err.reason })),
+        Effect.mapError((error) => new ErasureDeliveryFailed({ reason: error.reason })),
       ),
     };
   }),

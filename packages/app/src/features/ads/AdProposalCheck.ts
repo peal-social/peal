@@ -81,7 +81,11 @@ const budgetStepWarning = (
   const limitPct = account.max24hBudgetDeltaPct ?? DEFAULT_MAX_24H_BUDGET_DELTA_PCT;
 
   return proposal.kind === "updateBudget" &&
-    exceedsBudgetChangeLimit(current, proposal.proposedDailyBudgetCents, limitPct)
+    exceedsBudgetChangeLimit({
+      baselineMinorUnits: current,
+      maxDeltaPct: limitPct,
+      proposedMinorUnits: proposal.proposedDailyBudgetCents,
+    })
     ? {
         body: `This is more than ${String(limitPct)}% away from the budget now, and this account allows ${String(limitPct)}% in 24 hours. Peal counts from the budget before any other change in that time, and checks it when you approve.`,
         title: "May change too much in 24 hours",

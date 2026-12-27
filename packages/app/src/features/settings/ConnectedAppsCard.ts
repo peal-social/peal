@@ -1,10 +1,10 @@
 import {
-  PealBadge,
-  PealButton,
-  PealCallout,
-  PealSettingsGroup,
-  PealSettingsGroupItem,
-  PealSettingsGroupRow,
+  pealBadge,
+  pealButton,
+  pealCallout,
+  pealSettingsGroup,
+  pealSettingsGroupItem,
+  pealSettingsGroupRow,
 } from "@peal/ui/app";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
@@ -32,9 +32,9 @@ const connectedOn = (createdAtIso: string | null): string | null =>
   );
 
 /** Lists the apps and agents that hold access through the consent page, each with a way to end it. */
-export const ConnectedAppsCard = <M>(h: Html.H<M>, options: ConnectedAppsCardOptions<M>) => {
+export const connectedAppsCard = <M>(h: Html.H<M>, options: ConnectedAppsCardOptions<M>) => {
   if (options.error !== null) {
-    return PealCallout(h, {
+    return pealCallout(h, {
       body: options.error,
       key: options.key,
       title: "Couldn't load connected apps",
@@ -44,11 +44,11 @@ export const ConnectedAppsCard = <M>(h: Html.H<M>, options: ConnectedAppsCardOpt
 
   const grants = options.grants ?? [];
 
-  return PealSettingsGroup(h, {
+  return pealSettingsGroup(h, {
     children:
       grants.length === 0
         ? [
-            PealSettingsGroupRow(h, {
+            pealSettingsGroupRow(h, {
               children: [
                 h.p
                   .class("text-sm text-gray-500 dark:text-obsidian-400")
@@ -59,10 +59,10 @@ export const ConnectedAppsCard = <M>(h: Html.H<M>, options: ConnectedAppsCardOpt
             }),
           ]
         : grants.map((grant) =>
-            PealSettingsGroupItem(h, {
+            pealSettingsGroupItem(h, {
               children: [
-                grant.selfRegistered && PealBadge(h, { label: "Unverified name", tone: "yellow" }),
-                PealButton(h, {
+                grant.selfRegistered && pealBadge(h, { label: "Unverified name", tone: "yellow" }),
+                pealButton(h, {
                   ariaLabel: `Revoke access for ${grant.clientName}, ${options.ownerLabel(grant)}`,
                   children: ["Revoke"],
                   onPress: options.onRevoke(grant.id),

@@ -55,7 +55,7 @@ const makeSwitchableMailerLayer = (failCountRef: Ref.Ref<number>) =>
           Effect.gen(function* () {
             const remaining = yield* Ref.get(failCountRef);
             if (remaining > 0) {
-              yield* Ref.update(failCountRef, (n) => n - 1);
+              yield* Ref.update(failCountRef, (count) => count - 1);
 
               return yield* new MailDeliveryError({
                 reason: "Simulated transient Resend 503 outage",
@@ -152,7 +152,10 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
           type: "checkout.session.completed",
         });
         const nowSec = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-        const signatureHeader = yield* signStripeWebhookPayload(rawBody, SECRET, nowSec);
+        const signatureHeader = yield* signStripeWebhookPayload(rawBody, {
+          secret: SECRET,
+          timestampSeconds: nowSec,
+        });
 
         const first = yield* processStripeWebhook({ rawBody, signatureHeader });
         expect(first.handled).toBe(true);
@@ -241,7 +244,10 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
             id: "evt_fallback_1",
             type: "checkout.session.completed",
           });
-          const failingSig = yield* signStripeWebhookPayload(failingBody, SECRET, nowSec);
+          const failingSig = yield* signStripeWebhookPayload(failingBody, {
+            secret: SECRET,
+            timestampSeconds: nowSec,
+          });
           const firstOutcome = yield* processStripeWebhook({
             rawBody: failingBody,
             signatureHeader: failingSig,
@@ -269,7 +275,10 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
             id: "evt_fallback_unpaid",
             type: "checkout.session.completed",
           });
-          const unpaidSig = yield* signStripeWebhookPayload(unpaidBody, SECRET, nowSec);
+          const unpaidSig = yield* signStripeWebhookPayload(unpaidBody, {
+            secret: SECRET,
+            timestampSeconds: nowSec,
+          });
           yield* processStripeWebhook({ rawBody: unpaidBody, signatureHeader: unpaidSig });
           yield* runtime.control.drain;
           const sentAfterUnpaid = yield* mailer.getSentEmails;
@@ -291,7 +300,10 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
             id: "evt_fallback_2",
             type: "checkout.session.completed",
           });
-          const okSig = yield* signStripeWebhookPayload(okBody, SECRET, nowSec);
+          const okSig = yield* signStripeWebhookPayload(okBody, {
+            secret: SECRET,
+            timestampSeconds: nowSec,
+          });
           const secondOutcome = yield* processStripeWebhook({
             rawBody: okBody,
             signatureHeader: okSig,
@@ -328,10 +340,10 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
           AuthServiceMemory,
           OperationalStoreMemory,
           makeSwitchableMailerLayer(failCountRef),
-          PublicHttpFake((req) =>
+          PublicHttpFake((request) =>
             Effect.gen(function* () {
               const nowSec = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-              if (req.url.includes("/v1/subscriptions/sub_retry_1")) {
+              if (request.url.includes("/v1/subscriptions/sub_retry_1")) {
                 return {
                   body: JSON.stringify({
                     created: nowSec - 86_400,
@@ -343,7 +355,7 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
                   status: 200,
                 };
               }
-              if (req.url.includes("/v1/invoices")) {
+              if (request.url.includes("/v1/invoices")) {
                 return {
                   body: JSON.stringify({
                     data: [
@@ -362,7 +374,7 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
                   status: 200,
                 };
               }
-              if (req.url.includes("/v1/invoice_payments")) {
+              if (request.url.includes("/v1/invoice_payments")) {
                 return {
                   body: JSON.stringify({
                     data: [
@@ -391,7 +403,7 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
                   status: 200,
                 };
               }
-              if (req.url.includes("/v1/refunds")) {
+              if (request.url.includes("/v1/refunds")) {
                 return {
                   body: JSON.stringify({
                     amount: 2900,
@@ -442,7 +454,7 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
 
           try {
             const response = yield* Effect.promise(async () => {
-              const res = await handler(
+              const withdrawalResponse = await handler(
                 new Request(`https://api.peal.example/api/billing/${workspaceId}/withdraw`, {
                   body: JSON.stringify({
                     consumerEmail: "claire@example.com",
@@ -453,7 +465,7 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
                 }),
               );
 
-              return { body: await res.json(), status: res.status };
+              return { body: await withdrawalResponse.json(), status: withdrawalResponse.status };
             });
 
             expect(response.status).toBe(200);
@@ -679,7 +691,10 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
             id: "evt_contract_retry_1",
             type: "checkout.session.completed",
           });
-          const signatureHeader = yield* signStripeWebhookPayload(rawBody, SECRET, nowSec);
+          const signatureHeader = yield* signStripeWebhookPayload(rawBody, {
+            secret: SECRET,
+            timestampSeconds: nowSec,
+          });
           const outcome = yield* processStripeWebhook({ rawBody, signatureHeader });
           expect(outcome.handled).toBe(true);
 
@@ -784,7 +799,10 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
           type: "checkout.session.completed",
         });
         const nowSec = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-        const signatureHeader = yield* signStripeWebhookPayload(rawBody, SECRET, nowSec);
+        const signatureHeader = yield* signStripeWebhookPayload(rawBody, {
+          secret: SECRET,
+          timestampSeconds: nowSec,
+        });
 
         const outcome = yield* processStripeWebhook({ rawBody, signatureHeader });
         expect(outcome.handled).toBe(false);
@@ -847,8 +865,8 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
           OperationalStoreMemory,
           strictMailerLayer,
           PostHogServiceMemory,
-          PublicHttpFake((req) => {
-            if (req.url.includes("/v1/subscriptions/sub_delayed_1")) {
+          PublicHttpFake((request) => {
+            if (request.url.includes("/v1/subscriptions/sub_delayed_1")) {
               return Effect.succeed({
                 body: JSON.stringify({
                   cancel_at_period_end: false,
@@ -867,7 +885,7 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
                 status: 200,
               });
             }
-            if (req.url.includes("/v1/invoices")) {
+            if (request.url.includes("/v1/invoices")) {
               return Effect.succeed({
                 body: JSON.stringify({
                   data: [
@@ -962,7 +980,10 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
             id: "evt_delayed_unpaid_1",
             type: "checkout.session.completed",
           });
-          const unpaidSig = yield* signStripeWebhookPayload(unpaidBody, SECRET, nowSec);
+          const unpaidSig = yield* signStripeWebhookPayload(unpaidBody, {
+            secret: SECRET,
+            timestampSeconds: nowSec,
+          });
           yield* processStripeWebhook({ rawBody: unpaidBody, signatureHeader: unpaidSig });
           yield* runtime.control.drain;
           const sentAfterUnpaid = yield* mailer.getSentEmails;
@@ -988,7 +1009,10 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
             id: "evt_delayed_invoice_paid_1",
             type: "invoice.paid",
           });
-          const invoiceSig = yield* signStripeWebhookPayload(invoiceBody, SECRET, nowSec);
+          const invoiceSig = yield* signStripeWebhookPayload(invoiceBody, {
+            secret: SECRET,
+            timestampSeconds: nowSec,
+          });
           yield* processStripeWebhook({ rawBody: invoiceBody, signatureHeader: invoiceSig });
           yield* runtime.control.drain;
 
@@ -1014,7 +1038,10 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
             id: "evt_delayed_late_checkout_1",
             type: "checkout.session.completed",
           });
-          const lateCheckoutSig = yield* signStripeWebhookPayload(lateCheckoutBody, SECRET, nowSec);
+          const lateCheckoutSig = yield* signStripeWebhookPayload(lateCheckoutBody, {
+            secret: SECRET,
+            timestampSeconds: nowSec,
+          });
           yield* processStripeWebhook({
             rawBody: lateCheckoutBody,
             signatureHeader: lateCheckoutSig,
@@ -1052,8 +1079,8 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
           OperationalStoreMemory,
           MailerMemory,
           PostHogServiceMemory,
-          PublicHttpFake((req) => {
-            if (req.url.includes("/v1/subscriptions/sub_upg_1")) {
+          PublicHttpFake((request) => {
+            if (request.url.includes("/v1/subscriptions/sub_upg_1")) {
               return Effect.succeed({
                 body: JSON.stringify({
                   cancel_at_period_end: false,
@@ -1072,7 +1099,7 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
                 status: 200,
               });
             }
-            if (req.url.includes("/v1/invoices")) {
+            if (request.url.includes("/v1/invoices")) {
               return Effect.succeed({
                 body: JSON.stringify({
                   data: [
@@ -1195,7 +1222,10 @@ describe("Art. L221-13 contract confirmation email & durable withdrawal email re
             id: "evt_upg_invoice_paid",
             type: "invoice.paid",
           });
-          const invoiceSig = yield* signStripeWebhookPayload(invoiceBody, SECRET, nowSec);
+          const invoiceSig = yield* signStripeWebhookPayload(invoiceBody, {
+            secret: SECRET,
+            timestampSeconds: nowSec,
+          });
           const outcome = yield* processStripeWebhook({
             rawBody: invoiceBody,
             signatureHeader: invoiceSig,

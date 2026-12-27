@@ -1,6 +1,6 @@
 import { cx } from "../tokens/cx.ts";
 
-/** @internal The pill track and its items, shared by `PealTabs` and `PealSegmented`. */
+/** @internal The pill track and its items, shared by `pealTabs` and `pealSegmented`. */
 export const segmentedTrackClass =
   "inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-gray-100 p-1 dark:bg-obsidian-950";
 

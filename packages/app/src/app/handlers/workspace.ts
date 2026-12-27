@@ -1,6 +1,7 @@
 import { SingleEmailAddress } from "@peal/shared/EmailAddress";
 import type { PlanTier } from "@peal/shared/Pricing";
 import { initialsOf } from "@peal/ui/app";
+import * as Array from "effect/Array";
 import * as Schema from "effect/Schema";
 import { Command } from "effect/ui";
 import { appUrl, setActiveBackendWorkspaceId } from "../../api/PealBackendClient.ts";
@@ -168,11 +169,19 @@ const resolveDirectLinkHydratedDraft = (
 
 const buildHydratedWorkspaceDraftPatch = (
   model: AppUpdate<"WorkspaceHydratedRemote">["model"],
-  merged: SampleWorkspace,
-  syncDrafts: boolean,
-  connectionsArrived: boolean,
-  isTargetActive: boolean,
-  loadedSections: readonly string[] | undefined,
+  {
+    connectionsArrived,
+    isTargetActive,
+    loadedSections,
+    merged,
+    syncDrafts,
+  }: {
+    readonly connectionsArrived: boolean;
+    readonly isTargetActive: boolean;
+    readonly loadedSections: readonly string[] | undefined;
+    readonly merged: SampleWorkspace;
+    readonly syncDrafts: boolean;
+  },
 ) => {
   const shouldSyncDrafts =
     syncDrafts &&
@@ -187,12 +196,12 @@ const buildHydratedWorkspaceDraftPatch = (
     };
   }
 
-  const shouldInitPlatforms = shouldInitHydratedComposerPlatforms(
-    syncDrafts || connectionsArrived,
+  const shouldInitPlatforms = shouldInitHydratedComposerPlatforms({
+    canInit: syncDrafts || connectionsArrived,
+    draft: model.composerDraft,
     isTargetActive,
-    model.composerDraft,
     merged,
-  );
+  });
   const initializedDraft = shouldInitPlatforms
     ? makeDefaultComposerDraft(merged.connections, merged.timezone)
     : undefined;
@@ -210,9 +219,11 @@ const buildHydratedWorkspaceDraftPatch = (
 
 const nextStaleWorkspaceIdsAfterHydration = (
   current: readonly string[],
-  workspaceId: string,
-  hasFailure: boolean,
-  wasRollback: boolean,
+  {
+    hasFailure,
+    wasRollback,
+    workspaceId,
+  }: { readonly hasFailure: boolean; readonly wasRollback: boolean; readonly workspaceId: string },
 ): readonly string[] => {
   if (!hasFailure) {
     return current.filter((id) => id !== workspaceId);
@@ -234,7 +245,7 @@ const hasCoreWorkspaceHydrationFailure = (
   loadedSections: readonly string[] | undefined,
   failedSections: readonly string[] | undefined,
 ): boolean => {
-  if (loadedSections !== undefined && loadedSections.length === 0) {
+  if (loadedSections !== undefined && Array.isReadonlyArrayEmpty(loadedSections)) {
     return true;
   }
   if (error !== undefined && error !== null) {
@@ -247,12 +258,17 @@ const hasCoreWorkspaceHydrationFailure = (
   );
 };
 
-const shouldInitHydratedComposerPlatforms = (
-  canInit: boolean,
-  isTargetActive: boolean,
-  draft: AppUpdate<"WorkspaceHydratedRemote">["model"]["composerDraft"],
-  merged: SampleWorkspace,
-): boolean =>
+const shouldInitHydratedComposerPlatforms = ({
+  canInit,
+  draft,
+  isTargetActive,
+  merged,
+}: {
+  readonly canInit: boolean;
+  readonly draft: AppUpdate<"WorkspaceHydratedRemote">["model"]["composerDraft"];
+  readonly isTargetActive: boolean;
+  readonly merged: SampleWorkspace;
+}): boolean =>
   canInit &&
   isTargetActive &&
   draft.editingPostId === null &&
@@ -264,11 +280,11 @@ const shouldInitHydratedComposerPlatforms = (
 
 const cancelAtPeriodEnd = (workspaceId: string, successMessage: string | null) =>
   CancelSubscriptionCommand.make({ cancelImmediately: false, workspaceId }).pipe(
-    Command.map((res) =>
+    Command.map((result) =>
       AppMessage.RemoteActionCompleted({
-        error: res.ok ? null : res.error,
-        ok: res.ok,
-        successMessage: res.ok ? successMessage : null,
+        error: result.ok ? null : result.error,
+        ok: result.ok,
+        successMessage: result.ok ? successMessage : null,
       }),
     ),
   );
@@ -319,11 +335,11 @@ const changePlan = <
           workspaceAddress: workspaceAddressOf($.model.snapshot, workspace),
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
-              successMessage: res.ok ? "Opening checkout…" : null,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
+              successMessage: result.ok ? "Opening checkout…" : null,
             }),
           ),
         ),
@@ -340,8 +356,8 @@ const changePlan = <
   return $.evolve({
     ...patch,
     nextSeq: seq + 1,
-    snapshot: updateActiveWorkspace(patch.snapshot ?? $.model.snapshot, (ws) => ({
-      ...ws,
+    snapshot: updateActiveWorkspace(patch.snapshot ?? $.model.snapshot, (workspace) => ({
+      ...workspace,
       billingCancelled: false,
       planTier: tier,
     })),
@@ -363,8 +379,8 @@ export const workspaceHandlers = {
     const next = $.evolve({
       activeModal: "none" as const,
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
         billingCancelled: true,
       })),
       toasts: appendToast($.model.toasts, seq, "Your plan ends with this billing period", "info"),
@@ -409,8 +425,8 @@ export const workspaceHandlers = {
       return $.evolve({
         ...modalClosePatch,
         nextSeq: seq + 1,
-        snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-          ...ws,
+        snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+          ...workspace,
           billingCancelled: false,
           planTier: "free" as const,
         })),
@@ -437,15 +453,15 @@ export const workspaceHandlers = {
         consumerName,
         workspaceId: workspace.id,
       }).pipe(
-        Command.map((res) =>
+        Command.map((result) =>
           AppMessage.ContractWithdrawnRemote({
-            acknowledgedEmail: res.acknowledgedEmail,
-            emailDelivered: res.emailDelivered,
-            error: res.error,
-            ok: res.ok,
-            referenceId: res.referenceId,
-            refundedAmountFormatted: res.refundedAmountFormatted,
-            refundedCents: res.refundedCents,
+            acknowledgedEmail: result.acknowledgedEmail,
+            emailDelivered: result.emailDelivered,
+            error: result.error,
+            ok: result.ok,
+            referenceId: result.referenceId,
+            refundedAmountFormatted: result.refundedAmountFormatted,
+            refundedCents: result.refundedCents,
             workspaceId: workspace.id,
           }),
         ),
@@ -507,14 +523,14 @@ export const workspaceHandlers = {
       ...clearSubmit,
       ...(isTargetActive ? modalClosePatch : {}),
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) =>
-        ws.id === workspaceId
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) =>
+        workspace.id === workspaceId
           ? {
-              ...ws,
+              ...workspace,
               billingCancelled: false,
               planTier: "free" as const,
             }
-          : ws,
+          : workspace,
       ),
       toasts: appendToast(
         $.model.toasts,
@@ -625,15 +641,15 @@ export const workspaceHandlers = {
 
       return $.evolve({ modalSubmitting: true, submittingModalWorkspaceId: workspaceId }).run(
         SaveKeptAccountsCommand.make({ accountIds: $.model.keptAccountIds, workspaceId }).pipe(
-          Command.map((res) => AppMessage.KeptAccountsSaved({ ...res, tier, workspaceId })),
+          Command.map((result) => AppMessage.KeptAccountsSaved({ ...result, tier, workspaceId })),
         ),
       );
     }
 
     const kept = new Set($.model.keptAccountIds);
-    const nextSnapshot = updateActiveWorkspace($.model.snapshot, (ws) => ({
-      ...ws,
-      connections: ws.connections.map((connection) => ({
+    const nextSnapshot = updateActiveWorkspace($.model.snapshot, (workspace) => ({
+      ...workspace,
+      connections: workspace.connections.map((connection) => ({
         ...connection,
         paused: !kept.has(connection.id),
       })),
@@ -756,22 +772,22 @@ export const workspaceHandlers = {
         return $.model;
       }
 
-      const acct = $.model.snapshot.account;
+      const account = $.model.snapshot.account;
 
       return $.evolve({ modalSubmitting: true, submittingModalWorkspaceId: null }).run(
         BootstrapWorkspaceCommand.make({
           name,
           slug,
-          userEmail: acct.email,
-          userId: acct.id ?? "",
-          userName: acct.name,
-          userTwoFactorEnabled: acct.mfaEnabled,
+          userEmail: account.email,
+          userId: account.id ?? "",
+          userName: account.name,
+          userTwoFactorEnabled: account.mfaEnabled,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteWorkspaceBootstrapped({
-              error: res.error,
-              ok: res.ok,
-              workspace: res.workspace,
+              error: result.error,
+              ok: result.ok,
+              workspace: result.workspace,
             }),
           ),
         ),
@@ -860,10 +876,10 @@ export const workspaceHandlers = {
 
       return $.evolve({ modalSubmitting: true, submittingModalWorkspaceId: workspace.id }).run(
         EraseWorkspaceCommand.make({ workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.WorkspaceErasedRemote({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               workspaceId: workspace.id,
             }),
           ),
@@ -873,7 +889,7 @@ export const workspaceHandlers = {
 
     const userId = $.model.snapshot.account.id ?? "";
     if (userId.length > 0 && workspace.id.length > 0) {
-      clearWorkspacePersistence(userId, workspace.id);
+      clearWorkspacePersistence({ userId, workspaceId: workspace.id });
     }
 
     return $.evolve({
@@ -917,14 +933,14 @@ export const workspaceHandlers = {
 
       return $.evolve({ modalSubmitting: true, submittingModalWorkspaceId: workspace.id }).run(
         InviteMemberCommand.make({ email, role, workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
               closeModal: true,
-              error: res.ok ? null : res.error,
+              error: result.ok ? null : result.error,
               failureTitle: "Invitation not sent",
-              ok: res.ok,
+              ok: result.ok,
               successDescription: INVITATION_CREATED_HINT,
-              successMessage: res.ok ? `Invitation created for ${email}` : null,
+              successMessage: result.ok ? `Invitation created for ${email}` : null,
             }),
           ),
         ),
@@ -935,8 +951,8 @@ export const workspaceHandlers = {
       activeModal: "none" as const,
       inviteEmail: "",
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
         invitations: [
           {
             email,
@@ -944,7 +960,7 @@ export const workspaceHandlers = {
             role,
             validity: "Expires in 14 days",
           },
-          ...ws.invitations,
+          ...workspace.invitations,
         ],
       })),
       toasts: appendToast(
@@ -973,11 +989,11 @@ export const workspaceHandlers = {
         workspaceAddress: workspaceAddressOf($.model.snapshot, workspace),
         workspaceId: workspace.id,
       }).pipe(
-        Command.map((res) =>
+        Command.map((result) =>
           AppMessage.RemoteActionCompleted({
-            error: res.ok ? null : res.error,
-            ok: res.ok,
-            successMessage: res.ok ? "Opening Stripe…" : null,
+            error: result.ok ? null : result.error,
+            ok: result.ok,
+            successMessage: result.ok ? "Opening Stripe…" : null,
           }),
         ),
       ),
@@ -1061,9 +1077,9 @@ export const workspaceHandlers = {
     const next = $.evolve({
       nextSeq: seq + 1,
       openRowMenuId: null,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        members: ws.members.filter((member) => member.id !== memberId),
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        members: workspace.members.filter((member) => member.id !== memberId),
       })),
       toasts: appendToast($.model.toasts, seq, "Member removed from workspace", "info"),
     });
@@ -1071,10 +1087,10 @@ export const workspaceHandlers = {
     if (isLiveMutating($.model)) {
       return next.run(
         RemoveMemberCommand.make({ userId: memberId, workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               successMessage: null,
             }),
           ),
@@ -1091,8 +1107,8 @@ export const workspaceHandlers = {
 
     const next = $.evolve({
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
         cardOnFile: null,
       })),
       toasts: appendToast($.model.toasts, seq, "Payment method removed", "info"),
@@ -1101,10 +1117,10 @@ export const workspaceHandlers = {
     if (isLiveMutating($.model)) {
       return next.run(
         RemovePaymentMethodCommand.make({ workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               successMessage: null,
             }),
           ),
@@ -1125,9 +1141,9 @@ export const workspaceHandlers = {
     const next = $.evolve({
       nextSeq: seq + 1,
       openRowMenuId: null,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        invitations: ws.invitations.filter((inv) => inv.id !== invitationId),
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        invitations: workspace.invitations.filter((inv) => inv.id !== invitationId),
       })),
       toasts: appendToast($.model.toasts, seq, "Invitation revoked", "info"),
     });
@@ -1135,10 +1151,10 @@ export const workspaceHandlers = {
     if (isLiveMutating($.model)) {
       return next.run(
         RevokeInvitationCommand.make({ invitationId, workspaceId: workspace.id }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               successMessage: null,
             }),
           ),
@@ -1179,10 +1195,10 @@ export const workspaceHandlers = {
       toastMessage = "Workspace logo updated";
     }
 
-    const nextSnapshot = updateActiveWorkspace($.model.snapshot, (ws) => ({
-      ...ws,
+    const nextSnapshot = updateActiveWorkspace($.model.snapshot, (workspace) => ({
+      ...workspace,
       logoColor: nextLogoColor,
-      logoInitials: nameChanged ? initialsOf(nextName) : ws.logoInitials,
+      logoInitials: nameChanged ? initialsOf(nextName) : workspace.logoInitials,
       name: nextName,
       slug: nextSlug,
     }));
@@ -1216,10 +1232,10 @@ export const workspaceHandlers = {
           timeZone: current.timezone,
           workspaceId: current.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               successMessage: null,
             }),
           ),
@@ -1227,7 +1243,7 @@ export const workspaceHandlers = {
       );
     }
 
-    return commands.length > 0 ? nextState.run(...commands) : nextState;
+    return Array.isReadonlyArrayNonEmpty(commands) ? nextState.run(...commands) : nextState;
   },
 
   SavedWorkspaceTimezone: ($: AppUpdate<"SavedWorkspaceTimezone">) => {
@@ -1248,9 +1264,9 @@ export const workspaceHandlers = {
     const next = $.evolve({
       composerDraft: nextComposerDraft,
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        posts: ws.posts.map((post) => {
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        posts: workspace.posts.map((post) => {
           const postUtc = parseUtcDateTime(post.scheduledAt);
           if (postUtc === null) {
             return post;
@@ -1274,10 +1290,10 @@ export const workspaceHandlers = {
           timeZone: $.model.wsTimezoneDraft,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               successMessage: null,
             }),
           ),
@@ -1300,15 +1316,15 @@ export const workspaceHandlers = {
         return $.model;
       }
 
-      const acct = $.model.snapshot.account;
+      const account = $.model.snapshot.account;
       const customName = $.model.onboardingWorkspaceName.trim();
       let defaultName: string;
       if (customName.length > 0) {
         defaultName = customName;
       } else if (role === "agency") {
-        defaultName = `${acct.name || "Agency"} Studio`;
+        defaultName = `${account.name || "Agency"} Studio`;
       } else {
-        defaultName = `${acct.name || "Creator"} Workspace`;
+        defaultName = `${account.name || "Creator"} Workspace`;
       }
       const slug = sanitizeSlug(defaultName) || `workspace-${String($.model.nextSeq)}`;
 
@@ -1320,16 +1336,16 @@ export const workspaceHandlers = {
         BootstrapWorkspaceCommand.make({
           name: defaultName,
           slug,
-          userEmail: acct.email,
-          userId: acct.id ?? "",
-          userName: acct.name,
-          userTwoFactorEnabled: acct.mfaEnabled,
+          userEmail: account.email,
+          userId: account.id ?? "",
+          userName: account.name,
+          userTwoFactorEnabled: account.mfaEnabled,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteWorkspaceBootstrapped({
-              error: res.error,
-              ok: res.ok,
-              workspace: res.workspace,
+              error: result.error,
+              ok: result.ok,
+              workspace: result.workspace,
             }),
           ),
         ),
@@ -1391,7 +1407,7 @@ export const workspaceHandlers = {
   ) => {
     captureAppEvent("workspace_switched", { workspaceId });
     const target =
-      $.model.snapshot.workspaces.find((ws) => ws.id === workspaceId) ??
+      $.model.snapshot.workspaces.find((workspace) => workspace.id === workspaceId) ??
       activeWorkspaceOf($.model.snapshot);
     const workspaceChanged = target.id !== $.model.snapshot.activeWorkspaceId;
     activateWorkspaceSideEffects($.model.snapshot.account.id, target, $.model.isDemoMode);
@@ -1451,7 +1467,7 @@ export const workspaceHandlers = {
         ? makeHydrateWorkspaceCmd($.model, target, hydration.hydrationSeq, true)
         : null,
       tiktokSwitchLoad.cmd,
-    ].filter((cmd) => cmd !== null);
+    ].filter((command) => command !== null);
 
     return next.run(navCmd, ...optionalCmds);
   },
@@ -1475,9 +1491,9 @@ export const workspaceHandlers = {
 
     const next = $.evolve({
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (ws) => ({
-        ...ws,
-        members: ws.members.map((member) =>
+      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
+        ...workspace,
+        members: workspace.members.map((member) =>
           member.id === memberId ? { ...member, role } : member,
         ),
       })),
@@ -1491,10 +1507,10 @@ export const workspaceHandlers = {
           userId: memberId,
           workspaceId: workspace.id,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               successMessage: null,
             }),
           ),
@@ -1533,10 +1549,12 @@ export const workspaceHandlers = {
 
     const userId = $.model.snapshot.account.id ?? "";
     if (userId.length > 0 && workspaceId.length > 0) {
-      clearWorkspacePersistence(userId, workspaceId);
+      clearWorkspacePersistence({ userId, workspaceId });
     }
 
-    const remaining = $.model.snapshot.workspaces.filter((ws) => ws.id !== workspaceId);
+    const remaining = $.model.snapshot.workspaces.filter(
+      (workspace) => workspace.id !== workspaceId,
+    );
     if (!wasActive) {
       const nextSnap: WorkspaceSnapshot = {
         ...$.model.snapshot,
@@ -1639,7 +1657,7 @@ export const workspaceHandlers = {
 
     const isTargetActive =
       workspace.id === activeWorkspaceOf($.model.snapshot).id && !$.model.isDemoMode;
-    const existing = $.model.snapshot.workspaces.find((ws) => ws.id === workspace.id);
+    const existing = $.model.snapshot.workspaces.find((candidate) => candidate.id === workspace.id);
     const merged = mergeHydratedWorkspace(
       $.model.snapshot.account.id ?? "",
       existing,
@@ -1649,26 +1667,24 @@ export const workspaceHandlers = {
     );
     const hasFailure = hasCoreWorkspaceHydrationFailure(error, loadedSections, failedSections);
     const wasRollback = isRollback === true || $.model.staleWorkspaceIds.includes(workspace.id);
-    const nextStaleWorkspaceIds = nextStaleWorkspaceIdsAfterHydration(
-      $.model.staleWorkspaceIds,
-      workspace.id,
+    const nextStaleWorkspaceIds = nextStaleWorkspaceIdsAfterHydration($.model.staleWorkspaceIds, {
       hasFailure,
       wasRollback,
-    );
+      workspaceId: workspace.id,
+    });
 
     const arrived = (section: WorkspaceHydrationSection): boolean =>
       existing !== undefined &&
       sectionStatus(existing, section) !== "loaded" &&
       sectionStatus(merged, section) === "loaded";
 
-    const draftPatch = buildHydratedWorkspaceDraftPatch(
-      $.model,
-      merged,
-      syncDrafts,
-      arrived("connections"),
+    const draftPatch = buildHydratedWorkspaceDraftPatch($.model, {
+      connectionsArrived: arrived("connections"),
       isTargetActive,
       loadedSections,
-    );
+      merged,
+      syncDrafts,
+    });
     const effectiveDraft = draftPatch.composerDraft ?? $.model.composerDraft;
     const tiktokHydratedLoad = maybePrepareTikTokCreatorInfoForDraft(
       isTargetActive,
@@ -1694,7 +1710,9 @@ export const workspaceHandlers = {
       ),
       snapshot: {
         ...$.model.snapshot,
-        workspaces: $.model.snapshot.workspaces.map((ws) => (ws.id === merged.id ? merged : ws)),
+        workspaces: $.model.snapshot.workspaces.map((workspace) =>
+          workspace.id === merged.id ? merged : workspace,
+        ),
       },
       staleWorkspaceIds: nextStaleWorkspaceIds,
       ...(isTakenOver ? { toasts: $.model.toasts.filter(({ id }) => id !== rollbackToastId) } : {}),

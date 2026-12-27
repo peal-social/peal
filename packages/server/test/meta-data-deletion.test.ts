@@ -91,15 +91,15 @@ const setUp = (prefix: string, provider: Provider, wraps: Harness = {}) =>
         Effect.gen(function* () {
           const signedRequest = yield* signMetaSignedRequest({ user_id: person }, provider.secret);
           const suffix = action === "deauthorize" ? "/deauthorize" : "";
-          const res = yield* req(`/api/data-deletion/${provider.path}${suffix}`, {
+          const response = yield* req(`/api/data-deletion/${provider.path}${suffix}`, {
             body: JSON.stringify({ signed_request: signedRequest }),
             headers: { "content-type": "application/json" },
             method: "POST",
           });
-          const text = yield* Effect.promise(() => res.text());
+          const text = yield* Effect.promise(() => response.text());
           yield* runtime.control.drain;
 
-          return { confirmed: text.includes("confirmation_code"), status: res.status };
+          return { confirmed: text.includes("confirmation_code"), status: response.status };
         });
       const expectAnswer = (
         action: "deauthorize" | "delete",
@@ -373,10 +373,12 @@ const DeletionStatusNotFoundSchema = Schema.Struct({
 });
 
 const readJsonAs = <S extends Schema.Decoder<unknown, never>>(
-  res: Response,
+  response: Response,
   schema: S,
 ): Effect.Effect<S["Type"]> =>
-  Effect.promise(() => res.json()).pipe(Effect.map((raw) => Schema.decodeUnknownSync(schema)(raw)));
+  Effect.promise(() => response.json()).pipe(
+    Effect.map((raw) => Schema.decodeUnknownSync(schema)(raw)),
+  );
 
 describe("Meta & Threads data deletion status tracking and lookup", () => {
   it.live(
@@ -718,7 +720,7 @@ describe("Meta & Threads data deletion status tracking and lookup", () => {
                 }
 
                 return Effect.gen(function* () {
-                  const res = yield* base.DisconnectSocialAccount(command, options);
+                  const result = yield* base.DisconnectSocialAccount(command, options);
                   // Simulate a retention sweep that runs while revocation is in flight
                   const sweepStartMs = Date.now() + 60_000;
                   if (sweepStore !== null) {
@@ -727,7 +729,7 @@ describe("Meta & Threads data deletion status tracking and lookup", () => {
                       .pipe(Effect.orDie);
                   }
 
-                  return res;
+                  return result;
                 });
               },
             }),
@@ -745,14 +747,14 @@ describe("Meta & Threads data deletion status tracking and lookup", () => {
           // Successful retry writes pending_purge strictly after disconnect completes
           failDisconnect = false;
           const signed = yield* signMetaSignedRequest({ user_id: "person_norace" }, META_SECRET);
-          const res = yield* req("/api/data-deletion/facebook", {
+          const response = yield* req("/api/data-deletion/facebook", {
             body: JSON.stringify({ signed_request: signed }),
             headers: { "content-type": "application/json" },
             method: "POST",
           });
-          expect(res.status).toBe(200);
+          expect(response.status).toBe(200);
           expect(midDisconnectSweepCompleted).toBe(0);
-          const body = yield* readJsonAs(res, DeletionPostBodySchema);
+          const body = yield* readJsonAs(response, DeletionPostBodySchema);
           const recordAfterRetry = yield* store.getMetaDeletionRequest(body.confirmation_code);
           expect(recordAfterRetry?.status).toBe("pending_purge");
         }),
@@ -950,7 +952,7 @@ describe("scrubbing asidHash from prior deauthorization audit rows after data de
 
         yield* expectAnswer("delete", { confirmed: true, status: 200 });
         const afterEvents = yield* store.listAuditEvents(workspaceId, 50);
-        const deauth = afterEvents.find((e) => e.action === "compliance.meta.deauthorized");
+        const deauth = afterEvents.find((event) => event.action === "compliance.meta.deauthorized");
         expect(deauth?.metadataJson).not.toContain("asidHash");
       }),
     ),
@@ -973,7 +975,7 @@ describe("scrubbing asidHash from prior deauthorization audit rows after data de
         failScrub = false;
         yield* expectAnswer("delete", { confirmed: true, status: 200 });
         const afterEvents = yield* store.listAuditEvents(workspaceId, 50);
-        const deauth = afterEvents.find((e) => e.action === "compliance.meta.deauthorized");
+        const deauth = afterEvents.find((event) => event.action === "compliance.meta.deauthorized");
         expect(deauth?.metadataJson).not.toContain("asidHash");
       }),
     ),

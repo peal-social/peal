@@ -13,6 +13,7 @@ type PostStatus =
   | "partialFailure"
   | "failed"
   | "cancelled";
+
 type TargetStatus = "pending" | "published" | "failed";
 type TargetId = "t1" | "t2";
 type Outcome = "published" | "failed";
@@ -77,4 +78,5 @@ export const recordOutcome = (target: TargetId, outcome: Outcome) => {
 };
 
 export const cancelledStaysCancelled = () => !everCancelled || postStatus === "cancelled";
+
 export const noDoublePublishOnPartialFailureEdit = () => t1LivePublishedCount <= 1;

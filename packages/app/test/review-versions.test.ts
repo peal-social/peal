@@ -18,7 +18,7 @@ import {
 } from "../src/app/AppCommands.ts";
 import { mapPublicReviewPayload } from "../src/app/handlers/shared.ts";
 import { makeDefaultComposerDraft } from "../src/features/composer/ComposerView.ts";
-import { PublishView } from "../src/features/publish/PublishView.ts";
+import { publishView } from "../src/features/publish/PublishView.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
 import { AppRoute } from "../src/routes.ts";
 import {
@@ -34,7 +34,7 @@ const appLayer = (url: string) =>
   Layer.mergeAll(
     Router.memory({ routes: AppRoute, url }),
     WorkspaceSnapshotQuery.layerSample,
-    makeAppPersistenceLayer("user_versions", "ws_northstar"),
+    makeAppPersistenceLayer({ userId: "user_versions", workspaceId: "ws_northstar" }),
   );
 
 type PublicPost = PublicReviewBatchPayload["posts"][number];
@@ -354,7 +354,10 @@ describe("decisions name the content on screen", () => {
           ),
         );
         story.send(AppMessage.ChangedReviewerName({ name: "Dana" }));
-        const decide = (postId: string, contentDigest: string, ok: boolean) => {
+        const decide = (
+          postId: string,
+          { contentDigest, ok }: { readonly contentDigest: string; readonly ok: boolean },
+        ) => {
           story.send(AppMessage.RecordedReviewDecision({ decision: "approved", postId }));
           story.resolve(
             SubmitPublicReviewDecisionCommand.make({
@@ -370,9 +373,9 @@ describe("decisions name the content on screen", () => {
               : { error: "This post changed after you opened it.", ok: false, status: 409 },
           );
         };
-        decide("post_a", "a1", true);
-        decide("post_c", "c1", true);
-        decide("post_b", "b1", false);
+        decide("post_a", { contentDigest: "a1", ok: true });
+        decide("post_c", { contentDigest: "c1", ok: true });
+        decide("post_b", { contentDigest: "b1", ok: false });
 
         // Post A changed too, so its new text was never approved. Post C is the same.
         story.resolve(LoadPublicReviewCommand.make({ token }), {
@@ -426,7 +429,7 @@ describe("decisions name the content on screen", () => {
       init: ($) => $.set(null),
       update: { Noop: ($) => $.model },
       view: (h) =>
-        PublishView(h, {
+        publishView(h, {
           calendarRange: "week",
           composer: {
             connections: base.connections,

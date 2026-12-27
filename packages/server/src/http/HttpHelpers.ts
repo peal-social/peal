@@ -132,8 +132,8 @@ export const readBoundedRequestBytes = (
       },
     ).pipe(
       Effect.catchIf(
-        (err): err is Exclude<typeof err, HttpServerResponse.HttpServerResponse> =>
-          !HttpServerResponse.isHttpServerResponse(err),
+        (error): error is Exclude<typeof error, HttpServerResponse.HttpServerResponse> =>
+          !HttpServerResponse.isHttpServerResponse(error),
         () =>
           Effect.fail(
             HttpServerResponse.jsonUnsafe(
@@ -164,9 +164,9 @@ export const readBoundedJsonBody = <S extends Schema.Decoder<unknown, never>>(
     const rawText = yield* readBoundedRequestText(request, maxBytes);
 
     return yield* Schema.decodeEffect(Schema.fromJsonString(schema))(rawText).pipe(
-      Effect.mapError((err) =>
+      Effect.mapError((error) =>
         HttpServerResponse.jsonUnsafe(
-          { error: `Invalid JSON payload: ${String(err)}` },
+          { error: `Invalid JSON payload: ${String(error)}` },
           { status: 400 },
         ),
       ),
@@ -311,8 +311,7 @@ export const requireSignedInHumanActor = (
  */
 export const resolveSafeAppRedirectUrl = (
   candidate: string | undefined,
-  fallbackPath: string,
-  appUrl: string,
+  { fallbackPath, appUrl }: { readonly fallbackPath: string; readonly appUrl: string },
 ): string | null => {
   const base = stripTrailingSlashes(appUrl);
   let allowedOrigin: string;

@@ -20,6 +20,7 @@ const RpcRequestLine = Schema.fromJsonString(
     tag: Schema.String,
   }),
 );
+
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Json));
 
 const ndjson = (id: string | number, exit: Schema.JsonObject) =>
@@ -28,9 +29,11 @@ const ndjson = (id: string | number, exit: Schema.JsonObject) =>
   });
 
 const STUBBED = ["fetch", "location", "window"] as const;
+
 const originals = STUBBED.map(
   (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const,
 );
+
 const stub = <A>(name: (typeof STUBBED)[number], value: A) => {
   Object.defineProperty(globalThis, name, { configurable: true, value, writable: true });
 };
@@ -58,12 +61,15 @@ const syncFailed = () =>
     headers: { "content-type": "application/json" },
     status: 500,
   });
+
 const acceptedWith = (reply: Schema.Json) => (id: string | number) =>
   ndjson(id, {
     _tag: "Success",
     value: { commits: [], events: [], reply, stream: "Workspace/ws_1", version: 3 },
   });
+
 const accepted = acceptedWith(null);
+
 const refused = (id: string | number) =>
   ndjson(id, {
     _tag: "Failure",
@@ -80,7 +86,7 @@ const accept = () =>
 
 const accessChanges = [
   ["AcceptInvitation", accept],
-  ["ChangeMemberRole", () => changeMemberRoleRpc("ws_1", "usr_1", "approver")],
+  ["ChangeMemberRole", () => changeMemberRoleRpc("ws_1", { role: "approver", userId: "usr_1" })],
   ["RemoveMember", () => removeMemberRpc("ws_1", "usr_1")],
   ["RevokeWebhookEndpoint", () => revokeWebhookEndpointRpc("ws_1", "wh_1")],
   ["RevokeConnectLink", () => revokeConnectLinkRpc("ws_1", "cl_1")],

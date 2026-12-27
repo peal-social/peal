@@ -148,14 +148,24 @@ export const rollbackAdChange = () => {
 };
 
 export const dailyCapWithinMonthlyCeiling = () => dailyCap <= monthlyCeiling;
+
 export const noWriteWhenReadOnly = () => !wroteWhileReadOnly;
+
 export const noRaiseAboveDailyCap = () => !raisedAboveDailyCap;
+
 export const onlyTheApprovedAmountRuns = () => !ranAnotherAmountThanApproved;
+
 export const rejectedStaysRejected = () => !everRejected || status === "rejected";
+
 export const rolledBackStaysRolledBack = () => !everRolledBack || status === "rolledBack";
+
 export const noRollbackBeforeVerification = () => !rolledBackWithoutVerification;
+
 export const rollbackReturnsToTheApprovedStart = () =>
   previousBudget === approvedFrom || (status !== "verified" && status !== "rolledBack");
+
 export const writtenChangesStayCounted = () => !forgotAWrittenChange;
+
 export const whatRunsIsAlwaysCounted = () => countedBudget >= liveBudget;
+
 export const noRaiseBeforeAnySync = () => !raisedBeforeAnySync;

@@ -129,28 +129,63 @@ describe("PR #1 canonical shared contracts", () => {
   });
 
   it("evaluates split learning-phase warning (20%) vs hard-block 24h budget delta (50%)", () => {
-    const safe = evaluateBudgetDeltaPct(10_000, 11_500);
+    const safe = evaluateBudgetDeltaPct({
+      currentBudgetMinorUnits: 10_000,
+      proposedBudgetMinorUnits: 11_500,
+    });
     expect(safe.deltaPct).toBe(15);
     expect(safe.triggersLearningPhaseWarning).toBe(false);
     expect(safe.exceedsHardCap).toBe(false);
 
-    const warnOnly = evaluateBudgetDeltaPct(10_000, 13_000);
+    const warnOnly = evaluateBudgetDeltaPct({
+      currentBudgetMinorUnits: 10_000,
+      proposedBudgetMinorUnits: 13_000,
+    });
     expect(warnOnly.deltaPct).toBe(30);
     expect(warnOnly.triggersLearningPhaseWarning).toBe(true);
     expect(warnOnly.exceedsHardCap).toBe(false);
 
-    const hardBlock = evaluateBudgetDeltaPct(10_000, 16_000);
+    const hardBlock = evaluateBudgetDeltaPct({
+      currentBudgetMinorUnits: 10_000,
+      proposedBudgetMinorUnits: 16_000,
+    });
     expect(hardBlock.deltaPct).toBe(60);
     expect(hardBlock.triggersLearningPhaseWarning).toBe(true);
     expect(hardBlock.exceedsHardCap).toBe(true);
   });
 
   it("limits a budget change to the whole cent, and refuses one from an unknown budget", () => {
-    expect(exceedsBudgetChangeLimit(10_000, 15_000, 50)).toBe(false);
-    expect(exceedsBudgetChangeLimit(10_000, 15_001, 50)).toBe(true);
-    expect(exceedsBudgetChangeLimit(10_000, 5000, 50)).toBe(false);
-    expect(exceedsBudgetChangeLimit(10_000, 4999, 50)).toBe(true);
-    expect(exceedsBudgetChangeLimit(0, 0, 50)).toBe(true);
+    expect(
+      exceedsBudgetChangeLimit({
+        baselineMinorUnits: 10_000,
+        maxDeltaPct: 50,
+        proposedMinorUnits: 15_000,
+      }),
+    ).toBe(false);
+    expect(
+      exceedsBudgetChangeLimit({
+        baselineMinorUnits: 10_000,
+        maxDeltaPct: 50,
+        proposedMinorUnits: 15_001,
+      }),
+    ).toBe(true);
+    expect(
+      exceedsBudgetChangeLimit({
+        baselineMinorUnits: 10_000,
+        maxDeltaPct: 50,
+        proposedMinorUnits: 5000,
+      }),
+    ).toBe(false);
+    expect(
+      exceedsBudgetChangeLimit({
+        baselineMinorUnits: 10_000,
+        maxDeltaPct: 50,
+        proposedMinorUnits: 4999,
+      }),
+    ).toBe(true);
+    expect(
+      exceedsBudgetChangeLimit({ baselineMinorUnits: 0, maxDeltaPct: 50, proposedMinorUnits: 0 }),
+    ).toBe(true);
   });
 
   it("extracts portable UTF-8 byte-offset Bluesky facets across emoji, CJK, links, hashtags, and mentions", () => {
@@ -190,8 +225,8 @@ describe("PR #1 canonical shared contracts", () => {
       "Docs https://peal.social/docs. Pricing https://peal.social/pricing, wow https://peal.social/go! Why https://peal.social/faq? More https://peal.social/a; Note https://peal.social/b:",
     );
     expect(
-      punctFacets.map((f) =>
-        f.features[0]?.$type === "app.bsky.richtext.facet#link" ? f.features[0].uri : "",
+      punctFacets.map((facet) =>
+        facet.features[0]?.$type === "app.bsky.richtext.facet#link" ? facet.features[0].uri : "",
       ),
     ).toEqual([
       "https://peal.social/docs",
@@ -243,7 +278,7 @@ describe("PR #1 canonical shared contracts", () => {
     expect(Option.isSome(Schema.decodeOption(PlatformCapabilityState)("byo_only"))).toBe(true);
     expect(Option.isSome(Schema.decodeOption(CredentialsMode)("byo_credentials"))).toBe(true);
 
-    const err = Schema.decodeOption(ApiErrorEnvelope)({
+    const maybeError = Schema.decodeOption(ApiErrorEnvelope)({
       error: {
         code: "HUMAN_SESSION_REQUIRED",
         hint: "Approve via first-party web session.",
@@ -251,7 +286,7 @@ describe("PR #1 canonical shared contracts", () => {
         retryable: false,
       },
     });
-    expect(Option.isSome(err)).toBe(true);
+    expect(Option.isSome(maybeError)).toBe(true);
 
     const iso = DateTime.formatIso(DateTime.makeUnsafe("2026-12-20T12:00:00Z"));
     const rawOrganicPost = {
@@ -333,7 +368,7 @@ describe("PR #1 canonical shared contracts", () => {
     ).toBe(true);
     expect(Option.isSome(Schema.decodeOption(PaidAdDailyMetric)(rawPaidRow))).toBe(true);
 
-    const page = Schema.decodeOption(AnalyticsDeltaPage)({
+    const maybePage = Schema.decodeOption(AnalyticsDeltaPage)({
       cursor: "0",
       hasMore: false,
       nextCursor: "42",
@@ -343,6 +378,6 @@ describe("PR #1 canonical shared contracts", () => {
       paidAdsIncluded: true,
       strictSeparationInvariant: "organic_and_paid_never_blended",
     });
-    expect(Option.isSome(page)).toBe(true);
+    expect(Option.isSome(maybePage)).toBe(true);
   });
 });

@@ -1,6 +1,7 @@
 import type { AdNetwork } from "@peal/shared/Ads";
 import { currencyOffset } from "@peal/shared/Ads";
 import type { SocialPlatform } from "@peal/shared/Platforms";
+import * as Array from "effect/Array";
 
 const CURRENCY_SYMBOLS = new Map<string, string>([
   ["EUR", "€"],
@@ -83,7 +84,7 @@ export const formatCurrencyMinorTotals = (
   entries: readonly { readonly amount: number; readonly currency: string }[],
   options?: { readonly emptyCurrency?: string; readonly showZeroDecimals?: boolean },
 ): string => {
-  if (entries.length === 0) {
+  if (Array.isReadonlyArrayEmpty(entries)) {
     return formatMinorCurrency(0, options?.emptyCurrency ?? "USD", options);
   }
 

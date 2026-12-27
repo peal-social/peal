@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
+import { pipe } from "effect/Function";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Redacted from "effect/Redacted";
@@ -20,6 +22,9 @@ interface FakeCampaign {
   readonly id: string;
 }
 
+const hasActivity = (campaign: FakeCampaign): campaign is Required<FakeCampaign> =>
+  campaign.activity !== undefined;
+
 /** A fake X that bills $1 for every campaign, placement and window it is asked about. */
 const makeFakeX = (campaigns: readonly FakeCampaign[]) => {
   const statsRequests: string[] = [];
@@ -39,17 +44,15 @@ const makeFakeX = (campaigns: readonly FakeCampaign[]) => {
         expect(searchParams.get("entity")).toBe("CAMPAIGN");
 
         return reply({
-          data: campaigns.flatMap(({ activity, id }) =>
-            activity === undefined
-              ? []
-              : [
-                  {
-                    activity_end_time: activity.to,
-                    activity_start_time: activity.from,
-                    entity_id: id,
-                    placements: activity.placements,
-                  },
-                ],
+          data: pipe(
+            campaigns,
+            Array.filter(hasActivity),
+            Array.map(({ activity, id }) => ({
+              activity_end_time: activity.to,
+              activity_start_time: activity.from,
+              entity_id: id,
+              placements: activity.placements,
+            })),
           ),
         });
       }
@@ -105,23 +108,23 @@ describe("month spend of an X ad account", () => {
   it.effect("is read within X's request limit however many campaigns were ever deleted", () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(Date.UTC(2026, 11, 30, 12));
-      const x = makeFakeX([
+      const fakeX = makeFakeX([
         { activity: allMonth, deleted: false, id: "live" },
         { deleted: false, id: "idle" },
         { activity: allMonth, deleted: true, id: "deleted_this_month" },
-        ...Array.from({ length: 1500 }, (_, index) => ({
+        ...globalThis.Array.from({ length: 1500 }, (_, index) => ({
           deleted: true,
           id: `old_${String(index)}`,
         })),
       ]);
 
-      const spend = yield* readSpend(x.client);
+      const spend = yield* readSpend(fakeX.client);
       expect(spend).toEqual([
         ["live", 500],
         ["idle", 0],
         ["deleted_this_month", 500],
       ]);
-      expect(x.statsRequests).toHaveLength(5);
+      expect(fakeX.statsRequests).toHaveLength(5);
     }),
   );
 
@@ -130,7 +133,7 @@ describe("month spend of an X ad account", () => {
     () =>
       Effect.gen(function* () {
         yield* TestClock.setTime(Date.UTC(2026, 11, 10, 12));
-        const x = makeFakeX([
+        const fakeX = makeFakeX([
           { activity: allMonth, deleted: false, id: "timeline" },
           {
             activity: {
@@ -143,12 +146,12 @@ describe("month spend of an X ad account", () => {
           },
         ]);
 
-        const spend = yield* readSpend(x.client);
+        const spend = yield* readSpend(fakeX.client);
         expect(spend).toEqual([
           ["timeline", 200],
           ["takeover", 300],
         ]);
-        expect(x.statsRequests.toSorted()).toEqual([
+        expect(fakeX.statsRequests.toSorted()).toEqual([
           "ALL_ON_TWITTER 2026-12-01 timeline",
           "ALL_ON_TWITTER 2026-12-08 timeline,takeover",
           "SPOTLIGHT 2026-12-08 takeover",

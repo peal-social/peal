@@ -1,4 +1,5 @@
-import { cx, PealButton } from "@peal/ui/app";
+import { cx, pealButton } from "@peal/ui/app";
+import * as Array from "effect/Array";
 import type { Html } from "effect/ui/html";
 import type { ThreadsPlace } from "../../api/PealBackendClient.ts";
 import type { ComposerThreadsOptions } from "../../state/WorkspaceData.ts";
@@ -28,7 +29,7 @@ const chosenPlace = <M>(h: Html.H<M>, name: string, onRemove: M) =>
         )
         .children(
           h.span.class("min-w-0 truncate text-sm text-foreground").children(name),
-          PealButton(h, {
+          pealButton(h, {
             children: ["Remove place"],
             onPress: onRemove,
             size: "sm",
@@ -54,7 +55,7 @@ const resultList = <M>(h: Html.H<M>, options: ThreadsPlacePickerOptions<M>) =>
                 address.length > 0 &&
                   h.span.class("block truncate text-xs text-muted-foreground").children(address),
               ),
-            PealButton(h, {
+            pealButton(h, {
               ariaLabel: `Add ${name}`,
               children: ["Add"],
               onPress: options.onChoose({ locationId: id, locationName: name }),
@@ -66,7 +67,7 @@ const resultList = <M>(h: Html.H<M>, options: ThreadsPlacePickerOptions<M>) =>
     );
 
 /** Finds a place by name and tags the post with it. A search runs only when asked: Threads counts them. */
-export const ThreadsPlacePicker = <M>(h: Html.H<M>, options: ThreadsPlacePickerOptions<M>) => {
+export const threadsPlacePicker = <M>(h: Html.H<M>, options: ThreadsPlacePickerOptions<M>) => {
   const locationId = options.chosen?.locationId;
   if (locationId !== undefined) {
     return chosenPlace(
@@ -113,7 +114,7 @@ export const ThreadsPlacePicker = <M>(h: Html.H<M>, options: ThreadsPlacePickerO
             )
             .value(options.query)
             .on("input", ({ value }) => options.onQuery(value)),
-          PealButton(h, {
+          pealButton(h, {
             children: [searching ? "Searching…" : "Search"],
             disabled: searching || options.query.trim().length === 0,
             onPress: options.onSearch,
@@ -127,11 +128,11 @@ export const ThreadsPlacePicker = <M>(h: Html.H<M>, options: ThreadsPlacePickerO
             .children(options.error),
       ),
       options.status === "loaded" &&
-        options.places.length === 0 &&
+        Array.isReadonlyArrayEmpty(options.places) &&
         h.p
           .attr("role", "status")
           .class("text-xs text-muted-foreground")
           .children("No place found. Try another name."),
-      options.places.length > 0 && resultList(h, options),
+      Array.isReadonlyArrayNonEmpty(options.places) && resultList(h, options),
     );
 };

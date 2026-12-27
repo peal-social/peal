@@ -150,25 +150,28 @@ const deleteLeftoverDisconnectedAdToken = (input: {
   readonly store: OperationalStore["Service"];
   readonly workspaceId: WorkspaceId;
 }): Effect.Effect<boolean> =>
-  input.store.deleteEncryptedToken(input.workspaceId, input.accountRefId).pipe(
-    Effect.as(true),
-    orElseWarnWorkerFailure({
-      entityId: input.accountRefId,
-      fallback: () => false,
-      message: "Failed to delete leftover OAuth token for disconnected ad account",
-      operation: "delete_leftover_ad_token",
-      worker: "scheduled-job-prune",
-      workspaceId: input.workspaceId,
-    }),
-    isolateWorkerItemDefect({
-      entityId: input.accountRefId,
-      fallback: () => false,
-      message: "Unexpected defect while deleting leftover OAuth token for disconnected ad account",
-      operation: "delete_leftover_ad_token",
-      worker: "scheduled-job-prune",
-      workspaceId: input.workspaceId,
-    }),
-  );
+  input.store
+    .deleteEncryptedToken({ workspaceId: input.workspaceId, accountRefId: input.accountRefId })
+    .pipe(
+      Effect.as(true),
+      orElseWarnWorkerFailure({
+        entityId: input.accountRefId,
+        fallback: () => false,
+        message: "Failed to delete leftover OAuth token for disconnected ad account",
+        operation: "delete_leftover_ad_token",
+        worker: "scheduled-job-prune",
+        workspaceId: input.workspaceId,
+      }),
+      isolateWorkerItemDefect({
+        entityId: input.accountRefId,
+        fallback: () => false,
+        message:
+          "Unexpected defect while deleting leftover OAuth token for disconnected ad account",
+        operation: "delete_leftover_ad_token",
+        worker: "scheduled-job-prune",
+        workspaceId: input.workspaceId,
+      }),
+    );
 
 const repairLeftoverAdTokens = (input: {
   readonly activeTokenAccountIds: Set<string>;
@@ -269,7 +272,10 @@ const purgeCampaignSnapshotIfDisconnected = (input: {
       campaignId: input.row.campaignId,
       campaignSnapshots: input.campaignSnapshots,
       headers: input.headers,
-      key: adCampaignSnapshotKey(input.workspaceId, input.row.adAccountId, input.row.campaignId),
+      key: adCampaignSnapshotKey(input.workspaceId, {
+        adAccountId: input.row.adAccountId,
+        campaignId: input.row.campaignId,
+      }),
       peal: input.peal,
       workspaceId: input.workspaceId,
     });
@@ -353,7 +359,7 @@ const scrubDisconnectedAdAccounts = (input: {
       // Only rate-limit receipts with the daily key once the view already looks scrubbed;
       // an account that still shows spend or a real name (e.g. reconnected and disconnected
       // again on the same UTC day) must always scrub immediately.
-      const res = yield* scrubDisconnectedAdAccount({
+      const result = yield* scrubDisconnectedAdAccount({
         adAccountId: decodedAccountId.value,
         adAccounts,
         headers: input.headers,
@@ -361,8 +367,8 @@ const scrubDisconnectedAdAccounts = (input: {
         ...(isCleanedUpAdAccount(account) ? { rewriteId: dailyRewriteId } : {}),
         workspaceId: input.workspaceId,
       });
-      scrubbedCount += res.scrubbed;
-      if (!res.ok) {
+      scrubbedCount += result.scrubbed;
+      if (!result.ok) {
         ok = false;
       }
     }

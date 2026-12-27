@@ -141,15 +141,15 @@ describe("StaticAppSpaRoutes", () => {
 
     try {
       for (const pathname of ["/nope/abc", "/nope/abc/def?x=1", "/acme/settingz/", "/apix/abc"]) {
-        const res = await fixture.handler(
+        const response = await fixture.handler(
           new Request(`http://peal.local${pathname}`, { headers: { accept: BROWSER_ACCEPT } }),
         );
 
-        expect(res.status, pathname).toBe(404);
-        expect(res.headers.get("content-type"), pathname).toContain("text/html");
-        expect(res.headers.get("cache-control"), pathname).toBe("no-store");
-        expect(res.headers.get("x-frame-options"), pathname).toBe("DENY");
-        expect(await res.text(), pathname).toBe(INDEX_HTML);
+        expect(response.status, pathname).toBe(404);
+        expect(response.headers.get("content-type"), pathname).toContain("text/html");
+        expect(response.headers.get("cache-control"), pathname).toBe("no-store");
+        expect(response.headers.get("x-frame-options"), pathname).toBe("DENY");
+        expect(await response.text(), pathname).toBe(INDEX_HTML);
       }
 
       const brRes = await fixture.handler(
@@ -215,13 +215,13 @@ describe("StaticAppSpaRoutes", () => {
       ];
 
       for (const pathname of machinePaths) {
-        const res = await fixture.handler(
+        const response = await fixture.handler(
           new Request(`http://peal.local${pathname}`, { headers: { accept: BROWSER_ACCEPT } }),
         );
 
-        expect(res.status, pathname).toBe(404);
-        expect(res.headers.get("content-type"), pathname).toBeNull();
-        expect(await res.text(), pathname).toBe("");
+        expect(response.status, pathname).toBe(404);
+        expect(response.headers.get("content-type"), pathname).toBeNull();
+        expect(await response.text(), pathname).toBe("");
       }
 
       const asset = await fixture.handler(
@@ -250,11 +250,11 @@ describe("StaticAppSpaRoutes", () => {
       ];
 
       for (const init of requests) {
-        const res = await fixture.handler(new Request("http://peal.local/nope/abc", init));
+        const response = await fixture.handler(new Request("http://peal.local/nope/abc", init));
 
-        expect(res.status, JSON.stringify(init)).toBe(404);
-        expect(res.headers.get("content-type"), JSON.stringify(init)).toBeNull();
-        expect(await res.text(), JSON.stringify(init)).toBe("");
+        expect(response.status, JSON.stringify(init)).toBe(404);
+        expect(response.headers.get("content-type"), JSON.stringify(init)).toBeNull();
+        expect(await response.text(), JSON.stringify(init)).toBe("");
       }
     } finally {
       await fixture.dispose();
@@ -275,15 +275,15 @@ describe("StaticAppSpaRoutes", () => {
       ];
 
       for (const [method, pathname, status, body] of answers) {
-        const res = await fixture.handler(
+        const response = await fixture.handler(
           new Request(`http://peal.local${pathname}`, {
             headers: { accept: BROWSER_ACCEPT },
             method,
           }),
         );
 
-        expect(res.status, pathname).toBe(status);
-        expect(await res.text(), pathname).toBe(body);
+        expect(response.status, pathname).toBe(status);
+        expect(await response.text(), pathname).toBe(body);
       }
     } finally {
       await fixture.dispose();
@@ -306,12 +306,12 @@ describe("StaticAppSpaRoutes", () => {
       ];
 
       for (const pathname of missingPaths) {
-        const res = await fixture.handler(new Request(`http://peal.local${pathname}`));
-        const body = await res.text();
+        const response = await fixture.handler(new Request(`http://peal.local${pathname}`));
+        const body = await response.text();
 
-        expect(res.status, pathname).toBe(404);
-        expect(res.headers.get("cache-control"), pathname).toBe("no-store");
-        expect(res.headers.get("x-content-type-options"), pathname).toBe("nosniff");
+        expect(response.status, pathname).toBe(404);
+        expect(response.headers.get("cache-control"), pathname).toBe("no-store");
+        expect(response.headers.get("x-content-type-options"), pathname).toBe("nosniff");
         expect(body, pathname).not.toContain("peal-spa-shell");
         expect(body, pathname).not.toContain("top-secret");
       }
@@ -342,11 +342,11 @@ describe("StaticAppSpaRoutes", () => {
       ];
 
       for (const pathname of spaPaths) {
-        const res = await fixture.handler(new Request(`http://peal.local${pathname}`));
-        const body = await res.text();
+        const response = await fixture.handler(new Request(`http://peal.local${pathname}`));
+        const body = await response.text();
 
-        expect(res.status, pathname).toBe(200);
-        expect(res.headers.get("content-type"), pathname).toContain("text/html");
+        expect(response.status, pathname).toBe(200);
+        expect(response.headers.get("content-type"), pathname).toContain("text/html");
         expect(body, pathname).toBe(INDEX_HTML);
       }
     } finally {
@@ -380,8 +380,10 @@ describe("StaticAppSpaRoutes", () => {
     const fixture = makeFixture();
 
     try {
-      for (let i = 0; i < 300; i += 1) {
-        const missRes = await fixture.handler(new Request(`http://peal.local/assets/miss-${i}.js`));
+      for (let index = 0; index < 300; index += 1) {
+        const missRes = await fixture.handler(
+          new Request(`http://peal.local/assets/miss-${index}.js`),
+        );
         expect(missRes.status).toBe(404);
         expect(missRes.headers.get("cache-control")).toBe("no-store");
         expect(missRes.headers.get("x-content-type-options")).toBe("nosniff");
@@ -427,23 +429,23 @@ describe("StaticAppSpaRoutes", () => {
         "gzip, br;q=0.5",
         "br;ext;foo=1;q=0.5",
       ]) {
-        const res = await fixture.handler(
+        const response = await fixture.handler(
           new Request("http://peal.local/assets/app.js", {
             headers: { "accept-encoding": acceptEncoding },
           }),
         );
-        const compressed = Buffer.from(await res.arrayBuffer());
+        const compressed = Buffer.from(await response.arrayBuffer());
 
-        expect(res.status, acceptEncoding).toBe(200);
-        expect(res.headers.get("content-encoding"), acceptEncoding).toBe("br");
-        expect(res.headers.get("vary"), acceptEncoding).toBe("Accept-Encoding");
-        expect(res.headers.get("content-type"), acceptEncoding).toBe(
+        expect(response.status, acceptEncoding).toBe(200);
+        expect(response.headers.get("content-encoding"), acceptEncoding).toBe("br");
+        expect(response.headers.get("vary"), acceptEncoding).toBe("Accept-Encoding");
+        expect(response.headers.get("content-type"), acceptEncoding).toBe(
           "application/javascript; charset=utf-8",
         );
-        expect(res.headers.get("cache-control"), acceptEncoding).toBe(
+        expect(response.headers.get("cache-control"), acceptEncoding).toBe(
           "public, max-age=31536000, immutable",
         );
-        expect(res.headers.get("x-content-type-options"), acceptEncoding).toBe("nosniff");
+        expect(response.headers.get("x-content-type-options"), acceptEncoding).toBe("nosniff");
         expect(brotliDecompressSync(compressed).toString("utf8"), acceptEncoding).toBe(APP_JS_V1);
       }
 
@@ -507,17 +509,17 @@ describe("StaticAppSpaRoutes", () => {
 
       for (const headers of nonBrHeaders) {
         const label = headers["accept-encoding"] ?? "<missing>";
-        const res = await fixture.handler(
+        const response = await fixture.handler(
           new Request("http://peal.local/assets/app.js", { headers }),
         );
 
-        expect(res.status, label).toBe(200);
-        expect(res.headers.get("content-encoding"), label).toBeNull();
-        expect(res.headers.get("vary"), label).toBe("Accept-Encoding");
-        expect(res.headers.get("content-type"), label).toBe(
+        expect(response.status, label).toBe(200);
+        expect(response.headers.get("content-encoding"), label).toBeNull();
+        expect(response.headers.get("vary"), label).toBe("Accept-Encoding");
+        expect(response.headers.get("content-type"), label).toBe(
           "application/javascript; charset=utf-8",
         );
-        expect(await res.text(), label).toBe(APP_JS_V1);
+        expect(await response.text(), label).toBe(APP_JS_V1);
       }
     } finally {
       await fixture.dispose();
@@ -529,19 +531,19 @@ describe("StaticAppSpaRoutes", () => {
     const fixture = makeFixture();
 
     try {
-      const res = await fixture.handler(
+      const response = await fixture.handler(
         new Request("http://peal.local/assets/app.js", {
           headers: { "accept-encoding": "gzip, br" },
           method: "HEAD",
         }),
       );
 
-      expect(res.status).toBe(200);
-      expect(res.headers.get("content-encoding")).toBe("br");
-      expect(res.headers.get("vary")).toBe("Accept-Encoding");
-      expect(res.headers.get("content-type")).toBe("application/javascript; charset=utf-8");
-      expect(res.headers.get("content-length")).toBe(String(APP_JS_V1_BR.byteLength));
-      expect(await res.text()).toBe("");
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-encoding")).toBe("br");
+      expect(response.headers.get("vary")).toBe("Accept-Encoding");
+      expect(response.headers.get("content-type")).toBe("application/javascript; charset=utf-8");
+      expect(response.headers.get("content-length")).toBe(String(APP_JS_V1_BR.byteLength));
+      expect(await response.text()).toBe("");
     } finally {
       await fixture.dispose();
       fixture.cleanup();

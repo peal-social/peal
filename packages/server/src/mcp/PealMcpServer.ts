@@ -92,6 +92,7 @@ export const PealMcpHttpLayer = PealMcpToolsLayer.pipe(
     }),
   ),
 );
+
 export interface CompactAnalyticsSummary {
   readonly organicPostsCount: number;
   readonly organicViewsTotal: number | null;

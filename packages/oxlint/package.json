@@ -15,5 +15,12 @@
   "exports": {
     "./effect": "./src/effect.ts",
     "./effect-ui": "./src/effect-ui.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@oxlint/plugins": "1.98.0"
   }
 }

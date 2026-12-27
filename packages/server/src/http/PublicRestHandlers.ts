@@ -62,6 +62,7 @@ import { roleHasCapability } from "@peal/shared/Roles";
 import type { TargetOptions, UnsentTargetOptions } from "@peal/shared/TargetOptions";
 import { unsentOptionsIn } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -182,12 +183,12 @@ const mediaApiErrors = {
         error: { code: "INVALID_REQUEST", message: reason, retryable: false },
       }),
     ),
-  MediaStorageUnavailableError: (err: MediaStorageUnavailableError) =>
-    Effect.fail(err).pipe(orStoreUnavailable),
+  MediaStorageUnavailableError: (error: MediaStorageUnavailableError) =>
+    Effect.fail(error).pipe(orStoreUnavailable),
 };
 
-const mapBlueskyConnectError = (err: BlueskyConnectFlowError) =>
-  Match.value(err).pipe(
+const mapBlueskyConnectError = (error: BlueskyConnectFlowError) =>
+  Match.value(error).pipe(
     Match.when(
       { kind: "invalid_service_url" },
       ({ reason }) =>
@@ -295,9 +296,9 @@ const persistConnectVisitorToken = (
           input.metadata,
         ).pipe(
           Effect.mapError(
-            (err) =>
+            (error) =>
               new ApiBadRequestError({
-                error: { code: "INVALID_REQUEST", message: String(err), retryable: false },
+                error: { code: "INVALID_REQUEST", message: String(error), retryable: false },
               }),
           ),
         );
@@ -317,10 +318,17 @@ const persistConnectVisitorToken = (
 
 const addDomainConnectedAccountIds = (
   ids: Set<string>,
-  auth: AuthService["Service"],
-  peal: (typeof PealApi.Client)["Service"],
-  workspaceId: string,
-  platform: string,
+  {
+    auth,
+    peal,
+    workspaceId,
+    platform,
+  }: {
+    readonly auth: AuthService["Service"];
+    readonly peal: (typeof PealApi.Client)["Service"];
+    readonly workspaceId: string;
+    readonly platform: string;
+  },
 ): Effect.Effect<void, ApiServiceUnavailableError> =>
   Effect.gen(function* () {
     const sysHeaders = yield* auth.internalSystemHeaders("finalize-connect-session");
@@ -343,9 +351,15 @@ const addDomainConnectedAccountIds = (
 
 const addTokenConnectedAccountIds = (
   ids: Set<string>,
-  opStore: OperationalStore["Service"],
-  workspaceId: string,
-  platform: string,
+  {
+    opStore,
+    workspaceId,
+    platform,
+  }: {
+    readonly opStore: OperationalStore["Service"];
+    readonly workspaceId: string;
+    readonly platform: string;
+  },
 ): Effect.Effect<void, ApiServiceUnavailableError> =>
   opStore.listWorkspaceTokens(workspaceId, "social").pipe(
     Effect.tap((tokens) =>
@@ -372,21 +386,19 @@ const collectConnectedSocialAccountIds = (input: {
   Effect.gen(function* () {
     const ids = new Set<string>();
     if (Option.isSome(input.maybePealClient)) {
-      yield* addDomainConnectedAccountIds(
-        ids,
-        input.auth,
-        input.maybePealClient.value,
-        input.workspaceId,
-        input.platform,
-      );
+      yield* addDomainConnectedAccountIds(ids, {
+        auth: input.auth,
+        peal: input.maybePealClient.value,
+        workspaceId: input.workspaceId,
+        platform: input.platform,
+      });
     }
     if (Option.isSome(input.maybeOpStore)) {
-      yield* addTokenConnectedAccountIds(
-        ids,
-        input.maybeOpStore.value,
-        input.workspaceId,
-        input.platform,
-      );
+      yield* addTokenConnectedAccountIds(ids, {
+        opStore: input.maybeOpStore.value,
+        workspaceId: input.workspaceId,
+        platform: input.platform,
+      });
     }
 
     return ids;
@@ -394,8 +406,7 @@ const collectConnectedSocialAccountIds = (input: {
 
 const loadConnectSessionOrNotFound = (
   store: PlatformStore["Service"],
-  workspaceId: string,
-  sessionId: string,
+  { workspaceId, sessionId }: { readonly workspaceId: string; readonly sessionId: string },
 ): Effect.Effect<ConnectSessionRecord, ApiNotFoundError | ApiServiceUnavailableError> =>
   store.getConnectSession(workspaceId, sessionId).pipe(
     orStoreUnavailable,
@@ -488,6 +499,7 @@ const OrganicPostJson = Schema.fromJsonString(OrganicPostMetricSnapshot);
 const OrganicAccountJson = Schema.fromJsonString(OrganicAccountMetricSnapshot);
 const PaidAdJson = Schema.fromJsonString(PaidAdDailyMetric);
 const JsonStringCodec = Schema.fromJsonString(Schema.Json);
+
 const encodeJson = (value: Schema.Json): Effect.Effect<string> =>
   Schema.encodeEffect(JsonStringCodec)(value).pipe(Effect.orElseSucceed(() => "{}"));
 
@@ -546,8 +558,8 @@ const postStateConflict = (postId: string, actionLabel: string) =>
     },
   });
 
-const mapPostDomainError = (postId: string, err: PostDomainCallError, actionLabel: string) =>
-  Match.value(err).pipe(
+const mapPostDomainError = (postId: string, error: PostDomainCallError, actionLabel: string) =>
+  Match.value(error).pipe(
     Match.tag(
       "PostNotFound",
       () =>
@@ -577,8 +589,8 @@ const mapPostDomainError = (postId: string, err: PostDomainCallError, actionLabe
     Match.exhaustive,
   );
 
-const mapDisconnectAdAccountError = (connectionId: string, err: DisconnectAdAccountError) =>
-  Match.value(err).pipe(
+const mapDisconnectAdAccountError = (connectionId: string, error: DisconnectAdAccountError) =>
+  Match.value(error).pipe(
     Match.tag(
       "AdAccountNotFound",
       () =>
@@ -626,12 +638,12 @@ const logReadBackFailure =
   (changeSheetId: string) =>
   <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
-      Effect.tapError((err) =>
+      Effect.tapError((error) =>
         Effect.logWarning("Could not read or save a Change Sheet the domain changed").pipe(
           Effect.annotateLogs({
             changeSheetId,
-            errorTag: err._tag,
-            ...("reason" in err ? { reason: err.reason } : {}),
+            errorTag: error._tag,
+            ...("reason" in error ? { reason: error.reason } : {}),
           }),
         ),
       ),
@@ -661,9 +673,9 @@ const mapDomainAdError = (
     readonly changeSheetId?: string;
     readonly humanAction: string;
   },
-  err: AdDomainCallError,
+  error: AdDomainCallError,
 ) =>
-  Match.valueTags(err, {
+  Match.valueTags(error, {
     AdAccountNotFound: () =>
       new ApiNotFoundError({
         error: {
@@ -959,7 +971,7 @@ const collectPostValidation = Effect.fn(function* (
     }
   }
 
-  return { issues, valid: issues.length === 0, warnings };
+  return { issues, valid: Array.isReadonlyArrayEmpty(issues), warnings };
 });
 
 const partitionAnalyticsDeltaItems = (
@@ -976,19 +988,19 @@ const partitionAnalyticsDeltaItems = (
 
   for (const row of items) {
     if (row.scope === "organic_post") {
-      const decoded = Schema.decodeOption(OrganicPostJson)(row.payloadJson);
-      if (Option.isSome(decoded)) {
-        organicPosts.push({ ...decoded.value, deltaSeq: row.deltaSeq });
+      const maybeOrganicPost = Schema.decodeOption(OrganicPostJson)(row.payloadJson);
+      if (Option.isSome(maybeOrganicPost)) {
+        organicPosts.push({ ...maybeOrganicPost.value, deltaSeq: row.deltaSeq });
       }
     } else if (row.scope === "organic_account") {
-      const decoded = Schema.decodeOption(OrganicAccountJson)(row.payloadJson);
-      if (Option.isSome(decoded)) {
-        organicAccounts.push({ ...decoded.value, deltaSeq: row.deltaSeq });
+      const maybeOrganicAccount = Schema.decodeOption(OrganicAccountJson)(row.payloadJson);
+      if (Option.isSome(maybeOrganicAccount)) {
+        organicAccounts.push({ ...maybeOrganicAccount.value, deltaSeq: row.deltaSeq });
       }
     } else if (hasAdsRead) {
-      const decoded = Schema.decodeOption(PaidAdJson)(row.payloadJson);
-      if (Option.isSome(decoded)) {
-        paidAds.push({ ...decoded.value, deltaSeq: row.deltaSeq });
+      const maybePaidAd = Schema.decodeOption(PaidAdJson)(row.payloadJson);
+      if (Option.isSome(maybePaidAd)) {
+        paidAds.push({ ...maybePaidAd.value, deltaSeq: row.deltaSeq });
       }
     }
   }
@@ -1015,9 +1027,15 @@ const changeSheetBudget = (proposal: AdProposalView, limits: AdChangeLimits) => 
     proposal.kind === "updateBudget" &&
     currentDailyBudget > 0 &&
     proposal.proposedDailyBudgetCents !== undefined
-      ? evaluateBudgetDeltaPct(currentDailyBudget, proposal.proposedDailyBudgetCents, {
-          learningPhaseWarnDeltaPct: limits.learningPhaseWarnDeltaPct,
-        })
+      ? evaluateBudgetDeltaPct(
+          {
+            currentBudgetMinorUnits: currentDailyBudget,
+            proposedBudgetMinorUnits: proposal.proposedDailyBudgetCents,
+          },
+          {
+            learningPhaseWarnDeltaPct: limits.learningPhaseWarnDeltaPct,
+          },
+        )
       : null;
 
   return {
@@ -1079,8 +1097,10 @@ const evaluateProposedBudgetDelta = (
   }
 
   const { deltaPct, triggersLearningPhaseWarning } = evaluateBudgetDeltaPct(
-    payload.currentDailyBudgetMinorUnits,
-    payload.proposedDailyBudgetMinorUnits,
+    {
+      currentBudgetMinorUnits: payload.currentDailyBudgetMinorUnits,
+      proposedBudgetMinorUnits: payload.proposedDailyBudgetMinorUnits,
+    },
     { learningPhaseWarnDeltaPct },
   );
 
@@ -1171,11 +1191,11 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
         }
 
         if (reservation.kind === "replay") {
-          const decoded = Schema.decodeOption(Schema.fromJsonString(input.responseCodec))(
+          const maybeResponse = Schema.decodeOption(Schema.fromJsonString(input.responseCodec))(
             reservation.responseJson,
           );
-          if (Option.isSome(decoded)) {
-            return decoded.value;
+          if (Option.isSome(maybeResponse)) {
+            return maybeResponse.value;
           }
         }
 
@@ -1324,9 +1344,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       readonly opStore: OperationalStore["Service"];
       readonly workspaceId: string;
     }): Effect.Effect<void> => {
-      const wsId = Schema.decodeOption(WorkspaceId)(input.workspaceId);
-      const medId = Schema.decodeOption(MediaAssetId)(input.mediaId);
-      if (Option.isNone(wsId) || Option.isNone(medId)) {
+      const maybeWorkspaceId = Schema.decodeOption(WorkspaceId)(input.workspaceId);
+      const maybeMediaId = Schema.decodeOption(MediaAssetId)(input.mediaId);
+      if (Option.isNone(maybeWorkspaceId) || Option.isNone(maybeMediaId)) {
         return Effect.logWarning(
           "Skipped media.ready webhook: invalid workspaceId or mediaId",
         ).pipe(
@@ -1341,14 +1361,14 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
         event: {
           data: {
             contentType: input.contentType,
-            mediaId: medId.value,
+            mediaId: maybeMediaId.value,
           },
           type: "media.ready",
         },
         eventIdentity: "ready",
         occurredAt: input.occurredAt,
-        subjectId: medId.value,
-        workspaceId: wsId.value,
+        subjectId: maybeMediaId.value,
+        workspaceId: maybeWorkspaceId.value,
       }).pipe(
         Effect.provideService(OperationalStore, input.opStore),
         Effect.asVoid,
@@ -1500,8 +1520,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
 
     const loadWorkspacePostOrNotFound = (
       actor: MemberActor,
-      workspaceId: string,
-      postIdRaw: string,
+      { workspaceId, postIdRaw }: { readonly workspaceId: string; readonly postIdRaw: string },
     ) =>
       Effect.gen(function* () {
         if (Option.isNone(maybePealClient) || Option.isNone(maybeCommitted)) {
@@ -1520,7 +1539,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
 
         yield* requireWorkspaceAccess(wsId, "workspace:read", "workspace:read").pipe(
           Effect.provideService(CurrentActor, actor),
-          Effect.mapError((err) => mapPostDomainError(postIdRaw, err, "load post")),
+          Effect.mapError((error) => mapPostDomainError(postIdRaw, error, "load post")),
         );
 
         // A post of another workspace is answered like one that never existed.
@@ -1565,19 +1584,21 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
      */
     const withChangeSheet = Effect.fnUntraced(function* (
       view: WorkspaceAdsState | null,
-      workspaceId: string,
-      changeSheetId: string,
+      {
+        workspaceId,
+        changeSheetId,
+      }: { readonly workspaceId: string; readonly changeSheetId: string },
     ) {
-      const proposalId = Schema.decodeOption(AdChangeProposalId)(changeSheetId);
+      const maybeProposalId = Schema.decodeOption(AdChangeProposalId)(changeSheetId);
       if (
         view === null ||
         view.proposals[changeSheetId] !== undefined ||
         Option.isNone(maybeCommitted) ||
-        Option.isNone(proposalId)
+        Option.isNone(maybeProposalId)
       ) {
         return view;
       }
-      const proposal = yield* maybeCommitted.value.adChangeProposal(proposalId.value);
+      const proposal = yield* maybeCommitted.value.adChangeProposal(maybeProposalId.value);
       if (proposal._tag === "Absent" || proposal.workspaceId !== workspaceId) {
         return view;
       }
@@ -1597,17 +1618,21 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
     });
 
     /** The ad account a Change Sheet is about, from the domain or from the stored sheet. */
-    const findChangeSheetAccountId = (
-      workspaceId: string,
-      changeSheetId: string,
-      headers: Headers.Headers,
-    ) =>
+    const findChangeSheetAccountId = ({
+      workspaceId,
+      changeSheetId,
+      headers,
+    }: {
+      readonly workspaceId: string;
+      readonly changeSheetId: string;
+      readonly headers: Headers.Headers;
+    }) =>
       Effect.gen(function* () {
         const adsView = yield* readWorkspaceAdsOr503(
           workspaceId,
           headers,
           "Unable to read the ad account of this Change Sheet; please retry.",
-        ).pipe(Effect.flatMap((view) => withChangeSheet(view, workspaceId, changeSheetId)));
+        ).pipe(Effect.flatMap((view) => withChangeSheet(view, { workspaceId, changeSheetId })));
         const fromDomain = adsView?.proposals[changeSheetId]?.adAccountId;
         if (fromDomain !== undefined) {
           return fromDomain;
@@ -1674,10 +1699,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           { headers },
         )
         .pipe(
-          Effect.mapError((err) =>
+          Effect.mapError((error) =>
             mapDomainAdError(
               { adAccountId, humanAction: "Configuring paid ad spend ceilings" },
-              err,
+              error,
             ),
           ),
         );
@@ -1957,7 +1982,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:read",
             requiredCapability: "workspace:read",
           });
-          const found = yield* loadConnectSessionOrNotFound(store, workspaceId, params.sessionId);
+          const found = yield* loadConnectSessionOrNotFound(store, {
+            workspaceId,
+            sessionId: params.sessionId,
+          });
 
           return { data: toConnectSessionDto(found) };
         }),
@@ -1969,11 +1997,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredCapability: "connections:manage",
           });
 
-          const existing = yield* loadConnectSessionOrNotFound(
-            store,
+          const existing = yield* loadConnectSessionOrNotFound(store, {
             workspaceId,
-            params.sessionId,
-          );
+            sessionId: params.sessionId,
+          });
           if (existing.status === "expired") {
             return yield* mapFinalizeSessionError(params.sessionId, { kind: "expired" });
           }
@@ -1994,7 +2021,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           const missingAccountIds = payload.selectedAccountIds.filter(
             (accountId) => !connectedAccountIds.has(accountId),
           );
-          if (missingAccountIds.length > 0) {
+          if (Array.isReadonlyArrayNonEmpty(missingAccountIds)) {
             return yield* new ApiConflictError({
               error: {
                 code: "CONFLICT",
@@ -2032,8 +2059,8 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredCapability: "connections:manage",
           });
           const serviceUrl = payload.serviceUrl ?? "https://bsky.social";
-          const safeUrl = yield* validateOutboundUrl(serviceUrl).pipe(Effect.option);
-          if (Option.isNone(safeUrl)) {
+          const maybeSafeUrl = yield* validateOutboundUrl(serviceUrl).pipe(Effect.option);
+          if (Option.isNone(maybeSafeUrl)) {
             return yield* new ApiBadRequestError({
               error: {
                 code: "INVALID_REQUEST",
@@ -2277,18 +2304,18 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     uploadId,
                   })
                   .pipe(
-                    Effect.tapErrorTag("MediaStorageUnavailableError", (err) =>
+                    Effect.tapErrorTag("MediaStorageUnavailableError", (error) =>
                       Effect.logWarning("Storage didn't confirm a multipart upload").pipe(
-                        Effect.annotateLogs({ objectKey, reason: err.reason, workspaceId }),
+                        Effect.annotateLogs({ objectKey, reason: error.reason, workspaceId }),
                       ),
                     ),
                     Effect.catchTags({
-                      MediaStorageError: (err) =>
+                      MediaStorageError: (error) =>
                         Effect.fail(
                           new ApiBadRequestError({
                             error: {
                               code: "INVALID_REQUEST",
-                              message: err.reason,
+                              message: error.reason,
                               retryable: false,
                             },
                           }),
@@ -2355,8 +2382,8 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
 
                 return "aborted" as const;
               }).pipe(
-                Effect.catchTag("OperationalStoreError", (err) =>
-                  Effect.fail(err).pipe(orStoreUnavailable),
+                Effect.catchTag("OperationalStoreError", (error) =>
+                  Effect.fail(error).pipe(orStoreUnavailable),
                 ),
                 Effect.catchTags(mediaApiErrors),
               ),
@@ -2400,8 +2427,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               workspaceId,
             },
             Effect.gen(function* () {
-              const safeUrl = yield* validateOutboundUrl(payload.sourceUrl).pipe(Effect.option);
-              if (Option.isNone(safeUrl)) {
+              const maybeSafeUrl = yield* validateOutboundUrl(payload.sourceUrl).pipe(
+                Effect.option,
+              );
+              if (Option.isNone(maybeSafeUrl)) {
                 return yield* new ApiBadRequestError({
                   error: {
                     code: "INVALID_REQUEST",
@@ -2427,7 +2456,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               } else {
                 const inferred =
                   inferMediaMimeTypeFromName(payload.fileName) ??
-                  inferMediaMimeTypeFromName(safeUrl.value.pathname);
+                  inferMediaMimeTypeFromName(maybeSafeUrl.value.pathname);
                 if (inferred === undefined) {
                   return yield* new ApiBadRequestError({
                     error: {
@@ -2455,12 +2484,16 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   const file = yield* downloadMedia({
                     expectedMimeType: resolvedMimeType,
                     publicHttp: maybePublicHttp.value,
-                    sourceUrl: safeUrl.value.toString(),
+                    sourceUrl: maybeSafeUrl.value.toString(),
                   }).pipe(
                     Effect.mapError(
-                      (err) =>
+                      (error) =>
                         new ApiBadRequestError({
-                          error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
+                          error: {
+                            code: "INVALID_REQUEST",
+                            message: error.reason,
+                            retryable: false,
+                          },
                         }),
                     ),
                   );
@@ -2473,9 +2506,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                       workspaceId: WorkspaceId.make(workspaceId),
                     })
                     .pipe(
-                      Effect.tapError((err) =>
+                      Effect.tapError((error) =>
                         Effect.logWarning("Failed to store media added by URL").pipe(
-                          Effect.annotateLogs({ reason: err.reason, workspaceId }),
+                          Effect.annotateLogs({ reason: error.reason, workspaceId }),
                         ),
                       ),
                       Effect.mapError(() => upstreamUnavailable("Peal couldn't store the file.")),
@@ -2554,11 +2587,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredCapability: "workspace:publish",
           });
 
-          const { peal, post, postId, wsId } = yield* loadWorkspacePostOrNotFound(
-            actor,
+          const { peal, post, postId, wsId } = yield* loadWorkspacePostOrNotFound(actor, {
             workspaceId,
-            params.postId,
-          );
+            postIdRaw: params.postId,
+          });
 
           const target = Object.values(post.targets).find(
             ({ spec }) => spec.targetId === params.targetId,
@@ -2608,7 +2640,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               { headers: request.headers },
             )
             .pipe(
-              Effect.mapError((err) => mapPostDomainError(params.postId, err, "retry post target")),
+              Effect.mapError((error) =>
+                mapPostDomainError(params.postId, error, "retry post target"),
+              ),
             );
 
           return {
@@ -2627,11 +2661,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredCapability: "posts:review",
           });
 
-          const { peal, postId, wsId } = yield* loadWorkspacePostOrNotFound(
-            actor,
+          const { peal, postId, wsId } = yield* loadWorkspacePostOrNotFound(actor, {
             workspaceId,
-            params.postId,
-          );
+            postIdRaw: params.postId,
+          });
 
           const reviewerName =
             actor.email !== undefined && actor.email.trim().length > 0 ? actor.email : actor.userId;
@@ -2648,7 +2681,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               }),
               { headers: request.headers },
             )
-            .pipe(Effect.mapError((err) => mapPostDomainError(params.postId, err, "approve post")));
+            .pipe(
+              Effect.mapError((error) => mapPostDomainError(params.postId, error, "approve post")),
+            );
 
           return {
             data: {
@@ -2701,9 +2736,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
 
           const items: OrganicPostMetricSnapshot[] = [];
           for (const row of page.items) {
-            const decoded = Schema.decodeOption(OrganicPostJson)(row.payloadJson);
-            if (Option.isSome(decoded)) {
-              items.push({ ...decoded.value, deltaSeq: row.deltaSeq });
+            const maybeOrganicPost = Schema.decodeOption(OrganicPostJson)(row.payloadJson);
+            if (Option.isSome(maybeOrganicPost)) {
+              items.push({ ...maybeOrganicPost.value, deltaSeq: row.deltaSeq });
             }
           }
 
@@ -2739,9 +2774,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
 
           const items: OrganicAccountMetricSnapshot[] = [];
           for (const row of page.items) {
-            const decoded = Schema.decodeOption(OrganicAccountJson)(row.payloadJson);
-            if (Option.isSome(decoded)) {
-              items.push({ ...decoded.value, deltaSeq: row.deltaSeq });
+            const maybeOrganicAccount = Schema.decodeOption(OrganicAccountJson)(row.payloadJson);
+            if (Option.isSome(maybeOrganicAccount)) {
+              items.push({ ...maybeOrganicAccount.value, deltaSeq: row.deltaSeq });
             }
           }
 
@@ -2777,9 +2812,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
 
           const items: PaidAdDailyMetric[] = [];
           for (const row of page.items) {
-            const decoded = Schema.decodeOption(PaidAdJson)(row.payloadJson);
-            if (Option.isSome(decoded)) {
-              items.push({ ...decoded.value, deltaSeq: row.deltaSeq });
+            const maybePaidAd = Schema.decodeOption(PaidAdJson)(row.payloadJson);
+            if (Option.isSome(maybePaidAd)) {
+              items.push({ ...maybePaidAd.value, deltaSeq: row.deltaSeq });
             }
           }
 
@@ -2964,7 +2999,11 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredCapability: "workspace:write",
           });
           const claim = yield* store
-            .claimWebhookDlqForReplay(workspaceId, params.endpointId, params.deliveryId)
+            .claimWebhookDlqForReplay({
+              workspaceId,
+              endpointId: params.endpointId,
+              deliveryId: params.deliveryId,
+            })
             .pipe(orStoreUnavailable);
 
           if (claim.kind === "not_found") {
@@ -3012,12 +3051,12 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               .pipe(
                 Effect.tapError(() =>
                   store
-                    .releaseWebhookDlqReplayClaim(
+                    .releaseWebhookDlqReplayClaim({
                       workspaceId,
-                      params.endpointId,
-                      params.deliveryId,
-                      claim.replayedAt,
-                    )
+                      endpointId: params.endpointId,
+                      deliveryId: params.deliveryId,
+                      expectedReplayedAt: claim.replayedAt,
+                    })
                     .pipe(Effect.ignore),
                 ),
                 Effect.mapError(
@@ -3129,13 +3168,13 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 { headers: request.headers },
               )
               .pipe(
-                Effect.mapError((err) => mapDisconnectAdAccountError(params.connectionId, err)),
+                Effect.mapError((error) => mapDisconnectAdAccountError(params.connectionId, error)),
               );
           }
 
           if (Option.isSome(maybeOpStore)) {
             yield* maybeOpStore.value
-              .deleteEncryptedToken(workspaceId, params.connectionId)
+              .deleteEncryptedToken({ workspaceId, accountRefId: params.connectionId })
               .pipe(Effect.ignore);
           }
 
@@ -3307,14 +3346,14 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     { headers: request.headers },
                   )
                   .pipe(
-                    Effect.mapError((err) =>
+                    Effect.mapError((error) =>
                       mapDomainAdError(
                         {
                           adAccountId: payload.adAccountId,
                           changeSheetId: id,
                           humanAction: "Proposing paid ad Change Sheets",
                         },
-                        err,
+                        error,
                       ),
                     ),
                   );
@@ -3377,7 +3416,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 request.headers,
                 "Unable to read authoritative ad Change Sheet status; please retry.",
               ).pipe(
-                Effect.flatMap((view) => withChangeSheet(view, workspaceId, params.changeSheetId)),
+                Effect.flatMap((view) =>
+                  withChangeSheet(view, { workspaceId, changeSheetId: params.changeSheetId }),
+                ),
               ),
             ],
             { concurrency: 2 },
@@ -3452,7 +3493,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                       "Unable to read live ad account month-to-date spend; refusing approval against spend ceiling.",
                     ).pipe(
                       Effect.flatMap((view) =>
-                        withChangeSheet(view, workspaceId, params.changeSheetId),
+                        withChangeSheet(view, { workspaceId, changeSheetId: params.changeSheetId }),
                       ),
                     ),
                   ],
@@ -3486,14 +3527,14 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     { headers: request.headers },
                   )
                   .pipe(
-                    Effect.mapError((err) =>
+                    Effect.mapError((error) =>
                       mapDomainAdError(
                         {
                           adAccountId,
                           changeSheetId: params.changeSheetId,
                           humanAction: "Approving paid ad Change Sheets",
                         },
-                        err,
+                        error,
                       ),
                     ),
                   );
@@ -3510,7 +3551,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 ).pipe(
                   Effect.orElseSucceed(() => null),
                   Effect.flatMap((view) =>
-                    withChangeSheet(view, workspaceId, params.changeSheetId),
+                    withChangeSheet(view, { workspaceId, changeSheetId: params.changeSheetId }),
                   ),
                 );
                 const nextStatus =
@@ -3642,13 +3683,13 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 { headers: request.headers },
               )
               .pipe(
-                Effect.mapError((err) =>
+                Effect.mapError((error) =>
                   mapDomainAdError(
                     {
                       changeSheetId: params.changeSheetId,
                       humanAction: "Rejecting paid ad Change Sheets",
                     },
-                    err,
+                    error,
                   ),
                 ),
               );
@@ -3675,7 +3716,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   logReadBackFailure(params.changeSheetId),
                   Effect.orElseSucceed(() => null),
                   Effect.flatMap((view) =>
-                    withChangeSheet(view, workspaceId, params.changeSheetId),
+                    withChangeSheet(view, { workspaceId, changeSheetId: params.changeSheetId }),
                   ),
                 ),
               ],
@@ -3744,11 +3785,11 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           }
 
           if (Option.isSome(maybePealClient)) {
-            const adAccountId = yield* findChangeSheetAccountId(
+            const adAccountId = yield* findChangeSheetAccountId({
               workspaceId,
-              params.changeSheetId,
-              request.headers,
-            );
+              changeSheetId: params.changeSheetId,
+              headers: request.headers,
+            });
             if (adAccountId === undefined) {
               return yield* new ApiNotFoundError({
                 error: {
@@ -3769,14 +3810,14 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 { headers: request.headers },
               )
               .pipe(
-                Effect.mapError((err) =>
+                Effect.mapError((error) =>
                   mapDomainAdError(
                     {
                       adAccountId,
                       changeSheetId: params.changeSheetId,
                       humanAction: "Rolling back paid ad Change Sheets",
                     },
-                    err,
+                    error,
                   ),
                 ),
               );
@@ -3793,7 +3834,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             ).pipe(
               logReadBackFailure(params.changeSheetId),
               Effect.orElseSucceed(() => null),
-              Effect.flatMap((view) => withChangeSheet(view, workspaceId, params.changeSheetId)),
+              Effect.flatMap((view) =>
+                withChangeSheet(view, { workspaceId, changeSheetId: params.changeSheetId }),
+              ),
             );
             const nextStatus =
               updatedView?.proposals[params.changeSheetId]?.status ?? ("executing" as const);

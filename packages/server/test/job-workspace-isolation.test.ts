@@ -71,7 +71,7 @@ const storedJobs = (kind: ScheduledJobRecord["kind"], workspaceIds: readonly str
 /** Claims the oldest due publish job, as a worker would. */
 const claimOldest = Effect.gen(function* () {
   const store = yield* OperationalStore;
-  const [job] = yield* store.claimDueJobs("publishPost", 1);
+  const [job] = yield* store.claimDueJobs("publishPost", { limit: 1 });
 
   return job;
 });
@@ -123,22 +123,22 @@ const suite = (name: string, layer: ReturnType<typeof withDispatcher>) => {
       "cancelling a post never removes the job of a pair whose ids join to the same text",
       () =>
         Effect.gen(function* () {
-          const ws = `ws_${uniq()}`;
-          yield* publishAt(ws, "a_b");
-          yield* cancel(`${ws}_a`, "b");
-          const jobs = yield* storedJobs("publishPost", [ws]);
+          const workspace = `ws_${uniq()}`;
+          yield* publishAt(workspace, "a_b");
+          yield* cancel(`${workspace}_a`, "b");
+          const jobs = yield* storedJobs("publishPost", [workspace]);
           expect(jobs.map((job) => job.targetRef)).toEqual(["a_b"]);
         }).pipe(Effect.ensuring(removeJobs), Effect.provide(layer)),
     );
 
     it.live("scheduling first under the same joined text never blocks the other workspace", () =>
       Effect.gen(function* () {
-        const ws = `ws_${uniq()}`;
-        yield* publishAt(`${ws}_a`, "b");
-        yield* publishAt(ws, "a_b");
-        const jobs = yield* storedJobs("publishPost", [ws, `${ws}_a`]);
+        const workspace = `ws_${uniq()}`;
+        yield* publishAt(`${workspace}_a`, "b");
+        yield* publishAt(workspace, "a_b");
+        const jobs = yield* storedJobs("publishPost", [workspace, `${workspace}_a`]);
         expect(jobs.map((job) => `${job.workspaceId} ${job.targetRef}`).toSorted()).toEqual(
-          [`${ws} a_b`, `${ws}_a b`].toSorted(),
+          [`${workspace} a_b`, `${workspace}_a b`].toSorted(),
         );
       }).pipe(Effect.ensuring(removeJobs), Effect.provide(layer)),
     );
@@ -198,15 +198,15 @@ const suite = (name: string, layer: ReturnType<typeof withDispatcher>) => {
       () =>
         Effect.gen(function* () {
           const store = yield* OperationalStore;
-          const ws = `ws_${uniq()}`;
-          const job = legacyPublishJob(ws, "post_1");
+          const workspace = `ws_${uniq()}`;
+          const job = legacyPublishJob(workspace, "post_1");
           yield* store.enqueueJob(job);
           const outcome = yield* store
-            .enqueueJob({ ...job, targetRef: "post_2", workspaceId: `${ws}x` })
+            .enqueueJob({ ...job, targetRef: "post_2", workspaceId: `${workspace}x` })
             .pipe(Effect.result);
           expect(Result.isFailure(outcome)).toBe(true);
           const kept = yield* store.getJob(job.id);
-          expect(kept?.workspaceId).toBe(ws);
+          expect(kept?.workspaceId).toBe(workspace);
           expect(kept?.targetRef).toBe("post_1");
           // Its own workspace may still replace it.
           yield* store.enqueueJob({ ...job, targetRef: "post_3" });
@@ -217,23 +217,44 @@ const suite = (name: string, layer: ReturnType<typeof withDispatcher>) => {
     it.live("cancelling, completing and failing a job need the workspace it belongs to", () =>
       Effect.gen(function* () {
         const store = yield* OperationalStore;
-        const ws = `ws_${uniq()}`;
-        const job = legacyPublishJob(ws, "post_1");
+        const workspace = `ws_${uniq()}`;
+        const job = legacyPublishJob(workspace, "post_1");
         yield* store.enqueueJob(job);
-        yield* store.cancelJob(`${ws}x`, job.id);
-        yield* store.completeJob(`${ws}x`, job.id);
-        yield* store.failJob(`${ws}x`, job.id, "no", null);
+        yield* store.cancelJob(`${workspace}x`, job.id);
+        yield* store.completeJob({ workspaceId: `${workspace}x`, jobId: job.id });
+        yield* store.failJob({
+          workspaceId: `${workspace}x`,
+          jobId: job.id,
+          reason: "no",
+          retryAtMs: null,
+        });
         expect((yield* store.getJob(job.id))?.status).toBe("pending");
 
         const running = yield* claimOldest;
         expect(running?.id).toBe(job.id);
         const attempts = running?.attempts ?? 0;
-        yield* store.completeJob(`${ws}x`, job.id, attempts);
-        yield* store.failJob(`${ws}x`, job.id, "no", null, attempts);
+        yield* store.completeJob({
+          workspaceId: `${workspace}x`,
+          jobId: job.id,
+          expectedAttempts: attempts,
+        });
+        yield* store.failJob({
+          workspaceId: `${workspace}x`,
+          jobId: job.id,
+          reason: "no",
+          retryAtMs: null,
+          expectedAttempts: attempts,
+        });
         expect((yield* store.getJob(job.id))?.status).toBe("running");
-        yield* store.failJob(ws, job.id, "yes", null, attempts);
+        yield* store.failJob({
+          workspaceId: workspace,
+          jobId: job.id,
+          reason: "yes",
+          retryAtMs: null,
+          expectedAttempts: attempts,
+        });
         expect((yield* store.getJob(job.id))?.status).toBe("failed");
-        yield* store.cancelJob(ws, job.id);
+        yield* store.cancelJob(workspace, job.id);
         const cancelled = yield* store.getJob(job.id);
         expect(cancelled).toBeNull();
       }).pipe(Effect.ensuring(removeJobs), Effect.provide(layer)),
@@ -242,24 +263,24 @@ const suite = (name: string, layer: ReturnType<typeof withDispatcher>) => {
     it.live("jobs stored under the old ids are cancelled, and replaced instead of doubled", () =>
       Effect.gen(function* () {
         const store = yield* OperationalStore;
-        const ws = `ws_${uniq()}`;
-        yield* store.enqueueJob(legacyPublishJob(ws, "post_1"));
-        yield* cancel(ws, "post_1");
-        const afterCancel = yield* storedJobs("publishPost", [ws]);
+        const workspace = `ws_${uniq()}`;
+        yield* store.enqueueJob(legacyPublishJob(workspace, "post_1"));
+        yield* cancel(workspace, "post_1");
+        const afterCancel = yield* storedJobs("publishPost", [workspace]);
         expect(afterCancel).toEqual([]);
 
-        yield* store.enqueueJob(legacyPublishJob(ws, "post_2"));
-        yield* publishAt(ws, "post_2");
-        const replaced = yield* storedJobs("publishPost", [ws]);
+        yield* store.enqueueJob(legacyPublishJob(workspace, "post_2"));
+        yield* publishAt(workspace, "post_2");
+        const replaced = yield* storedJobs("publishPost", [workspace]);
         expect(replaced.map((job) => job.targetRef)).toEqual(["post_2"]);
-        yield* cancel(ws, "post_2");
+        yield* cancel(workspace, "post_2");
 
         // A worker holds the old job (running): scheduling again adds no second one.
-        yield* store.enqueueJob(legacyPublishJob(ws, "post_3"));
+        yield* store.enqueueJob(legacyPublishJob(workspace, "post_3"));
         const held = yield* claimOldest;
         expect(held?.targetRef).toBe("post_3");
-        yield* publishAt(ws, "post_3");
-        const second = yield* storedJobs("publishPost", [ws]);
+        yield* publishAt(workspace, "post_3");
+        const second = yield* storedJobs("publishPost", [workspace]);
         expect(second.map((job) => [job.targetRef, job.status])).toEqual([["post_3", "running"]]);
       }).pipe(Effect.ensuring(removeJobs), Effect.provide(layer)),
     );

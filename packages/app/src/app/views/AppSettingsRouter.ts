@@ -1,25 +1,25 @@
 import type { Html } from "effect/ui/html";
 import { appUrl } from "../../api/PealBackendClient.ts";
 import {
-  AccountAppearanceSettingsView,
-  AccountGeneralSettingsView,
-  AccountNotificationsSettingsView,
-  AccountSecuritySettingsView,
+  accountAppearanceSettingsView,
+  accountGeneralSettingsView,
+  accountNotificationsSettingsView,
+  accountSecuritySettingsView,
 } from "../../features/settings/AccountSettingsViews.ts";
 import {
   buildMcpSnippets,
-  DeveloperApiKeysSettingsView,
-  DeveloperLogsSettingsView,
-  DeveloperMcpSettingsView,
-  DeveloperOAuthAppsSettingsView,
-  DeveloperWebhooksSettingsView,
+  developerApiKeysSettingsView,
+  developerLogsSettingsView,
+  developerMcpSettingsView,
+  developerOAuthAppsSettingsView,
+  developerWebhooksSettingsView,
 } from "../../features/settings/DeveloperSettingsViews.ts";
 import {
-  WorkspaceBillingSettingsView,
-  WorkspaceConnectionsSettingsView,
-  WorkspaceGeneralSettingsView,
-  WorkspaceMembersSettingsView,
-  WorkspaceSecuritySettingsView,
+  workspaceBillingSettingsView,
+  workspaceConnectionsSettingsView,
+  workspaceGeneralSettingsView,
+  workspaceMembersSettingsView,
+  workspaceSecuritySettingsView,
 } from "../../features/settings/WorkspaceSettingsViews.ts";
 import { AppRoute } from "../../routes.ts";
 import type { SampleWorkspace } from "../../state/WorkspaceData.ts";
@@ -29,7 +29,7 @@ import { effectiveAnalyticsConsentOf } from "../handlers/privacy.ts";
 import type { AppModel } from "../handlers/shared.ts";
 import { AppMessage, isLiveMutating } from "../handlers/shared.ts";
 import { isLoadFailureShown } from "../WorkspaceToasts.ts";
-import { SectionNotice } from "./SectionNotice.ts";
+import { sectionNotice } from "./SectionNotice.ts";
 
 interface SettingsRenderContext {
   readonly model: AppModel;
@@ -53,8 +53,8 @@ const connectedAppsOf = (model: AppModel, workspaceId: string) => {
 };
 
 /** Renders all 14 Workspace, Developer, and Account settings views cleanly separated from App.ts. */
-export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderContext) => {
-  const { model, runtimeHostPrefix, runtimeMcpUrl, workspace } = ctx;
+export const renderSettingsRoute = (h: Html.H<AppMessage>, context: SettingsRenderContext) => {
+  const { model, runtimeHostPrefix, runtimeMcpUrl, workspace } = context;
   const { account } = model.snapshot;
   const resolvedAccountId =
     account.id !== undefined && account.id.length > 0 ? account.id : "user_demo";
@@ -62,7 +62,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
   const workspaceConnectedApps = connectedAppsOf(model, workspace.id);
   const loadFailureShown = isLoadFailureShown(model, workspace);
   const noticeFor = (subject: string, status: SectionStatus, forbidden?: string) =>
-    SectionNotice(h, {
+    sectionNotice(h, {
       ...(forbidden !== undefined ? { forbidden } : {}),
       loadFailureShown,
       status,
@@ -71,7 +71,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
 
   return AppRoute.match(model.route, {
     AccountSettings: () =>
-      AccountGeneralSettingsView(h, {
+      accountGeneralSettingsView(h, {
         account,
         accountDeleted: model.accountDeleted,
         analyticsConsent: model.isDemoMode ? "unavailable" : effectiveAnalyticsConsentOf(model),
@@ -97,27 +97,27 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         workspaces: model.snapshot.workspaces,
       }),
     AccountSettingsAppearance: () =>
-      AccountAppearanceSettingsView(h, {
+      accountAppearanceSettingsView(h, {
         onChangeTheme: (theme) => AppMessage.ChangedTheme({ theme }),
         theme: model.theme,
       }),
     AccountSettingsNotifications: () =>
-      AccountNotificationsSettingsView(h, {
+      accountNotificationsSettingsView(h, {
         isLiveMode: isLiveMutating(model),
         notifications: account.notifications,
         onToggleNotification: (key, enabled) =>
           AppMessage.ToggledAccountNotification({ enabled, key }),
       }),
     AccountSettingsSecurity: () =>
-      AccountSecuritySettingsView(h, {
+      accountSecuritySettingsView(h, {
         account,
         ...(accountConnectedApps !== undefined
           ? {
               connectedApps: {
                 ...accountConnectedApps,
                 workspaceName: (workspaceId: string) =>
-                  model.snapshot.workspaces.find((ws) => ws.id === workspaceId)?.name ??
-                  workspaceId,
+                  model.snapshot.workspaces.find((workspace) => workspace.id === workspaceId)
+                    ?.name ?? workspaceId,
               },
             }
           : {}),
@@ -153,7 +153,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
     PublishPost: () => null,
     Review: () => null,
     SettingsApiKeys: () =>
-      DeveloperApiKeysSettingsView(h, {
+      developerApiKeysSettingsView(h, {
         notice: noticeFor("API keys", sectionStatus(workspace, "keys")),
         onCloseMenus: AppMessage.ClosedOverlays(),
         onOpenCreateApiKeyModal: AppMessage.OpenedModal({ modal: "createApiKey" }),
@@ -164,7 +164,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
       }),
     SettingsBilling: () =>
       noticeFor("your plan", sectionStatus(workspace, "entitlements")) ??
-      WorkspaceBillingSettingsView(h, {
+      workspaceBillingSettingsView(h, {
         byoXClientIdDraft: model.byoXClientIdDraft,
         byoXClientSecretDraft: model.byoXClientSecretDraft,
         byoXConnectionsOnOtherClient: workspace.byoXConnectionsOnOtherClient ?? 0,
@@ -183,7 +183,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         workspace,
       }),
     SettingsConnections: () =>
-      WorkspaceConnectionsSettingsView(h, {
+      workspaceConnectionsSettingsView(h, {
         copiedFieldId: model.copiedFieldId,
         healthFilter: model.connectionsHealthFilter,
         notice: noticeFor("connections", sectionStatus(workspace, "connections")),
@@ -215,7 +215,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         workspace,
       }),
     SettingsGeneral: () =>
-      WorkspaceGeneralSettingsView(h, {
+      workspaceGeneralSettingsView(h, {
         copiedFieldId: model.copiedFieldId,
         erasureCompleted: model.erasureCompleted,
         hostPrefix: runtimeHostPrefix,
@@ -239,13 +239,17 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         workspace,
       }),
     SettingsLogs: () =>
-      DeveloperLogsSettingsView(h, {
+      developerLogsSettingsView(h, {
         copiedFieldId: model.copiedFieldId,
         expandedLogId: model.expandedDevLogId,
         kindFilter: model.devLogKindFilter,
         notice: noticeFor(
           "logs",
-          restrictedSectionStatus(workspace, account.id, "workspace:write", "enterprise"),
+          restrictedSectionStatus(workspace, {
+            capability: "workspace:write",
+            section: "enterprise",
+            userId: account.id,
+          }),
           "Only owners and editors can see logs",
         ),
         onChangeKindFilter: (filter) => AppMessage.ChangedDevLogKindFilter({ filter }),
@@ -253,8 +257,8 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         onChangeStatusFilter: (filter) => AppMessage.ChangedDevLogStatusFilter({ filter }),
         onClearFilters: AppMessage.ClearedDevLogFilters(),
         onCloseMenus: AppMessage.ClosedOverlays(),
-        onCopyLogPayload: (fieldId, label, value) =>
-          AppMessage.CopiedValue({ fieldId, label, value }),
+        onCopyLogPayload: ({ fieldId, label, payload }) =>
+          AppMessage.CopiedValue({ fieldId, label, value: payload }),
         onToggleExpandLog: (logId) => AppMessage.ToggledExpandedDevLog({ logId }),
         searchQuery: model.devLogSearch,
         statusFilter: model.devLogStatusFilter,
@@ -263,7 +267,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
     SettingsMcp: () => {
       const mcpSnippetMap = buildMcpSnippets(runtimeMcpUrl);
 
-      return DeveloperMcpSettingsView(h, {
+      return developerMcpSettingsView(h, {
         activeClient: model.mcpClientTab,
         copiedFieldId: model.copiedFieldId,
         mcpUrl: runtimeMcpUrl,
@@ -281,7 +285,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
       });
     },
     SettingsMembers: () =>
-      WorkspaceMembersSettingsView(h, {
+      workspaceMembersSettingsView(h, {
         copiedFieldId: model.copiedFieldId,
         notice: noticeFor("members", sectionStatus(workspace, "members")),
         onChangeSearch: (query) => AppMessage.ChangedMembersSearch({ query }),
@@ -305,12 +309,16 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         workspace,
       }),
     SettingsOAuthApps: () =>
-      DeveloperOAuthAppsSettingsView(h, {
+      developerOAuthAppsSettingsView(h, {
         ...(workspaceConnectedApps !== undefined ? { connectedApps: workspaceConnectedApps } : {}),
         copiedFieldId: model.copiedFieldId,
         notice: noticeFor(
           "OAuth apps",
-          restrictedSectionStatus(workspace, account.id, "workspace:write", "enterprise"),
+          restrictedSectionStatus(workspace, {
+            capability: "workspace:write",
+            section: "enterprise",
+            userId: account.id,
+          }),
           "Only owners and editors can see OAuth apps",
         ),
         onCloseMenus: AppMessage.ClosedOverlays(),
@@ -330,10 +338,14 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
     SettingsSecurity: () =>
       noticeFor(
         "security settings",
-        restrictedSectionStatus(workspace, account.id, "workspace:manage", "enterprise"),
+        restrictedSectionStatus(workspace, {
+          capability: "workspace:manage",
+          section: "enterprise",
+          userId: account.id,
+        }),
         "Only owners can see security settings",
       ) ??
-      WorkspaceSecuritySettingsView(h, {
+      workspaceSecuritySettingsView(h, {
         auditCategory: model.auditCategory,
         auditSearch: model.auditSearch,
         copiedFieldId: model.copiedFieldId,
@@ -345,7 +357,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         onChangeSamlIssuerDraft: (value) => AppMessage.ChangedSamlIssuerDraft({ value }),
         onChangeSamlMetadataUrlDraft: (url) => AppMessage.ChangedSamlMetadataUrlDraft({ url }),
         onClearAuditFilters: AppMessage.ClearedAuditFilters(),
-        onCopySecurityValue: (fieldId, label, value) =>
+        onCopySecurityValue: ({ fieldId, label, value }) =>
           AppMessage.CopiedValue({ fieldId, label, value }),
         onRotateScimToken: AppMessage.RotatedScimToken(),
         onSaveSamlConfig: AppMessage.SavedSamlConfig(),
@@ -361,11 +373,15 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, ctx: SettingsRenderCo
         workspace,
       }),
     SettingsWebhooks: () =>
-      DeveloperWebhooksSettingsView(h, {
+      developerWebhooksSettingsView(h, {
         isLiveMode: isLiveMutating(model),
         notice: noticeFor(
           "webhooks",
-          restrictedSectionStatus(workspace, account.id, "webhooks:manage", "webhooks"),
+          restrictedSectionStatus(workspace, {
+            capability: "webhooks:manage",
+            section: "webhooks",
+            userId: account.id,
+          }),
           "Only owners can see webhooks",
         ),
         onCloseMenus: AppMessage.ClosedOverlays(),

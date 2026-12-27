@@ -2,6 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import type { PostId } from "@peal/shared/Ids";
 import { WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
+import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Match from "effect/Match";
@@ -404,7 +405,8 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
           : { ...target, status: "pending" as const },
       );
       const allPublished =
-        nextTargets.length > 0 && nextTargets.every((target) => target.status === "published");
+        Array.isReadonlyArrayNonEmpty(nextTargets) &&
+        nextTargets.every((target) => target.status === "published");
       const nextBase = allPublished
         ? {
             ...existing,

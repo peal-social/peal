@@ -91,8 +91,8 @@ const makeCreds = (externalAccountId: string, handle: string): SocialCredentials
   handle,
 });
 
-const decodeRequestText = (req: HttpClientRequest.HttpClientRequest): string =>
-  req.body._tag === "Uint8Array" ? new TextDecoder().decode(req.body.body) : "";
+const decodeRequestText = (request: HttpClientRequest.HttpClientRequest): string =>
+  request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "";
 
 const makeHarness = (options?: {
   readonly billingEnabled?: boolean;
@@ -527,7 +527,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
             },
             wrapPealClient: (base) => ({
               ...base,
-              RecordTargetOutcome: (cmd, opts) => {
+              RecordTargetOutcome: (command, options) => {
                 outcomeCallCount += 1;
                 if (outcomeCallCount <= failOutcomeLimit) {
                   if (mode.startsWith("defect_")) {
@@ -535,13 +535,13 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
                   }
                   return base.RecordTargetOutcome(
                     {
-                      ...cmd,
+                      ...command,
                       targetId: PostTargetId.make("tgt_nonexistent_to_trigger_typed_error"),
                     },
-                    opts,
+                    options,
                   );
                 }
-                return base.RecordTargetOutcome(cmd, opts);
+                return base.RecordTargetOutcome(command, options);
               },
             }),
           });
@@ -590,10 +590,15 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
               const run = yield* runPostDispatchOnce(10);
               expect(run.retriedJobs).toBe(1);
               expect(adapterSuccesses).toBe(0);
-              const t = yield* Clock.currentTimeMillis;
-              yield* store.failJob(wsId, jobId, "re-arm due immediately", t - 1_000);
-              const j = yield* store.getJob(jobId);
-              expect(j?.attempts).toBe(expectedAttempt);
+              const currentMs = yield* Clock.currentTimeMillis;
+              yield* store.failJob({
+                workspaceId: wsId,
+                jobId,
+                reason: "re-arm due immediately",
+                retryAtMs: currentMs - 1_000,
+              });
+              const job = yield* store.getJob(jobId);
+              expect(job?.attempts).toBe(expectedAttempt);
             }
 
             // Attempt 3 (final attempt): adapter succeeds once while RecordTargetOutcome fails
@@ -620,7 +625,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
               // Once the lease expires, expired-lease recovery settles the post `published`
               // from the confirmed fingerprint with ZERO extra adapter calls!
               const settledNow = yield* Clock.currentTimeMillis;
-              yield* store.reapExpiredFinalAttemptJobs("publishPost", 10, 0);
+              yield* store.reapExpiredFinalAttemptJobs("publishPost", { limit: 10, leaseMs: 0 });
               // Force expiry by re-enqueuing? No — the row already has attempts === maxAttempts,
               // so test end-to-end lease expiration deterministically in the TestClock test below.
               expect(settledNow).toBeGreaterThan(0);
@@ -667,12 +672,12 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           },
           wrapPealClient: (base) => ({
             ...base,
-            RecordTargetOutcome: (cmd, opts) => {
+            RecordTargetOutcome: (command, options) => {
               if (outcomeFailuresRemaining > 0) {
                 outcomeFailuresRemaining -= 1;
                 return Effect.die(new Error("simulated persistent RecordTargetOutcome outage"));
               }
-              return base.RecordTargetOutcome(cmd, opts);
+              return base.RecordTargetOutcome(command, options);
             },
           }),
         });
@@ -732,7 +737,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           // Fork dispatch and advance TestClock through the short bounded retry sleeps (50ms + 150ms)
           // while yielding to let async WebCrypto SHA-256 fingerprint promises settle first.
           const dispatchFiber = yield* Effect.forkChild(runPostDispatchOnce(10));
-          for (let i = 0; i < 100 && dispatchFiber.pollUnsafe() === undefined; i += 1) {
+          for (let index = 0; index < 100 && dispatchFiber.pollUnsafe() === undefined; index += 1) {
             yield* Effect.promise(
               () =>
                 new Promise<void>((resolve) => {
@@ -853,14 +858,14 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           ...base,
           WorkspacePosts: {
             ...base.WorkspacePosts,
-            get: (key, opts) => {
+            get: (key, options) => {
               if (failViewReadOnce && String(key) === "ws_r3_f6_batch") {
                 failViewReadOnce = false;
                 return Effect.fail(
                   new Forbidden({ reason: "simulated transient view read failure" }),
                 );
               }
-              return base.WorkspacePosts.get(key, opts);
+              return base.WorkspacePosts.get(key, options);
             },
           },
         }),
@@ -878,19 +883,19 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         });
 
         const postIds: PostId[] = [];
-        for (let idx = 1; idx <= 11; idx += 1) {
-          const postId = PostId.make(`post_r3_f6_${String(idx).padStart(2, "0")}`);
+        for (let index = 1; index <= 11; index += 1) {
+          const postId = PostId.make(`post_r3_f6_${String(index).padStart(2, "0")}`);
           postIds.push(postId);
           yield* peal.CreatePost(
             new CreatePost({
-              idempotencyKey: `idem_r3_f6_${String(idx)}`,
-              parts: [{ mediaIds: [], text: `Expired batch post ${String(idx)}` }],
+              idempotencyKey: `idem_r3_f6_${String(index)}`,
+              parts: [{ mediaIds: [], text: `Expired batch post ${String(index)}` }],
               postId,
               targets: [
                 {
                   platform: "bluesky",
                   socialAccountId: accountOf("bluesky"),
-                  targetId: PostTargetId.make(`tgt_r3_f6_${String(idx)}`),
+                  targetId: PostTargetId.make(`tgt_r3_f6_${String(index)}`),
                 },
               ],
               workspaceId: wsId,
@@ -921,16 +926,16 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
             kind: "publishPost",
             maxAttempts: 1,
             payloadJson: JSON.stringify({ postId, workspaceId: wsId }),
-            runAtMs: baseMs - 10_000 + idx,
+            runAtMs: baseMs - 10_000 + index,
             targetRef: postId,
             workspaceId: wsId,
           });
         }
 
         // Claim all 11 jobs with 0ms lease so all 11 are immediately expired final-attempt rows.
-        const claimed = yield* store.claimDueJobs("publishPost", 20, 0);
+        const claimed = yield* store.claimDueJobs("publishPost", { limit: 20, leaseMs: 0 });
         expect(claimed).toHaveLength(11);
-        expect(claimed.every((j) => j.attempts === 1 && j.maxAttempts === 1)).toBe(true);
+        expect(claimed.every((job) => job.attempts === 1 && job.maxAttempts === 1)).toBe(true);
 
         // Tick 1 (limit 10):
         // - Reaps jobs 1..10 (extending their lease instead of failing upfront).
@@ -981,15 +986,15 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         let capturedFbCommentBody = "";
         let capturedYtCommentBody = "";
 
-        const fakeHttp = PublicHttpFake((req) => {
-          const url = new URL(req.url);
+        const fakeHttp = PublicHttpFake((request) => {
+          const url = new URL(request.url);
           if (url.hostname === "graph.facebook.com") {
-            if (url.pathname.endsWith("/feed") && req.method === "POST") {
+            if (url.pathname.endsWith("/feed") && request.method === "POST") {
               return { body: JSON.stringify({ id: "page_1_post_99" }), status: 200 };
             }
-            if (url.pathname.endsWith("/page_1_post_99/comments") && req.method === "POST") {
+            if (url.pathname.endsWith("/page_1_post_99/comments") && request.method === "POST") {
               fbCommentCalls += 1;
-              capturedFbCommentBody = decodeRequestText(req);
+              capturedFbCommentBody = decodeRequestText(request);
               if (fbCommentFail) {
                 return {
                   body: JSON.stringify({ error: { code: 200, message: "Permissions error" } }),
@@ -1000,12 +1005,12 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
             }
           }
 
-          if (url.hostname === "cdn.peal.example" && req.method === "GET") {
+          if (url.hostname === "cdn.peal.example" && request.method === "GET") {
             return { body: "synthetic-video-bytes", status: 200 };
           }
 
           if (url.hostname === "youtube.googleapis.com" || url.hostname === "www.googleapis.com") {
-            if (url.pathname.includes("/videos") && req.method === "POST") {
+            if (url.pathname.includes("/videos") && request.method === "POST") {
               return {
                 body: "",
                 headers: {
@@ -1014,12 +1019,12 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
                 status: 200,
               };
             }
-            if (url.pathname.includes("/videos") && req.method === "PUT") {
+            if (url.pathname.includes("/videos") && request.method === "PUT") {
               return { body: JSON.stringify({ id: "yt_vid_77" }), status: 200 };
             }
-            if (url.pathname.includes("/commentThreads") && req.method === "POST") {
+            if (url.pathname.includes("/commentThreads") && request.method === "POST") {
               ytCommentCalls += 1;
-              capturedYtCommentBody = decodeRequestText(req);
+              capturedYtCommentBody = decodeRequestText(request);
               if (ytCommentFail) {
                 return {
                   body: JSON.stringify({
@@ -1152,8 +1157,8 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         let preflightDnsCalls = 0;
         let createPostHits = 0;
         const retryDnsHttp = PublicHttpFake(
-          (req) => {
-            const url = new URL(req.url);
+          (request) => {
+            const url = new URL(request.url);
             if (url.hostname === "api.x.com" && url.pathname.endsWith("/tweets")) {
               createPostHits += 1;
               return { body: JSON.stringify({ data: { id: "tw_dns_recovered" } }), status: 201 };
@@ -1217,7 +1222,12 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           expect(createPostHits).toBe(0);
 
           const t2 = yield* Clock.currentTimeMillis;
-          yield* store.failJob(wsId, jobId, "re-arm due immediately", t2 - 1_000);
+          yield* store.failJob({
+            workspaceId: wsId,
+            jobId,
+            reason: "re-arm due immediately",
+            retryAtMs: t2 - 1_000,
+          });
 
           // Attempt 2 succeeds!
           const run2 = yield* runPostDispatchOnce(10);
@@ -1275,9 +1285,9 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
 
         const runTikTokChunkFailure = (failChunkIndex: number) => {
           let chunkCall = 0;
-          const fakeHttp = PublicHttpFake((req) => {
-            const url = new URL(req.url);
-            if (url.hostname === "cdn.peal.example" && req.method === "GET") {
+          const fakeHttp = PublicHttpFake((request) => {
+            const url = new URL(request.url);
+            if (url.hostname === "cdn.peal.example" && request.method === "GET") {
               return { body: videoPayload, status: 200 };
             }
             if (url.hostname === "open.tiktokapis.com") {
@@ -1303,10 +1313,10 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
                 };
               }
             }
-            if (url.hostname === "open-upload.tiktokapis.com" && req.method === "PUT") {
-              const idx = chunkCall;
+            if (url.hostname === "open-upload.tiktokapis.com" && request.method === "PUT") {
+              const index = chunkCall;
               chunkCall += 1;
-              if (idx === failChunkIndex) {
+              if (index === failChunkIndex) {
                 return { body: "Service Unavailable", status: 503 };
               }
               return { body: "", status: 206 };
@@ -1353,8 +1363,8 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         }
 
         // FILE_UPLOAD init missing upload_url -> pre_publish_error
-        const missingUploadUrlHttp = PublicHttpFake((req) => {
-          const url = new URL(req.url);
+        const missingUploadUrlHttp = PublicHttpFake((request) => {
+          const url = new URL(request.url);
           if (url.hostname === "cdn.peal.example") {
             return { body: videoPayload, status: 200 };
           }
@@ -1402,8 +1412,8 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         }
 
         // PULL_FROM_URL init 503 stays ambiguous network_error
-        const pull503Http = PublicHttpFake((req) => {
-          const url = new URL(req.url);
+        const pull503Http = PublicHttpFake((request) => {
+          const url = new URL(request.url);
           if (url.hostname === "open.tiktokapis.com" && url.pathname.includes("creator_info")) {
             return {
               body: JSON.stringify({
@@ -1451,8 +1461,8 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         const postId = PostId.make("post_r3_f10_wh");
         const deliveredIds: string[] = [];
 
-        const fakeHttp = PublicHttpFake((req) => {
-          deliveredIds.push(req.headers["webhook-id"] ?? "");
+        const fakeHttp = PublicHttpFake((request) => {
+          deliveredIds.push(request.headers["webhook-id"] ?? "");
           return { body: '{"ok":true}', status: 200 };
         });
         const storeLayer = OperationalStoreMemory;
@@ -1519,8 +1529,8 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
             workspaceId: wsId,
           });
           // Claim seq_6 so it is actively `running`
-          const claimed = yield* store.claimDueJobs("webhookDelivery", 10);
-          expect(claimed.map((j) => j.id)).toEqual([
+          const claimed = yield* store.claimDueJobs("webhookDelivery", { limit: 10 });
+          expect(claimed.map((job) => job.id)).toEqual([
             `wh:${wsId}:ep_r3f10:${postId}:post.failed:seq_6`,
           ]);
 
@@ -1769,8 +1779,8 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
     "R2-F4 & R2-F2: X pre-check counts firstComment against allowance and blocks posts past it on every plan",
     () => {
       let xTweetCreates = 0;
-      const fakeHttp = PublicHttpFake((req) => {
-        const url = new URL(req.url);
+      const fakeHttp = PublicHttpFake((request) => {
+        const url = new URL(request.url);
         if (url.hostname === "api.x.com" && url.pathname.endsWith("/tweets")) {
           xTweetCreates += 1;
           return {
@@ -2082,10 +2092,10 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
     "publishes to X from Free only with the workspace's own X app or when self-hosted, and says why otherwise",
     () => {
       const xTweets: string[] = [];
-      const fakeHttp = PublicHttpFake((req) => {
-        const url = new URL(req.url);
+      const fakeHttp = PublicHttpFake((request) => {
+        const url = new URL(request.url);
         if (url.hostname === "api.x.com" && url.pathname.endsWith("/tweets")) {
-          xTweets.push(decodeRequestText(req));
+          xTweets.push(decodeRequestText(request));
           return {
             body: JSON.stringify({ data: { id: `tw_free_${String(xTweets.length)}` } }),
             status: 201,
@@ -2117,7 +2127,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
 
       const publish = (
         runtime: ReturnType<typeof makePealRuntimeInMemory>,
-        ws: Effect.Success<ReturnType<typeof seedWorkspaceAccounts>>,
+        workspace: Effect.Success<ReturnType<typeof seedWorkspaceAccounts>>,
         input: {
           readonly id: string;
           readonly platforms: readonly SocialPlatform[];
@@ -2134,12 +2144,12 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
               postId,
               targets: input.platforms.map((platform) => ({
                 platform,
-                socialAccountId: ws.accountOf(platform),
+                socialAccountId: workspace.accountOf(platform),
                 targetId: PostTargetId.make(`tgt_${input.id}_${platform}`),
               })),
-              workspaceId: ws.wsId,
+              workspaceId: workspace.wsId,
             }),
-            { headers: ws.ownerHeaders },
+            { headers: workspace.ownerHeaders },
           );
           const nowMs = yield* Clock.currentTimeMillis;
           yield* peal.SchedulePost(
@@ -2147,11 +2157,11 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
               postId,
               scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
               timeZone: TimeZone.make("UTC"),
-              workspaceId: ws.wsId,
+              workspaceId: workspace.wsId,
             }),
-            { headers: ws.ownerHeaders },
+            { headers: workspace.ownerHeaders },
           );
-          yield* waitForPendingJob(runtime, publishJobId(ws.wsId, postId).id);
+          yield* waitForPendingJob(runtime, publishJobId(workspace.wsId, postId).id);
           const run = yield* runPostDispatchOnce(10);
           yield* runtime.control.drain;
 
@@ -2166,14 +2176,16 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         socialAdapters: { bluesky: blueskyStub },
         wrapPealClient: (base) => ({
           ...base,
-          RecordTargetOutcome: (cmd, opts) => {
-            xFailureReasons.set(cmd.postId, cmd.failureReason);
-            return base.RecordTargetOutcome(cmd, opts);
+          RecordTargetOutcome: (command, options) => {
+            xFailureReasons.set(command.postId, command.failureReason);
+            return base.RecordTargetOutcome(command, options);
           },
           WorkspaceEntitlements: {
             ...base.WorkspaceEntitlements,
-            get: (key, opts) =>
-              hideEntitlements ? Effect.succeed(null) : base.WorkspaceEntitlements.get(key, opts),
+            get: (key, options) =>
+              hideEntitlements
+                ? Effect.succeed(null)
+                : base.WorkspaceEntitlements.get(key, options),
           },
         }),
       });
@@ -2184,14 +2196,14 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           const auth = yield* AuthService;
           const peal = yield* PealApi.Client;
           const vault = yield* TokenVault;
-          const ws = yield* seedWorkspaceAccounts({
+          const workspace = yield* seedWorkspaceAccounts({
             platforms: ["x", "bluesky"],
             workspaceId: "ws_free_x",
           });
           yield* cloud.runtime.control.drain;
 
           // Cloud Free: X fails before any X call, the other network still publishes.
-          const blocked = yield* publish(cloud.runtime, ws, {
+          const blocked = yield* publish(cloud.runtime, workspace, {
             id: "post_free_plain",
             platforms: ["bluesky", "x"],
             text: "No X on Free",
@@ -2201,7 +2213,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           expect(blocked.xFailure).toContain("The Free plan doesn't include X posts");
 
           // A link must not switch the message to "remove the link": that wouldn't help on Free.
-          const blockedLink = yield* publish(cloud.runtime, ws, {
+          const blockedLink = yield* publish(cloud.runtime, workspace, {
             id: "post_free_link",
             platforms: ["x"],
             text: "Link https://example.com/free",
@@ -2211,7 +2223,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
 
           // Cloud billing that isn't set up yet must wait, not publish through Peal's X app.
           hideEntitlements = true;
-          const notReady = yield* publish(cloud.runtime, ws, {
+          const notReady = yield* publish(cloud.runtime, workspace, {
             id: "post_free_not_ready",
             platforms: ["x"],
             text: "Billing not ready",
@@ -2227,29 +2239,29 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           yield* vault.storeByoXAppCredentials({
             clientId: "byo_free_client",
             clientSecret: Redacted.make("byo_free_secret_synthetic"),
-            workspaceId: ws.wsId,
+            workspaceId: workspace.wsId,
           });
           yield* peal.SetByoXAppConfigured(
-            new SetByoXAppConfigured({ configured: true, workspaceId: ws.wsId }),
+            new SetByoXAppConfigured({ configured: true, workspaceId: workspace.wsId }),
             { headers: sysHeaders },
           );
           yield* peal.ConfigureXGuardrail(
             new ConfigureXGuardrail({
               mode: "byoApp",
               monthlyCapCents: 0,
-              workspaceId: ws.wsId,
+              workspaceId: workspace.wsId,
             }),
-            { headers: ws.ownerHeaders },
+            { headers: workspace.ownerHeaders },
           );
           yield* vault.storeSocialCredential({
-            accountRefId: ws.accountOf("x"),
+            accountRefId: workspace.accountOf("x"),
             credentials: makeCreds("ext_x_ws_free_x", "@x_acct"),
             expiresAtMs: null,
             oauthClientId: "byo_free_client",
             platform: "x",
             refreshToken: null,
             scopes: "publish",
-            workspaceId: ws.wsId,
+            workspaceId: workspace.wsId,
             xAnalyticsOptIn: false,
           });
           yield* cloud.runtime.control.drain;
@@ -2257,19 +2269,23 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
             ["post_free_byo", "Own app"],
             ["post_free_byo_link", "Own app https://example.com/free"],
           ] as const) {
-            const allowed = yield* publish(cloud.runtime, ws, { id, platforms: ["x"], text });
+            const allowed = yield* publish(cloud.runtime, workspace, {
+              id,
+              platforms: ["x"],
+              text,
+            });
             expect(allowed.run.publishedTargets).toBe(1);
           }
           expect(xTweets).toHaveLength(2);
         }).pipe(Effect.provide(cloud.fullLayer));
 
         yield* Effect.gen(function* () {
-          const ws = yield* seedWorkspaceAccounts({
+          const workspace = yield* seedWorkspaceAccounts({
             platforms: ["x"],
             workspaceId: "ws_self_hosted_x",
           });
           yield* selfHosted.runtime.control.drain;
-          const allowed = yield* publish(selfHosted.runtime, ws, {
+          const allowed = yield* publish(selfHosted.runtime, workspace, {
             id: "post_self_hosted_x",
             platforms: ["x"],
             text: "Self-hosted https://example.com/ok",
@@ -2319,12 +2335,12 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           },
           wrapPealClient: (base) => ({
             ...base,
-            RecordTargetOutcome: (cmd, opts) => {
+            RecordTargetOutcome: (command, options) => {
               if (outcomeFailuresA > 0) {
                 outcomeFailuresA -= 1;
                 return Effect.die(new Error("simulated RecordTargetOutcome outage"));
               }
-              return base.RecordTargetOutcome(cmd, opts);
+              return base.RecordTargetOutcome(command, options);
             },
           }),
           wrapStore: (base) => ({
@@ -2407,7 +2423,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           });
 
           const dispatchFiber = yield* Effect.forkChild(runPostDispatchOnce(10));
-          for (let i = 0; i < 100 && dispatchFiber.pollUnsafe() === undefined; i += 1) {
+          for (let index = 0; index < 100 && dispatchFiber.pollUnsafe() === undefined; index += 1) {
             yield* Effect.promise(
               () =>
                 new Promise<void>((resolve) => {
@@ -2481,12 +2497,12 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           },
           wrapPealClient: (base) => ({
             ...base,
-            RecordTargetOutcome: (cmd, opts) => {
+            RecordTargetOutcome: (command, options) => {
               if (outcomeFailuresB > 0) {
                 outcomeFailuresB -= 1;
                 return Effect.die(new Error("simulated RecordTargetOutcome outage"));
               }
-              return base.RecordTargetOutcome(cmd, opts);
+              return base.RecordTargetOutcome(command, options);
             },
           }),
           wrapStore: (base) => ({
@@ -2568,7 +2584,7 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
           });
 
           const dispatchFiber = yield* Effect.forkChild(runPostDispatchOnce(10));
-          for (let i = 0; i < 100 && dispatchFiber.pollUnsafe() === undefined; i += 1) {
+          for (let index = 0; index < 100 && dispatchFiber.pollUnsafe() === undefined; index += 1) {
             yield* Effect.promise(
               () =>
                 new Promise<void>((resolve) => {

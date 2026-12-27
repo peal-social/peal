@@ -250,8 +250,7 @@ interface WorkerFallbackContext<Fallback> {
 
 const warnAndFallback = <Fallback>(
   input: WorkerFallbackContext<Fallback>,
-  errorTag: string,
-  reason: string,
+  { errorTag, reason }: { readonly errorTag: string; readonly reason: string },
 ): Effect.Effect<Fallback> =>
   warnWorkerFailure({
     ...(input.entityId !== undefined ? { entityId: input.entityId } : {}),
@@ -281,7 +280,10 @@ export const isolateWorkerItemDefect =
           return Effect.failCause(exit.cause);
         }
 
-        return warnAndFallback(input, "WorkerDefect", Cause.pretty(exit.cause));
+        return warnAndFallback(input, {
+          errorTag: "WorkerDefect",
+          reason: Cause.pretty(exit.cause),
+        });
       }),
     );
 
@@ -298,6 +300,6 @@ export const orElseWarnWorkerFailure =
       Effect.catch((error) => {
         const formatted = formatTaggedError(error);
 
-        return warnAndFallback(input, formatted.errorTag, formatted.reason);
+        return warnAndFallback(input, { errorTag: formatted.errorTag, reason: formatted.reason });
       }),
     );

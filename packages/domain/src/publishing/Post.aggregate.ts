@@ -200,8 +200,8 @@ export const matchPublishedTargetsOnPostUpdate = <T>(
     return undefined;
   });
 
-  return incomingSpecs.map((spec, idx) => {
-    const exact = exactMatches[idx];
+  return incomingSpecs.map((spec, index) => {
+    const exact = exactMatches[index];
     if (exact !== undefined) {
       return [spec, exact] as const;
     }
@@ -462,9 +462,9 @@ export class Post extends Domain.Aggregate("Post", {
     CancelPost,
   ],
   decide: {
-    CancelPost: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:write", "workspace:write");
-      const post = yield* existingPost(state, cmd.workspaceId);
+    CancelPost: Effect.fn(function* (state, command) {
+      yield* requireWorkspaceAccess(command.workspaceId, "workspace:write", "workspace:write");
+      const post = yield* existingPost(state, command.workspaceId);
 
       if (post.status === "cancelled" || post.status === "published") {
         return [];
@@ -476,56 +476,56 @@ export class Post extends Domain.Aggregate("Post", {
         });
       }
 
-      return [new PostCancelled({ postId: cmd.postId, workspaceId: cmd.workspaceId })];
+      return [new PostCancelled({ postId: command.postId, workspaceId: command.workspaceId })];
     }),
-    CreatePost: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:write", "workspace:write");
+    CreatePost: Effect.fn(function* (state, command) {
+      yield* requireWorkspaceAccess(command.workspaceId, "workspace:write", "workspace:write");
 
       if (state._tag !== "Absent") {
         return yield* new PostAlreadyExists();
       }
 
-      if (cmd.parts.length === 0) {
+      if (command.parts.length === 0) {
         return yield* new EmptyPostParts();
       }
 
-      if (cmd.targets.length === 0) {
+      if (command.targets.length === 0) {
         return yield* new EmptyPostTargets();
       }
 
       return [
         new PostCreated({
-          idempotencyKey: cmd.idempotencyKey,
-          parts: cmd.parts,
-          postId: cmd.postId,
-          targets: cmd.targets,
-          ...(cmd.title !== undefined ? { title: cmd.title } : {}),
-          workspaceId: cmd.workspaceId,
+          idempotencyKey: command.idempotencyKey,
+          parts: command.parts,
+          postId: command.postId,
+          targets: command.targets,
+          ...(command.title !== undefined ? { title: command.title } : {}),
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    RecordTargetLiveVerification: Effect.fn(function* (state, cmd) {
+    RecordTargetLiveVerification: Effect.fn(function* (state, command) {
       yield* requireSystem("record live verification results");
-      const post = yield* existingPost(state, cmd.workspaceId);
+      const post = yield* existingPost(state, command.workspaceId);
 
-      if (!hasTarget(post.targets, cmd.targetId)) {
+      if (!hasTarget(post.targets, command.targetId)) {
         return yield* new TargetNotFound();
       }
 
       return [
         new TargetLiveVerified({
-          liveVerification: cmd.liveVerification,
-          postId: cmd.postId,
-          targetId: cmd.targetId,
-          workspaceId: cmd.workspaceId,
+          liveVerification: command.liveVerification,
+          postId: command.postId,
+          targetId: command.targetId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    RecordTargetOutcome: Effect.fn(function* (state, cmd) {
+    RecordTargetOutcome: Effect.fn(function* (state, command) {
       yield* requireSystem("record post delivery outcomes");
-      const post = yield* existingPost(state, cmd.workspaceId);
+      const post = yield* existingPost(state, command.workspaceId);
 
-      const target = post.targets[cmd.targetId];
+      const target = post.targets[command.targetId];
 
       if (target === undefined) {
         return yield* new TargetNotFound();
@@ -540,7 +540,7 @@ export class Post extends Domain.Aggregate("Post", {
         return [];
       }
 
-      const nextPostStatus = derivePostStatus(post.targets, cmd.targetId, cmd.status);
+      const nextPostStatus = derivePostStatus(post.targets, command.targetId, command.status);
       const isSettled =
         nextPostStatus === "published" ||
         nextPostStatus === "failed" ||
@@ -548,18 +548,18 @@ export class Post extends Domain.Aggregate("Post", {
         nextPostStatus === "unconfirmed";
 
       const baseEvent = new TargetOutcomeRecorded({
-        failureReason: cmd.failureReason,
-        liveVerification: cmd.liveVerification,
+        failureReason: command.failureReason,
+        liveVerification: command.liveVerification,
         nextPostStatus,
-        permalink: cmd.permalink,
+        permalink: command.permalink,
         platform: target.spec.platform,
-        platformPostId: cmd.platformPostId,
-        postId: cmd.postId,
+        platformPostId: command.platformPostId,
+        postId: command.postId,
         round: post.round,
         socialAccountId: target.spec.socialAccountId,
-        status: cmd.status,
-        targetId: cmd.targetId,
-        workspaceId: cmd.workspaceId,
+        status: command.status,
+        targetId: command.targetId,
+        workspaceId: command.workspaceId,
       });
 
       if (!isSettled) {
@@ -585,55 +585,54 @@ export class Post extends Domain.Aggregate("Post", {
 
       return [
         new TargetOutcomeRecorded({
-          failureReason: cmd.failureReason,
-          liveVerification: cmd.liveVerification,
+          failureReason: command.failureReason,
+          liveVerification: command.liveVerification,
           nextPostStatus,
-          permalink: cmd.permalink,
+          permalink: command.permalink,
           platform: target.spec.platform,
-          platformPostId: cmd.platformPostId,
-          postId: cmd.postId,
+          platformPostId: command.platformPostId,
+          postId: command.postId,
           round: post.round,
           settledTargets,
           socialAccountId: target.spec.socialAccountId,
-          status: cmd.status,
-          targetId: cmd.targetId,
-          workspaceId: cmd.workspaceId,
+          status: command.status,
+          targetId: command.targetId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    ReviewPost: Effect.fn(function* (state, cmd) {
-      yield* requireHumanWorkspaceAccess(
-        cmd.workspaceId,
-        "posts:review",
-        "review or approve a post",
-      );
-      const post = yield* existingPost(state, cmd.workspaceId);
+    ReviewPost: Effect.fn(function* (state, command) {
+      yield* requireHumanWorkspaceAccess(command.workspaceId, {
+        action: "review or approve a post",
+        capability: "posts:review",
+      });
+      const post = yield* existingPost(state, command.workspaceId);
 
       if (!editableStatuses.has(post.status)) {
         return yield* new PostNotEditable();
       }
 
-      yield* requireReviewedRevision(post, cmd.revision);
+      yield* requireReviewedRevision(post, command.revision);
 
       return [
         new PostReviewed({
-          comment: cmd.comment,
-          decision: cmd.decision,
-          postId: cmd.postId,
-          reviewerName: cmd.reviewerName,
-          revision: cmd.revision,
-          workspaceId: cmd.workspaceId,
+          comment: command.comment,
+          decision: command.decision,
+          postId: command.postId,
+          reviewerName: command.reviewerName,
+          revision: command.revision,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    SchedulePost: Effect.fn(function* (state, cmd) {
+    SchedulePost: Effect.fn(function* (state, command) {
       // Requires `workspace:publish`: a `workspace:write`-only AI agent can draft & request review but never publish!
       const actor = yield* requireWorkspaceAccess(
-        cmd.workspaceId,
+        command.workspaceId,
         "workspace:publish",
         "workspace:publish",
       );
-      const post = yield* existingPost(state, cmd.workspaceId);
+      const post = yield* existingPost(state, command.workspaceId);
 
       if (
         post.status === "cancelled" ||
@@ -644,12 +643,12 @@ export class Post extends Domain.Aggregate("Post", {
         return yield* new PostCannotSchedule();
       }
 
-      yield* requireReviewedRevision(post, cmd.revision ?? post.revision);
+      yield* requireReviewedRevision(post, command.revision ?? post.revision);
 
       // A person scheduling a post approves it only when they say which revision they saw.
       const approvedByHuman =
         post.approvedByHuman ||
-        (cmd.revision !== undefined && actor._tag === "Member" && actor.via._tag === "Session");
+        (command.revision !== undefined && actor._tag === "Member" && actor.via._tag === "Session");
 
       // Google YouTube OAuth compliance and TikTok Content Posting API UX guidelines: any other
       // schedule request (including System workers and API/MCP agents) MUST have prior explicit
@@ -663,20 +662,20 @@ export class Post extends Domain.Aggregate("Post", {
       return [
         new PostScheduled({
           approvedByHuman,
-          postId: cmd.postId,
-          scheduledAt: cmd.scheduledAt,
-          timeZone: cmd.timeZone,
-          workspaceId: cmd.workspaceId,
+          postId: command.postId,
+          scheduledAt: command.scheduledAt,
+          timeZone: command.timeZone,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    StartPostPublishing: Effect.fn(function* (state, cmd) {
+    StartPostPublishing: Effect.fn(function* (state, command) {
       const actor = yield* requireWorkspaceAccess(
-        cmd.workspaceId,
+        command.workspaceId,
         "workspace:publish",
         "workspace:publish",
       );
-      const post = yield* existingPost(state, cmd.workspaceId);
+      const post = yield* existingPost(state, command.workspaceId);
 
       if (
         post.status !== "scheduled" &&
@@ -702,7 +701,7 @@ export class Post extends Domain.Aggregate("Post", {
         });
       }
 
-      if (actor._tag === "System" && hasChangedSince(post, cmd.read)) {
+      if (actor._tag === "System" && hasChangedSince(post, command.read)) {
         return yield* new PostContentChanged({
           currentRevision: post.revision,
           reason: "This post was edited or scheduled for another time after you read it.",
@@ -711,15 +710,15 @@ export class Post extends Domain.Aggregate("Post", {
 
       return [
         new PostPublishingStarted({
-          postId: cmd.postId,
+          postId: command.postId,
           round: post.round + 1,
-          workspaceId: cmd.workspaceId,
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
-    SubmitPostForReview: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:write", "workspace:write");
-      const post = yield* existingPost(state, cmd.workspaceId);
+    SubmitPostForReview: Effect.fn(function* (state, command) {
+      yield* requireWorkspaceAccess(command.workspaceId, "workspace:write", "workspace:write");
+      const post = yield* existingPost(state, command.workspaceId);
 
       if (!editableStatuses.has(post.status)) {
         return yield* new PostNotEditable();
@@ -729,32 +728,34 @@ export class Post extends Domain.Aggregate("Post", {
         return [];
       }
 
-      return [new PostSubmittedForReview({ postId: cmd.postId, workspaceId: cmd.workspaceId })];
+      return [
+        new PostSubmittedForReview({ postId: command.postId, workspaceId: command.workspaceId }),
+      ];
     }),
-    UpdatePost: Effect.fn(function* (state, cmd) {
-      yield* requireWorkspaceAccess(cmd.workspaceId, "workspace:write", "workspace:write");
-      const post = yield* existingPost(state, cmd.workspaceId);
+    UpdatePost: Effect.fn(function* (state, command) {
+      yield* requireWorkspaceAccess(command.workspaceId, "workspace:write", "workspace:write");
+      const post = yield* existingPost(state, command.workspaceId);
 
       if (!editableStatuses.has(post.status)) {
         return yield* new PostNotEditable();
       }
 
-      if (cmd.parts.length === 0) {
+      if (command.parts.length === 0) {
         return yield* new EmptyPostParts();
       }
 
-      if (cmd.targets.length === 0) {
+      if (command.targets.length === 0) {
         return yield* new EmptyPostTargets();
       }
 
       return [
         new PostUpdated({
-          parts: cmd.parts,
-          postId: cmd.postId,
+          parts: command.parts,
+          postId: command.postId,
           revision: post.revision + 1,
-          targets: cmd.targets,
-          ...(cmd.title !== undefined ? { title: cmd.title } : {}),
-          workspaceId: cmd.workspaceId,
+          targets: command.targets,
+          ...(command.title !== undefined ? { title: command.title } : {}),
+          workspaceId: command.workspaceId,
         }),
       ];
     }),
@@ -863,7 +864,7 @@ export class Post extends Domain.Aggregate("Post", {
     ExistingPostPreservesDraftParts: (state) =>
       state._tag !== "Existing" || state.parts.length >= 1,
   },
-  keyOf: (cmd) => cmd.postId,
+  keyOf: (command) => command.postId,
   reply: {
     CreatePost: (state) => ({
       postId: state._tag === "Existing" ? state.postId : PostId.make("absent"),

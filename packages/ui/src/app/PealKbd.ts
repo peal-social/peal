@@ -7,7 +7,7 @@ interface PealKbdOptions {
 }
 
 /** Minimalist shadcn-style keyboard shortcut badge (`⌘K`, `⌘B`, `Esc`). */
-export const PealKbd = <M>(h: Html.H<M>, options: PealKbdOptions) =>
+export const pealKbd = <M>(h: Html.H<M>, options: PealKbdOptions) =>
   h.kbd
     .class(
       cx(

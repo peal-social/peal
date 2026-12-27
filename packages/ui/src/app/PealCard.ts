@@ -16,7 +16,7 @@ export interface PealCardOptions<
 }
 
 /** Rounded surface card with crisp hairline border and clean vertical rhythm. */
-export const PealCard = <M, C extends View.Children<M> = [], A extends View.Children<M> = []>(
+export const pealCard = <M, C extends View.Children<M> = [], A extends View.Children<M> = []>(
   h: Html.H<M>,
   options: PealCardOptions<M, C, A>,
 ) => {

@@ -155,10 +155,10 @@ const withSerializedAccountRefreshLock = <A, R>(
           : Effect.scoped(
               Effect.gen(function* () {
                 const sql = maybeSql.value;
-                const conn = yield* sql.reserve;
+                const connection = yield* sql.reserve;
                 const lockKey = `peal_token_refresh:${accountRefId}`;
                 const onConn = <B, E>(query: Effect.Effect<B, E>) =>
-                  query.pipe(Effect.provideService(sql.transactionService, [conn, 0]));
+                  query.pipe(Effect.provideService(sql.transactionService, [connection, 0]));
                 const tryAdvisoryLock = SqlSchema.findOneOption({
                   Request: Schema.String,
                   Result: AdvisoryLockRowSchema,
@@ -246,8 +246,7 @@ const isSameEncryptedCredential = (
 
 const isRowHealthyAt = (
   row: EncryptedOAuthTokenRecord,
-  nowMs: number,
-  refreshLeadMs: number,
+  { nowMs, refreshLeadMs }: { readonly nowMs: number; readonly refreshLeadMs: number },
 ): boolean => row.expiresAtMs === null || row.expiresAtMs > nowMs + refreshLeadMs;
 
 type EncryptedRowLookup =
@@ -264,14 +263,14 @@ const readCurrentEncryptedRow = (
 ): Effect.Effect<EncryptedRowLookup> =>
   store.getEncryptedToken(accountRefId).pipe(
     Effect.result,
-    Effect.flatMap((res) => {
-      if (Result.isSuccess(res)) {
+    Effect.flatMap((result) => {
+      if (Result.isSuccess(result)) {
         return Effect.succeed<EncryptedRowLookup>(
-          res.success === null ? { _tag: "missing" } : { _tag: "found", row: res.success },
+          result.success === null ? { _tag: "missing" } : { _tag: "found", row: result.success },
         );
       }
 
-      const formatted = formatTaggedError(res.failure);
+      const formatted = formatTaggedError(result.failure);
 
       return warnWorkerFailure({
         entityId: accountRefId,
@@ -558,10 +557,17 @@ const getCurrentEncryptedRow = (
 
 const attemptAdTokenRefresh = (
   token: EncryptedOAuthTokenRecord,
-  beforeRow: EncryptedOAuthTokenRecord,
-  network: AdNetwork,
-  nowMs: number,
-  refreshLeadMs: number,
+  {
+    beforeRow,
+    network,
+    nowMs,
+    refreshLeadMs,
+  }: {
+    readonly beforeRow: EncryptedOAuthTokenRecord;
+    readonly network: AdNetwork;
+    readonly nowMs: number;
+    readonly refreshLeadMs: number;
+  },
 ): Effect.Effect<
   RefreshAttemptOutcome,
   never,
@@ -655,11 +661,19 @@ const attemptAdTokenRefresh = (
 
 const attemptSocialTokenRefresh = (
   token: EncryptedOAuthTokenRecord,
-  beforeRow: EncryptedOAuthTokenRecord,
-  platform: SocialPlatform,
-  nowMs: number,
-  refreshLeadMs: number,
-  headers: Readonly<Record<string, string>>,
+  {
+    beforeRow,
+    platform,
+    nowMs,
+    refreshLeadMs,
+    headers,
+  }: {
+    readonly beforeRow: EncryptedOAuthTokenRecord;
+    readonly platform: SocialPlatform;
+    readonly nowMs: number;
+    readonly refreshLeadMs: number;
+    readonly headers: Readonly<Record<string, string>>;
+  },
 ): Effect.Effect<
   RefreshAttemptOutcome,
   never,
@@ -868,14 +882,13 @@ export const renewSocialLogin = (input: {
         }
         const nowMs = yield* Clock.currentTimeMillis;
 
-        return yield* attemptSocialTokenRefresh(
-          row,
-          row,
-          row.platform,
+        return yield* attemptSocialTokenRefresh(row, {
+          beforeRow: row,
+          platform: row.platform,
           nowMs,
-          input.neededForMs,
-          input.headers,
-        );
+          refreshLeadMs: input.neededForMs,
+          headers: input.headers,
+        });
       }),
       isIndependentBlueskyServer(input.serviceUrl),
     );
@@ -1063,13 +1076,12 @@ export const runTokenHealthOnce = ({
 
                 const nowMs = yield* Clock.currentTimeMillis;
                 const todayBucket = String(Math.floor(nowMs / 86_400_000));
-                const refreshOutcome = yield* attemptAdTokenRefresh(
-                  token,
+                const refreshOutcome = yield* attemptAdTokenRefresh(token, {
                   beforeRow,
-                  adNetwork,
+                  network: adNetwork,
                   nowMs,
-                  leadMs,
-                );
+                  refreshLeadMs: leadMs,
+                });
                 if (
                   refreshOutcome.kind === "healthy_skip" ||
                   refreshOutcome.kind === "disconnected_purged"
@@ -1198,14 +1210,13 @@ export const runTokenHealthOnce = ({
 
               const nowMs = yield* Clock.currentTimeMillis;
               const todayBucket = String(Math.floor(nowMs / 86_400_000));
-              const refreshOutcome = yield* attemptSocialTokenRefresh(
-                token,
+              const refreshOutcome = yield* attemptSocialTokenRefresh(token, {
                 beforeRow,
-                socialPlatform,
+                platform: socialPlatform,
                 nowMs,
-                leadMs,
+                refreshLeadMs: leadMs,
                 headers,
-              );
+              });
               if (
                 refreshOutcome.kind === "healthy_skip" ||
                 refreshOutcome.kind === "disconnected_purged"
@@ -1238,7 +1249,7 @@ export const runTokenHealthOnce = ({
                 }
                 if (!isSameEncryptedCredential(beforeRow, postMarkRow)) {
                   const healNowMs = yield* Clock.currentTimeMillis;
-                  if (isRowHealthyAt(postMarkRow, healNowMs, leadMs)) {
+                  if (isRowHealthyAt(postMarkRow, { nowMs: healNowMs, refreshLeadMs: leadMs })) {
                     yield* peal
                       .RefreshSocialAccountToken(
                         new RefreshSocialAccountToken({

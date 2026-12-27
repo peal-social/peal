@@ -20,6 +20,7 @@ import {
 } from "@peal/domain";
 import { remainingDaysInUtcMonth } from "@peal/shared/Ads";
 import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -108,7 +109,7 @@ const extractBearerToken = (authHeader: string | undefined): string | null => {
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
 
-  if (parts.length === 0) {
+  if (Array.isReadonlyArrayEmpty(parts)) {
     return null;
   }
 
@@ -166,7 +167,7 @@ const makeProcessSystemSecret: Effect.Effect<string> = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const bytes = yield* random.randomBytes(24);
 
-  return `peal_sys_${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+  return `peal_sys_${globalThis.Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
 }).pipe(Effect.provide(SecureRandom.layerWebCrypto));
 
 /**
@@ -522,7 +523,7 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
               const apiScopes = oauth.scopes.filter(isApiScope);
 
               // Never inflate OIDC-only scopes (e.g. ["openid"]) to workspace:read!
-              if (apiScopes.length === 0) {
+              if (Array.isReadonlyArrayEmpty(apiScopes)) {
                 return yield* new NotSignedIn();
               }
 

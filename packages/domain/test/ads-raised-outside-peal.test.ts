@@ -30,7 +30,10 @@ const expectCounted = (world: World, dailyBudgetCents: number) =>
     }).toEqual({ counted: dailyBudgetCents, shown: dailyBudgetCents });
   });
 
-const expectStatus = (world: World, proposalId: string, status: string) =>
+const expectStatus = (
+  world: World,
+  { proposalId, status }: { readonly proposalId: string; readonly status: string },
+) =>
   world.view.pipe(
     Effect.map((ads) => {
       expect(ads.proposals[proposalId]?.status).toBe(status);
@@ -71,7 +74,7 @@ describe("a budget raised outside Peal still counts after a change to it failed"
       yield* world.settle;
 
       expect(rejected).toBeNull();
-      yield* expectStatus(world, lower, "failed");
+      yield* expectStatus(world, { proposalId: lower, status: "failed" });
       yield* expectCounted(world, 90_000);
       yield* expectNoRoomForOther(world);
     }).pipe(Effect.provide(world.layer));
@@ -94,7 +97,7 @@ describe("a budget raised outside Peal still counts after a change to it failed"
       yield* world.approve(pause, { seenDailyBudgetCents: 0 });
       yield* world.settle;
 
-      yield* expectStatus(world, pause, "failed");
+      yield* expectStatus(world, { proposalId: pause, status: "failed" });
       yield* expectCounted(world, 90_000);
       yield* expectNoRoomForOther(world);
     }).pipe(Effect.provide(world.layer));
@@ -118,7 +121,7 @@ describe("a budget raised outside Peal still counts after a change to it failed"
       yield* world.sync();
       yield* world.deliverAgain(proposalId);
 
-      yield* expectStatus(world, proposalId, "failed");
+      yield* expectStatus(world, { proposalId, status: "failed" });
       yield* expectCounted(world, 90_000);
       yield* expectNoRoomForOther(world);
     }).pipe(Effect.provide(world.layer));
@@ -142,7 +145,7 @@ describe("a budget raised outside Peal still counts after a change to it failed"
       yield* world.settle;
       yield* world.sync({ running });
 
-      yield* expectStatus(world, lower, "failed");
+      yield* expectStatus(world, { proposalId: lower, status: "failed" });
       yield* expectCounted(world, 90_000);
       yield* expectNoRoomForOther(world);
     }).pipe(Effect.provide(world.layer));
@@ -173,7 +176,7 @@ describe("a budget raised outside Peal still counts after a change to it failed"
       yield* world.deliverAgain(proposalId);
       world.hooks.refusals = 0;
 
-      yield* expectStatus(world, proposalId, "verified");
+      yield* expectStatus(world, { proposalId, status: "verified" });
       expect(world.network.get("camp_a")).toEqual({ active: true, dailyBudgetCents: 90_000 });
       yield* expectCounted(world, 90_000);
       yield* expectNoRoomForOther(world);
@@ -227,7 +230,7 @@ describe("a budget the ad network confirmed", () => {
         kind: "updateBudget",
         targetRef: "camp_a",
       });
-      yield* expectStatus(world, refused.proposalId, "failed");
+      yield* expectStatus(world, { proposalId: refused.proposalId, status: "failed" });
       yield* expectCounted(world, 50_000);
 
       const undone = yield* world.rollback(lowered.proposalId);

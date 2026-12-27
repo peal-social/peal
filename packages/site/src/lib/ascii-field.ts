@@ -218,12 +218,11 @@ const computeMetrics = (
   const safeWidth = Math.max(1, width);
   const safeHeight = Math.max(1, height);
 
-  const { drawHeight, drawWidth } = coverCanvas(
-    ASCII_FIELD_GRID,
-    CELL_ASPECT,
-    safeWidth,
-    safeHeight
-  );
+  const { drawHeight, drawWidth } = coverCanvas(ASCII_FIELD_GRID, {
+    cellAspect: CELL_ASPECT,
+    height: safeHeight,
+    width: safeWidth,
+  });
 
   const cellWidth = drawWidth / ASCII_FIELD_COLS;
   const cellHeight = drawHeight / ASCII_FIELD_ROWS;
@@ -251,13 +250,19 @@ const computeSpatialMask = (
   maskMode: VariantProfile["maskMode"]
 ): number => {
   if (maskMode === "horizon") {
-    return smoothstep(0.36, 0.56, ny + Math.abs(nx - 0.5) * 0.28);
+    return smoothstep(ny + Math.abs(nx - 0.5) * 0.28, {
+      end: 0.56,
+      start: 0.36,
+    });
   }
 
   // Keep the central 498px concentric radar aperture serene while wings glow crisply
   const radial = Math.hypot((nx - 0.5) / 0.24, (ny - 0.5) / 0.42);
-  const centerCarve = smoothstep(0.74, 1.18, radial);
-  const verticalFeather = smoothstep(0, 0.14, ny) * smoothstep(1, 0.78, ny);
+  const centerCarve = smoothstep(radial, { end: 1.18, start: 0.74 });
+
+  const verticalFeather =
+    smoothstep(ny, { end: 0.14, start: 0 }) *
+    smoothstep(ny, { end: 0.78, start: 1 });
 
   return centerCarve * verticalFeather;
 };
@@ -370,7 +375,7 @@ const evaluateCell = (
     }
   }
 
-  const clampedLevel = clamp(Math.round(effectiveLevel), 0, 15);
+  const clampedLevel = clamp(Math.round(effectiveLevel), { max: 15, min: 0 });
 
   if (clampedLevel <= 0) {
     return undefined;
@@ -380,11 +385,10 @@ const evaluateCell = (
 
   const tone = computeTone(nx, primaryTone, effectiveLevel);
 
-  const alphaTier = clamp(
-    Math.floor((clampedLevel / 15.2) * ALPHA_TIERS),
-    0,
-    ALPHA_TIERS - 1
-  );
+  const alphaTier = clamp(Math.floor((clampedLevel / 15.2) * ALPHA_TIERS), {
+    max: ALPHA_TIERS - 1,
+    min: 0,
+  });
 
   return {
     bucket: tone * ALPHA_TIERS + alphaTier,
@@ -431,12 +435,11 @@ const fillBuckets = (
       const cell = evaluateCell(col, row, nx, ny, frame, metrics, pointer);
 
       if (cell !== undefined) {
-        addGlyph(
-          buckets,
-          cell.bucket,
-          row * ASCII_FIELD_COLS + col,
-          cell.glyphCode
-        );
+        addGlyph(buckets, {
+          bucket: cell.bucket,
+          cell: row * ASCII_FIELD_COLS + col,
+          level: cell.glyphCode,
+        });
       }
     }
   }

@@ -1,5 +1,7 @@
 import { initialsOf } from "@peal/ui/app";
+import * as Array from "effect/Array";
 import { Command } from "effect/ui";
+import type { BrowserSessionState } from "../../api/PealBackendClient.ts";
 import { isLiveBrowserSession, setActiveBackendWorkspaceId } from "../../api/PealBackendClient.ts";
 import { makeDefaultComposerDraft } from "../../features/composer/ComposerView.ts";
 import { clearAnalyticsConsentRecord } from "../../persistence/AppPersistence.ts";
@@ -22,6 +24,7 @@ import {
   identifyAppUser,
   resetPostHogOnSignOut,
 } from "../../telemetry/PostHogClient.ts";
+import type { AuthenticatedBundleResult } from "../AppCommands.ts";
 import {
   AcceptInvitationCommand,
   ConfirmTwoFactorSetupCommand,
@@ -79,9 +82,15 @@ interface OAuthProviderToggleState {
 
 const resolveProviderAccountState = (
   account: WorkspaceSnapshot["account"],
-  provider: "google" | "github",
-  googleAuthEnabled: boolean,
-  githubAuthEnabled: boolean,
+  {
+    githubAuthEnabled,
+    googleAuthEnabled,
+    provider,
+  }: {
+    readonly githubAuthEnabled: boolean;
+    readonly googleAuthEnabled: boolean;
+    readonly provider: "google" | "github";
+  },
 ): OAuthProviderToggleState => ({
   configured: provider === "google" ? googleAuthEnabled : githubAuthEnabled,
   connected: provider === "google" ? account.googleConnected : account.githubConnected,
@@ -125,10 +134,10 @@ const handleLiveOAuthProviderToggle = (
       linkToAccount: true,
       provider,
     }).pipe(
-      Command.map((res) =>
+      Command.map((result) =>
         AppMessage.RemoteActionCompleted({
-          error: res.ok ? null : res.error,
-          ok: res.ok,
+          error: result.ok ? null : result.error,
+          ok: result.ok,
           successMessage: null,
         }),
       ),
@@ -169,11 +178,11 @@ const startLiveSignOut = (
     workspaceMenuOpen: false,
   }).run(
     SignOutSessionCommand.make().pipe(
-      Command.map((res) =>
+      Command.map((result) =>
         AppMessage.SignOutCompleted({
-          error: res.ok ? null : res.error,
-          ok: res.ok,
-          status: res.ok ? 200 : res.status,
+          error: result.ok ? null : result.error,
+          ok: result.ok,
+          status: result.ok ? 200 : result.status,
           ...(welcomeSwitch ? { welcomeSwitch: true } : {}),
         }),
       ),
@@ -223,6 +232,49 @@ const analyticsConsentSwitchPatch = (previousUserId: string | undefined, nextUse
     analyticsConsent: "unavailable" as const,
     analyticsConsentUserId: null,
   };
+};
+
+const authenticatedUserFieldsOf = (user: BrowserSessionState["user"] | undefined) => ({
+  email: user?.email ?? null,
+  name: user?.name ?? null,
+  twoFactorEnabled: user?.twoFactorEnabled === true,
+  userId: user?.id ?? null,
+});
+
+const noAuthenticatedBundle: AuthenticatedBundleResult = {
+  billingEnabled: null,
+  oauthProviders: null,
+  runtimeConfig: null,
+  session: null,
+  sessions: [],
+  workspaces: [],
+};
+
+const emailAuthCompletedOf = ({
+  bundle,
+  ...outcome
+}: {
+  readonly bundle: AuthenticatedBundleResult | null;
+  readonly error: string | null;
+  readonly ok: boolean;
+  readonly redirected: boolean;
+  readonly requiresEmailVerification: boolean;
+  readonly twoFactorRequired: boolean;
+}) => {
+  const { billingEnabled, oauthProviders, runtimeConfig, session, sessions, workspaces } =
+    bundle ?? noAuthenticatedBundle;
+
+  return AppMessage.EmailAuthCompleted({
+    ...outcome,
+    ...authenticatedUserFieldsOf(session?.user),
+    authenticated: session?.authenticated === true,
+    billingEnabled,
+    githubEnabled: runtimeConfig?.providers.github === true,
+    googleEnabled: runtimeConfig?.providers.google === true,
+    oauthProviders,
+    sessions: [...sessions],
+    workspaces: [...workspaces],
+  });
 };
 
 const completeEmailAuthWithoutWorkspace = (
@@ -341,7 +393,9 @@ const selectInitialSignedInWorkspace = (
       sessionWorkspaceId: readPersistedSessionWorkspaceId(userId),
     });
   const firstIndex =
-    firstWs !== undefined ? mergedWorkspaces.findIndex((ws) => ws.id === firstWs.id) : -1;
+    firstWs !== undefined
+      ? mergedWorkspaces.findIndex((workspace) => workspace.id === firstWs.id)
+      : -1;
   const shouldHydrateFirst =
     firstWs !== undefined &&
     isLiveBrowserSession() &&
@@ -363,11 +417,11 @@ export const authHandlers = {
     const userId = $.model.snapshot.account.id ?? "";
 
     if (!isLiveMutating($.model)) {
-      const ws = activeWorkspaceOf($.model.snapshot);
+      const workspace = activeWorkspaceOf($.model.snapshot);
 
       return $.evolve({ authSubmitting: false }).run(
         AppNavigation.WorkspaceIndex.push({
-          params: { workspace: workspaceAddressOf($.model.snapshot, ws) },
+          params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
         }).pipe(Command.asNoop),
       );
     }
@@ -379,10 +433,10 @@ export const authHandlers = {
         userId,
         workspaceId: targetWorkspaceId,
       }).pipe(
-        Command.map((res) =>
+        Command.map((result) =>
           AppMessage.InvitationAccepted({
-            error: res.ok ? null : res.error,
-            ok: res.ok,
+            error: result.ok ? null : result.error,
+            ok: result.ok,
             workspaceId: targetWorkspaceId,
           }),
         ),
@@ -612,10 +666,10 @@ export const authHandlers = {
         sessionError: null,
       }).run(
         ContinueOAuthAuthorizeCommand.make({ oauthQuery: $.model.pendingOAuthQuery }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteActionCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               successMessage: null,
             }),
           ),
@@ -735,7 +789,9 @@ export const authHandlers = {
           })()
         : makeDefaultComposerDraft(matchedWorkspace.connections, matchedWorkspace.timezone);
 
-    const matchedIndex = mergedWorkspaces.findIndex((ws) => ws.id === matchedWorkspace.id);
+    const matchedIndex = mergedWorkspaces.findIndex(
+      (workspace) => workspace.id === matchedWorkspace.id,
+    );
     const shouldHydrateMatched =
       isLiveMutating($.model) &&
       matchedWorkspace.id.length > 0 &&
@@ -809,7 +865,7 @@ export const authHandlers = {
       commands.push(tiktokSessionLoad.cmd);
     }
 
-    return commands.length > 0 ? nextState.run(...commands) : nextState;
+    return Array.isReadonlyArrayNonEmpty(commands) ? nextState.run(...commands) : nextState;
   },
 
   CancelledTwoFactor: ($: AppUpdate<"CancelledTwoFactor">) =>
@@ -893,10 +949,10 @@ export const authHandlers = {
       twoFactorSetupError: null,
     }).run(
       ConfirmTwoFactorSetupCommand.make({ code }).pipe(
-        Command.map((res) =>
+        Command.map((result) =>
           AppMessage.RemoteMfaVerifiedCompleted({
-            error: res.error,
-            ok: res.ok,
+            error: result.error,
+            ok: result.ok,
           }),
         ),
       ),
@@ -915,10 +971,10 @@ export const authHandlers = {
 
       return $.evolve({ modalSubmitting: true, submittingModalWorkspaceId: null }).run(
         DeleteUserAccountCommand.make(password.length > 0 ? { password } : {}).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.AccountDeletedRemote({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
             }),
           ),
         ),
@@ -1253,11 +1309,11 @@ export const authHandlers = {
 
       return $.evolve({ nextSeq: seq + 1 }).run(
         RegenerateBackupCodesCommand.make({ password }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteBackupCodesCompleted({
-              backupCodes: [...res.backupCodes],
-              error: res.error,
-              ok: res.ok,
+              backupCodes: [...result.backupCodes],
+              error: result.error,
+              ok: result.ok,
             }),
           ),
         ),
@@ -1379,7 +1435,10 @@ export const authHandlers = {
     const codes = [...$.model.pendingMfaBackupCodes];
 
     return $.evolve({
-      activeModal: codes.length > 0 ? ("recoveryCodes" as const) : ("none" as const),
+      activeModal: Array.match(codes, {
+        onEmpty: () => "none" as const,
+        onNonEmpty: () => "recoveryCodes" as const,
+      }),
       copiedFieldId: null,
       modalSubmitting: false,
       nextSeq: seq + 1,
@@ -1486,10 +1545,10 @@ export const authHandlers = {
     if (isLiveMutating($.model)) {
       return next.run(
         RevokeOtherAccountSessionsCommand.make({}).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.AccountSessionsRevokeCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               previousSessions,
             }),
           ),
@@ -1521,10 +1580,10 @@ export const authHandlers = {
     if (isLiveMutating($.model)) {
       return next.run(
         RevokeAccountSessionCommand.make({ token: sessionId }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.AccountSessionsRevokeCompleted({
-              error: res.ok ? null : res.error,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              ok: result.ok,
               previousSessions,
             }),
           ),
@@ -1612,11 +1671,11 @@ export const authHandlers = {
           name: nextName,
           newEmail: nextEmail,
         }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.AccountIdentitySavedRemote({
-              error: res.ok ? null : res.error,
-              nameSaved: res.nameSaved,
-              ok: res.ok,
+              error: result.ok ? null : result.error,
+              nameSaved: result.nameSaved,
+              ok: result.ok,
               previousEmail: current.email,
               previousName: current.name,
             }),
@@ -1713,28 +1772,7 @@ export const authHandlers = {
         ...(mode === "signup" && $.model.serverBillingEnabled === true && $.model.authTermsAccepted
           ? { termsAcceptedVersion: CURRENT_TERMS_VERSION }
           : {}),
-      }).pipe(
-        Command.map((res) =>
-          AppMessage.EmailAuthCompleted({
-            authenticated: res.bundle?.session?.authenticated === true,
-            billingEnabled: res.bundle?.billingEnabled ?? null,
-            email: res.bundle?.session?.user?.email ?? null,
-            error: res.error,
-            githubEnabled: res.bundle?.runtimeConfig?.providers.github === true,
-            googleEnabled: res.bundle?.runtimeConfig?.providers.google === true,
-            name: res.bundle?.session?.user?.name ?? null,
-            oauthProviders: res.bundle?.oauthProviders ?? null,
-            ok: res.ok,
-            redirected: res.redirected,
-            requiresEmailVerification: res.requiresEmailVerification,
-            sessions: [...(res.bundle?.sessions ?? [])],
-            twoFactorEnabled: res.bundle?.session?.user?.twoFactorEnabled === true,
-            twoFactorRequired: res.twoFactorRequired,
-            userId: res.bundle?.session?.user?.id ?? null,
-            workspaces: [...(res.bundle?.workspaces ?? [])],
-          }),
-        ),
-      ),
+      }).pipe(Command.map(emailAuthCompletedOf)),
     );
   },
 
@@ -1755,7 +1793,7 @@ export const authHandlers = {
 
     return $.evolve({ authError: null, authSubmitting: true }).run(
       SubmitOAuthConsentCommand.make({ accept, oauthQuery, workspaceId }).pipe(
-        Command.map((res) => AppMessage.OAuthConsentCompleted(res)),
+        Command.map((result) => AppMessage.OAuthConsentCompleted(result)),
       ),
     );
   },
@@ -1771,7 +1809,11 @@ export const authHandlers = {
         ...($.model.pendingOAuthQuery.length > 0
           ? { pendingOAuthQuery: $.model.pendingOAuthQuery }
           : {}),
-      }).pipe(Command.map((res) => AppMessage.SamlSsoCompleted({ error: res.error, ok: res.ok }))),
+      }).pipe(
+        Command.map((result) =>
+          AppMessage.SamlSsoCompleted({ error: result.error, ok: result.ok }),
+        ),
+      ),
     );
   },
 
@@ -1789,24 +1831,11 @@ export const authHandlers = {
         trustDevice: $.model.authTwoFactorTrustDevice,
         useBackupCode: $.model.authTwoFactorUseBackup,
       }).pipe(
-        Command.map((res) =>
-          AppMessage.EmailAuthCompleted({
-            authenticated: res.bundle?.session?.authenticated === true,
-            billingEnabled: res.bundle?.billingEnabled ?? null,
-            email: res.bundle?.session?.user?.email ?? null,
-            error: res.error,
-            githubEnabled: res.bundle?.runtimeConfig?.providers.github === true,
-            googleEnabled: res.bundle?.runtimeConfig?.providers.google === true,
-            name: res.bundle?.session?.user?.name ?? null,
-            oauthProviders: res.bundle?.oauthProviders ?? null,
-            ok: res.ok,
-            redirected: res.redirected,
+        Command.map((result) =>
+          emailAuthCompletedOf({
+            ...result,
             requiresEmailVerification: false,
-            sessions: [...(res.bundle?.sessions ?? [])],
-            twoFactorEnabled: res.bundle?.session?.user?.twoFactorEnabled === true,
             twoFactorRequired: false,
-            userId: res.bundle?.session?.user?.id ?? null,
-            workspaces: [...(res.bundle?.workspaces ?? [])],
           }),
         ),
       ),
@@ -1847,14 +1876,14 @@ export const authHandlers = {
 
       return $.evolve({ nextSeq: seq + 1 }).run(
         ToggleAccountTwoFactorCommand.make({ enable: enabled, password }).pipe(
-          Command.map((res) =>
+          Command.map((result) =>
             AppMessage.RemoteMfaToggleCompleted({
-              backupCodes: [...res.backupCodes],
-              enabled: res.enabled,
-              error: res.error,
-              ok: res.ok,
-              pendingVerification: res.pendingVerification,
-              totpUri: res.totpUri,
+              backupCodes: [...result.backupCodes],
+              enabled: result.enabled,
+              error: result.error,
+              ok: result.ok,
+              pendingVerification: result.pendingVerification,
+              totpUri: result.totpUri,
             }),
           ),
         ),
@@ -1907,12 +1936,11 @@ export const authHandlers = {
     { provider }: AppMsg<"ToggledAccountOAuthProvider">,
   ) => {
     const account = $.model.snapshot.account;
-    const state = resolveProviderAccountState(
-      account,
+    const state = resolveProviderAccountState(account, {
+      githubAuthEnabled: $.model.githubAuthEnabled,
+      googleAuthEnabled: $.model.googleAuthEnabled,
       provider,
-      $.model.googleAuthEnabled,
-      $.model.githubAuthEnabled,
-    );
+    });
     const seq = $.model.nextSeq;
 
     if (isLiveMutating($.model)) {

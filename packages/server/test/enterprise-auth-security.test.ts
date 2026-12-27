@@ -143,7 +143,7 @@ const buildHarness = (options?: {
     };
     const dnsTxtByHost = options?.dnsTxtByHost ?? new Map<string, readonly (readonly string[])[]>();
     const fakeHttp = PublicHttpFake(() => ({ body: "{}", status: 200 }));
-    const cfg = ServerConfigTest({
+    const config = ServerConfigTest({
       apiUrl: API_URL,
       appUrl: APP_URL,
       billingEnabled: true,
@@ -154,7 +154,7 @@ const buildHarness = (options?: {
     const adExec = makeAdExecutorMemory();
 
     const baseInfra = Layer.mergeAll(
-      cfg,
+      config,
       fakeHttp,
       makeFaultableStoreLayer(flags),
       MailerMemory,
@@ -203,14 +203,21 @@ const buildHarness = (options?: {
     };
   });
 
-const seedOwner = (workspaceId: WorkspaceId, userId: UserId, token: string, email: string) =>
+const seedOwner = (
+  workspaceId: WorkspaceId,
+  {
+    email,
+    token,
+    userId,
+  }: { readonly email: string; readonly token: string; readonly userId: UserId },
+) =>
   Effect.gen(function* () {
     const auth = yield* AuthService;
     const store = yield* OperationalStore;
     const betterAuth = yield* PealBetterAuth;
-    const ctx = yield* Effect.promise(() => betterAuth.auth.$context);
+    const context = yield* Effect.promise(() => betterAuth.auth.$context);
     yield* Effect.promise(() =>
-      ctx.adapter.create({
+      context.adapter.create({
         data: {
           createdAt: new Date(),
           email,
@@ -274,15 +281,17 @@ const prepareDirectorySync = (workspaceId: WorkspaceId, ownerId: UserId, domain:
     });
   });
 
-const decodeJson = <A>(res: Response, schema: Schema.Decoder<A>): Effect.Effect<A> =>
-  Effect.promise(() => res.json()).pipe(Effect.map((raw) => Schema.decodeUnknownSync(schema)(raw)));
+const decodeJson = <A>(response: Response, schema: Schema.Decoder<A>): Effect.Effect<A> =>
+  Effect.promise(() => response.json()).pipe(
+    Effect.map((raw) => Schema.decodeUnknownSync(schema)(raw)),
+  );
 
 const findSsoProviderRow = (providerId: string) =>
   Effect.gen(function* () {
     const betterAuth = yield* PealBetterAuth;
-    const ctx = yield* Effect.promise(() => betterAuth.auth.$context);
+    const context = yield* Effect.promise(() => betterAuth.auth.$context);
     const raw = yield* Effect.promise(() =>
-      ctx.adapter.findOne<object>({
+      context.adapter.findOne<object>({
         model: "ssoProvider",
         where: [{ field: "providerId", value: providerId }],
       }),
@@ -314,7 +323,7 @@ describe("Enterprise Auth Security Regressions", () => {
               "content-type": "application/json",
             };
 
-            yield* seedOwner(workspaceId, ownerId, token, "owner@owned.example");
+            yield* seedOwner(workspaceId, { email: "owner@owned.example", token, userId: ownerId });
 
             // 1. Register SAML for an unowned domain with valid certificate -> no ssoProvider row until it is proven.
             const firstPutRes = yield* Effect.promise(() =>
@@ -383,9 +392,9 @@ describe("Enterprise Auth Security Regressions", () => {
             //    verifySamlDomainDns is a pure DNS check and never mutates ssoProvider,
             //    and POST /verify-domain deletes or replaces it with the verified domain.
             const betterAuth = yield* PealBetterAuth;
-            const ctx = yield* Effect.promise(() => betterAuth.auth.$context);
+            const context = yield* Effect.promise(() => betterAuth.auth.$context);
             yield* Effect.promise(() =>
-              ctx.adapter.create({
+              context.adapter.create({
                 data: {
                   domain: "unowned.example",
                   domainVerified: false,
@@ -496,7 +505,11 @@ describe("Enterprise Auth Security Regressions", () => {
               "content-type": "application/json",
             };
 
-            yield* seedOwner(workspaceId, ownerId, token, "owner@revocation.example");
+            yield* seedOwner(workspaceId, {
+              email: "owner@revocation.example",
+              token,
+              userId: ownerId,
+            });
 
             // 1. API key revocation propagates OperationalStoreError (503) instead of returning { revoked: true }.
             const createKeyRes = yield* Effect.promise(() =>
@@ -577,10 +590,10 @@ describe("Enterprise Auth Security Regressions", () => {
             );
             expect(enableSamlRes.status).toBe(200);
 
-            const ctx = yield* Effect.promise(() => betterAuth.auth.$context);
-            const originalDeleteMany = ctx.adapter.deleteMany;
+            const context = yield* Effect.promise(() => betterAuth.auth.$context);
+            const originalDeleteMany = context.adapter.deleteMany;
             let failSsoDelete = true;
-            ctx.adapter.deleteMany = async (params) => {
+            context.adapter.deleteMany = async (params) => {
               if (failSsoDelete && params.model === "ssoProvider") {
                 throw new Error("injected ssoProvider deleteMany failure");
               }
@@ -608,7 +621,7 @@ describe("Enterprise Auth Security Regressions", () => {
             expect((yield* store.getSamlConfig(workspaceId))?.enabled).toBe(true);
 
             failSsoDelete = false;
-            ctx.adapter.deleteMany = originalDeleteMany;
+            context.adapter.deleteMany = originalDeleteMany;
             const okDisableRes = yield* Effect.promise(() =>
               handler(
                 new Request(samlUrl, {
@@ -719,7 +732,11 @@ describe("Enterprise Auth Security Regressions", () => {
               "content-type": "application/json",
             };
 
-            yield* seedOwner(workspaceId, ownerId, token, "owner@readerr.example");
+            yield* seedOwner(workspaceId, {
+              email: "owner@readerr.example",
+              token,
+              userId: ownerId,
+            });
 
             // 1. SAML PUT and verify-domain return 503 on getSamlConfig read error without resetting domainVerified.
             const samlUrl = `${API_URL}/api/enterprise/${workspaceId}/saml`;
@@ -958,9 +975,9 @@ describe("Enterprise Auth Security Regressions", () => {
             expect(eventsAfterDup[0]?.distinctId).toBe(firstUser.id);
 
             // 3. Social/OAuth user creation via Better Auth internalAdapter.createOAuthUser emits user_signed_up.
-            const ctx = yield* Effect.promise(() => betterAuth.auth.$context);
+            const context = yield* Effect.promise(() => betterAuth.auth.$context);
             const createdOAuth = yield* Effect.promise(() =>
-              ctx.internalAdapter.createOAuthUser(
+              context.internalAdapter.createOAuthUser(
                 {
                   email: "social-user@peal.example",
                   emailVerified: true,

@@ -75,7 +75,11 @@ export const removeHiddenLoginsOnce: Effect.Effect<
       }
 
       // Someone may be connecting the account right now, with a login of its own.
-      yield* store.deleteEncryptedToken(workspaceId, accountRefId, accessTokenCiphertext);
+      yield* store.deleteEncryptedToken({
+        workspaceId,
+        accountRefId,
+        expectedAccessTokenCiphertext: accessTokenCiphertext,
+      });
       sightings.delete(accountRefId);
 
       return 1;

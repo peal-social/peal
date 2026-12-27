@@ -83,6 +83,7 @@ const LOOPS_BY_WORKER: Partial<Record<WorkerId, number>> = {
   "metrics-sync": 4,
   "token-health": 2,
 };
+
 const loopsOf = (worker: WorkerId): number => LOOPS_BY_WORKER[worker] ?? 1;
 
 const CANARY_WORKERS = [
@@ -260,10 +261,10 @@ const getSharedStaticRuntime = (): Promise<SharedStaticRuntime> => {
   }
 
   const silentLogger = Logger.layer([], { mergeWithExisting: false });
-  const cfg = ServerConfigTest();
+  const config = ServerConfigTest();
   const fakeHttp = PublicHttpFake(() => ({ body: "{}", status: 200 }));
   const baseInfra = Layer.mergeAll(
-    cfg,
+    config,
     fakeHttp,
     OperationalStoreMemory,
     MailerMemory,
@@ -288,11 +289,11 @@ const getSharedStaticRuntime = (): Promise<SharedStaticRuntime> => {
   const scope = Scope.makeUnsafe();
   sharedRuntimePromise = Effect.runPromise(
     Effect.gen(function* () {
-      const ctx = yield* Layer.buildWithScope(fullLayer, scope);
-      const baseStore = Context.get(ctx, OperationalStore);
+      const context = yield* Layer.buildWithScope(fullLayer, scope);
+      const baseStore = Context.get(context, OperationalStore);
 
       return {
-        baseDeps: ctx,
+        baseDeps: context,
         baseStore,
       };
     }).pipe(Effect.provide(silentLogger)),
@@ -514,14 +515,14 @@ const LogTupleSchema = Schema.TupleWithRest(Schema.Tuple([Schema.String]), [Sche
 
 const makeCaptureLoggerLayer = (app: SupervisorApp): Layer.Layer<never> => {
   const captureLogger = Logger.make<unknown, void>((options) => {
-    const direct = Schema.decodeUnknownOption(Schema.String)(options.message);
+    const maybeMessage = Schema.decodeUnknownOption(Schema.String)(options.message);
     let first: string | null = null;
-    if (Option.isSome(direct)) {
-      first = direct.value;
+    if (Option.isSome(maybeMessage)) {
+      first = maybeMessage.value;
     } else {
-      const tuple = Schema.decodeUnknownOption(LogTupleSchema)(options.message);
-      if (Option.isSome(tuple)) {
-        first = tuple.value[0];
+      const maybeMessageParts = Schema.decodeUnknownOption(LogTupleSchema)(options.message);
+      if (Option.isSome(maybeMessageParts)) {
+        first = maybeMessageParts.value[0];
       }
     }
     if (first === null) {
@@ -771,36 +772,36 @@ const supervisorHost = host<SupervisorApp, Act, typeof ReplySchema.Type, Snap>({
     app.sched.teardown();
   },
   observe: (app) => ({
-    activeByWorker: makeWorkerRecord((w) => app.activeByWorker.get(w) ?? 0),
+    activeByWorker: makeWorkerRecord((worker) => app.activeByWorker.get(worker) ?? 0),
     activeGeneration: app.activeGeneration,
-    completedByWorker: makeWorkerRecord((w) => app.completedByWorker.get(w) ?? 0),
-    defectsByWorker: makeWorkerRecord((w) => app.defectsByWorker.get(w) ?? 0),
-    drainGatedWorkers: TARGET_WORKERS.filter((w) => app.drainGates.has(w)),
-    healthByWorker: makeWorkerRecord((w) => app.healthByWorker[w]),
-    maxConcurrentByWorker: makeWorkerRecord((w) => app.maxConcurrentByWorker.get(w) ?? 0),
-    modes: makeWorkerRecord((w) => app.modes[w]),
+    completedByWorker: makeWorkerRecord((worker) => app.completedByWorker.get(worker) ?? 0),
+    defectsByWorker: makeWorkerRecord((worker) => app.defectsByWorker.get(worker) ?? 0),
+    drainGatedWorkers: TARGET_WORKERS.filter((worker) => app.drainGates.has(worker)),
+    healthByWorker: makeWorkerRecord((worker) => app.healthByWorker[worker]),
+    maxConcurrentByWorker: makeWorkerRecord((worker) => app.maxConcurrentByWorker.get(worker) ?? 0),
+    modes: makeWorkerRecord((worker) => app.modes[worker]),
     postShutdownTicks: [...app.postShutdownTicks],
     running: app.running,
     shutdownInProgress: app.shutdownInProgress,
     shutdownInitiatedGen: app.shutdownInitiatedGen,
-    slowGatedWorkers: TARGET_WORKERS.filter((w) => app.slowGates.has(w)),
+    slowGatedWorkers: TARGET_WORKERS.filter((worker) => app.slowGates.has(worker)),
     spacingViolations: [...app.spacingViolations],
-    startedByWorker: makeWorkerRecord((w) => app.startedByWorker.get(w) ?? 0),
-    startedInCurrentGen: makeWorkerRecord((w) => app.startedInCurrentGen.get(w) ?? 0),
+    startedByWorker: makeWorkerRecord((worker) => app.startedByWorker.get(worker) ?? 0),
+    startedInCurrentGen: makeWorkerRecord((worker) => app.startedInCurrentGen.get(worker) ?? 0),
     stoppedTickCount: app.stoppedTickCount,
     totalLiveTicks: app.totalLiveTicks,
-    typedErrorsByWorker: makeWorkerRecord((w) => app.typedErrorsByWorker.get(w) ?? 0),
+    typedErrorsByWorker: makeWorkerRecord((worker) => app.typedErrorsByWorker.get(worker) ?? 0),
     unexpectedMidFlightInterrupts: [...app.unexpectedMidFlightInterrupts],
-    warningsByWorker: makeWorkerRecord((w) => app.warningsByWorker.get(w) ?? 0),
+    warningsByWorker: makeWorkerRecord((worker) => app.warningsByWorker.get(worker) ?? 0),
     zombieTickCount: app.zombieTickCount,
   }),
-  open: async (ctx: HostCtx) => {
+  open: async (context: HostCtx) => {
     const shared = await getSharedStaticRuntime();
     const sched = new EffectHostScheduler({
       autoAdvance: false,
       maxOpsBeforeYield: 16,
       runtime: { refuseAdjust: false },
-      seed: ctx.seed,
+      seed: context.seed,
     });
 
     const app: SupervisorApp = {
@@ -809,7 +810,7 @@ const supervisorHost = host<SupervisorApp, Act, typeof ReplySchema.Type, Snap>({
       activeScope: null,
       baseDeps: shared.baseDeps,
       baseStore: shared.baseStore,
-      bug: ctx.bug,
+      bug: context.bug,
       closeFiber: null,
       completedByWorker: new Map(),
       defectsByWorker: new Map(),
@@ -855,16 +856,16 @@ const supervisorHost = host<SupervisorApp, Act, typeof ReplySchema.Type, Snap>({
 });
 
 export default test<Act, State, { readonly supervisor: typeof supervisorHost }>({
-  act(w, action) {
+  act(world, action) {
     if (action.op === "setMode") {
-      w.state.modeByWorker[action.worker] = action.mode;
+      world.state.modeByWorker[action.worker] = action.mode;
     }
 
-    w.hosts.supervisor.send(action);
+    world.hosts.supervisor.send(action);
   },
   bug: PLANTED_BUG,
-  check(w) {
-    const snap = w.snapshots.supervisor;
+  check(world) {
+    const snap = world.snapshots.supervisor;
 
     for (const worker of ALL_WORKERS) {
       assert(
@@ -939,7 +940,7 @@ export default test<Act, State, { readonly supervisor: typeof supervisorHost }>(
 
     for (const worker of TARGET_WORKERS) {
       if (
-        w.state.hadDefectBeforeRecovery[worker] &&
+        world.state.hadDefectBeforeRecovery[worker] &&
         snap.modes[worker] === "ok" &&
         snap.activeByWorker[worker] === 0 &&
         snap.healthByWorker[worker] === "healthy"
@@ -952,8 +953,8 @@ export default test<Act, State, { readonly supervisor: typeof supervisorHost }>(
       }
     }
   },
-  choices(w): Choice<Act>[] {
-    const snap = w.snapshots.supervisor;
+  choices(world): Choice<Act>[] {
+    const snap = world.snapshots.supervisor;
     const list: Choice<Act>[] = [
       choice<Act>({ ms: 120, op: "advanceClock" }, 3),
       choice<Act>({ ms: 50, op: "advanceClock" }, 1),
@@ -1000,38 +1001,41 @@ export default test<Act, State, { readonly supervisor: typeof supervisorHost }>(
   hosts: { supervisor: supervisorHost },
   id: "worker-supervisor-lifecycle-and-isolation",
   maxSteps: 18,
-  reply(w, _sent, rawReply) {
-    const decoded = Schema.decodeUnknownOption(ReplySchema)(rawReply);
-    if (Option.isNone(decoded)) {
+  reply(world, _sent, rawReply) {
+    const maybeReply = Schema.decodeUnknownOption(ReplySchema)(rawReply);
+    if (Option.isNone(maybeReply)) {
       return;
     }
 
-    const reply = decoded.value;
-    const snap = w.snapshots.supervisor;
+    const reply = maybeReply.value;
+    const snap = world.snapshots.supervisor;
 
     const updateRecoveryState = () => {
       for (const worker of TARGET_WORKERS) {
         if (snap.defectsByWorker[worker] > 0) {
-          w.state.hadDefectBeforeRecovery[worker] = true;
+          world.state.hadDefectBeforeRecovery[worker] = true;
         }
-        if (w.state.hadDefectBeforeRecovery[worker] && snap.healthByWorker[worker] === "healthy") {
-          w.state.recoveredAfterDefectCount += 1;
+        if (
+          world.state.hadDefectBeforeRecovery[worker] &&
+          snap.healthByWorker[worker] === "healthy"
+        ) {
+          world.state.recoveredAfterDefectCount += 1;
         }
       }
     };
 
     Match.value(reply).pipe(
       Match.discriminatorsExhaustive("kind")({
-        clockAdvanced: (r) => {
+        clockAdvanced: (outcome) => {
           if (
-            r.beforeGen === r.afterGen &&
-            !r.beforeRunning &&
-            !r.beforeShutdownInProgress &&
-            !r.afterRunning &&
-            !r.afterShutdownInProgress
+            outcome.beforeGen === outcome.afterGen &&
+            !outcome.beforeRunning &&
+            !outcome.beforeShutdownInProgress &&
+            !outcome.afterRunning &&
+            !outcome.afterShutdownInProgress
           ) {
-            expect(r.afterTicks, "clock-advance-while-stopped-triggers-zero-ticks").toEqual(
-              r.beforeTicks,
+            expect(outcome.afterTicks, "clock-advance-while-stopped-triggers-zero-ticks").toEqual(
+              outcome.beforeTicks,
             );
           }
         },
@@ -1041,21 +1045,21 @@ export default test<Act, State, { readonly supervisor: typeof supervisorHost }>(
         modeSet: () => {
           updateRecoveryState();
         },
-        restarted: (r) => {
-          if (r.restarted) {
+        restarted: (outcome) => {
+          if (outcome.restarted) {
             assert(
-              r.generation > w.state.lastObservedRestartGen,
+              outcome.generation > world.state.lastObservedRestartGen,
               "restart-advances-generation",
-              `Restart did not advance generation (${String(r.generation)} <= ${String(w.state.lastObservedRestartGen)})`,
+              `Restart did not advance generation (${String(outcome.generation)} <= ${String(world.state.lastObservedRestartGen)})`,
             );
-            w.state.lastObservedRestartGen = r.generation;
-            w.state.restartCount += 1;
+            world.state.lastObservedRestartGen = outcome.generation;
+            world.state.restartCount += 1;
           }
         },
-        shutdownInitiated: (r) => {
-          if (r.initiated && r.drainPendingAtCall) {
+        shutdownInitiated: (outcome) => {
+          if (outcome.initiated && outcome.drainPendingAtCall) {
             assert(
-              r.shutdownInProgress,
+              outcome.shutdownInProgress,
               "active-drain-blocks-shutdown-completion",
               "Graceful shutdown completed while an uninterruptible worker drain gate was still held",
             );

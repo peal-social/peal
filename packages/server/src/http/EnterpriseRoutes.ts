@@ -73,6 +73,7 @@ const MAX_POSTHOG_RELAY_BYTES = 1024 * 1024;
 const ALLOWED_OAUTH_SCOPE_SET = new Set<string>(PEAL_OAUTH_SCOPES);
 const VALID_DOMAIN_RE =
   /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/u;
+
 const BLOCKED_BETTER_AUTH_SSO_PATHS = new Set([
   "/api/auth/sso/register",
   "/api/auth/sso/update-provider",
@@ -169,11 +170,19 @@ const getLocalMediaHmacKey = (secret: string): Promise<CryptoKey> => {
 
 const signLocalMediaToken = (
   secret: string,
-  action: "put" | "get",
-  workspaceId: string,
-  assetId: string,
-  expMs: number,
-  binding?: { readonly byteSize: number; readonly contentType: string },
+  {
+    action,
+    workspaceId,
+    assetId,
+    expMs,
+    binding,
+  }: {
+    readonly action: "put" | "get";
+    readonly workspaceId: string;
+    readonly assetId: string;
+    readonly expMs: number;
+    readonly binding?: { readonly byteSize: number; readonly contentType: string };
+  },
 ): Effect.Effect<string> =>
   Effect.promise(async () => {
     const key = await getLocalMediaHmacKey(secret);
@@ -188,11 +197,19 @@ const signLocalMediaToken = (
 
 const verifyLocalMediaSignature = (
   secret: string,
-  action: "put" | "get",
-  workspaceId: string,
-  assetId: string,
-  requestUrl: string,
-  nowMs: number,
+  {
+    action,
+    workspaceId,
+    assetId,
+    requestUrl,
+    nowMs,
+  }: {
+    readonly action: "put" | "get";
+    readonly workspaceId: string;
+    readonly assetId: string;
+    readonly requestUrl: string;
+    readonly nowMs: number;
+  },
 ): Effect.Effect<{
   readonly maxBytes?: number;
   readonly mimeType?: string;
@@ -225,9 +242,15 @@ const verifyLocalMediaSignature = (
         return { valid: false };
       }
 
-      const expected = yield* signLocalMediaToken(secret, "put", workspaceId, assetId, expMs, {
-        byteSize,
-        contentType: ctParam,
+      const expected = yield* signLocalMediaToken(secret, {
+        action: "put",
+        workspaceId,
+        assetId,
+        expMs,
+        binding: {
+          byteSize,
+          contentType: ctParam,
+        },
       });
 
       return timingSafeEqualHex(expected, sigParam)
@@ -235,7 +258,12 @@ const verifyLocalMediaSignature = (
         : { valid: false };
     }
 
-    const expected = yield* signLocalMediaToken(secret, "get", workspaceId, assetId, expMs);
+    const expected = yield* signLocalMediaToken(secret, {
+      action: "get",
+      workspaceId,
+      assetId,
+      expMs,
+    });
 
     return { valid: timingSafeEqualHex(expected, sigParam) };
   });
@@ -553,7 +581,7 @@ export const EnterpriseRoutes = HttpRouter.use(
             role: item.role,
           })),
         });
-      }).pipe(Effect.catch((res) => Effect.succeed(res))),
+      }).pipe(Effect.catch((response) => Effect.succeed(response))),
     );
 
     yield* router.add("*", "/api/auth/*", (request) =>
@@ -573,7 +601,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         const webRes = yield* Effect.promise(() => betterAuth.handler(webReq));
 
         return yield* fromWebResponse(webRes);
-      }).pipe(Effect.catch((res) => Effect.succeed(res))),
+      }).pipe(Effect.catch((response) => Effect.succeed(response))),
     );
 
     yield* router.add("GET", "/.well-known/oauth-authorization-server", (request) =>
@@ -582,7 +610,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         const webRes = yield* Effect.promise(() => betterAuth.authServerMetadata(webReq));
 
         return yield* fromWebResponse(webRes);
-      }).pipe(Effect.catch((res) => Effect.succeed(res))),
+      }).pipe(Effect.catch((response) => Effect.succeed(response))),
     );
 
     yield* router.add("GET", "/.well-known/openid-configuration", (request) =>
@@ -591,7 +619,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         const webRes = yield* Effect.promise(() => betterAuth.openIdConfigMetadata(webReq));
 
         return yield* fromWebResponse(webRes);
-      }).pipe(Effect.catch((res) => Effect.succeed(res))),
+      }).pipe(Effect.catch((response) => Effect.succeed(response))),
     );
 
     // 2. Stripe billing webhook (bounded streaming read)
@@ -613,13 +641,13 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         return yield* webhookEffect.pipe(
           Effect.map((outcome) => HttpServerResponse.jsonUnsafe(outcome)),
-          Effect.catchTag("StripeWebhookError", (err) =>
+          Effect.catchTag("StripeWebhookError", (error) =>
             Effect.succeed(
-              HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: err.status }),
+              HttpServerResponse.jsonUnsafe({ error: error.reason }, { status: error.status }),
             ),
           ),
         );
-      }).pipe(Effect.catch((res) => Effect.succeed(res))),
+      }).pipe(Effect.catch((response) => Effect.succeed(response))),
     );
 
     // 3. Public runtime config (EU PostHog + enabled auth providers; zero secrets)
@@ -706,7 +734,7 @@ export const EnterpriseRoutes = HttpRouter.use(
               },
               status: upstreamRes.status,
             });
-      }).pipe(Effect.catch((res) => Effect.succeed(res))),
+      }).pipe(Effect.catch((response) => Effect.succeed(response))),
     );
 
     // 5. Media presign + HMAC-bound local zero-recompression binary upload fallback
@@ -723,7 +751,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           mimeType: body.mimeType,
         }).pipe(
           Effect.as(null),
-          Effect.catch((err) => Effect.succeed(err.reason)),
+          Effect.catch((error) => Effect.succeed(error.reason)),
         );
 
         if (validationError !== null) {
@@ -747,12 +775,12 @@ export const EnterpriseRoutes = HttpRouter.use(
             })
             .pipe(
               Effect.catchTags({
-                MediaStorageError: (err) =>
+                MediaStorageError: (error) =>
                   Effect.fail(
-                    HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 400 }),
+                    HttpServerResponse.jsonUnsafe({ error: error.reason }, { status: 400 }),
                   ),
-                MediaStorageUnavailableError: (err) =>
-                  Effect.fail(err).pipe(orUnavailableResponse(STORAGE_UNAVAILABLE)),
+                MediaStorageUnavailableError: (error) =>
+                  Effect.fail(error).pipe(orUnavailableResponse(STORAGE_UNAVAILABLE)),
               }),
             );
 
@@ -797,21 +825,19 @@ export const EnterpriseRoutes = HttpRouter.use(
         const getExpMs = nowMs + 86_400_000;
         const declaredBytes = Math.trunc(body.byteSize);
         const localPath = `/api/media/local/${encodeURIComponent(body.workspaceId)}/${encodeURIComponent(assetId)}`;
-        const putSig = yield* signLocalMediaToken(
-          secret,
-          "put",
-          body.workspaceId,
+        const putSig = yield* signLocalMediaToken(secret, {
+          action: "put",
+          workspaceId: body.workspaceId,
           assetId,
-          putExpMs,
-          { byteSize: declaredBytes, contentType: body.mimeType },
-        );
-        const getSig = yield* signLocalMediaToken(
-          secret,
-          "get",
-          body.workspaceId,
+          expMs: putExpMs,
+          binding: { byteSize: declaredBytes, contentType: body.mimeType },
+        });
+        const getSig = yield* signLocalMediaToken(secret, {
+          action: "get",
+          workspaceId: body.workspaceId,
           assetId,
-          getExpMs,
-        );
+          expMs: getExpMs,
+        });
         const objectKey = `workspaces/${body.workspaceId}/media/${assetId}/${sanitizeFilename(body.filename)}`;
         const publicUrl = `${localPath}?exp=${String(getExpMs)}&sig=${getSig}`;
 
@@ -854,7 +880,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           zeroRecompression: true as const,
         });
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );
@@ -899,7 +925,7 @@ export const EnterpriseRoutes = HttpRouter.use(
             );
           }
 
-          putLocalMedia(workspaceId, mediaId, { bytes, contentType });
+          putLocalMedia({ workspaceId, mediaAssetId: mediaId, entry: { bytes, contentType } });
           yield* uploadSessions
             .finalizeUploadSession({ mediaId, nextStatus: "completed", workspaceId })
             .pipe(Effect.ignore);
@@ -950,14 +976,13 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         const nowMs = yield* Clock.currentTimeMillis;
         const secret = Redacted.value(config.authSecret);
-        const sigCheck = yield* verifyLocalMediaSignature(
-          secret,
-          "put",
+        const sigCheck = yield* verifyLocalMediaSignature(secret, {
+          action: "put",
           workspaceId,
           assetId,
-          request.url,
+          requestUrl: request.url,
           nowMs,
-        );
+        });
 
         if (!sigCheck.valid) {
           yield* requireWorkspaceMemberActor(request.headers, workspaceId, {
@@ -1018,7 +1043,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           zeroRecompression: true,
         });
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );
@@ -1038,14 +1063,13 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         const nowMs = yield* Clock.currentTimeMillis;
         const secret = Redacted.value(config.authSecret);
-        const sigCheck = yield* verifyLocalMediaSignature(
-          secret,
-          "get",
+        const sigCheck = yield* verifyLocalMediaSignature(secret, {
+          action: "get",
           workspaceId,
           assetId,
-          request.url,
+          requestUrl: request.url,
           nowMs,
-        );
+        });
 
         if (!sigCheck.valid) {
           yield* requireWorkspaceMemberActor(request.headers, workspaceId, {
@@ -1068,7 +1092,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           status: 200,
         });
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );
@@ -1152,7 +1176,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           status: 200,
         }).pipe(HttpServerResponse.setHeader("cache-control", "private, max-age=600"));
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );
@@ -1203,7 +1227,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           })),
         });
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );
@@ -1279,7 +1303,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           },
         });
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );
@@ -1309,7 +1333,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         if (normalizedMetadataUrl.length > 0) {
           const urlCheck = yield* validateOutboundUrl(normalizedMetadataUrl).pipe(
             Effect.as(null),
-            Effect.catch((err) => Effect.succeed(err.reason)),
+            Effect.catch((error) => Effect.succeed(error.reason)),
           );
 
           if (urlCheck !== null) {
@@ -1323,7 +1347,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         if (normalizedEntryPoint.length > 0) {
           const epCheck = yield* validateOutboundUrl(normalizedEntryPoint).pipe(
             Effect.as(null),
-            Effect.catch((err) => Effect.succeed(err.reason)),
+            Effect.catch((error) => Effect.succeed(error.reason)),
           );
 
           if (epCheck !== null) {
@@ -1402,7 +1426,7 @@ export const EnterpriseRoutes = HttpRouter.use(
             })
             .pipe(
               Effect.as(null as string | null),
-              Effect.catch((err) => Effect.succeed(err.reason)),
+              Effect.catch((error) => Effect.succeed(error.reason)),
             );
           if (regOutcome !== null) {
             registrationError = regOutcome;
@@ -1433,7 +1457,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           saml: updated,
         });
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );
@@ -1498,7 +1522,7 @@ export const EnterpriseRoutes = HttpRouter.use(
             })
             .pipe(
               Effect.as(null as string | null),
-              Effect.catch((err) => Effect.succeed(err.reason)),
+              Effect.catch((error) => Effect.succeed(error.reason)),
             );
           if (regOutcome !== null) {
             registrationError = regOutcome;
@@ -1531,7 +1555,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           verified: true,
         });
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );
@@ -1578,7 +1602,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           },
         });
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );
@@ -1632,7 +1656,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           token: rawToken,
         });
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );
@@ -1717,7 +1741,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           { status: 201 },
         );
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );
@@ -1759,7 +1783,7 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         return HttpServerResponse.jsonUnsafe({ appId, status: "revoked" });
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );
@@ -1801,7 +1825,7 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         return HttpServerResponse.jsonUnsafe({ appId, deleted: true });
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );
@@ -1812,7 +1836,10 @@ export const EnterpriseRoutes = HttpRouter.use(
         .listOAuthGrants(owner)
         .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE), Effect.map(oauthGrantsResponse));
 
-    const revokeGrant = (grantId: string, userId: string, owner: OAuthGrantOwner) =>
+    const revokeGrant = (
+      grantId: string,
+      { userId, owner }: { readonly userId: string; readonly owner: OAuthGrantOwner },
+    ) =>
       Effect.gen(function* () {
         const revoked = yield* betterAuth
           .revokeOAuthGrant(grantId, owner)
@@ -1861,7 +1888,7 @@ export const EnterpriseRoutes = HttpRouter.use(
     yield* router.add("GET", "/api/oauth-grants", (request) =>
       requireSignedInHumanActor(request.headers).pipe(
         Effect.flatMap(({ userId }) => listGrants({ userId })),
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );
@@ -1871,9 +1898,9 @@ export const EnterpriseRoutes = HttpRouter.use(
         const params = yield* HttpRouter.params;
         const { userId } = yield* requireSignedInHumanActor(request.headers);
 
-        return yield* revokeGrant(params["grantId"] ?? "", userId, { userId });
+        return yield* revokeGrant(params["grantId"] ?? "", { userId, owner: { userId } });
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );
@@ -1881,15 +1908,15 @@ export const EnterpriseRoutes = HttpRouter.use(
     yield* router.add("GET", "/api/enterprise/:workspaceId/oauth-grants", (request) =>
       workspaceGrantOwner(request).pipe(
         Effect.flatMap(({ owner }) => listGrants(owner)),
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );
 
     yield* router.add("DELETE", "/api/enterprise/:workspaceId/oauth-grants/:grantId", (request) =>
       workspaceGrantOwner(request).pipe(
-        Effect.flatMap(({ grantId, owner, userId }) => revokeGrant(grantId, userId, owner)),
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.flatMap(({ grantId, owner, userId }) => revokeGrant(grantId, { userId, owner })),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );
@@ -1957,7 +1984,7 @@ export const EnterpriseRoutes = HttpRouter.use(
           { status: 201 },
         );
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );
@@ -1996,7 +2023,7 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         return HttpServerResponse.jsonUnsafe({ keyId, revoked: true });
       }).pipe(
-        Effect.catch((res) => Effect.succeed(res)),
+        Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
       ),
     );

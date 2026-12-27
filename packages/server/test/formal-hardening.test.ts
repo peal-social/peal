@@ -383,22 +383,39 @@ describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () =>
         });
 
         // Worker 1 claims with 0ms lease (immediately expired)
-        const c1 = yield* store.claimDueJobs("publishPost", 5, 0);
+        const c1 = yield* store.claimDueJobs("publishPost", { limit: 5, leaseMs: 0 });
         expect(c1.length).toBe(1);
         expect(c1[0]?.attempts).toBe(1);
 
         // Worker 2 reclaims on expired lease -> attempts=2
-        const c2 = yield* store.claimDueJobs("publishPost", 5, 60_000);
+        const c2 = yield* store.claimDueJobs("publishPost", { limit: 5, leaseMs: 60_000 });
         expect(c2.length).toBe(1);
         expect(c2[0]?.attempts).toBe(2);
 
         // Stale Worker 1 calls failJob & completeJob with expectedAttempt=1 -> MUST be ignored!
-        yield* store.failJob("ws_fence", "job_fence_1", "stale error", past, 1);
-        yield* store.completeJob("ws_fence", "job_fence_1", 1);
+        yield* store.failJob({
+          workspaceId: "ws_fence",
+          jobId: "job_fence_1",
+          reason: "stale error",
+          retryAtMs: past,
+          expectedAttempts: 1,
+        });
+        yield* store.completeJob({
+          workspaceId: "ws_fence",
+          jobId: "job_fence_1",
+          expectedAttempts: 1,
+        });
 
         // Active Worker 2 completes cleanly with expectedAttempt=2
-        yield* store.completeJob("ws_fence", "job_fence_1", 2);
-        const afterComplete = yield* store.claimDueJobs("publishPost", 5, 60_000);
+        yield* store.completeJob({
+          workspaceId: "ws_fence",
+          jobId: "job_fence_1",
+          expectedAttempts: 2,
+        });
+        const afterComplete = yield* store.claimDueJobs("publishPost", {
+          limit: 5,
+          leaseMs: 60_000,
+        });
         expect(afterComplete.length).toBe(0);
 
         // Zombie reaper test: maxAttempts=1, lease=0ms -> next claimDueJobs reaps it to failed
@@ -412,9 +429,9 @@ describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () =>
           targetRef: "t2",
           workspaceId: "ws_fence",
         });
-        const z1 = yield* store.claimDueJobs("publishPost", 5, 0);
+        const z1 = yield* store.claimDueJobs("publishPost", { limit: 5, leaseMs: 0 });
         expect(z1.length).toBe(1);
-        const z2 = yield* store.claimDueJobs("publishPost", 5, 60_000);
+        const z2 = yield* store.claimDueJobs("publishPost", { limit: 5, leaseMs: 60_000 });
         expect(z2.length).toBe(0);
 
         return true;
@@ -594,9 +611,27 @@ describe("Formal verification hardening regressions (TLA-ts / Z3 / Tear)", () =>
       dailyBudgetCapCents: 100,
       monthlySpendCeilingCents: 3100,
     };
-    expect(exceedsSpendCeiling(ceiling, 100, 3050, 0)).toBe(true);
-    expect(exceedsSpendCeiling(ceiling, 100, -100, 6)).toBe(true);
-    expect(exceedsSpendCeiling(ceiling, 100, 3000, 1)).toBe(false);
+    expect(
+      exceedsSpendCeiling(ceiling, {
+        currentMonthSpendCents: 3050,
+        proposedDailyBudgetCents: 100,
+        remainingDaysInMonth: 0,
+      }),
+    ).toBe(true);
+    expect(
+      exceedsSpendCeiling(ceiling, {
+        currentMonthSpendCents: -100,
+        proposedDailyBudgetCents: 100,
+        remainingDaysInMonth: 6,
+      }),
+    ).toBe(true);
+    expect(
+      exceedsSpendCeiling(ceiling, {
+        currentMonthSpendCents: 3000,
+        proposedDailyBudgetCents: 100,
+        remainingDaysInMonth: 1,
+      }),
+    ).toBe(false);
   });
 
   test("Ad connect sessions persist visitor tokens, disconnect revokes credentials, ingestMediaFromUrl persists + replays idempotently, and usage counts real published posts", async () => {

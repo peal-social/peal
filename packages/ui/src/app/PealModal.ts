@@ -2,7 +2,7 @@ import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
 import { cx } from "../tokens/cx.ts";
-import { PealIcon, pealIcons } from "./PealIcon.ts";
+import { pealIcon, pealIcons } from "./PealIcon.ts";
 
 export type PealModalSize = "sm" | "md" | "lg";
 
@@ -31,7 +31,7 @@ const modalWidthClasses: Readonly<Record<PealModalSize, string>> = {
 };
 
 /** Dialog in a gray frame: the title and close button on the frame, the content on an inner sheet. */
-export const PealModal = <
+export const pealModal = <
   M,
   C extends View.Children<M, never> = [],
   F extends View.Children<M, never> = [],
@@ -115,7 +115,7 @@ export const PealModal = <
                         )
                         .on("click", () => (isSubmitting ? undefined : options.onClose)),
                     )
-                    .children(PealIcon(h, pealIcons.x, "h-4 w-4")),
+                    .children(pealIcon(h, pealIcons.x, "h-4 w-4")),
                 ),
                 h.div
                   .class(

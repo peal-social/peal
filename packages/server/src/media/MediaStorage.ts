@@ -7,6 +7,7 @@ import * as S3 from "@distilled.cloud/s3/s3";
 import type { MediaAssetId, WorkspaceId } from "@peal/shared/Ids";
 import { SAFE_ID_PATTERN } from "@peal/shared/Ids";
 import type { mediaUploadHeaders } from "@peal/shared/Platforms";
+import * as Array from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -39,9 +40,9 @@ const STORAGE_TIMEOUT_MS = 120_000;
 
 /** Turns a refusal or an outage of the storage itself into the failure that can be tried again. */
 const orStorageUnavailable = Effect.mapError(
-  (err: Error) =>
+  (error: Error) =>
     new MediaStorageUnavailableError({
-      reason: Schema.is(MediaStorageError)(err) ? err.reason : String(err),
+      reason: Schema.is(MediaStorageError)(error) ? error.reason : String(error),
     }),
 );
 
@@ -494,8 +495,7 @@ const mediaObjectPrefix = (workspaceId: string, mediaAssetId: string): string =>
 /** Whether `objectKey` is one Peal gave out together with this media id. */
 export const isObjectKeyOfMedia = (
   objectKey: string,
-  workspaceId: string,
-  mediaAssetId: string,
+  { workspaceId, mediaAssetId }: { readonly workspaceId: string; readonly mediaAssetId: string },
 ): boolean =>
   isSafeMediaObjectKey(objectKey, workspaceId) &&
   objectKey.startsWith(mediaObjectPrefix(workspaceId, mediaAssetId));
@@ -590,7 +590,10 @@ const planMultipartUpload = (
     ),
   };
 
-  return { ...plan, partNumbers: Array.from({ length: partCountOf(plan) }, (_, i) => i + 1) };
+  return {
+    ...plan,
+    partNumbers: globalThis.Array.from({ length: partCountOf(plan) }, (_, index) => index + 1),
+  };
 };
 
 /** The requested parts, each once, with the exact length the file's plan gives them. */
@@ -628,7 +631,7 @@ const resolvePartLengths = (
 const validateCompletedParts = (
   input: CompleteMultipartUploadInput,
 ): Effect.Effect<void, MediaStorageError> => {
-  if (input.parts.length === 0) {
+  if (Array.isReadonlyArrayEmpty(input.parts)) {
     return Effect.fail(
       new MediaStorageError({
         reason: "At least one completed part with ETag is required to complete multipart upload",
@@ -775,7 +778,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
         region: config.s3Region,
       }).pipe(
         Effect.provide(s3Layer),
-        Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
+        Effect.mapError((error) => new MediaStorageError({ reason: String(error) })),
       );
       if (errors.length > 0) {
         return yield* new MediaStorageError({
@@ -810,14 +813,14 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
           region: config.s3Region,
         }).pipe(
           Effect.provide(fullS3Layer),
-          Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
+          Effect.mapError((error) => new MediaStorageError({ reason: String(error) })),
         );
 
         const keys = (listed.Contents ?? [])
           .map((item) => item.Key)
           .filter((key): key is string => typeof key === "string" && key.startsWith(prefix));
 
-        if (keys.length > 0) {
+        if (Array.isReadonlyArrayNonEmpty(keys)) {
           yield* deleteObjects(keys, prefix, fullS3Layer);
           deletedCount += keys.length;
         }
@@ -880,7 +883,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
         url: targetUrl,
       }).pipe(
         Effect.provide(s3Layer),
-        Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
+        Effect.mapError((error) => new MediaStorageError({ reason: String(error) })),
       );
 
       return url;
@@ -978,7 +981,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
         Effect.map((found) => Option.some(found.ContentLength)),
         Effect.catchTag("NotFound", () => Effect.succeed(Option.none<number | undefined>())),
         Effect.provide(s3ClientLayer),
-        Effect.mapError((err) => new MediaStorageUnavailableError({ reason: String(err) })),
+        Effect.mapError((error) => new MediaStorageUnavailableError({ reason: String(error) })),
       );
 
     const hasObject: MediaStorageShape["hasObject"] = Effect.fn(function* (input) {
@@ -1001,7 +1004,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
           Key: input.objectKey,
           MultipartUpload: {
             Parts: input.parts
-              .toSorted((a, b) => a.partNumber - b.partNumber)
+              .toSorted((left, right) => left.partNumber - right.partNumber)
               .map((part) => ({
                 ETag: part.etag,
                 PartNumber: part.partNumber,
@@ -1037,7 +1040,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
           region: config.s3Region,
         }).pipe(
           Effect.provide(s3ClientLayer),
-          Effect.mapError((err) => new MediaStorageUnavailableError({ reason: String(err) })),
+          Effect.mapError((error) => new MediaStorageUnavailableError({ reason: String(error) })),
         );
 
         return "rejected";
@@ -1060,7 +1063,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
         region: config.s3Region,
       }).pipe(
         Effect.provide(s3ClientLayer),
-        Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
+        Effect.mapError((error) => new MediaStorageError({ reason: String(error) })),
       );
 
       return { objectKey, publicUrl: publicUrlOf(encodeObjectKeyPath(objectKey)) };
@@ -1095,10 +1098,10 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
               ),
             ),
           ),
-          Effect.mapError((err) =>
-            Schema.is(MediaStorageError)(err)
-              ? err
-              : new MediaStorageUnavailableError({ reason: String(err) }),
+          Effect.mapError((error) =>
+            Schema.is(MediaStorageError)(error)
+              ? error
+              : new MediaStorageUnavailableError({ reason: String(error) }),
           ),
         );
       },

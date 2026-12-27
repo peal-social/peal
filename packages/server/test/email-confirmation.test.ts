@@ -24,10 +24,10 @@ const confirmationApp = (postgres: string | undefined) =>
     });
     const email = `inbox-${crypto.randomUUID().slice(0, 8)}@elsewhere.example`;
     const signUp = async (browser: TestBrowser, password: string) => {
-      const res = await browser.send("/api/auth/sign-up/email", {
+      const response = await browser.send("/api/auth/sign-up/email", {
         body: { email, name: "Synthetic Person", password },
       });
-      expect(res.status).toBe(200);
+      expect(response.status).toBe(200);
       expect((await browser.session()).authenticated).toBe(false);
     };
     const signIn = async (browser: TestBrowser, password: string) =>
@@ -56,11 +56,11 @@ const suite = (postgres: string | undefined) => {
     Effect.gen(function* () {
       const { app } = yield* confirmationApp(postgres);
       yield* Effect.promise(async () => {
-        const res = await app
+        const response = await app
           .newBrowser()
           .send("/api/auth/callback/google?code=synthetic&state=expired");
-        expect(res.status).toBe(302);
-        expect(res.headers.get("location")).toBe(`${APP_URL}/login?error=state_mismatch`);
+        expect(response.status).toBe(302);
+        expect(response.headers.get("location")).toBe(`${APP_URL}/login?error=state_mismatch`);
       });
     }).pipe(Effect.scoped),
   );
@@ -221,10 +221,10 @@ const suite = (postgres: string | undefined) => {
         expect(await openExpired()).toBe(`${APP_URL}/?error=TOKEN_EXPIRED`);
 
         const askForLink = async (body: Readonly<Record<string, string>>) => {
-          const res = await browser.send("/api/auth/send-verification-email", {
+          const response = await browser.send("/api/auth/send-verification-email", {
             body: { email, ...body },
           });
-          expect(res.status).toBe(200);
+          expect(response.status).toBe(200);
         };
         await askForLink({});
         expect(await openExpired()).toBe(`${APP_URL}/?error=TOKEN_EXPIRED`);

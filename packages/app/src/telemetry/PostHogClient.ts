@@ -95,6 +95,7 @@ const VISITOR_ROUTE_RE = /^\/(?:api\/public\/)?(?:review|connect|invite)(?:\/|$)
 const INLINE_SENSITIVE_ROUTE_RE =
   /\/(api\/public\/)?(review|connect|invite)\/[^/\s"'<>?#);]+(?:[?#][^\s"'<>);]*)?/gu;
 const MAX_SCRUB_DEPTH = 16;
+
 const POSTHOG_URL_PROPERTY_KEYS = new Set([
   "$current_url",
   "$el_attr__href",

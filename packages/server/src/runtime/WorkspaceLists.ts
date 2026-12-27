@@ -59,10 +59,12 @@ const ListCommand = Schema.Union([
   ProposeAdChange,
   RegisterWebhookEndpoint,
 ]);
+
 const isListCommand = Schema.is(ListCommand);
 
 // What each list has to say about how full it is, as the views store it.
 const Entries = Schema.Record(Schema.String, Schema.ObjectKeyword);
+
 const isStoredAdAccounts = Schema.is(
   Schema.Struct({
     accounts: Schema.Record(
@@ -75,6 +77,7 @@ const isStoredAdAccounts = Schema.is(
     ),
   }),
 );
+
 const storedBatches = Schema.decodeUnknownOption(
   Schema.toCodecJson(
     Schema.Struct({
@@ -85,13 +88,17 @@ const storedBatches = Schema.decodeUnknownOption(
     }),
   ),
 );
+
 const storedEndpoints = Schema.decodeUnknownOption(Schema.Struct({ endpoints: Entries }));
+
 const storedInvitations = Schema.decodeUnknownOption(
   Schema.toCodecJson(
     Schema.Struct({ invitations: Schema.Record(Schema.String, PendingInvitation) }),
   ),
 );
+
 const storedKeys = Schema.decodeUnknownOption(Schema.Struct({ apiKeys: Entries }));
+
 const storedLinks = Schema.decodeUnknownOption(
   Schema.toCodecJson(
     Schema.Struct({
@@ -102,6 +109,7 @@ const storedLinks = Schema.decodeUnknownOption(
     }),
   ),
 );
+
 const isStoredProposals = Schema.is(
   Schema.Struct({
     proposals: Schema.Record(Schema.String, Schema.Struct({ status: AdChangeStatus })),
@@ -123,7 +131,16 @@ interface TargetList {
 }
 
 const ownerAccess = (workspaceId: WorkspaceId) => requireHumanOwner(workspaceId, "add to a list");
-const reasonOf = (max: number, entries: string, wayOut: string): string =>
+
+const reasonOf = ({
+  max,
+  entries,
+  wayOut,
+}: {
+  readonly max: number;
+  readonly entries: string;
+  readonly wayOut: string;
+}): string =>
   `This workspace already has ${String(max)} ${entries}. ${wayOut} some of them, then try again.`;
 
 const targetListOf = (command: typeof ListCommand.Type): TargetList =>
@@ -153,7 +170,11 @@ const targetListOf = (command: typeof ListCommand.Type): TargetList =>
           }),
           (link) => isOpenConnectLink(link, now),
         ),
-      reason: reasonOf(maxOpenConnectLinks, "open connect links", "Revoke"),
+      reason: reasonOf({
+        max: maxOpenConnectLinks,
+        entries: "open connect links",
+        wayOut: "Revoke",
+      }),
       view: WorkspaceConnections.viewName,
     }),
     CreateReviewBatch: ({ reviewBatchId, workspaceId }): TargetList => ({
@@ -168,7 +189,11 @@ const targetListOf = (command: typeof ListCommand.Type): TargetList =>
           }),
           (batch) => isOpenReviewBatch(batch, now),
         ),
-      reason: reasonOf(maxOpenReviewBatches, "open review links", "Revoke"),
+      reason: reasonOf({
+        max: maxOpenReviewBatches,
+        entries: "open review links",
+        wayOut: "Revoke",
+      }),
       view: WorkspaceReviews.viewName,
     }),
     InviteMember: ({ invitationId, workspaceId }): TargetList => ({
@@ -187,7 +212,7 @@ const targetListOf = (command: typeof ListCommand.Type): TargetList =>
             return expiresAt !== null && DateTime.isGreaterThan(expiresAt, now);
           },
         ),
-      reason: reasonOf(maxOpenInvitations, "open invitations", "Revoke"),
+      reason: reasonOf({ max: maxOpenInvitations, entries: "open invitations", wayOut: "Revoke" }),
       view: WorkspaceMembers.viewName,
     }),
     IssueApiKey: ({ apiKeyId, workspaceId }): TargetList => ({
@@ -196,7 +221,7 @@ const targetListOf = (command: typeof ListCommand.Type): TargetList =>
       max: maxApiKeys,
       open: (state) =>
         Option.match(storedKeys(state), { onNone: () => ({}), onSome: (view) => view.apiKeys }),
-      reason: reasonOf(maxApiKeys, "API keys", "Revoke"),
+      reason: reasonOf({ max: maxApiKeys, entries: "API keys", wayOut: "Revoke" }),
       view: WorkspaceKeys.viewName,
     }),
     ProposeAdChange: (proposal): TargetList => ({
@@ -219,7 +244,11 @@ const targetListOf = (command: typeof ListCommand.Type): TargetList =>
           onNone: () => ({}),
           onSome: (view) => view.endpoints,
         }),
-      reason: reasonOf(maxWebhookEndpoints, "webhook endpoints", "Remove"),
+      reason: reasonOf({
+        max: maxWebhookEndpoints,
+        entries: "webhook endpoints",
+        wayOut: "Remove",
+      }),
       view: WorkspaceWebhooks.viewName,
     }),
   });
@@ -234,17 +263,17 @@ export const requireRoomInList = (
   command: Command,
 ): Effect.Effect<void, WorkspaceListFull> =>
   Effect.gen(function* () {
-    const actor = yield* Effect.serviceOption(CurrentActor);
-    if (!isListCommand(command) || Option.isNone(actor)) {
+    const maybeActor = yield* Effect.serviceOption(CurrentActor);
+    if (!isListCommand(command) || Option.isNone(maybeActor)) {
       return;
     }
 
     const { access, id, isTooLong, max, open, reason, view } = targetListOf(command);
-    const allowed = yield* access.pipe(
-      Effect.provideService(CurrentActor, actor.value),
+    const maybeAccess = yield* access.pipe(
+      Effect.provideService(CurrentActor, maybeActor.value),
       Effect.option,
     );
-    if (Option.isNone(allowed)) {
+    if (Option.isNone(maybeAccess)) {
       return;
     }
 

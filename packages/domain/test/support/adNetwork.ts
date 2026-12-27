@@ -44,6 +44,7 @@ const paidPlan: MemberEntitlements = {
   activeSocialAccountCount: 0,
   maxSocialAccounts: null,
 };
+
 const freePlan: MemberEntitlements = { ...paidPlan, maxSocialAccounts: 3 };
 
 /** A whole month is left for an owner's decision, unless a test says otherwise. */
@@ -51,14 +52,17 @@ export const owner = humanMember(workspaceId, ownerId, "owner", true, {
   entitlements: paidPlan,
   remainingDaysInMonth: 31,
 });
+
 export const ownerOnFreePlan = humanMember(workspaceId, ownerId, "owner", true, {
   entitlements: freePlan,
   remainingDaysInMonth: 31,
 });
+
 export const ownerOnLastDayOfMonth = humanMember(workspaceId, ownerId, "owner", true, {
   entitlements: paidPlan,
   remainingDaysInMonth: 1,
 });
+
 export const agent = apiKeyMember(workspaceId, ownerId, "owner", agentKeyId, [
   "ads:read",
   "ads:propose",

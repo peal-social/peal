@@ -1426,7 +1426,7 @@ export const makeEmptyWorkspaceSnapshot = (input?: {
 }): WorkspaceSnapshot => {
   const hasExplicitWorkspace =
     input?.workspaceId !== undefined && input.workspaceId.trim().length > 0;
-  const ws = hasExplicitWorkspace
+  const workspace = hasExplicitWorkspace
     ? makeEmptyWorkspaceRecord({
         id: input.workspaceId,
         ...(input.workspaceName !== undefined ? { name: input.workspaceName } : {}),
@@ -1440,7 +1440,7 @@ export const makeEmptyWorkspaceSnapshot = (input?: {
   return {
     account: {
       avatarInitials: initials,
-      defaultWorkspaceSlug: ws?.slug ?? "",
+      defaultWorkspaceSlug: workspace?.slug ?? "",
       email: input?.email ?? "",
       githubConnected: false,
       githubHandle: "",
@@ -1458,8 +1458,8 @@ export const makeEmptyWorkspaceSnapshot = (input?: {
       },
       sessions: [],
     },
-    activeWorkspaceId: ws?.id ?? "",
-    workspaces: ws !== null ? [ws] : [],
+    activeWorkspaceId: workspace?.id ?? "",
+    workspaces: workspace !== null ? [workspace] : [],
   };
 };
 

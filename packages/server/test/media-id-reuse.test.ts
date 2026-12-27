@@ -32,23 +32,32 @@ describe("a media id is never given to another file", () => {
             yield* store.saveMediaAsset(asset);
             const send = (
               command: string,
-              commandId: string,
-              input: Record<string, string | number>,
+              {
+                commandId,
+                input,
+              }: { readonly commandId: string; readonly input: Record<string, string | number> },
             ) =>
               server
-                .request("POST", `/v1/${command}`, apiKey, {
-                  commandId,
-                  consistency: "strong",
-                  input: { ...input, workspaceId: wsId },
+                .request(`/v1/${command}`, {
+                  body: {
+                    commandId,
+                    consistency: "strong",
+                    input: { ...input, workspaceId: wsId },
+                  },
+                  key: apiKey,
+                  method: "POST",
                 })
                 .pipe(Effect.map((response) => response.status));
             const reserve = (commandId: string, storageKey: string) =>
-              send("ReserveMediaUpload", commandId, {
-                byteSize: 9,
-                contentType: "image/png",
-                fileName: "other.png",
-                mediaId: "med_first",
-                storageKey,
+              send("ReserveMediaUpload", {
+                commandId,
+                input: {
+                  byteSize: 9,
+                  contentType: "image/png",
+                  fileName: "other.png",
+                  mediaId: "med_first",
+                  storageKey,
+                },
               });
             const otherKey = `workspaces/${wsId}/media/med_second/other.png`;
 
@@ -62,7 +71,10 @@ describe("a media id is never given to another file", () => {
 
             // The upload's own key is accepted, and names the same file again.
             const same = yield* reserve("c2", asset.objectKey);
-            const deleted = yield* send("DeleteMediaAsset", "d1", { mediaId: "med_first" });
+            const deleted = yield* send("DeleteMediaAsset", {
+              commandId: "d1",
+              input: { mediaId: "med_first" },
+            });
             const afterDelete = yield* current;
             expect([same, deleted, afterDelete]).toEqual([200, 200, null]);
 

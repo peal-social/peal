@@ -3,22 +3,22 @@ import { allSocialPlatforms } from "@peal/shared/Platforms";
 import type { PealActionMenuItem } from "@peal/ui/app";
 import {
   cx,
-  PealActionMenu,
-  PealBadge,
-  PealButton,
-  PealEmptyState,
-  PealIcon,
+  pealActionMenu,
+  pealBadge,
+  pealButton,
+  pealEmptyState,
+  pealIcon,
   pealIcons,
-  PealPlatformIcon,
-  PealSelect,
-  PealSettingsGroup,
-  PealSettingsGroupItem,
-  PealSettingsGroupRow,
-  PealTable,
+  pealPlatformIcon,
+  pealSelect,
+  pealSettingsGroup,
+  pealSettingsGroupItem,
+  pealSettingsGroupRow,
+  pealTable,
   pealTableRowClass,
-  PealSegmented,
-  PealTabs,
-  PealToolbar,
+  pealSegmented,
+  pealTabs,
+  pealToolbar,
   socialPlatformMeta,
 } from "@peal/ui/app";
 import * as Array from "effect/Array";
@@ -57,8 +57,8 @@ import type {
 } from "../../state/WorkspaceData.ts";
 import type { ComposerViewOptions } from "../composer/ComposerView.ts";
 import {
-  ComposerStickyFooter,
-  ComposerView,
+  composerStickyFooter,
+  composerView,
   evaluateComposerFromOptions,
 } from "../composer/ComposerView.ts";
 import { resolveReviewParts } from "../review/ExternalReviewView.ts";
@@ -118,7 +118,7 @@ const resolveCalendarTodayKey = (useCurrentDate: boolean, timezone: string): str
     : DateTime.toEpochMillis(DateTime.makeUnsafe("2026-12-16T12:00:00Z"));
   const todayParts = zonedPartsOfEpochMs(anchorMs, timezone);
 
-  return formatDateKey(todayParts.year, todayParts.month, todayParts.day);
+  return formatDateKey(todayParts);
 };
 
 const parseCalendarTodayParts = (todayDateKey: string) => {
@@ -153,22 +153,17 @@ const parseCalendarTodayParts = (todayDateKey: string) => {
 
 const computeWeekModel = (offsetWeeks: number, todayDateKey: string) => {
   const todayParts = parseCalendarTodayParts(todayDateKey);
-  const monday = addCalendarDays(
-    todayParts.year,
-    todayParts.month,
-    todayParts.day,
-    -((todayParts.weekDay + 6) % 7) + offsetWeeks * 7,
-  );
+  const monday = addCalendarDays(todayParts, -((todayParts.weekDay + 6) % 7) + offsetWeeks * 7);
 
-  const days = DAY_ORDER.map((day, idx) => {
-    const date = addCalendarDays(monday.year, monday.month, monday.day, idx);
+  const days = DAY_ORDER.map((day, index) => {
+    const date = addCalendarDays(monday, index);
     const isToday =
       date.year === todayParts.year &&
       date.month === todayParts.month &&
       date.day === todayParts.day;
 
     return {
-      dateKey: formatDateKey(date.year, date.month, date.day),
+      dateKey: formatDateKey(date),
       dateNumber: String(date.day),
       day,
       isToday,
@@ -196,7 +191,7 @@ const computeWeekModel = (offsetWeeks: number, todayDateKey: string) => {
 const weekOffsetOf = (dateKey: string, todayDateKey: string): number => {
   const mondayMsOf = (key: string): number => {
     const { day, month, weekDay, year } = parseCalendarTodayParts(key);
-    const monday = addCalendarDays(year, month, day, -((weekDay + 6) % 7));
+    const monday = addCalendarDays({ day, month, year }, -((weekDay + 6) % 7));
 
     return DateTime.toEpochMillis(
       DateTime.makeUnsafe({ day: monday.day, month: monday.month, year: monday.year }),
@@ -226,33 +221,33 @@ const computeMonthModel = (offsetMonths: number, todayDateKey: string) => {
     readonly isToday: boolean;
     readonly key: string;
   }[] = [
-    ...globalThis.Array.from({ length: leadingBlanks }, (_, idx) => ({
+    ...globalThis.Array.from({ length: leadingBlanks }, (_, index) => ({
       dateKey: null,
       dateNumber: null,
-      dayOfWeek: DAY_ORDER[idx % 7] ?? "Mon",
+      dayOfWeek: DAY_ORDER[index % 7] ?? "Mon",
       isToday: false,
-      key: `blank-lead-${String(idx)}`,
+      key: `blank-lead-${String(index)}`,
     })),
-    ...globalThis.Array.from({ length: totalDays }, (_, idx) => {
-      const dateNumber = idx + 1;
-      const dayOfWeek = DAY_ORDER[(leadingBlanks + idx) % 7] ?? "Mon";
+    ...globalThis.Array.from({ length: totalDays }, (_, index) => {
+      const dateNumber = index + 1;
+      const dayOfWeek = DAY_ORDER[(leadingBlanks + index) % 7] ?? "Mon";
       const isToday =
         year === todayParts.year && month === todayParts.month && dateNumber === todayParts.day;
 
       return {
-        dateKey: formatDateKey(year, month, dateNumber),
+        dateKey: formatDateKey({ day: dateNumber, month, year }),
         dateNumber,
         dayOfWeek,
         isToday,
         key: `day-${String(year)}-${String(month)}-${String(dateNumber)}`,
       };
     }),
-    ...globalThis.Array.from({ length: trailingBlanks }, (_, idx) => ({
+    ...globalThis.Array.from({ length: trailingBlanks }, (_, index) => ({
       dateKey: null,
       dateNumber: null,
-      dayOfWeek: DAY_ORDER[(leadingBlanks + totalDays + idx) % 7] ?? "Sun",
+      dayOfWeek: DAY_ORDER[(leadingBlanks + totalDays + index) % 7] ?? "Sun",
       isToday: false,
-      key: `blank-trail-${String(idx)}`,
+      key: `blank-trail-${String(index)}`,
     })),
   ];
 
@@ -459,7 +454,7 @@ const renderCalendarToolbar = <M>(
               })
               .class(calendarStepClass)
               .on("click", config.onCalendarStep(-1))
-              .children(PealIcon(h, pealIcons.chevronLeft, "h-4 w-4")),
+              .children(pealIcon(h, pealIcons.chevronLeft, "h-4 w-4")),
             h.button
               .attrs({
                 "aria-label": `Next ${config.range}`,
@@ -468,8 +463,8 @@ const renderCalendarToolbar = <M>(
               })
               .class(calendarStepClass)
               .on("click", config.onCalendarStep(1))
-              .children(PealIcon(h, pealIcons.chevronRight, "h-4 w-4")),
-            PealButton(h, {
+              .children(pealIcon(h, pealIcons.chevronRight, "h-4 w-4")),
+            pealButton(h, {
               children: ["Today"],
               onPress: config.onCalendarStep(0),
               size: "sm",
@@ -479,7 +474,7 @@ const renderCalendarToolbar = <M>(
     ),
     h.div.class("flex items-center gap-4 text-sm text-gray-500 dark:text-obsidian-400").children(
       h.span.class("max-sm:hidden").children(config.timezone),
-      PealSegmented(h, {
+      pealSegmented(h, {
         ariaLabel: "Calendar range",
         items: [
           { children: ["Week"], id: "week" },
@@ -537,7 +532,7 @@ const renderPostCardReview = <M>(h: Html.H<M>, post: SamplePost, review: PostRev
       shared: review.shared,
       targets: review.targets,
     }),
-    review.missingMedia.length > 0 &&
+    Array.isReadonlyArrayNonEmpty(review.missingMedia) &&
       h.p
         .class("text-xs text-red-700 dark:text-red-300")
         .children(
@@ -586,7 +581,7 @@ const renderPostFailure = <M>(h: Html.H<M>, actions: PublishRowActions<M>, post:
   h.div.class("flex flex-wrap items-center justify-between gap-3 px-4 pb-3 text-sm").children(
     h.p.class("text-red-600 dark:text-red-400").children(failureReasonOf(post)),
     post.canRetry !== false &&
-      PealButton(h, {
+      pealButton(h, {
         children: ["Retry"],
         onPress: actions.onRetryFailedPost(post.id),
         size: "sm",
@@ -607,15 +602,15 @@ const renderPostDecision = <M>(
     renderFirstComment(h, post, connections),
     actions.onReviewPost !== undefined &&
       h.div.class("flex flex-wrap items-center gap-2").children(
-        PealButton(h, {
+        pealButton(h, {
           children: ["Approve"],
-          disabled: review.missingMedia.length > 0,
+          disabled: Array.isReadonlyArrayNonEmpty(review.missingMedia),
           focusableWhenDisabled: true,
           onPress: actions.onReviewPost(post.id, "approved"),
           size: "sm",
           variant: "primary",
         }),
-        PealButton(h, {
+        pealButton(h, {
           children: ["Request changes"],
           onPress: actions.onReviewPost(post.id, "changesRequested"),
           size: "sm",
@@ -676,7 +671,7 @@ const PUBLISH_GRID_CLASS =
 /** States that need someone get a badge. The rest is plain text. */
 const renderPostStatus = <M>(h: Html.H<M>, post: SamplePost) =>
   post.status === "failed" || post.status === "inReview"
-    ? PealBadge(h, {
+    ? pealBadge(h, {
         label: statusLabel[post.status],
         tone: post.status === "failed" ? "danger" : "lavender",
       })
@@ -688,7 +683,7 @@ const renderPostStatus = <M>(h: Html.H<M>, post: SamplePost) =>
             h.span
               .attr("title", post.liveVerifiedNote ?? "Live verified")
               .children(
-                PealIcon(h, pealIcons.check, "h-3.5 w-3.5"),
+                pealIcon(h, pealIcons.check, "h-3.5 w-3.5"),
                 h.span.class("sr-only").children("Live verified"),
               ),
         );
@@ -708,7 +703,7 @@ const renderPlatformIcons = <M>(
           role: "img",
           title: socialPlatformMeta[platform].label,
         })
-        .children(PealPlatformIcon(h, platform)),
+        .children(pealPlatformIcon(h, platform)),
     ),
   );
 
@@ -733,7 +728,7 @@ const renderLazyPostRow = <M>(
         .on("click", actions.onOpenPost(post.id))
         .children(post.title),
       h.div.class("order-last flex justify-end").children(
-        PealActionMenu(h, {
+        pealActionMenu(h, {
           ariaLabel: `Actions for ${post.title}`,
           items: buildPostMenuItems(actions, post),
           // Two posts can have the same title.
@@ -785,7 +780,7 @@ const renderLazyPostTable = <M>(
 ) => {
   const visible = selectListWindow(sorted, visibleCount, pinnedPostId);
 
-  return PealTable(h, {
+  return pealTable(h, {
     children: visible.map((post) => {
       const isInReview = post.status === "inReview";
 
@@ -810,7 +805,7 @@ const renderLazyPostTable = <M>(
     ...(visible.length < sorted.length && onLoadMore !== undefined
       ? {
           footer: [
-            PealButton(h, {
+            pealButton(h, {
               children: [showMoreLabel(visible.length, sorted.length)],
               key: "publish-show-more",
               onPress: onLoadMore,
@@ -842,7 +837,9 @@ const selectVisiblePosts = memoizeLast(
       }
 
       if (query.length > 0) {
-        const platformText = post.platforms.map((p) => socialPlatformMeta[p].label).join(" ");
+        const platformText = post.platforms
+          .map((platform) => socialPlatformMeta[platform].label)
+          .join(" ");
         const haystack = `${post.title} ${post.text} ${platformText} ${statusLabel[post.status]}`;
 
         if (!haystack.toLowerCase().includes(query)) {
@@ -931,7 +928,7 @@ const renderLazyCalendarWeek = <M>(
                     "inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-gray-200/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-obsidian-700",
                   )
                   .on("click", onCreateForDate(dateKey))
-                  .children(PealIcon(h, pealIcons.plus, "h-3.5 w-3.5")),
+                  .children(pealIcon(h, pealIcons.plus, "h-3.5 w-3.5")),
               ),
               dayPosts.length > 0 &&
                 h.div.class("mt-2 space-y-2 lg:mt-0").children(
@@ -1063,7 +1060,7 @@ const renderQueueSlot = <M>(
             "relative inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-200 hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 dark:text-obsidian-300 dark:hover:bg-obsidian-600 dark:hover:text-white",
           )
           .on("click", onRemove(slot.dayOfWeek, slot.time))
-          .children(PealIcon(h, pealIcons.x, "h-3 w-3")),
+          .children(pealIcon(h, pealIcons.x, "h-3 w-3")),
     );
 };
 
@@ -1074,7 +1071,7 @@ const renderQueueSlotForm = <M>(h: Html.H<M>, options: PublishViewOptions<M>, on
   const hint = resolveQueueSlotHint(options.queueSlots ?? [], dayDraft, timeDraft.trim());
 
   return h.div.class("flex flex-wrap items-center gap-2").children(
-    PealSelect(h, {
+    pealSelect(h, {
       className: "w-24",
       hideLabel: true,
       id: "queue-slot-day",
@@ -1086,7 +1083,7 @@ const renderQueueSlotForm = <M>(h: Html.H<M>, options: PublishViewOptions<M>, on
           ? onChangeQueueSlotDay(parsed)
           : undefined;
       },
-      options: QUEUE_DAY_LABELS.map((label, idx) => ({ label, value: String(idx) })),
+      options: QUEUE_DAY_LABELS.map((label, index) => ({ label, value: String(index) })),
       value: String(dayDraft),
     }),
     h.input
@@ -1104,7 +1101,7 @@ const renderQueueSlotForm = <M>(h: Html.H<M>, options: PublishViewOptions<M>, on
       .on("input", ({ value }) =>
         onChangeQueueSlotTime !== undefined ? onChangeQueueSlotTime(value) : undefined,
       ),
-    PealButton(h, {
+    pealButton(h, {
       children: ["Add slot"],
       disabled: hint !== null,
       focusableWhenDisabled: true,
@@ -1122,9 +1119,9 @@ const renderQueueSlotForm = <M>(h: Html.H<M>, options: PublishViewOptions<M>, on
 const renderQueueScheduleGroup = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => {
   const slots = options.queueSlots ?? [];
 
-  return PealSettingsGroup(h, {
+  return pealSettingsGroup(h, {
     children: [
-      PealSettingsGroupRow(h, {
+      pealSettingsGroupRow(h, {
         children: [
           slots.length > 0 &&
             h.ul
@@ -1159,11 +1156,11 @@ const renderReviewBatchesGroup = <M>(h: Html.H<M>, options: PublishViewOptions<M
   if (batches.length === 0) {
     return onShareReviewBatch === undefined
       ? null
-      : PealSettingsGroup(h, {
+      : pealSettingsGroup(h, {
           children: [
-            PealSettingsGroupItem(h, {
+            pealSettingsGroupItem(h, {
               children: [
-                PealButton(h, {
+                pealButton(h, {
                   children: ["Create link"],
                   onPress: onShareReviewBatch,
                   size: "sm",
@@ -1181,14 +1178,14 @@ const renderReviewBatchesGroup = <M>(h: Html.H<M>, options: PublishViewOptions<M
         });
   }
 
-  return PealSettingsGroup(h, {
+  return pealSettingsGroup(h, {
     children: batches.map((batch) =>
-      PealSettingsGroupItem(h, {
+      pealSettingsGroupItem(h, {
         children: [
           // A completed batch's link still opens until it expires.
           batch.status !== "revoked" &&
             onRevokeReviewBatch !== undefined &&
-            PealButton(h, {
+            pealButton(h, {
               ariaLabel: `Revoke ${batch.title}`,
               children: ["Revoke"],
               onPress: onRevokeReviewBatch(batch.id),
@@ -1271,7 +1268,7 @@ const renderSentPostFooter = <M>(h: Html.H<M>, options: PublishViewOptions<M>, p
       "flex shrink-0 justify-end border-t border-gray-200 bg-white px-5 py-2.5 sm:py-3.5 md:px-8 dark:border-obsidian-800 dark:bg-obsidian-900",
     )
     .children(
-      PealButton(h, {
+      pealButton(h, {
         children: ["Duplicate as draft"],
         onPress: options.onDuplicatePost(post.id),
         size: "sm",
@@ -1338,7 +1335,7 @@ const renderComposerDrawerContent = <M>(
                       )
                       .on("click", options.onCloseComposer),
                   )
-                  .children(PealIcon(h, pealIcons.x, "h-4 w-4")),
+                  .children(pealIcon(h, pealIcons.x, "h-4 w-4")),
               ),
             h.div
               .class(
@@ -1346,11 +1343,11 @@ const renderComposerDrawerContent = <M>(
               )
               .children(
                 sentPost === undefined
-                  ? ComposerView(h, options.composer, composerEvaluation)
+                  ? composerView(h, options.composer, composerEvaluation)
                   : renderSentPost(h, options, sentPost),
               ),
             sentPost === undefined
-              ? ComposerStickyFooter(h, options.composer, composerEvaluation)
+              ? composerStickyFooter(h, options.composer, composerEvaluation)
               : renderSentPostFooter(h, options, sentPost),
           ),
       ),
@@ -1358,8 +1355,8 @@ const renderComposerDrawerContent = <M>(
 };
 
 const renderPublishToolbar = <M>(h: Html.H<M>, options: PublishViewOptions<M>) =>
-  PealToolbar(h, {
-    ...(options.viewMode === "queue" || options.posts.length === 0
+  pealToolbar(h, {
+    ...(options.viewMode === "queue" || Array.isReadonlyArrayEmpty(options.posts)
       ? {}
       : {
           filters: [
@@ -1414,7 +1411,7 @@ const renderPublishToolbar = <M>(h: Html.H<M>, options: PublishViewOptions<M>) =
           },
         }),
     leading: [
-      PealTabs(h, {
+      pealTabs(h, {
         active: options.viewMode,
         ariaLabel: "Publish view",
         items: [
@@ -1477,76 +1474,78 @@ const renderLazyCalendarMonth = <M>(
     }),
     // Mobile agenda view (< sm) so every post in the month is readable with title, time, status, and platforms
     h.div.class("space-y-3 sm:hidden").children(
-      agendaDays.length === 0
-        ? h.div
+      Array.match(agendaDays, {
+        onEmpty: () =>
+          h.div
             .class(
               "flex flex-col items-start gap-3 rounded-2xl border border-gray-200 bg-white dark:border-obsidian-700 dark:bg-obsidian-900 p-4",
             )
             .children(
               h.p.class("text-sm text-muted-foreground").children("No posts scheduled this month."),
-              PealButton(h, {
+              pealButton(h, {
                 children: ["Schedule a post"],
                 onPress: onCreateForDate(mobileScheduleDateKey),
                 size: "sm",
                 variant: "secondary",
               }),
-            )
-        : [
-            ...agendaDays.map((day) =>
-              h.section
-                .key(`agenda-${day.dateKey}`)
-                .class(
-                  "overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-obsidian-700 dark:bg-obsidian-900",
-                )
-                .children(
-                  h.header
-                    .class(
-                      "flex items-center justify-between border-b border-border bg-gray-50/70 px-4 py-2 dark:bg-obsidian-950/40",
-                    )
-                    .children(
-                      h.div
-                        .class("flex items-center gap-2")
-                        .children(
-                          h.h3
-                            .class("text-xs font-medium tabular-nums text-foreground")
-                            .children(`${day.dayOfWeek}, ${shortMonth} ${String(day.dateNumber)}`),
-                          day.isToday && PealBadge(h, { label: "Today", tone: "blue" }),
-                        ),
-                      h.button
-                        .attrs({
-                          "aria-label": `Schedule post on ${day.dateKey}`,
-                          "data-slot": "icon-button",
-                          type: "button",
-                        })
-                        .class(
-                          "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-gray-200/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-obsidian-700",
-                        )
-                        .on("click", onCreateForDate(day.dateKey))
-                        .children(PealIcon(h, pealIcons.plus, "h-3.5 w-3.5")),
-                    ),
-                  h.div.class("divide-y divide-border").children(
-                    day.posts.map((post) =>
-                      renderCalendarDayPostCard(h, {
-                        key: `agenda-post-${day.dateKey}-${post.id}`,
-                        onOpenPost,
-                        platformKeyPrefix: `agenda-plat-${post.id}`,
-                        post,
-                        timezone,
-                        variant: "agenda",
-                      }),
-                    ),
+            ),
+        onNonEmpty: () => [
+          ...agendaDays.map((day) =>
+            h.section
+              .key(`agenda-${day.dateKey}`)
+              .class(
+                "overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-obsidian-700 dark:bg-obsidian-900",
+              )
+              .children(
+                h.header
+                  .class(
+                    "flex items-center justify-between border-b border-border bg-gray-50/70 px-4 py-2 dark:bg-obsidian-950/40",
+                  )
+                  .children(
+                    h.div
+                      .class("flex items-center gap-2")
+                      .children(
+                        h.h3
+                          .class("text-xs font-medium tabular-nums text-foreground")
+                          .children(`${day.dayOfWeek}, ${shortMonth} ${String(day.dateNumber)}`),
+                        day.isToday && pealBadge(h, { label: "Today", tone: "blue" }),
+                      ),
+                    h.button
+                      .attrs({
+                        "aria-label": `Schedule post on ${day.dateKey}`,
+                        "data-slot": "icon-button",
+                        type: "button",
+                      })
+                      .class(
+                        "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-gray-200/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-obsidian-700",
+                      )
+                      .on("click", onCreateForDate(day.dateKey))
+                      .children(pealIcon(h, pealIcons.plus, "h-3.5 w-3.5")),
+                  ),
+                h.div.class("divide-y divide-border").children(
+                  day.posts.map((post) =>
+                    renderCalendarDayPostCard(h, {
+                      key: `agenda-post-${day.dateKey}-${post.id}`,
+                      onOpenPost,
+                      platformKeyPrefix: `agenda-plat-${post.id}`,
+                      post,
+                      timezone,
+                      variant: "agenda",
+                    }),
                   ),
                 ),
-            ),
-            h.div.class("pt-1").children(
-              PealButton(h, {
-                children: ["Schedule a post"],
-                onPress: onCreateForDate(mobileScheduleDateKey),
-                size: "sm",
-                variant: "secondary",
-              }),
-            ),
-          ],
+              ),
+          ),
+          h.div.class("pt-1").children(
+            pealButton(h, {
+              children: ["Schedule a post"],
+              onPress: onCreateForDate(mobileScheduleDateKey),
+              size: "sm",
+              variant: "secondary",
+            }),
+          ),
+        ],
+      }),
     ),
     // Desktop 7-column calendar grid (sm and up)
     h.div
@@ -1604,7 +1603,7 @@ const renderLazyCalendarMonth = <M>(
                       "inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover/cell:opacity-100 hover:bg-gray-200/70 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:hidden pointer-coarse:opacity-100 dark:hover:bg-obsidian-700",
                     )
                     .on("click", onCreateForDate(cellDateKey))
-                    .children(PealIcon(h, pealIcons.plus, "h-3 w-3")),
+                    .children(pealIcon(h, pealIcons.plus, "h-3 w-3")),
                 ),
                 ...matchingPosts.slice(0, 3).map((post) =>
                   h.button
@@ -1650,15 +1649,15 @@ const renderEmptyPosts = <M>(
   options: PublishViewOptions<M>,
   hasActiveFilters: boolean,
 ) =>
-  PealEmptyState(h, {
+  pealEmptyState(h, {
     action: [
       hasActiveFilters
-        ? PealButton(h, {
+        ? pealButton(h, {
             children: ["Clear filters"],
             onPress: options.onClearFilters,
             variant: "secondary",
           })
-        : PealButton(h, {
+        : pealButton(h, {
             children: ["New post"],
             onPress: options.onCreatePost,
             variant: "secondary",
@@ -1740,7 +1739,7 @@ const renderPostList = <M>(
 };
 
 /** Publish: the posts as a list or a calendar, the weekly queue, and the composer drawer. */
-export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => {
+export const publishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => {
   const query = options.searchQuery.trim().toLowerCase();
   const sorted = selectVisiblePosts(
     options.posts,

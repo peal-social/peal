@@ -29,7 +29,7 @@ const startServer = (workspaceId: string, config: typeof withS3 | typeof without
       workspaceId,
     }).pipe(Effect.provide(server.services));
     const start = <S extends Schema.Decoder<unknown>>(path: string, body: Schema.Json, schema: S) =>
-      server.request("POST", path, apiKey, body).pipe(
+      server.request(path, { body, key: apiKey, method: "POST" }).pipe(
         Effect.flatMap((response) => Effect.promise(() => response.json())),
         Effect.flatMap(Schema.decodeUnknownEffect(schema)),
       );
@@ -122,9 +122,9 @@ describe("the files kept in the server's memory", () => {
 
   it("make room for a workspace's next file by dropping its own oldest ones", () => {
     const half = MAX_LOCAL_MEDIA_WORKSPACE_BYTES / 2;
-    putLocalMedia("ws_quiet", "med_1", file(1));
+    putLocalMedia({ workspaceId: "ws_quiet", mediaAssetId: "med_1", entry: file(1) });
     for (const id of ["med_1", "med_2", "med_3"]) {
-      putLocalMedia("ws_busy", id, file(half));
+      putLocalMedia({ workspaceId: "ws_busy", mediaAssetId: id, entry: file(half) });
     }
 
     expect(["med_1", "med_2", "med_3"].filter(isKept("ws_busy"))).toEqual(["med_2", "med_3"]);
@@ -138,7 +138,7 @@ describe("the files kept in the server's memory", () => {
     const full = Math.floor(MAX_LOCAL_MEDIA_TOTAL_BYTES / perWorkspace);
     const workspaces = Array.from({ length: full + 1 }, (_, index) => `ws_full_${String(index)}`);
     for (const workspaceId of workspaces) {
-      putLocalMedia(workspaceId, "med_1", file(perWorkspace));
+      putLocalMedia({ workspaceId, mediaAssetId: "med_1", entry: file(perWorkspace) });
     }
 
     const kept = workspaces.filter((id) => getLocalMedia(id, "med_1") !== undefined);

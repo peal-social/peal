@@ -383,7 +383,11 @@ describe("Accounts over the plan limit", () => {
           return summary;
         });
 
-      yield* store.setTokenPaused(WORKSPACE, accountId(0), true);
+      yield* store.setTokenPaused({
+        workspaceId: WORKSPACE,
+        accountRefId: accountId(0),
+        paused: true,
+      });
       const whilePaused = yield* publish("post_paused");
       expect(whilePaused.publishedTargets).toBe(0);
       expect(whilePaused.failedTargets).toBe(1);
@@ -392,7 +396,11 @@ describe("Accounts over the plan limit", () => {
       expect(emails.filter((sent) => sent.email.kind === "postPublishFailed")).toHaveLength(0);
       expect(PAUSED_ACCOUNT_REASON).toContain("Settings > Connections");
 
-      yield* store.setTokenPaused(WORKSPACE, accountId(0), false);
+      yield* store.setTokenPaused({
+        workspaceId: WORKSPACE,
+        accountRefId: accountId(0),
+        paused: false,
+      });
       const afterResume = yield* publish("post_resumed");
       expect(afterResume.publishedTargets).toBe(1);
       expect(published).toStrictEqual(["post_resumed"]);
@@ -406,7 +414,11 @@ describe("Accounts over the plan limit", () => {
       const store = yield* OperationalStore;
       yield* seedWorkspace(2);
       yield* runtime.control.drain;
-      yield* store.setTokenPaused(WORKSPACE, accountId(0), true);
+      yield* store.setTokenPaused({
+        workspaceId: WORKSPACE,
+        accountRefId: accountId(0),
+        paused: true,
+      });
       yield* syncWorkspaceMetricsOnce({ workspaceId: WORKSPACE });
       expect(synced).toStrictEqual(["ext_1"]);
     }).pipe(Effect.provide(layer));
@@ -418,7 +430,11 @@ describe("Accounts over the plan limit", () => {
     return Effect.gen(function* () {
       const store = yield* OperationalStore;
       yield* seedWorkspace(1);
-      yield* store.setTokenPaused(WORKSPACE, accountId(0), true);
+      yield* store.setTokenPaused({
+        workspaceId: WORKSPACE,
+        accountRefId: accountId(0),
+        paused: true,
+      });
       const token = yield* store.getEncryptedToken(accountId(0));
       expect(token).not.toBeNull();
       if (token !== null) {

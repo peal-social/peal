@@ -145,7 +145,7 @@ const makeStripeTestLayer = (stripeWebhookSecret: string | null = "whsec_sig_tes
   const executor = makeAdExecutorMemory();
   const runtime = makePealRuntimeInMemory({ manual: true });
 
-  const cfg = ServerConfigTest({
+  const config = ServerConfigTest({
     apiUrl: "https://api.peal.example",
     appUrl: "https://app.peal.example",
     billingEnabled: true,
@@ -156,7 +156,7 @@ const makeStripeTestLayer = (stripeWebhookSecret: string | null = "whsec_sig_tes
   });
 
   const infra = Layer.mergeAll(
-    cfg,
+    config,
     AuthServiceMemory,
     OperationalStoreMemory,
     MailerMemory,
@@ -245,7 +245,10 @@ describe("Phase 0C operability signals", () => {
           Effect.gen(function* () {
             const rawBody = JSON.stringify(payload);
             const nowSec = Math.floor((yield* Clock.currentTimeMillis) / 1000);
-            const signatureHeader = yield* signStripeWebhookPayload(rawBody, secret, nowSec);
+            const signatureHeader = yield* signStripeWebhookPayload(rawBody, {
+              secret,
+              timestampSeconds: nowSec,
+            });
             return yield* processStripeWebhook({ rawBody, signatureHeader });
           });
 
@@ -400,7 +403,7 @@ describe("Phase 0C operability signals", () => {
         expect(canceled.handled).toBe(true);
 
         const auditEvents = yield* store.listAuditEvents(wsId);
-        const auditActions = new Set(auditEvents.map((e) => e.action));
+        const auditActions = new Set(auditEvents.map((event) => event.action));
         expect(auditActions.has("billing.stripe.invoice.payment_failed")).toBe(true);
         expect(auditActions.has("billing.stripe.invoice.payment_action_required")).toBe(true);
         expect(auditActions.has("billing.stripe.invoice.finalization_failed")).toBe(true);
@@ -408,10 +411,14 @@ describe("Phase 0C operability signals", () => {
         expect(auditActions.has("billing.stripe.charge.refunded")).toBe(true);
 
         const devLogs = yield* store.listDeveloperLogs(wsId);
-        const loggedSummaries = devLogs.map((l) => l.requestSummary);
-        expect(loggedSummaries.some((s) => s.includes("invoice.payment_failed"))).toBe(true);
-        expect(loggedSummaries.some((s) => s.includes("charge.dispute.created"))).toBe(true);
-        expect(loggedSummaries.some((s) => s.includes("charge.refunded"))).toBe(true);
+        const loggedSummaries = devLogs.map((log) => log.requestSummary);
+        expect(loggedSummaries.some((summary) => summary.includes("invoice.payment_failed"))).toBe(
+          true,
+        );
+        expect(loggedSummaries.some((summary) => summary.includes("charge.dispute.created"))).toBe(
+          true,
+        );
+        expect(loggedSummaries.some((summary) => summary.includes("charge.refunded"))).toBe(true);
 
         // Exact alert metrics (dedupe ensured invoice.payment_failed stayed at 1!)
         const invFailedCount = yield* getCounterValue("peal.billing.webhook_alerts", {
@@ -441,14 +448,17 @@ describe("Phase 0C operability signals", () => {
         expect(refundedCount).toBe(1);
 
         // Warnings emitted without leaking secrets
-        const alertLogs = logCapture.entries.filter((e) =>
-          e.message.includes("Stripe billing alert webhook received"),
+        const alertLogs = logCapture.entries.filter((entry) =>
+          entry.message.includes("Stripe billing alert webhook received"),
         );
         expect(alertLogs.length).toBe(6);
         expect(JSON.stringify(alertLogs)).not.toContain(secret);
 
         const capturedFunnel = yield* posthog.getCapturedEvents;
-        expect(capturedFunnel.map((e) => e.event)).toEqual(["plan_upgraded", "plan_canceled"]);
+        expect(capturedFunnel.map((event) => event.event)).toEqual([
+          "plan_upgraded",
+          "plan_canceled",
+        ]);
       }).pipe(
         Effect.provide([env.layer, logCapture.layer]),
         Effect.provideService(Metric.MetricRegistry, new Map()),
@@ -483,7 +493,10 @@ describe("Phase 0C operability signals", () => {
 
         const nowSec = Math.floor((yield* Clock.currentTimeMillis) / 1000);
         const malformedRaw = "{not-json";
-        const validSig = yield* signStripeWebhookPayload(malformedRaw, secret, nowSec);
+        const validSig = yield* signStripeWebhookPayload(malformedRaw, {
+          secret,
+          timestampSeconds: nowSec,
+        });
         const malformedExit = yield* Effect.exit(
           processStripeWebhook({
             rawBody: malformedRaw,
@@ -680,13 +693,13 @@ describe("Phase 0C operability signals", () => {
 
         const apiUrl = "https://api.peal.example";
         const appUrl = "https://app.peal.example";
-        const cfg = ServerConfigTest({ apiUrl, appUrl });
+        const config = ServerConfigTest({ apiUrl, appUrl });
         const payments = makePaymentProviderMemory();
         const dispatcher = makePublishDispatcherMemory();
         const executor = makeAdExecutorMemory();
         const runtime = makePealRuntimeInMemory();
         const infra = Layer.mergeAll(
-          cfg,
+          config,
           AuthServiceMemory,
           OperationalStoreMemory,
           MailerMemory,
@@ -735,8 +748,9 @@ describe("Phase 0C operability signals", () => {
         );
         try {
           const cookie =
-            formatOAuthStateSetCookie("ost_secret_state_123", appUrl, apiUrl).split(";")[0] ?? "";
-          const res = yield* Effect.promise(() =>
+            formatOAuthStateSetCookie("ost_secret_state_123", { appUrl, apiUrl }).split(";")[0] ??
+            "";
+          const response = yield* Effect.promise(() =>
             handler(
               new Request(
                 `${apiUrl}/api/oauth/social/linkedin/callback?error=access_denied&state=ost_secret_state_123&code=auth_code_secret`,
@@ -745,8 +759,8 @@ describe("Phase 0C operability signals", () => {
               reqContext,
             ),
           );
-          expect(res.status).toBe(302);
-          expect(res.headers.get("location") ?? "").toContain("oauth_error=access_denied");
+          expect(response.status).toBe(302);
+          expect(response.headers.get("location") ?? "").toContain("oauth_error=access_denied");
         } finally {
           yield* Effect.promise(dispose);
         }
@@ -793,13 +807,13 @@ describe("Phase 0C operability signals", () => {
 
         const apiUrl = "https://api.peal.example";
         const appUrl = "https://app.peal.example";
-        const cfg = ServerConfigTest({ apiUrl, appUrl });
+        const config = ServerConfigTest({ apiUrl, appUrl });
         const payments = makePaymentProviderMemory();
         const dispatcher = makePublishDispatcherMemory();
         const executor = makeAdExecutorMemory();
         const runtime = makePealRuntimeInMemory();
         const core = Layer.mergeAll(
-          cfg,
+          config,
           AuthServiceMemory,
           OperationalStoreMemory,
           MailerMemory,
@@ -957,7 +971,7 @@ describe("Phase 0C operability signals", () => {
       Effect.gen(function* () {
         const capturedBodies = yield* Ref.make<readonly string[]>([]);
         const decoder = new TextDecoder();
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           posthogHost: "https://eu.i.posthog.com",
           posthogPublicKey: Option.some("phc_synthetic_test_key"),
         });
@@ -981,7 +995,7 @@ describe("Phase 0C operability signals", () => {
             workspaceId: wsId,
           });
         }).pipe(
-          Effect.provide(PostHogServiceLive.pipe(Layer.provide(Layer.mergeAll(cfg, fakeHttp)))),
+          Effect.provide(PostHogServiceLive.pipe(Layer.provide(Layer.mergeAll(config, fakeHttp)))),
         );
 
         const bodies = yield* Ref.get(capturedBodies);
@@ -1046,7 +1060,7 @@ describe("Phase 0C operability signals", () => {
     Effect.gen(function* () {
       const interrupted = yield* Ref.make(0);
       const hangingHttp = PublicHttpFake(() =>
-        Effect.never.pipe(Effect.onInterrupt(() => Ref.update(interrupted, (n) => n + 1))),
+        Effect.never.pipe(Effect.onInterrupt(() => Ref.update(interrupted, (count) => count + 1))),
       );
       const scope = yield* Scope.make();
       const services = yield* Layer.buildWithScope(
@@ -1159,7 +1173,7 @@ describe("Phase 0C operability signals", () => {
     () =>
       Effect.gen(function* () {
         const logCapture = makeLogCapture();
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           nodeEnv: "production",
           posthogPublicKey: Option.none(),
         });
@@ -1181,7 +1195,7 @@ describe("Phase 0C operability signals", () => {
           yield* posthog.capture({ distinctId: "usr_prod_2", event: "mcp_connected" });
         }).pipe(
           Effect.provide([
-            PostHogServiceLive.pipe(Layer.provide(Layer.mergeAll(cfg, fakeHttp, fakeClient))),
+            PostHogServiceLive.pipe(Layer.provide(Layer.mergeAll(config, fakeHttp, fakeClient))),
             logCapture.layer,
           ]),
         );
@@ -1206,7 +1220,7 @@ describe("Phase 0C operability signals", () => {
         const countingHttpClient = Layer.succeed(
           HttpClient.HttpClient,
           HttpClient.make((request) =>
-            Ref.update(unconfiguredCalls, (n) => n + 1).pipe(
+            Ref.update(unconfiguredCalls, (count) => count + 1).pipe(
               Effect.as(HttpClientResponse.fromWeb(request, new Response(null, { status: 200 }))),
             ),
           ),
@@ -1358,12 +1372,12 @@ describe("Phase 0C operability signals", () => {
             ),
           ),
         );
-        const cfg = ServerConfigTest({
+        const config = ServerConfigTest({
           nodeEnv: "production",
           posthogPublicKey: Option.some("phc_synthetic_optout_key"),
         });
 
-        const baseDeps = Layer.mergeAll(cfg, fakeHttp, noopHttpClient, OperationalStoreMemory);
+        const baseDeps = Layer.mergeAll(config, fakeHttp, noopHttpClient, OperationalStoreMemory);
         const fullLayer = Layer.mergeAll(
           baseDeps,
           PostHogServiceLive.pipe(Layer.provide(baseDeps)),
@@ -1401,7 +1415,7 @@ describe("Phase 0C operability signals", () => {
           });
 
           const capturedAfterOptOut = yield* posthog.getCapturedEvents;
-          expect(capturedAfterOptOut.map((e) => `${e.distinctId}:${e.event}`)).toEqual([
+          expect(capturedAfterOptOut.map((event) => `${event.distinctId}:${event.event}`)).toEqual([
             `${activeUser}:connection_connected`,
           ]);
 
@@ -1414,10 +1428,9 @@ describe("Phase 0C operability signals", () => {
           });
 
           const capturedAfterRestore = yield* posthog.getCapturedEvents;
-          expect(capturedAfterRestore.map((e) => `${e.distinctId}:${e.event}`)).toEqual([
-            `${activeUser}:connection_connected`,
-            `${optedOutUser}:plan_upgraded`,
-          ]);
+          expect(capturedAfterRestore.map((event) => `${event.distinctId}:${event.event}`)).toEqual(
+            [`${activeUser}:connection_connected`, `${optedOutUser}:plan_upgraded`],
+          );
 
           // 5. Erasure removes opt-out records cleanly
           yield* store.recordAnalyticsOptOut(optedOutUser);
@@ -1444,7 +1457,7 @@ describe("Phase 0C operability signals", () => {
         // 6. Fail-closed on store error: suppresses event instead of leaking analytics
         const failClosedSentRef = yield* Ref.make<number>(0);
         const failClosedHttp = PublicHttpFake(() =>
-          Ref.update(failClosedSentRef, (n) => n + 1).pipe(
+          Ref.update(failClosedSentRef, (count) => count + 1).pipe(
             Effect.as({ body: '{"status":1}', status: 200 }),
           ),
         );
@@ -1458,7 +1471,7 @@ describe("Phase 0C operability signals", () => {
         ).pipe(Layer.provide(OperationalStoreMemory));
 
         const failClosedDeps = Layer.mergeAll(
-          cfg,
+          config,
           failClosedHttp,
           noopHttpClient,
           failingStoreLayer,

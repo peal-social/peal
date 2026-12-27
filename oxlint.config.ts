@@ -290,8 +290,14 @@ export default defineConfig({
 
         // `devinjameson/effect-traits` rules
         "effect/dispatch-unions-exhaustively": "error",
+        "effect/give-each-step-one-job": "error",
         "effect/keep-effect-import-names": "error",
+        "effect/name-option-bindings-maybe": "error",
+        "effect/name-parameters-with-an-object": "error",
+        "effect/prefer-effect-array-helpers": "error",
+        "effect/separate-top-level-definitions": "error",
         "effect/separate-yields-from-the-return": "error",
+        "effect/spell-out-application-names": "error",
         "effect/use-named-combinators": "error",
 
         // Effect opt-in rules (explicitly enabled, including all 6 `-in-effect` rules)
@@ -425,8 +431,11 @@ export default defineConfig({
     {
       files: effectUiPackages,
       rules: {
+        "effect-ui/carry-requirements-through-view-helpers": "error",
+        "effect-ui/name-derived-model-values-next": "error",
         "effect-ui/name-test-harnesses-by-kind": "error",
         "effect-ui/render-optional-children-with-and": "error",
+        "effect-ui/reserve-pascal-case-for-components": "error",
         "effect-ui/separate-update-handlers": "error",
         "effect-ui/use-null-for-a-model-without-state": "error",
       },
@@ -490,6 +499,11 @@ export default defineConfig({
           },
         ],
       },
+    },
+    {
+      // TLA-ts models are a small checked dialect, translated argument by argument.
+      files: ["**/*.tla.ts"],
+      rules: { "effect/name-parameters-with-an-object": "off" },
     },
     {
       // Effect test harnesses may read clocks, random values, env, and sync schemas.

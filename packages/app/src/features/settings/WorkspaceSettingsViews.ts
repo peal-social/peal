@@ -13,26 +13,26 @@ import {
   formatInteger,
   formatUsdCents,
   initialsOf,
-  PealActionMenu,
-  PealBadge,
-  PealButton,
-  PealCallout,
-  PealCopyButton,
-  PealCopyField,
-  PealEmptyState,
+  pealActionMenu,
+  pealBadge,
+  pealButton,
+  pealCallout,
+  pealCopyButton,
+  pealCopyField,
+  pealEmptyState,
   pealIcons,
-  PealInput,
-  PealPlatformAvatar,
-  PealSegmented,
-  PealSelect,
-  PealSettingsGroup,
-  PealSettingsGroupItem,
-  PealSettingsGroupRow,
-  PealSwitch,
-  PealTable,
+  pealInput,
+  pealPlatformAvatar,
+  pealSegmented,
+  pealSelect,
+  pealSettingsGroup,
+  pealSettingsGroupItem,
+  pealSettingsGroupRow,
+  pealSwitch,
+  pealTable,
   pealTableRowClass,
-  PealTextarea,
-  PealToolbar,
+  pealTextarea,
+  pealToolbar,
   socialPlatformMeta,
 } from "@peal/ui/app";
 import * as Array from "effect/Array";
@@ -51,8 +51,8 @@ import type {
 } from "../../state/WorkspaceData.ts";
 import { accountLimitOnPlan, activeConnections } from "../../state/WorkspaceData.ts";
 import { isPlanKnown } from "../../state/WorkspaceSections.ts";
-import { SettingsDisclosure } from "./SettingsDisclosure.ts";
-import { SettingsSaveRow } from "./SettingsSaveRow.ts";
+import { settingsDisclosure } from "./SettingsDisclosure.ts";
+import { settingsSaveRow } from "./SettingsSaveRow.ts";
 
 type ConnectionsHealthFilter = "all" | ConnectionHealth;
 type ConnectionsPlatformFilter = "all" | SocialPlatform;
@@ -214,7 +214,7 @@ interface WorkspaceGeneralViewOptions<M> {
 }
 
 /** `/:workspace/settings`: name, address, logo, time zone, ID, and deletion. */
-export const WorkspaceGeneralSettingsView = <M>(
+export const workspaceGeneralSettingsView = <M>(
   h: Html.H<M>,
   options: WorkspaceGeneralViewOptions<M>,
 ) => {
@@ -227,11 +227,11 @@ export const WorkspaceGeneralSettingsView = <M>(
   const logoDirty = options.logoColorDraft !== workspace.logoColor;
 
   return h.div.class("space-y-8").children(
-    PealSettingsGroup(h, {
+    pealSettingsGroup(h, {
       children: [
-        PealSettingsGroupItem(h, {
+        pealSettingsGroupItem(h, {
           children: [
-            PealInput(h, {
+            pealInput(h, {
               hideLabel: true,
               id: "ws-general-name",
               label: "Workspace name",
@@ -243,9 +243,9 @@ export const WorkspaceGeneralSettingsView = <M>(
           title: "Name",
         }),
         !isLive &&
-          PealSettingsGroupItem(h, {
+          pealSettingsGroupItem(h, {
             children: [
-              PealInput(h, {
+              pealInput(h, {
                 hideLabel: true,
                 id: "ws-general-slug",
                 label: "Workspace slug",
@@ -257,7 +257,7 @@ export const WorkspaceGeneralSettingsView = <M>(
             description: `${options.hostPrefix ?? "app.peal.social/"}${slug}`,
             title: "Slug",
           }),
-        PealSettingsGroupItem(h, {
+        pealSettingsGroupItem(h, {
           children: [
             h.div
               .attrs({ "aria-label": "Logo color", role: "group" })
@@ -289,14 +289,14 @@ export const WorkspaceGeneralSettingsView = <M>(
           layout: "inline",
           title: "Logo color",
         }),
-        SettingsSaveRow(h, {
+        settingsSaveRow(h, {
           dirty: nameDirty || slugDirty || logoDirty,
           key: "ws-identity-save",
           onSave: options.onSaveWorkspaceIdentity,
         }),
-        PealSettingsGroupItem(h, {
+        pealSettingsGroupItem(h, {
           children: [
-            PealSelect(h, {
+            pealSelect(h, {
               hideLabel: true,
               id: "ws-general-tz",
               label: "Time zone",
@@ -310,14 +310,14 @@ export const WorkspaceGeneralSettingsView = <M>(
           description: "For the calendar, the queue, and daily totals",
           title: "Time zone",
         }),
-        SettingsSaveRow(h, {
+        settingsSaveRow(h, {
           dirty: options.timezoneDraft !== workspace.timezone,
           key: "ws-timezone-save",
           onSave: options.onSaveWorkspaceTimezone,
         }),
-        PealSettingsGroupItem(h, {
+        pealSettingsGroupItem(h, {
           children: [
-            PealCopyField(h, {
+            pealCopyField(h, {
               copied: options.copiedFieldId === "ws-id",
               hideLabel: true,
               id: "ws-general-id",
@@ -332,16 +332,16 @@ export const WorkspaceGeneralSettingsView = <M>(
       ],
       key: "ws-general-group",
     }),
-    PealSettingsGroup(h, {
+    pealSettingsGroup(h, {
       children: [
         options.erasureCompleted
-          ? PealSettingsGroupItem(h, {
+          ? pealSettingsGroupItem(h, {
               description: "The workspace and its data are being erased.",
               title: "Deletion started",
             })
-          : PealSettingsGroupItem(h, {
+          : pealSettingsGroupItem(h, {
               children: [
-                PealButton(h, {
+                pealButton(h, {
                   children: ["Delete"],
                   ariaLabel: "Delete workspace",
                   onPress: options.onOpenDeleteWorkspaceModal,
@@ -460,10 +460,17 @@ const filterAndSortConnections = <M>(
 const renderConnectionsPausedCallout = <M>(
   h: Html.H<M>,
   options: WorkspaceConnectionsViewOptions<M>,
-  paused: readonly SampleConnection[],
-  activeCount: number,
-  limit: number | null,
-  canResumeAll: boolean,
+  {
+    activeCount,
+    canResumeAll,
+    limit,
+    paused,
+  }: {
+    readonly activeCount: number;
+    readonly canResumeAll: boolean;
+    readonly limit: number | null;
+    readonly paused: readonly SampleConnection[];
+  },
 ) => {
   const notice = accountLimitNotice({
     activeCount,
@@ -475,16 +482,16 @@ const renderConnectionsPausedCallout = <M>(
     return false;
   }
 
-  return PealCallout(h, {
+  return pealCallout(h, {
     action: [
-      canResumeAll && paused.length > 0
-        ? PealButton(h, {
+      canResumeAll && Array.isReadonlyArrayNonEmpty(paused)
+        ? pealButton(h, {
             children: ["Resume all"],
             onPress: options.onResumeConnections(paused.map((connection) => connection.id)),
             size: "sm",
             variant: "primary",
           })
-        : PealButton(h, {
+        : pealButton(h, {
             children: ["See plans"],
             onPress: options.onSeePlans,
             size: "sm",
@@ -499,7 +506,7 @@ const renderConnectionsPausedCallout = <M>(
 };
 
 const renderConnectionsToolbar = <M>(h: Html.H<M>, options: WorkspaceConnectionsViewOptions<M>) =>
-  PealToolbar(h, {
+  pealToolbar(h, {
     filters: [
       {
         id: "conn-platform-filter",
@@ -561,12 +568,12 @@ const renderConnectionRow = <M>(
   const notice = connectionNotice(connection);
   const xStats = xStatsMenuItem(connection, viewState.xStatsUnavailable);
 
-  return PealSettingsGroupItem(h, {
+  return pealSettingsGroupItem(h, {
     children: [
-      notice !== null && PealBadge(h, notice),
+      notice !== null && pealBadge(h, notice),
       connection.paused === true &&
         viewState.canResume &&
-        PealButton(h, {
+        pealButton(h, {
           ariaLabel: `Resume ${connection.name}`,
           children: ["Resume"],
           onPress: options.onResumeConnections([connection.id]),
@@ -574,14 +581,14 @@ const renderConnectionRow = <M>(
           variant: "secondary",
         }),
       connection.health !== "connected" &&
-        PealButton(h, {
+        pealButton(h, {
           ariaLabel: `Reconnect ${connection.name}`,
           children: ["Reconnect"],
           onPress: options.onReconnectConnection(connection.id),
           size: "sm",
           variant: "secondary",
         }),
-      PealActionMenu(h, {
+      pealActionMenu(h, {
         ariaLabel: `Actions for ${connection.name}`,
         key: `connection-menu-${connection.id}`,
         items: [
@@ -618,7 +625,7 @@ const renderConnectionRow = <M>(
     description: `${connectionPlatformLabel(connection)} · ${connection.handle}`,
     key: connection.id,
     layout: "inline",
-    leading: [PealPlatformAvatar(h, { platform: connection.platform })],
+    leading: [pealPlatformAvatar(h, { platform: connection.platform })],
     title: connection.name,
   });
 };
@@ -629,21 +636,21 @@ const renderConnectionsListBody = <M>(
   sorted: readonly SampleConnection[],
   viewState: { readonly canResume: boolean; readonly xStatsUnavailable: boolean },
 ) => {
-  if (sorted.length === 0) {
+  if (Array.isReadonlyArrayEmpty(sorted)) {
     const isEmpty = options.workspace.connections.length === 0;
     if (isEmpty && options.notice !== undefined && options.notice !== null) {
       return options.notice;
     }
 
-    return PealEmptyState(h, {
+    return pealEmptyState(h, {
       action: [
         isEmpty
-          ? PealButton(h, {
+          ? pealButton(h, {
               children: ["Add connection"],
               onPress: options.onOpenAddConnectionModal,
               variant: "secondary",
             })
-          : PealButton(h, {
+          : pealButton(h, {
               children: ["Clear filters"],
               onPress: options.onClearFilters,
               variant: "secondary",
@@ -655,7 +662,7 @@ const renderConnectionsListBody = <M>(
     });
   }
 
-  return PealSettingsGroup(h, {
+  return pealSettingsGroup(h, {
     children: sorted.map((connection) => renderConnectionRow(h, options, connection, viewState)),
     key: "connections-group",
   });
@@ -668,25 +675,25 @@ const renderConnectLinksCard = <M>(h: Html.H<M>, options: WorkspaceConnectionsVi
     return false;
   }
 
-  return PealSettingsGroup(h, {
+  return pealSettingsGroup(h, {
     children: connectLinks.map((link) => {
       const copyUrl =
         connectLinks.length === 1 && workspace.clientConnectLink.trim().length > 0
           ? workspace.clientConnectLink
           : null;
 
-      return PealSettingsGroupItem(h, {
+      return pealSettingsGroupItem(h, {
         children: [
           h.div.class("flex flex-wrap items-center gap-2").children(
             copyUrl !== null &&
               options.onCopyConnectLink !== undefined &&
-              PealCopyButton(h, {
+              pealCopyButton(h, {
                 ariaLabel: `Copy connect link for ${link.label}`,
                 copied: options.copiedFieldId === `connect-link-${link.id}`,
                 onCopy: options.onCopyConnectLink(link.id, copyUrl),
               }),
             options.onRevokeConnectLink !== undefined &&
-              PealButton(h, {
+              pealButton(h, {
                 children: ["Revoke"],
                 onPress: options.onRevokeConnectLink(link.id),
                 size: "sm",
@@ -706,7 +713,7 @@ const renderConnectLinksCard = <M>(h: Html.H<M>, options: WorkspaceConnectionsVi
 };
 
 /** `/:workspace/settings/connections`: the connected social accounts, and links for clients. */
-export const WorkspaceConnectionsSettingsView = <M>(
+export const workspaceConnectionsSettingsView = <M>(
   h: Html.H<M>,
   options: WorkspaceConnectionsViewOptions<M>,
 ) => {
@@ -726,7 +733,7 @@ export const WorkspaceConnectionsSettingsView = <M>(
   const canResumeAll = planKnown && (limit === null || workspace.connections.length <= limit);
 
   return h.div.class("space-y-8").children(
-    renderConnectionsPausedCallout(h, options, paused, activeCount, limit, canResumeAll),
+    renderConnectionsPausedCallout(h, options, { activeCount, canResumeAll, limit, paused }),
     isLongList(workspace.connections.length) && renderConnectionsToolbar(h, options),
     renderConnectionsListBody(h, options, sorted, {
       canResume,
@@ -802,7 +809,7 @@ const renderMemberRow = <M>(
         ? h.span
             .attr("title", "A workspace needs at least one owner")
             .children(memberRoleLabels[member.role])
-        : PealSelect(h, {
+        : pealSelect(h, {
             hideLabel: true,
             id: `member-role-${member.id}`,
             label: `Role for ${member.name}`,
@@ -814,7 +821,7 @@ const renderMemberRow = <M>(
           }),
       h.div.class("flex justify-end max-md:ml-auto").children(
         !isSoleOwner &&
-          PealActionMenu(h, {
+          pealActionMenu(h, {
             ariaLabel: `Actions for ${member.name}`,
             key: `member-menu-${member.id}`,
             items: [
@@ -833,63 +840,66 @@ const renderMemberRow = <M>(
     );
 
 /** `/:workspace/settings/members`: who is in the workspace, then the invitations still open. */
-export const WorkspaceMembersSettingsView = <M>(
+export const workspaceMembersSettingsView = <M>(
   h: Html.H<M>,
   options: WorkspaceMembersViewOptions<M>,
 ) => {
   const { workspace } = options;
   const query = options.searchQuery.trim().toLowerCase();
-  const ownerCount = workspace.members.filter((m) => m.role === "owner").length;
+  const ownerCount = workspace.members.filter((member) => member.role === "owner").length;
   const members = workspace.members
     .filter((member) => `${member.name} ${member.email}`.toLowerCase().includes(query))
     .toSorted((left, right) => left.name.localeCompare(right.name));
 
   return h.div.class("space-y-8").children(
     isLongList(workspace.members.length) &&
-      PealToolbar(h, {
+      pealToolbar(h, {
         search: {
           label: "Search members",
           onChange: options.onChangeSearch,
           value: options.searchQuery,
         },
       }),
-    members.length === 0
-      ? (options.notice ??
-          PealEmptyState(h, {
-            action: [
-              workspace.members.length > 0
-                ? PealButton(h, {
-                    children: ["Clear search"],
-                    onPress: options.onClearFilters,
-                    variant: "secondary",
-                  })
-                : PealButton(h, {
-                    children: ["Invite member"],
-                    onPress: options.onOpenInviteModal,
-                    variant: "secondary",
-                  }),
-            ],
-            icon: pealIcons.users,
-            title: workspace.members.length > 0 ? "No matching members" : "No members yet",
-          }))
-      : PealTable(h, {
+    Array.match(members, {
+      onEmpty: () =>
+        options.notice ??
+        pealEmptyState(h, {
+          action: [
+            workspace.members.length > 0
+              ? pealButton(h, {
+                  children: ["Clear search"],
+                  onPress: options.onClearFilters,
+                  variant: "secondary",
+                })
+              : pealButton(h, {
+                  children: ["Invite member"],
+                  onPress: options.onOpenInviteModal,
+                  variant: "secondary",
+                }),
+          ],
+          icon: pealIcons.users,
+          title: workspace.members.length > 0 ? "No matching members" : "No members yet",
+        }),
+      onNonEmpty: () =>
+        pealTable(h, {
           children: members.map((member) =>
             renderMemberRow(h, options, member, member.role === "owner" && ownerCount <= 1),
           ),
           columns: [{ label: "Name" }, { label: "Role" }, { label: "" }],
           gridClassName: MEMBERS_GRID_CLASS,
         }),
+    }),
     workspace.invitations.length > 0 &&
-      PealSettingsGroup(h, {
+      pealSettingsGroup(h, {
         children: workspace.invitations.map((invite) =>
-          PealSettingsGroupItem(h, {
+          pealSettingsGroupItem(h, {
             children: [
-              PealCopyButton(h, {
+              pealCopyButton(h, {
                 ariaLabel: `Copy invite link for ${invite.email}`,
                 copied: options.copiedFieldId === `invite-${invite.id}`,
                 onCopy: options.onCopyInviteLink(invite.id, invite.email),
               }),
-              PealButton(h, {
+              pealButton(h, {
                 ariaLabel: `Revoke invitation for ${invite.email}`,
                 children: ["Revoke"],
                 onPress: options.onRevokeInvitation(invite.id),
@@ -951,11 +961,11 @@ const renderByoXReconnectNotice = <M>(
   if (options.configured && options.otherClientCount > 0) {
     const reconnectCopy = byoXReconnectBannerCopy(options.otherClientCount);
 
-    return PealCallout(h, {
+    return pealCallout(h, {
       ...(options.onOpenConnectionsSettings !== undefined
         ? {
             action: [
-              PealButton(h, {
+              pealButton(h, {
                 children: ["Open Connections"],
                 onPress: options.onOpenConnectionsSettings,
                 size: "sm",
@@ -972,7 +982,7 @@ const renderByoXReconnectNotice = <M>(
   }
 
   if (!options.configured && options.hasConnectedXAccounts) {
-    return PealCallout(h, {
+    return pealCallout(h, {
       body: "They stay on Peal's X app until you reconnect them in Connections.",
       key: "byo-x-existing-connections-info",
       title: "Your X accounts need reconnecting after this",
@@ -985,14 +995,16 @@ const renderByoXReconnectNotice = <M>(
 
 const renderByoXChangeWarning = <M>(
   h: Html.H<M>,
-  configured: boolean,
-  isChangingClientId: boolean,
+  {
+    configured,
+    isChangingClientId,
+  }: { readonly configured: boolean; readonly isChangingClientId: boolean },
 ) => {
   if (!configured) {
     return null;
   }
 
-  return PealCallout(h, {
+  return pealCallout(h, {
     body: isChangingClientId
       ? "Your X accounts stop publishing until you reconnect them in Connections. A new secret with the same client ID changes nothing for them."
       : "If you change the client ID or remove the app, reconnect your X accounts in Connections. A new secret changes nothing for them.",
@@ -1021,15 +1033,18 @@ const renderByoXCredentialForm = <M>(
     options.clientIdValue.trim().length >= 4 && options.clientSecretValue.trim().length >= 8;
 
   return h.div.class("space-y-4").children(
-    renderByoXChangeWarning(h, options.configured, options.isChangingClientId),
+    renderByoXChangeWarning(h, {
+      configured: options.configured,
+      isChangingClientId: options.isChangingClientId,
+    }),
     h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-2").children(
-      PealInput(h, {
+      pealInput(h, {
         id: "byo-x-client-id",
         label: "X OAuth 2.0 Client ID",
         onInput: options.onChangeClientId,
         value: options.clientIdValue,
       }),
-      PealInput(h, {
+      pealInput(h, {
         autocomplete: "off",
         id: "byo-x-client-secret",
         label: "X OAuth 2.0 Client Secret",
@@ -1042,13 +1057,13 @@ const renderByoXCredentialForm = <M>(
     h.div.class("flex flex-wrap items-center justify-end gap-2").children(
       options.configured &&
         options.onRemove !== undefined &&
-        PealButton(h, {
+        pealButton(h, {
           children: ["Remove X app"],
           onPress: options.onRemove,
           size: "sm",
           variant: "ghost",
         }),
-      PealButton(h, {
+      pealButton(h, {
         children: ["Save X app"],
         disabled: !canSave,
         onPress: options.onSave,
@@ -1074,7 +1089,7 @@ const renderByoXAppSection = <M>(h: Html.H<M>, options: WorkspaceBillingViewOpti
     options.onChangeByoXClientSecret !== undefined &&
     options.onSaveByoXApp !== undefined;
 
-  return SettingsDisclosure(h, {
+  return settingsDisclosure(h, {
     children: [
       h.p
         .class("max-w-prose text-sm text-gray-500 dark:text-obsidian-400")
@@ -1083,7 +1098,9 @@ const renderByoXAppSection = <M>(h: Html.H<M>, options: WorkspaceBillingViewOpti
         ),
       renderByoXReconnectNotice(h, {
         configured,
-        hasConnectedXAccounts: workspace.connections.some((conn) => conn.platform === "x"),
+        hasConnectedXAccounts: workspace.connections.some(
+          (connection) => connection.platform === "x",
+        ),
         ...(options.onOpenConnectionsSettings !== undefined
           ? { onOpenConnectionsSettings: options.onOpenConnectionsSettings }
           : {}),
@@ -1177,10 +1194,10 @@ const renderOverdueCallout = <M>(
   options: WorkspaceBillingViewOptions<M>,
   effectiveTier: PlanTier,
 ) =>
-  PealCallout(h, {
+  pealCallout(h, {
     action: [
       options.onOpenBillingPortal !== undefined &&
-        PealButton(h, {
+        pealButton(h, {
           children: ["Update payment"],
           onPress: options.onOpenBillingPortal,
           size: "sm",
@@ -1208,9 +1225,9 @@ const renderBillingUsageGroup = <M>(
       : Math.min(100, Math.round((connectedAccounts / current.includedSocialAccounts) * 100));
   const price = `${formatUsdCents(monthlyPlanUsdCents(effectiveTier, connectedAccounts))}/mo`;
 
-  return PealSettingsGroup(h, {
+  return pealSettingsGroup(h, {
     children: [
-      PealSettingsGroupRow(h, {
+      pealSettingsGroupRow(h, {
         children: [
           h.div.class("grid grid-cols-1 gap-x-12 gap-y-6 sm:grid-cols-2").children(
             renderUsageStat(h, {
@@ -1285,19 +1302,19 @@ const renderBillingPlans = <M>(h: Html.H<M>, options: WorkspaceBillingViewOption
   const { workspace } = options;
 
   return h.div.class("space-y-3").children(
-    PealSettingsGroup(h, {
+    pealSettingsGroup(h, {
       children: cloudTiers.map((tier) => {
         const ent = planRateCard[tier];
         const isCurrent = workspace.planTier === tier;
 
-        return PealSettingsGroupItem(h, {
+        return pealSettingsGroupItem(h, {
           children: [
             h.span
               .class("text-sm tabular-nums text-gray-500 dark:text-obsidian-400")
               .children(
                 `${formatUsdCents(ent.monthlyPriceUsdCents)}/mo${ent.monthlyPriceUsdCents > 0 ? " excl. tax" : ""}`,
               ),
-            PealButton(h, {
+            pealButton(h, {
               children: [isCurrent ? "Current plan" : `Switch to ${planDisplayName[tier]}`],
               className: "w-32",
               disabled: isCurrent,
@@ -1332,11 +1349,11 @@ const renderXPostsGroup = <M>(
   const { workspace } = options;
   const { effectiveTier, planHasNoXPosts, showByoXAppSection } = plan;
 
-  return PealSettingsGroup(h, {
+  return pealSettingsGroup(h, {
     children: [
-      PealSettingsGroupItem(h, {
+      pealSettingsGroupItem(h, {
         children: [
-          PealSegmented(h, {
+          pealSegmented(h, {
             ariaLabel: "How this workspace pays for X posts",
             items: (["includedAllowance", "byoApp"] as const).map((mode) => ({
               children: [xModeLabel(mode)],
@@ -1362,12 +1379,12 @@ const renderXPostsGroup = <M>(
 const renderPaymentGroup = <M>(h: Html.H<M>, options: WorkspaceBillingViewOptions<M>) => {
   const { workspace } = options;
 
-  return PealSettingsGroup(h, {
+  return pealSettingsGroup(h, {
     children: [
-      PealSettingsGroupItem(h, {
+      pealSettingsGroupItem(h, {
         children: [
           workspace.cardOnFile !== null &&
-            PealButton(h, {
+            pealButton(h, {
               children: ["Remove card"],
               onPress: options.onRemovePaymentMethod,
               size: "sm",
@@ -1375,7 +1392,7 @@ const renderPaymentGroup = <M>(h: Html.H<M>, options: WorkspaceBillingViewOption
             }),
           options.onOpenBillingPortal !== undefined &&
             workspace.cardOnFile !== null &&
-            PealButton(h, {
+            pealButton(h, {
               children: ["Manage in Stripe"],
               onPress: options.onOpenBillingPortal,
               size: "sm",
@@ -1387,7 +1404,7 @@ const renderPaymentGroup = <M>(h: Html.H<M>, options: WorkspaceBillingViewOption
         title: workspace.cardOnFile ?? "No payment method",
       }),
       ...workspace.invoices.map((invoice) =>
-        PealSettingsGroupItem(h, {
+        pealSettingsGroupItem(h, {
           children: [
             h.span
               .class("text-sm tabular-nums text-gray-950 dark:text-white")
@@ -1408,12 +1425,12 @@ const renderPaymentGroup = <M>(h: Html.H<M>, options: WorkspaceBillingViewOption
 const renderEndPlanGroup = <M>(h: Html.H<M>, options: WorkspaceBillingViewOptions<M>) => {
   const { workspace } = options;
 
-  return PealSettingsGroup(h, {
+  return pealSettingsGroup(h, {
     children: [
       !workspace.billingCancelled &&
-        PealSettingsGroupItem(h, {
+        pealSettingsGroupItem(h, {
           children: [
-            PealButton(h, {
+            pealButton(h, {
               children: ["Cancel plan"],
               onPress: options.onOpenCancelPlanModal,
               size: "sm",
@@ -1426,12 +1443,12 @@ const renderEndPlanGroup = <M>(h: Html.H<M>, options: WorkspaceBillingViewOption
           title: "Cancel plan",
         }),
       options.onOpenWithdrawModal !== undefined &&
-        PealSettingsGroupItem(h, {
+        pealSettingsGroupItem(h, {
           ...(workspace.boughtAsBusiness === true
             ? {}
             : {
                 children: [
-                  PealButton(h, {
+                  pealButton(h, {
                     children: ["Withdraw from contract here"],
                     onPress: options.onOpenWithdrawModal,
                     size: "sm",
@@ -1454,7 +1471,7 @@ const renderEndPlanGroup = <M>(h: Html.H<M>, options: WorkspaceBillingViewOption
 };
 
 /** `/:workspace/settings/billing`: usage, plans, the X app, payment, and ways to leave. */
-export const WorkspaceBillingSettingsView = <M>(
+export const workspaceBillingSettingsView = <M>(
   h: Html.H<M>,
   options: WorkspaceBillingViewOptions<M>,
 ) => {
@@ -1502,7 +1519,11 @@ interface WorkspaceSecurityViewOptions<M> {
   readonly onChangeSamlIssuerDraft?: (issuer: string) => M;
   readonly onChangeSamlMetadataUrlDraft: (url: string) => M;
   readonly onClearAuditFilters: M;
-  readonly onCopySecurityValue: (fieldId: string, label: string, value: string) => M;
+  readonly onCopySecurityValue: (copied: {
+    readonly fieldId: string;
+    readonly label: string;
+    readonly value: string;
+  }) => M;
   readonly onRotateScimToken: M;
   readonly onSaveSamlConfig: M;
   readonly onToggleSamlEnabled: (enabled: boolean) => M;
@@ -1601,7 +1622,7 @@ const renderDomainVerification = <M>(h: Html.H<M>, options: WorkspaceSecurityVie
           .class("font-medium text-amber-900 dark:text-amber-200")
           .children("Add this TXT record to verify your domain"),
         options.onVerifySamlDomain !== undefined &&
-          PealButton(h, {
+          pealButton(h, {
             children: [options.samlVerifyingDomain === true ? "Checking DNS…" : "Verify DNS"],
             disabled: options.samlVerifyingDomain === true,
             onPress: options.onVerifySamlDomain,
@@ -1615,18 +1636,26 @@ const renderDomainVerification = <M>(h: Html.H<M>, options: WorkspaceSecurityVie
           "SAML sign-in and directory sync need it. Changing these settings asks for a new one.",
         ),
       h.div.class("grid grid-cols-1 gap-2 sm:grid-cols-2").children(
-        PealCopyField(h, {
+        pealCopyField(h, {
           copied: options.copiedFieldId === "saml-txt-host",
           id: "saml-txt-host",
           label: "TXT Host",
-          onCopy: options.onCopySecurityValue("saml-txt-host", "DNS TXT Host", txtHost),
+          onCopy: options.onCopySecurityValue({
+            fieldId: "saml-txt-host",
+            label: "DNS TXT Host",
+            value: txtHost,
+          }),
           value: txtHost,
         }),
-        PealCopyField(h, {
+        pealCopyField(h, {
           copied: options.copiedFieldId === "saml-txt-val",
           id: "saml-txt-val",
           label: "TXT Value",
-          onCopy: options.onCopySecurityValue("saml-txt-val", "DNS TXT Value", verificationToken),
+          onCopy: options.onCopySecurityValue({
+            fieldId: "saml-txt-val",
+            label: "DNS TXT Value",
+            value: verificationToken,
+          }),
           value: verificationToken,
         }),
       ),
@@ -1644,25 +1673,25 @@ const renderSamlFields = <M>(
   return [
     h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-2").children(
       options.onChangeSamlDomainDraft !== undefined
-        ? PealInput(h, {
+        ? pealInput(h, {
             id: "saml-domain",
             label: "Company SSO domain",
             onInput: options.onChangeSamlDomainDraft,
             placeholder: "company.example",
             value: drafts.domain,
           })
-        : PealCopyField(h, {
+        : pealCopyField(h, {
             copied: options.copiedFieldId === "saml-domain",
             id: "saml-domain",
             label: "Company SSO domain",
-            onCopy: options.onCopySecurityValue(
-              "saml-domain",
-              "SSO domain",
-              workspace.samlSso.domain,
-            ),
+            onCopy: options.onCopySecurityValue({
+              fieldId: "saml-domain",
+              label: "SSO domain",
+              value: workspace.samlSso.domain,
+            }),
             value: workspace.samlSso.domain || "Not configured",
           }),
-      PealInput(h, {
+      pealInput(h, {
         id: "saml-metadata-url",
         label: "IdP Metadata URL",
         onInput: options.onChangeSamlMetadataUrlDraft,
@@ -1673,7 +1702,7 @@ const renderSamlFields = <M>(
     ),
     options.onChangeSamlEntryPointDraft !== undefined &&
       h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-2").children(
-        PealInput(h, {
+        pealInput(h, {
           id: "saml-entry-point",
           label: "IdP SSO Entry Point URL",
           onInput: options.onChangeSamlEntryPointDraft,
@@ -1682,7 +1711,7 @@ const renderSamlFields = <M>(
           value: drafts.entryPoint,
         }),
         options.onChangeSamlIssuerDraft !== undefined &&
-          PealInput(h, {
+          pealInput(h, {
             id: "saml-issuer",
             label: "IdP Issuer (optional)",
             onInput: options.onChangeSamlIssuerDraft,
@@ -1691,7 +1720,7 @@ const renderSamlFields = <M>(
           }),
       ),
     options.onChangeSamlCertificateDraft !== undefined &&
-      PealTextarea(h, {
+      pealTextarea(h, {
         id: "saml-certificate",
         label: "IdP X.509 Signing Certificate (PEM)",
         onInput: options.onChangeSamlCertificateDraft,
@@ -1700,18 +1729,26 @@ const renderSamlFields = <M>(
         value: drafts.certificate,
       }),
     h.div.class("grid grid-cols-1 gap-4 sm:grid-cols-2").children(
-      PealCopyField(h, {
+      pealCopyField(h, {
         copied: options.copiedFieldId === "saml-acs",
         id: "saml-acs-url",
         label: "ACS URL",
-        onCopy: options.onCopySecurityValue("saml-acs", "ACS URL", workspace.samlSso.acsUrl),
+        onCopy: options.onCopySecurityValue({
+          fieldId: "saml-acs",
+          label: "ACS URL",
+          value: workspace.samlSso.acsUrl,
+        }),
         value: workspace.samlSso.acsUrl,
       }),
-      PealCopyField(h, {
+      pealCopyField(h, {
         copied: options.copiedFieldId === "saml-entity",
         id: "saml-entity-id",
         label: "Entity ID",
-        onCopy: options.onCopySecurityValue("saml-entity", "Entity ID", workspace.samlSso.entityId),
+        onCopy: options.onCopySecurityValue({
+          fieldId: "saml-entity",
+          label: "Entity ID",
+          value: workspace.samlSso.entityId,
+        }),
         value: workspace.samlSso.entityId,
       }),
     ),
@@ -1724,11 +1761,11 @@ const renderSingleSignOnGroup = <M>(h: Html.H<M>, options: WorkspaceSecurityView
   const hasDomain = workspace.samlSso.domain.trim().length > 0;
   const domainVerified = workspace.samlSso.domainVerified === true;
 
-  return PealSettingsGroup(h, {
+  return pealSettingsGroup(h, {
     children: [
-      PealSettingsGroupRow(h, {
+      pealSettingsGroupRow(h, {
         children: [
-          PealSwitch(h, {
+          pealSwitch(h, {
             align: "right",
             checked: workspace.samlSso.enabled,
             description: "Members can still sign in with their other methods.",
@@ -1738,7 +1775,7 @@ const renderSingleSignOnGroup = <M>(h: Html.H<M>, options: WorkspaceSecurityView
           }),
         ],
       }),
-      SettingsDisclosure(h, {
+      settingsDisclosure(h, {
         children: [renderDomainVerification(h, options), ...renderSamlFields(h, options, drafts)],
         key: "saml-config",
         open: drafts.dirty || (hasDomain && !domainVerified),
@@ -1746,7 +1783,7 @@ const renderSingleSignOnGroup = <M>(h: Html.H<M>, options: WorkspaceSecurityView
           ? `Identity provider (${workspace.samlSso.domain}${domainVerified ? "" : ", not verified"})`
           : "Set up your identity provider",
       }),
-      SettingsSaveRow(h, {
+      settingsSaveRow(h, {
         dirty: drafts.dirty,
         key: "saml-save",
         onSave: options.onSaveSamlConfig,
@@ -1767,11 +1804,11 @@ const renderDirectorySyncGroup = <M>(h: Html.H<M>, options: WorkspaceSecurityVie
       : `${workspace.scim.tokenPrefix}••••••••`;
   }
 
-  return PealSettingsGroup(h, {
+  return pealSettingsGroup(h, {
     children: [
-      PealSettingsGroupRow(h, {
+      pealSettingsGroupRow(h, {
         children: [
-          PealSwitch(h, {
+          pealSwitch(h, {
             align: "right",
             checked: workspace.scim.enabled,
             description: workspace.scim.enabled
@@ -1783,17 +1820,17 @@ const renderDirectorySyncGroup = <M>(h: Html.H<M>, options: WorkspaceSecurityVie
           }),
         ],
       }),
-      SettingsDisclosure(h, {
+      settingsDisclosure(h, {
         children: [
-          PealCopyField(h, {
+          pealCopyField(h, {
             copied: options.copiedFieldId === "scim-endpoint",
             id: "scim-endpoint",
             label: "SCIM endpoint",
-            onCopy: options.onCopySecurityValue(
-              "scim-endpoint",
-              "SCIM endpoint",
-              workspace.scim.endpointUrl,
-            ),
+            onCopy: options.onCopySecurityValue({
+              fieldId: "scim-endpoint",
+              label: "SCIM endpoint",
+              value: workspace.scim.endpointUrl,
+            }),
             value: workspace.scim.endpointUrl,
           }),
           h.div.class("flex flex-wrap items-center justify-between gap-3 text-sm").children(
@@ -1803,7 +1840,7 @@ const renderDirectorySyncGroup = <M>(h: Html.H<M>, options: WorkspaceSecurityVie
                 "Token ",
                 h.span.class(scimHasToken ? "font-mono text-xs" : "").children(scimTokenDisplay),
               ),
-            PealButton(h, {
+            pealButton(h, {
               children: [scimHasToken ? "Rotate token" : "Create token"],
               onPress: options.onRotateScimToken,
               size: "sm",
@@ -1859,7 +1896,7 @@ const renderAuditLogSection = <M>(h: Html.H<M>, options: WorkspaceSecurityViewOp
   return h.section.class("space-y-3").children(
     h.h2.class("text-base text-gray-950 dark:text-white").children("Audit log"),
     isLongList(workspace.auditLogs.length) &&
-      PealToolbar(h, {
+      pealToolbar(h, {
         filters: [
           {
             id: "audit-cat-filter",
@@ -1885,11 +1922,11 @@ const renderAuditLogSection = <M>(h: Html.H<M>, options: WorkspaceSecurityViewOp
       }),
     Array.match(sortedLogs, {
       onEmpty: () =>
-        PealEmptyState(h, {
+        pealEmptyState(h, {
           ...(workspace.auditLogs.length > 0
             ? {
                 action: [
-                  PealButton(h, {
+                  pealButton(h, {
                     children: ["Clear filters"],
                     onPress: options.onClearAuditFilters,
                     variant: "secondary",
@@ -1901,7 +1938,7 @@ const renderAuditLogSection = <M>(h: Html.H<M>, options: WorkspaceSecurityViewOp
           title: workspace.auditLogs.length > 0 ? "No matching events" : "No events yet",
         }),
       onNonEmpty: () =>
-        PealTable(h, {
+        pealTable(h, {
           children: sortedLogs.map((entry) => renderAuditLogRow(h, workspace, entry)),
           columns: [{ label: "Event" }, { label: "By" }, { align: "right", label: "Date" }],
           gridClassName: AUDIT_GRID_CLASS,
@@ -1911,7 +1948,7 @@ const renderAuditLogSection = <M>(h: Html.H<M>, options: WorkspaceSecurityViewOp
 };
 
 /** `/:workspace/settings/security`: single sign-on, directory sync, and the audit log. */
-export const WorkspaceSecuritySettingsView = <M>(
+export const workspaceSecuritySettingsView = <M>(
   h: Html.H<M>,
   options: WorkspaceSecurityViewOptions<M>,
 ) =>

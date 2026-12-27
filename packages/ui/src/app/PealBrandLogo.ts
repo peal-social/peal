@@ -12,7 +12,7 @@ export interface PealBrandLogoOptions {
 }
 
 /** Renders the official mark of a network or app Peal works with, in the current text colour. */
-export const PealBrandLogo = <M>(h: Html.H<M>, options: PealBrandLogoOptions) => {
+export const pealBrandLogo = <M>(h: Html.H<M>, options: PealBrandLogoOptions) => {
   const { fillRule, name, path, viewBox } = brandLogoOf(options.logo);
   const size = String(options.size ?? 16);
 

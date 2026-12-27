@@ -5,11 +5,12 @@ import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
-import { WorkspaceConnectionsSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
+import { workspaceConnectionsSettingsView } from "../src/features/settings/WorkspaceSettingsViews.ts";
 import type { SampleWorkspace } from "../src/state/WorkspaceData.ts";
 import { makeEmptyWorkspaceRecord } from "../src/state/WorkspaceData.ts";
 
 const ProbeMessage = UiSchema.TaggedEnum({ Noop: {} });
+
 const noop = () => ProbeMessage.Noop();
 
 const workspaceWith = (overrides: Partial<SampleWorkspace>): SampleWorkspace => ({
@@ -35,7 +36,7 @@ const connectionsScene = (workspace: SampleWorkspace, serverBillingEnabled = tru
       init: ($) => $.set(null),
       update: { Noop: ($) => $.model },
       view: (h) =>
-        WorkspaceConnectionsSettingsView(h, {
+        workspaceConnectionsSettingsView(h, {
           healthFilter: "all",
           onChangeHealthFilter: noop,
           onChangePlatformFilter: noop,
