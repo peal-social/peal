@@ -1,5 +1,8 @@
+import { createHmac } from "node:crypto";
+
 import { describe, expect, it } from "@effect/vitest";
 import { AppRoute } from "@peal/app/routes";
+import { signStandardWebhook } from "@peal/server/adapters/Registry";
 import * as Effect from "effect/Effect";
 import { HtmlLocator } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
@@ -23,7 +26,13 @@ import {
   withdrawBillingContractRemote,
 } from "../../app/src/api/PealBackendClient.ts";
 import type { RemoteResult } from "../../app/src/api/PealBackendClient.ts";
-import { appLayer, firstOf, makeFullStack } from "./support/full-stack.ts";
+import {
+  appLayer,
+  firstOf,
+  makeFullStack,
+  PASSWORD,
+  WEBHOOK_URL,
+} from "./support/full-stack.ts";
 
 // Each flow is a bug Peal shipped, or a rule an audit fixed. A flow earns its place by failing when
 // that bug is put back, so add one per real bug rather than for coverage.
@@ -37,6 +46,28 @@ const publishRoute = (workspace: string) =>
 const previews = (
   posts: ReadonlyMap<string, { readonly previewText: string }>
 ) => [...posts.values()].map(({ previewText }) => previewText).toSorted();
+
+/** The code an authenticator app shows now for a setup key. */
+const totpCode = (setupKey: string): string => {
+  const bits = Array.from(setupKey.replaceAll("=", ""), (char) =>
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+      .indexOf(char)
+      .toString(2)
+      .padStart(5, "0")
+  ).join("");
+
+  const key = Buffer.from(
+    (bits.match(/[01]{8}/gu) ?? []).map((byte) => Number.parseInt(byte, 2))
+  );
+
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const mac = createHmac("sha1", key).update(counter).digest();
+  const start = (mac.at(-1) ?? 0) % 16;
+  const number = mac.readUInt32BE(start) % 2 ** 31;
+
+  return String(number % 1_000_000).padStart(6, "0");
+};
 
 /** What the server answered, or why the app could not use it. */
 const answer = <A>(call: Promise<RemoteResult<A>>) =>
@@ -607,6 +638,112 @@ describe("the web app on the real server", () => {
           .expect(Locator.text("We emailed a receipt to owner@peal.example"))
           .toExist();
         yield* play.expect(button("Withdraw from contract here")).toBeAbsent();
+      }).pipe(Effect.provide(appLayer(path, owner, workspace)));
+    }).pipe(Effect.scoped)
+  );
+
+  it.effect(
+    "shows recovery codes that sign in without the authenticator app",
+    () =>
+      Effect.gen(function* flow() {
+        const stack = yield* makeFullStack;
+        const owner = yield* stack.signUp("owner");
+        const workspace = yield* stack.createWorkspace(owner, "acme");
+
+        const path = "/account/settings/security";
+        yield* Effect.gen(function* steps() {
+          const { play, settle } = yield* stack.openApp(
+            owner,
+            path,
+            AppRoute.AccountSettingsSecurity()
+          );
+
+          yield* play.type(
+            Locator.attr("id", "account-mfa-password"),
+            PASSWORD
+          );
+          yield* play.click(
+            HtmlLocator.role("switch", { name: "Authenticator app" })
+          );
+          yield* settle;
+
+          const setupKey = String(
+            HtmlLocator.value(
+              play.root.get(Locator.attr("id", "modal-totp-secret"))
+            )
+          );
+
+          yield* play.type(
+            Locator.attr("id", "modal-totp-verify-code"),
+            totpCode(setupKey)
+          );
+          yield* play.click(button("Turn on"));
+          yield* settle;
+
+          const [code] = play.root
+            .all(Locator.className("font-mono"))
+            .map((node) => Locator.textOf(node));
+
+          expect(
+            yield* stack.signInWithRecoveryCode(owner, code ?? "")
+          ).toEqual([false, true]);
+        }).pipe(Effect.provide(appLayer(path, owner, workspace)));
+      }).pipe(Effect.scoped)
+  );
+
+  it.effect("signs webhooks with the new secret it shows", () =>
+    Effect.gen(function* flow() {
+      const stack = yield* makeFullStack;
+      const owner = yield* stack.signUp("owner");
+      const workspace = yield* stack.createWorkspace(owner, "acme");
+
+      const path = `/${workspace.slug}/settings/webhooks`;
+      yield* Effect.gen(function* steps() {
+        const { play, settle } = yield* stack.openApp(
+          owner,
+          path,
+          AppRoute.SettingsWebhooks({ params: { workspace: workspace.slug } })
+        );
+
+        yield* play.click(firstOf(button("Create webhook")));
+        yield* play.type(Locator.attr("id", "modal-webhook-url"), WEBHOOK_URL);
+        yield* play.click(
+          button("Create webhook").pipe(
+            Locator.inside(HtmlLocator.role("dialog"))
+          )
+        );
+        yield* settle;
+        yield* play.click(button("Done"));
+
+        yield* play.click(button(/^Actions for/u));
+        yield* play.click(
+          HtmlLocator.role("menuitem", { name: "Rotate secret" })
+        );
+        yield* settle;
+
+        const secret = String(
+          HtmlLocator.value(
+            play.root.get(Locator.attr("id", "modal-reveal-secret"))
+          )
+        );
+
+        yield* play.click(button("Done"));
+        yield* play.click(button(/^Actions for/u));
+        yield* play.click(
+          HtmlLocator.role("menuitem", { name: "Send test event" })
+        );
+        yield* settle;
+
+        const [sent] = yield* stack.deliverWebhooks;
+
+        const signature = yield* signStandardWebhook({
+          body: sent?.body ?? "",
+          eventId: sent?.headers["webhook-id"] ?? "",
+          secret,
+          timestampSeconds: Number(sent?.headers["webhook-timestamp"]),
+        });
+
+        expect(sent?.headers["webhook-signature"]).toBe(signature);
       }).pipe(Effect.provide(appLayer(path, owner, workspace)));
     }).pipe(Effect.scoped)
   );

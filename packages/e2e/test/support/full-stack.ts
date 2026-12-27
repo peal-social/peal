@@ -30,6 +30,7 @@ import {
   PostHogServiceMemory,
   PublicHttpFake,
   ReconnectAlertsLive,
+  runWebhookDeliveryOnce,
   ServerConfigTest,
   SessionLive,
   signStripeWebhookPayload,
@@ -65,7 +66,7 @@ import { liveBrowser } from "../../../app/test/live-browser.ts";
 const APP_ORIGIN = "https://app.peal.example";
 const API_ORIGIN = "https://api.peal.example";
 const STRIPE_WEBHOOK_SECRET = "whsec_fullstack";
-const PASSWORD = "CorrectHorseBatteryStaple123!";
+export const PASSWORD = "CorrectHorseBatteryStaple123!";
 
 /** Real milliseconds each request takes, in turn, so answers don't arrive in the order they were sent. */
 const RESPONSE_DELAYS = [0, 4, 1, 7, 2] as const;
@@ -112,6 +113,10 @@ const WorkspaceViewResponse = Schema.fromJsonString(
       Schema.Struct({ email: Schema.String })
     ),
   })
+);
+
+const SessionResponse = Schema.fromJsonString(
+  Schema.Struct({ authenticated: Schema.Boolean })
 );
 
 const ViewResponse = Schema.fromJsonString(
@@ -167,11 +172,28 @@ const answerPlatform = (url: string): Schema.Json => {
     : { data: [], has_more: false, object: "list" };
 };
 
+/** Where a workspace sends its webhooks. */
+export const WEBHOOK_URL = "https://hooks.acme.example/peal";
+
+interface SentWebhook {
+  readonly body: string;
+  readonly headers: Readonly<Record<string, string>>;
+}
+
 const makeHandler = Effect.gen(function* makeHandler() {
-  const http = PublicHttpFake(({ url }) => ({
-    body: JSON.stringify(answerPlatform(url)),
-    status: 200,
-  }));
+  const webhooks: SentWebhook[] = [];
+
+  const http = PublicHttpFake(({ body, headers, url }) => {
+    if (url === WEBHOOK_URL) {
+      webhooks.push({
+        body:
+          body._tag === "Uint8Array" ? new TextDecoder().decode(body.body) : "",
+        headers,
+      });
+    }
+
+    return { body: JSON.stringify(answerPlatform(url)), status: 200 };
+  });
 
   const infra = Layer.mergeAll(
     ServerConfigTest({
@@ -225,11 +247,12 @@ const makeHandler = Effect.gen(function* makeHandler() {
   return {
     context,
     handler: async (request: Request) => await handler(request),
+    webhooks,
   };
 });
 
 export const makeFullStack = Effect.gen(function* makeFullStack() {
-  const { context, handler } = yield* makeHandler;
+  const { context, handler, webhooks } = yield* makeHandler;
 
   /** Calls the API as `person`, outside the app: for seeding, and for reading back what was stored. */
   const api = (
@@ -665,6 +688,37 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
       });
     });
 
+  /**
+   * Runs the delivery worker once, and gives what it sent to the workspace's address. It runs apart
+   * from the test, whose clock stands still, because an event is sent once its time has come.
+   */
+  const deliverWebhooks = Effect.promise(async () => {
+    await Effect.runPromiseWith(context)(runWebhookDeliveryOnce());
+
+    return webhooks;
+  });
+
+  /** Signs in on a new device with the password, then with a recovery code in place of the app. */
+  const signInWithRecoveryCode = (person: Person, code: string) =>
+    Effect.gen(function* signIn() {
+      const jar: CookieJar = new Map();
+      yield* api({ jar }, "POST", "/api/auth/sign-in/email", {
+        email: person.email,
+        password: PASSWORD,
+      });
+
+      // The password alone gives no session.
+      const before = yield* api({ jar }, "GET", "/api/session");
+      yield* api({ jar }, "POST", "/api/auth/two-factor/verify-backup-code", {
+        code,
+      });
+      const after = yield* api({ jar }, "GET", "/api/session");
+
+      return [before, after].map(
+        (session) => Schema.decodeSync(SessionResponse)(session).authenticated
+      );
+    });
+
   /** The status an agent gets when it reads the workspace's posts with an API key, and no cookie. */
   const statusWithApiKey = (secret: string, workspace: TestWorkspace) =>
     Effect.promise(async () => {
@@ -686,12 +740,14 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
     connect,
     connectAds,
     createWorkspace,
+    deliverWebhooks,
     joinAsEditor,
     markPublished,
     openApp,
     readInvitedEmails,
     readPosts,
     readView,
+    signInWithRecoveryCode,
     signUp,
     statusWithApiKey,
     verifyDomain,
