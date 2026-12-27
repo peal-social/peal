@@ -13,8 +13,17 @@ import {
   savePersistedSessionScope,
 } from "../../persistence/AppPersistence.ts";
 import { findWorkspaceByAddress, workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
-import type { SampleWorkspace, WorkspaceSnapshot } from "../../state/WorkspaceData.ts";
+import type {
+  SampleWorkspace,
+  WorkspaceHydrationSection,
+  WorkspaceSnapshot,
+} from "../../state/WorkspaceData.ts";
 import { accountLimitOnPlan } from "../../state/WorkspaceData.ts";
+import {
+  awaitFailedSections,
+  failedSectionsOf,
+  sectionStatus,
+} from "../../state/WorkspaceSections.ts";
 import { captureAppEvent, groupAppWorkspace } from "../../telemetry/PostHogClient.ts";
 import {
   BootstrapWorkspaceCommand,
@@ -40,6 +49,7 @@ import {
   postToDraft,
   sanitizeSlug,
   updateActiveWorkspace,
+  updateWorkspaceById,
 } from "../AppHelpers.ts";
 import {
   dayOfWeekInZone,
@@ -47,6 +57,7 @@ import {
   parseUtcDateTime,
   utcToLocalDateTimeInput,
 } from "../ScheduleTime.ts";
+import { loadFailureToastId } from "../WorkspaceToasts.ts";
 import type { AppModel, AppMsg, AppUpdate } from "./shared.ts";
 import {
   activateWorkspaceSideEffects,
@@ -64,6 +75,7 @@ import {
   persistWorkspaceLocalMeta,
   resetListWindowsPatch,
   resetTikTokCreatorInfoPatch,
+  samlDraftsOf,
   syncDraftsForWorkspace,
 } from "./shared.ts";
 
@@ -158,6 +170,7 @@ const buildHydratedWorkspaceDraftPatch = (
   model: AppUpdate<"WorkspaceHydratedRemote">["model"],
   merged: SampleWorkspace,
   syncDrafts: boolean,
+  connectionsArrived: boolean,
   isTargetActive: boolean,
   loadedSections: readonly string[] | undefined,
 ) => {
@@ -175,7 +188,7 @@ const buildHydratedWorkspaceDraftPatch = (
   }
 
   const shouldInitPlatforms = shouldInitHydratedComposerPlatforms(
-    syncDrafts,
+    syncDrafts || connectionsArrived,
     isTargetActive,
     model.composerDraft,
     merged,
@@ -216,45 +229,6 @@ const nextStaleWorkspaceIdsAfterHydration = (
 const INVITATION_CREATED_HINT =
   "If no email arrives, copy the link from the invitations list and send it yourself.";
 
-const buildHydrationFailureToastPatch = (
-  model: AppUpdate<"WorkspaceHydratedRemote">["model"],
-  isTargetActive: boolean,
-  error: string | null | undefined,
-  loadedSections: readonly string[] | undefined,
-  failedSections: readonly string[] | undefined,
-  wasRollback: boolean,
-) => {
-  if (!isTargetActive || !hasCoreWorkspaceHydrationFailure(error, loadedSections, failedSections)) {
-    return {};
-  }
-
-  if (wasRollback) {
-    return {
-      nextSeq: model.nextSeq + 1,
-      toasts: appendToast(
-        model.toasts,
-        model.nextSeq,
-        "Changes may not be saved",
-        "danger",
-        error !== undefined && error !== null
-          ? "Peal couldn't check your last change. Reload the page to see what was saved."
-          : "You're offline. Reconnect, then reload the page to see what was saved.",
-      ),
-    };
-  }
-
-  return {
-    nextSeq: model.nextSeq + 1,
-    toasts: appendToast(
-      model.toasts,
-      model.nextSeq,
-      "Couldn't refresh this workspace",
-      "danger",
-      error ?? "You're seeing the last version Peal loaded.",
-    ),
-  };
-};
-
 const hasCoreWorkspaceHydrationFailure = (
   error: string | null | undefined,
   loadedSections: readonly string[] | undefined,
@@ -274,12 +248,12 @@ const hasCoreWorkspaceHydrationFailure = (
 };
 
 const shouldInitHydratedComposerPlatforms = (
-  syncDrafts: boolean,
+  canInit: boolean,
   isTargetActive: boolean,
   draft: AppUpdate<"WorkspaceHydratedRemote">["model"]["composerDraft"],
   merged: SampleWorkspace,
 ): boolean =>
-  syncDrafts &&
+  canInit &&
   isTargetActive &&
   draft.editingPostId === null &&
   draft.text.length === 0 &&
@@ -836,7 +810,6 @@ export const workspaceHandlers = {
         {
           email: $.model.snapshot.account.email,
           id: `mem_owner_${String(seq)}`,
-          mfaEnabled: $.model.snapshot.account.mfaEnabled,
           name: $.model.snapshot.account.name,
           role: "owner",
         },
@@ -1392,6 +1365,26 @@ export const workspaceHandlers = {
     );
   },
 
+  RetriedWorkspaceLoad: ($: AppUpdate<"RetriedWorkspaceLoad">) => {
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    if (!isLiveMutating($.model) || workspace.id.length === 0) {
+      return $.model;
+    }
+
+    const { hydrationSeq, workspaceHydrationSeq } = allocateWorkspaceHydration(
+      $.model,
+      workspace.id,
+    );
+
+    // Settings fields start from what comes with the members. Once that's in, people may have typed.
+    const syncDrafts = sectionStatus(workspace, "members") !== "loaded";
+
+    return $.evolve({
+      snapshot: updateWorkspaceById($.model.snapshot, workspace.id, awaitFailedSections),
+      workspaceHydrationSeq,
+    }).run(makeHydrateWorkspaceCmd($.model, workspace, hydrationSeq, syncDrafts));
+  },
+
   SelectedWorkspace: (
     $: AppUpdate<"SelectedWorkspace">,
     { workspaceId }: AppMsg<"SelectedWorkspace">,
@@ -1439,7 +1432,12 @@ export const workspaceHandlers = {
       openRowMenuId: null,
       samlVerifyingDomain: false,
       samlVerifyingDomainWorkspaceId: null,
-      snapshot: { ...$.model.snapshot, activeWorkspaceId: target.id },
+      snapshot: {
+        ...(hydration !== undefined
+          ? updateWorkspaceById($.model.snapshot, target.id, awaitFailedSections)
+          : $.model.snapshot),
+        activeWorkspaceId: target.id,
+      },
       submittingModalWorkspaceId: null,
       ...(hydration !== undefined
         ? { workspaceHydrationSeq: hydration.workspaceHydrationSeq }
@@ -1629,6 +1627,7 @@ export const workspaceHandlers = {
       hydrationSeq,
       isRollback,
       loadedSections,
+      rollbackToastId,
       syncDrafts,
       workspace,
     }: AppMsg<"WorkspaceHydratedRemote">,
@@ -1646,6 +1645,7 @@ export const workspaceHandlers = {
       existing,
       workspace,
       loadedSections,
+      failedSections,
     );
     const hasFailure = hasCoreWorkspaceHydrationFailure(error, loadedSections, failedSections);
     const wasRollback = isRollback === true || $.model.staleWorkspaceIds.includes(workspace.id);
@@ -1656,22 +1656,19 @@ export const workspaceHandlers = {
       wasRollback,
     );
 
+    const arrived = (section: WorkspaceHydrationSection): boolean =>
+      existing !== undefined &&
+      sectionStatus(existing, section) !== "loaded" &&
+      sectionStatus(merged, section) === "loaded";
+
     const draftPatch = buildHydratedWorkspaceDraftPatch(
       $.model,
       merged,
       syncDrafts,
+      arrived("connections"),
       isTargetActive,
       loadedSections,
     );
-    const warningPatch = buildHydrationFailureToastPatch(
-      $.model,
-      isTargetActive,
-      error,
-      loadedSections,
-      failedSections,
-      wasRollback,
-    );
-
     const effectiveDraft = draftPatch.composerDraft ?? $.model.composerDraft;
     const tiktokHydratedLoad = maybePrepareTikTokCreatorInfoForDraft(
       isTargetActive,
@@ -1680,15 +1677,27 @@ export const workspaceHandlers = {
       effectiveDraft,
     );
 
+    // "Changes may not be saved" takes over from the toast of the change that failed.
+    const isTakenOver =
+      isTargetActive &&
+      hasFailure &&
+      failedSectionsOf(merged, $.model.snapshot.account.id).length > 0;
+
     const nextState = $.evolve({
       ...draftPatch,
+      // The security page was hidden until now, so its fields still hold a blank configuration that
+      // saving would write over the real one.
+      ...(isTargetActive && arrived("enterprise") ? samlDraftsOf(merged) : {}),
       ...tiktokHydratedLoad.patch,
-      ...warningPatch,
+      dismissedToastIds: $.model.dismissedToastIds.filter(
+        (id) => id !== loadFailureToastId(workspace.id),
+      ),
       snapshot: {
         ...$.model.snapshot,
         workspaces: $.model.snapshot.workspaces.map((ws) => (ws.id === merged.id ? merged : ws)),
       },
       staleWorkspaceIds: nextStaleWorkspaceIds,
+      ...(isTakenOver ? { toasts: $.model.toasts.filter(({ id }) => id !== rollbackToastId) } : {}),
     });
 
     return tiktokHydratedLoad.cmd !== null ? nextState.run(tiktokHydratedLoad.cmd) : nextState;

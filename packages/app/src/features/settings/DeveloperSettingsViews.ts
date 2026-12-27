@@ -4,7 +4,6 @@ import {
   PealActionMenu,
   PealBadge,
   PealButton,
-  PealCallout,
   PealCodeBlock,
   PealCopyButton,
   PealCopyField,
@@ -25,6 +24,7 @@ import type { Html } from "effect/ui/html";
 import type { OAuthGrantRemote } from "../../api/PealBackendClient.ts";
 import { parseLogTimestampMs } from "../../app/AppHelpers.ts";
 import { formatDateTimeInZone } from "../../app/ScheduleTime.ts";
+import type { SectionNoticeContent } from "../../app/views/SectionNotice.ts";
 import type { SampleDeveloperLog, SampleWorkspace } from "../../state/WorkspaceData.ts";
 import { ConnectedAppsCard } from "./ConnectedAppsCard.ts";
 import { webhookEventLabel } from "./WebhookEventCatalog.ts";
@@ -84,6 +84,8 @@ const isLogStatusFilter = (value: string): value is DevLogStatusFilter =>
   value === "all" || value === "2xx" || value === "errors";
 
 interface DeveloperApiKeysViewOptions<M> {
+  /** Shown instead of "No API keys yet" when the keys haven't loaded. */
+  readonly notice?: SectionNoticeContent<M>;
   readonly onCloseMenus: M;
   readonly onOpenCreateApiKeyModal: M;
   readonly onRevokeApiKey: (keyId: string) => M;
@@ -100,7 +102,8 @@ export const DeveloperApiKeysSettingsView = <M>(
   options: DeveloperApiKeysViewOptions<M>,
 ) =>
   options.workspace.apiKeys.length === 0
-    ? PealEmptyState(h, {
+    ? (options.notice ??
+      PealEmptyState(h, {
         action: [
           PealButton(h, {
             children: ["Create API key"],
@@ -111,7 +114,7 @@ export const DeveloperApiKeysSettingsView = <M>(
         description: "Keys work with the API, the CLI, and the SDKs.",
         icon: pealIcons.keyRound,
         title: "No API keys yet",
-      })
+      }))
     : PealTable(h, {
         children: options.workspace.apiKeys.map((apiKey) =>
           h.div
@@ -138,6 +141,7 @@ export const DeveloperApiKeysSettingsView = <M>(
               h.div.class("flex justify-end max-md:ml-auto").children(
                 PealActionMenu(h, {
                   ariaLabel: `Actions for ${apiKey.name}`,
+                  key: `api-key-menu-${apiKey.id}`,
                   items: [
                     {
                       danger: true,
@@ -158,6 +162,8 @@ export const DeveloperApiKeysSettingsView = <M>(
       });
 
 interface DeveloperOAuthAppsViewOptions<M> {
+  /** Shown instead of "No OAuth apps yet" when the apps haven't loaded. */
+  readonly notice?: SectionNoticeContent<M>;
   /** Undefined in the demo, which has no consent page. */
   readonly connectedApps?: {
     readonly error: string | null;
@@ -184,18 +190,19 @@ export const DeveloperOAuthAppsSettingsView = <M>(
 ) =>
   h.div.class("space-y-8").children(
     options.workspace.oauthApps.length === 0
-      ? PealEmptyState(h, {
-          action: [
-            PealButton(h, {
-              children: ["Register app"],
-              onPress: options.onOpenRegisterOAuthModal,
-              variant: "secondary",
-            }),
-          ],
-          description: "For an app that signs people in to this workspace. MCP doesn't need one.",
-          icon: pealIcons.appWindow,
-          title: "No OAuth apps yet",
-        })
+      ? (options.notice ??
+          PealEmptyState(h, {
+            action: [
+              PealButton(h, {
+                children: ["Register app"],
+                onPress: options.onOpenRegisterOAuthModal,
+                variant: "secondary",
+              }),
+            ],
+            description: "For an app that signs people in to this workspace. MCP doesn't need one.",
+            icon: pealIcons.appWindow,
+            title: "No OAuth apps yet",
+          }))
       : PealTable(h, {
           children: options.workspace.oauthApps.map((app) =>
             h.div
@@ -231,6 +238,7 @@ export const DeveloperOAuthAppsSettingsView = <M>(
                 h.div.class("flex justify-end max-md:ml-auto").children(
                   PealActionMenu(h, {
                     ariaLabel: `Actions for ${app.name}`,
+                    key: `oauth-app-menu-${app.id}`,
                     items: [
                       ...(app.status === "active"
                         ? [
@@ -333,6 +341,8 @@ export const DeveloperMcpSettingsView = <M>(h: Html.H<M>, options: DeveloperMcpV
 };
 
 interface DeveloperWebhooksViewOptions<M> {
+  /** Shown instead of "No webhooks yet" when the webhooks haven't loaded. */
+  readonly notice?: SectionNoticeContent<M>;
   readonly isLiveMode?: boolean;
   readonly onCloseMenus: M;
   readonly onCopySigningSecret: (webhookId: string) => M;
@@ -394,27 +404,24 @@ export const DeveloperWebhooksSettingsView = <M>(
   h: Html.H<M>,
   options: DeveloperWebhooksViewOptions<M>,
 ) => {
-  const { webhooks, webhooksSynced } = options.workspace;
+  const { webhooks } = options.workspace;
 
   if (webhooks.length === 0) {
-    return options.isLiveMode === true && webhooksSynced !== true
-      ? PealCallout(h, {
-          body: "Only workspace owners can see them.",
-          title: "Webhooks unavailable",
-          tone: "info",
-        })
-      : PealEmptyState(h, {
-          action: [
-            PealButton(h, {
-              children: ["Create webhook"],
-              onPress: options.onOpenCreateWebhookModal,
-              variant: "secondary",
-            }),
-          ],
-          description: "Get a signed request when something happens in Peal.",
-          icon: pealIcons.webhook,
-          title: "No webhooks yet",
-        });
+    return (
+      options.notice ??
+      PealEmptyState(h, {
+        action: [
+          PealButton(h, {
+            children: ["Create webhook"],
+            onPress: options.onOpenCreateWebhookModal,
+            variant: "secondary",
+          }),
+        ],
+        description: "Get a signed request when something happens in Peal.",
+        icon: pealIcons.webhook,
+        title: "No webhooks yet",
+      })
+    );
   }
 
   return PealTable(h, {
@@ -434,6 +441,7 @@ export const DeveloperWebhooksSettingsView = <M>(
                     .class("truncate font-medium text-gray-950 dark:text-white")
                     .children(hook.url),
                   !hook.active && PealBadge(h, { label: "Paused" }),
+                  hook.replaced === true && PealBadge(h, { label: "Old secret", tone: "yellow" }),
                 ),
               h.p
                 .attr("title", hook.events.join(", "))
@@ -454,6 +462,8 @@ export const DeveloperWebhooksSettingsView = <M>(
             PealActionMenu(h, {
               ariaLabel: `Actions for ${hook.url}`,
               items: buildWebhookMenuItems(options, hook),
+              // Two endpoints can share an address, and the label is the key otherwise.
+              key: `webhook-menu-${hook.id}`,
               onClose: options.onCloseMenus,
               onToggle: options.onToggleRowMenu(`wh-${hook.id}`),
               open: options.openRowMenuId === `wh-${hook.id}`,
@@ -467,6 +477,8 @@ export const DeveloperWebhooksSettingsView = <M>(
 };
 
 interface DeveloperLogsViewOptions<M> {
+  /** Shown instead of "No logs yet" when the logs haven't loaded. */
+  readonly notice?: SectionNoticeContent<M>;
   readonly copiedFieldId: string | null;
   readonly expandedLogId: string | null;
   readonly kindFilter: DevLogKindFilter;
@@ -525,6 +537,9 @@ export const DeveloperLogsSettingsView = <M>(
       right.id.localeCompare(left.id),
   );
   const hasLogs = options.workspace.developerLogs.length > 0;
+  if (!hasLogs && options.notice !== undefined && options.notice !== null) {
+    return options.notice;
+  }
 
   return h.div.class("space-y-6").children(
     hasLogs &&

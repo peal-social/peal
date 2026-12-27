@@ -1463,8 +1463,8 @@ describe("EnterpriseAuth fail-closed client verification, strict revocation, and
           expect(verifiedOk.workspaceId).toBe("ws_keep_me");
 
           failOAuthLookup = true;
-          const verifiedOnError = yield* betterAuth.verifyOAuthBearer(rawOpaque);
-          expect(verifiedOnError.active).toBe(false);
+          const failedCheck = yield* betterAuth.verifyOAuthBearer(rawOpaque).pipe(Effect.flip);
+          expect(failedCheck._tag).toBe("CredentialReadError");
           expect(new EnterpriseAuthError({ reason: "typed" })._tag).toBe("EnterpriseAuthError");
         }).pipe(Effect.provide(fullLayer));
       }),

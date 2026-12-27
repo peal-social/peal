@@ -240,6 +240,7 @@ describe("Affirmative clickwrap consent on signup and pre-checkout", () => {
         const freeWorkspace = {
           ...makeEmptyWorkspaceRecord({ id: "ws_free", name: "Northstar Free", slug: "northstar" }),
           planTier: "free" as const,
+          sections: { failed: [], loaded: ["entitlements" as const] },
         };
         const initialSnapshot = makeInitialWorkspaceSnapshot();
         yield* liveBrowser("/northstar/settings/billing");
@@ -338,6 +339,7 @@ describe("Affirmative clickwrap consent on signup and pre-checkout", () => {
         const freeWorkspace = {
           ...makeEmptyWorkspaceRecord({ id: "ws_free", name: "Northstar Free", slug: "northstar" }),
           planTier: "free" as const,
+          sections: { failed: [], loaded: ["entitlements" as const] },
         };
         yield* liveBrowser("/northstar/settings/billing");
         const s = yield* Story.make(App, {

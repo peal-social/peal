@@ -16,6 +16,7 @@ import {
 import type { Html } from "effect/ui/html";
 import { buildChartDateLabels } from "../../app/AppHelpers.ts";
 import { DEFAULT_LIST_PAGE_SIZE, memoizeLast, showMoreLabel } from "../../app/ListWindow.ts";
+import type { SectionNoticeContent } from "../../app/views/SectionNotice.ts";
 import type { SampleOrganicMetric } from "../../state/WorkspaceData.ts";
 
 export const ANALYTICS_PAGE_SIZE = DEFAULT_LIST_PAGE_SIZE;
@@ -27,9 +28,13 @@ type AnalyticsMetricTab = "impressions" | "engagements" | "views";
 interface AnalyticsViewOptions<M> {
   readonly activeMetric: AnalyticsMetricTab;
   readonly chartRange: AnalyticsChartRange;
+  /** Whether the workspace has connected accounts, so there is nothing to connect first. */
+  readonly hasConnections?: boolean;
   readonly hoveredChartIndex: number | null;
   readonly isDemoMode?: boolean;
   readonly metrics: readonly SampleOrganicMetric[];
+  /** Shown instead of "No analytics yet" when the numbers haven't loaded. */
+  readonly notice?: SectionNoticeContent<M>;
   readonly onDownloadCsv: M;
   readonly onHoverChartPoint: (index: number | null) => M;
   readonly onLoadMore?: M;
@@ -231,6 +236,18 @@ const renderAnalyticsEmptyState = <M>(h: Html.H<M>, options: AnalyticsViewOption
       ],
       icon: pealIcons.barChart3,
       title: "No matching posts",
+    });
+  }
+
+  if (options.notice !== undefined && options.notice !== null) {
+    return options.notice;
+  }
+
+  if (options.hasConnections === true) {
+    return PealEmptyState(h, {
+      description: "Results show up here after Peal reads them from your accounts.",
+      icon: pealIcons.barChart3,
+      title: "No analytics yet",
     });
   }
 

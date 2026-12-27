@@ -862,7 +862,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
   );
 
   it.effect(
-    "preserves existing workspace data and shows an error toast when workspace refresh fails or partially fails (D7)",
+    "preserves existing workspace data when workspace refresh fails or partially fails (D7)",
     () =>
       Effect.gen(function* () {
         const wsA = samplePrimaryWorkspace();
@@ -915,11 +915,6 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         assert.equal(afterFailedRefresh.posts.length, initialPostsCount);
         assert.equal(afterFailedRefresh.connections.length, initialConnsCount);
         assert.equal(afterFailedRefresh.planTier, initialPlan);
-        assert.isTrue(
-          s.model.toasts.some(
-            (toast) => toast.tone === "danger" && toast.title === "Couldn't refresh this workspace",
-          ),
-        );
 
         // 3. Partial hydration updates only loaded sections (members) while preserving unloaded sections (posts).
         s.send(
@@ -1210,6 +1205,9 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         assert.notInclude(mfaHtml, "high-spend ad proposals");
         assert.notInclude(mfaHtml, "rotating keys");
         assert.include(mfaHtml, "when you sign in");
+        // The server never says how many recovery codes are left, so neither does Peal.
+        assert.include(mfaHtml, "Recovery codes");
+        assert.isFalse(/\d+ of \d+ left/u.test(mfaHtml));
 
         // 4. Live handlers ignore non-persisted slug, and notification toggles.
         const s = yield* Story.make(App, {

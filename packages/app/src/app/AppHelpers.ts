@@ -1,6 +1,10 @@
 import { xLinksIn } from "@peal/shared/PostText";
 import type { PlanTier } from "@peal/shared/Pricing";
-import { monthlyPlanUsdCents } from "@peal/shared/Pricing";
+import {
+  isXLinkPostBlocked,
+  isXPostingUnavailableOnPlan,
+  monthlyPlanUsdCents,
+} from "@peal/shared/Pricing";
 import type { PealNavId, PealSettingsNavId, PealToastItem, PealToastTone } from "@peal/ui/app";
 import { formatUsdCents } from "@peal/ui/app";
 import * as Clock from "effect/Clock";
@@ -23,6 +27,7 @@ import type {
   WorkspaceSnapshot,
 } from "../state/WorkspaceData.ts";
 import { activeConnections, makeEmptyWorkspaceRecord } from "../state/WorkspaceData.ts";
+import { isPlanKnown } from "../state/WorkspaceSections.ts";
 import {
   dayOfWeekInZone,
   daysInCalendarMonth,
@@ -289,6 +294,13 @@ export const copyTextSafely = (text: string): void => {
   }
 };
 
+/** The ID of the toast added at this step. */
+export const toastIdOf = (seq: number): string => `toast_${String(seq)}`;
+
+/** The server's own words can repeat the title: "That didn't work" and "That didn't work. Try again." */
+const withoutTitle = (title: string, description: string): string =>
+  description.startsWith(`${title}.`) ? description.slice(title.length + 1).trim() : description;
+
 /** One toast at a time: a new one replaces the last, so they never pile up over the page. A warning or an error stays until its time is up. */
 export const appendToast = (
   toasts: readonly PealToastItem[],
@@ -296,15 +308,14 @@ export const appendToast = (
   title: string,
   tone: PealToastTone = "success",
   description?: string,
-): readonly PealToastItem[] => [
-  ...toasts.filter(({ tone }) => tone === "danger" || tone === "warning").slice(-1),
-  {
-    ...(description !== undefined ? { description } : {}),
-    id: `toast_${String(seq)}`,
-    title,
-    tone,
-  },
-];
+): readonly PealToastItem[] => {
+  const detail = withoutTitle(title, description ?? "");
+
+  return [
+    ...toasts.filter(({ tone }) => tone === "danger" || tone === "warning").slice(-1),
+    { ...(detail.length > 0 ? { description: detail } : {}), id: toastIdOf(seq), title, tone },
+  ];
+};
 
 export type ApiKeyScopePreset = "all" | "readOnly" | "restricted";
 
@@ -703,7 +714,41 @@ const planShortName: Readonly<Record<PlanTier, string>> = {
   selfHosted: "Self-hosted",
 };
 
-export const planBadgeLabel = (workspace: SampleWorkspace): string => {
+interface XPostingLimits {
+  readonly linksBlocked: boolean;
+  readonly postsUnavailable: boolean;
+}
+
+/**
+ * What the plan keeps out of posts to X. A plan that hasn't loaded keeps nothing out: the server
+ * still refuses what the real one doesn't allow.
+ */
+export const xPostingLimitsOf = (
+  workspace: SampleWorkspace,
+  serverBillingEnabled: boolean | null | undefined,
+): XPostingLimits => {
+  if (!isPlanKnown(workspace)) {
+    return { linksBlocked: false, postsUnavailable: false };
+  }
+
+  const billing = {
+    billingEnabled: serverBillingEnabled ?? workspace.planTier !== "selfHosted",
+    tier: workspace.planTier,
+    xBillingMode: workspace.xBillingMode,
+  };
+
+  return {
+    linksBlocked: isXLinkPostBlocked(billing),
+    postsUnavailable: isXPostingUnavailableOnPlan(billing),
+  };
+};
+
+/** The plan and its price, or `undefined` while the plan isn't known. */
+export const planBadgeLabel = (workspace: SampleWorkspace): string | undefined => {
+  if (!isPlanKnown(workspace)) {
+    return undefined;
+  }
+
   if (workspace.planTier === "selfHosted") {
     return "Self-hosted · $0";
   }

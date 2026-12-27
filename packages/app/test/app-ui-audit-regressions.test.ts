@@ -28,7 +28,7 @@ import {
   evaluateComposerDraft,
   makeDefaultComposerDraft,
 } from "../src/features/composer/ComposerView.ts";
-import { OverviewView } from "../src/features/overview/OverviewView.ts";
+import { overviewStatusesOf, OverviewView } from "../src/features/overview/OverviewView.ts";
 import { PublishView } from "../src/features/publish/PublishView.ts";
 import { ClientConnectView } from "../src/features/review/ClientConnectView.ts";
 import { ExternalReviewView } from "../src/features/review/ExternalReviewView.ts";
@@ -822,6 +822,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
             platform: "linkedin" as const,
             xAnalyticsOptIn: false,
           })),
+          sections: { failed: [], loaded: ["ads" as const, "connections" as const] },
         };
 
         const OverviewAndAccountProbe = Html.component({
@@ -838,6 +839,8 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
           view: (h) =>
             h.div.children(
               OverviewView(h, {
+                loadFailureShown: false,
+                onRetryLoad: ProbeMessage.Noop(),
                 onCreatePost: ProbeMessage.Noop(),
                 onOpenAds: ProbeMessage.Noop(),
                 onOpenAnalytics: ProbeMessage.Noop(),
@@ -846,6 +849,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
                 onOpenPublish: ProbeMessage.Noop(),
                 onOpenReviews: ProbeMessage.Noop(),
                 onOpenSecurity: ProbeMessage.Noop(),
+                statuses: overviewStatusesOf(ws, undefined),
                 workspace: ws,
               }),
               AccountGeneralSettingsView(h, {
@@ -859,7 +863,6 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
                   googleEmail: "jane.doe@acme.example",
                   id: "usr_jane",
                   mfaEnabled: false,
-                  mfaRecoveryRemaining: 0,
                   name: "Jane Doe",
                   notifications: {
                     adProposals: true,

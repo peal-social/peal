@@ -42,6 +42,7 @@ import {
   scheduledEpochMsOf,
   zonedPartsOfEpochMs,
 } from "../../app/ScheduleTime.ts";
+import type { SectionNoticeContent } from "../../app/views/SectionNotice.ts";
 
 export const PUBLISH_PAGE_SIZE = DEFAULT_LIST_PAGE_SIZE;
 import type { ReviewPart, ReviewTarget } from "../../state/ReviewContent.ts";
@@ -310,6 +311,8 @@ export interface PublishRowActions<M> {
 }
 
 interface PublishViewOptions<M> {
+  /** Shown instead of "No posts yet", or above an empty calendar, when the posts haven't loaded. */
+  readonly notice?: SectionNoticeContent<M>;
   readonly calendarPeriodOffset?: number;
   readonly calendarRange: CalendarRange;
   readonly composer: ComposerViewOptions<M>;
@@ -1666,11 +1669,16 @@ export const PublishView = <M>(h: Html.H<M>, options: PublishViewOptions<M>) => 
   const hasActiveFilters =
     query.length > 0 || options.statusFilter !== "all" || options.platformFilter !== "all";
 
+  const notice = options.posts.length === 0 ? (options.notice ?? null) : null;
+
   return h.div.class("space-y-6").children(
     renderPublishToolbar(h, options),
 
+    options.viewMode !== "queue" && notice,
+
     options.viewMode === "list" &&
       sorted.length === 0 &&
+      notice === null &&
       PealEmptyState(h, {
         action: [
           hasActiveFilters

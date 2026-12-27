@@ -373,7 +373,7 @@ Corners: `rounded-2xl` for tables, settings groups, and the page canvas, `rounde
 - **Charts:** the metric tabs above the chart are its title. Gridlines are at round values with their labels in a left gutter, dates placed under their points, and red only for errors.
 - **Status:** a badge for a state someone should notice. A healthy state is plain muted text, or nothing.
 - **Dialogs:** `PealModal` opens near the top of the window. The action comes first in the footer, then `Cancel` as a ghost button. One sentence of text, unless the law or a network asks for more.
-- **Notifications:** one at a time, and a warning or an error isn't replaced by the next one. On a phone they sit under the top bar.
+- **Notifications:** one at a time, and a warning or an error isn't replaced by the next one. On a phone they sit under the top bar. When a part of the workspace doesn't load, one notification with "Try again" stays until it has loaded or someone closes it. Each failure shows once: while that notification is up the page has a muted "–" where the content would be, and once it is closed a muted line with the same button, never an empty state; an error about a form stays by the form and has no notification.
 - **Pages outside the dashboard:** invitations, app consent, dead links, and load errors use `PealStandaloneCard`: the mark, a title, one sentence, and full-width `lg` buttons.
 - **Empty states:** `PealEmptyState` has an icon, says what is missing ("No posts yet"), and offers the one action that fills it. A filter with no results says "No matching posts" and offers to clear it.
 

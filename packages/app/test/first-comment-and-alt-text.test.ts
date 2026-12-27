@@ -24,7 +24,7 @@ import {
   mergeHydratedWorkspace,
 } from "../src/app/handlers/shared.ts";
 import { ComposerView, evaluateComposerDraft } from "../src/features/composer/ComposerView.ts";
-import { OverviewView } from "../src/features/overview/OverviewView.ts";
+import { overviewStatusesOf, OverviewView } from "../src/features/overview/OverviewView.ts";
 import { PublishView } from "../src/features/publish/PublishView.ts";
 import { ExternalReviewView } from "../src/features/review/ExternalReviewView.ts";
 import { makeAppPersistenceLayer } from "../src/persistence/AppPersistence.ts";
@@ -922,6 +922,8 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           view: (h, model) =>
             h.div.children(
               OverviewView(h, {
+                loadFailureShown: false,
+                onRetryLoad: OverviewProbeMessage.Noop(),
                 onCreatePost: OverviewProbeMessage.Noop(),
                 onOpenAds: OverviewProbeMessage.Noop(),
                 onOpenAnalytics: OverviewProbeMessage.Noop(),
@@ -930,6 +932,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
                 onOpenPublish: OverviewProbeMessage.Noop(),
                 onOpenReviews: OverviewProbeMessage.Noop(),
                 onOpenSecurity: OverviewProbeMessage.Noop(),
+                statuses: overviewStatusesOf(overviewWorkspace, undefined),
                 workspace: overviewWorkspace,
               }),
               h.p.children(`opened:${model.opened.join(",")}`),

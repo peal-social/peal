@@ -23,6 +23,7 @@ import type { ApiKeyScopePreset } from "../../app/AppHelpers.ts";
 import { allApiKeyScopes, isMemberRole } from "../../app/AppHelpers.ts";
 import type { SampleTeamMember, SampleWorkspace } from "../../state/WorkspaceData.ts";
 import { accountLimitOnPlan, activeConnections } from "../../state/WorkspaceData.ts";
+import { isPlanKnown } from "../../state/WorkspaceSections.ts";
 import { allWebhookEvents, webhookEventGroups } from "../settings/WebhookEventCatalog.ts";
 import { planDisplayName } from "../settings/WorkspaceSettingsViews.ts";
 import { KeepAccountsModal } from "./KeepAccountsModal.ts";
@@ -521,6 +522,12 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
 
     return PealModal(h, {
       children: [
+        !isPlanKnown(options.workspace) &&
+          PealCallout(h, {
+            body: `On Scale, each account past ${String(planRateCard.scale.includedSocialAccounts ?? 0)} adds ${formatUsdCents(planRateCard.scale.extraSocialAccountUsdCents ?? 0)} a month (+ applicable tax).`,
+            key: "account-price-unknown",
+            title: "Peal hasn't loaded this workspace's plan",
+          }),
         nextAccountCostsExtra &&
           PealCallout(h, {
             body: `Your plan includes ${String(plan.includedSocialAccounts ?? 0)}. You're only charged for the days a new account is connected.`,
@@ -963,7 +970,9 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
   if (activeModal === "deleteWorkspace") {
     const slugMatches = options.deleteWorkspaceSlugConfirm.trim() === workspace.slug;
     const canConfirm = !busy && slugMatches;
-    const hasPaidPlan = workspace.planTier !== "free" && workspace.planTier !== "selfHosted";
+    const planKnown = isPlanKnown(workspace);
+    const hasPaidPlan =
+      planKnown && workspace.planTier !== "free" && workspace.planTier !== "selfHosted";
     const activePlanName = planDisplayName[workspace.planTier];
 
     return PealModal(h, {
@@ -976,6 +985,12 @@ export const AppModals = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
                 body: `Deleting this workspace immediately cancels its ${activePlanName} subscription without waiting for the end of the billing period and without a refund for unused time. To withdraw within 14 days for a full refund, use Settings > Billing first.`,
                 key: "delete-workspace-paid-plan-warning",
                 title: `Active ${activePlanName} subscription ends immediately without refund`,
+              }),
+            !planKnown &&
+              PealCallout(h, {
+                body: "If this workspace has a paid plan, deleting it ends that plan now, without a refund for unused time. To withdraw within 14 days for a full refund, use Settings > Billing first.",
+                key: "delete-workspace-plan-unknown",
+                title: "Peal hasn't loaded this workspace's plan",
               }),
             PealInput(h, {
               error:

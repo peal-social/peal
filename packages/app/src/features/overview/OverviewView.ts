@@ -18,9 +18,36 @@ import {
 import type { Html } from "effect/ui/html";
 import { formatAuditAction, formatAuditActor } from "../../app/AuditCopy.ts";
 import { formatDateTimeInZone, scheduledEpochMsOf } from "../../app/ScheduleTime.ts";
+import { NotLoaded } from "../../app/views/NotLoaded.ts";
 import type { PostStatus, SampleWorkspace } from "../../state/WorkspaceData.ts";
+import type { SectionStatus } from "../../state/WorkspaceSections.ts";
+import { restrictedSectionStatus, sectionStatus } from "../../state/WorkspaceSections.ts";
+
+/** Whether each widget has the data it shows. */
+interface OverviewStatuses {
+  readonly activity: SectionStatus;
+  readonly adSpend: SectionStatus;
+  readonly approvals: SectionStatus;
+  readonly connections: SectionStatus;
+  readonly queue: SectionStatus;
+  readonly reach: SectionStatus;
+}
+
+export const overviewStatusesOf = (
+  workspace: SampleWorkspace,
+  userId: string | undefined,
+): OverviewStatuses => ({
+  activity: restrictedSectionStatus(workspace, userId, "workspace:manage", "enterprise"),
+  adSpend: sectionStatus(workspace, "ads"),
+  approvals: sectionStatus(workspace, "posts", "ads", "reviews"),
+  connections: sectionStatus(workspace, "connections"),
+  queue: sectionStatus(workspace, "posts"),
+  reach: sectionStatus(workspace, "analytics"),
+});
 
 interface OverviewViewOptions<M> {
+  /** Whether a toast already says that data didn't load, with the button to try again. */
+  readonly loadFailureShown: boolean;
   readonly onCreatePost: M;
   readonly onOpenAds: M;
   readonly onOpenAnalytics: M;
@@ -29,6 +56,8 @@ interface OverviewViewOptions<M> {
   readonly onOpenPublish: M;
   readonly onOpenReviews: M;
   readonly onOpenSecurity: M;
+  readonly onRetryLoad: M;
+  readonly statuses: OverviewStatuses;
   readonly workspace: SampleWorkspace;
 }
 
@@ -98,7 +127,31 @@ const renderEmptyWidget = <M>(
       }),
   );
 
-const renderHeadline = <M>(h: Html.H<M>, value: string, note: string) =>
+/** What a widget says instead of being empty, or `null` when its data has loaded. */
+const renderWidgetGap = <M>(
+  h: Html.H<M>,
+  options: OverviewViewOptions<M>,
+  status: SectionStatus,
+) => {
+  if (status === "loaded") {
+    return null;
+  }
+
+  // The headline is already a dash.
+  if (status === "failed" && options.loadFailureShown) {
+    return h.p.class("sr-only").children("Not available");
+  }
+
+  return h.div
+    .class("mt-auto pb-3 text-sm text-gray-500 dark:text-obsidian-400")
+    .children(
+      status === "failed"
+        ? NotLoaded(h, { onRetry: options.onRetryLoad })
+        : h.p.children(status === "loading" ? "Loading…" : "Only owners can see this"),
+    );
+};
+
+const renderHeadline = <M>(h: Html.H<M>, status: SectionStatus, value: string, note: string) =>
   h.div
     .class("flex items-baseline gap-3 whitespace-nowrap")
     .children(
@@ -106,8 +159,9 @@ const renderHeadline = <M>(h: Html.H<M>, value: string, note: string) =>
         .class(
           "truncate text-3xl leading-tight font-figure tabular-nums text-gray-950 md:text-4xl md:leading-tight dark:text-white",
         )
-        .children(value),
-      note.length > 0 &&
+        .children(status === "loaded" ? value : "–"),
+      status === "loaded" &&
+        note.length > 0 &&
         h.span.class("text-sm text-gray-500 dark:text-obsidian-400").children(note),
     );
 
@@ -166,14 +220,22 @@ const renderReachWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) => 
     children: [
       bars.length > 0
         ? PealBars(h, { bars })
-        : renderEmptyWidget(h, {
+        : (renderWidgetGap(h, options, options.statuses.reach) ??
+          renderEmptyWidget(h, {
             description: options.workspace.posts.some((post) => post.status === "published")
               ? "Your posts have no views to show yet."
               : "Reach shows up after your first post.",
             title: "No metrics yet",
-          }),
+          })),
     ],
-    headline: [renderHeadline(h, formatCompactCount(totalImpressions), "impressions")],
+    headline: [
+      renderHeadline(
+        h,
+        options.statuses.reach,
+        formatCompactCount(totalImpressions),
+        "impressions",
+      ),
+    ],
     key: "widget-organic-reach",
     title: "Reach",
   });
@@ -201,13 +263,14 @@ const renderQueueWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) => 
         });
       }),
       upcoming.length === 0 &&
-        renderEmptyWidget(h, {
-          action: { label: "New post", onPress: options.onCreatePost },
-          description: "Write a post and pick when it goes out.",
-          title: "Nothing scheduled",
-        }),
+        (renderWidgetGap(h, options, options.statuses.queue) ??
+          renderEmptyWidget(h, {
+            action: { label: "New post", onPress: options.onCreatePost },
+            description: "Write a post and pick when it goes out.",
+            title: "Nothing scheduled",
+          })),
     ],
-    headline: [renderHeadline(h, String(scheduledCount), "scheduled")],
+    headline: [renderHeadline(h, options.statuses.queue, String(scheduledCount), "scheduled")],
     key: "widget-publishing-queue",
     title: "Queue",
   });
@@ -240,15 +303,17 @@ const renderConnectionsWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M
         }),
       ),
       workspace.connections.length === 0 &&
-        renderEmptyWidget(h, {
-          action: { label: "Add connection", onPress: options.onOpenConnections },
-          description: "Connect an account to publish to it.",
-          title: "No accounts connected",
-        }),
+        (renderWidgetGap(h, options, options.statuses.connections) ??
+          renderEmptyWidget(h, {
+            action: { label: "Add connection", onPress: options.onOpenConnections },
+            description: "Connect an account to publish to it.",
+            title: "No accounts connected",
+          })),
     ],
     headline: [
       renderHeadline(
         h,
+        options.statuses.connections,
         String(workspace.connections.length),
         attentionCount > 0
           ? `${String(attentionCount)} ${attentionCount === 1 ? "needs" : "need"} attention`
@@ -298,13 +363,14 @@ const renderAdSpendWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =
     children: [
       bars.length > 0
         ? PealBars(h, { bars })
-        : renderEmptyWidget(h, {
+        : (renderWidgetGap(h, options, options.statuses.adSpend) ??
+          renderEmptyWidget(h, {
             action: { label: "Connect ad account", onPress: options.onOpenAds },
             description: "New ad accounts start read-only.",
             title: "No ad accounts",
-          }),
+          })),
     ],
-    headline: [renderHeadline(h, formattedTotalAdSpend, "this month")],
+    headline: [renderHeadline(h, options.statuses.adSpend, formattedTotalAdSpend, "this month")],
     key: "widget-ads-spend",
     title: "Ad spend",
   });
@@ -346,12 +412,13 @@ const renderApprovalsWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>)
         }),
       ),
       waiting + openBatches.length === 0 &&
-        renderEmptyWidget(h, {
-          description: "Posts and ad changes that need a decision show up here.",
-          title: "Nothing to approve",
-        }),
+        (renderWidgetGap(h, options, options.statuses.approvals) ??
+          renderEmptyWidget(h, {
+            description: "Posts and ad changes that need a decision show up here.",
+            title: "Nothing to approve",
+          })),
     ],
-    headline: [renderHeadline(h, String(waiting), "to approve")],
+    headline: [renderHeadline(h, options.statuses.approvals, String(waiting), "to approve")],
     key: "widget-reviews",
     title: "Approvals",
   });
@@ -372,14 +439,16 @@ const renderActivityWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) 
         }),
       ),
       workspace.auditLogs.length === 0 &&
-        renderEmptyWidget(h, {
-          description: "What people and agents do shows up here.",
-          title: "No activity yet",
-        }),
+        (renderWidgetGap(h, options, options.statuses.activity) ??
+          renderEmptyWidget(h, {
+            description: "What people and agents do shows up here.",
+            title: "No activity yet",
+          })),
     ],
     headline: [
       renderHeadline(
         h,
+        options.statuses.activity,
         String(workspace.auditLogs.length),
         workspace.auditLogs.length === 1 ? "event" : "events",
       ),

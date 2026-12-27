@@ -6,9 +6,11 @@ requirement: Keep each module to its own job. When a module holds logic for a
   environment, building a resource, parsing or formatting a format, a rule
   other code could reuse), move it into a module named for that job, or into
   the module that already owns it, expose it as a function, service or Layer,
-  and import it. A module that wires others together keeps only the wiring.
+  and import it. A rule that allows, blocks, limits or prices something is one
+  pure function that the app and the server both call; a client check that lacks
+  the server's inputs is a hint and doesn't block. A module that wires others together keeps only the wiring.
 applicability: A short expression used once that reads more clearly inline
-  stays where it is (see `name-domain-decisions`); don't extract a pass-through
+  stays where it is; don't extract a pass-through
   helper.
 purpose: Each piece of logic has one home a reader finds by its name, tests on
   its own and can reuse or swap, and each file reads as what it is.

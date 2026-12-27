@@ -140,10 +140,26 @@ describe("changing who has access from the web app", () => {
     });
 
     assert.isTrue(result.ok);
+    assert.isTrue(result.ok && result.data.oldEndpointRevoked);
     assert.deepEqual(
       sent.map(({ tag }) => tag),
       ["RegisterWebhookEndpoint", "RevokeWebhookEndpoint", "RevokeWebhookEndpoint"],
     );
+  });
+
+  it("still hands over the new webhook secret, and says so when the old endpoint stays", async () => {
+    serve([acceptedWith({ endpointId: "wh_new" }), refused]);
+
+    const result = await rotateWebhookEndpointRpc({
+      events: ["post.published"],
+      oldEndpointId: "wh_old",
+      url: "https://hooks.peal.example/in",
+      workspaceId: "ws_1",
+    });
+
+    assert.isTrue(result.ok);
+    assert.isTrue(result.ok && result.data.secret.length > 0);
+    assert.isFalse(result.ok && result.data.oldEndpointRevoked);
   });
 
   it("accepts one invitation under one id, however often the button is pressed", async () => {

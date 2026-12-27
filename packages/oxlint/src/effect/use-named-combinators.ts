@@ -20,6 +20,13 @@ const returned = (node: Node | undefined): Node | undefined => {
   return only?.type === "ReturnStatement" ? (only.argument ?? undefined) : undefined
 }
 
+const isIdentity = (node: Node | undefined) =>
+  node?.type === "ArrowFunctionExpression" &&
+  node.params.length === 1 &&
+  node.params[0]?.type === "Identifier" &&
+  node.body.type === "Identifier" &&
+  node.params[0].name === node.body.name
+
 const isEmptyArray = (node: Node | undefined) => node?.type === "ArrayExpression" && node.elements.length === 0
 
 const isSingletonArray = (node: Node | undefined) =>
@@ -77,7 +84,7 @@ const rule: CreateRule = {
             return
           }
           const nothing = nothingOf(onNone)
-          if (nothing !== undefined && caseValue(cases, "onSome") !== undefined) {
+          if (nothing !== undefined && isIdentity(caseValue(cases, "onSome"))) {
             const getter = nothing === "null" ? "Option.getOrNull" : "Option.getOrUndefined"
             report(node, `\`${getter}\` (after \`Option.map\` when the value is computed)`)
           }

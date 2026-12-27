@@ -448,7 +448,8 @@ const renderMfaSection = <M>(h: Html.H<M>, options: AccountSecurityViewOptions<M
               variant: "secondary",
             }),
           ],
-          description: `${String(account.mfaRecoveryRemaining)} of 10 left`,
+          description:
+            "Each one signs you in once without your app. New codes replace the old ones.",
           layout: "inline",
           title: "Recovery codes",
         }),

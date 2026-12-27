@@ -27,6 +27,7 @@ import {
   updateActiveWorkspace,
   updateWorkspaceById,
 } from "../AppHelpers.ts";
+import { oldEndpointToastId } from "../WorkspaceToasts.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
   allocateWorkspaceHydration,
@@ -48,7 +49,7 @@ const applyWebhookSecretRevealWithHydration = (
     readonly isTargetActive: boolean;
     readonly nextSnap: AppUpdate<"RemoteWebhookCreated">["model"]["snapshot"];
     readonly secret: string;
-    readonly toastTitle: string;
+    readonly toastTitle: string | null;
     readonly workspaceId: string;
   },
 ) => {
@@ -68,7 +69,9 @@ const applyWebhookSecretRevealWithHydration = (
           nextSeq: seq + 1,
           revealTokenLabel: "Webhook signing secret",
           revealTokenValue: options.secret,
-          toasts: appendToast($.model.toasts, seq, options.toastTitle, "success"),
+          ...(options.toastTitle !== null
+            ? { toasts: appendToast($.model.toasts, seq, options.toastTitle, "success") }
+            : {}),
           ...options.activeExtraPatch,
         }
       : {}),
@@ -511,6 +514,29 @@ export const enterpriseHandlers = {
   DeletedWebhook: ($: AppUpdate<"DeletedWebhook">, { webhookId }: AppMsg<"DeletedWebhook">) => {
     const seq = $.model.nextSeq;
     const workspace = activeWorkspaceOf($.model.snapshot);
+
+    // It still gets events until the server says it's gone, so its row and mark wait for that.
+    if (
+      isLiveMutating($.model) &&
+      workspace.webhooks.some((hook) => hook.id === webhookId && hook.replaced === true)
+    ) {
+      return $.evolve({
+        dismissedToastIds: [...$.model.dismissedToastIds, oldEndpointToastId(webhookId)],
+        openRowMenuId: null,
+      }).run(
+        RevokeWebhookCommand.make({ endpointId: webhookId, workspaceId: workspace.id }).pipe(
+          Command.map((res) =>
+            AppMessage.OldWebhookDeleteCompleted({
+              // Someone else may have deleted it already.
+              deleted: res.ok || res.status === 404,
+              webhookId,
+              workspaceId: workspace.id,
+            }),
+          ),
+        ),
+      );
+    }
+
     const nextSnap = updateActiveWorkspace($.model.snapshot, (ws) => ({
       ...ws,
       webhooks: ws.webhooks.filter((hook) => hook.id !== webhookId),
@@ -709,6 +735,45 @@ export const enterpriseHandlers = {
         : {}),
       snapshot: nextSnapshot,
     });
+  },
+
+  OldWebhookDeleteCompleted: (
+    $: AppUpdate<"OldWebhookDeleteCompleted">,
+    { deleted, webhookId, workspaceId }: AppMsg<"OldWebhookDeleteCompleted">,
+  ) => {
+    if (!deleted) {
+      // The warning comes back. It already says what's wrong and has the button to try again.
+      const toastId = oldEndpointToastId(webhookId);
+
+      return $.evolve({
+        dismissedToastIds: $.model.dismissedToastIds.filter((id) => id !== toastId),
+      });
+    }
+
+    const workspace = $.model.snapshot.workspaces.find(({ id }) => id === workspaceId);
+    if (workspace === undefined) {
+      return $.model;
+    }
+
+    const seq = $.model.nextSeq;
+    const { hydrationSeq, workspaceHydrationSeq } = allocateWorkspaceHydration(
+      $.model,
+      workspaceId,
+    );
+
+    return $.evolve({
+      ...(isTargetWorkspaceActive($.model, workspaceId)
+        ? {
+            nextSeq: seq + 1,
+            toasts: appendToast($.model.toasts, seq, "Old endpoint deleted", "info"),
+          }
+        : {}),
+      snapshot: updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
+        ...ws,
+        webhooks: ws.webhooks.filter((hook) => hook.id !== webhookId),
+      })),
+      workspaceHydrationSeq,
+    }).run(makeHydrateWorkspaceCmd($.model, workspace, hydrationSeq, false));
   },
 
   RemoteWebhookCreated: (
@@ -911,6 +976,7 @@ export const enterpriseHandlers = {
               newEndpointId: res.ok ? res.data.endpointId : "",
               ok: res.ok,
               oldEndpointId: hook.id,
+              oldEndpointRevoked: res.ok && res.data.oldEndpointRevoked,
               secret: res.ok ? res.data.secret : "",
               workspaceId: workspace.id,
             }),
@@ -1338,6 +1404,7 @@ export const enterpriseHandlers = {
       newEndpointId,
       ok,
       oldEndpointId,
+      oldEndpointRevoked,
       secret,
       workspaceId,
     }: AppMsg<"WebhookRotatedRemote">,
@@ -1367,8 +1434,13 @@ export const enterpriseHandlers = {
 
     const nextSnap = updateWorkspaceById($.model.snapshot, workspaceId, (ws) => ({
       ...ws,
-      webhooks: ws.webhooks.map((hook) =>
-        hook.id === oldEndpointId ? { ...hook, id: newEndpointId, signingSecret: secret } : hook,
+      webhooks: ws.webhooks.flatMap((hook) =>
+        hook.id === oldEndpointId
+          ? [
+              { ...hook, id: newEndpointId, signingSecret: secret },
+              ...(oldEndpointRevoked ? [] : [{ ...hook, replaced: true }]),
+            ]
+          : [hook],
       ),
     }));
 
@@ -1377,7 +1449,8 @@ export const enterpriseHandlers = {
       isTargetActive,
       nextSnap,
       secret,
-      toastTitle: "New signing secret ready",
+      // An old endpoint that is still active has a toast of its own.
+      toastTitle: oldEndpointRevoked ? "New signing secret ready" : null,
       workspaceId,
     });
   },

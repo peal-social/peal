@@ -28,6 +28,7 @@ import * as Exit from "effect/Exit";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
 import * as Schedule from "effect/Schedule";
@@ -314,6 +315,29 @@ export class EnterpriseAuthError extends Schema.TaggedError<
 >()("EnterpriseAuthError", {
   reason: Schema.String,
 }) {}
+
+/** What a session or token rests on couldn't be read, so nobody can tell yet whether it works. */
+export class CredentialReadError extends Schema.TaggedError<
+  CredentialReadError,
+  { readonly brand: unique symbol }
+>()("CredentialReadError", {
+  reason: Schema.String,
+}) {}
+
+/**
+ * Asks Better Auth about a session or token. It turns one down with a 4xx `APIError`, which is
+ * answered as `null`, and wraps a read that failed in a 500 or throws it as it is.
+ */
+const readCredential = <A>(read: () => Promise<A>): Effect.Effect<A | null, CredentialReadError> =>
+  Effect.tryPromise({
+    catch: (err) =>
+      isAPIError(err) && err.statusCode < 500
+        ? null
+        : new CredentialReadError({
+            reason: String(err instanceof Error && err.cause !== undefined ? err.cause : err),
+          }),
+    try: read,
+  }).pipe(Effect.catchIf(Predicate.isNull, () => Effect.succeed(null)));
 
 const SamlProviderConfigJsonSchema = Schema.fromJsonString(
   Schema.Struct({
@@ -803,9 +827,25 @@ const buildBetterAuthInstance = (input: {
     authentication: {
       verifyBearerToken: async ({ token }) => {
         const tokenHash = await Effect.runPromise(sha256Hex(token));
-        const record = await Effect.runPromise(
-          store.findScimByTokenHash(tokenHash).pipe(Effect.orElseSucceed(() => null)),
+        const lookup = await Effect.runPromise(
+          store.findScimByTokenHash(tokenHash).pipe(
+            Effect.tapError(({ reason }) =>
+              Effect.logError("Could not check a directory's token").pipe(
+                Effect.annotateLogs({ reason }),
+              ),
+            ),
+            Effect.result,
+          ),
         );
+        // An identity provider told that its token is wrong can stop syncing until someone replaces it.
+        if (Result.isFailure(lookup)) {
+          throw new APIError("SERVICE_UNAVAILABLE", {
+            detail: "Peal couldn't check this token. Try again in a moment.",
+            schemas: ["urn:ietf:params:scim:api:messages:2.0:Error"],
+            status: "503",
+          });
+        }
+        const record = lookup.success;
 
         if (record === null) {
           return null;
@@ -1496,16 +1536,20 @@ export interface PealBetterAuthShape {
   /** The address someone signs in with, or null if they have no account. */
   readonly emailOf: (userId: string) => Effect.Effect<string | null, EnterpriseAuthError>;
   readonly disableSamlProvider: (providerId: string) => Effect.Effect<void, EnterpriseAuthError>;
-  readonly getSession: (headers: globalThis.Headers) => Effect.Effect<{
-    readonly email: string;
-    readonly emailVerified: boolean;
-    readonly name: string;
-    readonly secondFactorVerified: boolean;
-    readonly sessionId: string | null;
-    readonly sessionToken: string | null;
-    readonly twoFactorEnabled: boolean;
-    readonly userId: string;
-  } | null>;
+  /** The session behind a request, or null when it has none that still works. */
+  readonly getSession: (headers: globalThis.Headers) => Effect.Effect<
+    {
+      readonly email: string;
+      readonly emailVerified: boolean;
+      readonly name: string;
+      readonly secondFactorVerified: boolean;
+      readonly sessionId: string | null;
+      readonly sessionToken: string | null;
+      readonly twoFactorEnabled: boolean;
+      readonly userId: string;
+    } | null,
+    CredentialReadError
+  >;
   readonly handler: (request: Request) => Promise<Response>;
   readonly listDirectoryMembers: Effect.Effect<readonly DirectoryMember[], EnterpriseAuthError>;
   /** Non-credential auth provider IDs (for example `google`, `github`) linked to a user. */
@@ -1555,7 +1599,10 @@ export interface PealBetterAuthShape {
     EnterpriseAuthError
   >;
   readonly userExists: (userId: string) => Effect.Effect<boolean, EnterpriseAuthError>;
-  readonly verifyOAuthBearer: (token: string) => Effect.Effect<OAuthIntrospectionOutcome>;
+  /** What an access token allows. One that is unknown, ended or revoked is not `active`. */
+  readonly verifyOAuthBearer: (
+    token: string,
+  ) => Effect.Effect<OAuthIntrospectionOutcome, CredentialReadError>;
   readonly verifySamlDomainDns: (input: {
     readonly domain: string;
     readonly expectedToken: string;
@@ -1784,36 +1831,33 @@ export const PealBetterAuthLive: Layer.Layer<
       });
 
     const getSession: PealBetterAuthShape["getSession"] = (headers) =>
-      Effect.tryPromise({
-        catch: () => null,
-        try: async () => {
-          const result = await auth.api.getSession({ headers });
-          if (result === null || result === undefined) {
-            return null;
-          }
+      readCredential(async () => {
+        const result = await auth.api.getSession({ headers });
+        if (result === null || result === undefined) {
+          return null;
+        }
 
-          const decoded = Schema.decodeOption(SessionUserSchema)(result.user);
-          if (Option.isNone(decoded)) {
-            return null;
-          }
+        const decoded = Schema.decodeOption(SessionUserSchema)(result.user);
+        if (Option.isNone(decoded)) {
+          return null;
+        }
 
-          const decodedSession = Schema.decodeOption(SessionRecordSchema)(result.session);
-          const sessionId = Option.isSome(decodedSession) ? decodedSession.value.id : null;
-          const sessionToken = Option.isSome(decodedSession) ? decodedSession.value.token : null;
+        const decodedSession = Schema.decodeOption(SessionRecordSchema)(result.session);
+        const sessionId = Option.isSome(decodedSession) ? decodedSession.value.id : null;
+        const sessionToken = Option.isSome(decodedSession) ? decodedSession.value.token : null;
 
-          return {
-            email: decoded.value.email,
-            emailVerified: decoded.value.emailVerified === true,
-            name: decoded.value.name,
-            secondFactorVerified:
-              Option.isSome(decodedSession) && decodedSession.value.secondFactorVerified === true,
-            sessionId,
-            sessionToken,
-            twoFactorEnabled: decoded.value.twoFactorEnabled === true,
-            userId: decoded.value.id,
-          };
-        },
-      }).pipe(Effect.orElseSucceed(() => null));
+        return {
+          email: decoded.value.email,
+          emailVerified: decoded.value.emailVerified === true,
+          name: decoded.value.name,
+          secondFactorVerified:
+            Option.isSome(decodedSession) && decodedSession.value.secondFactorVerified === true,
+          sessionId,
+          sessionToken,
+          twoFactorEnabled: decoded.value.twoFactorEnabled === true,
+          userId: decoded.value.id,
+        };
+      });
 
     const listDirectoryMembers: PealBetterAuthShape["listDirectoryMembers"] = Effect.tryPromise({
       catch: (err) =>
@@ -2147,35 +2191,22 @@ export const PealBetterAuthLive: Layer.Layer<
 
     const checkClientActiveAndWorkspace = (clientId: string) =>
       Effect.gen(function* () {
-        const appRowResult = yield* store.findOAuthAppByClientId(clientId).pipe(Effect.result);
-        if (Result.isFailure(appRowResult)) {
-          return { allowed: false as const };
-        }
-        const appRow = appRowResult.success;
+        const appRow = yield* store
+          .findOAuthAppByClientId(clientId)
+          .pipe(Effect.mapError(({ reason }) => new CredentialReadError({ reason })));
 
         if (appRow !== null && appRow.status === "revoked") {
           return { allowed: false as const };
         }
 
-        const rawClientResult = yield* Effect.tryPromise({
-          catch: (err) =>
-            new EnterpriseAuthError({
-              reason: `Failed to inspect oauthClient "${clientId}": ${String(err)}`,
-            }),
-          try: async () => {
-            const ctx = await auth.$context;
+        const rawClient = yield* readCredential(async () => {
+          const ctx = await auth.$context;
 
-            return await ctx.adapter.findOne<object>({
-              model: "oauthClient",
-              where: [{ field: "clientId", value: clientId }],
-            });
-          },
-        }).pipe(Effect.result);
-
-        if (Result.isFailure(rawClientResult)) {
-          return { allowed: false as const };
-        }
-        const rawClient = rawClientResult.success;
+          return await ctx.adapter.findOne<object>({
+            model: "oauthClient",
+            where: [{ field: "clientId", value: clientId }],
+          });
+        });
 
         if (rawClient !== null) {
           const decodedClient = Schema.decodeOption(OAuthClientRowSchema)(rawClient);
@@ -2196,17 +2227,14 @@ export const PealBetterAuthLive: Layer.Layer<
           return true;
         }
 
-        const rawSession = yield* Effect.tryPromise({
-          catch: () => null,
-          try: async () => {
-            const ctx = await auth.$context;
+        const rawSession = yield* readCredential(async () => {
+          const ctx = await auth.$context;
 
-            return await ctx.adapter.findOne<object>({
-              model: "session",
-              where: [{ field: "id", value: sessionId }],
-            });
-          },
-        }).pipe(Effect.orElseSucceed(() => null));
+          return await ctx.adapter.findOne<object>({
+            model: "session",
+            where: [{ field: "id", value: sessionId }],
+          });
+        });
 
         if (rawSession === null) {
           return false;
@@ -2230,16 +2258,13 @@ export const PealBetterAuthLive: Layer.Layer<
       key: OAuthGrantKey,
       token: { readonly scopes: readonly string[]; readonly sessionId: string | null | undefined },
       nowMs: number,
-    ): Effect.Effect<OAuthIntrospectionOutcome> =>
+    ): Effect.Effect<OAuthIntrospectionOutcome, CredentialReadError> =>
       Effect.gen(function* () {
         const [sessionOk, clientCheck, grant] = yield* Effect.all(
           [
             verifySessionNotExpired(token.sessionId, nowMs),
             checkClientActiveAndWorkspace(key.clientId),
-            Effect.tryPromise({
-              catch: () => null,
-              try: async () => findOAuthGrant((await auth.$context).adapter, key),
-            }).pipe(Effect.orElseSucceed(() => null)),
+            readCredential(async () => findOAuthGrant((await auth.$context).adapter, key)),
           ],
           { concurrency: 3 },
         );
@@ -2267,15 +2292,13 @@ export const PealBetterAuthLive: Layer.Layer<
 
         // 1. Verify signed JWT access tokens issued for RFC 8707 `resource` audiences
         if (isJwtFormat(token)) {
-          const jwtPayload = yield* Effect.tryPromise({
-            catch: () => null,
-            try: () =>
-              resourceActions.verifyBearerToken(token, {
-                verifyOptions: {
-                  audience: [mcpResourceUrl, apiBase],
-                },
-              }),
-          }).pipe(Effect.orElseSucceed(() => null));
+          const jwtPayload = yield* readCredential(() =>
+            resourceActions.verifyBearerToken(token, {
+              verifyOptions: {
+                audience: [mcpResourceUrl, apiBase],
+              },
+            }),
+          );
 
           if (jwtPayload === null) {
             return { active: false, scopes: [] };
@@ -2301,17 +2324,14 @@ export const PealBetterAuthLive: Layer.Layer<
 
         // 2. Verify opaque OAuth access tokens (Better Auth stores SHA-256 base64url unpadded hashes)
         const hashedToken = yield* sha256Base64UrlUnpadded(token);
-        const rawRow = yield* Effect.tryPromise({
-          catch: () => null,
-          try: async () => {
-            const ctx = await auth.$context;
+        const rawRow = yield* readCredential(async () => {
+          const ctx = await auth.$context;
 
-            return await ctx.adapter.findOne<object>({
-              model: "oauthAccessToken",
-              where: [{ field: "token", value: hashedToken }],
-            });
-          },
-        }).pipe(Effect.orElseSucceed(() => null));
+          return await ctx.adapter.findOne<object>({
+            model: "oauthAccessToken",
+            where: [{ field: "token", value: hashedToken }],
+          });
+        });
 
         if (rawRow === null) {
           return { active: false, scopes: [] };

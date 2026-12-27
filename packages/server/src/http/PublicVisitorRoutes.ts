@@ -45,6 +45,7 @@ import {
   workspaceMemberMarkKey,
 } from "./DomainSync.ts";
 import {
+  orUnavailableResponse,
   randomTokenHex,
   readBoundedJsonBody,
   readBoundedRequestText,
@@ -52,6 +53,7 @@ import {
   requireHumanOwnerActor,
   requireSignedInHumanActor,
   requireWorkspaceMemberActor,
+  unavailableResponse,
 } from "./HttpHelpers.ts";
 import {
   enforceSocialStartPlanLimit,
@@ -197,15 +199,26 @@ const optionalPublicReviewTitle = (summary: { readonly title?: string } | undefi
 type PostSummaryView = (typeof WorkspacePosts)["~state"]["posts"][string];
 type ConnectionViews = (typeof WorkspaceConnections)["~state"]["connections"];
 
-/** A target with the account it goes to, as its connection names it. */
+/**
+ * A target with the account it goes to, as its connection names it. Anyone with the link reads this,
+ * so it names each field: one that is added to a post later stays private until it is listed here.
+ */
 const withAccountNames = (
   target: NonNullable<PostSummaryView["targets"]>[number],
   connections: ConnectionViews | undefined,
 ) => {
   const connection = connections?.[target.socialAccountId];
+  const { firstComment, options, overrideParts, permalink, status } = target;
 
   return {
-    ...target,
+    platform: target.platform,
+    socialAccountId: target.socialAccountId,
+    targetId: target.targetId,
+    ...(firstComment !== undefined ? { firstComment } : {}),
+    ...(options !== undefined ? { options } : {}),
+    ...(overrideParts !== undefined ? { overrideParts } : {}),
+    ...(permalink !== undefined ? { permalink } : {}),
+    ...(status !== undefined ? { status } : {}),
     ...(connection !== undefined
       ? { accountHandle: connection.handle, accountName: connection.displayName }
       : {}),
@@ -213,7 +226,7 @@ const withAccountNames = (
 };
 
 /** What the review page shows about a post, apart from its media. */
-const describeReviewPost = (
+export const describeReviewPost = (
   summary: PostSummaryView | undefined,
   connections: ConnectionViews | undefined,
 ) => ({
@@ -416,27 +429,32 @@ const resolveConnectStartRedirect = (input: {
   };
 };
 
+const LINK_UNAVAILABLE = "Peal couldn't check this link. Try again in a moment.";
+
 /** How many accounts the workspace behind a public link can use, and whether it is full. */
 const readAccountLimit = (
   store: OperationalStore["Service"],
   workspaceId: string,
   defaultBillingEnabled: boolean,
-): Effect.Effect<{ readonly atPlanLimit: boolean; readonly maxSocialAccounts: number | null }> =>
+): Effect.Effect<
+  { readonly atPlanLimit: boolean; readonly maxSocialAccounts: number | null },
+  HttpServerResponse.HttpServerResponse
+> =>
   Effect.gen(function* () {
-    const billing = yield* store
-      .getWorkspaceBilling(workspaceId)
-      .pipe(Effect.orElseSucceed(() => null));
+    const billing = yield* store.getWorkspaceBilling(workspaceId);
     const maxSocialAccounts = workspaceAccountLimit(billing, defaultBillingEnabled);
     if (maxSocialAccounts === null) {
       return { atPlanLimit: false, maxSocialAccounts };
     }
 
-    const activeCount = yield* store
-      .countWorkspaceTokens(workspaceId, "social")
-      .pipe(Effect.orElseSucceed(() => 0));
+    const activeCount = yield* store.countWorkspaceTokens(workspaceId, "social");
 
     return { atPlanLimit: activeCount >= maxSocialAccounts, maxSocialAccounts };
-  });
+  }).pipe(
+    orUnavailableResponse(
+      "Peal couldn't check whether this workspace has room for an account. Try again in a moment.",
+    ),
+  );
 
 /**
  * Durable public visitor endpoints (`/api/public/review/:token`, `/api/public/connect/:token`),
@@ -463,6 +481,10 @@ export const PublicVisitorRoutes = HttpRouter.use(
         Effect.provideService(PealApi.Client, peal),
         Effect.provideService(Mailer, mailer),
       );
+
+    /** The link behind a token, or `null` for none. One that can't be looked up may still work. */
+    const findVisitorLink = (tokenHash: string) =>
+      store.findVisitorTokenByHash(tokenHash).pipe(orUnavailableResponse(LINK_UNAVAILABLE));
 
     // 1. Atomic Workspace Bootstrap (creates Workspace + BillingAccount + Membership + Billing snapshot)
     yield* router.add("POST", "/api/workspaces/bootstrap", (request) =>
@@ -784,9 +806,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
           }
 
           const tokenHash = yield* sha256Hex(rawToken);
-          const record = yield* store
-            .findVisitorTokenByHash(tokenHash)
-            .pipe(Effect.orElseSucceed(() => null));
+          const record = yield* findVisitorLink(tokenHash);
           const nowMs = yield* Clock.currentTimeMillis;
 
           if (
@@ -879,7 +899,10 @@ export const PublicVisitorRoutes = HttpRouter.use(
             title: meta.title,
             workspaceId: record.workspaceId,
           });
-        }).pipe(withServices),
+        }).pipe(
+          Effect.catch((res) => Effect.succeed(res)),
+          withServices,
+        ),
       { redactedParams: ["token"] },
     );
 
@@ -892,9 +915,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
           const params = yield* HttpRouter.params;
           const rawToken = params["token"] ?? "";
           const tokenHash = yield* sha256Hex(rawToken);
-          const record = yield* store
-            .findVisitorTokenByHash(tokenHash)
-            .pipe(Effect.orElseSucceed(() => null));
+          const record = yield* findVisitorLink(tokenHash);
           const nowMs = yield* Clock.currentTimeMillis;
 
           if (
@@ -974,6 +995,10 @@ export const PublicVisitorRoutes = HttpRouter.use(
                 if (err._tag === "PostContentChanged") {
                   return contentChangedResponse;
                 }
+                // The domain looks the link up again before it records anything.
+                if (err._tag === "SignInCheckUnavailable") {
+                  return unavailableResponse(LINK_UNAVAILABLE);
+                }
 
                 return HttpServerResponse.jsonUnsafe(
                   {
@@ -1016,9 +1041,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
           }
 
           const tokenHash = yield* sha256Hex(rawToken);
-          const record = yield* store
-            .findVisitorTokenByHash(tokenHash)
-            .pipe(Effect.orElseSucceed(() => null));
+          const record = yield* findVisitorLink(tokenHash);
           const nowMs = yield* Clock.currentTimeMillis;
 
           if (
@@ -1053,7 +1076,10 @@ export const PublicVisitorRoutes = HttpRouter.use(
             maxUses: meta.maxUses,
             workspaceId: record.workspaceId,
           });
-        }).pipe(withServices),
+        }).pipe(
+          Effect.catch((res) => Effect.succeed(res)),
+          withServices,
+        ),
       { redactedParams: ["token"] },
     );
 
@@ -1075,9 +1101,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
           }
 
           const tokenHash = yield* sha256Hex(rawToken);
-          const record = yield* store
-            .findVisitorTokenByHash(tokenHash)
-            .pipe(Effect.orElseSucceed(() => null));
+          const record = yield* findVisitorLink(tokenHash);
           const nowMs = yield* Clock.currentTimeMillis;
 
           if (
@@ -1184,9 +1208,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
           }
 
           const tokenHash = yield* sha256Hex(rawToken);
-          const record = yield* store
-            .findVisitorTokenByHash(tokenHash)
-            .pipe(Effect.orElseSucceed(() => null));
+          const record = yield* findVisitorLink(tokenHash);
           const nowMs = yield* Clock.currentTimeMillis;
 
           if (

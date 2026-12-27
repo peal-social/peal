@@ -125,6 +125,7 @@ import type {
   SampleWorkspace,
   WorkspaceHydrationSection,
 } from "../state/WorkspaceData.ts";
+import { recordSections } from "../state/WorkspaceSections.ts";
 import { postLimitError, webhookUrlLimitError } from "./InputLimits.ts";
 import { nextOpaqueId } from "./OpaqueId.ts";
 import type {
@@ -333,6 +334,10 @@ const statusForRpcTag = (tag: string | undefined): number => {
 
   if (tag.startsWith("RateLimit")) {
     return 429;
+  }
+
+  if (tag === "SignInCheckUnavailable") {
+    return 503;
   }
 
   return 400;
@@ -941,16 +946,28 @@ type CapturedViewRead<A> =
   | { readonly data: A; readonly ok: true }
   | { readonly error: string; readonly ok: false };
 
+/** Past this, a read counts as failed, so a page offers to try again instead of loading forever. */
+const HYDRATION_READ_TIMEOUT = "30 seconds";
+
 const captureViewRead = <A, E, R>(
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<CapturedViewRead<A>, never, R> =>
   effect.pipe(
+    Effect.timeout(HYDRATION_READ_TIMEOUT),
     Effect.map((data): CapturedViewRead<A> => ({ data, ok: true })),
     Effect.catch((err) =>
       Effect.succeed<CapturedViewRead<A>>({
         error: classifyRpcFailure(err).error,
         ok: false,
       }),
+    ),
+  );
+
+const nullWhenTooSlow = <A>(read: Promise<A | null>): Promise<A | null> =>
+  Effect.runPromise(
+    Effect.promise(() => read).pipe(
+      Effect.timeoutOption(HYDRATION_READ_TIMEOUT),
+      Effect.map(Option.getOrNull),
     ),
   );
 
@@ -981,14 +998,12 @@ const mapDomainMemberEntry = (
   userId: string,
   role: SampleTeamMember["role"],
   known: { readonly email: string; readonly name: string } | undefined,
-  mfaEnabled: boolean,
   sessionUser: BrowserSessionState["user"],
 ): SampleTeamMember => {
   if (sessionUser !== null && sessionUser.id === userId) {
     return {
       email: sessionUser.email,
       id: userId,
-      mfaEnabled: sessionUser.twoFactorEnabled,
       name: sessionUser.name,
       role,
     };
@@ -997,7 +1012,6 @@ const mapDomainMemberEntry = (
   return {
     email: known?.email ?? "",
     id: userId,
-    mfaEnabled,
     name: known?.name ?? userId,
     role,
   };
@@ -1027,7 +1041,6 @@ const applyMembersViewData = (
       userId,
       role,
       profileById.get(userId) ?? existingById.get(userId),
-      existingById.get(userId)?.mfaEnabled ?? false,
       sessionUser,
     ),
   );
@@ -1563,9 +1576,9 @@ export const hydrateLiveWorkspaceDetailed = async (
         }),
       ),
     ),
-    fetchEnterpriseState(workspaceId),
-    getByoXAppRemote(workspaceId),
-    fetchWorkspaceMediaRemote(workspaceId),
+    nullWhenTooSlow(fetchEnterpriseState(workspaceId)),
+    nullWhenTooSlow(getByoXAppRemote(workspaceId)),
+    nullWhenTooSlow(fetchWorkspaceMediaRemote(workspaceId)),
   ]);
 
   let acc: SectionAccum = {
@@ -1644,7 +1657,11 @@ export const hydrateLiveWorkspaceDetailed = async (
     error: acc.error,
     failedSections: acc.failedSections,
     loadedSections: acc.loadedSections,
-    workspace: hasCoreData ? { ...acc.workspace, summaryOnly: false } : acc.workspace,
+    workspace: {
+      ...acc.workspace,
+      ...recordSections(acc.workspace, acc.loadedSections, acc.failedSections),
+      ...(hasCoreData ? { summaryOnly: false } : {}),
+    },
   };
 };
 
@@ -1678,6 +1695,7 @@ export const hydrateLiveWorkspaceSummary = async (
         const client = yield* PealApi.Client;
 
         return yield* client.WorkspaceMembers.get(wsId, { headers }).pipe(
+          Effect.timeout(HYDRATION_READ_TIMEOUT),
           Effect.orElseSucceed(() => null),
         );
       }),
@@ -2499,7 +2517,14 @@ export const rotateWebhookEndpointRpc = (input: {
   readonly oldEndpointId: string;
   readonly url: string;
   readonly workspaceId: string;
-}): Promise<RemoteResult<{ readonly endpointId: string; readonly secret: string }>> => {
+}): Promise<
+  RemoteResult<{
+    readonly endpointId: string;
+    /** `false` when the old endpoint still gets events, signed with the old secret. */
+    readonly oldEndpointRevoked: boolean;
+    readonly secret: string;
+  }>
+> => {
   const limitError = webhookUrlLimitError(input.url);
   if (limitError !== undefined) {
     return Promise.resolve(rejectedInput(limitError));
@@ -2520,7 +2545,8 @@ export const rotateWebhookEndpointRpc = (input: {
         }),
         { consistency: "strong", headers },
       );
-      yield* sendUntilFinished((commandId) =>
+      // Peal shows the new secret once, so a failure here is reported next to it, not instead of it.
+      const oldEndpointRevoked = yield* sendUntilFinished((commandId) =>
         client.RevokeWebhookEndpoint(
           new RevokeWebhookEndpoint({
             endpointId: WebhookEndpointId.make(input.oldEndpointId),
@@ -2528,9 +2554,13 @@ export const rotateWebhookEndpointRpc = (input: {
           }),
           { commandId, consistency: "strong", headers },
         ),
-      ).pipe(Effect.ignore);
+      ).pipe(
+        Effect.as(true),
+        Effect.catch((err) => Effect.succeed(classifyRpcFailure(err).status === 404)),
+        Effect.catchDefect(() => Effect.succeed(false)),
+      );
 
-      return { endpointId: nextEndpointId, secret: nextSecret };
+      return { endpointId: nextEndpointId, oldEndpointRevoked, secret: nextSecret };
     }),
   );
 };

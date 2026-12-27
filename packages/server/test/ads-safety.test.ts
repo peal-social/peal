@@ -111,7 +111,7 @@ const makeAdsApiHarness = () =>
 
     const payments = makePaymentProviderMemory();
     const dispatcher = makePublishDispatcherMemory();
-    const executor = makeAdExecutorMemory();
+    const executor = makeAdExecutorMemory({ currentDailyBudgetCents: 10_000 });
     const runtime = makePealRuntimeInMemory();
 
     const infra = Layer.mergeAll(
@@ -369,7 +369,8 @@ describe("PR #8 — Paid Ads safety containment, Option A native currencies, Tik
       );
       expect(safetyOk.status).toBe(200);
 
-      // Agent proposes 60% jump -> hard blocked (> 50%)
+      // An agent proposes a 60% jump -> kept for an owner, whose approval the domain refuses (> 50%).
+      // The limit counts from 24 hours ago, so the proposal can't be judged by today's budget.
       const overCap = await handler(
         new Request("http://peal.test/v1/ads/change-sheets", {
           body: JSON.stringify({
@@ -379,11 +380,11 @@ describe("PR #8 — Paid Ads safety containment, Option A native currencies, Tik
             currentValue: "10000",
             field: "daily_budget",
             kind: "updateBudget",
-            network: "meta",
+            network: "tiktok",
             proposedDailyBudgetMinorUnits: 16_000,
             proposedValue: "16000",
             rationale: "Aggressive scale",
-            targetRef: "cmp_1",
+            targetRef: "tt_cmp_over",
           }),
           headers: {
             authorization: "Bearer peal_sk_ads_agent",
@@ -392,10 +393,36 @@ describe("PR #8 — Paid Ads safety containment, Option A native currencies, Tik
           method: "POST",
         }),
       );
-      expect(overCap.status).toBe(400);
-      expect(Schema.decodeUnknownSync(ErrorCodeSchema)(await overCap.json()).error.code).toBe(
-        "SPEND_CEILING_EXCEEDED",
+      expect(overCap.status).toBe(200);
+      const overCapSheet = Schema.decodeUnknownSync(ChangeSheetResponseSchema)(
+        await overCap.json(),
+      ).data;
+      expect(overCapSheet).toMatchObject({
+        budgetDeltaPct: 60,
+        learningPhaseWarning: true,
+        status: "pendingApproval",
+      });
+      await waitForCurrentBudget(
+        handler,
+        `http://peal.test/v1/ads/change-sheets/${overCapSheet.id}`,
+        "peal_sk_ads_agent",
       );
+      const overCapApproval = await handler(
+        new Request(`http://peal.test/v1/ads/change-sheets/${overCapSheet.id}/approve`, {
+          body: JSON.stringify({ expectedDailyBudgetMinorUnits: 16_000 }),
+          headers: {
+            authorization: "Bearer sess_owner_ads",
+            "content-type": "application/json",
+          },
+          method: "POST",
+        }),
+      );
+      expect(overCapApproval.status).toBe(400);
+      const overCapRefusal = Schema.decodeUnknownSync(
+        Schema.Struct({ error: Schema.Struct({ code: Schema.String, message: Schema.String }) }),
+      )(await overCapApproval.json()).error;
+      expect(overCapRefusal.code).toBe("SPEND_CEILING_EXCEEDED");
+      expect(overCapRefusal.message).toContain("in 24 hours");
 
       // Agent proposes 30% jump -> accepted in pendingApproval with learningPhaseWarning=true
       const warnRes = await handler(

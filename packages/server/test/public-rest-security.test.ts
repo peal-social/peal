@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { PgClient } from "@effect/sql-pg";
-import { ConnectAdAccount, CreateWorkspace, Forbidden, PealApi } from "@peal/domain";
-import { AdAccountId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
+import {
+  ConnectAdAccount,
+  CreateWorkspace,
+  Forbidden,
+  NotSignedIn,
+  PealApi,
+  SignInCheckUnavailable,
+} from "@peal/domain";
+import { AdAccountId, ApiKeyId, MediaAssetId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -29,7 +36,8 @@ import type {
   EncryptedOAuthTokenRecord,
   OperationalStoreShape,
 } from "../src/db/OperationalStoreTypes.ts";
-import { PlatformStore, PlatformStoreMemory } from "../src/db/PlatformStore.ts";
+import type { PlatformStoreShape } from "../src/db/PlatformStore.ts";
+import { PlatformStore, PlatformStoreError, PlatformStoreMemory } from "../src/db/PlatformStore.ts";
 import {
   MetaDataDeletionRoutes,
   signMetaSignedRequest,
@@ -37,6 +45,13 @@ import {
 import { OAuthConnectRoutes } from "../src/http/OAuthConnectRoutes.ts";
 import { PealServerRoutes } from "../src/http/PealHttpServer.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
+import type { MediaStorageShape } from "../src/media/MediaStorage.ts";
+import {
+  MediaStorage,
+  MediaStorageLive,
+  MediaStorageMemory,
+  MediaStorageUnavailableError,
+} from "../src/media/MediaStorage.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import {
   makeAdExecutorMemory,
@@ -45,6 +60,7 @@ import {
 } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { syncIdleAdAccount, waitForCurrentBudget } from "./support/adBudget.ts";
+import { breakableStore } from "./support/breakable-store.ts";
 import { storedPostsHolding } from "./support/stored-posts.ts";
 
 const ErrorEnvelopeSchema = Schema.Struct({
@@ -135,12 +151,16 @@ const makeHarness = (overrides?: {
   readonly metaAppSecret?: Redacted.Redacted<string>;
   /** The posts every workspace's stored list holds. */
   readonly storedPosts?: Readonly<Record<string, Schema.Json>>;
+  readonly wrapMediaStorage?: (inner: MediaStorageShape) => MediaStorageShape;
   readonly wrapOpStore?: (inner: OperationalStoreShape) => OperationalStoreShape;
   readonly wrapPealClient?: (inner: typeof PealApi.Client.Service) => typeof PealApi.Client.Service;
+  readonly wrapPlatformStore?: (inner: PlatformStoreShape) => PlatformStoreShape;
 }) =>
   Effect.gen(function* () {
     const auth = yield* AuthService;
-    const platformStore = yield* PlatformStore;
+    const basePlatformStore = yield* PlatformStore;
+    const platformStore = overrides?.wrapPlatformStore?.(basePlatformStore) ?? basePlatformStore;
+    const mediaStorage = yield* MediaStorage;
     const baseOpStore = yield* OperationalStore;
     const opStore =
       overrides?.wrapOpStore !== undefined ? overrides.wrapOpStore(baseOpStore) : baseOpStore;
@@ -239,6 +259,7 @@ const makeHarness = (overrides?: {
       Layer.succeed(AuthService, auth),
       Layer.succeed(PlatformStore, platformStore),
       Layer.succeed(OperationalStore, opStore),
+      Layer.succeed(MediaStorage, overrides?.wrapMediaStorage?.(mediaStorage) ?? mediaStorage),
       MailerMemory,
       PostHogServiceMemory,
       PublicHttpFake(() => ({ body: "{}", status: 200 })),
@@ -298,6 +319,7 @@ const makeHarness = (overrides?: {
   }).pipe(
     Effect.provide([
       AuthServiceMemory,
+      MediaStorageMemory,
       PlatformStoreMemory,
       OperationalStoreMemory,
       ServerConfigTest({}),
@@ -879,6 +901,261 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
         }),
       );
       expect(recoveredApprove.status).toBe(200);
+    } finally {
+      await dispose();
+    }
+  });
+
+  test("a store that fails is answered with a retryable 503 that tells nothing about it, on every route", async () => {
+    const outage = { active: false };
+    const { dispose, handler } = await Effect.runPromise(
+      makeHarness({
+        wrapPlatformStore: (inner) =>
+          breakableStore(
+            inner,
+            () => outage.active,
+            Effect.fail(new PlatformStoreError({ reason: "SqlError: SELECT secret" })),
+          ),
+      }),
+    );
+    const adAccount = {
+      currency: "USD",
+      dailyBudgetCapMinorUnits: 5_000,
+      enableWrites: true,
+      monthlySpendCeilingMinorUnits: 200_000,
+    };
+    const changeSheet = {
+      adAccountId: "ad_unread",
+      currency: "USD",
+      currentValue: "3000",
+      field: "daily_budget",
+      kind: "updateBudget",
+      network: "meta",
+      proposedDailyBudgetMinorUnits: 3_500,
+      proposedValue: "3500",
+      rationale: "Synthetic",
+      targetRef: "cmp_unread",
+    };
+    const profile = { displayName: "Synthetic", externalId: "ext_unread" };
+    const session = {
+      platform: "x",
+      profileId: "prf_unread",
+      redirectUrl: "https://customer.example/callback",
+    };
+    const upload = { byteSize: 1_000, fileName: "a.png", mimeType: "image/png" };
+    const requests: readonly (readonly [string, string, Schema.Json?])[] = [
+      ["GET", "/v1/profiles"],
+      ["POST", "/v1/profiles", profile],
+      ["GET", "/v1/profiles/prf_unread"],
+      ["PUT", "/v1/profiles/by-external/ext_unread", { displayName: "Synthetic" }],
+      ["POST", "/v1/connect-sessions", session],
+      ["GET", "/v1/connect-sessions/cs_unread"],
+      ["POST", "/v1/connect-sessions/cs_unread/finalize", { selectedAccountIds: ["soc_1"] }],
+      ["POST", "/v1/media/uploads", upload],
+      ["POST", "/v1/media/uploads", { ...upload, multipart: true }],
+      ["POST", "/v1/media/uploads/med_unread/parts/resign", { partNumbers: [1] }],
+      ["POST", "/v1/media/uploads/med_unread/complete", {}],
+      ["DELETE", "/v1/media/uploads/med_unread"],
+      ["GET", "/v1/analytics/posts"],
+      ["GET", "/v1/analytics/posts?connectionId=soc_unread"],
+      ["GET", "/v1/analytics/accounts"],
+      ["GET", "/v1/analytics/ads"],
+      ["GET", "/v1/analytics/delta"],
+      ["GET", "/v1/usage"],
+      ["POST", "/v1/webhooks/endpoints/whe_unread/deliveries/whd_unread/replay"],
+      ["PATCH", "/v1/ads/accounts/ad_unread", adAccount],
+      ["POST", "/v1/ads/change-sheets", changeSheet],
+      ["GET", "/v1/ads/change-sheets/acs_unread"],
+    ];
+
+    try {
+      outage.active = true;
+      for (const [method, path, body] of requests) {
+        const res = await handler(
+          new Request(`https://api.peal.example${path}`, {
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+            headers: { authorization: "Bearer sess_owner_a", "content-type": "application/json" },
+            method,
+          }),
+        );
+        const text = await res.text();
+        expect({ method, path, status: res.status }).toEqual({ method, path, status: 503 });
+        expect(text).toContain('"code":"UPSTREAM_UNAVAILABLE"');
+        expect(text).toContain('"retryable":true');
+        expect(text).not.toContain("SELECT");
+      }
+
+      // What isn't there is still not found once the store works.
+      outage.active = false;
+      const missing = await handler(
+        new Request("https://api.peal.example/v1/profiles/prf_unread", {
+          headers: { authorization: "Bearer sess_owner_a" },
+        }),
+      );
+      expect(missing.status).toBe(404);
+    } finally {
+      await dispose();
+    }
+  });
+
+  test("a webhook endpoint or a connected account that can't be read isn't answered as missing", async () => {
+    const broken = new Set<string>();
+    const { dispose, handler } = await Effect.runPromise(
+      makeHarness({
+        wrapOpStore: (inner) =>
+          breakableStore(
+            inner,
+            (method) => broken.has(method),
+            Effect.fail(new OperationalStoreError({ reason: "SqlError: SELECT secret" })),
+          ),
+      }),
+    );
+    const post = (path: string, body: Schema.Json) =>
+      handler(
+        new Request(`https://api.peal.example${path}`, {
+          body: JSON.stringify(body),
+          headers: { authorization: "Bearer sess_owner_a", "content-type": "application/json" },
+          method: "POST",
+        }),
+      );
+
+    try {
+      const testWebhook = () => post("/v1/webhooks/endpoints/whe_unread/test", {});
+      expect((await testWebhook()).status).toBe(404);
+      broken.add("listActiveWebhookEndpoints");
+      expect((await testWebhook()).status).toBe(503);
+      broken.clear();
+
+      const profile = Schema.decodeUnknownSync(IdEnvelopeSchema)(
+        await (
+          await post("/v1/profiles", { displayName: "Synthetic", externalId: "ext_finalize" })
+        ).json(),
+      );
+      const session = Schema.decodeUnknownSync(IdEnvelopeSchema)(
+        await (
+          await post("/v1/connect-sessions", {
+            platform: "x",
+            profileId: profile.data.id,
+            redirectUrl: "https://customer.example/callback",
+          })
+        ).json(),
+      );
+      const finalize = () =>
+        post(`/v1/connect-sessions/${session.data.id}/finalize`, {
+          selectedAccountIds: ["soc_unread"],
+        });
+      expect((await finalize()).status).toBe(409);
+      broken.add("listWorkspaceTokens");
+      expect((await finalize()).status).toBe(503);
+    } finally {
+      await dispose();
+    }
+  });
+
+  test("a file storage that fails is retryable, and a file that can't be uploaded is not", async () => {
+    const { dispose, handler } = await Effect.runPromise(
+      makeHarness({
+        wrapMediaStorage: (inner) => ({
+          ...inner,
+          initiateMultipartUpload: (input) =>
+            input.mimeType === "video/mp4"
+              ? Effect.fail(
+                  new MediaStorageUnavailableError({ reason: "S3: AccessDenied for key" }),
+                )
+              : inner.initiateMultipartUpload(input),
+        }),
+      }),
+    );
+    const upload = (file: {
+      readonly byteSize?: number;
+      readonly mimeType: string;
+      readonly multipart?: boolean;
+    }) =>
+      handler(
+        new Request("https://api.peal.example/v1/media/uploads", {
+          body: JSON.stringify({ byteSize: 1_000, fileName: "a", ...file }),
+          headers: { authorization: "Bearer sess_owner_a", "content-type": "application/json" },
+          method: "POST",
+        }),
+      );
+
+    try {
+      const failed = await upload({ mimeType: "video/mp4", multipart: true });
+      expect(failed.status).toBe(503);
+      expect(await failed.text()).not.toContain("AccessDenied");
+
+      const refused = await upload({ byteSize: 9_000_000_000, mimeType: "image/png" });
+      expect(refused.status).toBe(400);
+    } finally {
+      await dispose();
+    }
+
+    // Without credentials the storage can't sign anything, whatever file is asked for.
+    const unsigned = await Effect.runPromise(
+      Effect.gen(function* () {
+        const storage = yield* MediaStorage;
+
+        return yield* storage
+          .presignUpload({
+            byteSize: 1_000,
+            filename: "a.png",
+            mediaAssetId: MediaAssetId.make("med_unsigned"),
+            mimeType: "image/png",
+            workspaceId: WorkspaceId.make("ws_unsigned"),
+          })
+          .pipe(Effect.flip);
+      }).pipe(
+        Effect.provide(
+          MediaStorageLive.pipe(
+            Layer.provide(
+              ServerConfigTest({ s3AccessKeyId: Option.none(), s3SecretAccessKey: Option.none() }),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(unsigned._tag).toBe("MediaStorageUnavailableError");
+  });
+
+  test("a domain call that couldn't run is retryable, and one without a caller asks them to sign in", async () => {
+    const outage = { active: false };
+    const failure = Effect.failSync(() =>
+      outage.active
+        ? new SignInCheckUnavailable({ reason: "synthetic outage" })
+        : new NotSignedIn(),
+    );
+    const { dispose, handler } = await Effect.runPromise(
+      makeHarness({
+        wrapPealClient: (inner) => ({
+          ...inner,
+          DisconnectAdAccount: () => failure,
+          RejectAdChange: () => failure,
+        }),
+      }),
+    );
+    const statuses = async () => {
+      const headers = { authorization: "Bearer sess_owner_a", "content-type": "application/json" };
+      const disconnected = await handler(
+        new Request("https://api.peal.example/v1/ads/connections/ad_1", {
+          headers,
+          method: "DELETE",
+        }),
+      );
+      const rejected = await handler(
+        new Request("https://api.peal.example/v1/ads/change-sheets/acs_1/reject", {
+          body: "{}",
+          headers,
+          method: "POST",
+        }),
+      );
+
+      return [disconnected.status, rejected.status];
+    };
+
+    try {
+      expect(await statuses()).toEqual([401, 401]);
+      outage.active = true;
+      expect(await statuses()).toEqual([503, 503]);
     } finally {
       await dispose();
     }

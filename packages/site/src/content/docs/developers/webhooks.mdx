@@ -19,6 +19,14 @@ Webhooks can only be added by a workspace owner in the app:
 3. Choose the events you want.
 4. Copy the signing secret and store it as `PEAL_WEBHOOK_SECRET`.
 
+Only owners can see the list.
+
+### Change the signing secret
+
+In **Settings > Webhooks**, open the endpoint's menu and select **Rotate secret**. Peal replaces the endpoint with a new one for the same address and events, and shows the new secret once. New events are signed with it, so update your server right away.
+
+If you see **The old endpoint is still active**, Peal made the new secret but couldn't remove the old endpoint. Your server gets each event twice, once signed with the old secret. Select **Delete old endpoint** in the message to stop that. If you closed it, open the menu of the endpoint marked **Old secret** and select **Delete endpoint**.
+
 ## Events
 
 {/* generated:webhook-events */}

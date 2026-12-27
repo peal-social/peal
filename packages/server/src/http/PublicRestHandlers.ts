@@ -83,7 +83,11 @@ import type {
 } from "../db/PlatformStore.ts";
 import { makeMemoryPlatformStore, PlatformStore } from "../db/PlatformStore.ts";
 import { downloadMedia, maxIngestBytes, withIngestSlot } from "../media/MediaIngest.ts";
-import type { MultipartPlan } from "../media/MediaStorage.ts";
+import type {
+  MediaStorageError,
+  MediaStorageUnavailableError,
+  MultipartPlan,
+} from "../media/MediaStorage.ts";
 import {
   makeStorageHttpClient,
   MediaStorage,
@@ -100,7 +104,7 @@ import { scheduleMediaDeletion } from "../workers/JobIds.ts";
 import { WEBHOOK_MAX_ATTEMPTS } from "../workers/WebhookDeliveryWorker.ts";
 import { enqueueWorkspaceWebhookEvent } from "../workers/WebhookEmitter.ts";
 import { ConnectVisitorMetadataSchema } from "./DomainSync.ts";
-import { randomTokenHex } from "./HttpHelpers.ts";
+import { INFRASTRUCTURE_FAILURES, randomTokenHex } from "./HttpHelpers.ts";
 import { resolveAdAppCredentials } from "./oauth/descriptors.ts";
 import type { BlueskyConnectFlowError } from "./OAuthConnectRoutes.ts";
 import { connectBlueskyAppPasswordAccount } from "./OAuthConnectRoutes.ts";
@@ -147,10 +151,40 @@ const makeXAdsDisabledError = (xAdsEnabled: boolean) =>
     },
   });
 
-const mediaUnavailable = (message: string) =>
+const upstreamUnavailable = (message: string) =>
   new ApiServiceUnavailableError({
     error: { code: "UPSTREAM_UNAVAILABLE", message, retryable: true },
   });
+
+/**
+ * Answers a store that didn't work with a retryable 503. Nothing is known about what was asked for,
+ * so it is neither missing nor wrong. The real reason can hold SQL, so it is only logged.
+ */
+const orStoreUnavailable = <A, E extends { readonly _tag: string; readonly reason: string }, R>(
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, ApiServiceUnavailableError, R> =>
+  effect.pipe(
+    Effect.tapError(({ _tag, reason }) =>
+      Effect.logError("A store failed while answering a REST request").pipe(
+        Effect.annotateLogs({ errorTag: _tag, reason }),
+      ),
+    ),
+    Effect.mapError(() =>
+      upstreamUnavailable("Peal couldn't complete this request right now. Try again in a moment."),
+    ),
+  );
+
+/** Tells a file the caller described wrongly from storage that didn't work. */
+const mediaApiErrors = {
+  MediaStorageError: ({ reason }: MediaStorageError) =>
+    Effect.fail(
+      new ApiBadRequestError({
+        error: { code: "INVALID_REQUEST", message: reason, retryable: false },
+      }),
+    ),
+  MediaStorageUnavailableError: (err: MediaStorageUnavailableError) =>
+    Effect.fail(err).pipe(orStoreUnavailable),
+};
 
 const mapBlueskyConnectError = (err: BlueskyConnectFlowError) =>
   Match.value(err).pipe(
@@ -223,12 +257,11 @@ const mapBlueskyConnectError = (err: BlueskyConnectFlowError) =>
           },
         }),
     ),
-    Match.when(
-      { kind: "vault_error" },
-      ({ reason }) =>
-        new ApiServiceUnavailableError({
-          error: { code: "UPSTREAM_UNAVAILABLE", message: reason, retryable: true },
-        }),
+    Match.when({ kind: "plan_unavailable" }, () =>
+      upstreamUnavailable("Peal couldn't read this workspace's plan. Try again in a moment."),
+    ),
+    Match.when({ kind: "vault_error" }, () =>
+      upstreamUnavailable("Peal couldn't save this account right now. Try again in a moment."),
     ),
     Match.when(
       { kind: "connect_failed" },
@@ -278,18 +311,7 @@ const persistConnectVisitorToken = (
             tokenHash,
             workspaceId: input.workspaceId,
           })
-          .pipe(
-            Effect.mapError(
-              (err) =>
-                new ApiServiceUnavailableError({
-                  error: {
-                    code: "UPSTREAM_UNAVAILABLE",
-                    message: `Could not persist connect session visitor token: ${err.reason}`,
-                    retryable: true,
-                  },
-                }),
-            ),
-          );
+          .pipe(orStoreUnavailable);
       }),
   });
 
@@ -299,12 +321,16 @@ const addDomainConnectedAccountIds = (
   peal: (typeof PealApi.Client)["Service"],
   workspaceId: string,
   platform: string,
-): Effect.Effect<void> =>
+): Effect.Effect<void, ApiServiceUnavailableError> =>
   Effect.gen(function* () {
     const sysHeaders = yield* auth.internalSystemHeaders("finalize-connect-session");
     const connectionsView = yield* peal.WorkspaceConnections.get(WorkspaceId.make(workspaceId), {
       headers: sysHeaders,
-    }).pipe(Effect.orElseSucceed(() => null));
+    }).pipe(
+      Effect.mapError(() =>
+        upstreamUnavailable("Unable to read the connected accounts right now; please retry."),
+      ),
+    );
     if (connectionsView === null) {
       return;
     }
@@ -320,7 +346,7 @@ const addTokenConnectedAccountIds = (
   opStore: OperationalStore["Service"],
   workspaceId: string,
   platform: string,
-): Effect.Effect<void> =>
+): Effect.Effect<void, ApiServiceUnavailableError> =>
   opStore.listWorkspaceTokens(workspaceId, "social").pipe(
     Effect.tap((tokens) =>
       Effect.sync(() => {
@@ -333,7 +359,7 @@ const addTokenConnectedAccountIds = (
       }),
     ),
     Effect.asVoid,
-    Effect.orElseSucceed(() => undefined),
+    orStoreUnavailable,
   );
 
 const collectConnectedSocialAccountIds = (input: {
@@ -342,7 +368,7 @@ const collectConnectedSocialAccountIds = (input: {
   readonly maybePealClient: Option.Option<(typeof PealApi.Client)["Service"]>;
   readonly platform: string;
   readonly workspaceId: string;
-}): Effect.Effect<ReadonlySet<string>> =>
+}): Effect.Effect<ReadonlySet<string>, ApiServiceUnavailableError> =>
   Effect.gen(function* () {
     const ids = new Set<string>();
     if (Option.isSome(input.maybePealClient)) {
@@ -370,14 +396,9 @@ const loadConnectSessionOrNotFound = (
   store: PlatformStore["Service"],
   workspaceId: string,
   sessionId: string,
-): Effect.Effect<ConnectSessionRecord, ApiBadRequestError | ApiNotFoundError> =>
+): Effect.Effect<ConnectSessionRecord, ApiNotFoundError | ApiServiceUnavailableError> =>
   store.getConnectSession(workspaceId, sessionId).pipe(
-    Effect.mapError(
-      (err) =>
-        new ApiBadRequestError({
-          error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-        }),
-    ),
+    orStoreUnavailable,
     Effect.flatMap(
       Option.match({
         onNone: () =>
@@ -483,116 +504,156 @@ const humanSessionRequiredError = (actionLabel: string): ApiForbiddenError =>
     },
   });
 
+type PealClient = (typeof PealApi.Client)["Service"];
+
+/** Everything these calls fail with: what they reject, and what keeps them from being answered. */
 type PostDomainCallError =
-  | { readonly _tag: "Forbidden"; readonly reason: string }
-  | { readonly _tag: "HumanSessionRequired"; readonly action: string }
-  | { readonly _tag: "PostCannotSchedule" }
-  | { readonly _tag: "PostContentChanged"; readonly reason: string }
-  | { readonly _tag: "PostNotEditable" }
-  | { readonly _tag: "PostNotFound" }
-  | { readonly _tag: string };
+  | Effect.Error<ReturnType<PealClient["ReviewPost"] | PealClient["SchedulePost"]>>
+  | Effect.Error<ReturnType<typeof requireWorkspaceAccess>>;
 
-const mapPostDomainError = (
-  postId: string,
-  err: PostDomainCallError,
-  actionLabel: string,
-): ApiNotFoundError | ApiConflictError | ApiForbiddenError | ApiServiceUnavailableError => {
-  if (err._tag === "PostNotFound") {
-    return new ApiNotFoundError({
-      error: {
-        code: "NOT_FOUND",
-        message: `Post "${postId}" was not found in this workspace.`,
-        retryable: false,
-      },
-    });
-  }
+type DisconnectAdAccountError = Effect.Error<ReturnType<PealClient["DisconnectAdAccount"]>>;
 
-  if (err._tag === "PostNotEditable" || err._tag === "PostCannotSchedule") {
-    return new ApiConflictError({
-      error: {
-        code: "CONFLICT",
-        message: `Post "${postId}" is not in a state that allows "${actionLabel}".`,
-        retryable: false,
-      },
-    });
-  }
+type AdDomainCallError = Effect.Error<
+  ReturnType<
+    | PealClient["ApproveAdChange"]
+    | PealClient["ConfigureAdAccountWrites"]
+    | PealClient["ProposeAdChange"]
+    | PealClient["RejectAdChange"]
+    | PealClient["RollbackAdChange"]
+  >
+>;
 
-  if (err._tag === "PostContentChanged") {
-    return new ApiConflictError({
-      error: {
-        code: "CONFLICT",
-        message: "reason" in err ? err.reason : `Post "${postId}" changed since it was read.`,
-        retryable: false,
-      },
-    });
-  }
+const callerSignedOutError = () =>
+  new ApiUnauthorizedError({
+    error: {
+      code: "UNAUTHORIZED",
+      message: "Valid Bearer API key, OAuth token, or session cookie is required.",
+      retryable: false,
+    },
+  });
 
-  if (err._tag === "HumanSessionRequired") {
-    return humanSessionRequiredError("action" in err ? err.action : actionLabel);
-  }
+const forbiddenError = (reason: string) =>
+  new ApiForbiddenError({
+    error: { code: "FORBIDDEN_SCOPE", message: reason, retryable: false },
+  });
 
-  if (err._tag === "Forbidden") {
-    return new ApiForbiddenError({
-      error: {
-        code: "FORBIDDEN_SCOPE",
-        message: "reason" in err ? err.reason : "Forbidden.",
-        retryable: false,
-      },
-    });
-  }
+const postStateConflict = (postId: string, actionLabel: string) =>
+  new ApiConflictError({
+    error: {
+      code: "CONFLICT",
+      message: `Post "${postId}" is not in a state that allows "${actionLabel}".`,
+      retryable: false,
+    },
+  });
 
-  return new ApiServiceUnavailableError({
+const mapPostDomainError = (postId: string, err: PostDomainCallError, actionLabel: string) =>
+  Match.value(err).pipe(
+    Match.tag(
+      "PostNotFound",
+      () =>
+        new ApiNotFoundError({
+          error: {
+            code: "NOT_FOUND",
+            message: `Post "${postId}" was not found in this workspace.`,
+            retryable: false,
+          },
+        }),
+    ),
+    Match.tag("PostNotEditable", "PostCannotSchedule", () =>
+      postStateConflict(postId, actionLabel),
+    ),
+    Match.tag(
+      "PostContentChanged",
+      ({ reason }) =>
+        new ApiConflictError({ error: { code: "CONFLICT", message: reason, retryable: false } }),
+    ),
+    Match.tag("HumanSessionRequired", ({ action }) => humanSessionRequiredError(action)),
+    Match.tag("Forbidden", ({ reason }) => forbiddenError(reason)),
+    Match.tag("NotSignedIn", callerSignedOutError),
+    Match.tag("SignInCheckUnavailable", ({ reason }) => upstreamUnavailable(reason)),
+    Match.tag(...INFRASTRUCTURE_FAILURES, () =>
+      upstreamUnavailable(`Unable to ${actionLabel} right now; please retry.`),
+    ),
+    Match.exhaustive,
+  );
+
+const mapDisconnectAdAccountError = (connectionId: string, err: DisconnectAdAccountError) =>
+  Match.value(err).pipe(
+    Match.tag(
+      "AdAccountNotFound",
+      () =>
+        new ApiNotFoundError({
+          error: {
+            code: "NOT_FOUND",
+            message: `Ad connection "${connectionId}" was not found in this workspace.`,
+            retryable: false,
+          },
+        }),
+    ),
+    Match.tag(
+      "HumanSessionRequired",
+      () =>
+        new ApiForbiddenError({
+          error: {
+            code: "HUMAN_SESSION_REQUIRED",
+            message: "Disconnecting paid ad accounts requires an interactive human session.",
+            retryable: false,
+          },
+        }),
+    ),
+    Match.tag("Forbidden", ({ reason }) => forbiddenError(reason)),
+    Match.tag("NotSignedIn", callerSignedOutError),
+    Match.tag("SignInCheckUnavailable", ({ reason }) => upstreamUnavailable(reason)),
+    Match.tag(...INFRASTRUCTURE_FAILURES, () =>
+      upstreamUnavailable("Unable to disconnect ad account right now; please retry."),
+    ),
+    Match.exhaustive,
+  );
+
+const amountMismatchError = () =>
+  new ApiConflictError({
+    error: {
+      code: "CONFLICT",
+      hint: "Read the Change Sheet again and approve its `proposedDailyBudgetMinorUnits`.",
+      message:
+        "The daily budget you approved is not the one this Change Sheet would set. Nothing was changed.",
+      retryable: false,
+    },
+  });
+
+/** Logs why a Change Sheet couldn't be read, or its stored copy saved, after the domain changed it. */
+const logReadBackFailure =
+  (changeSheetId: string) =>
+  <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.tapError((err) =>
+        Effect.logWarning("Could not read or save a Change Sheet the domain changed").pipe(
+          Effect.annotateLogs({
+            changeSheetId,
+            errorTag: err._tag,
+            ...("reason" in err ? { reason: err.reason } : {}),
+          }),
+        ),
+      ),
+    );
+
+/**
+ * Answers a rejection or rollback that went through but couldn't be read back. The Change Sheet
+ * isn't missing. Sending the request again can't change anything twice: the domain rejects only a
+ * pending sheet and rolls back only a verified one, and refuses the rest with a 409.
+ */
+const changeSheetUnreadError = (changeSheetId: string, change: string) =>
+  new ApiServiceUnavailableError({
     error: {
       code: "UPSTREAM_UNAVAILABLE",
-      message: `Unable to ${actionLabel} right now; please retry.`,
+      hint: "Read the Change Sheet to see its status. Sending this request again is safe: it answers 409 when there is nothing left to do.",
+      message: `Change Sheet "${changeSheetId}" ${change}, but Peal couldn't read it back.`,
       retryable: true,
     },
   });
-};
 
-const mapDisconnectAdAccountError = (
-  connectionId: string,
-  tag: string,
-  forbiddenReason?: string,
-): ApiNotFoundError | ApiForbiddenError | ApiServiceUnavailableError => {
-  if (tag === "AdAccountNotFound") {
-    return new ApiNotFoundError({
-      error: {
-        code: "NOT_FOUND",
-        message: `Ad connection "${connectionId}" was not found in this workspace.`,
-        retryable: false,
-      },
-    });
-  }
-
-  if (tag === "HumanSessionRequired") {
-    return new ApiForbiddenError({
-      error: {
-        code: "HUMAN_SESSION_REQUIRED",
-        message: "Disconnecting paid ad accounts requires an interactive human session.",
-        retryable: false,
-      },
-    });
-  }
-
-  if (tag === "Forbidden") {
-    return new ApiForbiddenError({
-      error: {
-        code: "FORBIDDEN_SCOPE",
-        message: forbiddenReason ?? "Forbidden.",
-        retryable: false,
-      },
-    });
-  }
-
-  return new ApiServiceUnavailableError({
-    error: {
-      code: "UPSTREAM_UNAVAILABLE",
-      message: "Unable to disconnect ad account right now; please retry.",
-      retryable: true,
-    },
-  });
-};
+const adDomainUnavailable = () =>
+  upstreamUnavailable("Unable to complete paid ad domain operation right now; please retry.");
 
 const mapDomainAdError = (
   context: {
@@ -600,227 +661,149 @@ const mapDomainAdError = (
     readonly changeSheetId?: string;
     readonly humanAction: string;
   },
-  err: { readonly _tag: string; readonly reason?: unknown },
-):
-  | ApiBadRequestError
-  | ApiConflictError
-  | ApiForbiddenError
-  | ApiNotFoundError
-  | ApiServiceUnavailableError =>
-  Match.value(err._tag).pipe(
-    Match.when(
-      "AdAccountNotFound",
-      () =>
-        new ApiNotFoundError({
-          error: {
-            code: "NOT_FOUND",
-            message: `Ad account "${context.adAccountId ?? "unknown"}" was not found in this workspace.`,
-            retryable: false,
-          },
-        }),
-    ),
-    Match.when(
-      "WorkspaceListFull",
-      () =>
-        new ApiConflictError({
-          error: {
-            code: "CONFLICT",
-            hint: "Ask an owner to approve or reject some of the pending Change Sheets, then propose this one again.",
-            message: "This workspace has as many Change Sheets waiting for an answer as it can.",
-            retryable: false,
-          },
-        }),
-    ),
-    Match.when(
-      "AdAccountDisconnectedError",
-      () =>
-        new ApiConflictError({
-          error: {
-            code: "CONFLICT",
-            message: `Ad account "${context.adAccountId ?? "unknown"}" is disconnected.`,
-            retryable: false,
-          },
-        }),
-    ),
-    Match.when(
-      "AdAccountCurrencyUnknown",
-      () =>
-        new ApiConflictError({
-          error: {
-            code: "CONFLICT",
-            hint: "Sync metrics or reconnect this ad account so its native ISO-4217 currency is verified before enabling or approving ad writes.",
-            message: `Ad account "${context.adAccountId ?? "unknown"}" currency is unknown; ad writes are blocked until currency is resolved.`,
-            retryable: false,
-          },
-        }),
-    ),
-    Match.when(
-      "AdAccountNotApprovedForWrites",
-      () =>
-        new ApiForbiddenError({
-          error: {
-            code: "FORBIDDEN_SCOPE",
-            hint: "Enable writes and configure spend ceilings via PATCH /v1/ads/accounts/{adAccountId} before approving changes.",
-            message: "Ad account is read-only; human-approved writes must be enabled first.",
-            retryable: false,
-          },
-        }),
-    ),
-    Match.when(
-      "InvalidSpendCeiling",
-      () =>
-        new ApiBadRequestError({
-          error: {
-            code: "INVALID_REQUEST",
-            hint: "Set monthlySpendCeilingMinorUnits >= dailyBudgetCapMinorUnits.",
-            message: "dailyBudgetCapMinorUnits cannot exceed monthlySpendCeilingMinorUnits.",
-            retryable: false,
-          },
-        }),
-    ),
-    Match.when(
-      "AdSpendCeilingExceeded",
-      () =>
-        new ApiBadRequestError({
-          error: {
-            code: "SPEND_CEILING_EXCEEDED",
-            hint: "Raise the account daily or monthly spend ceiling or lower the proposed budget.",
-            message: "Proposed daily budget exceeds the ad account daily or monthly spend ceiling.",
-            retryable: false,
-          },
-        }),
-    ),
-    Match.when(
-      "AdChangeAmountMismatch",
-      () =>
-        new ApiConflictError({
-          error: {
-            code: "CONFLICT",
-            hint: "Read the Change Sheet again and approve its `proposedDailyBudgetMinorUnits`.",
-            message:
-              "The daily budget you approved is not the one this Change Sheet would set. Nothing was changed.",
-            retryable: false,
-          },
-        }),
-    ),
-    Match.when(
-      "AdBudgetUnverified",
-      () =>
-        new ApiConflictError({
-          error: {
-            code: "CONFLICT",
-            hint: "Wait a minute and try again. If it keeps failing, reject this Change Sheet and propose the change again.",
-            message:
-              "Peal could not read this campaign's current daily budget from the ad network, so the change can't be approved.",
-            retryable: true,
-          },
-        }),
-    ),
-    Match.when(
-      "AdRunningBudgetsUnread",
-      () =>
-        new ApiConflictError({
-          error: {
-            code: "CONFLICT",
-            hint: "Peal reads them each time it syncs ad results, about every 30 minutes. If it keeps failing, reconnect the ad account.",
-            message:
-              "Peal has not read the daily budgets that already run in this ad account, so a change that adds spend can't go through yet.",
-            retryable: true,
-          },
-        }),
-    ),
-    Match.when(
-      "AdBudgetChangeLimitExceeded",
-      () =>
-        new ApiBadRequestError({
-          error: {
-            code: "SPEND_CEILING_EXCEEDED",
-            hint: "Propose a smaller change, or have an owner raise `max24hBudgetDeltaPct` on the ad account.",
-            message:
-              "This would move the daily budget further than the account allows in 24 hours.",
-            retryable: false,
-          },
-        }),
-    ),
-    Match.when(
-      "AdCampaignCreationLimitReached",
-      () =>
-        new ApiBadRequestError({
-          error: {
-            code: "SPEND_CEILING_EXCEEDED",
-            hint: "Wait until an earlier campaign is more than 24 hours old, or have an owner raise `maxCampaignsCreatedPer24h` on the ad account.",
-            message: "This ad account already created as many campaigns as it may in 24 hours.",
-            retryable: false,
-          },
-        }),
-    ),
-    Match.when(
-      "ProposalAlreadyExists",
-      () =>
-        new ApiConflictError({
-          error: {
-            code: "CONFLICT",
-            message: `Change Sheet "${context.changeSheetId ?? "unknown"}" already exists.`,
-            retryable: false,
-          },
-        }),
-    ),
-    Match.when(
-      "ProposalNotFound",
-      () =>
-        new ApiNotFoundError({
-          error: {
-            code: "NOT_FOUND",
-            message: `Change Sheet "${context.changeSheetId ?? "unknown"}" was not found.`,
-            retryable: false,
-          },
-        }),
-    ),
-    Match.when(
-      "ProposalNotPending",
-      () =>
-        new ApiConflictError({
-          error: {
-            code: "CONFLICT",
-            message: `Change Sheet "${context.changeSheetId ?? "unknown"}" is no longer pending approval.`,
-            retryable: false,
-          },
-        }),
-    ),
-    Match.when(
-      "ProposalNotVerified",
-      () =>
-        new ApiConflictError({
-          error: {
-            code: "CONFLICT",
-            message: `Change Sheet "${context.changeSheetId ?? "unknown"}" must be verified on the ad network before it can be rolled back.`,
-            retryable: false,
-          },
-        }),
-    ),
-    Match.when("HumanSessionRequired", () => humanSessionRequiredError(context.humanAction)),
-    Match.when(
-      "Forbidden",
-      () =>
-        new ApiForbiddenError({
-          error: {
-            code: "FORBIDDEN_SCOPE",
-            message: Schema.is(Schema.String)(err.reason) ? err.reason : "Forbidden.",
-            retryable: false,
-          },
-        }),
-    ),
-    Match.orElse(
-      () =>
-        new ApiServiceUnavailableError({
-          error: {
-            code: "UPSTREAM_UNAVAILABLE",
-            message: "Unable to complete paid ad domain operation right now; please retry.",
-            retryable: true,
-          },
-        }),
-    ),
-  );
+  err: AdDomainCallError,
+) =>
+  Match.valueTags(err, {
+    AdAccountNotFound: () =>
+      new ApiNotFoundError({
+        error: {
+          code: "NOT_FOUND",
+          message: `Ad account "${context.adAccountId ?? "unknown"}" was not found in this workspace.`,
+          retryable: false,
+        },
+      }),
+    WorkspaceListFull: () =>
+      new ApiConflictError({
+        error: {
+          code: "CONFLICT",
+          hint: "Ask an owner to approve or reject some of the pending Change Sheets, then propose this one again.",
+          message: "This workspace has as many Change Sheets waiting for an answer as it can.",
+          retryable: false,
+        },
+      }),
+    AdAccountDisconnectedError: () =>
+      new ApiConflictError({
+        error: {
+          code: "CONFLICT",
+          message: `Ad account "${context.adAccountId ?? "unknown"}" is disconnected.`,
+          retryable: false,
+        },
+      }),
+    AdAccountCurrencyUnknown: () =>
+      new ApiConflictError({
+        error: {
+          code: "CONFLICT",
+          hint: "Sync metrics or reconnect this ad account so its native ISO-4217 currency is verified before enabling or approving ad writes.",
+          message: `Ad account "${context.adAccountId ?? "unknown"}" currency is unknown; ad writes are blocked until currency is resolved.`,
+          retryable: false,
+        },
+      }),
+    AdAccountNotApprovedForWrites: () =>
+      new ApiForbiddenError({
+        error: {
+          code: "FORBIDDEN_SCOPE",
+          hint: "Enable writes and configure spend ceilings via PATCH /v1/ads/accounts/{adAccountId} before approving changes.",
+          message: "Ad account is read-only; human-approved writes must be enabled first.",
+          retryable: false,
+        },
+      }),
+    InvalidSpendCeiling: () =>
+      new ApiBadRequestError({
+        error: {
+          code: "INVALID_REQUEST",
+          hint: "Set monthlySpendCeilingMinorUnits >= dailyBudgetCapMinorUnits.",
+          message: "dailyBudgetCapMinorUnits cannot exceed monthlySpendCeilingMinorUnits.",
+          retryable: false,
+        },
+      }),
+    AdSpendCeilingExceeded: () =>
+      new ApiBadRequestError({
+        error: {
+          code: "SPEND_CEILING_EXCEEDED",
+          hint: "Raise the account daily or monthly spend ceiling or lower the proposed budget.",
+          message: "Proposed daily budget exceeds the ad account daily or monthly spend ceiling.",
+          retryable: false,
+        },
+      }),
+    AdChangeAmountMismatch: amountMismatchError,
+    AdBudgetUnverified: () =>
+      new ApiConflictError({
+        error: {
+          code: "CONFLICT",
+          hint: "Wait a minute and try again. If it keeps failing, reject this Change Sheet and propose the change again.",
+          message:
+            "Peal could not read this campaign's current daily budget from the ad network, so the change can't be approved.",
+          retryable: true,
+        },
+      }),
+    AdRunningBudgetsUnread: () =>
+      new ApiConflictError({
+        error: {
+          code: "CONFLICT",
+          hint: "Peal reads them each time it syncs ad results, about every 30 minutes. If it keeps failing, reconnect the ad account.",
+          message:
+            "Peal has not read the daily budgets that already run in this ad account, so a change that adds spend can't go through yet.",
+          retryable: true,
+        },
+      }),
+    AdBudgetChangeLimitExceeded: () =>
+      new ApiBadRequestError({
+        error: {
+          code: "SPEND_CEILING_EXCEEDED",
+          hint: "Propose a smaller change, or have an owner raise `max24hBudgetDeltaPct` on the ad account.",
+          message: "This would move the daily budget further than the account allows in 24 hours.",
+          retryable: false,
+        },
+      }),
+    AdCampaignCreationLimitReached: () =>
+      new ApiBadRequestError({
+        error: {
+          code: "SPEND_CEILING_EXCEEDED",
+          hint: "Wait until an earlier campaign is more than 24 hours old, or have an owner raise `maxCampaignsCreatedPer24h` on the ad account.",
+          message: "This ad account already created as many campaigns as it may in 24 hours.",
+          retryable: false,
+        },
+      }),
+    ProposalAlreadyExists: () =>
+      new ApiConflictError({
+        error: {
+          code: "CONFLICT",
+          message: `Change Sheet "${context.changeSheetId ?? "unknown"}" already exists.`,
+          retryable: false,
+        },
+      }),
+    ProposalNotFound: () =>
+      new ApiNotFoundError({
+        error: {
+          code: "NOT_FOUND",
+          message: `Change Sheet "${context.changeSheetId ?? "unknown"}" was not found.`,
+          retryable: false,
+        },
+      }),
+    ProposalNotPending: () =>
+      new ApiConflictError({
+        error: {
+          code: "CONFLICT",
+          message: `Change Sheet "${context.changeSheetId ?? "unknown"}" is no longer pending approval.`,
+          retryable: false,
+        },
+      }),
+    ProposalNotVerified: () =>
+      new ApiConflictError({
+        error: {
+          code: "CONFLICT",
+          message: `Change Sheet "${context.changeSheetId ?? "unknown"}" must be verified on the ad network before it can be rolled back.`,
+          retryable: false,
+        },
+      }),
+    HumanSessionRequired: () => humanSessionRequiredError(context.humanAction),
+    Forbidden: ({ reason }) => forbiddenError(reason),
+    NotSignedIn: callerSignedOutError,
+    SignInCheckUnavailable: ({ reason }) => upstreamUnavailable(reason),
+    CommandIdReused: adDomainUnavailable,
+    ConsistencyTimeout: adDomainUnavailable,
+    RpcClientError: adDomainUnavailable,
+  });
 
 const parseCursorSeq = (raw: string | undefined): number => {
   if (raw === undefined || raw.trim().length === 0) {
@@ -1075,8 +1058,9 @@ const namedLimits = ({
 });
 
 /**
- * Tells a caller early that its own numbers already break the limit. The limit itself holds on
- * approval, on every route, against the budget Peal reads from the ad network.
+ * How far a proposal moves the budget its caller says runs now, and whether that restarts the ad
+ * network's learning phase. It refuses nothing: the 24-hour limit counts from the budget of 24 hours
+ * ago, which the caller doesn't send, so the domain checks it when an owner approves.
  */
 const evaluateProposedBudgetDelta = (
   payload: {
@@ -1084,46 +1068,23 @@ const evaluateProposedBudgetDelta = (
     readonly kind: string;
     readonly proposedDailyBudgetMinorUnits?: number | undefined;
   },
-  limits: AdChangeLimits,
-): Effect.Effect<
-  { readonly budgetDeltaPct: number | null; readonly learningPhaseWarning: boolean },
-  ApiBadRequestError
-> => {
+  { learningPhaseWarnDeltaPct }: AdChangeLimits,
+) => {
   if (
     payload.kind !== "updateBudget" ||
     payload.currentDailyBudgetMinorUnits === undefined ||
     payload.proposedDailyBudgetMinorUnits === undefined
   ) {
-    return Effect.succeed({ budgetDeltaPct: null, learningPhaseWarning: false });
+    return { budgetDeltaPct: null, learningPhaseWarning: false };
   }
 
-  const { learningPhaseWarnDeltaPct, max24hBudgetDeltaPct } = limits;
-  const evalResult = evaluateBudgetDeltaPct(
+  const { deltaPct, triggersLearningPhaseWarning } = evaluateBudgetDeltaPct(
     payload.currentDailyBudgetMinorUnits,
     payload.proposedDailyBudgetMinorUnits,
-    {
-      learningPhaseWarnDeltaPct,
-      max24hBudgetDeltaPct,
-    },
+    { learningPhaseWarnDeltaPct },
   );
 
-  if (evalResult.exceedsHardCap) {
-    return Effect.fail(
-      new ApiBadRequestError({
-        error: {
-          code: "SPEND_CEILING_EXCEEDED",
-          hint: `Keep 24h budget changes within ${String(max24hBudgetDeltaPct)}% or update the account safety ceiling.`,
-          message: `Proposed budget delta (${String(evalResult.deltaPct)}%) exceeds configured max24hBudgetDeltaPct.`,
-          retryable: false,
-        },
-      }),
-    );
-  }
-
-  return Effect.succeed({
-    budgetDeltaPct: evalResult.deltaPct,
-    learningPhaseWarning: evalResult.triggersLearningPhaseWarning,
-  });
+  return { budgetDeltaPct: deltaPct, learningPhaseWarning: triggersLearningPhaseWarning };
 };
 
 /**
@@ -1168,7 +1129,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
         readonly workspaceId: string;
       },
       execute: Effect.Effect<A, E>,
-    ): Effect.Effect<A, E | ApiBadRequestError | ApiConflictError> =>
+    ): Effect.Effect<A, E | ApiConflictError | ApiServiceUnavailableError> =>
       Effect.gen(function* () {
         const rawKey = input.headers["idempotency-key"];
         const key = rawKey !== undefined ? rawKey.trim() : "";
@@ -1186,14 +1147,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requestHash,
             workspaceId: input.workspaceId,
           })
-          .pipe(
-            Effect.mapError(
-              (err) =>
-                new ApiBadRequestError({
-                  error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                }),
-            ),
-          );
+          .pipe(orStoreUnavailable);
 
         if (reservation.kind === "conflict") {
           return yield* new ApiConflictError({
@@ -1266,16 +1220,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       },
     ) =>
       auth.resolveHeaders(headers).pipe(
-        Effect.mapError(
-          () =>
-            new ApiUnauthorizedError({
-              error: {
-                code: "UNAUTHORIZED",
-                message: "Valid Bearer API key, OAuth token, or session cookie is required.",
-                retryable: false,
-              },
-            }),
-        ),
+        Effect.catchTags({
+          NotSignedIn: () => Effect.fail(callerSignedOutError()),
+          SignInCheckUnavailable: ({ reason }) => Effect.fail(upstreamUnavailable(reason)),
+        }),
         Effect.flatMap((actor) => {
           if (actor._tag !== "Member") {
             return Effect.fail(
@@ -1438,14 +1386,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       readonly targetStatus: "aborting" | "completing";
       readonly workspaceId: string;
     }) {
-      const claimed = yield* store.claimUploadSessionTransition(input).pipe(
-        Effect.mapError(
-          (err) =>
-            new ApiBadRequestError({
-              error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-            }),
-        ),
-      );
+      const claimed = yield* store.claimUploadSessionTransition(input).pipe(orStoreUnavailable);
 
       if (claimed.kind === "not_found") {
         return yield* new ApiNotFoundError({
@@ -1533,16 +1474,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                         .getMediaAsset(workspaceId, pending.mediaId)
                         .pipe(Effect.map((saved) => saved?.objectKey === pending.objectKey)),
                 ),
-                Effect.mapError(
-                  (err) =>
-                    new ApiServiceUnavailableError({
-                      error: {
-                        code: "UPSTREAM_UNAVAILABLE",
-                        message: `Failed to persist completed media asset metadata: ${err.reason}`,
-                        retryable: true,
-                      },
-                    }),
-                ),
+                orStoreUnavailable,
               );
 
             // The id may already be registered for this same upload, never for another or deleted file.
@@ -1683,7 +1615,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
 
         const stored = yield* store
           .getAdChangeSheet(workspaceId, changeSheetId)
-          .pipe(Effect.orElseSucceed(() => Option.none<AdChangeSheetDto>()));
+          .pipe(orStoreUnavailable);
 
         return Option.getOrUndefined(stored)?.adAccountId;
       });
@@ -1821,18 +1753,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               limit,
               workspaceId,
             })
-            .pipe(
-              Effect.mapError(
-                (err) =>
-                  new ApiBadRequestError({
-                    error: {
-                      code: "INVALID_REQUEST",
-                      message: err.reason,
-                      retryable: false,
-                    },
-                  }),
-              ),
-            );
+            .pipe(orStoreUnavailable);
 
           return {
             data: page.items.map(toProfileDto),
@@ -1867,14 +1788,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             Effect.gen(function* () {
               const existing = yield* store
                 .getProfileByExternalId(workspaceId, payload.externalId)
-                .pipe(
-                  Effect.mapError(
-                    (err) =>
-                      new ApiBadRequestError({
-                        error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                      }),
-                  ),
-                );
+                .pipe(orStoreUnavailable);
 
               if (Option.isSome(existing)) {
                 return yield* new ApiConflictError({
@@ -1895,14 +1809,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   ...(payload.timeZone !== undefined ? { timeZone: payload.timeZone } : {}),
                   workspaceId,
                 })
-                .pipe(
-                  Effect.mapError(
-                    (err) =>
-                      new ApiBadRequestError({
-                        error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                      }),
-                  ),
-                );
+                .pipe(orStoreUnavailable);
 
               return { data: toProfileDto(profile) };
             }),
@@ -1915,14 +1822,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:read",
             requiredCapability: "workspace:read",
           });
-          const found = yield* store.getProfile(workspaceId, params.profileId).pipe(
-            Effect.mapError(
-              (err) =>
-                new ApiBadRequestError({
-                  error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                }),
-            ),
-          );
+          const found = yield* store
+            .getProfile(workspaceId, params.profileId)
+            .pipe(orStoreUnavailable);
 
           if (Option.isNone(found)) {
             return yield* new ApiNotFoundError({
@@ -1951,14 +1853,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               ...(payload.timeZone !== undefined ? { timeZone: payload.timeZone } : {}),
               workspaceId,
             })
-            .pipe(
-              Effect.mapError(
-                (err) =>
-                  new ApiBadRequestError({
-                    error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                  }),
-              ),
-            );
+            .pipe(orStoreUnavailable);
 
           return { created, data: toProfileDto(profile) };
         }),
@@ -2004,14 +1899,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 });
               }
 
-              const profile = yield* store.getProfile(workspaceId, payload.profileId).pipe(
-                Effect.mapError(
-                  (err) =>
-                    new ApiBadRequestError({
-                      error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                    }),
-                ),
-              );
+              const profile = yield* store
+                .getProfile(workspaceId, payload.profileId)
+                .pipe(orStoreUnavailable);
 
               if (Option.isNone(profile)) {
                 return yield* new ApiNotFoundError({
@@ -2039,14 +1929,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   ttlSeconds: payload.ttlSeconds ?? 900,
                   workspaceId,
                 })
-                .pipe(
-                  Effect.mapError(
-                    (err) =>
-                      new ApiBadRequestError({
-                        error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                      }),
-                  ),
-                );
+                .pipe(orStoreUnavailable);
 
               yield* persistConnectVisitorToken(maybeOpStore, {
                 expiresAtMs: DateTime.toEpochMillis(DateTime.makeUnsafe(session.expiresAt)),
@@ -2128,14 +2011,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               sessionId: params.sessionId,
               workspaceId,
             })
-            .pipe(
-              Effect.mapError(
-                (err) =>
-                  new ApiBadRequestError({
-                    error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                  }),
-              ),
-            );
+            .pipe(orStoreUnavailable);
           if (result.kind !== "completed") {
             return yield* mapFinalizeSessionError(params.sessionId, result);
           }
@@ -2168,14 +2044,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           }
 
           if (payload.profileId !== undefined) {
-            const profile = yield* store.getProfile(workspaceId, payload.profileId).pipe(
-              Effect.mapError(
-                (err) =>
-                  new ApiBadRequestError({
-                    error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                  }),
-              ),
-            );
+            const profile = yield* store
+              .getProfile(workspaceId, payload.profileId)
+              .pipe(orStoreUnavailable);
             if (Option.isNone(profile)) {
               return yield* new ApiNotFoundError({
                 error: {
@@ -2262,14 +2133,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   : {}),
                 workspaceId: WorkspaceId.make(workspaceId),
               })
-              .pipe(
-                Effect.mapError(
-                  (err) =>
-                    new ApiBadRequestError({
-                      error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                    }),
-                ),
-              );
+              .pipe(Effect.catchTags(mediaApiErrors));
 
             yield* store
               .createUploadSession({
@@ -2283,14 +2147,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 uploadId: signed.uploadId,
                 workspaceId,
               })
-              .pipe(
-                Effect.mapError(
-                  (err) =>
-                    new ApiBadRequestError({
-                      error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                    }),
-                ),
-              );
+              .pipe(orStoreUnavailable);
 
             return {
               data: {
@@ -2316,14 +2173,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               mimeType: payload.mimeType,
               workspaceId: WorkspaceId.make(workspaceId),
             })
-            .pipe(
-              Effect.mapError(
-                (err) =>
-                  new ApiBadRequestError({
-                    error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                  }),
-              ),
-            );
+            .pipe(Effect.catchTags(mediaApiErrors));
 
           yield* store
             .createUploadSession({
@@ -2336,14 +2186,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               uploadId: undefined,
               workspaceId,
             })
-            .pipe(
-              Effect.mapError(
-                (err) =>
-                  new ApiBadRequestError({
-                    error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                  }),
-              ),
-            );
+            .pipe(orStoreUnavailable);
 
           return {
             data: {
@@ -2366,14 +2209,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:write",
             requiredCapability: "media:write",
           });
-          const pendingOpt = yield* store.getUploadSession(workspaceId, params.mediaId).pipe(
-            Effect.mapError(
-              (err) =>
-                new ApiBadRequestError({
-                  error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                }),
-            ),
-          );
+          const pendingOpt = yield* store
+            .getUploadSession(workspaceId, params.mediaId)
+            .pipe(orStoreUnavailable);
           if (Option.isNone(pendingOpt)) {
             return yield* new ApiNotFoundError({
               error: {
@@ -2413,14 +2251,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               partNumbers: payload.partNumbers,
               uploadId: pending.uploadId,
             })
-            .pipe(
-              Effect.mapError(
-                (err) =>
-                  new ApiBadRequestError({
-                    error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                  }),
-              ),
-            );
+            .pipe(Effect.catchTags(mediaApiErrors));
 
           return { data: { parts: [...parts] } };
         }),
@@ -2464,7 +2295,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                         ),
                       MediaStorageUnavailableError: () =>
                         Effect.fail(
-                          mediaUnavailable(
+                          upstreamUnavailable(
                             "Storage didn't confirm the file yet. Send this request again; the uploaded parts are kept.",
                           ),
                         ),
@@ -2524,12 +2355,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
 
                 return "aborted" as const;
               }).pipe(
-                Effect.mapError(
-                  (err) =>
-                    new ApiBadRequestError({
-                      error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                    }),
+                Effect.catchTag("OperationalStoreError", (err) =>
+                  Effect.fail(err).pipe(orStoreUnavailable),
                 ),
+                Effect.catchTags(mediaApiErrors),
               ),
           );
 
@@ -2613,13 +2442,13 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               }
 
               if (Option.isNone(maybePublicHttp) || Option.isNone(maybeOpStore)) {
-                return yield* mediaUnavailable("Adding media by URL is not configured here.");
+                return yield* upstreamUnavailable("Adding media by URL is not configured here.");
               }
               const opStore = maybeOpStore.value;
               const mediaId = MediaAssetId.make(`med_${randomTokenHex(10)}`);
               const holder = yield* opStore
                 .getShareHolder(workspaceId)
-                .pipe(Effect.mapError(() => mediaUnavailable("Peal couldn't add the file.")));
+                .pipe(Effect.mapError(() => upstreamUnavailable("Peal couldn't add the file.")));
               const { byteSize, mimeType, objectKey, publicUrl } = yield* withIngestSlot(
                 holder,
                 Effect.gen(function* () {
@@ -2649,7 +2478,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                           Effect.annotateLogs({ reason: err.reason, workspaceId }),
                         ),
                       ),
-                      Effect.mapError(() => mediaUnavailable("Peal couldn't store the file.")),
+                      Effect.mapError(() => upstreamUnavailable("Peal couldn't store the file.")),
                     );
 
                   return {
@@ -2662,7 +2491,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               ).pipe(
                 Effect.catchTag("MediaIngestBusyError", () =>
                   Effect.fail(
-                    mediaUnavailable(
+                    upstreamUnavailable(
                       "Peal is still downloading other files. Send this request again in a moment.",
                     ),
                   ),
@@ -2681,7 +2510,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   publicUrl,
                   workspaceId,
                 })
-                .pipe(Effect.mapError(() => mediaUnavailable("Peal couldn't register the file.")));
+                .pipe(
+                  Effect.mapError(() => upstreamUnavailable("Peal couldn't register the file.")),
+                );
               yield* emitMediaReadyWebhookBestEffort({
                 contentType: mimeType,
                 mediaId,
@@ -2841,7 +2672,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 scope: "organic_post",
                 workspaceId,
               })
-              .pipe(Effect.orElseSucceed(() => Option.none()));
+              .pipe(orStoreUnavailable);
             if (
               Option.isSome(job) &&
               (job.value.status === "pending" || job.value.status === "running")
@@ -2866,14 +2697,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               scope: "organic_post",
               workspaceId,
             })
-            .pipe(
-              Effect.mapError(
-                (err) =>
-                  new ApiBadRequestError({
-                    error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                  }),
-              ),
-            );
+            .pipe(orStoreUnavailable);
 
           const items: OrganicPostMetricSnapshot[] = [];
           for (const row of page.items) {
@@ -2911,14 +2735,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               scope: "organic_account",
               workspaceId,
             })
-            .pipe(
-              Effect.mapError(
-                (err) =>
-                  new ApiBadRequestError({
-                    error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                  }),
-              ),
-            );
+            .pipe(orStoreUnavailable);
 
           const items: OrganicAccountMetricSnapshot[] = [];
           for (const row of page.items) {
@@ -2956,14 +2773,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               scope: "paid_ad",
               workspaceId,
             })
-            .pipe(
-              Effect.mapError(
-                (err) =>
-                  new ApiBadRequestError({
-                    error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                  }),
-              ),
-            );
+            .pipe(orStoreUnavailable);
 
           const items: PaidAdDailyMetric[] = [];
           for (const row of page.items) {
@@ -3015,14 +2825,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               sinceSeq,
               workspaceId,
             })
-            .pipe(
-              Effect.mapError(
-                (err) =>
-                  new ApiBadRequestError({
-                    error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                  }),
-              ),
-            );
+            .pipe(orStoreUnavailable);
 
           const { organicAccounts, organicPosts, paidAds } = partitionAnalyticsDeltaItems(
             delta.items,
@@ -3053,23 +2856,15 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           const [counts, socialCreds, endpoints, billing, postsPublishedThisMonth] =
             yield* Effect.all(
               [
-                store
-                  .countWebhookDlqAndProfiles(workspaceId)
-                  .pipe(Effect.orElseSucceed(() => ({ openWebhookDlq: 0, profiles: 0 }))),
+                store.countWebhookDlqAndProfiles(workspaceId),
                 Option.isSome(maybeVault)
-                  ? maybeVault.value
-                      .listWorkspaceSocialCredentials(workspaceId)
-                      .pipe(Effect.orElseSucceed(() => []))
+                  ? maybeVault.value.listWorkspaceSocialCredentials(workspaceId)
                   : Effect.succeed([]),
                 Option.isSome(maybeOpStore)
-                  ? maybeOpStore.value
-                      .listActiveWebhookEndpoints(workspaceId)
-                      .pipe(Effect.orElseSucceed(() => []))
+                  ? maybeOpStore.value.listActiveWebhookEndpoints(workspaceId)
                   : Effect.succeed([]),
                 Option.isSome(maybeOpStore)
-                  ? maybeOpStore.value
-                      .getWorkspaceBilling(workspaceId)
-                      .pipe(Effect.orElseSucceed(() => null))
+                  ? maybeOpStore.value.getWorkspaceBilling(workspaceId)
                   : Effect.succeed(null),
                 Option.isSome(maybeStoredPosts)
                   ? maybeStoredPosts.value.countPublishedInUtcMonth(
@@ -3079,7 +2874,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   : Effect.succeed(0),
               ],
               { concurrency: 5 },
-            );
+            ).pipe(orStoreUnavailable);
 
           return {
             data: {
@@ -3108,7 +2903,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           if (Option.isSome(maybeOpStore)) {
             const endpoints = yield* maybeOpStore.value
               .listActiveWebhookEndpoints(workspaceId)
-              .pipe(Effect.orElseSucceed(() => []));
+              .pipe(orStoreUnavailable);
             const target = endpoints.find((ep) => ep.id === params.endpointId);
             if (target === undefined) {
               return yield* new ApiNotFoundError({
@@ -3148,7 +2943,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 targetRef: target.id,
                 workspaceId,
               })
-              .pipe(Effect.ignore);
+              .pipe(orStoreUnavailable);
           }
 
           return {
@@ -3170,14 +2965,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           });
           const claim = yield* store
             .claimWebhookDlqForReplay(workspaceId, params.endpointId, params.deliveryId)
-            .pipe(
-              Effect.mapError(
-                (err) =>
-                  new ApiBadRequestError({
-                    error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                  }),
-              ),
-            );
+            .pipe(orStoreUnavailable);
 
           if (claim.kind === "not_found") {
             return yield* new ApiNotFoundError({
@@ -3341,13 +3129,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 { headers: request.headers },
               )
               .pipe(
-                Effect.mapError((err) =>
-                  mapDisconnectAdAccountError(
-                    params.connectionId,
-                    err._tag,
-                    err._tag === "Forbidden" ? err.reason : undefined,
-                  ),
-                ),
+                Effect.mapError((err) => mapDisconnectAdAccountError(params.connectionId, err)),
               );
           }
 
@@ -3395,14 +3177,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
 
           // Limits saved before the ad account enforced them only exist in the store until the next
           // metrics sync, so read them there and hand them over with this change.
-          const savedSafety = yield* store.getAdAccountSafety(workspaceId, params.adAccountId).pipe(
-            Effect.mapError(
-              (err) =>
-                new ApiBadRequestError({
-                  error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                }),
-            ),
-          );
+          const savedSafety = yield* store
+            .getAdAccountSafety(workspaceId, params.adAccountId)
+            .pipe(orStoreUnavailable);
           // Execute domain ConfigureAdAccountWrites FIRST so domain is the single authority
           // for account existence, native currency, ownership, and write ceilings.
           const { currency, earlierLimits } = yield* configureDomainAdAccount({
@@ -3423,14 +3200,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             status: payload.enableWrites ? "writesApproved" : "connectedReadOnly",
           };
 
-          const saved = yield* store.upsertAdAccountSafety(workspaceId, safety).pipe(
-            Effect.mapError(
-              (err) =>
-                new ApiBadRequestError({
-                  error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                }),
-            ),
-          );
+          const saved = yield* store
+            .upsertAdAccountSafety(workspaceId, safety)
+            .pipe(orStoreUnavailable);
 
           return { data: saved };
         }),
@@ -3470,14 +3242,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             Effect.gen(function* () {
               const safetyOpt = yield* store
                 .getAdAccountSafety(workspaceId, payload.adAccountId)
-                .pipe(
-                  Effect.mapError(
-                    (err) =>
-                      new ApiBadRequestError({
-                        error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                      }),
-                  ),
-                );
+                .pipe(orStoreUnavailable);
               // Read as the server: `ads:propose` alone doesn't let the caller read ad accounts.
               const systemHeaders = yield* auth.internalSystemHeaders("rest-ads-propose");
               const adsView = yield* readWorkspaceAdsOr503(
@@ -3499,7 +3264,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   },
                 });
               }
-              const { budgetDeltaPct, learningPhaseWarning } = yield* evaluateProposedBudgetDelta(
+              const { budgetDeltaPct, learningPhaseWarning } = evaluateProposedBudgetDelta(
                 payload,
                 domainAccount?.changeLimits ??
                   Option.getOrElse(safetyOpt, () => DEFAULT_AD_CHANGE_LIMITS),
@@ -3578,20 +3343,19 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 targetRef: payload.targetRef,
               };
 
-              const created = yield* store
-                .createAdChangeSheet({
-                  proposedDailyBudgetMinorUnits: payload.proposedDailyBudgetMinorUnits ?? null,
-                  sheet,
-                  workspaceId,
-                })
-                .pipe(
-                  Effect.mapError(
-                    (err) =>
-                      new ApiBadRequestError({
-                        error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                      }),
-                  ),
-                );
+              const save = store.createAdChangeSheet({
+                proposedDailyBudgetMinorUnits: payload.proposedDailyBudgetMinorUnits ?? null,
+                sheet,
+                workspaceId,
+              });
+              // The domain has the proposal by now, and everything after this reads it there. A failure
+              // here would have the caller propose it again, and an owner could approve both.
+              const created = yield* Option.isSome(maybePealClient)
+                ? save.pipe(
+                    logReadBackFailure(id),
+                    Effect.orElseSucceed(() => sheet),
+                  )
+                : save.pipe(orStoreUnavailable);
 
               return { data: created };
             }),
@@ -3607,14 +3371,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
 
           const [found, adsView] = yield* Effect.all(
             [
-              store.getAdChangeSheet(workspaceId, params.changeSheetId).pipe(
-                Effect.mapError(
-                  (err) =>
-                    new ApiBadRequestError({
-                      error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                    }),
-                ),
-              ),
+              store.getAdChangeSheet(workspaceId, params.changeSheetId).pipe(orStoreUnavailable),
               readWorkspaceAdsOr503(
                 workspaceId,
                 request.headers,
@@ -3802,14 +3559,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   expectedDailyBudgetMinorUnits: payload.expectedDailyBudgetMinorUnits,
                   workspaceId,
                 })
-                .pipe(
-                  Effect.mapError(
-                    (err) =>
-                      new ApiBadRequestError({
-                        error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                      }),
-                  ),
-                );
+                .pipe(orStoreUnavailable);
 
               if (result.kind === "not_found") {
                 return yield* new ApiNotFoundError({
@@ -3832,10 +3582,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               }
 
               if (result.kind === "amount_mismatch") {
-                return yield* mapDomainAdError(
-                  { humanAction: "Approving paid ad Change Sheets" },
-                  { _tag: "AdChangeAmountMismatch" },
-                );
+                return yield* amountMismatchError();
               }
 
               if (result.kind === "read_only") {
@@ -3914,7 +3661,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                     status: "rejected",
                     workspaceId,
                   })
-                  .pipe(Effect.orElseSucceed(() => Option.none<AdChangeSheetDto>())),
+                  .pipe(
+                    logReadBackFailure(params.changeSheetId),
+                    Effect.orElseSucceed(() => Option.none<AdChangeSheetDto>()),
+                  ),
                 maybePealClient.value.WorkspaceAds.get(WorkspaceId.make(workspaceId), {
                   atLeast: {
                     stream: rejectedCommit.stream,
@@ -3922,6 +3672,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   },
                   headers: request.headers,
                 }).pipe(
+                  logReadBackFailure(params.changeSheetId),
                   Effect.orElseSucceed(() => null),
                   Effect.flatMap((view) =>
                     withChangeSheet(view, workspaceId, params.changeSheetId),
@@ -3939,13 +3690,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               view: updatedView,
             });
             if (merged === null) {
-              return yield* new ApiNotFoundError({
-                error: {
-                  code: "NOT_FOUND",
-                  message: `Change Sheet "${params.changeSheetId}" was not found.`,
-                  retryable: false,
-                },
-              });
+              return yield* changeSheetUnreadError(params.changeSheetId, "was rejected");
             }
 
             return { data: { ...merged, status: "rejected" as const } };
@@ -3956,14 +3701,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               changeSheetId: params.changeSheetId,
               workspaceId,
             })
-            .pipe(
-              Effect.mapError(
-                (err) =>
-                  new ApiBadRequestError({
-                    error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                  }),
-              ),
-            );
+            .pipe(orStoreUnavailable);
 
           if (result.kind === "not_found") {
             return yield* new ApiNotFoundError({
@@ -4053,6 +3791,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 headers: request.headers,
               },
             ).pipe(
+              logReadBackFailure(params.changeSheetId),
               Effect.orElseSucceed(() => null),
               Effect.flatMap((view) => withChangeSheet(view, workspaceId, params.changeSheetId)),
             );
@@ -4064,7 +3803,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 status: nextStatus,
                 workspaceId,
               })
-              .pipe(Effect.orElseSucceed(() => Option.none<AdChangeSheetDto>()));
+              .pipe(
+                logReadBackFailure(params.changeSheetId),
+                Effect.orElseSucceed(() => Option.none<AdChangeSheetDto>()),
+              );
 
             const nowMs = yield* Clock.currentTimeMillis;
             const merged = mergeDomainChangeSheet({
@@ -4074,13 +3816,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               view: updatedView,
             });
             if (merged === null) {
-              return yield* new ApiNotFoundError({
-                error: {
-                  code: "NOT_FOUND",
-                  message: `Change Sheet "${params.changeSheetId}" was not found.`,
-                  retryable: false,
-                },
-              });
+              return yield* changeSheetUnreadError(params.changeSheetId, "is being rolled back");
             }
 
             return { data: { ...merged, status: nextStatus } };
@@ -4091,14 +3827,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               changeSheetId: params.changeSheetId,
               workspaceId,
             })
-            .pipe(
-              Effect.mapError(
-                (err) =>
-                  new ApiBadRequestError({
-                    error: { code: "INVALID_REQUEST", message: err.reason, retryable: false },
-                  }),
-              ),
-            );
+            .pipe(orStoreUnavailable);
 
           if (result.kind === "not_found") {
             return yield* new ApiNotFoundError({

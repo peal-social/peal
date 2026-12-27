@@ -33,8 +33,9 @@ import {
   SavePostCommand,
   UpdateAccountProfileCommand,
 } from "../src/app/AppCommands.ts";
-import { AppNavigation } from "../src/app/AppHelpers.ts";
+import { activeWorkspaceOf, AppNavigation } from "../src/app/AppHelpers.ts";
 import { mapPublicReviewPayload, mergeHydratedWorkspace } from "../src/app/handlers/shared.ts";
+import { workspaceToastsOf } from "../src/app/WorkspaceToasts.ts";
 import { AdsView } from "../src/features/ads/AdsView.ts";
 import { makeDefaultComposerDraft } from "../src/features/composer/ComposerView.ts";
 import { PublishView } from "../src/features/publish/PublishView.ts";
@@ -57,6 +58,7 @@ import {
   makeInitialWorkspaceSnapshot,
   WorkspaceSnapshotQuery,
 } from "../src/state/WorkspaceData.ts";
+import { restrictedSectionStatus } from "../src/state/WorkspaceSections.ts";
 
 const ProbeMessage = UiSchema.TaggedEnum({
   Noop: {},
@@ -1395,7 +1397,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
 
         // 2. Unknown-currency account view disables caps, writes, and boost & displays reconnect message
         const unknownHtml = (yield* renderAdsHtml(mappedLegacy, "accounts")).html;
-        assert.include(unknownHtml, "Currency unknown. Reconnect this account");
+        assert.include(unknownHtml, "Reconnect this ad account so Peal can read its currency.");
         assert.include(unknownHtml, 'id="ad-daily-cap-ad_legacy_unknown"');
         assert.include(unknownHtml, "disabled");
         assert.notInclude(unknownHtml, "$50/day");
@@ -1521,9 +1523,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           s.send(
             AppMessage.ToggledAdAccountWrites({ accountId: mappedLegacy.id, enableWrites: true }),
           );
-          assert.isTrue(
-            s.model.toasts.some((t) => t.title === "Currency unknown. Reconnect this account"),
-          );
+          assert.isTrue(s.model.toasts.some((t) => t.title === "Currency unknown"));
           assert.strictEqual(
             s.model.snapshot.workspaces[0]?.adAccounts[0]?.status,
             "connectedReadOnly",
@@ -1897,8 +1897,12 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
-        const ws = snapshot.workspaces[0];
-        assert.isDefined(ws);
+        const sample = snapshot.workspaces[0];
+        assert.isDefined(sample);
+        const ws = {
+          ...sample,
+          sections: { failed: [], loaded: ["members", "posts", "connections"] as const },
+        };
         const postToDelete = ws.posts[0];
         assert.isDefined(postToDelete);
 
@@ -1955,7 +1959,12 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           );
 
           assert.isTrue(s.model.staleWorkspaceIds.includes(ws.id));
-          assert.isTrue(s.model.toasts.some((t) => t.title === "Changes may not be saved"));
+          assert.deepEqual(
+            workspaceToastsOf(s.model, activeWorkspaceOf(s.model.snapshot)).map((t) => t.title),
+            ["Changes may not be saved"],
+          );
+          // One failure, one toast: it takes over from the one about the delete.
+          assert.isEmpty(s.model.toasts.filter(({ tone }) => tone === "danger"));
           assert.isFalse(
             s.model.toasts.some(
               (t) => t.description?.includes("Showing last synced state") === true,
@@ -3307,34 +3316,18 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
         assert.include(editorHydrated.loadedSections, "queueSlots");
         assert.isUndefined(editorHydrated.workspace.webhooksSynced);
 
-        // Render DeveloperWebhooksSettingsView: live + unsynced shows PealCallout (no Create webhook button);
-        // synced with empty lastDeliveryStatus omits the status line
-        const UnavailableProbe = Html.component({
-          message: ProbeMessage,
-          model: Schema.Null,
-          name: "WebhooksUnavailableProbe",
-        }).make({
-          init: ($) => $.set(null),
-          update: { Noop: ($) => $.model },
-          view: (h) =>
-            DeveloperWebhooksSettingsView(h, {
-              isLiveMode: true,
-              onCloseMenus: ProbeMessage.Noop(),
-              onCopySigningSecret: () => ProbeMessage.Noop(),
-              onDeleteWebhook: () => ProbeMessage.Noop(),
-              onOpenCreateWebhookModal: ProbeMessage.Noop(),
-              onRotateSigningSecret: () => ProbeMessage.Noop(),
-              onSendTestWebhook: () => ProbeMessage.Noop(),
-              onToggleRowMenu: () => ProbeMessage.Noop(),
-              onToggleWebhookActive: () => ProbeMessage.Noop(),
-              openRowMenuId: null,
-              workspace: editorHydrated.workspace,
-            }),
-        });
-        const { html: unavailableHtml } = yield* HtmlServer.renderToHtml(UnavailableProbe, {});
-        assert.include(unavailableHtml, "Only workspace owners can see them.");
-        assert.notInclude(unavailableHtml, "Create webhook");
+        // The editor's role explains it, so the page doesn't blame the connection.
+        assert.strictEqual(
+          restrictedSectionStatus(
+            editorHydrated.workspace,
+            "usr_editor",
+            "webhooks:manage",
+            "webhooks",
+          ),
+          "forbidden",
+        );
 
+        // Render DeveloperWebhooksSettingsView: an empty lastDeliveryStatus omits the status line
         const SyncedProbe = Html.component({
           message: ProbeMessage,
           model: Schema.Null,
@@ -3412,7 +3405,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               },
             }),
           );
-          assert.isFalse(s.model.toasts.some((t) => t.title === "Couldn't refresh this workspace"));
+          assert.isEmpty(workspaceToastsOf(s.model, activeWorkspaceOf(s.model.snapshot)));
 
           const hydrateArgs = {
             billingEnabled: false,
@@ -3742,6 +3735,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               newEndpointId: "wh_rotated_2",
               ok: true,
               oldEndpointId: "wh_fresh_1",
+              oldEndpointRevoked: true,
               secret: "whsec_synthetic_rotated_secret_5678",
               workspaceId: ws.id,
             }),

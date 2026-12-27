@@ -1,4 +1,3 @@
-import { isXLinkPostBlocked, isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
 import { PealButton, PealEmptyState, pealIcons } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import { isTikTokAdsConfigured } from "../../api/PealBackendClient.ts";
@@ -7,7 +6,7 @@ import { AnalyticsView } from "../../features/analytics/AnalyticsView.ts";
 import type { MediaActions } from "../../features/media/MediaView.ts";
 import { MediaView } from "../../features/media/MediaView.ts";
 import { AppModals } from "../../features/modals/AppModals.ts";
-import { OverviewView } from "../../features/overview/OverviewView.ts";
+import { overviewStatusesOf, OverviewView } from "../../features/overview/OverviewView.ts";
 import type { PublishRowActions } from "../../features/publish/PublishView.ts";
 import { PublishView } from "../../features/publish/PublishView.ts";
 import { AppRoute } from "../../routes.ts";
@@ -16,9 +15,11 @@ import type {
   SampleQueueSlot,
   SampleReviewBatchSummary,
   SampleWorkspace,
+  WorkspaceHydrationSection,
 } from "../../state/WorkspaceData.ts";
 import { activeConnections } from "../../state/WorkspaceData.ts";
-import { isOverviewRoute } from "../AppHelpers.ts";
+import { restrictedSectionStatus, sectionStatus } from "../../state/WorkspaceSections.ts";
+import { isOverviewRoute, xPostingLimitsOf } from "../AppHelpers.ts";
 import type { AppModel } from "../handlers/shared.ts";
 import {
   AppMessage,
@@ -26,7 +27,9 @@ import {
   resolveActiveTikTokCreatorInfo,
   threadsPlaceSearch,
 } from "../handlers/shared.ts";
+import { isLoadFailureShown } from "../WorkspaceToasts.ts";
 import { renderSettingsRoute } from "./AppSettingsRouter.ts";
+import { SectionNotice } from "./SectionNotice.ts";
 
 interface WorkspaceRenderContext {
   readonly model: AppModel;
@@ -48,6 +51,10 @@ export const buildHeaderActions = (
   const onOverview = isOverviewRoute(model.route);
   const reviewCount = workspace.posts.filter((post) => post.status === "inReview").length;
   const showShareReviewAction = reviewCount > 0 || model.onboardingRole === "agency";
+  // Without the page itself, its action would only end in a refusal.
+  const isHiddenFromRole = (capability: string, section: WorkspaceHydrationSection) =>
+    restrictedSectionStatus(workspace, model.snapshot.account.id, capability, section) ===
+    "forbidden";
 
   return [
     isPublishRoute &&
@@ -101,6 +108,7 @@ export const buildHeaderActions = (
         variant: "primary",
       }),
     model.route._tag === "SettingsOAuthApps" &&
+      !isHiddenFromRole("workspace:write", "enterprise") &&
       PealButton(h, {
         children: ["Register app"],
         key: "hdr-register-oauth",
@@ -108,6 +116,7 @@ export const buildHeaderActions = (
         variant: "primary",
       }),
     model.route._tag === "SettingsWebhooks" &&
+      !isHiddenFromRole("webhooks:manage", "webhooks") &&
       PealButton(h, {
         children: ["Create webhook"],
         key: "hdr-create-webhook",
@@ -169,6 +178,13 @@ const postAddressState = (
 /** Renders the active route body inside the rounded-2xl workspace canvas. */
 export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRenderContext) => {
   const { model, workspace } = ctx;
+  const loadFailureShown = isLoadFailureShown(model, workspace);
+  const noticeFor = (subject: string, ...needed: readonly WorkspaceHydrationSection[]) =>
+    SectionNotice(h, {
+      loadFailureShown,
+      status: sectionStatus(workspace, ...needed),
+      subject,
+    });
   const composerOpen =
     model.route._tag === "PublishNew" ||
     (model.route._tag === "PublishPost" &&
@@ -176,14 +192,17 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
 
   const renderPublishContent = () => {
     const activeTikTok = resolveActiveTikTokCreatorInfo(model, workspace, model.composerDraft);
+    const xLimits = xPostingLimitsOf(workspace, model.serverBillingEnabled);
 
     return PublishView(h, {
       calendarPeriodOffset: model.calendarPeriodOffset,
       calendarRange: model.calendarRange,
       composer: {
         connections: activeConnections(workspace),
+        connectionsNotice: noticeFor("your accounts", "connections"),
         draft: model.composerDraft,
         mediaAssets: workspace.mediaAssets,
+        mediaNotice: noticeFor("media", "media"),
         mediaVisibleCount: model.composerMediaVisibleCount,
         onChangeFirstComment: (value) => AppMessage.ChangedComposerFirstComment({ value }),
         onChangeInstagramFormat: (format) => AppMessage.ChangedComposerInstagramFormat({ format }),
@@ -212,6 +231,8 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         onToggleXLinkCapConfirmed: (confirmed) => AppMessage.ToggledComposerXLinkCap({ confirmed }),
         isLiveMode: isLiveMutating(model),
         isSaving: model.savingComposerWorkspaceId === workspace.id,
+        planNotice:
+          model.serverBillingEnabled === false ? null : noticeFor("your plan", "entitlements"),
         previewPlatform: model.composerPreviewPlatform,
         ...(model.oauthProviders?.social.threads.locationTaggingEnabled === true
           ? {
@@ -228,20 +249,13 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         tiktokCreatorInfoError: activeTikTok.creatorInfoError,
         tiktokCreatorInfoStatus: activeTikTok.creatorInfoStatus,
         timeZone: workspace.timezone,
-        xLinkPostsBlockedOnCloud: isXLinkPostBlocked({
-          billingEnabled: model.serverBillingEnabled ?? workspace.planTier !== "selfHosted",
-          tier: workspace.planTier,
-          xBillingMode: workspace.xBillingMode,
-        }),
-        xPostsUnavailableOnPlan: isXPostingUnavailableOnPlan({
-          billingEnabled: model.serverBillingEnabled ?? workspace.planTier !== "selfHosted",
-          tier: workspace.planTier,
-          xBillingMode: workspace.xBillingMode,
-        }),
+        xLinkPostsBlockedOnCloud: xLimits.linksBlocked,
+        xPostsUnavailableOnPlan: xLimits.postsUnavailable,
         youtubeFirstCommentEnabled:
           model.oauthProviders?.social.youtube.firstCommentEnabled ?? false,
       },
       composerOpen,
+      notice: noticeFor("posts", "posts"),
       onAddQueueSlot: AppMessage.AddedQueueSlot(),
       onBoostPost: publishRowActions.onBoostPost,
       onCalendarStep,
@@ -294,6 +308,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
 
   const renderOverview = () =>
     OverviewView(h, {
+      loadFailureShown,
       onCreatePost: AppMessage.OpenedNewPost(),
       onOpenAds: AppMessage.NavigatedToSection({ section: "ads" }),
       onOpenAnalytics: AppMessage.NavigatedToSection({ section: "analytics" }),
@@ -302,6 +317,8 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       onOpenPublish: AppMessage.NavigatedToSection({ section: "publish" }),
       onOpenReviews: AppMessage.ChangedPublishViewMode({ view: "queue" }),
       onOpenSecurity: AppMessage.NavigatedToSettings({ page: "security" }),
+      onRetryLoad: AppMessage.RetriedWorkspaceLoad(),
+      statuses: overviewStatusesOf(workspace, model.snapshot.account.id),
       workspace,
     });
 
@@ -313,6 +330,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
     AccountSettingsNotifications: renderSettings,
     AccountSettingsSecurity: renderSettings,
     Ads: () =>
+      (workspace.adAccounts.length === 0 ? noticeFor("ads", "ads") : null) ??
       AdsView(h, {
         accounts: workspace.adAccounts,
         activeMetric: model.adsMetric,
@@ -322,6 +340,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
             ? null
             : (workspace.posts.find((post) => post.id === model.boostPostId) ?? null),
         campaigns: workspace.adCampaigns,
+        campaignsNotice: noticeFor("campaigns", "analytics"),
         chartRange: model.chartRange,
         dailyCapDrafts: model.adDailyCapDrafts,
         hoveredChartIndex: model.hoveredChartIndex,
@@ -352,9 +371,11 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       AnalyticsView(h, {
         activeMetric: model.analyticsMetric,
         chartRange: model.chartRange,
+        hasConnections: workspace.connections.length > 0,
         hoveredChartIndex: model.hoveredChartIndex,
         isDemoMode: model.isDemoMode || workspace.sampleDataActive,
         metrics: workspace.organicMetrics,
+        notice: noticeFor("analytics", "analytics", "connections"),
         onDownloadCsv: AppMessage.DownloadedAnalyticsCsv(),
         onHoverChartPoint: (index) => AppMessage.HoveredChartPoint({ index }),
         onLoadMore: onLoadMoreAnalyticsRows,
@@ -375,6 +396,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         actions: mediaActions,
         activeFilter: model.mediaFilter,
         assets: workspace.mediaAssets,
+        notice: noticeFor("media", "media"),
         onChangeSearch: (query) => AppMessage.ChangedMediaSearch({ query }),
         onClearFilters: AppMessage.ClearedMediaFilters(),
         onLoadMore: onLoadMoreMediaAssets,

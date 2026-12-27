@@ -320,7 +320,6 @@ const buildEmailAuthSignedInSnapshot = (input: {
     googleEmail: "",
     id: input.userId,
     mfaEnabled: input.twoFactorEnabled,
-    mfaRecoveryRemaining: input.twoFactorEnabled ? 10 : 0,
     name: input.name,
     notifications: defaultNotifications(),
     sessions: [...input.sessions],
@@ -714,7 +713,6 @@ export const authHandlers = {
         googleEmail: googleConnected ? resolvedEmail : "",
         id: userId,
         mfaEnabled: twoFactorEnabled,
-        mfaRecoveryRemaining: twoFactorEnabled ? 10 : 0,
         name: resolvedName,
         notifications: defaultNotifications(),
         sessions: [...sessions],
@@ -1141,23 +1139,15 @@ export const authHandlers = {
     $: AppUpdate<"InvitationAccepted">,
     { error, ok, workspaceId }: AppMsg<"InvitationAccepted">,
   ) => {
-    const seq = $.model.nextSeq;
     if (!ok) {
       return $.evolve({
-        authError: error ?? "Could not accept invitation.",
+        authError: error ?? "Couldn't accept the invitation. Check your link and try again.",
         authSubmitting: false,
-        nextSeq: seq + 1,
-        toasts: appendToast(
-          $.model.toasts,
-          seq,
-          "Invitation could not be accepted",
-          "danger",
-          error ?? "Verify your invitation link and try again.",
-        ),
       });
     }
 
     setActiveBackendWorkspaceId(workspaceId);
+    const seq = $.model.nextSeq;
 
     return $.evolve({
       authError: null,
@@ -1216,23 +1206,14 @@ export const authHandlers = {
     $: AppUpdate<"OAuthConsentCompleted">,
     { accepted, error, ok, redirected }: AppMsg<"OAuthConsentCompleted">,
   ) => {
-    const seq = $.model.nextSeq;
-
     if (!ok) {
       return $.evolve({
         authError: error ?? "That didn't work. Sign in and start again from the app.",
         authSubmitting: false,
-        nextSeq: seq + 1,
-        toasts: appendToast(
-          $.model.toasts,
-          seq,
-          "Couldn't allow access",
-          "danger",
-          error ?? "Couldn't allow access. Start again from the app.",
-        ),
       });
     }
 
+    const seq = $.model.nextSeq;
     const workspace = activeWorkspaceOf($.model.snapshot);
 
     const consentNext = $.evolve({
@@ -1290,10 +1271,6 @@ export const authHandlers = {
       copiedFieldId: null,
       nextSeq: seq + 1,
       recoveryCodes: codes,
-      snapshot: {
-        ...$.model.snapshot,
-        account: { ...$.model.snapshot.account, mfaRecoveryRemaining: 10 },
-      },
       toasts: appendToast($.model.toasts, seq, "10 new recovery codes generated", "success"),
     });
   },
@@ -1322,10 +1299,6 @@ export const authHandlers = {
       copiedFieldId: null,
       nextSeq: seq + 1,
       recoveryCodes: [...backupCodes],
-      snapshot: {
-        ...$.model.snapshot,
-        account: { ...$.model.snapshot.account, mfaRecoveryRemaining: backupCodes.length },
-      },
       toasts: appendToast($.model.toasts, seq, "New recovery codes ready", "success"),
     });
   },
@@ -1378,7 +1351,6 @@ export const authHandlers = {
         account: {
           ...$.model.snapshot.account,
           mfaEnabled: enabled,
-          mfaRecoveryRemaining: enabled ? backupCodes.length : 0,
         },
       },
       toasts: appendToast(
@@ -1419,7 +1391,6 @@ export const authHandlers = {
         account: {
           ...$.model.snapshot.account,
           mfaEnabled: true,
-          mfaRecoveryRemaining: codes.length > 0 ? codes.length : 10,
         },
       },
       submittingModalWorkspaceId: null,

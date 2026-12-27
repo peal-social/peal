@@ -31,7 +31,7 @@ touches:
 
 - Upgrading to `oxlint@1.97.0` + `ultracite@8.3.2`: crashed on `packages/peal-sdk/src/client.ts` with `TypeError: Cannot read properties of undefined (reading 'start')` inside `oxlint/dist/lint.js:486`.
 - Wrapping `round(actions)` in a single `sched.run(Effect.forEach(...))`: timed out after 10s because `EffectHostScheduler` waits for `expectedCalls() === actions.length` separate `sched.run` invocations per round.
-- Copying rules from `devinjameson/effect-traits`: that repo has no `LICENSE` file; Peal implements its own rules in `scripts/oxlint-peal-design.ts`.
+- Copying rules from `devinjameson/effect-traits` was ruled out at first because that repo has no `LICENSE` file. Superseded on 2026-12-27: Maxime says its author stated on X that the traits are open source and the licence file is still to come, so copying is fine. `NOTICE` records the source and commit.
 
 ## In the code:
 

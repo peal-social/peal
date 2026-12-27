@@ -136,6 +136,25 @@ describe("24-hour budget change limit", () => {
     },
   );
 
+  it.effect(
+    "measures a lower budget from before the first change, not from the current one",
+    () => {
+      const world = makeAdsWorld({ camp_1: { active: true, dailyBudgetCents: 10_000 } });
+
+      return Effect.gen(function* () {
+        yield* world.connect;
+        yield* world.configure({});
+        const step = (id: string, dailyBudgetCents: number) =>
+          world.change({ dailyBudgetCents, id, kind: "updateBudget", targetRef: "camp_1" });
+
+        expect((yield* step("prop_150", 15_000)).rejected).toBeNull();
+        // 60 is 60% under 150, but only 40% under the 100 it started from.
+        expect((yield* step("prop_60", 6000)).rejected).toBeNull();
+        expect((yield* step("prop_49", 4900)).rejected).toBe("AdBudgetChangeLimitExceeded");
+      }).pipe(Effect.provide(world.layer));
+    },
+  );
+
   it.effect("adds up several changes made within 24 hours", () => {
     const world = makeAdsWorld({ camp_1: { active: true, dailyBudgetCents: 10_000 } });
 
@@ -228,6 +247,24 @@ describe("24-hour budget change limit", () => {
       });
 
       expect(unread.rejected).toBe("AdBudgetUnverified");
+    }).pipe(Effect.provide(world.layer));
+  });
+});
+
+describe("daily cap", () => {
+  it.effect("refuses a lower budget that is still above it, and takes one at the cap", () => {
+    const world = makeAdsWorld({ camp_1: { active: true, dailyBudgetCents: 30_000 } });
+
+    return Effect.gen(function* () {
+      yield* world.connect;
+      yield* world.configure({ dailyBudgetCapCents: 10_000, max24hBudgetDeltaPct: 100 });
+      const lower = (id: string, dailyBudgetCents: number) =>
+        world.change({ dailyBudgetCents, id, kind: "updateBudget", targetRef: "camp_1" });
+
+      expect((yield* lower("prop_200", 20_000)).rejected).toBe("AdSpendCeilingExceeded");
+      expect(world.network.get("camp_1")?.dailyBudgetCents).toBe(30_000);
+      expect((yield* lower("prop_100", 10_000)).rejected).toBeNull();
+      expect(world.network.get("camp_1")?.dailyBudgetCents).toBe(10_000);
     }).pipe(Effect.provide(world.layer));
   });
 });

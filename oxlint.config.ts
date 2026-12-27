@@ -11,7 +11,7 @@ import { effectPackages, generated } from "./oxfmt.config.ts";
 
 // Unified strictest Oxlint config for Peal, run in one process via
 // `effect-tsgo --tsrs-lint oxlint --deny-warnings`:
-// - `@effect/tsgo` `strict` preset + all 38 opt-in `effecttsgo/*` rules
+// - `@effect/tsgo` `strict` preset + the opt-in `effecttsgo/*` rules listed below
 // - `@cloudflare/oxlint-config` strict TS, safety, and `no-only-tests` rules
 // - `anomalyco/opencode` `Reflect` ban, `anti-slop` suite, and single-executor HTTP guard
 // - `devinjameson/effect-traits` (`effect/*` + `effect-ui/*`)

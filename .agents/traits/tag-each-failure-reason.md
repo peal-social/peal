@@ -5,7 +5,8 @@ requirement: Give each distinct reason for failure its own tagged error
   (`Data.TaggedError`, `Schema.TaggedError` or a tagged union variant), carrying
   the data a caller needs to act on it, such as `SnapshotGap { expectedSequence,
   receivedSequence }`. Do not distinguish reasons with a message string on one
-  shared error type. Write the wording a person reads where the error is shown.
+  shared error type. A database or network failure never gets the answer meant
+  for absence, refusal or invalid input. Write the wording a person reads where the error is shown.
 applicability: A union type alias may name a module's related errors. Wrapping
   an external library's error is fine when callers handle it as one reason.
   Defects for bugs need no tag. When the wording shown is fixed from outside,

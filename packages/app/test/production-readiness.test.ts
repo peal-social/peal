@@ -422,70 +422,70 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
 });
 
 describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () => {
-  it.effect("prevents sole-owner demotion and renders real per-member MFA badges", () =>
-    Effect.gen(function* () {
-      const snapshot = makeInitialWorkspaceSnapshot();
-      const northstar = snapshot.workspaces[0];
-      assert.isDefined(northstar);
+  it.effect(
+    "prevents sole-owner demotion and says nothing about two-factor, which Peal isn't told",
+    () =>
+      Effect.gen(function* () {
+        const snapshot = makeInitialWorkspaceSnapshot();
+        const northstar = snapshot.workspaces[0];
+        assert.isDefined(northstar);
 
-      const singleOwnerWorkspace = {
-        ...northstar,
-        invitations: [],
-        members: [
-          {
-            avatarInitials: "OS",
-            email: "owner@acme.example",
-            id: "mem_owner",
-            joinedAt: "Dec 1, 2026",
-            mfaEnabled: true,
-            name: "Olivia Smith",
-            role: "owner" as const,
-          },
-          {
-            avatarInitials: "ED",
-            email: "editor@acme.example",
-            id: "mem_editor",
-            joinedAt: "Dec 2, 2026",
-            mfaEnabled: false,
-            name: "Eli Davis",
-            role: "editor" as const,
-          },
-        ],
-      };
+        const singleOwnerWorkspace = {
+          ...northstar,
+          invitations: [],
+          members: [
+            {
+              avatarInitials: "OS",
+              email: "owner@acme.example",
+              id: "mem_owner",
+              joinedAt: "Dec 1, 2026",
+              name: "Olivia Smith",
+              role: "owner" as const,
+            },
+            {
+              avatarInitials: "ED",
+              email: "editor@acme.example",
+              id: "mem_editor",
+              joinedAt: "Dec 2, 2026",
+              name: "Eli Davis",
+              role: "editor" as const,
+            },
+          ],
+        };
 
-      const MembersProbe = Html.component({
-        message: ProbeMessage,
-        model: Schema.Null,
-        name: "MembersProbe",
-      }).make({
-        init: ($) => $.set(null),
-        update: { Noop: ($) => $.model },
-        view: (h) =>
-          WorkspaceMembersSettingsView(h, {
-            onChangeSearch: () => ProbeMessage.Noop(),
-            onClearFilters: ProbeMessage.Noop(),
-            onCloseMenus: ProbeMessage.Noop(),
-            onCopyInviteLink: () => ProbeMessage.Noop(),
-            onOpenInviteModal: ProbeMessage.Noop(),
-            onRemoveMember: () => ProbeMessage.Noop(),
-            onRevokeInvitation: () => ProbeMessage.Noop(),
-            onToggleRowMenu: () => ProbeMessage.Noop(),
-            onUpdateMemberRole: () => ProbeMessage.Noop(),
-            openRowMenuId: null,
-            searchQuery: "",
-            workspace: singleOwnerWorkspace,
-          }),
-      });
+        const MembersProbe = Html.component({
+          message: ProbeMessage,
+          model: Schema.Null,
+          name: "MembersProbe",
+        }).make({
+          init: ($) => $.set(null),
+          update: { Noop: ($) => $.model },
+          view: (h) =>
+            WorkspaceMembersSettingsView(h, {
+              onChangeSearch: () => ProbeMessage.Noop(),
+              onClearFilters: ProbeMessage.Noop(),
+              onCloseMenus: ProbeMessage.Noop(),
+              onCopyInviteLink: () => ProbeMessage.Noop(),
+              onOpenInviteModal: ProbeMessage.Noop(),
+              onRemoveMember: () => ProbeMessage.Noop(),
+              onRevokeInvitation: () => ProbeMessage.Noop(),
+              onToggleRowMenu: () => ProbeMessage.Noop(),
+              onUpdateMemberRole: () => ProbeMessage.Noop(),
+              openRowMenuId: null,
+              searchQuery: "",
+              workspace: singleOwnerWorkspace,
+            }),
+        });
 
-      const rendered = yield* HtmlServer.renderToHtml(MembersProbe, {});
-      assert.include(rendered.html, ">On<");
-      assert.include(rendered.html, ">Off<");
-      // The only owner's role can't be changed, and nobody can remove them.
-      assert.notInclude(rendered.html, "member-role-mem_owner");
-      assert.notInclude(rendered.html, "Actions for Olivia Smith");
-      assert.include(rendered.html, "member-role-mem_editor");
-      assert.include(rendered.html, "Actions for Eli Davis");
-    }),
+        const rendered = yield* HtmlServer.renderToHtml(MembersProbe, {});
+        assert.notInclude(rendered.html, "MFA");
+        assert.notInclude(rendered.html, ">Off<");
+        // The only owner's role can't be changed, and nobody can remove them.
+        assert.notInclude(rendered.html, "member-role-mem_owner");
+        assert.notInclude(rendered.html, "Actions for Olivia Smith");
+        assert.include(rendered.html, "member-role-mem_editor");
+        assert.include(rendered.html, "Actions for Eli Davis");
+      }),
   );
 
   it.effect("renders self-hosted $0 billing view when PEAL_BILLING_ENABLED=false", () =>

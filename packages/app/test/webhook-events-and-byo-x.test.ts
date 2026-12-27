@@ -14,10 +14,12 @@ import {
   DeleteByoXAppCommand,
   HydrateWorkspaceCommand,
   RegisterWebhookCommand,
+  RevokeWebhookCommand,
   SaveByoXAppCommand,
   SignOutSessionCommand,
 } from "../src/app/AppCommands.ts";
 import { activeWorkspaceOf, AppNavigation } from "../src/app/AppHelpers.ts";
+import { workspaceToastAction, workspaceToastsOf } from "../src/app/WorkspaceToasts.ts";
 import {
   allWebhookEvents,
   AppModals,
@@ -427,6 +429,129 @@ describe("Webhook event picker and legacy endpoint display", () => {
           .toExist();
         scene.expect(Locator.text("+2", { exact: false })).toExist();
       }).pipe(Effect.scoped),
+  );
+  it.effect("keeps an old endpoint that is still active in the list, and offers to delete it", () =>
+    Effect.gen(function* () {
+      const snapshot = makeInitialWorkspaceSnapshot();
+      const ws = snapshot.workspaces[0];
+      const old = ws?.webhooks[0];
+      assert.isDefined(ws);
+      assert.isDefined(old);
+      const s = yield* Story.make(App, {
+        route: AppRoute.SettingsWebhooks({ params: { workspace: ws.slug } }),
+      }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/settings/webhooks`)));
+      s.loaded("persistedWorkspace", snapshot);
+      s.send(
+        AppMessage.WebhookRotatedRemote({
+          error: null,
+          newEndpointId: "wh_new",
+          ok: true,
+          oldEndpointId: old.id,
+          oldEndpointRevoked: false,
+          secret: "whsec_synthetic_rotated_1234",
+          workspaceId: ws.id,
+        }),
+      );
+      assert.equal(s.model.revealTokenValue, "whsec_synthetic_rotated_1234");
+      assert.deepEqual(
+        s.model.toasts.map(({ title }) => title),
+        [],
+      );
+
+      // The list loads again right away, from a server that knows nothing about the warning.
+      const listed = activeWorkspaceOf(s.model.snapshot);
+      s.resolve(HydrateWorkspaceCommand, {
+        failedSections: [],
+        loadedSections: ["webhooks"],
+        workspace: {
+          ...listed,
+          webhooks: listed.webhooks.map(({ replaced: _replaced, ...hook }) => hook),
+          webhooksSynced: true,
+        },
+      });
+      const workspace = activeWorkspaceOf(s.model.snapshot);
+      assert.deepEqual(
+        workspace.webhooks.slice(0, 2).map((hook) => hook.id),
+        ["wh_new", old.id],
+      );
+
+      const [toast] = workspaceToastsOf(s.model, workspace);
+      assert.deepInclude(toast, { actionLabel: "Delete old endpoint", tone: "warning" });
+      assert.isDefined(toast);
+
+      // Dismissing it keeps the endpoint, which the row menu can still delete.
+      s.send(AppMessage.DismissedToast({ id: toast.id }));
+      assert.isEmpty(workspaceToastsOf(s.model, activeWorkspaceOf(s.model.snapshot)));
+      assert.lengthOf(activeWorkspaceOf(s.model.snapshot).webhooks, workspace.webhooks.length);
+      assert.deepEqual(
+        workspaceToastAction(toast.id),
+        AppMessage.DeletedWebhook({ webhookId: old.id }),
+      );
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps the old endpoint and its warning until the server has deleted it", () =>
+    Effect.gen(function* () {
+      const snapshot = makeInitialWorkspaceSnapshot();
+      const [ws] = snapshot.workspaces;
+      const [old] = ws?.webhooks ?? [];
+      assert.isDefined(ws);
+      assert.isDefined(old);
+      const path = `/${ws.slug}/settings/webhooks`;
+      const s = yield* Story.make(App, {
+        route: AppRoute.SettingsWebhooks({ params: { workspace: ws.slug } }),
+      }).pipe(Effect.provide(makeTestAppLayer(path)));
+      s.loaded("persistedWorkspace", snapshot);
+      s.send(
+        AppMessage.WebhookRotatedRemote({
+          error: null,
+          newEndpointId: "wh_new",
+          ok: true,
+          oldEndpointId: old.id,
+          oldEndpointRevoked: false,
+          secret: "whsec_synthetic_rotated_1234",
+          workspaceId: ws.id,
+        }),
+      );
+      const load = () => {
+        const workspace = activeWorkspaceOf(s.model.snapshot);
+        s.resolve(HydrateWorkspaceCommand, {
+          failedSections: [],
+          loadedSections: ["webhooks"],
+          workspace: { ...workspace, webhooksSynced: true },
+        });
+      };
+      load();
+
+      withMockLiveBrowser(() => {
+        const listed = () =>
+          activeWorkspaceOf(s.model.snapshot)
+            .webhooks.filter(({ id }) => id === old.id)
+            .map(({ id, replaced }) => ({ id, replaced }));
+        const shown = () =>
+          [
+            ...workspaceToastsOf(s.model, activeWorkspaceOf(s.model.snapshot)),
+            ...s.model.toasts,
+          ].map(({ title }) => title);
+        const command = RevokeWebhookCommand.make({ endpointId: old.id, workspaceId: ws.id });
+        const kept = [{ id: old.id, replaced: true }];
+        assert.deepEqual(shown(), ["The old endpoint is still active"]);
+
+        s.send(AppMessage.DeletedWebhook({ webhookId: old.id }));
+        assert.deepEqual(listed(), kept);
+        assert.isEmpty(shown());
+        s.resolve(command, { error: "Network offline", ok: false, status: 0 });
+        assert.deepEqual(listed(), kept);
+        assert.deepEqual(shown(), ["The old endpoint is still active"]);
+
+        // Someone else deleted it in the meantime.
+        s.send(AppMessage.DeletedWebhook({ webhookId: old.id }));
+        s.resolve(command, { error: "WebhookNotFound", ok: false, status: 404 });
+        assert.isEmpty(listed());
+        assert.deepEqual(shown(), ["Old endpoint deleted"]);
+        load();
+      }, path);
+    }).pipe(Effect.scoped),
   );
 });
 

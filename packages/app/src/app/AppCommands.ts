@@ -131,6 +131,7 @@ import {
   SampleConnection,
   TargetFirstComment,
 } from "../state/WorkspaceData.ts";
+import { awaitFailedSections } from "../state/WorkspaceSections.ts";
 import { ANALYTICS_NOTICE_VERSION } from "../telemetry/AnalyticsConsent.ts";
 import {
   isSafeBrowserRedirect,
@@ -282,7 +283,10 @@ const hydratePrimaryWorkspace = async (
       (section) => section === "members" || section === "posts" || section === "connections",
     );
 
-  return hasCoreBootFailure ? { ...result.workspace, summaryOnly: true } : result.workspace;
+  // The app loads such a workspace again as soon as it opens, so nothing has failed for good yet.
+  return hasCoreBootFailure
+    ? { ...awaitFailedSections(result.workspace), summaryOnly: true }
+    : result.workspace;
 };
 
 export const hydrateAuthenticatedBundle = async (): Promise<AuthenticatedBundleResult> => {

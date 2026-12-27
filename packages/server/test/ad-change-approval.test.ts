@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { maxListedAdProposals } from "@peal/domain";
+import { maxListedAdProposals, PealApi, SignInCheckUnavailable } from "@peal/domain";
 import { AdAccountId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import type { ApiScope } from "@peal/shared/Roles";
 import * as Effect from "effect/Effect";
@@ -10,7 +10,7 @@ import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthSer
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
-import { PlatformStore, PlatformStoreMemory } from "../src/db/PlatformStore.ts";
+import { PlatformStore, PlatformStoreError, PlatformStoreMemory } from "../src/db/PlatformStore.ts";
 import { PealServerRoutes } from "../src/http/PealHttpServer.ts";
 import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import {
@@ -20,6 +20,7 @@ import {
 } from "../src/runtime/PealRuntime.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { syncIdleAdAccount, waitForCurrentBudget } from "./support/adBudget.ts";
+import { breakableStore } from "./support/breakable-store.ts";
 
 const API = "https://api.peal.example";
 const OWNER = "sess_owner_approval";
@@ -46,10 +47,43 @@ const SheetEnvelope = Schema.Struct({
   }),
 });
 
+type PealClient = (typeof PealApi.Client)["Service"];
+
+/** Loses every read once the domain committed a rejection or a rollback, while `armed` is set. */
+const makeReadBackOutage = () => {
+  const state = { active: false, armed: false };
+  const breakReads = Effect.sync(() => {
+    state.active = state.armed;
+  });
+  const wrapPeal = (inner: PealClient): PealClient => ({
+    ...inner,
+    RejectAdChange: (...args: Parameters<PealClient["RejectAdChange"]>) =>
+      inner.RejectAdChange(...args).pipe(Effect.tap(breakReads)),
+    RollbackAdChange: (...args: Parameters<PealClient["RollbackAdChange"]>) =>
+      inner.RollbackAdChange(...args).pipe(Effect.tap(breakReads)),
+    WorkspaceAds: {
+      ...inner.WorkspaceAds,
+      get: (...args: Parameters<PealClient["WorkspaceAds"]["get"]>) =>
+        state.active
+          ? Effect.fail(new SignInCheckUnavailable({ reason: "SqlError: SELECT secret" }))
+          : inner.WorkspaceAds.get(...args),
+    },
+  });
+
+  return { state, wrapPeal };
+};
+
 const makeHarness = () =>
   Effect.gen(function* () {
+    const readBackOutage = makeReadBackOutage();
+    const brokenStoreMethods = new Set<string>();
     const auth = yield* AuthService;
-    const platformStore = yield* PlatformStore;
+    const workingStore = yield* PlatformStore;
+    const platformStore = breakableStore(
+      workingStore,
+      (method) => readBackOutage.state.active || brokenStoreMethods.has(method),
+      Effect.fail(new PlatformStoreError({ reason: "SqlError: SELECT secret" })),
+    );
     const opStore = yield* OperationalStore;
     const mailer = yield* Mailer;
 
@@ -124,19 +158,45 @@ const makeHarness = () =>
       executor.layer,
     ).pipe(Layer.provide(infra));
     const services = Layer.mergeAll(infra, externals, runtime.layer.pipe(Layer.provide(externals)));
-    const routes = PealServerRoutes.pipe(Layer.provide(services));
+    const routes = PealServerRoutes.pipe(
+      Layer.provide(
+        Layer.effect(PealApi.Client, Effect.map(PealApi.Client, readBackOutage.wrapPeal)).pipe(
+          Layer.provideMerge(services),
+        ),
+      ),
+    );
     const { dispose, handler } = HttpRouter.toWebHandler(routes);
 
-    const call = (path: string, token: string, body?: Schema.Json, method = "POST") =>
+    const call = (
+      path: string,
+      token: string,
+      body?: Schema.Json,
+      method = "POST",
+      headers: Readonly<Record<string, string>> = {},
+    ) =>
       handler(
         new Request(`${API}${path}`, {
           ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-          headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+          headers: {
+            authorization: `Bearer ${token}`,
+            "content-type": "application/json",
+            ...headers,
+          },
           method,
         }),
       );
 
-    return { call, dispose, executor, handler, mailer, platformStore, services };
+    return {
+      brokenStoreMethods,
+      call,
+      dispose,
+      executor,
+      handler,
+      mailer,
+      platformStore,
+      readBackOutage: readBackOutage.state,
+      services,
+    };
   }).pipe(
     Effect.provide([
       AuthServiceMemory,
@@ -202,20 +262,30 @@ const configure = (harness: Harness, extra: Readonly<Record<string, Schema.Json>
     "PATCH",
   );
 
-const proposeSheet = (harness: Harness, extra: Readonly<Record<string, Schema.Json>> = {}) =>
-  harness.call("/v1/ads/change-sheets", PROPOSE_ONLY, {
-    adAccountId: "ad_approval",
-    currency: "EUR",
-    currentValue: "€5/day",
-    field: "daily_budget",
-    kind: "updateBudget",
-    network: "meta",
-    proposedDailyBudgetMinorUnits: 14_000,
-    proposedValue: "€6/day",
-    rationale: "Synthetic rationale",
-    targetRef: "camp_approval",
-    ...extra,
-  });
+const proposeSheet = (
+  harness: Harness,
+  extra: Readonly<Record<string, Schema.Json>> = {},
+  headers: Readonly<Record<string, string>> = {},
+) =>
+  harness.call(
+    "/v1/ads/change-sheets",
+    PROPOSE_ONLY,
+    {
+      adAccountId: "ad_approval",
+      currency: "EUR",
+      currentValue: "€5/day",
+      field: "daily_budget",
+      kind: "updateBudget",
+      network: "meta",
+      proposedDailyBudgetMinorUnits: 14_000,
+      proposedValue: "€6/day",
+      rationale: "Synthetic rationale",
+      targetRef: "camp_approval",
+      ...extra,
+    },
+    "POST",
+    headers,
+  );
 
 const readSheet = async (response: Response) =>
   Schema.decodeUnknownSync(SheetEnvelope)(await response.json()).data;
@@ -510,5 +580,108 @@ describe("paid results need ads:read", () => {
       expect(await read("WorkspaceAnalytics", ORGANIC_ONLY)).toBe(403);
       expect(await read("WorkspaceAnalytics", ADS_READER)).not.toBe(403);
       expect(await read("WorkspaceOrganicAnalytics", ORGANIC_ONLY)).not.toBe(403);
+    }));
+});
+
+describe("a proposed change whose stored copy can't be saved", () => {
+  test("is answered as proposed, so that nobody proposes it twice, and can still be answered", () =>
+    withHarness(async (harness) => {
+      await configure(harness);
+      harness.brokenStoreMethods.add("createAdChangeSheet");
+      const key = { "idempotency-key": "synthetic-proposal" };
+
+      const proposed = await proposeSheet(harness, {}, key);
+      expect(proposed.status).toBe(200);
+      const { id, status } = await readSheet(proposed);
+      expect(status).toBe("pendingApproval");
+      const again = await proposeSheet(harness, {}, key);
+      expect(again.status).toBe(200);
+      expect((await readSheet(again)).id).toBe(id);
+
+      // The domain holds one proposal, and it is the one that was answered.
+      expect(await waitForCurrentBudget(harness.handler, sheetUrl(id), OWNER)).toBe(10_000);
+      const listed = new Set((await listedInApp(harness)).match(/acs_prop_[0-9a-f]+/gu));
+      expect([...listed]).toEqual([id]);
+      expect(await getSheet(harness, id)).toMatchObject({
+        proposedBy: ownerId,
+        proposedByCredentialId: "key_propose",
+        proposedDailyBudgetMinorUnits: 14_000,
+        status: "pendingApproval",
+      });
+
+      const approval = await harness.call(`/v1/ads/change-sheets/${id}/approve`, OWNER, {
+        expectedDailyBudgetMinorUnits: 14_000,
+      });
+      expect(approval.status).toBe(200);
+      await waitForStatus(harness, id, "verified");
+      const rollback = await harness.call(`/v1/ads/change-sheets/${id}/rollback`, OWNER);
+      expect(rollback.status).toBe(200);
+      await waitForStatus(harness, id, "rolledBack");
+    }));
+
+  test("can still be rejected", () =>
+    withHarness(async (harness) => {
+      harness.brokenStoreMethods.add("createAdChangeSheet");
+      const { id } = await readSheet(await proposeSheet(harness));
+
+      const rejection = await harness.call(`/v1/ads/change-sheets/${id}/reject`, OWNER, {});
+      expect(rejection.status).toBe(200);
+      expect((await getSheet(harness, id)).status).toBe("rejected");
+    }));
+});
+
+describe("an answered change that can't be read back", () => {
+  const answerDuringOutage = async (
+    harness: Harness,
+    id: string,
+    answer: "reject" | "rollback",
+  ) => {
+    const send = () => harness.call(`/v1/ads/change-sheets/${id}/${answer}`, OWNER, {});
+    harness.readBackOutage.armed = true;
+    const unread = await send();
+    harness.readBackOutage.armed = false;
+    harness.readBackOutage.active = false;
+
+    return { send, status: unread.status, text: await unread.text() };
+  };
+
+  test("isn't answered as missing after a rejection, and sending it again changes nothing", () =>
+    withHarness(async (harness) => {
+      await proposeThroughDomain(harness, "prop_reject_unread", 12_000);
+      const { send, status, text } = await answerDuringOutage(
+        harness,
+        "prop_reject_unread",
+        "reject",
+      );
+      expect(status).toBe(503);
+      expect(text).toContain("was rejected");
+      expect(text).toContain('"retryable":true');
+      expect(text).not.toContain("SELECT");
+
+      await waitForStatus(harness, "prop_reject_unread", "rejected");
+      expect((await send()).status).toBe(409);
+    }));
+
+  test("isn't answered as missing after a rollback, and sending it again changes nothing", () =>
+    withHarness(async (harness) => {
+      await configure(harness);
+      await proposeThroughDomain(harness, "prop_rollback_unread", 14_000);
+      await waitForCurrentBudget(harness.handler, sheetUrl("prop_rollback_unread"), OWNER);
+      await harness.call("/v1/ads/change-sheets/prop_rollback_unread/approve", OWNER, {
+        expectedDailyBudgetMinorUnits: 14_000,
+      });
+      await waitForStatus(harness, "prop_rollback_unread", "verified");
+
+      const { send, status, text } = await answerDuringOutage(
+        harness,
+        "prop_rollback_unread",
+        "rollback",
+      );
+      expect(status).toBe(503);
+      expect(text).toContain("is being rolled back");
+      expect(text).not.toContain("SELECT");
+
+      await waitForStatus(harness, "prop_rollback_unread", "rolledBack");
+      expect((await send()).status).toBe(409);
     }));
 });
