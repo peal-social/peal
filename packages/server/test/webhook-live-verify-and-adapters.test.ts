@@ -634,6 +634,7 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           expect(s5a.restrictedCount).toBe(0);
           const procAfterFirst = yield* store.getJob(ttProcJob);
           expect(procAfterFirst?.status).toBe("pending");
+          expect(procAfterFirst?.lastError).toContain("PROCESSING_UPLOAD");
           expect((yield* mailer.getSentEmails).length).toBe(0);
 
           // Advance past retry backoff; still processing on final attempt -> completes without false alert

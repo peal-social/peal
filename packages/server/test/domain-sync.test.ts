@@ -530,6 +530,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
         const v1Body = Schema.decodeUnknownSync(DomainSyncErrorResponseSchema)(rawV1Body);
         expect(v1Body.commandName).toBe("IssueApiKey");
         expect(v1Body.reason).not.toContain("DB write unavailable");
+        expect(v1Body.reason).toContain("create it again under a new ID");
 
         const storeRpcRes = yield* Effect.promise(() =>
           storeHandler(

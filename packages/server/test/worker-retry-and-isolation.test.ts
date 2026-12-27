@@ -1862,7 +1862,8 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
 
         // LiveVerificationWorker: pre_publish_error reschedules, content_rejected completes,
         // and permanent missing vault credential completes without rescheduling
-        let verifyFailureKind: "pre_publish_error" | "content_rejected" = "pre_publish_error";
+        let verifyFailureKind: "pre_publish_error" | "content_rejected" | "stillProcessing" =
+          "pre_publish_error";
         const lvBluesky: SocialPlatformAdapter = {
           fetchNativePosts: () => Effect.succeed([]),
           platform: "bluesky",
@@ -1877,13 +1878,21 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
               warnings: [],
             }),
           verifyLive: () =>
-            Effect.fail(
-              new SocialAdapterError({
-                kind: verifyFailureKind,
-                platform: "bluesky",
-                reason: `simulated ${verifyFailureKind}`,
-              }),
-            ),
+            verifyFailureKind === "stillProcessing"
+              ? Effect.succeed({
+                  externalPostId: "at://did:plc:lv/post/1",
+                  pendingProcessing: true,
+                  platform: "bluesky",
+                  publiclyVisible: false,
+                  verified: false,
+                })
+              : Effect.fail(
+                  new SocialAdapterError({
+                    kind: verifyFailureKind,
+                    platform: "bluesky",
+                    reason: `simulated ${verifyFailureKind}`,
+                  }),
+                ),
         };
         const lvHarness = makeDispatchHarness({
           fakeHttpLayer: PublicHttpFake(() => ({ body: "{}", status: 200 })),
@@ -1951,6 +1960,27 @@ describe("PR-08a: Publish retry safety, defect isolation, error classification &
           yield* runLiveVerificationOnce(10);
           const rejectedAfter = yield* store.getJob(rejectedEnqueuedId);
           expect(rejectedAfter?.status).toBe("completed");
+
+          // A network that gives no reason for the wait still leaves one that names it.
+          verifyFailureKind = "stillProcessing";
+          const waitingEnqueuedId = "lv_waiting";
+          yield* store.enqueueJob({
+            fingerprint: null,
+            id: waitingEnqueuedId,
+            kind: "liveVerification",
+            maxAttempts: 3,
+            payloadJson: prePubPayload,
+            runAtMs: nowMs - 1_000,
+            targetRef: `${postId}:tgt_lv_1`,
+            workspaceId: wsId,
+          });
+          yield* runLiveVerificationOnce(10);
+          const waitingAfter = yield* store.getJob(waitingEnqueuedId);
+          expect(waitingAfter).toMatchObject({
+            lastError: "bluesky post is still processing",
+            status: "pending",
+          });
+          verifyFailureKind = "content_rejected";
 
           const missingCredPayload = yield* Schema.encodeEffect(LiveVerificationPayloadSchema)({
             externalPostId: "at://did:plc:lv/post/missing",

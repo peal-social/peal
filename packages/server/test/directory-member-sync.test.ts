@@ -1,13 +1,27 @@
 import { describe, expect, it } from "@effect/vitest";
 import type { WorkspaceRole } from "@peal/shared/Roles";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { AuthServiceMemory, SessionLive } from "../src/auth/AuthService.ts";
 import type { DirectoryMembers } from "../src/auth/DirectoryMembers.ts";
 import {
   adoptDirectoryMembers,
   DirectoryMembersError,
+  makeDirectoryMembers,
   syncDirectoryMember,
 } from "../src/auth/DirectoryMembers.ts";
+import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
+import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
+import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
+import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
+import {
+  makeAdExecutorMemory,
+  makePealRuntimeInMemory,
+  makePublishDispatcherMemory,
+} from "../src/runtime/PealRuntime.ts";
+import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
+import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 
 const WORKSPACE = "ws_sync";
 
@@ -139,5 +153,49 @@ describe("Syncing one person from a directory", () => {
       expect(failure).toBe(refused);
       expect(row).toBeNull();
     }).pipe(Effect.provide(OperationalStoreMemory)),
+  );
+});
+
+describe("Adding someone to a workspace that isn't there", () => {
+  it.effect("is a conflict the directory can report, not a failure to try again", () =>
+    Effect.gen(function* () {
+      const infra = Layer.mergeAll(
+        AuthServiceMemory,
+        MailerMemory,
+        MediaStorageMemory,
+        OperationalStoreMemory,
+        PostHogServiceMemory,
+        ServerConfigTest(),
+      );
+
+      const externals = Layer.mergeAll(
+        SessionLive,
+        ErasureCascadeLive,
+        ReconnectAlertsLive,
+        makePaymentProviderMemory().layer,
+        makePublishDispatcherMemory().layer,
+        makeAdExecutorMemory().layer,
+      ).pipe(Layer.provide(infra));
+
+      // Built in the scope of the test, because the members keep using it.
+      const runtime = yield* Layer.build(
+        makePealRuntimeInMemory({ manual: true }).layer.pipe(
+          Layer.provideMerge(externals),
+          Layer.provideMerge(infra),
+        ),
+      );
+      const members = yield* makeDirectoryMembers.pipe(Effect.provideContext(runtime));
+
+      const failure = yield* members
+        .provision({ role: "editor", userId: person.userId, workspaceId: "ws_missing" })
+        .pipe(Effect.flip);
+
+      expect(failure).toEqual(
+        new DirectoryMembersError({
+          conflict: true,
+          reason: "This workspace is no longer active.",
+        }),
+      );
+    }).pipe(Effect.scoped),
   );
 });

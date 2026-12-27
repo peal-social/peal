@@ -528,6 +528,46 @@ describe("Domain paid data deletion on disconnect (Spec 4D §4)", () => {
       ),
   );
 
+  it.effect("says it is not done while a disconnected account keeps its details", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const harness = yield* makePaidRetentionHarness();
+        const adAccountId = AdAccountId.make("ad_scrub_fails");
+        yield* harness.seedAdAccount({
+          adAccountId,
+          campaignId: AdCampaignId.make("cmp_scrub_fails"),
+          displayName: "Client name",
+          externalAccountId: "act_scrub_fails",
+          headers: harness.ownerHeaders,
+          network: "google",
+          spendCents: 100,
+          workspaceId: harness.workspaceId,
+        });
+        yield* harness.peal.DisconnectAdAccount(
+          new DisconnectAdAccount({ adAccountId, workspaceId: harness.workspaceId }),
+          { headers: harness.ownerHeaders },
+        );
+        yield* harness.vault.deleteCredential(harness.workspaceId, adAccountId);
+        yield* harness.drain;
+
+        const failingScrub = Layer.succeed(AdAccount, {
+          ...harness.adAccounts,
+          rewrite: () => Effect.die(new Error("Simulated log write failure")),
+        });
+        const nowMs = yield* Clock.currentTimeMillis;
+        const failed = yield* pruneDomainPaidDataOnce(nowMs).pipe(
+          Effect.provide([harness.sharedLayer, failingScrub]),
+        );
+        expect(failed).toMatchObject({ disconnectedAdAccountsScrubbed: 0, ok: false });
+
+        const retried = yield* pruneDomainPaidDataOnce(nowMs).pipe(
+          Effect.provide(harness.sharedLayer),
+        );
+        expect(retried).toMatchObject({ disconnectedAdAccountsScrubbed: 1, ok: true });
+      }),
+    ),
+  );
+
   it.effect("deletes nothing when token lookup fails during domain paid retention", () =>
     Effect.scoped(
       Effect.gen(function* () {
