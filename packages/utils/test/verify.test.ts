@@ -8,7 +8,6 @@ import { REPO_ROOT } from "../src/lib/repo.ts";
 import {
   computeVerifyPlan,
   expandAffectedPackages,
-  LIVE_POSTGRES_TEST_FILES,
   loadWorkspaceGraph,
 } from "../src/verify.ts";
 import type { WorkspaceNode } from "../src/verify.ts";
@@ -233,11 +232,7 @@ describe("bun run verify planner (packages/utils/src/verify.ts)", () => {
 
     const pgStep = withPg.steps.find((step) => step.id === "postgres");
 
-    expect(pgStep).toBeDefined();
-
-    for (const file of LIVE_POSTGRES_TEST_FILES) {
-      expect(pgStep?.cmd).toContain(file);
-    }
+    expect(pgStep?.cmd).toEqual(["bun", "run", "test:postgres"]);
 
     expect(withPg.skippedReasons.length).toBeGreaterThan(0);
 
