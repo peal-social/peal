@@ -11,11 +11,16 @@ import {
   fetchPublicConnectLinkRemote,
   fetchPublicReviewBatchRemote,
   getByoXAppRemote,
+  openBillingPortalRemote,
   registerOAuthAppRemote,
+  rotateScimTokenRemote,
   saveByoXAppRemote,
   saveSamlConfigRemote,
+  startBillingCheckoutRemote,
   submitPublicReviewDecisionRemote,
+  toggleScimRemote,
   verifySamlDomainRemote,
+  withdrawBillingContractRemote,
 } from "../../app/src/api/PealBackendClient.ts";
 import type { RemoteResult } from "../../app/src/api/PealBackendClient.ts";
 import { appLayer, firstOf, makeFullStack } from "./support/full-stack.ts";
@@ -409,7 +414,7 @@ describe("the web app on the real server", () => {
 
   // The app decodes these answers with schemas of its own, and the server writes them by hand.
   it.effect(
-    "understands the server's answers to settings and share links",
+    "understands the server's answers to settings, billing and share links",
     () =>
       Effect.gen(function* flow() {
         const stack = yield* makeFullStack;
@@ -483,6 +488,40 @@ describe("the web app on the real server", () => {
             clientId: xApp.clientId,
             configured: true,
           });
+
+          const { url: checkoutUrl } = yield* answer(
+            startBillingCheckoutRemote(workspace.id, { tier: "pro" })
+          );
+
+          expect(checkoutUrl).toBe("https://stripe.example/pay");
+
+          yield* stack.verifyDomainAndBuyPlan(workspace);
+
+          const { scim, token } = yield* answer(
+            rotateScimTokenRemote(workspace.id)
+          );
+
+          expect(scim.enabled).toBe(true);
+          expect(token).toMatch(/^peal_scim_/u);
+
+          const directory = yield* answer(
+            toggleScimRemote(workspace.id, false)
+          );
+
+          expect(directory.scim.enabled).toBe(false);
+
+          const portal = yield* answer(openBillingPortalRemote(workspace.id));
+          expect(portal.url).toBe("https://stripe.example/pay");
+
+          // The refund is done by the time this answers, so the app must not read it as a failure.
+          const withdrawal = yield* answer(
+            withdrawBillingContractRemote(workspace.id, {
+              consumerEmail: owner.email,
+              consumerName: "Sam Lee",
+            })
+          );
+
+          expect(withdrawal.subscriptionId).toBe("sub_fullstack");
 
           const connectLink = yield* answer(
             createConnectLinkRemote(workspace.id, {

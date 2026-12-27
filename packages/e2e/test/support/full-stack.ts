@@ -1,3 +1,4 @@
+import nodePath from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 
 import { App } from "@peal/app";
@@ -21,6 +22,7 @@ import {
   makePealRuntimeInMemory,
   makePublishDispatcherMemory,
   MediaStorageMemory,
+  OperationalStore,
   OperationalStoreMemory,
   PealBetterAuthLive,
   PealFullServerRoutes,
@@ -131,8 +133,33 @@ interface TestWorkspace {
   readonly slug: string;
 }
 
+/** What Stripe answers for a plan that was just bought. Every other platform answers `{}`. */
+const answerPlatform = (url: string): Schema.Json => {
+  const { hostname, pathname } = new URL(url);
+
+  if (hostname !== "api.stripe.com") {
+    return {};
+  }
+
+  if (pathname.startsWith("/v1/subscriptions/")) {
+    return {
+      created: Math.floor(Date.now() / 1000),
+      id: nodePath.basename(pathname),
+      object: "subscription",
+      status: "active",
+    };
+  }
+
+  return pathname.endsWith("/sessions")
+    ? { id: "session_1", object: "session", url: "https://stripe.example/pay" }
+    : { data: [], has_more: false, object: "list" };
+};
+
 const makeHandler = Effect.gen(function* makeHandler() {
-  const http = PublicHttpFake(() => ({ body: "{}", status: 200 }));
+  const http = PublicHttpFake(({ url }) => ({
+    body: JSON.stringify(answerPlatform(url)),
+    status: 200,
+  }));
 
   const infra = Layer.mergeAll(
     ServerConfigTest({
@@ -141,6 +168,7 @@ const makeHandler = Effect.gen(function* makeHandler() {
       billingEnabled: true,
       s3AccessKeyId: Option.none(),
       s3SecretAccessKey: Option.none(),
+      stripeApiKey: Option.some(Redacted.make("sk_test_fullstack")),
       stripeWebhookSecret: Option.some(Redacted.make("whsec_fullstack")),
     }),
     http,
@@ -523,6 +551,27 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
       };
     });
 
+  /** What DNS and Stripe tell the server once a domain is verified and a plan is paid. */
+  const verifyDomainAndBuyPlan = (workspace: TestWorkspace) =>
+    Effect.gen(function* record() {
+      const store = yield* OperationalStore;
+      const saml = yield* store.getSamlConfig(workspace.id);
+
+      if (saml === null) {
+        throw new Error("Single sign-on has to be set up first");
+      }
+
+      yield* store.upsertSamlConfig({ ...saml, domainVerified: true });
+      yield* store.upsertWorkspaceBilling({
+        billingEnabled: true,
+        byoXAppConfigured: false,
+        stripeCustomerId: "cus_fullstack",
+        stripeSubscriptionId: "sub_fullstack",
+        tier: "pro",
+        workspaceId: workspace.id,
+      });
+    }).pipe(Effect.provideContext(context));
+
   /** The status an agent gets when it reads the workspace's posts with an API key, and no cookie. */
   const statusWithApiKey = (secret: string, workspace: TestWorkspace) =>
     Effect.promise(async () => {
@@ -549,6 +598,7 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
     readPosts,
     signUp,
     statusWithApiKey,
+    verifyDomainAndBuyPlan,
   };
 });
 
