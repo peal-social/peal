@@ -120,13 +120,13 @@ const storeCookies = (jar: CookieJar, response: Response): void => {
 const cookieHeader = (jar: CookieJar): string =>
   [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
 
-export interface Person {
+interface Person {
   readonly email: string;
   readonly jar: CookieJar;
   readonly userId: string;
 }
 
-export interface TestWorkspace {
+interface TestWorkspace {
   readonly id: string;
   readonly slug: string;
 }
