@@ -35,6 +35,7 @@ import {
 } from "../src/adapters/social/LinkedInAdapter.ts";
 import { MAX_SOCIAL_MEDIA_BYTES } from "../src/adapters/social/MediaFetch.ts";
 import type { SocialCredentials } from "../src/adapters/social/SocialAdapter.ts";
+import { SocialAdapterRegistry } from "../src/adapters/social/SocialAdapter.ts";
 import { makeThreadsAdapter } from "../src/adapters/social/ThreadsAdapter.ts";
 import { AuthService, AuthServiceLive, SessionLive } from "../src/auth/AuthService.ts";
 import { PealBetterAuthLive } from "../src/auth/EnterpriseAuth.ts";
@@ -655,19 +656,76 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           });
           const s6 = yield* runLiveVerificationOnce(10);
           expect(s6.restrictedCount).toBe(1);
-          expect((yield* mailer.getSentEmails).length).toBe(1);
+          const downgradeEmails = yield* mailer.getSentEmails;
+          expect(downgradeEmails).toHaveLength(1);
+          expect(downgradeEmails[0]?.email).toMatchObject({
+            failures: [
+              {
+                failureReason: "This video is private on YouTube, but you set the post to public",
+                unconfirmed: true,
+              },
+            ],
+            postPreview: "D19 visibility verification test",
+          });
+
+          // 6b. The network gives no reason and the post left the list -> the alert still goes out
+          yield* seedPublishedTarget({
+            externalPostId: "yt_unlisted_post_1",
+            maxAttempts: 2,
+            options: { platform: "youtube", privacy: "public" },
+            platform: "youtube",
+            postId: "post_yt_left_list",
+            socialAccountId: ytSocId,
+            targetId: "tgt_yt_left_list",
+          });
+          const registry = yield* SocialAdapterRegistry;
+          const s6b = yield* runLiveVerificationOnce(10).pipe(
+            Effect.provideService(SocialAdapterRegistry, {
+              ...registry,
+              get: (platform) => ({
+                ...registry.get(platform),
+                verifyLive: (_credentials, externalPostId) =>
+                  Effect.succeed({
+                    externalPostId,
+                    platform,
+                    publiclyVisible: false,
+                    verified: true,
+                  }),
+              }),
+            }),
+            Effect.provideService(PealApi.Client, {
+              ...peal,
+              WorkspacePosts: { ...peal.WorkspacePosts, get: () => Effect.succeed(null) },
+            }),
+          );
+          expect(s6b.restrictedCount).toBe(1);
+          const unlistedEmails = yield* mailer.getSentEmails;
+          expect(unlistedEmails).toHaveLength(2);
+          expect(unlistedEmails[1]?.email).toMatchObject({
+            failures: [
+              {
+                failureReason:
+                  "The network accepted this post, but it's private or restricted on your profile.",
+              },
+            ],
+            postPreview: "",
+          });
 
           // 7. The same downgrade once the owner's mail of the day is used up -> no alert
-          const to = (yield* mailer.getSentEmails)[0]?.to ?? "";
+          const to = unlistedEmails[0]?.to ?? "";
+          let allowedMails = 0;
           for (let taken = 0; taken < paidDailyMailLimit; taken += 1) {
-            yield* takeOwnerMail({
+            const allowed = yield* takeOwnerMail({
               billingEnabled: false,
               sort: "post",
               store,
               to,
               workspaceId: wsId,
             });
+            allowedMails += allowed ? 1 : 0;
           }
+          // Only the two alerts above counted: a check that finds nothing wrong takes no mail.
+          expect(allowedMails).toBe(paidDailyMailLimit - 2);
           yield* seedPublishedTarget({
             externalPostId: "yt_downgraded_2",
             maxAttempts: 2,
@@ -679,7 +737,7 @@ describe("Webhook retries/dedup, live verification visibility, LinkedIn escaping
           });
           const s7 = yield* runLiveVerificationOnce(10);
           expect(s7.restrictedCount).toBe(1);
-          expect((yield* mailer.getSentEmails).length).toBe(1);
+          expect((yield* mailer.getSentEmails).length).toBe(2);
         }).pipe(Effect.provide(fullLayer));
       }),
   );

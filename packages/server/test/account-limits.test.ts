@@ -280,6 +280,29 @@ describe("Accounts over the plan limit", () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect("never shows owners a workspace ID when the name can't be read", () => {
+    const { layer, runtime } = makeHarness();
+
+    return Effect.gen(function* () {
+      const mailer = yield* Mailer;
+      const peal = yield* PealApi.Client;
+      yield* seedWorkspace(12);
+      yield* runtime.control.drain;
+      yield* setTier("pro");
+      const shrunk = yield* runAccountLimitsOnce.pipe(
+        Effect.provideService(PealApi.Client, {
+          ...peal,
+          WorkspaceMembers: { ...peal.WorkspaceMembers, get: () => Effect.succeed(null) },
+        }),
+      );
+      expect(shrunk.paused).toBe(2);
+      const emails = yield* mailer.getSentEmails;
+      const paused = emails.filter((sent) => sent.email.kind === "accountsPaused");
+      expect(paused).toHaveLength(1);
+      expect(paused[0]?.email).toMatchObject({ workspaceName: "your workspace" });
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect("doesn't resume accounts by itself when that would cost extra", () => {
     const { layer, runtime } = makeHarness();
 
