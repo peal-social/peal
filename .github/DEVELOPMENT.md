@@ -46,6 +46,7 @@ bun run typecheck   # root tsrs --noEmit --fast + cached workspace typecheck via
 bun run test        # repo-wide utils tests (invariants + Dependabot + docs) + cached workspace tests via Vite+
 bun run test:tear   # concurrent Effect model tests (*.tear.ts) via @anomaly/tear
 bun run test:postgres # every test that needs PostgreSQL; set PEAL_TEST_POSTGRES_URL and have the PostgreSQL 18 client tools
+bun run test:live:stripe # buys and refunds a plan with a Stripe sandbox; set STRIPE_SANDBOX_KEY. Not in CI
 bun run mutate:diff # changes the high-risk lines you touched, one at a time, and checks that a test fails
 bun run build       # cached workspace build via Vite+ (`vp run`)
 ```
