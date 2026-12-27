@@ -1,4 +1,4 @@
-// Checks the platform connections of a real workspace on staging, and publishes one real post.
+// Checks the platform connections of a real workspace on staging, and can publish to test accounts.
 //
 // Usage: PEAL_LIVE_API_KEY=peal_sk_… bun run test:live [--publish]
 //
@@ -28,6 +28,7 @@ const API_URL = "https://staging-api.peal.social";
  */
 const POSTABLE_HANDLES: ReadonlySet<string> = new Set([
   "bluesky:pealsandbox.bsky.social",
+  "x:peal_social_sb",
 ]);
 
 const PUBLISH_ATTEMPTS = 40;
@@ -199,7 +200,10 @@ const publishTo = (
         post?.status === "published" &&
         Predicate.isString(target?.permalink)
       ) {
-        yield* confirmOnBluesky(api, target.permalink, text);
+        // X charges for every post it reads, so there the link Peal got back has to do.
+        if (account.platform === "bluesky") {
+          yield* confirmOnBluesky(api, target.permalink, text);
+        }
 
         return target.permalink;
       }

@@ -89,7 +89,8 @@ stores, update both policies in `src/pages/legal` with it.
 
 `bun run test:live` reads the platform connections of a real workspace on staging and says which are
 broken, and which platforms have no account connected and so aren't checked. With `--publish` it also
-sends one real post and reads it back from the platform. It only posts to the test accounts listed in
+sends one real post to each test account. It reads the Bluesky one back from Bluesky, and trusts
+the link X returns, because X charges for reads. It only posts to the test accounts listed in
 `packages/e2e/src/check-live-connectors.ts`, and it only calls staging.
 
 It needs `PEAL_LIVE_API_KEY`, an API key of that workspace with `workspace:read`, `workspace:write`,
