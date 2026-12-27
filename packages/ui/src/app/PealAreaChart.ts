@@ -11,9 +11,6 @@ export interface PealAreaChartPoint {
 
 export interface PealChartMetricTab<M> {
   readonly active?: boolean;
-  readonly badge?: string;
-  readonly color?: string;
-  readonly detail?: string;
   readonly id: string;
   readonly label: string;
   readonly onSelect?: M;
@@ -107,30 +104,14 @@ const tabGridClass = (count: number): string => {
 };
 
 const renderMetricTabInner = <M>(h: Html.H<M>, tab: PealChartMetricTab<M>) => [
-  h.div
-    .class("flex min-h-5 items-center justify-between gap-2")
-    .children(
-      h.span
-        .class("inline-flex min-w-0 items-center gap-2 text-[13px] text-muted-foreground")
-        .children(
-          tab.color !== undefined &&
-            tab.color !== "" &&
-            tab.color !== "transparent" &&
-            h.span
-              .attr("aria-hidden", "true")
-              .attr("style", `background-color:${tab.color}`)
-              .class("h-2 w-2 shrink-0 rounded-[2px]"),
-          tab.label,
-        ),
-      tab.badge !== undefined &&
-        h.span
-          .class("shrink-0 text-xs tabular-nums text-muted-foreground max-sm:hidden")
-          .children(tab.badge),
-    ),
-  h.p
-    .class("mt-2 text-[28px] leading-8 font-normal tracking-[-0.02em] tabular-nums text-foreground")
+  h.span
+    .class("block truncate text-xs text-gray-500 sm:text-sm dark:text-obsidian-400")
+    .children(tab.label),
+  h.span
+    .class(
+      "mt-1 block truncate text-xl leading-tight font-figure tabular-nums text-gray-950 sm:text-3xl dark:text-white",
+    )
     .children(tab.value),
-  tab.detail !== undefined && h.p.class("mt-1 text-xs text-muted-foreground").children(tab.detail),
 ];
 
 const renderMetricTab = <M>(
@@ -144,7 +125,7 @@ const renderMetricTab = <M>(
   if (hidePlot || tab.onSelect === undefined) {
     return h.div
       .key(`metric-tab-${tab.id}`)
-      .class("bg-card px-6 py-5")
+      .class("bg-card px-3 py-4 sm:p-6")
       .children(...tabInner);
   }
 
@@ -165,7 +146,7 @@ const renderMetricTab = <M>(
     .attrs(buttonAttrs)
     .class(
       cx(
-        "relative flex flex-col bg-card px-6 py-5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer",
+        "relative flex flex-col bg-card px-3 py-4 sm:p-6 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer",
         isSelected
           ? "after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-foreground"
           : "hover:bg-gray-50 dark:hover:bg-obsidian-800/60",
@@ -388,8 +369,8 @@ const buildChartPlotContext = <M>(
   };
 };
 
-const renderSeriesLegendSwatch = <M>(h: Html.H<M>, color: string, sizeClass: string) =>
-  h.span.attr("aria-hidden", "true").attr("style", `background-color:${color}`).class(sizeClass);
+const renderSeriesLegendSwatch = <M>(h: Html.H<M>, color: string) =>
+  h.span.attr("aria-hidden", "true").attr("style", `background-color:${color}`).class("h-0.5 w-3");
 
 const renderChartTabStrip = <M>(
   h: Html.H<M>,
@@ -422,28 +403,20 @@ const renderChartHeader = <M>(h: Html.H<M>, ctx: ChartPlotContext<M>) => {
 
   return h.div.class("flex flex-wrap items-center justify-between gap-3").children(
     h.div
-      .class("flex flex-wrap items-center gap-3 text-xs text-muted-foreground")
+      .class(
+        "flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-gray-500 dark:text-obsidian-400",
+      )
       .children(
         !ctx.hasTabs &&
-          h.h2
-            .class("text-[14px] font-medium tracking-[-0.01em] text-foreground")
-            .children(options.title),
+          h.h2.class("text-base text-gray-950 dark:text-white").children(options.title),
         h.span
-          .class("inline-flex items-center gap-1.5 tabular-nums text-foreground")
-          .children(
-            renderSeriesLegendSwatch(h, ctx.primaryColor, "h-2 w-2 rounded-[2px]"),
-            `${options.primaryLabel}: ${ctx.primaryReadout}`,
-          ),
+          .class("inline-flex items-center gap-2")
+          .children(renderSeriesLegendSwatch(h, ctx.primaryColor), options.primaryLabel),
         ctx.hasSecondary &&
           options.secondaryLabel !== undefined &&
           h.span
-            .class("inline-flex items-center gap-1.5 tabular-nums")
-            .children(
-              renderSeriesLegendSwatch(h, ctx.secondaryColor, "h-2 w-2 rounded-[2px]"),
-              `${options.secondaryLabel}: ${ctx.secondaryReadout}`,
-            ),
-        ctx.activePoint !== undefined &&
-          h.span.class("tabular-nums text-muted-foreground").children(ctx.activePoint.label),
+            .class("inline-flex items-center gap-2")
+            .children(renderSeriesLegendSwatch(h, ctx.secondaryColor), options.secondaryLabel),
       ),
     onSelectRange !== undefined &&
       PealSegmented(h, {

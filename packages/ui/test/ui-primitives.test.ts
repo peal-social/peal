@@ -10,6 +10,7 @@ import {
   PealActionMenu,
   PealAreaChart,
   PealBadge,
+  PealBars,
   PealButton,
   PealCallout,
   PealCard,
@@ -17,29 +18,24 @@ import {
   PealCommandPalette,
   PealCopyButton,
   PealEmptyState,
-  PealFilterSortBar,
-  PealIdentitySettingsCard,
   PealInput,
-  PealList,
-  PealListItem,
   PealListRow,
   PealMeter,
   PealModal,
-  PealMonthlyBars,
   PealPlatformIcon,
   PealSegmented,
   PealSelect,
   PealSettingsGroup,
   PealSettingsGroupItem,
-  PealSettingsListCard,
-  PealShadowBox,
   PealSwitch,
+  PealTable,
   PealTabs,
   PealTextarea,
   PealToastStack,
   PealWidgetContainer,
   PealWidgetLink,
   PealWidgetRow,
+  pealIcons,
 } from "../src/app/index.ts";
 import type { PealNavId, PealSettingsNavId } from "../src/app/index.ts";
 import {
@@ -122,7 +118,6 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
           logoColor: "bg-zinc-900",
           logoInitials: "NS",
           name: "Northstar",
-          planLabel: "Agency",
           slug: "northstar",
         },
         backToWorkspaceHref: "/northstar/publish",
@@ -151,19 +146,12 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
         onSelectWorkspace: () => ShellMessage.Noop(),
         onSignOut: ShellMessage.Noop(),
         onToggleMobileMenu: ShellMessage.ToggledMobile(),
-        onToggleUserMenu: ShellMessage.Noop(),
         onToggleWorkspaceMenu: ShellMessage.ToggledWorkspaceMenu(),
         pageTitle: "Publish",
         settingsNavItems: [
           { group: "Workspace", href: "/northstar/settings", id: "general", label: "General" },
         ],
         sidebarMode: model.sidebarMode,
-        user: {
-          avatarInitials: "MC",
-          email: "maya@northstar.example",
-          name: "Maya Chen",
-        },
-        userMenuOpen: false,
         workspaceMenuOpen: model.workspaceMenuOpen,
         workspaces: [
           {
@@ -171,7 +159,6 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
             logoColor: "bg-zinc-900",
             logoInitials: "NS",
             name: "Northstar",
-            planLabel: "Agency",
             slug: "northstar",
           },
         ],
@@ -199,9 +186,9 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
           .expect(Locator.testId("shell-status"))
           .toHaveAttribute("data-nav-log", "media");
 
-        // Settings "Back to workspace" link follows the same modifier-aware contract
+        // The settings back link follows the same modifier-aware contract
         const settingsScene = yield* HtmlScene.make(ShellHarness, { sidebarMode: "settings" });
-        const backLink = HtmlLocator.role("link", { name: "Back to workspace" });
+        const backLink = HtmlLocator.role("link", { name: /^Back from Settings/u });
 
         settingsScene.fire(backLink, "click", makePointer({ meta: true })).expectIgnored();
         settingsScene.fire(backLink, "click", makePointer({ button: 1 })).expectIgnored();
@@ -258,7 +245,7 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
         sidebarMode: "workspace",
       });
       const workspaceSourceLink = HtmlLocator.role("link", {
-        name: "AGPL-3.0 · Source",
+        name: "Source (AGPL-3.0)",
       });
       workspaceScene
         .expect(workspaceSourceLink)
@@ -270,7 +257,7 @@ describe("@peal/ui AppShell modifier-click and overlay accessibility", () => {
         sidebarMode: "settings",
       });
       settingsScene
-        .expect(HtmlLocator.role("link", { name: "AGPL-3.0 · Source" }))
+        .expect(HtmlLocator.role("link", { name: "Source (AGPL-3.0)" }))
         .toHaveAttribute("href", "https://github.com/peal-social/peal");
     }),
   );
@@ -380,6 +367,54 @@ describe("@peal/ui PealCommandPalette keyboard navigation and ARIA", () => {
         assert.deepStrictEqual(play.root.model()?.selected, ["act-new"]);
         assert.isFalse(play.root.model()?.open);
       }).pipe(Effect.provide(TestHost.layer())),
+  );
+
+  it.effect("puts an item named after the query ahead of one that only has it as a keyword", () =>
+    Effect.gen(function* () {
+      const RankedPalette = Html.component({
+        message: PaletteMessage,
+        model: PaletteModel,
+        name: "RankedPalette",
+      }).make({
+        init: () => ({ closedCount: 0, open: true, query: "", selected: [] }),
+        update: {
+          ChangedQuery: ($, { query }) => $.evolve({ query }),
+
+          Closed: ($) => $.evolve({ open: false }),
+
+          Selected: ($, { id }) => $.evolve({ open: false, selected: [...$.model.selected, id] }),
+        },
+        view: (h, model) =>
+          PealCommandPalette(h, {
+            items: [
+              {
+                group: "Navigation",
+                id: "settings",
+                keywords: "billing webhooks",
+                label: "Settings",
+                onSelect: PaletteMessage.Selected({ id: "settings" }),
+              },
+              {
+                group: "Developers",
+                id: "webhooks",
+                label: "Webhooks",
+                onSelect: PaletteMessage.Selected({ id: "webhooks" }),
+              },
+            ],
+            onChangeQuery: (query) => PaletteMessage.ChangedQuery({ query }),
+            onClose: PaletteMessage.Closed(),
+            open: model.open,
+            query: model.query,
+          }),
+      });
+      const play = yield* HtmlPlay.make(RankedPalette, {});
+      const searchBox = HtmlLocator.role("combobox", { name: "Search commands and posts" });
+
+      yield* play.type(searchBox, "webhooks");
+      yield* play.expect(HtmlLocator.role("option")).toHaveCount(2);
+      yield* play.keydown(searchBox, "Enter");
+      assert.deepStrictEqual(play.root.model()?.selected, ["webhooks"]);
+    }).pipe(Effect.provide(TestHost.layer())),
   );
 
   it.effect("handles empty filter Enter safely and closes on Escape", () =>
@@ -502,7 +537,7 @@ describe("@peal/ui PealCommandPalette keyboard navigation and ARIA", () => {
   );
 });
 
-describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, PealAreaChart, and PealIdentitySettingsCard", () => {
+describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, and PealAreaChart", () => {
   const SimpleMessage = UiSchema.TaggedEnum({
     Closed: {},
     Noop: {},
@@ -730,6 +765,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
             h.div.children(
               PealEmptyState(h, {
                 description: "Nothing scheduled yet.",
+                icon: pealIcons.calendar,
                 title: "No posts yet",
               }),
               PealAreaChart(h, {
@@ -749,13 +785,11 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
               }),
               PealButton(h, {
                 children: ["Delete"],
-                shortcut: "⌘⌫",
-                variant: "dangerSolid",
+                variant: "danger",
               }),
               PealButton(h, {
                 children: ["Disabled"],
                 disabled: true,
-                shortcut: "⌘S",
                 variant: "primary",
               }),
               PealSwitch(h, {
@@ -773,22 +807,6 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
                 code: '{"ok":true}',
                 lang: "json",
                 surface: "adaptive",
-              }),
-              PealFilterSortBar(h, {
-                filters: [
-                  {
-                    id: "status",
-                    label: "Status",
-                    onChange: () => SimpleMessage.Noop(),
-                    options: [{ label: "Draft", value: "draft" }],
-                    value: "all",
-                  },
-                ],
-                onBackFilterCategory: SimpleMessage.Noop(),
-                onCloseMenu: SimpleMessage.Closed(),
-                onOpenFilterCategory: () => SimpleMessage.Noop(),
-                onToggleMenu: () => SimpleMessage.Noop(),
-                openMenu: "filter",
               }),
             ),
         });
@@ -808,27 +826,12 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
         assert.include(menuTrigger[0], "border-border");
         assert.notInclude(menuTrigger[0], "border-transparent");
         assert.notInclude(html, 'aria-label="Close row actions"');
-        assert.notInclude(html, 'aria-label="Close toolbar menu"');
-
-        // PealButton dangerSolid shortcut badge keeps light text in dark mode (not dark:text-obsidian-800)
-        assert.notInclude(html, "bg-white/20 text-white dark:text-obsidian-800");
-        // Disabled primary shortcut badge does not clash bg-white/15 with bg-gray-200/80
-        const disabledKbd = /<kbd[^>]*>⌘S<\/kbd>/u.exec(html);
-        assert.isNotNull(disabledKbd);
-        assert.include(disabledKbd[0], "bg-gray-200/80");
-        assert.notInclude(disabledKbd[0], "bg-white/15");
 
         // Unchecked PealSwitch thumb stays light in dark mode (no dark:bg-obsidian-950 dark cutout)
         const switchThumb = /<span[^>]*data-unchecked[^>]*><\/span>/u.exec(html);
         assert.isNotNull(switchThumb);
         assert.include(switchThumb[0], "bg-white");
         assert.notInclude(switchThumb[0], "dark:bg-obsidian-950");
-
-        // PealButton dangerSolid shortcut badge keeps light text in dark mode (not dark:text-obsidian-800)
-        const dangerKbd = /<kbd[^>]*>⌘⌫<\/kbd>/u.exec(html);
-        assert.isNotNull(dangerKbd);
-        assert.include(dangerKbd[0], "text-white");
-        assert.notInclude(dangerKbd[0], "dark:text-obsidian-800");
 
         // PealCodeBlock omits conflicting default box classes when caller overrides them
         const preMatches = [...html.matchAll(/<pre[^>]*>/gu)].map((match) => match[0]);
@@ -837,92 +840,11 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
         assert.include(embeddedPre, "border-0 bg-transparent p-0");
         assert.notInclude(embeddedPre, "bg-zinc-950");
         assert.notInclude(embeddedPre, "p-4");
-        assert.notInclude(embeddedPre, "border-border");
 
         const adaptivePre = preMatches[1] ?? "";
         assert.include(adaptivePre, "rounded-md");
-        assert.notInclude(adaptivePre, "rounded-lg");
-        assert.include(adaptivePre, "text-[11px]");
-        assert.notInclude(adaptivePre, "text-xs");
+        assert.notInclude(adaptivePre, "rounded-xl");
       }),
-  );
-
-  it.effect(
-    "PealIdentitySettingsCard ignores empty file-picker cancel and reports chosen filename",
-    () =>
-      Effect.gen(function* () {
-        const IdentityHarness = Html.component({
-          message: SimpleMessage,
-          model: Schema.Struct({ files: Schema.Array(Schema.String) }),
-          name: "IdentityHarness",
-        }).make({
-          init: () => ({ files: [] }),
-          update: {
-            Closed: ($) => $.model,
-
-            Noop: ($) => $.model,
-
-            SelectedFile: ($, { name }) => $.evolve({ files: [...$.model.files, name] }),
-
-            SelectedTab: ($) => $.model,
-          },
-          view: (h) =>
-            PealIdentitySettingsCard(h, {
-              description: "Workspace identity",
-              dirty: false,
-              footerHint: "Saved atomically.",
-              idCopied: false,
-              idCopyAriaLabel: "Copy ID",
-              idFieldId: "ws-id",
-              idHint: "Public identifier",
-              idLabel: "Workspace ID",
-              idValue: "ws_northstar",
-              mediaControls: [],
-              mediaDescription: "Displayed in switcher",
-              mediaEditAriaLabel: "Change logo",
-              mediaLabel: "Logo",
-              mediaMenuOpen: true,
-              mediaPreview: [h.span.children("NS")],
-              nameField: {
-                id: "ws-name",
-                label: "Name",
-                onInput: () => SimpleMessage.Noop(),
-                value: "Northstar",
-              },
-              onCloseMediaMenu: SimpleMessage.Closed(),
-              onCopyId: SimpleMessage.Noop(),
-              onSave: SimpleMessage.Noop(),
-              onSelectMediaFile: (name) => SimpleMessage.SelectedFile({ name }),
-              onToggleMediaMenu: SimpleMessage.Noop(),
-              secondaryField: {
-                id: "ws-slug",
-                label: "Slug",
-                onInput: () => SimpleMessage.Noop(),
-                prefix: "app.peal.social/",
-                value: "northstar",
-              },
-              title: "Workspace",
-            }),
-        });
-
-        const play = yield* HtmlPlay.make(IdentityHarness, {});
-        const fileInput = Locator.and(Locator.tag("input"), Locator.attr("type", "file"));
-
-        // Backdrop must NOT be a focusable <button>
-        yield* play.expect(HtmlLocator.role("button", { name: "Close Logo picker" })).toBeAbsent();
-
-        // Empty cancel must NOT dispatch empty filename
-        yield* play.change(fileInput, { files: [], value: "" });
-        yield* play.expectIgnored();
-        assert.deepStrictEqual(play.root.model()?.files, []);
-
-        // Real selected file reports clean filename
-        yield* play.change(fileInput, {
-          files: [new File(["png"], "brand-logo.png", { type: "image/png" })],
-          value: "C:\\fakepath\\brand-logo.png",
-        });
-        assert.deepStrictEqual(play.root.model()?.files, ["brand-logo.png"]);
-      }).pipe(Effect.provide(TestHost.layer())),
   );
 
   it.effect(
@@ -1014,8 +936,8 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
         // PealCodeBlock preserves vertical padding when only px-2 is passed (and ignores responsive sm:p-0)
         const preMatch = /<pre[^>]*data-language="bash"[^>]*>/u.exec(html);
         assert.isNotNull(preMatch);
-        assert.include(preMatch[0], "py-4");
-        assert.notInclude(preMatch[0], " p-4");
+        assert.include(preMatch[0], "p-4");
+        assert.include(preMatch[0], "px-2");
       }),
   );
 
@@ -1024,10 +946,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
     () =>
       Effect.gen(function* () {
         const EdgeMessage = UiSchema.TaggedEnum({
-          BackedFilter: {},
           ClosedActionMenu: {},
-          ClosedFilterMenu: {},
-          ClosedIdentityMenu: {},
           ClosedModalA: {},
           ClosedModalB: {},
           DismissedToast: { id: Schema.String },
@@ -1040,9 +959,6 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
           message: EdgeMessage,
           model: Schema.Struct({
             actionMenuOpen: Schema.Boolean,
-            activeCategory: Schema.NullOr(Schema.String),
-            filterOpen: Schema.Boolean,
-            identityMenuOpen: Schema.Boolean,
             modalAOpen: Schema.Boolean,
             modalBOpen: Schema.Boolean,
             tabA: Schema.String,
@@ -1053,9 +969,6 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
         }).make({
           init: () => ({
             actionMenuOpen: true,
-            activeCategory: "status",
-            filterOpen: true,
-            identityMenuOpen: true,
             modalAOpen: false,
             modalBOpen: true,
             tabA: "a1",
@@ -1063,13 +976,7 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
             toasts: ["t1"],
           }),
           update: {
-            BackedFilter: ($) => $.evolve({ activeCategory: null }),
-
             ClosedActionMenu: ($) => $.evolve({ actionMenuOpen: false }),
-
-            ClosedFilterMenu: ($) => $.evolve({ activeCategory: null, filterOpen: false }),
-
-            ClosedIdentityMenu: ($) => $.evolve({ identityMenuOpen: false }),
 
             ClosedModalA: ($) => $.evolve({ modalAOpen: false }),
 
@@ -1092,59 +999,6 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
                 onClose: EdgeMessage.ClosedActionMenu(),
                 onToggle: EdgeMessage.Noop(),
                 open: model.actionMenuOpen,
-              }),
-              PealFilterSortBar(h, {
-                activeFilterCategory: model.activeCategory,
-                filters: [
-                  {
-                    activeLabel: "Draft",
-                    id: "status",
-                    label: "Status",
-                    onChange: () => EdgeMessage.Noop(),
-                    onClear: EdgeMessage.Noop(),
-                    options: [{ label: "Draft", value: "draft" }],
-                    value: "draft",
-                  },
-                ],
-                onBackFilterCategory: EdgeMessage.BackedFilter(),
-                onCloseMenu: EdgeMessage.ClosedFilterMenu(),
-                onOpenFilterCategory: () => EdgeMessage.Noop(),
-                onToggleMenu: () => EdgeMessage.Noop(),
-                openMenu: model.filterOpen ? "filter" : null,
-              }),
-              PealIdentitySettingsCard(h, {
-                description: "Identity",
-                dirty: false,
-                footerHint: "Saved",
-                idCopied: false,
-                idCopyAriaLabel: "Copy ID",
-                idFieldId: "edge-id",
-                idLabel: "ID",
-                idValue: "ws_1",
-                mediaControls: [],
-                mediaDescription: "Logo",
-                mediaEditAriaLabel: "Edit logo",
-                mediaLabel: "Logo",
-                mediaMenuOpen: model.identityMenuOpen,
-                mediaPreview: [h.span.children("NS")],
-                nameField: {
-                  id: "edge-name",
-                  label: "Name",
-                  onInput: () => EdgeMessage.Noop(),
-                  value: "Northstar",
-                },
-                onCloseMediaMenu: EdgeMessage.ClosedIdentityMenu(),
-                onCopyId: EdgeMessage.Noop(),
-                onSave: EdgeMessage.Noop(),
-                onToggleMediaMenu: EdgeMessage.Noop(),
-                secondaryField: {
-                  id: "edge-slug",
-                  label: "Slug",
-                  onInput: () => EdgeMessage.Noop(),
-                  prefix: "app.peal.social/",
-                  value: "northstar",
-                },
-                title: "Workspace",
               }),
               PealTabs(h, {
                 active: model.tabA,
@@ -1204,17 +1058,6 @@ describe("@peal/ui PealModal, PealTabs, PealField, PealMeter, PealEmptyState, Pe
 
         yield* play.keydown(HtmlLocator.role("menu", { name: "Item actions" }), "Escape");
         assert.isFalse(play.root.model()?.actionMenuOpen);
-
-        const filterBackBtn = HtmlLocator.role("button", { name: "Back to filter categories" });
-        yield* play.keydown(filterBackBtn, "Escape");
-        assert.isNull(play.root.model()?.activeCategory);
-        assert.isTrue(play.root.model()?.filterOpen);
-
-        yield* play.keydown(HtmlLocator.role("button", { name: /Filter/u }), "Escape");
-        assert.isFalse(play.root.model()?.filterOpen);
-
-        yield* play.keydown(HtmlLocator.role("button", { name: "Edit logo" }), "Escape");
-        assert.isFalse(play.root.model()?.identityMenuOpen);
       }).pipe(Effect.provide(TestHost.layer())),
   );
 });
@@ -1261,19 +1104,19 @@ describe("@peal/ui dashboard layout and widget primitives", () => {
 
       SelectedListItem: ($, { id }) => $.evolve({ selectedId: id }),
     },
-    view: (h, model) =>
+    view: (h) =>
       h.div.children(
         PealWidgetRow(h, {
           children: [
             PealWidgetContainer(h, {
               action: [
                 PealWidgetLink(h, {
-                  ariaLabel: "View analytics",
                   onPress: LayoutMsg.ClickedWidgetLink(),
+                  target: "Analytics",
                 }),
               ],
               children: [
-                PealMonthlyBars(h, {
+                PealBars(h, {
                   bars: [
                     { formatted: "1,200", key: "oct", label: "Oct", value: 1200 },
                     { formatted: "2,400", key: "nov", label: "Nov", value: 2400 },
@@ -1314,19 +1157,6 @@ describe("@peal/ui dashboard layout and widget primitives", () => {
           description: "Automated slots",
           title: "Publishing Cadence",
         }),
-        PealShadowBox(h, {
-          children: [
-            PealList(h, {
-              children: [
-                PealListItem(h, {
-                  children: [h.span.children("Item Alpha")],
-                  key: "alpha",
-                  selected: model.selectedId === "scheduled",
-                }),
-              ],
-            }),
-          ],
-        }),
       ),
   });
 
@@ -1339,10 +1169,10 @@ describe("@peal/ui dashboard layout and widget primitives", () => {
       yield* play.expect(Locator.text("Publishing Cadence")).toExist();
       yield* play.expect(Locator.text("Scheduled posts")).toExist();
 
-      yield* play.click(HtmlLocator.role("button", { name: "View analytics" }));
+      yield* play.click(HtmlLocator.role("button", { name: "View all in Analytics" }));
       assert.equal(play.root.model()?.linkClicks, 1);
 
-      yield* play.click(HtmlLocator.role("button", { name: "Scheduled posts" }));
+      yield* play.click(HtmlLocator.role("button", { name: /Scheduled posts/u }));
       assert.equal(play.root.model()?.selectedId, "scheduled");
     }).pipe(Effect.provide(TestHost.layer())),
   );
@@ -1410,7 +1240,7 @@ describe("@peal/ui currency, compact count, top-layer PealActionMenu, and respon
             Toggled: ($) => $.evolve({ open: !$.model.open }),
           },
           view: (h, model) =>
-            PealSettingsListCard(h, {
+            PealTable(h, {
               children: [
                 h.div.key("row-1").children(
                   PealActionMenu(h, {
@@ -1485,7 +1315,6 @@ describe("@peal/ui currency, compact count, top-layer PealActionMenu, and respon
                 logoColor: "bg-zinc-900",
                 logoInitials: "NS",
                 name: "Northstar",
-                planLabel: "Agency",
                 slug: "northstar",
               },
               backToWorkspaceHref: "/northstar/publish",
@@ -1500,17 +1329,10 @@ describe("@peal/ui currency, compact count, top-layer PealActionMenu, and respon
               onSelectWorkspace: () => LogoMsg.Noop(),
               onSignOut: LogoMsg.Noop(),
               onToggleMobileMenu: LogoMsg.Noop(),
-              onToggleUserMenu: LogoMsg.Noop(),
               onToggleWorkspaceMenu: LogoMsg.Noop(),
               pageTitle: "Publish",
               settingsNavItems: [],
               sidebarMode: "workspace",
-              user: {
-                avatarInitials: "MC",
-                email: "maya@northstar.example",
-                name: "Maya Chen",
-              },
-              userMenuOpen: false,
               workspaceMenuOpen: false,
               workspaces: [],
             }),
@@ -1665,7 +1487,6 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
                 ariaBusy: true,
                 ariaDescribedBy: "save-help",
                 children: ["Save"],
-                shortcut: "⌘S",
                 title: "Save draft",
               }),
               PealSelect(h, {
@@ -1680,8 +1501,8 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
               PealWidgetContainer(h, {
                 action: [
                   PealWidgetLink(h, {
-                    ariaLabel: "Open report",
                     onPress: WaveMsg.Noop(),
+                    target: "Reports",
                   }),
                 ],
                 children: [h.p.children("Widget body")],
@@ -1711,7 +1532,7 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
               PealCallout(h, {
                 body: "Beta rollout active.",
                 title: "Note",
-                tone: "lavender",
+                tone: "info",
               }),
               PealBadge(h, {
                 label: "Draft",
@@ -1727,14 +1548,11 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
         assert.isNotNull(switchBtn);
         assert.include(switchBtn[0], 'aria-label="Email digests"');
 
-        // PealButton wires aria-busy, aria-describedby, title, and hides shortcut on mobile
+        // PealButton wires aria-busy, aria-describedby, title, and title
         const saveBtn = /<button[^>]*title="Save draft"[^>]*>/u.exec(html);
         assert.isNotNull(saveBtn);
         assert.include(saveBtn[0], 'aria-busy="true"');
         assert.include(saveBtn[0], 'aria-describedby="save-help"');
-        const saveKbd = /<kbd[^>]*>⌘S<\/kbd>/u.exec(html);
-        assert.isNotNull(saveKbd);
-        assert.include(saveKbd[0], "max-sm:hidden");
 
         // PealSelect combines error id and describedBy
         const selectEl = /<select[^>]*id="tz"[^>]*>/u.exec(html);
@@ -1743,15 +1561,13 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
         assert.include(selectEl[0], 'aria-describedby="tz-error extra-help"');
         assert.include(html, 'id="tz-error"');
 
-        // PealWidgetContainer renders h2 (not h3) and PealWidgetLink exposes data-slot="icon-button"
+        // PealWidgetContainer renders h2 (not h3) and PealWidgetLink names its target
         assert.include(html, "Channel mix");
         assert.notInclude(html, "<h3");
-        const widgetLink = /<button[^>]*aria-label="Open report"[^>]*>/u.exec(html);
-        assert.isNotNull(widgetLink);
-        assert.include(widgetLink[0], 'data-slot="icon-button"');
+        assert.include(html, 'View all<span class="sr-only"> in Reports</span>');
 
-        // PealToastStack uses top-3 mobile positioning and separates status/alert regions (no nesting)
-        assert.include(html, "top-3");
+        // PealToastStack sits below the top bar on a phone and separates status/alert regions (no nesting)
+        assert.include(html, "top-16");
         assert.include(html, "sm:bottom-5");
         assert.include(html, 'data-slot="toaster"');
         const toasterTag = /<div[^>]*data-slot="toaster"[^>]*>/u.exec(html);
@@ -1767,8 +1583,7 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
         assert.isNotNull(preEl);
         assert.include(preEl[0], 'tabindex="0"');
 
-        // Lavender callout uses theme token and yellow badge uses theme token
-        assert.include(html, "bg-peal-lavender-50");
+        // The yellow badge uses a theme token
         assert.include(html, "bg-peal-yellow-100");
       }),
   );
@@ -1843,7 +1658,6 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
                 logoColor: "bg-zinc-900",
                 logoInitials: "NS",
                 name: "Northstar Very Long Workspace Name",
-                planLabel: "Agency",
                 slug: "northstar",
               },
               backToWorkspaceHref: "/northstar/publish",
@@ -1860,17 +1674,10 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
               onSelectWorkspace: () => WaveMsg.Noop(),
               onSignOut: WaveMsg.Noop(),
               onToggleMobileMenu: WaveMsg.ToggledMobile(),
-              onToggleUserMenu: WaveMsg.Noop(),
               onToggleWorkspaceMenu: WaveMsg.Noop(),
               pageTitle: "Publish",
               settingsNavItems: [],
               sidebarMode: "workspace",
-              user: {
-                avatarInitials: "MC",
-                email: "maya@northstar.example",
-                name: "Maya Chen",
-              },
-              userMenuOpen: false,
               workspaceMenuOpen: false,
               workspaces: [],
             }),

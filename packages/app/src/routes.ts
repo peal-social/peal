@@ -30,6 +30,7 @@ export const AppRoute = Route.union({
     params: { slug: Schema.String },
     search: {
       email: Schema.optional(Schema.String),
+      name: Schema.optional(Schema.String),
       workspace: Schema.optional(Schema.String),
     },
   }),

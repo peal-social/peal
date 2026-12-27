@@ -8840,6 +8840,10 @@
                         "hasPaymentMethod": {
                           "type": "boolean"
                         },
+                        "paymentOverdue": {
+                          "type": "boolean",
+                          "description": "A renewal payment failed, and Stripe is still trying to collect it."
+                        },
                         "tier": {
                           "$ref": "#/components/schemas/PlanTier"
                         },
@@ -9662,6 +9666,10 @@
                                       "maxLength": 128,
                                       "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                                     },
+                                    "permalink": {
+                                      "type": "string",
+                                      "description": "Address of the live post on the network."
+                                    },
                                     "status": {
                                       "type": "string",
                                       "enum": [
@@ -9937,6 +9945,10 @@
                                           "minLength": 1,
                                           "maxLength": 128,
                                           "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                        },
+                                        "permalink": {
+                                          "type": "string",
+                                          "description": "Address of the live post on the network."
                                         },
                                         "status": {
                                           "type": "string",

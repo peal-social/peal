@@ -111,7 +111,7 @@ export const buildAppCommandItems = (
       id: "set-security",
       keywords: "security saml sso scim audit log enterprise",
       label: "Security",
-      meta: "SAML, SCIM & Audit",
+      meta: "SSO, directory sync, audit log",
       onSelect: AppMessage.NavigatedToSettings({ page: "security" }),
     },
     {
@@ -125,14 +125,14 @@ export const buildAppCommandItems = (
       group: "Settings",
       id: "set-oauth-apps",
       keywords: "oauth 2.1 apps clients dcr",
-      label: "OAuth 2.1 Apps",
+      label: "OAuth apps",
       onSelect: AppMessage.NavigatedToSettings({ page: "oauthApps" }),
     },
     {
       group: "Settings",
       id: "set-mcp",
       keywords: "claude cursor codex remote mcp server",
-      label: "Configure MCP server",
+      label: "MCP",
       onSelect: AppMessage.NavigatedToSettings({ page: "mcp" }),
     },
     {
@@ -234,14 +234,14 @@ export const buildAppCommandItems = (
       group: "Actions",
       id: "act-connect-link",
       keywords: "client oauth onboarding link",
-      label: "Client connect link",
+      label: "Client link",
       onSelect: AppMessage.OpenedModal({ modal: "clientConnectLink" }),
     },
     {
       group: "Actions",
       id: "act-queue",
       keywords: "weekly queue slots schedule",
-      label: "Configure queue slots",
+      label: "Queue slots",
       onSelect: AppMessage.ChangedPublishViewMode({ view: "queue" }),
     },
     {

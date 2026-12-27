@@ -38,7 +38,7 @@ export const PealPlatformAvatar = <M>(h: Html.H<M>, options: PealPlatformAvatarO
     .children(PealPlatformIcon(h, options.platform));
 
 const chipClass =
-  "inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-gray-600 dark:text-obsidian-200";
+  "inline-flex items-center gap-2 whitespace-nowrap text-sm text-gray-600 dark:text-obsidian-200";
 
 /** Mark and name of a social network, for rows and tables. */
 export const PealPlatformLabel = <M>(
@@ -49,10 +49,7 @@ export const PealPlatformLabel = <M>(
 
   return root
     .class(chipClass)
-    .children(
-      PealPlatformIcon(h, options.platform, "h-3 w-3 shrink-0"),
-      socialPlatformMeta[options.platform].label,
-    );
+    .children(PealPlatformIcon(h, options.platform), socialPlatformMeta[options.platform].label);
 };
 
 /** Mark and name of an ad network, for campaigns, accounts, and proposals. */
@@ -62,10 +59,11 @@ export const PealAdNetworkLabel = <M>(
 ) => {
   const root = options.key === undefined ? h.span : h.span.key(options.key);
 
-  return root
-    .class(chipClass)
-    .children(
-      PealBrandLogo(h, { className: "h-3 w-3", logo: adNetworkLogos[options.network] }),
-      adNetworkMeta[options.network].label,
-    );
+  return root.class(chipClass).children(
+    PealBrandLogo(h, {
+      className: "h-3.5 w-3.5 shrink-0",
+      logo: adNetworkLogos[options.network],
+    }),
+    adNetworkMeta[options.network].label,
+  );
 };

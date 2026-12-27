@@ -34,22 +34,21 @@ const resolveApprovalBlockerToast = (
 ): { readonly description: string; readonly title: string } | null => {
   if (account === undefined) {
     return {
-      description: "Connect the target ad account under Accounts before approving ad proposals.",
+      description: "Connect the ad account under Accounts, then approve.",
       title: "Ad account not connected",
     };
   }
 
   if (account.currency === null) {
     return {
-      description:
-        "Reconnect the target ad account to sync its currency before approving ad proposals.",
-      title: "Currency unknown — reconnect this account",
+      description: "Reconnect the ad account so Peal can read its currency, then approve.",
+      title: "Currency unknown. Reconnect this account",
     };
   }
 
   if (account.status !== "writesApproved") {
     return {
-      description: "Enable writes under Accounts before approving ad proposals.",
+      description: 'Turn on "Allow changes" for this account, then approve.',
       title: "Account is read-only",
     };
   }
@@ -70,7 +69,7 @@ const resolveApprovalBlockerToast = (
   ) {
     return {
       description: `${formatMinorCurrency(target.proposedDailyBudgetCents, account.currency)}/day exceeds ${account.name} limits.`,
-      title: "Blocked by hard spend ceiling",
+      title: "Over the spending limit",
     };
   }
 
@@ -93,7 +92,7 @@ const extractCapDraftError = (
   validation: ReturnType<typeof validateAdAccountCapDrafts>,
 ): string | null => {
   if (!validation.valid || validation.dailyResult === null || validation.monthlyResult === null) {
-    return validation.dailyError ?? validation.monthlyError ?? "Enter valid spend caps";
+    return validation.dailyError ?? validation.monthlyError ?? "Check the caps";
   }
 
   return null;
@@ -121,9 +120,9 @@ const resolveValidatedAdAccountCaps = (
 ): ValidatedAdAccountCapsResult => {
   if (account.currency === null) {
     return {
-      description: "Reconnect this ad account before configuring spend caps.",
+      description: "Reconnect this ad account, then set its caps.",
       ok: false,
-      title: "Currency unknown — reconnect this account",
+      title: "Currency unknown. Reconnect this account",
     };
   }
 
@@ -133,9 +132,9 @@ const resolveValidatedAdAccountCaps = (
   if (draftError !== null || dailyResult === null || monthlyResult === null) {
     return {
       description:
-        "Spend caps were not saved. Enter non-negative amounts where daily cap does not exceed monthly ceiling.",
+        "Both amounts must be 0 or more, and the daily cap can't be above the monthly ceiling.",
       ok: false,
-      title: draftError ?? "Enter valid spend caps",
+      title: draftError ?? "Check the caps",
     };
   }
 
@@ -148,7 +147,7 @@ const parseMinorUnitCaps = (
 ): ValidatedAdAccountCapsResult => {
   const parseError = extractCapParseError(dailyResult, monthlyResult);
   if (parseError !== null || !dailyResult.ok || !monthlyResult.ok) {
-    return { ok: false, title: parseError ?? "Enter valid spend caps" };
+    return { ok: false, title: parseError ?? "Check the caps" };
   }
 
   return {
@@ -180,7 +179,7 @@ const applyUpdatedAdAccountCaps = (
         item.id === account.id ? { ...item, dailyBudgetCapCents, monthlySpendCeilingCents } : item,
       ),
     })),
-    toasts: appendToast($.model.toasts, seq, "Ad spend caps updated", "success"),
+    toasts: appendToast($.model.toasts, seq, "Caps saved", "success"),
   });
 
   if (isLiveMutating($.model)) {
@@ -241,7 +240,7 @@ export const adsHandlers = {
             AppMessage.RemoteActionCompleted({
               error: res.ok ? null : res.error,
               ok: res.ok,
-              successMessage: res.ok ? "Ad proposal approved" : null,
+              successMessage: res.ok ? "Change approved" : null,
             }),
           ),
         ),
@@ -257,13 +256,12 @@ export const adsHandlers = {
             ? {
                 ...proposal,
                 status: "verified" as const,
-                verificationNote:
-                  "Live read-back confirmed via platform Ads API — rollback snapshot captured.",
+                verificationNote: "The ad network confirmed the change.",
               }
             : proposal,
         ),
       })),
-      toasts: appendToast($.model.toasts, seq, "Ad proposal approved & verified live", "success"),
+      toasts: appendToast($.model.toasts, seq, "Change approved and live", "success"),
     });
   },
 
@@ -343,7 +341,7 @@ export const adsHandlers = {
         ...ws,
         xBillingMode: mode,
       })),
-      toasts: appendToast($.model.toasts, seq, "X API billing mode updated", "success"),
+      toasts: appendToast($.model.toasts, seq, "X app changed", "success"),
     });
 
     if (isLiveMutating($.model)) {
@@ -392,7 +390,7 @@ export const adsHandlers = {
           seq,
           "Connect a Meta Ads account first",
           "warning",
-          "Boosting requires a connected Meta Ads account under Accounts.",
+          "You need one to boost a post. Connect it under Accounts.",
         ),
       });
     }
@@ -405,9 +403,9 @@ export const adsHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "Currency unknown — reconnect this account",
+          "Currency unknown. Reconnect this account",
           "warning",
-          "Reconnect your Meta Ads account under Accounts before proposing a boost.",
+          "Reconnect your Meta Ads account under Accounts, then boost the post.",
         ),
       });
     }
@@ -442,7 +440,7 @@ export const adsHandlers = {
             AppMessage.RemoteActionCompleted({
               error: res.ok ? null : res.error,
               ok: res.ok,
-              successMessage: res.ok ? "Boost proposal created" : null,
+              successMessage: res.ok ? "Boost sent for approval" : null,
             }),
           ),
         ),
@@ -477,7 +475,7 @@ export const adsHandlers = {
         ...ws,
         changeProposals: [proposal, ...ws.changeProposals],
       })),
-      toasts: appendToast($.model.toasts, seq, "Boost proposal created", "info"),
+      toasts: appendToast($.model.toasts, seq, "Boost sent for approval", "info"),
     });
   },
 
@@ -533,7 +531,7 @@ export const adsHandlers = {
 
     return $.evolve({
       nextSeq: seq + 1,
-      toasts: appendToast($.model.toasts, seq, "Downloaded organic analytics CSV", "success"),
+      toasts: appendToast($.model.toasts, seq, "CSV downloaded", "success"),
     });
   },
 
@@ -573,14 +571,14 @@ export const adsHandlers = {
           proposal.id === proposalId ? { ...proposal, status: "rejected" as const } : proposal,
         ),
       })),
-      toasts: appendToast($.model.toasts, seq, "Ad proposal rejected", "info"),
+      toasts: appendToast($.model.toasts, seq, "Change rejected", "info"),
     });
 
     if (isLiveMutating($.model)) {
       return next.run(
         RejectAdChangeCommand.make({
           proposalId,
-          reason: "Rejected by workspace owner",
+          reason: "Rejected by an owner",
           workspaceId: workspace.id,
         }).pipe(
           Command.map((res) =>
@@ -636,13 +634,12 @@ export const adsHandlers = {
             ? {
                 ...proposal,
                 status: "rolledBack" as const,
-                verificationNote:
-                  "Reverted live campaign state to pre-change snapshot via 1-click rollback.",
+                verificationNote: "The campaign is back to how it was before the change.",
               }
             : proposal,
         ),
       })),
-      toasts: appendToast($.model.toasts, seq, "Ad change rolled back live", "info"),
+      toasts: appendToast($.model.toasts, seq, "Change rolled back", "info"),
     });
   },
 
@@ -692,9 +689,9 @@ export const adsHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "Currency unknown — reconnect this account",
+          "Currency unknown. Reconnect this account",
           "warning",
-          "Reconnect this ad account before changing write permissions.",
+          "Reconnect this ad account first.",
         ),
       });
     }
@@ -715,7 +712,7 @@ export const adsHandlers = {
       toasts: appendToast(
         $.model.toasts,
         seq,
-        enableWrites ? "Approved ad writes enabled" : "Ad account set to read-only",
+        enableWrites ? "Changes allowed for this ad account" : "This ad account is read-only",
         "info",
       ),
     });
@@ -742,7 +739,4 @@ export const adsHandlers = {
 
     return next;
   },
-
-  ToggledAnalyticsCsvPreview: ($: AppUpdate<"ToggledAnalyticsCsvPreview">) =>
-    $.evolve({ analyticsCsvOpen: !$.model.analyticsCsvOpen }),
 };

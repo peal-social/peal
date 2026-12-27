@@ -4,10 +4,11 @@ import {
   PealCallout,
   PealCard,
   PealEmptyState,
+  pealIcons,
   PealInput,
   PealMarkSvg,
-  PealPlatformLabel,
   PealTextarea,
+  PealStandaloneCard,
 } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import type { ReviewPart, ReviewTarget } from "../../state/ReviewContent.ts";
@@ -17,6 +18,7 @@ import type {
   SampleReviewDecision,
 } from "../../state/WorkspaceData.ts";
 import { formatFirstCommentLines } from "../publish/FirstCommentDisplay.ts";
+import { deadLinkCopy } from "./DeadLinkCopy.ts";
 import type { ReviewMediaItem } from "./PostVersions.ts";
 import { missingReviewMedia, renderPostVersions } from "./PostVersions.ts";
 
@@ -41,7 +43,7 @@ interface ExternalReviewViewOptions<M> {
   readonly token: string;
   /** Posts whose content the server could not return: nobody can decide on them. */
   readonly unavailablePostIds?: readonly string[];
-  readonly workspaceName: string;
+  readonly title: string;
 }
 
 const decisionLabel: Readonly<Record<SampleReviewDecision["decision"], string>> = {
@@ -116,7 +118,7 @@ const renderReviewFirstComments = <M>(
 
 const renderRecordedDecision = <M>(h: Html.H<M>, decision: SampleReviewDecision) => {
   const when = decision.decidedAt !== null ? ` · ${decision.decidedAt}` : "";
-  const comment = decision.comment.length > 0 ? ` — "${decision.comment}"` : "";
+  const comment = decision.comment.length > 0 ? `. "${decision.comment}"` : "";
 
   return h.p
     .class(
@@ -210,7 +212,7 @@ const renderReviewActionButtons = <M>(
       !params.nameValid &&
       h.span
         .class("mr-auto text-xs text-muted-foreground")
-        .children("Enter your name above to respond"),
+        .children("Add your name above to answer"),
     PealButton(h, {
       children: [buttonLabel],
       disabled: params.cannotAnswer,
@@ -244,13 +246,6 @@ const renderReviewPost = <M>(h: Html.H<M>, context: ReviewPostContext<M>) => {
     ],
     children: [
       h.div.class("space-y-3").children(
-        h.div
-          .class("flex flex-wrap gap-x-3.5 gap-y-1.5")
-          .children(
-            post.platforms.map((platform) =>
-              PealPlatformLabel(h, { key: `rev-${post.id}-${platform}`, platform }),
-            ),
-          ),
         !isUnavailable &&
           renderPostVersions(h, {
             explicitXParts: options.postXPartsById?.[post.id],
@@ -306,7 +301,6 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
   const totalCount = reviewPosts.length;
   const nameValid = options.reviewerName.trim().length > 0;
   const isLoading = options.loading === true;
-  const hasError = options.error !== undefined && options.error !== null;
   const workspaceMediaById = new Map<string, ReviewMediaItem>(
     (options.mediaAssets ?? []).map((asset) => [
       asset.id,
@@ -321,119 +315,92 @@ export const ExternalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
     ]),
   );
 
+  if (!isLoading && options.error !== undefined && options.error !== null) {
+    return PealStandaloneCard(h, {
+      description: deadLinkCopy(options.error),
+      markIdPrefix: "review-error-mark",
+      title: "This review link doesn't work",
+    });
+  }
+
+  if (isLoading) {
+    return h.main
+      .class(
+        "flex min-h-dvh items-center justify-center bg-white text-gray-500 dark:bg-obsidian-950 dark:text-obsidian-400",
+      )
+      .children(h.h1.attr("role", "status").class("text-sm").children("Loading…"));
+  }
+
   return h.main
-    .class("min-h-dvh bg-gray-100 px-4 py-8 dark:bg-obsidian-950 dark:text-white")
+    .class("min-h-dvh bg-white px-4 py-10 dark:bg-obsidian-950 dark:text-white")
     .children(
-      h.div.class("mx-auto max-w-2xl space-y-5").children(
-        h.header
-          .class(
-            "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white px-5 py-4 shadow-xs dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-none",
-          )
-          .children(
-            h.div
-              .class("flex items-center gap-2.5")
-              .children(
-                PealMarkSvg(h, { idPrefix: "review-header", size: 26 }),
-                h.div.children(
-                  h.h1
-                    .class("text-sm font-medium tracking-[-0.01em] text-gray-950 dark:text-white")
-                    .children(`${options.workspaceName} — Review`),
-                  h.p
-                    .class("text-xs text-gray-500 dark:text-obsidian-400")
-                    .children("Approve each post or ask for changes."),
-                ),
-              ),
-            totalCount > 0 &&
-              h.div.class("flex items-center gap-2").children(
-                PealBadge(h, {
-                  label: `${String(approvedCount)} / ${String(totalCount)} approved`,
-                  tone: approvedCount === totalCount && totalCount > 0 ? "success" : "lavender",
-                }),
-              ),
-          ),
-        isLoading &&
-          PealCard(h, {
-            children: [
-              h.p
-                .class("text-xs text-muted-foreground")
-                .children("Loading review batch from server…"),
-            ],
-            title: "Loading review link",
+      h.div.class("mx-auto max-w-2xl space-y-8").children(
+        h.header.class("flex flex-wrap items-center justify-between gap-3").children(
+          h.div
+            .class("flex items-center gap-2.5")
+            .children(
+              PealMarkSvg(h, { idPrefix: "review-header", size: 26 }),
+              h.h1
+                .class("text-xl font-medium text-gray-950 dark:text-white")
+                .children(options.title),
+            ),
+          totalCount > 0 &&
+            h.div.class("flex items-center gap-2").children(
+              PealBadge(h, {
+                label: `${String(approvedCount)} / ${String(totalCount)} approved`,
+                tone: approvedCount === totalCount && totalCount > 0 ? "success" : "lavender",
+              }),
+            ),
+        ),
+        h.div.class("space-y-5").children(
+          PealInput(h, {
+            hint: "The sender sees it next to your answers.",
+            id: "reviewer-display-name",
+            label: "Your name",
+            onInput: options.onChangeReviewerName,
+            value: options.reviewerName,
           }),
-        !isLoading &&
-          hasError &&
-          PealCallout(h, {
-            body: options.error,
-            title: "Review link unavailable",
-            tone: "danger",
-          }),
-        !isLoading &&
-          !hasError &&
-          h.div.class("space-y-5").children(
-            PealCard(h, {
-              children: [
-                PealInput(h, {
-                  id: "reviewer-display-name",
-                  label: "Your name",
-                  onInput: options.onChangeReviewerName,
-                  placeholder: "Dana Sterling",
-                  value: options.reviewerName,
-                }),
-              ],
-              title: "Reviewer",
+          reviewPosts.length === 0 &&
+            PealEmptyState(h, {
+              icon: pealIcons.circleCheck,
+              title: "Nothing to review",
             }),
-            !nameValid &&
-              PealCallout(h, {
-                body: "Add your name above to approve or request changes.",
-                title: "Name required",
-                tone: "info",
-              }),
-            reviewPosts.length === 0 &&
-              PealEmptyState(h, {
-                description: "This review batch has no posts awaiting review.",
-                title: "No posts in batch",
-                variant: "review",
-              }),
-            reviewPosts.length > 0 &&
-              h.div
-                .class("space-y-4")
-                .children(
-                  reviewPosts.map((post) =>
-                    renderReviewPost(h, { nameValid, options, post, workspaceMediaById }),
-                  ),
-                ),
-            h.footer
-              .class(
-                "space-y-1.5 rounded-xl border border-gray-200/80 bg-white/80 px-4 py-3 text-[11px] leading-relaxed text-gray-500 dark:border-obsidian-800 dark:bg-obsidian-900/70 dark:text-obsidian-400",
-              )
+          reviewPosts.length > 0 &&
+            h.div
+              .class("space-y-4")
               .children(
-                h.p.children(
-                  "Your reviewer name, decisions, and comments are stored in this workspace so the team can review your feedback. No account is required.",
+                reviewPosts.map((post) =>
+                  renderReviewPost(h, { nameValid, options, post, workspaceMediaById }),
                 ),
-                options.showLegalLinks === true &&
-                  h.p.children(
-                    "See Peal's ",
-                    h.a
-                      .attrs({
-                        href: "https://peal.social/legal/privacy-policy",
-                        rel: "noopener noreferrer",
-                        target: "_blank",
-                      })
-                      .class("underline hover:text-gray-900 dark:hover:text-white")
-                      .children("Privacy Policy"),
-                    " and ",
-                    h.a
-                      .attrs({
-                        href: "https://peal.social/legal/data-deletion",
-                        rel: "noopener noreferrer",
-                        target: "_blank",
-                      })
-                      .class("underline hover:text-gray-900 dark:hover:text-white")
-                      .children("User Data Deletion"),
-                    " instructions for how Peal Cloud handles review data and how to exercise your rights.",
-                  ),
+              ),
+          h.footer.class("space-y-1 text-xs text-gray-500 dark:text-obsidian-400").children(
+            h.p.children(
+              "Your reviewer name, decisions, and comments are stored in this workspace so the team can review your feedback. No account is required.",
+            ),
+            options.showLegalLinks === true &&
+              h.p.children(
+                "See Peal's ",
+                h.a
+                  .attrs({
+                    href: "https://peal.social/legal/privacy-policy",
+                    rel: "noopener noreferrer",
+                    target: "_blank",
+                  })
+                  .class("underline hover:text-gray-900 dark:hover:text-white")
+                  .children("Privacy Policy"),
+                " and ",
+                h.a
+                  .attrs({
+                    href: "https://peal.social/legal/data-deletion",
+                    rel: "noopener noreferrer",
+                    target: "_blank",
+                  })
+                  .class("underline hover:text-gray-900 dark:hover:text-white")
+                  .children("User Data Deletion"),
+                " instructions for how Peal Cloud handles review data and how to exercise your rights.",
               ),
           ),
+        ),
       ),
     );
 };

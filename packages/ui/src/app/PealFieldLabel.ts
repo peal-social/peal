@@ -7,9 +7,5 @@ export const PealFieldLabel = <M>(
 ) =>
   h.label
     .attr("for", field.id)
-    .class(
-      field.hideLabel === true
-        ? "sr-only"
-        : "block text-[13px] font-medium text-gray-700 dark:text-obsidian-200",
-    )
+    .class(field.hideLabel === true ? "sr-only" : "block text-sm text-gray-950 dark:text-white")
     .children(field.label);

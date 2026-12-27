@@ -7,7 +7,6 @@ export {
   formatMediaType,
   formatMinorCurrency,
   formatUsdCents,
-  formatViewingCount,
   initialsOf,
   minorUnitsToInputString,
   socialPlatformMeta,

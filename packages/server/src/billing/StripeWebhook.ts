@@ -1257,6 +1257,7 @@ export const processStripeWebhook = (input: {
               ChangePlanTier,
               | "cancelAtPeriodEnd"
               | "hasPaymentMethod"
+              | "paymentOverdue"
               | "stripeCustomerId"
               | "stripeSubscriptionId"
               | "tier"
@@ -1447,6 +1448,7 @@ export const processStripeWebhook = (input: {
             const isStored = yield* changePlan({
               cancelAtPeriodEnd,
               hasPaymentMethod: effectiveHasPaymentMethod,
+              paymentOverdue: status === "past_due" && tier !== "free",
               stripeCustomerId,
               stripeSubscriptionId,
               tier,

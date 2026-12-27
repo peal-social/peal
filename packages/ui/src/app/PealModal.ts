@@ -30,11 +30,7 @@ const modalWidthClasses: Readonly<Record<PealModalSize, string>> = {
   sm: "sm:max-w-sm",
 };
 
-/**
- * Nested-shell modal dialog built on `effect/ui/kit`'s `Dialog`:
- * outer `rounded-3xl` gray/obsidian-950 chrome with title + close pill wrapping an inner
- * `rounded-[20px]` white/obsidian-900 surface sheet. Full ARIA, focus trap, and Escape dismissal.
- */
+/** Dialog in a gray frame: the title and close button on the frame, the content on an inner sheet. */
 export const PealModal = <
   M,
   C extends View.Children<M, never> = [],
@@ -74,15 +70,13 @@ export const PealModal = <
     },
     view: (dialog) =>
       dialog.portal(h.div)?.children(
-        dialog.backdrop(
-          h.div.class("fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] dark:bg-black/75"),
-        ),
+        dialog.backdrop(h.div.class("fixed inset-0 z-50 bg-black/70")),
         dialog
           .viewport(
             h.div
               .attr("data-viewport-cap", "modal-safe-bottom")
               .class(
-                "pointer-events-none fixed inset-0 z-50 flex items-end justify-center p-2 sm:items-center sm:p-4",
+                "pointer-events-none fixed inset-0 z-50 flex items-end justify-center p-2 sm:items-start sm:pt-20",
               ),
           )
           .children(
@@ -92,69 +86,57 @@ export const PealModal = <
                   .attr("data-viewport-cap", "modal-panel")
                   .class(
                     cx(
-                      "pointer-events-auto relative flex w-full flex-col gap-y-1 overflow-hidden rounded-3xl bg-gray-100 p-1 shadow-xl focus:outline-none dark:border dark:border-obsidian-800 dark:bg-obsidian-950 dark:shadow-black/70",
+                      "pointer-events-auto relative flex w-full flex-col gap-y-1 overflow-hidden rounded-3xl bg-gray-100 p-1 shadow-sm focus:outline-none dark:border dark:border-obsidian-800 dark:bg-obsidian-950",
                       modalWidthClasses[size],
                     ),
                   ),
               )
               .children(
-                h.header
-                  .class("flex items-start justify-between gap-3 pt-1.5 pr-1.5 pb-1 pl-4")
-                  .children(
-                    dialog
-                      .title(
-                        h.h2.class(
-                          "min-w-0 py-1 text-sm leading-snug font-medium text-balance text-gray-600 dark:text-obsidian-300",
-                        ),
-                      )
-                      .children(options.title),
-                    dialog
-                      .close(
-                        h.button
-                          .attrs({
-                            "aria-busy": isSubmitting ? "true" : undefined,
-                            "aria-label": "Close modal",
-                            "data-slot": "dialog-close",
-                            disabled: isSubmitting ? "" : undefined,
-                          })
-                          .class(
-                            cx(
-                              "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-400",
-                              isSubmitting
-                                ? "cursor-not-allowed opacity-50"
-                                : "cursor-pointer hover:bg-gray-200/80 hover:text-gray-800 dark:hover:bg-obsidian-800 dark:hover:text-white",
-                            ),
-                          )
-                          .on("click", () => (isSubmitting ? undefined : options.onClose)),
-                      )
-                      .children(PealIcon(h, pealIcons.x, "h-4 w-4")),
-                  ),
+                h.header.class("flex items-center justify-between gap-3 pt-1 pr-1 pl-4").children(
+                  dialog
+                    .title(h.h2.class("min-w-0 text-sm text-gray-500 dark:text-obsidian-400"))
+                    .children(options.title),
+                  dialog
+                    .close(
+                      h.button
+                        .attrs({
+                          "aria-busy": isSubmitting ? "true" : undefined,
+                          "aria-label": "Close modal",
+                          "data-slot": "dialog-close",
+                          disabled: isSubmitting ? "" : undefined,
+                        })
+                        .class(
+                          cx(
+                            "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-400",
+                            isSubmitting
+                              ? "cursor-not-allowed opacity-50"
+                              : "cursor-pointer hover:bg-gray-200/80 hover:text-gray-800 dark:hover:bg-obsidian-800 dark:hover:text-white",
+                          ),
+                        )
+                        .on("click", () => (isSubmitting ? undefined : options.onClose)),
+                    )
+                    .children(PealIcon(h, pealIcons.x, "h-4 w-4")),
+                ),
                 h.div
                   .class(
                     "flex min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] bg-white dark:bg-obsidian-900",
                   )
                   .children(
-                    options.description !== undefined &&
-                      h.div
-                        .class("border-b border-gray-100 px-6 pt-5 pb-4 dark:border-obsidian-800")
-                        .children(
+                    h.div
+                      .class("flex-1 space-y-6 overflow-y-auto p-6 sm:p-8")
+                      .children(
+                        options.description !== undefined &&
                           dialog
                             .description(
-                              h.p.class(
-                                "text-sm leading-relaxed text-gray-500 dark:text-obsidian-400",
-                              ),
+                              h.p.class("text-sm text-pretty text-gray-500 dark:text-obsidian-400"),
                             )
                             .children(options.description),
-                        ),
-                    h.div
-                      .class("flex-1 space-y-4 overflow-y-auto px-6 py-5")
-                      .children(options.children),
+                        options.children,
+                      ),
                     hasFooter &&
                       options.footer !== undefined &&
                       h.footer
-                        .class(
-                          "flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 px-6 py-4 dark:border-obsidian-800",
-                        )
+                        .class("flex flex-wrap items-center gap-2 px-6 pb-6 sm:px-8 sm:pb-8")
                         .children(options.footer),
                   ),
               ),

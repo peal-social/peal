@@ -31,15 +31,15 @@ const renderSwitchCopy = <M>(
     .class(cx("space-y-0.5", rightAligned && "min-w-0 flex-1"))
     .children(
       h.span
-        .class("block text-[13px] font-medium text-gray-950 dark:text-white")
+        .class("block text-sm font-medium text-gray-950 dark:text-white")
         .children(options.label),
       options.description !== undefined &&
         h.span
-          .class("block text-xs text-gray-500 dark:text-obsidian-400")
+          .class("block text-sm text-gray-500 dark:text-obsidian-400")
           .children(options.description),
     );
 
-/** Calm effectcn-style toggle switch built on `effect/ui/kit`'s `Switch`. */
+/** Toggle switch built on `effect/ui/kit`'s `Switch`. */
 export const PealSwitch = <M>(h: Html.H<M>, options: PealSwitchOptions<M>) => {
   const rightAligned = options.align === "right";
   const described = options.description !== undefined;
@@ -61,9 +61,9 @@ export const PealSwitch = <M>(h: Html.H<M>, options: PealSwitchOptions<M>) => {
             })
             .class(
               cx(
-                "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border-0 p-0.5 transition-colors duration-150",
+                "relative inline-flex h-[18px] w-[37px] shrink-0 items-center rounded-full border-0 transition-colors duration-150",
                 !rightAligned && described && "mt-0.5",
-                parts.checked ? "bg-[#415eee]" : "bg-gray-300 dark:bg-obsidian-600",
+                parts.checked ? "bg-blue-500" : "bg-gray-300 dark:bg-obsidian-600",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
               ),
             ),
@@ -72,8 +72,8 @@ export const PealSwitch = <M>(h: Html.H<M>, options: PealSwitchOptions<M>) => {
           parts.thumb(
             h.span.class(
               cx(
-                "pointer-events-none block h-4 w-4 rounded-full bg-white shadow-xs transition-transform duration-150",
-                parts.checked ? "translate-x-4" : "translate-x-0",
+                "pointer-events-none block h-2 w-2 rounded-full bg-white transition-transform duration-150",
+                parts.checked ? "translate-x-6" : "translate-x-[5px]",
               ),
             ),
           ),

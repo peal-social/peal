@@ -141,7 +141,7 @@ export const PealToastStack = <M>(h: Html.H<M>, options: PealToastStackOptions<M
     view: ({ viewport }) =>
       viewport(
         h.div.class(
-          "pointer-events-none fixed top-3 right-5 bottom-auto z-[60] flex w-[calc(100vw-2.5rem)] max-w-sm flex-col items-end gap-2 max-sm:right-auto max-sm:left-1/2 max-sm:-translate-x-1/2 max-sm:items-center sm:top-auto sm:bottom-5",
+          "pointer-events-none fixed top-16 right-5 bottom-auto z-[60] flex w-[calc(100vw-2.5rem)] max-w-sm flex-col items-end gap-2 max-sm:right-auto max-sm:left-1/2 max-sm:-translate-x-1/2 max-sm:items-center sm:top-auto sm:bottom-5",
         ),
       ).children(
         options.toasts.map((toast) =>
@@ -149,12 +149,15 @@ export const PealToastStack = <M>(h: Html.H<M>, options: PealToastStackOptions<M
             .key(toast.id)
             .attrs({ role: toast.tone === "danger" ? "alert" : "status" })
             .class(
-              "pointer-events-auto flex w-full items-start gap-2.5 rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-lg shadow-black/10 dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/60",
+              cx(
+                "pointer-events-auto flex w-full gap-2.5 rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-lg shadow-black/10 dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/60",
+                toast.description === undefined ? "items-center" : "items-start",
+              ),
             )
             .children(
               renderToastIcon(h, toast.tone),
               h.div
-                .class("min-w-0 flex-1 space-y-0.5")
+                .class("min-w-0 flex-1 space-y-0.5 wrap-anywhere")
                 .children(
                   h.p
                     .class("text-[13px] font-medium leading-snug text-foreground")

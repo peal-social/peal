@@ -12,6 +12,7 @@ import { WorkspaceId } from "@peal/shared/Ids";
 import type { PlanTier } from "@peal/shared/Pricing";
 import { planSubscriptionQuantity } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -41,6 +42,7 @@ import { ServerConfig } from "../config/ServerConfig.ts";
 import type { WorkspaceBillingSnapshot } from "../db/OperationalStore.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
+import { workspaceDisplayName } from "../mail/WorkspaceDisplayName.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { scheduleWithdrawalEmailRetry } from "../workers/WithdrawalEmailWorker.ts";
 import {
@@ -583,27 +585,6 @@ const syncDowngradedBillingDomain = (input: {
         ),
       );
   });
-
-const resolveWorkspaceDisplayName = (input: {
-  readonly auth: AuthService["Service"];
-  readonly maybePeal: Option.Option<typeof PealApi.Client.Service>;
-  readonly workspaceId: string;
-}): Effect.Effect<string> => {
-  if (Option.isNone(input.maybePeal)) {
-    return Effect.succeed(input.workspaceId);
-  }
-
-  const peal = input.maybePeal.value;
-
-  return Effect.gen(function* () {
-    const systemHeaders = yield* input.auth.internalSystemHeaders("billing-withdrawal");
-    const members = yield* peal.WorkspaceMembers.get(WorkspaceId.make(input.workspaceId), {
-      headers: systemHeaders,
-    });
-
-    return nonEmptyOrNull(members?.name) ?? input.workspaceId;
-  }).pipe(Effect.orElseSucceed(() => input.workspaceId));
-};
 
 const sendWithdrawalAcknowledgmentEmail = (input: {
   readonly config: ServerConfigValues;
@@ -1351,11 +1332,15 @@ export const BillingRoutes = HttpRouter.use(
                 workspaceId,
               });
 
-              const workspaceName = yield* resolveWorkspaceDisplayName({
-                auth,
-                maybePeal,
-                workspaceId,
-              });
+              const workspaceName = yield* workspaceDisplayName(workspaceId, workspaceId).pipe(
+                Effect.provideService(AuthService, auth),
+                Effect.provideContext(
+                  Option.match(maybePeal, {
+                    onNone: () => Context.empty(),
+                    onSome: (peal) => Context.make(PealApi.Client, peal),
+                  }),
+                ),
+              );
 
               const emailDelivered = yield* sendWithdrawalAcknowledgmentEmail({
                 config,

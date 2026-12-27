@@ -1,10 +1,9 @@
 import { Command } from "effect/ui";
-import { defaultMediaDisplayProps, MEDIA_PAGE_SIZE } from "../../features/media/MediaView.ts";
+import { MEDIA_PAGE_SIZE } from "../../features/media/MediaView.ts";
 import { DeleteMediaAssetCommand, PickAndUploadMediaFileCommand } from "../AppCommands.ts";
 import {
   activeWorkspaceOf,
   appendToast,
-  toggleDisplayProp,
   updateActiveWorkspace,
   updateWorkspaceById,
   withEditedAltText,
@@ -29,18 +28,10 @@ export const mediaHandlers = {
     { filter }: AppMsg<"ChangedMediaFilter">,
   ) =>
     $.evolve({
-      activeFilterCategory: null,
-      filterPopoverQuery: "",
       mediaFilter: filter,
       mediaVisibleCount: MEDIA_PAGE_SIZE,
-      openFilterBarMenu: null,
       pinnedMediaAssetId: null,
     }),
-
-  ChangedMediaLayout: (
-    $: AppUpdate<"ChangedMediaLayout">,
-    { layout }: AppMsg<"ChangedMediaLayout">,
-  ) => $.evolve({ mediaLayout: layout }),
 
   ChangedMediaSearch: (
     $: AppUpdate<"ChangedMediaSearch">,
@@ -52,36 +43,16 @@ export const mediaHandlers = {
       pinnedMediaAssetId: null,
     }),
 
-  ChangedMediaSort: ($: AppUpdate<"ChangedMediaSort">, { sort }: AppMsg<"ChangedMediaSort">) =>
-    $.evolve({
-      mediaSort: sort,
-      mediaVisibleCount: MEDIA_PAGE_SIZE,
-      pinnedMediaAssetId: null,
-    }),
-
   ChangedUploadAltText: (
     $: AppUpdate<"ChangedUploadAltText">,
     { value }: AppMsg<"ChangedUploadAltText">,
   ) => $.evolve({ uploadAltText: value }),
 
-  ChangedUploadFilename: (
-    $: AppUpdate<"ChangedUploadFilename">,
-    { value }: AppMsg<"ChangedUploadFilename">,
-  ) => $.evolve({ uploadFilename: value }),
-
-  ChangedUploadMediaType: (
-    $: AppUpdate<"ChangedUploadMediaType">,
-    { contentType }: AppMsg<"ChangedUploadMediaType">,
-  ) => $.evolve({ uploadMediaType: contentType }),
-
   ClearedMediaFilters: ($: AppUpdate<"ClearedMediaFilters">) =>
     $.evolve({
-      activeFilterCategory: null,
-      filterPopoverQuery: "",
       mediaFilter: "all" as const,
       mediaSearch: "",
       mediaVisibleCount: MEDIA_PAGE_SIZE,
-      openFilterBarMenu: null,
       pinnedMediaAssetId: null,
     }),
 
@@ -147,9 +118,9 @@ export const mediaHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "Select a media file first",
+          "Pick a file first",
           "warning",
-          "Choose a real image, video, or PDF file to upload.",
+          "Pick an image, a video, or a PDF.",
         ),
       });
     }
@@ -204,7 +175,7 @@ export const mediaHandlers = {
       nextSeq: seq + 1,
       ...($.model.pinnedMediaAssetId === assetId ? { pinnedMediaAssetId: null } : {}),
       snapshot: nextSnap,
-      toasts: appendToast($.model.toasts, seq, "Media asset deleted", "info"),
+      toasts: appendToast($.model.toasts, seq, "File deleted", "info"),
     });
 
     if (isLiveMutating($.model)) {
@@ -303,13 +274,7 @@ export const mediaHandlers = {
             activeModal: "none" as const,
             nextSeq: seq + 1,
             pinnedMediaAssetId: mediaAssetId,
-            toasts: appendToast(
-              $.model.toasts,
-              seq,
-              `Uploaded ${filename}`,
-              "success",
-              "Original bytes stored with zero re-compression.",
-            ),
+            toasts: appendToast($.model.toasts, seq, `Uploaded ${filename}`, "success"),
             uploadAltText: "",
             uploadFilename: "",
           }
@@ -339,20 +304,6 @@ export const mediaHandlers = {
       uploadMediaType: normalizeMediaTypeValue(file.type),
     });
   },
-
-  ResetMediaDisplay: ($: AppUpdate<"ResetMediaDisplay">) =>
-    $.evolve({
-      mediaDisplayProps: [...defaultMediaDisplayProps],
-      mediaLayout: "grid" as const,
-      mediaSort: "name" as const,
-      mediaVisibleCount: MEDIA_PAGE_SIZE,
-      pinnedMediaAssetId: null,
-    }),
-
-  ToggledMediaDisplayProp: (
-    $: AppUpdate<"ToggledMediaDisplayProp">,
-    { propId }: AppMsg<"ToggledMediaDisplayProp">,
-  ) => $.evolve({ mediaDisplayProps: toggleDisplayProp($.model.mediaDisplayProps, propId) }),
 
   UpdatedMediaAltText: (
     $: AppUpdate<"UpdatedMediaAltText">,

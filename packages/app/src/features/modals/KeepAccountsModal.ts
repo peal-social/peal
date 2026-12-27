@@ -90,18 +90,16 @@ export const KeepAccountsModal = <M>(h: Html.H<M>, options: KeepAccountsModalOpt
     description: `${options.planName} covers ${String(limit)} accounts and you have ${String(connections.length)}, so ${String(pausedCount)} will be paused.`,
     footer: [
       PealButton(h, {
-        children: ["Keep current plan"],
-        disabled: options.submitting,
-        onPress: options.onClose,
-        size: "sm",
-        variant: "secondary",
-      }),
-      PealButton(h, {
         children: [options.submitting ? "Saving…" : `Continue to ${options.planName}`],
         disabled: options.submitting,
         onPress: options.onConfirm,
-        size: "sm",
         variant: "primary",
+      }),
+      PealButton(h, {
+        children: ["Keep current plan"],
+        disabled: options.submitting,
+        onPress: options.onClose,
+        variant: "ghost",
       }),
     ],
     onClose: options.onClose,

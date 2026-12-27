@@ -300,7 +300,7 @@ export const renderOwnVersion = <M>(
           .class(idx > 0 ? "space-y-1 border-l-2 border-[#415eee]/40 pl-2" : "space-y-1")
           .children(
             h.p
-              .class("whitespace-pre-wrap text-gray-600 dark:text-obsidian-300")
+              .class("whitespace-pre-wrap wrap-anywhere text-gray-600 dark:text-obsidian-300")
               .children(part.text),
             mediaOmitted &&
               h.p
@@ -348,9 +348,9 @@ const renderTargetSettings = <M>(
         : []),
     );
 
-const accountsHeading = (sharedTargets: readonly ReviewTarget[]): string =>
+const accountsHeading = (sharedTargets: readonly ReviewTarget[], sent: boolean): string =>
   sharedTargets.length > 0
-    ? `Goes to ${sharedTargets.map(reviewTargetLabel).join(", ")}`
+    ? `${sent ? "Sent" : "Goes"} to ${sharedTargets.map(reviewTargetLabel).join(", ")}`
     : "Not published as is: every account has its own version below";
 
 /**
@@ -381,7 +381,7 @@ export const renderPostVersions = <M>(
     versions !== null &&
       h.p
         .class("text-[11px] font-medium text-gray-500 break-words dark:text-obsidian-400")
-        .children(accountsHeading(versions.sharedTargets)),
+        .children(accountsHeading(versions.sharedTargets, post.status === "published")),
     ...input.shared.map((part, partIdx) => {
       const isReplyPart = partIdx > 0;
 
@@ -399,7 +399,7 @@ export const renderPostVersions = <M>(
               .children(`Self-reply · ${String(partIdx + 1)}/${String(input.shared.length)}`),
           h.p
             .class(
-              "whitespace-pre-wrap text-[13px] leading-relaxed text-gray-800 dark:text-obsidian-200",
+              "whitespace-pre-wrap wrap-anywhere text-[13px] leading-relaxed text-gray-800 dark:text-obsidian-200",
             )
             .children(part.text),
           part.mediaIds.length > 0 &&

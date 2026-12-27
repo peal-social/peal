@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html";
 import { Tabs } from "effect/ui/kit";
 import { cx } from "../tokens/cx.ts";
+import { segmentedItemClass, segmentedTrackClass } from "./segmentedTrack.ts";
 
 export interface PealTabItem<T extends string> {
   readonly badge?: string;
@@ -40,12 +41,7 @@ export const PealTabs = <T extends string, M>(h: Html.H<M>, options: PealTabsOpt
           .list(
             h.div
               .attrs({ "aria-label": options.ariaLabel, "data-slot": "tabs-list" })
-              .class(
-                cx(
-                  "inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-gray-100 p-1 dark:bg-obsidian-950",
-                  options.className,
-                ),
-              ),
+              .class(cx(segmentedTrackClass, options.className)),
           )
           .children(
             options.items.map((item) => {
@@ -55,15 +51,7 @@ export const PealTabs = <T extends string, M>(h: Html.H<M>, options: PealTabsOpt
                 .tab({
                   element: h.button
                     .attr("data-slot", "tab")
-                    .class(
-                      cx(
-                        "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-xs font-medium transition-colors cursor-pointer select-none",
-                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                        selected
-                          ? "bg-white text-black shadow-xs dark:bg-obsidian-800 dark:text-white"
-                          : "text-gray-500 hover:text-gray-900 dark:text-obsidian-400 dark:hover:text-white",
-                      ),
-                    )
+                    .class(segmentedItemClass(selected))
                     .on("click", options.onSelect(item.id)),
                   value: item.id,
                 })
@@ -71,14 +59,7 @@ export const PealTabs = <T extends string, M>(h: Html.H<M>, options: PealTabsOpt
                   item.label,
                   item.badge !== undefined &&
                     h.span
-                      .class(
-                        cx(
-                          "rounded-full px-1.5 py-0.5 text-[10.5px] font-medium leading-none tabular-nums",
-                          selected
-                            ? "bg-gray-100 text-gray-700 dark:bg-obsidian-700 dark:text-obsidian-200"
-                            : "text-gray-500 dark:text-obsidian-400",
-                        ),
-                      )
+                      .class("tabular-nums text-gray-500 dark:text-obsidian-400")
                       .children(item.badge),
                 );
             }),

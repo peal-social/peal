@@ -78,8 +78,6 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
             AnalyticsView(h, {
               activeMetric: "views",
               chartRange: "14d",
-              csvCopied: false,
-              csvPreviewOpen: true,
               hoveredChartIndex: null,
               isDemoMode: false,
               metrics: [
@@ -96,12 +94,11 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
                   views: 4_250,
                 },
               ],
-              onCopyCsv: ProbeMessage.Noop(),
+              onDownloadCsv: ProbeMessage.Noop(),
               onHoverChartPoint: () => ProbeMessage.Noop(),
               onSelectChartRange: () => ProbeMessage.Noop(),
               onSelectMetric: () => ProbeMessage.Noop(),
               onSelectOriginFilter: () => ProbeMessage.Noop(),
-              onToggleCsvPreview: ProbeMessage.Noop(),
               originFilter: "all",
             }),
         });
@@ -113,11 +110,6 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
         assert.notInclude(liveAnalyticsHtml, 'aria-label="Chart time range"');
         assert.notInclude(liveAnalyticsHtml, 'role="img"');
         assert.notInclude(liveAnalyticsHtml, "organic-views-grad-primary");
-        assert.include(
-          liveAnalyticsHtml,
-          "post_id,title,platform,origin,published_date,impressions,likes,comments,shares,views",
-        );
-
         const csv = buildOrganicCsv([
           {
             comments: 1,
@@ -266,7 +258,6 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
         assert.include(liveAdsHtml, "KWD 1.250");
         assert.include(liveAdsHtml, "¥5,000 · €450 · KWD 1.250");
         assert.notInclude(liveAdsHtml, "$50");
-        assert.include(liveAdsHtml, "3 currencies");
       }),
   );
 
@@ -569,7 +560,6 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
           },
           view: (h, model) =>
             PublishView(h, {
-              activeFilterCategory: null,
               calendarRange: "week",
               composer: {
                 connections: northstar.connections,
@@ -593,18 +583,11 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
                 onTogglePlatform: () => ProbeMessage.Noop(),
                 onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
                 previewPlatform: null,
-                savedNotice: null,
                 timeZone: northstar.timezone,
                 xLinkPostsBlockedOnCloud: true,
               },
               composerOpen: model.open,
-              density: "cards",
-              displayProps: ["preview", "platforms"],
-              filterQuery: "",
-              onBackFilterCategory: ProbeMessage.Noop(),
               onBoostPost: () => ProbeMessage.Noop(),
-              onChangeDensity: () => ProbeMessage.Noop(),
-              onChangeFilterQuery: () => ProbeMessage.Noop(),
               onChangePlatformFilter: () => ProbeMessage.Noop(),
               onChangeSearchQuery: () => ProbeMessage.Noop(),
               onChangeSort: () => ProbeMessage.Noop(),
@@ -616,22 +599,15 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
               onCreatePost: ProbeMessage.Noop(),
               onDeletePost: () => ProbeMessage.Noop(),
               onDuplicatePost: () => ProbeMessage.Noop(),
-              onOpenFilterCategory: () => ProbeMessage.Noop(),
               onOpenPost: () => ProbeMessage.Noop(),
-              onResetDisplay: ProbeMessage.Noop(),
               onRetryFailedPost: () => ProbeMessage.Noop(),
               onSelectCalendarRange: () => ProbeMessage.Noop(),
               onSelectViewMode: () => ProbeMessage.Noop(),
-              onToggleDisplayProp: () => ProbeMessage.Noop(),
-              onToggleFilterBarMenu: () => ProbeMessage.Noop(),
               onToggleRowMenu: () => ProbeMessage.Noop(),
-              onToggleShowPublished: () => ProbeMessage.Noop(),
-              openFilterBarMenu: null,
               openRowMenuId: null,
               platformFilter: "all",
               posts: northstar.posts,
               searchQuery: "",
-              showPublished: true,
               sort: "soonest",
               statusFilter: "all",
               timezone: northstar.timezone,
@@ -759,7 +735,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
               ],
               reviewerName: "Dana Sterling",
               token: "tok_review_thread",
-              workspaceName: "Launch Week Batch",
+              title: "Launch Week Batch",
             }),
         });
 
@@ -862,14 +838,14 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
           view: (h) =>
             h.div.children(
               OverviewView(h, {
+                onCreatePost: ProbeMessage.Noop(),
                 onOpenAds: ProbeMessage.Noop(),
                 onOpenAnalytics: ProbeMessage.Noop(),
                 onOpenConnections: ProbeMessage.Noop(),
                 onOpenPost: () => ProbeMessage.Noop(),
                 onOpenPublish: ProbeMessage.Noop(),
-                onOpenPublishQueue: ProbeMessage.Noop(),
+                onOpenReviews: ProbeMessage.Noop(),
                 onOpenSecurity: ProbeMessage.Noop(),
-                onRevokeReviewBatch: () => ProbeMessage.Noop(),
                 workspace: ws,
               }),
               AccountGeneralSettingsView(h, {
@@ -896,23 +872,17 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
                 },
                 accountDeleted: false,
                 avatarDraft: "JD",
-                avatarMenuOpen: true,
                 copiedFieldId: null,
                 defaultWorkspaceDraft: "acme",
-                emailDraft: "jane.doe@acme.example",
                 isDemoMode: false,
                 nameDraft: "Jane Doe",
                 onChangeAvatarDraft: () => ProbeMessage.Noop(),
                 onChangeDefaultWorkspaceDraft: () => ProbeMessage.Noop(),
-                onChangeEmailDraft: () => ProbeMessage.Noop(),
                 onChangeNameDraft: () => ProbeMessage.Noop(),
-                onCloseAvatarMenu: ProbeMessage.Noop(),
                 onCopyUserId: ProbeMessage.Noop(),
                 onOpenDeleteAccountModal: ProbeMessage.Noop(),
                 onSaveAccountDefaultWorkspace: ProbeMessage.Noop(),
                 onSaveAccountIdentity: ProbeMessage.Noop(),
-                onSelectAvatarFile: () => ProbeMessage.Noop(),
-                onToggleAvatarMenu: ProbeMessage.Noop(),
                 workspaces: [ws],
               }),
             ),
@@ -1081,7 +1051,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
           assert.include(accountsHtml, "Connect Google Ads");
           assert.include(accountsHtml, "Meta Ads");
           assert.include(accountsHtml, "Google Ads");
-          assert.include(overviewHtml, "Connect an ad account to view campaigns.");
+          assert.include(overviewHtml, "Connect an ad account to see its campaigns.");
           if (testCase.expectVisible) {
             assert.include(accountsHtml, "Connect TikTok Ads");
             assert.include(accountsHtml, "TikTok Ads");
@@ -1253,7 +1223,7 @@ describe("Webapp UX audit & live reproduction regressions", () => {
           );
           assert.notStrictEqual(
             latestToast.title,
-            "Ad spend caps updated",
+            "Caps saved",
             `${testCase.label}: must not report caps as updated`,
           );
         }
@@ -1285,8 +1255,6 @@ describe("Webapp UX audit & live reproduction regressions", () => {
             AnalyticsView(h, {
               activeMetric: "impressions",
               chartRange: "14d",
-              csvCopied: false,
-              csvPreviewOpen: false,
               hoveredChartIndex: null,
               isDemoMode: false,
               metrics: [
@@ -1303,12 +1271,11 @@ describe("Webapp UX audit & live reproduction regressions", () => {
                   views: 0,
                 },
               ],
-              onCopyCsv: FilterMsg.Noop(),
+              onDownloadCsv: ProbeMessage.Noop(),
               onHoverChartPoint: () => FilterMsg.Noop(),
               onSelectChartRange: () => FilterMsg.Noop(),
               onSelectMetric: () => FilterMsg.Noop(),
               onSelectOriginFilter: () => FilterMsg.ClearFilter(),
-              onToggleCsvPreview: FilterMsg.Noop(),
               originFilter: model.originFilter,
             }),
         });
@@ -1397,7 +1364,6 @@ describe("Webapp UX audit & live reproduction regressions", () => {
           },
           view: (h) =>
             PublishView(h, {
-              activeFilterCategory: null,
               calendarRange: "week",
               composer: {
                 connections: [tiktokConnection],
@@ -1422,7 +1388,6 @@ describe("Webapp UX audit & live reproduction regressions", () => {
                 onTogglePlatform: () => ProbeMessage.Noop(),
                 onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
                 previewPlatform: "tiktok",
-                savedNotice: null,
                 tiktokCreatorInfo: {
                   ...baseCreatorInfo,
                   canPost: false,
@@ -1433,13 +1398,7 @@ describe("Webapp UX audit & live reproduction regressions", () => {
                 xLinkPostsBlockedOnCloud: false,
               },
               composerOpen: true,
-              density: "cards",
-              displayProps: ["preview", "platforms"],
-              filterQuery: "",
-              onBackFilterCategory: ProbeMessage.Noop(),
               onBoostPost: () => ProbeMessage.Noop(),
-              onChangeDensity: () => ProbeMessage.Noop(),
-              onChangeFilterQuery: () => ProbeMessage.Noop(),
               onChangePlatformFilter: () => ProbeMessage.Noop(),
               onChangeSearchQuery: () => ProbeMessage.Noop(),
               onChangeSort: () => ProbeMessage.Noop(),
@@ -1451,22 +1410,15 @@ describe("Webapp UX audit & live reproduction regressions", () => {
               onCreatePost: ProbeMessage.Noop(),
               onDeletePost: () => ProbeMessage.Noop(),
               onDuplicatePost: () => ProbeMessage.Noop(),
-              onOpenFilterCategory: () => ProbeMessage.Noop(),
               onOpenPost: () => ProbeMessage.Noop(),
-              onResetDisplay: ProbeMessage.Noop(),
               onRetryFailedPost: () => ProbeMessage.Noop(),
               onSelectCalendarRange: () => ProbeMessage.Noop(),
               onSelectViewMode: () => ProbeMessage.Noop(),
-              onToggleDisplayProp: () => ProbeMessage.Noop(),
-              onToggleFilterBarMenu: () => ProbeMessage.Noop(),
               onToggleRowMenu: () => ProbeMessage.Noop(),
-              onToggleShowPublished: () => ProbeMessage.Noop(),
-              openFilterBarMenu: null,
               openRowMenuId: null,
               platformFilter: "all",
               posts: [],
               searchQuery: "",
-              showPublished: true,
               sort: "soonest",
               statusFilter: "all",
               timezone: "UTC",
@@ -1562,7 +1514,6 @@ describe("Webapp UX audit & live reproduction regressions", () => {
           },
           view: (h) =>
             PublishView(h, {
-              activeFilterCategory: null,
               calendarRange: "week",
               composer: {
                 connections: northstar.connections,
@@ -1586,19 +1537,12 @@ describe("Webapp UX audit & live reproduction regressions", () => {
                 onTogglePlatform: () => ProbeMessage.Noop(),
                 onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
                 previewPlatform: null,
-                savedNotice: null,
                 timeZone: northstar.timezone,
                 xLinkPostsBlockedOnCloud: true,
               },
               composerOpen: false,
-              density: "cards",
-              displayProps: ["preview", "platforms"],
-              filterQuery: "",
               onAddQueueSlot: ProbeMessage.Noop(),
-              onBackFilterCategory: ProbeMessage.Noop(),
               onBoostPost: () => ProbeMessage.Noop(),
-              onChangeDensity: () => ProbeMessage.Noop(),
-              onChangeFilterQuery: () => ProbeMessage.Noop(),
               onChangePlatformFilter: () => ProbeMessage.Noop(),
               onChangeQueueSlotDay: () => ProbeMessage.Noop(),
               onChangeQueueSlotTime: () => ProbeMessage.Noop(),
@@ -1612,18 +1556,12 @@ describe("Webapp UX audit & live reproduction regressions", () => {
               onCreatePost: ProbeMessage.Noop(),
               onDeletePost: () => ProbeMessage.Noop(),
               onDuplicatePost: () => ProbeMessage.Noop(),
-              onOpenFilterCategory: () => ProbeMessage.Noop(),
               onOpenPost: () => ProbeMessage.Noop(),
               onRemoveQueueSlot: () => ProbeMessage.Noop(),
-              onResetDisplay: ProbeMessage.Noop(),
               onRetryFailedPost: () => ProbeMessage.Noop(),
               onSelectCalendarRange: () => ProbeMessage.Noop(),
               onSelectViewMode: () => ProbeMessage.Noop(),
-              onToggleDisplayProp: () => ProbeMessage.Noop(),
-              onToggleFilterBarMenu: () => ProbeMessage.Noop(),
               onToggleRowMenu: () => ProbeMessage.Noop(),
-              onToggleShowPublished: () => ProbeMessage.Noop(),
-              openFilterBarMenu: null,
               openRowMenuId: null,
               platformFilter: "all",
               posts: northstar.posts,
@@ -1631,7 +1569,6 @@ describe("Webapp UX audit & live reproduction regressions", () => {
               queueSlotTimeDraft: "09:00",
               queueSlots: [{ dayOfWeek: 1, time: "09:00" }],
               searchQuery: "",
-              showPublished: true,
               sort: "soonest",
               statusFilter: "all",
               timezone: northstar.timezone,
@@ -1640,7 +1577,7 @@ describe("Webapp UX audit & live reproduction regressions", () => {
         });
 
         const { html } = yield* HtmlServer.renderToHtml(QueueDuplicateHarness, {});
-        assert.include(html, "Slot already exists");
+        assert.include(html, "This slot exists");
 
         const scene = yield* HtmlScene.make(QueueDuplicateHarness, {});
         scene
@@ -1678,50 +1615,34 @@ describe("Webapp UX audit & live reproduction regressions", () => {
           },
           view: (h, model) =>
             WorkspaceMembersSettingsView(h, {
-              activeFilterCategory: null,
-              activeTab: "members",
-              displayProps: ["email", "mfa"],
-              filterQuery: "",
-              onBackFilterCategory: MembersMsg.Noop(),
-              onChangeFilterQuery: () => MembersMsg.Noop(),
-              onChangeRoleFilter: () => MembersMsg.Noop(),
               onChangeSearch: () => MembersMsg.Noop(),
-              onChangeSort: () => MembersMsg.Noop(),
               onClearFilters: MembersMsg.ClearFilters(),
               onCloseMenus: MembersMsg.Noop(),
               onCopyInviteLink: () => MembersMsg.Noop(),
-              onOpenFilterCategory: () => MembersMsg.Noop(),
               onOpenInviteModal: MembersMsg.Noop(),
               onRemoveMember: () => MembersMsg.Noop(),
-              onResetDisplay: MembersMsg.Noop(),
               onRevokeInvitation: () => MembersMsg.Noop(),
-              onSelectTab: () => MembersMsg.Noop(),
-              onToggleDisplayProp: () => MembersMsg.Noop(),
-              onToggleFilterBarMenu: () => MembersMsg.Noop(),
               onToggleRowMenu: () => MembersMsg.Noop(),
               onUpdateMemberRole: () => MembersMsg.Noop(),
-              openFilterBarMenu: null,
               openRowMenuId: null,
-              roleFilter: "all",
               searchQuery: model.searchQuery,
-              sort: "name",
               workspace: northstar,
             }),
         });
 
         const { html } = yield* HtmlServer.renderToHtml(MembersFilterHarness, {});
         assert.include(html, "No matching members");
-        assert.include(html, "Clear filters");
+        assert.include(html, "Clear search");
         assert.notInclude(html, "No members yet");
 
         const play = yield* HtmlPlay.make(MembersFilterHarness, {});
-        yield* play.click(HtmlLocator.role("button", { name: "Clear filters" }));
+        yield* play.click(HtmlLocator.role("button", { name: "Clear search" }));
         assert.strictEqual(play.root.model()?.searchQuery, "");
       }).pipe(Effect.provide(TestHost.layer())),
   );
 
   it.effect(
-    "shows Enter your name above to respond, disables actions, uses PealTextarea, and renders changesRequested status in ExternalReviewView",
+    "shows Add your name above to answer, disables actions, uses PealTextarea, and renders changesRequested status in ExternalReviewView",
     () =>
       Effect.gen(function* () {
         const ReviewHarness = Html.component({
@@ -1796,12 +1717,12 @@ describe("Webapp UX audit & live reproduction regressions", () => {
               ],
               reviewerName: "",
               token: "tok_review_missing_name",
-              workspaceName: "Northstar",
+              title: "Northstar",
             }),
         });
 
         const { html } = yield* HtmlServer.renderToHtml(ReviewHarness, {});
-        assert.include(html, "Enter your name above to respond");
+        assert.include(html, "Add your name above to answer");
         assert.include(html, "Changes requested");
         assert.include(html, "Tighten the opening line.");
         assert.match(html, /<textarea[^>]*id="review-note-post_rev_1"/u);
@@ -1857,31 +1778,17 @@ describe("Webapp UX audit & live reproduction regressions", () => {
           },
           view: (h) =>
             DeveloperLogsSettingsView(h, {
-              activeFilterCategory: null,
               copiedFieldId: null,
-              displayProps: ["method", "duration"],
               expandedLogId: "log_json_1",
-              filterQuery: "",
               kindFilter: "all",
-              onBackFilterCategory: ProbeMessage.Noop(),
-              onChangeFilterQuery: () => ProbeMessage.Noop(),
               onChangeKindFilter: () => ProbeMessage.Noop(),
               onChangeSearch: () => ProbeMessage.Noop(),
-              onChangeSort: () => ProbeMessage.Noop(),
               onChangeStatusFilter: () => ProbeMessage.Noop(),
               onClearFilters: ProbeMessage.Noop(),
               onCloseMenus: ProbeMessage.Noop(),
               onCopyLogPayload: () => ProbeMessage.Noop(),
-              onOpenFilterCategory: () => ProbeMessage.Noop(),
-              onResetDisplay: ProbeMessage.Noop(),
-              onToggleDisplayProp: () => ProbeMessage.Noop(),
               onToggleExpandLog: () => ProbeMessage.Noop(),
-              onToggleFilterBarMenu: () => ProbeMessage.Noop(),
-              onToggleVolumeChart: () => ProbeMessage.Noop(),
-              openFilterBarMenu: null,
               searchQuery: "",
-              showVolumeChart: false,
-              sort: "newest",
               statusFilter: "all",
               workspace: ws,
             }),

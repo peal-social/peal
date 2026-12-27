@@ -123,23 +123,24 @@ describe("Production isolation, routes, and demo sandbox", () => {
           route: AppRoute.Demo(),
         }).pipe(Effect.provide(makeTestAppLayer("/demo")));
 
-        assert.include(demoHtml.html, "Interactive sandbox");
+        assert.include(demoHtml.html, "This is a demo");
         assert.include(demoHtml.html, "Northstar Robotics");
 
         const inviteHtml = yield* HtmlServer.renderToHtml(App, {
           route: AppRoute.Invite({
             params: { slug: "inv_acme_42" },
-            search: { email: "sam@acme.example", workspace: "ws_acme" },
+            search: { email: "sam@acme.example", name: "Acme Studio", workspace: "ws_acme" },
           }),
         }).pipe(
           Effect.provide(
-            makeTestAppLayer("/invite/inv_acme_42?email=sam%40acme.example&workspace=ws_acme"),
+            makeTestAppLayer(
+              "/invite/inv_acme_42?email=sam%40acme.example&name=Acme%20Studio&workspace=ws_acme",
+            ),
           ),
         );
 
-        assert.include(inviteHtml.html, "Workspace invitation");
-        assert.include(inviteHtml.html, "inv_acme_42");
-        assert.include(inviteHtml.html, "ws_acme");
+        assert.include(inviteHtml.html, "Join Acme Studio");
+        assert.notInclude(inviteHtml.html, "ws_acme");
 
         const onboardingPlanHtml = yield* HtmlServer.renderToHtml(App, {
           route: AppRoute.OnboardingWelcome({ search: { plan: "agency" } }),
@@ -293,14 +294,14 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
-        const linkedPost = snapshot.workspaces[0]?.posts.find((p) => p.linkedAdCampaignId !== null);
-        assert.isDefined(linkedPost);
+        const scheduledPost = snapshot.workspaces[0]?.posts.find((p) => p.status === "scheduled");
+        assert.isDefined(scheduledPost);
 
         const scene = yield* HtmlScene.make(App, {
           route: AppRoute.PublishPost({
-            params: { postId: linkedPost.id, workspace: "northstar" },
+            params: { postId: scheduledPost.id, workspace: "northstar" },
           }),
-        }).pipe(Effect.provide(makeTestAppLayer(`/northstar/publish/${linkedPost.id}`)));
+        }).pipe(Effect.provide(makeTestAppLayer(`/northstar/publish/${scheduledPost.id}`)));
 
         scene.loaded("persistedWorkspace", snapshot);
 
@@ -313,6 +314,25 @@ describe("Data safety: CSV escaping, Composer validation, Ads guardrails, and Lo
         assert.equal(isoUtc, "2026-12-18T19:30:00.000Z");
         assert.equal(utcToLocalDateTimeInput(isoUtc, "America/New_York"), "2026-12-18T14:30");
       }),
+  );
+
+  it.effect("opens a published post to read, with no way to edit or delete it", () =>
+    Effect.gen(function* () {
+      const snapshot = makeInitialWorkspaceSnapshot();
+      const published = snapshot.workspaces[0]?.posts.find((p) => p.status === "published");
+      assert.isDefined(published);
+
+      const scene = yield* HtmlScene.make(App, {
+        route: AppRoute.PublishPost({
+          params: { postId: published.id, workspace: "northstar" },
+        }),
+      }).pipe(Effect.provide(makeTestAppLayer(`/northstar/publish/${published.id}`)));
+
+      scene.loaded("persistedWorkspace", snapshot);
+      scene.expect(HtmlLocator.role("textbox", { name: "Post copy" })).toBeAbsent();
+      scene.expect(HtmlLocator.role("button", { name: "Schedule" })).toBeAbsent();
+      scene.expect(HtmlLocator.role("button", { name: "Duplicate as draft" })).toExist();
+    }),
   );
 
   it("computes remainingDaysInCurrentUtcMonth dynamically across leap and non-leap years", () => {
@@ -421,42 +441,29 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
         update: { Noop: ($) => $.model },
         view: (h) =>
           WorkspaceMembersSettingsView(h, {
-            activeFilterCategory: null,
-            activeTab: "members",
-            displayProps: ["email", "mfa"],
-            filterQuery: "",
-            onBackFilterCategory: ProbeMessage.Noop(),
-            onChangeFilterQuery: () => ProbeMessage.Noop(),
-            onChangeRoleFilter: () => ProbeMessage.Noop(),
             onChangeSearch: () => ProbeMessage.Noop(),
-            onChangeSort: () => ProbeMessage.Noop(),
             onClearFilters: ProbeMessage.Noop(),
             onCloseMenus: ProbeMessage.Noop(),
             onCopyInviteLink: () => ProbeMessage.Noop(),
-            onOpenFilterCategory: () => ProbeMessage.Noop(),
             onOpenInviteModal: ProbeMessage.Noop(),
             onRemoveMember: () => ProbeMessage.Noop(),
-            onResetDisplay: ProbeMessage.Noop(),
             onRevokeInvitation: () => ProbeMessage.Noop(),
-            onSelectTab: () => ProbeMessage.Noop(),
-            onToggleDisplayProp: () => ProbeMessage.Noop(),
-            onToggleFilterBarMenu: () => ProbeMessage.Noop(),
             onToggleRowMenu: () => ProbeMessage.Noop(),
             onUpdateMemberRole: () => ProbeMessage.Noop(),
-            openFilterBarMenu: null,
             openRowMenuId: null,
-            roleFilter: "all",
             searchQuery: "",
-            sort: "name",
             workspace: singleOwnerWorkspace,
           }),
       });
 
       const rendered = yield* HtmlServer.renderToHtml(MembersProbe, {});
-      assert.include(rendered.html, 'aria-label="MFA enabled"');
-      assert.include(rendered.html, 'aria-label="MFA disabled"');
-      assert.include(rendered.html, "disabled");
-      assert.include(rendered.html, "At least one owner is required");
+      assert.include(rendered.html, ">On<");
+      assert.include(rendered.html, ">Off<");
+      // The only owner's role can't be changed, and nobody can remove them.
+      assert.notInclude(rendered.html, "member-role-mem_owner");
+      assert.notInclude(rendered.html, "Actions for Olivia Smith");
+      assert.include(rendered.html, "member-role-mem_editor");
+      assert.include(rendered.html, "Actions for Eli Davis");
     }),
   );
 
@@ -499,7 +506,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
   );
 
   it.effect(
-    "renders 2FA challenge UI, gated OAuth buttons, full SAML/SCIM fields, cURL MCP tab & +N scope badge",
+    "renders 2FA challenge UI, gated OAuth buttons, full SAML/SCIM fields, cURL MCP tab & every scope",
     () =>
       Effect.gen(function* () {
         const snapshot = makeInitialWorkspaceSnapshot();
@@ -546,9 +553,9 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
         });
 
         const twoFactorHtml = yield* HtmlServer.renderToHtml(TwoFactorAuthProbe, {});
-        assert.include(twoFactorHtml.html, "Two-factor verification");
+        assert.include(twoFactorHtml.html, "Two-factor authentication");
         assert.include(twoFactorHtml.html, "Verify &amp; sign in");
-        assert.include(twoFactorHtml.html, "Use a backup recovery code");
+        assert.include(twoFactorHtml.html, "Use a recovery code");
 
         const multiScopeWorkspace = {
           ...northstar,
@@ -585,36 +592,23 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
           view: (h) =>
             h.div.children(
               WorkspaceSecuritySettingsView(h, {
-                activeFilterCategory: null,
                 auditCategory: "all",
                 auditSearch: "",
-                auditSort: "newest",
                 copiedFieldId: null,
-                displayProps: ["actor", "timestamp"],
-                filterQuery: "",
-                onBackFilterCategory: ProbeMessage.Noop(),
                 onChangeAuditCategory: () => ProbeMessage.Noop(),
                 onChangeAuditSearch: () => ProbeMessage.Noop(),
-                onChangeAuditSort: () => ProbeMessage.Noop(),
-                onChangeFilterQuery: () => ProbeMessage.Noop(),
                 onChangeSamlCertificateDraft: () => ProbeMessage.Noop(),
                 onChangeSamlDomainDraft: () => ProbeMessage.Noop(),
                 onChangeSamlEntryPointDraft: () => ProbeMessage.Noop(),
                 onChangeSamlIssuerDraft: () => ProbeMessage.Noop(),
                 onChangeSamlMetadataUrlDraft: () => ProbeMessage.Noop(),
                 onClearAuditFilters: ProbeMessage.Noop(),
-                onCloseMenus: ProbeMessage.Noop(),
                 onCopySecurityValue: () => ProbeMessage.Noop(),
-                onOpenFilterCategory: () => ProbeMessage.Noop(),
-                onResetDisplay: ProbeMessage.Noop(),
                 onRotateScimToken: ProbeMessage.Noop(),
                 onSaveSamlConfig: ProbeMessage.Noop(),
-                onToggleDisplayProp: () => ProbeMessage.Noop(),
-                onToggleFilterBarMenu: () => ProbeMessage.Noop(),
                 onToggleSamlEnabled: () => ProbeMessage.Noop(),
                 onToggleScimEnabled: () => ProbeMessage.Noop(),
                 onVerifySamlDomain: ProbeMessage.Noop(),
-                openFilterBarMenu: null,
                 samlCertificateDraft: "",
                 samlDomainDraft: "acme.example",
                 samlEntryPointDraft: "https://idp.acme.example/sso",
@@ -649,7 +643,10 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
         assert.include(secDevHtml.html, "Verify DNS");
         assert.include(secDevHtml.html, "synced members");
         assert.include(secDevHtml.html, "No token generated yet");
-        assert.include(secDevHtml.html, "+3");
+        assert.include(
+          secDevHtml.html,
+          "openid, workspace:read, posts:write, media:write, ads:propose",
+        );
         assert.include(secDevHtml.html, "cURL");
         assert.notInclude(secDevHtml.html, "Generic JSON");
         assert.include(secDevHtml.html, "https://api.selfhost.example/api/mcp");
@@ -952,15 +949,15 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
       }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish?view=calendar")));
 
       scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-      scene.expect(Locator.text("Week of Dec 14–20, 2026")).toExist();
+      scene.expect(Locator.text("Dec 14–20, 2026")).toExist();
 
       scene.click(HtmlLocator.role("button", { name: "Next week" }));
-      scene.expect(Locator.text("Week of Dec 21–27, 2026")).toExist();
+      scene.expect(Locator.text("Dec 21–27, 2026")).toExist();
 
       scene.click(HtmlLocator.role("button", { name: "Today" }));
-      scene.expect(Locator.text("Week of Dec 14–20, 2026")).toExist();
+      scene.expect(Locator.text("Dec 14–20, 2026")).toExist();
 
-      scene.click(HtmlLocator.role("tab", { name: "Month" }));
+      scene.click(HtmlLocator.role("button", { name: "Month" }));
       scene.expect(Locator.text("December 2026")).toExist();
     }),
   );
@@ -1159,7 +1156,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                 apiKeyScopes: [],
                 copiedFieldId: null,
                 deleteAccountConfirm: "",
-                deleteWorkspacePhrase: "",
                 deleteWorkspaceSlugConfirm: "",
                 inviteEmail: "",
                 inviteRole: "editor",
@@ -1169,7 +1165,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                 oauthRedirectUri: "",
                 onChangeApiKeyName: () => ProbeMessage.Noop(),
                 onChangeDeleteAccountConfirm: () => ProbeMessage.Noop(),
-                onChangeDeleteWorkspacePhrase: () => ProbeMessage.Noop(),
                 onChangeDeleteWorkspaceSlug: () => ProbeMessage.Noop(),
                 onChangeInviteEmail: () => ProbeMessage.Noop(),
                 onChangeInviteRole: () => ProbeMessage.Noop(),
@@ -1179,8 +1174,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                 onChangeOAuthRedirectUri: () => ProbeMessage.Noop(),
                 onChangeTwoFactorSetupCode: () => ProbeMessage.Noop(),
                 onChangeUploadAltText: () => ProbeMessage.Noop(),
-                onChangeUploadFilename: () => ProbeMessage.Noop(),
-                onChangeUploadMediaType: () => ProbeMessage.Noop(),
                 onChangeWebhookUrl: () => ProbeMessage.Noop(),
                 onClose: ProbeMessage.Noop(),
                 onConfirmCancelPlan: ProbeMessage.Noop(),
@@ -1189,7 +1182,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                 onConfirmTwoFactorSetup: ProbeMessage.Noop(),
                 onConnectPlatform: () => ProbeMessage.Noop(),
                 onCopyValue: () => ProbeMessage.Noop(),
-                onOpenClientConnectPreview: ProbeMessage.Noop(),
                 onResetClientConnectLink: ProbeMessage.Noop(),
                 onSelectApiKeyPreset: () => ProbeMessage.Noop(),
                 onSubmitCreateApiKey: ProbeMessage.Noop(),
@@ -1209,7 +1201,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                   "otpauth://totp/Peal:alex%40acme.example?secret=JBSWY3DPEHPK3PXP&issuer=Peal",
                 uploadAltText: "",
                 uploadFilename: "",
-                uploadMediaType: "image/jpeg",
                 webhookEvents: [],
                 webhookUrl: "",
                 workspace: emptyWs,
@@ -1222,11 +1213,9 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
           .expect(HtmlLocator.role("dialog", { name: "Set up authenticator app" }))
           .toExist();
         twoFactorScene
-          .expect(HtmlLocator.role("textbox", { name: "Authenticator setup key" }))
+          .expect(HtmlLocator.role("textbox", { name: "Setup key" }))
           .toHaveValue("JBSWY3DPEHPK3PXP");
-        twoFactorScene
-          .expect(HtmlLocator.role("button", { name: "Verify & enable MFA" }))
-          .toExist();
+        twoFactorScene.expect(HtmlLocator.role("button", { name: "Turn on" })).toExist();
 
         const LiveViewsProbe = Html.component({
           message: ProbeMessage,
@@ -1244,7 +1233,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                 apiKeyScopes: [],
                 copiedFieldId: null,
                 deleteAccountConfirm: "",
-                deleteWorkspacePhrase: "",
                 deleteWorkspaceSlugConfirm: "",
                 inviteEmail: "",
                 inviteRole: "editor",
@@ -1254,7 +1242,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                 oauthRedirectUri: "",
                 onChangeApiKeyName: () => ProbeMessage.Noop(),
                 onChangeDeleteAccountConfirm: () => ProbeMessage.Noop(),
-                onChangeDeleteWorkspacePhrase: () => ProbeMessage.Noop(),
                 onChangeDeleteWorkspaceSlug: () => ProbeMessage.Noop(),
                 onChangeInviteEmail: () => ProbeMessage.Noop(),
                 onChangeInviteRole: () => ProbeMessage.Noop(),
@@ -1263,8 +1250,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                 onChangeOAuthAppName: () => ProbeMessage.Noop(),
                 onChangeOAuthRedirectUri: () => ProbeMessage.Noop(),
                 onChangeUploadAltText: () => ProbeMessage.Noop(),
-                onChangeUploadFilename: () => ProbeMessage.Noop(),
-                onChangeUploadMediaType: () => ProbeMessage.Noop(),
                 onChangeWebhookUrl: () => ProbeMessage.Noop(),
                 onClose: ProbeMessage.Noop(),
                 onConfirmCancelPlan: ProbeMessage.Noop(),
@@ -1272,7 +1257,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                 onConfirmDeleteWorkspace: ProbeMessage.Noop(),
                 onConnectPlatform: () => ProbeMessage.Noop(),
                 onCopyValue: () => ProbeMessage.Noop(),
-                onOpenClientConnectPreview: ProbeMessage.Noop(),
                 onResetClientConnectLink: ProbeMessage.Noop(),
                 onSelectApiKeyPreset: () => ProbeMessage.Noop(),
                 onSubmitCreateApiKey: ProbeMessage.Noop(),
@@ -1288,7 +1272,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                 revealTokenValue: "",
                 uploadAltText: "",
                 uploadFilename: "",
-                uploadMediaType: "image/jpeg",
                 webhookEvents: [],
                 webhookUrl: "",
                 workspace: emptyWs,
@@ -1324,7 +1307,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                 twoFactorUseBackup: false,
               }),
               DeveloperWebhooksSettingsView(h, {
-                copiedFieldId: null,
                 isLiveMode: true,
                 onCloseMenus: ProbeMessage.Noop(),
                 onCopySigningSecret: () => ProbeMessage.Noop(),
@@ -1357,22 +1339,14 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
 
         const scene = yield* HtmlScene.make(LiveViewsProbe, {});
         scene.expect(HtmlLocator.role("button", { name: "Generate link" })).toExist();
-        scene
-          .expect(HtmlLocator.role("button", { name: "Preview page" }))
-          .toHaveAttribute("disabled", "");
+        scene.expect(Locator.attr("id", "modal-connect-link-url")).toBeAbsent();
         scene
           .expect(Locator.text("Account created. Check your inbox before signing in."))
           .toExist();
         scene.expect(HtmlLocator.role("menuitem", { name: "Rotate secret" })).toExist();
         scene.expect(HtmlLocator.role("menuitem", { name: "Send test event" })).toExist();
         scene.expect(HtmlLocator.role("menuitem", { name: "Pause endpoint" })).toBeAbsent();
-        scene
-          .expect(
-            Locator.text(
-              "Not configured on this server (set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET)",
-            ),
-          )
-          .toExist();
+        scene.expect(Locator.text("Not set up on this server")).toExist();
       }),
   );
 
@@ -1461,7 +1435,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                   apiKeyScopes: [],
                   copiedFieldId: null,
                   deleteAccountConfirm: "",
-                  deleteWorkspacePhrase: "",
                   deleteWorkspaceSlugConfirm: "",
                   inviteEmail: "",
                   inviteRole: "editor",
@@ -1472,7 +1445,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                   oauthRedirectUri: "",
                   onChangeApiKeyName: () => ConnectProbeMessage.Noop(),
                   onChangeDeleteAccountConfirm: () => ConnectProbeMessage.Noop(),
-                  onChangeDeleteWorkspacePhrase: () => ConnectProbeMessage.Noop(),
                   onChangeDeleteWorkspaceSlug: () => ConnectProbeMessage.Noop(),
                   onChangeInviteEmail: () => ConnectProbeMessage.Noop(),
                   onChangeInviteRole: () => ConnectProbeMessage.Noop(),
@@ -1481,8 +1453,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                   onChangeOAuthAppName: () => ConnectProbeMessage.Noop(),
                   onChangeOAuthRedirectUri: () => ConnectProbeMessage.Noop(),
                   onChangeUploadAltText: () => ConnectProbeMessage.Noop(),
-                  onChangeUploadFilename: () => ConnectProbeMessage.Noop(),
-                  onChangeUploadMediaType: () => ConnectProbeMessage.Noop(),
                   onChangeWebhookUrl: () => ConnectProbeMessage.Noop(),
                   onClose: ConnectProbeMessage.Noop(),
                   onConfirmCancelPlan: ConnectProbeMessage.Noop(),
@@ -1494,7 +1464,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                       platform,
                     }),
                   onCopyValue: () => ConnectProbeMessage.Noop(),
-                  onOpenClientConnectPreview: ConnectProbeMessage.Noop(),
                   onResetClientConnectLink: ConnectProbeMessage.Noop(),
                   onSelectApiKeyPreset: () => ConnectProbeMessage.Noop(),
                   onSubmitCreateApiKey: ConnectProbeMessage.Noop(),
@@ -1510,7 +1479,6 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
                   revealTokenValue: "",
                   uploadAltText: "",
                   uploadFilename: "",
-                  uploadMediaType: "image/jpeg",
                   webhookEvents: [],
                   webhookUrl: "",
                   workspace: emptyWs,
@@ -1569,22 +1537,9 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
         });
 
         const publicScene = yield* HtmlScene.make(PublicConnectProbe, {});
-        publicScene.expect(Locator.text("LinkedIn Profile")).toExist();
-        publicScene.expect(Locator.text("LinkedIn Company Page")).toExist();
-        const connectButtons = HtmlLocator.role("button", { name: "Connect" });
-        // Index 0: LinkedIn Profile (disabled), Index 1: LinkedIn Company Page (enabled)
-        publicScene
-          .expect(
-            Locator.make("first Connect button", (root) =>
-              Locator.all(root, connectButtons).slice(0, 1),
-            ),
-          )
-          .toHaveAttribute("disabled", "");
-        publicScene.click(
-          Locator.make("second Connect button", (root) =>
-            Locator.all(root, connectButtons).slice(1, 2),
-          ),
-        );
+        // A client only sees networks this server can connect.
+        publicScene.expect(Locator.text("LinkedIn Profile")).toBeAbsent();
+        publicScene.click(HtmlLocator.role("button", { name: "Connect: LinkedIn Company Page" }));
         publicScene.expect(Locator.text("linkedin:linkedinPage")).toExist();
       }),
   );

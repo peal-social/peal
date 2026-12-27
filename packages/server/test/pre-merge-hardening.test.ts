@@ -1437,6 +1437,11 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           expect(inviteRes.status).toBe(200);
           const emails = yield* mailer.getSentEmails;
           expect(emails.some((e) => e.email.kind === "reviewBatchReady")).toBe(true);
+          expect(
+            emails.flatMap(({ email }) =>
+              email.kind === "reviewBatchReady" ? [email.workspaceName] : [],
+            ),
+          ).toEqual(["Hardened Corp"]);
           expect(emails.some((e) => e.email.kind === "workspaceInvitation")).toBe(true);
 
           // DomainSync parity on POST /rpc: succeeded RPC InviteMember sends email, rejected RPC does NOT

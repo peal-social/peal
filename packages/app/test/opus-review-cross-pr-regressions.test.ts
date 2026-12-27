@@ -662,7 +662,6 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           assert.isNull(s.model.composerDraft.editingPostId);
           assert.strictEqual(s.model.composerDraft.title, "Post B");
           assert.strictEqual(s.model.composerDraft.text, "Brand new Post B copy");
-          assert.isNull(s.model.composerSavedNotice);
           assert.strictEqual(s.model.route._tag, "PublishNew");
 
           const currentWs = s.model.snapshot.workspaces[0];
@@ -814,7 +813,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               ],
               reviewerName: "Dana Sterling",
               token: "tok_public_n3_12345",
-              workspaceName: mapped.title,
+              title: mapped.title,
             }),
         });
 
@@ -1396,7 +1395,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
 
         // 2. Unknown-currency account view disables caps, writes, and boost & displays reconnect message
         const unknownHtml = (yield* renderAdsHtml(mappedLegacy, "accounts")).html;
-        assert.include(unknownHtml, "Currency unknown — reconnect this account");
+        assert.include(unknownHtml, "Currency unknown. Reconnect this account");
         assert.include(unknownHtml, 'id="ad-daily-cap-ad_legacy_unknown"');
         assert.include(unknownHtml, "disabled");
         assert.notInclude(unknownHtml, "$50/day");
@@ -1523,7 +1522,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
             AppMessage.ToggledAdAccountWrites({ accountId: mappedLegacy.id, enableWrites: true }),
           );
           assert.isTrue(
-            s.model.toasts.some((t) => t.title === "Currency unknown — reconnect this account"),
+            s.model.toasts.some((t) => t.title === "Currency unknown. Reconnect this account"),
           );
           assert.strictEqual(
             s.model.snapshot.workspaces[0]?.adAccounts[0]?.status,
@@ -1790,7 +1789,15 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               previewText: "Timed out waiting for network receipt",
               scheduledAt: null,
               status: "unconfirmed",
-              targets: [{ platform: "linkedin" }],
+              targets: [
+                { platform: "linkedin", status: "unconfirmed" },
+                {
+                  permalink: "https://bsky.app/profile/peal/post/1",
+                  platform: "bluesky",
+                  status: "published",
+                },
+                { permalink: "javascript:0", platform: "x", status: "published" },
+              ],
             },
           },
           [],
@@ -1801,6 +1808,10 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
         assert.isDefined(unconfirmedPost);
         assert.strictEqual(unconfirmedPost.status, "failed");
         assert.isFalse(unconfirmedPost.canRetry);
+        assert.deepStrictEqual(unconfirmedPost.liveLinks, [
+          { platform: "bluesky", url: "https://bsky.app/profile/peal/post/1" },
+        ]);
+        assert.match(unconfirmedPost.failureReason ?? "", /^LinkedIn didn't confirm this post\./u);
 
         const snapshot = makeInitialWorkspaceSnapshot();
         const ws = snapshot.workspaces[0];
@@ -1816,7 +1827,6 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
             update: { Noop: ($) => $.model },
             view: (h) =>
               PublishView(h, {
-                activeFilterCategory: null,
                 calendarRange: "week",
                 composer: {
                   connections: ws.connections,
@@ -1840,18 +1850,11 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                   onTogglePlatform: () => ProbeMessage.Noop(),
                   onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
                   previewPlatform: null,
-                  savedNotice: null,
                   timeZone: ws.timezone,
                   xLinkPostsBlockedOnCloud: true,
                 },
                 composerOpen: false,
-                density,
-                displayProps: ["preview", "platforms", "schedule"],
-                filterQuery: "",
-                onBackFilterCategory: ProbeMessage.Noop(),
                 onBoostPost: () => ProbeMessage.Noop(),
-                onChangeDensity: () => ProbeMessage.Noop(),
-                onChangeFilterQuery: () => ProbeMessage.Noop(),
                 onChangePlatformFilter: () => ProbeMessage.Noop(),
                 onChangeSearchQuery: () => ProbeMessage.Noop(),
                 onChangeSort: () => ProbeMessage.Noop(),
@@ -1863,22 +1866,15 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                 onCreatePost: ProbeMessage.Noop(),
                 onDeletePost: () => ProbeMessage.Noop(),
                 onDuplicatePost: () => ProbeMessage.Noop(),
-                onOpenFilterCategory: () => ProbeMessage.Noop(),
                 onOpenPost: () => ProbeMessage.Noop(),
-                onResetDisplay: ProbeMessage.Noop(),
                 onRetryFailedPost: () => ProbeMessage.Noop(),
                 onSelectCalendarRange: () => ProbeMessage.Noop(),
                 onSelectViewMode: () => ProbeMessage.Noop(),
-                onToggleDisplayProp: () => ProbeMessage.Noop(),
-                onToggleFilterBarMenu: () => ProbeMessage.Noop(),
                 onToggleRowMenu: () => ProbeMessage.Noop(),
-                onToggleShowPublished: () => ProbeMessage.Noop(),
-                openFilterBarMenu: null,
                 openRowMenuId: null,
                 platformFilter: "all",
                 posts: [unconfirmedPost],
                 searchQuery: "",
-                showPublished: true,
                 sort: "soonest",
                 statusFilter: "all",
                 timezone: ws.timezone,
@@ -1888,7 +1884,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
 
           const { html } = yield* HtmlServer.renderToHtml(Probe, {});
           assert.notInclude(html, ">Retry<");
-          assert.include(html, "Check the platform before reposting");
+          assert.include(html, "Check there before you post it again");
         }
       }),
   );
@@ -2307,7 +2303,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               posts: [makeSamplePost(modPost, 1), makeSamplePost(removedPost, 2)],
               reviewerName: "Dana Sterling",
               token: "tok_polish_review_12345",
-              workspaceName: mapped.title,
+              title: mapped.title,
             }),
         });
 
@@ -2336,7 +2332,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               posts: [makeSamplePost(identicalPost, 1)],
               reviewerName: "Dana Sterling",
               token: "tok_polish_review_12345",
-              workspaceName: mapped.title,
+              title: mapped.title,
             }),
         });
 
@@ -2682,7 +2678,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                 posts: [toSamplePost(item, 1)],
                 reviewerName: "Dana Sterling",
                 token: "tok_x_thread_parts_12345",
-                workspaceName: mapped.title,
+                title: mapped.title,
               }),
           });
 
@@ -2769,7 +2765,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               ],
               reviewerName: "Dana Sterling",
               token: "tok_x_thread_parts_12345",
-              workspaceName: mapped.title,
+              title: mapped.title,
             }),
         });
 
@@ -2808,7 +2804,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               ],
               reviewerName: "Dana Sterling",
               token: "tok_x_thread_parts_12345",
-              workspaceName: mapped.title,
+              title: mapped.title,
             }),
         });
 
@@ -2880,7 +2876,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               ],
               reviewerName: "Dana Sterling",
               token: "tok_x_thread_parts_12345",
-              workspaceName: mapped.title,
+              title: mapped.title,
             }),
         });
 
@@ -3322,7 +3318,6 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           update: { Noop: ($) => $.model },
           view: (h) =>
             DeveloperWebhooksSettingsView(h, {
-              copiedFieldId: null,
               isLiveMode: true,
               onCloseMenus: ProbeMessage.Noop(),
               onCopySigningSecret: () => ProbeMessage.Noop(),
@@ -3337,10 +3332,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
             }),
         });
         const { html: unavailableHtml } = yield* HtmlServer.renderToHtml(UnavailableProbe, {});
-        assert.include(
-          unavailableHtml,
-          "Webhook endpoints could not be loaded. Only workspace owners can view them.",
-        );
+        assert.include(unavailableHtml, "Only workspace owners can see them.");
         assert.notInclude(unavailableHtml, "Create webhook");
 
         const SyncedProbe = Html.component({
@@ -3352,7 +3344,6 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           update: { Noop: ($) => $.model },
           view: (h) =>
             DeveloperWebhooksSettingsView(h, {
-              copiedFieldId: null,
               isLiveMode: true,
               onCloseMenus: ProbeMessage.Noop(),
               onCopySigningSecret: () => ProbeMessage.Noop(),
@@ -3421,7 +3412,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
               },
             }),
           );
-          assert.isFalse(s.model.toasts.some((t) => t.title === "Could not refresh workspace"));
+          assert.isFalse(s.model.toasts.some((t) => t.title === "Couldn't refresh this workspace"));
 
           const hydrateArgs = {
             billingEnabled: false,

@@ -56,7 +56,7 @@ const canonicalEventMeta: Readonly<
   "post.scheduled": { group: "posts", label: "Post scheduled" },
   "post.unconfirmed": { group: "posts", label: "Post unconfirmed" },
   "review.batch_created": { group: "reviews", label: "Review batch created" },
-  "review.decision_recorded": { group: "reviews", label: "Review decision recorded" },
+  "review.decision_recorded": { group: "reviews", label: "Answer sent" },
   "social_account.connected": { group: "socialAccounts", label: "Account connected" },
   "social_account.disconnected": { group: "socialAccounts", label: "Account disconnected" },
   "social_account.reconnect_required": { group: "socialAccounts", label: "Reconnect required" },

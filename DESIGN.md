@@ -337,6 +337,8 @@ Depth comes from crisp `1px` hairline divisions, translucent blurred overlays (`
 
 The sections above describe the public site. The app shares its colours, marks, pill controls, and voice, and follows the rules below for everything else. Blue marks what is selected or in focus. It never fills a button in the app: actions are ink.
 
+A screen shows what someone needs to decide or act on, and nothing else. Before adding a line of help, a count, a badge, or an option, ask what someone would do differently without it. If the answer is nothing, leave it out. State a fact once per screen.
+
 ### App foundations
 
 Tokens live in [`packages/app/src/styles/app.css`](packages/app/src/styles/app.css). Use them through Tailwind classes.
@@ -346,31 +348,41 @@ Tokens live in [`packages/app/src/styles/app.css`](packages/app/src/styles/app.c
 - **Contrast:** text is at least 4.5:1 and large text 3:1 in both themes. `gray-500` and `obsidian-400` are the lightest text colours allowed.
 - **Focus:** `focus-visible:ring-2 focus-visible:ring-ring` on every control. Fields use `focus:border-blue-400` with a 3px soft ring.
 
-| Role                 | Classes                                                                    |
-| -------------------- | -------------------------------------------------------------------------- |
-| Page title (one h1)  | `text-2xl leading-8 font-medium`                                           |
-| Card or group title  | `text-[15px] font-medium`                                                  |
-| Row title, body      | `text-sm`, with `font-medium` for a row's own name                         |
-| Field label          | `text-[13px] font-medium`                                                  |
-| Caption, meta, badge | `text-xs`                                                                  |
-| Metric               | `text-[28px]` or `text-3xl`, `font-normal tracking-[-0.02em] tabular-nums` |
+| Role                  | Classes                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------ |
+| Page title (one h1)   | `text-2xl font-medium`                                                                                 |
+| Section title         | `text-base`                                                                                            |
+| Widget title          | `text-sm`                                                                                              |
+| Row title, body       | `text-sm`, with `font-medium` for a row's own name                                                     |
+| Field label           | `text-sm`                                                                                              |
+| Badge, tab, axis, key | `text-xs`                                                                                              |
+| Metric                | `text-3xl` in a chart tab, `text-4xl` in a widget, smaller on a phone, with `font-figure tabular-nums` |
 
-Corners: `rounded-2xl` for page cards and lists, `rounded-xl` for fields and boxes inside a card, `rounded-full` for buttons, tabs, and segments. A card never holds another bordered card; separate its parts with space or a hairline. Labels use sentence case, and no label sits above a heading in capitals.
+Corners: `rounded-2xl` for tables, settings groups, and the page canvas, `rounded-xl` for fields, widget rows, and empty states, `rounded-full` for buttons, tabs, and segments. A card never holds another bordered card; separate its parts with space or a hairline. Labels use sentence case, and no label sits above a heading in capitals.
 
 ### App components
 
-- **Buttons:** `primary` is ink (black, white in dark) and there is one per view, in the page header. Row actions are `secondary`, the quieter one of a pair is `ghost`, and destructive ones are `danger`. Shortcut hints hide on touch screens.
-- **Page header:** the title on the left, at most one line that sums up the page, and the page's actions on the right. On a phone the actions stay beside the title and wrap below it when they don't fit. Search lives in the sidebar and on `⌘K`, not in the header.
+- **Buttons:** `primary` is ink (black, white in dark) and there is one per view, in the page header. `secondary` is for row actions, `ghost` for the quieter one of a pair, and `danger` is solid red for something that can't be undone. Labels use `font-action`. Sizes are `sm` (32px), `md` (40px), and `lg` (48px).
+- **Page header:** the title on the left and the page's actions on the right. No line below the title. On a phone the actions wrap below the title when they don't fit.
 - **Networks:** `PealPlatformIcon`, `PealPlatformLabel`, `PealPlatformAvatar`, and `PealAdNetworkLabel` show a network by its mark in the text colour, drawn with `PealBrandLogo`. Don't use initials or coloured dots. An icon without its name needs an accessible name.
 - **Choices:** `PealTabs` when the choice swaps the content below it, `PealSegmented` for a setting with a few values, `PealSelect` for longer lists. Selected chips are blue-tinted, never filled.
-- **Lists:** rows share one bordered `PealSettingsListCard` with hairlines, a column header from `md` up, and the count in its footer. On a phone the row's name takes the full width.
-- **Charts:** gridlines at round values with their labels in a left gutter, dates placed under their points, and red only for errors.
-- **Status:** a badge for a state someone should notice. A healthy state is plain muted text.
-- **Empty states:** say what is missing ("No posts yet"), what it's for, and offer the one action that fills it. A filter with no results says "No matching posts" and offers to clear it.
+- **Toolbar:** `PealToolbar` holds the tabs on the left, then the search field and one select per filter. No filter builder and no display options. Settings lists show their toolbar above 10 rows, and Publish shows its order select above 10 posts. An empty list has no toolbar.
+- **Tables:** rows share one bordered `PealTable` with hairlines and a column header from `md` up. There is a footer only while more rows can be loaded. A row shows its name and what sets it apart from the others; everything else is on the page it opens or in its `⋯` menu. On a phone the row's name takes the full width.
+- **Widgets:** Overview has `PealWidgetRow`s of three cells. A cell has a title, one figure, "View all", and up to five one-line rows. They sit side by side from `xl` and stack below it. Nothing is approved or revoked from a widget.
+- **Settings:** `PealSettingsGroup` puts settings in one bordered box, one row each: what it is on the left, its control on the right. Help text is for what the title can't say. "Save changes" appears when there is something to save. What few people set sits in a closed disclosure.
+- **Charts:** the metric tabs above the chart are its title. Gridlines are at round values with their labels in a left gutter, dates placed under their points, and red only for errors.
+- **Status:** a badge for a state someone should notice. A healthy state is plain muted text, or nothing.
+- **Dialogs:** `PealModal` opens near the top of the window. The action comes first in the footer, then `Cancel` as a ghost button. One sentence of text, unless the law or a network asks for more.
+- **Notifications:** one at a time, and a warning or an error isn't replaced by the next one. On a phone they sit under the top bar.
+- **Pages outside the dashboard:** invitations, app consent, dead links, and load errors use `PealStandaloneCard`: the mark, a title, one sentence, and full-width `lg` buttons.
+- **Empty states:** `PealEmptyState` has an icon, says what is missing ("No posts yet"), and offers the one action that fills it. A filter with no results says "No matching posts" and offers to clear it.
+
+Some text stays whatever the space: what a network requires us to show, consent and withdrawal wording, prices and what they include, and the full content of a post above its Approve button.
 
 ### App navigation
 
-- **6 top-level workspace nav items:** `Overview` · `Publish` (list, calendar, and queue views, and the composer) · `Media` · `Analytics` · `Ads` · `Settings`. A count shows only above zero.
+- **One flat list of 6 workspace items:** `Overview` · `Publish` (list, calendar, and queue views, and the composer) · `Media` · `Analytics` · `Ads` · `Settings`. A count shows only for ad changes waiting for approval.
+- **Sidebar:** 224px wide, with 32px rows. The logo, connection alerts, and search (`⌘K`) are at the top. The docs, the AGPL source link, and the workspace menu are at the bottom. The workspace menu holds the workspaces, account settings, and log out. Below `lg` the sidebar is a drawer.
 - **Grouped settings navigation:**
   - **Workspace:** `General` · `Connections` · `Members` · `Billing` · `Security`.
   - **Developers:** `API Keys` · `OAuth` · `MCP` · `Webhooks` · `Logs`.

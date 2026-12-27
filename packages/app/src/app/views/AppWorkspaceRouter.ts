@@ -1,10 +1,10 @@
 import { isXLinkPostBlocked, isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
-import type { PealFilterBarMenu } from "@peal/ui/app";
-import { PealButton, PealCard, PealIcon, pealIcons } from "@peal/ui/app";
+import { PealButton, PealEmptyState, pealIcons } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import { isTikTokAdsConfigured } from "../../api/PealBackendClient.ts";
 import { AdsView } from "../../features/ads/AdsView.ts";
-import { AnalyticsView, buildOrganicCsv } from "../../features/analytics/AnalyticsView.ts";
+import { AnalyticsView } from "../../features/analytics/AnalyticsView.ts";
+import type { MediaActions } from "../../features/media/MediaView.ts";
 import { MediaView } from "../../features/media/MediaView.ts";
 import { AppModals } from "../../features/modals/AppModals.ts";
 import { OverviewView } from "../../features/overview/OverviewView.ts";
@@ -50,21 +50,12 @@ export const buildHeaderActions = (
   const showShareReviewAction = reviewCount > 0 || model.onboardingRole === "agency";
 
   return [
-    onOverview &&
-      PealButton(h, {
-        children: ["Queue slots"],
-        key: "hdr-queue-slots",
-        onPress: AppMessage.ChangedPublishViewMode({ view: "queue" }),
-        size: "sm",
-        variant: "secondary",
-      }),
-    (isPublishRoute || onOverview) &&
+    isPublishRoute &&
       showShareReviewAction &&
       PealButton(h, {
         children: ["Share review link"],
         key: "hdr-review-link",
         onPress: AppMessage.OpenedReviewBatchPreview(),
-        size: "sm",
         variant: "secondary",
       }),
     (isPublishRoute || onOverview) &&
@@ -72,8 +63,6 @@ export const buildHeaderActions = (
         children: ["New post"],
         key: "hdr-new-post",
         onPress: AppMessage.OpenedNewPost(),
-        shortcut: "C",
-        size: "sm",
         variant: "primary",
       }),
     model.route._tag === "Media" &&
@@ -81,29 +70,20 @@ export const buildHeaderActions = (
         children: ["Upload media"],
         key: "hdr-upload-media",
         onPress: AppMessage.OpenedModal({ modal: "uploadMedia" }),
-        size: "sm",
         variant: "primary",
       }),
     model.route._tag === "SettingsConnections" &&
-      h.button
-        .key("hdr-connect-link-icon")
-        .attrs({
-          "aria-label": "Client connect link",
-          "data-slot": "icon-button",
-          title: "Client connect link",
-          type: "button",
-        })
-        .class(
-          "inline-flex h-8 w-8 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-300 dark:hover:text-white cursor-pointer",
-        )
-        .on("click", AppMessage.OpenedModal({ modal: "clientConnectLink" }))
-        .children(PealIcon(h, pealIcons.link2, "h-4 w-4 shrink-0")),
+      PealButton(h, {
+        children: ["Client link"],
+        key: "hdr-client-connect-link",
+        onPress: AppMessage.OpenedModal({ modal: "clientConnectLink" }),
+        variant: "secondary",
+      }),
     model.route._tag === "SettingsConnections" &&
       PealButton(h, {
         children: ["Add connection"],
         key: "hdr-add-connection",
         onPress: AppMessage.OpenedModal({ modal: "addConnection" }),
-        size: "sm",
         variant: "primary",
       }),
     model.route._tag === "SettingsMembers" &&
@@ -111,8 +91,6 @@ export const buildHeaderActions = (
         children: ["Invite member"],
         key: "hdr-invite-member",
         onPress: AppMessage.OpenedModal({ modal: "inviteMember" }),
-        shortcut: "M",
-        size: "sm",
         variant: "primary",
       }),
     model.route._tag === "SettingsApiKeys" &&
@@ -120,7 +98,6 @@ export const buildHeaderActions = (
         children: ["Create API key"],
         key: "hdr-create-api-key",
         onPress: AppMessage.OpenedModal({ modal: "createApiKey" }),
-        size: "sm",
         variant: "primary",
       }),
     model.route._tag === "SettingsOAuthApps" &&
@@ -128,7 +105,6 @@ export const buildHeaderActions = (
         children: ["Register app"],
         key: "hdr-register-oauth",
         onPress: AppMessage.OpenedModal({ modal: "registerOAuthApp" }),
-        size: "sm",
         variant: "primary",
       }),
     model.route._tag === "SettingsWebhooks" &&
@@ -136,7 +112,6 @@ export const buildHeaderActions = (
         children: ["Create webhook"],
         key: "hdr-create-webhook",
         onPress: AppMessage.OpenedModal({ modal: "createWebhook" }),
-        size: "sm",
         variant: "primary",
       }),
   ];
@@ -164,11 +139,13 @@ const onLoadMoreComposerMedia = AppMessage.LoadedMoreComposerMedia();
 const onLoadMorePublishPosts = AppMessage.LoadedMorePublishPosts();
 const onLoadMoreMediaAssets = AppMessage.LoadedMoreMediaAssets();
 const onLoadMoreAnalyticsRows = AppMessage.LoadedMoreAnalyticsRows();
-const onAttachMediaToComposer = (assetId: string) =>
-  AppMessage.AttachedMediaToComposer({ assetId });
-const onDeleteMediaAsset = (assetId: string) => AppMessage.DeletedMediaAsset({ assetId });
-const onUpdateMediaAltText = (assetId: string, altText: string) =>
-  AppMessage.UpdatedMediaAltText({ altText, assetId });
+const mediaActions: MediaActions<AppMessage> = {
+  onAttachToComposer: (assetId) => AppMessage.AttachedMediaToComposer({ assetId }),
+  onCloseMenus: publishRowActions.onCloseMenus,
+  onDeleteAsset: (assetId) => AppMessage.DeletedMediaAsset({ assetId }),
+  onToggleRowMenu: publishRowActions.onToggleRowMenu,
+  onUpdateAltText: (assetId, altText) => AppMessage.UpdatedMediaAltText({ altText, assetId }),
+};
 
 /** Renders the active route body inside the rounded-2xl workspace canvas. */
 export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRenderContext) => {
@@ -179,7 +156,6 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
     const activeTikTok = resolveActiveTikTokCreatorInfo(model, workspace, model.composerDraft);
 
     return PublishView(h, {
-      activeFilterCategory: model.activeFilterCategory,
       calendarPeriodOffset: model.calendarPeriodOffset,
       calendarRange: model.calendarRange,
       composer: {
@@ -202,6 +178,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         ...((workspace.queueSlots ?? EMPTY_QUEUE_SLOTS).length > 0
           ? { onPickNextQueueSlot: AppMessage.PickedNextQueueSlot() }
           : {}),
+        onOpenConnections: AppMessage.NavigatedToSettings({ page: "connections" }),
         onRemoveXLinksForCloud: AppMessage.RemovedXLinksForCloud(),
         onRetryTikTokCreatorInfo: AppMessage.RetriedTikTokCreatorInfo(),
         onSaveDraft: AppMessage.SavedComposerPost({ status: "draft" }),
@@ -214,7 +191,6 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         isLiveMode: isLiveMutating(model),
         isSaving: model.savingComposerWorkspaceId === workspace.id,
         previewPlatform: model.composerPreviewPlatform,
-        savedNotice: model.composerSavedNotice,
         ...(model.oauthProviders?.social.threads.locationTaggingEnabled === true
           ? {
               threadsPlaces: {
@@ -244,15 +220,9 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
           model.oauthProviders?.social.youtube.firstCommentEnabled ?? false,
       },
       composerOpen,
-      density: model.publishDensity,
-      displayProps: model.publishDisplayProps,
-      filterQuery: model.filterPopoverQuery,
       onAddQueueSlot: AppMessage.AddedQueueSlot(),
-      onBackFilterCategory: AppMessage.BackedFilterCategory(),
       onBoostPost: publishRowActions.onBoostPost,
       onCalendarStep,
-      onChangeDensity: (density) => AppMessage.ChangedPublishDensity({ density }),
-      onChangeFilterQuery: (query) => AppMessage.ChangedFilterPopoverQuery({ query }),
       onChangePlatformFilter: (filter) => AppMessage.ChangedPublishPlatformFilter({ filter }),
       onChangeQueueSlotDay: (dayOfWeek) => AppMessage.ChangedQueueSlotDay({ dayOfWeek }),
       onChangeQueueSlotTime: (time) => AppMessage.ChangedQueueSlotTime({ time }),
@@ -267,11 +237,9 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       onDeletePost: publishRowActions.onDeletePost,
       onDuplicatePost: publishRowActions.onDuplicatePost,
       onLoadMore: onLoadMorePublishPosts,
-      onOpenFilterCategory: (categoryId) => AppMessage.OpenedFilterCategory({ categoryId }),
       onOpenPost: publishRowActions.onOpenPost,
       onRemoveQueueSlot: (dayOfWeek, time) => AppMessage.RemovedQueueSlot({ dayOfWeek, time }),
       onRequestComposerDismiss: AppMessage.RequestedComposerDismiss(),
-      onResetDisplay: AppMessage.ResetPublishDisplay(),
       onRetryFailedPost: publishRowActions.onRetryFailedPost,
       ...(publishRowActions.onReviewPost !== undefined
         ? { onReviewPost: publishRowActions.onReviewPost }
@@ -280,11 +248,7 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       onSelectCalendarRange: (range) => AppMessage.ChangedCalendarRange({ range }),
       onSelectViewMode: (view) => AppMessage.ChangedPublishViewMode({ view }),
       onShareReviewBatch: AppMessage.OpenedReviewBatchPreview(),
-      onToggleDisplayProp: (propId) => AppMessage.ToggledPublishDisplayProp({ propId }),
-      onToggleFilterBarMenu: (menu: PealFilterBarMenu) => AppMessage.ToggledFilterBarMenu({ menu }),
       onToggleRowMenu: publishRowActions.onToggleRowMenu,
-      onToggleShowPublished: (show) => AppMessage.ToggledPublishShowPublished({ show }),
-      openFilterBarMenu: model.openFilterBarMenu,
       openRowMenuId: model.openRowMenuId,
       pinnedPostId: model.pinnedPublishPostId,
       platformFilter: model.publishPlatformFilter,
@@ -296,7 +260,6 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
       reviewMedia: workspace.reviewMedia ?? EMPTY_MEDIA_ASSETS,
       rowActions: publishRowActions,
       searchQuery: model.publishSearchQuery,
-      showPublished: model.publishShowPublished,
       sort: model.publishSort,
       statusFilter: model.publishStatusFilter,
       timezone: workspace.timezone,
@@ -308,14 +271,14 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
 
   const renderOverview = () =>
     OverviewView(h, {
+      onCreatePost: AppMessage.OpenedNewPost(),
       onOpenAds: AppMessage.NavigatedToSection({ section: "ads" }),
       onOpenAnalytics: AppMessage.NavigatedToSection({ section: "analytics" }),
       onOpenConnections: AppMessage.NavigatedToSettings({ page: "connections" }),
       onOpenPost: (postId) => AppMessage.OpenedPostInComposer({ postId }),
       onOpenPublish: AppMessage.NavigatedToSection({ section: "publish" }),
-      onOpenPublishQueue: AppMessage.ChangedPublishViewMode({ view: "queue" }),
+      onOpenReviews: AppMessage.ChangedPublishViewMode({ view: "queue" }),
       onOpenSecurity: AppMessage.NavigatedToSettings({ page: "security" }),
-      onRevokeReviewBatch: (reviewBatchId) => AppMessage.RevokedReviewBatch({ reviewBatchId }),
       workspace,
     });
 
@@ -362,25 +325,13 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         proposals: workspace.changeProposals,
         tiktokAdsConfigured: isTikTokAdsConfigured(model.oauthProviders),
       }),
-    Analytics: () => {
-      const filteredOrganicMetrics =
-        model.analyticsOriginFilter === "all"
-          ? workspace.organicMetrics
-          : workspace.organicMetrics.filter((row) => row.origin === model.analyticsOriginFilter);
-
-      return AnalyticsView(h, {
+    Analytics: () =>
+      AnalyticsView(h, {
         activeMetric: model.analyticsMetric,
         chartRange: model.chartRange,
-        csvCopied: model.copiedFieldId === "analytics-csv",
-        csvPreviewOpen: model.analyticsCsvOpen,
         hoveredChartIndex: model.hoveredChartIndex,
         isDemoMode: model.isDemoMode || workspace.sampleDataActive,
         metrics: workspace.organicMetrics,
-        onCopyCsv: AppMessage.CopiedValue({
-          fieldId: "analytics-csv",
-          label: "Organic CSV",
-          value: model.analyticsCsvOpen ? buildOrganicCsv(filteredOrganicMetrics) : "",
-        }),
         onDownloadCsv: AppMessage.DownloadedAnalyticsCsv(),
         onHoverChartPoint: (index) => AppMessage.HoveredChartPoint({ index }),
         onLoadMore: onLoadMoreAnalyticsRows,
@@ -388,11 +339,9 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
         onSelectChartRange: (range) => AppMessage.ChangedChartRange({ range }),
         onSelectMetric: (metric) => AppMessage.ChangedAnalyticsMetric({ metric }),
         onSelectOriginFilter: (filter) => AppMessage.ChangedAnalyticsOriginFilter({ filter }),
-        onToggleCsvPreview: AppMessage.ToggledAnalyticsCsvPreview(),
         originFilter: model.analyticsOriginFilter,
         visibleCount: model.analyticsVisibleCount,
-      });
-    },
+      }),
     Connect: () => null,
     Demo: renderOverview,
     Index: renderOverview,
@@ -400,51 +349,30 @@ export const renderMainWorkspaceRoute = (h: Html.H<AppMessage>, ctx: WorkspaceRe
     Login: () => null,
     Media: () =>
       MediaView(h, {
+        actions: mediaActions,
         activeFilter: model.mediaFilter,
-        activeFilterCategory: model.activeFilterCategory,
         assets: workspace.mediaAssets,
-        displayProps: model.mediaDisplayProps,
-        filterQuery: model.filterPopoverQuery,
-        layout: model.mediaLayout,
-        onAttachToComposer: onAttachMediaToComposer,
-        onBackFilterCategory: AppMessage.BackedFilterCategory(),
-        onChangeFilterQuery: (query) => AppMessage.ChangedFilterPopoverQuery({ query }),
-        onChangeLayout: (layout) => AppMessage.ChangedMediaLayout({ layout }),
         onChangeSearch: (query) => AppMessage.ChangedMediaSearch({ query }),
-        onChangeSort: (sort) => AppMessage.ChangedMediaSort({ sort }),
         onClearFilters: AppMessage.ClearedMediaFilters(),
-        onCloseMenus: AppMessage.ClosedOverlays(),
-        onDeleteAsset: onDeleteMediaAsset,
         onLoadMore: onLoadMoreMediaAssets,
-        onOpenFilterCategory: (categoryId) => AppMessage.OpenedFilterCategory({ categoryId }),
         onOpenUploadModal: AppMessage.OpenedModal({ modal: "uploadMedia" }),
-        onResetDisplay: AppMessage.ResetMediaDisplay(),
         onSelectFilter: (filter) => AppMessage.ChangedMediaFilter({ filter }),
-        onToggleDisplayProp: (propId) => AppMessage.ToggledMediaDisplayProp({ propId }),
-        onToggleFilterBarMenu: (menu) => AppMessage.ToggledFilterBarMenu({ menu }),
-        onUpdateAltText: onUpdateMediaAltText,
-        openFilterBarMenu: model.openFilterBarMenu,
+        openRowMenuId: model.openRowMenuId,
         pinnedAssetId: model.pinnedMediaAssetId,
         searchQuery: model.mediaSearch,
-        sort: model.mediaSort,
         visibleCount: model.mediaVisibleCount,
       }),
     NotFound: () =>
-      PealCard(h, {
+      PealEmptyState(h, {
         action: [
           PealButton(h, {
-            children: ["Return to overview"],
+            children: ["Go to Overview"],
             onPress: AppMessage.NavigatedToSection({ section: "overview" }),
-            size: "sm",
-            variant: "primary",
+            variant: "secondary",
           }),
         ],
-        children: [
-          h.p
-            .class("text-sm text-gray-500 dark:text-obsidian-400")
-            .children("Check the URL or use the sidebar to return to your workspace."),
-        ],
-        title: "Route not found",
+        icon: pealIcons.search,
+        title: "This page doesn't exist",
       }),
     OAuthConsent: () => null,
     OnboardingWelcome: () => null,
@@ -490,7 +418,6 @@ export const renderWorkspaceModals = (h: Html.H<AppMessage>, ctx: WorkspaceRende
             AppMessage.ChangedDeleteAccountPassword({ value }),
         }
       : {}),
-    deleteWorkspacePhrase: model.deleteWorkspacePhrase,
     deleteWorkspaceSlugConfirm: model.deleteWorkspaceSlugConfirm,
     hostPrefix: runtimeHostPrefix,
     inviteEmail: model.inviteEmail,
@@ -504,7 +431,6 @@ export const renderWorkspaceModals = (h: Html.H<AppMessage>, ctx: WorkspaceRende
     onChangeBlueskyAppPassword: (value) => AppMessage.ChangedBlueskyAppPassword({ value }),
     onChangeBlueskyIdentifier: (value) => AppMessage.ChangedBlueskyIdentifier({ value }),
     onChangeDeleteAccountConfirm: (value) => AppMessage.ChangedDeleteAccountConfirm({ value }),
-    onChangeDeleteWorkspacePhrase: (value) => AppMessage.ChangedDeleteWorkspacePhrase({ value }),
     onChangeDeleteWorkspaceSlug: (value) => AppMessage.ChangedDeleteWorkspaceSlug({ value }),
     onChangeInviteEmail: (email) => AppMessage.ChangedInviteEmail({ email }),
     onChangeInviteRole: (role) => AppMessage.ChangedInviteRole({ role }),
@@ -514,8 +440,6 @@ export const renderWorkspaceModals = (h: Html.H<AppMessage>, ctx: WorkspaceRende
     onChangeOAuthRedirectUri: (uri) => AppMessage.ChangedNewOAuthRedirectUri({ uri }),
     onChangeTwoFactorSetupCode: (value) => AppMessage.ChangedTwoFactorSetupCode({ value }),
     onChangeUploadAltText: (value) => AppMessage.ChangedUploadAltText({ value }),
-    onChangeUploadFilename: (value) => AppMessage.ChangedUploadFilename({ value }),
-    onChangeUploadMediaType: (contentType) => AppMessage.ChangedUploadMediaType({ contentType }),
     onChangeWebhookUrl: (url) => AppMessage.ChangedNewWebhookUrl({ url }),
     onChangeWithdrawEmail: (value) => AppMessage.ChangedWithdrawEmail({ value }),
     onChangeWithdrawName: (value) => AppMessage.ChangedWithdrawName({ value }),
@@ -538,7 +462,6 @@ export const renderWorkspaceModals = (h: Html.H<AppMessage>, ctx: WorkspaceRende
         platform,
       }),
     onCopyValue: (fieldId, label, value) => AppMessage.CopiedValue({ fieldId, label, value }),
-    onOpenClientConnectPreview: AppMessage.OpenedClientConnectPreview(),
     onPickUploadFile: AppMessage.PickedUploadFile(),
     onResetClientConnectLink: AppMessage.ResetClientConnectLink(),
     onSelectApiKeyPreset: (preset) => AppMessage.SelectedApiKeyPreset({ preset }),
@@ -560,7 +483,6 @@ export const renderWorkspaceModals = (h: Html.H<AppMessage>, ctx: WorkspaceRende
     twoFactorTotpUri: model.pendingMfaTotpUri,
     uploadAltText: model.uploadAltText,
     uploadFilename: model.uploadFilename,
-    uploadMediaType: model.uploadMediaType,
     webhookEvents: model.newWebhookEvents,
     webhookUrl: model.newWebhookUrl,
     withdrawConsumerEmail: model.withdrawConsumerEmail,

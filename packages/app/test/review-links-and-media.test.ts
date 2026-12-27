@@ -94,7 +94,7 @@ describe("review links hold a bounded number of posts", () => {
         story.resolve(
           CreateReviewBatchCommand.make({
             postIds,
-            title: `${workspace.name} Review Batch`,
+            title: `Posts from ${workspace.name}`,
             workspaceId: workspace.id,
           }),
           {
@@ -107,7 +107,7 @@ describe("review links hold a bounded number of posts", () => {
             ok: true,
           },
         );
-        assert.strictEqual(story.model.toasts.at(-1)?.title, "Review link created & copied");
+        assert.strictEqual(story.model.toasts.at(-1)?.title, "Review link copied");
       });
     }),
   );
@@ -131,8 +131,28 @@ describe("invitations go to one address", () => {
           );
         }
 
-        story.send(AppMessage.ChangedInviteEmail({ email: " dana@client.example " }));
+        const invite = InviteMemberCommand.make({
+          email: "dana@client.example",
+          role: story.model.inviteRole,
+          workspaceId: workspace.id,
+        });
+        story.send(AppMessage.ChangedInviteEmail({ email: "dana@client.example" }));
         story.send(AppMessage.InvitedMember());
+        assert.isTrue(story.model.modalSubmitting);
+
+        story.resolve(invite, { error: "Your role doesn't allow this.", ok: false, status: 403 });
+        assert.strictEqual(story.model.toasts.at(-1)?.title, "Invitation not sent");
+        assert.strictEqual(story.model.activeModal, "inviteMember");
+        assert.strictEqual(story.model.inviteEmail, "dana@client.example");
+        story.resolve(HydrateWorkspaceCommand, {
+          error: null,
+          failedSections: [],
+          loadedSections: [],
+          workspace,
+        });
+
+        story.send(AppMessage.InvitedMember());
+        story.resolve(invite, { data: { invitationId: "inv_1" }, ok: true });
         assert.strictEqual(story.model.activeModal, "none");
         // The daily mail limit can hold the mail back, so nothing here says it was sent.
         assert.strictEqual(
@@ -140,14 +160,6 @@ describe("invitations go to one address", () => {
           "Invitation created for dana@client.example",
         );
         assert.include(story.model.toasts.at(-1)?.description, "copy the link");
-        story.resolve(
-          InviteMemberCommand.make({
-            email: "dana@client.example",
-            role: story.model.inviteRole,
-            workspaceId: workspace.id,
-          }),
-          { data: { invitationId: "inv_1" }, ok: true },
-        );
         const { account } = story.model.snapshot;
         story.resolve(
           HydrateWorkspaceCommand.make({

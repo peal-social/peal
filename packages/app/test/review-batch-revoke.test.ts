@@ -24,15 +24,10 @@ const screens = [
     path: "/northstar/publish?view=queue",
     route: AppRoute.Publish({ params: { workspace: "northstar" }, search: { view: "queue" } }),
   },
-  {
-    name: "Overview",
-    path: "/northstar",
-    route: AppRoute.WorkspaceIndex({ params: { workspace: "northstar" } }),
-  },
 ];
 
 const reviewBatchId = "rvb_shared";
-const revokeButton = HtmlLocator.role("button", { name: "Revoke" });
+const revokeButton = HtmlLocator.role("button", { name: /^Revoke/u });
 
 /** The app with one review batch, and its page as a scene that says which batch it was asked to revoke. */
 const openScreen = ({ path, route }: (typeof screens)[number], status: BatchStatus) =>

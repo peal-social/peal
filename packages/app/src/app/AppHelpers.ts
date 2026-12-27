@@ -196,22 +196,14 @@ export const isMemberRole = (value: string): value is SampleTeamMember["role"] =
 
 export const hasOpenOverlay = (model: {
   readonly commandPaletteOpen: boolean;
-  readonly identityMediaMenuOpen: boolean;
   readonly mobileMenuOpen?: boolean;
-  readonly openFilterBarMenu: string | null;
   readonly openRowMenuId: string | null;
-  readonly userMenuOpen: boolean;
-  readonly welcomeHelpOpen: boolean;
   readonly workspaceMenuOpen: boolean;
 }): boolean =>
   model.commandPaletteOpen ||
-  model.identityMediaMenuOpen ||
   model.mobileMenuOpen === true ||
-  model.openFilterBarMenu !== null ||
   model.openRowMenuId !== null ||
-  model.userMenuOpen ||
-  model.workspaceMenuOpen ||
-  model.welcomeHelpOpen;
+  model.workspaceMenuOpen;
 
 export const sanitizeSlug = (raw: string): string =>
   raw
@@ -244,7 +236,6 @@ export const modalClosePatch = {
   checkoutTermsAccepted: false,
   deleteAccountConfirm: "",
   deleteAccountPassword: "",
-  deleteWorkspacePhrase: "",
   deleteWorkspaceSlugConfirm: "",
   inviteEmail: "",
   newApiKeyName: "",
@@ -270,16 +261,10 @@ export const modalClosePatch = {
 };
 
 export const overlayClosePatch = {
-  activeFilterCategory: null,
   commandPaletteOpen: false,
   commandQuery: "",
-  filterPopoverQuery: "",
-  identityMediaMenuOpen: false,
   mobileMenuOpen: false,
-  openFilterBarMenu: null,
   openRowMenuId: null,
-  userMenuOpen: false,
-  welcomeHelpOpen: false,
   workspaceMenuOpen: false,
 };
 
@@ -289,6 +274,7 @@ export const copyTextSafely = (text: string): void => {
   }
 };
 
+/** One toast at a time: a new one replaces the last, so they never pile up over the page. A warning or an error stays until its time is up. */
 export const appendToast = (
   toasts: readonly PealToastItem[],
   seq: number,
@@ -296,7 +282,7 @@ export const appendToast = (
   tone: PealToastTone = "success",
   description?: string,
 ): readonly PealToastItem[] => [
-  ...toasts.slice(-2),
+  ...toasts.filter(({ tone }) => tone === "danger" || tone === "warning").slice(-1),
   {
     ...(description !== undefined ? { description } : {}),
     id: `toast_${String(seq)}`,
@@ -566,20 +552,6 @@ export const isSettingsRoute = (route: AppRoute): boolean =>
     WorkspaceIndex: () => false,
   });
 
-export const toggleDisplayProp = (current: readonly string[], propId: string): readonly string[] =>
-  current.includes(propId) ? current.filter((item) => item !== propId) : [...current, propId];
-
-export const isFilterableRoute = (route: AppRoute): boolean =>
-  route._tag === "Publish" ||
-  route._tag === "Index" ||
-  route._tag === "Demo" ||
-  route._tag === "WorkspaceIndex" ||
-  route._tag === "Media" ||
-  route._tag === "SettingsConnections" ||
-  route._tag === "SettingsMembers" ||
-  route._tag === "SettingsSecurity" ||
-  route._tag === "SettingsLogs";
-
 export const navIdOfRoute = (route: AppRoute): PealNavId =>
   AppRoute.match(route, {
     AccountSettings: (): PealNavId => "settings",
@@ -654,18 +626,6 @@ export const settingsNavIdOfRoute = (route: AppRoute): PealSettingsNavId | undef
 export const isOverviewRoute = (route: AppRoute): boolean =>
   route._tag === "Index" || route._tag === "Demo" || route._tag === "WorkspaceIndex";
 
-const countLabel = (count: number, singular: string): string =>
-  `${String(count)} ${count === 1 ? singular : `${singular}s`}`;
-
-/** One line under the page title that sums up the workspace on its home. */
-export const pageDescriptionOfRoute = (
-  route: AppRoute,
-  workspace: SampleWorkspace,
-): string | undefined =>
-  isOverviewRoute(route)
-    ? `${countLabel(workspace.connections.length, "channel")} · ${countLabel((workspace.queueSlots ?? []).length, "weekly queue slot")} · ${workspace.timezone}`
-    : undefined;
-
 export const pageTitleOfRoute = (route: AppRoute): string =>
   AppRoute.match(route, {
     AccountSettings: () => "General",
@@ -685,7 +645,7 @@ export const pageTitleOfRoute = (route: AppRoute): string =>
     OnboardingWelcome: () => "Welcome",
     Publish: () => "Publish",
     PublishNew: () => "New post",
-    PublishPost: () => "Edit post",
+    PublishPost: () => "Post",
     Review: () => "Review",
     SettingsApiKeys: () => "API Keys",
     SettingsBilling: () => "Billing",
@@ -740,7 +700,7 @@ const settingsPusher: Readonly<
 export const pushSettingsPage = (page: PealSettingsNavId, workspaceAddress: string) =>
   settingsPusher[page](workspaceAddress).pipe(Command.asNoop);
 
-export const planShortName: Readonly<Record<PlanTier, string>> = {
+const planShortName: Readonly<Record<PlanTier, string>> = {
   agency: "Agency",
   free: "Free",
   pro: "Pro",

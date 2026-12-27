@@ -62,7 +62,7 @@ export const PealActionMenu = <M>(h: Html.H<M>, options: PealActionMenuOptions<M
               })
               .class(
                 cx(
-                  "inline-flex h-7 w-7 items-center justify-center rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                  "inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
                   options.open
                     ? "border-border bg-muted text-foreground"
                     : "border-transparent text-muted-foreground hover:border-border hover:bg-muted hover:text-foreground",
@@ -79,7 +79,7 @@ export const PealActionMenu = <M>(h: Html.H<M>, options: PealActionMenuOptions<M
                   "data-slot": "menu-popup",
                 })
                 .class(
-                  "min-w-44 max-w-64 overflow-hidden rounded-2xl border border-gray-200 bg-white p-1 shadow-xl shadow-black/10 outline-none dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/60",
+                  "min-w-44 max-w-64 overflow-hidden rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl outline-none dark:border-obsidian-700 dark:bg-obsidian-800",
                 ),
             )
             .children(
@@ -90,13 +90,13 @@ export const PealActionMenu = <M>(h: Html.H<M>, options: PealActionMenuOptions<M
                       .attr("data-slot", "menu-item")
                       .class(
                         cx(
-                          "flex w-full items-center rounded-lg px-2.5 py-1.5 text-left text-xs font-medium select-none transition-colors outline-none",
+                          "flex w-full items-center rounded-md px-2 py-1.5 text-left text-[13px] select-none transition-colors outline-none",
                           item.disabled === true
                             ? "cursor-not-allowed opacity-45"
                             : "cursor-pointer",
                           item.danger === true
                             ? "text-red-700 hover:bg-red-50 data-[highlighted]:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40 dark:data-[highlighted]:bg-red-950/40"
-                            : "text-foreground hover:bg-muted data-[highlighted]:bg-muted",
+                            : "text-foreground hover:bg-gray-100 data-[highlighted]:bg-gray-100 dark:hover:bg-obsidian-700 dark:data-[highlighted]:bg-obsidian-700",
                         ),
                       ),
                     value: item.id,

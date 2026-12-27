@@ -1694,7 +1694,7 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
               }),
             );
             emailStory.resolve(
-              AppNavigation.Publish.replace({ params: { workspace: ws.slug } }),
+              AppNavigation.WorkspaceIndex.replace({ params: { workspace: ws.slug } }),
               "navigated",
             );
             assert.equal(emailStory.model.analyticsConsent, "unavailable");

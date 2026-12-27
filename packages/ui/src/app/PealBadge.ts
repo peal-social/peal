@@ -17,17 +17,15 @@ export interface PealBadgeOptions {
   readonly className?: string;
   readonly key?: string;
   readonly label: string;
-  readonly pill?: boolean;
   readonly tone?: PealBadgeTone;
 }
 
-/** Status / Pill chip styled with Peal Blue, Lavender, and Yellow tones. */
+/** Small state chip. Leave it out when the state is the normal one. */
 export const PealBadge = <M>(h: Html.H<M>, options: PealBadgeOptions) => {
   const tone = options.tone ?? "neutral";
   const span = h.span.class(
     cx(
-      "inline-flex w-fit items-center justify-center px-2 py-0.5 text-xs font-medium leading-tight whitespace-nowrap tabular-nums",
-      options.pill === true ? "rounded-full" : "rounded-[0.5em]",
+      "inline-flex w-fit items-center justify-center rounded-[0.5em] px-[0.5em] py-[0.2em] text-xs whitespace-nowrap tabular-nums",
       toneClasses[tone],
       options.className,
     ),

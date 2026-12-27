@@ -322,8 +322,9 @@ describe("Coming back to the sign-in page", () => {
         },
       );
 
-      scene.expect(Locator.text("Account created. Check your inbox")).toExist();
-      scene.expect(HtmlLocator.role("button", { name: "Create account" })).toExist();
+      scene.expect(HtmlLocator.role("heading", { name: "Check your email" })).toExist();
+      scene.expect(HtmlLocator.role("button", { name: "Create account" })).toBeAbsent();
+      scene.expect(HtmlLocator.role("button", { name: "Sign in" })).toExist();
     }).pipe(Effect.scoped),
   );
 
@@ -336,7 +337,10 @@ describe("Coming back to the sign-in page", () => {
       );
       scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
       scene.resolve(LoadBrowserSessionCommand.make({}), signedIn);
-      scene.resolve(AppNavigation.Publish.replace({ params: { workspace: "own" } }), "navigated");
+      scene.resolve(
+        AppNavigation.WorkspaceIndex.replace({ params: { workspace: "own" } }),
+        "navigated",
+      );
       scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
       scene.expect(Locator.text("You're signed in as personal@peal.example")).toExist();
@@ -453,7 +457,7 @@ describe("SAML settings", () => {
       }).pipe(Effect.provide(appLayer(`/${slug}/settings/security`)));
       scene.loaded("persistedWorkspace", snapshot);
 
-      scene.expect(HtmlLocator.role("switch", { name: /^Allow sign-in with SAML/u })).toExist();
+      scene.expect(HtmlLocator.role("switch", { name: /^Sign in with SAML/u })).toExist();
       scene.expect(Locator.text("Require workspace members")).toBeAbsent();
       scene.expect(Locator.text("enforce")).toBeAbsent();
     }).pipe(Effect.scoped),

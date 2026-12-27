@@ -35,52 +35,37 @@ const connectionsScene = (workspace: SampleWorkspace, serverBillingEnabled = tru
       update: { Noop: ($) => $.model },
       view: (h) =>
         WorkspaceConnectionsSettingsView(h, {
-          activeFilterCategory: null,
-          displayProps: ["handle", "health"],
-          filterQuery: "",
           healthFilter: "all",
-          onBackFilterCategory: noop(),
-          onChangeFilterQuery: noop,
           onChangeHealthFilter: noop,
           onChangePlatformFilter: noop,
           onChangeSearch: noop,
-          onChangeSort: noop,
           onClearFilters: noop(),
           onCloseMenus: noop(),
-          onCopyHandle: noop,
           onDisconnectConnection: noop,
           onOpenAddConnectionModal: noop(),
-          onOpenFilterCategory: noop,
           onReconnectConnection: noop,
-          onResetDisplay: noop(),
           onResumeConnections: noop,
           onSeePlans: noop(),
-          onToggleDisplayProp: noop,
-          onToggleFilterBarMenu: noop,
-          onToggleOnlyExpiring: noop,
           onToggleRowMenu: noop,
           onToggleXAnalyticsOptIn: noop,
-          onlyExpiring: false,
-          openFilterBarMenu: null,
-          openRowMenuId: null,
+          openRowMenuId: "conn-conn_x",
           platformFilter: "all",
           searchQuery: "",
           serverBillingEnabled,
-          sort: "name",
           workspace,
         }),
     }),
     {},
   );
 
-const xStats = HtmlLocator.role("switch");
-const reason = Locator.text("Needs a paid plan or your own X app");
+const xStats = HtmlLocator.role("menuitem", { name: /X stats/u });
+const reason = Locator.text("X stats need a paid plan or your own X app");
 
 describe("X stats switch", () => {
   it.effect("can't be turned on where the plan has no X posts, and says why", () =>
     Effect.gen(function* () {
       const scene = yield* connectionsScene(workspaceWith({}));
-      scene.expect(xStats).toBeDisabled();
+      scene.expect(xStats).toHaveAttribute("aria-disabled", "true");
       scene.expect(reason).toExist();
     }),
   );
@@ -93,7 +78,7 @@ describe("X stats switch", () => {
           connections: connections.map((connection) => ({ ...connection, xAnalyticsOptIn: true })),
         }),
       );
-      scene.expect(xStats).toBeDisabled(false);
+      scene.expect(xStats).toHaveAttribute("aria-disabled", false);
     }),
   );
 
@@ -108,7 +93,7 @@ describe("X stats switch", () => {
         { concurrency: 1 },
       );
       for (const scene of scenes) {
-        scene.expect(xStats).toBeDisabled(false);
+        scene.expect(xStats).toHaveAttribute("aria-disabled", false);
         scene.expect(reason).toBeAbsent();
       }
     }),

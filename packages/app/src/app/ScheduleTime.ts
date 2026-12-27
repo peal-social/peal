@@ -1,8 +1,10 @@
+import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
 
 const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 type WeekdayShort = (typeof WEEKDAY_NAMES)[number];
@@ -466,7 +468,7 @@ export const validateScheduleForPublish = (input: {
 
   const resolvedNow = input.nowMs ?? Effect.runSync(Clock.currentTimeMillis);
   if (DateTime.toEpochMillis(utc) <= resolvedNow) {
-    return { message: "Scheduled time must be in the future.", ok: false };
+    return { message: "Pick a time in the future.", ok: false };
   }
 
   return { isoUtc: DateTime.formatIso(utc), ok: true, utc };
@@ -516,6 +518,11 @@ const getSupportedIanaTimeZones = (): readonly string[] => {
 
   return cachedSupportedTimeZones;
 };
+
+/** The time zone a new workspace starts in: the one this device is set to, or UTC. */
+export const deviceTimeZone = (
+  reported: string = new Intl.DateTimeFormat().resolvedOptions().timeZone,
+): string => (Schema.is(TimeZone)(reported) ? reported : "UTC");
 
 /**
  * Returns the full IANA time zone list for the workspace timezone `<select>`,

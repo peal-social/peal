@@ -408,7 +408,13 @@ describe("Publishing & Reviews models", () => {
           }),
         ),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
-        Story.view(WorkspacePosts, wsId, (view) => view.posts[postId]?.status === "published"),
+        Story.view(
+          WorkspacePosts,
+          wsId,
+          (view) =>
+            view.posts[postId]?.status === "published" &&
+            view.posts[postId]?.targets?.[0]?.permalink === "https://tiktok.com/@peal/video/123",
+        ),
       );
     },
   );

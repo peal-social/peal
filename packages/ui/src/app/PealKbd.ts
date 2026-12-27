@@ -1,7 +1,7 @@
 import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
 
-export interface PealKbdOptions {
+interface PealKbdOptions {
   readonly className?: string;
   readonly keys: string;
 }

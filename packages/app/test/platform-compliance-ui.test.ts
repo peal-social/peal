@@ -277,7 +277,6 @@ describe("Platform compliance UI and branding invariants", () => {
               onTogglePlatform: () => ProbeMessage.Noop(),
               onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
               previewPlatform: "tiktok",
-              savedNotice: null,
               tiktokCreatorInfo: {
                 canPost: true,
                 commentDisabled: true,
@@ -320,8 +319,6 @@ describe("Platform compliance UI and branding invariants", () => {
             AnalyticsView(h, {
               activeMetric: "impressions",
               chartRange: "7d",
-              csvCopied: false,
-              csvPreviewOpen: false,
               hoveredChartIndex: null,
               metrics: [
                 {
@@ -337,12 +334,11 @@ describe("Platform compliance UI and branding invariants", () => {
                   views: 12000,
                 },
               ],
-              onCopyCsv: ProbeMessage.Noop(),
+              onDownloadCsv: ProbeMessage.Noop(),
               onHoverChartPoint: () => ProbeMessage.Noop(),
               onSelectChartRange: () => ProbeMessage.Noop(),
               onSelectMetric: () => ProbeMessage.Noop(),
               onSelectOriginFilter: () => ProbeMessage.Noop(),
-              onToggleCsvPreview: ProbeMessage.Noop(),
               originFilter: "all",
             }),
         });
@@ -389,16 +385,13 @@ describe("Platform compliance UI and branding invariants", () => {
             AnalyticsView(h, {
               activeMetric: "impressions",
               chartRange: "7d",
-              csvCopied: false,
-              csvPreviewOpen: false,
               hoveredChartIndex: null,
               metrics: mixedMetrics,
-              onCopyCsv: ProbeMessage.Noop(),
+              onDownloadCsv: ProbeMessage.Noop(),
               onHoverChartPoint: () => ProbeMessage.Noop(),
               onSelectChartRange: () => ProbeMessage.Noop(),
               onSelectMetric: () => ProbeMessage.Noop(),
               onSelectOriginFilter: () => ProbeMessage.Noop(),
-              onToggleCsvPreview: ProbeMessage.Noop(),
               originFilter: "all",
             }),
         });
@@ -431,10 +424,7 @@ describe("Platform compliance UI and branding invariants", () => {
 
         const connectHtml = yield* HtmlServer.renderToHtml(ClientConnectProbe, {});
         assert.include(connectHtml.html, "Continue with TikTok");
-        assert.include(
-          connectHtml.html,
-          "Connects in read-only mode (0 spend caps in account currency)",
-        );
+        assert.include(connectHtml.html, "Read-only until an owner allows changes");
         assert.notInclude(connectHtml.html, "$0 caps");
         assert.include(connectHtml.html, "https://peal.social/legal/terms-of-service");
         assert.include(connectHtml.html, "https://peal.social/legal/privacy-policy");
@@ -657,7 +647,6 @@ describe("Platform compliance UI and branding invariants", () => {
                 apiKeyScopes: [],
                 copiedFieldId: null,
                 deleteAccountConfirm: "",
-                deleteWorkspacePhrase: "",
                 deleteWorkspaceSlugConfirm: "",
                 inviteEmail: "",
                 inviteRole: "editor",
@@ -667,7 +656,6 @@ describe("Platform compliance UI and branding invariants", () => {
                 oauthRedirectUri: "",
                 onChangeApiKeyName: () => ProbeMessage.Noop(),
                 onChangeDeleteAccountConfirm: () => ProbeMessage.Noop(),
-                onChangeDeleteWorkspacePhrase: () => ProbeMessage.Noop(),
                 onChangeDeleteWorkspaceSlug: () => ProbeMessage.Noop(),
                 onChangeInviteEmail: () => ProbeMessage.Noop(),
                 onChangeInviteRole: () => ProbeMessage.Noop(),
@@ -676,8 +664,6 @@ describe("Platform compliance UI and branding invariants", () => {
                 onChangeOAuthAppName: () => ProbeMessage.Noop(),
                 onChangeOAuthRedirectUri: () => ProbeMessage.Noop(),
                 onChangeUploadAltText: () => ProbeMessage.Noop(),
-                onChangeUploadFilename: () => ProbeMessage.Noop(),
-                onChangeUploadMediaType: () => ProbeMessage.Noop(),
                 onChangeWebhookUrl: () => ProbeMessage.Noop(),
                 onClose: ProbeMessage.Noop(),
                 onConfirmCancelPlan: ProbeMessage.Noop(),
@@ -685,7 +671,6 @@ describe("Platform compliance UI and branding invariants", () => {
                 onConfirmDeleteWorkspace: ProbeMessage.Noop(),
                 onConnectPlatform: () => ProbeMessage.Noop(),
                 onCopyValue: () => ProbeMessage.Noop(),
-                onOpenClientConnectPreview: ProbeMessage.Noop(),
                 onResetClientConnectLink: ProbeMessage.Noop(),
                 onSelectApiKeyPreset: () => ProbeMessage.Noop(),
                 onSubmitCreateApiKey: ProbeMessage.Noop(),
@@ -701,7 +686,6 @@ describe("Platform compliance UI and branding invariants", () => {
                 revealTokenValue: "",
                 uploadAltText: "",
                 uploadFilename: "",
-                uploadMediaType: "image/png",
                 webhookEvents: [],
                 webhookUrl: "",
                 workspace: scaleOverLimitWorkspace,
@@ -730,7 +714,6 @@ describe("Platform compliance UI and branding invariants", () => {
                 apiKeyScopes: [],
                 copiedFieldId: null,
                 deleteAccountConfirm: "",
-                deleteWorkspacePhrase: "",
                 deleteWorkspaceSlugConfirm: "",
                 inviteEmail: "",
                 inviteRole: "editor",
@@ -740,7 +723,6 @@ describe("Platform compliance UI and branding invariants", () => {
                 oauthRedirectUri: "",
                 onChangeApiKeyName: () => ProbeMessage.Noop(),
                 onChangeDeleteAccountConfirm: () => ProbeMessage.Noop(),
-                onChangeDeleteWorkspacePhrase: () => ProbeMessage.Noop(),
                 onChangeDeleteWorkspaceSlug: () => ProbeMessage.Noop(),
                 onChangeInviteEmail: () => ProbeMessage.Noop(),
                 onChangeInviteRole: () => ProbeMessage.Noop(),
@@ -749,8 +731,6 @@ describe("Platform compliance UI and branding invariants", () => {
                 onChangeOAuthAppName: () => ProbeMessage.Noop(),
                 onChangeOAuthRedirectUri: () => ProbeMessage.Noop(),
                 onChangeUploadAltText: () => ProbeMessage.Noop(),
-                onChangeUploadFilename: () => ProbeMessage.Noop(),
-                onChangeUploadMediaType: () => ProbeMessage.Noop(),
                 onChangeWebhookUrl: () => ProbeMessage.Noop(),
                 onChangeWithdrawEmail: () => ProbeMessage.Noop(),
                 onChangeWithdrawName: () => ProbeMessage.Noop(),
@@ -761,7 +741,6 @@ describe("Platform compliance UI and branding invariants", () => {
                 onConfirmWithdrawContract: ProbeMessage.Noop(),
                 onConnectPlatform: () => ProbeMessage.Noop(),
                 onCopyValue: () => ProbeMessage.Noop(),
-                onOpenClientConnectPreview: ProbeMessage.Noop(),
                 onResetClientConnectLink: ProbeMessage.Noop(),
                 onSelectApiKeyPreset: () => ProbeMessage.Noop(),
                 onSubmitCreateApiKey: ProbeMessage.Noop(),
@@ -777,7 +756,6 @@ describe("Platform compliance UI and branding invariants", () => {
                 revealTokenValue: "",
                 uploadAltText: "",
                 uploadFilename: "",
-                uploadMediaType: "image/png",
                 webhookEvents: [],
                 webhookUrl: "",
                 withdrawConsumerEmail: "claire@example.com",
@@ -810,7 +788,6 @@ describe("Platform compliance UI and branding invariants", () => {
                 apiKeyScopes: [],
                 copiedFieldId: null,
                 deleteAccountConfirm: "",
-                deleteWorkspacePhrase: "",
                 deleteWorkspaceSlugConfirm: "",
                 inviteEmail: "",
                 inviteRole: "editor",
@@ -820,7 +797,6 @@ describe("Platform compliance UI and branding invariants", () => {
                 oauthRedirectUri: "",
                 onChangeApiKeyName: () => ProbeMessage.Noop(),
                 onChangeDeleteAccountConfirm: () => ProbeMessage.Noop(),
-                onChangeDeleteWorkspacePhrase: () => ProbeMessage.Noop(),
                 onChangeDeleteWorkspaceSlug: () => ProbeMessage.Noop(),
                 onChangeInviteEmail: () => ProbeMessage.Noop(),
                 onChangeInviteRole: () => ProbeMessage.Noop(),
@@ -829,8 +805,6 @@ describe("Platform compliance UI and branding invariants", () => {
                 onChangeOAuthAppName: () => ProbeMessage.Noop(),
                 onChangeOAuthRedirectUri: () => ProbeMessage.Noop(),
                 onChangeUploadAltText: () => ProbeMessage.Noop(),
-                onChangeUploadFilename: () => ProbeMessage.Noop(),
-                onChangeUploadMediaType: () => ProbeMessage.Noop(),
                 onChangeWebhookUrl: () => ProbeMessage.Noop(),
                 onClose: ProbeMessage.Noop(),
                 onConfirmCancelPlan: ProbeMessage.Noop(),
@@ -838,7 +812,6 @@ describe("Platform compliance UI and branding invariants", () => {
                 onConfirmDeleteWorkspace: ProbeMessage.Noop(),
                 onConnectPlatform: () => ProbeMessage.Noop(),
                 onCopyValue: () => ProbeMessage.Noop(),
-                onOpenClientConnectPreview: ProbeMessage.Noop(),
                 onResetClientConnectLink: ProbeMessage.Noop(),
                 onSelectApiKeyPreset: () => ProbeMessage.Noop(),
                 onSubmitCreateApiKey: ProbeMessage.Noop(),
@@ -854,7 +827,6 @@ describe("Platform compliance UI and branding invariants", () => {
                 revealTokenValue: "",
                 uploadAltText: "",
                 uploadFilename: "",
-                uploadMediaType: "image/png",
                 webhookEvents: [],
                 webhookUrl: "",
                 workspace: { ...paidWorkspace, billingPeriodEnd: "2027-01-15" },
@@ -886,7 +858,6 @@ describe("Platform compliance UI and branding invariants", () => {
                   apiKeyScopes: [],
                   copiedFieldId: null,
                   deleteAccountConfirm: "",
-                  deleteWorkspacePhrase: "",
                   deleteWorkspaceSlugConfirm: "",
                   inviteEmail: "",
                   inviteRole: "editor",
@@ -896,7 +867,6 @@ describe("Platform compliance UI and branding invariants", () => {
                   oauthRedirectUri: "",
                   onChangeApiKeyName: () => ProbeMessage.Noop(),
                   onChangeDeleteAccountConfirm: () => ProbeMessage.Noop(),
-                  onChangeDeleteWorkspacePhrase: () => ProbeMessage.Noop(),
                   onChangeDeleteWorkspaceSlug: () => ProbeMessage.Noop(),
                   onChangeInviteEmail: () => ProbeMessage.Noop(),
                   onChangeInviteRole: () => ProbeMessage.Noop(),
@@ -905,8 +875,6 @@ describe("Platform compliance UI and branding invariants", () => {
                   onChangeOAuthAppName: () => ProbeMessage.Noop(),
                   onChangeOAuthRedirectUri: () => ProbeMessage.Noop(),
                   onChangeUploadAltText: () => ProbeMessage.Noop(),
-                  onChangeUploadFilename: () => ProbeMessage.Noop(),
-                  onChangeUploadMediaType: () => ProbeMessage.Noop(),
                   onChangeWebhookUrl: () => ProbeMessage.Noop(),
                   onClose: ProbeMessage.Noop(),
                   onConfirmCancelPlan: ProbeMessage.Noop(),
@@ -914,7 +882,6 @@ describe("Platform compliance UI and branding invariants", () => {
                   onConfirmDeleteWorkspace: ProbeMessage.Noop(),
                   onConnectPlatform: () => ProbeMessage.Noop(),
                   onCopyValue: () => ProbeMessage.Noop(),
-                  onOpenClientConnectPreview: ProbeMessage.Noop(),
                   onResetClientConnectLink: ProbeMessage.Noop(),
                   onSelectApiKeyPreset: () => ProbeMessage.Noop(),
                   onSubmitCreateApiKey: ProbeMessage.Noop(),
@@ -930,7 +897,6 @@ describe("Platform compliance UI and branding invariants", () => {
                   revealTokenValue: "",
                   uploadAltText: "",
                   uploadFilename: "",
-                  uploadMediaType: "image/png",
                   webhookEvents: [],
                   webhookUrl: "",
                   workspace: ws,
@@ -989,7 +955,6 @@ describe("Platform compliance UI and branding invariants", () => {
               onTogglePlatform: () => ProbeMessage.Noop(),
               onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
               previewPlatform: "tiktok",
-              savedNotice: null,
               tiktokCreatorInfo: null,
               tiktokCreatorInfoError: "TikTok API timeout",
               tiktokCreatorInfoStatus: "error",
@@ -1134,9 +1099,8 @@ describe("Platform compliance UI and branding invariants", () => {
           story.send(AppMessage.SelectedWorkspace({ workspaceId: "ws_tt_b" }));
           story.loaded("persistedWorkspace", story.model.snapshot);
           story.resolve(
-            AppNavigation.Publish.push({
+            AppNavigation.WorkspaceIndex.push({
               params: { workspace: "beta" },
-              search: { view: "list" },
             }),
             "navigated",
           );
@@ -1303,7 +1267,7 @@ describe("Platform compliance UI and branding invariants", () => {
                 reviewerName: "",
                 showLegalLinks,
                 token: "tok_review_1",
-                workspaceName: "Northstar Studio",
+                title: "Northstar Studio",
               }),
           });
 
@@ -1332,7 +1296,6 @@ describe("Platform compliance UI and branding invariants", () => {
               InviteAcceptView(h, {
                 authenticated: false,
                 error: null,
-                invitationSlug: "inv_northstar",
                 onAccept: ProbeMessage.Noop(),
                 onGoToLogin: ProbeMessage.Noop(),
                 showLegalLinks,

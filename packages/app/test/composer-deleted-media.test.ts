@@ -54,7 +54,6 @@ const ComposerWithDeletedFile = Html.component({
       onTogglePlatform: () => Message.Noop(),
       onToggleXLinkCapConfirmed: () => Message.Noop(),
       previewPlatform: null,
-      savedNotice: null,
       timeZone: "UTC",
       xLinkPostsBlockedOnCloud: false,
     }),

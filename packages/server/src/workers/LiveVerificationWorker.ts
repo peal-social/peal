@@ -14,6 +14,7 @@ import type { ScheduledJobRecord } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { takeOwnerMail } from "../mail/UserMail.ts";
+import { workspaceDisplayName } from "../mail/WorkspaceDisplayName.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 import { LiveVerificationPayloadSchema } from "./PostDispatchWorker.ts";
 import {
@@ -670,7 +671,7 @@ export const runLiveVerificationOnce = (
                     kind: "postPublishFailed",
                     postPreview: `Live verification flagged ${externalPostId}`,
                     postUrl,
-                    workspaceName: payload.workspaceId,
+                    workspaceName: yield* workspaceDisplayName(payload.workspaceId),
                   },
                   idempotencyKey: compositeKey(
                     "live-verify-restricted",

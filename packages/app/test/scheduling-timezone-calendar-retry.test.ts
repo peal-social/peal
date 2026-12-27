@@ -19,6 +19,7 @@ import { App, AppMessage } from "../src/App.ts";
 import { parseLogTimestampMs, postToDraft } from "../src/app/AppHelpers.ts";
 import {
   dayOfWeekInZone,
+  deviceTimeZone,
   formatDateTimeInZone,
   localDateTimeInputToIsoUtc,
   nextOpenQueueSlot,
@@ -231,6 +232,11 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
     assert.equal(tLate, Date.UTC(2026, 11, 15, 19, 5, 42));
     assert.isBelow(tMorning, tAfternoonPm);
     assert.isBelow(tAfternoonPm, tLate);
+  });
+
+  it("starts a new workspace in the device's time zone, or UTC when the device names none", () => {
+    expect(deviceTimeZone("Europe/Paris")).toBe("Europe/Paris");
+    expect(deviceTimeZone("+01:00")).toBe("UTC");
   });
 
   it("converts wall-clock datetime-local to exact ISO UTC for America/New_York, DST transitions, PM times, later today, and 3-week-out edits on the RPC wire", async () => {
@@ -558,19 +564,15 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
               copiedFieldId: null,
               erasureCompleted: false,
               logoColorDraft: ws.logoColor,
-              logoMenuOpen: false,
               nameDraft: ws.name,
               onChangeLogoColorDraft: () => ProbeMessage.Noop(),
               onChangeNameDraft: () => ProbeMessage.Noop(),
               onChangeSlugDraft: () => ProbeMessage.Noop(),
               onChangeTimezoneDraft: () => ProbeMessage.Noop(),
-              onCloseLogoMenu: ProbeMessage.Noop(),
               onCopyWorkspaceId: ProbeMessage.Noop(),
               onOpenDeleteWorkspaceModal: ProbeMessage.Noop(),
               onSaveWorkspaceIdentity: ProbeMessage.Noop(),
               onSaveWorkspaceTimezone: ProbeMessage.Noop(),
-              onSelectLogoFile: () => ProbeMessage.Noop(),
-              onToggleLogoMenu: ProbeMessage.Noop(),
               slugDraft: ws.slug,
               timezoneDraft: "Europe/Berlin",
               workspace: ws,
@@ -597,16 +599,16 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
         calendarScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
         // Week of Dec 14-20, 2026 shows Q4 Vision Latency Benchmarks (scheduled Dec 16)
-        calendarScene.expect(Locator.text("Week of Dec 14–20, 2026")).toExist();
+        calendarScene.expect(Locator.text("Dec 14–20, 2026")).toExist();
         calendarScene.expect(Locator.text("Q4 Vision Latency Benchmarks")).toExist();
 
         // Advancing to Next week (Dec 21-27, 2026) must NOT repeat Dec 14-20 posts!
         calendarScene.click(HtmlLocator.role("button", { name: "Next week" }));
-        calendarScene.expect(Locator.text("Week of Dec 21–27, 2026")).toExist();
+        calendarScene.expect(Locator.text("Dec 21–27, 2026")).toExist();
         calendarScene.expect(Locator.text("Q4 Vision Latency Benchmarks")).toBeAbsent();
 
         // Switch to Month view -> December 2026 shows Dec 16 post, January 2027 does NOT
-        calendarScene.click(HtmlLocator.role("tab", { name: "Month" }));
+        calendarScene.click(HtmlLocator.role("button", { name: "Month" }));
         calendarScene.expect(Locator.text("December 2026")).toExist();
         calendarScene.expect(Locator.text("Q4 Vision Latency Benchmarks")).toExist();
 
@@ -645,7 +647,7 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
           .expect(Locator.attr("id", "composer-schedule-at"))
           .toHaveAttribute("type", "datetime-local");
         composerScene.type(Locator.attr("id", "composer-schedule-at"), "2020-01-01T09:00");
-        composerScene.expect(Locator.text("Scheduled time must be in the future.")).toExist();
+        composerScene.expect(Locator.text("Pick a time in the future.")).toExist();
         composerScene
           .expect(HtmlLocator.role("button", { name: "Schedule" }))
           .toHaveAttribute("aria-disabled", "true");
@@ -729,7 +731,6 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
           update: { Noop: ($) => $.model },
           view: (h) =>
             PublishView(h, {
-              activeFilterCategory: null,
               calendarRange: "week",
               composer: {
                 connections: [sampleLinkedInConnection],
@@ -769,18 +770,11 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
                 onTogglePlatform: () => ProbeMessage.Noop(),
                 onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
                 previewPlatform: null,
-                savedNotice: null,
                 timeZone: "America/New_York",
                 xLinkPostsBlockedOnCloud: true,
               },
               composerOpen: false,
-              density: "cards",
-              displayProps: ["preview", "platforms", "schedule"],
-              filterQuery: "",
-              onBackFilterCategory: ProbeMessage.Noop(),
               onBoostPost: () => ProbeMessage.Noop(),
-              onChangeDensity: () => ProbeMessage.Noop(),
-              onChangeFilterQuery: () => ProbeMessage.Noop(),
               onChangePlatformFilter: () => ProbeMessage.Noop(),
               onChangeSearchQuery: () => ProbeMessage.Noop(),
               onChangeSort: () => ProbeMessage.Noop(),
@@ -792,22 +786,15 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
               onCreatePost: ProbeMessage.Noop(),
               onDeletePost: () => ProbeMessage.Noop(),
               onDuplicatePost: () => ProbeMessage.Noop(),
-              onOpenFilterCategory: () => ProbeMessage.Noop(),
               onOpenPost: () => ProbeMessage.Noop(),
-              onResetDisplay: ProbeMessage.Noop(),
               onRetryFailedPost: () => ProbeMessage.Noop(),
               onSelectCalendarRange: () => ProbeMessage.Noop(),
               onSelectViewMode: () => ProbeMessage.Noop(),
-              onToggleDisplayProp: () => ProbeMessage.Noop(),
-              onToggleFilterBarMenu: () => ProbeMessage.Noop(),
               onToggleRowMenu: () => ProbeMessage.Noop(),
-              onToggleShowPublished: () => ProbeMessage.Noop(),
-              openFilterBarMenu: null,
               openRowMenuId: null,
               platformFilter: "all",
               posts: unsortedPosts,
               searchQuery: "",
-              showPublished: true,
               sort: "soonest",
               statusFilter: "all",
               timezone: "America/New_York",
@@ -823,7 +810,7 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
         assert.isBelow(janIndex, marIndex);
         assert.isBelow(marIndex, approvedIndex);
         assert.include(rendered.html, ">Approved<");
-        assert.include(rendered.html, ">Schedule<");
+        assert.include(rendered.html, ">Schedule post<");
       }).pipe(Effect.scoped),
   );
 
@@ -1067,9 +1054,9 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
           }),
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/publish?view=queue")));
         queueScene.loaded("persistedWorkspace", emptySlotsSnap);
-        queueScene.click(HtmlLocator.role("button", { name: "Remove Mon 09:00 slot" }));
-        queueScene.click(HtmlLocator.role("button", { name: "Remove Wed 12:00 slot" }));
-        queueScene.click(HtmlLocator.role("button", { name: "Remove Fri 14:15 slot" }));
+        queueScene.click(HtmlLocator.role("button", { name: "Remove Mon 09:00" }));
+        queueScene.click(HtmlLocator.role("button", { name: "Remove Wed 12:00" }));
+        queueScene.click(HtmlLocator.role("button", { name: "Remove Fri 14:15" }));
         queueScene.click(HtmlLocator.role("button", { name: "New post" }));
         queueScene.resolve(
           appNav.PublishNew.push({ params: { workspace: "northstar" } }),
@@ -1173,7 +1160,6 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
           editStory.model.composerDraft.dayOfWeek,
           dayOfWeekInZone(expectedFirstUtc, "America/New_York"),
         );
-        assert.isNull(editStory.model.composerSavedNotice);
 
         // 4. All queue slots occupied over the next 8 weeks -> shows info toast and leaves draft unchanged
         const singleSlot = [{ dayOfWeek: 1, time: "09:00" }];
@@ -1210,7 +1196,8 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
 
         assert.equal(fullStory.model.composerDraft.scheduledAtLocal, "2028-06-15T16:00");
         const infoToast = fullStory.model.toasts.find(
-          (toast) => toast.tone === "info" && toast.title === "No open queue slot available",
+          (toast) =>
+            toast.tone === "info" && toast.title === "No free slot in the next eight weeks",
         );
         assert.isDefined(infoToast);
       }).pipe(Effect.scoped),

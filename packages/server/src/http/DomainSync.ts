@@ -676,7 +676,8 @@ const syncCommandCore = (input: {
             return;
           }
 
-          const inviteUrl = `${appBase}/invite/${encodeURIComponent(invitationId)}?workspace=${encodeURIComponent(workspaceId)}`;
+          const workspaceName = state._tag === "Active" ? state.name : workspaceId;
+          const inviteUrl = `${appBase}/invite/${encodeURIComponent(invitationId)}?workspace=${encodeURIComponent(workspaceId)}&name=${encodeURIComponent(workspaceName)}`;
           yield* deliverBestEffortSyncEmail(commandName, "workspaceInvitation email failed", () =>
             mailer
               .send({
@@ -685,7 +686,7 @@ const syncCommandCore = (input: {
                   inviteUrl,
                   kind: "workspaceInvitation",
                   role: invitation.role,
-                  workspaceName: workspaceId,
+                  workspaceName,
                 },
                 idempotencyKey: compositeKey("invite", workspaceId, invitationId, invitation.email),
                 to: invitation.email,
@@ -1183,6 +1184,8 @@ const syncCommandCore = (input: {
             store.listOwnerEmails(workspaceId).pipe(step("listOwnerEmails")),
           );
           const reviewUrl = `${appBase}/${encodeURIComponent(workspaceId)}/ads?proposal=${encodeURIComponent(proposalId)}`;
+          const workspace = yield* committed.workspace(workspaceId);
+          const workspaceName = workspace._tag === "Active" ? workspace.name : workspaceId;
           yield* Effect.forEach(
             owners,
             (to) =>
@@ -1211,6 +1214,7 @@ const syncCommandCore = (input: {
                           currency,
                           proposal: state,
                           reviewUrl,
+                          workspaceName,
                         }),
                         idempotencyKey: compositeKey("ad-proposal", workspaceId, proposalId, to),
                         to,

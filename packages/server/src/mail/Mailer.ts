@@ -15,6 +15,7 @@ import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
+import { UNNAMED_WORKSPACE } from "./UnnamedWorkspace.ts";
 import { takeOwnerMail } from "./UserMail.ts";
 
 export const mailDeliveryFailuresTotal = Metric.counter("peal.mail.failures", {
@@ -274,7 +275,7 @@ export const ReconnectAlertsLive = ReconnectAlerts.toLayer(
                   platform: args.platform,
                   reason: args.reason,
                   reconnectUrl,
-                  workspaceName: args.workspaceId,
+                  workspaceName: UNNAMED_WORKSPACE,
                 },
                 idempotencyKey: compositeKey(
                   "reconnect",

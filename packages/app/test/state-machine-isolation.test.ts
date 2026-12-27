@@ -121,9 +121,8 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
         s.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
         s.loaded("persistedWorkspace", s.model.snapshot);
         s.resolve(
-          AppNavigation.Publish.push({
+          AppNavigation.WorkspaceIndex.push({
             params: { workspace: wsB.slug },
-            search: { view: s.model.publishViewMode },
           }),
           "navigated",
         );
@@ -181,7 +180,6 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
         assert.isTrue(afterPostA?.posts.some((post) => post.id === "post_late_a") === true);
         assert.isFalse(afterPostB?.posts.some((post) => post.id === "post_late_a") === true);
         assert.equal(s.model.composerDraft.title, composerTitleBefore);
-        assert.isNull(s.model.composerSavedNotice);
         assert.equal(s.model.toasts.length, toastsBefore);
 
         // 3. Late MediaFileUploaded for A uses dispatched altText, NOT live B uploadAltText.
@@ -667,9 +665,8 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           s.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
           s.loaded("persistedWorkspace", s.model.snapshot);
           s.resolve(
-            AppNavigation.Publish.push({
+            AppNavigation.WorkspaceIndex.push({
               params: { workspace: wsB.slug },
-              search: { view: s.model.publishViewMode },
             }),
             "navigated",
           );
@@ -863,9 +860,8 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
         s.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
         s.loaded("persistedWorkspace", s.model.snapshot);
         s.resolve(
-          AppNavigation.Publish.push({
+          AppNavigation.WorkspaceIndex.push({
             params: { workspace: wsB.slug },
-            search: { view: s.model.publishViewMode },
           }),
           "navigated",
         );
@@ -921,9 +917,8 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
         s.send(AppMessage.SelectedWorkspace({ workspaceId: wsA.id }));
         s.loaded("persistedWorkspace", s.model.snapshot);
         s.resolve(
-          AppNavigation.Publish.push({
+          AppNavigation.WorkspaceIndex.push({
             params: { workspace: wsA.slug },
-            search: { view: s.model.publishViewMode },
           }),
           "navigated",
         );
@@ -939,7 +934,10 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           }),
         );
         s.loaded("persistedWorkspace", s.model.snapshot);
-        s.resolve(AppNavigation.Publish.replace({ params: { workspace: wsB.slug } }), "navigated");
+        s.resolve(
+          AppNavigation.WorkspaceIndex.replace({ params: { workspace: wsB.slug } }),
+          "navigated",
+        );
         assert.isTrue(s.model.erasureCompleted);
         assert.equal(s.model.snapshot.activeWorkspaceId, wsB.id);
         assert.equal(s.model.activeModal, "none");
@@ -1018,6 +1016,11 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
         assert.isAbove(s.model.toasts.length, 0);
         const epochBeforeLeaveDemo = s.model.sessionEpoch;
 
+        // Account pages have no workspace in their address: the demo carries on there.
+        s.send(AppMessage.ChangedRoute({ route: AppRoute.AccountSettingsNotifications() }));
+        assert.isTrue(s.model.isDemoMode);
+        assert.equal(s.model.composerDraft.title, "Demo draft title");
+
         s.send(
           AppMessage.ChangedRoute({
             route: AppRoute.Publish({ params: { workspace: wsA.slug } }),
@@ -1082,9 +1085,8 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           s.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
           s.loaded("persistedWorkspace", s.model.snapshot);
           s.resolve(
-            AppNavigation.Publish.push({
+            AppNavigation.WorkspaceIndex.push({
               params: { workspace: wsB.slug },
-              search: { view: s.model.publishViewMode },
             }),
             "navigated",
           );
@@ -1119,7 +1121,7 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           );
           s.loaded("persistedWorkspace", s.model.snapshot);
           s.resolve(
-            AppNavigation.Publish.replace({ params: { workspace: wsA.slug } }),
+            AppNavigation.WorkspaceIndex.replace({ params: { workspace: wsA.slug } }),
             "navigated",
           );
           assert.isFalse(s.model.modalSubmitting);
@@ -1154,9 +1156,8 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           s.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
           s.loaded("persistedWorkspace", s.model.snapshot);
           s.resolve(
-            AppNavigation.Publish.push({
+            AppNavigation.WorkspaceIndex.push({
               params: { workspace: wsB.slug },
-              search: { view: s.model.publishViewMode },
             }),
             "navigated",
           );
@@ -1591,7 +1592,7 @@ describe("App state-machine isolation, epoch, token, and origin guards", () => {
           );
           liveStory.loaded("persistedWorkspace", liveStory.model.snapshot);
           liveStory.resolve(
-            AppNavigation.Publish.replace({ params: { workspace: wsB.slug } }),
+            AppNavigation.WorkspaceIndex.replace({ params: { workspace: wsB.slug } }),
             "navigated",
           );
 

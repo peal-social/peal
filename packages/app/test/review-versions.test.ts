@@ -415,7 +415,7 @@ describe("decisions name the content on screen", () => {
     return post;
   };
 
-  const renderPublishCard = (displayProps: readonly string[]) => {
+  const renderPublishCard = () => {
     const base = makeInitialWorkspaceSnapshot().workspaces[0];
     assert.isDefined(base);
     const Card = Html.component({
@@ -427,7 +427,6 @@ describe("decisions name the content on screen", () => {
       update: { Noop: ($) => $.model },
       view: (h) =>
         PublishView(h, {
-          activeFilterCategory: null,
           calendarRange: "week",
           composer: {
             connections: base.connections,
@@ -451,18 +450,11 @@ describe("decisions name the content on screen", () => {
             onTogglePlatform: () => ProbeMessage.Noop(),
             onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
             previewPlatform: null,
-            savedNotice: null,
             timeZone: base.timezone,
             xLinkPostsBlockedOnCloud: true,
           },
           composerOpen: false,
-          density: "cards",
-          displayProps,
-          filterQuery: "",
-          onBackFilterCategory: ProbeMessage.Noop(),
           onBoostPost: () => ProbeMessage.Noop(),
-          onChangeDensity: () => ProbeMessage.Noop(),
-          onChangeFilterQuery: () => ProbeMessage.Noop(),
           onChangePlatformFilter: () => ProbeMessage.Noop(),
           onChangeSearchQuery: () => ProbeMessage.Noop(),
           onChangeSort: () => ProbeMessage.Noop(),
@@ -474,23 +466,16 @@ describe("decisions name the content on screen", () => {
           onCreatePost: ProbeMessage.Noop(),
           onDeletePost: () => ProbeMessage.Noop(),
           onDuplicatePost: () => ProbeMessage.Noop(),
-          onOpenFilterCategory: () => ProbeMessage.Noop(),
           onOpenPost: () => ProbeMessage.Noop(),
-          onResetDisplay: ProbeMessage.Noop(),
           onRetryFailedPost: () => ProbeMessage.Noop(),
           onSelectCalendarRange: () => ProbeMessage.Noop(),
           onSelectViewMode: () => ProbeMessage.Noop(),
-          onToggleDisplayProp: () => ProbeMessage.Noop(),
-          onToggleFilterBarMenu: () => ProbeMessage.Noop(),
           onToggleRowMenu: () => ProbeMessage.Noop(),
-          onToggleShowPublished: () => ProbeMessage.Noop(),
-          openFilterBarMenu: null,
           openRowMenuId: null,
           platformFilter: "all",
           onReviewPost: () => ProbeMessage.Noop(),
           posts: [agentPost(true)],
           searchQuery: "",
-          showPublished: true,
           sort: "soonest",
           statusFilter: "all",
           timezone: base.timezone,
@@ -503,16 +488,10 @@ describe("decisions name the content on screen", () => {
 
   it.effect("shows every version on the card that has the Approve button", () =>
     Effect.gen(function* () {
-      const full = yield* renderPublishCard(["preview", "platforms", "schedule"]);
+      const full = yield* renderPublishCard();
       assert.include(full, "Agent copy");
       assert.include(full, "Hidden Facebook copy");
       assert.include(full, ">Approve<");
-
-      // Without previews the card shows no content, so it opens the post instead.
-      const compact = yield* renderPublishCard(["platforms", "schedule"]);
-      assert.notInclude(compact, "Hidden Facebook copy");
-      assert.notInclude(compact, ">Approve<");
-      assert.include(compact, ">Review<");
     }),
   );
 

@@ -40,7 +40,7 @@ export const PealSelect = <M>(h: Html.H<M>, options: PealSelectOptions<M>) => {
 
   return h.div
     .key(options.id)
-    .class(cx("space-y-1.5", options.className))
+    .class(cx("space-y-2", options.className))
     .children(
       PealFieldLabel(h, options),
       h.div.class("relative").children(
@@ -61,9 +61,7 @@ export const PealSelect = <M>(h: Html.H<M>, options: PealSelectOptions<M>) => {
               feedback.hasError
                 ? "border-red-400 focus:border-red-500 focus:ring-red-500/20"
                 : "border-gray-200 focus:border-blue-400 focus:ring-blue-500/15 dark:border-obsidian-700 dark:focus:border-blue-400 dark:focus:ring-blue-400/20",
-              isSmall
-                ? "h-8 rounded-lg pr-8 pl-3 text-xs font-medium"
-                : "h-10 rounded-xl pr-9 pl-3.5 text-sm",
+              isSmall ? "h-8 rounded-lg pr-8 pl-3 text-sm" : "h-10 rounded-xl pr-9 pl-3 text-sm",
               isDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
             ),
           )

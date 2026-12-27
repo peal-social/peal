@@ -75,6 +75,7 @@ import {
   fetchTikTokCreatorInfoRemote,
   generateBackupCodesRemote,
   initiateSamlSsoRemote,
+  initiateSocialLinkRemote,
   initiateSocialSignInRemote,
   isLiveBrowserSession,
   LinkedInLoginKind,
@@ -137,6 +138,7 @@ import {
   workspaceAddressOfRoute,
 } from "./AppHelpers.ts";
 import { probeMediaFileMetadata } from "./MediaProbe.ts";
+import { deviceTimeZone } from "./ScheduleTime.ts";
 
 /**
  * Pure Effect UI `Command.make` bindings connecting frontend interactions to
@@ -445,7 +447,6 @@ export const BootstrapWorkspaceCommand = Command.make(
     args: Schema.Struct({
       name: Schema.String,
       slug: Schema.String,
-      timeZone: Schema.String,
       userEmail: Schema.String,
       userId: Schema.String,
       userName: Schema.String,
@@ -457,7 +458,7 @@ export const BootstrapWorkspaceCommand = Command.make(
       const res = await bootstrapWorkspaceRemote({
         name: args.name.trim(),
         slug: args.slug.trim(),
-        timeZone: args.timeZone || "UTC",
+        timeZone: deviceTimeZone(),
       });
 
       if (!res.ok) {
@@ -1060,19 +1061,23 @@ export const StartSocialAuthCommand = Command.make(
   {
     args: Schema.Struct({
       callbackPath: Schema.String,
+      linkToAccount: Schema.optional(Schema.Boolean),
       pendingOAuthQuery: Schema.optional(Schema.String),
       provider: Schema.Literals(["google", "github"]),
     }),
   },
-  ({ callbackPath, pendingOAuthQuery, provider }) =>
+  ({ callbackPath, linkToAccount, pendingOAuthQuery, provider }) =>
     Effect.promise(async () => {
       const target = appUrl(callbackPath || "/");
       const oauthQuery = pendingOAuthQuery?.trim() ?? "";
-      const res = await initiateSocialSignInRemote(
-        provider,
-        target,
-        oauthQuery.length > 0 ? oauthQuery : undefined,
-      );
+      const res =
+        linkToAccount === true
+          ? await initiateSocialLinkRemote(provider, target)
+          : await initiateSocialSignInRemote(
+              provider,
+              target,
+              oauthQuery.length > 0 ? oauthQuery : undefined,
+            );
 
       if (!res.ok) {
         return { error: res.error, ok: false as const };
@@ -1116,7 +1121,7 @@ export const SubmitSamlSsoCommand = Command.make(
       }
 
       return {
-        error: `No active SAML 2.0 provider found for domain "${domain}".`,
+        error: `No company sign-in is set up for ${domain}.`,
         ok: false as const,
         redirectUrl: null as string | null,
       };

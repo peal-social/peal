@@ -122,6 +122,7 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
             ? { cancelAtPeriodEnd: cmd.cancelAtPeriodEnd }
             : {}),
           hasPaymentMethod: cmd.hasPaymentMethod,
+          ...(cmd.paymentOverdue !== undefined ? { paymentOverdue: cmd.paymentOverdue } : {}),
           stripeCustomerId: cmd.stripeCustomerId,
           stripeSubscriptionId: cmd.stripeSubscriptionId,
           tier: nextTier,

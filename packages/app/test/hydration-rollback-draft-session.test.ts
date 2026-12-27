@@ -11,6 +11,7 @@ import { Locator, Story } from "effect/ui/testing";
 import {
   hydrateLiveWorkspaceDetailed,
   mapDomainPostsViewToSamplePosts,
+  cancelPostRpc,
   savePostRpc,
 } from "../src/api/DomainRpcClient.ts";
 import {
@@ -33,7 +34,6 @@ import { mergeHydratedWorkspace } from "../src/app/handlers/shared.ts";
 import { makeDefaultComposerDraft } from "../src/features/composer/ComposerView.ts";
 import { PublishView } from "../src/features/publish/PublishView.ts";
 import {
-  AccountGeneralSettingsView,
   AccountNotificationsSettingsView,
   AccountSecuritySettingsView,
 } from "../src/features/settings/AccountSettingsViews.ts";
@@ -354,6 +354,36 @@ const parseRpcRequests = async (body: RequestInit["body"]) => {
   return rawBody.split("\n").flatMap(extractRpcRequestsFromLine);
 };
 
+describe("a change the server didn't take", () => {
+  const cancelAgainst = (answer: () => Promise<Response>) =>
+    withMockLiveFetch(
+      (input) =>
+        urlOfFetchInput(input).includes("/rpc")
+          ? answer()
+          : Promise.resolve(new Response("Not found", { status: 404 })),
+      () => cancelPostRpc("ws_status", "post_status"),
+    );
+
+  it("tells a server problem, a lost session, and a lost connection apart", async () => {
+    const cases = [
+      [() => Promise.resolve(new Response("{}", { status: 503 })), 503, "on our side"],
+      [() => Promise.resolve(new Response("no", { status: 401 })), 401, "signed out"],
+      [() => Promise.resolve(new Response("slow", { status: 429 })), 429, "Too many requests"],
+      [() => Promise.resolve(new Response("<html>")), 500, "on our side"],
+      [() => Promise.reject(new TypeError("offline")), 0, "can't be reached"],
+    ] as const;
+
+    for (const [answer, status, words] of cases) {
+      const res = await cancelAgainst(answer);
+      assert.isFalse(res.ok);
+      if (!res.ok) {
+        assert.strictEqual(res.status, status);
+        assert.include(res.error, words);
+      }
+    }
+  });
+});
+
 describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isolation & session errors", () => {
   it.effect(
     "hydrates summary-only non-primary workspaces on session hydrate (URL + saved default), invitation accept, and post-erasure switch (D4)",
@@ -451,7 +481,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
           );
           storyDefault.loaded("persistedWorkspace", storyDefault.model.snapshot);
           storyDefault.resolve(
-            AppNavigation.Publish.replace({ params: { workspace: "beta" } }),
+            AppNavigation.WorkspaceIndex.replace({ params: { workspace: "beta" } }),
             "navigated",
           );
           assert.equal(storyDefault.model.workspaceHydrationSeq[wsB.id], 1);
@@ -495,7 +525,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
           );
           storyInvite.keepPending(LoadBrowserSessionCommand.make({}));
           storyInvite.resolve(
-            AppNavigation.Publish.replace({ params: { workspace: wsB.id } }),
+            AppNavigation.WorkspaceIndex.replace({ params: { workspace: wsB.id } }),
             "navigated",
           );
           storyInvite.send(
@@ -585,7 +615,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
           );
           storyErase.loaded("persistedWorkspace", storyErase.model.snapshot);
           storyErase.resolve(
-            AppNavigation.Publish.replace({ params: { workspace: wsB.slug } }),
+            AppNavigation.WorkspaceIndex.replace({ params: { workspace: wsB.slug } }),
             "navigated",
           );
           assert.equal(storyErase.model.snapshot.activeWorkspaceId, wsB.id);
@@ -655,8 +685,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
 
           // First attempt fails after CreatePost may have succeeded.
           s.resolve(saveCmd, {
-            error:
-              "Could not reach the Peal API server. Check your network connection and try again.",
+            error: "Peal can't be reached. Check your connection and try again.",
             ok: false,
             status: 0,
           });
@@ -668,8 +697,9 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
           assert.equal(s.model.composerDraft.pendingPostId, allocatedId);
           s.resolve(saveCmd, { data: { postId: allocatedId }, ok: true });
           s.resolve(
-            AppNavigation.PublishPost.replace({
-              params: { postId: allocatedId, workspace: wsA.slug },
+            AppNavigation.Publish.push({
+              params: { workspace: wsA.slug },
+              search: { view: "list" },
             }),
             "navigated",
           );
@@ -693,7 +723,12 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
               workspace: currentWs,
             },
           );
-          assert.equal(s.model.composerDraft.editingPostId, allocatedId);
+          // The post is in the list once, and the composer is ready for another.
+          assert.lengthOf(
+            (s.model.snapshot.workspaces[0]?.posts ?? []).filter(({ id }) => id === allocatedId),
+            1,
+          );
+          assert.isNull(s.model.composerDraft.editingPostId);
           assert.isNull(s.model.composerDraft.pendingPostId);
         }, `/${wsA.slug}/publish/new`);
 
@@ -792,7 +827,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         assert.isTrue(rpcTags.some((t) => t.includes("SchedulePost")));
         assert.deepStrictEqual(Array.from(new Set(rpcPostIds)), ["post_stable_retry_1"]);
 
-        // Wire-level verification: network error is NOT reported as "Action was rejected by the server."
+        // Wire-level verification: network error is NOT reported as "That didn't work. Try again."
         const netResult = yield* Effect.promise(() =>
           withMockLiveFetch(
             () => Promise.reject(new TypeError("Failed to fetch")),
@@ -820,8 +855,8 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         assert.isFalse(netResult.ok);
         if (!netResult.ok) {
           assert.equal(netResult.status, 0);
-          assert.notInclude(netResult.error, "rejected by the server");
-          assert.include(netResult.error.toLowerCase(), "network");
+          assert.notInclude(netResult.error, "didn't work");
+          assert.include(netResult.error, "Check your connection");
         }
       }).pipe(Effect.scoped),
   );
@@ -882,7 +917,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         assert.equal(afterFailedRefresh.planTier, initialPlan);
         assert.isTrue(
           s.model.toasts.some(
-            (toast) => toast.tone === "danger" && toast.title === "Could not refresh workspace",
+            (toast) => toast.tone === "danger" && toast.title === "Couldn't refresh this workspace",
           ),
         );
 
@@ -1078,9 +1113,8 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         s.send(AppMessage.SelectedWorkspace({ workspaceId: wsB.id }));
         s.loaded("persistedWorkspace", s.model.snapshot);
         s.resolve(
-          AppNavigation.Publish.push({
+          AppNavigation.WorkspaceIndex.push({
             params: { workspace: wsB.slug },
-            search: { view: s.model.publishViewMode },
           }),
           "navigated",
         );
@@ -1111,19 +1145,15 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
             erasureCompleted: false,
             isLiveMode: true,
             logoColorDraft: ws.logoColor,
-            logoMenuOpen: true,
             nameDraft: ws.name,
             onChangeLogoColorDraft: () => ProbeMessage.Noop(),
             onChangeNameDraft: () => ProbeMessage.Noop(),
             onChangeSlugDraft: () => ProbeMessage.Noop(),
             onChangeTimezoneDraft: () => ProbeMessage.Noop(),
-            onCloseLogoMenu: ProbeMessage.Noop(),
             onCopyWorkspaceId: ProbeMessage.Noop(),
             onOpenDeleteWorkspaceModal: ProbeMessage.Noop(),
             onSaveWorkspaceIdentity: ProbeMessage.Noop(),
             onSaveWorkspaceTimezone: ProbeMessage.Noop(),
-            onSelectLogoFile: () => ProbeMessage.Noop(),
-            onToggleLogoMenu: ProbeMessage.Noop(),
             slugDraft: ws.slug,
             timezoneDraft: ws.timezone,
             workspace: ws,
@@ -1131,7 +1161,6 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         )).html;
 
         assert.notInclude(wsLiveHtml, "ws-general-slug");
-        assert.notInclude(wsLiveHtml, "Upload image");
         assert.include(wsLiveHtml, "ws-general-name");
 
         const wsDemoHtml = (yield* renderViewHtml((h) =>
@@ -1140,55 +1169,23 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
             erasureCompleted: false,
             isLiveMode: false,
             logoColorDraft: ws.logoColor,
-            logoMenuOpen: true,
             nameDraft: ws.name,
             onChangeLogoColorDraft: () => ProbeMessage.Noop(),
             onChangeNameDraft: () => ProbeMessage.Noop(),
             onChangeSlugDraft: () => ProbeMessage.Noop(),
             onChangeTimezoneDraft: () => ProbeMessage.Noop(),
-            onCloseLogoMenu: ProbeMessage.Noop(),
             onCopyWorkspaceId: ProbeMessage.Noop(),
             onOpenDeleteWorkspaceModal: ProbeMessage.Noop(),
             onSaveWorkspaceIdentity: ProbeMessage.Noop(),
             onSaveWorkspaceTimezone: ProbeMessage.Noop(),
-            onSelectLogoFile: () => ProbeMessage.Noop(),
-            onToggleLogoMenu: ProbeMessage.Noop(),
             slugDraft: ws.slug,
             timezoneDraft: ws.timezone,
             workspace: ws,
           }),
         )).html;
         assert.include(wsDemoHtml, "ws-general-slug");
-        assert.include(wsDemoHtml, "Upload image");
 
-        // 2. Live mode AccountGeneralSettingsView hides Upload image; AccountNotificationsSettingsView hides fake switches.
-        const acctLiveHtml = (yield* renderViewHtml((h) =>
-          AccountGeneralSettingsView(h, {
-            account,
-            accountDeleted: false,
-            avatarDraft: account.avatarInitials,
-            avatarMenuOpen: true,
-            copiedFieldId: null,
-            defaultWorkspaceDraft: account.defaultWorkspaceSlug,
-            emailDraft: account.email,
-            isLiveMode: true,
-            nameDraft: account.name,
-            onChangeAvatarDraft: () => ProbeMessage.Noop(),
-            onChangeDefaultWorkspaceDraft: () => ProbeMessage.Noop(),
-            onChangeEmailDraft: () => ProbeMessage.Noop(),
-            onChangeNameDraft: () => ProbeMessage.Noop(),
-            onCloseAvatarMenu: ProbeMessage.Noop(),
-            onCopyUserId: ProbeMessage.Noop(),
-            onOpenDeleteAccountModal: ProbeMessage.Noop(),
-            onSaveAccountDefaultWorkspace: ProbeMessage.Noop(),
-            onSaveAccountIdentity: ProbeMessage.Noop(),
-            onSelectAvatarFile: () => ProbeMessage.Noop(),
-            onToggleAvatarMenu: ProbeMessage.Noop(),
-            workspaces: snapshot.workspaces,
-          }),
-        )).html;
-        assert.notInclude(acctLiveHtml, "Upload image");
-
+        // 2. Live mode AccountNotificationsSettingsView hides fake switches.
         const notifLiveHtml = (yield* renderViewHtml((h) =>
           AccountNotificationsSettingsView(h, {
             isLiveMode: true,
@@ -1212,9 +1209,9 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
         )).html;
         assert.notInclude(mfaHtml, "high-spend ad proposals");
         assert.notInclude(mfaHtml, "rotating keys");
-        assert.include(mfaHtml, "signing in to your Peal account");
+        assert.include(mfaHtml, "when you sign in");
 
-        // 4. Live handlers ignore non-persisted slug, notification toggles, and image filename selection.
+        // 4. Live handlers ignore non-persisted slug, and notification toggles.
         const s = yield* Story.make(App, {
           route: AppRoute.SettingsGeneral({ params: { workspace: ws.slug } }),
         }).pipe(Effect.provide(makeTestAppLayer(`/${ws.slug}/settings`)));
@@ -1225,11 +1222,6 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
           s.send(AppMessage.ChangedWorkspaceSlugDraft({ slug: "changed-slug" }));
           s.send(AppMessage.SavedWorkspaceIdentity());
           assert.equal(s.model.snapshot.workspaces[0]?.slug, ws.slug);
-          assert.equal(s.model.toasts.length, toastsBefore);
-
-          s.send(
-            AppMessage.SelectedIdentityMediaFile({ filename: "logo.png", scope: "workspace" }),
-          );
           assert.equal(s.model.toasts.length, toastsBefore);
 
           const prevWeekly = s.model.snapshot.account.notifications.weeklyDigest;
@@ -1351,11 +1343,11 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
                 workspaces: [],
               });
 
-              scene.expect(Locator.text("Unable to verify your session")).toExist();
+              scene.expect(Locator.text("Peal couldn't load your workspace")).toExist();
               scene.expect(Locator.text("Database temporarily unavailable")).toExist();
-              scene.expect(HtmlLocator.role("button", { name: "Retry" })).toExist();
+              scene.expect(HtmlLocator.role("button", { name: "Try again" })).toExist();
 
-              scene.click(HtmlLocator.role("button", { name: "Retry" }));
+              scene.click(HtmlLocator.role("button", { name: "Try again" }));
               scene.resolve(LoadBrowserSessionCommand.make({}), {
                 billingEnabled: true,
                 oauthProviders: null,
@@ -1375,7 +1367,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
                 workspaces: [samplePrimaryWorkspace()],
               });
               scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-              scene.expect(Locator.text("Unable to verify your session")).toBeAbsent();
+              scene.expect(Locator.text("Peal couldn't load your workspace")).toBeAbsent();
             }),
           (origWindow) =>
             Effect.sync(() => {
@@ -1483,7 +1475,6 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
 
         const cardsHtml = (yield* renderViewHtml((h) =>
           PublishView(h, {
-            activeFilterCategory: null,
             calendarRange: "week",
             composer: {
               connections: base.connections,
@@ -1507,18 +1498,11 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
               onTogglePlatform: () => ProbeMessage.Noop(),
               onToggleXLinkCapConfirmed: () => ProbeMessage.Noop(),
               previewPlatform: null,
-              savedNotice: null,
               timeZone: base.timezone,
               xLinkPostsBlockedOnCloud: true,
             },
             composerOpen: false,
-            density: "cards",
-            displayProps: ["preview", "platforms", "schedule", "verification"],
-            filterQuery: "",
-            onBackFilterCategory: ProbeMessage.Noop(),
             onBoostPost: () => ProbeMessage.Noop(),
-            onChangeDensity: () => ProbeMessage.Noop(),
-            onChangeFilterQuery: () => ProbeMessage.Noop(),
             onChangePlatformFilter: () => ProbeMessage.Noop(),
             onChangeSearchQuery: () => ProbeMessage.Noop(),
             onChangeSort: () => ProbeMessage.Noop(),
@@ -1530,22 +1514,15 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
             onCreatePost: ProbeMessage.Noop(),
             onDeletePost: () => ProbeMessage.Noop(),
             onDuplicatePost: () => ProbeMessage.Noop(),
-            onOpenFilterCategory: () => ProbeMessage.Noop(),
             onOpenPost: () => ProbeMessage.Noop(),
-            onResetDisplay: ProbeMessage.Noop(),
             onRetryFailedPost: () => ProbeMessage.Noop(),
             onSelectCalendarRange: () => ProbeMessage.Noop(),
             onSelectViewMode: () => ProbeMessage.Noop(),
-            onToggleDisplayProp: () => ProbeMessage.Noop(),
-            onToggleFilterBarMenu: () => ProbeMessage.Noop(),
             onToggleRowMenu: () => ProbeMessage.Noop(),
-            onToggleShowPublished: () => ProbeMessage.Noop(),
-            openFilterBarMenu: null,
             openRowMenuId: null,
             platformFilter: "all",
             posts: [failedLivePost],
             searchQuery: "",
-            showPublished: true,
             sort: "soonest",
             statusFilter: "all",
             timezone: base.timezone,
@@ -1555,7 +1532,7 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
 
         assert.include(cardsHtml, "Live Failed Post");
         assert.include(cardsHtml, "Retry");
-        assert.include(cardsHtml, "Draft saved");
+        assert.include(cardsHtml, "Your draft is saved");
 
         // 3. Visiting another workspace URL on session load does NOT overwrite saved defaultWorkspaceSlug.
         const wsA = { ...base, slug: "alpha", summaryOnly: false };

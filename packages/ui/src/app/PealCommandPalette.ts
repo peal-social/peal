@@ -199,15 +199,34 @@ interface GroupedCommandItems<M> {
   readonly itemIds: readonly string[];
 }
 
-const matchesCommandQuery = <M>(item: PealCommandItem<M>, query: string): boolean => {
-  if (query.length === 0) {
-    return true;
+/** 0 when the name starts with the query, 1 when it contains it, 2 for a keyword, null for no match. */
+const rankCommandItem = <M>(item: PealCommandItem<M>, query: string): number | null => {
+  const label = item.label.toLowerCase();
+  if (label.startsWith(query)) {
+    return 0;
   }
 
-  return `${item.label} ${item.group} ${item.meta ?? ""} ${item.keywords ?? ""}`
-    .toLowerCase()
-    .includes(query);
+  if (label.includes(query)) {
+    return 1;
+  }
+
+  return `${item.group} ${item.meta ?? ""} ${item.keywords ?? ""}`.toLowerCase().includes(query)
+    ? 2
+    : null;
 };
+
+/** What matches, best first. Without a query everything matches, in the order it was given. */
+const rankCommandItems = <M>(
+  items: readonly PealCommandItem<M>[],
+  query: string,
+): readonly PealCommandItem<M>[] =>
+  items
+    .flatMap((item) => {
+      const rank = rankCommandItem(item, query);
+      return rank === null ? [] : [{ item, rank }];
+    })
+    .toSorted((left, right) => left.rank - right.rank)
+    .map(({ item }) => item);
 
 const groupFilteredCommandItems = <M>(
   items: readonly PealCommandItem<M>[],
@@ -216,13 +235,9 @@ const groupFilteredCommandItems = <M>(
   const query = rawQuery.trim().toLowerCase();
   const groupMap = new Map<string, PealCommandItem<M>[]>();
 
-  for (const item of items) {
+  for (const item of rankCommandItems(items, query)) {
     const existing = groupMap.get(item.group);
     if (existing !== undefined && existing.length >= MAX_ITEMS_PER_GROUP) {
-      continue;
-    }
-
-    if (!matchesCommandQuery(item, query)) {
       continue;
     }
 
@@ -283,9 +298,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
     },
     view: (dialog) =>
       dialog.portal(h.div)?.children(
-        dialog.backdrop(
-          h.div.class("fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] dark:bg-black/70"),
-        ),
+        dialog.backdrop(h.div.class("fixed inset-0 z-50 bg-black/50")),
         dialog
           .viewport(
             h.div.class(
@@ -301,7 +314,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                     "data-viewport-cap": "palette-panel",
                   })
                   .class(
-                    "pointer-events-auto relative flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-2xl ring-1 ring-black/5 focus:outline-none dark:border-obsidian-800 dark:bg-obsidian-950 dark:ring-white/5",
+                    "pointer-events-auto relative flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl focus:outline-none dark:border-obsidian-700 dark:bg-obsidian-900",
                   ),
               )
               .children(
@@ -385,7 +398,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                                         .key(item.id)
                                         .class(
                                           cx(
-                                            "flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-none cursor-pointer",
+                                            "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none cursor-pointer",
                                             isActive
                                               ? "bg-gray-100 text-black dark:bg-obsidian-800 dark:text-white"
                                               : "text-gray-700 hover:bg-gray-50 hover:text-black dark:text-obsidian-200 dark:hover:bg-obsidian-800 dark:hover:text-white",
@@ -398,7 +411,7 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                                       h.div
                                         .class("flex min-w-0 items-center gap-2.5")
                                         .children(
-                                          h.span.class("truncate font-medium").children(item.label),
+                                          h.span.class("truncate").children(item.label),
                                           item.meta !== undefined &&
                                             h.span
                                               .class(
@@ -414,32 +427,6 @@ export const PealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                             ),
                         ),
                       ),
-                      h.div
-                        .class(
-                          "flex shrink-0 items-center justify-between border-t border-gray-200 bg-gray-50/70 px-4 py-2.5 text-[11px] text-gray-500 max-sm:hidden pointer-coarse:hidden dark:border-obsidian-800 dark:bg-obsidian-900 dark:text-obsidian-400",
-                        )
-                        .children(
-                          h.div
-                            .class("flex items-center gap-3")
-                            .children(
-                              h.span
-                                .class("inline-flex items-center gap-1")
-                                .children(PealKbd(h, { keys: "↑↓" }), "Navigate"),
-                              h.span
-                                .class("inline-flex items-center gap-1")
-                                .children(PealKbd(h, { keys: "↵" }), "Select"),
-                            ),
-                          h.div
-                            .class("flex items-center gap-3")
-                            .children(
-                              h.span
-                                .class("inline-flex items-center gap-1")
-                                .children(PealKbd(h, { keys: "⌘K" }), "Search"),
-                              h.span
-                                .class("inline-flex items-center gap-1")
-                                .children(PealKbd(h, { keys: "C" }), "New post"),
-                            ),
-                        ),
                     ),
                 }),
               ),

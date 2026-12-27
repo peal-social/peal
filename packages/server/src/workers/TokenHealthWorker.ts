@@ -33,6 +33,7 @@ import {
 } from "../http/OAuthConnectRoutes.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { takeOwnerMail } from "../mail/UserMail.ts";
+import { workspaceDisplayName } from "../mail/WorkspaceDisplayName.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
 import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
 import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
@@ -1006,7 +1007,7 @@ export const runTokenHealthOnce = ({
                   platform: alert.platform,
                   reason: alert.reason,
                   reconnectUrl: alert.reconnectUrl,
-                  workspaceName: alert.beforeRow.workspaceId,
+                  workspaceName: yield* workspaceDisplayName(alert.beforeRow.workspaceId),
                 },
                 idempotencyKey: alert.idempotencyKeyFor(to),
                 to,

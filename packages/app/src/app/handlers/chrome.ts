@@ -23,6 +23,7 @@ import {
   hasOpenOverlay,
   isDemoRoute,
   isSettingsRoute,
+  workspaceAddressOfRoute,
   modalClosePatch,
   overlayClosePatch,
   postToDraft,
@@ -84,9 +85,6 @@ const maybeHydrateAfterRemoteAction = (
 };
 
 export const chromeHandlers = {
-  BackedFilterCategory: ($: AppUpdate<"BackedFilterCategory">) =>
-    $.evolve({ activeFilterCategory: null, filterPopoverQuery: "" }),
-
   ChangedCommandQuery: (
     $: AppUpdate<"ChangedCommandQuery">,
     { query }: AppMsg<"ChangedCommandQuery">,
@@ -114,15 +112,13 @@ export const chromeHandlers = {
     }).run(makeHydrateWorkspaceCmd($.model, workspace, hydration.hydrationSeq, false, true));
   },
 
-  ChangedFilterPopoverQuery: (
-    $: AppUpdate<"ChangedFilterPopoverQuery">,
-    { query }: AppMsg<"ChangedFilterPopoverQuery">,
-  ) => $.evolve({ filterPopoverQuery: query }),
-
   ChangedRoute: ($: AppUpdate<"ChangedRoute">, { route }: AppMsg<"ChangedRoute">) => {
     captureAppPageview(AppRoute.printPath(route));
     const liveBrowser = isLiveBrowserSession();
-    const enteringDemo = isDemoRoute(route);
+    // Account pages have no workspace in their address, so a demo stays a demo there.
+    const enteringDemo =
+      isDemoRoute(route) ||
+      ($.model.isDemoMode && isSettingsRoute(route) && workspaceAddressOfRoute(route) === null);
 
     if (route._tag === "Index") {
       if (liveBrowser) {
@@ -139,7 +135,7 @@ export const chromeHandlers = {
           }
 
           return $.evolve({ route }).run(
-            AppNavigation.Publish.replace({
+            AppNavigation.WorkspaceIndex.replace({
               params: { workspace: workspaceAddressOf($.model.snapshot, firstWs) },
             }).pipe(Command.asNoop),
           );
@@ -157,7 +153,9 @@ export const chromeHandlers = {
       const targetSlug = $.model.snapshot.account.defaultWorkspaceSlug || "northstar";
 
       return $.evolve({ route }).run(
-        AppNavigation.Publish.replace({ params: { workspace: targetSlug } }).pipe(Command.asNoop),
+        AppNavigation.WorkspaceIndex.replace({ params: { workspace: targetSlug } }).pipe(
+          Command.asNoop,
+        ),
       );
     }
 
@@ -301,7 +299,6 @@ export const chromeHandlers = {
           composerDraft: nextDraft,
           composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
           composerPreviewPlatform: matchedPost.platforms[0] ?? null,
-          composerSavedNotice: null,
         };
       }
 
@@ -316,7 +313,6 @@ export const chromeHandlers = {
           composerDraft: freshDraft,
           composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
           composerPreviewPlatform: null,
-          composerSavedNotice: null,
         };
       }
 
@@ -364,7 +360,6 @@ export const chromeHandlers = {
       acctDefaultWorkspaceDraft: account.defaultWorkspaceSlug,
       acctEmailDraft: account.email,
       acctNameDraft: account.name,
-      activeFilterCategory: null,
       authTermsAccepted: false,
       ...modalClosePatch,
       ...(shouldReloadSession ? { authStatus: "checking" as const } : {}),
@@ -373,13 +368,10 @@ export const chromeHandlers = {
       ...composerRoutePatch,
       ...tiktokRouteLoad.patch,
       copiedFieldId: null,
-      filterPopoverQuery: "",
       hoveredChartIndex: null,
-      identityMediaMenuOpen: false,
       isDemoMode: nextIsDemo,
       mobileMenuOpen: false,
       modalSubmitting: false,
-      openFilterBarMenu: null,
       openRowMenuId: null,
       ...(liveBrowser && route._tag === "Review"
         ? {
@@ -414,7 +406,6 @@ export const chromeHandlers = {
       samlVerifyingDomainWorkspaceId: null,
       snapshot: nextSnapshot,
       submittingModalWorkspaceId: null,
-      userMenuOpen: false,
       ...(hydration !== undefined
         ? { workspaceHydrationSeq: hydration.workspaceHydrationSeq }
         : {}),
@@ -495,7 +486,7 @@ export const chromeHandlers = {
   CopiedValue: ($: AppUpdate<"CopiedValue">, { fieldId, label, value }: AppMsg<"CopiedValue">) => {
     copyTextSafely(value);
 
-    if (fieldId === "mcp-snippet" || fieldId === "onboarding-mcp-snippet") {
+    if (fieldId === "mcp-snippet") {
       captureAppEvent("mcp_snippet_copied");
     }
 
@@ -544,11 +535,8 @@ export const chromeHandlers = {
     const workspace = activeWorkspaceOf($.model.snapshot);
 
     return $.evolve({
-      identityMediaMenuOpen: false,
       mobileMenuOpen: false,
-      openFilterBarMenu: null,
       openRowMenuId: null,
-      userMenuOpen: false,
       workspaceMenuOpen: false,
     }).run(
       AppNavigation.Publish.push({
@@ -568,11 +556,8 @@ export const chromeHandlers = {
       activeModal: "none" as const,
       commandPaletteOpen: false,
       commandQuery: "",
-      identityMediaMenuOpen: false,
       mobileMenuOpen: false,
-      openFilterBarMenu: null,
       openRowMenuId: null,
-      userMenuOpen: false,
       workspaceMenuOpen: false,
     }).run(pushWorkspaceSection(section, workspaceAddressOf($.model.snapshot, workspace)));
   },
@@ -587,33 +572,11 @@ export const chromeHandlers = {
       activeModal: "none" as const,
       commandPaletteOpen: false,
       commandQuery: "",
-      identityMediaMenuOpen: false,
       mobileMenuOpen: false,
-      openFilterBarMenu: null,
       openRowMenuId: null,
-      userMenuOpen: false,
       workspaceMenuOpen: false,
     }).run(pushSettingsPage(page, workspaceAddressOf($.model.snapshot, workspace)));
   },
-
-  OpenedFilterCategory: (
-    $: AppUpdate<"OpenedFilterCategory">,
-    { categoryId }: AppMsg<"OpenedFilterCategory">,
-  ) =>
-    $.evolve({
-      activeFilterCategory: categoryId,
-      filterPopoverQuery: "",
-      openFilterBarMenu: "filter" as const,
-      openRowMenuId: null,
-    }),
-
-  OpenedFilterShortcut: ($: AppUpdate<"OpenedFilterShortcut">) =>
-    $.evolve({
-      activeFilterCategory: null,
-      filterPopoverQuery: "",
-      openFilterBarMenu: $.model.openFilterBarMenu === "filter" ? null : ("filter" as const),
-      openRowMenuId: null,
-    }),
 
   OpenedModal: ($: AppUpdate<"OpenedModal">, { modal }: AppMsg<"OpenedModal">) =>
     $.evolve({
@@ -623,14 +586,10 @@ export const chromeHandlers = {
       copiedFieldId: null,
       deleteAccountConfirm: "",
       deleteAccountPassword: "",
-      deleteWorkspacePhrase: "",
       deleteWorkspaceSlugConfirm: "",
-      identityMediaMenuOpen: false,
       modalSubmitting: false,
-      openFilterBarMenu: null,
       openRowMenuId: null,
       submittingModalWorkspaceId: null,
-      userMenuOpen: false,
       withdrawConsumerEmail: modal === "withdrawContract" ? $.model.snapshot.account.email : "",
       withdrawConsumerName: modal === "withdrawContract" ? $.model.snapshot.account.name : "",
       withdrawError: null,
@@ -638,13 +597,6 @@ export const chromeHandlers = {
     }),
 
   PressedEscape: ($: AppUpdate<"PressedEscape">) => {
-    if ($.model.openFilterBarMenu === "filter" && $.model.activeFilterCategory !== null) {
-      return $.evolve({
-        activeFilterCategory: null,
-        filterPopoverQuery: "",
-      });
-    }
-
     if ($.model.activeModal !== "none") {
       return $.model.modalSubmitting ? $.model : $.evolve(modalClosePatch);
     }
@@ -677,7 +629,14 @@ export const chromeHandlers = {
 
   RemoteActionCompleted: (
     $: AppUpdate<"RemoteActionCompleted">,
-    { closeModal, error, ok, successMessage }: AppMsg<"RemoteActionCompleted">,
+    {
+      closeModal,
+      error,
+      failureTitle,
+      ok,
+      successDescription,
+      successMessage,
+    }: AppMsg<"RemoteActionCompleted">,
   ) => {
     const seq = $.model.nextSeq;
     const workspace = activeWorkspaceOf($.model.snapshot);
@@ -695,9 +654,9 @@ export const chromeHandlers = {
           toasts: appendToast(
             $.model.toasts,
             seq,
-            "Action failed",
+            failureTitle ?? "That didn't work",
             "danger",
-            error ?? "The server rejected this request.",
+            error ?? "Try again in a minute.",
           ),
         },
         workspace,
@@ -713,7 +672,7 @@ export const chromeHandlers = {
       ...(successMessage !== null
         ? {
             nextSeq: seq + 1,
-            toasts: appendToast($.model.toasts, seq, successMessage, "success"),
+            toasts: appendToast($.model.toasts, seq, successMessage, "success", successDescription),
           }
         : {}),
     };
@@ -725,57 +684,11 @@ export const chromeHandlers = {
     return maybeHydrateAfterRemoteAction($, basePatch, workspace, false);
   },
 
-  SelectedIdentityMediaFile: (
-    $: AppUpdate<"SelectedIdentityMediaFile">,
-    { filename, scope }: AppMsg<"SelectedIdentityMediaFile">,
-  ) => {
-    const cleanName = filename.trim();
-
-    if (cleanName.length === 0 || isLiveMutating($.model)) {
-      return $.evolve({ identityMediaMenuOpen: false });
-    }
-
-    const seq = $.model.nextSeq;
-    const label = scope === "workspace" ? "Workspace logo" : "Account avatar";
-
-    return $.evolve({
-      identityMediaMenuOpen: false,
-      nextSeq: seq + 1,
-      toasts: appendToast($.model.toasts, seq, `${label} image selected`, "success", cleanName),
-    });
-  },
-
   ToggledCommandPalette: ($: AppUpdate<"ToggledCommandPalette">) =>
     $.evolve({
-      activeFilterCategory: null,
       commandPaletteOpen: !$.model.commandPaletteOpen,
       commandQuery: "",
-      filterPopoverQuery: "",
-      identityMediaMenuOpen: false,
-      openFilterBarMenu: null,
       openRowMenuId: null,
-      userMenuOpen: false,
-      workspaceMenuOpen: false,
-    }),
-
-  ToggledFilterBarMenu: (
-    $: AppUpdate<"ToggledFilterBarMenu">,
-    { menu }: AppMsg<"ToggledFilterBarMenu">,
-  ) =>
-    $.evolve({
-      activeFilterCategory: null,
-      filterPopoverQuery: "",
-      identityMediaMenuOpen: false,
-      openFilterBarMenu: $.model.openFilterBarMenu === menu ? null : menu,
-      openRowMenuId: null,
-    }),
-
-  ToggledIdentityMediaMenu: ($: AppUpdate<"ToggledIdentityMediaMenu">) =>
-    $.evolve({
-      identityMediaMenuOpen: !$.model.identityMediaMenuOpen,
-      openFilterBarMenu: null,
-      openRowMenuId: null,
-      userMenuOpen: false,
       workspaceMenuOpen: false,
     }),
 
@@ -784,7 +697,6 @@ export const chromeHandlers = {
 
   ToggledRowMenu: ($: AppUpdate<"ToggledRowMenu">, { rowId }: AppMsg<"ToggledRowMenu">) =>
     $.evolve({
-      openFilterBarMenu: null,
       openRowMenuId: $.model.openRowMenuId === rowId ? null : rowId,
     }),
 
@@ -811,24 +723,9 @@ export const chromeHandlers = {
     });
   },
 
-  ToggledUserMenu: ($: AppUpdate<"ToggledUserMenu">) =>
-    $.evolve({
-      identityMediaMenuOpen: false,
-      openFilterBarMenu: null,
-      openRowMenuId: null,
-      userMenuOpen: !$.model.userMenuOpen,
-      workspaceMenuOpen: false,
-    }),
-
-  ToggledWelcomeHelp: ($: AppUpdate<"ToggledWelcomeHelp">) =>
-    $.evolve({ welcomeHelpOpen: !$.model.welcomeHelpOpen }),
-
   ToggledWorkspaceMenu: ($: AppUpdate<"ToggledWorkspaceMenu">) =>
     $.evolve({
-      identityMediaMenuOpen: false,
-      openFilterBarMenu: null,
       openRowMenuId: null,
-      userMenuOpen: false,
       workspaceMenuOpen: !$.model.workspaceMenuOpen,
     }),
 };

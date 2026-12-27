@@ -104,7 +104,7 @@ describe("mail Peal sends to the owners of a workspace", () => {
 
         const sent = yield* sentEmails;
         expect(sent.map((mail) => mail.to)).toEqual(["mail_limits@peal.example"]);
-        expect(sent[0]?.rendered.text).toContain("bluesky");
+        expect(sent[0]?.rendered.text).toContain("Bluesky");
         expect(sent[0]?.rendered.text).toContain("100 accounts");
       }).pipe(Effect.provide(sharedLayer));
     }).pipe(Effect.scoped),

@@ -103,7 +103,7 @@ export const PealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
 
   return h.div
     .key(options.id)
-    .class(cx("space-y-1.5", options.className))
+    .class(cx("space-y-2", options.className))
     .children(
       PealFieldLabel(h, options),
       h.input
@@ -127,7 +127,7 @@ export const PealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
         })
         .class(
           cx(
-            "block h-10 w-full rounded-xl border px-3.5 text-sm shadow-xs",
+            "block h-10 w-full rounded-xl border px-3 text-sm shadow-xs",
             "placeholder:text-gray-500 dark:placeholder:text-obsidian-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]",
             feedback.hasError
               ? "border-red-400 focus:border-red-500 focus:ring-red-500/20"
@@ -166,7 +166,7 @@ export const PealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) =
 
   return h.div
     .key(options.id)
-    .class(cx("space-y-1.5", options.className))
+    .class(cx("space-y-2", options.className))
     .children(
       PealFieldLabel(h, options),
       h.textarea
@@ -184,7 +184,7 @@ export const PealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) =
         })
         .class(
           cx(
-            "block w-full resize-y rounded-xl border px-3.5 py-2.5 text-sm leading-relaxed shadow-xs",
+            "block w-full resize-y rounded-xl border px-3 py-2 text-sm leading-relaxed shadow-xs",
             "placeholder:text-gray-500 dark:placeholder:text-obsidian-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]",
             feedback.hasError
               ? "border-red-400 focus:border-red-500 focus:ring-red-500/20"

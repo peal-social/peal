@@ -6,6 +6,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
 import { Command } from "effect/ui";
+import { nextOpaqueId } from "../../api/OpaqueId.ts";
 import type { ComposerDraft } from "../../features/composer/ComposerView.ts";
 import {
   COMPOSER_MEDIA_PAGE_SIZE,
@@ -13,11 +14,7 @@ import {
   makeDefaultComposerDraft,
   targetAccountChanges,
 } from "../../features/composer/ComposerView.ts";
-import {
-  compareScheduledOrder,
-  defaultPublishDisplayProps,
-  PUBLISH_PAGE_SIZE,
-} from "../../features/publish/PublishView.ts";
+import { compareScheduledOrder, PUBLISH_PAGE_SIZE } from "../../features/publish/PublishView.ts";
 import {
   copyTargetIds,
   resolveTargetAccountsForPlatform,
@@ -58,7 +55,6 @@ import {
   reviewTokenOf,
   stripXLinksForCloud,
   stripXLinksToReply,
-  toggleDisplayProp,
   updateActiveWorkspace,
   updateWorkspaceById,
   withLibraryAltText,
@@ -466,10 +462,7 @@ const buildSavePostCommandArgs = (input: {
   };
 };
 
-const allocateLivePostDraft = (
-  draft: AppUpdate<"SavedComposerPost">["model"]["composerDraft"],
-  seq: number,
-) => {
+const allocateLivePostDraft = (draft: AppUpdate<"SavedComposerPost">["model"]["composerDraft"]) => {
   if (draft.editingPostId !== null) {
     return { allocated: false, draft, pendingPostId: null };
   }
@@ -489,7 +482,7 @@ const allocateLivePostDraft = (
     };
   }
 
-  const pendingPostId = `post_${String(Effect.runSync(Clock.currentTimeMillis))}_${String(seq)}`;
+  const pendingPostId = nextOpaqueId("post");
 
   return {
     allocated: true,
@@ -666,6 +659,24 @@ const buildSavedPostRecord = (input: {
   };
 };
 
+const freshComposerPatch = (workspace: SampleWorkspace) => {
+  const freshDraft = makeDefaultComposerDraft(activeConnections(workspace), workspace.timezone);
+
+  return {
+    composerBaselineDraft: freshDraft,
+    composerDraft: freshDraft,
+    composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
+    composerPreviewPlatform: null,
+  };
+};
+
+/** Back to the list, calendar, or queue the composer was opened from. */
+const leaveComposer = (model: AppUpdate<"PostSavedRemote">["model"], workspace: SampleWorkspace) =>
+  AppNavigation.Publish.push({
+    params: { workspace: workspaceAddressOf(model.snapshot, workspace) },
+    search: { view: model.publishViewMode },
+  }).pipe(Command.asNoop);
+
 export const dismissComposerOrWarn = (
   $:
     | AppUpdate<"ClosedOverlays">
@@ -688,20 +699,7 @@ export const dismissComposerOrWarn = (
     });
   }
 
-  const freshDraft = makeDefaultComposerDraft(activeConnections(workspace), workspace.timezone);
-
-  return $.evolve({
-    composerBaselineDraft: freshDraft,
-    composerDraft: freshDraft,
-    composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
-    composerPreviewPlatform: null,
-    composerSavedNotice: null,
-  }).run(
-    AppNavigation.Publish.push({
-      params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
-      search: { view: $.model.publishViewMode },
-    }).pipe(Command.asNoop),
-  );
+  return $.evolve(freshComposerPatch(workspace)).run(leaveComposer($.model, workspace));
 };
 
 const isCurrentComposerDraftForPost = (
@@ -714,6 +712,48 @@ const isCurrentComposerDraftForPost = (
     inComposer &&
     (model.composerDraft.pendingPostId === postId || model.composerDraft.editingPostId === postId)
   );
+};
+
+/** What happens to an open composer once its post is saved: it closes, keeps going, or isn't touched. */
+const composerAfterSave = (
+  model: AppUpdate<"PostSavedRemote">["model"],
+  saved: Pick<AppMsg<"PostSavedRemote">, "draft" | "postId" | "status"> & {
+    readonly nextPost: SamplePost;
+    readonly workspace: SampleWorkspace | undefined;
+  },
+) => {
+  const { draft, nextPost, postId, status, workspace } = saved;
+  if (workspace === undefined || !isCurrentComposerDraftForPost(model, postId)) {
+    return { navigation: null, patch: {} };
+  }
+
+  const savedDraft = { ...withoutApproval(draft), editingPostId: postId, pendingPostId: null };
+  const continuedDraft = {
+    ...withoutApproval(
+      continueFromSaved(
+        model.composerDraft,
+        draft,
+        editedAltTextOf(nextPost, workspace.mediaAssets),
+      ),
+    ),
+    editingPostId: postId,
+    pendingPostId: null,
+  };
+
+  // Scheduled or sent off, there is nothing left to do here, unless someone typed while it saved.
+  if (status !== "draft" && !isComposerDraftDirty(continuedDraft, savedDraft)) {
+    return { navigation: leaveComposer(model, workspace), patch: freshComposerPatch(workspace) };
+  }
+
+  return {
+    navigation:
+      model.route._tag === "PublishNew"
+        ? AppNavigation.PublishPost.replace({
+            params: { postId, workspace: workspaceAddressOf(model.snapshot, workspace) },
+          }).pipe(Command.asNoop)
+        : null,
+    patch: { composerBaselineDraft: savedDraft, composerDraft: continuedDraft },
+  };
 };
 
 const applyComposerScheduledAt = (
@@ -742,10 +782,10 @@ const resolveBlockedComposerToastTitle = (
   }
 
   if (evaluation.xLinkBlocked && xLinkPostsBlockedOnCloud) {
-    return "X link posts are blocked on Peal Cloud";
+    return "X posts can't have links";
   }
 
-  return "Resolve validation checks before scheduling";
+  return "Fix the post before scheduling";
 };
 
 export const publishHandlers = {
@@ -763,7 +803,7 @@ export const publishHandlers = {
 
       return $.evolve({
         nextSeq: seq + 1,
-        toasts: appendToast($.model.toasts, seq, `Queue slot already exists (${time})`, "warning"),
+        toasts: appendToast($.model.toasts, seq, `${time} is already a slot`, "warning"),
       });
     }
 
@@ -775,7 +815,7 @@ export const publishHandlers = {
       $,
       nextSlots,
       { add: [{ dayOfWeek, time }], remove: [] },
-      `Added queue slot (${time})`,
+      `Slot added`,
       "success",
     );
   },
@@ -801,7 +841,6 @@ export const publishHandlers = {
       ...(startingFresh ? { composerBaselineDraft: baseDraft } : {}),
       composerDraft: nextDraft,
       composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
-      composerSavedNotice: null,
       ...tiktokLoad.patch,
     });
 
@@ -821,7 +860,6 @@ export const publishHandlers = {
 
     return $.evolve({
       composerDraft: { ...restDraft, firstComment: value },
-      composerSavedNotice: null,
     });
   },
 
@@ -831,7 +869,6 @@ export const publishHandlers = {
   ) =>
     $.evolve({
       composerDraft: withSettings($.model.composerDraft, "instagram", { instagramFormat: format }),
-      composerSavedNotice: null,
     }),
 
   ChangedComposerScheduledAt: (
@@ -842,7 +879,6 @@ export const publishHandlers = {
 
     return $.evolve({
       composerDraft: applyComposerScheduledAt($.model.composerDraft, value, workspace.timezone),
-      composerSavedNotice: null,
     });
   },
 
@@ -852,7 +888,6 @@ export const publishHandlers = {
   ) =>
     $.evolve({
       composerDraft: { ...$.model.composerDraft, text: value },
-      composerSavedNotice: null,
     }),
 
   ChangedComposerThreadFollowUp: (
@@ -865,7 +900,6 @@ export const publishHandlers = {
         threadFollowUp: value,
         xThreadFollowUpOverride: null,
       },
-      composerSavedNotice: null,
     }),
 
   ChangedComposerThreadsOptions: (
@@ -875,7 +909,6 @@ export const publishHandlers = {
     $.evolve({
       ...resetThreadsPlacesPatch,
       composerDraft: withSettings($.model.composerDraft, "threads", { threadsOptions: options }),
-      composerSavedNotice: null,
     }),
 
   ChangedThreadsPlaceQuery: (
@@ -938,7 +971,6 @@ export const publishHandlers = {
   ) =>
     $.evolve({
       composerDraft: withSettings($.model.composerDraft, "tiktok", { tiktokMode: mode }),
-      composerSavedNotice: null,
     }),
 
   ChangedComposerTiktokOptions: (
@@ -947,7 +979,6 @@ export const publishHandlers = {
   ) =>
     $.evolve({
       composerDraft: withSettings($.model.composerDraft, "tiktok", { tiktokOptions: options }),
-      composerSavedNotice: null,
     }),
 
   ChangedComposerTitle: (
@@ -956,7 +987,6 @@ export const publishHandlers = {
   ) =>
     $.evolve({
       composerDraft: { ...$.model.composerDraft, title: value },
-      composerSavedNotice: null,
     }),
 
   ChangedComposerXOverride: (
@@ -965,7 +995,6 @@ export const publishHandlers = {
   ) =>
     $.evolve({
       composerDraft: { ...$.model.composerDraft, xOverrideText: value },
-      composerSavedNotice: null,
     }),
 
   ChangedComposerYoutubeOptions: (
@@ -974,7 +1003,6 @@ export const publishHandlers = {
   ) =>
     $.evolve({
       composerDraft: withSettings($.model.composerDraft, "youtube", { youtubeOptions: options }),
-      composerSavedNotice: null,
     }),
 
   ChangedPreviewPlatform: (
@@ -982,32 +1010,11 @@ export const publishHandlers = {
     { platform }: AppMsg<"ChangedPreviewPlatform">,
   ) => $.evolve({ composerPreviewPlatform: platform }),
 
-  ChangedPublishDensity: (
-    $: AppUpdate<"ChangedPublishDensity">,
-    { density }: AppMsg<"ChangedPublishDensity">,
-  ) => {
-    if ($.model.publishViewMode !== "list") {
-      const workspace = activeWorkspaceOf($.model.snapshot);
-
-      return $.evolve({ publishDensity: density, publishViewMode: "list" as const }).run(
-        AppNavigation.Publish.replace({
-          params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
-          search: { view: "list" },
-        }).pipe(Command.asNoop),
-      );
-    }
-
-    return $.evolve({ publishDensity: density });
-  },
-
   ChangedPublishPlatformFilter: (
     $: AppUpdate<"ChangedPublishPlatformFilter">,
     { filter }: AppMsg<"ChangedPublishPlatformFilter">,
   ) =>
     $.evolve({
-      activeFilterCategory: null,
-      filterPopoverQuery: "",
-      openFilterBarMenu: null,
       pinnedPublishPostId: null,
       publishPlatformFilter: filter,
       publishVisibleCount: PUBLISH_PAGE_SIZE,
@@ -1038,9 +1045,6 @@ export const publishHandlers = {
     { filter }: AppMsg<"ChangedPublishStatusFilter">,
   ) =>
     $.evolve({
-      activeFilterCategory: null,
-      filterPopoverQuery: "",
-      openFilterBarMenu: null,
       pinnedPublishPostId: null,
       publishStatusFilter: filter,
       publishVisibleCount: PUBLISH_PAGE_SIZE,
@@ -1052,7 +1056,7 @@ export const publishHandlers = {
   ) => {
     const workspace = activeWorkspaceOf($.model.snapshot);
 
-    return $.evolve({ openFilterBarMenu: null, openRowMenuId: null, publishViewMode: view }).run(
+    return $.evolve({ openRowMenuId: null, publishViewMode: view }).run(
       AppNavigation.Publish.replace({
         params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
         search: { view },
@@ -1085,33 +1089,17 @@ export const publishHandlers = {
 
   ClearedPublishFilters: ($: AppUpdate<"ClearedPublishFilters">) =>
     $.evolve({
-      activeFilterCategory: null,
-      filterPopoverQuery: "",
-      openFilterBarMenu: null,
       pinnedPublishPostId: null,
       publishPlatformFilter: "all" as const,
       publishSearchQuery: "",
-      publishShowPublished: true,
       publishStatusFilter: "all" as const,
       publishVisibleCount: PUBLISH_PAGE_SIZE,
     }),
 
   ClosedComposer: ($: AppUpdate<"ClosedComposer">) => {
     const workspace = activeWorkspaceOf($.model.snapshot);
-    const freshDraft = makeDefaultComposerDraft(activeConnections(workspace), workspace.timezone);
 
-    return $.evolve({
-      composerBaselineDraft: freshDraft,
-      composerDraft: freshDraft,
-      composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
-      composerPreviewPlatform: null,
-      composerSavedNotice: null,
-    }).run(
-      AppNavigation.Publish.push({
-        params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
-        search: { view: $.model.publishViewMode },
-      }).pipe(Command.asNoop),
-    );
+    return $.evolve(freshComposerPatch(workspace)).run(leaveComposer($.model, workspace));
   },
 
   DeletedPost: ($: AppUpdate<"DeletedPost">, { postId }: AppMsg<"DeletedPost">) => {
@@ -1208,6 +1196,9 @@ export const publishHandlers = {
       ),
     });
 
+    const closed =
+      $.model.route._tag === "PublishPost" ? next.run(leaveComposer($.model, workspace)) : next;
+
     if (isLiveMutating($.model)) {
       const altTextByMediaId = collectPostAltTextByMediaId(
         copy.mediaIds,
@@ -1215,7 +1206,7 @@ export const publishHandlers = {
         opened.altTextByMediaId,
       );
 
-      return next.run(
+      return closed.run(
         SavePostCommand.make(
           buildSavePostCommandArgs({
             altTextByMediaId,
@@ -1255,7 +1246,7 @@ export const publishHandlers = {
       );
     }
 
-    return next;
+    return closed;
   },
 
   MovedXLinkToSelfReply: ($: AppUpdate<"MovedXLinkToSelfReply">) => {
@@ -1301,7 +1292,6 @@ export const publishHandlers = {
       composerDraft: freshDraft,
       composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
       composerPreviewPlatform: activeConnections(workspace)[0]?.platform ?? null,
-      composerSavedNotice: null,
       ...tiktokLoad.patch,
     });
 
@@ -1333,7 +1323,6 @@ export const publishHandlers = {
       composerDraft: nextDraft,
       composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
       composerPreviewPlatform: base.platforms[0] ?? null,
-      composerSavedNotice: null,
       ...tiktokLoad.patch,
     });
 
@@ -1367,7 +1356,6 @@ export const publishHandlers = {
       composerDraft: nextDraft,
       composerMediaVisibleCount: COMPOSER_MEDIA_PAGE_SIZE,
       composerPreviewPlatform: found.platforms[0] ?? null,
-      composerSavedNotice: null,
       ...tiktokLoad.patch,
       openRowMenuId: null,
     });
@@ -1391,12 +1379,7 @@ export const publishHandlers = {
           commandPaletteOpen: false,
           commandQuery: "",
           nextSeq: seq + 1,
-          toasts: appendToast(
-            $.model.toasts,
-            seq,
-            "Create or submit at least one post before sharing a review link",
-            "info",
-          ),
+          toasts: appendToast($.model.toasts, seq, "Write a post first, then share it", "info"),
         });
       }
 
@@ -1418,7 +1401,7 @@ export const publishHandlers = {
       }).run(
         CreateReviewBatchCommand.make({
           postIds,
-          title: `${workspace.name} Review Batch`,
+          title: `Posts from ${workspace.name}`,
           workspaceId: workspace.id,
         }).pipe(
           Command.map((res) =>
@@ -1469,13 +1452,12 @@ export const publishHandlers = {
 
       return $.evolve({
         nextSeq: seq + 1,
-        toasts: appendToast($.model.toasts, seq, "No open queue slot available", "info"),
+        toasts: appendToast($.model.toasts, seq, "No free slot in the next eight weeks", "info"),
       });
     }
 
     return $.evolve({
       composerDraft: applyComposerScheduledAt($.model.composerDraft, nextLocal, workspace.timezone),
-      composerSavedNotice: null,
     });
   },
 
@@ -1504,7 +1486,7 @@ export const publishHandlers = {
           seq,
           "Could not save post",
           "danger",
-          error ?? "Server rejected this post.",
+          error ?? "Try again in a minute.",
         ),
       });
     }
@@ -1539,7 +1521,7 @@ export const publishHandlers = {
 
     const savedStatusLabel: Readonly<Record<"draft" | "inReview" | "scheduled", string>> = {
       draft: "Draft saved",
-      inReview: "Sent for client review",
+      inReview: "Sent for review",
       scheduled: "Post scheduled",
     };
     const statusPhrase = savedStatusLabel[status];
@@ -1557,32 +1539,19 @@ export const publishHandlers = {
       updatedTarget !== undefined && updatedTarget.id.length > 0
         ? allocateWorkspaceHydration($.model, updatedTarget.id)
         : undefined;
-    const matchesCurrentDraft = isCurrentComposerDraftForPost($.model, postId);
+
+    const composer = composerAfterSave($.model, {
+      draft,
+      nextPost,
+      postId,
+      status,
+      workspace: targetWorkspace,
+    });
 
     const nextState = $.evolve({
       ...clearSaving,
       pinnedPublishPostId: postId,
-      ...(matchesCurrentDraft
-        ? {
-            composerBaselineDraft: {
-              ...withoutApproval(draft),
-              editingPostId: postId,
-              pendingPostId: null,
-            },
-            composerDraft: {
-              ...withoutApproval(
-                continueFromSaved(
-                  $.model.composerDraft,
-                  draft,
-                  editedAltTextOf(nextPost, targetWorkspace?.mediaAssets ?? []),
-                ),
-              ),
-              editingPostId: postId,
-              pendingPostId: null,
-            },
-            composerSavedNotice: `${statusPhrase}: "${nextPost.title}".`,
-          }
-        : {}),
+      ...composer.patch,
       nextSeq: seq + 1,
       snapshot: nextSnapshot,
       toasts: appendToast($.model.toasts, seq, statusPhrase, "success", nextPost.title),
@@ -1592,16 +1561,8 @@ export const publishHandlers = {
     });
 
     const cmds = [];
-    if (
-      matchesCurrentDraft &&
-      $.model.route._tag === "PublishNew" &&
-      targetWorkspace !== undefined
-    ) {
-      cmds.push(
-        AppNavigation.PublishPost.replace({
-          params: { postId, workspace: workspaceAddressOf($.model.snapshot, targetWorkspace) },
-        }).pipe(Command.asNoop),
-      );
+    if (composer.navigation !== null) {
+      cmds.push(composer.navigation);
     }
     if (updatedTarget !== undefined && hydration !== undefined) {
       cmds.push(makeHydrateWorkspaceCmd($.model, updatedTarget, hydration.hydrationSeq, false));
@@ -1627,7 +1588,7 @@ export const publishHandlers = {
     if (ok) {
       return $.evolve({
         nextSeq: seq + 1,
-        toasts: appendToast($.model.toasts, seq, "Review decision recorded", "success"),
+        toasts: appendToast($.model.toasts, seq, "Answer sent", "success"),
       });
     }
 
@@ -1667,9 +1628,9 @@ export const publishHandlers = {
       toasts: appendToast(
         $.model.toasts,
         seq,
-        contentChanged === true ? "Not recorded" : "Action failed",
+        contentChanged === true ? "Not recorded" : "Your answer wasn't sent",
         "danger",
-        error ?? "Could not record review decision.",
+        error ?? "Try again in a minute.",
       ),
     });
 
@@ -1799,39 +1760,14 @@ export const publishHandlers = {
       toasts: appendToast(
         $.model.toasts,
         seq,
-        "Removed outbound links from X copy",
+        "Links removed for X",
         "info",
-        "Links remain intact on your other selected connections.",
+        "Your other networks keep them.",
       ),
     });
   },
 
   RequestedComposerDismiss: ($: AppUpdate<"RequestedComposerDismiss">) => dismissComposerOrWarn($),
-
-  ResetPublishDisplay: ($: AppUpdate<"ResetPublishDisplay">) => {
-    const next = $.evolve({
-      pinnedPublishPostId: null,
-      publishDensity: "cards" as const,
-      publishDisplayProps: [...defaultPublishDisplayProps],
-      publishShowPublished: true,
-      publishSort: "soonest" as const,
-      publishViewMode: "list" as const,
-      publishVisibleCount: PUBLISH_PAGE_SIZE,
-    });
-
-    if ($.model.publishViewMode !== "list") {
-      const workspace = activeWorkspaceOf($.model.snapshot);
-
-      return next.run(
-        AppNavigation.Publish.replace({
-          params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
-          search: { view: "list" },
-        }).pipe(Command.asNoop),
-      );
-    }
-
-    return next;
-  },
 
   RetriedFailedPost: (
     $: AppUpdate<"RetriedFailedPost">,
@@ -1846,9 +1782,9 @@ export const publishHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "Delivery unconfirmed",
+          "The network didn't confirm this post",
           "warning",
-          "Check the platform before reposting to avoid duplicates.",
+          "Check there before you post it again, or it may go out twice.",
         ),
       });
     }
@@ -1875,7 +1811,7 @@ export const publishHandlers = {
             : post,
         ),
       })),
-      toasts: appendToast($.model.toasts, seq, "Post re-queued for publishing", "success"),
+      toasts: appendToast($.model.toasts, seq, "Publishing again", "success"),
     });
 
     if (isLiveMutating($.model) && target !== undefined) {
@@ -1919,9 +1855,9 @@ export const publishHandlers = {
         toasts: appendToast(
           $.model.toasts,
           seq,
-          "Could not create review link",
+          "Couldn't create the link",
           "danger",
-          error ?? "Server rejected review batch creation.",
+          error ?? "Try again in a minute.",
         ),
       });
     }
@@ -1940,13 +1876,7 @@ export const publishHandlers = {
       ...(isTargetActive
         ? {
             nextSeq: seq + 1,
-            toasts: appendToast(
-              $.model.toasts,
-              seq,
-              "Review link created & copied",
-              "success",
-              reviewUrl,
-            ),
+            toasts: appendToast($.model.toasts, seq, "Review link copied", "success", reviewUrl),
           }
         : {}),
       snapshot: nextSnap,
@@ -2038,7 +1968,7 @@ export const publishHandlers = {
         allocated,
         draft: draftWithPendingId,
         pendingPostId,
-      } = allocateLivePostDraft(normalizedDraft, $.model.nextSeq);
+      } = allocateLivePostDraft(normalizedDraft);
       const editingPost = workspace.posts.find(
         (item) => item.id === draftWithPendingId.editingPostId,
       );
@@ -2052,7 +1982,6 @@ export const publishHandlers = {
 
       return $.evolve({
         composerDraft: draftWithPendingId,
-        composerSavedNotice: null,
         ...(allocated ? { nextSeq: $.model.nextSeq + 1 } : {}),
         savingComposerWorkspaceId: workspace.id,
       }).run(
@@ -2185,20 +2114,29 @@ export const publishHandlers = {
 
     const savedStatusLabel: Readonly<Record<"draft" | "inReview" | "scheduled", string>> = {
       draft: "Draft saved",
-      inReview: "Sent for client review",
+      inReview: "Sent for review",
       scheduled: "Post scheduled",
     };
     const statusPhrase = savedStatusLabel[status];
 
-    const savedDraft = { ...normalizedDraft, editingPostId: postId };
-    const nextState = $.evolve({
-      composerBaselineDraft: savedDraft,
-      composerDraft: savedDraft,
-      composerSavedNotice: `${statusPhrase}: "${nextPost.title}".`,
+    const saved = {
       nextSeq: seq + 1,
       pinnedPublishPostId: postId,
       snapshot: nextSnapshot,
       toasts: appendToast($.model.toasts, seq, statusPhrase, "success", nextPost.title),
+    };
+
+    if (status !== "draft") {
+      return $.evolve({ ...saved, ...freshComposerPatch(workspace) }).run(
+        leaveComposer($.model, workspace),
+      );
+    }
+
+    const savedDraft = { ...normalizedDraft, editingPostId: postId };
+    const nextState = $.evolve({
+      ...saved,
+      composerBaselineDraft: savedDraft,
+      composerDraft: savedDraft,
     });
 
     return $.model.route._tag === "PublishNew"
@@ -2232,7 +2170,6 @@ export const publishHandlers = {
         ...withLibraryAltText($.model.composerDraft, mediaId),
         mediaIds: nextMediaIds,
       },
-      composerSavedNotice: null,
     });
   },
 
@@ -2265,7 +2202,7 @@ export const publishHandlers = {
       composerTikTokCreatorInfo: creatorInfo,
       composerTikTokCreatorInfoAccountId: activeTikTokId,
       composerTikTokCreatorInfoError: failed
-        ? (error ?? "Unable to load TikTok creator info")
+        ? (error ?? "Couldn't load your TikTok settings")
         : null,
       composerTikTokCreatorInfoStatus: failed ? ("error" as const) : ("loaded" as const),
     });
@@ -2307,7 +2244,6 @@ export const publishHandlers = {
 
     const nextState = $.evolve({
       composerDraft: nextDraft,
-      composerSavedNotice: null,
       ...tiktokLoad.patch,
     });
 
@@ -2322,21 +2258,6 @@ export const publishHandlers = {
       composerDraft: { ...$.model.composerDraft, xLinkCapConfirmed: confirmed },
     }),
 
-  ToggledPublishDisplayProp: (
-    $: AppUpdate<"ToggledPublishDisplayProp">,
-    { propId }: AppMsg<"ToggledPublishDisplayProp">,
-  ) => $.evolve({ publishDisplayProps: toggleDisplayProp($.model.publishDisplayProps, propId) }),
-
-  ToggledPublishShowPublished: (
-    $: AppUpdate<"ToggledPublishShowPublished">,
-    { show }: AppMsg<"ToggledPublishShowPublished">,
-  ) =>
-    $.evolve({
-      pinnedPublishPostId: null,
-      publishShowPublished: show,
-      publishVisibleCount: PUBLISH_PAGE_SIZE,
-    }),
-
   RemovedQueueSlot: (
     $: AppUpdate<"RemovedQueueSlot">,
     { dayOfWeek, time }: AppMsg<"RemovedQueueSlot">,
@@ -2349,7 +2270,7 @@ export const publishHandlers = {
       $,
       nextSlots,
       { add: [], remove: [{ dayOfWeek, time }] },
-      `Removed queue slot (${time})`,
+      `Slot removed`,
       "info",
     );
   },
@@ -2374,8 +2295,7 @@ export const publishHandlers = {
     }
     const nextStatus = decision === "approved" ? ("approved" as const) : ("draft" as const);
     const fallbackLabel = nextStatus === "approved" ? "Not scheduled" : "Draft";
-    const toastTitle =
-      decision === "approved" ? "Post approved for scheduling" : "Returned post to draft";
+    const toastTitle = decision === "approved" ? "Post approved" : "Sent back to draft";
 
     const next = $.evolve({
       nextSeq: seq + 1,
@@ -2426,7 +2346,7 @@ export const publishHandlers = {
     const next = $.evolve({
       nextSeq: $.model.nextSeq + 1,
       snapshot: nextSnapshot,
-      toasts: appendToast($.model.toasts, $.model.nextSeq, "Review batch link revoked", "info"),
+      toasts: appendToast($.model.toasts, $.model.nextSeq, "Review link revoked", "info"),
     });
 
     return isLiveMutating($.model)

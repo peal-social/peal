@@ -131,6 +131,17 @@ const AD_NETWORK_LABELS: Readonly<Record<AdNetwork, string>> = {
   x: "X Ads",
 };
 
+const SOCIAL_PLATFORM_LABELS: Readonly<Record<SocialPlatform, string>> = {
+  bluesky: "Bluesky",
+  facebook: "Facebook",
+  instagram: "Instagram",
+  linkedin: "LinkedIn",
+  threads: "Threads",
+  tiktok: "TikTok",
+  x: "X",
+  youtube: "YouTube",
+};
+
 export type EmailTemplateName = (typeof emailTemplateNames)[number];
 
 export interface EmailOperatorFooter {
@@ -245,8 +256,15 @@ const renderFrame = (input: FrameInput): RenderedEmail => {
 const formatAccountCount = (count: number): string =>
   `${String(count)} ${count === 1 ? "account" : "accounts"}`;
 
+const formatPostCount = (count: number): string =>
+  count === 1 ? "a post" : `${String(count)} posts`;
+
 /** Problems a publishing alert spells out. A post can have a hundred accounts. */
 const MAX_LISTED_FAILURES = 10;
+
+/** Drops the error's class name, such as `UnprocessableEntity: `, and keeps what the network said. */
+const plainFailureReason = (reason: string): string =>
+  reason.replace(/^(?!LinkedIn|TikTok|YouTube)(?:[A-Z][a-z]+){2,}: (?=.)/u, "");
 
 /** One line for the accounts of a network that failed the same way. */
 const listPostFailures = (
@@ -266,11 +284,9 @@ const listPostFailures = (
 
   const lines = [...groups.values()].flatMap((group) =>
     group.slice(0, 1).map(({ failureReason, platform, unconfirmed }) => {
-      const state = unconfirmed
-        ? "could not be confirmed live"
-        : "failed to publish";
+      const state = unconfirmed ? "not confirmed" : "not published";
 
-      return `${platform}, ${formatAccountCount(group.length)}, ${state}: ${failureReason}`;
+      return `${SOCIAL_PLATFORM_LABELS[platform]}, ${formatAccountCount(group.length)}, ${state}: ${plainFailureReason(failureReason)}`;
     })
   );
 
@@ -291,33 +307,67 @@ const renderPostFailure = (
   const [first, ...others] = email.failures;
   const platforms = new Set(email.failures.map(({ platform }) => platform));
   const isOnePlatform = first !== undefined && platforms.size === 1;
-  const onPlatform = isOnePlatform ? ` on ${first.platform}` : "";
   const isSingle = first !== undefined && others.length === 0;
+  const canRetry = email.failures.some(({ unconfirmed }) => !unconfirmed);
+  const hasUnconfirmed = email.failures.some(({ unconfirmed }) => unconfirmed);
 
-  const stateLabel =
-    isSingle && first.unconfirmed
-      ? "could not be confirmed live"
-      : "failed to publish";
+  const where = isOnePlatform
+    ? SOCIAL_PLATFORM_LABELS[first.platform]
+    : formatAccountCount(email.failures.length);
+
+  let heading = `A post didn't go out on ${where}`;
+
+  if (hasUnconfirmed) {
+    heading = canRetry
+      ? `A post has problems on ${where}`
+      : `A post isn't confirmed on ${where}`;
+  }
 
   return renderFrame({
     accentColor: "#ffca00",
-    badgeText: "Publishing Alert",
+    badgeText: "Publishing",
     bodyParagraphs: [
-      isSingle
-        ? `A scheduled post${onPlatform} in ${email.workspaceName} ${stateLabel}. Your draft text and media were preserved untouched.`
-        : `A scheduled post${onPlatform} in ${email.workspaceName} failed to publish or could not be confirmed live on ${formatAccountCount(email.failures.length)}. Your draft text and media were preserved untouched.`,
-      `Preview: "${email.postPreview}"`,
+      `"${email.postPreview}" in ${email.workspaceName}`,
       ...(isSingle
-        ? [`Details: ${first.failureReason}`]
+        ? [`Reason: ${plainFailureReason(first.failureReason)}`]
         : listPostFailures(email.failures)),
+      ...(hasUnconfirmed
+        ? [
+            "A post that isn't confirmed may be live. Check the network before you post it again, or it may go out twice.",
+          ]
+        : []),
     ],
-    ctaLabel: "Open post & retry",
+    ctaLabel: "Open post",
     ctaUrl: email.postUrl,
-    heading: isOnePlatform
-      ? `Scheduled ${first.platform} post needs review`
-      : "Scheduled post needs review",
+    heading,
     operatorFooter: options?.operatorFooter,
-    subject: `Publishing alert${onPlatform}: ${email.workspaceName}`,
+    subject: `${heading}: ${email.workspaceName}`,
+  });
+};
+
+const renderAccountReconnect = (
+  email: Extract<PealEmail, { readonly kind: "accountReconnectRequired" }>,
+  operatorFooter?: EmailOperatorFooter
+): RenderedEmail => {
+  const { connectionHandle, platform } = email;
+
+  const label =
+    platform === "google" || platform === "meta"
+      ? AD_NETWORK_LABELS[platform]
+      : SOCIAL_PLATFORM_LABELS[platform];
+
+  return renderFrame({
+    accentColor: "#ffca00",
+    badgeText: "Connection",
+    bodyParagraphs: [
+      `Peal can't use ${connectionHandle} on ${label} in ${email.workspaceName} until you reconnect it.`,
+      `Reason: ${email.reason}`,
+    ],
+    ctaLabel: "Reconnect account",
+    ctaUrl: email.reconnectUrl,
+    heading: `Reconnect ${connectionHandle} on ${label}`,
+    operatorFooter,
+    subject: `Reconnect ${connectionHandle} on ${label}`,
   });
 };
 
@@ -430,7 +480,7 @@ export const renderEmail = (
         badgeText: "Peal Account",
         bodyParagraphs: [
           `Hi ${plainMailText(email.recipientName, 60) || "there"},`,
-          "Confirm your email address to sign in to Peal and activate your workspace.",
+          "Confirm your email address, then sign in to Peal.",
         ],
         ctaLabel: "Verify email address",
         ctaUrl: email.verifyUrl,
@@ -460,7 +510,6 @@ export const renderEmail = (
         badgeText: "Team Invitation",
         bodyParagraphs: [
           `${inviterName} invited you to join ${workspaceName} on Peal as a workspace ${email.role}.`,
-          "Accept the invitation to review drafts, manage connections, or schedule posts.",
         ],
         ctaLabel: "Accept invitation",
         ctaUrl: email.inviteUrl,
@@ -472,19 +521,7 @@ export const renderEmail = (
     }
 
     case "accountReconnectRequired": {
-      return renderFrame({
-        accentColor: "#ffca00",
-        badgeText: "Action Required · Connection",
-        bodyParagraphs: [
-          `Your ${email.platform} connection (${email.connectionHandle}) in ${email.workspaceName} needs attention before scheduled posts can publish.`,
-          `Reason: ${email.reason}`,
-        ],
-        ctaLabel: "Reconnect account",
-        ctaUrl: email.reconnectUrl,
-        heading: `Reconnect ${email.connectionHandle} on ${email.platform}`,
-        operatorFooter,
-        subject: `Action required: reconnect ${email.connectionHandle} (${email.platform})`,
-      });
+      return renderAccountReconnect(email, operatorFooter);
     }
 
     case "accountsPaused": {
@@ -522,12 +559,12 @@ export const renderEmail = (
 
       return renderFrame({
         accentColor: "#b9a6ff",
-        badgeText: "Zero-Login Client Review",
+        badgeText: "Review",
         bodyParagraphs: [
-          `${workspaceName} shared ${String(email.postCount)} post(s) for your review: "${plainMailText(email.batchTitle, 80)}".`,
-          "No account or password is required—approve or leave comments directly from your phone or desktop.",
+          `${workspaceName} shared ${formatPostCount(email.postCount)} for your review: "${plainMailText(email.batchTitle, 80)}".`,
+          "You don't need an account. Open the link to approve or comment.",
         ],
-        ctaLabel: "Review posts now",
+        ctaLabel: "Review posts",
         ctaUrl: email.reviewUrl,
         // Fixed, so a sender can't write the first thing the recipient reads.
         heading: "Posts are ready for your review",
@@ -542,19 +579,19 @@ export const renderEmail = (
 
       return renderFrame({
         accentColor: "#b9a6ff",
-        badgeText: `${networkLabel} · Change Sheet Approval`,
+        badgeText: networkLabel,
         bodyParagraphs: [
-          `A proposed ${networkLabel} change in ${email.workspaceName} is waiting for your approval before any ad spend changes.`,
+          `A ${networkLabel} change in ${email.workspaceName} needs your approval. Nothing changes until you approve it.`,
           `What it does: ${AD_CHANGE_LABELS[email.changeKind]}${email.writtenValue === null ? "" : ` ("${plainMailText(email.writtenValue, 120)}")`}`,
           `Applies to: ${plainMailText(email.targetRef, 120)}`,
           `Daily budget after approval: ${email.dailyBudget ?? "not changed"}`,
-          `Daily budget now: ${email.currentDailyBudget ?? "see the Change Sheet"}`,
+          `Daily budget now: ${email.currentDailyBudget ?? "see the change in Peal"}`,
           `Proposed by: ${email.proposedBy}`,
           `Reason given: ${plainMailText(email.rationale, 500)}`,
         ],
-        ctaLabel: "Inspect Change Sheet",
+        ctaLabel: "Review change",
         ctaUrl: email.reviewUrl,
-        heading: `Approve ${networkLabel} Change Sheet proposal`,
+        heading: `Approve a ${networkLabel} change`,
         operatorFooter,
         subject: `Approval needed: ${networkLabel} change in ${email.workspaceName}`,
       });
