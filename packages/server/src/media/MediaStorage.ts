@@ -37,6 +37,14 @@ export class MediaStorageUnavailableError extends Schema.TaggedError<
 
 const STORAGE_TIMEOUT_MS = 120_000;
 
+/** Turns a refusal or an outage of the storage itself into the failure that can be tried again. */
+const orStorageUnavailable = Effect.mapError(
+  (err: Error) =>
+    new MediaStorageUnavailableError({
+      reason: Schema.is(MediaStorageError)(err) ? err.reason : String(err),
+    }),
+);
+
 /** Reading a stored object's size or storing one outlasts the limits kept for third-party calls. */
 export const makeStorageHttpClient = (publicHttp: PublicHttpShape): HttpClient.HttpClient =>
   publicHttp.clientWithPolicy({
@@ -139,7 +147,7 @@ export interface MediaStorageShape {
     readonly httpClient?: HttpClient.HttpClient;
     readonly objectKey: string;
     readonly uploadId: string;
-  }) => Effect.Effect<void, MediaStorageError>;
+  }) => Effect.Effect<void, MediaStorageError | MediaStorageUnavailableError>;
   /**
    * Joins the uploaded parts and reads the stored object's size. Answers `rejected`, with the object
    * deleted, when that size isn't the declared `byteSize`. When storage doesn't answer, the object is
@@ -168,18 +176,24 @@ export interface MediaStorageShape {
       readonly httpClient?: HttpClient.HttpClient;
       readonly partSizeBytes?: number;
     },
-  ) => Effect.Effect<PresignedMultipartUploadResult, MediaStorageError>;
+  ) => Effect.Effect<
+    PresignedMultipartUploadResult,
+    MediaStorageError | MediaStorageUnavailableError
+  >;
   readonly presignDownload: (
     objectKey: string,
     expiresInSeconds?: number,
   ) => Effect.Effect<string, MediaStorageError>;
   readonly presignUpload: (
     input: PresignUploadInput,
-  ) => Effect.Effect<PresignedUploadResult, MediaStorageError>;
+  ) => Effect.Effect<PresignedUploadResult, MediaStorageError | MediaStorageUnavailableError>;
   /** Signs each requested part once, bound to its exact length. */
   readonly presignUploadParts: (
     input: PresignUploadPartsInput,
-  ) => Effect.Effect<readonly MultipartUploadPart[], MediaStorageError>;
+  ) => Effect.Effect<
+    readonly MultipartUploadPart[],
+    MediaStorageError | MediaStorageUnavailableError
+  >;
   /** Stores bytes the server already holds as a new object, under the same key as an upload. */
   readonly storeObject: (
     input: StoreObjectInput & { readonly httpClient?: HttpClient.HttpClient },
@@ -722,7 +736,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
       yield* validateSafeStorageId("workspaceId", input.workspaceId);
       yield* validateSafeStorageId("mediaAssetId", input.mediaAssetId);
       yield* validateMediaUpload(input);
-      const s3Layer = yield* buildS3Layer();
+      const s3Layer = yield* buildS3Layer().pipe(orStorageUnavailable);
       const expiresInSeconds = input.expiresInSeconds ?? 900;
       const objectKey = mediaObjectKey(input);
       const encodedObjectKey = encodeObjectKeyPath(objectKey);
@@ -734,10 +748,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
         region: config.s3Region,
         service: "s3",
         url: buildObjectUrl(encodedObjectKey),
-      }).pipe(
-        Effect.provide(s3Layer),
-        Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
-      );
+      }).pipe(Effect.provide(s3Layer), orStorageUnavailable);
 
       return {
         bucket: config.s3Bucket,
@@ -878,7 +889,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
     const presignUploadParts: MediaStorageShape["presignUploadParts"] = Effect.fn(
       function* (input) {
         yield* validateMediaObjectKey(input.objectKey);
-        const s3Layer = yield* buildS3Layer();
+        const s3Layer = yield* buildS3Layer().pipe(orStorageUnavailable);
         const expiresInSeconds = input.expiresInSeconds ?? 900;
         const targetUrl = buildObjectUrl(encodeObjectKeyPath(input.objectKey));
         const encodedUploadId = encodeURIComponent(input.uploadId);
@@ -895,10 +906,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
             region: config.s3Region,
             service: "s3",
             url: `${targetUrl}?partNumber=${String(partNumber)}&uploadId=${encodedUploadId}`,
-          }).pipe(
-            Effect.provide(s3Layer),
-            Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
-          );
+          }).pipe(Effect.provide(s3Layer), orStorageUnavailable);
           signed.push({ partNumber, uploadUrl });
         }
 
@@ -911,7 +919,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
         yield* validateSafeStorageId("workspaceId", input.workspaceId);
         yield* validateSafeStorageId("mediaAssetId", input.mediaAssetId);
         yield* validateMediaUpload(input);
-        const s3Layer = yield* buildS3Layer();
+        const s3Layer = yield* buildS3Layer().pipe(orStorageUnavailable);
         const expiresInSeconds = input.expiresInSeconds ?? 900;
         const plan = planMultipartUpload(input);
         const objectKey = mediaObjectKey(input);
@@ -931,12 +939,9 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
             ContentType: input.mimeType,
             Key: objectKey,
             region: config.s3Region,
-          }).pipe(
-            Effect.provide(fullS3Layer),
-            Effect.mapError((err) => new MediaStorageError({ reason: String(err) })),
-          );
+          }).pipe(Effect.provide(fullS3Layer), orStorageUnavailable);
           if (created.UploadId === undefined || created.UploadId.length === 0) {
-            return yield* new MediaStorageError({
+            return yield* new MediaStorageUnavailableError({
               reason: "S3 createMultipartUpload returned an empty UploadId",
             });
           }
@@ -1068,7 +1073,9 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
           return;
         }
 
-        const s3ClientLayer = yield* requireS3ClientLayer(input.httpClient);
+        const s3ClientLayer = yield* requireS3ClientLayer(input.httpClient).pipe(
+          orStorageUnavailable,
+        );
         yield* S3.abortMultipartUpload({
           Bucket: config.s3Bucket,
           Key: input.objectKey,
@@ -1091,7 +1098,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
           Effect.mapError((err) =>
             Schema.is(MediaStorageError)(err)
               ? err
-              : new MediaStorageError({ reason: String(err) }),
+              : new MediaStorageUnavailableError({ reason: String(err) }),
           ),
         );
       },

@@ -1,4 +1,4 @@
-import type { Actor, NotSignedIn } from "@peal/domain";
+import type { Actor } from "@peal/domain";
 import {
   buildPealOpenApiDocument,
   PealApi,
@@ -31,6 +31,7 @@ import * as Result from "effect/Result";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
+import type { AuthFailure } from "../auth/AuthService.ts";
 import { AuthService, RequestAuthMemo } from "../auth/AuthService.ts";
 import { PealBetterAuth } from "../auth/EnterpriseAuth.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
@@ -61,7 +62,7 @@ import {
 } from "./DomainSync.ts";
 import { EnterpriseRoutes } from "./EnterpriseRoutes.ts";
 import { guardedPathOf, limitedRequestOf, requestPathname } from "./GuardedPaths.ts";
-import { randomTokenHex, readBoundedRequestText } from "./HttpHelpers.ts";
+import { randomTokenHex, readBoundedRequestText, unavailableResponse } from "./HttpHelpers.ts";
 import { MetaDataDeletionRoutes, resolveDataDeletionSiteOrigin } from "./MetaDataDeletionRoutes.ts";
 import { OAuthConnectRoutes } from "./OAuthConnectRoutes.ts";
 import { PublicRestHandlersLive } from "./PublicRestHandlers.ts";
@@ -687,14 +688,17 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           { auth, store: Option.getOrUndefined(maybeStore) },
           request,
           limited,
-        );
+        ).pipe(Effect.result);
+        if (Result.isFailure(caller)) {
+          return unavailableResponse(caller.failure.reason);
+        }
 
-        return yield* limiter.admit({ caller, path: limited.path }, app);
+        return yield* limiter.admit({ caller: caller.success, path: limited.path }, app);
       });
 
     const securityMiddleware = HttpMiddleware.make((app) =>
       Effect.suspend(() => {
-        const requestAuthMemo = new Map<string, Effect.Effect<Actor, NotSignedIn>>();
+        const requestAuthMemo = new Map<string, Effect.Effect<Actor, AuthFailure>>();
 
         return Effect.gen(function* () {
           const request = yield* HttpServerRequest.HttpServerRequest;
@@ -759,6 +763,12 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           let resolvedActor: Actor | null = null;
           if (guardedPath === "mcp" && method !== "OPTIONS") {
             const actorOutcome = yield* auth.resolveHeaders(request.headers).pipe(Effect.result);
+            if (
+              Result.isFailure(actorOutcome) &&
+              actorOutcome.failure._tag === "SignInCheckUnavailable"
+            ) {
+              return yield* finishWithMetrics(unavailableResponse(actorOutcome.failure.reason));
+            }
             if (Result.isFailure(actorOutcome)) {
               return yield* finishWithMetrics(
                 HttpServerResponse.jsonUnsafe(

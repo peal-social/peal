@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { PostTargetId, SocialAccountId } from "@peal/shared/Ids";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -6,6 +7,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { OperationalStoreError, sha256Hex } from "../src/db/OperationalStore.ts";
+import { describeReviewPost } from "../src/http/PublicVisitorRoutes.ts";
 import {
   BatchCreated,
   decodeJson,
@@ -511,6 +513,38 @@ describe("review links stay under the workspace's control", () => {
       expect(JSON.stringify(stored)).not.toContain(batch.token);
     }).pipe(Effect.scoped),
   );
+});
+
+describe("what a review page tells about an account", () => {
+  it("is only what is listed as public, also when a post holds more", () => {
+    const target = {
+      firstComment: "First!",
+      internalNote: "Only for the workspace",
+      options: { platform: "linkedin" as const },
+      overrideParts: [{ mediaIds: [], text: "For this account" }],
+      permalink: "https://network.example/1",
+      platform: "linkedin" as const,
+      socialAccountId: SocialAccountId.make("soc_public"),
+      status: "published" as const,
+      targetId: PostTargetId.make("tgt_public"),
+    };
+    const { internalNote, ...shown } = target;
+    const described = describeReviewPost(
+      {
+        partCount: 1,
+        previewText: "Copy",
+        revision: 0,
+        scheduledAt: null,
+        status: "published",
+        targetCount: 1,
+        targets: [target],
+      },
+      undefined,
+    );
+
+    expect(described.targets).toEqual([shown]);
+    expect(JSON.stringify(described)).not.toContain(internalNote);
+  });
 });
 
 describe("the size of a review page", () => {

@@ -41,6 +41,7 @@ import type {
   ConnectedToken,
   EncryptedOAuthTokenRecord,
   OAuthConnectStateRecord,
+  OperationalStoreError,
 } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
@@ -49,6 +50,7 @@ import { redactTelemetryText } from "../telemetry/Observability.ts";
 import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogService.ts";
 import { ConnectVisitorMetadataSchema } from "./DomainSync.ts";
 import {
+  orUnavailableResponse,
   randomBase64Url,
   randomTokenHex,
   readBoundedJsonBody,
@@ -58,6 +60,7 @@ import {
   requireWorkspaceMemberActor,
   resolveSafeAppRedirectUrl,
   sha256Base64Url,
+  unavailableResponse,
 } from "./HttpHelpers.ts";
 import { verifyBlueskyIdentity } from "./oauth/blueskyIdentity.ts";
 import {
@@ -317,12 +320,15 @@ const hasReconnectableConnection = (
     );
   });
 
+const ACCOUNTS_UNAVAILABLE =
+  "Peal couldn't check this workspace's accounts and plan. Try again in a moment.";
+
 const checkExplicitReconnectAccount = (
   store: OperationalStore["Service"],
   workspaceId: string,
   platform: SocialPlatform,
   reconnectAccountId: string,
-): Effect.Effect<boolean> =>
+): Effect.Effect<boolean, HttpServerResponse.HttpServerResponse> =>
   store.getEncryptedToken(reconnectAccountId).pipe(
     Effect.map(
       (existing) =>
@@ -331,7 +337,7 @@ const checkExplicitReconnectAccount = (
         existing.accountKind === "social" &&
         existing.platform === platform,
     ),
-    Effect.orElseSucceed(() => false),
+    orUnavailableResponse(ACCOUNTS_UNAVAILABLE),
   );
 
 const checkImplicitPlatformReconnect = (input: {
@@ -340,12 +346,12 @@ const checkImplicitPlatformReconnect = (input: {
   readonly platform: SocialPlatform;
   readonly store: OperationalStore["Service"];
   readonly workspaceId: string;
-}): Effect.Effect<boolean> =>
+}): Effect.Effect<boolean, HttpServerResponse.HttpServerResponse> =>
   Effect.gen(function* () {
     const nowMs = yield* Clock.currentTimeMillis;
     const allTokens = yield* input.store
       .listWorkspaceTokens(input.workspaceId, "social")
-      .pipe(Effect.orElseSucceed(() => [] as readonly EncryptedOAuthTokenRecord[]));
+      .pipe(orUnavailableResponse(ACCOUNTS_UNAVAILABLE));
     const matchingTokens = allTokens.filter((token) => token.platform === input.platform);
     if (matchingTokens.length === 0) {
       return false;
@@ -358,7 +364,7 @@ const checkImplicitPlatformReconnect = (input: {
     const connectionsView = yield* input.peal.WorkspaceConnections.get(
       WorkspaceId.make(input.workspaceId),
       { headers: sysHeaders },
-    ).pipe(Effect.orElseSucceed(() => null));
+    ).pipe(Effect.mapError(() => unavailableResponse(ACCOUNTS_UNAVAILABLE)));
 
     return (
       connectionsView !== null &&
@@ -368,7 +374,8 @@ const checkImplicitPlatformReconnect = (input: {
 
 /**
  * Enforces start-time `maxSocialAccounts` while permitting reconnects of existing accounts
- * in the same workspace. Returns an HTTP error response on rejection, or `null` when allowed.
+ * in the same workspace. Returns an HTTP error response on rejection, or `null` when allowed, and
+ * fails with a 503 when it can't read what the workspace has.
  */
 export const enforceSocialStartPlanLimit = (input: {
   readonly atPlanLimit: boolean;
@@ -380,7 +387,10 @@ export const enforceSocialStartPlanLimit = (input: {
   readonly reconnectAccountId?: string;
   readonly store: OperationalStore["Service"];
   readonly workspaceId: string;
-}): Effect.Effect<HttpServerResponse.HttpServerResponse | null> =>
+}): Effect.Effect<
+  HttpServerResponse.HttpServerResponse | null,
+  HttpServerResponse.HttpServerResponse
+> =>
   Effect.gen(function* () {
     if (input.reconnectAccountId !== undefined) {
       const exists = yield* checkExplicitReconnectAccount(
@@ -416,28 +426,26 @@ const findExistingWorkspaceToken = (
   accountKind: "social" | "ad",
   provider: string,
   externalAccountId: string,
-): Effect.Effect<EncryptedOAuthTokenRecord | undefined> =>
-  store.listWorkspaceTokens(workspaceId, accountKind).pipe(
-    Effect.map((tokens) =>
-      tokens.find(
-        (token) => token.platform === provider && token.externalAccountId === externalAccountId,
+): Effect.Effect<EncryptedOAuthTokenRecord | undefined, OperationalStoreError> =>
+  store
+    .listWorkspaceTokens(workspaceId, accountKind)
+    .pipe(
+      Effect.map((tokens) =>
+        tokens.find(
+          (token) => token.platform === provider && token.externalAccountId === externalAccountId,
+        ),
       ),
-    ),
-    Effect.orElseSucceed(() => undefined),
-  );
+    );
 
+/** The plan's account limit, or `null` for none. A plan that can't be read is not the Free plan. */
 const resolveMaxSocialAccounts = (input: {
   readonly config: ServerConfig["Service"];
   readonly store: OperationalStore["Service"];
   readonly workspaceId: string;
-}): Effect.Effect<number | null> =>
-  Effect.gen(function* () {
-    const billing = yield* input.store
-      .getWorkspaceBilling(input.workspaceId)
-      .pipe(Effect.orElseSucceed(() => null));
-
-    return workspaceAccountLimit(billing, input.config.billingEnabled);
-  });
+}): Effect.Effect<number | null, OperationalStoreError> =>
+  input.store
+    .getWorkspaceBilling(input.workspaceId)
+    .pipe(Effect.map((billing) => workspaceAccountLimit(billing, input.config.billingEnabled)));
 
 /**
  * Whether the person who started a flow may still finish it. Consent happens on the provider's
@@ -761,6 +769,7 @@ export type BlueskyConnectFlowError =
   | { readonly kind: "invalid_credentials" }
   | { readonly kind: "upstream_error" }
   | { readonly kind: "plan_limit_reached"; readonly maxSocialAccounts: number }
+  | { readonly kind: "plan_unavailable" }
   | { readonly kind: "vault_error"; readonly reason: string }
   | { readonly kind: "connect_failed" };
 
@@ -931,7 +940,14 @@ export const connectBlueskyAppPasswordAccount = (input: {
       config,
       store,
       workspaceId: input.workspaceId,
-    });
+    }).pipe(
+      Effect.tapError(({ reason }) =>
+        Effect.logError("Could not read the plan of a workspace that connects an account").pipe(
+          Effect.annotateLogs({ reason, workspaceId: input.workspaceId }),
+        ),
+      ),
+      Effect.mapError((): BlueskyConnectFlowError => ({ kind: "plan_unavailable" })),
+    );
     const handle = session.handle.startsWith("@") ? session.handle : `@${session.handle}`;
     const displayName = session.handle.replace(/^@/u, "");
     const blueskyExpiresAtMs = decodeJwtExpiryMs(session.accessJwt);
@@ -2246,26 +2262,40 @@ export const OAuthConnectRoutes = HttpRouter.use(
 
         // Refuse a new account over the plan limit before it uses up a connect link. Storing the
         // credential below makes the final check, so parallel connections can't all pass here.
-        const existingToken = yield* findExistingWorkspaceToken(
-          store,
-          oauthState.workspaceId,
-          "social",
-          platform,
-          profile.externalAccountId,
-        );
+        const roomCheck = yield* Effect.gen(function* () {
+          const existingToken = yield* findExistingWorkspaceToken(
+            store,
+            oauthState.workspaceId,
+            "social",
+            platform,
+            profile.externalAccountId,
+          );
+          const maxSocialAccounts = yield* resolveMaxSocialAccounts({
+            config,
+            store,
+            workspaceId: oauthState.workspaceId,
+          });
+          const isFull =
+            existingToken === undefined &&
+            maxSocialAccounts !== null &&
+            (yield* store.countWorkspaceTokens(oauthState.workspaceId, "social")) >=
+              maxSocialAccounts;
 
-        const maxSocialAccounts = yield* resolveMaxSocialAccounts({
-          config,
-          store,
-          workspaceId: oauthState.workspaceId,
-        });
-        if (existingToken === undefined && maxSocialAccounts !== null) {
-          const activeCount = yield* store
-            .countWorkspaceTokens(oauthState.workspaceId, "social")
-            .pipe(Effect.orElseSucceed(() => 0));
-          if (activeCount >= maxSocialAccounts) {
-            return yield* refusePlanLimit;
-          }
+          return { isFull, maxSocialAccounts };
+        }).pipe(Effect.result);
+        if (Result.isFailure(roomCheck)) {
+          return yield* redirectOAuthFailure({
+            errorCode: "temporarily_unavailable",
+            kind: "social",
+            provider: platform,
+            reason: roomCheck.failure.reason,
+            redirectAfter: oauthState.redirectAfter,
+            respond,
+          });
+        }
+        const { isFull, maxSocialAccounts } = roomCheck.success;
+        if (isFull) {
+          return yield* refusePlanLimit;
         }
 
         const storedAccessToken = profile.effectiveAccessToken ?? accessToken;
@@ -2478,6 +2508,9 @@ export const OAuthConnectRoutes = HttpRouter.use(
                   { error: "Unexpected response from Bluesky PDS" },
                   { status: 502 },
                 ),
+              ),
+              Match.when({ kind: "plan_unavailable" }, () =>
+                unavailableResponse(ACCOUNTS_UNAVAILABLE),
               ),
               Match.when({ kind: "vault_error" }, ({ reason }) =>
                 HttpServerResponse.jsonUnsafe({ error: reason }, { status: 500 }),

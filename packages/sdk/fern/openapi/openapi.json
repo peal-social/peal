@@ -95,6 +95,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Accept an invitation",
@@ -1643,6 +1653,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Approve an ad change",
@@ -1715,6 +1735,16 @@
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -1797,6 +1827,16 @@
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -1913,6 +1953,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Change a member's role",
@@ -2004,6 +2054,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Set ad account limits",
@@ -2073,6 +2133,16 @@
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -2155,6 +2225,16 @@
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -2562,6 +2642,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Connect an ad account",
@@ -2745,6 +2835,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Connect a social account",
@@ -2878,6 +2978,16 @@
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -3030,11 +3140,18 @@
             }
           },
           "503": {
-            "description": "MediaCheckUnavailable",
+            "description": "MediaCheckUnavailable | SignInCheckUnavailable",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MediaCheckUnavailableEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MediaCheckUnavailableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -3164,6 +3281,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Create a review batch",
@@ -3246,6 +3373,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Create a workspace",
@@ -3318,6 +3455,16 @@
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -3403,6 +3550,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Disconnect an ad account",
@@ -3485,6 +3642,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Disconnect a social account",
@@ -3564,6 +3731,16 @@
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -3656,6 +3833,16 @@
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -3754,6 +3941,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Create an API key",
@@ -3829,6 +4026,16 @@
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -5300,6 +5507,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Propose an ad change",
@@ -5397,6 +5614,16 @@
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -5524,6 +5751,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Add a webhook",
@@ -5606,6 +5843,16 @@
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -5694,6 +5941,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Remove a member",
@@ -5779,6 +6036,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Remove the saved card",
@@ -5851,6 +6118,16 @@
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -5953,6 +6230,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Reserve a media file",
@@ -6035,6 +6322,16 @@
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -6133,6 +6430,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Review a post",
@@ -6215,6 +6522,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Revoke an API key",
@@ -6294,6 +6611,16 @@
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -6382,6 +6709,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Revoke an invitation",
@@ -6454,6 +6791,16 @@
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -6536,6 +6883,16 @@
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -6664,6 +7021,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Undo an ad change",
@@ -6782,6 +7149,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Schedule a post",
@@ -6870,6 +7247,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Turn X analytics on or off",
@@ -6945,6 +7332,16 @@
                       "$ref": "#/components/schemas/CommandIdReusedEncoded"
                     }
                   ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -7050,11 +7447,18 @@
             }
           },
           "503": {
-            "description": "MediaCheckUnavailable",
+            "description": "MediaCheckUnavailable | SignInCheckUnavailable",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MediaCheckUnavailableEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/MediaCheckUnavailableEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -7642,6 +8046,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "List ad accounts and changes",
@@ -7932,6 +8346,25 @@
                                     "_tag"
                                   ],
                                   "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "_tag": {
+                                      "type": "string",
+                                      "enum": [
+                                        "SignInCheckUnavailable"
+                                      ]
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "_tag",
+                                    "reason"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               ]
                             }
@@ -7995,6 +8428,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/NotSignedInEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                       }
                     ]
                   },
@@ -8019,6 +8455,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -8220,6 +8666,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -8428,6 +8884,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -8666,6 +9132,25 @@
                                     "_tag"
                                   ],
                                   "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "_tag": {
+                                      "type": "string",
+                                      "enum": [
+                                        "SignInCheckUnavailable"
+                                      ]
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "_tag",
+                                    "reason"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               ]
                             }
@@ -8729,6 +9214,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/NotSignedInEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                       }
                     ]
                   },
@@ -8753,6 +9241,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -8920,6 +9418,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Get plan limits",
@@ -9079,6 +9587,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -9259,6 +9777,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -9450,6 +9978,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -9755,6 +10293,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -10090,6 +10638,25 @@
                                     "_tag"
                                   ],
                                   "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "_tag": {
+                                      "type": "string",
+                                      "enum": [
+                                        "SignInCheckUnavailable"
+                                      ]
+                                    },
+                                    "reason": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "_tag",
+                                    "reason"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               ]
                             }
@@ -10153,6 +10720,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/NotSignedInEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                       }
                     ]
                   },
@@ -10177,6 +10747,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -10341,6 +10921,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "Get recurring queue slots",
@@ -10500,6 +11090,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
           }
         },
         "summary": "List review batches",
@@ -10632,6 +11232,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
                 }
               }
             }
@@ -14000,6 +14610,25 @@
         ],
         "additionalProperties": false,
         "description": "Live capability status, API version, and safety defaults for a paid ad network."
+      },
+      "SignInCheckUnavailableEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "SignInCheckUnavailable"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "reason"
+        ],
+        "additionalProperties": false
       },
       "NotSignedInEncoded": {
         "type": "object",

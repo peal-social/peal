@@ -56,6 +56,10 @@ The SDKs retry temporary failures for you.
 
 Check that the header is `Authorization: Bearer peal_sk_...` and that the key hasn't been revoked.
 
+### SignInCheckUnavailable
+
+Peal couldn't check your key or session, so it doesn't know yet whether you may do this. Nothing happened, and your key still works. Try again shortly. Resource endpoints answer `UPSTREAM_UNAVAILABLE` instead.
+
 ### Forbidden, FORBIDDEN_SCOPE
 
 The key is missing a scope, or it belongs to another workspace. The message names the scope. Scopes can't be added to an existing key, so [create a new one](/docs/developers/authentication#create-a-key).
@@ -158,7 +162,7 @@ The budget goes past the daily cap or monthly ceiling an owner set. Campaigns th
 
 ### AdBudgetChangeLimitExceeded
 
-The daily budget would move by more than the account allows in 24 hours, 50% by default. Earlier changes from the last 24 hours count. The REST endpoints answer `SPEND_CEILING_EXCEEDED` for this one.
+The daily budget would move by more than the account allows in 24 hours, 50% by default. Earlier changes from the last 24 hours count. Peal checks this when an owner approves the change, not when you propose it. The REST endpoints answer `SPEND_CEILING_EXCEEDED` for this one.
 
 ### AdCampaignCreationLimitReached
 

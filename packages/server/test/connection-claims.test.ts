@@ -6,7 +6,8 @@ import * as Effect from "effect/Effect";
 import * as Headers from "effect/http/Headers";
 import * as Redacted from "effect/Redacted";
 import { TokenVault } from "../src/auth/TokenVault.ts";
-import { OperationalStore } from "../src/db/OperationalStore.ts";
+import type { OperationalStoreShape } from "../src/db/OperationalStore.ts";
+import { OperationalStore, OperationalStoreError } from "../src/db/OperationalStore.ts";
 import {
   X_CALLBACK,
   blueskyIdentityReply,
@@ -198,6 +199,128 @@ describe("account limit", () => {
           const store = yield* OperationalStore;
           const connected = yield* store.countWorkspaceTokens(workspaceId, "social");
           expect(connected).toBe(1);
+        }).pipe(Effect.provide(sharedLayer));
+      }),
+    ),
+  );
+});
+
+describe("a plan that can't be read", () => {
+  /** The store of a workspace whose plan stops being readable while `outage.active` is set. */
+  const planOutage = () => {
+    const outage = { active: false };
+    const wrapStore = (base: OperationalStoreShape): OperationalStoreShape => ({
+      ...base,
+      getWorkspaceBilling: (workspaceId) =>
+        outage.active
+          ? Effect.fail(new OperationalStoreError({ reason: "SqlError: SELECT tier" }))
+          : base.getWorkspaceBilling(workspaceId),
+    });
+
+    return { outage, wrapStore };
+  };
+
+  it.live("isn't taken for the Free plan when an OAuth connection finishes", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const workspaceId = WorkspaceId.make("ws_claims_plan_oauth");
+        const { outage, wrapStore } = planOutage();
+        const { req, runtime, sharedLayer } = yield* makeConnectionHarness({
+          config: xConfig,
+          onOutbound: fakeX(),
+          wrapStore,
+        });
+
+        yield* Effect.gen(function* () {
+          const { ownerHeaders } = yield* seedConnectionWorkspace({
+            prefix: "planoauth",
+            tier: "pro",
+            workspaceId,
+          });
+          yield* seedFillerAccounts(workspaceId, 3);
+          yield* runtime.control.drain;
+          const connect = (duringOutage: boolean) =>
+            Effect.gen(function* () {
+              const started = yield* startOAuthFlow(
+                req,
+                `/api/oauth/${workspaceId}/social/x/start`,
+                ownerHeaders,
+              );
+              outage.active = duringOutage;
+              const query = yield* finishOAuthFlow(
+                req,
+                { callbackPath: X_CALLBACK, code: "delta" },
+                started,
+              );
+              outage.active = false;
+
+              return query.get("oauth_error") ?? "connected";
+            });
+
+          const whileUnread = yield* connect(true);
+          expect(whileUnread).toBe("temporarily_unavailable");
+          const onceRead = yield* connect(false);
+          expect(onceRead).toBe("connected");
+        }).pipe(Effect.provide(sharedLayer));
+      }),
+    ),
+  );
+
+  it.live("answers a Bluesky app password and a connect link with a retryable error", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const workspaceId = WorkspaceId.make("ws_claims_plan_bsky");
+        const account = {
+          did: "did:plc:dora",
+          handle: "dora.bsky.social",
+          pds: "https://bsky.social",
+        };
+        const { outage, wrapStore } = planOutage();
+        const { req, runtime, sharedLayer } = yield* makeConnectionHarness({
+          config: xConfig,
+          onOutbound: (request) =>
+            blueskyIdentityReply(request, [account]) ??
+            jsonReply({
+              accessJwt: "jwt_dora",
+              did: account.did,
+              handle: account.handle,
+              refreshJwt: "refresh_dora",
+            }),
+          wrapStore,
+        });
+
+        yield* Effect.gen(function* () {
+          const { apiHeaders } = yield* seedConnectionWorkspace({
+            prefix: "planbsky",
+            tier: "pro",
+            workspaceId,
+          });
+          yield* seedFillerAccounts(workspaceId, 3);
+          yield* runtime.control.drain;
+          const sessionId = yield* createSocialSession(req, apiHeaders);
+          const connectBluesky = req("/v1/connections/bluesky/app-password", {
+            body: JSON.stringify({ appPassword: "app-pass-valid", identifier: account.handle }),
+            headers: apiHeaders,
+            method: "POST",
+          });
+
+          outage.active = true;
+          const answers = [
+            yield* connectBluesky,
+            yield* req(`/api/public/connect/${sessionId}/social/x/start`, {
+              body: "{}",
+              headers: { "content-type": "application/json" },
+              method: "POST",
+            }),
+          ];
+          for (const answer of answers) {
+            expect(answer.status).toBe(503);
+            const text = yield* Effect.promise(() => answer.text());
+            expect(text).not.toContain("SELECT");
+          }
+
+          outage.active = false;
+          expect((yield* connectBluesky).status).toBe(200);
         }).pipe(Effect.provide(sharedLayer));
       }),
     ),

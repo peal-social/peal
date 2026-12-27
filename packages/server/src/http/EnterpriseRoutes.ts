@@ -52,6 +52,7 @@ import {
 import { PostHogService } from "../telemetry/PostHogService.ts";
 import {
   isSafeIdentifier,
+  orUnavailableResponse,
   randomTokenHex,
   readBoundedJsonBody,
   readBoundedRequestBytes,
@@ -424,6 +425,9 @@ const clientIpHeader = (request: HttpServerRequest.HttpServerRequest): string =>
   return Option.getOrElse(request.remoteAddress, () => "127.0.0.1");
 };
 
+const STORAGE_UNAVAILABLE = "Peal couldn't reach its file storage. Try again in a moment.";
+const SESSION_UNAVAILABLE = "Peal couldn't check your session. Try again in a moment.";
+
 /**
  * Enterprise HTTP routes layer:
  * - Better Auth handler (`/api/auth/*`) with unprivileged `/api/auth/sso/register` blocked (`403`)
@@ -501,7 +505,9 @@ export const EnterpriseRoutes = HttpRouter.use(
           webHeaders.set(key, value);
         }
 
-        const session = yield* betterAuth.getSession(webHeaders);
+        const session = yield* betterAuth
+          .getSession(webHeaders)
+          .pipe(orUnavailableResponse(SESSION_UNAVAILABLE));
 
         if (session === null) {
           return HttpServerResponse.jsonUnsafe({
@@ -513,8 +519,19 @@ export const EnterpriseRoutes = HttpRouter.use(
 
         const [memberships, linkedProviders] = yield* Effect.all(
           [
-            store.listMembershipsForUser(session.userId).pipe(Effect.orElseSucceed(() => [])),
-            betterAuth.listLinkedProviders(session.userId).pipe(Effect.orElseSucceed(() => [])),
+            store
+              .listMembershipsForUser(session.userId)
+              .pipe(orUnavailableResponse(SESSION_UNAVAILABLE)),
+            // Only the account page shows these, as sign-in methods that can be added. The person can
+            // still work without them.
+            betterAuth.listLinkedProviders(session.userId).pipe(
+              Effect.tapError(({ reason }) =>
+                Effect.logWarning("Could not list a user's sign-in providers").pipe(
+                  Effect.annotateLogs({ reason }),
+                ),
+              ),
+              Effect.orElseSucceed(() => []),
+            ),
           ],
           { concurrency: "unbounded" },
         );
@@ -536,7 +553,7 @@ export const EnterpriseRoutes = HttpRouter.use(
             role: item.role,
           })),
         });
-      }),
+      }).pipe(Effect.catch((res) => Effect.succeed(res))),
     );
 
     yield* router.add("*", "/api/auth/*", (request) =>
@@ -729,9 +746,14 @@ export const EnterpriseRoutes = HttpRouter.use(
               workspaceId: WorkspaceId.make(body.workspaceId),
             })
             .pipe(
-              Effect.mapError((err) =>
-                HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 400 }),
-              ),
+              Effect.catchTags({
+                MediaStorageError: (err) =>
+                  Effect.fail(
+                    HttpServerResponse.jsonUnsafe({ error: err.reason }, { status: 400 }),
+                  ),
+                MediaStorageUnavailableError: (err) =>
+                  Effect.fail(err).pipe(orUnavailableResponse(STORAGE_UNAVAILABLE)),
+              }),
             );
 
           // Private S3/R2 buckets without a configured public CDN reject unsigned GETs with 400.
@@ -1211,20 +1233,18 @@ export const EnterpriseRoutes = HttpRouter.use(
         const [saml, scimCfg, oauthApps, apiKeys, auditLogs, developerLogs, memberships, billing] =
           yield* Effect.all(
             [
-              store.getSamlConfig(workspaceId).pipe(Effect.orElseSucceed(() => null)),
-              store.getScimConfig(workspaceId).pipe(Effect.orElseSucceed(() => null)),
-              store.listOAuthApps(workspaceId).pipe(Effect.orElseSucceed(() => [])),
-              store.listApiKeys(workspaceId).pipe(Effect.orElseSucceed(() => [])),
-              member.isOwner
-                ? store.listAuditEvents(workspaceId, 100).pipe(Effect.orElseSucceed(() => []))
-                : Effect.succeed([]),
-              store.listDeveloperLogs(workspaceId, 100).pipe(Effect.orElseSucceed(() => [])),
-              member.isOwner
-                ? store.listWorkspaceMembers(workspaceId).pipe(Effect.orElseSucceed(() => []))
-                : Effect.succeed([]),
-              store.getWorkspaceBilling(workspaceId).pipe(Effect.orElseSucceed(() => null)),
+              store.getSamlConfig(workspaceId),
+              store.getScimConfig(workspaceId),
+              store.listOAuthApps(workspaceId),
+              store.listApiKeys(workspaceId),
+              member.isOwner ? store.listAuditEvents(workspaceId, 100) : Effect.succeed([]),
+              store.listDeveloperLogs(workspaceId, 100),
+              member.isOwner ? store.listWorkspaceMembers(workspaceId) : Effect.succeed([]),
+              store.getWorkspaceBilling(workspaceId),
             ],
             { concurrency: 8 },
+          ).pipe(
+            orUnavailableResponse("Peal couldn't load these settings. Try again in a moment."),
           );
 
         const resolvedSaml = saml ?? defaultSamlConfig(workspaceId, config.apiUrl);

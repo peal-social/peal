@@ -58,6 +58,6 @@ You can keep 30 streams open at a time, across all your API keys. The next one i
 
 Connections close from time to time, for example when a laptop sleeps. Open a new one; its first event brings you up to date.
 
-Peal also checks your access every few seconds while a stream is open. If the API key is revoked, the member is removed, or their role changes, the stream ends with `NotSignedIn`. Open a new one if you still have access.
+Peal also checks your access every few seconds while a stream is open. If the API key is revoked, the member is removed, or their role changes, the stream ends with `NotSignedIn`. Open a new one if you still have access. It ends with `SignInCheckUnavailable` when Peal couldn't check your access at that moment. Your key still works, so open a new stream shortly.
 
 Streams use Server-Sent Events. Don't open one directly from a web page, because your API key would be visible. Connect from your server and pass the updates on.

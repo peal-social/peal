@@ -1,11 +1,17 @@
 import { describe, expect, it } from "@effect/vitest";
+import { SignInCheckUnavailable } from "@peal/domain";
 import { ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
-import { LiveReadRecheckInterval, SessionLive } from "../src/auth/AuthService.ts";
+import {
+  AuthService,
+  AuthServiceMemory,
+  LiveReadRecheckInterval,
+  SessionLive,
+} from "../src/auth/AuthService.ts";
 import { startMemoryServer } from "./support/memory-server.ts";
 
 const ws = "ws_live";
@@ -17,7 +23,20 @@ const sessionLayer = SessionLive.pipe(
 
 /** Opens `GET /v1/WorkspacePosts/{ws}/watch` and gathers what it sends until it ends. */
 const startWatching = Effect.gen(function* () {
-  const server = yield* startMemoryServer({ sessionLayer });
+  const outage = { active: false };
+  const authLayer = Layer.effect(
+    AuthService,
+    Effect.map(AuthService, (inner) => ({
+      ...inner,
+      resolveHeaders: (headers) =>
+        Effect.suspend(() =>
+          outage.active
+            ? Effect.fail(new SignInCheckUnavailable({ reason: "synthetic outage" }))
+            : inner.resolveHeaders(headers),
+        ),
+    })),
+  ).pipe(Layer.provide(AuthServiceMemory));
+  const server = yield* startMemoryServer({ authLayer, sessionLayer });
   yield* server.signIn("person", "usr_owner");
   yield* server.signIn("owner", "usr_owner", { id: ws, role: "owner" });
   yield* server.auth.registerApiKey({
@@ -72,7 +91,7 @@ const startWatching = Effect.gen(function* () {
       workspaceId: ws,
     });
 
-  return { ...server, createPost, watch };
+  return { ...server, createPost, outage, watch };
 });
 
 describe("a live read", () => {
@@ -100,6 +119,18 @@ describe("a live read", () => {
       yield* Effect.sleep("400 millis");
       expect(received.text).toContain("NotSignedIn");
       expect(received.text).not.toContain("post_secret");
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("ends without calling its caller signed out when their access can't be checked", () =>
+    Effect.gen(function* () {
+      const server = yield* startWatching;
+      const { ended, received } = yield* server.watch("live_key");
+      server.outage.active = true;
+
+      expect((yield* ended)._tag).toBe("Some");
+      expect(received.text).toContain("SignInCheckUnavailable");
+      expect(received.text).not.toContain("NotSignedIn");
     }).pipe(Effect.scoped),
   );
 

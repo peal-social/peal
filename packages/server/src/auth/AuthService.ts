@@ -10,6 +10,7 @@ import {
   CurrentActor,
   NotSignedIn,
   Session,
+  SignInCheckUnavailable,
   apiKeyMember,
   humanMember,
   mcpMember,
@@ -49,6 +50,7 @@ import { AfterCommit, WebhookSecretEncryptionKey } from "../runtime/CommandGuard
 import { isApiScope, timingSafeEqualString } from "../shared/ServerHelpers.ts";
 import type {
   ApiKeyRecord,
+  AuthFailure,
   AuthServiceShape,
   McpTokenRecord,
   SessionRecord,
@@ -63,6 +65,7 @@ export {
   AuthService,
   RequestAuthMemo,
   type ApiKeyRecord,
+  type AuthFailure,
   type AuthServiceShape,
   type McpTokenRecord,
   type SessionRecord,
@@ -71,6 +74,29 @@ export {
 
 const API_KEY_TOUCH_INTERVAL_MS = 60_000;
 const MAX_API_KEY_TOUCH_TRACKED = 2048;
+
+/**
+ * Keeps a lookup that failed apart from one that found nothing: the caller is asked to try again,
+ * and is never told that their key or session doesn't work. Why it failed is only logged.
+ */
+const orUnavailable =
+  (lookup: string) =>
+  <A, E extends { readonly reason: string }, R>(
+    effect: Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, SignInCheckUnavailable, R> =>
+    effect.pipe(
+      Effect.tapError(({ reason }) =>
+        Effect.logError("Could not check a caller's sign-in").pipe(
+          Effect.annotateLogs({ lookup, reason }),
+        ),
+      ),
+      Effect.mapError(
+        () =>
+          new SignInCheckUnavailable({
+            reason: "Peal couldn't check your sign-in. Try again in a moment.",
+          }),
+      ),
+    );
 
 const extractBearerToken = (authHeader: string | undefined): string | null => {
   if (authHeader === undefined) {
@@ -365,20 +391,21 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
 
       const resolveWorkspaceEntitlements = (
         workspaceId: string,
-      ): Effect.Effect<MemberEntitlements> =>
+      ): Effect.Effect<MemberEntitlements, SignInCheckUnavailable> =>
         Effect.all(
           [
-            store.getWorkspaceBilling(workspaceId).pipe(Effect.orElseSucceed(() => null)),
-            store.countWorkspaceTokens(workspaceId, "social").pipe(Effect.orElseSucceed(() => 0)),
+            store.getWorkspaceBilling(workspaceId),
+            store.countWorkspaceTokens(workspaceId, "social"),
           ],
           { concurrency: 2 },
         ).pipe(
+          orUnavailable("entitlements"),
           Effect.map(([billing, activeSocialAccountCount]) =>
             buildEntitlements(billing, activeSocialAccountCount),
           ),
         );
 
-      const enrichMemberActor = (actor: Actor): Effect.Effect<Actor> =>
+      const enrichMemberActor = (actor: Actor): Effect.Effect<Actor, SignInCheckUnavailable> =>
         Effect.gen(function* () {
           if (actor._tag !== "Member") {
             return actor;
@@ -428,7 +455,10 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
 
       const resolveHeadersUncached: AuthServiceShape["resolveHeaders"] = Effect.fn(
         function* (headers) {
-          const fromMemory = yield* memory.resolveHeaders(headers).pipe(Effect.option);
+          const fromMemory = yield* memory.resolveHeaders(headers).pipe(
+            Effect.asSome,
+            Effect.catchTag("NotSignedIn", () => Effect.succeed(Option.none<Actor>())),
+          );
           if (Option.isSome(fromMemory)) {
             return yield* enrichMemberActor(fromMemory.value);
           }
@@ -449,7 +479,7 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
             const secretHash = yield* sha256Hex(token);
             const apiKeyCtx = yield* store
               .resolveApiKeyAuthContext(secretHash)
-              .pipe(Effect.orElseSucceed(() => null));
+              .pipe(orUnavailable("api key"));
 
             if (apiKeyCtx !== null) {
               const nowMs = yield* Clock.currentTimeMillis;
@@ -479,7 +509,9 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
               return yield* new NotSignedIn();
             }
 
-            const oauth = yield* betterAuthService.verifyOAuthBearer(token);
+            const oauth = yield* betterAuthService
+              .verifyOAuthBearer(token)
+              .pipe(orUnavailable("oauth token"));
 
             if (
               oauth.active &&
@@ -505,7 +537,7 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
 
               const memberCtx = yield* store
                 .resolveMemberAuthContext(oauth.userId, oauth.workspaceId)
-                .pipe(Effect.orElseSucceed(() => null));
+                .pipe(orUnavailable("membership"));
 
               // Never escalate an OAuth bearer token to a human Person actor!
               if (memberCtx === null) {
@@ -541,7 +573,7 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
             const tokenHash = yield* sha256Hex(rawVisitorToken);
             const persistedVisitor = yield* store
               .findVisitorTokenByHash(tokenHash)
-              .pipe(Effect.orElseSucceed(() => null));
+              .pipe(orUnavailable("visitor link"));
             const nowMs = yield* Clock.currentTimeMillis;
 
             if (
@@ -566,7 +598,9 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
             webHeaders.set(key, value);
           }
 
-          const sessionResult = yield* betterAuthService.getSession(webHeaders);
+          const sessionResult = yield* betterAuthService
+            .getSession(webHeaders)
+            .pipe(orUnavailable("session"));
 
           if (sessionResult === null) {
             return yield* new NotSignedIn();
@@ -574,7 +608,7 @@ export const AuthServiceLive: Layer.Layer<AuthService, never, OperationalStore |
 
           const memberCtx = yield* store
             .resolveMemberAuthContext(sessionResult.userId, requestedWorkspaceId)
-            .pipe(Effect.orElseSucceed(() => null));
+            .pipe(orUnavailable("membership"));
 
           if (memberCtx !== null) {
             return yield* attachEntitlements(
@@ -662,12 +696,13 @@ export const SessionLive: Layer.Layer<
     /**
      * A live read is authorized once, when it opens, so its credential is resolved again at an
      * interval. The read ends when the credential stops working or the caller's rights changed;
-     * a caller who still has access opens a new one under its current rights.
+     * a caller who still has access opens a new one under its current rights. It also ends when the
+     * check itself fails, and then says so.
      */
     const failWhenAccessChanges = (
       headers: Headers.Headers,
       opened: Actor,
-    ): Effect.Effect<never, NotSignedIn> =>
+    ): Effect.Effect<never, AuthFailure> =>
       auth.resolveHeaders(headers).pipe(
         // The request's memo holds the answer from when the read opened.
         Effect.provideService(RequestAuthMemo, undefined),

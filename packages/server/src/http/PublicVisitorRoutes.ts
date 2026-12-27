@@ -45,6 +45,7 @@ import {
   workspaceMemberMarkKey,
 } from "./DomainSync.ts";
 import {
+  orUnavailableResponse,
   randomTokenHex,
   readBoundedJsonBody,
   readBoundedRequestText,
@@ -197,15 +198,26 @@ const optionalPublicReviewTitle = (summary: { readonly title?: string } | undefi
 type PostSummaryView = (typeof WorkspacePosts)["~state"]["posts"][string];
 type ConnectionViews = (typeof WorkspaceConnections)["~state"]["connections"];
 
-/** A target with the account it goes to, as its connection names it. */
+/**
+ * A target with the account it goes to, as its connection names it. Anyone with the link reads this,
+ * so it names each field: one that is added to a post later stays private until it is listed here.
+ */
 const withAccountNames = (
   target: NonNullable<PostSummaryView["targets"]>[number],
   connections: ConnectionViews | undefined,
 ) => {
   const connection = connections?.[target.socialAccountId];
+  const { firstComment, options, overrideParts, permalink, status } = target;
 
   return {
-    ...target,
+    platform: target.platform,
+    socialAccountId: target.socialAccountId,
+    targetId: target.targetId,
+    ...(firstComment !== undefined ? { firstComment } : {}),
+    ...(options !== undefined ? { options } : {}),
+    ...(overrideParts !== undefined ? { overrideParts } : {}),
+    ...(permalink !== undefined ? { permalink } : {}),
+    ...(status !== undefined ? { status } : {}),
     ...(connection !== undefined
       ? { accountHandle: connection.handle, accountName: connection.displayName }
       : {}),
@@ -213,7 +225,7 @@ const withAccountNames = (
 };
 
 /** What the review page shows about a post, apart from its media. */
-const describeReviewPost = (
+export const describeReviewPost = (
   summary: PostSummaryView | undefined,
   connections: ConnectionViews | undefined,
 ) => ({
@@ -421,22 +433,25 @@ const readAccountLimit = (
   store: OperationalStore["Service"],
   workspaceId: string,
   defaultBillingEnabled: boolean,
-): Effect.Effect<{ readonly atPlanLimit: boolean; readonly maxSocialAccounts: number | null }> =>
+): Effect.Effect<
+  { readonly atPlanLimit: boolean; readonly maxSocialAccounts: number | null },
+  HttpServerResponse.HttpServerResponse
+> =>
   Effect.gen(function* () {
-    const billing = yield* store
-      .getWorkspaceBilling(workspaceId)
-      .pipe(Effect.orElseSucceed(() => null));
+    const billing = yield* store.getWorkspaceBilling(workspaceId);
     const maxSocialAccounts = workspaceAccountLimit(billing, defaultBillingEnabled);
     if (maxSocialAccounts === null) {
       return { atPlanLimit: false, maxSocialAccounts };
     }
 
-    const activeCount = yield* store
-      .countWorkspaceTokens(workspaceId, "social")
-      .pipe(Effect.orElseSucceed(() => 0));
+    const activeCount = yield* store.countWorkspaceTokens(workspaceId, "social");
 
     return { atPlanLimit: activeCount >= maxSocialAccounts, maxSocialAccounts };
-  });
+  }).pipe(
+    orUnavailableResponse(
+      "Peal couldn't check whether this workspace has room for an account. Try again in a moment.",
+    ),
+  );
 
 /**
  * Durable public visitor endpoints (`/api/public/review/:token`, `/api/public/connect/:token`),
