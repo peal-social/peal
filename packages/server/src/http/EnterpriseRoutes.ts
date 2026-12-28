@@ -4,6 +4,7 @@ import { ApiScope } from "@peal/shared/Roles";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Cookies from "effect/http/Cookies";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -14,6 +15,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import { registerLocalMediaResolver } from "../adapters/social/MediaFetch.ts";
+import { AdvisoryLockError, makeAdvisoryLock } from "../auth/AdvisoryLock.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import { directoryConnectionId } from "../auth/DirectoryErasure.ts";
 import {
@@ -50,6 +52,7 @@ import {
   timingSafeEqualHex,
 } from "../shared/ServerHelpers.ts";
 import { PostHogService } from "../telemetry/PostHogService.ts";
+import { makeAnswerOnce } from "./AnswerOnce.ts";
 import {
   isSafeIdentifier,
   orUnavailableResponse,
@@ -62,6 +65,8 @@ import {
   requireSignedInHumanActor,
   requireWorkspaceMemberActor,
 } from "./HttpHelpers.ts";
+
+const isAdvisoryLockError = Schema.is(AdvisoryLockError);
 
 const MAX_AUTH_BODY_BYTES = 512 * 1024;
 const MAX_STRIPE_WEBHOOK_BYTES = 256 * 1024;
@@ -458,6 +463,84 @@ const SETTINGS_UNAVAILABLE = "Peal couldn't load these settings. Try again in a 
 /** Only for changes that can be sent again, whether or not the first try went through. */
 const CHANGE_UNFINISHED = "Peal couldn't finish this change. Try again in a moment.";
 
+/** The identity provider settings after a save. A field the form leaves out stays as it was. */
+const samlFieldsAfter = (
+  body: typeof SamlUpdateBodySchema.Type,
+  { base, existing }: SamlBefore,
+) => {
+  const metadataUrl = (body.metadataUrl ?? existing?.metadataUrl ?? "").trim();
+
+  return {
+    certificate: body.certificate?.trim() ?? existing?.certificate ?? "",
+    domain: (body.domain ?? existing?.domain ?? "").trim().toLowerCase(),
+    entityId: body.entityId?.trim() || existing?.entityId || base.entityId,
+    entryPoint: (body.entryPoint ?? existing?.entryPoint ?? "").trim(),
+    issuer: body.issuer?.trim() ?? (existing?.issuer || metadataUrl),
+    metadataUrl,
+  };
+};
+
+interface SamlBefore {
+  readonly base: EnterpriseSamlRecord;
+  readonly existing: EnterpriseSamlRecord | null;
+}
+
+/**
+ * A TXT record vouches for one identity provider. Pointing the domain at another one needs a new
+ * record, so an owner without DNS access can't sign in as someone else.
+ */
+const samlAfter = (
+  body: typeof SamlUpdateBodySchema.Type,
+  before: SamlBefore,
+): EnterpriseSamlRecord => {
+  const { base, existing } = before;
+  const fields = samlFieldsAfter(body, before);
+  const isProven =
+    existing !== null &&
+    existing.domain === fields.domain &&
+    existing.certificate === fields.certificate &&
+    existing.issuer === fields.issuer &&
+    (existing.entryPoint ?? "") === fields.entryPoint;
+  const keptToken = isProven ? existing.verificationToken : "";
+  const newToken = () => keptToken || `peal-sso-verify=${randomTokenHex(16)}`;
+
+  return {
+    ...fields,
+    acsUrl: base.acsUrl,
+    domainVerified: isProven && existing.domainVerified,
+    enabled: body.enabled,
+    providerId: base.providerId,
+    verificationToken: fields.domain.length === 0 ? "" : newToken(),
+    workspaceId: base.workspaceId,
+  };
+};
+
+const checkSamlAddress = (label: string, url: string) =>
+  url.length === 0
+    ? Effect.void
+    : validateOutboundUrl(url).pipe(
+        Effect.mapError(({ reason }) =>
+          HttpServerResponse.jsonUnsafe(
+            { error: `Invalid SAML ${label} URL: ${reason}` },
+            { status: 400 },
+          ),
+        ),
+        Effect.asVoid,
+      );
+
+/** Refuses a domain that isn't one, and addresses Peal must not call. */
+const checkSamlAddresses = ({ domain, entryPoint, metadataUrl }: EnterpriseSamlRecord) =>
+  domain.length > 0 && !VALID_DOMAIN_RE.test(domain)
+    ? Effect.fail(
+        HttpServerResponse.jsonUnsafe(
+          { error: `Invalid SAML domain "${domain}"` },
+          { status: 400 },
+        ),
+      )
+    : checkSamlAddress("metadata", metadataUrl).pipe(
+        Effect.andThen(checkSamlAddress("SSO entryPoint", entryPoint ?? "")),
+      );
+
 /**
  * Enterprise HTTP routes layer:
  * - Better Auth handler (`/api/auth/*`) with unprivileged `/api/auth/sso/register` blocked (`403`)
@@ -491,6 +574,30 @@ export const EnterpriseRoutes = HttpRouter.use(
         Effect.provideService(OperationalStore, store),
       );
 
+    const answerOnce = yield* makeAnswerOnce;
+    const withLock = yield* makeAdvisoryLock;
+
+    const lockUnavailable = <A, R>(
+      locked: Effect.Effect<A, AdvisoryLockError | HttpServerResponse.HttpServerResponse, R>,
+    ): Effect.Effect<A, HttpServerResponse.HttpServerResponse, R> =>
+      locked.pipe(
+        Effect.catchIf(isAdvisoryLockError, (error) =>
+          Effect.fail(error).pipe(orUnavailableResponse(CHANGE_UNFINISHED)),
+        ),
+      );
+
+    /**
+     * One change to a workspace's settings at a time. Each reads what is stored, then writes: two at
+     * once would answer with a DNS token that isn't the stored one, or report one change twice.
+     */
+    const changeSettings = <R>(
+      workspaceId: string,
+      change: Effect.Effect<
+        HttpServerResponse.HttpServerResponse,
+        HttpServerResponse.HttpServerResponse,
+        R
+      >,
+    ) => withLock(`workspace-settings:${workspaceId}`, change).pipe(lockUnavailable);
     const directoryMembers = yield* makeDirectoryMembers;
     betterAuth.bindDirectoryMembers(directoryMembers);
     yield* betterAuth.listDirectoryMembers.pipe(
@@ -741,144 +848,151 @@ export const EnterpriseRoutes = HttpRouter.use(
     yield* router.add("POST", "/api/media/presign", (request) =>
       Effect.gen(function* () {
         const body = yield* readBoundedJsonBody(request, PresignMediaBodySchema);
-        yield* requireWorkspaceMemberActor(request.headers, body.workspaceId, {
+        const member = yield* requireWorkspaceMemberActor(request.headers, body.workspaceId, {
           requiredApiScope: "workspace:write",
           requiredCapability: "media:write",
         });
 
-        const validationError = yield* validateMediaUpload({
-          byteSize: body.byteSize,
-          mimeType: body.mimeType,
-        }).pipe(
-          Effect.as(null),
-          Effect.catch((error) => Effect.succeed(error.reason)),
-        );
-
-        if (validationError !== null) {
-          return HttpServerResponse.jsonUnsafe({ error: validationError }, { status: 400 });
-        }
-
-        // Always a new id: posts refer to media by id, so a caller must not be able to pick one.
-        const assetId = MediaAssetId.make(`med_${randomTokenHex(10)}`);
-        const apiBase = config.apiUrl.replace(/\/+$/u, "");
-        const buildPrivateMediaViewUrl = (wsId: string, id: string): string =>
-          `${apiBase}/api/media/view/${encodeURIComponent(wsId)}/${encodeURIComponent(id)}`;
-
-        if (hasS3Credentials(config)) {
-          const presigned = yield* mediaStorage
-            .presignUpload({
+        return yield* answerOnce(
+          { caller: member.userId, payload: body, request, scope: body.workspaceId },
+          Effect.gen(function* () {
+            const validationError = yield* validateMediaUpload({
               byteSize: body.byteSize,
-              filename: body.filename,
-              mediaAssetId: assetId,
               mimeType: body.mimeType,
-              workspaceId: WorkspaceId.make(body.workspaceId),
-            })
-            .pipe(
-              Effect.catchTags({
-                MediaStorageError: (error) =>
-                  Effect.fail(
-                    HttpServerResponse.jsonUnsafe({ error: error.reason }, { status: 400 }),
-                  ),
-                MediaStorageUnavailableError: (error) =>
-                  Effect.fail(error).pipe(orUnavailableResponse(STORAGE_UNAVAILABLE)),
-              }),
+            }).pipe(
+              Effect.as(null),
+              Effect.catch((error) => Effect.succeed(error.reason)),
             );
 
-          // Private S3/R2 buckets without a configured public CDN reject unsigned GETs with 400.
-          // Route browser previews through the authenticated `/api/media/view/:workspaceId/:assetId`
-          // presigned-GET redirect while keeping `objectKey` intact for `PostDispatchWorker`.
-          const browserPublicUrl = Option.isSome(config.s3PublicBaseUrl)
-            ? presigned.publicUrl
-            : buildPrivateMediaViewUrl(body.workspaceId, assetId);
+            if (validationError !== null) {
+              return HttpServerResponse.jsonUnsafe({ error: validationError }, { status: 400 });
+            }
 
-          const nowMs = yield* Clock.currentTimeMillis;
-          yield* store
-            .saveMediaAsset({
-              byteSize: Math.trunc(body.byteSize),
-              contentType: body.mimeType,
-              createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
-              fileName: body.filename,
-              mediaAssetId: assetId,
-              objectKey: presigned.objectKey,
-              publicUrl: browserPublicUrl,
+            // Always a new id: posts refer to media by id, so a caller must not be able to pick one.
+            const assetId = MediaAssetId.make(`med_${randomTokenHex(10)}`);
+            const apiBase = config.apiUrl.replace(/\/+$/u, "");
+            const buildPrivateMediaViewUrl = (wsId: string, id: string): string =>
+              `${apiBase}/api/media/view/${encodeURIComponent(wsId)}/${encodeURIComponent(id)}`;
+
+            if (hasS3Credentials(config)) {
+              const presigned = yield* mediaStorage
+                .presignUpload({
+                  byteSize: body.byteSize,
+                  filename: body.filename,
+                  mediaAssetId: assetId,
+                  mimeType: body.mimeType,
+                  workspaceId: WorkspaceId.make(body.workspaceId),
+                })
+                .pipe(
+                  Effect.catchTags({
+                    MediaStorageError: (error) =>
+                      Effect.fail(
+                        HttpServerResponse.jsonUnsafe({ error: error.reason }, { status: 400 }),
+                      ),
+                    MediaStorageUnavailableError: (error) =>
+                      Effect.fail(error).pipe(orUnavailableResponse(STORAGE_UNAVAILABLE)),
+                  }),
+                );
+
+              // Private S3/R2 buckets without a configured public CDN reject unsigned GETs with 400.
+              // Route browser previews through the authenticated `/api/media/view/:workspaceId/:assetId`
+              // presigned-GET redirect while keeping `objectKey` intact for `PostDispatchWorker`.
+              const browserPublicUrl = Option.isSome(config.s3PublicBaseUrl)
+                ? presigned.publicUrl
+                : buildPrivateMediaViewUrl(body.workspaceId, assetId);
+
+              const nowMs = yield* Clock.currentTimeMillis;
+              yield* store
+                .saveMediaAsset({
+                  byteSize: Math.trunc(body.byteSize),
+                  contentType: body.mimeType,
+                  createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+                  fileName: body.filename,
+                  mediaAssetId: assetId,
+                  objectKey: presigned.objectKey,
+                  publicUrl: browserPublicUrl,
+                  workspaceId: body.workspaceId,
+                })
+                .pipe(uploadNotReserved);
+
+              return HttpServerResponse.jsonUnsafe({
+                mediaAssetId: assetId,
+                ...presigned,
+                publicUrl: browserPublicUrl,
+              });
+            }
+
+            if (body.byteSize > MAX_LOCAL_MEDIA_BYTES) {
+              return HttpServerResponse.jsonUnsafe(
+                {
+                  error: "File exceeds 50 MB local upload limit; configure S3/R2 for larger media",
+                },
+                { status: 400 },
+              );
+            }
+
+            const nowMs = yield* Clock.currentTimeMillis;
+            const secret = Redacted.value(config.authSecret);
+            const putExpMs = nowMs + 900_000;
+            const getExpMs = nowMs + 86_400_000;
+            const declaredBytes = Math.trunc(body.byteSize);
+            const localPath = `/api/media/local/${encodeURIComponent(body.workspaceId)}/${encodeURIComponent(assetId)}`;
+            const putSig = yield* signLocalMediaToken(secret, {
+              action: "put",
               workspaceId: body.workspaceId,
-            })
-            .pipe(uploadNotReserved);
+              assetId,
+              expMs: putExpMs,
+              binding: { byteSize: declaredBytes, contentType: body.mimeType },
+            });
+            const getSig = yield* signLocalMediaToken(secret, {
+              action: "get",
+              workspaceId: body.workspaceId,
+              assetId,
+              expMs: getExpMs,
+            });
+            const objectKey = `workspaces/${body.workspaceId}/media/${assetId}/${sanitizeFilename(body.filename)}`;
+            const publicUrl = `${localPath}?exp=${String(getExpMs)}&sig=${getSig}`;
 
-          return HttpServerResponse.jsonUnsafe({
-            mediaAssetId: assetId,
-            ...presigned,
-            publicUrl: browserPublicUrl,
-          });
-        }
+            yield* store
+              .saveMediaAsset({
+                byteSize: declaredBytes,
+                contentType: body.mimeType,
+                createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+                fileName: body.filename,
+                mediaAssetId: assetId,
+                objectKey,
+                publicUrl,
+                workspaceId: body.workspaceId,
+              })
+              .pipe(uploadNotReserved);
+            yield* uploadSessions
+              .createUploadSession({
+                byteSize: declaredBytes,
+                fileName: body.filename,
+                mediaId: assetId,
+                mimeType: body.mimeType,
+                objectKey,
+                publicUrl,
+                uploadId: undefined,
+                workspaceId: body.workspaceId,
+              })
+              .pipe(uploadNotReserved);
 
-        if (body.byteSize > MAX_LOCAL_MEDIA_BYTES) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "File exceeds 50 MB local upload limit; configure S3/R2 for larger media" },
-            { status: 400 },
-          );
-        }
-
-        const nowMs = yield* Clock.currentTimeMillis;
-        const secret = Redacted.value(config.authSecret);
-        const putExpMs = nowMs + 900_000;
-        const getExpMs = nowMs + 86_400_000;
-        const declaredBytes = Math.trunc(body.byteSize);
-        const localPath = `/api/media/local/${encodeURIComponent(body.workspaceId)}/${encodeURIComponent(assetId)}`;
-        const putSig = yield* signLocalMediaToken(secret, {
-          action: "put",
-          workspaceId: body.workspaceId,
-          assetId,
-          expMs: putExpMs,
-          binding: { byteSize: declaredBytes, contentType: body.mimeType },
-        });
-        const getSig = yield* signLocalMediaToken(secret, {
-          action: "get",
-          workspaceId: body.workspaceId,
-          assetId,
-          expMs: getExpMs,
-        });
-        const objectKey = `workspaces/${body.workspaceId}/media/${assetId}/${sanitizeFilename(body.filename)}`;
-        const publicUrl = `${localPath}?exp=${String(getExpMs)}&sig=${getSig}`;
-
-        yield* store
-          .saveMediaAsset({
-            byteSize: declaredBytes,
-            contentType: body.mimeType,
-            createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
-            fileName: body.filename,
-            mediaAssetId: assetId,
-            objectKey,
-            publicUrl,
-            workspaceId: body.workspaceId,
-          })
-          .pipe(uploadNotReserved);
-        yield* uploadSessions
-          .createUploadSession({
-            byteSize: declaredBytes,
-            fileName: body.filename,
-            mediaId: assetId,
-            mimeType: body.mimeType,
-            objectKey,
-            publicUrl,
-            uploadId: undefined,
-            workspaceId: body.workspaceId,
-          })
-          .pipe(uploadNotReserved);
-
-        return HttpServerResponse.jsonUnsafe({
-          bucket: "peal-local-media",
-          expiresInSeconds: 900,
-          headers: {
-            "content-length": String(declaredBytes),
-            "content-type": body.mimeType,
-          },
-          mediaAssetId: assetId,
-          objectKey,
-          publicUrl,
-          uploadUrl: `${localPath}?exp=${String(putExpMs)}&ct=${encodeURIComponent(body.mimeType)}&sz=${String(declaredBytes)}&sig=${putSig}`,
-          zeroRecompression: true as const,
-        });
+            return HttpServerResponse.jsonUnsafe({
+              bucket: "peal-local-media",
+              expiresInSeconds: 900,
+              headers: {
+                "content-length": String(declaredBytes),
+                "content-type": body.mimeType,
+              },
+              mediaAssetId: assetId,
+              objectKey,
+              publicUrl,
+              uploadUrl: `${localPath}?exp=${String(putExpMs)}&ct=${encodeURIComponent(body.mimeType)}&sz=${String(declaredBytes)}&sig=${putSig}`,
+              zeroRecompression: true as const,
+            });
+          }),
+        );
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
@@ -1308,154 +1422,76 @@ export const EnterpriseRoutes = HttpRouter.use(
       ),
     );
 
+    /** Signs people in through the saved provider, or stops it. Answers why it was refused, if it was. */
+    const applySamlProvider = (saml: EnterpriseSamlRecord, ownerUserId: string) => {
+      const disable = betterAuth
+        .disableSamlProvider(saml.providerId)
+        .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
+
+      return !saml.enabled || saml.domain.length === 0
+        ? Effect.as(disable, null)
+        : betterAuth
+            .registerSamlProvider({
+              acsUrl: saml.acsUrl,
+              certificate: saml.certificate,
+              domain: saml.domain,
+              domainVerified: saml.domainVerified,
+              entityId: saml.entityId,
+              entryPoint: saml.entryPoint ?? "",
+              issuer: saml.issuer,
+              ownerUserId,
+              providerId: saml.providerId,
+              workspaceId: saml.workspaceId,
+            })
+            .pipe(
+              Effect.as(null),
+              Effect.catch(({ reason }) => Effect.as(disable, reason)),
+            );
+    };
+
     yield* router.add("PUT", "/api/enterprise/:workspaceId/saml", (request) =>
       Effect.gen(function* () {
         const params = yield* HttpRouter.params;
         const workspaceId = params["workspaceId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
         const body = yield* readBoundedJsonBody(request, SamlUpdateBodySchema);
-        const base = defaultSamlConfig(workspaceId, config.apiUrl);
-        const existing = yield* store
-          .getSamlConfig(workspaceId)
-          .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
 
-        const normalizedDomain = (body.domain ?? existing?.domain ?? "").trim().toLowerCase();
-        const normalizedMetadataUrl = (body.metadataUrl ?? existing?.metadataUrl ?? "").trim();
-        const normalizedEntryPoint = (body.entryPoint ?? existing?.entryPoint ?? "").trim();
-
-        if (normalizedDomain.length > 0 && !VALID_DOMAIN_RE.test(normalizedDomain)) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: `Invalid SAML domain "${normalizedDomain}"` },
-            { status: 400 },
-          );
-        }
-
-        if (normalizedMetadataUrl.length > 0) {
-          const urlCheck = yield* validateOutboundUrl(normalizedMetadataUrl).pipe(
-            Effect.as(null),
-            Effect.catch((error) => Effect.succeed(error.reason)),
-          );
-
-          if (urlCheck !== null) {
-            return HttpServerResponse.jsonUnsafe(
-              { error: `Invalid SAML metadata URL: ${urlCheck}` },
-              { status: 400 },
-            );
-          }
-        }
-
-        if (normalizedEntryPoint.length > 0) {
-          const epCheck = yield* validateOutboundUrl(normalizedEntryPoint).pipe(
-            Effect.as(null),
-            Effect.catch((error) => Effect.succeed(error.reason)),
-          );
-
-          if (epCheck !== null) {
-            return HttpServerResponse.jsonUnsafe(
-              { error: `Invalid SAML SSO entryPoint URL: ${epCheck}` },
-              { status: 400 },
-            );
-          }
-        }
-
-        const resolvedCertificate =
-          body.certificate !== undefined ? body.certificate.trim() : (existing?.certificate ?? "");
-        let resolvedIssuer = normalizedMetadataUrl;
-        if (body.issuer !== undefined) {
-          resolvedIssuer = body.issuer.trim();
-        } else if (existing?.issuer && existing.issuer.length > 0) {
-          resolvedIssuer = existing.issuer;
-        }
-
-        let resolvedEntityId = base.entityId;
-        if (body.entityId !== undefined && body.entityId.trim().length > 0) {
-          resolvedEntityId = body.entityId.trim();
-        } else if (existing?.entityId && existing.entityId.length > 0) {
-          resolvedEntityId = existing.entityId;
-        }
-
-        // A TXT record vouches for one identity provider. Pointing the domain at another one needs
-        // a new record, so an owner without DNS access can't sign in as someone else.
-        const proofOutdated =
-          existing === null ||
-          existing.domain !== normalizedDomain ||
-          existing.certificate !== resolvedCertificate ||
-          existing.issuer !== resolvedIssuer ||
-          (existing.entryPoint ?? "") !== normalizedEntryPoint;
-        let verificationToken = existing?.verificationToken ?? "";
-        if (normalizedDomain.length === 0) {
-          verificationToken = "";
-        } else if (proofOutdated || verificationToken.length === 0) {
-          verificationToken = `peal-sso-verify=${randomTokenHex(16)}`;
-        }
-        const domainVerified = proofOutdated ? false : existing.domainVerified;
-
-        const updated: EnterpriseSamlRecord = {
-          acsUrl: base.acsUrl,
-          certificate: resolvedCertificate,
-          domain: normalizedDomain,
-          domainVerified,
-          enabled: body.enabled,
-          entityId: resolvedEntityId,
-          entryPoint: normalizedEntryPoint,
-          issuer: resolvedIssuer,
-          metadataUrl: normalizedMetadataUrl,
-          providerId: base.providerId,
-          verificationToken,
+        return yield* changeSettings(
           workspaceId,
-        };
+          Effect.gen(function* () {
+            const base = defaultSamlConfig(workspaceId, config.apiUrl);
+            const existing = yield* store
+              .getSamlConfig(workspaceId)
+              .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
 
-        let registrationError: string | null = null;
-        if (!updated.enabled || updated.domain.length === 0) {
-          yield* betterAuth
-            .disableSamlProvider(updated.providerId)
-            .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
-        } else {
-          const regOutcome = yield* betterAuth
-            .registerSamlProvider({
-              acsUrl: updated.acsUrl,
-              certificate: updated.certificate,
-              domain: updated.domain,
-              domainVerified: updated.domainVerified,
-              entityId: updated.entityId,
-              entryPoint: updated.entryPoint ?? "",
-              issuer: updated.issuer,
-              ownerUserId: owner.userId,
-              providerId: updated.providerId,
-              workspaceId,
-            })
-            .pipe(
-              Effect.as(null as string | null),
-              Effect.catch((error) => Effect.succeed(error.reason)),
-            );
-          if (regOutcome !== null) {
-            registrationError = regOutcome;
-            yield* betterAuth
-              .disableSamlProvider(updated.providerId)
-              .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
-          }
-        }
+            const updated = samlAfter(body, { base, existing });
+            yield* checkSamlAddresses(updated);
+            const registrationError = yield* applySamlProvider(updated, owner.userId);
 
-        yield* store.upsertSamlConfig(updated).pipe(orUnavailableResponse(CHANGE_UNFINISHED));
+            yield* store.upsertSamlConfig(updated).pipe(orUnavailableResponse(CHANGE_UNFINISHED));
 
-        yield* recordOwnerAudit({
-          action: updated.enabled ? "security.saml.enabled" : "security.saml.updated",
-          category: "auth",
-          metadata: {
-            domain: updated.domain,
-            domainVerified: updated.domainVerified,
-            enabled: updated.enabled,
-          },
-          store,
-          targetId: updated.providerId,
-          userId: owner.userId,
-          workspaceId,
-        });
+            if (existing === null || !Equal.equals(existing, updated)) {
+              yield* recordOwnerAudit({
+                action: updated.enabled ? "security.saml.enabled" : "security.saml.updated",
+                category: "auth",
+                metadata: {
+                  domain: updated.domain,
+                  domainVerified: updated.domainVerified,
+                  enabled: updated.enabled,
+                },
+                store,
+                targetId: updated.providerId,
+                userId: owner.userId,
+                workspaceId,
+              });
+            }
 
-        return HttpServerResponse.jsonUnsafe({
-          ...(registrationError !== null ? { registrationWarning: registrationError } : {}),
-          saml: updated,
-        });
+            return HttpServerResponse.jsonUnsafe({
+              ...(registrationError !== null ? { registrationWarning: registrationError } : {}),
+              saml: updated,
+            });
+          }),
+        );
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
@@ -1468,92 +1504,99 @@ export const EnterpriseRoutes = HttpRouter.use(
         const workspaceId = params["workspaceId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
 
-        const existing = yield* store
-          .getSamlConfig(workspaceId)
-          .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
-
-        if (existing === null || existing.domain.length === 0 || !existing.verificationToken) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Configure a SAML domain first before verifying DNS ownership" },
-            { status: 400 },
-          );
-        }
-
-        const dnsResult = yield* betterAuth.verifySamlDomainDns({
-          domain: existing.domain,
-          expectedToken: existing.verificationToken,
-        });
-
-        if (!dnsResult.verified) {
-          return HttpServerResponse.jsonUnsafe({
-            domain: existing.domain,
-            reason:
-              dnsResult.reason ??
-              `Add a DNS TXT record on ${existing.domain} (or _peal-sso-verify.${existing.domain}) containing "${existing.verificationToken}"`,
-            txtHost: `_peal-sso-verify.${existing.domain}`,
-            verificationToken: existing.verificationToken,
-            verified: false,
-          });
-        }
-
-        const updated: EnterpriseSamlRecord = {
-          ...existing,
-          domainVerified: true,
-        };
-
-        let registrationError: string | null = null;
-        if (
-          updated.enabled &&
-          updated.certificate.length > 0 &&
-          (updated.entryPoint ?? "").length > 0
-        ) {
-          const regOutcome = yield* betterAuth
-            .registerSamlProvider({
-              acsUrl: updated.acsUrl,
-              certificate: updated.certificate,
-              domain: updated.domain,
-              domainVerified: true,
-              entityId: updated.entityId,
-              entryPoint: updated.entryPoint ?? "",
-              issuer: updated.issuer,
-              ownerUserId: owner.userId,
-              providerId: updated.providerId,
-              workspaceId,
-            })
-            .pipe(
-              Effect.as(null as string | null),
-              Effect.catch((error) => Effect.succeed(error.reason)),
-            );
-          if (regOutcome !== null) {
-            registrationError = regOutcome;
-            yield* betterAuth
-              .disableSamlProvider(updated.providerId)
-              .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
-          }
-        } else {
-          yield* betterAuth
-            .disableSamlProvider(updated.providerId)
-            .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
-        }
-
-        yield* store.upsertSamlConfig(updated).pipe(orUnavailableResponse(CHANGE_UNFINISHED));
-
-        yield* recordOwnerAudit({
-          action: "security.saml.domain_verified",
-          category: "auth",
-          metadata: { domain: updated.domain, verified: true },
-          store,
-          targetId: updated.providerId,
-          userId: owner.userId,
+        return yield* changeSettings(
           workspaceId,
-        });
+          Effect.gen(function* () {
+            const existing = yield* store
+              .getSamlConfig(workspaceId)
+              .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
 
-        return HttpServerResponse.jsonUnsafe({
-          ...(registrationError !== null ? { registrationWarning: registrationError } : {}),
-          domain: updated.domain,
-          saml: updated,
-          verified: true,
-        });
+            if (existing === null || existing.domain.length === 0 || !existing.verificationToken) {
+              return HttpServerResponse.jsonUnsafe(
+                { error: "Configure a SAML domain first before verifying DNS ownership" },
+                { status: 400 },
+              );
+            }
+
+            const dnsResult = yield* betterAuth.verifySamlDomainDns({
+              domain: existing.domain,
+              expectedToken: existing.verificationToken,
+            });
+
+            if (!dnsResult.verified) {
+              return HttpServerResponse.jsonUnsafe({
+                domain: existing.domain,
+                reason:
+                  dnsResult.reason ??
+                  `Add a DNS TXT record on ${existing.domain} (or _peal-sso-verify.${existing.domain}) containing "${existing.verificationToken}"`,
+                txtHost: `_peal-sso-verify.${existing.domain}`,
+                verificationToken: existing.verificationToken,
+                verified: false,
+              });
+            }
+
+            const updated: EnterpriseSamlRecord = {
+              ...existing,
+              domainVerified: true,
+            };
+
+            let registrationError: string | null = null;
+            if (
+              updated.enabled &&
+              updated.certificate.length > 0 &&
+              (updated.entryPoint ?? "").length > 0
+            ) {
+              const regOutcome = yield* betterAuth
+                .registerSamlProvider({
+                  acsUrl: updated.acsUrl,
+                  certificate: updated.certificate,
+                  domain: updated.domain,
+                  domainVerified: true,
+                  entityId: updated.entityId,
+                  entryPoint: updated.entryPoint ?? "",
+                  issuer: updated.issuer,
+                  ownerUserId: owner.userId,
+                  providerId: updated.providerId,
+                  workspaceId,
+                })
+                .pipe(
+                  Effect.as(null as string | null),
+                  Effect.catch((error) => Effect.succeed(error.reason)),
+                );
+              if (regOutcome !== null) {
+                registrationError = regOutcome;
+                yield* betterAuth
+                  .disableSamlProvider(updated.providerId)
+                  .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
+              }
+            } else {
+              yield* betterAuth
+                .disableSamlProvider(updated.providerId)
+                .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
+            }
+
+            yield* store.upsertSamlConfig(updated).pipe(orUnavailableResponse(CHANGE_UNFINISHED));
+
+            if (!existing.domainVerified) {
+              yield* recordOwnerAudit({
+                action: "security.saml.domain_verified",
+                category: "auth",
+                metadata: { domain: updated.domain, verified: true },
+                store,
+                targetId: updated.providerId,
+                userId: owner.userId,
+                workspaceId,
+              });
+            }
+
+            return HttpServerResponse.jsonUnsafe({
+              ...(registrationError !== null ? { registrationWarning: registrationError } : {}),
+              domain: updated.domain,
+              saml: updated,
+              verified: true,
+            });
+          }),
+        );
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
@@ -1566,41 +1609,49 @@ export const EnterpriseRoutes = HttpRouter.use(
         const workspaceId = params["workspaceId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
         const body = yield* readBoundedJsonBody(request, ScimToggleBodySchema);
-        if (body.enabled) {
-          yield* requireVerifiedDomain(workspaceId);
-        }
-        const existingRow = yield* store
-          .getScimConfig(workspaceId)
-          .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
-        const existing = existingRow ?? defaultScimConfig(workspaceId, config.apiUrl);
 
-        const updated: EnterpriseScimRecord = {
-          ...existing,
-          enabled: body.enabled,
-        };
-
-        yield* store.upsertScimConfig(updated).pipe(orUnavailableResponse(CHANGE_UNFINISHED));
-
-        yield* recordOwnerAudit({
-          action: updated.enabled ? "security.scim.enabled" : "security.scim.disabled",
-          category: "auth",
-          metadata: { enabled: updated.enabled },
-          store,
-          targetId: updated.connectionId,
-          userId: owner.userId,
+        return yield* changeSettings(
           workspaceId,
-        });
+          Effect.gen(function* () {
+            if (body.enabled) {
+              yield* requireVerifiedDomain(workspaceId);
+            }
+            const existingRow = yield* store
+              .getScimConfig(workspaceId)
+              .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
+            const existing = existingRow ?? defaultScimConfig(workspaceId, config.apiUrl);
 
-        return HttpServerResponse.jsonUnsafe({
-          scim: {
-            connectionId: updated.connectionId,
-            enabled: updated.enabled,
-            endpointUrl: updated.endpointUrl,
-            lastSyncedAt: updated.lastSyncedAt,
-            syncedMembersCount: updated.syncedMembersCount,
-            tokenPrefix: updated.tokenPrefix,
-          },
-        });
+            const updated: EnterpriseScimRecord = {
+              ...existing,
+              enabled: body.enabled,
+            };
+
+            yield* store.upsertScimConfig(updated).pipe(orUnavailableResponse(CHANGE_UNFINISHED));
+
+            if (existingRow === null || existingRow.enabled !== updated.enabled) {
+              yield* recordOwnerAudit({
+                action: updated.enabled ? "security.scim.enabled" : "security.scim.disabled",
+                category: "auth",
+                metadata: { enabled: updated.enabled },
+                store,
+                targetId: updated.connectionId,
+                userId: owner.userId,
+                workspaceId,
+              });
+            }
+
+            return HttpServerResponse.jsonUnsafe({
+              scim: {
+                connectionId: updated.connectionId,
+                enabled: updated.enabled,
+                endpointUrl: updated.endpointUrl,
+                lastSyncedAt: updated.lastSyncedAt,
+                syncedMembersCount: updated.syncedMembersCount,
+                tokenPrefix: updated.tokenPrefix,
+              },
+            });
+          }),
+        );
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
@@ -1612,49 +1663,58 @@ export const EnterpriseRoutes = HttpRouter.use(
         const params = yield* HttpRouter.params;
         const workspaceId = params["workspaceId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
-        yield* requireVerifiedDomain(workspaceId);
-        const existingRow = yield* store
-          .getScimConfig(workspaceId)
-          .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
-        const existing = existingRow ?? defaultScimConfig(workspaceId, config.apiUrl);
 
-        const rawToken = `peal_scim_${randomTokenHex(24)}`;
-        const tokenHash = yield* sha256Hex(rawToken);
-        const tokenPrefix = `${rawToken.slice(0, 18)}••••`;
-        const nowMs = yield* Clock.currentTimeMillis;
-        const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+        return yield* answerOnce(
+          { caller: owner.userId, payload: null, request, scope: workspaceId },
+          changeSettings(
+            workspaceId,
+            Effect.gen(function* () {
+              yield* requireVerifiedDomain(workspaceId);
+              const existingRow = yield* store
+                .getScimConfig(workspaceId)
+                .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
+              const existing = existingRow ?? defaultScimConfig(workspaceId, config.apiUrl);
 
-        const updated: EnterpriseScimRecord = {
-          ...existing,
-          enabled: true,
-          lastSyncedAt: nowIso,
-          tokenHash,
-          tokenPrefix,
-        };
+              const rawToken = `peal_scim_${randomTokenHex(24)}`;
+              const tokenHash = yield* sha256Hex(rawToken);
+              const tokenPrefix = `${rawToken.slice(0, 18)}••••`;
+              const nowMs = yield* Clock.currentTimeMillis;
+              const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
 
-        yield* store.upsertScimConfig(updated).pipe(orUnavailableResponse(CHANGE_UNFINISHED));
+              const updated: EnterpriseScimRecord = {
+                ...existing,
+                enabled: true,
+                lastSyncedAt: nowIso,
+                tokenHash,
+                tokenPrefix,
+              };
 
-        yield* recordOwnerAudit({
-          action: "security.scim.token_rotated",
-          category: "keys",
-          metadata: { tokenPrefix },
-          store,
-          targetId: updated.connectionId,
-          userId: owner.userId,
-          workspaceId,
-        });
+              yield* store.upsertScimConfig(updated).pipe(orUnavailableResponse(CHANGE_UNFINISHED));
 
-        return HttpServerResponse.jsonUnsafe({
-          scim: {
-            connectionId: updated.connectionId,
-            enabled: updated.enabled,
-            endpointUrl: updated.endpointUrl,
-            lastSyncedAt: updated.lastSyncedAt,
-            syncedMembersCount: updated.syncedMembersCount,
-            tokenPrefix: updated.tokenPrefix,
-          },
-          token: rawToken,
-        });
+              yield* recordOwnerAudit({
+                action: "security.scim.token_rotated",
+                category: "keys",
+                metadata: { tokenPrefix },
+                store,
+                targetId: updated.connectionId,
+                userId: owner.userId,
+                workspaceId,
+              });
+
+              return HttpServerResponse.jsonUnsafe({
+                scim: {
+                  connectionId: updated.connectionId,
+                  enabled: updated.enabled,
+                  endpointUrl: updated.endpointUrl,
+                  lastSyncedAt: updated.lastSyncedAt,
+                  syncedMembersCount: updated.syncedMembersCount,
+                  tokenPrefix: updated.tokenPrefix,
+                },
+                token: rawToken,
+              });
+            }),
+          ),
+        );
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
@@ -1667,78 +1727,84 @@ export const EnterpriseRoutes = HttpRouter.use(
         const workspaceId = params["workspaceId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
         const body = yield* readBoundedJsonBody(request, CreateOAuthAppBodySchema);
-        const name = body.name.trim();
-        const redirectUri = body.redirectUri.trim();
 
-        if (name.length < 2 || !isValidOAuthRedirectUri(redirectUri)) {
-          return HttpServerResponse.jsonUnsafe(
-            {
-              error:
-                "OAuth app requires a name and a valid https:// (or http://localhost / http://127.0.0.1 / http://[::1]) redirect URI without credentials or fragments",
-            },
-            { status: 400 },
-          );
-        }
+        return yield* answerOnce(
+          { caller: owner.userId, payload: body, request, scope: workspaceId },
+          Effect.gen(function* () {
+            const name = body.name.trim();
+            const redirectUri = body.redirectUri.trim();
 
-        const scopes = body.scopes.length > 0 ? body.scopes : ["workspace:read"];
-        const invalidScope = scopes.find((scope) => !ALLOWED_OAUTH_SCOPE_SET.has(scope));
+            if (name.length < 2 || !isValidOAuthRedirectUri(redirectUri)) {
+              return HttpServerResponse.jsonUnsafe(
+                {
+                  error:
+                    "OAuth app requires a name and a valid https:// (or http://localhost / http://127.0.0.1 / http://[::1]) redirect URI without credentials or fragments",
+                },
+                { status: 400 },
+              );
+            }
 
-        if (invalidScope !== undefined) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: `Unsupported OAuth scope "${invalidScope}"` },
-            { status: 400 },
-          );
-        }
-        const registered = yield* betterAuth
-          .registerOAuthApp({ name, redirectUri, scopes })
-          .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
+            const scopes = body.scopes.length > 0 ? body.scopes : ["workspace:read"];
+            const invalidScope = scopes.find((scope) => !ALLOWED_OAUTH_SCOPE_SET.has(scope));
 
-        const nowMs = yield* Clock.currentTimeMillis;
-        const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
-        const app: EnterpriseOAuthAppRecord = {
-          clientId: registered.clientId,
-          createdAtIso: nowIso,
-          createdByUserId: owner.userId,
-          id: `oapp_${randomTokenHex(8)}`,
-          name,
-          redirectUri,
-          scopes,
-          status: "active",
-          workspaceId,
-        };
+            if (invalidScope !== undefined) {
+              return HttpServerResponse.jsonUnsafe(
+                { error: `Unsupported OAuth scope "${invalidScope}"` },
+                { status: 400 },
+              );
+            }
+            const registered = yield* betterAuth
+              .registerOAuthApp({ name, redirectUri, scopes })
+              .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
 
-        yield* store.createOAuthApp(app).pipe(
-          Effect.tapError(() =>
-            betterAuth
-              .revokeOAuthClient(registered.clientId)
-              .pipe(
-                Effect.catchCause((cause) =>
-                  Effect.logError(
-                    `Failed to revoke orphaned OAuth client "${registered.clientId}" after store.createOAuthApp failure`,
-                    cause,
+            const nowMs = yield* Clock.currentTimeMillis;
+            const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+            const app: EnterpriseOAuthAppRecord = {
+              clientId: registered.clientId,
+              createdAtIso: nowIso,
+              createdByUserId: owner.userId,
+              id: `oapp_${randomTokenHex(8)}`,
+              name,
+              redirectUri,
+              scopes,
+              status: "active",
+              workspaceId,
+            };
+
+            yield* store.createOAuthApp(app).pipe(
+              Effect.tapError(() =>
+                betterAuth
+                  .revokeOAuthClient(registered.clientId)
+                  .pipe(
+                    Effect.catchCause((cause) =>
+                      Effect.logError(
+                        `Failed to revoke orphaned OAuth client "${registered.clientId}" after store.createOAuthApp failure`,
+                        cause,
+                      ),
+                    ),
                   ),
-                ),
               ),
-          ),
-          orUnavailableResponse(CHANGE_UNFINISHED),
-        );
+              orUnavailableResponse(CHANGE_UNFINISHED),
+            );
 
-        yield* recordOwnerAudit({
-          action: "oauth_app.created",
-          category: "keys",
-          metadata: { clientId: app.clientId, name: app.name, scopes },
-          store,
-          targetId: app.id,
-          userId: owner.userId,
-          workspaceId,
-        });
+            yield* recordOwnerAudit({
+              action: "oauth_app.created",
+              category: "keys",
+              metadata: { clientId: app.clientId, name: app.name, scopes },
+              store,
+              targetId: app.id,
+              userId: owner.userId,
+              workspaceId,
+            });
 
-        return HttpServerResponse.jsonUnsafe(
-          {
-            app,
-            clientSecret: registered.clientSecret,
-          },
-          { status: 201 },
+            return HttpServerResponse.jsonUnsafe(
+              {
+                app,
+                clientSecret: registered.clientSecret,
+              },
+              { status: 201 },
+            );
+          }),
         );
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
@@ -1753,35 +1819,42 @@ export const EnterpriseRoutes = HttpRouter.use(
         const appId = params["appId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
 
-        const apps = yield* store
-          .listOAuthApps(workspaceId)
-          .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
-        const existingApp = apps.find((entry) => entry.id === appId);
-        if (existingApp === undefined) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "OAuth app not found in this workspace" },
-            { status: 404 },
-          );
-        }
-
-        yield* betterAuth
-          .revokeOAuthClientStrict(existingApp.clientId)
-          .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
-        yield* store
-          .revokeOAuthApp(workspaceId, appId)
-          .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
-
-        yield* recordOwnerAudit({
-          action: "oauth_app.revoked",
-          category: "keys",
-          metadata: { appId, clientId: existingApp.clientId },
-          store,
-          targetId: appId,
-          userId: owner.userId,
+        return yield* changeSettings(
           workspaceId,
-        });
+          Effect.gen(function* () {
+            const apps = yield* store
+              .listOAuthApps(workspaceId)
+              .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
+            const existingApp = apps.find((entry) => entry.id === appId);
+            if (existingApp === undefined) {
+              return HttpServerResponse.jsonUnsafe(
+                { error: "OAuth app not found in this workspace" },
+                { status: 404 },
+              );
+            }
 
-        return HttpServerResponse.jsonUnsafe({ appId, status: "revoked" });
+            yield* betterAuth
+              .revokeOAuthClientStrict(existingApp.clientId)
+              .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
+            yield* store
+              .revokeOAuthApp(workspaceId, appId)
+              .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
+
+            if (existingApp.status !== "revoked") {
+              yield* recordOwnerAudit({
+                action: "oauth_app.revoked",
+                category: "keys",
+                metadata: { appId, clientId: existingApp.clientId },
+                store,
+                targetId: appId,
+                userId: owner.userId,
+                workspaceId,
+              });
+            }
+
+            return HttpServerResponse.jsonUnsafe({ appId, status: "revoked" });
+          }),
+        );
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
@@ -1795,35 +1868,40 @@ export const EnterpriseRoutes = HttpRouter.use(
         const appId = params["appId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
 
-        const apps = yield* store
-          .listOAuthApps(workspaceId)
-          .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
-        const existingApp = apps.find((entry) => entry.id === appId);
-        if (existingApp === undefined) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "OAuth app not found in this workspace" },
-            { status: 404 },
-          );
-        }
-
-        yield* betterAuth
-          .revokeOAuthClientStrict(existingApp.clientId)
-          .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
-        yield* store
-          .deleteOAuthApp(workspaceId, appId)
-          .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
-
-        yield* recordOwnerAudit({
-          action: "oauth_app.deleted",
-          category: "keys",
-          metadata: { appId, clientId: existingApp.clientId },
-          store,
-          targetId: appId,
-          userId: owner.userId,
+        return yield* changeSettings(
           workspaceId,
-        });
+          Effect.gen(function* () {
+            const apps = yield* store
+              .listOAuthApps(workspaceId)
+              .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
+            const existingApp = apps.find((entry) => entry.id === appId);
+            if (existingApp === undefined) {
+              return HttpServerResponse.jsonUnsafe(
+                { error: "OAuth app not found in this workspace" },
+                { status: 404 },
+              );
+            }
 
-        return HttpServerResponse.jsonUnsafe({ appId, deleted: true });
+            yield* betterAuth
+              .revokeOAuthClientStrict(existingApp.clientId)
+              .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
+            yield* store
+              .deleteOAuthApp(workspaceId, appId)
+              .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
+
+            yield* recordOwnerAudit({
+              action: "oauth_app.deleted",
+              category: "keys",
+              metadata: { appId, clientId: existingApp.clientId },
+              store,
+              targetId: appId,
+              userId: owner.userId,
+              workspaceId,
+            });
+
+            return HttpServerResponse.jsonUnsafe({ appId, deleted: true });
+          }),
+        );
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,
@@ -1840,29 +1918,33 @@ export const EnterpriseRoutes = HttpRouter.use(
       grantId: string,
       { userId, owner }: { readonly userId: string; readonly owner: OAuthGrantOwner },
     ) =>
-      Effect.gen(function* () {
-        const revoked = yield* betterAuth
-          .revokeOAuthGrant(grantId, owner)
-          .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
-        if (revoked === null) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Connected app not found" },
-            { status: 404 },
-          );
-        }
+      // The second of two finds the grant gone, and records nothing.
+      withLock(
+        `oauth-grant:${grantId}`,
+        Effect.gen(function* () {
+          const revoked = yield* betterAuth
+            .revokeOAuthGrant(grantId, owner)
+            .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
+          if (revoked === null) {
+            return HttpServerResponse.jsonUnsafe(
+              { error: "Connected app not found" },
+              { status: 404 },
+            );
+          }
 
-        yield* recordOwnerAudit({
-          action: "oauth_grant.revoked",
-          category: "keys",
-          metadata: { clientId: revoked.clientId, grantId },
-          store,
-          targetId: grantId,
-          userId,
-          workspaceId: revoked.workspaceId,
-        });
+          yield* recordOwnerAudit({
+            action: "oauth_grant.revoked",
+            category: "keys",
+            metadata: { clientId: revoked.clientId, grantId },
+            store,
+            targetId: grantId,
+            userId,
+            workspaceId: revoked.workspaceId,
+          });
 
-        return HttpServerResponse.jsonUnsafe({ grantId, status: "revoked" });
-      });
+          return HttpServerResponse.jsonUnsafe({ grantId, status: "revoked" });
+        }),
+      ).pipe(lockUnavailable);
 
     const workspaceGrantOwner = (request: HttpServerRequest.HttpServerRequest) =>
       Effect.gen(function* () {
@@ -1927,61 +2009,67 @@ export const EnterpriseRoutes = HttpRouter.use(
         const workspaceId = params["workspaceId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
         const body = yield* readBoundedJsonBody(request, CreateApiKeyBodySchema);
-        const name = body.name.trim();
 
-        if (name.length < 2 || body.scopes.length === 0) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "API key requires a name (min 2 chars) and at least one valid scope" },
-            { status: 400 },
-          );
-        }
+        return yield* answerOnce(
+          { caller: owner.userId, payload: body, request, scope: workspaceId },
+          Effect.gen(function* () {
+            const name = body.name.trim();
 
-        const keyId = `key_${randomTokenHex(8)}`;
-        const rawSecret = `peal_sk_${randomTokenHex(24)}`;
-        const secretHash = yield* sha256Hex(rawSecret);
-        const prefix = `${rawSecret.slice(0, 14)}••••`;
-        const nowMs = yield* Clock.currentTimeMillis;
-        const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+            if (name.length < 2 || body.scopes.length === 0) {
+              return HttpServerResponse.jsonUnsafe(
+                { error: "API key requires a name (min 2 chars) and at least one valid scope" },
+                { status: 400 },
+              );
+            }
 
-        yield* store
-          .saveApiKey({
-            createdAtIso,
-            id: keyId,
-            lastUsedAtIso: null,
-            name,
-            prefix,
-            revoked: false,
-            role: "editor",
-            scopes: [...body.scopes],
-            secretHash,
-            userId: owner.userId,
-            workspaceId,
-          })
-          .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
+            const keyId = `key_${randomTokenHex(8)}`;
+            const rawSecret = `peal_sk_${randomTokenHex(24)}`;
+            const secretHash = yield* sha256Hex(rawSecret);
+            const prefix = `${rawSecret.slice(0, 14)}••••`;
+            const nowMs = yield* Clock.currentTimeMillis;
+            const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
 
-        yield* recordOwnerAudit({
-          action: "api_key.created",
-          category: "keys",
-          metadata: { name, prefix, scopes: body.scopes },
-          store,
-          targetId: keyId,
-          userId: owner.userId,
-          workspaceId,
-        });
+            yield* store
+              .saveApiKey({
+                createdAtIso,
+                id: keyId,
+                lastUsedAtIso: null,
+                name,
+                prefix,
+                revoked: false,
+                role: "editor",
+                scopes: [...body.scopes],
+                secretHash,
+                userId: owner.userId,
+                workspaceId,
+              })
+              .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
 
-        return HttpServerResponse.jsonUnsafe(
-          {
-            apiKey: {
-              createdAtIso,
-              id: keyId,
-              lastUsedAtIso: null,
-              name,
-              prefix,
-              scopes: [...body.scopes],
-            },
-            secret: rawSecret,
-          },
-          { status: 201 },
+            yield* recordOwnerAudit({
+              action: "api_key.created",
+              category: "keys",
+              metadata: { name, prefix, scopes: body.scopes },
+              store,
+              targetId: keyId,
+              userId: owner.userId,
+              workspaceId,
+            });
+
+            return HttpServerResponse.jsonUnsafe(
+              {
+                apiKey: {
+                  createdAtIso,
+                  id: keyId,
+                  lastUsedAtIso: null,
+                  name,
+                  prefix,
+                  scopes: [...body.scopes],
+                },
+                secret: rawSecret,
+              },
+              { status: 201 },
+            );
+          }),
         );
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
@@ -1996,32 +2084,37 @@ export const EnterpriseRoutes = HttpRouter.use(
         const keyId = params["keyId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
 
-        const existingKeys = yield* store
-          .listApiKeys(workspaceId)
-          .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
-
-        if (!existingKeys.some((item) => item.id === keyId)) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "API key not found in this workspace" },
-            { status: 404 },
-          );
-        }
-
-        yield* auth
-          .revokeApiKey(WorkspaceId.make(workspaceId), ApiKeyId.make(keyId))
-          .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
-
-        yield* recordOwnerAudit({
-          action: "api_key.revoked",
-          category: "keys",
-          metadata: { keyId },
-          store,
-          targetId: keyId,
-          userId: owner.userId,
+        return yield* changeSettings(
           workspaceId,
-        });
+          Effect.gen(function* () {
+            const existingKeys = yield* store
+              .listApiKeys(workspaceId)
+              .pipe(orUnavailableResponse(SETTINGS_UNAVAILABLE));
 
-        return HttpServerResponse.jsonUnsafe({ keyId, revoked: true });
+            if (!existingKeys.some((item) => item.id === keyId)) {
+              return HttpServerResponse.jsonUnsafe(
+                { error: "API key not found in this workspace" },
+                { status: 404 },
+              );
+            }
+
+            yield* auth
+              .revokeApiKey(WorkspaceId.make(workspaceId), ApiKeyId.make(keyId))
+              .pipe(orUnavailableResponse(CHANGE_UNFINISHED));
+
+            yield* recordOwnerAudit({
+              action: "api_key.revoked",
+              category: "keys",
+              metadata: { keyId },
+              store,
+              targetId: keyId,
+              userId: owner.userId,
+              workspaceId,
+            });
+
+            return HttpServerResponse.jsonUnsafe({ keyId, revoked: true });
+          }),
+        );
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
         withRouteServices,

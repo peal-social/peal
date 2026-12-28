@@ -849,6 +849,11 @@ export interface OperationalStoreShape {
 
   // Daily allowances for mail a user can trigger
   readonly pruneMailAllowances: (beforeMs: number) => Effect.Effect<number, OperationalStoreError>;
+  /** Gives back every place taken today in one allowance, for a mail that wasn't sent after all. */
+  readonly resetMailAllowance: (
+    key: string,
+    nowMs: number,
+  ) => Effect.Effect<void, OperationalStoreError>;
   /** Takes one place in every listed allowance of the current UTC day, or in none of them. */
   readonly takeMailAllowance: (
     allowances: readonly MailAllowance[],

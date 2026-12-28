@@ -45,6 +45,7 @@ import { Mailer } from "../mail/Mailer.ts";
 import { workspaceDisplayName } from "../mail/WorkspaceDisplayName.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { scheduleWithdrawalEmailRetry } from "../workers/WithdrawalEmailWorker.ts";
+import { makeAnswerOnce } from "./AnswerOnce.ts";
 import {
   randomTokenHex,
   readBoundedJsonBody,
@@ -917,6 +918,7 @@ export const BillingRoutes = HttpRouter.use(
     const publicHttp = yield* PublicHttp;
     const maybeMailer = yield* Effect.serviceOption(Mailer);
     const maybePeal = yield* Effect.serviceOption(PealApi.Client);
+    const answerOnce = yield* makeAnswerOnce;
 
     const stripeCredsLayer = Option.isSome(config.stripeApiKey)
       ? StripeCredentials.credentials({
@@ -944,170 +946,178 @@ export const BillingRoutes = HttpRouter.use(
         });
 
         const body = yield* readBoundedJsonBody(request, CheckoutRequestSchema);
-        const rawTermsVersion = body.termsAcceptedVersion?.trim();
-        const termsAcceptedVersion =
-          rawTermsVersion !== undefined && rawTermsVersion.length > 0 ? rawTermsVersion : undefined;
-        const nowMs = yield* Clock.currentTimeMillis;
-        const termsAcceptedAtIso =
-          termsAcceptedVersion !== undefined
-            ? DateTime.formatIso(DateTime.makeUnsafe(nowMs))
-            : undefined;
-        const termsAcceptanceMeta =
-          termsAcceptedVersion !== undefined && termsAcceptedAtIso !== undefined
-            ? {
-                termsAcceptedAtIso,
-                termsAcceptedVersion,
-              }
-            : {};
-        const priceIdOpt = resolveStripePriceId(config, body.tier);
 
-        if (Option.isNone(priceIdOpt)) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: `Stripe price ID for "${body.tier}" tier is not configured` },
-            { status: 503 },
-          );
-        }
-
-        const successUrl = resolveSafeAppRedirectUrl(body.successUrl, {
-          fallbackPath: `/${encodeURIComponent(workspaceId)}/settings/billing?checkout=success`,
-          appUrl: config.appUrl,
-        });
-        const cancelUrl = resolveSafeAppRedirectUrl(body.cancelUrl, {
-          fallbackPath: `/${encodeURIComponent(workspaceId)}/settings/billing?checkout=cancelled`,
-          appUrl: config.appUrl,
-        });
-
-        if (successUrl === null || cancelUrl === null) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Checkout redirect URLs must match the Peal application origin" },
-            { status: 400 },
-          );
-        }
-
-        const billing = yield* loadWorkspaceBillingOr500(store, workspaceId);
-        const existingCustomerId = nonEmptyOrNull(billing?.stripeCustomerId);
-        const existingSubscriptionId = nonEmptyOrNull(billing?.stripeSubscriptionId);
-        const connectedAccounts = yield* store
-          .countWorkspaceTokens(workspaceId, "social")
-          .pipe(
-            Effect.mapError((error) =>
-              HttpServerResponse.jsonUnsafe(
-                { error: `Failed to count connected accounts: ${error.reason}` },
-                { status: 500 },
-              ),
-            ),
-          );
-        const quantity = planSubscriptionQuantity(body.tier, connectedAccounts);
-
-        // When a workspace already has a non-terminal Stripe subscription, NEVER create a second
-        // Checkout subscription (which would double-bill). Open a Stripe-hosted Billing Portal
-        // confirmation flow (`subscription_update_confirm`) for plan changes, or the general
-        // portal homepage when already on the target price or when an invoice is still unpaid.
-        if (existingCustomerId !== null && existingSubscriptionId !== null) {
-          const planSwitch = yield* tryStartPlanSwitchPortalSession({
-            cancelUrl,
-            config,
-            existingCustomerId,
-            existingSubscriptionId,
-            grantedTier: billing?.tier,
-            ownerUserId: owner.userId,
-            publicHttp,
-            quantity,
-            store,
-            stripeCredsLayer: activeStripeCreds,
-            successUrl,
-            targetPriceId: priceIdOpt.value,
-            ...termsAcceptanceMeta,
-            tier: body.tier,
-            workspaceId,
-          });
-
-          if (planSwitch !== null) {
-            return HttpServerResponse.jsonUnsafe(planSwitch);
-          }
-        }
-
-        // One page at a time: a workspace with two open pages can pay for two subscriptions.
-        const session = yield* withWorkspaceStripeLock(
-          workspaceId,
+        return yield* answerOnce(
+          { caller: owner.userId, payload: body, request, scope: workspaceId },
           Effect.gen(function* () {
-            const alreadyPaid = yield* closeLatestCheckout(workspaceId).pipe(
-              Effect.provide(activeStripeCreds),
-              Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-              Effect.mapError((error) =>
-                HttpServerResponse.jsonUnsafe(
-                  { error: `Failed to close the earlier Stripe Checkout: ${String(error)}` },
-                  { status: 502 },
-                ),
-              ),
-            );
-            if (alreadyPaid !== null) {
-              return yield* Effect.fail(
-                HttpServerResponse.jsonUnsafe(
-                  {
-                    error:
-                      "This workspace already paid for a plan. It appears here within a few minutes, so you don't need to pay again.",
-                  },
-                  { status: 409 },
-                ),
+            const rawTermsVersion = body.termsAcceptedVersion?.trim();
+            const termsAcceptedVersion =
+              rawTermsVersion !== undefined && rawTermsVersion.length > 0
+                ? rawTermsVersion
+                : undefined;
+            const nowMs = yield* Clock.currentTimeMillis;
+            const termsAcceptedAtIso =
+              termsAcceptedVersion !== undefined
+                ? DateTime.formatIso(DateTime.makeUnsafe(nowMs))
+                : undefined;
+            const termsAcceptanceMeta =
+              termsAcceptedVersion !== undefined && termsAcceptedAtIso !== undefined
+                ? {
+                    termsAcceptedAtIso,
+                    termsAcceptedVersion,
+                  }
+                : {};
+            const priceIdOpt = resolveStripePriceId(config, body.tier);
+
+            if (Option.isNone(priceIdOpt)) {
+              return HttpServerResponse.jsonUnsafe(
+                { error: `Stripe price ID for "${body.tier}" tier is not configured` },
+                { status: 503 },
               );
             }
 
-            const created = yield* CreateCheckoutSession({
-              cancel_url: cancelUrl,
-              client_reference_id: workspaceId,
-              ...(existingCustomerId !== null ? { customer: existingCustomerId } : {}),
-              line_items: [{ price: priceIdOpt.value, quantity }],
-              // Stripe is the merchant of record: it charges, files and pays sales tax and VAT in 80+
-              // countries. It sets the currency, tax and address options, and refuses them from us.
-              managed_payments: { enabled: true },
-              metadata: {
-                planTier: body.tier,
-                ...termsAcceptanceMeta,
-                workspaceId,
-              },
-              mode: "subscription",
-              subscription_data: {
-                metadata: {
-                  planTier: body.tier,
-                  ...termsAcceptanceMeta,
-                  workspaceId,
-                },
-              },
-              success_url: successUrl,
-            }).pipe(
-              Effect.provide(activeStripeCreds),
-              Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-              Effect.mapError((error) =>
-                HttpServerResponse.jsonUnsafe(
-                  { error: `Stripe Checkout session creation failed: ${String(error)}` },
-                  { status: 502 },
-                ),
-              ),
-            );
-
-            yield* recordOwnerAudit({
-              action: CHECKOUT_STARTED_ACTION,
-              category: "workspace",
-              metadata: {
-                sessionId: created.id,
-                ...termsAcceptanceMeta,
-                tier: body.tier,
-              },
-              store,
-              targetId: workspaceId,
-              userId: owner.userId,
-              workspaceId,
+            const successUrl = resolveSafeAppRedirectUrl(body.successUrl, {
+              fallbackPath: `/${encodeURIComponent(workspaceId)}/settings/billing?checkout=success`,
+              appUrl: config.appUrl,
+            });
+            const cancelUrl = resolveSafeAppRedirectUrl(body.cancelUrl, {
+              fallbackPath: `/${encodeURIComponent(workspaceId)}/settings/billing?checkout=cancelled`,
+              appUrl: config.appUrl,
             });
 
-            return created;
+            if (successUrl === null || cancelUrl === null) {
+              return HttpServerResponse.jsonUnsafe(
+                { error: "Checkout redirect URLs must match the Peal application origin" },
+                { status: 400 },
+              );
+            }
+
+            const billing = yield* loadWorkspaceBillingOr500(store, workspaceId);
+            const existingCustomerId = nonEmptyOrNull(billing?.stripeCustomerId);
+            const existingSubscriptionId = nonEmptyOrNull(billing?.stripeSubscriptionId);
+            const connectedAccounts = yield* store
+              .countWorkspaceTokens(workspaceId, "social")
+              .pipe(
+                Effect.mapError((error) =>
+                  HttpServerResponse.jsonUnsafe(
+                    { error: `Failed to count connected accounts: ${error.reason}` },
+                    { status: 500 },
+                  ),
+                ),
+              );
+            const quantity = planSubscriptionQuantity(body.tier, connectedAccounts);
+
+            // When a workspace already has a non-terminal Stripe subscription, NEVER create a second
+            // Checkout subscription (which would double-bill). Open a Stripe-hosted Billing Portal
+            // confirmation flow (`subscription_update_confirm`) for plan changes, or the general
+            // portal homepage when already on the target price or when an invoice is still unpaid.
+            if (existingCustomerId !== null && existingSubscriptionId !== null) {
+              const planSwitch = yield* tryStartPlanSwitchPortalSession({
+                cancelUrl,
+                config,
+                existingCustomerId,
+                existingSubscriptionId,
+                grantedTier: billing?.tier,
+                ownerUserId: owner.userId,
+                publicHttp,
+                quantity,
+                store,
+                stripeCredsLayer: activeStripeCreds,
+                successUrl,
+                targetPriceId: priceIdOpt.value,
+                ...termsAcceptanceMeta,
+                tier: body.tier,
+                workspaceId,
+              });
+
+              if (planSwitch !== null) {
+                return HttpServerResponse.jsonUnsafe(planSwitch);
+              }
+            }
+
+            // One page at a time: a workspace with two open pages can pay for two subscriptions.
+            const session = yield* withWorkspaceStripeLock(
+              workspaceId,
+              Effect.gen(function* () {
+                const alreadyPaid = yield* closeLatestCheckout(workspaceId).pipe(
+                  Effect.provide(activeStripeCreds),
+                  Effect.provideService(HttpClient.HttpClient, publicHttp.client),
+                  Effect.mapError((error) =>
+                    HttpServerResponse.jsonUnsafe(
+                      { error: `Failed to close the earlier Stripe Checkout: ${String(error)}` },
+                      { status: 502 },
+                    ),
+                  ),
+                );
+                if (alreadyPaid !== null) {
+                  return yield* Effect.fail(
+                    HttpServerResponse.jsonUnsafe(
+                      {
+                        error:
+                          "This workspace already paid for a plan. It appears here within a few minutes, so you don't need to pay again.",
+                      },
+                      { status: 409 },
+                    ),
+                  );
+                }
+
+                const created = yield* CreateCheckoutSession({
+                  cancel_url: cancelUrl,
+                  client_reference_id: workspaceId,
+                  ...(existingCustomerId !== null ? { customer: existingCustomerId } : {}),
+                  line_items: [{ price: priceIdOpt.value, quantity }],
+                  // Stripe is the merchant of record: it charges, files and pays sales tax and VAT in 80+
+                  // countries. It sets the currency, tax and address options, and refuses them from us.
+                  managed_payments: { enabled: true },
+                  metadata: {
+                    planTier: body.tier,
+                    ...termsAcceptanceMeta,
+                    workspaceId,
+                  },
+                  mode: "subscription",
+                  subscription_data: {
+                    metadata: {
+                      planTier: body.tier,
+                      ...termsAcceptanceMeta,
+                      workspaceId,
+                    },
+                  },
+                  success_url: successUrl,
+                }).pipe(
+                  Effect.provide(activeStripeCreds),
+                  Effect.provideService(HttpClient.HttpClient, publicHttp.client),
+                  Effect.mapError((error) =>
+                    HttpServerResponse.jsonUnsafe(
+                      { error: `Stripe Checkout session creation failed: ${String(error)}` },
+                      { status: 502 },
+                    ),
+                  ),
+                );
+
+                yield* recordOwnerAudit({
+                  action: CHECKOUT_STARTED_ACTION,
+                  category: "workspace",
+                  metadata: {
+                    sessionId: created.id,
+                    ...termsAcceptanceMeta,
+                    tier: body.tier,
+                  },
+                  store,
+                  targetId: workspaceId,
+                  userId: owner.userId,
+                  workspaceId,
+                });
+
+                return created;
+              }),
+            );
+
+            return HttpServerResponse.jsonUnsafe({
+              sessionId: session.id,
+              url: session.url,
+            });
           }),
         );
-
-        return HttpServerResponse.jsonUnsafe({
-          sessionId: session.id,
-          url: session.url,
-        });
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
         withServices,
@@ -1121,27 +1131,32 @@ export const BillingRoutes = HttpRouter.use(
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
         const body = yield* readBoundedJsonBody(request, KeepAccountsRequestSchema);
 
-        yield* store
-          .setKeptAccounts(workspaceId, body.accountIds)
-          .pipe(
-            Effect.mapError((error) =>
-              HttpServerResponse.jsonUnsafe(
-                { error: `Failed to save the accounts to keep: ${error.reason}` },
-                { status: 500 },
-              ),
-            ),
-          );
-        yield* recordOwnerAudit({
-          action: "billing.kept_accounts_chosen",
-          category: "workspace",
-          metadata: { count: String(body.accountIds.length) },
-          store,
-          targetId: workspaceId,
-          userId: owner.userId,
-          workspaceId,
-        });
+        return yield* answerOnce(
+          { caller: owner.userId, payload: body, request, scope: workspaceId },
+          Effect.gen(function* () {
+            yield* store
+              .setKeptAccounts(workspaceId, body.accountIds)
+              .pipe(
+                Effect.mapError((error) =>
+                  HttpServerResponse.jsonUnsafe(
+                    { error: `Failed to save the accounts to keep: ${error.reason}` },
+                    { status: 500 },
+                  ),
+                ),
+              );
+            yield* recordOwnerAudit({
+              action: "billing.kept_accounts_chosen",
+              category: "workspace",
+              metadata: { count: String(body.accountIds.length) },
+              store,
+              targetId: workspaceId,
+              userId: owner.userId,
+              workspaceId,
+            });
 
-        return HttpServerResponse.jsonUnsafe({ ok: true });
+            return HttpServerResponse.jsonUnsafe({ ok: true });
+          }),
+        );
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
         withServices,
@@ -1163,57 +1178,62 @@ export const BillingRoutes = HttpRouter.use(
           Effect.orElseSucceed(() => ({ returnUrl: undefined })),
         );
 
-        const returnUrl = resolveSafeAppRedirectUrl(body.returnUrl, {
-          fallbackPath: `/${encodeURIComponent(workspaceId)}/settings/billing`,
-          appUrl: config.appUrl,
-        });
+        return yield* answerOnce(
+          { caller: owner.userId, payload: body, request, scope: workspaceId },
+          Effect.gen(function* () {
+            const returnUrl = resolveSafeAppRedirectUrl(body.returnUrl, {
+              fallbackPath: `/${encodeURIComponent(workspaceId)}/settings/billing`,
+              appUrl: config.appUrl,
+            });
 
-        if (returnUrl === null) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Portal returnUrl must match the Peal application origin" },
-            { status: 400 },
-          );
-        }
+            if (returnUrl === null) {
+              return HttpServerResponse.jsonUnsafe(
+                { error: "Portal returnUrl must match the Peal application origin" },
+                { status: 400 },
+              );
+            }
 
-        const billing = yield* loadWorkspaceBillingOr500(store, workspaceId);
+            const billing = yield* loadWorkspaceBillingOr500(store, workspaceId);
 
-        if (billing === null || billing.stripeCustomerId === null) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "No active Stripe customer exists for this workspace yet" },
-            { status: 400 },
-          );
-        }
+            if (billing === null || billing.stripeCustomerId === null) {
+              return HttpServerResponse.jsonUnsafe(
+                { error: "No active Stripe customer exists for this workspace yet" },
+                { status: 400 },
+              );
+            }
 
-        const portalSession = yield* CreateBillingPortalSession({
-          ...(Option.isSome(config.stripeBillingPortalConfiguration)
-            ? { configuration: config.stripeBillingPortalConfiguration.value }
-            : {}),
-          customer: billing.stripeCustomerId,
-          return_url: returnUrl,
-        }).pipe(
-          Effect.provide(activeStripeCreds),
-          Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-          Effect.mapError((error) =>
-            HttpServerResponse.jsonUnsafe(
-              { error: `Stripe Billing Portal creation failed: ${String(error)}` },
-              { status: 502 },
-            ),
-          ),
+            const portalSession = yield* CreateBillingPortalSession({
+              ...(Option.isSome(config.stripeBillingPortalConfiguration)
+                ? { configuration: config.stripeBillingPortalConfiguration.value }
+                : {}),
+              customer: billing.stripeCustomerId,
+              return_url: returnUrl,
+            }).pipe(
+              Effect.provide(activeStripeCreds),
+              Effect.provideService(HttpClient.HttpClient, publicHttp.client),
+              Effect.mapError((error) =>
+                HttpServerResponse.jsonUnsafe(
+                  { error: `Stripe Billing Portal creation failed: ${String(error)}` },
+                  { status: 502 },
+                ),
+              ),
+            );
+
+            yield* recordOwnerAudit({
+              action: "billing.portal_opened",
+              category: "workspace",
+              metadata: { customerId: billing.stripeCustomerId },
+              store,
+              targetId: workspaceId,
+              userId: owner.userId,
+              workspaceId,
+            });
+
+            return HttpServerResponse.jsonUnsafe({
+              url: portalSession.url,
+            });
+          }),
         );
-
-        yield* recordOwnerAudit({
-          action: "billing.portal_opened",
-          category: "workspace",
-          metadata: { customerId: billing.stripeCustomerId },
-          store,
-          targetId: workspaceId,
-          userId: owner.userId,
-          workspaceId,
-        });
-
-        return HttpServerResponse.jsonUnsafe({
-          url: portalSession.url,
-        });
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
         withServices,

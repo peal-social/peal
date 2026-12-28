@@ -3036,6 +3036,13 @@ export const OperationalStorePostgres: Layer.Layer<
           }),
         ),
 
+      resetMailAllowance: (key, nowMs) =>
+        sql`
+          DELETE FROM peal_mail_allowances
+          WHERE allowance_key = ${key}
+            AND day_start = ${isoFromMs(utcDayStartMs(nowMs))}::timestamptz
+        `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
       takeMailAllowance: (allowances, nowMs) =>
         sql
           .withTransaction(

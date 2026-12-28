@@ -1,3 +1,4 @@
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -83,3 +84,17 @@ export const withAdvisoryLock = <A, E, R>(
       ),
     );
   });
+
+/**
+ * {@link withAdvisoryLock} on the database a route was built with. A request doesn't carry it, and
+ * without it a lock only holds within this process.
+ */
+export const makeAdvisoryLock = Effect.map(Effect.serviceOption(SqlClient), (maybeSql) => {
+  const database = Option.match(maybeSql, {
+    onNone: () => Context.empty(),
+    onSome: (sql) => Context.make(SqlClient, sql),
+  });
+
+  return <A, E, R>(lockKey: string, effect: Effect.Effect<A, E, R>) =>
+    withAdvisoryLock(lockKey, effect).pipe(Effect.provideContext(database));
+});

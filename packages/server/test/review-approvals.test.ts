@@ -61,12 +61,18 @@ const decide = (
   server: ReviewServer,
   {
     contentDigest,
+    decision = "approved",
     postId,
     token,
-  }: { readonly contentDigest: string; readonly postId: string; readonly token: string },
+  }: {
+    readonly contentDigest: string;
+    readonly decision?: "approved" | "changesRequested";
+    readonly postId: string;
+    readonly token: string;
+  },
 ) =>
   server.request(`/api/public/review/${token}/decisions`, {
-    body: { contentDigest, decision: "approved", postId, reviewerName: "Client" },
+    body: { contentDigest, decision, postId, reviewerName: "Client" },
   });
 
 const readPosts = (server: ReviewServer, done: (posts: typeof PostsView.Type.posts) => boolean) =>
@@ -149,32 +155,35 @@ describe("review approvals are tied to the content that was reviewed", () => {
       yield* server.createPost("post_a", { text: "Reviewed copy" });
       yield* server.createPost("post_b", { text: "Second copy" });
       const batch = yield* shareBatch(server, ["post_a", "post_b"]);
-      const approveCurrent = (postId: string) =>
+      const answerCurrent = (postId: string, decision?: "changesRequested") =>
         Effect.gen(function* () {
           const page = yield* openBatch(server, batch.token);
 
           return yield* decide(server, {
             contentDigest: page.get(postId) ?? "",
+            ...(decision !== undefined ? { decision } : {}),
             postId,
             token: batch.token,
           });
           // The page can lag a moment behind an edit.
         }).pipe(untilViewsCaughtUp((response) => response.status !== 409));
 
-      expect((yield* approveCurrent("post_a")).status).toBe(200);
+      expect((yield* answerCurrent("post_a")).status).toBe(200);
       yield* server.updatePost("post_a", "Changed after the approval");
       // This answer completes the batch, although the first one is for an older version.
-      expect((yield* approveCurrent("post_b")).status).toBe(200);
-      const again = yield* approveCurrent("post_a");
+      expect((yield* answerCurrent("post_b")).status).toBe(200);
+      const again = yield* answerCurrent("post_a");
       expect({ status: again.status, text: again.text }).toMatchObject({ status: 200 });
 
-      // Every post now has an answer for its current version.
-      const closed = yield* approveCurrent("post_a");
+      // Every post now has an answer for its current version. Sending that answer again is fine, as
+      // a second click does, and changing it is not.
+      expect((yield* answerCurrent("post_a")).status).toBe(200);
+      const closed = yield* answerCurrent("post_a", "changesRequested");
       expect(closed.status).toBe(400);
       expect(closed.text).toContain("Every post in this review has an answer");
 
       yield* server.updatePost("post_b", "Changed after everything was approved");
-      expect((yield* approveCurrent("post_b")).status).toBe(200);
+      expect((yield* answerCurrent("post_b")).status).toBe(200);
       const answered = '"answeredRevisions":{"post_a":1,"post_b":1}';
       const view = yield* server
         .request(`/v1/WorkspaceReviews/${reviewWorkspaceId}`, undefined, "owner_token")

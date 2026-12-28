@@ -185,6 +185,21 @@ export const hasReviewDecisionFor = (
   return decision !== undefined && (decision.revision ?? 0) === revision;
 };
 
+export const isSameReviewAnswer = (
+  decisions: Readonly<Record<string, ReviewAuditEntry>>,
+  command: RecordReviewDecision,
+): boolean => {
+  const given = decisions[command.postId];
+
+  return (
+    given !== undefined &&
+    given.comment === command.comment &&
+    given.decision === command.decision &&
+    given.reviewerName === command.reviewerName &&
+    (given.revision ?? 0) === command.revision
+  );
+};
+
 export const putReviewDecision = (
   decisions: Readonly<Record<string, ReviewAuditEntry>>,
   entry: ReviewAuditEntry,
@@ -369,6 +384,11 @@ export class RecordReviewDecisionDecision extends Domain.Decision(RecordReviewDe
       }
 
       yield* requireReviewedRevision(post.state, command.revision);
+
+      // The same answer again, as a second click sends it. The first one stands.
+      if (isSameReviewAnswer(state.decisions, command)) {
+        return [];
+      }
 
       if (
         state.status === "completed" &&

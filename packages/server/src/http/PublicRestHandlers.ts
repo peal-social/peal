@@ -1,5 +1,6 @@
 import {
   AdChangeSheetDto,
+  AdConnectSessionDto,
   ApiBadRequestError,
   ApiConflictError,
   ApiForbiddenError,
@@ -7,10 +8,12 @@ import {
   ApiServiceUnavailableError,
   ApiUnauthorizedError,
   ApproveAdChange,
+  BlueskyConnectionDto,
   ConfigureAdAccountWrites,
   ConnectSessionDto,
   CurrentActor,
   DisconnectAdAccount,
+  InitiateMediaUploadDto,
   PealApi,
   PealPublicHttpApi,
   ProfileDto,
@@ -19,6 +22,7 @@ import {
   ReviewPost,
   RollbackAdChange,
   SchedulePost,
+  TestWebhookDeliveryDto,
   maxValidationDiagnostics,
   requireWorkspaceAccess,
 } from "@peal/domain";
@@ -72,6 +76,7 @@ import type * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
@@ -100,6 +105,7 @@ import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
 import { CommittedDomain } from "../runtime/CommittedDomain.ts";
 import { StoredPosts } from "../runtime/StoredPosts.ts";
 import { UnsentOptions } from "../runtime/UnsentOptions.ts";
+import { compositeKey } from "../shared/CompositeKey.ts";
 import { buildCapabilitiesFromConfig, PostHogService } from "../telemetry/PostHogService.ts";
 import { scheduleMediaDeletion } from "../workers/JobIds.ts";
 import { WEBHOOK_MAX_ATTEMPTS } from "../workers/WebhookDeliveryWorker.ts";
@@ -1139,6 +1145,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       ? { httpClient: storageHttpClient.value }
       : {};
 
+    /**
+     * Runs a request once for its `Idempotency-Key`. It finishes when the sender hangs up too: that is
+     * when they send it again, and a change left halfway would be made a second time.
+     */
     const withIdempotency = <A, E>(
       input: {
         readonly headers: Headers.Headers;
@@ -1194,9 +1204,19 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           const maybeResponse = Schema.decodeOption(Schema.fromJsonString(input.responseCodec))(
             reservation.responseJson,
           );
-          if (Option.isSome(maybeResponse)) {
-            return maybeResponse.value;
-          }
+          // It went through, so running it again would do it twice.
+          return yield* Effect.fromOption(maybeResponse).pipe(
+            Effect.mapError(
+              () =>
+                new ApiConflictError({
+                  error: {
+                    code: "IDEMPOTENCY_KEY_CONFLICT",
+                    message: `The request with Idempotency-Key "${key}" went through, but Peal can't show its response again.`,
+                    retryable: false,
+                  },
+                }),
+            ),
+          );
         }
 
         const result = yield* execute.pipe(
@@ -1229,7 +1249,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           .pipe(Effect.ignore);
 
         return result;
-      });
+      }).pipe(Effect.uninterruptible);
 
     const requireWorkspace = (
       headers: Headers.Headers,
@@ -1811,11 +1831,17 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               workspaceId,
             },
             Effect.gen(function* () {
-              const existing = yield* store
-                .getProfileByExternalId(workspaceId, payload.externalId)
+              const profile = yield* store
+                .createProfile({
+                  displayName: payload.displayName,
+                  externalId: payload.externalId,
+                  ...(payload.metadata !== undefined ? { metadata: payload.metadata } : {}),
+                  ...(payload.timeZone !== undefined ? { timeZone: payload.timeZone } : {}),
+                  workspaceId,
+                })
                 .pipe(orStoreUnavailable);
 
-              if (Option.isSome(existing)) {
+              if (profile === null) {
                 return yield* new ApiConflictError({
                   error: {
                     code: "CONFLICT",
@@ -1825,16 +1851,6 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   },
                 });
               }
-
-              const { profile } = yield* store
-                .upsertProfile({
-                  displayName: payload.displayName,
-                  externalId: payload.externalId,
-                  ...(payload.metadata !== undefined ? { metadata: payload.metadata } : {}),
-                  ...(payload.timeZone !== undefined ? { timeZone: payload.timeZone } : {}),
-                  workspaceId,
-                })
-                .pipe(orStoreUnavailable);
 
               return { data: toProfileDto(profile) };
             }),
@@ -2058,83 +2074,101 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:write",
             requiredCapability: "connections:manage",
           });
-          const serviceUrl = payload.serviceUrl ?? "https://bsky.social";
-          const maybeSafeUrl = yield* validateOutboundUrl(serviceUrl).pipe(Effect.option);
-          if (Option.isNone(maybeSafeUrl)) {
-            return yield* new ApiBadRequestError({
-              error: {
-                code: "INVALID_REQUEST",
-                message: "serviceUrl must be a valid public HTTPS PDS endpoint.",
-                retryable: false,
-              },
-            });
-          }
 
-          if (payload.profileId !== undefined) {
-            const profile = yield* store
-              .getProfile(workspaceId, payload.profileId)
-              .pipe(orStoreUnavailable);
-            if (Option.isNone(profile)) {
-              return yield* new ApiNotFoundError({
-                error: {
-                  code: "NOT_FOUND",
-                  message: `Profile "${payload.profileId}" was not found in this workspace.`,
-                  retryable: false,
-                },
-              });
-            }
-          }
-
-          if (
-            Option.isNone(maybePublicHttp) ||
-            Option.isNone(maybeOpStore) ||
-            Option.isNone(maybeVault) ||
-            Option.isNone(maybePealClient)
-          ) {
-            return yield* new ApiServiceUnavailableError({
-              error: {
-                code: "UPSTREAM_UNAVAILABLE",
-                message:
-                  "Bluesky verification and connection services are not configured on this server.",
-                retryable: true,
-              },
-            });
-          }
-
-          const connected = yield* connectBlueskyAppPasswordAccount({
-            appPassword: payload.appPassword,
-            identifier: payload.identifier,
-            ...(payload.profileId !== undefined
-              ? { profileId: ProfileId.make(payload.profileId) }
-              : {}),
-            serviceUrl,
-            userId: actor.userId,
-            workspaceId,
-          }).pipe(
-            Effect.provideService(ServerConfig, config),
-            Effect.provideService(OperationalStore, maybeOpStore.value),
-            Effect.provideService(TokenVault, maybeVault.value),
-            Effect.provideService(AuthService, auth),
-            Effect.provideService(PealApi.Client, maybePealClient.value),
-            Effect.provideService(PublicHttp, maybePublicHttp.value),
-            Option.isSome(maybePosthog)
-              ? Effect.provideService(PostHogService, maybePosthog.value)
-              : (eff) => eff,
-            Effect.mapError(mapBlueskyConnectError),
+          // Keyed, so the stored digest of the request says nothing about the password.
+          const passwordDigest = yield* sha256Hex(
+            compositeKey(Redacted.value(config.encryptionKey), payload.appPassword),
           );
 
-          return {
-            data: {
-              credentialsMode: "app_password" as const,
-              externalAccountId: connected.did,
-              handle: connected.displayName,
-              id: connected.socialAccountId,
-              platform: "bluesky" as const,
-              profileId: connected.profileId,
-              serviceUrl: connected.serviceUrl,
-              status: "active" as const,
+          return yield* withIdempotency(
+            {
+              headers: request.headers,
+              method: "POST",
+              path: "/v1/connections/bluesky/app-password",
+              payload: { ...payload, appPassword: passwordDigest },
+              responseCodec: Schema.Struct({ data: BlueskyConnectionDto }),
+              workspaceId,
             },
-          };
+            Effect.gen(function* () {
+              const serviceUrl = payload.serviceUrl ?? "https://bsky.social";
+              const maybeSafeUrl = yield* validateOutboundUrl(serviceUrl).pipe(Effect.option);
+              if (Option.isNone(maybeSafeUrl)) {
+                return yield* new ApiBadRequestError({
+                  error: {
+                    code: "INVALID_REQUEST",
+                    message: "serviceUrl must be a valid public HTTPS PDS endpoint.",
+                    retryable: false,
+                  },
+                });
+              }
+
+              if (payload.profileId !== undefined) {
+                const profile = yield* store
+                  .getProfile(workspaceId, payload.profileId)
+                  .pipe(orStoreUnavailable);
+                if (Option.isNone(profile)) {
+                  return yield* new ApiNotFoundError({
+                    error: {
+                      code: "NOT_FOUND",
+                      message: `Profile "${payload.profileId}" was not found in this workspace.`,
+                      retryable: false,
+                    },
+                  });
+                }
+              }
+
+              if (
+                Option.isNone(maybePublicHttp) ||
+                Option.isNone(maybeOpStore) ||
+                Option.isNone(maybeVault) ||
+                Option.isNone(maybePealClient)
+              ) {
+                return yield* new ApiServiceUnavailableError({
+                  error: {
+                    code: "UPSTREAM_UNAVAILABLE",
+                    message:
+                      "Bluesky verification and connection services are not configured on this server.",
+                    retryable: true,
+                  },
+                });
+              }
+
+              const connected = yield* connectBlueskyAppPasswordAccount({
+                appPassword: payload.appPassword,
+                identifier: payload.identifier,
+                ...(payload.profileId !== undefined
+                  ? { profileId: ProfileId.make(payload.profileId) }
+                  : {}),
+                serviceUrl,
+                userId: actor.userId,
+                workspaceId,
+              }).pipe(
+                Effect.provideService(ServerConfig, config),
+                Effect.provideService(OperationalStore, maybeOpStore.value),
+                Effect.provideService(TokenVault, maybeVault.value),
+                Effect.provideService(AuthService, auth),
+                Effect.provideService(PealApi.Client, maybePealClient.value),
+                Effect.provideService(PublicHttp, maybePublicHttp.value),
+                Option.isSome(maybePosthog)
+                  ? Effect.provideService(PostHogService, maybePosthog.value)
+                  : (eff) => eff,
+                Effect.mapError(mapBlueskyConnectError),
+              );
+
+              return {
+                data: {
+                  credentialsMode: "app_password" as const,
+                  externalAccountId: connected.did,
+                  handle: connected.displayName,
+                  id: connected.socialAccountId,
+                  platform: "bluesky" as const,
+                  profileId: connected.profileId,
+                  serviceUrl: connected.serviceUrl,
+                  status: "active" as const,
+                },
+              };
+            }),
+          );
         }),
       )
       .handle("initiateMediaUpload", ({ payload, request }) =>
@@ -2143,91 +2177,104 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:write",
             requiredCapability: "media:write",
           });
-          const mediaId = MediaAssetId.make(`med_${randomTokenHex(10)}`);
-          const useMultipart =
-            payload.multipart === true || payload.byteSize > MULTIPART_THRESHOLD_BYTES;
 
-          if (useMultipart) {
-            const signed = yield* mediaStorage
-              .initiateMultipartUpload({
-                byteSize: payload.byteSize,
-                filename: payload.fileName,
-                ...storageClientInput,
-                mediaAssetId: mediaId,
-                mimeType: payload.mimeType,
-                ...(payload.partSizeBytes !== undefined
-                  ? { partSizeBytes: payload.partSizeBytes }
-                  : {}),
-                workspaceId: WorkspaceId.make(workspaceId),
-              })
-              .pipe(Effect.catchTags(mediaApiErrors));
-
-            yield* store
-              .createUploadSession({
-                byteSize: payload.byteSize,
-                fileName: payload.fileName,
-                mediaId,
-                mimeType: payload.mimeType,
-                objectKey: signed.objectKey,
-                partSizeBytes: signed.partSizeBytes,
-                publicUrl: signed.publicUrl,
-                uploadId: signed.uploadId,
-                workspaceId,
-              })
-              .pipe(orStoreUnavailable);
-
-            return {
-              data: {
-                bucket: signed.bucket,
-                expiresInSeconds: signed.expiresInSeconds,
-                mediaId,
-                objectKey: signed.objectKey,
-                partSizeBytes: signed.partSizeBytes,
-                parts: [...signed.parts],
-                publicUrl: signed.publicUrl,
-                uploadId: signed.uploadId,
-                uploadMode: "s3_multipart" as const,
-                zeroRecompression: true as const,
-              },
-            };
-          }
-
-          const signed = yield* mediaStorage
-            .presignUpload({
-              byteSize: payload.byteSize,
-              filename: payload.fileName,
-              mediaAssetId: mediaId,
-              mimeType: payload.mimeType,
-              workspaceId: WorkspaceId.make(workspaceId),
-            })
-            .pipe(Effect.catchTags(mediaApiErrors));
-
-          yield* store
-            .createUploadSession({
-              byteSize: payload.byteSize,
-              fileName: payload.fileName,
-              mediaId,
-              mimeType: payload.mimeType,
-              objectKey: signed.objectKey,
-              publicUrl: signed.publicUrl,
-              uploadId: undefined,
+          return yield* withIdempotency(
+            {
+              headers: request.headers,
+              method: "POST",
+              path: "/v1/media/uploads",
+              payload: { ...payload },
+              responseCodec: Schema.Struct({ data: InitiateMediaUploadDto }),
               workspaceId,
-            })
-            .pipe(orStoreUnavailable);
-
-          return {
-            data: {
-              bucket: signed.bucket,
-              expiresInSeconds: signed.expiresInSeconds,
-              headers: signed.headers,
-              mediaId,
-              objectKey: signed.objectKey,
-              publicUrl: signed.publicUrl,
-              uploadMode: "single_put" as const,
-              uploadUrl: signed.uploadUrl,
-              zeroRecompression: true as const,
             },
-          };
+            Effect.gen(function* () {
+              const mediaId = MediaAssetId.make(`med_${randomTokenHex(10)}`);
+              const useMultipart =
+                payload.multipart === true || payload.byteSize > MULTIPART_THRESHOLD_BYTES;
+
+              if (useMultipart) {
+                const signed = yield* mediaStorage
+                  .initiateMultipartUpload({
+                    byteSize: payload.byteSize,
+                    filename: payload.fileName,
+                    ...storageClientInput,
+                    mediaAssetId: mediaId,
+                    mimeType: payload.mimeType,
+                    ...(payload.partSizeBytes !== undefined
+                      ? { partSizeBytes: payload.partSizeBytes }
+                      : {}),
+                    workspaceId: WorkspaceId.make(workspaceId),
+                  })
+                  .pipe(Effect.catchTags(mediaApiErrors));
+
+                yield* store
+                  .createUploadSession({
+                    byteSize: payload.byteSize,
+                    fileName: payload.fileName,
+                    mediaId,
+                    mimeType: payload.mimeType,
+                    objectKey: signed.objectKey,
+                    partSizeBytes: signed.partSizeBytes,
+                    publicUrl: signed.publicUrl,
+                    uploadId: signed.uploadId,
+                    workspaceId,
+                  })
+                  .pipe(orStoreUnavailable);
+
+                return {
+                  data: {
+                    bucket: signed.bucket,
+                    expiresInSeconds: signed.expiresInSeconds,
+                    mediaId,
+                    objectKey: signed.objectKey,
+                    partSizeBytes: signed.partSizeBytes,
+                    parts: [...signed.parts],
+                    publicUrl: signed.publicUrl,
+                    uploadId: signed.uploadId,
+                    uploadMode: "s3_multipart" as const,
+                    zeroRecompression: true as const,
+                  },
+                };
+              }
+
+              const signed = yield* mediaStorage
+                .presignUpload({
+                  byteSize: payload.byteSize,
+                  filename: payload.fileName,
+                  mediaAssetId: mediaId,
+                  mimeType: payload.mimeType,
+                  workspaceId: WorkspaceId.make(workspaceId),
+                })
+                .pipe(Effect.catchTags(mediaApiErrors));
+
+              yield* store
+                .createUploadSession({
+                  byteSize: payload.byteSize,
+                  fileName: payload.fileName,
+                  mediaId,
+                  mimeType: payload.mimeType,
+                  objectKey: signed.objectKey,
+                  publicUrl: signed.publicUrl,
+                  uploadId: undefined,
+                  workspaceId,
+                })
+                .pipe(orStoreUnavailable);
+
+              return {
+                data: {
+                  bucket: signed.bucket,
+                  expiresInSeconds: signed.expiresInSeconds,
+                  headers: signed.headers,
+                  mediaId,
+                  objectKey: signed.objectKey,
+                  publicUrl: signed.publicUrl,
+                  uploadMode: "single_put" as const,
+                  uploadUrl: signed.uploadUrl,
+                  zeroRecompression: true as const,
+                },
+              };
+            }),
+          );
         }),
       )
       .handle("resignMediaUploadParts", ({ params, payload, request }) =>
@@ -2930,66 +2977,79 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:write",
             requiredCapability: "workspace:write",
           });
-          const eventType = payload.eventType ?? "post.published";
-          const deliveryId = `whd_test_${randomTokenHex(8)}`;
-          const nowMs = yield* Clock.currentTimeMillis;
-          const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
 
-          if (Option.isSome(maybeOpStore)) {
-            const endpoints = yield* maybeOpStore.value
-              .listActiveWebhookEndpoints(workspaceId)
-              .pipe(orStoreUnavailable);
-            const target = endpoints.find((ep) => ep.id === params.endpointId);
-            if (target === undefined) {
-              return yield* new ApiNotFoundError({
-                error: {
-                  code: "NOT_FOUND",
-                  message: `Active webhook endpoint "${params.endpointId}" was not found in this workspace.`,
-                  retryable: false,
-                },
-              });
-            }
-
-            const timestampSeconds = Math.floor(nowMs / 1000);
-            const syntheticBody = yield* encodeJson({
-              data: { endpointId: target.id, synthetic: true, workspaceId },
-              event_id: deliveryId,
-              eventId: deliveryId,
-              occurredAt: nowIso,
-              timestamp: timestampSeconds,
-              type: eventType,
-            });
-            const jobPayload = yield* encodeJson({
-              endpointId: target.id,
-              endpointUrl: target.url,
-              eventType,
-              payloadJson: syntheticBody,
-              secret: "",
+          return yield* withIdempotency(
+            {
+              headers: request.headers,
+              method: "POST",
+              path: `/v1/webhooks/endpoints/${params.endpointId}/test`,
+              payload: { ...payload },
+              responseCodec: Schema.Struct({ data: TestWebhookDeliveryDto }),
               workspaceId,
-            });
-            yield* maybeOpStore.value
-              .enqueueJob({
-                fingerprint: null,
-                id: deliveryId,
-                kind: "webhookDelivery",
-                maxAttempts: 1,
-                payloadJson: jobPayload,
-                runAtMs: nowMs,
-                targetRef: target.id,
-                workspaceId,
-              })
-              .pipe(orStoreUnavailable);
-          }
-
-          return {
-            data: {
-              deliveryId,
-              endpointId: params.endpointId,
-              eventType,
-              status: "queued" as const,
-              statusCode: null,
             },
-          };
+            Effect.gen(function* () {
+              const eventType = payload.eventType ?? "post.published";
+              const deliveryId = `whd_test_${randomTokenHex(8)}`;
+              const nowMs = yield* Clock.currentTimeMillis;
+              const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
+
+              if (Option.isSome(maybeOpStore)) {
+                const endpoints = yield* maybeOpStore.value
+                  .listActiveWebhookEndpoints(workspaceId)
+                  .pipe(orStoreUnavailable);
+                const target = endpoints.find((ep) => ep.id === params.endpointId);
+                if (target === undefined) {
+                  return yield* new ApiNotFoundError({
+                    error: {
+                      code: "NOT_FOUND",
+                      message: `Active webhook endpoint "${params.endpointId}" was not found in this workspace.`,
+                      retryable: false,
+                    },
+                  });
+                }
+
+                const timestampSeconds = Math.floor(nowMs / 1000);
+                const syntheticBody = yield* encodeJson({
+                  data: { endpointId: target.id, synthetic: true, workspaceId },
+                  event_id: deliveryId,
+                  eventId: deliveryId,
+                  occurredAt: nowIso,
+                  timestamp: timestampSeconds,
+                  type: eventType,
+                });
+                const jobPayload = yield* encodeJson({
+                  endpointId: target.id,
+                  endpointUrl: target.url,
+                  eventType,
+                  payloadJson: syntheticBody,
+                  secret: "",
+                  workspaceId,
+                });
+                yield* maybeOpStore.value
+                  .enqueueJob({
+                    fingerprint: null,
+                    id: deliveryId,
+                    kind: "webhookDelivery",
+                    maxAttempts: 1,
+                    payloadJson: jobPayload,
+                    runAtMs: nowMs,
+                    targetRef: target.id,
+                    workspaceId,
+                  })
+                  .pipe(orStoreUnavailable);
+              }
+
+              return {
+                data: {
+                  deliveryId,
+                  endpointId: params.endpointId,
+                  eventType,
+                  status: "queued" as const,
+                  statusCode: null,
+                },
+              };
+            }),
+          );
         }),
       )
       .handle("replayWebhookDelivery", ({ params, request }) =>
@@ -3089,66 +3149,81 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredCapability: "connections:manage",
           });
 
-          if (payload.network === "x" && resolveAdAppCredentials(config, "x") === null) {
-            return yield* makeXAdsDisabledError(config.xAdsEnabled);
-          }
-
-          if (payload.network === "tiktok" && resolveAdAppCredentials(config, "tiktok") === null) {
-            return yield* new ApiForbiddenError({
-              error: {
-                code: "FEATURE_DISABLED",
-                hint: "Set TIKTOK_ADS_APP_ID and TIKTOK_ADS_APP_SECRET to enable TikTok Ads.",
-                message: "TikTok Ads is not configured on this deployment.",
-                retryable: false,
-              },
-            });
-          }
-
-          if (
-            !validateRedirectUrl(
-              payload.redirectUrl,
-              config.nodeEnv.trim().toLowerCase() !== "production",
-            )
-          ) {
-            return yield* new ApiBadRequestError({
-              error: {
-                code: "INVALID_REQUEST",
-                message:
-                  "redirectUrl must be an https:// URL without embedded credentials or fragments (http://localhost / 127.0.0.1 allowed only outside production).",
-                retryable: false,
-              },
-            });
-          }
-
-          const nowMs = yield* Clock.currentTimeMillis;
-          const expiresAtMs = nowMs + 900_000;
-          const id = `acs_${randomTokenHex(10)}`;
-          const expiresAt = DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs));
-
-          yield* persistConnectVisitorToken(maybeOpStore, {
-            expiresAtMs,
-            metadata: {
-              allowedAdNetworks: [payload.network],
-              allowedPlatforms: [],
-              label: `${payload.network.toUpperCase()} Ads Connect Session`,
-              maxUses: 1,
-              ...(payload.profileId !== undefined ? { profileId: payload.profileId } : {}),
-              redirectUrl: payload.redirectUrl,
-              sessionKind: "ad_connect_session",
+          return yield* withIdempotency(
+            {
+              headers: request.headers,
+              method: "POST",
+              path: "/v1/ads/connections/sessions",
+              payload: { ...payload },
+              responseCodec: Schema.Struct({ data: AdConnectSessionDto }),
+              workspaceId,
             },
-            resourceId: id,
-            workspaceId,
-          });
+            Effect.gen(function* () {
+              if (payload.network === "x" && resolveAdAppCredentials(config, "x") === null) {
+                return yield* makeXAdsDisabledError(config.xAdsEnabled);
+              }
 
-          return {
-            data: {
-              connectUrl: `${config.appUrl.replace(/\/$/u, "")}/connect/${id}?network=${payload.network}`,
-              expiresAt,
-              id,
-              network: payload.network,
-              status: "pending" as const,
-            },
-          };
+              if (
+                payload.network === "tiktok" &&
+                resolveAdAppCredentials(config, "tiktok") === null
+              ) {
+                return yield* new ApiForbiddenError({
+                  error: {
+                    code: "FEATURE_DISABLED",
+                    hint: "Set TIKTOK_ADS_APP_ID and TIKTOK_ADS_APP_SECRET to enable TikTok Ads.",
+                    message: "TikTok Ads is not configured on this deployment.",
+                    retryable: false,
+                  },
+                });
+              }
+
+              if (
+                !validateRedirectUrl(
+                  payload.redirectUrl,
+                  config.nodeEnv.trim().toLowerCase() !== "production",
+                )
+              ) {
+                return yield* new ApiBadRequestError({
+                  error: {
+                    code: "INVALID_REQUEST",
+                    message:
+                      "redirectUrl must be an https:// URL without embedded credentials or fragments (http://localhost / 127.0.0.1 allowed only outside production).",
+                    retryable: false,
+                  },
+                });
+              }
+
+              const nowMs = yield* Clock.currentTimeMillis;
+              const expiresAtMs = nowMs + 900_000;
+              const id = `acs_${randomTokenHex(10)}`;
+              const expiresAt = DateTime.formatIso(DateTime.makeUnsafe(expiresAtMs));
+
+              yield* persistConnectVisitorToken(maybeOpStore, {
+                expiresAtMs,
+                metadata: {
+                  allowedAdNetworks: [payload.network],
+                  allowedPlatforms: [],
+                  label: `${payload.network.toUpperCase()} Ads Connect Session`,
+                  maxUses: 1,
+                  ...(payload.profileId !== undefined ? { profileId: payload.profileId } : {}),
+                  redirectUrl: payload.redirectUrl,
+                  sessionKind: "ad_connect_session",
+                },
+                resourceId: id,
+                workspaceId,
+              });
+
+              return {
+                data: {
+                  connectUrl: `${config.appUrl.replace(/\/$/u, "")}/connect/${id}?network=${payload.network}`,
+                  expiresAt,
+                  id,
+                  network: payload.network,
+                  status: "pending" as const,
+                },
+              };
+            }),
+          );
         }),
       )
       .handle("disconnectAdConnection", ({ params, request }) =>

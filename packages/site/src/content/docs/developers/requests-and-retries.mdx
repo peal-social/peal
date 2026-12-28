@@ -44,10 +44,19 @@ These endpoints use an `Idempotency-Key` header instead:
 
 - `POST /v1/profiles`
 - `POST /v1/connect-sessions`
+- `POST /v1/connections/bluesky/app-password`
+- `POST /v1/media/uploads`
 - `POST /v1/media/from-url`
 - `POST /v1/ads/change-sheets`
+- `POST /v1/ads/change-sheets/{changeSheetId}/approve`
+- `POST /v1/ads/connections/sessions`
+- `POST /v1/webhooks/endpoints/{endpointId}/test`
 
 Peal remembers the key for 24 hours and returns the first response again. The same key with a different body returns `409 IDEMPOTENCY_KEY_CONFLICT`.
+
+The first response comes back as it was, so an upload address from `POST /v1/media/uploads` still ends when it first said it would. If it has ended, use a new key.
+
+Some actions are safe to repeat even without a key. If you save a draft, schedule a post, or approve one exactly as it already is, nothing changes and no second webhook goes out.
 
 ## Read your own writes
 

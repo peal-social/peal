@@ -262,7 +262,20 @@ describe("Accounts over the plan limit", () => {
       const after = yield* peal.WorkspaceConnections.get(WORKSPACE, { headers: OWNER_HEADERS });
       expect(after?.connections[accountId(0)]?.paused).toBe(false);
 
-      // Plans can change all day, so this mail has a daily limit too.
+      // The same accounts paused again on the same day are no news.
+      yield* store.setKeptAccounts(WORKSPACE, kept);
+      yield* setTier("pro");
+      const samePause = yield* runAccountLimitsOnce;
+      expect(samePause.paused).toBe(2);
+      yield* runtime.control.drain;
+      const sameEmails = yield* mailer.getSentEmails;
+      expect(sameEmails.filter((sent) => sent.email.kind === "accountsPaused")).toHaveLength(1);
+      yield* setTier("agency");
+      yield* runAccountLimitsOnce;
+      yield* runtime.control.drain;
+
+      // Others are, but plans can change all day, so this mail has a daily limit too.
+      yield* store.setKeptAccounts(WORKSPACE, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(accountId));
       for (let taken = 0; taken < paidDailyMailLimit; taken += 1) {
         yield* takeOwnerMail({
           billingEnabled: true,

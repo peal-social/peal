@@ -340,6 +340,17 @@ describe("Ads Change Sheet & Analytics separation", () => {
             workspaceId: wsId,
           }),
         ),
+        // Saving the same caps again changes nothing
+        Story.when(
+          new ConfigureAdAccountWrites({
+            adAccountId,
+            dailyBudgetCapCents: 5000,
+            enableWrites: true,
+            monthlySpendCeilingCents: 100_000,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(adAccountRef),
         Story.when(
           new ApproveAdChange({
             adAccountId,
@@ -3432,9 +3443,9 @@ describe("Ads Change Sheet & Analytics separation", () => {
           new ConfigureAdAccountWrites({
             adAccountId: unknownAccountId,
             currency: "USD",
-            dailyBudgetCapCents: 0,
+            dailyBudgetCapCents: 500,
             enableWrites: false,
-            monthlySpendCeilingCents: 0,
+            monthlySpendCeilingCents: 1_000,
             workspaceId: workspace,
           }),
         ),
@@ -3444,8 +3455,8 @@ describe("Ads Change Sheet & Analytics separation", () => {
             adAccountId: unknownAccountId,
             ceiling: {
               currency: "USD",
-              dailyBudgetCapCents: 0,
-              monthlySpendCeilingCents: 0,
+              dailyBudgetCapCents: 500,
+              monthlySpendCeilingCents: 1_000,
             },
             status: "connectedReadOnly",
             workspaceId: workspace,

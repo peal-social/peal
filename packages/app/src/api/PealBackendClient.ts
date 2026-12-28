@@ -14,6 +14,7 @@ import { stripTrailingSlashes } from "../state/WorkspaceData.ts";
 import { configurePostHog, currentPostHogSessionHeader } from "../telemetry/PostHogClient.ts";
 import type {} from "../vite-env.d.ts";
 import { reviewAnswerLimitError } from "./InputLimits.ts";
+import { sendKeyed } from "./RequestKeys.ts";
 
 export type RemoteResult<T> =
   | { readonly data: T; readonly ok: true }
@@ -750,6 +751,7 @@ const workspaceRequest = <A, Body = never>(
     readonly path: string;
     readonly schema: Schema.Decoder<A, never>;
   },
+  idempotencyKey?: string,
 ): Promise<RemoteResult<A>> =>
   runBrowserRequestResult(() => {
     const url = apiUrl(path);
@@ -764,12 +766,31 @@ const workspaceRequest = <A, Body = never>(
       base = HttpClientRequest.post(url);
     }
 
-    const withHeaders = base.pipe(HttpClientRequest.setHeaders(defaultApiHeaders(workspaceId)));
+    const withHeaders = base.pipe(
+      HttpClientRequest.setHeaders(defaultApiHeaders(workspaceId)),
+      HttpClientRequest.setHeaders(
+        idempotencyKey === undefined ? {} : { "idempotency-key": idempotencyKey },
+      ),
+    );
 
     return body === undefined
       ? withHeaders
       : withHeaders.pipe(HttpClientRequest.bodyJsonUnsafe(body));
   }, schema);
+
+/** A workspace request that changes something, and does it once however often it is clicked. */
+const workspaceChange = <A, Body = never>(
+  workspaceId: string,
+  request: {
+    readonly body?: Body | undefined;
+    readonly method: "DELETE" | "POST" | "PUT";
+    readonly path: string;
+    readonly schema: Schema.Decoder<A, never>;
+  },
+): Promise<RemoteResult<A>> =>
+  sendKeyed({ body: request.body, method: request.method, path: request.path }, (key) =>
+    workspaceRequest(workspaceId, request, key),
+  );
 
 let cachedRuntimeConfigPromise: Promise<RuntimePublicConfig | null> | null = null;
 
@@ -899,7 +920,7 @@ export const saveSamlConfigRemote = (
     readonly metadataUrl: string;
   },
 ): Promise<RemoteResult<typeof SamlSaveResponseSchema.Type>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     body,
     method: "PUT",
     path: `/api/enterprise/${encodeURIComponent(workspaceId)}/saml`,
@@ -909,7 +930,7 @@ export const saveSamlConfigRemote = (
 export const verifySamlDomainRemote = (
   workspaceId: string,
 ): Promise<RemoteResult<SamlVerifyDomainResponse>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     method: "POST",
     path: `/api/enterprise/${encodeURIComponent(workspaceId)}/saml/verify-domain`,
     schema: SamlVerifyDomainResponseSchema,
@@ -919,7 +940,7 @@ export const toggleScimRemote = (
   workspaceId: string,
   enabled: boolean,
 ): Promise<RemoteResult<{ readonly scim: EnterpriseBackendScim }>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     body: { enabled },
     method: "POST",
     path: `/api/enterprise/${encodeURIComponent(workspaceId)}/scim/toggle`,
@@ -929,7 +950,7 @@ export const toggleScimRemote = (
 export const rotateScimTokenRemote = (
   workspaceId: string,
 ): Promise<RemoteResult<{ readonly scim: EnterpriseBackendScim; readonly token: string }>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     method: "POST",
     path: `/api/enterprise/${encodeURIComponent(workspaceId)}/scim/rotate-token`,
     schema: ScimRotateResponseSchema,
@@ -944,7 +965,7 @@ export const registerOAuthAppRemote = (
     readonly clientSecret: string | null;
   }>
 > =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     body,
     method: "POST",
     path: `/api/enterprise/${encodeURIComponent(workspaceId)}/oauth-apps`,
@@ -955,7 +976,7 @@ export const revokeOAuthAppRemote = (
   workspaceId: string,
   appId: string,
 ): Promise<RemoteResult<unknown>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     method: "POST",
     path: `/api/enterprise/${encodeURIComponent(workspaceId)}/oauth-apps/${encodeURIComponent(appId)}/revoke`,
     schema: OkAckSchema,
@@ -965,7 +986,7 @@ export const deleteOAuthAppRemote = (
   workspaceId: string,
   appId: string,
 ): Promise<RemoteResult<unknown>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     method: "DELETE",
     path: `/api/enterprise/${encodeURIComponent(workspaceId)}/oauth-apps/${encodeURIComponent(appId)}`,
     schema: OkAckSchema,
@@ -980,7 +1001,7 @@ export const createApiKeyRemote = (
     readonly secret: string;
   }>
 > =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     body,
     method: "POST",
     path: `/api/enterprise/${encodeURIComponent(workspaceId)}/api-keys`,
@@ -991,7 +1012,7 @@ export const revokeApiKeyRemote = (
   workspaceId: string,
   keyId: string,
 ): Promise<RemoteResult<unknown>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     method: "DELETE",
     path: `/api/enterprise/${encodeURIComponent(workspaceId)}/api-keys/${encodeURIComponent(keyId)}`,
     schema: OkAckSchema,
@@ -1002,7 +1023,7 @@ export const bootstrapWorkspaceRemote = (body: {
   readonly slug: string;
   readonly timeZone?: string;
 }): Promise<RemoteResult<BootstrapWorkspaceResponse>> =>
-  workspaceRequest("", {
+  workspaceChange("", {
     body,
     method: "POST",
     path: "/api/workspaces/bootstrap",
@@ -1018,7 +1039,7 @@ export const startBillingCheckoutRemote = (
     readonly tier: "pro" | "agency" | "scale";
   },
 ): Promise<RemoteResult<typeof BillingUrlResponseSchema.Type>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     body,
     method: "POST",
     path: `/api/billing/${encodeURIComponent(workspaceId)}/checkout`,
@@ -1029,7 +1050,7 @@ export const saveKeptAccountsRemote = (
   workspaceId: string,
   accountIds: readonly string[],
 ): Promise<RemoteResult<unknown>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     body: { accountIds },
     method: "POST",
     path: `/api/billing/${encodeURIComponent(workspaceId)}/keep-accounts`,
@@ -1040,7 +1061,7 @@ export const openBillingPortalRemote = (
   workspaceId: string,
   returnUrl?: string,
 ): Promise<RemoteResult<typeof BillingUrlResponseSchema.Type>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     body: returnUrl !== undefined ? { returnUrl } : {},
     method: "POST",
     path: `/api/billing/${encodeURIComponent(workspaceId)}/portal`,
@@ -1054,7 +1075,7 @@ export const withdrawBillingContractRemote = (
     readonly consumerName: string;
   },
 ): Promise<RemoteResult<typeof BillingWithdrawResponseSchema.Type>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     body,
     method: "POST",
     path: `/api/billing/${encodeURIComponent(workspaceId)}/withdraw`,
@@ -1067,7 +1088,7 @@ export const startSocialOAuthRemote = (
   returnTo?: string,
   loginKind?: LinkedInLoginKind,
 ): Promise<RemoteResult<{ readonly authorizationUrl: string; readonly state: string }>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     body: {
       ...(loginKind !== undefined ? { loginKind } : {}),
       ...(returnTo !== undefined ? { returnTo } : {}),
@@ -1081,7 +1102,7 @@ export const connectBlueskyRemote = (
   workspaceId: string,
   body: { readonly appPassword: string; readonly identifier: string; readonly serviceUrl?: string },
 ): Promise<RemoteResult<typeof BlueskyConnectResponseSchema.Type>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     body,
     method: "POST",
     path: `/api/oauth/${encodeURIComponent(workspaceId)}/social/bluesky/connect`,
@@ -1101,7 +1122,7 @@ export const saveByoXAppRemote = (
   workspaceId: string,
   body: { readonly clientId: string; readonly clientSecret: string },
 ): Promise<RemoteResult<ByoXAppState>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     body,
     method: "PUT",
     path: `/api/oauth/${encodeURIComponent(workspaceId)}/social/x/byo-app`,
@@ -1109,7 +1130,7 @@ export const saveByoXAppRemote = (
   });
 
 export const deleteByoXAppRemote = (workspaceId: string): Promise<RemoteResult<ByoXAppState>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     method: "DELETE",
     path: `/api/oauth/${encodeURIComponent(workspaceId)}/social/x/byo-app`,
     schema: ByoXAppResponseSchema,
@@ -1120,7 +1141,7 @@ export const startAdOAuthRemote = (
   network: AdNetwork,
   returnTo?: string,
 ): Promise<RemoteResult<{ readonly authorizationUrl: string; readonly state: string }>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     body: returnTo !== undefined ? { returnTo } : {},
     method: "POST",
     path: `/api/oauth/${encodeURIComponent(workspaceId)}/ads/${network}/start`,
@@ -1136,7 +1157,7 @@ export const createReviewBatchRemote = (
     readonly title: string;
   },
 ): Promise<RemoteResult<typeof CreateReviewBatchResponseSchema.Type>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     body,
     method: "POST",
     path: `/api/workspaces/${encodeURIComponent(workspaceId)}/review-batches`,
@@ -1153,7 +1174,7 @@ export const createConnectLinkRemote = (
     readonly maxUses?: number;
   },
 ): Promise<RemoteResult<typeof CreateConnectLinkResponseSchema.Type>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     body,
     method: "POST",
     path: `/api/workspaces/${encodeURIComponent(workspaceId)}/connect-links`,
@@ -1203,35 +1224,41 @@ export const fetchPublicConnectLinkRemote = (
     PublicConnectLinkResponseSchema,
   );
 
+/** Starts a sign-in from a connect link, where there is no session to send. */
+const startPublicConnect = (
+  path: string,
+  body?: { readonly loginKind: LinkedInLoginKind },
+): Promise<RemoteResult<{ readonly authorizationUrl: string; readonly state: string }>> =>
+  sendKeyed({ body, method: "POST", path }, (key) =>
+    runBrowserRequestResult(() => {
+      const request = HttpClientRequest.post(apiUrl(path)).pipe(
+        HttpClientRequest.setHeader("idempotency-key", key),
+      );
+
+      return body === undefined
+        ? request
+        : request.pipe(
+            HttpClientRequest.setHeader("content-type", "application/json"),
+            HttpClientRequest.bodyJsonUnsafe(body),
+          );
+    }, OAuthStartResponseSchema),
+  );
+
 export const startPublicConnectSocialRemote = (
   token: string,
   platform: SocialPlatform,
   loginKind?: LinkedInLoginKind,
 ): Promise<RemoteResult<{ readonly authorizationUrl: string; readonly state: string }>> =>
-  runBrowserRequestResult(() => {
-    const request = HttpClientRequest.post(
-      apiUrl(`/api/public/connect/${encodeURIComponent(token)}/social/${platform}/start`),
-    );
-
-    return loginKind !== undefined
-      ? request.pipe(
-          HttpClientRequest.setHeader("content-type", "application/json"),
-          HttpClientRequest.bodyJsonUnsafe({ loginKind }),
-        )
-      : request;
-  }, OAuthStartResponseSchema);
+  startPublicConnect(
+    `/api/public/connect/${encodeURIComponent(token)}/social/${platform}/start`,
+    loginKind === undefined ? undefined : { loginKind },
+  );
 
 export const startPublicConnectAdRemote = (
   token: string,
   network: AdNetwork,
 ): Promise<RemoteResult<{ readonly authorizationUrl: string; readonly state: string }>> =>
-  runBrowserRequestResult(
-    () =>
-      HttpClientRequest.post(
-        apiUrl(`/api/public/connect/${encodeURIComponent(token)}/ads/${network}/start`),
-      ),
-    OAuthStartResponseSchema,
-  );
+  startPublicConnect(`/api/public/connect/${encodeURIComponent(token)}/ads/${network}/start`);
 
 interface PresignedUploadOutcome {
   readonly byteSize: number;
@@ -1281,6 +1308,7 @@ export const presignAndUploadMediaFile = async (
   file: File,
 ): Promise<RemoteResult<PresignedUploadOutcome>> => {
   const mimeType = file.type || "application/octet-stream";
+  // Not keyed by its content: two files can share a name and a size.
   const presignedRes = await workspaceRequest(workspaceId, {
     body: {
       byteSize: file.size,
@@ -1640,7 +1668,7 @@ export const revokeOAuthGrantRemote = (
   workspaceId: string,
   grantId: string,
 ): Promise<RemoteResult<unknown>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     method: "DELETE",
     path: `${oauthGrantsPath(workspaceId)}/${encodeURIComponent(grantId)}`,
     schema: OkAckSchema,
@@ -1717,7 +1745,7 @@ export const sendTestWebhookRemote = (
     eventType = "post.published",
   }: { readonly endpointId: string; readonly eventType?: string | undefined },
 ): Promise<RemoteResult<typeof TestWebhookDeliveryResponseSchema.Type>> =>
-  workspaceRequest(workspaceId, {
+  workspaceChange(workspaceId, {
     body: { eventType },
     method: "POST",
     path: `/v1/webhooks/endpoints/${encodeURIComponent(endpointId)}/test`,
