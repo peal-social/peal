@@ -1,9 +1,17 @@
 import { describe, expect, it } from "bun:test";
 
+import { workerDatabaseUrl } from "../src/lib/postgres-workers.ts";
 import {
   selectPostgresTests,
   skippedByFile,
 } from "../src/run-postgres-tests.ts";
+
+const urlOf = (workerId: string): string =>
+  workerDatabaseUrl({
+    databases: "t_one,t_two",
+    postgresUrl: "postgres://peal:peal@127.0.0.1:5432/peal",
+    workerId,
+  });
 
 describe("the tests that need PostgreSQL", () => {
   it("are found when they read the address themselves or through helpers", () => {
@@ -42,5 +50,13 @@ describe("the tests that need PostgreSQL", () => {
     expect([...skippedByFile(junit)]).toEqual([
       ["packages/server/test/b.test.ts", 2],
     ]);
+  });
+
+  it("never share a database between processes", () => {
+    expect(urlOf("1")).toBe("postgres://peal:peal@127.0.0.1:5432/t_one");
+    expect(urlOf("2")).toBe("postgres://peal:peal@127.0.0.1:5432/t_two");
+    // Falling back to the shared database would bring the collisions back.
+    expect(() => urlOf("3")).toThrow("no PostgreSQL database of its own");
+    expect(() => urlOf("")).toThrow("no PostgreSQL database of its own");
   });
 });

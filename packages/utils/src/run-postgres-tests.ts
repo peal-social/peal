@@ -5,9 +5,15 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import {
+  POSTGRES_URL_VARIABLE,
+  WORKER_DATABASES_VARIABLE,
+  withWorkerDatabases,
+} from "./lib/postgres-workers.ts";
 import { REPO_ROOT } from "./lib/repo.ts";
 
-const POSTGRES_URL_VARIABLE = "PEAL_TEST_POSTGRES_URL";
+/** Test files that run at the same time, each in a process with a database of its own. */
+const TEST_PROCESSES = 4;
 
 /** Tests that name the variable to check this tooling, and never connect. */
 const TOOLING_TESTS = "packages/utils/";
@@ -75,7 +81,9 @@ export const skippedByFile = (junit: string): ReadonlyMap<string, number> => {
 };
 
 const main = async (): Promise<number> => {
-  if ((process.env[POSTGRES_URL_VARIABLE] ?? "").trim().length === 0) {
+  const postgresUrl = (process.env[POSTGRES_URL_VARIABLE] ?? "").trim();
+
+  if (postgresUrl.length === 0) {
     console.error(
       `${POSTGRES_URL_VARIABLE} is not set: these tests need a live PostgreSQL 18.`
     );
@@ -95,18 +103,34 @@ const main = async (): Promise<number> => {
   const report = path.join(reportDir, "junit.xml");
 
   try {
-    const exitCode = await Bun.spawn(
-      [
-        "bun",
-        "test",
-        "--preload",
-        "./packages/utils/src/test-preload.ts",
-        "--reporter=junit",
-        `--reporter-outfile=${report}`,
-        ...files.map((file) => `./${file}`),
-      ],
-      { cwd: REPO_ROOT, stderr: "inherit", stdout: "inherit" }
-    ).exited;
+    const exitCode = await withWorkerDatabases(
+      postgresUrl,
+      TEST_PROCESSES,
+      async (databases) =>
+        await Bun.spawn(
+          [
+            "bun",
+            "test",
+            `--parallel=${String(TEST_PROCESSES)}`,
+            "--preload",
+            "./packages/utils/src/postgres-worker-preload.ts",
+            "--preload",
+            "./packages/utils/src/test-preload.ts",
+            "--reporter=junit",
+            `--reporter-outfile=${report}`,
+            ...files.map((file) => `./${file}`),
+          ],
+          {
+            cwd: REPO_ROOT,
+            env: {
+              ...process.env,
+              [WORKER_DATABASES_VARIABLE]: databases.join(","),
+            },
+            stderr: "inherit",
+            stdout: "inherit",
+          }
+        ).exited
+    );
 
     if (exitCode !== 0) {
       return exitCode;
