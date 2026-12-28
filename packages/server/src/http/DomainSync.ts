@@ -69,7 +69,7 @@ import { adChangeApprovalEmail } from "../mail/AdChangeEmail.ts";
 import type { MailerShape } from "../mail/Mailer.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { UNNAMED_WORKSPACE } from "../mail/UnnamedWorkspace.ts";
-import { takeOwnerMail, takeUserMail } from "../mail/UserMail.ts";
+import { sendMailOnce, takeOwnerMail, takeUserMail } from "../mail/UserMail.ts";
 import {
   isObjectKeyOfMedia,
   isSafeMediaObjectKey,
@@ -272,8 +272,9 @@ const deliverBestEffortSyncEmail = (
     step,
     send,
   }: { readonly step: string; readonly send: () => Effect.Effect<void, DomainSyncError> },
-): Effect.Effect<void> =>
+): Effect.Effect<boolean> =>
   retryTransientSync(send).pipe(
+    Effect.as(true),
     Effect.catchCause((cause) => {
       if (Cause.hasInterruptsOnly(cause)) {
         return Effect.interrupt;
@@ -299,6 +300,8 @@ const deliverBestEffortSyncEmail = (
           `Domain sync email side-effect failed for ${error.commandName}: ${error.reason}`,
           ...(defect !== undefined ? [defect] : []),
         );
+
+        return false;
       });
     }),
   );
@@ -670,41 +673,41 @@ const syncCommandCore = (input: {
             return;
           }
 
-          const allowed = yield* takeUserMail({
-            billingEnabled: config.billingEnabled,
-            store,
-            to: invitation.email,
-            userId: input.actorUserId ?? workspaceId,
-            workspaceId,
-          });
-          if (!allowed) {
-            return;
-          }
+          const mailKey = compositeKey("invite", workspaceId, invitationId, invitation.email);
+          const sendInvite = Effect.gen(function* () {
+            const allowed = yield* takeUserMail({
+              billingEnabled: config.billingEnabled,
+              store,
+              to: invitation.email,
+              userId: input.actorUserId ?? workspaceId,
+              workspaceId,
+            });
+            if (!allowed) {
+              return false;
+            }
 
-          const workspaceName = state._tag === "Active" ? state.name : workspaceId;
-          const inviteUrl = `${appBase}/invite/${encodeURIComponent(invitationId)}?workspace=${encodeURIComponent(workspaceId)}&name=${encodeURIComponent(workspaceName)}`;
-          yield* deliverBestEffortSyncEmail(commandName, {
-            step: "workspaceInvitation email failed",
-            send: () =>
-              mailer
-                .send({
-                  email: {
-                    inviterName: input.actorEmail ?? "A workspace owner",
-                    inviteUrl,
-                    kind: "workspaceInvitation",
-                    role: invitation.role,
-                    workspaceName,
-                  },
-                  idempotencyKey: compositeKey(
-                    "invite",
-                    workspaceId,
-                    invitationId,
-                    invitation.email,
-                  ),
-                  to: invitation.email,
-                })
-                .pipe(step("workspaceInvitation email")),
+            const workspaceName = state._tag === "Active" ? state.name : workspaceId;
+            const inviteUrl = `${appBase}/invite/${encodeURIComponent(invitationId)}?workspace=${encodeURIComponent(workspaceId)}&name=${encodeURIComponent(workspaceName)}`;
+
+            return yield* deliverBestEffortSyncEmail(commandName, {
+              step: "workspaceInvitation email failed",
+              send: () =>
+                mailer
+                  .send({
+                    email: {
+                      inviterName: input.actorEmail ?? "A workspace owner",
+                      inviteUrl,
+                      kind: "workspaceInvitation",
+                      role: invitation.role,
+                      workspaceName,
+                    },
+                    idempotencyKey: mailKey,
+                    to: invitation.email,
+                  })
+                  .pipe(step("workspaceInvitation email")),
+            });
           });
+          yield* sendMailOnce(store, mailKey, sendInvite);
         }),
       );
 
@@ -1208,8 +1211,9 @@ const syncCommandCore = (input: {
           const workspaceName = workspace._tag === "Active" ? workspace.name : UNNAMED_WORKSPACE;
           yield* Effect.forEach(
             owners,
-            (to) =>
-              Effect.gen(function* () {
+            (to) => {
+              const mailKey = compositeKey("ad-proposal", workspaceId, proposalId, to);
+              const sendForApproval = Effect.gen(function* () {
                 const allowed = yield* retryTransientSync(() =>
                   takeOwnerMail({
                     billingEnabled: config.billingEnabled,
@@ -1220,10 +1224,10 @@ const syncCommandCore = (input: {
                   }).pipe(step("takeOwnerMail")),
                 );
                 if (!allowed) {
-                  return;
+                  return false;
                 }
 
-                yield* deliverBestEffortSyncEmail(commandName, {
+                return yield* deliverBestEffortSyncEmail(commandName, {
                   step: "adChangePendingApproval email failed",
                   send: () =>
                     mailer
@@ -1235,12 +1239,15 @@ const syncCommandCore = (input: {
                           reviewUrl,
                           workspaceName,
                         }),
-                        idempotencyKey: compositeKey("ad-proposal", workspaceId, proposalId, to),
+                        idempotencyKey: mailKey,
                         to,
                       })
                       .pipe(step("adChangePendingApproval email")),
                 });
-              }),
+              });
+
+              return sendMailOnce(store, mailKey, sendForApproval);
+            },
             { concurrency: 4, discard: true },
           );
         }),

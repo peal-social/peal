@@ -14,6 +14,7 @@ import {
   freeDailyMailLimit,
   paidDailyMailLimit,
   recipientDailyMailLimit,
+  sendMailOnce,
   takeOwnerMail,
   takeUserMail,
   takeVerificationMail,
@@ -285,6 +286,36 @@ const allowanceSuite = <E>(
             yield* expectValue(takeAt(minutes, to.toUpperCase()), true);
             yield* expectValue(takeAt(minutes + 59), false);
           }
+        }),
+      ),
+    );
+
+    it.live("sends one mail once a day, and tries again one that didn't go out", () =>
+      run(
+        Effect.gen(function* () {
+          const store = yield* OperationalStore;
+          const mailKey = `once:${randomTokenHex(6)}`;
+          let sent = 0;
+          const send = (result: Effect.Effect<boolean, string>) =>
+            sendMailOnce(
+              store,
+              mailKey,
+              Effect.suspend(() => {
+                sent += 1;
+
+                return result;
+              }),
+            ).pipe(Effect.ignore);
+          const twiceAtOnce = (result: Effect.Effect<boolean, string>) =>
+            Effect.all([send(result), send(result)], { concurrency: "unbounded", discard: true });
+
+          yield* send(Effect.succeed(false));
+          yield* send(Effect.fail("Mail server is down"));
+          expect(sent).toBe(2);
+          yield* twiceAtOnce(Effect.delay(Effect.succeed(true), 20));
+          expect(sent).toBe(3);
+          yield* send(Effect.succeed(true));
+          expect(sent).toBe(3);
         }),
       ),
     );

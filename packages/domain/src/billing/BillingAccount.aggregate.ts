@@ -194,7 +194,15 @@ export class BillingAccount extends Domain.Aggregate("BillingAccount", {
     }),
     SetByoXAppConfigured: Effect.fn(function* (state, command) {
       yield* requireSystem("update BYO X App credential status");
-      yield* activeBilling(state);
+      const active = yield* activeBilling(state);
+
+      // Without the app, `byoApp` billing still has to end, whatever the status said before.
+      if (
+        active.byoXAppConfigured === command.configured &&
+        (command.configured || active.xBillingMode !== "byoApp")
+      ) {
+        return [];
+      }
 
       return [
         new ByoXAppStatusUpdated({

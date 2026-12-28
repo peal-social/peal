@@ -238,6 +238,14 @@ export interface PlatformStoreShape {
     readonly ttlSeconds: number;
     readonly workspaceId: string;
   }) => Effect.Effect<ConnectSessionRecord, PlatformStoreError>;
+  /** Adds a profile, or answers `null` and changes nothing when its `externalId` is taken. */
+  readonly createProfile: (input: {
+    readonly displayName: string;
+    readonly externalId: string;
+    readonly metadata?: Readonly<Record<string, string>>;
+    readonly timeZone?: string;
+    readonly workspaceId: string;
+  }) => Effect.Effect<ProfileRecord | null, PlatformStoreError>;
   readonly createUploadSession: (
     record: Omit<UploadSessionRecord, "status">,
   ) => Effect.Effect<UploadSessionRecord, PlatformStoreError>;
@@ -1009,6 +1017,32 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
   const adChangeSheetsRef = yield* Ref.make<ReadonlyMap<string, StoredAdChangeSheetRecord>>(
     new Map(),
   );
+
+  const createProfile: PlatformStoreShape["createProfile"] = Effect.fn(function* (input) {
+    const now = yield* isoNow;
+    const profile: ProfileRecord = {
+      createdAt: now,
+      displayName: input.displayName,
+      externalId: input.externalId,
+      id: `prf_${randomTokenHex(10)}`,
+      metadata: input.metadata ?? {},
+      timeZone: input.timeZone ?? "UTC",
+      updatedAt: now,
+      workspaceId: input.workspaceId,
+    };
+
+    return yield* Ref.modify<ReadonlyMap<string, ProfileRecord>, ProfileRecord | null>(
+      profilesRef,
+      (current) =>
+        [...current.values()].some(
+          (candidate) =>
+            candidate.workspaceId === input.workspaceId &&
+            candidate.externalId === input.externalId,
+        )
+          ? [null, current]
+          : [profile, new Map(current).set(profile.id, profile)],
+    );
+  });
 
   const upsertProfile: PlatformStoreShape["upsertProfile"] = Effect.fn(function* (input) {
     const now = yield* isoNow;
@@ -2113,6 +2147,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     claimWebhookDlqForReplay,
     createAdChangeSheet,
     createConnectSession,
+    createProfile,
     createUploadSession,
     deleteAnalyticsSnapshotsNotIn,
     deleteWorkspaceData,
@@ -2289,6 +2324,29 @@ export const makePostgresPlatformStore = (
             updated_at = EXCLUDED.updated_at
         RETURNING id, workspace_id, external_id, display_name, time_zone, ${profileMetadata}, created_at, updated_at,
                   (xmax = 0) AS created
+      `,
+    });
+
+    const insertProfileRow = SqlSchema.findOneOption({
+      Request: Schema.Struct({
+        displayName: Schema.String,
+        externalId: Schema.String,
+        id: Schema.String,
+        metadataJson: Schema.String,
+        now: Schema.String,
+        timeZone: Schema.String,
+        workspaceId: Schema.String,
+      }),
+      Result: ProfileRowSchema,
+      execute: (request) => sql`
+        INSERT INTO peal_profiles (
+          id, workspace_id, external_id, display_name, time_zone, metadata_json, created_at, updated_at
+        ) VALUES (
+          ${request.id}, ${request.workspaceId}, ${request.externalId}, ${request.displayName},
+          ${request.timeZone}, ${request.metadataJson}, ${request.now}::timestamptz, ${request.now}::timestamptz
+        )
+        ON CONFLICT (workspace_id, external_id) DO NOTHING
+        RETURNING id, workspace_id, external_id, display_name, time_zone, ${profileMetadata}, created_at, updated_at
       `,
     });
 
@@ -3037,6 +3095,19 @@ export const makePostgresPlatformStore = (
           updatedAt: now,
           workspaceId: input.workspaceId,
         };
+      }),
+      createProfile: Effect.fn(function* (input) {
+        const inserted = yield* insertProfileRow({
+          displayName: input.displayName,
+          externalId: input.externalId,
+          id: `prf_${randomTokenHex(10)}`,
+          metadataJson: encodeStringRecord(input.metadata ?? {}),
+          now: yield* isoNow,
+          timeZone: input.timeZone ?? "UTC",
+          workspaceId: input.workspaceId,
+        }).pipe(Effect.mapError(mapError));
+
+        return Option.isSome(inserted) ? mapProfileRow(inserted.value) : null;
       }),
       createUploadSession: Effect.fn(function* (record) {
         const now = yield* isoNow;

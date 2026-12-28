@@ -1702,6 +1702,14 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           return [state.mailAllowances.size - kept.size, { ...state, mailAllowances: kept }];
         }),
 
+      resetMailAllowance: (key) =>
+        Ref.update(stateRef, (state) => {
+          const kept = new Map(state.mailAllowances);
+          kept.delete(key);
+
+          return { ...state, mailAllowances: kept };
+        }),
+
       takeMailAllowance: (allowances, nowMs) =>
         Ref.modify(stateRef, (state) => {
           const dayStartMs = utcDayStartMs(nowMs);

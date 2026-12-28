@@ -4,6 +4,7 @@ import { TimeZone } from "@peal/shared/TimeZone";
 import { LocalTime } from "@peal/shared/WallClock";
 import { SubscribableEventType } from "@peal/shared/WebhookEvents";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { requireHumanOwner, requireWorkspaceAccess } from "../shared/Authorization.ts";
@@ -75,30 +76,41 @@ export const QueueState = Schema.Struct({
   timeZone: Schema.NullOr(TimeZone),
 });
 
+type QueueSlots = typeof QueueState.Type;
+
+export const hasSameSlots = (queue: QueueSlots, next: QueueSlots): boolean =>
+  queue.timeZone === next.timeZone && Equal.equals(queue.slots, next.slots);
+
 export class Queue extends Domain.Aggregate("Queue", {
   commands: [ConfigureQueueSlots, ChangeQueueSlots],
   decide: {
     ChangeQueueSlots: Effect.fn(function* (state, command) {
       yield* requireWorkspaceAccess(command.workspaceId, "workspace:write", "workspace:write");
 
-      return [
-        new QueueSlotsConfigured({
-          slots: applyQueueSlotChange(state.slots, command.add, command.remove),
-          timeZone: command.timeZone,
-          workspaceId: command.workspaceId,
-        }),
-      ];
+      const slots = applyQueueSlotChange(state.slots, command.add, command.remove);
+
+      return hasSameSlots(state, { slots, timeZone: command.timeZone })
+        ? []
+        : [
+            new QueueSlotsConfigured({
+              slots,
+              timeZone: command.timeZone,
+              workspaceId: command.workspaceId,
+            }),
+          ];
     }),
-    ConfigureQueueSlots: Effect.fn(function* (_state, command) {
+    ConfigureQueueSlots: Effect.fn(function* (state, command) {
       yield* requireWorkspaceAccess(command.workspaceId, "workspace:write", "workspace:write");
 
-      return [
-        new QueueSlotsConfigured({
-          slots: command.slots,
-          timeZone: command.timeZone,
-          workspaceId: command.workspaceId,
-        }),
-      ];
+      return hasSameSlots(state, command)
+        ? []
+        : [
+            new QueueSlotsConfigured({
+              slots: command.slots,
+              timeZone: command.timeZone,
+              workspaceId: command.workspaceId,
+            }),
+          ];
     }),
   },
   evolve: {

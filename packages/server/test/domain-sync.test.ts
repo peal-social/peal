@@ -716,6 +716,8 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
             invite("anon-fallback@sync.example", "inv_anon_1"),
             ownerHeaders,
           );
+          // Each invitation is mailed once a day. This is the next day.
+          yield* store.pruneMailAllowances(Number.MAX_SAFE_INTEGER);
           yield* syncDomainCommandPayload({
             actorEmail: "explicit-actor@sync.example",
             commandName: "InviteMember",

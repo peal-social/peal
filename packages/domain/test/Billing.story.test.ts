@@ -350,6 +350,9 @@ describe("Billing model", () => {
         Story.provide(CurrentActor, system("oauth-byo-x")),
         Story.when(new SetByoXAppConfigured({ configured: true, workspaceId: freeWs })),
         Story.then(freeRef, new ByoXAppStatusUpdated({ configured: true, workspaceId: freeWs })),
+        // Saving it again says nothing new
+        Story.when(new SetByoXAppConfigured({ configured: true, workspaceId: freeWs })),
+        Story.then(freeRef),
         Story.provide(CurrentActor, humanMember(freeWs, ownerId, "owner")),
         Story.when(
           new ConfigureXGuardrail({ mode: "byoApp", monthlyCapCents: 0, workspaceId: freeWs }),
@@ -376,6 +379,8 @@ describe("Billing model", () => {
         Story.provide(CurrentActor, system("oauth-byo-x")),
         Story.when(new SetByoXAppConfigured({ configured: false, workspaceId: freeWs })),
         Story.then(freeRef, new ByoXAppStatusUpdated({ configured: false, workspaceId: freeWs })),
+        Story.when(new SetByoXAppConfigured({ configured: false, workspaceId: freeWs })),
+        Story.then(freeRef),
         Story.provide(CurrentActor, humanMember(freeWs, ownerId, "owner")),
         Story.provide(CurrentActor, system("post-dispatch-worker")),
         Story.when(new RecordXPostUsage({ hasLink: false, workspaceId: freeWs })),

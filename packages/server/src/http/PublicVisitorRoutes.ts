@@ -40,6 +40,7 @@ import { MediaStorage, resolveMediaDeliveryUrl } from "../media/MediaStorage.ts"
 import { StoredPosts } from "../runtime/StoredPosts.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
+import { makeAnswerOnce } from "./AnswerOnce.ts";
 import {
   ConnectVisitorMetadataSchema,
   ReviewVisitorMetadataSchema,
@@ -471,6 +472,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
     const storedPosts = yield* StoredPosts;
     const mailer = yield* Mailer;
     const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
+    const answerOnce = yield* makeAnswerOnce.pipe(Effect.provideService(ServerConfig, config));
 
     /** Runs a handler, whose failures are the responses it answers. */
     const answerRequest = <A, E, R>(handler: Effect.Effect<A, E, R>) =>
@@ -493,117 +495,123 @@ export const PublicVisitorRoutes = HttpRouter.use(
       Effect.gen(function* () {
         const human = yield* requireSignedInHumanActor(request.headers);
         const body = yield* readBoundedJsonBody(request, BootstrapWorkspaceBodySchema);
-        const workspaceId = generateWorkspaceId();
-        const timeZone = body.timeZone ?? TimeZone.make("UTC");
 
-        const receipt = yield* peal
-          .CreateWorkspace(
-            new CreateWorkspace({
-              name: body.name,
-              ownerId: UserId.make(human.userId),
-              slug: body.slug,
-              timeZone,
+        return yield* answerOnce(
+          { caller: human.userId, payload: body, request, scope: human.userId },
+          Effect.gen(function* () {
+            const workspaceId = generateWorkspaceId();
+            const timeZone = body.timeZone ?? TimeZone.make("UTC");
+
+            const receipt = yield* peal
+              .CreateWorkspace(
+                new CreateWorkspace({
+                  name: body.name,
+                  ownerId: UserId.make(human.userId),
+                  slug: body.slug,
+                  timeZone,
+                  workspaceId,
+                }),
+                { headers: request.headers },
+              )
+              .pipe(
+                Effect.mapError((error) =>
+                  HttpServerResponse.jsonUnsafe(
+                    { error: `Could not create workspace: ${String(error)}` },
+                    { status: 400 },
+                  ),
+                ),
+              );
+
+            const sysHeaders = yield* auth.internalSystemHeaders("workspace-bootstrap");
+            yield* peal
+              .InitializeBilling(
+                new InitializeBilling({
+                  billingEnabled: config.billingEnabled,
+                  workspaceId,
+                }),
+                { headers: sysHeaders },
+              )
+              .pipe(Effect.ignore);
+
+            const existingMemberships = yield* store
+              .listMembershipsForUser(human.userId)
+              .pipe(Effect.orElseSucceed(() => []));
+            const existingName = existingMemberships.find(
+              (membership) => membership.workspaceId !== workspaceId,
+            )?.name;
+            const resolvedEmail = human.email ?? `${human.userId}@peal.local`;
+            const resolvedUserName =
+              existingName !== undefined && existingName.length > 0
+                ? existingName
+                : (resolvedEmail.split("@")[0] ?? human.userId);
+            let resolvedMfaEnabled = false;
+            if (human.actor._tag === "Person") {
+              resolvedMfaEnabled = human.actor.via.secondFactor;
+            } else if (human.actor._tag === "Member" && human.actor.via._tag === "Session") {
+              resolvedMfaEnabled = human.actor.via.secondFactor;
+            }
+
+            const profile = {
+              email: resolvedEmail,
+              mfaEnabled: resolvedMfaEnabled,
+              name: resolvedUserName,
+              userId: human.userId,
               workspaceId,
-            }),
-            { headers: request.headers },
-          )
-          .pipe(
-            Effect.mapError((error) =>
-              HttpServerResponse.jsonUnsafe(
-                { error: `Could not create workspace: ${String(error)}` },
-                { status: 400 },
-              ),
-            ),
-          );
+            };
 
-        const sysHeaders = yield* auth.internalSystemHeaders("workspace-bootstrap");
-        yield* peal
-          .InitializeBilling(
-            new InitializeBilling({
-              billingEnabled: config.billingEnabled,
-              workspaceId,
-            }),
-            { headers: sysHeaders },
-          )
-          .pipe(Effect.ignore);
+            // Domain sync has normally written the membership by now. This covers a sync that failed,
+            // and only while nothing newer than the creation has been recorded.
+            yield* store
+              .applyAtVersion(
+                {
+                  key: workspaceMemberMarkKey(workspaceId, human.userId),
+                  version: receipt.version,
+                  workspaceId,
+                },
+                store.upsertMembership({ ...profile, role: "owner" }),
+              )
+              .pipe(Effect.ignore);
 
-        const existingMemberships = yield* store
-          .listMembershipsForUser(human.userId)
-          .pipe(Effect.orElseSucceed(() => []));
-        const existingName = existingMemberships.find(
-          (membership) => membership.workspaceId !== workspaceId,
-        )?.name;
-        const resolvedEmail = human.email ?? `${human.userId}@peal.local`;
-        const resolvedUserName =
-          existingName !== undefined && existingName.length > 0
-            ? existingName
-            : (resolvedEmail.split("@")[0] ?? human.userId);
-        let resolvedMfaEnabled = false;
-        if (human.actor._tag === "Person") {
-          resolvedMfaEnabled = human.actor.via.secondFactor;
-        } else if (human.actor._tag === "Member" && human.actor.via._tag === "Session") {
-          resolvedMfaEnabled = human.actor.via.secondFactor;
-        }
+            yield* Effect.gen(function* () {
+              const membership = yield* store.getMembership(workspaceId, human.userId);
+              if (membership !== null) {
+                yield* store.upsertMembership({ ...profile, role: membership.role });
+              }
 
-        const profile = {
-          email: resolvedEmail,
-          mfaEnabled: resolvedMfaEnabled,
-          name: resolvedUserName,
-          userId: human.userId,
-          workspaceId,
-        };
+              if ((yield* store.getWorkspaceBilling(workspaceId)) === null) {
+                yield* store.upsertWorkspaceBilling({
+                  billingEnabled: config.billingEnabled,
+                  byoXAppConfigured: false,
+                  stripeCustomerId: null,
+                  stripeSubscriptionId: null,
+                  tier: "free",
+                  workspaceId,
+                });
+              }
+            }).pipe(Effect.ignore);
 
-        // Domain sync has normally written the membership by now. This covers a sync that failed,
-        // and only while nothing newer than the creation has been recorded.
-        yield* store
-          .applyAtVersion(
-            {
-              key: workspaceMemberMarkKey(workspaceId, human.userId),
-              version: receipt.version,
-              workspaceId,
-            },
-            store.upsertMembership({ ...profile, role: "owner" }),
-          )
-          .pipe(Effect.ignore);
-
-        yield* Effect.gen(function* () {
-          const membership = yield* store.getMembership(workspaceId, human.userId);
-          if (membership !== null) {
-            yield* store.upsertMembership({ ...profile, role: membership.role });
-          }
-
-          if ((yield* store.getWorkspaceBilling(workspaceId)) === null) {
-            yield* store.upsertWorkspaceBilling({
-              billingEnabled: config.billingEnabled,
-              byoXAppConfigured: false,
-              stripeCustomerId: null,
-              stripeSubscriptionId: null,
-              tier: "free",
+            yield* recordOwnerAudit({
+              action: "workspace.bootstrapped",
+              category: "workspace",
+              metadata: { name: body.name, slug: body.slug },
+              store,
+              targetId: workspaceId,
+              userId: human.userId,
               workspaceId,
             });
-          }
-        }).pipe(Effect.ignore);
 
-        yield* recordOwnerAudit({
-          action: "workspace.bootstrapped",
-          category: "workspace",
-          metadata: { name: body.name, slug: body.slug },
-          store,
-          targetId: workspaceId,
-          userId: human.userId,
-          workspaceId,
-        });
-
-        return HttpServerResponse.jsonUnsafe(
-          {
-            billingEnabled: config.billingEnabled,
-            name: body.name,
-            role: "owner",
-            slug: body.slug,
-            timeZone,
-            workspaceId,
-          },
-          { status: 201 },
+            return HttpServerResponse.jsonUnsafe(
+              {
+                billingEnabled: config.billingEnabled,
+                name: body.name,
+                role: "owner",
+                slug: body.slug,
+                timeZone,
+                workspaceId,
+              },
+              { status: 201 },
+            );
+          }),
         );
       }).pipe(answerRequest),
     );
@@ -619,103 +627,115 @@ export const PublicVisitorRoutes = HttpRouter.use(
         });
         const body = yield* readBoundedJsonBody(request, CreateReviewBatchBodySchema);
 
-        const nowMs = yield* Clock.currentTimeMillis;
-        const expiresAt = shareLinkExpiry(nowMs, body.expiresInDays);
-        const reviewBatchId = body.reviewBatchId ?? ReviewBatchId.make(`rvb_${randomTokenHex(8)}`);
-
-        const hasMissingPost = storedPosts.find(WorkspaceId.make(workspaceId), body.postIds).pipe(
-          Effect.map((posts) => body.postIds.some((postId) => !Object.hasOwn(posts, postId))),
-          // A post saved a moment ago can take an instant to reach the view.
-          Effect.repeat({ schedule: Schedule.spaced("150 millis"), times: 3, while: Boolean }),
-        );
-        if (yield* hasMissingPost) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "Every post in a review batch must exist in this workspace" },
-            { status: 400 },
-          );
-        }
-
-        yield* peal
-          .CreateReviewBatch(
-            new CreateReviewBatch({
-              expiresAt,
-              postIds: [...body.postIds],
-              reviewBatchId,
-              title: body.title,
-              workspaceId: WorkspaceId.make(workspaceId),
-            }),
-            { headers: Headers.set(request.headers, "x-peal-workspace-id", workspaceId) },
-          )
-          .pipe(
-            Effect.mapError((error) =>
-              HttpServerResponse.jsonUnsafe(
-                { error: `Failed to create review batch: ${String(error)}` },
-                { status: 400 },
-              ),
-            ),
-          );
-
-        const link = yield* issueShareLink(config, {
-          expiresAt,
-          kind: "review",
-          resourceId: reviewBatchId,
-          workspaceId,
-        });
-
-        const sendReviewMail = (to: string) =>
+        return yield* answerOnce(
+          { caller: member.userId, payload: body, request, scope: workspaceId },
           Effect.gen(function* () {
-            const allowed = yield* takeUserMail({
-              billingEnabled: config.billingEnabled,
+            const nowMs = yield* Clock.currentTimeMillis;
+            const expiresAt = shareLinkExpiry(nowMs, body.expiresInDays);
+            const reviewBatchId =
+              body.reviewBatchId ?? ReviewBatchId.make(`rvb_${randomTokenHex(8)}`);
+
+            const hasMissingPost = storedPosts
+              .find(WorkspaceId.make(workspaceId), body.postIds)
+              .pipe(
+                Effect.map((posts) => body.postIds.some((postId) => !Object.hasOwn(posts, postId))),
+                // A post saved a moment ago can take an instant to reach the view.
+                Effect.repeat({
+                  schedule: Schedule.spaced("150 millis"),
+                  times: 3,
+                  while: Boolean,
+                }),
+              );
+            if (yield* hasMissingPost) {
+              return HttpServerResponse.jsonUnsafe(
+                { error: "Every post in a review batch must exist in this workspace" },
+                { status: 400 },
+              );
+            }
+
+            yield* peal
+              .CreateReviewBatch(
+                new CreateReviewBatch({
+                  expiresAt,
+                  postIds: [...body.postIds],
+                  reviewBatchId,
+                  title: body.title,
+                  workspaceId: WorkspaceId.make(workspaceId),
+                }),
+                { headers: Headers.set(request.headers, "x-peal-workspace-id", workspaceId) },
+              )
+              .pipe(
+                Effect.mapError((error) =>
+                  HttpServerResponse.jsonUnsafe(
+                    { error: `Failed to create review batch: ${String(error)}` },
+                    { status: 400 },
+                  ),
+                ),
+              );
+
+            const link = yield* issueShareLink(config, {
+              expiresAt,
+              kind: "review",
+              resourceId: reviewBatchId,
+              workspaceId,
+            });
+
+            const sendReviewMail = (to: string) =>
+              Effect.gen(function* () {
+                const allowed = yield* takeUserMail({
+                  billingEnabled: config.billingEnabled,
+                  store,
+                  to,
+                  userId: member.userId,
+                  workspaceId,
+                });
+                if (!allowed) {
+                  return "limited" as const;
+                }
+
+                return yield* mailer
+                  .send({
+                    email: {
+                      batchTitle: body.title,
+                      kind: "reviewBatchReady",
+                      postCount: body.postIds.length,
+                      reviewUrl: link.url,
+                      workspaceName: yield* workspaceDisplayName(workspaceId),
+                    },
+                    idempotencyKey: compositeKey("review-batch", workspaceId, reviewBatchId, to),
+                    to,
+                  })
+                  .pipe(
+                    Effect.as("sent" as const),
+                    Effect.orElseSucceed(() => "failed" as const),
+                  );
+              });
+            const emailStatus =
+              body.recipientEmail === undefined
+                ? undefined
+                : yield* sendReviewMail(body.recipientEmail);
+
+            yield* recordOwnerAudit({
+              action: "review_batch.created",
+              category: "workspace",
+              metadata: { postCount: body.postIds.length, title: body.title },
               store,
-              to,
+              targetId: reviewBatchId,
               userId: member.userId,
               workspaceId,
             });
-            if (!allowed) {
-              return "limited" as const;
-            }
 
-            return yield* mailer
-              .send({
-                email: {
-                  batchTitle: body.title,
-                  kind: "reviewBatchReady",
-                  postCount: body.postIds.length,
-                  reviewUrl: link.url,
-                  workspaceName: yield* workspaceDisplayName(workspaceId),
-                },
-                idempotencyKey: compositeKey("review-batch", workspaceId, reviewBatchId, to),
-                to,
-              })
-              .pipe(
-                Effect.as("sent" as const),
-                Effect.orElseSucceed(() => "failed" as const),
-              );
-          });
-        const emailStatus =
-          body.recipientEmail === undefined
-            ? undefined
-            : yield* sendReviewMail(body.recipientEmail);
-
-        yield* recordOwnerAudit({
-          action: "review_batch.created",
-          category: "workspace",
-          metadata: { postCount: body.postIds.length, title: body.title },
-          store,
-          targetId: reviewBatchId,
-          userId: member.userId,
-          workspaceId,
-        });
-
-        return HttpServerResponse.jsonUnsafe(
-          {
-            ...(emailStatus !== undefined ? { emailStatus } : {}),
-            expiresAtIso: DateTime.formatIso(expiresAt),
-            reviewBatchId,
-            reviewUrl: link.url,
-            token: link.token,
-          },
-          { status: 201 },
+            return HttpServerResponse.jsonUnsafe(
+              {
+                ...(emailStatus !== undefined ? { emailStatus } : {}),
+                expiresAtIso: DateTime.formatIso(expiresAt),
+                reviewBatchId,
+                reviewUrl: link.url,
+                token: link.token,
+              },
+              { status: 201 },
+            );
+          }),
         );
       }).pipe(answerRequest),
     );
@@ -728,60 +748,66 @@ export const PublicVisitorRoutes = HttpRouter.use(
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
         const body = yield* readBoundedJsonBody(request, CreateConnectLinkBodySchema);
 
-        const nowMs = yield* Clock.currentTimeMillis;
-        const expiresAt = shareLinkExpiry(nowMs, body.expiresInDays);
-        const maxUses = Math.min(50, Math.max(1, body.maxUses ?? 5));
-        const connectLinkId = body.connectLinkId ?? ConnectLinkId.make(`clk_${randomTokenHex(8)}`);
+        return yield* answerOnce(
+          { caller: owner.userId, payload: body, request, scope: workspaceId },
+          Effect.gen(function* () {
+            const nowMs = yield* Clock.currentTimeMillis;
+            const expiresAt = shareLinkExpiry(nowMs, body.expiresInDays);
+            const maxUses = Math.min(50, Math.max(1, body.maxUses ?? 5));
+            const connectLinkId =
+              body.connectLinkId ?? ConnectLinkId.make(`clk_${randomTokenHex(8)}`);
 
-        yield* peal
-          .CreateConnectLink(
-            new CreateConnectLink({
-              allowedAdNetworks: [...body.allowedAdNetworks],
-              allowedPlatforms: [...body.allowedPlatforms],
-              connectLinkId,
-              expiresAt,
-              label: body.label,
-              maxUses,
-              workspaceId: WorkspaceId.make(workspaceId),
-            }),
-            { headers: Headers.set(request.headers, "x-peal-workspace-id", workspaceId) },
-          )
-          .pipe(
-            Effect.mapError((error) => {
-              const errText = String(error);
-              const status = errText.includes("Forbidden") ? 403 : 400;
-              return HttpServerResponse.jsonUnsafe(
-                { error: `Failed to create client connect link: ${errText}` },
-                { status },
+            yield* peal
+              .CreateConnectLink(
+                new CreateConnectLink({
+                  allowedAdNetworks: [...body.allowedAdNetworks],
+                  allowedPlatforms: [...body.allowedPlatforms],
+                  connectLinkId,
+                  expiresAt,
+                  label: body.label,
+                  maxUses,
+                  workspaceId: WorkspaceId.make(workspaceId),
+                }),
+                { headers: Headers.set(request.headers, "x-peal-workspace-id", workspaceId) },
+              )
+              .pipe(
+                Effect.mapError((error) => {
+                  const errText = String(error);
+                  const status = errText.includes("Forbidden") ? 403 : 400;
+                  return HttpServerResponse.jsonUnsafe(
+                    { error: `Failed to create client connect link: ${errText}` },
+                    { status },
+                  );
+                }),
               );
-            }),
-          );
 
-        const link = yield* issueShareLink(config, {
-          expiresAt,
-          kind: "connect",
-          resourceId: connectLinkId,
-          workspaceId,
-        });
+            const link = yield* issueShareLink(config, {
+              expiresAt,
+              kind: "connect",
+              resourceId: connectLinkId,
+              workspaceId,
+            });
 
-        yield* recordOwnerAudit({
-          action: "connect_link.created",
-          category: "workspace",
-          metadata: { label: body.label, maxUses },
-          store,
-          targetId: connectLinkId,
-          userId: owner.userId,
-          workspaceId,
-        });
+            yield* recordOwnerAudit({
+              action: "connect_link.created",
+              category: "workspace",
+              metadata: { label: body.label, maxUses },
+              store,
+              targetId: connectLinkId,
+              userId: owner.userId,
+              workspaceId,
+            });
 
-        return HttpServerResponse.jsonUnsafe(
-          {
-            connectLinkId,
-            connectUrl: link.url,
-            expiresAtIso: DateTime.formatIso(expiresAt),
-            token: link.token,
-          },
-          { status: 201 },
+            return HttpServerResponse.jsonUnsafe(
+              {
+                connectLinkId,
+                connectUrl: link.url,
+                expiresAtIso: DateTime.formatIso(expiresAt),
+                token: link.token,
+              },
+              { status: 201 },
+            );
+          }),
         );
       }).pipe(answerRequest),
     );
@@ -1149,22 +1175,27 @@ export const PublicVisitorRoutes = HttpRouter.use(
             return limitRejection;
           }
 
-          const started = yield* startSocialOAuthFlow({
-            connectTokenHash: tokenHash,
-            ...(body.loginKind !== undefined ? { loginKind: body.loginKind } : {}),
-            platform: maybePlatform.value,
-            ...resolveConnectStartRedirect({
-              appUrl: config.appUrl,
-              expectedSessionKind: "social_connect_session",
-              meta,
-              provider: maybePlatform.value,
-              rawToken,
-            }),
-            userId: `visitor:${record.resourceId}`,
-            workspaceId: record.workspaceId,
-          });
+          return yield* answerOnce(
+            { caller: tokenHash, payload: body, request, scope: record.workspaceId },
+            Effect.gen(function* () {
+              const started = yield* startSocialOAuthFlow({
+                connectTokenHash: tokenHash,
+                ...(body.loginKind !== undefined ? { loginKind: body.loginKind } : {}),
+                platform: maybePlatform.value,
+                ...resolveConnectStartRedirect({
+                  appUrl: config.appUrl,
+                  expectedSessionKind: "social_connect_session",
+                  meta,
+                  provider: maybePlatform.value,
+                  rawToken,
+                }),
+                userId: `visitor:${record.resourceId}`,
+                workspaceId: record.workspaceId,
+              });
 
-          return oauthStartedResponse(started, config);
+              return oauthStartedResponse(started, config);
+            }),
+          );
         }).pipe(answerRequest),
       { redactedParams: ["token"] },
     );
@@ -1173,7 +1204,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
     yield* router.add(
       "POST",
       "/api/public/connect/:token/ads/:network/start",
-      () =>
+      (request) =>
         Effect.gen(function* () {
           const params = yield* HttpRouter.params;
           const rawToken = params["token"] ?? "";
@@ -1209,21 +1240,26 @@ export const PublicVisitorRoutes = HttpRouter.use(
             );
           }
 
-          const started = yield* startAdOAuthFlow({
-            connectTokenHash: tokenHash,
-            network: maybeNetwork.value,
-            ...resolveConnectStartRedirect({
-              appUrl: config.appUrl,
-              expectedSessionKind: "ad_connect_session",
-              meta,
-              provider: maybeNetwork.value,
-              rawToken,
-            }),
-            userId: `visitor:${record.resourceId}`,
-            workspaceId: record.workspaceId,
-          });
+          return yield* answerOnce(
+            { caller: tokenHash, payload: null, request, scope: record.workspaceId },
+            Effect.gen(function* () {
+              const started = yield* startAdOAuthFlow({
+                connectTokenHash: tokenHash,
+                network: maybeNetwork.value,
+                ...resolveConnectStartRedirect({
+                  appUrl: config.appUrl,
+                  expectedSessionKind: "ad_connect_session",
+                  meta,
+                  provider: maybeNetwork.value,
+                  rawToken,
+                }),
+                userId: `visitor:${record.resourceId}`,
+                workspaceId: record.workspaceId,
+              });
 
-          return oauthStartedResponse(started, config);
+              return oauthStartedResponse(started, config);
+            }),
+          );
         }).pipe(answerRequest),
       { redactedParams: ["token"] },
     );

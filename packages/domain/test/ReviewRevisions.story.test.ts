@@ -276,6 +276,12 @@ describe("approvals name the revision that was reviewed", () => {
       });
     const decide = (id: PostId, revision: number) =>
       new RecordReviewDecision({ ...answer(id, revision), tokenDigest: "digest" });
+    const changeMind = (id: PostId, revision: number) =>
+      new RecordReviewDecision({
+        ...answer(id, revision),
+        decision: "changesRequested",
+        tokenDigest: "digest",
+      });
 
     return reviews(
       Story.clock("2026-12-16T09:00:00Z"),
@@ -296,7 +302,10 @@ describe("approvals name the revision that was reviewed", () => {
         recorded(other, 0, { completedBatch: true, isFirstDecisionForPost: true }),
       ),
       Story.provide(CurrentActor, visitor("digest")),
+      // The same answer again, as a second click sends it, is not refused. Another one is.
       Story.when(decide(other, 0)),
+      Story.then(ReviewBatch.ref(batchId)),
+      Story.when(changeMind(other, 0)),
       Story.rejected(new ReviewBatchClosed()),
       Story.when(decide(postId, 0)),
       Story.rejected(changed),
@@ -313,7 +322,7 @@ describe("approvals name the revision that was reviewed", () => {
       }),
       Story.returned(PublishDispatcher.emitWorkspaceEvent, { queued: true }),
       // Once answered for the new version, it is closed again.
-      Story.when(decide(postId, 1)),
+      Story.when(changeMind(postId, 1)),
       Story.rejected(new ReviewBatchClosed()),
       Story.provide(CurrentActor, human),
       Story.view(WorkspaceReviews, wsId, (view) => {
@@ -347,7 +356,11 @@ describe("approvals name the revision that was reviewed", () => {
       reviewerName: "Client",
       revision: 0,
     };
-    const decide = new RecordReviewDecision({ ...answer, tokenDigest: "digest" });
+    const decide = new RecordReviewDecision({
+      ...answer,
+      decision: "changesRequested",
+      tokenDigest: "digest",
+    });
     const answerAs = (
       actor: Actor,
       rejection: Forbidden | InvalidReviewToken | ReviewBatchClosed,

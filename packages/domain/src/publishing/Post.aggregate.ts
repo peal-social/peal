@@ -5,6 +5,7 @@ import type { FinishedWebhookTarget } from "@peal/shared/WebhookEvents";
 import { LiveVerificationState } from "@peal/shared/WebhookEvents";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import {
@@ -449,6 +450,37 @@ export const resetStatusOnPostUpdate = <
       }
     : current;
 
+/**
+ * Whether a save would leave a post as it is. Saving also takes back an approval or a schedule, so
+ * a post that has one is never the same afterwards.
+ */
+export const isSavedDraft = (
+  post: ExistingPost,
+  { parts, targets, title }: Pick<UpdatePost, "parts" | "targets" | "title">,
+): boolean =>
+  (post.status === "draft" || post.status === "inReview") &&
+  !post.approvedByHuman &&
+  (title === undefined || title === post.title) &&
+  Equal.equals(post.parts, parts) &&
+  Equal.equals(
+    Object.values(post.targets).map(({ spec }) => spec),
+    targets,
+  );
+
+/** Whether a post already waits for this very time, with the same approval. */
+export const isScheduledAs = (
+  post: ExistingPost,
+  schedule: Pick<ExistingPost, "approvedByHuman" | "scheduledAt" | "timeZone">,
+): boolean =>
+  post.status === "scheduled" &&
+  post.approvedByHuman === schedule.approvedByHuman &&
+  post.timeZone === schedule.timeZone &&
+  Equal.equals(post.scheduledAt, schedule.scheduledAt);
+
+/** Whether a person approved a post, and nothing took that back since. */
+export const isApprovedByPerson = (post: ExistingPost): boolean =>
+  post.status === "approved" && post.approvedByHuman;
+
 export class Post extends Domain.Aggregate("Post", {
   commands: [
     CreatePost,
@@ -614,6 +646,10 @@ export class Post extends Domain.Aggregate("Post", {
 
       yield* requireReviewedRevision(post, command.revision);
 
+      if (command.decision === "approved" && isApprovedByPerson(post)) {
+        return [];
+      }
+
       return [
         new PostReviewed({
           comment: command.comment,
@@ -659,12 +695,18 @@ export class Post extends Domain.Aggregate("Post", {
         });
       }
 
+      const { scheduledAt, timeZone } = command;
+
+      if (isScheduledAs(post, { approvedByHuman, scheduledAt, timeZone })) {
+        return [];
+      }
+
       return [
         new PostScheduled({
           approvedByHuman,
           postId: command.postId,
-          scheduledAt: command.scheduledAt,
-          timeZone: command.timeZone,
+          scheduledAt,
+          timeZone,
           workspaceId: command.workspaceId,
         }),
       ];
@@ -746,6 +788,11 @@ export class Post extends Domain.Aggregate("Post", {
 
       if (command.targets.length === 0) {
         return yield* new EmptyPostTargets();
+      }
+
+      // Saved twice. A second revision would refuse the approval or schedule of the first one.
+      if (isSavedDraft(post, command)) {
+        return [];
       }
 
       return [

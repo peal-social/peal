@@ -2,7 +2,11 @@ import * as Prove from "@alchemy.run/domain/Prove";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { RecordReviewDecisionDecision, ReviewBatch } from "../src/reviews/ReviewBatch.aggregate.ts";
+import {
+  isSameReviewAnswer,
+  RecordReviewDecisionDecision,
+  ReviewBatch,
+} from "../src/reviews/ReviewBatch.aggregate.ts";
 import { holdsFor, proofTimeoutMs } from "./proof.ts";
 
 const at = (file: string) => new URL(`../${file}`, import.meta.url);
@@ -12,7 +16,8 @@ describe("ReviewBatch formal SMT proofs (Prove)", () => {
     "proves ReviewBatch keeps at least one post and revoked and completed batches never reopen",
     () =>
       Effect.gen(function* () {
-        // Prove checks all helpers inline with zero `opaque` overrides; verdicts are `Bounded`
+        // Prove checks all helpers inline, except that it takes both answers of `isSameReviewAnswer`,
+        // which looks an answer up by the id of its post. Verdicts are `Bounded`
         // (up to 2 items for `postIds` and `CurrentActor.via.scopes`).
         const report = yield* Prove.report(ReviewBatch, {
           source: at("src/reviews/ReviewBatch.aggregate.ts"),
@@ -28,6 +33,7 @@ describe("ReviewBatch formal SMT proofs (Prove)", () => {
 
         // A decision on a post also reads the post, so it is proved across both aggregates.
         const proof = yield* Prove.decisionReport(RecordReviewDecisionDecision, {
+          opaque: [isSameReviewAnswer],
           source: at("src/reviews/ReviewBatch.aggregate.ts"),
         });
         const provedRules = proof.rules

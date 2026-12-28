@@ -10,10 +10,10 @@ import { AuthService } from "../auth/AuthService.ts";
 import { followAccountPause, workspaceAccountLimit } from "../billing/AccountLimit.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { AccountAllowanceRecord, EncryptedOAuthTokenRecord } from "../db/OperationalStore.ts";
-import { OperationalStore } from "../db/OperationalStore.ts";
+import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { UNNAMED_WORKSPACE } from "../mail/UnnamedWorkspace.ts";
-import { takeOwnerMail } from "../mail/UserMail.ts";
+import { sendMailOnce, takeOwnerMail } from "../mail/UserMail.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 import {
   catchAndWarnWorkerFailure,
@@ -113,7 +113,7 @@ export const runAccountLimitsOnce: Effect.Effect<
 
   const emailOwners = (input: {
     readonly accountLimit: number;
-    readonly pausedCount: number;
+    readonly pausedAccountIds: readonly string[];
     readonly workspaceId: string;
     readonly workspaceName: string;
   }) =>
@@ -123,8 +123,16 @@ export const runAccountLimitsOnce: Effect.Effect<
           Effect.flatMap((owners) =>
             Effect.forEach(
               owners,
-              (to) =>
-                Effect.gen(function* () {
+              (to) => {
+                // Named by what was paused: two servers can both be at it while one replaces the other.
+                const mailKey = compositeKey(
+                  "accounts-paused",
+                  input.workspaceId,
+                  String(input.accountLimit),
+                  ...input.pausedAccountIds.toSorted(),
+                  to,
+                );
+                const sendToOwner = Effect.gen(function* () {
                   const allowed = yield* takeOwnerMail({
                     billingEnabled: true,
                     sort: "connection",
@@ -133,7 +141,7 @@ export const runAccountLimitsOnce: Effect.Effect<
                     workspaceId: input.workspaceId,
                   });
                   if (!allowed) {
-                    return;
+                    return false;
                   }
 
                   yield* maybeMailer.value.send({
@@ -141,18 +149,19 @@ export const runAccountLimitsOnce: Effect.Effect<
                       accountLimit: input.accountLimit,
                       connectionsUrl: `${appUrl}/${encodeURIComponent(input.workspaceId)}/settings/connections`,
                       kind: "accountsPaused",
-                      pausedCount: input.pausedCount,
+                      pausedCount: input.pausedAccountIds.length,
                       workspaceName: input.workspaceName,
                     },
-                    idempotencyKey: compositeKey(
-                      "accounts-paused",
-                      input.workspaceId,
-                      String(nowMs),
-                      to,
-                    ),
+                    // Resend takes keys of 256 characters at most.
+                    idempotencyKey: `accounts-paused:${yield* sha256Hex(mailKey)}`,
                     to,
                   });
-                }),
+
+                  return true;
+                });
+
+                return sendMailOnce(store, mailKey, sendToOwner);
+              },
               { concurrency: 4, discard: true },
             ),
           ),
@@ -230,7 +239,7 @@ export const runAccountLimitsOnce: Effect.Effect<
       yield* store.setKeptAccounts(workspaceId, []);
       yield* emailOwners({
         accountLimit: limit,
-        pausedCount: extras.length,
+        pausedAccountIds: extras.map(({ accountRefId }) => accountRefId),
         workspaceId,
         workspaceName: members?.name ?? UNNAMED_WORKSPACE,
       });

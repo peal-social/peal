@@ -19,6 +19,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { makeAdvisoryLock } from "../auth/AdvisoryLock.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
@@ -28,9 +29,10 @@ import type {
   MetaDeletionStatus,
   OperationalStoreError,
 } from "../db/OperationalStore.ts";
-import { OperationalStore } from "../db/OperationalStore.ts";
+import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
+import { compositeKey } from "../shared/CompositeKey.ts";
 import { formatTaggedError } from "../workers/WorkerMetrics.ts";
-import { readBoundedRequestText } from "./HttpHelpers.ts";
+import { orUnavailableResponse, readBoundedRequestText } from "./HttpHelpers.ts";
 
 export type MetaComplianceProvider = "facebook" | "threads";
 
@@ -439,14 +441,37 @@ const resolveComplianceAuditAction = (
   return `compliance.${namespace}.${verb}`;
 };
 
-const generateConfirmationCode = (provider: MetaComplianceProvider): Effect.Effect<string> =>
-  Effect.gen(function* () {
-    const random = yield* SecureRandom.SecureRandom;
-    const bytes = yield* random.randomBytes(12);
-    const prefix = provider === "threads" ? "delth" : "delfb";
+const randomHex: Effect.Effect<string> = SecureRandom.SecureRandom.pipe(
+  Effect.flatMap((random) => random.randomBytes(32)),
+  Effect.map(bytesToHex),
+  Effect.provide(SecureRandom.layerWebCrypto),
+  Effect.orDie,
+);
 
-    return `${prefix}${bytesToHex(bytes)}`;
-  }).pipe(Effect.provide(SecureRandom.layerWebCrypto), Effect.orDie);
+/**
+ * Names one callback, so the same one sent again gets the answer of the first. It is keyed, so nobody
+ * can work out a confirmation code. A callback without a time can't be told from a later one about
+ * the same person, so each of those has a name of its own.
+ */
+const callbackId = (
+  secret: string,
+  verified: VerifiedMetaSignedRequest,
+  about: { readonly action: string; readonly provider: MetaComplianceProvider },
+): Effect.Effect<string> =>
+  verified.issuedAt === null
+    ? randomHex
+    : sha256Hex(
+        compositeKey(
+          secret,
+          about.provider,
+          about.action,
+          verified.userId,
+          String(verified.issuedAt),
+        ),
+      );
+
+const confirmationCodeOf = (provider: MetaComplianceProvider, id: string): string =>
+  `${provider === "threads" ? "delth" : "delfb"}${id.slice(0, 24)}`;
 
 interface DeletionReadyResponse {
   readonly ok: true;
@@ -503,6 +528,7 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
     const vault = yield* TokenVault;
     const auth = yield* AuthService;
     const peal = yield* PealApi.Client;
+    const withLock = yield* makeAdvisoryLock;
 
     const withServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       effect.pipe(
@@ -703,6 +729,7 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
       readonly createdAtIso: string;
       readonly entry: ComplianceAccount;
       readonly provider: MetaComplianceProvider;
+      readonly requestId: string;
     }) =>
       Effect.gen(function* () {
         const auditAction = resolveComplianceAuditAction(input.provider, input.action);
@@ -717,10 +744,9 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
           provider: input.provider,
         }).pipe(Effect.orElseSucceed(() => "{}"));
 
-        const randomBytes = yield* SecureRandom.SecureRandom.pipe(
-          Effect.flatMap((rng) => rng.randomBytes(8)),
-          Effect.provide(SecureRandom.layerWebCrypto),
-          Effect.orDie,
+        // The callback names the entry, so sending it again adds none.
+        const entryId = yield* sha256Hex(
+          compositeKey(input.requestId, input.entry.workspaceId, input.entry.accountRefId),
         );
 
         yield* store.recordAuditEvent({
@@ -733,7 +759,7 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
               : "Meta Compliance Callback",
           category: "connections",
           createdAtIso: input.createdAtIso,
-          id: `aud_meta_${bytesToHex(randomBytes)}`,
+          id: `aud_meta_${entryId.slice(0, 32)}`,
           ipAddress: `${input.provider}-callback`,
           metadataJson,
           targetId: input.entry.accountRefId,
@@ -788,6 +814,7 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
       readonly asidHash: string;
       readonly confirmationCode?: string;
       readonly provider: MetaComplianceProvider;
+      readonly requestId: string;
     }): Effect.Effect<
       number,
       HttpServerResponse.HttpServerResponse,
@@ -819,6 +846,7 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
                 createdAtIso,
                 entry,
                 provider: input.provider,
+                requestId: input.requestId,
               });
             }
             yield* detachComplianceAccount({
@@ -838,6 +866,7 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
                 createdAtIso,
                 entry,
                 provider: input.provider,
+                requestId: input.requestId,
               }).pipe(Effect.ignore);
             }
           });
@@ -869,6 +898,12 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
         return input.accounts.length;
       });
 
+    const deletionConfirmation = (confirmationCode: string) =>
+      HttpServerResponse.jsonUnsafe({
+        confirmation_code: confirmationCode,
+        url: `${siteOrigin}/legal/data-deletion?code=${encodeURIComponent(confirmationCode)}`,
+      });
+
     const handleSignedPost = (
       provider: MetaComplianceProvider,
       action: "data_deletion" | "deauthorize",
@@ -896,133 +931,155 @@ export const MetaDataDeletionRoutes = HttpRouter.use(
           ),
         );
         const asidHash = yield* computeKeyedAsidHash(rawSecret, provider, verified.userId);
+        const requestId = yield* callbackId(rawSecret, verified, { action, provider });
 
-        if (action === "deauthorize") {
-          const accounts = yield* collectComplianceAccounts({
-            action: "deauthorize",
-            asidHash,
-            provider,
-            userId: verified.userId,
-          });
-          const affectedCount = yield* revokeComplianceAccounts({
-            accounts,
-            action: "deauthorize",
-            asidHash,
-            provider,
-          });
-          yield* Effect.logInfo(
-            `Processed ${provider} deauthorize callback (revoked=${String(affectedCount)})`,
-          );
+        // One callback about a person at a time, so each finds what the one before it left.
+        return yield* withLock(
+          `meta-compliance:${provider}:${asidHash}`,
+          Effect.gen(function* () {
+            if (action === "deauthorize") {
+              const accounts = yield* collectComplianceAccounts({
+                action: "deauthorize",
+                asidHash,
+                provider,
+                userId: verified.userId,
+              });
+              const affectedCount = yield* revokeComplianceAccounts({
+                accounts,
+                action: "deauthorize",
+                asidHash,
+                provider,
+                requestId,
+              });
+              yield* Effect.logInfo(
+                `Processed ${provider} deauthorize callback (revoked=${String(affectedCount)})`,
+              );
 
-          return HttpServerResponse.jsonUnsafe({ ok: true });
-        }
+              return HttpServerResponse.jsonUnsafe({ ok: true });
+            }
 
-        const confirmationCode = yield* generateConfirmationCode(provider);
-        const accounts = yield* collectComplianceAccounts({
-          action: "data_deletion",
-          asidHash,
-          provider,
-          userId: verified.userId,
-        });
-        const recordedAtMs = yield* Clock.currentTimeMillis;
-        const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(recordedAtMs));
-        const initialStatus: MetaDeletionStatus =
-          accounts.length === 0 ? "pending_purge" : "revoking";
+            const accounts = yield* collectComplianceAccounts({
+              action: "data_deletion",
+              asidHash,
+              provider,
+              userId: verified.userId,
+            });
+            const repeatedCode = confirmationCodeOf(provider, requestId);
+            const recorded = yield* store
+              .getMetaDeletionRequest(repeatedCode)
+              .pipe(orUnavailableResponse("Unable to look up this data deletion; please retry"));
+            const isFinished = recorded !== null && recorded.status !== "revoking";
+            if (isFinished && Array.isReadonlyArrayEmpty(accounts)) {
+              return deletionConfirmation(repeatedCode);
+            }
 
-        // 1. Persist the confirmation row BEFORE revoking credentials:
-        //    - If the DB write fails, we return 503 with zero accounts disconnected and zero
-        //      tokens deleted, so Meta's retry still discovers every account.
-        //    - Writing `status: "revoking"` when accounts must be revoked ensures no concurrent
-        //      retention sweep can mark the row `"completed"` while revocation is still in flight.
-        //    - Recording zero-account requests as `"pending_purge"` (rather than `"completed"`
-        //      immediately) ensures a retry after a crash/activation outage or a duplicate request
-        //      before the hourly sweep never reports `"completed"` before remaining data is purged.
-        yield* store
-          .recordMetaDeletionRequest({
-            accountsDisconnected: accounts.length,
-            completedAtIso: null,
-            confirmationCode,
-            createdAtIso,
-            provider,
-            status: initialStatus,
-          })
-          .pipe(
-            Effect.catch((error) =>
-              Effect.logWarning(
-                `Failed recording ${provider} data deletion status for ${confirmationCode}: ${error.reason}`,
-              ).pipe(
-                Effect.andThen(
-                  Effect.fail(
-                    HttpServerResponse.jsonUnsafe(
-                      { error: "Unable to record data deletion confirmation; please retry" },
-                      { status: 503 },
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
+            // An account that came back since needs a deletion of its own, still to be completed.
+            const confirmationCode = isFinished
+              ? yield* Effect.map(randomHex, (id) => confirmationCodeOf(provider, id))
+              : repeatedCode;
+            const recordedAtMs = yield* Clock.currentTimeMillis;
+            const createdAtIso = DateTime.formatIso(DateTime.makeUnsafe(recordedAtMs));
+            const initialStatus: MetaDeletionStatus =
+              accounts.length === 0 ? "pending_purge" : "revoking";
 
-        if (accounts.length > 0) {
-          // 2. Disconnect all matched accounts and delete stored credentials. On failure, clean up
-          //    the unconfirmed `revoking` row (which is never eligible for sweep completion) and
-          //    return 503 so Meta retries.
-          yield* revokeComplianceAccounts({
-            accounts,
-            action: "data_deletion",
-            asidHash,
-            confirmationCode,
-            provider,
-          }).pipe(
-            Effect.tapError(() =>
-              store.deleteMetaDeletionRequest(confirmationCode).pipe(Effect.ignore),
-            ),
-          );
-
-          // 3. Promote to `pending_purge` with a post-revocation timestamp so only a retention
-          //    sweep that starts strictly AFTER revocation completed can mark it `completed`.
-          const readyAtMs = yield* Clock.currentTimeMillis;
-          const readyAtIso = DateTime.formatIso(DateTime.makeUnsafe(readyAtMs));
-          yield* store
-            .activateMetaDeletionRequest(confirmationCode, readyAtIso)
-            .pipe(
-              Effect.catch((error) =>
-                Effect.logWarning(
-                  `Failed activating ${provider} data deletion status for ${confirmationCode}: ${error.reason}`,
-                ).pipe(
-                  Effect.andThen(
-                    Effect.fail(
-                      HttpServerResponse.jsonUnsafe(
-                        { error: "Unable to finalize data deletion confirmation; please retry" },
-                        { status: 503 },
+            // 1. Persist the confirmation row BEFORE revoking credentials:
+            //    - If the DB write fails, we return 503 with zero accounts disconnected and zero
+            //      tokens deleted, so Meta's retry still discovers every account.
+            //    - Writing `status: "revoking"` when accounts must be revoked ensures no concurrent
+            //      retention sweep can mark the row `"completed"` while revocation is still in flight.
+            //    - Recording zero-account requests as `"pending_purge"` (rather than `"completed"`
+            //      immediately) ensures a retry after a crash/activation outage or a duplicate request
+            //      before the hourly sweep never reports `"completed"` before remaining data is purged.
+            yield* store
+              .recordMetaDeletionRequest({
+                accountsDisconnected: accounts.length,
+                completedAtIso: null,
+                confirmationCode,
+                createdAtIso,
+                provider,
+                status: initialStatus,
+              })
+              .pipe(
+                Effect.catch((error) =>
+                  Effect.logWarning(
+                    `Failed recording ${provider} data deletion status for ${confirmationCode}: ${error.reason}`,
+                  ).pipe(
+                    Effect.andThen(
+                      Effect.fail(
+                        HttpServerResponse.jsonUnsafe(
+                          { error: "Unable to record data deletion confirmation; please retry" },
+                          { status: 503 },
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
+              );
+
+            if (accounts.length > 0) {
+              // 2. Disconnect all matched accounts and delete stored credentials. On failure, clean up
+              //    the unconfirmed `revoking` row (which is never eligible for sweep completion) and
+              //    return 503 so Meta retries.
+              yield* revokeComplianceAccounts({
+                accounts,
+                action: "data_deletion",
+                asidHash,
+                confirmationCode,
+                provider,
+                requestId,
+              }).pipe(
+                Effect.tapError(() =>
+                  store.deleteMetaDeletionRequest(confirmationCode).pipe(Effect.ignore),
+                ),
+              );
+
+              // 3. Promote to `pending_purge` with a post-revocation timestamp so only a retention
+              //    sweep that starts strictly AFTER revocation completed can mark it `completed`.
+              const readyAtMs = yield* Clock.currentTimeMillis;
+              const readyAtIso = DateTime.formatIso(DateTime.makeUnsafe(readyAtMs));
+              yield* store.activateMetaDeletionRequest(confirmationCode, readyAtIso).pipe(
+                Effect.catch((error) =>
+                  Effect.logWarning(
+                    `Failed activating ${provider} data deletion status for ${confirmationCode}: ${error.reason}`,
+                  ).pipe(
+                    Effect.andThen(
+                      Effect.fail(
+                        HttpServerResponse.jsonUnsafe(
+                          {
+                            error: "Unable to finalize data deletion confirmation; please retry",
+                          },
+                          { status: 503 },
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            } else {
+              yield* scrubPriorDeauthorizations({
+                action: "data_deletion",
+                asidHash,
+                provider,
+              }).pipe(
+                Effect.tapError(() =>
+                  store.deleteMetaDeletionRequest(confirmationCode).pipe(Effect.ignore),
+                ),
+              );
+            }
+
+            yield* Effect.logInfo(
+              `Processed ${provider} data deletion callback (code=${confirmationCode}, revoked=${String(accounts.length)}, status=pending_purge)`,
             );
-        } else {
-          yield* scrubPriorDeauthorizations({
-            action: "data_deletion",
-            asidHash,
-            provider,
-          }).pipe(
-            Effect.tapError(() =>
-              store.deleteMetaDeletionRequest(confirmationCode).pipe(Effect.ignore),
+
+            return deletionConfirmation(confirmationCode);
+          }),
+        ).pipe(
+          Effect.catchTag("AdvisoryLockError", (error) =>
+            Effect.fail(error).pipe(
+              orUnavailableResponse("Unable to start on this callback; please retry"),
             ),
-          );
-        }
-
-        yield* Effect.logInfo(
-          `Processed ${provider} data deletion callback (code=${confirmationCode}, revoked=${String(accounts.length)}, status=pending_purge)`,
+          ),
         );
-
-        const statusUrl = `${siteOrigin}/legal/data-deletion?code=${encodeURIComponent(confirmationCode)}`;
-
-        return HttpServerResponse.jsonUnsafe({
-          confirmation_code: confirmationCode,
-          url: statusUrl,
-        });
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
         withServices,

@@ -49,6 +49,7 @@ import { PublicHttp, validateOutboundUrl } from "../outbound/PublicHttp.ts";
 import { stripTrailingSlashes, timingSafeEqualString } from "../shared/ServerHelpers.ts";
 import { redactTelemetryText } from "../telemetry/Observability.ts";
 import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogService.ts";
+import { makeAnswerOnce } from "./AnswerOnce.ts";
 import { ConnectVisitorMetadataSchema } from "./DomainSync.ts";
 import {
   INFRASTRUCTURE_FAILURES,
@@ -1903,6 +1904,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
       ],
       { concurrency: 1 },
     );
+    const answerOnce = yield* makeAnswerOnce;
 
     const withServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
       effect.pipe(
@@ -2492,15 +2494,20 @@ export const OAuthConnectRoutes = HttpRouter.use(
           return limitRejection;
         }
 
-        const started = yield* startSocialOAuthFlow({
-          ...(body.loginKind !== undefined ? { loginKind: body.loginKind } : {}),
-          platform: maybePlatform.value,
-          ...(body.returnTo !== undefined ? { returnTo: body.returnTo } : {}),
-          userId: owner.userId,
-          workspaceId,
-        });
+        return yield* answerOnce(
+          { caller: owner.userId, payload: body, request, scope: workspaceId },
+          Effect.gen(function* () {
+            const started = yield* startSocialOAuthFlow({
+              ...(body.loginKind !== undefined ? { loginKind: body.loginKind } : {}),
+              platform: maybePlatform.value,
+              ...(body.returnTo !== undefined ? { returnTo: body.returnTo } : {}),
+              userId: owner.userId,
+              workspaceId,
+            });
 
-        return oauthStartedResponse(started, config);
+            return oauthStartedResponse(started, config);
+          }),
+        );
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
         withServices,
@@ -2887,80 +2894,85 @@ export const OAuthConnectRoutes = HttpRouter.use(
         const body = yield* readBoundedJsonBody(request, BlueskyConnectBodySchema);
         const posthogSessionId = extractPostHogSessionId(request.headers);
 
-        const connected = yield* connectBlueskyAppPasswordAccount({
-          appPassword: body.appPassword,
-          identifier: body.identifier,
-          ...(posthogSessionId !== undefined ? { posthogSessionId } : {}),
-          ...(body.serviceUrl !== undefined ? { serviceUrl: body.serviceUrl } : {}),
-          userId: owner.userId,
-          workspaceId,
-        }).pipe(
-          Effect.mapError((error) =>
-            Match.value(error).pipe(
-              Match.when({ kind: "invalid_service_url" }, ({ reason }) =>
-                HttpServerResponse.jsonUnsafe(
-                  { error: `Invalid Bluesky PDS URL: ${reason}` },
-                  { status: 400 },
+        return yield* answerOnce(
+          { caller: owner.userId, payload: body, request, scope: workspaceId },
+          Effect.gen(function* () {
+            const connected = yield* connectBlueskyAppPasswordAccount({
+              appPassword: body.appPassword,
+              identifier: body.identifier,
+              ...(posthogSessionId !== undefined ? { posthogSessionId } : {}),
+              ...(body.serviceUrl !== undefined ? { serviceUrl: body.serviceUrl } : {}),
+              userId: owner.userId,
+              workspaceId,
+            }).pipe(
+              Effect.mapError((error) =>
+                Match.value(error).pipe(
+                  Match.when({ kind: "invalid_service_url" }, ({ reason }) =>
+                    HttpServerResponse.jsonUnsafe(
+                      { error: `Invalid Bluesky PDS URL: ${reason}` },
+                      { status: 400 },
+                    ),
+                  ),
+                  Match.when({ kind: "invalid_payload" }, ({ reason }) =>
+                    HttpServerResponse.jsonUnsafe({ error: reason }, { status: 400 }),
+                  ),
+                  Match.when({ kind: "identity_mismatch" }, ({ reason }) =>
+                    HttpServerResponse.jsonUnsafe({ error: reason }, { status: 400 }),
+                  ),
+                  Match.when({ kind: "identity_unavailable" }, () =>
+                    HttpServerResponse.jsonUnsafe(
+                      { error: "Could not verify this Bluesky account. Try again in a moment." },
+                      { status: 503 },
+                    ),
+                  ),
+                  Match.when({ kind: "invalid_credentials" }, () =>
+                    HttpServerResponse.jsonUnsafe(
+                      { error: "Bluesky rejected the identifier or App Password" },
+                      { status: 401 },
+                    ),
+                  ),
+                  Match.when({ kind: "plan_limit_reached" }, ({ maxSocialAccounts }) =>
+                    HttpServerResponse.jsonUnsafe(
+                      {
+                        error: accountLimitReason(maxSocialAccounts ?? 0),
+                      },
+                      { status: 403 },
+                    ),
+                  ),
+                  Match.when({ kind: "upstream_error" }, () =>
+                    HttpServerResponse.jsonUnsafe(
+                      { error: "Unexpected response from Bluesky PDS" },
+                      { status: 502 },
+                    ),
+                  ),
+                  Match.when({ kind: "plan_unavailable" }, () =>
+                    unavailableResponse(ACCOUNTS_UNAVAILABLE),
+                  ),
+                  Match.when({ kind: "vault_error" }, ({ reason }) =>
+                    HttpServerResponse.jsonUnsafe({ error: reason }, { status: 500 }),
+                  ),
+                  Match.when({ kind: "connect_failed" }, () =>
+                    HttpServerResponse.jsonUnsafe(
+                      { error: "Failed to register Bluesky account in workspace" },
+                      { status: 400 },
+                    ),
+                  ),
+                  Match.exhaustive,
                 ),
               ),
-              Match.when({ kind: "invalid_payload" }, ({ reason }) =>
-                HttpServerResponse.jsonUnsafe({ error: reason }, { status: 400 }),
-              ),
-              Match.when({ kind: "identity_mismatch" }, ({ reason }) =>
-                HttpServerResponse.jsonUnsafe({ error: reason }, { status: 400 }),
-              ),
-              Match.when({ kind: "identity_unavailable" }, () =>
-                HttpServerResponse.jsonUnsafe(
-                  { error: "Could not verify this Bluesky account. Try again in a moment." },
-                  { status: 503 },
-                ),
-              ),
-              Match.when({ kind: "invalid_credentials" }, () =>
-                HttpServerResponse.jsonUnsafe(
-                  { error: "Bluesky rejected the identifier or App Password" },
-                  { status: 401 },
-                ),
-              ),
-              Match.when({ kind: "plan_limit_reached" }, ({ maxSocialAccounts }) =>
-                HttpServerResponse.jsonUnsafe(
-                  {
-                    error: accountLimitReason(maxSocialAccounts ?? 0),
-                  },
-                  { status: 403 },
-                ),
-              ),
-              Match.when({ kind: "upstream_error" }, () =>
-                HttpServerResponse.jsonUnsafe(
-                  { error: "Unexpected response from Bluesky PDS" },
-                  { status: 502 },
-                ),
-              ),
-              Match.when({ kind: "plan_unavailable" }, () =>
-                unavailableResponse(ACCOUNTS_UNAVAILABLE),
-              ),
-              Match.when({ kind: "vault_error" }, ({ reason }) =>
-                HttpServerResponse.jsonUnsafe({ error: reason }, { status: 500 }),
-              ),
-              Match.when({ kind: "connect_failed" }, () =>
-                HttpServerResponse.jsonUnsafe(
-                  { error: "Failed to register Bluesky account in workspace" },
-                  { status: 400 },
-                ),
-              ),
-              Match.exhaustive,
-            ),
-          ),
-        );
+            );
 
-        return HttpServerResponse.jsonUnsafe(
-          {
-            did: connected.did,
-            displayName: connected.displayName,
-            handle: connected.handle,
-            platform: "bluesky",
-            socialAccountId: connected.socialAccountId,
-          },
-          { status: 201 },
+            return HttpServerResponse.jsonUnsafe(
+              {
+                did: connected.did,
+                displayName: connected.displayName,
+                handle: connected.handle,
+                platform: "bluesky",
+                socialAccountId: connected.socialAccountId,
+              },
+              { status: 201 },
+            );
+          }),
         );
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
@@ -3021,73 +3033,79 @@ export const OAuthConnectRoutes = HttpRouter.use(
         const workspaceId = params["workspaceId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
         const body = yield* readBoundedJsonBody(request, ByoXAppBodySchema);
-        const clientId = body.clientId.trim();
-        const clientSecret = body.clientSecret.trim();
 
-        if (clientId.length < 4 || clientSecret.length < 8) {
-          return HttpServerResponse.jsonUnsafe(
-            { error: "BYO X App requires a valid clientId and clientSecret" },
-            { status: 400 },
-          );
-        }
+        return yield* answerOnce(
+          { caller: owner.userId, payload: body, request, scope: workspaceId },
+          Effect.gen(function* () {
+            const clientId = body.clientId.trim();
+            const clientSecret = body.clientSecret.trim();
 
-        if (clientId === configuredXClientId(config)) {
-          return HttpServerResponse.jsonUnsafe(
-            {
-              error:
-                "This Client ID belongs to the X app Peal already uses. Enter the one from an app in your own X developer account.",
-            },
-            { status: 400 },
-          );
-        }
+            if (clientId.length < 4 || clientSecret.length < 8) {
+              return HttpServerResponse.jsonUnsafe(
+                { error: "BYO X App requires a valid clientId and clientSecret" },
+                { status: 400 },
+              );
+            }
 
-        const { platformXClientId, previousClientId } = yield* prepareByoXAppMutation({
-          config,
-          store,
-          workspaceId,
-        });
+            if (clientId === configuredXClientId(config)) {
+              return HttpServerResponse.jsonUnsafe(
+                {
+                  error:
+                    "This Client ID belongs to the X app Peal already uses. Enter the one from an app in your own X developer account.",
+                },
+                { status: 400 },
+              );
+            }
 
-        yield* vault
-          .storeByoXAppCredentials({
-            clientId,
-            clientSecret: Redacted.make(clientSecret),
-            workspaceId,
-          })
-          .pipe(
-            Effect.mapError((error) =>
-              HttpServerResponse.jsonUnsafe({ error: error.reason }, { status: 500 }),
-            ),
-          );
+            const { platformXClientId, previousClientId } = yield* prepareByoXAppMutation({
+              config,
+              store,
+              workspaceId,
+            });
 
-        const xTokens = yield* syncByoXAppChange({
-          auth,
-          configured: true,
-          nextClientId: clientId,
-          peal,
-          platformXClientId,
-          previousClientId,
-          store,
-          workspaceId,
-        });
-        const connectionsOnOtherClient = xTokens.filter(
-          (token) => token.oauthClientId !== clientId,
-        ).length;
+            yield* vault
+              .storeByoXAppCredentials({
+                clientId,
+                clientSecret: Redacted.make(clientSecret),
+                workspaceId,
+              })
+              .pipe(
+                Effect.mapError((error) =>
+                  HttpServerResponse.jsonUnsafe({ error: error.reason }, { status: 500 }),
+                ),
+              );
 
-        yield* recordOwnerAudit({
-          action: "connection.x.byo_app_configured",
-          category: "keys",
-          metadata: { clientId },
-          store,
-          targetId: workspaceId,
-          userId: owner.userId,
-          workspaceId,
-        });
+            const xTokens = yield* syncByoXAppChange({
+              auth,
+              configured: true,
+              nextClientId: clientId,
+              peal,
+              platformXClientId,
+              previousClientId,
+              store,
+              workspaceId,
+            });
+            const connectionsOnOtherClient = xTokens.filter(
+              (token) => token.oauthClientId !== clientId,
+            ).length;
 
-        return HttpServerResponse.jsonUnsafe({
-          clientId,
-          configured: true,
-          connectionsOnOtherClient,
-        });
+            yield* recordOwnerAudit({
+              action: "connection.x.byo_app_configured",
+              category: "keys",
+              metadata: { clientId },
+              store,
+              targetId: workspaceId,
+              userId: owner.userId,
+              workspaceId,
+            });
+
+            return HttpServerResponse.jsonUnsafe({
+              clientId,
+              configured: true,
+              connectionsOnOtherClient,
+            });
+          }),
+        );
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
         withServices,
@@ -3100,42 +3118,47 @@ export const OAuthConnectRoutes = HttpRouter.use(
         const workspaceId = params["workspaceId"] ?? "";
         const owner = yield* requireHumanOwnerActor(request.headers, workspaceId);
 
-        const { platformXClientId, previousClientId } = yield* prepareByoXAppMutation({
-          config,
-          store,
-          workspaceId,
-        });
+        return yield* answerOnce(
+          { caller: owner.userId, payload: null, request, scope: workspaceId },
+          Effect.gen(function* () {
+            const { platformXClientId, previousClientId } = yield* prepareByoXAppMutation({
+              config,
+              store,
+              workspaceId,
+            });
 
-        yield* vault
-          .deleteByoXAppCredentials(workspaceId)
-          .pipe(
-            Effect.mapError((error) =>
-              HttpServerResponse.jsonUnsafe({ error: error.reason }, { status: 500 }),
-            ),
-          );
+            yield* vault
+              .deleteByoXAppCredentials(workspaceId)
+              .pipe(
+                Effect.mapError((error) =>
+                  HttpServerResponse.jsonUnsafe({ error: error.reason }, { status: 500 }),
+                ),
+              );
 
-        yield* syncByoXAppChange({
-          auth,
-          configured: false,
-          nextClientId: null,
-          peal,
-          platformXClientId,
-          previousClientId,
-          store,
-          workspaceId,
-        });
+            yield* syncByoXAppChange({
+              auth,
+              configured: false,
+              nextClientId: null,
+              peal,
+              platformXClientId,
+              previousClientId,
+              store,
+              workspaceId,
+            });
 
-        yield* recordOwnerAudit({
-          action: "connection.x.byo_app_removed",
-          category: "keys",
-          metadata: { configured: false },
-          store,
-          targetId: workspaceId,
-          userId: owner.userId,
-          workspaceId,
-        });
+            yield* recordOwnerAudit({
+              action: "connection.x.byo_app_removed",
+              category: "keys",
+              metadata: { configured: false },
+              store,
+              targetId: workspaceId,
+              userId: owner.userId,
+              workspaceId,
+            });
 
-        return HttpServerResponse.jsonUnsafe({ configured: false });
+            return HttpServerResponse.jsonUnsafe({ configured: false });
+          }),
+        );
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
         withServices,
@@ -3162,14 +3185,19 @@ export const OAuthConnectRoutes = HttpRouter.use(
           Effect.orElseSucceed(() => ({ returnTo: undefined })),
         );
 
-        const started = yield* startAdOAuthFlow({
-          network: maybeNetwork.value,
-          ...(body.returnTo !== undefined ? { returnTo: body.returnTo } : {}),
-          userId: owner.userId,
-          workspaceId,
-        });
+        return yield* answerOnce(
+          { caller: owner.userId, payload: body, request, scope: workspaceId },
+          Effect.gen(function* () {
+            const started = yield* startAdOAuthFlow({
+              network: maybeNetwork.value,
+              ...(body.returnTo !== undefined ? { returnTo: body.returnTo } : {}),
+              userId: owner.userId,
+              workspaceId,
+            });
 
-        return oauthStartedResponse(started, config);
+            return oauthStartedResponse(started, config);
+          }),
+        );
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
         withServices,

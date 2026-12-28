@@ -13,6 +13,7 @@ import { AdAccountId, WorkspaceId } from "@peal/shared/Ids";
 import * as Array from "effect/Array";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import {
   requireHumanOwner,
@@ -955,6 +956,14 @@ const changeLimitsAfter = (
     : {};
 };
 
+/** Whether the settings an owner saves are the ones the account has. */
+export const isSameSpending = (
+  current: Pick<AdAccountWritesConfigured, "ceiling" | "changeLimits">,
+  next: Pick<AdAccountWritesConfigured, "ceiling" | "changeLimits">,
+): boolean =>
+  Equal.equals(current.ceiling, next.ceiling) &&
+  Equal.equals(current.changeLimits, next.changeLimits);
+
 /** What the external ID of an ad account is replaced with once the account is cleaned up. */
 const cleanedUpExternalAccountId = "removed";
 
@@ -1051,16 +1060,27 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
       const nextStatus: AdAccountStatus = command.enableWrites
         ? "writesApproved"
         : "connectedReadOnly";
+      const { ceiling, changeLimits, changeLimitsChosen } = state;
+      const spending = {
+        ceiling: {
+          currency: state.currency ?? ("USD" as const),
+          dailyBudgetCapCents: command.dailyBudgetCapCents,
+          monthlySpendCeilingCents: command.monthlySpendCeilingCents,
+        },
+        ...changeLimitsAfter(state, command),
+      };
+
+      if (
+        state.status === nextStatus &&
+        isSameSpending({ ceiling, ...(changeLimitsChosen ? { changeLimits } : {}) }, spending)
+      ) {
+        return [];
+      }
 
       return [
         new AdAccountWritesConfigured({
           adAccountId: command.adAccountId,
-          ceiling: {
-            currency: state.currency ?? ("USD" as const),
-            dailyBudgetCapCents: command.dailyBudgetCapCents,
-            monthlySpendCeilingCents: command.monthlySpendCeilingCents,
-          },
-          ...changeLimitsAfter(state, command),
+          ...spending,
           status: nextStatus,
           workspaceId: command.workspaceId,
         }),

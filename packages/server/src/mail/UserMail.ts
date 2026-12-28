@@ -1,5 +1,6 @@
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import type {
   MailAllowance,
   OperationalStoreError,
@@ -47,6 +48,35 @@ const refuseWithoutCounter = (
       false,
     ),
   );
+
+/**
+ * Sends one mail once a day, however often the request for it arrives, so a double click takes one
+ * place in the allowances. `send` answers whether the mail went out. One that didn't can be asked for
+ * again. When the counter can't be read the mail is sent: Resend knows its key too.
+ */
+export const sendMailOnce = <E, R>(
+  store: OperationalStoreShape,
+  mailKey: string,
+  send: Effect.Effect<boolean, E, R>,
+): Effect.Effect<void, E, R> =>
+  Effect.gen(function* () {
+    const allowance = { key: `mail:${yield* sha256Hex(mailKey)}`, limit: 1 };
+    const nowMs = yield* Clock.currentTimeMillis;
+    const isFirst = yield* store
+      .takeMailAllowance([allowance], nowMs)
+      .pipe(Effect.orElseSucceed(() => true));
+    if (!isFirst) {
+      return;
+    }
+
+    yield* send.pipe(
+      Effect.onExit((exit) =>
+        Exit.isSuccess(exit) && exit.value
+          ? Effect.void
+          : store.resetMailAllowance(allowance.key, nowMs).pipe(Effect.ignore),
+      ),
+    );
+  });
 
 interface WorkspaceMail {
   readonly billingEnabled: boolean;
