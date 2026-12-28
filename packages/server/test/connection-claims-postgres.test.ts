@@ -69,6 +69,29 @@ const withStore = <A, E>(
 const ColumnRows = Schema.Array(Schema.Struct({ column_name: Schema.String }));
 
 describe.skipIf(postgresUrl.length === 0)("connection claims in PostgreSQL", () => {
+  it.live("remembers a token alert only for as long as it is asked about", () =>
+    withStore(
+      Effect.gen(function* () {
+        const store = yield* OperationalStore;
+        const alertKey = uniqueId("refresh-refused");
+        const isRecent = (withinMs: number) => store.hasRecentTokenAlert({ alertKey, withinMs });
+
+        const beforeRecording = yield* isRecent(60_000);
+        expect(beforeRecording).toBe(false);
+        yield* store.recordTokenAlertIfNew({
+          accountRefId: uniqueId("soc"),
+          alertKey,
+          cooldownMs: 60_000,
+          workspaceId: uniqueId("ws_alert"),
+        });
+        const afterRecording = yield* isRecent(60_000);
+        const outsideWindow = yield* isRecent(0);
+        expect(afterRecording).toBe(true);
+        expect(outsideWindow).toBe(false);
+      }),
+    ),
+  );
+
   it.live("lets only as many new accounts in as the limit allows", () =>
     withStore(
       Effect.gen(function* () {

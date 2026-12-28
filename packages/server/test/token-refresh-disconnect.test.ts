@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { PealApi } from "@peal/domain";
 import { WorkspaceId } from "@peal/shared/Ids";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -220,6 +221,128 @@ describe("refreshing a token while its account is disconnected", () => {
           expect(repaired).toBe(0);
           const row = yield* store.getEncryptedToken(accountRefId);
           expect(row).toBeNull();
+        }).pipe(Effect.provide(sharedLayer));
+      }),
+    ),
+  );
+});
+
+/** What X answers once the person connects the same profile again somewhere else. */
+const X_REVOKED_REPLY = jsonReply(
+  { error: "invalid_request", error_description: "Value passed for the token was invalid." },
+  400,
+);
+
+const scanOnce = runTokenHealthOnce().pipe(
+  Effect.provideService(AccountRefreshLockStore, new Map()),
+);
+
+describe("a login the provider refused to renew", () => {
+  it.live("is asked about once a day after it ended, and again once reconnected", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const workspaceId = WorkspaceId.make("ws_refresh_refused");
+        const windows: number[] = [];
+        let isDayOver = false;
+        let refreshes = 0;
+        const { runtime, sharedLayer } = yield* makeConnectionHarness({
+          config,
+          onOutbound: () => {
+            refreshes += 1;
+
+            return X_REVOKED_REPLY;
+          },
+          wrapStore: (base) => ({
+            ...base,
+            hasRecentTokenAlert: (request) => {
+              windows.push(request.withinMs);
+
+              return isDayOver ? Effect.succeed(false) : base.hasRecentTokenAlert(request);
+            },
+          }),
+        });
+
+        yield* Effect.gen(function* () {
+          const peal = yield* PealApi.Client;
+          const vault = yield* TokenVault;
+          yield* seedConnectionWorkspace({ prefix: "refused", workspaceId });
+          const accountId = yield* seedXAccount({
+            accountId: "soc_x_refused",
+            expiresInMs: -60_000,
+            oauthClientId: "x_peal_client",
+            prefix: "refused",
+            workspaceId,
+          });
+          yield* runtime.control.drain;
+
+          yield* scanOnce;
+          const second = yield* scanOnce;
+          expect(refreshes).toBe(1);
+          expect(second.refreshFailedCount).toBe(1);
+          expect(new Set(windows)).toStrictEqual(new Set([24 * 60 * 60 * 1000]));
+
+          yield* runtime.control.drain;
+          const connections = yield* peal.WorkspaceConnections.get(workspaceId, {
+            headers: { authorization: "Bearer refused_owner" },
+          });
+          expect(connections?.connections[accountId]?.status).toBe("needsReconnect");
+
+          isDayOver = true;
+          yield* scanOnce;
+          expect(refreshes).toBe(2);
+          isDayOver = false;
+
+          const stored = yield* vault.getSocialCredential(accountId);
+          yield* vault.storeSocialCredential({
+            ...stored,
+            expiresAtMs: (stored.expiresAtMs ?? 0) + 1000,
+          });
+          yield* scanOnce;
+          expect(refreshes).toBe(3);
+        }).pipe(Effect.provide(sharedLayer));
+      }),
+    ),
+  );
+
+  it.live("is tried on every scan while it still works, or while Peal's own app is at fault", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const workspaceId = WorkspaceId.make("ws_refresh_not_refused");
+        let reply = X_REVOKED_REPLY;
+        let refreshes = 0;
+        const { runtime, sharedLayer } = yield* makeConnectionHarness({
+          config,
+          onOutbound: () => {
+            refreshes += 1;
+
+            return reply;
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          yield* seedConnectionWorkspace({ prefix: "notrefused", workspaceId });
+          const seed = (accountId: string, expiresInMs: number) =>
+            seedXAccount({
+              accountId,
+              expiresInMs,
+              oauthClientId: "x_peal_client",
+              prefix: "notrefused",
+              workspaceId,
+            });
+          const working = yield* seed("soc_x_still_works", 600_000);
+          yield* runtime.control.drain;
+          yield* scanOnce;
+          yield* scanOnce;
+          expect(refreshes).toBe(2);
+
+          const store = yield* OperationalStore;
+          yield* store.deleteEncryptedToken({ accountRefId: working, workspaceId });
+          reply = jsonReply({ error: "invalid_client" }, 400);
+          yield* seed("soc_x_app_at_fault", -60_000);
+          yield* runtime.control.drain;
+          yield* scanOnce;
+          yield* scanOnce;
+          expect(refreshes).toBe(4);
         }).pipe(Effect.provide(sharedLayer));
       }),
     ),

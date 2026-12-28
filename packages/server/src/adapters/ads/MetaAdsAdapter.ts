@@ -160,6 +160,10 @@ const parseMetaDailyBudget = (raw: string | undefined, currency: string): number
 
 const normalizeMetaAccountId = (raw: string): string => raw.trim().replace(/^act_/u, "");
 
+/** Peal stores the bare account number. The Graph API only knows the ad account as `act_<number>`. */
+const toMetaAdAccountNodeId = (externalAccountId: string): string =>
+  `act_${normalizeMetaAccountId(externalAccountId)}`;
+
 const verifyMetaCampaignOwnership = ({
   campaignAccountId,
   expectedAccountId,
@@ -287,7 +291,7 @@ const attachMetaBoostEntities = (
       credentials,
       httpClient,
       createAdAccountAdsets({
-        ad_account_id: input.credentials.externalAccountId,
+        ad_account_id: toMetaAdAccountNodeId(input.credentials.externalAccountId),
         billing_event: "IMPRESSIONS",
         campaign_id: campaignId,
         daily_budget: minorUnitsToMetaAmount(boostDailyBudgetCents, currency),
@@ -317,7 +321,7 @@ const attachMetaBoostEntities = (
       credentials,
       httpClient,
       createAdAccountAdcreatives({
-        ad_account_id: input.credentials.externalAccountId,
+        ad_account_id: toMetaAdAccountNodeId(input.credentials.externalAccountId),
         name: `${input.proposedValue} — Creative`,
         object_story_id: input.targetRef,
       }).pipe(MetaRetry.none),
@@ -339,7 +343,7 @@ const attachMetaBoostEntities = (
       credentials,
       httpClient,
       createAdAccountAds({
-        ad_account_id: input.credentials.externalAccountId,
+        ad_account_id: toMetaAdAccountNodeId(input.credentials.externalAccountId),
         adset_id: adSetId,
         creative: { id: creativeId, object_story_id: input.targetRef },
         name: `${input.proposedValue} — Ad`,
@@ -375,7 +379,7 @@ const createPausedMetaCampaign = (
       credentials,
       httpClient,
       createAdAccountCampaigns({
-        ad_account_id: input.credentials.externalAccountId,
+        ad_account_id: toMetaAdAccountNodeId(input.credentials.externalAccountId),
         // A boost has its budget on the ad set instead.
         ...(setsCampaignBudget && currency !== undefined
           ? { daily_budget: minorUnitsToMetaAmount(input.proposedDailyBudgetCents ?? 0, currency) }
@@ -605,7 +609,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
       accessToken: credentials.accessToken,
     });
     const request = {
-      ad_account_id: credentials.externalAccountId,
+      ad_account_id: toMetaAdAccountNodeId(credentials.externalAccountId),
       effective_status: ["ACTIVE"],
       limit: 200,
     };
@@ -649,7 +653,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
       accessToken: credentials.accessToken,
     });
     const account = yield* getAdAccount({
-      ad_account_id: credentials.externalAccountId,
+      ad_account_id: toMetaAdAccountNodeId(credentials.externalAccountId),
       fields: ["currency"],
     }).pipe(
       Effect.provide(credentialsLayer),
@@ -668,7 +672,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
       httpClient,
       MetaCredentials.fromAccessToken({ accessToken: credentials.accessToken }),
       {
-        ad_account_id: credentials.externalAccountId,
+        ad_account_id: toMetaAdAccountNodeId(credentials.externalAccountId),
         date_preset: "this_month",
         fields: ["spend"],
       },
@@ -690,7 +694,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
     // Archived and deleted campaigns are never in this list: `fetchMonthSpend` counts them.
     const rows = yield* collectMetaInsightRows(httpClient, credentialsLayer, {
       action_attribution_windows: toMetaAttributionWindows(attributionWindow),
-      ad_account_id: credentials.externalAccountId,
+      ad_account_id: toMetaAdAccountNodeId(credentials.externalAccountId),
       date_preset: "this_month",
       fields: [
         "campaign_id",
@@ -749,7 +753,7 @@ export const makeMetaAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwork
 
     const rows = yield* collectMetaInsightRows(httpClient, credentialsLayer, {
       action_attribution_windows: toMetaAttributionWindows(attributionWindow),
-      ad_account_id: credentials.externalAccountId,
+      ad_account_id: toMetaAdAccountNodeId(credentials.externalAccountId),
       fields: [
         "campaign_id",
         "campaign_name",

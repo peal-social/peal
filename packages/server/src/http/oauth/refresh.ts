@@ -1,6 +1,7 @@
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Result from "effect/Result";
@@ -40,6 +41,8 @@ export class OAuthTokenRefreshError extends Schema.TaggedError<
     "http_error",
     "invalid_response",
     "no_refresh_token",
+    // The provider answered that it won't renew this login, as when the person revoked it.
+    "refused",
     // The network gave no usable answer, so the refresh token may still be good.
     "unavailable",
     "unconfigured_credentials",
@@ -139,6 +142,38 @@ const resolveSocialRefreshCredentials = (input: {
   );
 };
 
+const OAuthErrorBodySchema = Schema.Struct({
+  error: Schema.String.check(Schema.isPattern(/^[A-Za-z_]{1,40}$/u)),
+});
+
+/** The short error name of a refusal, such as `invalid_grant`. The rest of the body isn't logged. */
+const readOAuthErrorCode = (
+  response: HttpClientResponse.HttpClientResponse,
+): Effect.Effect<string | null> =>
+  response.text.pipe(
+    Effect.orElseSucceed(() => ""),
+    Effect.flatMap((text) => decodeJsonResponse(text, OAuthErrorBodySchema)),
+    Effect.map((body) => body?.error ?? null),
+  );
+
+/** Errors about Peal's own app credentials, which can be corrected at any time. */
+const APP_CREDENTIAL_ERRORS: ReadonlySet<string> = new Set([
+  "invalid_client",
+  "unauthorized_client",
+]);
+
+const refreshFailureCodeOf = (
+  status: number,
+  errorCode: string | null,
+): "http_error" | "refused" | "unavailable" => {
+  if (status === 429 || status >= 500) {
+    return "unavailable";
+  }
+  const blamesApp = errorCode !== null && APP_CREDENTIAL_ERRORS.has(errorCode);
+
+  return status === 400 && !blamesApp ? "refused" : "http_error";
+};
+
 const executeTokenRefreshRequest = (
   publicHttp: PublicHttp["Service"],
   providerLabel: string,
@@ -156,9 +191,11 @@ const executeTokenRefreshRequest = (
     );
 
     if (response.status < 200 || response.status >= 300) {
+      const errorCode = yield* readOAuthErrorCode(response);
+
       return yield* new OAuthTokenRefreshError({
-        code: response.status === 429 || response.status >= 500 ? "unavailable" : "http_error",
-        reason: `OAuth token refresh for "${providerLabel}" failed with HTTP ${String(response.status)}`,
+        code: refreshFailureCodeOf(response.status, errorCode),
+        reason: `OAuth token refresh for "${providerLabel}" failed with HTTP ${String(response.status)}${errorCode === null ? "" : ` (${errorCode})`}`,
       });
     }
 
@@ -189,7 +226,7 @@ const parseOAuthRefreshResponse = (input: {
     Effect.mapBoth({
       onFailure: (error) =>
         new OAuthTokenRefreshError({
-          code: error.code === "provider_rejected" ? "http_error" : "invalid_response",
+          code: error.code === "provider_rejected" ? "refused" : "invalid_response",
           reason: error.reason,
         }),
       onSuccess: (parsed) => {

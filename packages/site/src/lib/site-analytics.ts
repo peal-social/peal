@@ -1,3 +1,6 @@
+import * as Predicate from "effect/Predicate";
+import type { CaptureResult, Properties } from "posthog-js";
+
 import type { AnalyticsChoice } from "./analytics-choice.ts";
 import {
   ANALYTICS_CHOICE_DAYS,
@@ -119,6 +122,24 @@ export const forgetAnalytics = async (): Promise<void> => {
   }
 };
 
+/** A link can carry an email address or an ad click ID after its `?`. The page is all we count. */
+const withoutUrlQueries = (properties: Properties): Properties =>
+  Object.fromEntries(
+    Object.entries(properties).map(([name, value]) => [
+      name,
+      Predicate.isString(value) && /^https?:\/\//iu.test(value)
+        ? value.replace(/[?#].*$/su, "")
+        : value,
+    ])
+  );
+
+const scrubEvent = (event: CaptureResult): CaptureResult => ({
+  ...event,
+  ...(event.$set && { $set: withoutUrlQueries(event.$set) }),
+  ...(event.$set_once && { $set_once: withoutUrlQueries(event.$set_once) }),
+  properties: withoutUrlQueries(event.properties),
+});
+
 const startPostHog = async (key: string): Promise<void> => {
   const { default: posthog } = await import("posthog-js");
 
@@ -127,12 +148,15 @@ const startPostHog = async (key: string): Promise<void> => {
     api_host: "https://eu.i.posthog.com",
     autocapture: false,
     // Its opt-out is kept in storage, which "Decline" empties, so the refusal is checked here.
-    before_send: (event) => (hasStopped ? null : event),
+    before_send: (event) =>
+      hasStopped || event === null ? null : scrubEvent(event),
     capture_pageleave: true,
     capture_pageview: true,
     disable_external_dependency_loading: true,
     disable_session_recording: true,
     disable_surveys: true,
+    // PostHog also copies ad click IDs, such as `gclid`, into properties of their own.
+    mask_personal_data_properties: true,
     loaded: (client) => {
       client.register({ environment: "production", source: "site" });
     },

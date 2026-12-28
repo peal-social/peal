@@ -954,6 +954,12 @@ export interface OperationalStoreShape {
     readonly workspaceId: string;
   }) => Effect.Effect<boolean, OperationalStoreError>;
 
+  /** Whether `recordTokenAlertIfNew` recorded this key within the last `withinMs`. */
+  readonly hasRecentTokenAlert: (input: {
+    readonly alertKey: string;
+    readonly withinMs: number;
+  }) => Effect.Effect<boolean, OperationalStoreError>;
+
   // GDPR Art. 21 server-side analytics opt-out suppression
   readonly isAnalyticsOptedOut: (
     subjectIds: readonly string[],

@@ -1667,6 +1667,15 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           });
         }),
 
+      hasRecentTokenAlert: ({ alertKey, withinMs }) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+          const { tokenAlerts } = yield* Ref.get(stateRef);
+          const existing = tokenAlerts.get(alertKey);
+
+          return existing !== undefined && now - existing.alertedAtMs < withinMs;
+        }),
+
       recordTokenAlertIfNew: ({ accountRefId, alertKey, cooldownMs, workspaceId }) =>
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;

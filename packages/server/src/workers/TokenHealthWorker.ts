@@ -53,6 +53,8 @@ const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 const FORTY_FIVE_MINUTES_MS = 45 * 60 * 1000;
 const THIRTY_MINUTES_MS = 30 * 60 * 1000;
 const ALERT_COOLDOWN_MS = 72 * 60 * 60 * 1000;
+/** How long Peal waits before it asks again about an ended login the provider refused to renew. */
+const REFUSED_REFRESH_RETRY_MS = 24 * 60 * 60 * 1000;
 
 export interface AccountRefreshLockEntry {
   readonly semaphore: Semaphore.Semaphore;
@@ -407,6 +409,55 @@ type UninterruptibleRotationOutcome<T extends RotatedTokenPayload> =
       readonly rotated: T;
     };
 
+/** A new login has a new expiry, so an account that's connected again starts without a refusal. */
+const refusedRefreshKey = (accountRefId: string, expiresAtMs: number): string =>
+  `refresh-refused:${accountRefId}:${String(expiresAtMs)}`;
+
+/** When this can't be read, Peal asks the provider as usual. */
+const wasRefusedRecently = (
+  store: OperationalStore["Service"],
+  row: EncryptedOAuthTokenRecord,
+  expiresAtMs: number,
+): Effect.Effect<boolean> =>
+  store
+    .hasRecentTokenAlert({
+      alertKey: refusedRefreshKey(row.accountRefId, expiresAtMs),
+      withinMs: REFUSED_REFRESH_RETRY_MS,
+    })
+    .pipe(
+      orElseWarnWorkerFailure({
+        entityId: row.accountRefId,
+        fallback: () => false,
+        message: "Failed to read the last refused token refresh",
+        operation: "read_refused_refresh",
+        worker: "token-health",
+        workspaceId: row.workspaceId,
+      }),
+    );
+
+const recordRefusedRefresh = (
+  store: OperationalStore["Service"],
+  row: EncryptedOAuthTokenRecord,
+  expiresAtMs: number,
+): Effect.Effect<void> =>
+  store
+    .recordTokenAlertIfNew({
+      accountRefId: row.accountRefId,
+      alertKey: refusedRefreshKey(row.accountRefId, expiresAtMs),
+      cooldownMs: REFUSED_REFRESH_RETRY_MS,
+      workspaceId: row.workspaceId,
+    })
+    .pipe(
+      Effect.asVoid,
+      catchAndWarnWorkerFailure({
+        entityId: row.accountRefId,
+        message: "Failed to record a refused token refresh",
+        operation: "record_refused_refresh",
+        worker: "token-health",
+        workspaceId: row.workspaceId,
+      }),
+    );
+
 const handleFailedTokenRefresh = (input: {
   readonly beforeRow: EncryptedOAuthTokenRecord;
   readonly code: string;
@@ -440,12 +491,19 @@ const handleFailedTokenRefresh = (input: {
     if (input.code === "unavailable") {
       return { expiresAtMs, isTemporary: true, kind: "failed" };
     }
-    const kind =
-      input.code === "http_error" || input.code === "invalid_response" ? "failed" : "not_attempted";
+    // Until the login ends, the next scans keep trying: a post may still go out in time.
+    const nowMs = yield* Clock.currentTimeMillis;
+    if (input.code === "refused" && expiresAtMs <= nowMs) {
+      yield* recordRefusedRefresh(input.store, input.beforeRow, expiresAtMs);
+    }
+
+    const kind = ["http_error", "invalid_response", "refused"].includes(input.code)
+      ? "failed"
+      : "not_attempted";
     return { expiresAtMs, kind };
   });
 
-const executeUninterruptibleTokenRotation = <T extends RotatedTokenPayload, R>(input: {
+interface TokenRotationInput<T extends RotatedTokenPayload, R> {
   readonly beforeRow: EncryptedOAuthTokenRecord;
   readonly effectiveExpiresAtMs: number;
   readonly encryptOp: string;
@@ -455,7 +513,11 @@ const executeUninterruptibleTokenRotation = <T extends RotatedTokenPayload, R>(i
   readonly refreshEffect: Effect.Effect<T, { readonly code: string; readonly reason: string }, R>;
   readonly refreshOp: string;
   readonly store: OperationalStore["Service"];
-}): Effect.Effect<UninterruptibleRotationOutcome<T>, never, R> =>
+}
+
+const executeUninterruptibleTokenRotation = <T extends RotatedTokenPayload, R>(
+  input: TokenRotationInput<T, R>,
+): Effect.Effect<UninterruptibleRotationOutcome<T>, never, R> =>
   Effect.uninterruptible(
     Effect.gen(function* () {
       const refreshResult = yield* input.refreshEffect.pipe(Effect.result);
@@ -546,6 +608,25 @@ const executeUninterruptibleTokenRotation = <T extends RotatedTokenPayload, R>(i
       };
     }),
   );
+
+const rotateUnlessRefused = <T extends RotatedTokenPayload, R>(
+  input: TokenRotationInput<T, R>,
+): Effect.Effect<UninterruptibleRotationOutcome<T>, never, R> =>
+  Effect.gen(function* () {
+    const isRefused = yield* wasRefusedRecently(
+      input.store,
+      input.beforeRow,
+      input.effectiveExpiresAtMs,
+    );
+    if (isRefused) {
+      return {
+        _tag: "done" as const,
+        outcome: { expiresAtMs: input.effectiveExpiresAtMs, kind: "failed" as const },
+      };
+    }
+
+    return yield* executeUninterruptibleTokenRotation(input);
+  });
 
 const getCurrentEncryptedRow = (
   store: OperationalStore["Service"],
@@ -644,7 +725,7 @@ const attemptAdTokenRefresh = (
         : { expiresAtMs: effectiveExpiresAtMs, kind: "not_attempted" };
     }
 
-    const rotationOutcome = yield* executeUninterruptibleTokenRotation({
+    const rotationOutcome = yield* rotateUnlessRefused({
       beforeRow,
       effectiveExpiresAtMs,
       encryptOp: "encrypt_rotated_ad_token",
@@ -749,7 +830,7 @@ const attemptSocialTokenRefresh = (
         : { expiresAtMs: effectiveExpiresAtMs, kind: "not_attempted" };
     }
 
-    const persistOutcome = yield* executeUninterruptibleTokenRotation({
+    const persistOutcome = yield* rotateUnlessRefused({
       beforeRow,
       effectiveExpiresAtMs,
       encryptOp: "encrypt_rotated_social_token",
@@ -911,6 +992,7 @@ export type TokenHealthServers = "all" | "independent" | "platforms";
  * - Uses per-platform refresh lead windows (30m Google/YouTube, 45m X/Bluesky, 6h TikTok, 7d LinkedIn/Meta/Threads)
  *   so short-lived tokens rotate before expiry without thrashing single-use refresh tokens on every 15m tick
  * - Emits `RefreshSocialAccountToken` when a social token rotates cleanly (returning status to `active`)
+ * - Asks at most once a day about a login that has ended and that the provider refused to renew
  * - Only marks `needsReconnect` / `expiringSoon` and emails owners once per 72h window when no refresh
  *   token exists, client credentials are unconfigured, or refresh fails
  */
