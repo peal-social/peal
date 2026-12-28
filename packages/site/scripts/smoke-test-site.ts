@@ -390,7 +390,10 @@ const hasCanonicalLink = (cleanedHtml: string): boolean => {
   return false;
 };
 
-const hasMetaDescription = (cleanedHtml: string): boolean => {
+const findMetaContent = (
+  cleanedHtml: string,
+  targetName: string
+): string | null => {
   for (const match of cleanedHtml.matchAll(META_TAG_RE)) {
     const [tag] = match;
     const name = attrValue(tag, "name");
@@ -398,20 +401,95 @@ const hasMetaDescription = (cleanedHtml: string): boolean => {
 
     if (
       name !== null &&
-      name.toLowerCase() === "description" &&
+      name.toLowerCase() === targetName &&
       content !== null &&
       content.length > 0
     ) {
-      return true;
+      return content;
     }
   }
 
-  return false;
+  return null;
+};
+
+const hasMetaDescription = (cleanedHtml: string): boolean =>
+  findMetaContent(cleanedHtml, "description") !== null;
+
+const INDEXABLE_SMOKE_HOSTS = new Set([
+  "peal.social",
+  "127.0.0.1",
+  "localhost",
+  "::1",
+]);
+
+export const isNonProdNoindexHost = (baseUrl: string): boolean => {
+  try {
+    const hostname = new URL(baseUrl).hostname.toLowerCase();
+
+    return !INDEXABLE_SMOKE_HOSTS.has(hostname);
+  } catch {
+    return false;
+  }
+};
+
+const hasNoindexMeta = (cleanedHtml: string): boolean => {
+  const robots = findMetaContent(cleanedHtml, "robots");
+
+  return (
+    robots !== null &&
+    robots
+      .toLowerCase()
+      .split(",")
+      .some((directive) => directive.trim() === "noindex")
+  );
+};
+
+const validateIndexingSignals = (
+  routePath: string,
+  cleaned: string,
+  expectNoindex: boolean
+): readonly SmokeFailure[] => {
+  const hasCanonical = hasCanonicalLink(cleaned);
+
+  if (!expectNoindex) {
+    return hasCanonical
+      ? []
+      : [
+          {
+            check: "canonical",
+            message: 'Missing <link rel="canonical" href="..."> element.',
+            path: routePath,
+          },
+        ];
+  }
+
+  const failures: SmokeFailure[] = [];
+
+  if (!hasNoindexMeta(cleaned)) {
+    failures.push({
+      check: "noindex",
+      message:
+        'Non-production stage page is missing <meta name="robots" content="noindex">.',
+      path: routePath,
+    });
+  }
+
+  if (hasCanonical) {
+    failures.push({
+      check: "canonical",
+      message:
+        'Non-production noindex stage must not emit <link rel="canonical">.',
+      path: routePath,
+    });
+  }
+
+  return failures;
 };
 
 export const validateHtmlDocument = (
   routePath: string,
-  html: string
+  html: string,
+  options?: { readonly expectNoindex?: boolean }
 ): readonly SmokeFailure[] => {
   const failures: SmokeFailure[] = [];
   const cleaned = stripNonMarkup(html);
@@ -437,13 +515,13 @@ export const validateHtmlDocument = (
     });
   }
 
-  if (!hasCanonicalLink(cleaned)) {
-    failures.push({
-      check: "canonical",
-      message: 'Missing <link rel="canonical" href="..."> element.',
-      path: routePath,
-    });
-  }
+  failures.push(
+    ...validateIndexingSignals(
+      routePath,
+      cleaned,
+      options?.expectNoindex === true
+    )
+  );
 
   if (!hasMetaDescription(cleaned)) {
     failures.push({
@@ -723,7 +801,11 @@ const verifyRoute = async (
 
   switch (route.kind) {
     case "html": {
-      failures.push(...validateHtmlDocument(route.path, body));
+      failures.push(
+        ...validateHtmlDocument(route.path, body, {
+          expectNoindex: isNonProdNoindexHost(baseUrl),
+        })
+      );
       break;
     }
 
