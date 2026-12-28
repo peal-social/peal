@@ -13,6 +13,7 @@ import {
   readJson,
 } from "./identity-harness.ts";
 import { patch, scimWorkspace, userResource } from "./scim-harness.ts";
+import { readUntil } from "./support/domain-rows.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
 
@@ -301,7 +302,11 @@ const suite = (postgres: string | undefined) => {
         expect(session.status).toBe(200);
         const answers = yield* Fiber.join(writes);
         expect(new Set(answers.map((response) => response.status))).toEqual(new Set([201]));
-        const listed = yield* Effect.promise(listedMembers);
+        // The list follows the writes a moment later.
+        const listed = yield* readUntil(
+          Effect.promise(listedMembers),
+          (members) => Object.keys(members).length === 25,
+        );
         expect(Object.keys(listed)).toHaveLength(25);
       }).pipe(Effect.scoped),
     20_000,
