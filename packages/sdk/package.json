@@ -23,7 +23,7 @@
   "dependencies": {
     "@peal/domain": "workspace:*",
     "@peal/shared": "workspace:*",
-    "effect": "4.2.1"
+    "effect": "4.2.2"
   },
   "devDependencies": {
     "@peal/server": "workspace:*",
