@@ -59,7 +59,7 @@ import {
 import { PlatformStoreMemory } from "../src/db/PlatformStore.ts";
 import { BillingRoutes, computeFrenchWithdrawalDeadlineMs } from "../src/http/BillingRoutes.ts";
 import { AD_OAUTH_DESCRIPTORS, canPostFirstComment } from "../src/http/oauth/descriptors.ts";
-import { resolveAdAccountProfile, resolveSocialProfiles } from "../src/http/oauth/profiles.ts";
+import { resolveAdAccountProfiles, resolveSocialProfiles } from "../src/http/oauth/profiles.ts";
 import {
   revokeGoogleOAuthToken,
   revokeTikTokOrganicToken,
@@ -1482,7 +1482,7 @@ describe("Platform compliance backend regressions", () => {
           });
           expect(exchanged.accessToken).toBe("acc_tok_1:acc_sec_1");
 
-          const profile = yield* resolveAdAccountProfile(
+          const [profile] = yield* resolveAdAccountProfiles(
             publicHttp,
             "x",
             exchanged.accessToken,

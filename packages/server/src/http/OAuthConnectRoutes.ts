@@ -64,6 +64,8 @@ import {
   sha256Base64Url,
   unavailableResponse,
 } from "./HttpHelpers.ts";
+import type { AdGrant, PendingAccountChoice, SocialGrant } from "./oauth/accountChoice.ts";
+import { readAccountChoice, saveAccountChoice } from "./oauth/accountChoice.ts";
 import { verifyBlueskyIdentity } from "./oauth/blueskyIdentity.ts";
 import {
   AD_OAUTH_DESCRIPTORS,
@@ -87,12 +89,10 @@ import {
   socialCallbackUrl,
   TIKTOK_SHORT_CALLBACK_PATH,
 } from "./oauth/descriptors.ts";
-import type { SocialGrant } from "./oauth/pageChoice.ts";
-import { readPageChoice, savePageChoice } from "./oauth/pageChoice.ts";
-import type { ResolvedSocialProfile } from "./oauth/profiles.ts";
+import type { ResolvedAdAccountProfile, ResolvedSocialProfile } from "./oauth/profiles.ts";
 import {
   OAuthProfileLookupError,
-  resolveAdAccountProfile,
+  resolveAdAccountProfiles,
   resolveMetaAppScopedUserId,
   resolveMetaGrantedPermissions,
   resolveSocialProfiles,
@@ -131,7 +131,7 @@ export {
   parseOAuthTokenResponse,
   refreshAdOAuthToken,
   refreshSocialOAuthToken,
-  resolveAdAccountProfile,
+  resolveAdAccountProfiles,
   resolveMetaAppScopedUserId,
   resolveSocialOAuthScopes,
   resolveSocialProfiles,
@@ -1165,14 +1165,14 @@ const extractLoginKindFromState = (
   return null;
 };
 
-const ChoosePageBodySchema = Schema.Struct({ externalAccountId: Schema.NonEmptyString });
+const ChooseAccountBodySchema = Schema.Struct({ externalAccountId: Schema.NonEmptyString });
 
-const pageChoiceExpired = HttpServerResponse.jsonUnsafe(
+const accountChoiceExpired = HttpServerResponse.jsonUnsafe(
   { error: "This choice expired. Connect the account again." },
   { status: 404 },
 );
 
-const pagesUnavailable = unavailableResponse(
+const accountsUnavailable = unavailableResponse(
   "Peal couldn't look them up right now. Reload this page.",
 );
 
@@ -1843,7 +1843,7 @@ const exchangeAdCallbackToken = (input: {
     };
   });
 
-const resolveAdCallbackProfile = (input: {
+const resolveAdCallbackProfiles = (input: {
   readonly accessToken: string;
   readonly config: ServerConfig["Service"];
   readonly network: AdNetwork;
@@ -1854,7 +1854,7 @@ const resolveAdCallbackProfile = (input: {
 }) =>
   Effect.gen(function* () {
     if (input.network !== "tiktok") {
-      return yield* resolveAdAccountProfile(
+      return yield* resolveAdAccountProfiles(
         input.publicHttp,
         input.network,
         input.accessToken,
@@ -1873,12 +1873,15 @@ const resolveAdCallbackProfile = (input: {
       }
     }
 
-    return yield* resolveTikTokAdAccountProfile({
+    // TikTok grants everything at once, so Peal connects one it doesn't have yet each time.
+    const next = yield* resolveTikTokAdAccountProfile({
       accessToken: input.accessToken,
       advertiserIds: input.tiktokAdvertiserIds,
       connectedIds: connectedTikTokIds,
       publicHttp: input.publicHttp,
     });
+
+    return Array.of(next);
   });
 
 /**
@@ -2163,21 +2166,180 @@ export const OAuthConnectRoutes = HttpRouter.use(
         );
       });
 
-    const pageChoiceServices = { encryptionKey: config.encryptionKey, store };
-
-    /** Sends the browser to the page that asks which of the sign-in's Pages to connect. */
-    const askWhichPage = ({
-      candidates,
+    /** Connects the ad account someone signed in with, or the one they picked among several. */
+    const finishAdConnection = ({
       grant,
-      platform,
-      signIn,
+      network,
+      oauthState,
+      profile,
     }: {
-      readonly candidates: readonly ResolvedSocialProfile[];
-      readonly grant: SocialGrant;
-      readonly platform: SocialPlatform;
-      readonly signIn: OAuthConnectStateRecord;
+      readonly grant: AdGrant;
+      readonly network: AdNetwork;
+      readonly oauthState: OAuthConnectStateRecord;
+      readonly profile: ResolvedAdAccountProfile;
     }) =>
-      savePageChoice(pageChoiceServices, { pending: { candidates, grant }, signIn }).pipe(
+      Effect.gen(function* () {
+        const nowMs = yield* Clock.currentTimeMillis;
+        const { accessToken, expiresAtMs, refreshToken, tiktokAdvertiserIds } = grant;
+
+        const refusal = yield* findFlowRefusal(store, oauthState);
+        if (refusal !== null) {
+          return yield* redirectOAuthFailure({
+            ...refusal,
+            kind: "ad",
+            provider: network,
+            redirectAfter: oauthState.redirectAfter,
+            respond: withClearedStateCookie,
+          });
+        }
+
+        const sysHeaders = yield* auth.internalSystemHeaders("ad-oauth-callback");
+
+        const visitorRedemption = yield* validateAndRedeemConnectVisitor({
+          connectedLabel: `${network}:${profile.displayName}`,
+          connectTokenHash: oauthState.connectTokenHash,
+          kind: "ad",
+          nowMs,
+          peal,
+          provider: network,
+          store,
+          sysHeaders,
+        });
+        if (!visitorRedemption.ok) {
+          return yield* redirectOAuthFailure({
+            ...visitorRedemption.refusal,
+            kind: "ad",
+            provider: network,
+            redirectAfter: oauthState.redirectAfter,
+            respond: withClearedStateCookie,
+          });
+        }
+
+        const { adAccountId, connected } = yield* settleClaimedSession(
+          { session: visitorRedemption.session, store, workspaceId: oauthState.workspaceId },
+          Effect.gen(function* () {
+            // An account the workspace already has keeps its adAccountId, so reconnecting preserves
+            // accumulated monthly spend ceilings and existing references.
+            const connected = yield* vault
+              .connectAdCredential({
+                accountRefId: `ad_${network}_${randomTokenHex(6)}`,
+                credentials: {
+                  accessToken: Redacted.make(accessToken),
+                  ...(profile.currency !== undefined ? { currency: profile.currency } : {}),
+                  externalAccountId: profile.externalAccountId,
+                },
+                expiresAtMs,
+                network,
+                providerUserId: profile.providerUserId ?? null,
+                refreshToken: refreshToken !== null ? Redacted.make(refreshToken) : null,
+                workspaceId: oauthState.workspaceId,
+              })
+              .pipe(
+                Effect.mapError((error) =>
+                  withClearedStateCookie(
+                    HttpServerResponse.jsonUnsafe({ error: error.reason }, { status: 500 }),
+                  ),
+                ),
+              );
+            const adAccountId = AdAccountId.make(connected.record.accountRefId);
+
+            if (network === "tiktok") {
+              yield* repairTikTokSiblingTokens({
+                accessToken,
+                advertiserIds: tiktokAdvertiserIds,
+                connectedAccountRefId: adAccountId,
+                publicHttp,
+                vault,
+                workspaceId: oauthState.workspaceId,
+              });
+            }
+
+            const connectOutcome = yield* peal
+              .ConnectAdAccount(
+                new ConnectAdAccount({
+                  adAccountId,
+                  ...(profile.currency !== undefined ? { currency: profile.currency } : {}),
+                  defaultAttributionWindow: AD_DEFAULT_ATTRIBUTION_WINDOW[network],
+                  displayName: profile.displayName,
+                  externalAccountId: profile.externalAccountId,
+                  network,
+                  vaultRef: `vault:${oauthState.workspaceId}:${adAccountId}`,
+                  workspaceId: WorkspaceId.make(oauthState.workspaceId),
+                }),
+                { headers: sysHeaders },
+              )
+              .pipe(Effect.result);
+
+            if (Result.isFailure(connectOutcome)) {
+              const errorCode =
+                connectOutcome.failure._tag === "WorkspaceListFull"
+                  ? "ad_account_limit_reached"
+                  : "connect_failed";
+              yield* rollbackAdCredentialAndRevokeIfNeeded({
+                accessToken,
+                config,
+                connected,
+                errorCode,
+                network,
+                publicHttp,
+                store,
+                vault,
+              });
+
+              return yield* Effect.fail(
+                withClearedStateCookie(
+                  HttpServerResponse.redirect(
+                    appendRedirectQuery(oauthState.redirectAfter, { oauth_error: errorCode }),
+                    { status: 302 },
+                  ),
+                ),
+              );
+            }
+
+            return { adAccountId, connected };
+          }),
+        );
+
+        yield* recordOwnerAudit({
+          action: "connection.ads.connected",
+          category: "workspace",
+          metadata: {
+            adAccountId,
+            externalAccountId: profile.externalAccountId,
+            network,
+            reconnected: connected.previous !== null,
+          },
+          store,
+          targetId: adAccountId,
+          userId: "ad-oauth-callback",
+          workspaceId: oauthState.workspaceId,
+        });
+
+        if (Option.isSome(maybePostHog)) {
+          yield* maybePostHog.value.capture({
+            distinctId: oauthState.workspaceId,
+            event: "ad_account_connected",
+            properties: {
+              network,
+              via: oauthState.connectTokenHash !== null ? "connect_link" : "oauth",
+            },
+            workspaceId: WorkspaceId.make(oauthState.workspaceId),
+          });
+        }
+
+        return withClearedStateCookie(
+          redirectAfterOAuthConnected(oauthState.redirectAfter, {
+            accountId: adAccountId,
+            connected: network,
+          }),
+        );
+      });
+
+    const accountChoiceServices = { encryptionKey: config.encryptionKey, store };
+
+    /** Sends the browser to the page that asks which of the sign-in's accounts to connect. */
+    const askWhichAccount = (signIn: OAuthConnectStateRecord, pending: PendingAccountChoice) =>
+      saveAccountChoice(accountChoiceServices, { pending, signIn }).pipe(
         Effect.map((state) =>
           HttpServerResponse.setHeader(
             HttpServerResponse.redirect(`${stripTrailingSlashes(config.appUrl)}/oauth/choose`, {
@@ -2190,23 +2352,23 @@ export const OAuthConnectRoutes = HttpRouter.use(
         Effect.catch((error) =>
           redirectOAuthFailure({
             ...temporarilyUnavailable(error),
-            kind: "social",
-            provider: platform,
+            kind: pending.kind,
+            provider: pending.provider,
             redirectAfter: signIn.redirectAfter,
             respond: withClearedStateCookie,
           }),
         ),
       );
 
-    const loadPageChoice = (cookieHeader: string | undefined) =>
-      readPageChoice(
-        pageChoiceServices,
+    const loadAccountChoice = (cookieHeader: string | undefined) =>
+      readAccountChoice(
+        accountChoiceServices,
         readCookieValue(cookieHeader, OAUTH_STATE_COOKIE_NAME),
       ).pipe(
-        Effect.mapError(() => pagesUnavailable),
+        Effect.mapError(() => accountsUnavailable),
         Effect.filterOrFail(
           (choice) => choice !== null,
-          () => pageChoiceExpired,
+          () => accountChoiceExpired,
         ),
       );
 
@@ -2603,7 +2765,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
         };
 
         return yield* candidates.length > 1
-          ? askWhichPage({ candidates, grant, platform, signIn: oauthState })
+          ? askWhichAccount(oauthState, { candidates, grant, kind: "social", provider: platform })
           : finishSocialConnection({ grant, oauthState, platform, profile: candidates[0] });
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
@@ -2613,62 +2775,96 @@ export const OAuthConnectRoutes = HttpRouter.use(
       ),
     );
 
-    // The Pages of a sign-in that reached several, for the browser that signed in
-    yield* router.add("GET", "/api/oauth/social/choice", (request) =>
+    // The accounts of a sign-in that reached several, for the browser that signed in
+    yield* router.add("GET", "/api/oauth/choice", (request) =>
       Effect.gen(function* () {
-        const { candidates, platform, record } = yield* loadPageChoice(request.headers["cookie"]);
+        const { pending, record } = yield* loadAccountChoice(request.headers["cookie"]);
         const tokens = yield* store
-          .listWorkspaceTokens(record.workspaceId, "social")
-          .pipe(Effect.mapError(() => pagesUnavailable));
+          .listWorkspaceTokens(record.workspaceId, pending.kind)
+          .pipe(Effect.mapError(() => accountsUnavailable));
         const isConnected = (externalAccountId: string): boolean =>
           tokens.some(
-            (token) => token.platform === platform && token.externalAccountId === externalAccountId,
+            (token) =>
+              token.platform === pending.provider && token.externalAccountId === externalAccountId,
           );
 
         return HttpServerResponse.jsonUnsafe({
-          cancelUrl: appendRedirectQuery(record.redirectAfter, { oauth_error: "access_denied" }),
-          pages: candidates.map(({ displayName, externalAccountId, handle }) => ({
-            connected: isConnected(externalAccountId),
-            displayName,
-            externalAccountId,
-            handle,
+          accounts: pending.candidates.map((candidate) => ({
+            connected: isConnected(candidate.externalAccountId),
+            detail: "handle" in candidate ? candidate.handle : candidate.externalAccountId,
+            displayName: candidate.displayName,
+            externalAccountId: candidate.externalAccountId,
           })),
-          platform,
+          cancelUrl: appendRedirectQuery(record.redirectAfter, { oauth_error: "access_denied" }),
+          provider: pending.provider,
         });
       }).pipe(Effect.catch((response) => Effect.succeed(response))),
     );
 
-    yield* router.add("POST", "/api/oauth/social/choice", (request) =>
-      Effect.gen(function* () {
-        const { externalAccountId } = yield* readBoundedJsonBody(request, ChoosePageBodySchema);
-        const { candidates, grant, platform, record } = yield* loadPageChoice(
-          request.headers["cookie"],
-        );
-        const profile = candidates.find(
+    /** Connects the picked account, or answers `null` when the sign-in doesn't reach it. */
+    const finishChoice = (
+      pending: PendingAccountChoice,
+      externalAccountId: string,
+    ):
+      | ((
+          oauthState: OAuthConnectStateRecord,
+        ) => ReturnType<typeof finishAdConnection | typeof finishSocialConnection>)
+      | null => {
+      if (pending.kind === "ad") {
+        const profile = pending.candidates.find(
           (candidate) => candidate.externalAccountId === externalAccountId,
         );
-        if (profile === undefined) {
+
+        return profile === undefined
+          ? null
+          : (oauthState) =>
+              finishAdConnection({
+                grant: pending.grant,
+                network: pending.provider,
+                oauthState,
+                profile,
+              });
+      }
+
+      const profile = pending.candidates.find(
+        (candidate) => candidate.externalAccountId === externalAccountId,
+      );
+
+      return profile === undefined
+        ? null
+        : (oauthState) =>
+            finishSocialConnection({
+              grant: pending.grant,
+              oauthState,
+              platform: pending.provider,
+              profile,
+            });
+    };
+
+    yield* router.add("POST", "/api/oauth/choice", (request) =>
+      Effect.gen(function* () {
+        const { externalAccountId } = yield* readBoundedJsonBody(request, ChooseAccountBodySchema);
+        const { pending, record } = yield* loadAccountChoice(request.headers["cookie"]);
+        const finish = finishChoice(pending, externalAccountId);
+        if (finish === null) {
           return HttpServerResponse.jsonUnsafe(
-            { error: "This Page isn't part of your sign-in" },
+            { error: "This account isn't part of your sign-in" },
             { status: 400 },
           );
         }
 
-        // Two clicks, or two tabs, connect one Page.
+        // Two clicks, or two tabs, connect one account.
         const oauthState = yield* consumeCallbackState(store, record.state, {
-          kind: "social",
-          provider: platform,
+          kind: pending.kind,
+          provider: pending.provider,
         });
         if (oauthState === null) {
-          return pageChoiceExpired;
+          return accountChoiceExpired;
         }
 
-        const finished = yield* finishSocialConnection({
-          grant,
-          oauthState,
-          platform,
-          profile,
-        }).pipe(Effect.catch((response) => Effect.succeed(response)));
+        const finished = yield* finish(oauthState).pipe(
+          Effect.catch((response) => Effect.succeed(response)),
+        );
         const redirectUrl = finished.headers["location"];
 
         return redirectUrl === undefined
@@ -3103,7 +3299,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
         }
         const { accessToken, expiresAtMs, refreshToken, tiktokAdvertiserIds } = tokenOutcome;
 
-        const profileOutcome = yield* resolveAdCallbackProfile({
+        const profileOutcome = yield* resolveAdCallbackProfiles({
           accessToken,
           config,
           network,
@@ -3128,159 +3324,12 @@ export const OAuthConnectRoutes = HttpRouter.use(
             ),
           );
         }
-        const profile = profileOutcome.success;
+        const candidates = profileOutcome.success;
+        const grant: AdGrant = { accessToken, expiresAtMs, refreshToken, tiktokAdvertiserIds };
 
-        const refusal = yield* findFlowRefusal(store, oauthState);
-        if (refusal !== null) {
-          return yield* redirectOAuthFailure({
-            ...refusal,
-            kind: "ad",
-            provider: network,
-            redirectAfter: oauthState.redirectAfter,
-            respond: withClearedStateCookie,
-          });
-        }
-
-        const sysHeaders = yield* auth.internalSystemHeaders("ad-oauth-callback");
-
-        const visitorRedemption = yield* validateAndRedeemConnectVisitor({
-          connectedLabel: `${network}:${profile.displayName}`,
-          connectTokenHash: oauthState.connectTokenHash,
-          kind: "ad",
-          nowMs,
-          peal,
-          provider: network,
-          store,
-          sysHeaders,
-        });
-        if (!visitorRedemption.ok) {
-          return yield* redirectOAuthFailure({
-            ...visitorRedemption.refusal,
-            kind: "ad",
-            provider: network,
-            redirectAfter: oauthState.redirectAfter,
-            respond: withClearedStateCookie,
-          });
-        }
-
-        const { adAccountId, connected } = yield* settleClaimedSession(
-          { session: visitorRedemption.session, store, workspaceId: oauthState.workspaceId },
-          Effect.gen(function* () {
-            // An account the workspace already has keeps its adAccountId, so reconnecting preserves
-            // accumulated monthly spend ceilings and existing references.
-            const connected = yield* vault
-              .connectAdCredential({
-                accountRefId: `ad_${network}_${randomTokenHex(6)}`,
-                credentials: {
-                  accessToken: Redacted.make(accessToken),
-                  ...(profile.currency !== undefined ? { currency: profile.currency } : {}),
-                  externalAccountId: profile.externalAccountId,
-                },
-                expiresAtMs,
-                network,
-                providerUserId: profile.providerUserId ?? null,
-                refreshToken: refreshToken !== null ? Redacted.make(refreshToken) : null,
-                workspaceId: oauthState.workspaceId,
-              })
-              .pipe(
-                Effect.mapError((error) =>
-                  withClearedStateCookie(
-                    HttpServerResponse.jsonUnsafe({ error: error.reason }, { status: 500 }),
-                  ),
-                ),
-              );
-            const adAccountId = AdAccountId.make(connected.record.accountRefId);
-
-            if (network === "tiktok") {
-              yield* repairTikTokSiblingTokens({
-                accessToken,
-                advertiserIds: tiktokAdvertiserIds,
-                connectedAccountRefId: adAccountId,
-                publicHttp,
-                vault,
-                workspaceId: oauthState.workspaceId,
-              });
-            }
-
-            const connectOutcome = yield* peal
-              .ConnectAdAccount(
-                new ConnectAdAccount({
-                  adAccountId,
-                  ...(profile.currency !== undefined ? { currency: profile.currency } : {}),
-                  defaultAttributionWindow: AD_DEFAULT_ATTRIBUTION_WINDOW[network],
-                  displayName: profile.displayName,
-                  externalAccountId: profile.externalAccountId,
-                  network,
-                  vaultRef: `vault:${oauthState.workspaceId}:${adAccountId}`,
-                  workspaceId: WorkspaceId.make(oauthState.workspaceId),
-                }),
-                { headers: sysHeaders },
-              )
-              .pipe(Effect.result);
-
-            if (Result.isFailure(connectOutcome)) {
-              const errorCode =
-                connectOutcome.failure._tag === "WorkspaceListFull"
-                  ? "ad_account_limit_reached"
-                  : "connect_failed";
-              yield* rollbackAdCredentialAndRevokeIfNeeded({
-                accessToken,
-                config,
-                connected,
-                errorCode,
-                network,
-                publicHttp,
-                store,
-                vault,
-              });
-
-              return yield* Effect.fail(
-                withClearedStateCookie(
-                  HttpServerResponse.redirect(
-                    appendRedirectQuery(oauthState.redirectAfter, { oauth_error: errorCode }),
-                    { status: 302 },
-                  ),
-                ),
-              );
-            }
-
-            return { adAccountId, connected };
-          }),
-        );
-
-        yield* recordOwnerAudit({
-          action: "connection.ads.connected",
-          category: "workspace",
-          metadata: {
-            adAccountId,
-            externalAccountId: profile.externalAccountId,
-            network,
-            reconnected: connected.previous !== null,
-          },
-          store,
-          targetId: adAccountId,
-          userId: "ad-oauth-callback",
-          workspaceId: oauthState.workspaceId,
-        });
-
-        if (Option.isSome(maybePostHog)) {
-          yield* maybePostHog.value.capture({
-            distinctId: oauthState.workspaceId,
-            event: "ad_account_connected",
-            properties: {
-              network,
-              via: oauthState.connectTokenHash !== null ? "connect_link" : "oauth",
-            },
-            workspaceId: WorkspaceId.make(oauthState.workspaceId),
-          });
-        }
-
-        return withClearedStateCookie(
-          redirectAfterOAuthConnected(oauthState.redirectAfter, {
-            accountId: adAccountId,
-            connected: network,
-          }),
-        );
+        return yield* candidates.length > 1
+          ? askWhichAccount(oauthState, { candidates, grant, kind: "ad", provider: network })
+          : finishAdConnection({ grant, network, oauthState, profile: candidates[0] });
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
         // A closed tab must not leave a credential without its account, or a claimed connect session.

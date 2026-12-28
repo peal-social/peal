@@ -26,6 +26,7 @@ import {
   syncSnapshotWorkspace,
 } from "./app/AppHelpers.ts";
 import { keepFocusOnPage, revealActiveSettingsLink } from "./app/FocusKeeper.ts";
+import { accountChoiceHandlers, accountChoiceSubscription } from "./app/handlers/accountChoice.ts";
 import { adsHandlers } from "./app/handlers/ads.ts";
 import { authHandlers } from "./app/handlers/auth.ts";
 import { chromeHandlers } from "./app/handlers/chrome.ts";
@@ -33,7 +34,6 @@ import { connectionsHandlers } from "./app/handlers/connections.ts";
 import { enterpriseHandlers } from "./app/handlers/enterprise.ts";
 import { mediaHandlers } from "./app/handlers/media.ts";
 import { oauthGrantHandlers, oauthSubscriptions } from "./app/handlers/oauthGrants.ts";
-import { pageChoiceHandlers, pageChoiceSubscription } from "./app/handlers/pageChoice.ts";
 import {
   analyticsUserIdOf,
   effectiveAnalyticsConsentOf,
@@ -49,7 +49,7 @@ import {
   makeSessionHydrateCommand,
   loadPublicReviewCmd,
   mapPublicConnectPayload,
-  PageChoiceState,
+  AccountChoiceState,
   readBrowserSearchParams,
   readSignInReply,
   readInitialSystemDark,
@@ -299,7 +299,7 @@ export const App = Html.component({
       pendingMfaBackupCodes: [],
       pendingMfaTotpUri: "",
       pendingOAuthQuery,
-      pageChoice: PageChoiceState.LoadingPages(),
+      accountChoice: AccountChoiceState.LoadingAccounts(),
       pinnedMediaAssetId: null,
       pinnedPublishPostId: null,
       publicConnect:
@@ -383,7 +383,7 @@ export const App = Html.component({
     const isPublicVisitorRoute =
       initialRoute._tag === "Review" ||
       initialRoute._tag === "Connect" ||
-      initialRoute._tag === "ChoosePage";
+      initialRoute._tag === "ChooseAccount";
     if (liveBrowser && !demoMode && !isPublicVisitorRoute) {
       startupCommands.push(makeSessionHydrateCommand(initialModel.sessionEpoch));
     }
@@ -470,7 +470,7 @@ export const App = Html.component({
         Subscription.make("postHog", analyticsUserId, () => postHogWhileGranted),
       keyboardSubscriptionFor(model),
       ...oauthSubscriptions(model),
-      pageChoiceSubscription(model),
+      accountChoiceSubscription(model),
     ];
   },
   update: {
@@ -481,7 +481,7 @@ export const App = Html.component({
     ...enterpriseHandlers,
     ...mediaHandlers,
     ...oauthGrantHandlers,
-    ...pageChoiceHandlers,
+    ...accountChoiceHandlers,
     ...privacyHandlers,
     ...publishHandlers,
     ...workspaceHandlers,

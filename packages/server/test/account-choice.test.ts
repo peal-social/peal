@@ -16,19 +16,19 @@ import {
   startOAuthFlow,
 } from "./connection-harness.ts";
 
-const CHOICE_PATH = "/api/oauth/social/choice";
+const CHOICE_PATH = "/api/oauth/choice";
 
 const ChoiceResponse = Schema.Struct({
-  cancelUrl: Schema.String,
-  pages: Schema.Array(
+  accounts: Schema.Array(
     Schema.Struct({
       connected: Schema.Boolean,
+      detail: Schema.String,
       displayName: Schema.String,
       externalAccountId: Schema.String,
-      handle: Schema.String,
     }),
   ),
-  platform: Schema.String,
+  cancelUrl: Schema.String,
+  provider: Schema.String,
 });
 
 const ChosenResponse = Schema.Struct({ redirectUrl: Schema.String });
@@ -88,26 +88,26 @@ const fakeLinkedIn = (request: HttpClientRequest.HttpClientRequest): FakeHttpRep
 };
 
 /** Signs in at the network and comes back. Returns the cookie that opens the choice. */
-const signInWithSeveralPages = (
+const signInWithSeveralAccounts = (
   request: Harness["req"],
   {
     ownerHeaders,
-    platform,
+    path,
     workspaceId,
   }: {
     readonly ownerHeaders: Readonly<Record<string, string>>;
-    readonly platform: "facebook" | "linkedin";
+    readonly path: "ads/google" | "ads/meta" | "social/facebook" | "social/linkedin";
     readonly workspaceId: WorkspaceId;
   },
 ) =>
   Effect.gen(function* () {
     const started = yield* startOAuthFlow(
       request,
-      `/api/oauth/${workspaceId}/social/${platform}/start`,
+      `/api/oauth/${workspaceId}/${path}/start`,
       ownerHeaders,
     );
     const response = yield* request(
-      `/api/oauth/social/${platform}/callback?code=signed_in&state=${started.state}`,
+      `/api/oauth/${path}/callback?code=signed_in&state=${started.state}`,
       { headers: { cookie: started.cookie } },
     );
     expect(response.status).toBe(302);
@@ -119,15 +119,15 @@ const signInWithSeveralPages = (
     };
   });
 
-const listPages = (request: Harness["req"], cookie: string) =>
+const listAccounts = (request: Harness["req"], cookie: string) =>
   request(CHOICE_PATH, { headers: { cookie } }).pipe(Effect.flatMap(readJson(ChoiceResponse)));
 
 const choose = (
   request: Harness["req"],
-  { cookie, page }: { readonly cookie: string; readonly page: string },
+  { accountId, cookie }: { readonly accountId: string; readonly cookie: string },
 ) =>
   request(CHOICE_PATH, {
-    body: JSON.stringify({ externalAccountId: page }),
+    body: JSON.stringify({ externalAccountId: accountId }),
     headers: {
       "content-type": "application/json",
       cookie,
@@ -136,7 +136,7 @@ const choose = (
     method: "POST",
   });
 
-describe("a sign-in that reaches several Pages", () => {
+describe("a sign-in that reaches several accounts", () => {
   it.live("connects the Page that was picked, with that Page's own token, once", () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -154,9 +154,9 @@ describe("a sign-in that reaches several Pages", () => {
             workspaceId,
           });
           yield* runtime.control.drain;
-          const { cookie } = yield* signInWithSeveralPages(req, {
+          const { cookie } = yield* signInWithSeveralAccounts(req, {
             ownerHeaders,
-            platform: "facebook",
+            path: "social/facebook",
             workspaceId,
           });
 
@@ -166,13 +166,16 @@ describe("a sign-in that reaches several Pages", () => {
           expect(pending?.codeVerifier).toMatch(/^v1:/u);
           expect(pending?.codeVerifier).not.toContain("southstar_token");
 
-          const listed = yield* listPages(req, cookie);
-          expect(listed.pages.map((page) => page.externalAccountId)).toEqual(["page_1", "page_2"]);
+          const listed = yield* listAccounts(req, cookie);
+          expect(listed.accounts.map((account) => account.externalAccountId)).toEqual([
+            "page_1",
+            "page_2",
+          ]);
 
-          const notMine = yield* choose(req, { cookie, page: "page_3" });
+          const notMine = yield* choose(req, { accountId: "page_3", cookie });
           expect(notMine.status).toBe(400);
 
-          const chosen = yield* choose(req, { cookie, page: "page_2" }).pipe(
+          const chosen = yield* choose(req, { accountId: "page_2", cookie }).pipe(
             Effect.flatMap(readJson(ChosenResponse)),
           );
           const accountId = new URL(chosen.redirectUrl).searchParams.get("accountId") ?? "";
@@ -183,19 +186,19 @@ describe("a sign-in that reaches several Pages", () => {
           expect(stored.credentials.externalAccountId).toBe("page_2");
           expect(Redacted.value(stored.credentials.accessToken)).toBe("southstar_token");
 
-          const again = yield* choose(req, { cookie, page: "page_1" });
+          const again = yield* choose(req, { accountId: "page_1", cookie });
           expect(again.status).toBe(404);
           const connected = yield* store.countWorkspaceTokens(workspaceId, "social");
           expect(connected).toBe(1);
 
           yield* runtime.control.drain;
-          const next = yield* signInWithSeveralPages(req, {
+          const next = yield* signInWithSeveralAccounts(req, {
             ownerHeaders,
-            platform: "facebook",
+            path: "social/facebook",
             workspaceId,
           });
-          const relisted = yield* listPages(req, next.cookie);
-          expect(relisted.pages.map((page) => page.connected)).toEqual([false, true]);
+          const relisted = yield* listAccounts(req, next.cookie);
+          expect(relisted.accounts.map((account) => account.connected)).toEqual([false, true]);
         }).pipe(Effect.provide(sharedLayer));
       }),
     ),
@@ -219,9 +222,9 @@ describe("a sign-in that reaches several Pages", () => {
             workspaceId,
           });
           yield* runtime.control.drain;
-          const { cookie, signInCookie } = yield* signInWithSeveralPages(req, {
+          const { cookie, signInCookie } = yield* signInWithSeveralAccounts(req, {
             ownerHeaders,
-            platform: "linkedin",
+            path: "social/linkedin",
             workspaceId,
           });
 
@@ -230,19 +233,19 @@ describe("a sign-in that reaches several Pages", () => {
           const usedSignIn = yield* req(CHOICE_PATH, { headers: { cookie: signInCookie } });
           expect(usedSignIn.status).toBe(404);
 
-          const listed = yield* listPages(req, cookie);
-          expect(listed.pages).toEqual([
+          const listed = yield* listAccounts(req, cookie);
+          expect(listed.accounts).toEqual([
             {
               connected: false,
+              detail: "@northstar",
               displayName: "Northstar",
               externalAccountId: "urn:li:organization:101",
-              handle: "@northstar",
             },
             {
               connected: false,
+              detail: "@southstar",
               displayName: "Southstar",
               externalAccountId: "urn:li:organization:202",
-              handle: "@southstar",
             },
           ]);
         }).pipe(Effect.provide(sharedLayer));
@@ -266,14 +269,14 @@ describe("a sign-in that reaches several Pages", () => {
             workspaceId,
           });
           yield* runtime.control.drain;
-          const { cookie } = yield* signInWithSeveralPages(req, {
+          const { cookie } = yield* signInWithSeveralAccounts(req, {
             ownerHeaders,
-            platform: "facebook",
+            path: "social/facebook",
             workspaceId,
           });
           yield* store.deleteMembership(workspaceId, ownerId);
 
-          const chosen = yield* choose(req, { cookie, page: "page_1" }).pipe(
+          const chosen = yield* choose(req, { accountId: "page_1", cookie }).pipe(
             Effect.flatMap(readJson(ChosenResponse)),
           );
           expect(new URL(chosen.redirectUrl).searchParams.get("oauth_error")).toBe(
@@ -285,4 +288,86 @@ describe("a sign-in that reaches several Pages", () => {
       }),
     ),
   );
+
+  const adNetworks = [
+    {
+      config: metaConfig,
+      network: "meta",
+      onOutbound: (request: HttpClientRequest.HttpClientRequest) =>
+        new URL(request.url).pathname.endsWith("/me/adaccounts")
+          ? jsonReply({
+              data: [
+                { account_id: "11", currency: "USD", id: "act_11", name: "Northstar" },
+                { account_id: "22", currency: "EUR", id: "act_22", name: "Southstar" },
+              ],
+            })
+          : jsonReply({ access_token: "ads_token", id: "meta_user" }),
+    },
+    {
+      config: {
+        googleAdsClientId: Option.some("google_ads"),
+        googleAdsClientSecret: Option.some(Redacted.make("google_ads_secret")),
+      },
+      network: "google",
+      onOutbound: (request: HttpClientRequest.HttpClientRequest) => {
+        const { pathname } = new URL(request.url);
+        if (pathname.endsWith("customers:listAccessibleCustomers")) {
+          return jsonReply({ resourceNames: ["customers/11", "customers/22"] });
+        }
+
+        return pathname.endsWith("googleAds:search")
+          ? jsonReply({
+              results: [
+                {
+                  customer: pathname.includes("/customers/11/")
+                    ? { currencyCode: "USD", descriptiveName: "Northstar" }
+                    : { currencyCode: "EUR", descriptiveName: "Southstar" },
+                },
+              ],
+            })
+          : jsonReply({ access_token: "ads_token", refresh_token: "ads_refresh" });
+      },
+    },
+  ] as const;
+
+  for (const { config, network, onOutbound } of adNetworks) {
+    it.live(`connects the ${network} ad account that was picked, in its own currency`, () =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const workspaceId = WorkspaceId.make(`ws_choice_ads_${network}`);
+          const { req, runtime, sharedLayer } = yield* makeConnectionHarness({
+            config,
+            onOutbound,
+          });
+
+          yield* Effect.gen(function* () {
+            const vault = yield* TokenVault;
+            const { ownerHeaders } = yield* seedConnectionWorkspace({
+              prefix: `choiceads${network}`,
+              workspaceId,
+            });
+            yield* runtime.control.drain;
+            const { cookie } = yield* signInWithSeveralAccounts(req, {
+              ownerHeaders,
+              path: `ads/${network}`,
+              workspaceId,
+            });
+
+            const listed = yield* listAccounts(req, cookie);
+            expect(listed.accounts.map((account) => account.displayName)).toEqual([
+              "Northstar",
+              "Southstar",
+            ]);
+
+            const chosen = yield* choose(req, { accountId: "22", cookie }).pipe(
+              Effect.flatMap(readJson(ChosenResponse)),
+            );
+            const accountId = new URL(chosen.redirectUrl).searchParams.get("accountId") ?? "";
+            const stored = yield* vault.getAdCredential(accountId, { network, workspaceId });
+            expect(stored.credentials).toMatchObject({ currency: "EUR", externalAccountId: "22" });
+          }).pipe(Effect.provide(sharedLayer));
+        }),
+      ),
+    );
+  }
 });

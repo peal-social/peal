@@ -9,7 +9,7 @@ export type PublishViewMode = typeof PublishViewMode.Type;
  * workspace-scoped control plane (`/:workspace/*`), explicit `/demo` sandbox,
  * standalone account settings (`/account/settings/*`), onboarding (`/onboarding/welcome`),
  * team invites (`/invite/:slug`), auth/OAuth 2.1 consent, zero-login links, and the choice between
- * the Pages of one sign-in (`/oauth/choose`).
+ * the accounts of one sign-in (`/oauth/choose`).
  */
 export const AppRoute = Route.union({
   AccountSettings: Route.make("/account/settings"),
@@ -22,7 +22,7 @@ export const AppRoute = Route.union({
   Analytics: Route.make("/:workspace/analytics", {
     params: { workspace: Schema.String },
   }),
-  ChoosePage: Route.make("/oauth/choose"),
+  ChooseAccount: Route.make("/oauth/choose"),
   Connect: Route.make("/connect/:token", {
     params: { token: Schema.String },
   }),

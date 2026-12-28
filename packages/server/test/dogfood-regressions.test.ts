@@ -16,7 +16,7 @@ import { AdCredentialStoreVaultLive, TokenVaultLive } from "../src/auth/TokenVau
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
-import { resolveAdAccountProfile } from "../src/http/oauth/profiles.ts";
+import { resolveAdAccountProfiles } from "../src/http/oauth/profiles.ts";
 import { normalizeHttpRoute, PealFullServerRoutes } from "../src/http/PealHttpServer.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageLive } from "../src/media/MediaStorage.ts";
@@ -418,7 +418,7 @@ describe("Production dogfooding regressions", () => {
           ),
         );
 
-        const outcome = yield* resolveAdAccountProfile(
+        const outcome = yield* resolveAdAccountProfiles(
           fakePublicHttp,
           "meta",
           "expired-token",

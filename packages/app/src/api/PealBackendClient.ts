@@ -103,21 +103,22 @@ export const OAuthConsentDetailsSchema = Schema.Struct({
   workspaceIds: Schema.Array(Schema.String),
 });
 
-/** The Pages one sign-in reached, for the person to pick which to connect. */
-export const PageChoiceSchema = Schema.Struct({
-  cancelUrl: Schema.String,
-  pages: Schema.Array(
+/** The accounts one sign-in reached, for the person to pick which to connect. */
+export const AccountChoiceSchema = Schema.Struct({
+  accounts: Schema.Array(
     Schema.Struct({
       connected: Schema.Boolean,
+      /** The handle, or the ID of an ad account. */
+      detail: Schema.String,
       displayName: Schema.String,
       externalAccountId: Schema.String,
-      handle: Schema.String,
     }),
   ),
-  platform: SocialPlatform,
+  cancelUrl: Schema.String,
+  provider: Schema.Literals(["facebook", "google", "instagram", "linkedin", "meta"]),
 });
 
-export type PageChoice = typeof PageChoiceSchema.Type;
+export type AccountChoice = typeof AccountChoiceSchema.Type;
 
 export type OAuthConsentDetails = typeof OAuthConsentDetailsSchema.Type;
 
@@ -1599,23 +1600,23 @@ export const submitOAuthConsentRemote = ({
     RedirectUrlResponseSchema,
   );
 
-const PAGE_CHOICE_PATH = "/api/oauth/social/choice";
+const ACCOUNT_CHOICE_PATH = "/api/oauth/choice";
 
 /** Opens a page of its own, so it first has to learn where the API is. */
-export const fetchPageChoiceRemote = async (): Promise<RemoteResult<PageChoice>> => {
+export const fetchAccountChoiceRemote = async (): Promise<RemoteResult<AccountChoice>> => {
   await bootRuntimeConfig();
 
   return await runBrowserRequestResult(
-    () => HttpClientRequest.get(apiUrl(PAGE_CHOICE_PATH)),
-    PageChoiceSchema,
+    () => HttpClientRequest.get(apiUrl(ACCOUNT_CHOICE_PATH)),
+    AccountChoiceSchema,
   );
 };
 
-export const connectPageRemote = (
+export const connectChosenAccountRemote = (
   externalAccountId: string,
 ): Promise<RemoteResult<{ readonly redirectUrl: string }>> =>
   postAuthJson(
-    PAGE_CHOICE_PATH,
+    ACCOUNT_CHOICE_PATH,
     { externalAccountId },
     Schema.Struct({ redirectUrl: Schema.String }),
   );

@@ -853,7 +853,7 @@ describe("the web app on the real server", () => {
         const { play, settle } = yield* stack.openApp(
           owner,
           path,
-          AppRoute.ChoosePage()
+          AppRoute.ChooseAccount()
         );
 
         yield* play.click(button("Connect: Acme Lyon @acmelyon"));
