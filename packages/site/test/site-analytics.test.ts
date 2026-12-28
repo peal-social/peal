@@ -73,6 +73,14 @@ await mock.module("posthog-js", () => ({
           $current_url:
             "https://peal.social/pricing?email=ada@example.com&gclid=synthetic#plans",
           $referrer: "$direct",
+          $web_vitals_FCP_event: {
+            entries: [
+              { url: "https://peal.social/pricing?email=ada@example.com" },
+            ],
+            navigationURL:
+              "https://peal.social/pricing?email=ada@example.com&gclid=synthetic",
+            value: 236,
+          },
         },
         { send_instantly: true }
       );
@@ -360,6 +368,11 @@ describe("a visitor who takes back their answer about analytics", () => {
     expect(initialEvents[0]?.properties).toStrictEqual({
       $current_url: "https://peal.social/pricing",
       $referrer: "$direct",
+      $web_vitals_FCP_event: {
+        entries: [{ url: "https://peal.social/pricing" }],
+        navigationURL: "https://peal.social/pricing",
+        value: 236,
+      },
     });
     expect(config.mask_personal_data_properties).toBe(true);
 

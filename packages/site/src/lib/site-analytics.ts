@@ -1,5 +1,5 @@
 import * as Predicate from "effect/Predicate";
-import type { CaptureResult, Properties } from "posthog-js";
+import type { CaptureResult, JsonType, Properties } from "posthog-js";
 
 import type { AnalyticsChoice } from "./analytics-choice.ts";
 import {
@@ -229,14 +229,36 @@ export const forgetAnalytics = async (): Promise<void> => {
   await deleteCookies();
 };
 
+/** Events can hold an address at any depth: page-speed events repeat it one level down. */
+const withoutUrlQuery = (value: JsonType): JsonType => {
+  if (Predicate.isString(value)) {
+    return /^https?:\/\//iu.test(value)
+      ? value.replace(/[?#].*$/su, "")
+      : value;
+  }
+
+  if (Array.isArray(value)) {
+    return value.map(withoutUrlQuery);
+  }
+
+  return Predicate.isObject(value)
+    ? Object.fromEntries(
+        Object.entries(value).map(([name, nested]) => [
+          name,
+          withoutUrlQuery(nested),
+        ])
+      )
+    : value;
+};
+
 /** A link can carry an email address or an ad click ID after its `?`. The page is all we count. */
-const withoutUrlQueries = (properties: Properties): Properties =>
+const withoutUrlQueries = (
+  properties: Readonly<Record<string, JsonType>>
+): Properties =>
   Object.fromEntries(
     Object.entries(properties).map(([name, value]) => [
       name,
-      Predicate.isString(value) && /^https?:\/\//iu.test(value)
-        ? value.replace(/[?#].*$/su, "")
-        : value,
+      withoutUrlQuery(value),
     ])
   );
 
