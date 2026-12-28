@@ -60,6 +60,8 @@ jobs:
       contents: read
       packages: write
     outputs:
+      backup_digest_amd64: ${{ steps.backup.outputs.digest_amd64 }}
+      backup_digest_arm64: ${{ steps.backup.outputs.digest_arm64 }}
       digest_amd64: ${{ steps.build.outputs.digest_amd64 }}
       digest_arm64: ${{ steps.build.outputs.digest_arm64 }}
     steps:
@@ -134,6 +136,43 @@ jobs:
           digest="$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/image.json")"
           echo "digest_${ARCH}=${digest}" >> "$GITHUB_OUTPUT"
 
+      # Peal Cloud's backup container. Deploys used to build it on the server, twice each time.
+      # Its tag names the commit, which is how deploy.yml finds the one that fits a server image.
+      - id: backup
+        name: Build and push backup image (${{ matrix.arch }})
+        env:
+          ARCH: ${{ matrix.arch }}
+          GIT_SHA: ${{ github.sha }}
+          PLATFORM: ${{ matrix.platform }}
+          SERVER_DIGEST: ${{ matrix.arch == 'amd64' && steps.build.outputs.digest_amd64 || steps.build.outputs.digest_arm64 }}
+        run: |
+          repo="ghcr.io/peal-social/peal"
+          if ! printf '%s' "$SERVER_DIGEST" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+            echo "The server build reported no valid image digest: ${SERVER_DIGEST}" >&2
+            exit 1
+          fi
+          postgres_image="$(awk '/^[[:space:]]*image:[[:space:]]*postgres:18@sha256:/ { print $2; exit }' docker-compose.yaml)"
+          if [ -z "$postgres_image" ]; then
+            echo "Found no pinned postgres:18 image in docker-compose.yaml" >&2
+            exit 1
+          fi
+
+          docker buildx build \
+            --platform "$PLATFORM" \
+            --push \
+            --no-cache \
+            --metadata-file "$RUNNER_TEMP/backup-image.json" \
+            --build-arg "PEAL_SERVER_IMAGE=${repo}@${SERVER_DIGEST}" \
+            --build-arg "POSTGRES_IMAGE=${postgres_image}" \
+            --label "org.opencontainers.image.title=Peal backup" \
+            --label "org.opencontainers.image.source=https://github.com/peal-social/peal" \
+            --label "org.opencontainers.image.revision=${GIT_SHA}" \
+            -t "${repo}:backup-sha-$(printf '%s' "$GIT_SHA" | cut -c1-12)-${ARCH}" \
+            packages/stacks/docker/postgres-backup
+
+          digest="$(jq -r '."containerimage.digest"' "$RUNNER_TEMP/backup-image.json")"
+          echo "digest_${ARCH}=${digest}" >> "$GITHUB_OUTPUT"
+
   merge:
     if: github.repository == 'peal-social/peal' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: [build]
@@ -160,6 +199,8 @@ jobs:
       - id: manifest
         name: Create multi-arch OCI manifest index
         env:
+          BACKUP_DIGEST_AMD64: ${{ needs.build.outputs.backup_digest_amd64 }}
+          BACKUP_DIGEST_ARM64: ${{ needs.build.outputs.backup_digest_arm64 }}
           DIGEST_AMD64: ${{ needs.build.outputs.digest_amd64 }}
           DIGEST_ARM64: ${{ needs.build.outputs.digest_arm64 }}
           EVENT_NAME: ${{ github.event_name }}
@@ -202,35 +243,47 @@ jobs:
           if [ "$tag_latest" = "true" ]; then
             tags+=(-t "${repo}:latest")
           fi
-          # Name both images by the digest their build reported: another workflow can move a tag.
-          for digest in "$DIGEST_AMD64" "$DIGEST_ARM64"; do
-            if ! printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
-              echo "A build reported no valid image digest: ${digest}" >&2
-              exit 1
-            fi
-          done
-          docker buildx imagetools create "${tags[@]}" \
-            "${repo}@${DIGEST_AMD64}" \
-            "${repo}@${DIGEST_ARM64}"
-
-          digest="$(docker buildx imagetools inspect "${repo}:${version}" --format '{{.Manifest.Digest}}')"
-          if ! printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
-            echo "Failed to resolve valid multi-arch manifest digest: ${digest}" >&2
-            exit 1
-          fi
 
           manifests_of() {
             for ref in "$@"; do
               docker buildx imagetools inspect --raw "${repo}@${ref}" | jq -r '.manifests[].digest'
             done | sort
           }
-          built="$(manifests_of "$DIGEST_AMD64" "$DIGEST_ARM64")"
-          if [ -z "$built" ] || [ "$(manifests_of "$digest")" != "$built" ]; then
-            echo "::error title=Image changed after the build::${repo}:${version} does not hold the two images this run built." >&2
-            exit 1
-          fi
+
+          # Merges the images of both architectures under the given tags, and sets `digest`.
+          publish_index() {
+            local tag="$1" amd64="$2" arm64="$3" built
+            shift 3
+            # Name both images by the digest their build reported: another workflow can move a tag.
+            for digest in "$amd64" "$arm64"; do
+              if ! printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+                echo "A build reported no valid image digest: ${digest}" >&2
+                exit 1
+              fi
+            done
+            docker buildx imagetools create "$@" "${repo}@${amd64}" "${repo}@${arm64}"
+
+            digest="$(docker buildx imagetools inspect "${repo}:${tag}" --format '{{.Manifest.Digest}}')"
+            if ! printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+              echo "Failed to resolve valid multi-arch manifest digest: ${digest}" >&2
+              exit 1
+            fi
+
+            built="$(manifests_of "$amd64" "$arm64")"
+            if [ -z "$built" ] || [ "$(manifests_of "$digest")" != "$built" ]; then
+              echo "::error title=Image changed after the build::${repo}:${tag} does not hold the two images this run built." >&2
+              exit 1
+            fi
+          }
+
+          # The backup image goes first: a deploy starts as soon as it finds the server image.
+          backup_tag="backup-sha-$(printf '%s' "$GIT_SHA" | cut -c1-12)"
+          publish_index "$backup_tag" "$BACKUP_DIGEST_AMD64" "$BACKUP_DIGEST_ARM64" -t "${repo}:${backup_tag}"
+          backup_digest="$digest"
+          publish_index "$version" "$DIGEST_AMD64" "$DIGEST_ARM64" "${tags[@]}"
           image_digest="${repo}@${digest}"
           {
+            echo "backup_digest=${backup_digest}"
             echo "digest=${digest}"
             echo "image_digest=${image_digest}"
             echo "version=${version}"
@@ -241,7 +294,15 @@ jobs:
             echo "- **Tag:** \`${repo}:${version}\`"
             echo "- **Immutable Digest:** \`${image_digest}\`"
             echo "- **Updated \`:latest\`:** \`${tag_latest}\`"
+            echo "- **Backup image:** \`${repo}@${backup_digest}\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attest backup image build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/peal-social/peal
+          subject-digest: ${{ steps.manifest.outputs.backup_digest }}
+          push-to-registry: true
 
       - name: Attest multi-arch image build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

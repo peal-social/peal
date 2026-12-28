@@ -141,6 +141,9 @@ const runStep = (input: {
 
 const digestOf = (character: string) => `sha256:${character.repeat(64)}`;
 
+const imageOf = (character: string): string =>
+  `ghcr.io/peal-social/peal@${digestOf(character)}`;
+
 const PROPERTY_VALUE = "https://hooks.peal.example/synthetic-credential";
 
 /** `bun run plan:<stack>`: an update whose properties hold a credential. */
@@ -329,12 +332,64 @@ echo '{"containerimage.digest":"sha256:${"a".repeat(64)}"}' > "$RUNNER_TEMP/imag
     );
   });
 
+  it("builds the backup image from the server image it just pushed", () => {
+    const build = (serverDigest: string) =>
+      withTempDir((temp) => {
+        const run = runStep({
+          cwd: REPO_ROOT,
+          env: {
+            ARCH: "arm64",
+            GIT_SHA: "1".repeat(40),
+            PLATFORM: "linux/arm64",
+            SERVER_DIGEST: serverDigest,
+          },
+          script: scriptOf(
+            "app-images.yml",
+            "build",
+            "Build and push backup image"
+          ),
+          stubs: {
+            docker: `printf '%s' "$*" > "$RUNNER_TEMP/docker"
+echo '{"containerimage.digest":"${digestOf("b")}"}' > "$RUNNER_TEMP/backup-image.json"`,
+          },
+          temp,
+        });
+
+        return {
+          ...run,
+          args: existsSync(path.join(temp, "docker"))
+            ? readFileSync(path.join(temp, "docker"), "utf-8")
+            : "",
+        };
+      });
+
+    const built = build(digestOf("a"));
+
+    // The stack builds the image itself when none was published, on the same PostgreSQL.
+    const [postgresImage] =
+      /postgres:18@sha256:[0-9a-f]{64}/u.exec(
+        readRepoFile("packages/stacks/src/app.stack.ts")
+      ) ?? [];
+
+    expect(postgresImage).toBeDefined();
+    expect(built.args).toContain(`POSTGRES_IMAGE=${String(postgresImage)} `);
+    expect(built.args).toContain(
+      `PEAL_SERVER_IMAGE=ghcr.io/peal-social/peal@${digestOf("a")} `
+    );
+    expect(built.args).toContain("--no-cache");
+    expect(built.args).toContain(":backup-sha-111111111111-arm64 ");
+    expect(built.output).toContain(`digest_arm64=${digestOf("b")}`);
+    expect(build("").exitCode).toBe(1);
+  });
+
   it("signs only the two images its own build jobs pushed", () => {
     const merge = (publishedAmd64: string) =>
       withTempDir((temp) => {
         const run = runStep({
           cwd: temp,
           env: {
+            BACKUP_DIGEST_AMD64: digestOf("d"),
+            BACKUP_DIGEST_ARM64: digestOf("e"),
             DIGEST_AMD64: digestOf("a"),
             DIGEST_ARM64: digestOf("b"),
             EVENT_NAME: "push",
@@ -345,7 +400,11 @@ echo '{"containerimage.digest":"sha256:${"a".repeat(64)}"}' > "$RUNNER_TEMP/imag
           script: scriptOf("app-images.yml", "merge", "Create multi-arch"),
           stubs: {
             docker: `case "$*" in
-  *"imagetools create"*) printf '%s' "$*" > "$RUNNER_TEMP/create" ;;
+  *"imagetools create"*) printf '%s\\n' "$*" >> "$RUNNER_TEMP/create" ;;
+  *"--raw"*${digestOf("d")}) echo '{"manifests":[{"digest":"amd64-backup"}]}' ;;
+  *"--raw"*${digestOf("e")}) echo '{"manifests":[{"digest":"arm64-backup"}]}' ;;
+  *"--raw"*${digestOf("f")}) echo '{"manifests":[{"digest":"arm64-backup"},{"digest":"amd64-backup"}]}' ;;
+  *":backup-sha-111111111111 "*) printf '%s' ${digestOf("f")} ;;
   *"--raw"*${digestOf("a")}) echo '{"manifests":[{"digest":"amd64-image"}]}' ;;
   *"--raw"*${digestOf("b")}) echo '{"manifests":[{"digest":"arm64-image"}]}' ;;
   *"--raw"*${digestOf("c")}) echo '{"manifests":[{"digest":"arm64-image"},{"digest":"${publishedAmd64}"}]}' ;;
@@ -357,16 +416,24 @@ esac`,
 
         return {
           ...run,
-          create: readFileSync(path.join(temp, "create"), "utf-8"),
+          create: readFileSync(path.join(temp, "create"), "utf-8")
+            .trim()
+            .split("\n"),
         };
       });
 
     const published = merge("amd64-image");
 
-    expect(published.create).toEndWith(
-      `ghcr.io/peal-social/peal@${digestOf("a")} ghcr.io/peal-social/peal@${digestOf("b")}`
+    // A deploy starts once it finds the server image, so the backup image has to be there first.
+    expect(published.create).toHaveLength(2);
+    expect(published.create[0]).toEndWith(
+      `:backup-sha-111111111111 ${imageOf("d")} ${imageOf("e")}`
     );
-    expect(published.output).toContain(`digest=${digestOf("c")}`);
+    expect(published.create[1]).toEndWith(
+      `:sha-111111111111 ${imageOf("a")} ${imageOf("b")}`
+    );
+    expect(published.output).toContain(`backup_digest=${digestOf("f")}\n`);
+    expect(published.output).toContain(`\ndigest=${digestOf("c")}`);
 
     const replaced = merge("other-image");
 
@@ -475,6 +542,96 @@ done`,
       resolve({ builtFrom: earlier, digest: image, ref: "refs/heads/main" })
         .output
     ).toContain(`image_digest=${image}`);
+  });
+
+  it("deploys the backup image only when it was built from the server image's commit", () => {
+    const server = `ghcr.io/peal-social/peal@${digestOf("a")}`;
+    const commit = "1".repeat(40);
+
+    const resolve = (input: {
+      readonly backupBuiltFrom?: string;
+      readonly revision?: string;
+    }) =>
+      withTempDir((temp) =>
+        runStep({
+          cwd: temp,
+          env: {
+            BACKUP_BUILT_FROM: input.backupBuiltFrom ?? "",
+            EVENT_NAME: "workflow_dispatch",
+            GIT_REF: "refs/heads/main",
+            GIT_SHA: "3".repeat(40),
+            INPUT_IMAGE_DIGEST: server,
+            REPO: "peal-social/peal",
+            REVISION: input.revision ?? "",
+            STACK: "app",
+          },
+          script: scriptOf(
+            "deploy.yml",
+            "plan",
+            "Resolve immutable GHCR @sha256: image digest"
+          ),
+          stubs: {
+            docker: `case "$*" in
+  *"{{json .Image}}"*) echo '{"linux/amd64":{"config":{"Labels":{"org.opencontainers.image.revision":"'"$REVISION"'"}}}}' ;;
+  *":backup-sha-111111111111") [ -n "$BACKUP_BUILT_FROM" ] && echo ${digestOf("b")} ;;
+  *":backup-"*) exit 1 ;;
+  *) echo ${digestOf("a")} ;;
+esac`,
+            gh: `case "$*" in
+  *${digestOf("b")}*"--source-digest $BACKUP_BUILT_FROM") exit 0 ;;
+  *${digestOf("b")}*) exit 1 ;;
+esac`,
+            sleep: "exit 0",
+          },
+          temp,
+        })
+      );
+
+    const found = resolve({ backupBuiltFrom: commit, revision: commit });
+    expect(found.output).toContain(
+      `backup_image=ghcr.io/peal-social/peal@${digestOf("b")}\n`
+    );
+
+    // Someone moved the tag, no backup image was published, or the image has no commit.
+    for (const input of [
+      { backupBuiltFrom: "2".repeat(40), revision: commit },
+      { revision: commit },
+      {},
+    ]) {
+      const { exitCode, output } = resolve(input);
+      expect(exitCode).toBe(0);
+      expect(output).toContain(`image_digest=${server}\n`);
+      expect(output).toContain("backup_image=\n");
+    }
+  });
+
+  it("deploys the same two images to production as to staging", () => {
+    const verify = (stagingBackup: string) =>
+      withTempDir((temp) =>
+        runStep({
+          cwd: temp,
+          env: {
+            PLAN_BACKUP_IMAGE: imageOf("b"),
+            PLAN_IMAGE_DIGEST: imageOf("a"),
+            STACK: "app",
+            STAGING_BACKUP_IMAGE: stagingBackup,
+            STAGING_IMAGE_DIGEST: imageOf("a"),
+          },
+          script: scriptOf(
+            "deploy.yml",
+            "deploy-production",
+            "Verify promoted"
+          ),
+          stubs: {},
+          temp,
+        })
+      );
+
+    expect(verify(imageOf("b")).output).toContain(
+      `backup_image=${imageOf("b")}\n`
+    );
+    expect(verify(imageOf("c")).exitCode).toBe(1);
+    expect(verify("").exitCode).toBe(1);
   });
 });
 

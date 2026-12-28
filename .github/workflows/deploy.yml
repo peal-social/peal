@@ -70,6 +70,7 @@ jobs:
       stack: ${{ steps.resolve.outputs.stack }}
       target: ${{ steps.resolve.outputs.target }}
       plan_stage: ${{ steps.resolve.outputs.plan_stage }}
+      backup_image: ${{ steps.digest.outputs.backup_image }}
       image_digest: ${{ steps.digest.outputs.image_digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -160,7 +161,10 @@ jobs:
           STACK: ${{ steps.resolve.outputs.stack }}
         run: |
           if [ "$STACK" != "app" ]; then
-            echo "image_digest=" >> "$GITHUB_OUTPUT"
+            {
+              echo "backup_image="
+              echo "image_digest="
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -323,6 +327,29 @@ jobs:
           echo "Resolved immutable app image: ${resolved_digest}"
           echo "image_digest=${resolved_digest}" >> "$GITHUB_OUTPUT"
 
+          # The backup image app-images.yml built from the same commit. The label is part of the
+          # server image, whose provenance was just verified. Older images have no backup image:
+          # the stack then builds it on the server, so a rollback to them still works.
+          backup_image=""
+          revision="$(
+            docker buildx imagetools inspect "$resolved_digest" --format '{{json .Image}}' \
+              | jq -r '[.. | objects | .["org.opencontainers.image.revision"]? // empty] | unique | if length == 1 then .[0] else "" end' \
+              || true
+          )"
+          if printf '%s' "$revision" | grep -Eq '^[0-9a-f]{40}$'; then
+            backup_tag="backup-sha-$(printf '%s' "$revision" | cut -c1-12)"
+            backup_digest="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "${repo}:${backup_tag}" 2>/dev/null || true)"
+            if printf '%s' "$backup_digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+              if gh attestation verify "oci://${repo}@${backup_digest}" --repo "$REPO" --cert-identity-regex "$signer" --source-digest "$revision" >/dev/null; then
+                backup_image="${repo}@${backup_digest}"
+              else
+                echo "::warning title=Backup image not used::${repo}:${backup_tag} was not built by app-images.yml from commit ${revision}."
+              fi
+            fi
+          fi
+          echo "Backup image: ${backup_image:-none published, the server builds it}"
+          echo "backup_image=${backup_image}" >> "$GITHUB_OUTPUT"
+
       - uses: ./.github/actions/setup-peal
 
       - name: Configure SSH for remote Docker host (if provisioned)
@@ -373,6 +400,7 @@ jobs:
           META_APP_ID: ${{ vars.META_APP_ID }}
           META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
           PEAL_BACKUP_ENCRYPTION_KEY: ${{ secrets.PEAL_BACKUP_ENCRYPTION_KEY }}
+          PEAL_BACKUP_IMAGE: ${{ steps.digest.outputs.backup_image }}
           PEAL_DOCKER_SSH_HOST: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
           PEAL_EMAIL_FROM: ${{ vars.PEAL_EMAIL_FROM }}
           PEAL_ENCRYPTION_KEY: ${{ secrets.PEAL_ENCRYPTION_KEY }}
@@ -520,6 +548,7 @@ jobs:
       contents: read
       packages: read # Verify immutable GHCR image digest
     outputs:
+      backup_image: ${{ steps.verify_digest.outputs.backup_image }}
       image_digest: ${{ steps.verify_digest.outputs.image_digest }}
       deploy_url: ${{ steps.deploy.outputs.deploy_url }}
     steps:
@@ -545,11 +574,15 @@ jobs:
       - name: "Verify immutable @sha256: image digest"
         id: verify_digest
         env:
+          PLAN_BACKUP_IMAGE: ${{ needs.plan.outputs.backup_image }}
           PLAN_IMAGE_DIGEST: ${{ needs.plan.outputs.image_digest }}
           STACK: ${{ needs.plan.outputs.stack }}
         run: |
           if [ "$STACK" != "app" ]; then
-            echo "image_digest=" >> "$GITHUB_OUTPUT"
+            {
+              echo "backup_image="
+              echo "image_digest="
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -566,7 +599,10 @@ jobs:
           fi
 
           echo "Verified immutable staging image: ${PLAN_IMAGE_DIGEST}"
-          echo "image_digest=${PLAN_IMAGE_DIGEST}" >> "$GITHUB_OUTPUT"
+          {
+            echo "backup_image=${PLAN_BACKUP_IMAGE}"
+            echo "image_digest=${PLAN_IMAGE_DIGEST}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Configure SSH for staging Docker host
         id: ssh
@@ -619,6 +655,7 @@ jobs:
           META_APP_ID: ${{ vars.META_APP_ID }}
           META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
           PEAL_BACKUP_ENCRYPTION_KEY: ${{ secrets.PEAL_BACKUP_ENCRYPTION_KEY }}
+          PEAL_BACKUP_IMAGE: ${{ steps.verify_digest.outputs.backup_image }}
           PEAL_DOCKER_SSH_HOST: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
           PEAL_EMAIL_FROM: ${{ vars.PEAL_EMAIL_FROM }}
           PEAL_ENCRYPTION_KEY: ${{ secrets.PEAL_ENCRYPTION_KEY }}
@@ -831,12 +868,17 @@ jobs:
       - name: "Verify promoted immutable @sha256: digest"
         id: verify_digest
         env:
+          PLAN_BACKUP_IMAGE: ${{ needs.plan.outputs.backup_image }}
           PLAN_IMAGE_DIGEST: ${{ needs.plan.outputs.image_digest }}
           STACK: ${{ needs.plan.outputs.stack }}
+          STAGING_BACKUP_IMAGE: ${{ needs.deploy-staging.outputs.backup_image }}
           STAGING_IMAGE_DIGEST: ${{ needs.deploy-staging.outputs.image_digest }}
         run: |
           if [ "$STACK" != "app" ]; then
-            echo "image_digest=" >> "$GITHUB_OUTPUT"
+            {
+              echo "backup_image="
+              echo "image_digest="
+            } >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -850,8 +892,16 @@ jobs:
             exit 1
           fi
 
+          if [ "$STAGING_BACKUP_IMAGE" != "$PLAN_BACKUP_IMAGE" ]; then
+            echo "Promoted backup image mismatch: staging=${STAGING_BACKUP_IMAGE}, plan=${PLAN_BACKUP_IMAGE}" >&2
+            exit 1
+          fi
+
           echo "Promoting verified immutable image to production: ${STAGING_IMAGE_DIGEST}"
-          echo "image_digest=${STAGING_IMAGE_DIGEST}" >> "$GITHUB_OUTPUT"
+          {
+            echo "backup_image=${STAGING_BACKUP_IMAGE}"
+            echo "image_digest=${STAGING_IMAGE_DIGEST}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Configure SSH for production Docker host
         id: ssh
@@ -935,6 +985,7 @@ jobs:
           META_APP_ID: ${{ vars.META_APP_ID }}
           META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
           PEAL_BACKUP_ENCRYPTION_KEY: ${{ secrets.PEAL_BACKUP_ENCRYPTION_KEY }}
+          PEAL_BACKUP_IMAGE: ${{ steps.verify_digest.outputs.backup_image }}
           PEAL_DOCKER_SSH_HOST: ${{ secrets.PEAL_DOCKER_SSH_HOST || vars.PEAL_DOCKER_SSH_HOST }}
           PEAL_EMAIL_FROM: ${{ vars.PEAL_EMAIL_FROM }}
           PEAL_ENCRYPTION_KEY: ${{ secrets.PEAL_ENCRYPTION_KEY }}

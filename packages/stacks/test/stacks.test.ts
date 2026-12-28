@@ -2642,6 +2642,32 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           "peal-prod-postgres-backups",
         );
 
+        // 5. A published backup image runs as it is. Building one costs every plan a build on the server.
+        const publishedImage = `ghcr.io/peal-social/peal@sha256:${"b".repeat(64)}`;
+        const planWithImage = (image: string) =>
+          testAppStack.pipe(
+            Effect.provide(
+              makeTestHarness("prod", {
+                ...prodBaseEnv,
+                PEAL_BACKUP_ENCRYPTION_KEY: validBackupKey,
+                PEAL_BACKUP_IMAGE: image,
+              }),
+            ),
+            Effect.scoped,
+          );
+        const prodPublished = yield* planWithImage(publishedImage);
+        assert.isUndefined(prodPublished.resources["PealBackupImage"]);
+        assert.equal(
+          readProp(prodPublished.resources, { key: "image", logicalId: "PealPostgresBackup" }),
+          publishedImage,
+        );
+        const prodWithoutImage = yield* planWithImage("");
+        assert.isDefined(prodWithoutImage.resources["PealBackupImage"]);
+        const movableTag = yield* Effect.exit(
+          planWithImage("ghcr.io/peal-social/peal:backup-sha-111111111111"),
+        );
+        assert.isTrue(Exit.isFailure(movableTag));
+
         const lifecycleRules = readProp(prodEnabled.resources, {
           key: "lifecycleRules",
           logicalId: "PealBackupBucket",

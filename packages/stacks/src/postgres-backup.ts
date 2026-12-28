@@ -6,6 +6,7 @@ import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { buildPostgresUrl, PEAL_EU_RESIDENCY } from "./eu-config.ts";
 
@@ -98,6 +99,8 @@ interface PostgresBackupInput {
   readonly dockerHost: Docker.Context;
   readonly isProd: boolean;
   readonly network: Docker.Network;
+  /** The published backup image for `serverImage`. Without one, the Docker host builds it. */
+  readonly publishedImage: Option.Option<string>;
   readonly postgres: Docker.Container;
   readonly postgresImage: string;
   readonly postgresPassword: Redacted.Redacted<string>;
@@ -106,16 +109,48 @@ interface PostgresBackupInput {
 }
 
 /**
+ * Builds the backup image on the Docker host, for a server image without a published one: a
+ * rollback to an older release, or a deploy by hand. Alchemy builds it again for every plan.
+ */
+const buildBackupImage = (input: PostgresBackupInput) =>
+  Effect.gen(function* () {
+    const digest = yield* Digest.Digest;
+    const fs = yield* FileSystem.FileSystem;
+
+    const dockerfileContent = yield* fs.readFileString(BACKUP_DOCKERFILE_PATH).pipe(Effect.orDie);
+    const imageTagHash = yield* digest.digestHex(
+      Digest.sha256,
+      new TextEncoder().encode(
+        `${dockerfileContent}\0${input.serverImage}\0${input.postgresImage}`,
+      ),
+    );
+
+    return yield* Docker.Image("PealBackupImage", {
+      build: {
+        args: {
+          PEAL_SERVER_IMAGE: input.serverImage,
+          POSTGRES_IMAGE: input.postgresImage,
+        },
+        context: BACKUP_DOCKER_DIR,
+        dockerfile: BACKUP_DOCKERFILE_PATH,
+        options: ["--provenance=false"],
+      },
+      context: input.dockerHost,
+      name: `peal-${input.stage}-postgres-backup`,
+      tag: imageTagHash.slice(0, 16),
+    });
+  });
+
+/**
  * Provisions automated, client-side `age`-encrypted PostgreSQL 18 backups for a stage:
  * - EU-resident R2 bucket (`weur`, 5-day lifecycle expiry, 1-day multipart abort, 4-day object lock)
  * - Bucket-scoped R2 S3 API token (only this bucket)
- * - Sidecar Docker image compiled from the stage's `PealServer` image onto the pinned `postgres:18` digest
+ * - Sidecar Docker image with the backup program of the stage's `PealServer` image on the pinned `postgres:18` digest
  * - Ephemeral `/work` volume and hardened non-root (`999:999`, read-only root, all caps dropped) sidecar container.
  */
 export const postgresBackup = (input: PostgresBackupInput) =>
   Effect.gen(function* () {
     const digest = yield* Digest.Digest;
-    const fs = yield* FileSystem.FileSystem;
 
     const bucket = yield* Cloudflare.R2.Bucket("PealBackupBucket", {
       jurisdiction: PEAL_EU_RESIDENCY.cloudflareJurisdiction,
@@ -158,28 +193,9 @@ export const postgresBackup = (input: PostgresBackupInput) =>
       token,
     });
 
-    const dockerfileContent = yield* fs.readFileString(BACKUP_DOCKERFILE_PATH).pipe(Effect.orDie);
-    const imageTagHash = yield* digest.digestHex(
-      Digest.sha256,
-      new TextEncoder().encode(
-        `${dockerfileContent}\0${input.serverImage}\0${input.postgresImage}`,
-      ),
-    );
-    const imageTag = imageTagHash.slice(0, 16);
-
-    const image = yield* Docker.Image("PealBackupImage", {
-      build: {
-        args: {
-          PEAL_SERVER_IMAGE: input.serverImage,
-          POSTGRES_IMAGE: input.postgresImage,
-        },
-        context: BACKUP_DOCKER_DIR,
-        dockerfile: BACKUP_DOCKERFILE_PATH,
-        options: ["--provenance=false"],
-      },
-      context: input.dockerHost,
-      name: `peal-${input.stage}-postgres-backup`,
-      tag: imageTag,
+    const imageRef = yield* Option.match(input.publishedImage, {
+      onNone: () => buildBackupImage(input).pipe(Effect.map((image) => image.imageRef)),
+      onSome: Effect.succeed,
     });
 
     const workVolume = yield* Docker.Volume("PealBackupWork", {
@@ -227,7 +243,7 @@ export const postgresBackup = (input: PostgresBackupInput) =>
         startPeriod: "15 minutes",
         timeout: "10 seconds",
       },
-      image: image.imageRef,
+      image: imageRef,
       init: true,
       labels: {
         "peal.postgres-container-id": input.postgres.id,
@@ -256,7 +272,6 @@ export const postgresBackup = (input: PostgresBackupInput) =>
     return {
       bucket,
       container,
-      image,
       token,
       workVolume,
     };

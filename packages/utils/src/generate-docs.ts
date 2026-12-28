@@ -871,6 +871,14 @@ const stackEnvCatalog = new Map<string, SimpleEnvVarMeta>([
     },
   ],
   [
+    "PEAL_BACKUP_IMAGE",
+    {
+      defaultDisplay: "— (built on the server)",
+      purpose:
+        "Published image of the PostgreSQL backup container in `packages/stacks/src/app.stack.ts`, as an immutable `@sha256:` digest built from the same commit as `PEAL_SERVER_IMAGE`. `deploy.yml` sets it. Without it, the Docker host builds the image during the deploy.",
+    },
+  ],
+  [
     "PEAL_DOCKER_SSH_HOST",
     {
       defaultDisplay: "—",
