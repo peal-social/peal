@@ -36,7 +36,7 @@ import { makeTestServerConfig, ServerConfigTest } from "../src/config/ServerConf
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
 import { PlatformStoreMemory } from "../src/db/PlatformStore.ts";
 import { syncDomainCommandPayload } from "../src/http/DomainSync.ts";
-import { resolveSocialProfile } from "../src/http/oauth/profiles.ts";
+import { resolveSocialProfiles } from "../src/http/oauth/profiles.ts";
 import {
   revokeLinkedInCredentialTokens,
   revokeLinkedInCredentialTokensIfUnused,
@@ -661,7 +661,7 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
     );
 
     it.effect(
-      "resolveSocialProfile populates providerUserId for LinkedIn profiles and Company Pages, and legacy null-providerUserId or lookup-error cases fail closed",
+      "resolveSocialProfiles populates providerUserId for LinkedIn profiles and Company Pages, and legacy null-providerUserId or lookup-error cases fail closed",
       () =>
         Effect.gen(function* () {
           const publicHttp = makeRecordingPublicHttp((url) => {
@@ -702,7 +702,7 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
             return { body: "{}", status: 200 };
           });
 
-          const profileResult = yield* resolveSocialProfile(
+          const [profileResult] = yield* resolveSocialProfiles(
             publicHttp,
             "linkedin",
             "li_prof_tok",
@@ -712,7 +712,7 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
           expect(profileResult.externalAccountId).toBe("urn:li:person:member_abc_123");
           expect(profileResult.providerUserId).toBe("urn:li:person:member_abc_123");
 
-          const pageResult = yield* resolveSocialProfile(
+          const [pageResult] = yield* resolveSocialProfiles(
             publicHttp,
             "linkedin",
             "li_page_tok",

@@ -78,7 +78,7 @@ curl -X POST "https://api.peal.social/v1/connect-sessions" \
 
 </CodeGroup>
 
-Send your customer to `session.connectUrl`. A session covers one platform and works once. It lasts 15 minutes unless you set `ttlSeconds`, from 60 to 3600.
+Send your customer to `session.connectUrl`. If they manage several Facebook pages, Instagram accounts, or LinkedIn company pages, Peal asks them which one to connect. A session covers one platform and works once, so create another for each extra page. It lasts 15 minutes unless you set `ttlSeconds`, from 60 to 3600.
 
 Anyone who has the session's ID can open its connect page until the session is used or expires, so share it only with that customer. **Settings > Logs** shows `[redacted]` in its place.
 

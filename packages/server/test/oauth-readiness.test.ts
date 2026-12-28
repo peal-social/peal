@@ -53,7 +53,7 @@ import {
   canAutoRefreshSocialToken,
   refreshAdOAuthToken,
   refreshSocialOAuthToken,
-  resolveSocialProfile,
+  resolveSocialProfiles,
 } from "../src/http/OAuthConnectRoutes.ts";
 import { PealFullServerRoutes } from "../src/http/PealHttpServer.ts";
 import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
@@ -878,7 +878,7 @@ describe("OAuth production readiness: scopes, LinkedIn split, API versions, and 
         yield* Effect.gen(function* () {
           const publicHttp = yield* PublicHttp;
 
-          const error = yield* resolveSocialProfile(
+          const error = yield* resolveSocialProfiles(
             publicHttp,
             "linkedin",
             "tok_page",

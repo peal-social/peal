@@ -5,6 +5,7 @@ import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type * as HttpClientResponse from "effect/http/HttpClientResponse";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -15,6 +16,7 @@ import {
   LinkedInOrganizationAclsResponseSchema,
   LinkedInOrganizationResponseSchema,
   META_GRAPH_API_VERSION,
+  META_PAGE_LIST_LIMIT,
   ProfileDataListSchema,
   ProfileLookupSchema,
   decodeJsonResponse,
@@ -77,19 +79,19 @@ const parseOptionalIso4217Currency = (raw: string | undefined): Iso4217Currency 
   return Option.isSome(maybeCurrency) ? maybeCurrency.value : undefined;
 };
 
-const SOCIAL_PROFILE_LOOKUP_URLS: Readonly<Record<SocialPlatform, string | null>> = {
-  bluesky: null,
-  facebook: `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=id,name,access_token`,
-  instagram: `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=id,name,access_token,instagram_business_account{id,username,name}`,
+const SOCIAL_PROFILE_LOOKUP_URLS: Readonly<
+  Record<Exclude<SocialPlatform, "bluesky" | "tiktok">, string>
+> = {
+  facebook: `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?limit=${META_PAGE_LIST_LIMIT}&fields=id,name,access_token`,
+  instagram: `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?limit=${META_PAGE_LIST_LIMIT}&fields=id,name,access_token,instagram_business_account{id,username,name}`,
   linkedin: "https://api.linkedin.com/v2/userinfo",
   threads: "https://graph.threads.net/v1.0/me?fields=id,username,name",
-  tiktok: "https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username",
   x: "https://api.x.com/2/users/me",
   youtube: "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true",
 };
 
 const LINKEDIN_ORG_ACLS_URL =
-  "https://api.linkedin.com/rest/organizationAcls?q=roleAssignee&state=APPROVED";
+  "https://api.linkedin.com/rest/organizationAcls?q=roleAssignee&state=APPROVED&count=100";
 const LINKEDIN_ALLOWED_ORG_ROLES = new Set(["ADMINISTRATOR", "CONTENT_ADMINISTRATOR"]);
 const LINKEDIN_ORG_URN_PREFIX = "urn:li:organization:";
 const LINKEDIN_ORG_ID_RE = /^[A-Za-z0-9_-]+$/u;
@@ -251,11 +253,59 @@ const extractLinkedInOrgId = (rawOrg: string): string | null => {
   return /^\d+$/u.test(trimmed) ? trimmed : null;
 };
 
-const resolveLinkedInOrganizationProfile = (
+/** Names an organization. Without an answer it is still a Page to connect, shown by its number. */
+const describeLinkedInOrganization = (
+  publicHttp: PublicHttp["Service"],
+  {
+    accessToken,
+    linkedinApiVersion,
+    orgId,
+    roleAssignee,
+  }: {
+    readonly accessToken: string;
+    readonly linkedinApiVersion: string;
+    readonly orgId: string;
+    readonly roleAssignee: string | null;
+  },
+): Effect.Effect<ResolvedSocialProfile> =>
+  Effect.gen(function* () {
+    const request = HttpClientRequest.get(
+      `https://api.linkedin.com/rest/organizations/${encodeURIComponent(orgId)}`,
+    ).pipe(
+      HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`),
+      HttpClientRequest.setHeader("accept", "application/json"),
+      HttpClientRequest.setHeader("LinkedIn-Version", linkedinApiVersion),
+      HttpClientRequest.setHeader("x-restli-protocol-version", "2.0.0"),
+    );
+    const response = yield* publicHttp.execute(request).pipe(Effect.orElseSucceed(() => null));
+    const body =
+      response !== null && response.status >= 200 && response.status < 300
+        ? yield* response.text.pipe(Effect.orElseSucceed(() => ""))
+        : "";
+    const info =
+      body.length > 0 ? yield* decodeJsonResponse(body, LinkedInOrganizationResponseSchema) : null;
+
+    const localizedName = nonEmptyTrimmed(info?.localizedName);
+    const vanityName = nonEmptyTrimmed(info?.vanityName);
+    const rawHandle =
+      vanityName ??
+      (localizedName !== null
+        ? localizedName.toLowerCase().replace(/[^a-z0-9]+/gu, "") || orgId
+        : orgId);
+
+    return {
+      displayName: localizedName ?? vanityName ?? `LinkedIn Page ${orgId}`,
+      externalAccountId: `${LINKEDIN_ORG_URN_PREFIX}${orgId}`,
+      handle: `@${rawHandle.replace(/^@/u, "")}`,
+      ...(roleAssignee !== null ? { providerUserId: roleAssignee } : {}),
+    };
+  });
+
+const resolveLinkedInOrganizationProfiles = (
   publicHttp: PublicHttp["Service"],
   accessToken: string,
   linkedinApiVersion = LINKEDIN_API_VERSION,
-): Effect.Effect<ResolvedSocialProfile, OAuthProfileLookupError> =>
+): Effect.Effect<Array.NonEmptyReadonlyArray<ResolvedSocialProfile>, OAuthProfileLookupError> =>
   Effect.gen(function* () {
     const aclReq = HttpClientRequest.get(LINKEDIN_ORG_ACLS_URL).pipe(
       HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`),
@@ -289,22 +339,19 @@ const resolveLinkedInOrganizationProfile = (
         (entry.role === undefined ||
           LINKEDIN_ALLOWED_ORG_ROLES.has(entry.role.trim().toUpperCase())),
     );
-    let orgNumericId: string | null = null;
-    let roleAssignee: string | null = null;
+    // Someone with two roles on a Page gets it twice.
+    const roleAssigneeByOrgId = new Map<string, string | null>();
     for (const entry of approvedElements) {
-      const candidate =
+      const organization =
         nonEmptyTrimmed(entry.organization) ?? nonEmptyTrimmed(entry.organizationTarget);
-      if (candidate !== null) {
-        const extracted = extractLinkedInOrgId(candidate);
-        if (extracted !== null) {
-          orgNumericId = extracted;
-          roleAssignee = nonEmptyTrimmed(entry.roleAssignee);
-          break;
-        }
+      const orgId = organization === null ? null : extractLinkedInOrgId(organization);
+      if (orgId !== null && !roleAssigneeByOrgId.has(orgId)) {
+        roleAssigneeByOrgId.set(orgId, nonEmptyTrimmed(entry.roleAssignee));
       }
     }
 
-    if (orgNumericId === null) {
+    const organizations = [...roleAssigneeByOrgId];
+    if (!Array.isReadonlyArrayNonEmpty(organizations)) {
       return yield* new OAuthProfileLookupError({
         code: "no_linkedin_organization",
         provider: "linkedin",
@@ -313,109 +360,216 @@ const resolveLinkedInOrganizationProfile = (
       });
     }
 
-    const orgUrn = `${LINKEDIN_ORG_URN_PREFIX}${orgNumericId}`;
-
-    // Best-effort organization detail lookup to populate human-friendly name & vanity handle.
-    const orgReq = HttpClientRequest.get(
-      `https://api.linkedin.com/rest/organizations/${encodeURIComponent(orgNumericId)}`,
-    ).pipe(
-      HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`),
-      HttpClientRequest.setHeader("accept", "application/json"),
-      HttpClientRequest.setHeader("LinkedIn-Version", linkedinApiVersion),
-      HttpClientRequest.setHeader("x-restli-protocol-version", "2.0.0"),
+    return yield* Effect.forEach(
+      organizations,
+      ([orgId, roleAssignee]) =>
+        describeLinkedInOrganization(publicHttp, {
+          accessToken,
+          linkedinApiVersion,
+          orgId,
+          roleAssignee,
+        }),
+      { concurrency: 5 },
     );
-
-    const orgRes = yield* publicHttp.execute(orgReq).pipe(Effect.orElseSucceed(() => null));
-    const orgBody =
-      orgRes !== null && orgRes.status >= 200 && orgRes.status < 300
-        ? yield* orgRes.text.pipe(Effect.orElseSucceed(() => ""))
-        : "";
-    const orgInfo =
-      orgBody.length > 0
-        ? yield* decodeJsonResponse(orgBody, LinkedInOrganizationResponseSchema)
-        : null;
-
-    const localizedName = nonEmptyTrimmed(orgInfo?.localizedName);
-    const vanityName = nonEmptyTrimmed(orgInfo?.vanityName);
-    const displayName = localizedName ?? vanityName ?? `LinkedIn Page ${orgNumericId}`;
-    const rawHandle =
-      vanityName ??
-      (localizedName !== null
-        ? localizedName.toLowerCase().replace(/[^a-z0-9]+/gu, "") || orgNumericId
-        : orgNumericId);
-
-    return {
-      displayName,
-      externalAccountId: orgUrn,
-      handle: rawHandle.startsWith("@") ? rawHandle : `@${rawHandle.replace(/^@/u, "")}`,
-      ...(roleAssignee !== null ? { providerUserId: roleAssignee } : {}),
-    };
   });
 
-/**
- * Resolves the connected social account identity from the upstream provider API.
- * Fails closed with `OAuthProfileLookupError` instead of fabricating synthetic account IDs.
- */
-export const resolveSocialProfile = (
-  publicHttp: PublicHttp["Service"],
-  platform: SocialPlatform,
-  accessToken: string,
-  tokenMeta: typeof OAuthTokenResponseSchema.Type,
-  loginKind?: SocialLoginKind | null,
-  options?: {
-    readonly grantedScopes?: string | undefined;
-    readonly linkedinApiVersion?: string | undefined;
+type MetaPage = (typeof ProfileDataListSchema.Type)[number];
+
+const facebookPageProfile = (page: MetaPage): Option.Option<ResolvedSocialProfile> => {
+  const pageId = nonEmptyTrimmed(page.id);
+  if (pageId === null) {
+    return Option.none();
+  }
+
+  const name = nonEmptyTrimmed(page.name) ?? "Facebook Page";
+  const pageToken = nonEmptyTrimmed(page.access_token);
+
+  return Option.some({
+    displayName: name,
+    ...(pageToken !== null ? { effectiveAccessToken: pageToken } : {}),
+    externalAccountId: pageId,
+    handle: `@${name.toLowerCase().replace(/[^a-z0-9]+/gu, "") || pageId}`,
+  });
+};
+
+const instagramAccountProfile = (page: MetaPage): Option.Option<ResolvedSocialProfile> => {
+  const account = page.instagram_business_account;
+  const accountId = nonEmptyTrimmed(account?.id);
+  if (accountId === null) {
+    return Option.none();
+  }
+
+  const username =
+    nonEmptyTrimmed(account?.username) ?? nonEmptyTrimmed(account?.name) ?? accountId;
+  const pageToken = nonEmptyTrimmed(page.access_token);
+
+  return Option.some({
+    displayName: nonEmptyTrimmed(account?.name) ?? username,
+    ...(pageToken !== null ? { effectiveAccessToken: pageToken } : {}),
+    externalAccountId: accountId,
+    handle: `@${username.replace(/^@/u, "")}`,
+  });
+};
+
+type ProfileLookup = typeof ProfileLookupSchema.Type;
+type ProfileResult = Effect.Effect<ResolvedSocialProfile, OAuthProfileLookupError>;
+
+const failProfileLookup = (provider: SocialPlatform, reason: string) =>
+  Effect.fail(new OAuthProfileLookupError({ code: "profile_lookup_failed", provider, reason }));
+
+/** The one object under `data`, where X and TikTok put the account. */
+const profileDataOf = ({ data }: ProfileLookup) =>
+  data !== undefined && !("length" in data) ? data : undefined;
+
+const youtubeProfile = (lookup: ProfileLookup): ProfileResult => {
+  const channel = lookup.items?.[0];
+  const channelId = nonEmptyTrimmed(channel?.id);
+  if (channelId === null) {
+    return failProfileLookup(
+      "youtube",
+      "No YouTube channel was returned for the authorized Google account",
+    );
+  }
+
+  const customUrl = nonEmptyTrimmed(channel?.snippet?.customUrl) ?? channelId;
+
+  return Effect.succeed({
+    displayName: nonEmptyTrimmed(channel?.snippet?.title) ?? "YouTube Channel",
+    externalAccountId: channelId,
+    handle: customUrl.startsWith("@") ? customUrl : `@${customUrl}`,
+  });
+};
+
+const xProfile = (lookup: ProfileLookup): ProfileResult => {
+  const user = profileDataOf(lookup);
+  const userId = nonEmptyTrimmed(user?.id);
+  if (userId === null) {
+    return failProfileLookup("x", "X /2/users/me response did not include a user id");
+  }
+
+  const username = nonEmptyTrimmed(user?.username) ?? userId;
+
+  return Effect.succeed({
+    displayName: nonEmptyTrimmed(user?.name) ?? username,
+    externalAccountId: userId,
+    handle: `@${username.replace(/^@/u, "")}`,
+  });
+};
+
+const tiktokProfile = (lookup: ProfileLookup): ProfileResult => {
+  const user = profileDataOf(lookup)?.user;
+  const openId = nonEmptyTrimmed(user?.open_id);
+  if (openId === null) {
+    return failProfileLookup("tiktok", "TikTok user info response did not include an open_id");
+  }
+
+  const username = nonEmptyTrimmed(user?.username) ?? openId;
+
+  return Effect.succeed({
+    displayName: nonEmptyTrimmed(user?.display_name) ?? username,
+    externalAccountId: openId,
+    handle: `@${username.replace(/^@/u, "")}`,
+  });
+};
+
+/** A LinkedIn member or a Threads account, who is also the person Meta or LinkedIn names later. */
+const personProfile = (platform: "linkedin" | "threads", lookup: ProfileLookup): ProfileResult => {
+  const personId = nonEmptyTrimmed(lookup.sub) ?? nonEmptyTrimmed(lookup.id);
+  if (personId === null) {
+    return failProfileLookup(
+      platform,
+      `Profile lookup for "${platform}" did not include an account identifier`,
+    );
+  }
+
+  const externalAccountId =
+    platform === "linkedin" && !personId.startsWith("urn:li:")
+      ? `urn:li:person:${personId}`
+      : personId;
+  const handle = nonEmptyTrimmed(lookup.username) ?? nonEmptyTrimmed(lookup.name) ?? personId;
+
+  return Effect.succeed({
+    displayName: nonEmptyTrimmed(lookup.name) ?? handle,
+    externalAccountId,
+    handle: handle.startsWith("@") ? handle : `@${handle.replace(/\s+/gu, "").toLowerCase()}`,
+    providerUserId: externalAccountId,
+  });
+};
+
+const noMetaAccount = {
+  facebook: {
+    code: "no_facebook_page",
+    reason: "No managed Facebook Page was found for this authorization",
   },
-): Effect.Effect<ResolvedSocialProfile, OAuthProfileLookupError> =>
+  instagram: {
+    code: "no_instagram_business_account",
+    reason:
+      "No Instagram Business account linked to a managed Facebook Page was found for this authorization",
+  },
+} as const;
+
+const resolveMetaProfiles = (
+  publicHttp: PublicHttp["Service"],
+  {
+    accessToken,
+    lookup,
+    platform,
+  }: {
+    readonly accessToken: string;
+    readonly lookup: ProfileLookup;
+    readonly platform: "facebook" | "instagram";
+  },
+): Effect.Effect<Array.NonEmptyReadonlyArray<ResolvedSocialProfile>, OAuthProfileLookupError> =>
   Effect.gen(function* () {
-    if (platform === "linkedin" && loginKind === "linkedinPage") {
-      return yield* resolveLinkedInOrganizationProfile(
-        publicHttp,
-        accessToken,
-        options?.linkedinApiVersion,
+    const pages = Option.getOrElse(
+      Schema.decodeUnknownOption(ProfileDataListSchema)(lookup.data),
+      () => [],
+    );
+    const profiles = Array.getSomes(
+      Array.map(pages, platform === "facebook" ? facebookPageProfile : instagramAccountProfile),
+    );
+    if (!Array.isReadonlyArrayNonEmpty(profiles)) {
+      return yield* new OAuthProfileLookupError({ ...noMetaAccount[platform], provider: platform });
+    }
+
+    const providerUserId = yield* resolveMetaAppScopedUserId(publicHttp, accessToken);
+    if (providerUserId === null) {
+      return yield* failProfileLookup(
+        platform,
+        "Failed to resolve Meta App-Scoped User ID (/me?fields=id), required for Meta Data Deletion compliance",
       );
     }
 
-    let lookupUrl = SOCIAL_PROFILE_LOOKUP_URLS[platform];
-    if (platform === "tiktok") {
-      const granted = options?.grantedScopes
-        ? new Set(options.grantedScopes.split(/[\s,]+/u).filter((token) => token.length > 0))
-        : null;
-      const fields =
-        granted === null || granted.has("user.info.profile")
-          ? "open_id,display_name,username"
-          : "open_id,display_name";
-      lookupUrl = `https://open.tiktokapis.com/v2/user/info/?fields=${fields}`;
-    }
-    const tokenId = tokenMetaAccountId(tokenMeta);
+    return Array.map(profiles, (profile) => ({ ...profile, providerUserId }));
+  });
 
-    // Bluesky OAuth has no fixed profile endpoint here; require an ID from the token response.
-    if (lookupUrl === null) {
-      if (tokenId === null) {
-        return yield* new OAuthProfileLookupError({
-          code: "profile_lookup_failed",
-          provider: platform,
-          reason: `OAuth token response for "${platform}" did not include an account identifier`,
-        });
-      }
+/** TikTok refuses a request for the username when the person didn't share their profile. */
+const tiktokLookupUrl = (grantedScopes: string | undefined): string => {
+  const sharesProfile =
+    !grantedScopes || grantedScopes.split(/[\s,]+/u).includes("user.info.profile");
 
-      return {
-        displayName: `${platform} account`,
-        externalAccountId: tokenId,
-        handle: `@${tokenId}`,
-      };
-    }
+  return `https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name${sharesProfile ? ",username" : ""}`;
+};
 
-    const request = makeBearerJsonGetRequest(lookupUrl, accessToken);
-
-    const response = yield* publicHttp.execute(request).pipe(Effect.orElseSucceed(() => null));
+const lookUpProfile = (
+  publicHttp: PublicHttp["Service"],
+  {
+    accessToken,
+    platform,
+    url,
+  }: { readonly accessToken: string; readonly platform: SocialPlatform; readonly url: string },
+): Effect.Effect<ProfileLookup, OAuthProfileLookupError> =>
+  Effect.gen(function* () {
+    const response = yield* publicHttp
+      .execute(makeBearerJsonGetRequest(url, accessToken))
+      .pipe(Effect.orElseSucceed(() => null));
     if (response === null || response.status < 200 || response.status >= 300) {
       const detail = yield* describeUpstreamHttpFailure(response);
-      return yield* new OAuthProfileLookupError({
-        code: "profile_lookup_failed",
-        provider: platform,
-        reason: `Profile lookup for "${platform}" failed (${detail})`,
-      });
+
+      return yield* failProfileLookup(
+        platform,
+        `Profile lookup for "${platform}" failed (${detail})`,
+      );
     }
 
     const rawText = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
@@ -428,160 +582,73 @@ export const resolveSocialProfile = (
       });
     }
 
-    if (platform === "youtube") {
-      const channel = parsed.items?.[0];
-      const extId = nonEmptyTrimmed(channel?.id);
-      if (extId === null) {
-        return yield* new OAuthProfileLookupError({
-          code: "profile_lookup_failed",
-          provider: platform,
-          reason: "No YouTube channel was returned for the authorized Google account",
-        });
-      }
-      const title = nonEmptyTrimmed(channel?.snippet?.title) ?? "YouTube Channel";
-      const customUrl = nonEmptyTrimmed(channel?.snippet?.customUrl) ?? `@${extId}`;
-      return {
-        displayName: title,
-        externalAccountId: extId,
-        handle: customUrl.startsWith("@") ? customUrl : `@${customUrl}`,
-      };
+    return parsed;
+  });
+
+/**
+ * Resolves the accounts a sign-in can connect from the upstream provider API: every Page of a
+ * Facebook, Instagram or LinkedIn Page sign-in, and the one account of any other.
+ * Fails closed with `OAuthProfileLookupError` instead of fabricating synthetic account IDs.
+ */
+export const resolveSocialProfiles = (
+  publicHttp: PublicHttp["Service"],
+  platform: SocialPlatform,
+  accessToken: string,
+  tokenMeta: typeof OAuthTokenResponseSchema.Type,
+  loginKind?: SocialLoginKind | null,
+  options?: {
+    readonly grantedScopes?: string | undefined;
+    readonly linkedinApiVersion?: string | undefined;
+  },
+): Effect.Effect<Array.NonEmptyReadonlyArray<ResolvedSocialProfile>, OAuthProfileLookupError> =>
+  Effect.gen(function* () {
+    if (platform === "linkedin" && loginKind === "linkedinPage") {
+      return yield* resolveLinkedInOrganizationProfiles(
+        publicHttp,
+        accessToken,
+        options?.linkedinApiVersion,
+      );
     }
 
-    const dataObj =
-      parsed.data !== undefined && !("length" in parsed.data) ? parsed.data : undefined;
+    // Bluesky OAuth has no fixed profile endpoint here; require an ID from the token response.
+    if (platform === "bluesky") {
+      const tokenId = tokenMetaAccountId(tokenMeta);
 
-    if (platform === "x") {
-      const extId = nonEmptyTrimmed(dataObj?.id);
-      if (extId === null) {
-        return yield* new OAuthProfileLookupError({
-          code: "profile_lookup_failed",
-          provider: platform,
-          reason: "X /2/users/me response did not include a user id",
-        });
-      }
-      const username = nonEmptyTrimmed(dataObj?.username) ?? extId;
-      return {
-        displayName: nonEmptyTrimmed(dataObj?.name) ?? username,
-        externalAccountId: extId,
-        handle: `@${username.replace(/^@/u, "")}`,
-      };
-    }
-
-    if (platform === "tiktok") {
-      const extId = nonEmptyTrimmed(dataObj?.user?.open_id);
-      if (extId === null) {
-        return yield* new OAuthProfileLookupError({
-          code: "profile_lookup_failed",
-          provider: platform,
-          reason: "TikTok user info response did not include an open_id",
-        });
-      }
-      const username = nonEmptyTrimmed(dataObj?.user?.username) ?? extId;
-      return {
-        displayName: nonEmptyTrimmed(dataObj?.user?.display_name) ?? username,
-        externalAccountId: extId,
-        handle: `@${username.replace(/^@/u, "")}`,
-      };
-    }
-
-    const maybeDataList = Schema.decodeUnknownOption(ProfileDataListSchema)(parsed.data);
-
-    if (platform === "instagram") {
-      const pageWithIg = Option.isSome(maybeDataList)
-        ? maybeDataList.value.find(
-            (page) => nonEmptyTrimmed(page.instagram_business_account?.id) !== null,
+      return tokenId === null
+        ? yield* failProfileLookup(
+            platform,
+            `OAuth token response for "${platform}" did not include an account identifier`,
           )
-        : undefined;
-      const ig = pageWithIg?.instagram_business_account;
-      const igId = nonEmptyTrimmed(ig?.id);
-      if (ig === undefined || igId === null) {
-        return yield* new OAuthProfileLookupError({
-          code: "no_instagram_business_account",
-          provider: platform,
-          reason:
-            "No Instagram Business account linked to a managed Facebook Page was found for this authorization",
-        });
-      }
-      const username = nonEmptyTrimmed(ig.username) ?? nonEmptyTrimmed(ig.name) ?? igId;
-      const pageToken = nonEmptyTrimmed(pageWithIg?.access_token);
-      const providerUserId = yield* resolveMetaAppScopedUserId(publicHttp, accessToken);
-      if (providerUserId === null) {
-        return yield* new OAuthProfileLookupError({
-          code: "profile_lookup_failed",
-          provider: platform,
-          reason:
-            "Failed to resolve Meta App-Scoped User ID (/me?fields=id), required for Meta Data Deletion compliance",
-        });
-      }
-      return {
-        displayName: nonEmptyTrimmed(ig.name) ?? username,
-        ...(pageToken !== null ? { effectiveAccessToken: pageToken } : {}),
-        externalAccountId: igId,
-        handle: `@${username.replace(/^@/u, "")}`,
-        providerUserId,
-      };
+        : [
+            {
+              displayName: `${platform} account`,
+              externalAccountId: tokenId,
+              handle: `@${tokenId}`,
+            },
+          ];
     }
 
-    if (platform === "facebook") {
-      const page = Option.isSome(maybeDataList) ? maybeDataList.value[0] : undefined;
-      const extId = nonEmptyTrimmed(page?.id);
-      if (extId === null) {
-        return yield* new OAuthProfileLookupError({
-          code: "no_facebook_page",
-          provider: platform,
-          reason: "No managed Facebook Page was found for this authorization",
-        });
-      }
-      const name = nonEmptyTrimmed(page?.name) ?? "Facebook Page";
-      const pageToken = nonEmptyTrimmed(page?.access_token);
-      const providerUserId = yield* resolveMetaAppScopedUserId(publicHttp, accessToken);
-      if (providerUserId === null) {
-        return yield* new OAuthProfileLookupError({
-          code: "profile_lookup_failed",
-          provider: platform,
-          reason:
-            "Failed to resolve Meta App-Scoped User ID (/me?fields=id), required for Meta Data Deletion compliance",
-        });
-      }
-      return {
-        displayName: name,
-        ...(pageToken !== null ? { effectiveAccessToken: pageToken } : {}),
-        externalAccountId: extId,
-        handle: `@${name.toLowerCase().replace(/[^a-z0-9]+/gu, "") || extId}`,
-        providerUserId,
-      };
+    const lookup = yield* lookUpProfile(publicHttp, {
+      accessToken,
+      platform,
+      url:
+        platform === "tiktok"
+          ? tiktokLookupUrl(options?.grantedScopes)
+          : SOCIAL_PROFILE_LOOKUP_URLS[platform],
+    });
+    if (platform === "facebook" || platform === "instagram") {
+      return yield* resolveMetaProfiles(publicHttp, { accessToken, lookup, platform });
     }
 
-    const rawExtId =
-      nonEmptyTrimmed(parsed.sub) ?? nonEmptyTrimmed(parsed.id) ?? nonEmptyTrimmed(dataObj?.id);
-    if (rawExtId === null) {
-      return yield* new OAuthProfileLookupError({
-        code: "profile_lookup_failed",
-        provider: platform,
-        reason: `Profile lookup for "${platform}" did not include an account identifier`,
-      });
-    }
+    const profile = yield* Match.value(platform).pipe(
+      Match.when("tiktok", () => tiktokProfile(lookup)),
+      Match.when("x", () => xProfile(lookup)),
+      Match.when("youtube", () => youtubeProfile(lookup)),
+      Match.whenOr("linkedin", "threads", (person) => personProfile(person, lookup)),
+      Match.exhaustive,
+    );
 
-    const extId =
-      platform === "linkedin" && !rawExtId.startsWith("urn:li:")
-        ? `urn:li:person:${rawExtId}`
-        : rawExtId;
-    const rawHandle = nonEmptyTrimmed(parsed.username) ?? nonEmptyTrimmed(parsed.name) ?? rawExtId;
-    let providerUserId: string | undefined;
-    if (platform === "threads") {
-      providerUserId = rawExtId;
-    } else if (platform === "linkedin") {
-      providerUserId = extId;
-    }
-
-    return {
-      displayName: nonEmptyTrimmed(parsed.name) ?? rawHandle,
-      externalAccountId: extId,
-      handle: rawHandle.startsWith("@")
-        ? rawHandle
-        : `@${rawHandle.replace(/\s+/gu, "").toLowerCase()}`,
-      ...(providerUserId !== undefined ? { providerUserId } : {}),
-    };
+    return [profile];
   });
 
 /**

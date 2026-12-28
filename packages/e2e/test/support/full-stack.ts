@@ -122,6 +122,10 @@ const SessionResponse = Schema.fromJsonString(
   Schema.Struct({ authenticated: Schema.Boolean })
 );
 
+const StartedSignInResponse = Schema.fromJsonString(
+  Schema.Struct({ state: Schema.String })
+);
+
 const ViewResponse = Schema.fromJsonString(
   Schema.Record(Schema.String, Schema.Json)
 );
@@ -159,7 +163,7 @@ const BLUESKY_ACCOUNT = {
   pds: "https://bsky.social",
 };
 
-/** What Stripe answers for a plan that was just bought. Every other platform answers `{}`. */
+/** What Stripe answers for a plan that was just bought, and Facebook for two Pages. Every other platform answers `{}`. */
 const answerPlatform = (url: string): Schema.Json => {
   const { hostname, pathname } = new URL(url);
 
@@ -170,6 +174,17 @@ const answerPlatform = (url: string): Schema.Json => {
       handle: BLUESKY_ACCOUNT.handle,
       refreshJwt: "refresh",
     };
+  }
+
+  if (hostname === "graph.facebook.com") {
+    return pathname.endsWith("/me/accounts")
+      ? {
+          data: [
+            { access_token: "page-1", id: "page_1", name: "Acme Paris" },
+            { access_token: "page-2", id: "page_2", name: "Acme Lyon" },
+          ],
+        }
+      : { access_token: "user", id: "meta_user", name: "Page Manager" };
   }
 
   if (hostname !== "api.stripe.com") {
@@ -225,6 +240,8 @@ const makeHandler = Effect.gen(function* makeHandler() {
       apiUrl: API_ORIGIN,
       appUrl: APP_ORIGIN,
       billingEnabled: true,
+      metaAppId: Option.some("meta_fullstack"),
+      metaAppSecret: Option.some(Redacted.make("meta_fullstack_secret")),
       s3AccessKeyId: Option.none(),
       s3SecretAccessKey: Option.none(),
       stripeApiKey: Option.some(Redacted.make("sk_test_fullstack")),
@@ -379,6 +396,33 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
       workspaceId: workspace.id,
     }).pipe(Effect.as(accountId));
   };
+
+  /** Signs in at Facebook and comes back. Returns the page of the app the browser is sent to. */
+  const returnFromFacebook = (owner: Person, workspace: TestWorkspace) =>
+    Effect.gen(function* signInAtFacebook() {
+      const started = yield* api(
+        owner,
+        "POST",
+        `/api/oauth/${workspace.id}/social/facebook/start`,
+        {},
+        workspace.id
+      );
+
+      const { state } = Schema.decodeSync(StartedSignInResponse)(started);
+
+      return yield* Effect.promise(async () => {
+        const response = await handler(
+          new Request(
+            `${API_ORIGIN}/api/oauth/social/facebook/callback?code=signed-in&state=${state}`,
+            { headers: { cookie: cookieHeader(owner.jar) } }
+          )
+        );
+
+        storeCookies(owner.jar, response);
+
+        return new URL(response.headers.get("location") ?? "").pathname;
+      });
+    });
 
   /** Confirms the address of `editor` from the mail Peal sent, and joins them to the workspace. */
   const joinAsEditor = (
@@ -787,6 +831,7 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
     readInvitedEmails,
     readPosts,
     readView,
+    returnFromFacebook,
     signInWithRecoveryCode,
     signUp,
     statusWithApiKey,

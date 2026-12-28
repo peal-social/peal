@@ -15,6 +15,7 @@ import {
   BLUESKY_DEFAULT_SESSION_TTL_MS,
   BlueskySessionResponseSchema,
   META_GRAPH_API_VERSION,
+  META_PAGE_LIST_LIMIT,
   ProfileDataListSchema,
   ProfileLookupSchema,
   SOCIAL_OAUTH_DESCRIPTORS,
@@ -291,8 +292,8 @@ const resolveMetaPageAccessToken = (input: {
   Effect.gen(function* () {
     const lookupUrl =
       input.platform === "instagram"
-        ? `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=id,name,access_token,instagram_business_account{id,username,name}`
-        : `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?fields=id,name,access_token`;
+        ? `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?limit=${META_PAGE_LIST_LIMIT}&fields=id,name,access_token,instagram_business_account{id,username,name}`
+        : `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/accounts?limit=${META_PAGE_LIST_LIMIT}&fields=id,name,access_token`;
     const request = HttpClientRequest.get(lookupUrl).pipe(
       HttpClientRequest.setHeader("authorization", `Bearer ${input.userAccessToken}`),
       HttpClientRequest.setHeader("accept", "application/json"),

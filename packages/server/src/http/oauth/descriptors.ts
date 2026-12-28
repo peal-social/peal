@@ -12,6 +12,9 @@ import { stripTrailingSlashes } from "../../shared/ServerHelpers.ts";
 
 export { LINKEDIN_API_VERSION, META_GRAPH_API_VERSION };
 
+/** Pages asked for in one `/me/accounts` answer. Meta sends 25 unless told otherwise. */
+export const META_PAGE_LIST_LIMIT = 100;
+
 export const OAUTH_STATE_TTL_MS = 15 * 60 * 1000;
 const THREADS_LOCATION_SCOPE = "threads_location_tagging";
 export const THREADS_EXCHANGE_URL = "https://graph.threads.net/access_token";

@@ -17,6 +17,7 @@ import {
   isLiveBrowserSession,
   LinkedInLoginKind,
   OAuthConsentDetailsSchema,
+  PageChoiceSchema,
   OAuthGrantRemoteSchema,
   OAuthProvidersResponseSchema as OAuthProvidersModelSchema,
   setActiveBackendWorkspaceId,
@@ -182,6 +183,17 @@ const PublicConnectStateSchema = Schema.Struct({
   token: Schema.String,
 });
 
+/** Where the person is in picking one of the Pages their sign-in reached. */
+export const PageChoiceState = UiSchema.TaggedEnum({
+  ChoosingPage: {
+    choice: PageChoiceSchema,
+    connectingId: Schema.NullOr(Schema.String),
+    error: Schema.NullOr(Schema.String),
+  },
+  LoadingPages: {},
+  PagesUnavailable: { error: Schema.String },
+});
+
 export const AppMessage = UiSchema.TaggedEnum({
   AcceptedInvitation: {},
   AccountDeletedRemote: {
@@ -239,6 +251,7 @@ export const AppMessage = UiSchema.TaggedEnum({
     ok: Schema.Boolean,
     workspaceId: Schema.String,
   },
+  CancelledPageChoice: {},
   CancelledSubscription: {},
   CancelledTwoFactor: {},
   ChangedAccountAvatarDraft: { initials: Schema.String },
@@ -357,6 +370,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   ChangedWorkspaceSlugDraft: { slug: Schema.String },
   ChangedWorkspaceTimezoneDraft: { timezone: Schema.String },
   ChangedXBillingMode: { mode: XBillingMode },
+  ChosePage: { externalAccountId: Schema.String },
   ChoseAnalyticsConsent: { choice: Schema.Literals(["granted", "declined"]) },
   ClearedAuditFilters: {},
   ClearedConnectionsFilters: {},
@@ -518,6 +532,11 @@ export const AppMessage = UiSchema.TaggedEnum({
   OpenedNewPostForDate: { date: Schema.String },
   OpenedPostInComposer: { postId: Schema.String },
   OpenedReviewBatchPreview: {},
+  PageChoiceLoaded: {
+    choice: Schema.NullOr(PageChoiceSchema),
+    error: Schema.NullOr(Schema.String),
+  },
+  PageConnectCompleted: { error: Schema.NullOr(Schema.String) },
   PickedNextQueueSlot: {},
   PickedUploadFile: {},
   PostSavedRemote: {
@@ -867,6 +886,7 @@ export const AppModel = Schema.Struct({
   nextSeq: Schema.Finite,
   oauthConsentDetails: Schema.NullOr(OAuthConsentDetailsSchema),
   oauthConsentWorkspaceId: Schema.String,
+  pageChoice: PageChoiceState,
   /** Connected apps on the open settings page. An empty workspace id means the person's own. */
   oauthGrants: Schema.NullOr(
     Schema.Struct({
@@ -1199,6 +1219,7 @@ export const isPublicUnauthRoute = (route: AppRoute): boolean =>
   route._tag === "Login" ||
   route._tag === "Signup" ||
   route._tag === "Review" ||
+  route._tag === "ChoosePage" ||
   route._tag === "Connect" ||
   route._tag === "Invite" ||
   isDemoRoute(route);

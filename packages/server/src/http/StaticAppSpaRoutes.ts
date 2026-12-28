@@ -345,6 +345,7 @@ export const StaticAppSpaRoutes = HttpRouter.use(
     yield* router.add("GET", "/invite/:slug", serveIndex, {
       redactedParams: ["slug"],
     });
+    yield* router.add("GET", "/oauth/choose", serveIndex);
     yield* router.add("GET", "/oauth/consent", serveIndex);
     yield* router.add("GET", "/onboarding/welcome", serveIndex);
     yield* router.add("GET", "/account/settings", serveIndex);
