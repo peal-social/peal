@@ -16,6 +16,14 @@ const docs = defineCollection({
   // Order and grouping live in `src/lib/docs-nav.ts`.
   schema: z.object({
     description: z.string(),
+    faq: z
+      .array(
+        z.object({
+          answer: z.string(),
+          question: z.string(),
+        })
+      )
+      .optional(),
     seoTitle: z.string().optional(),
     // Source files whose behaviour the hand-written text describes, as repo globs. Changing
     // one of them means reviewing this page: `bun run docs:impact` enforces it. Generated

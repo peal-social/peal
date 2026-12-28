@@ -1172,6 +1172,11 @@ jobs:
               ;;
           esac
 
+      - name: Notify IndexNow search engines (production site only)
+        if: success() && needs.plan.outputs.stack == 'site'
+        continue-on-error: true
+        run: bun run site:indexnow -- --base-url "https://peal.social"
+
       - name: Write deterministic rollback instructions on smoke failure
         if: failure() && steps.deploy.outcome == 'success'
         env:

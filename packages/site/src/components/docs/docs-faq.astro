@@ -1,0 +1,48 @@
+---
+import type { FaqEntry } from "../../lib/marketing-data.ts";
+import Icon from "../primitives/icon.astro";
+
+export interface Props {
+  readonly items: readonly FaqEntry[];
+}
+
+const { items } = Astro.props;
+---
+
+{items.length > 0 && (
+  <section
+    aria-labelledby="faq"
+    class="not-prose border-border mt-10 border-t pt-8"
+  >
+    <h2
+      id="faq"
+      class="text-foreground mb-5 text-[20px] leading-[1.3] font-medium tracking-[-0.02em]"
+    >
+      Frequently asked questions
+    </h2>
+
+    <div class="border-border divide-border divide-y rounded-[8px] border">
+      {items.map((item) => (
+        <details class="group bg-background">
+          <summary
+            data-slot="button"
+            class="text-foreground hover:bg-surface-subtle/50 focus-visible:ring-peal-blue-accent flex cursor-pointer list-none items-start justify-between gap-4 px-5 py-4 text-left text-[15px] leading-[1.4] font-medium tracking-[-0.01em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset [&::-webkit-details-marker]:hidden"
+          >
+            <span class="min-w-0 flex-1">{item.question}</span>
+            <span class="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center">
+              <Icon
+                name="chevronDown"
+                size={14}
+                strokeWidth={2.5}
+                class="text-muted-foreground transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+              />
+            </span>
+          </summary>
+          <div class="text-muted-foreground px-5 pt-0 pb-4 text-[14.5px] leading-[1.6]">
+            {item.answer}
+          </div>
+        </details>
+      ))}
+    </div>
+  </section>
+)}

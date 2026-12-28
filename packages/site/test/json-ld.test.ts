@@ -152,9 +152,16 @@ describe("buildOrganizationNode", () => {
     ]);
 
     expect(org.sameAs).toStrictEqual([
+      "https://github.com/peal-social",
       "https://github.com/peal-social/peal",
       "https://github.com/peal-social/peal-typescript-sdk",
       "https://github.com/peal-social/peal-python-sdk",
+      "https://github.com/peal-social/peal-n8n",
+      "https://github.com/peal-social/peal-make",
+      "https://github.com/peal-social/peal-zapier",
+      "https://www.npmjs.com/package/@peal-social/sdk",
+      "https://www.npmjs.com/package/@peal-social/cli",
+      "https://pypi.org/project/peal-sdk/",
       "https://discord.gg/VBZ5pPT9ss",
     ]);
 

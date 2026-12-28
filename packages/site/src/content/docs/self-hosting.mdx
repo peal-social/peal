@@ -7,6 +7,19 @@ sources:
   - Dockerfile
   - SELF_HOST.md
   - update.sh
+faq:
+  - question: What containers and dependencies does self-hosted Peal require?
+    answer: Peal runs as exactly two Docker containers—the unified peal app server and a PostgreSQL 18 database. You do not need Redis, Temporal, or Elasticsearch.
+  - question: Is self-hosting Peal free, and what license does it use?
+    answer: Yes. Self-hosting Peal is free with PEAL_BILLING_ENABLED=false by default, giving you unlimited connected accounts, unlimited teammates, Remote MCP, and client review links. The app and server are licensed under AGPL-3.0-only, while the official TypeScript and Python SDKs use Apache-2.0.
+  - question: Do I need S3 storage or Resend before starting?
+    answer: You can schedule text-only posts without object storage; configure S3-compatible storage such as Cloudflare R2, AWS S3, or MinIO when you want to upload images, PDFs, or videos. In Docker, RESEND_API_KEY and PEAL_EMAIL_FROM are required for email/password sign-in, or you can omit them and sign in with GitHub or Google OAuth instead.
+  - question: What happens if I lose or change PEAL_ENCRYPTION_KEY?
+    answer: PEAL_ENCRYPTION_KEY encrypts your connected social and ads account tokens at rest. If you lose or change it, stored tokens become unreadable and every account must be reconnected, so keep an encrypted backup of your .env file off the server.
+  - question: How do I back up and upgrade self-hosted Peal safely?
+    answer: Back up PostgreSQL with pg_dump and keep a copy of .env, then run git pull && ./update.sh. The update script verifies the signed release build provenance before restarting Peal. Before starting Peal after a database restore, run the hold-jobs SQL from the Operate guide so previously scheduled posts are not republished.
+  - question: Does self-hosted Peal send telemetry or usage data?
+    answer: No. Self-hosted Peal sends no usage data or analytics unless you explicitly configure your own PostHog or Axiom keys.
 ---
 
 Peal runs as two containers: the app and a PostgreSQL 18 database. You don't need Redis or anything else. For the architecture behind this two-container layout, read [Host Peal yourself with two containers](/blog/self-hosting-peal-in-two-containers).

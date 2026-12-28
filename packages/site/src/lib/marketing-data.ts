@@ -174,6 +174,16 @@ export const marketingFaqItems: readonly FaqEntry[] = [
     question:
       "Does Peal work with Zapier, Make, and n8n, and where is it hosted?",
   },
+  {
+    answer:
+      "Peal Cloud plans are priced in US dollars and billed monthly through Stripe Managed Payments (Link), which calculates applicable sales tax or VAT from your billing address and shows the tax-inclusive total before you pay. Business buyers can enter a tax ID at checkout, and buyers outside the US can switch checkout to USD to avoid currency conversion fees.",
+    question: "How are currency, sales tax, and VAT handled?",
+  },
+  {
+    answer:
+      "Yes. Upgrades apply immediately with Stripe charging only the prorated difference for the current billing period. You can cancel any paid plan in Settings > Billing so it stops renewing at the end of the paid period and moves to Free without deleting your posts or drafts. Consumer subscribers also have a 14-day right of withdrawal directly in Settings > Billing for a full refund.",
+    question: "Can I upgrade, cancel, or withdraw from a paid plan?",
+  },
 ];
 
 export const legalHubItems: readonly LegalHubItem[] = [

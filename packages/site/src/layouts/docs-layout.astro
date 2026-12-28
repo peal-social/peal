@@ -21,6 +21,7 @@ import type {
 } from "../lib/json-ld.ts";
 import {
   articleId,
+  buildFaqNode,
   buildTechArticleNode,
   canonicalPageUrl,
 } from "../lib/json-ld.ts";
@@ -161,27 +162,30 @@ const callerPrimaryNode = jsonLdNodes?.find(
 
 const callerPrimaryNodeId = callerPrimaryNode?.["@id"];
 
-const resolveDocsJsonLdNodes = (): readonly (
-  | JsonLdGraphNode
-  | null
-  | undefined
-)[] => {
-  if (jsonLdNodes !== undefined) {
-    return jsonLdNodes;
-  }
+const entryFaqItems = Astro.props.entry?.data.faq ?? [];
 
-  return hasDefaultArticleNode
-    ? [
-        buildTechArticleNode({
-          articleSection: activeTabLabel,
-          description,
-          headline: title,
-          origin: siteOrigin,
-          url: canonicalUrl,
-        }),
-      ]
-    : [];
-};
+const entryFaqNodes: readonly JsonLdGraphNode[] = (() => {
+  const faqNode = buildFaqNode(entryFaqItems, canonicalUrl, siteOrigin);
+
+  return faqNode === null ? [] : [faqNode];
+})();
+
+const defaultArticleNodes: readonly JsonLdGraphNode[] = hasDefaultArticleNode
+  ? [
+      buildTechArticleNode({
+        articleSection: activeTabLabel,
+        description,
+        headline: title,
+        origin: siteOrigin,
+        url: canonicalUrl,
+      }),
+    ]
+  : [];
+
+const resolvedJsonLdNodes: readonly (JsonLdGraphNode | null | undefined)[] = [
+  ...(jsonLdNodes ?? defaultArticleNodes),
+  ...entryFaqNodes,
+];
 
 const defaultMainEntityId = hasDefaultArticleNode
   ? articleId(canonicalUrl)
@@ -194,8 +198,6 @@ const resolveDocsMainEntityId = (): string | undefined => {
 
   return jsonLdNodes === undefined ? defaultMainEntityId : callerPrimaryNodeId;
 };
-
-const resolvedJsonLdNodes = resolveDocsJsonLdNodes();
 
 const resolvedPageType: WebPageType | undefined =
   pageType ?? (isHubPage ? "CollectionPage" : undefined);
