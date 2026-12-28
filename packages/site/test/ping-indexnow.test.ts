@@ -34,12 +34,14 @@ describe("IndexNow configuration and payload builder", () => {
   <url><loc>https://peal.social/pricing</loc></url>
   <url><loc>https://peal.social/pricing</loc></url>
   <url><loc>https://peal.social/docs?a=1&amp;b=2</loc></url>
+  <url><loc>https://peal.social/docs?raw=&amp;lt;tag&amp;gt;</loc></url>
 </urlset>`;
 
     expect(extractSitemapUrls(xml)).toStrictEqual([
       "https://peal.social/",
       "https://peal.social/pricing",
       "https://peal.social/docs?a=1&b=2",
+      "https://peal.social/docs?raw=&lt;tag&gt;",
     ]);
   });
 

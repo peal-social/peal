@@ -13,13 +13,21 @@ interface IndexNowPayload {
 
 const SITEMAP_LOC_RE = /<loc>\s*(?<url>[^<\s][^<]*?)\s*<\/loc>/giu;
 
+const XML_ENTITY_MAP: ReadonlyMap<string, string> = new Map([
+  ["&amp;", "&"],
+  ["&apos;", "'"],
+  ["&gt;", ">"],
+  ["&lt;", "<"],
+  ["&quot;", '"'],
+]);
+
+const XML_ENTITY_RE = /&(?:amp|apos|gt|lt|quot);/gu;
+
 const decodeXmlEntities = (value: string): string =>
-  value
-    .replaceAll("&amp;", "&")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&apos;", "'");
+  value.replaceAll(
+    XML_ENTITY_RE,
+    (entity) => XML_ENTITY_MAP.get(entity) ?? entity
+  );
 
 export const extractSitemapUrls = (xml: string): readonly string[] => {
   const seen = new Set<string>();
