@@ -1,11 +1,14 @@
 ---
 title: Threads
-description: Publish text, images, video, and reply chains to Threads.
+seoTitle: "Threads scheduling, reply chains, and media limits"
+description: Publish text, images, videos, reply chains, ghost posts, and place tags to Threads, with full limits and API options.
 sources:
   - packages/server/src/adapters/social/ThreadsAdapter.ts
   - packages/server/src/adapters/social/ThreadsLocations.ts
   - packages/shared/src/TargetOptions.ts
 ---
+
+Peal publishes text, mixed image and video carousels, reply chains, and 24-hour ghost posts to Threads. It checks text using Threads' byte rules and supports reply controls, link cards, and place tagging.
 
 ## Limits
 

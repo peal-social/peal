@@ -5,9 +5,12 @@ import PageHero from "../../../components/blocks/page-hero.astro";
 import BlogRssPill from "../../../components/blog/blog-rss-pill.astro";
 import BaseLayout from "../../../layouts/base-layout.astro";
 import {
-  formatBlogCategory,
-  loadPublishedBlogSummaries,
-} from "../../../lib/site-content.ts";
+  buildItemListNode,
+  canonicalPageUrl,
+  itemListId,
+} from "../../../lib/json-ld.ts";
+import type { JsonLdGraphNode } from "../../../lib/json-ld.ts";
+import { formatBlogCategory, loadPublishedBlogSummaries, SITE_ORIGIN } from "../../../lib/site-content.ts";
 
 export const getStaticPaths = async () => {
   const { summaries: allSummaries } = await loadPublishedBlogSummaries();
@@ -26,6 +29,21 @@ export const getStaticPaths = async () => {
   }));
 };
 
+const CATEGORY_DESCRIPTIONS: ReadonlyMap<string, string> = new Map([
+  [
+    "ads-control",
+    "Deep dives on paid ads guardrails, human-approved Change Sheets, spend ceilings, verification, and rollback across Meta Ads and Google Ads.",
+  ],
+  [
+    "releases",
+    "Product release stories, architecture notes, and major launches from the team building Peal for social publishing, paid ads, and AI agents.",
+  ],
+  [
+    "self-hosting",
+    "Guides on self-hosting Peal with Docker Compose, PostgreSQL 18, encrypted backups, upgrades, and registering your own platform apps.",
+  ],
+]);
+
 const { allSummaries, category, posts } = Astro.props;
 
 const categorySet = new Set<string>(allSummaries.map((post) => post.category));
@@ -43,21 +61,41 @@ const categoryTabs: readonly BlogCategoryTab[] = [
 ];
 
 const categoryLabel = formatBlogCategory(category);
+
+const categoryDescription =
+  CATEGORY_DESCRIPTIONS.get(category) ??
+  `Engineering articles and guides on ${categoryLabel.toLowerCase()} from the team building Peal for social publishing, paid ads, and AI agents.`;
+
+const { origin } = Astro.site ?? new URL(SITE_ORIGIN);
+const canonicalUrl = canonicalPageUrl(`/blog/category/${category}`, origin);
+
+const categoryListNode = buildItemListNode(
+  posts.map((post) => ({
+    description: post.description,
+    name: post.title,
+    url: `/blog/${post.slug}`,
+  })),
+  canonicalUrl,
+  `Peal Blog — ${categoryLabel}`,
+  origin
+);
+
+const jsonLdNodes: readonly JsonLdGraphNode[] =
+  categoryListNode === null ? [] : [categoryListNode];
 ---
 
 <BaseLayout
   title={`${categoryLabel} posts`}
-  description={`Posts about ${categoryLabel.toLowerCase()} from the Peal team.`}
+  description={categoryDescription}
+  pageType="CollectionPage"
+  breadcrumbs={[
+    { href: "/", label: "Home" },
+    { href: "/blog", label: "Blog" },
+    { label: categoryLabel },
+  ]}
+  mainEntityId={categoryListNode === null ? undefined : itemListId(canonicalUrl)}
+  jsonLdNodes={jsonLdNodes}
 >
-  <Fragment slot="head">
-    <link
-      rel="alternate"
-      type="application/rss+xml"
-      title="Peal Blog RSS"
-      href="/blog/rss.xml"
-    />
-  </Fragment>
-
   <PageHero
     eyebrow="Category"
     title={categoryLabel}

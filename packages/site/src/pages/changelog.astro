@@ -6,6 +6,12 @@ import PageHero from "../components/blocks/page-hero.astro";
 import SectionFrame from "../components/blocks/section-frame.astro";
 import ChangelogFilterBar from "../components/changelog/changelog-filter-bar.astro";
 import BaseLayout from "../layouts/base-layout.astro";
+import {
+  buildItemListNode,
+  canonicalPageUrl,
+} from "../lib/json-ld.ts";
+import { SITE_ORIGIN } from "../lib/site-content.ts";
+import type { JsonLdGraphNode } from "../lib/json-ld.ts";
 
 const rawEntries = await getCollection("changelog");
 
@@ -24,21 +30,33 @@ const renderedEntries = await Promise.all(
     };
   })
 );
+
+const { origin } = Astro.site ?? new URL(SITE_ORIGIN);
+const canonicalUrl = canonicalPageUrl("/changelog", origin);
+
+const releaseListNode = buildItemListNode(
+  sortedEntries.map((entry) => ({
+    description: entry.data.summary,
+    name: `${entry.data.version}: ${entry.data.title}`,
+    url: `/changelog/${entry.id}`,
+  })),
+  canonicalUrl,
+  "Peal Changelog",
+  origin
+);
+
+const jsonLdNodes: readonly JsonLdGraphNode[] =
+  releaseListNode === null ? [] : [releaseListNode];
 ---
 
 <BaseLayout
-  title="Changelog"
-  description="What's new in Peal: the app, the API, the MCP server, and self-hosting."
+  title="Changelog — product releases and updates"
+  description="Product releases and updates across Peal Cloud, the REST API, TypeScript and Python SDKs, CLI, MCP server, and self-hosting."
+  markdownHref="/changelog.md"
+  pageType="CollectionPage"
+  breadcrumbs={[{ href: "/", label: "Home" }, { label: "Changelog" }]}
+  jsonLdNodes={jsonLdNodes}
 >
-  <Fragment slot="head">
-    <link
-      rel="alternate"
-      type="application/feed+json"
-      title="Peal Changelog (JSON Feed)"
-      href="/changelog/feed.json"
-    />
-  </Fragment>
-
   <PageHero
     title="Changelog"
     subtitle="What's new in Peal Cloud and in the version you host."

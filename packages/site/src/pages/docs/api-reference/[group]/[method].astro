@@ -6,7 +6,13 @@ import CodeTabs from "../../../../components/primitives/code-tabs.astro";
 import CopyButton from "../../../../components/primitives/copy-button.astro";
 import DocsLayout from "../../../../layouts/docs-layout.astro";
 import { listApiEndpoints } from "../../../../lib/api-reference.ts";
+import type { ApiReferenceEndpoint } from "../../../../lib/api-reference.ts";
 import { inlineCodeSegments } from "../../../../lib/inline-code.ts";
+import {
+  buildApiReferenceNode,
+  canonicalPageUrl,
+} from "../../../../lib/json-ld.ts";
+import { SITE_ORIGIN } from "../../../../lib/site-content.ts";
 
 export const getStaticPaths = () =>
   listApiEndpoints().map((endpoint) => ({
@@ -14,9 +20,101 @@ export const getStaticPaths = () =>
     props: { endpoint },
   }));
 
+const META_DESCRIPTION_OVERRIDES: ReadonlyMap<string, string> = new Map([
+  [
+    "ads/disconnect-account",
+    "Disconnect an ad account and delete its stored credentials via POST /v1/DisconnectAdAccount in the Peal Ads API.",
+  ],
+  [
+    "ads/disconnect-connection",
+    "Disconnect an ad connection and delete its stored credentials via DELETE /v1/ads/connections/{connectionId} in Peal.",
+  ],
+  [
+    "ads/rollback-change",
+    "Restore the previous ad setting before a verified ad change using POST /v1/RollbackAdChange in the Peal Ads API.",
+  ],
+  [
+    "ads/rollback-change-sheet",
+    "Restore the previous ad setting before a verified Change Sheet via POST /v1/ads/change-sheets/{changeSheetId}/rollback.",
+  ],
+]);
+
+const trimAtBoundary = (value: string, maxLength: number): string => {
+  if (value.length <= maxLength) {
+    return value;
+  }
+
+  const head = value.slice(0, maxLength);
+  const lastPeriod = head.lastIndexOf(". ");
+
+  if (lastPeriod >= 55) {
+    return head.slice(0, lastPeriod + 1);
+  }
+
+  const cut = value.slice(0, maxLength - 3);
+  const lastSpace = cut.lastIndexOf(" ");
+
+  const clean = (lastSpace >= 50 ? cut.slice(0, lastSpace) : cut).replace(
+    /[,;:.\-\s]+$/u,
+    ""
+  );
+
+  return `${clean}...`;
+};
+
+const buildEndpointMetaDescription = (
+  endpoint: ApiReferenceEndpoint
+): string => {
+  const key = `${endpoint.groupSlug}/${endpoint.slug}`;
+  const override = META_DESCRIPTION_OVERRIDES.get(key);
+
+  if (override !== undefined) {
+    return override;
+  }
+
+  const plain = endpoint.description
+    .replaceAll("`", "")
+    .replaceAll(/\s+/gu, " ")
+    .trim();
+
+  if (plain.length < 50) {
+    const detailed = `${plain} Endpoint: ${endpoint.method} ${endpoint.path} in Peal's ${endpoint.groupLabel} API.`;
+
+    return detailed.length <= 155
+      ? detailed
+      : trimAtBoundary(
+          `${plain} Endpoint: ${endpoint.method} ${endpoint.path}.`,
+          155
+        );
+  }
+
+  return trimAtBoundary(plain, 155);
+};
+
 const { endpoint } = Astro.props;
 const httpMethod = endpoint.method === "SSE" ? "GET" : endpoint.method;
-const plainDescription = endpoint.description.replaceAll("`", "");
+const metaDescription = buildEndpointMetaDescription(endpoint);
+
+const candidateSeoTitle = `${endpoint.summary} — ${endpoint.groupLabel} API`;
+
+const seoTitle =
+  candidateSeoTitle.length <= 53
+    ? candidateSeoTitle
+    : `${endpoint.summary} — API`;
+
+const { origin } = Astro.site ?? new URL(SITE_ORIGIN);
+const canonicalUrl = canonicalPageUrl(endpoint.href, origin);
+
+const apiReferenceNode = buildApiReferenceNode({
+  description: metaDescription,
+  endpointPath: endpoint.path,
+  groupLabel: endpoint.groupLabel,
+  headline: endpoint.summary,
+  httpMethod: endpoint.method,
+  origin,
+  scope: endpoint.access.kind === "scope" ? endpoint.access.scope : undefined,
+  url: canonicalUrl,
+});
 
 const headings = [
   ...(endpoint.pathParams.length > 0
@@ -34,13 +132,16 @@ const headings = [
 
 <DocsLayout
   title={endpoint.summary}
-  description={plainDescription}
+  seoTitle={seoTitle}
+  description={metaDescription}
   showDescription={false}
   tab="api-reference"
   eyebrow={endpoint.groupLabel}
   headings={headings}
   wide
+  isApiEndpoint={true}
   markdownUrl={`${endpoint.href}.md`}
+  jsonLdNodes={[apiReferenceNode]}
 >
   <div class="peal-endpoint-page @container">
     <div class="grid grid-cols-1 gap-8 @[52rem]:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] @[52rem]:items-start">

@@ -4,10 +4,14 @@ import { GA4_MEASUREMENT_ID } from "../lib/site-analytics.ts";
 // Set when the site is built, from the repository's variables. It's public: it ends up in the page.
 const posthogKey = import.meta.env.PUBLIC_POSTHOG_KEY ?? "";
 
+const ga4Id =
+  (import.meta.env.PUBLIC_GA_MEASUREMENT_ID ?? "").trim() || GA4_MEASUREMENT_ID;
+
 // The two lines Google's own snippet starts with, word for word: its tag only reads real `arguments`
-// objects. They fill a list in the page and send nothing. The tag loads if the visitor accepts.
+// objects. They fill a list in the page with the Consent Mode v2 denied baseline and send nothing.
+// The tag loads if the visitor accepts.
 const googleTagQueue =
-  "window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}";
+  "window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_personalization:'denied',ad_storage:'denied',ad_user_data:'denied',analytics_storage:'denied'});";
 
 const buttonClass =
   "border-border bg-surface-pill text-foreground hover:bg-accent focus-visible:ring-peal-blue-accent inline-flex h-10 flex-1 cursor-pointer items-center justify-center rounded-full border text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none";
@@ -16,7 +20,7 @@ const buttonClass =
 <!-- "Decline" and "Accept" look the same on purpose: saying no has to be as easy as saying yes. -->
 <peal-analytics-notice
   hidden
-  data-ga4-id={GA4_MEASUREMENT_ID}
+  data-ga4-id={ga4Id}
   data-posthog-key={posthogKey}
   data-preview={import.meta.env.DEV ? "" : undefined}
   role="region"

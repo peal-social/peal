@@ -89,6 +89,23 @@ export const docLinesOfSection = (
   });
 };
 
+const docGroupLines = (
+  tab: DocsNavSection,
+  entries: readonly DocsEntry[]
+): readonly string[] => {
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
+
+  return tab.groups.flatMap((group) => {
+    const lines = group.pages.flatMap((page) => {
+      const entry = byId.get(page.id);
+
+      return entry === undefined ? [] : [pageLine(entry)];
+    });
+
+    return lines.length === 0 ? [] : [`## ${group.label}`, "", ...lines, ""];
+  });
+};
+
 /** `llms.txt` for one section. */
 export const renderSectionIndex = (
   tab: DocsNavSection,
@@ -103,5 +120,5 @@ export const renderSectionIndex = (
     "",
     ...(tab.id === "api-reference"
       ? loadApiReference().flatMap((group) => groupLines(group))
-      : [...docLinesOfSection(tab, entries), ""]),
+      : docGroupLines(tab, entries)),
   ].join("\n");

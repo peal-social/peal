@@ -1,5 +1,6 @@
 ---
 import { cn } from "@peal/ui/tokens";
+import type { CollectionEntry } from "astro:content";
 import { getCollection } from "astro:content";
 
 import DocsHeader from "../components/docs/docs-header.astro";
@@ -12,6 +13,17 @@ import PillNav from "../components/primitives/pill-nav.astro";
 import TableOfContents from "../components/primitives/table-of-contents.astro";
 import type { TocHeading } from "../components/primitives/table-of-contents.astro";
 import type { DocsSectionId } from "../lib/docs-nav.ts";
+import { docsMarkdownHref, sectionOfPage } from "../lib/docs-nav.ts";
+import type {
+  BreadcrumbInputItem,
+  JsonLdGraphNode,
+  WebPageType,
+} from "../lib/json-ld.ts";
+import {
+  articleId,
+  buildTechArticleNode,
+  canonicalPageUrl,
+} from "../lib/json-ld.ts";
 import {
   buildDocsPagination,
   buildDocsSidebarGroups,
@@ -20,63 +32,186 @@ import {
 } from "../lib/site-content.ts";
 import BaseLayout from "./base-layout.astro";
 
-interface Props {
+interface DocsBaseProps {
   /** Page id whose ASCII artwork to show beside the title. */
   artId?: string;
-  description: string;
   editUrl?: string;
   /** Small label above the title, such as the endpoint's group. */
   eyebrow?: string;
   headings?: readonly TocHeading[];
-  markdownUrl: string;
+  isApiEndpoint?: boolean;
+  jsonLdNodes?: readonly (JsonLdGraphNode | null | undefined)[];
+  mainEntityId?: string;
+  pageType?: WebPageType;
+  seoTitle?: string;
   /** Set to false when the page body opens with the description itself. */
   showDescription?: boolean;
-  tab: DocsSectionId;
-  title: string;
   /** Drops the "On this page" column so two-column pages have room. */
   wide?: boolean;
 }
 
+type Props =
+  | (DocsBaseProps & {
+      description?: undefined;
+      entry: CollectionEntry<"docs">;
+      markdownUrl?: undefined;
+      tab?: undefined;
+      title?: undefined;
+    })
+  | (DocsBaseProps & {
+      description: string;
+      entry?: undefined;
+      markdownUrl: string;
+      tab: DocsSectionId;
+      title: string;
+    });
+
 const {
-  artId,
-  description,
-  editUrl,
   eyebrow,
   headings = [],
-  markdownUrl,
+  isApiEndpoint,
+  jsonLdNodes,
+  mainEntityId,
+  pageType,
   showDescription = true,
-  tab,
-  title,
   wide = false,
 } = Astro.props;
 
-const currentPath = Astro.url.pathname.replace(/\/$/u, "") || "/";
+const resolvedMeta =
+  Astro.props.entry === undefined
+    ? {
+        artId: Astro.props.artId,
+        description: Astro.props.description,
+        editUrl: Astro.props.editUrl,
+        markdownUrl: Astro.props.markdownUrl,
+        seoTitle: Astro.props.seoTitle,
+        tab: Astro.props.tab,
+        title: Astro.props.title,
+      }
+    : {
+        artId: Astro.props.artId ?? Astro.props.entry.id,
+        description: Astro.props.entry.data.description,
+        editUrl:
+          Astro.props.editUrl ??
+          `https://github.com/peal-social/peal/blob/main/packages/site/src/content/docs/${Astro.props.entry.id}.mdx`,
+        markdownUrl: docsMarkdownHref(Astro.props.entry.id),
+        seoTitle: Astro.props.seoTitle ?? Astro.props.entry.data.seoTitle,
+        tab: sectionOfPage(Astro.props.entry.id)?.id ?? "get-started",
+        title: Astro.props.entry.data.title,
+      };
+
+const { artId, description, editUrl, markdownUrl, seoTitle, tab, title } =
+  resolvedMeta;
+
+const currentPath = Astro.url.pathname.replace(/\/+$/u, "") || "/";
 const allDocs = await getCollection("docs");
 const sidebarGroups = buildDocsSidebarGroups(allDocs, tab, currentPath);
 const topTabs = buildDocsTopTabs(tab);
 const pagination = buildDocsPagination(allDocs, currentPath);
 
-const canonicalUrl = new URL(currentPath, SITE_ORIGIN).href;
+const siteOrigin = (Astro.site ?? new URL(SITE_ORIGIN)).origin;
+const canonicalUrl = canonicalPageUrl(currentPath, siteOrigin);
 
-const breadcrumbItems =
-  currentPath === "/docs"
-    ? [{ href: "/", label: "Home" }, { label: "Docs" }]
-    : [
-        { href: "/", label: "Home" },
-        { href: "/docs", label: "Docs" },
-        { label: title },
-      ];
+const DOCS_SECTION_CRUMBS: readonly (readonly [
+  prefix: string,
+  label: string,
+  href: string,
+])[] = [
+  ["/docs/platforms/", "Platforms", "/docs/platforms"],
+  ["/docs/self-hosting/", "Self-hosting", "/docs/self-hosting"],
+  ["/docs/api-reference/", "API reference", "/docs/api-reference"],
+];
+
+const buildDocsBreadcrumbs = (): readonly BreadcrumbInputItem[] => {
+  if (currentPath === "/docs") {
+    return [{ href: "/", label: "Home" }, { label: "Docs" }];
+  }
+
+  const section = DOCS_SECTION_CRUMBS.find(([prefix]) =>
+    currentPath.startsWith(prefix)
+  );
+
+  return [
+    { href: "/", label: "Home" },
+    { href: "/docs", label: "Docs" },
+    ...(section === undefined
+      ? []
+      : [{ href: section[2], label: section[1] }]),
+    { label: title },
+  ];
+};
+
+const breadcrumbItems = buildDocsBreadcrumbs();
+const activeTabLabel = topTabs.find((item) => item.active)?.label;
+
+const detectedApiEndpoint =
+  isApiEndpoint ?? currentPath.startsWith("/docs/api-reference/");
+
+const isHubPage =
+  currentPath === "/docs" || currentPath === "/docs/api-reference";
+
+const hasDefaultArticleNode = !isHubPage && !detectedApiEndpoint;
+
+const callerPrimaryNode = jsonLdNodes?.find(
+  (node) =>
+    node !== null &&
+    node !== undefined &&
+    (node["@type"] === "TechArticle" || node["@type"] === "APIReference")
+);
+
+const callerPrimaryNodeId = callerPrimaryNode?.["@id"];
+
+const resolveDocsJsonLdNodes = (): readonly (
+  | JsonLdGraphNode
+  | null
+  | undefined
+)[] => {
+  if (jsonLdNodes !== undefined) {
+    return jsonLdNodes;
+  }
+
+  return hasDefaultArticleNode
+    ? [
+        buildTechArticleNode({
+          articleSection: activeTabLabel,
+          description,
+          headline: title,
+          origin: siteOrigin,
+          url: canonicalUrl,
+        }),
+      ]
+    : [];
+};
+
+const defaultMainEntityId = hasDefaultArticleNode
+  ? articleId(canonicalUrl)
+  : undefined;
+
+const resolveDocsMainEntityId = (): string | undefined => {
+  if (mainEntityId !== undefined) {
+    return mainEntityId;
+  }
+
+  return jsonLdNodes === undefined ? defaultMainEntityId : callerPrimaryNodeId;
+};
+
+const resolvedJsonLdNodes = resolveDocsJsonLdNodes();
+
+const resolvedPageType: WebPageType | undefined =
+  pageType ?? (isHubPage ? "CollectionPage" : undefined);
+
+const resolvedMainEntityId = resolveDocsMainEntityId();
 ---
 
-<BaseLayout title={title} description={description}>
-  <Fragment slot="head">
-    <link
-      rel="alternate"
-      type="text/markdown"
-      title={`${title} (Markdown)`}
-      href={markdownUrl}
-    />
-  </Fragment>
+<BaseLayout
+  title={seoTitle ?? title}
+  description={description}
+  markdownHref={markdownUrl}
+  breadcrumbs={breadcrumbItems}
+  jsonLdNodes={resolvedJsonLdNodes}
+  pageType={resolvedPageType}
+  mainEntityId={resolvedMainEntityId}
+>
 
   <!-- Docs top section tabs & mobile sidebar trigger (aligned to Monitor 1180px rail) -->
   <div class="border-border bg-surface-subtle/60 border-b">
@@ -125,7 +260,7 @@ const breadcrumbItems =
   >
     <aside
       data-docs-sidebar
-      aria-label="Documentation navigation"
+      aria-label="Documentation sidebar"
       class="hidden px-4 pt-6 pb-20 lg:sticky lg:top-[72px] lg:block lg:max-h-[calc(100vh-72px)] lg:self-start lg:overflow-y-auto"
     >
       <DocsSidebar groups={sidebarGroups} currentPath={currentPath} />
@@ -134,7 +269,7 @@ const breadcrumbItems =
     <div class="border-border min-w-0 px-gutter py-8  sm:py-10 lg:border-l">
       <div class={cn("mx-auto", !wide && "max-w-[70ch]")}>
         <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <Breadcrumbs items={breadcrumbItems} jsonLd={true} />
+          <Breadcrumbs items={breadcrumbItems} jsonLd={false} />
           <PageActions
             markdownUrl={markdownUrl}
             canonicalUrl={canonicalUrl}
@@ -172,9 +307,13 @@ const breadcrumbItems =
     </div>
 
     {!wide && (
-    <aside class="border-border hidden border-l p-6 xl:block">
+    <aside
+      aria-label="On this page"
+      class="border-border hidden border-l p-6 xl:block"
+    >
       {headings.length > 0 && (
         <TableOfContents
+          desktopOnly
           class="h-full"
           headings={headings}
           title="On this page"
@@ -198,7 +337,7 @@ const breadcrumbItems =
   <dialog
     id="peal-docs-drawer"
     data-docs-drawer
-    aria-label="Documentation navigation"
+    aria-label="Mobile documentation navigation"
     class="border-border bg-background text-foreground m-0 h-dvh max-h-none w-[min(20rem,88vw)] max-w-none border-r p-0 shadow-xl backdrop:bg-black/45 backdrop:backdrop-blur-[2px] lg:hidden"
   >
     <div class="border-border bg-background sticky top-0 z-10 flex h-14 items-center justify-between border-b px-4">

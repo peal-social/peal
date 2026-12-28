@@ -16,6 +16,7 @@ const docs = defineCollection({
   // Order and grouping live in `src/lib/docs-nav.ts`.
   schema: z.object({
     description: z.string(),
+    seoTitle: z.string().optional(),
     // Source files whose behaviour the hand-written text describes, as repo globs. Changing
     // one of them means reviewing this page: `bun run docs:impact` enforces it. Generated
     // parts don't need an entry, because `bun run docs:check` compares them with the code.
@@ -81,6 +82,7 @@ const authors = defineCollection({
     id: z.string(),
     name: z.string(),
     role: z.string(),
+    type: z.enum(["Person", "Organization"]).optional(),
     url: z.string().optional(),
   }),
 });

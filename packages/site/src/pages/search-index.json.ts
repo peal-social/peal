@@ -4,8 +4,13 @@ import { getCollection } from "astro:content";
 
 import { listApiEndpoints } from "../lib/api-reference.ts";
 import { docsHref, sortDocs, sectionOfPage } from "../lib/docs-nav.ts";
+import { legalHubItems } from "../lib/marketing-data.ts";
 import { classifyDocsSearchSection } from "../lib/search-index.ts";
 import type { SearchSection } from "../lib/search-index.ts";
+import {
+  getPublishedBlogEntries,
+  getSortedChangelogEntries,
+} from "../lib/site-content.ts";
 
 interface SearchIndexEntry {
   readonly description: string;
@@ -153,11 +158,164 @@ const collectEndpointItems = (): readonly SearchIndexEntry[] =>
     title: `${endpoint.summary} (${endpoint.group}.${endpoint.sdkMethod})`,
   }));
 
+interface LegalSearchMetadata {
+  readonly description: string;
+  readonly keywords: readonly string[];
+}
+
+const LEGAL_SEARCH_METADATA = new Map<string, LegalSearchMetadata>([
+  [
+    "/legal/cookie-policy",
+    {
+      description:
+        "Cookies, browser storage, website and app analytics, and support chat lifetimes across peal.social, app.peal.social, and api.peal.social.",
+      keywords: [
+        "cookies",
+        "browser storage",
+        "localstorage",
+        "analytics",
+        "posthog",
+        "crisp",
+      ],
+    },
+  ],
+  [
+    "/legal/data-deletion",
+    {
+      description:
+        "How to disconnect Facebook, Instagram, Threads, Meta Ads, Google, TikTok, LinkedIn, X, and Bluesky accounts or delete your Peal data.",
+      keywords: [
+        "data deletion",
+        "delete",
+        "disconnect",
+        "revoke",
+        "meta",
+        "facebook",
+        "instagram",
+        "threads",
+        "google",
+      ],
+    },
+  ],
+  [
+    "/legal/dpa",
+    {
+      description:
+        "GDPR Article 28 data processing agreement, sub-processors, international transfers, and security measures for Peal Cloud.",
+      keywords: [
+        "dpa",
+        "data processing agreement",
+        "gdpr",
+        "article 28",
+        "sub-processors",
+        "scc",
+        "processor",
+      ],
+    },
+  ],
+  [
+    "/legal/legal-notice",
+    {
+      description:
+        "Who publishes and hosts peal.social and the Peal app, Digital Services Act contact points, and consumer mediation details.",
+      keywords: [
+        "legal notice",
+        "mentions légales",
+        "publisher",
+        "hosting",
+        "siret",
+        "siren",
+        "dsa",
+        "mediator",
+      ],
+    },
+  ],
+  [
+    "/legal/privacy-policy",
+    {
+      description:
+        "How Peal collects, encrypts, uses, and retains personal and workspace data, including Google and YouTube API Services disclosures.",
+      keywords: [
+        "privacy",
+        "policy",
+        "gdpr",
+        "encryption",
+        "retention",
+        "google",
+        "youtube",
+        "oauth",
+      ],
+    },
+  ],
+  [
+    "/legal/security",
+    {
+      description:
+        "Peal's security boundaries, HumanSessionRequired ad-spend gate, AES-256-GCM encryption, backups, breach notice, and AGPL-3.0-only / Apache-2.0 licensing.",
+      keywords: [
+        "security",
+        "licensing",
+        "encryption",
+        "aes-256-gcm",
+        "backups",
+        "breach",
+        "vulnerability",
+        "agpl",
+        "apache-2.0",
+      ],
+    },
+  ],
+  [
+    "/legal/terms-of-service",
+    {
+      description:
+        "Terms governing the Peal application, Peal Cloud USD subscriptions, cancellation, 14-day withdrawal, EU Data Act switching, and open-source licensing.",
+      keywords: [
+        "terms",
+        "terms of service",
+        "billing",
+        "cancellation",
+        "withdrawal",
+        "eu data act",
+        "agpl",
+        "licensing",
+      ],
+    },
+  ],
+]);
+
+const toLegalSearchItem = (
+  item: (typeof legalHubItems)[number]
+): SearchIndexEntry => {
+  const metadata = LEGAL_SEARCH_METADATA.get(item.href);
+
+  if (metadata === undefined) {
+    return {
+      description: item.meta,
+      href: item.href,
+      keywords: ["legal", item.title.toLowerCase()],
+      section: "site",
+      title: item.title,
+    };
+  }
+
+  return {
+    description: metadata.description,
+    href: item.href,
+    keywords: metadata.keywords,
+    section: "site",
+    title: item.title,
+  };
+};
+
+const collectLegalSearchItems = (): readonly SearchIndexEntry[] =>
+  legalHubItems.map(toLegalSearchItem);
+
 export const GET: APIRoute = async () => {
-  const [docs, blog, changelog] = await Promise.all([
+  const [docs, publishedBlog, sortedChangelog] = await Promise.all([
     getCollection("docs"),
-    getCollection("blog"),
-    getCollection("changelog"),
+    getPublishedBlogEntries(),
+    getSortedChangelogEntries(),
   ]);
 
   const items: SearchIndexEntry[] = [
@@ -182,45 +340,7 @@ export const GET: APIRoute = async () => {
       section: "site",
       title: "Legal",
     },
-    {
-      description:
-        "How Peal collects, encrypts, uses, and retains personal and workspace data.",
-      href: "/legal/privacy-policy",
-      keywords: ["privacy", "policy", "gdpr", "encryption", "retention"],
-      section: "site",
-      title: "Privacy Policy",
-    },
-    {
-      description:
-        "Who publishes and hosts peal.social and the Peal app, and which consumer mediator handles disputes.",
-      href: "/legal/legal-notice",
-      keywords: [
-        "legal notice",
-        "mentions légales",
-        "publisher",
-        "hosting",
-        "siret",
-        "mediator",
-      ],
-      section: "site",
-      title: "Legal Notice",
-    },
-    {
-      description:
-        "GDPR Article 28 data processing agreement, sub-processors, international transfers, and security measures for Peal Cloud.",
-      href: "/legal/dpa",
-      keywords: [
-        "dpa",
-        "data processing agreement",
-        "gdpr",
-        "article 28",
-        "sub-processors",
-        "scc",
-        "processor",
-      ],
-      section: "site",
-      title: "Data Processing Agreement",
-    },
+    ...collectLegalSearchItems(),
     {
       description: "News from the team, and how we build Peal.",
       href: "/blog",
@@ -239,13 +359,6 @@ export const GET: APIRoute = async () => {
     ...collectEndpointItems(),
   ];
 
-  const publishedBlog = blog
-    .filter((entry) => entry.data.draft !== true)
-    .toSorted(
-      (left, right) =>
-        right.data.publishedAt.getTime() - left.data.publishedAt.getTime()
-    );
-
   for (const entry of publishedBlog) {
     items.push({
       description: entry.data.description,
@@ -255,11 +368,6 @@ export const GET: APIRoute = async () => {
       title: entry.data.title,
     });
   }
-
-  const sortedChangelog = [...changelog].toSorted(
-    (left, right) =>
-      right.data.publishedAt.getTime() - left.data.publishedAt.getTime()
-  );
 
   for (const entry of sortedChangelog) {
     items.push({

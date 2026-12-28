@@ -1215,7 +1215,8 @@ const buildEnvironmentVariablesMdx = (rootDir: string): string => {
 
   return `---
 title: Environment variables
-description: Every setting Peal reads, with its default and whether you need it.
+seoTitle: Self-hosting environment variables and defaults
+description: Reference for every Peal server, Docker Compose, OAuth, S3 media storage, CLI, and SDK environment variable, with defaults and requirements.
 sources: []
 ---
 

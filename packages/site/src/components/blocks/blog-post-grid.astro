@@ -232,6 +232,22 @@ const isCompactHeader = cols === 2;
     }
   };
 
+  const categoryFromLocation = (): string => {
+    const prefix = "/blog/category/";
+
+    if (window.location.pathname.startsWith(prefix)) {
+      const slug = window.location.pathname
+        .slice(prefix.length)
+        .replace(/\/+$/u, "");
+
+      if (slug.length > 0) {
+        return slug;
+      }
+    }
+
+    return new URLSearchParams(window.location.search).get("category") ?? "all";
+  };
+
   class PealBlogGrid extends HTMLElement {
     private controller: AbortController | null = null;
 
@@ -255,8 +271,7 @@ const isCompactHeader = cols === 2;
       window.addEventListener(
         "popstate",
         () => {
-          const params = new URLSearchParams(window.location.search);
-          this.applyCategory(params.get("category") ?? "all", false);
+          this.applyCategory(categoryFromLocation(), false);
         },
         { signal }
       );
@@ -265,7 +280,7 @@ const isCompactHeader = cols === 2;
       const initialCategory = initialParams.get("category");
 
       if (initialCategory !== null && initialCategory.length > 0) {
-        this.applyCategory(initialCategory, false);
+        this.applyCategory(initialCategory, true);
       }
     }
 
@@ -317,19 +332,20 @@ const isCompactHeader = cols === 2;
       this.updateCategoryStatus(slug, visibleCount);
 
       if (shouldSyncUrl) {
-        PealBlogGrid.syncCategoryUrl(slug);
+        this.syncCategoryUrl(slug);
       }
     }
 
-    private static syncCategoryUrl(slug: string): void {
-      const nextUrl = new URL(window.location.href);
+    private syncCategoryUrl(slug: string): void {
+      const matchingTab = this.querySelector<HTMLAnchorElement>(
+        `[data-blog-category-tab="${CSS.escape(slug)}"]`
+      );
 
-      if (slug === "all") {
-        nextUrl.searchParams.delete("category");
-      } else {
-        nextUrl.searchParams.set("category", slug);
-      }
+      const targetHref =
+        matchingTab?.getAttribute("href") ??
+        (slug === "all" ? "/blog" : `/blog/category/${slug}`);
 
+      const nextUrl = new URL(targetHref, window.location.origin);
       const nextRelative = `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
       const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
 

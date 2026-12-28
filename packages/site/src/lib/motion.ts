@@ -1,6 +1,12 @@
-import { animate, inView, stagger } from "motion";
+const EASE_PEAL = "cubic-bezier(0.22, 1, 0.36, 1)";
+const REVEAL_DURATION_MS = 400;
+const REVEAL_STAGGER_MS = 50;
+const REVEAL_THRESHOLD = 0.1;
 
-const EASE_PEAL = [0.22, 1, 0.36, 1] as const;
+const REVEAL_KEYFRAMES: readonly Keyframe[] = [
+  { opacity: 0.01, transform: "translateY(10px)" },
+  { opacity: 1, transform: "translateY(0)" },
+];
 
 const wiredContainers = new WeakSet<Element>();
 
@@ -13,9 +19,21 @@ const isInInitialViewport = (element: Element): boolean => {
   return rect.top < globalThis.innerHeight && rect.bottom > 0;
 };
 
+const animateRevealItems = (items: readonly HTMLElement[]): void => {
+  for (const [index, item] of items.entries()) {
+    item.animate([...REVEAL_KEYFRAMES], {
+      delay: index * REVEAL_STAGGER_MS,
+      duration: REVEAL_DURATION_MS,
+      easing: EASE_PEAL,
+      fill: "backwards",
+    });
+  }
+};
+
 /** Fades in a grid's cells once, the first time the grid scrolls into view. */
 const wireReveal = (container: Element): void => {
   if (
+    !("IntersectionObserver" in globalThis) ||
     wiredContainers.has(container) ||
     prefersReducedMotion() ||
     isInInitialViewport(container)
@@ -33,23 +51,24 @@ const wireReveal = (container: Element): void => {
 
   wiredContainers.add(container);
 
-  const stop = inView(
-    container,
-    () => {
-      stop();
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) {
+        return;
+      }
+
+      observer.disconnect();
 
       if (prefersReducedMotion()) {
         return;
       }
 
-      animate(
-        items,
-        { opacity: [0.01, 1], y: [10, 0] },
-        { delay: stagger(0.05), duration: 0.4, ease: EASE_PEAL }
-      );
+      animateRevealItems(items);
     },
-    { amount: 0.1 }
+    { threshold: REVEAL_THRESHOLD }
   );
+
+  observer.observe(container);
 };
 
 export const initPealReveals = (root: ParentNode = document): void => {

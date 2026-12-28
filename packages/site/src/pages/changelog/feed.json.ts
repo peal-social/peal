@@ -1,15 +1,16 @@
 import type { APIRoute } from "astro";
-import { getCollection } from "astro:content";
 
-import { cleanRawMarkdown, SITE_ORIGIN } from "../../lib/site-content.ts";
+import {
+  absolutizeDocsLinks,
+  cleanRawMarkdown,
+} from "../../lib/agent-markdown.ts";
+import {
+  getSortedChangelogEntries,
+  SITE_ORIGIN,
+} from "../../lib/site-content.ts";
 
 export const GET: APIRoute = async () => {
-  const rawEntries = await getCollection("changelog");
-
-  const entries = [...rawEntries].toSorted(
-    (left, right) =>
-      right.data.publishedAt.getTime() - left.data.publishedAt.getTime()
-  );
+  const entries = await getSortedChangelogEntries();
 
   const feed = {
     description:
@@ -17,19 +18,21 @@ export const GET: APIRoute = async () => {
     feed_url: `${SITE_ORIGIN}/changelog/feed.json`,
     home_page_url: `${SITE_ORIGIN}/changelog`,
     items: entries.map((entry) => ({
-      content_text: `${entry.data.summary}\n\n${cleanRawMarkdown(entry.body ?? "")}`,
+      content_text: `${entry.data.summary}\n\n${absolutizeDocsLinks(cleanRawMarkdown(entry.body ?? ""), SITE_ORIGIN)}`,
       date_published: entry.data.publishedAt.toISOString(),
       id: `${SITE_ORIGIN}/changelog/${entry.id}`,
       summary: entry.data.summary,
       tags: [
-        entry.data.version,
-        ...entry.data.categories,
-        ...entry.data.surfaces,
+        ...new Set([
+          entry.data.version,
+          ...entry.data.categories,
+          ...entry.data.surfaces,
+        ]),
       ],
       title: `${entry.data.version}: ${entry.data.title}`,
       url: `${SITE_ORIGIN}/changelog/${entry.id}`,
     })),
-    language: "en-US",
+    language: "en",
     title: "Peal changelog",
     version: "https://jsonfeed.org/version/1.1",
   };

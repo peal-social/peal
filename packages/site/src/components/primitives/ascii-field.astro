@@ -16,3 +16,30 @@ const { class: className, variant } = Astro.props;
   data-ascii-field={variant}
   class={cn("pointer-events-none absolute inset-0 h-full w-full", className)}
 ></canvas>
+
+<script>
+  import { initPealAsciiFields } from "../../lib/ascii-field.ts";
+
+  const bootAsciiFields = (): void => {
+    if ("requestIdleCallback" in window) {
+      window.requestIdleCallback(
+        () => {
+          initPealAsciiFields();
+        },
+        { timeout: 1500 }
+      );
+    } else {
+      window.setTimeout(() => {
+        initPealAsciiFields();
+      }, 1);
+    }
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootAsciiFields, {
+      once: true,
+    });
+  } else {
+    bootAsciiFields();
+  }
+</script>

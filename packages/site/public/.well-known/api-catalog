@@ -12,12 +12,39 @@
         {
           "href": "https://peal.social/docs/sdk-and-api",
           "type": "text/html"
+        },
+        {
+          "href": "https://peal.social/docs/api-reference.md",
+          "type": "text/markdown"
         }
       ],
       "status": [
         {
+          "href": "https://status.peal.social",
+          "type": "text/html"
+        },
+        {
           "href": "https://api.peal.social/v1/capabilities",
           "type": "application/json"
+        }
+      ]
+    },
+    {
+      "anchor": "https://api.peal.social/api/mcp",
+      "service-doc": [
+        {
+          "href": "https://peal.social/docs/mcp",
+          "type": "text/html"
+        },
+        {
+          "href": "https://peal.social/docs/mcp.md",
+          "type": "text/markdown"
+        }
+      ],
+      "status": [
+        {
+          "href": "https://status.peal.social",
+          "type": "text/html"
         }
       ]
     }

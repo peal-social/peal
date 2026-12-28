@@ -1,42 +1,30 @@
 ---
 import { cn } from "@peal/ui/tokens";
 
-interface BreadcrumbItem {
-  href?: string;
-  label: string;
-}
+import type { BreadcrumbInputItem } from "../../lib/json-ld.ts";
+import {
+  buildBreadcrumbNode,
+  buildJsonLdGraph,
+  serializeJsonLd,
+} from "../../lib/json-ld.ts";
+import { SITE_ORIGIN } from "../../lib/site-content.ts";
 
 export interface Props {
   class?: string;
-  items: readonly BreadcrumbItem[];
+  items: readonly BreadcrumbInputItem[];
   jsonLd?: boolean;
 }
 
 const { class: className, items, jsonLd = false } = Astro.props;
 
-const siteOrigin = Astro.site ?? new URL("https://peal.social");
+const siteOrigin = (Astro.site ?? new URL(SITE_ORIGIN)).origin;
 
 const jsonLdPayload = jsonLd
-  ? JSON.stringify({
-      "@context": "https://schema.org",
-      "@type": "BreadcrumbList",
-      itemListElement: items.map((item, index) => {
-        if (item.href === undefined) {
-          return {
-            "@type": "ListItem",
-            name: item.label,
-            position: index + 1,
-          };
-        }
+  ? (() => {
+      const node = buildBreadcrumbNode(items, Astro.url.pathname, siteOrigin);
 
-        return {
-          "@type": "ListItem",
-          item: new URL(item.href, siteOrigin).href,
-          name: item.label,
-          position: index + 1,
-        };
-      }),
-    }).replaceAll("<", "\\u003c")
+      return node === null ? null : serializeJsonLd(buildJsonLdGraph([node]));
+    })()
   : null;
 ---
 

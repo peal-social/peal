@@ -455,7 +455,9 @@ describe("@peal/site documentation and marketing invariants", () => {
 
     expect(existsSync(path.join(siteRoot, "src/content.config.ts"))).toBe(true);
     expect(existsSync(path.join(siteRoot, "src/pages/404.astro"))).toBe(true);
-    expect(existsSync(path.join(siteRoot, "public/robots.txt"))).toBe(true);
+    expect(existsSync(path.join(siteRoot, "src/pages/robots.txt.ts"))).toBe(
+      true
+    );
     expect(existsSync(path.join(siteRoot, "public/_headers"))).toBe(true);
     expect(existsSync(path.join(siteRoot, "public/_redirects"))).toBe(true);
     expect(existsSync(path.join(siteRoot, "src/pages/llms.txt.ts"))).toBe(true);
@@ -476,13 +478,12 @@ describe("@peal/site documentation and marketing invariants", () => {
     ).toBe(true);
 
     const robotsTxt = readFileSync(
-      path.join(siteRoot, "public/robots.txt"),
+      path.join(siteRoot, "src/pages/robots.txt.ts"),
       "utf-8"
     );
 
-    expect(robotsTxt).toContain(
-      "Sitemap: https://peal.social/sitemap-index.xml"
-    );
+    expect(robotsTxt).toContain("sitemap-index.xml");
+    expect(robotsTxt).toContain("Content-Signal:");
 
     const headersFile = readFileSync(
       path.join(siteRoot, "public/_headers"),
@@ -597,20 +598,18 @@ describe("@peal/site documentation and marketing invariants", () => {
       "utf-8"
     );
 
-    expect(builtRedirects).toContain("/privacy /legal/privacy-policy/ 301");
-    expect(builtRedirects).toContain("/privacy/ /legal/privacy-policy/ 301");
-    expect(builtRedirects).toContain("/terms /legal/terms-of-service/ 301");
-    expect(builtRedirects).toContain("/terms/ /legal/terms-of-service/ 301");
+    expect(builtRedirects).toContain("/privacy /legal/privacy-policy 301");
+    expect(builtRedirects).toContain("/privacy/ /legal/privacy-policy 301");
+    expect(builtRedirects).toContain("/terms /legal/terms-of-service 301");
+    expect(builtRedirects).toContain("/terms/ /legal/terms-of-service 301");
+    expect(builtRedirects).toContain("/data-deletion /legal/data-deletion 301");
     expect(builtRedirects).toContain(
-      "/data-deletion /legal/data-deletion/ 301"
+      "/data-deletion/ /legal/data-deletion 301"
     );
-    expect(builtRedirects).toContain(
-      "/data-deletion/ /legal/data-deletion/ 301"
-    );
-    expect(builtRedirects).toContain("/legal-notice /legal/legal-notice/ 301");
-    expect(builtRedirects).toContain("/legal-notice/ /legal/legal-notice/ 301");
-    expect(builtRedirects).toContain("/dpa /legal/dpa/ 301");
-    expect(builtRedirects).toContain("/dpa/ /legal/dpa/ 301");
+    expect(builtRedirects).toContain("/legal-notice /legal/legal-notice 301");
+    expect(builtRedirects).toContain("/legal-notice/ /legal/legal-notice 301");
+    expect(builtRedirects).toContain("/dpa /legal/dpa 301");
+    expect(builtRedirects).toContain("/dpa/ /legal/dpa 301");
     expect(existsSync(path.join(siteRoot, "dist/dpa/index.html"))).toBe(false);
     expect(existsSync(path.join(siteRoot, "dist/privacy/index.html"))).toBe(
       false

@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://peal.social/sitemap-index.xml

@@ -727,7 +727,7 @@ export const checkSiteLinks = async (
   }
 
   const rawFiles = await Array.fromAsync(
-    new Glob("**/*").scan({ cwd: distDir, onlyFiles: true })
+    new Glob("**/*").scan({ cwd: distDir, dot: true, onlyFiles: true })
   );
 
   const allFiles = new Set(rawFiles.map(normalizeDistPath));

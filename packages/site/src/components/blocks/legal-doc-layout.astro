@@ -1,5 +1,8 @@
 ---
 import BaseLayout from "../../layouts/base-layout.astro";
+import type { BreadcrumbInputItem, WebPageType } from "../../lib/json-ld.ts";
+import { parseEnglishDateToIso } from "../../lib/json-ld.ts";
+import { SITE_ORIGIN } from "../../lib/site-content.ts";
 import Icon from "../primitives/icon.astro";
 import TableOfContents from "../primitives/table-of-contents.astro";
 import PageHero from "./page-hero.astro";
@@ -16,7 +19,10 @@ export interface Props {
   description: string;
   effectiveDate: string;
   lastUpdated: string;
+  mainEntityId?: string;
+  pageType?: WebPageType;
   sections: readonly LegalTocItem[];
+  slug?: string;
   title: string;
 }
 
@@ -26,50 +32,98 @@ const {
   description,
   effectiveDate,
   lastUpdated,
+  mainEntityId,
+  pageType,
   sections,
+  slug,
   title,
 } = Astro.props;
+
+const normalizedPath = Astro.url.pathname.replace(/\/+$/u, "") || "/";
+
+const derivedSlug =
+  slug ??
+  (normalizedPath.startsWith("/legal/")
+    ? normalizedPath.slice("/legal/".length)
+    : undefined);
+
+const isLegalNotice = derivedSlug === "legal-notice";
+const siteOrigin = (Astro.site ?? new URL(SITE_ORIGIN)).origin;
+
+const breadcrumbs: readonly BreadcrumbInputItem[] = [
+  { href: "/", label: "Home" },
+  { href: backHref, label: backLabel },
+  { label: title },
+];
+
+const datePublished = parseEnglishDateToIso(effectiveDate);
+const dateModified = parseEnglishDateToIso(lastUpdated);
+
+const markdownHref =
+  derivedSlug !== undefined && derivedSlug.length > 0
+    ? `/legal/${derivedSlug}.md`
+    : undefined;
+
+const resolvedPageType: WebPageType | undefined =
+  pageType ?? (isLegalNotice ? "AboutPage" : undefined);
+
+const resolvedMainEntityId =
+  mainEntityId ?? (isLegalNotice ? `${siteOrigin}/#organization` : undefined);
 ---
 
-<BaseLayout title={title} description={description}>
-  <PageHero
-    title={title}
-    metaLines={[
-      `Effective Date: ${effectiveDate}`,
-      `Last Update: ${lastUpdated}`,
-    ]}
-  />
+<BaseLayout
+  title={title}
+  description={description}
+  breadcrumbs={breadcrumbs}
+  datePublished={datePublished}
+  dateModified={dateModified}
+  markdownHref={markdownHref}
+  pageType={resolvedPageType}
+  mainEntityId={resolvedMainEntityId}
+>
+  <article>
+    <PageHero
+      title={title}
+      metaLines={[
+        `Effective Date: ${effectiveDate}`,
+        `Last Update: ${lastUpdated}`,
+      ]}
+    />
 
-  <!-- Flush < Legal back link strip (1:1 Monitor Privacy Policy) -->
-  <SectionFrame innerClass="px-gutter py-4 ">
-    <a
-      href={backHref}
-      class="tap text-muted-foreground hover:text-foreground inline-flex items-center gap-2 text-sm font-medium transition-colors duration-150"
-    >
-      <Icon name="chevronLeft" size={14} />
-      <span>{backLabel}</span>
-    </a>
-  </SectionFrame>
+    <!-- Flush < Legal back link strip (1:1 Monitor Privacy Policy) -->
+    <SectionFrame innerClass="px-gutter py-4 ">
+      <a
+        href={backHref}
+        class="tap text-muted-foreground hover:text-foreground inline-flex items-center gap-2 text-sm font-medium transition-colors duration-150"
+      >
+        <Icon name="chevronLeft" size={14} />
+        <span>{backLabel}</span>
+      </a>
+    </SectionFrame>
 
-  <!-- 2-Col Architectural Legal Split: Sticky Left TOC + Structured Prose -->
-  <SectionFrame>
-    <div class="grid grid-cols-1 lg:grid-cols-[280px_1fr]">
-      <aside class="border-border px-gutter pt-8 lg:border-r lg:py-16">
-        <TableOfContents
-          class="lg:sticky lg:top-24"
-          headings={sections.map((section) => ({
-            depth: 2,
-            slug: section.id,
-            text: section.label,
-          }))}
-        />
-      </aside>
+    <!-- 2-Col Architectural Legal Split: Sticky Left TOC + Structured Prose -->
+    <SectionFrame>
+      <div class="grid grid-cols-1 lg:grid-cols-[280px_1fr]">
+        <aside
+          aria-label="Table of contents"
+          class="border-border px-gutter pt-8 lg:border-r lg:py-16"
+        >
+          <TableOfContents
+            class="lg:sticky lg:top-24"
+            headings={sections.map((section) => ({
+              depth: 2,
+              slug: section.id,
+              text: section.label,
+            }))}
+          />
+        </aside>
 
-      <div class="px-gutter pt-4 pb-12 sm:pb-16 lg:px-16 lg:pt-16">
-        <article class="editorial-prose max-w-[64ch]">
-          <slot />
-        </article>
+        <div class="px-gutter pt-4 pb-12 sm:pb-16 lg:px-16 lg:pt-16">
+          <div class="editorial-prose max-w-[64ch]">
+            <slot />
+          </div>
+        </div>
       </div>
-    </div>
-  </SectionFrame>
+    </SectionFrame>
+  </article>
 </BaseLayout>

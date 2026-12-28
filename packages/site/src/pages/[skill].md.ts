@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { APIRoute, GetStaticPaths } from "astro";
 
 import { resolveRepoFile } from "../lib/site-content.ts";
+import { markdownResponse } from "../lib/text-response.ts";
 
 // Dynamic kebab-case route emits `/SKILL.md` while satisfying `unicorn/filename-case`.
 export const getStaticPaths: GetStaticPaths = () => [
@@ -15,9 +16,5 @@ export const GET: APIRoute = () => {
     "utf-8"
   );
 
-  return new Response(content, {
-    headers: {
-      "Content-Type": "text/markdown; charset=utf-8",
-    },
-  });
+  return markdownResponse(content);
 };

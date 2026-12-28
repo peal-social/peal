@@ -2,11 +2,17 @@
 import { getCollection, render } from "astro:content";
 
 import ChangelogFeedRow from "../../components/blocks/changelog-feed-row.astro";
-import PageHero from "../../components/blocks/page-hero.astro";
 import SectionFrame from "../../components/blocks/section-frame.astro";
+import Breadcrumbs from "../../components/primitives/breadcrumbs.astro";
 import Icon from "../../components/primitives/icon.astro";
 import PageActions from "../../components/primitives/page-actions.astro";
 import BaseLayout from "../../layouts/base-layout.astro";
+import {
+  articleId,
+  buildTechArticleNode,
+  canonicalPageUrl,
+  webpageId,
+} from "../../lib/json-ld.ts";
 import { SITE_ORIGIN } from "../../lib/site-content.ts";
 
 export const getStaticPaths = async () => {
@@ -46,53 +52,84 @@ export const getStaticPaths = async () => {
   });
 };
 
+const trimMetaDescription = (value: string, maxLength = 155): string => {
+  const normalized = value.replaceAll(/\s+/gu, " ").trim();
+
+  if (normalized.length <= maxLength) {
+    return normalized;
+  }
+
+  const cut = normalized.slice(0, maxLength - 3);
+  const lastSpace = cut.lastIndexOf(" ");
+
+  const head = (lastSpace > 80 ? cut.slice(0, lastSpace) : cut).replace(
+    /[,;:.\-\s]+$/u,
+    ""
+  );
+
+  return `${head}...`;
+};
+
 const { entry, next, prev } = Astro.props;
 const { Content } = await render(entry);
 const slug = entry.id;
 const markdownUrl = `/changelog/${slug}.md`;
-const canonicalUrl = new URL(`/changelog/${slug}`, SITE_ORIGIN).href;
+const { origin } = Astro.site ?? new URL(SITE_ORIGIN);
+const canonicalUrl = canonicalPageUrl(`/changelog/${slug}`, origin);
 const editUrl = `https://github.com/peal-social/peal/blob/main/packages/site/src/content/changelog/${slug}.mdx`;
+const metaDescription = trimMetaDescription(entry.data.summary, 155);
+const articleTags = [...entry.data.categories, ...entry.data.surfaces];
+
+const breadcrumbItems = [
+  { href: "/", label: "Home" },
+  { href: "/changelog", label: "Changelog" },
+  { label: entry.data.version },
+];
+
+const releaseNode = buildTechArticleNode({
+  articleSection: "Changelog",
+  datePublished: entry.data.publishedAt,
+  description: metaDescription,
+  headline: `${entry.data.version}: ${entry.data.title}`,
+  isPartOfId: webpageId(canonicalPageUrl("/changelog", origin)),
+  keywords: articleTags,
+  origin,
+  softwareVersion: entry.data.version,
+  url: canonicalUrl,
+});
 ---
 
 <BaseLayout
-  title={`${entry.data.version}: ${entry.data.title}`}
-  description={entry.data.summary}
+  title={`${entry.data.version} release notes`}
+  description={metaDescription}
   ogType="article"
+  articleMeta={{
+    publishedTime: entry.data.publishedAt.toISOString(),
+    section: "Changelog",
+    tags: articleTags,
+  }}
+  datePublished={entry.data.publishedAt.toISOString()}
+  markdownHref={markdownUrl}
+  breadcrumbs={breadcrumbItems}
+  mainEntityId={articleId(canonicalUrl)}
+  jsonLdNodes={[releaseNode]}
 >
-  <Fragment slot="head">
-    <link
-      rel="alternate"
-      type="text/markdown"
-      title={`${entry.data.version} (Markdown)`}
-      href={markdownUrl}
-    />
-    <link
-      rel="alternate"
-      type="application/feed+json"
-      title="Peal Changelog (JSON Feed)"
-      href="/changelog/feed.json"
-    />
-  </Fragment>
-
-  <PageHero
-    title="Changelog"
-    subtitle="What's new in Peal, on the cloud and on your own server."
-    class="pt-[110px] pb-[120px] sm:pt-[110px] sm:pb-[160px]"
-  />
-
   <SectionFrame
-    borderTop
+    borderTop={false}
     borderBottom={false}
-    innerClass="px-gutter py-4"
+    innerClass="px-gutter py-5"
   >
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <a
-        href="/changelog"
-        class="text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[30px] items-center gap-1 rounded-xs text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
-      >
-        <Icon name="chevronLeft" size={16} />
-        <span>All updates</span>
-      </a>
+      <div class="flex flex-wrap items-center gap-4">
+        <a
+          href="/changelog"
+          class="text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[30px] items-center gap-1 rounded-xs text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+        >
+          <Icon name="chevronLeft" size={16} />
+          <span>All updates</span>
+        </a>
+        <Breadcrumbs items={breadcrumbItems} jsonLd={false} />
+      </div>
 
       <PageActions
         class="ml-auto"
@@ -118,6 +155,7 @@ const editUrl = `https://github.com/peal-social/peal/blob/main/packages/site/src
       minorGroups={entry.data.minorGroups}
       visual={entry.data.visual}
       showPermalink={false}
+      isPermalink={true}
     >
       <Content />
     </ChangelogFeedRow>

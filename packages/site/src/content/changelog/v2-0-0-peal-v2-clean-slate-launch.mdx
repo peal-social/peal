@@ -1,6 +1,6 @@
 ---
 title: "Peal V2: post to eight networks, approve ad changes, connect your agent"
-summary: "Publish to eight social networks from one draft, approve every change to your Meta and Google Ads, and connect Claude, Cursor, or Codex. Use it on Peal Cloud or on your own server."
+summary: "Publish to eight social networks from one draft, approve Meta and Google Ads changes, and connect AI agents via MCP on Peal Cloud or your server."
 publishedAt: 2026-12-15
 version: "v2.0.0"
 releaseType: "major"
@@ -39,17 +39,17 @@ minorGroups:
 import Callout from "../../components/primitives/callout.astro";
 import CodeTabs from "../../components/primitives/code-tabs.astro";
 
-Peal V2 is a new app, a new API, and a new MCP server. All three follow the same rules.
+Peal V2 is a new app, a new API, and a new MCP server. All three follow the same rules. Read the [Peal V2 launch announcement](/blog/introducing-peal-v2-control-plane) for the full story, compare [Peal Cloud pricing](/pricing), or [self-host with Docker Compose](/docs/self-hosting).
 
 ### Write one post for eight networks
 
 Write a post once and send it to LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, and Bluesky. Change the text for any of them. Peal checks length, media, and each network's rules as you write.
 
-On Peal Cloud, X posts can't contain links, because X charges $0.20 for each one. Select **Remove links for X** and the link stays on your other networks. To post links on X, use your own X app or host Peal yourself.
+On Peal Cloud, X posts can't contain links, because X charges $0.20 for each one. Select **Remove links for X** and the link stays on your other networks. To post links on X, [use your own X app](/docs/guides/x-links-and-costs) or [host Peal yourself](/docs/self-hosting).
 
 ### Approve every ad change
 
-Anyone who edits, including an agent, can propose a change to a Meta or Google Ads campaign. An owner sees the current value, the new value, and the reason, then approves or rejects it. Peal confirms the change on the ad network and keeps the old value, so an owner can roll it back.
+Anyone who edits, including an agent, can propose a change to a Meta or Google Ads campaign. An owner sees the current value, the new value, and the reason, then approves or rejects it. Peal confirms the change on the ad network and keeps the old value, so an owner can roll it back. See [Manage ads](/docs/guides/ads).
 
 ### Client reviews from a link
 
@@ -57,7 +57,7 @@ Send a client a link. They open it on their phone, look at each post, and approv
 
 ### An MCP server on every plan
 
-Connect Claude, Cursor, Codex, VS Code, or any other app that supports MCP. Choose what your agent can do, from reading reports to running the calendar.
+Connect Claude, Cursor, Codex, VS Code, or any other app that supports MCP. Choose what your agent can do, from reading reports to running the calendar. See [Connect an agent with MCP](/docs/mcp).
 
 <Callout tone="ai" title="Some things always need a person">
   Agents can't approve ad changes, raise spending limits, connect accounts, or

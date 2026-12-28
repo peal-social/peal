@@ -19,21 +19,37 @@ import RadarCta from "../components/blocks/radar-cta.astro";
 import SectionFrame from "../components/blocks/section-frame.astro";
 import TestimonialsWall from "../components/blocks/testimonials-wall.astro";
 import ConnectPealMenu from "../components/primitives/connect-peal-menu.astro";
+import Icon from "../components/primitives/icon.astro";
 import AdsChangeSheetWindow from "../components/showcase/ads-change-sheet-window.astro";
 import AnalyticsBoard from "../components/showcase/analytics-board.astro";
 import McpLedgerWindow from "../components/showcase/mcp-ledger-window.astro";
 import ProductTabs from "../components/showcase/product-tabs.astro";
 import PublishWindow from "../components/showcase/publish-window.astro";
 import BaseLayout from "../layouts/base-layout.astro";
+import {
+  buildFaqNode,
+  buildSoftwareApplicationNode,
+  canonicalPageUrl,
+  SOFTWARE_ID,
+} from "../lib/json-ld.ts";
+import type { JsonLdGraphNode } from "../lib/json-ld.ts";
 import { marketingFaqItems, mcpToolCount } from "../lib/marketing-data.ts";
+import { formatBlogCategory, loadPublishedBlogSummaries, SITE_ORIGIN } from "../lib/site-content.ts";
 import { testimonials } from "../lib/testimonials.ts";
 
-const rawChangelog = await getCollection("changelog");
+const [rawChangelog, { summaries: blogSummaries }] = await Promise.all([
+  getCollection("changelog"),
+  loadPublishedBlogSummaries(),
+]);
 
 const [latestRelease] = [...rawChangelog].toSorted(
   (left, right) =>
     right.data.publishedAt.getTime() - left.data.publishedAt.getTime()
 );
+
+const latestBlogPosts = blogSummaries.slice(0, 3);
+const { origin } = Astro.site ?? new URL(SITE_ORIGIN);
+const canonicalUrl = canonicalPageUrl("/", origin);
 
 const signUpHref = "https://app.peal.social/onboarding/welcome";
 
@@ -141,11 +157,25 @@ const trustItems: readonly BenefitItem[] = [
 ];
 
 const homeFaqItems = marketingFaqItems.slice(0, 4);
+
+const homeFaqNode = buildFaqNode(homeFaqItems, canonicalUrl, origin);
+
+const jsonLdNodes: readonly JsonLdGraphNode[] = [
+  buildSoftwareApplicationNode({
+    includeTierOffers: false,
+    origin,
+    softwareVersion: latestRelease?.data.version,
+  }),
+  ...(homeFaqNode === null ? [] : [homeFaqNode]),
+];
 ---
 
 <BaseLayout
-  title="Peal"
+  title="Peal: Social scheduling & paid ads for teams and AI agents"
   description="Peal is the modern marketing infrastructure for teams and agents. Publish posts, run ads, and see what worked."
+  markdownHref="/index.md"
+  mainEntityId={SOFTWARE_ID}
+  jsonLdNodes={jsonLdNodes}
 >
   <HeroShowcase
     announcement={
@@ -271,6 +301,48 @@ const homeFaqItems = marketingFaqItems.slice(0, 4);
   />
 
   <FaqSplit id="faq" items={homeFaqItems} />
+
+  {latestBlogPosts.length > 0 && (
+    <SectionFrame id="blog">
+      <div class="border-border flex flex-wrap items-center justify-between gap-4 border-b px-gutter py-6">
+        <h2 class="text-foreground text-[20px] leading-[1.2] font-medium tracking-[-0.02em]">
+          From the engineering blog
+        </h2>
+        <a
+          href="/blog"
+          class="tap text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex items-center gap-1 rounded-xs text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+        >
+          <span>Read all posts</span>
+          <Icon name="chevronRight" size={14} />
+        </a>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3">
+        {latestBlogPosts.map((post) => (
+          <a
+            href={`/blog/${post.slug}`}
+            class="border-border hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex flex-col justify-between gap-4 border-b px-gutter py-6 transition-colors duration-150 last:border-b-0 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset md:border-r md:border-b-0 md:last:border-r-0"
+          >
+            <div class="space-y-2">
+              <span class="text-muted-foreground block font-mono text-xs tracking-normal">
+                {formatBlogCategory(post.category)}
+              </span>
+              <h3 class="text-foreground text-[16px] leading-[1.35] font-medium tracking-[-0.02em]">
+                {post.title}
+              </h3>
+              <p class="text-muted-foreground text-[14px] leading-[1.5] tracking-[-0.015em]">
+                {post.description}
+              </p>
+            </div>
+            <span class="text-foreground inline-flex items-center gap-1 text-[14px] leading-none font-medium tracking-[-0.02em]">
+              <span>Read article</span>
+              <Icon name="chevronRight" size={14} />
+            </span>
+          </a>
+        ))}
+      </div>
+    </SectionFrame>
+  )}
 
   <RadarCta
     title="Put your agent to work"

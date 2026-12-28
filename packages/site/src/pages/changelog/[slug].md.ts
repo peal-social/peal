@@ -3,10 +3,11 @@ import type { CollectionEntry } from "astro:content";
 import { getCollection } from "astro:content";
 
 import {
+  absolutizeDocsLinks,
   cleanRawMarkdown,
-  formatIsoDate,
-  SITE_ORIGIN,
-} from "../../lib/site-content.ts";
+} from "../../lib/agent-markdown.ts";
+import { formatIsoDate, SITE_ORIGIN } from "../../lib/site-content.ts";
+import { markdownResponse } from "../../lib/text-response.ts";
 
 interface ChangelogMarkdownProps {
   readonly entry: CollectionEntry<"changelog">;
@@ -33,13 +34,9 @@ export const GET: APIRoute<ChangelogMarkdownProps> = ({ props }) => {
     "",
     `> ${entry.data.summary}`,
     "",
-    cleanRawMarkdown(entry.body ?? ""),
+    absolutizeDocsLinks(cleanRawMarkdown(entry.body ?? ""), SITE_ORIGIN),
     "",
   ].join("\n");
 
-  return new Response(content, {
-    headers: {
-      "Content-Type": "text/markdown; charset=utf-8",
-    },
-  });
+  return markdownResponse(content);
 };

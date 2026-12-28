@@ -1,9 +1,45 @@
 ---
-import DocContent from "../../components/docs/doc-content.astro";
+import { render } from "astro:content";
+
+import CodeGroup from "../../components/docs/code-group.astro";
+import DocsCard from "../../components/docs/docs-card.astro";
+import DocsCards from "../../components/docs/docs-cards.astro";
+import DocsPre from "../../components/docs/docs-pre.astro";
+import EnvVarFilter from "../../components/docs/env-var-filter.astro";
+import Screenshot from "../../components/docs/screenshot.astro";
+import SecretGenerator from "../../components/docs/secret-generator.astro";
+import StepList from "../../components/docs/step-list.astro";
+import Callout from "../../components/primitives/callout.astro";
+import DocsLayout from "../../layouts/docs-layout.astro";
 
 export { getStaticPaths } from "../../lib/docs-paths.ts";
 
 const { entry } = Astro.props;
+const { Content, headings } = await render(entry);
+
+const components = {
+  Callout,
+  Card: DocsCard,
+  Cards: DocsCards,
+  CodeGroup,
+  Screenshot,
+  StepList,
+  pre: DocsPre,
+};
 ---
 
-<DocContent entry={entry} />
+<DocsLayout entry={entry} headings={headings}>
+  {entry.id === "environment-variables" ? (
+    <EnvVarFilter>
+      <Content components={components} />
+    </EnvVarFilter>
+  ) : (
+    <Content components={components} />
+  )}
+
+  {entry.id === "self-hosting" && (
+    <div class="not-prose border-border mt-8 border-t pt-6">
+      <SecretGenerator />
+    </div>
+  )}
+</DocsLayout>

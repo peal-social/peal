@@ -1,4 +1,10 @@
 ---
+import {
+  buildFaqNode,
+  buildJsonLdGraph,
+  serializeJsonLd,
+} from "../../lib/json-ld.ts";
+import { SITE_ORIGIN } from "../../lib/site-content.ts";
 import { legalEntity } from "../../lib/legal-entity.ts";
 import type { FaqEntry } from "../../lib/marketing-data.ts";
 import Icon from "../primitives/icon.astro";
@@ -13,25 +19,24 @@ export interface Props {
 }
 
 const {
-  emitJsonLd = true,
+  emitJsonLd = false,
   eyebrow = "FAQ",
   id,
   items,
   title = "Frequently asked questions",
 } = Astro.props;
 
-const faqSchemaJson = JSON.stringify({
-  "@context": "https://schema.org",
-  "@type": "FAQPage",
-  mainEntity: items.map((item) => ({
-    "@type": "Question",
-    acceptedAnswer: {
-      "@type": "Answer",
-      text: item.answer,
-    },
-    name: item.question,
-  })),
-}).replaceAll("<", "\\u003c");
+const faqSchemaJson = emitJsonLd
+  ? (() => {
+      const node = buildFaqNode(
+        items,
+        Astro.url.pathname,
+        (Astro.site ?? new URL(SITE_ORIGIN)).origin
+      );
+
+      return node === null ? null : serializeJsonLd(buildJsonLdGraph([node]));
+    })()
+  : null;
 ---
 
 <SectionFrame id={id}>
@@ -108,6 +113,6 @@ const faqSchemaJson = JSON.stringify({
   }
 </style>
 
-{emitJsonLd && (
+{faqSchemaJson !== null && (
   <script is:inline type="application/ld+json" set:html={faqSchemaJson} />
 )}
