@@ -13,6 +13,7 @@ import path from "node:path";
 import {
   buildResponseHeaders,
   findDuplicatedHeaderValues,
+  isNonProdNoindexHost,
   parseHeadersFile,
   runSmokeTest,
   SMOKE_ROUTES,
@@ -314,6 +315,36 @@ describe("smoke-test-site", () => {
       "single-h1",
       "title",
     ]);
+
+    expect(isNonProdNoindexHost("https://peal.social")).toBe(false);
+    expect(isNonProdNoindexHost("http://127.0.0.1:4321")).toBe(false);
+    expect(isNonProdNoindexHost("http://localhost:4321")).toBe(false);
+    expect(isNonProdNoindexHost("https://staging.peal.social")).toBe(true);
+    expect(isNonProdNoindexHost("https://pr-1333.peal.social")).toBe(true);
+
+    const stagingNoindexHtml = `<!doctype html>
+<html>
+  <head>
+    <title>Pricing · Peal</title>
+    <meta name="description" content="Pricing description" />
+    <meta name="robots" content="noindex" />
+  </head>
+  <body><main><h1>Pricing</h1></main></body>
+</html>`;
+
+    expect(
+      validateHtmlDocument("/pricing", stagingNoindexHtml, {
+        expectNoindex: true,
+      })
+    ).toStrictEqual([]);
+
+    expect(
+      validateHtmlDocument("/pricing", htmlPage("Pricing", "/pricing"), {
+        expectNoindex: true,
+      })
+        .map((item) => item.check)
+        .toSorted()
+    ).toStrictEqual(["canonical", "noindex"]);
   });
 
   it("validates XML well-formedness and root element names", () => {
