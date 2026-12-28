@@ -50,7 +50,7 @@ import {
   OAuthProfileLookupError,
   formatOAuthStateSetCookie,
   parseOAuthTokenResponse,
-  resolveAdAccountProfile,
+  resolveAdAccountProfiles,
   resolveSocialProfiles,
 } from "../src/http/OAuthConnectRoutes.ts";
 import { PealFullServerRoutes } from "../src/http/PealHttpServer.ts";
@@ -1008,7 +1008,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
     expect(localHttp).not.toContain("Secure");
   });
   it.effect(
-    "resolveSocialProfiles and resolveAdAccountProfile fail closed without fabricating IDs",
+    "resolveSocialProfiles and resolveAdAccountProfiles fail closed without fabricating IDs",
     () =>
       Effect.gen(function* () {
         const fakeHttp = PublicHttpFake((request) => {
@@ -1064,7 +1064,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
           });
           expect(bskyOk.externalAccountId).toBe("did:plc:real123");
 
-          const metaAdErr = yield* resolveAdAccountProfile(
+          const metaAdErr = yield* resolveAdAccountProfiles(
             publicHttp,
             "meta",
             "tok",
@@ -1072,7 +1072,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
           ).pipe(Effect.flip);
           expect(metaAdErr.code).toBe("no_accessible_ad_account");
 
-          const googleAdErr = yield* resolveAdAccountProfile(
+          const googleAdErr = yield* resolveAdAccountProfiles(
             publicHttp,
             "google",
             "tok",

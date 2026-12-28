@@ -373,9 +373,9 @@ const resolveLinkedInOrganizationProfiles = (
     );
   });
 
-type MetaPage = (typeof ProfileDataListSchema.Type)[number];
+type MetaListItem = (typeof ProfileDataListSchema.Type)[number];
 
-const facebookPageProfile = (page: MetaPage): Option.Option<ResolvedSocialProfile> => {
+const facebookPageProfile = (page: MetaListItem): Option.Option<ResolvedSocialProfile> => {
   const pageId = nonEmptyTrimmed(page.id);
   if (pageId === null) {
     return Option.none();
@@ -392,7 +392,7 @@ const facebookPageProfile = (page: MetaPage): Option.Option<ResolvedSocialProfil
   });
 };
 
-const instagramAccountProfile = (page: MetaPage): Option.Option<ResolvedSocialProfile> => {
+const instagramAccountProfile = (page: MetaListItem): Option.Option<ResolvedSocialProfile> => {
   const account = page.instagram_business_account;
   const accountId = nonEmptyTrimmed(account?.id);
   if (accountId === null) {
@@ -651,17 +651,33 @@ export const resolveSocialProfiles = (
     return [profile];
   });
 
+const metaAdAccountProfile = (account: MetaListItem): Option.Option<ResolvedAdAccountProfile> => {
+  const accountId =
+    nonEmptyTrimmed(account.account_id) ?? nonEmptyTrimmed(account.id?.replace(/^act_/u, ""));
+  if (accountId === null) {
+    return Option.none();
+  }
+
+  const currency = parseOptionalIso4217Currency(account.currency);
+
+  return Option.some({
+    ...(currency !== undefined ? { currency } : {}),
+    displayName: nonEmptyTrimmed(account.name) ?? `Meta Ad Account ${accountId}`,
+    externalAccountId: accountId,
+  });
+};
+
 /**
- * Resolves the connected Meta Ads or Google Ads account from the upstream provider API.
+ * Resolves the Meta Ads accounts a sign-in can connect from the upstream provider API.
  * Fails closed with `OAuthProfileLookupError` instead of fabricating synthetic account IDs.
  */
-const resolveMetaAdAccountProfile = (
+const resolveMetaAdAccountProfiles = (
   publicHttp: PublicHttp["Service"],
   accessToken: string,
-): Effect.Effect<ResolvedAdAccountProfile, OAuthProfileLookupError> =>
+): Effect.Effect<Array.NonEmptyReadonlyArray<ResolvedAdAccountProfile>, OAuthProfileLookupError> =>
   Effect.gen(function* () {
     const request = HttpClientRequest.get(
-      `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/adaccounts?fields=account_id,id,name,currency`,
+      `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/adaccounts?limit=${META_PAGE_LIST_LIMIT}&fields=account_id,id,name,currency`,
     ).pipe(HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`));
     const response = yield* publicHttp.execute(request).pipe(Effect.orElseSucceed(() => null));
     if (response === null || response.status < 200 || response.status >= 300) {
@@ -684,10 +700,13 @@ const resolveMetaAdAccountProfile = (
     }
 
     const maybeDataList = Schema.decodeUnknownOption(ProfileDataListSchema)(parsed.data);
-    const account = Option.isSome(maybeDataList) ? maybeDataList.value[0] : undefined;
-    const externalAccountId =
-      nonEmptyTrimmed(account?.account_id) ?? nonEmptyTrimmed(account?.id?.replace(/^act_/u, ""));
-    if (externalAccountId === null) {
+    const accounts = Array.getSomes(
+      Array.map(
+        Option.getOrElse(maybeDataList, () => []),
+        metaAdAccountProfile,
+      ),
+    );
+    if (!Array.isReadonlyArrayNonEmpty(accounts)) {
       return yield* new OAuthProfileLookupError({
         code: "no_accessible_ad_account",
         provider: "meta",
@@ -695,7 +714,6 @@ const resolveMetaAdAccountProfile = (
       });
     }
 
-    const currency = parseOptionalIso4217Currency(account?.currency);
     const providerUserId = yield* resolveMetaAppScopedUserId(publicHttp, accessToken);
     if (providerUserId === null) {
       return yield* new OAuthProfileLookupError({
@@ -706,12 +724,7 @@ const resolveMetaAdAccountProfile = (
       });
     }
 
-    return {
-      ...(currency !== undefined ? { currency } : {}),
-      displayName: nonEmptyTrimmed(account?.name) ?? `Meta Ad Account ${externalAccountId}`,
-      externalAccountId,
-      providerUserId,
-    };
+    return Array.map(accounts, (account) => ({ ...account, providerUserId }));
   });
 
 const withOptionalGoogleDeveloperToken = (
@@ -771,11 +784,11 @@ const lookupGoogleAdsCustomerDetails = (
     };
   });
 
-const resolveGoogleAdAccountProfile = (
+const resolveGoogleAdAccountProfiles = (
   publicHttp: PublicHttp["Service"],
   accessToken: string,
   developerToken: Option.Option<Redacted.Redacted<string>>,
-): Effect.Effect<ResolvedAdAccountProfile, OAuthProfileLookupError> =>
+): Effect.Effect<Array.NonEmptyReadonlyArray<ResolvedAdAccountProfile>, OAuthProfileLookupError> =>
   Effect.gen(function* () {
     // Google Ads accessible customer lookup (developer-token header is optional since Sep 2026)
     const request = withOptionalGoogleDeveloperToken(
@@ -805,9 +818,12 @@ const resolveGoogleAdAccountProfile = (
       });
     }
 
-    const firstResource = parsed.resourceNames?.[0];
-    const customerId = nonEmptyTrimmed(firstResource?.replace(/^customers\//u, ""));
-    if (customerId === null) {
+    const customerIds = Array.getSomes(
+      Array.map(parsed.resourceNames ?? [], (resourceName) =>
+        Option.fromNullishOr(nonEmptyTrimmed(resourceName.replace(/^customers\//u, ""))),
+      ),
+    );
+    if (!Array.isReadonlyArrayNonEmpty(customerIds)) {
       return yield* new OAuthProfileLookupError({
         code: "no_accessible_ad_account",
         provider: "google",
@@ -815,32 +831,43 @@ const resolveGoogleAdAccountProfile = (
       });
     }
 
-    const details = yield* lookupGoogleAdsCustomerDetails(publicHttp, {
-      customerId,
-      accessToken,
-      developerToken,
-    });
-
-    return {
-      ...(details.currency !== undefined ? { currency: details.currency } : {}),
-      displayName: details.descriptiveName ?? `Google Ads ${customerId}`,
-      externalAccountId: customerId,
-    };
+    return yield* Effect.forEach(
+      customerIds,
+      (customerId) =>
+        lookupGoogleAdsCustomerDetails(publicHttp, {
+          customerId,
+          accessToken,
+          developerToken,
+        }).pipe(
+          Effect.map(({ currency, descriptiveName }) => ({
+            ...(currency !== undefined ? { currency } : {}),
+            displayName: descriptiveName ?? `Google Ads ${customerId}`,
+            externalAccountId: customerId,
+          })),
+        ),
+      { concurrency: 5 },
+    );
   });
 
-export const resolveAdAccountProfile = (
+export const resolveAdAccountProfiles = (
   publicHttp: PublicHttp["Service"],
   network: Exclude<AdNetwork, "tiktok">,
   accessToken: string,
   developerToken: Option.Option<Redacted.Redacted<string>>,
   xAdsCreds?: { readonly clientId: string; readonly clientSecret: string } | null,
-): Effect.Effect<ResolvedAdAccountProfile, OAuthProfileLookupError> => {
+): Effect.Effect<
+  Array.NonEmptyReadonlyArray<ResolvedAdAccountProfile>,
+  OAuthProfileLookupError
+> => {
   const handlers: Record<
     Exclude<AdNetwork, "tiktok">,
-    () => Effect.Effect<ResolvedAdAccountProfile, OAuthProfileLookupError>
+    () => Effect.Effect<
+      Array.NonEmptyReadonlyArray<ResolvedAdAccountProfile>,
+      OAuthProfileLookupError
+    >
   > = {
-    google: () => resolveGoogleAdAccountProfile(publicHttp, accessToken, developerToken),
-    meta: () => resolveMetaAdAccountProfile(publicHttp, accessToken),
+    google: () => resolveGoogleAdAccountProfiles(publicHttp, accessToken, developerToken),
+    meta: () => resolveMetaAdAccountProfiles(publicHttp, accessToken),
     x: () =>
       xAdsCreds !== undefined && xAdsCreds !== null
         ? resolveXAdAccountProfile({
@@ -849,8 +876,8 @@ export const resolveAdAccountProfile = (
             consumerSecret: xAdsCreds.clientSecret,
             publicHttp,
           }).pipe(
-            Effect.mapError(
-              (error) =>
+            Effect.mapBoth({
+              onFailure: (error) =>
                 new OAuthProfileLookupError({
                   code:
                     error.code === "no_accessible_ad_account"
@@ -859,7 +886,8 @@ export const resolveAdAccountProfile = (
                   provider: "x",
                   reason: error.reason,
                 }),
-            ),
+              onSuccess: Array.of,
+            }),
           )
         : Effect.fail(
             new OAuthProfileLookupError({

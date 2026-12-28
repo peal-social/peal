@@ -103,7 +103,7 @@ import {
   startPublicConnectAdRemote,
   startPublicConnectSocialRemote,
   startSocialOAuthRemote,
-  connectPageRemote,
+  connectChosenAccountRemote,
   submitOAuthConsentRemote,
   submitPublicReviewDecisionRemote,
   toggleScimRemote,
@@ -1157,13 +1157,13 @@ export const OpenAddressCommand = Command.make(
   ({ url }) => Effect.sync(() => redirectBrowser(url)),
 );
 
-/** Connects one of the sign-in's Pages and goes back to where it started, or says why it couldn't. */
-export const ConnectPageCommand = Command.make(
-  "ConnectPage",
+/** Connects one of the sign-in's accounts and goes back to where it started, or says why it couldn't. */
+export const ConnectAccountCommand = Command.make(
+  "ConnectAccount",
   { args: Schema.Struct({ externalAccountId: Schema.String }) },
   ({ externalAccountId }) =>
     Effect.promise(async (): Promise<string | null> => {
-      const result = await connectPageRemote(externalAccountId);
+      const result = await connectChosenAccountRemote(externalAccountId);
       if (!result.ok) {
         return result.error;
       }

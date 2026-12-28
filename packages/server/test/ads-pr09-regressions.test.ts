@@ -22,7 +22,7 @@ import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
 import { PlatformStore, PlatformStoreMemory } from "../src/db/PlatformStore.ts";
-import { resolveAdAccountProfile } from "../src/http/oauth/profiles.ts";
+import { resolveAdAccountProfiles } from "../src/http/oauth/profiles.ts";
 import { PealServerRoutes } from "../src/http/PealHttpServer.ts";
 import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { PublicHttp, PublicHttpFake } from "../src/outbound/PublicHttp.ts";
@@ -192,13 +192,13 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
     const resolved = await Effect.runPromise(
       Effect.gen(function* () {
         const publicHttp = yield* PublicHttp;
-        const metaProfile = yield* resolveAdAccountProfile(
+        const [metaProfile] = yield* resolveAdAccountProfiles(
           publicHttp,
           "meta",
           "tok_meta",
           Option.none(),
         );
-        const googleProfile = yield* resolveAdAccountProfile(
+        const [googleProfile] = yield* resolveAdAccountProfiles(
           publicHttp,
           "google",
           "tok_google",
