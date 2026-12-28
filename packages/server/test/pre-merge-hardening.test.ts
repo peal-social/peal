@@ -49,6 +49,7 @@ import { AuthService, AuthServiceLive, SessionLive } from "../src/auth/AuthServi
 import {
   PealBetterAuth,
   PealBetterAuthLive,
+  SamlDnsTxtResolver,
   sha256Base64UrlUnpadded,
 } from "../src/auth/EnterpriseAuth.ts";
 import { AdCredentialStoreVaultLive, TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
@@ -1731,6 +1732,8 @@ describe("Pre-Merge P0/P1/P2 Security, OAuth, Billing & Pipeline Hardening", () 
           MailerMemory,
           PostHogServiceMemory,
           MediaStorageMemory,
+          // The real resolver waits five seconds for a lost packet, as long as the test may take.
+          Layer.succeed(SamlDnsTxtResolver, async () => []),
           SocialAdapterRegistryLive.pipe(Layer.provide(fakeHttp)),
           AdAdapterRegistryLive.pipe(Layer.provide(Layer.mergeAll(fakeHttp, baseConfig))),
         );
