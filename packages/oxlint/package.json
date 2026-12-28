@@ -21,6 +21,6 @@
     "test": "bun test"
   },
   "devDependencies": {
-    "@oxlint/plugins": "1.98.0"
+    "@oxlint/plugins": "1.99.0"
   }
 }
