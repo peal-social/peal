@@ -705,11 +705,21 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
         let googleBudgetRollbackTarget = "";
         let googleCriterionRemoved = "";
 
+        const metaAccountReads: string[] = [];
+
         const fakeAdsHttp = PublicHttpFake((request) => {
           const parsedUrl = new URL(request.url);
+          if (parsedUrl.hostname === "graph.facebook.com" && request.method === "GET") {
+            metaAccountReads.push(parsedUrl.pathname);
+          }
 
           // Meta Ads (@distilled.cloud/meta-business)
-          if (matchesRoute(parsedUrl, { host: "graph.facebook.com", pathFragment: "/insights" })) {
+          if (
+            matchesRoute(parsedUrl, {
+              host: "graph.facebook.com",
+              pathFragment: "/act_555001/insights",
+            })
+          ) {
             return {
               body: JSON.stringify({
                 data: [
@@ -948,7 +958,7 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
           const metaCreds = {
             accessToken: Redacted.make("tok_meta_ads"),
             currency: "USD",
-            externalAccountId: "act_555001",
+            externalAccountId: "555001",
           };
           const metaRows = yield* meta.fetchCampaignSnapshots({
             attributionWindow: "1d_view_7d_click",
@@ -959,6 +969,30 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
           expect(metaRows[0]?.spendUsdCents).toBe(12_000);
           expect(metaRows[0]?.conversionValueUsdCents).toBe(42_050);
           expect(metaRows[0]?.attributionWindow).toBe("1d_view_7d_click");
+
+          // Every read of the account itself has to name it `act_<number>`, as the Graph API does.
+          const accountReadsFrom = metaAccountReads.length;
+          yield* meta.fetchMonthSpend?.(metaCreds) ?? Effect.void;
+          yield* meta.fetchRunningBudgets?.(metaCreds) ?? Effect.void;
+          yield* meta.fetchAccountCurrency?.(metaCreds) ?? Effect.void;
+          yield* (
+            meta.fetchDailyCampaignMetrics?.({
+              attributionWindow: "1d_view_7d_click",
+              conversionAction: "purchase",
+              credentials: metaCreds,
+              since: "2026-12-01",
+              until: "2026-12-02",
+            }) ?? Effect.void
+          );
+          expect(
+            metaAccountReads.slice(accountReadsFrom).map((path) => path.split("/").slice(2)),
+          ).toStrictEqual([
+            ["act_555001", "insights"],
+            ["act_555001", "campaigns"],
+            ["act_555001", "adsets"],
+            ["act_555001"],
+            ["act_555001", "insights"],
+          ]);
 
           const metaApplied = yield* meta.applyAndVerify({
             credentials: metaCreds,

@@ -17,6 +17,7 @@ import {
 /** What PostHog keeps to send later, and what has left the browser. */
 const held: string[] = [];
 const sent: string[] = [];
+const sentProperties: Properties[] = [];
 let config: Partial<PostHogConfig> = {};
 
 /** Follows `posthog-js`: `before_send` can drop an event, and only batched events wait. */
@@ -41,6 +42,7 @@ const capture = (
   if (result !== null) {
     const waits = config.request_batching !== false && options === undefined;
     (waits ? held : sent).push(event);
+    sentProperties.push(result.properties);
   }
 };
 
@@ -55,7 +57,15 @@ await mock.module("posthog-js", () => ({
     capture,
     init: (_key: string, options: Partial<PostHogConfig>) => {
       config = options;
-      capture("$pageview", {}, { send_instantly: true });
+      capture(
+        "$pageview",
+        {
+          $current_url:
+            "https://peal.social/pricing?email=ada@example.com&gclid=synthetic#plans",
+          $referrer: "$direct",
+        },
+        { send_instantly: true }
+      );
     },
   },
 }));
@@ -137,6 +147,12 @@ describe("a visitor who takes back their answer about analytics", () => {
     page.dispatchEvent(new Event("storage"));
     openChat();
     expect(sent.splice(0)).toContain("$pageview");
+    // The page is counted, never what the link to it carried.
+    expect(sentProperties[0]).toStrictEqual({
+      $current_url: "https://peal.social/pricing",
+      $referrer: "$direct",
+    });
+    expect(config.mask_personal_data_properties).toBe(true);
 
     saveAnalyticsChoice("declined");
     page.dispatchEvent(new Event("storage"));

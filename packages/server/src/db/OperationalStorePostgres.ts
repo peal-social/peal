@@ -1232,6 +1232,17 @@ export const OperationalStorePostgres: Layer.Layer<
         `,
     });
 
+    const findRecentTokenAlertQuery = SqlSchema.findAll({
+      Request: Schema.Struct({ alertKey: Schema.String, withinMs: Schema.Finite }),
+      Result: AlertKeyRowSchema,
+      execute: (request) =>
+        sql`
+          SELECT alert_key FROM peal_token_health_alerts
+          WHERE alert_key = ${request.alertKey}
+            AND alerted_at > now() - (${request.withinMs} * interval '1 millisecond')
+        `,
+    });
+
     const findApiKeyByHashQuery = SqlSchema.findOneOption({
       Request: Schema.String,
       Result: ApiKeyRowSchema,
@@ -3150,6 +3161,14 @@ export const OperationalStorePostgres: Layer.Layer<
           VALUES (${eventId})
           ON CONFLICT (event_id) DO NOTHING
         `.pipe(Effect.asVoid, Effect.mapError(mapSqlError)),
+
+      hasRecentTokenAlert: (request) =>
+        findRecentTokenAlertQuery(request).pipe(
+          Effect.mapBoth({
+            onFailure: mapSqlError,
+            onSuccess: (rows) => rows.length > 0,
+          }),
+        ),
 
       recordTokenAlertIfNew: ({ accountRefId, alertKey, cooldownMs, workspaceId }) =>
         upsertTokenAlertQuery({ accountRefId, alertKey, cooldownMs, workspaceId }).pipe(
