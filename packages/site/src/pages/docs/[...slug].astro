@@ -4,6 +4,7 @@ import { render } from "astro:content";
 import CodeGroup from "../../components/docs/code-group.astro";
 import DocsCard from "../../components/docs/docs-card.astro";
 import DocsCards from "../../components/docs/docs-cards.astro";
+import DocsFaq from "../../components/docs/docs-faq.astro";
 import DocsPre from "../../components/docs/docs-pre.astro";
 import EnvVarFilter from "../../components/docs/env-var-filter.astro";
 import Screenshot from "../../components/docs/screenshot.astro";
@@ -16,6 +17,15 @@ export { getStaticPaths } from "../../lib/docs-paths.ts";
 
 const { entry } = Astro.props;
 const { Content, headings } = await render(entry);
+const faqItems = entry.data.faq ?? [];
+
+const resolvedHeadings =
+  faqItems.length > 0
+    ? [
+        ...headings,
+        { depth: 2, slug: "faq", text: "Frequently asked questions" },
+      ]
+    : headings;
 
 const components = {
   Callout,
@@ -28,7 +38,7 @@ const components = {
 };
 ---
 
-<DocsLayout entry={entry} headings={headings}>
+<DocsLayout entry={entry} headings={resolvedHeadings}>
   {entry.id === "environment-variables" ? (
     <EnvVarFilter>
       <Content components={components} />
@@ -42,4 +52,6 @@ const components = {
       <SecretGenerator />
     </div>
   )}
+
+  {faqItems.length > 0 && <DocsFaq items={faqItems} />}
 </DocsLayout>

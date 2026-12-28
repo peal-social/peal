@@ -15,8 +15,31 @@ type DocsEntry = CollectionEntry<"docs">;
 /** First lines of every Markdown page, so an agent landing anywhere can find the rest. */
 const PAGE_PREAMBLE = `> Documentation Index: ${SITE_ORIGIN}/llms.txt`;
 
-export const renderDocBody = (entry: DocsEntry): string =>
-  absolutizeDocsLinks(cleanRawMarkdown(entry.body ?? ""), SITE_ORIGIN);
+export const renderDocBody = (entry: DocsEntry): string => {
+  const cleanedBody = absolutizeDocsLinks(
+    cleanRawMarkdown(entry.body ?? ""),
+    SITE_ORIGIN
+  );
+
+  const faqItems = entry.data.faq;
+
+  if (faqItems === undefined || faqItems.length === 0) {
+    return cleanedBody;
+  }
+
+  const faqMarkdown = [
+    "## Frequently asked questions",
+    "",
+    ...faqItems.flatMap((item) => [
+      `### ${item.question}`,
+      "",
+      item.answer,
+      "",
+    ]),
+  ].join("\n");
+
+  return `${cleanedBody}\n\n${faqMarkdown}`.trimEnd();
+};
 
 const renderPage = (input: {
   readonly body: string;
