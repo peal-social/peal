@@ -139,6 +139,7 @@ export const renderSettingsRoute = (h: Html.H<AppMessage>, context: SettingsRend
       }),
     Ads: () => null,
     Analytics: () => null,
+    ChoosePage: () => null,
     Connect: () => null,
     Demo: () => null,
     Index: () => null,

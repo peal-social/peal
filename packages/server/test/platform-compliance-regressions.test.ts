@@ -59,7 +59,7 @@ import {
 import { PlatformStoreMemory } from "../src/db/PlatformStore.ts";
 import { BillingRoutes, computeFrenchWithdrawalDeadlineMs } from "../src/http/BillingRoutes.ts";
 import { AD_OAUTH_DESCRIPTORS, canPostFirstComment } from "../src/http/oauth/descriptors.ts";
-import { resolveAdAccountProfile, resolveSocialProfile } from "../src/http/oauth/profiles.ts";
+import { resolveAdAccountProfile, resolveSocialProfiles } from "../src/http/oauth/profiles.ts";
 import {
   revokeGoogleOAuthToken,
   revokeTikTokOrganicToken,
@@ -404,7 +404,7 @@ describe("Platform compliance backend regressions", () => {
         expect(verified.verified).toBe(true);
         expect(getPostCalled).toBe(false);
 
-        const profile = yield* resolveSocialProfile(
+        const [profile] = yield* resolveSocialProfiles(
           publicHttp,
           "linkedin",
           "li_org_token",

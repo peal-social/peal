@@ -93,6 +93,7 @@ const EXACT_METRIC_ROUTES = new Set([
   "/api/media/presign",
   "/api/oauth-grants",
   "/api/oauth/providers",
+  "/api/oauth/social/choice",
   "/api/session",
   "/api/webhooks/resend",
   "/api/workspaces/bootstrap",

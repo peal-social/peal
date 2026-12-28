@@ -396,6 +396,7 @@ export const renderMainWorkspaceRoute = (
         originFilter: model.analyticsOriginFilter,
         visibleCount: model.analyticsVisibleCount,
       }),
+    ChoosePage: () => null,
     Connect: () => null,
     Demo: renderOverview,
     Index: renderOverview,

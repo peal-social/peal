@@ -87,12 +87,15 @@ import {
   socialCallbackUrl,
   TIKTOK_SHORT_CALLBACK_PATH,
 } from "./oauth/descriptors.ts";
+import type { SocialGrant } from "./oauth/pageChoice.ts";
+import { readPageChoice, savePageChoice } from "./oauth/pageChoice.ts";
+import type { ResolvedSocialProfile } from "./oauth/profiles.ts";
 import {
   OAuthProfileLookupError,
   resolveAdAccountProfile,
   resolveMetaAppScopedUserId,
   resolveMetaGrantedPermissions,
-  resolveSocialProfile,
+  resolveSocialProfiles,
 } from "./oauth/profiles.ts";
 import {
   OAuthTokenRefreshError,
@@ -131,7 +134,7 @@ export {
   resolveAdAccountProfile,
   resolveMetaAppScopedUserId,
   resolveSocialOAuthScopes,
-  resolveSocialProfile,
+  resolveSocialProfiles,
 };
 export type { RefreshedOAuthToken };
 
@@ -1162,6 +1165,17 @@ const extractLoginKindFromState = (
   return null;
 };
 
+const ChoosePageBodySchema = Schema.Struct({ externalAccountId: Schema.NonEmptyString });
+
+const pageChoiceExpired = HttpServerResponse.jsonUnsafe(
+  { error: "This choice expired. Connect the account again." },
+  { status: 404 },
+);
+
+const pagesUnavailable = unavailableResponse(
+  "Peal couldn't look them up right now. Reload this page.",
+);
+
 const BlueskyConnectBodySchema = Schema.Struct({
   appPassword: Schema.NonEmptyString,
   identifier: Schema.NonEmptyString,
@@ -1905,6 +1919,297 @@ export const OAuthConnectRoutes = HttpRouter.use(
       shouldClear: boolean,
     ) => (shouldClear ? withClearedStateCookie(response) : response);
 
+    /** Connects the account someone signed in with, or the one they picked among several Pages. */
+    const finishSocialConnection = ({
+      grant,
+      oauthState,
+      platform,
+      profile,
+    }: {
+      readonly grant: SocialGrant;
+      readonly oauthState: OAuthConnectStateRecord;
+      readonly platform: SocialPlatform;
+      readonly profile: ResolvedSocialProfile;
+    }) =>
+      Effect.gen(function* () {
+        const nowMs = yield* Clock.currentTimeMillis;
+
+        // Validate domain command payload before plan-limit/reconnect checks or Connect Link redemption.
+        const maybeExternalAccountId = Schema.decodeOption(Schema.NonEmptyString)(
+          profile.externalAccountId,
+        );
+        if (Option.isNone(maybeExternalAccountId)) {
+          yield* recordOAuthFailure({
+            errorCode: "profile_lookup_failed",
+            kind: "social",
+            provider: platform,
+          });
+          return withClearedStateCookie(
+            HttpServerResponse.redirect(
+              appendRedirectQuery(oauthState.redirectAfter, {
+                oauth_error: "profile_lookup_failed",
+              }),
+              { status: 302 },
+            ),
+          );
+        }
+
+        const refusal = yield* findFlowRefusal(store, oauthState);
+        if (refusal !== null) {
+          return yield* redirectOAuthFailure({
+            ...refusal,
+            kind: "social",
+            provider: platform,
+            redirectAfter: oauthState.redirectAfter,
+            respond: withClearedStateCookie,
+          });
+        }
+
+        const refusePlanLimit = redirectOAuthFailure({
+          errorCode: "plan_limit_reached",
+          kind: "social",
+          provider: platform,
+          redirectAfter: oauthState.redirectAfter,
+          respond: withClearedStateCookie,
+        });
+
+        // Refuse a new account over the plan limit before it uses up a connect link. Storing the
+        // credential below makes the final check, so parallel connections can't all pass here.
+        const roomCheck = yield* Effect.gen(function* () {
+          const existingToken = yield* findExistingWorkspaceToken(store, {
+            workspaceId: oauthState.workspaceId,
+            accountKind: "social",
+            provider: platform,
+            externalAccountId: profile.externalAccountId,
+          });
+          const maxSocialAccounts = yield* resolveMaxSocialAccounts({
+            config,
+            store,
+            workspaceId: oauthState.workspaceId,
+          });
+          const isFull =
+            existingToken === undefined &&
+            maxSocialAccounts !== null &&
+            (yield* store.countWorkspaceTokens(oauthState.workspaceId, "social")) >=
+              maxSocialAccounts;
+
+          return { isFull, maxSocialAccounts };
+        }).pipe(Effect.result);
+        if (Result.isFailure(roomCheck)) {
+          return yield* redirectOAuthFailure({
+            ...temporarilyUnavailable(roomCheck.failure),
+            kind: "social",
+            provider: platform,
+            redirectAfter: oauthState.redirectAfter,
+            respond: withClearedStateCookie,
+          });
+        }
+        const { isFull, maxSocialAccounts } = roomCheck.success;
+        if (isFull) {
+          return yield* refusePlanLimit;
+        }
+
+        const storedAccessToken = profile.effectiveAccessToken ?? grant.accessToken;
+        // Meta Page Access Tokens derived from a long-lived User token do not expire.
+        const storedExpiresAtMs =
+          (platform === "facebook" || platform === "instagram") &&
+          profile.effectiveAccessToken !== undefined &&
+          grant.isLongLivedMetaToken
+            ? null
+            : grant.expiresAtMs;
+
+        const sysHeaders = yield* auth.internalSystemHeaders("oauth-connect-callback");
+
+        const visitorRedemption = yield* validateAndRedeemConnectVisitor({
+          connectedLabel: `${platform}:${profile.handle}`,
+          connectTokenHash: oauthState.connectTokenHash,
+          kind: "social",
+          nowMs,
+          peal,
+          provider: platform,
+          store,
+          sysHeaders,
+        });
+        if (!visitorRedemption.ok) {
+          return yield* redirectOAuthFailure({
+            ...visitorRedemption.refusal,
+            kind: "social",
+            provider: platform,
+            redirectAfter: oauthState.redirectAfter,
+            respond: withClearedStateCookie,
+          });
+        }
+        const connectSessionProfileId = visitorRedemption.profileId;
+
+        const { connected, socialAccountId } = yield* settleClaimedSession(
+          { session: visitorRedemption.session, store, workspaceId: oauthState.workspaceId },
+          Effect.gen(function* () {
+            const connected = yield* vault
+              .connectSocialCredential(
+                {
+                  accountRefId: `soc_${platform}_${randomTokenHex(6)}`,
+                  credentials: {
+                    accessToken: Redacted.make(storedAccessToken),
+                    externalAccountId: profile.externalAccountId,
+                    handle: profile.handle,
+                  },
+                  expiresAtMs: storedExpiresAtMs,
+                  ...(grant.oauthClientId !== null ? { oauthClientId: grant.oauthClientId } : {}),
+                  platform,
+                  providerUserId: profile.providerUserId ?? null,
+                  refreshToken:
+                    grant.refreshToken !== null ? Redacted.make(grant.refreshToken) : null,
+                  scopes: grant.scopes,
+                  workspaceId: oauthState.workspaceId,
+                  xAnalyticsOptIn: false,
+                },
+                maxSocialAccounts,
+              )
+              .pipe(
+                Effect.mapError((error) =>
+                  withClearedStateCookie(
+                    HttpServerResponse.jsonUnsafe({ error: error.reason }, { status: 500 }),
+                  ),
+                ),
+              );
+            if (connected._tag === "LimitReached") {
+              return yield* Effect.flatMap(refusePlanLimit, Effect.fail);
+            }
+            const socialAccountId = SocialAccountId.make(connected.record.accountRefId);
+
+            const connectOutcome = yield* peal
+              .ConnectSocialAccount(
+                new ConnectSocialAccount({
+                  displayName: profile.displayName,
+                  externalAccountId: profile.externalAccountId,
+                  handle: profile.handle,
+                  loginKind: grant.loginKind,
+                  platform,
+                  ...(connectSessionProfileId !== undefined
+                    ? { profileId: connectSessionProfileId }
+                    : {}),
+                  socialAccountId,
+                  tokenExpiresAt:
+                    storedExpiresAtMs !== null ? DateTime.makeUnsafe(storedExpiresAtMs) : null,
+                  vaultRef: `vault:${oauthState.workspaceId}:${socialAccountId}`,
+                  workspaceId: WorkspaceId.make(oauthState.workspaceId),
+                }),
+                { headers: sysHeaders },
+              )
+              .pipe(Effect.result);
+
+            if (Result.isFailure(connectOutcome)) {
+              yield* rollbackCredentialOnConnectFailure({
+                connected,
+                fallbackOAuthClientId: grant.oauthClientId,
+                store,
+              });
+              yield* recordOAuthFailure({
+                errorCode: "connect_failed",
+                kind: "social",
+                provider: platform,
+              });
+
+              return yield* Effect.fail(
+                withClearedStateCookie(
+                  HttpServerResponse.redirect(
+                    appendRedirectQuery(oauthState.redirectAfter, {
+                      oauth_error: "connect_failed",
+                    }),
+                    { status: 302 },
+                  ),
+                ),
+              );
+            }
+
+            return { connected, socialAccountId };
+          }),
+        );
+
+        yield* recordOwnerAudit({
+          action: "connection.social.connected",
+          category: "workspace",
+          metadata: {
+            handle: profile.handle,
+            platform,
+            reconnected: connected.previous !== null,
+            socialAccountId,
+          },
+          store,
+          targetId: socialAccountId,
+          userId: "oauth-callback",
+          workspaceId: oauthState.workspaceId,
+        });
+
+        if (Option.isSome(maybePostHog)) {
+          // Use workspaceId as distinctId across OAuth and Bluesky connect paths because OAuth
+          // callbacks do not carry a userId (and can run via visitor Connect Links).
+          yield* maybePostHog.value.capture({
+            distinctId: oauthState.workspaceId,
+            event: "connection_connected",
+            properties: {
+              platform,
+              via: oauthState.connectTokenHash !== null ? "connect_link" : "oauth",
+            },
+            workspaceId: WorkspaceId.make(oauthState.workspaceId),
+          });
+        }
+
+        return withClearedStateCookie(
+          redirectAfterOAuthConnected(oauthState.redirectAfter, {
+            accountId: socialAccountId,
+            connected: platform,
+          }),
+        );
+      });
+
+    const pageChoiceServices = { encryptionKey: config.encryptionKey, store };
+
+    /** Sends the browser to the page that asks which of the sign-in's Pages to connect. */
+    const askWhichPage = ({
+      candidates,
+      grant,
+      platform,
+      signIn,
+    }: {
+      readonly candidates: readonly ResolvedSocialProfile[];
+      readonly grant: SocialGrant;
+      readonly platform: SocialPlatform;
+      readonly signIn: OAuthConnectStateRecord;
+    }) =>
+      savePageChoice(pageChoiceServices, { pending: { candidates, grant }, signIn }).pipe(
+        Effect.map((state) =>
+          HttpServerResponse.setHeader(
+            HttpServerResponse.redirect(`${stripTrailingSlashes(config.appUrl)}/oauth/choose`, {
+              status: 302,
+            }),
+            "set-cookie",
+            formatOAuthStateSetCookie(state, { appUrl: config.appUrl, apiUrl: config.apiUrl }),
+          ),
+        ),
+        Effect.catch((error) =>
+          redirectOAuthFailure({
+            ...temporarilyUnavailable(error),
+            kind: "social",
+            provider: platform,
+            redirectAfter: signIn.redirectAfter,
+            respond: withClearedStateCookie,
+          }),
+        ),
+      );
+
+    const loadPageChoice = (cookieHeader: string | undefined) =>
+      readPageChoice(
+        pageChoiceServices,
+        readCookieValue(cookieHeader, OAUTH_STATE_COOKIE_NAME),
+      ).pipe(
+        Effect.mapError(() => pagesUnavailable),
+        Effect.filterOrFail(
+          (choice) => choice !== null,
+          () => pageChoiceExpired,
+        ),
+      );
+
     // 1. Provider capability discovery (zero secrets)
     const oauthProvidersResponse = HttpServerResponse.jsonUnsafe({
       ads: {
@@ -2259,7 +2564,7 @@ export const OAuthConnectRoutes = HttpRouter.use(
           parsedToken.scope ??
           resolveSocialOAuthScopes(platform, loginKind, config);
 
-        const profileOutcome = yield* resolveSocialProfile(
+        const profileOutcome = yield* resolveSocialProfiles(
           publicHttp,
           platform,
           accessToken,
@@ -2286,234 +2591,89 @@ export const OAuthConnectRoutes = HttpRouter.use(
             ),
           );
         }
-        const profile = profileOutcome.success;
+        const candidates = profileOutcome.success;
+        const grant: SocialGrant = {
+          accessToken,
+          expiresAtMs,
+          isLongLivedMetaToken: upgradedMetaLongLived,
+          loginKind,
+          oauthClientId: platform === "x" ? credentials.clientId : null,
+          refreshToken,
+          scopes,
+        };
 
-        // Validate domain command payload before plan-limit/reconnect checks or Connect Link redemption.
-        const maybeExternalAccountId = Schema.decodeOption(Schema.NonEmptyString)(
-          profile.externalAccountId,
+        return yield* candidates.length > 1
+          ? askWhichPage({ candidates, grant, platform, signIn: oauthState })
+          : finishSocialConnection({ grant, oauthState, platform, profile: candidates[0] });
+      }).pipe(
+        Effect.catch((response) => Effect.succeed(response)),
+        // A closed tab must not leave a credential without its account, or a claimed connect session.
+        Effect.uninterruptible,
+        withServices,
+      ),
+    );
+
+    // The Pages of a sign-in that reached several, for the browser that signed in
+    yield* router.add("GET", "/api/oauth/social/choice", (request) =>
+      Effect.gen(function* () {
+        const { candidates, platform, record } = yield* loadPageChoice(request.headers["cookie"]);
+        const tokens = yield* store
+          .listWorkspaceTokens(record.workspaceId, "social")
+          .pipe(Effect.mapError(() => pagesUnavailable));
+        const isConnected = (externalAccountId: string): boolean =>
+          tokens.some(
+            (token) => token.platform === platform && token.externalAccountId === externalAccountId,
+          );
+
+        return HttpServerResponse.jsonUnsafe({
+          cancelUrl: appendRedirectQuery(record.redirectAfter, { oauth_error: "access_denied" }),
+          pages: candidates.map(({ displayName, externalAccountId, handle }) => ({
+            connected: isConnected(externalAccountId),
+            displayName,
+            externalAccountId,
+            handle,
+          })),
+          platform,
+        });
+      }).pipe(Effect.catch((response) => Effect.succeed(response))),
+    );
+
+    yield* router.add("POST", "/api/oauth/social/choice", (request) =>
+      Effect.gen(function* () {
+        const { externalAccountId } = yield* readBoundedJsonBody(request, ChoosePageBodySchema);
+        const { candidates, grant, platform, record } = yield* loadPageChoice(
+          request.headers["cookie"],
         );
-        if (Option.isNone(maybeExternalAccountId)) {
-          yield* recordOAuthFailure({
-            errorCode: "profile_lookup_failed",
-            kind: "social",
-            provider: platform,
-          });
-          return withClearedStateCookie(
-            HttpServerResponse.redirect(
-              appendRedirectQuery(oauthState.redirectAfter, {
-                oauth_error: "profile_lookup_failed",
-              }),
-              { status: 302 },
-            ),
+        const profile = candidates.find(
+          (candidate) => candidate.externalAccountId === externalAccountId,
+        );
+        if (profile === undefined) {
+          return HttpServerResponse.jsonUnsafe(
+            { error: "This Page isn't part of your sign-in" },
+            { status: 400 },
           );
         }
 
-        const refusal = yield* findFlowRefusal(store, oauthState);
-        if (refusal !== null) {
-          return yield* redirectOAuthFailure({
-            ...refusal,
-            kind: "social",
-            provider: platform,
-            redirectAfter: oauthState.redirectAfter,
-            respond: withClearedStateCookie,
-          });
-        }
-
-        const refusePlanLimit = redirectOAuthFailure({
-          errorCode: "plan_limit_reached",
+        // Two clicks, or two tabs, connect one Page.
+        const oauthState = yield* consumeCallbackState(store, record.state, {
           kind: "social",
           provider: platform,
-          redirectAfter: oauthState.redirectAfter,
-          respond: withClearedStateCookie,
         });
-
-        // Refuse a new account over the plan limit before it uses up a connect link. Storing the
-        // credential below makes the final check, so parallel connections can't all pass here.
-        const roomCheck = yield* Effect.gen(function* () {
-          const existingToken = yield* findExistingWorkspaceToken(store, {
-            workspaceId: oauthState.workspaceId,
-            accountKind: "social",
-            provider: platform,
-            externalAccountId: profile.externalAccountId,
-          });
-          const maxSocialAccounts = yield* resolveMaxSocialAccounts({
-            config,
-            store,
-            workspaceId: oauthState.workspaceId,
-          });
-          const isFull =
-            existingToken === undefined &&
-            maxSocialAccounts !== null &&
-            (yield* store.countWorkspaceTokens(oauthState.workspaceId, "social")) >=
-              maxSocialAccounts;
-
-          return { isFull, maxSocialAccounts };
-        }).pipe(Effect.result);
-        if (Result.isFailure(roomCheck)) {
-          return yield* redirectOAuthFailure({
-            ...temporarilyUnavailable(roomCheck.failure),
-            kind: "social",
-            provider: platform,
-            redirectAfter: oauthState.redirectAfter,
-            respond: withClearedStateCookie,
-          });
-        }
-        const { isFull, maxSocialAccounts } = roomCheck.success;
-        if (isFull) {
-          return yield* refusePlanLimit;
+        if (oauthState === null) {
+          return pageChoiceExpired;
         }
 
-        const storedAccessToken = profile.effectiveAccessToken ?? accessToken;
-        // Meta Page Access Tokens derived from a long-lived User token do not expire.
-        const storedExpiresAtMs =
-          (platform === "facebook" || platform === "instagram") &&
-          profile.effectiveAccessToken !== undefined &&
-          upgradedMetaLongLived
-            ? null
-            : expiresAtMs;
+        const finished = yield* finishSocialConnection({
+          grant,
+          oauthState,
+          platform,
+          profile,
+        }).pipe(Effect.catch((response) => Effect.succeed(response)));
+        const redirectUrl = finished.headers["location"];
 
-        const sysHeaders = yield* auth.internalSystemHeaders("oauth-connect-callback");
-
-        const visitorRedemption = yield* validateAndRedeemConnectVisitor({
-          connectedLabel: `${platform}:${profile.handle}`,
-          connectTokenHash: oauthState.connectTokenHash,
-          kind: "social",
-          nowMs,
-          peal,
-          provider: platform,
-          store,
-          sysHeaders,
-        });
-        if (!visitorRedemption.ok) {
-          return yield* redirectOAuthFailure({
-            ...visitorRedemption.refusal,
-            kind: "social",
-            provider: platform,
-            redirectAfter: oauthState.redirectAfter,
-            respond: withClearedStateCookie,
-          });
-        }
-        const connectSessionProfileId = visitorRedemption.profileId;
-
-        const { connected, socialAccountId } = yield* settleClaimedSession(
-          { session: visitorRedemption.session, store, workspaceId: oauthState.workspaceId },
-          Effect.gen(function* () {
-            const connected = yield* vault
-              .connectSocialCredential(
-                {
-                  accountRefId: `soc_${platform}_${randomTokenHex(6)}`,
-                  credentials: {
-                    accessToken: Redacted.make(storedAccessToken),
-                    externalAccountId: profile.externalAccountId,
-                    handle: profile.handle,
-                  },
-                  expiresAtMs: storedExpiresAtMs,
-                  ...(platform === "x" ? { oauthClientId: credentials.clientId } : {}),
-                  platform,
-                  providerUserId: profile.providerUserId ?? null,
-                  refreshToken: refreshToken !== null ? Redacted.make(refreshToken) : null,
-                  scopes,
-                  workspaceId: oauthState.workspaceId,
-                  xAnalyticsOptIn: false,
-                },
-                maxSocialAccounts,
-              )
-              .pipe(
-                Effect.mapError((error) =>
-                  withClearedStateCookie(
-                    HttpServerResponse.jsonUnsafe({ error: error.reason }, { status: 500 }),
-                  ),
-                ),
-              );
-            if (connected._tag === "LimitReached") {
-              return yield* Effect.flatMap(refusePlanLimit, Effect.fail);
-            }
-            const socialAccountId = SocialAccountId.make(connected.record.accountRefId);
-
-            const connectOutcome = yield* peal
-              .ConnectSocialAccount(
-                new ConnectSocialAccount({
-                  displayName: profile.displayName,
-                  externalAccountId: profile.externalAccountId,
-                  handle: profile.handle,
-                  loginKind,
-                  platform,
-                  ...(connectSessionProfileId !== undefined
-                    ? { profileId: connectSessionProfileId }
-                    : {}),
-                  socialAccountId,
-                  tokenExpiresAt:
-                    storedExpiresAtMs !== null ? DateTime.makeUnsafe(storedExpiresAtMs) : null,
-                  vaultRef: `vault:${oauthState.workspaceId}:${socialAccountId}`,
-                  workspaceId: WorkspaceId.make(oauthState.workspaceId),
-                }),
-                { headers: sysHeaders },
-              )
-              .pipe(Effect.result);
-
-            if (Result.isFailure(connectOutcome)) {
-              yield* rollbackCredentialOnConnectFailure({
-                connected,
-                ...(platform === "x" ? { fallbackOAuthClientId: credentials.clientId } : {}),
-                store,
-              });
-              yield* recordOAuthFailure({
-                errorCode: "connect_failed",
-                kind: "social",
-                provider: platform,
-              });
-
-              return yield* Effect.fail(
-                withClearedStateCookie(
-                  HttpServerResponse.redirect(
-                    appendRedirectQuery(oauthState.redirectAfter, {
-                      oauth_error: "connect_failed",
-                    }),
-                    { status: 302 },
-                  ),
-                ),
-              );
-            }
-
-            return { connected, socialAccountId };
-          }),
-        );
-
-        yield* recordOwnerAudit({
-          action: "connection.social.connected",
-          category: "workspace",
-          metadata: {
-            handle: profile.handle,
-            platform,
-            reconnected: connected.previous !== null,
-            socialAccountId,
-          },
-          store,
-          targetId: socialAccountId,
-          userId: "oauth-callback",
-          workspaceId: oauthState.workspaceId,
-        });
-
-        if (Option.isSome(maybePostHog)) {
-          // Use workspaceId as distinctId across OAuth and Bluesky connect paths because OAuth
-          // callbacks do not carry a userId (and can run via visitor Connect Links).
-          yield* maybePostHog.value.capture({
-            distinctId: oauthState.workspaceId,
-            event: "connection_connected",
-            properties: {
-              platform,
-              via: oauthState.connectTokenHash !== null ? "connect_link" : "oauth",
-            },
-            workspaceId: WorkspaceId.make(oauthState.workspaceId),
-          });
-        }
-
-        return withClearedStateCookie(
-          redirectAfterOAuthConnected(oauthState.redirectAfter, {
-            accountId: socialAccountId,
-            connected: platform,
-          }),
-        );
+        return redirectUrl === undefined
+          ? finished
+          : withClearedStateCookie(HttpServerResponse.jsonUnsafe({ redirectUrl }));
       }).pipe(
         Effect.catch((response) => Effect.succeed(response)),
         // A closed tab must not leave a credential without its account, or a claimed connect session.

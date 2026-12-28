@@ -841,6 +841,37 @@ describe("the web app on the real server", () => {
     }).pipe(Effect.scoped)
   );
 
+  it.effect("asks which Facebook Page to connect, and connects that one", () =>
+    Effect.gen(function* flow() {
+      const stack = yield* makeFullStack;
+      const owner = yield* stack.signUp("owner");
+      const workspace = yield* stack.createWorkspace(owner, "acme");
+      const path = yield* stack.returnFromFacebook(owner, workspace);
+      expect(path).toBe("/oauth/choose");
+
+      yield* Effect.gen(function* steps() {
+        const { play, settle } = yield* stack.openApp(
+          owner,
+          path,
+          AppRoute.ChoosePage()
+        );
+
+        yield* play.click(button("Connect: Acme Lyon @acmelyon"));
+        yield* settle;
+      }).pipe(Effect.provide(appLayer(path, owner, workspace)));
+
+      const { connections } = yield* stack.readView(
+        owner,
+        workspace,
+        "WorkspaceConnections"
+      );
+
+      expect(Object.values(connections ?? {})).toMatchObject([
+        { displayName: "Acme Lyon", platform: "facebook", status: "active" },
+      ]);
+    }).pipe(Effect.scoped)
+  );
+
   // The app decodes these answers with schemas of its own, and the server writes them by hand.
   it.effect(
     "understands the server's answers to settings, billing and share links",

@@ -103,6 +103,7 @@ import {
   startPublicConnectAdRemote,
   startPublicConnectSocialRemote,
   startSocialOAuthRemote,
+  connectPageRemote,
   submitOAuthConsentRemote,
   submitPublicReviewDecisionRemote,
   toggleScimRemote,
@@ -1146,6 +1147,30 @@ export const SubmitSamlSsoCommand = Command.make(
         ok: false as const,
         redirectUrl: null as string | null,
       };
+    }),
+);
+
+/** Leaves for an address the server gave. */
+export const OpenAddressCommand = Command.make(
+  "OpenAddress",
+  { args: Schema.Struct({ url: Schema.String }) },
+  ({ url }) => Effect.sync(() => redirectBrowser(url)),
+);
+
+/** Connects one of the sign-in's Pages and goes back to where it started, or says why it couldn't. */
+export const ConnectPageCommand = Command.make(
+  "ConnectPage",
+  { args: Schema.Struct({ externalAccountId: Schema.String }) },
+  ({ externalAccountId }) =>
+    Effect.promise(async (): Promise<string | null> => {
+      const result = await connectPageRemote(externalAccountId);
+      if (!result.ok) {
+        return result.error;
+      }
+
+      return redirectBrowser(result.data.redirectUrl)
+        ? null
+        : "The account is connected. Go back to Peal to see it.";
     }),
 );
 

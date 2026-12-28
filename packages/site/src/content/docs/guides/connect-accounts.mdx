@@ -4,6 +4,7 @@ description: Link social accounts to your workspace, keep them connected, and di
 sources:
   - packages/domain/src/accounts/SocialAccount.aggregate.ts
   - packages/server/src/http/OAuthConnectRoutes.ts
+  - packages/app/src/features/review/ChoosePageView.ts
   - packages/server/src/workers/TokenHealthWorker.ts
 ---
 
@@ -14,6 +15,8 @@ Only workspace owners can connect or disconnect accounts. If the account belongs
 1. Go to **Settings > Connections** and select **Add connection**.
 2. Choose the network.
 3. Sign in on the network's own page and approve the permissions it lists.
+
+If you manage several Facebook pages, Instagram accounts, or LinkedIn company pages, Peal lists the ones you allowed. Select **Connect** next to the one you want within 15 minutes. To add another, connect again and pick it.
 
 You're sent back to Peal and the account appears in the list. Approve every permission the network asks for. If you untick one, publishing or analytics can fail later.
 
@@ -37,7 +40,7 @@ You're sent back to Peal and the account appears in the list. Approve every perm
 
 Peal renews access on its own when it can. When it can't, the connection shows how many days are left or **Reconnect required**, and owners get an email.
 
-Open **Settings > Connections**, find the account, and select **Reconnect**. Posts already scheduled for that account stay as they are.
+Open **Settings > Connections**, find the account, and select **Reconnect**. If Peal then lists several pages, select **Reconnect** next to the same one. Posts already scheduled for that account stay as they are.
 
 <Callout tone="tip">
   Reconnect before the next scheduled post. A post that's due while access is
@@ -60,5 +63,6 @@ You can also remove Peal's access from the network's own settings (for YouTube, 
 
 - **The network says the app isn't allowed.** You may not be an admin of that page. Ask someone who is to connect it, or send them a connect link.
 - **Your role changed while you were signing in.** Peal connects the account only if you're still an owner when you come back.
+- **A page is missing from the list.** Peal lists only the pages you allowed on the network's own page, and only the ones you're an admin of. Connect again and allow the missing page.
 - **The wrong account connected.** Your browser was signed in to another account on that network. Sign out there and try again.
 - **A network shows "Not set up on this server".** You're on a self-hosted Peal that has no app for that network yet. [Register platform apps](/docs/self-hosting/platform-apps)

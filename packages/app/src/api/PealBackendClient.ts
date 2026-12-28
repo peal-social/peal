@@ -103,6 +103,22 @@ export const OAuthConsentDetailsSchema = Schema.Struct({
   workspaceIds: Schema.Array(Schema.String),
 });
 
+/** The Pages one sign-in reached, for the person to pick which to connect. */
+export const PageChoiceSchema = Schema.Struct({
+  cancelUrl: Schema.String,
+  pages: Schema.Array(
+    Schema.Struct({
+      connected: Schema.Boolean,
+      displayName: Schema.String,
+      externalAccountId: Schema.String,
+      handle: Schema.String,
+    }),
+  ),
+  platform: SocialPlatform,
+});
+
+export type PageChoice = typeof PageChoiceSchema.Type;
+
 export type OAuthConsentDetails = typeof OAuthConsentDetailsSchema.Type;
 
 const EnterpriseBackendAuditEventSchema = Schema.Struct({
@@ -1581,6 +1597,27 @@ export const submitOAuthConsentRemote = ({
     "/api/auth/oauth2/consent",
     { accept, oauth_query: oauthQuery, ...(accept ? { workspace_id: workspaceId } : {}) },
     RedirectUrlResponseSchema,
+  );
+
+const PAGE_CHOICE_PATH = "/api/oauth/social/choice";
+
+/** Opens a page of its own, so it first has to learn where the API is. */
+export const fetchPageChoiceRemote = async (): Promise<RemoteResult<PageChoice>> => {
+  await bootRuntimeConfig();
+
+  return await runBrowserRequestResult(
+    () => HttpClientRequest.get(apiUrl(PAGE_CHOICE_PATH)),
+    PageChoiceSchema,
+  );
+};
+
+export const connectPageRemote = (
+  externalAccountId: string,
+): Promise<RemoteResult<{ readonly redirectUrl: string }>> =>
+  postAuthJson(
+    PAGE_CHOICE_PATH,
+    { externalAccountId },
+    Schema.Struct({ redirectUrl: Schema.String }),
   );
 
 const oauthGrantsPath = (workspaceId: string): string =>

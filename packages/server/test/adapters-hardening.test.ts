@@ -51,7 +51,7 @@ import {
   formatOAuthStateSetCookie,
   parseOAuthTokenResponse,
   resolveAdAccountProfile,
-  resolveSocialProfile,
+  resolveSocialProfiles,
 } from "../src/http/OAuthConnectRoutes.ts";
 import { PealFullServerRoutes } from "../src/http/PealHttpServer.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
@@ -1008,7 +1008,7 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
     expect(localHttp).not.toContain("Secure");
   });
   it.effect(
-    "resolveSocialProfile and resolveAdAccountProfile fail closed without fabricating IDs",
+    "resolveSocialProfiles and resolveAdAccountProfile fail closed without fabricating IDs",
     () =>
       Effect.gen(function* () {
         const fakeHttp = PublicHttpFake((request) => {
@@ -1035,31 +1035,31 @@ describe("OAuth profile lookup, token parser, and state-binding CSRF cookie", ()
         yield* Effect.gen(function* () {
           const publicHttp = yield* PublicHttp;
 
-          const liErr = yield* resolveSocialProfile(publicHttp, "linkedin", "tok", {}).pipe(
+          const liErr = yield* resolveSocialProfiles(publicHttp, "linkedin", "tok", {}).pipe(
             Effect.flip,
           );
           expect(liErr).toBeInstanceOf(OAuthProfileLookupError);
           expect(liErr.code).toBe("profile_lookup_failed");
 
-          const igErr = yield* resolveSocialProfile(publicHttp, "instagram", "tok", {}).pipe(
+          const igErr = yield* resolveSocialProfiles(publicHttp, "instagram", "tok", {}).pipe(
             Effect.flip,
           );
           expect(igErr.code).toBe("no_instagram_business_account");
 
-          const fbErr = yield* resolveSocialProfile(publicHttp, "facebook", "tok", {}).pipe(
+          const fbErr = yield* resolveSocialProfiles(publicHttp, "facebook", "tok", {}).pipe(
             Effect.flip,
           );
           expect(fbErr.code).toBe("no_facebook_page");
 
-          const xErr = yield* resolveSocialProfile(publicHttp, "x", "tok", {}).pipe(Effect.flip);
+          const xErr = yield* resolveSocialProfiles(publicHttp, "x", "tok", {}).pipe(Effect.flip);
           expect(xErr.code).toBe("invalid_profile_response");
 
           // Bluesky null-lookup path requires an actual ID from tokenMeta
-          const bskyMissing = yield* resolveSocialProfile(publicHttp, "bluesky", "tok", {}).pipe(
+          const bskyMissing = yield* resolveSocialProfiles(publicHttp, "bluesky", "tok", {}).pipe(
             Effect.flip,
           );
           expect(bskyMissing.code).toBe("profile_lookup_failed");
-          const bskyOk = yield* resolveSocialProfile(publicHttp, "bluesky", "tok", {
+          const [bskyOk] = yield* resolveSocialProfiles(publicHttp, "bluesky", "tok", {
             sub: "did:plc:real123",
           });
           expect(bskyOk.externalAccountId).toBe("did:plc:real123");

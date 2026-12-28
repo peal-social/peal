@@ -8,13 +8,14 @@ import {
   oAuthConsentView,
 } from "../../features/auth/AuthViews.ts";
 import { onboardingWelcomeView } from "../../features/onboarding/OnboardingWelcomeView.ts";
+import { choosePageView } from "../../features/review/ChoosePageView.ts";
 import { clientConnectView } from "../../features/review/ClientConnectView.ts";
 import { externalReviewView } from "../../features/review/ExternalReviewView.ts";
 import type { ReviewMediaItem } from "../../features/review/PostVersions.ts";
 import type { ReviewPart, ReviewTarget } from "../../state/ReviewContent.ts";
 import type { SamplePost, SampleWorkspace } from "../../state/WorkspaceData.ts";
 import type { AppModel } from "../handlers/shared.ts";
-import { AppMessage, isLiveMutating } from "../handlers/shared.ts";
+import { AppMessage, isLiveMutating, PageChoiceState } from "../handlers/shared.ts";
 import { renderWorkspaceModals } from "./AppWorkspaceRouter.ts";
 
 const renderAuthView = (h: Html.H<AppMessage>, model: AppModel) => {
@@ -242,6 +243,25 @@ const renderConnectView = (
   });
 };
 
+const renderChoosePageView = (h: Html.H<AppMessage>, model: AppModel) =>
+  PageChoiceState.match(model.pageChoice, {
+    ChoosingPage: ({ choice, connectingId, error }) =>
+      choosePageView(h, {
+        choice,
+        connectingId,
+        error,
+        onCancel: AppMessage.CancelledPageChoice(),
+        onChoose: (externalAccountId) => AppMessage.ChosePage({ externalAccountId }),
+      }),
+    LoadingPages: () => renderSessionLoading(h),
+    PagesUnavailable: ({ error }) =>
+      pealStandaloneCard(h, {
+        description: error,
+        markIdPrefix: "choose-page-error-mark",
+        title: "Peal couldn't load your accounts",
+      }),
+  });
+
 /** Invitation links carry the workspace's name. Older ones don't. */
 const inviteWorkspaceLabel = (name: string | undefined): string =>
   name === undefined || name.trim().length === 0 ? "a workspace on Peal" : name;
@@ -305,7 +325,7 @@ const renderSessionCard = (h: Html.H<AppMessage>, model: AppModel) => {
 
 /**
  * Renders standalone routes (`Login`, `Signup`, `OAuthConsent`, `Invite`, `OnboardingWelcome`,
- * `Review`, `Connect`) and the live auth-check loading/error screens outside `appShell`.
+ * `Review`, `Connect`, `ChoosePage`) and the live auth-check loading/error screens outside `appShell`.
  * Returns `null` when the active route should render inside the main workspace shell.
  */
 export const renderStandaloneView = (
@@ -363,6 +383,10 @@ export const renderStandaloneView = (
 
   if (route._tag === "Connect") {
     return wrap(renderConnectView(h, model, workspace, route.params.token));
+  }
+
+  if (route._tag === "ChoosePage") {
+    return wrap(renderChoosePageView(h, model));
   }
 
   const sessionCard = renderSessionCard(h, model);

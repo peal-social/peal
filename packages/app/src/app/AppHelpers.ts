@@ -61,6 +61,7 @@ export const workspaceAddressOfRoute = (route: AppRoute): string | null =>
     AccountSettingsSecurity: () => null,
     Ads: ({ params }) => params.workspace,
     Analytics: ({ params }) => params.workspace,
+    ChoosePage: () => null,
     Connect: () => null,
     Demo: () => "demo",
     Index: () => null,
@@ -229,6 +230,7 @@ export const reviewTokenOf = (shareLink: string): string => {
 
 export const isStandaloneRoute = (route: AppRoute): boolean =>
   route._tag === "Review" ||
+  route._tag === "ChoosePage" ||
   route._tag === "Connect" ||
   route._tag === "OnboardingWelcome" ||
   route._tag === "Login" ||
@@ -531,6 +533,7 @@ export const isSettingsRoute = (route: AppRoute): boolean =>
     AccountSettingsSecurity: () => true,
     Ads: () => false,
     Analytics: () => false,
+    ChoosePage: () => false,
     Connect: () => false,
     Demo: () => false,
     Index: () => false,
@@ -566,6 +569,7 @@ export const navIdOfRoute = (route: AppRoute): PealNavId =>
     AccountSettingsSecurity: (): PealNavId => "settings",
     Ads: (): PealNavId => "ads",
     Analytics: (): PealNavId => "analytics",
+    ChoosePage: (): PealNavId => "settings",
     Connect: (): PealNavId => "settings",
     Demo: (): PealNavId => "overview",
     Index: (): PealNavId => "overview",
@@ -601,6 +605,7 @@ export const settingsNavIdOfRoute = (route: AppRoute): PealSettingsNavId | undef
     AccountSettingsSecurity: (): PealSettingsNavId | undefined => "accountSecurity",
     Ads: (): PealSettingsNavId | undefined => undefined,
     Analytics: (): PealSettingsNavId | undefined => undefined,
+    ChoosePage: (): PealSettingsNavId | undefined => undefined,
     Connect: (): PealSettingsNavId | undefined => undefined,
     Demo: (): PealSettingsNavId | undefined => undefined,
     Index: (): PealSettingsNavId | undefined => undefined,
@@ -640,6 +645,7 @@ export const pageTitleOfRoute = (route: AppRoute): string =>
     AccountSettingsSecurity: () => "Security",
     Ads: () => "Ads",
     Analytics: () => "Analytics",
+    ChoosePage: () => "Choose an account",
     Connect: () => "Connect accounts",
     Demo: () => "Overview",
     Index: () => "Overview",
