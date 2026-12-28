@@ -217,6 +217,221 @@ export const globalStackProgram = Effect.gen(function* () {
   const pealZone = Cloudflare.Zone.Zone.lookup({ name: "peal.social" });
   const pealAccountIdSecret = pealZone.accountId.pipe(Output.map(Redacted.make));
 
+  // `blog.peal.social` and `docs.peal.social` already have proxied `AAAA 100::`
+  // records on Cloudflare; only `www.peal.social` needs a DNS record here so
+  // the apex 301 redirect ruleset below intercepts it at the edge.
+  const wwwDnsRecord = yield* Cloudflare.DNS.Record("PealWwwDnsRecord", {
+    comment: "Managed by PealGlobal for www -> apex 301 redirect",
+    content: "100::",
+    name: "www.peal.social",
+    proxied: true,
+    ttl: 1,
+    type: "AAAA",
+    zoneId: pealZone.zoneId,
+  });
+
+  const siteRedirectsRuleset = yield* Cloudflare.Ruleset.Ruleset("PealSiteRedirects", {
+    description: "Canonical apex, docs, and blog 301 redirects for peal.social",
+    name: "Site redirects",
+    phase: "http_request_dynamic_redirect",
+    rules: [
+      {
+        action: "redirect",
+        actionParameters: {
+          fromValue: {
+            preserveQueryString: true,
+            statusCode: 301,
+            targetUrl: {
+              expression: 'concat("https://peal.social", http.request.uri.path)',
+            },
+          },
+        },
+        description: "Redirect www.peal.social to peal.social",
+        enabled: true,
+        expression: 'http.host eq "www.peal.social"',
+      },
+      {
+        action: "redirect",
+        actionParameters: {
+          fromValue: {
+            preserveQueryString: true,
+            statusCode: 301,
+            targetUrl: {
+              value: "https://peal.social/docs",
+            },
+          },
+        },
+        description: "Redirect docs.peal.social root to peal.social/docs",
+        enabled: true,
+        expression: 'http.host eq "docs.peal.social" and http.request.uri.path eq "/"',
+      },
+      {
+        action: "redirect",
+        actionParameters: {
+          fromValue: {
+            preserveQueryString: true,
+            statusCode: 301,
+            targetUrl: {
+              expression: 'concat("https://peal.social/docs", http.request.uri.path)',
+            },
+          },
+        },
+        description: "Redirect docs.peal.social subpaths to peal.social/docs",
+        enabled: true,
+        expression: 'http.host eq "docs.peal.social" and http.request.uri.path ne "/"',
+      },
+      {
+        action: "redirect",
+        actionParameters: {
+          fromValue: {
+            preserveQueryString: true,
+            statusCode: 301,
+            targetUrl: {
+              value: "https://peal.social/blog",
+            },
+          },
+        },
+        description: "Redirect blog.peal.social root to peal.social/blog",
+        enabled: true,
+        expression: 'http.host eq "blog.peal.social" and http.request.uri.path eq "/"',
+      },
+      {
+        action: "redirect",
+        actionParameters: {
+          fromValue: {
+            preserveQueryString: true,
+            statusCode: 301,
+            targetUrl: {
+              expression: 'concat("https://peal.social/blog", http.request.uri.path)',
+            },
+          },
+        },
+        description: "Redirect blog.peal.social subpaths to peal.social/blog",
+        enabled: true,
+        expression: 'http.host eq "blog.peal.social" and http.request.uri.path ne "/"',
+      },
+    ],
+    zone: pealZone,
+  }).pipe(adopt(true));
+
+  // Cache Rules evaluate every matching rule in order and the last match wins,
+  // so broad HTML caching runs first and narrower asset/icon rules override it.
+  const siteCacheRuleset = yield* Cloudflare.Ruleset.Ruleset("PealSiteCacheRules", {
+    description: "Edge caching rules for peal.social static assets, feeds, HTML, and OpenAPI spec",
+    name: "Site cache rules",
+    phase: "http_request_cache_settings",
+    rules: [
+      {
+        action: "set_cache_settings",
+        actionParameters: {
+          browserTtl: { mode: "respect_origin" },
+          cache: true,
+          edgeTtl: { default: 3600, mode: "override_origin" },
+          serveStale: { disableStaleWhileUpdating: false },
+        },
+        description: "Cache peal.social HTML pages at edge with stale-while-updating",
+        enabled: true,
+        expression:
+          'http.host eq "peal.social" and not starts_with(http.request.uri.path, "/_astro/") and not starts_with(http.request.uri.path, "/images/") and not starts_with(http.request.uri.path, "/docs/screenshots/")',
+      },
+      {
+        action: "set_cache_settings",
+        actionParameters: {
+          browserTtl: { mode: "respect_origin" },
+          cache: true,
+          edgeTtl: { default: 3600, mode: "override_origin" },
+        },
+        description: "Cache peal.social feeds, sitemaps, markdown, llms, and well-known files",
+        enabled: true,
+        expression:
+          'http.host eq "peal.social" and (http.request.uri.path.extension in {"md" "xml" "txt"} or http.request.uri.path in {"/changelog/feed.json" "/search-index.json" "/.well-known/api-catalog"})',
+      },
+      {
+        action: "set_cache_settings",
+        actionParameters: {
+          browserTtl: { mode: "respect_origin" },
+          cache: true,
+          edgeTtl: { default: 2_592_000, mode: "override_origin" },
+        },
+        description: "Cache peal.social static images, screenshots, icons, and web manifest",
+        enabled: true,
+        expression:
+          'http.host eq "peal.social" and (starts_with(http.request.uri.path, "/images/") or starts_with(http.request.uri.path, "/docs/screenshots/") or http.request.uri.path in {"/favicon.svg" "/favicon.ico" "/favicon-48x48.png" "/apple-touch-icon.png" "/og-default.png" "/site.webmanifest"})',
+      },
+      {
+        action: "set_cache_settings",
+        actionParameters: {
+          browserTtl: { mode: "respect_origin" },
+          cache: true,
+          edgeTtl: { default: 31_536_000, mode: "override_origin" },
+        },
+        description: "Cache immutable peal.social /_astro/ assets for 1 year",
+        enabled: true,
+        expression: 'http.host eq "peal.social" and starts_with(http.request.uri.path, "/_astro/")',
+      },
+      {
+        action: "set_cache_settings",
+        actionParameters: {
+          cache: true,
+          edgeTtl: { mode: "respect_origin" },
+        },
+        description: "Cache app.peal.social OpenAPI document respecting origin headers",
+        enabled: true,
+        expression:
+          'http.host eq "app.peal.social" and http.request.uri.path eq "/api/v1/openapi.json"',
+      },
+    ],
+    zone: pealZone,
+  }).pipe(adopt(true));
+
+  // Free-plan zone speed, transport, and clean-HTML settings.
+  // `ssl` ("full") and `min_tls_version` ("1.3") stay untouched, and `speed_brain`
+  // is omitted because `@distilled.cloud/cloudflare/zones` does not yet model it.
+  const freeZoneSettings: ReadonlyArray<{
+    readonly logicalId: string;
+    readonly settingId: Cloudflare.Zone.SettingId;
+    readonly value: "on" | "off";
+  }> = [
+    { logicalId: "PealZoneEarlyHints", settingId: "early_hints", value: "on" },
+    { logicalId: "PealZoneZeroRtt", settingId: "0rtt", value: "on" },
+    { logicalId: "PealZoneBrotli", settingId: "brotli", value: "on" },
+    { logicalId: "PealZoneHttp3", settingId: "http3", value: "on" },
+    { logicalId: "PealZoneAlwaysUseHttps", settingId: "always_use_https", value: "on" },
+    {
+      logicalId: "PealZoneAutomaticHttpsRewrites",
+      settingId: "automatic_https_rewrites",
+      value: "on",
+    },
+    // Disable Cloudflare's inline `email-decode.min.js` injection on legal pages.
+    { logicalId: "PealZoneEmailObfuscation", settingId: "email_obfuscation", value: "off" },
+    { logicalId: "PealZoneRocketLoader", settingId: "rocket_loader", value: "off" },
+  ];
+
+  for (const setting of freeZoneSettings) {
+    yield* Cloudflare.Zone.Setting(setting.logicalId, {
+      settingId: setting.settingId,
+      value: setting.value,
+      zoneId: pealZone.zoneId,
+    });
+  }
+
+  yield* Cloudflare.Cache.SmartTieredCache("PealZoneSmartTieredCache", {
+    enabled: true,
+    zoneId: pealZone.zoneId,
+  });
+
+  // Free-plan Bot Management: keep search engines, AI search/assistant crawlers,
+  // and `packages/site`'s own `robots.txt` unblocked without touching Pro/Enterprise fields.
+  yield* Cloudflare.BotManagement.BotManagement("PealZoneBotManagement", {
+    aiSearch: "disabled",
+    aiTraining: "disabled",
+    aiUser: "disabled",
+    botPreferenceSyncEnabled: false,
+    crawlerProtection: "disabled",
+    fightMode: false,
+    zoneId: pealZone.zoneId,
+  });
+
   const provisionCloudflareEnvironmentToken = (config: {
     readonly accountIdSecretLogicalId: string;
     readonly accountPermissionGroups: Cloudflare.ApiToken.PermissionGroupRef[];
@@ -305,7 +520,15 @@ export const globalStackProgram = Effect.gen(function* () {
     environment: stacksPlanEnv,
     tokenLogicalId: "PealStacksPlanCloudflareToken",
     tokenName: "peal-stacks-plan-ci",
-    zonePermissionGroups: ["DNS Read", "Workers Routes Read", "Zone Read"],
+    zonePermissionGroups: [
+      "Bot Management Read",
+      "Cache Settings Read",
+      "DNS Read",
+      "Dynamic URL Redirects Read",
+      "Workers Routes Read",
+      "Zone Read",
+      "Zone Settings Read",
+    ],
   });
 
   // Dedicated `main`-restricted token for daily `alchemy drift` runs.
@@ -326,7 +549,15 @@ export const globalStackProgram = Effect.gen(function* () {
     environment: stacksDriftEnv,
     tokenLogicalId: "PealStacksDriftCloudflareToken",
     tokenName: "peal-stacks-drift-ci",
-    zonePermissionGroups: ["DNS Read", "Workers Routes Read", "Zone Read"],
+    zonePermissionGroups: [
+      "Bot Management Read",
+      "Cache Settings Read",
+      "DNS Read",
+      "Dynamic URL Redirects Read",
+      "Workers Routes Read",
+      "Zone Read",
+      "Zone Settings Read",
+    ],
   });
 
   // Scoped deploy token for staging promotions (`site`, `app`, `telemetry`).
@@ -376,11 +607,13 @@ export const globalStackProgram = Effect.gen(function* () {
     publishEnvironmentName: publishEnv.name,
     publishEnvironmentUrl: publishEnv.htmlUrl,
     pythonSdkUrl: pythonSdkRepo.htmlUrl,
+    siteCacheRulesetId: siteCacheRuleset.rulesetId,
     sitePreviewCloudflareAccountIdConfigured: true,
     sitePreviewCloudflareApiTokenConfigured: true,
     sitePreviewCloudflareTokenManaged: true,
     sitePreviewEnvironmentName: sitePreviewEnv.name,
     sitePreviewEnvironmentUrl: sitePreviewEnv.htmlUrl,
+    siteRedirectsRulesetId: siteRedirectsRuleset.rulesetId,
     stacksDriftCloudflareTokenManaged: true,
     stacksDriftEnvironmentName: stacksDriftEnv.name,
     stacksDriftEnvironmentUrl: stacksDriftEnv.htmlUrl,
@@ -391,6 +624,7 @@ export const globalStackProgram = Effect.gen(function* () {
     stagingEnvironmentName: stagingEnv.name,
     stagingEnvironmentUrl: stagingEnv.htmlUrl,
     typescriptSdkUrl: typescriptSdkRepo.htmlUrl,
+    wwwDnsRecordId: wwwDnsRecord.recordId,
   };
 });
 

@@ -14,7 +14,13 @@ import Icon from "../components/primitives/icon.astro";
 import PageActions from "../components/primitives/page-actions.astro";
 import AsciiArt from "../components/primitives/ascii-art.astro";
 import { editorialArt } from "../lib/docs-art.ts";
-import { formatBlogCategory } from "../lib/site-content.ts";
+import type { BreadcrumbInputItem } from "../lib/json-ld.ts";
+import {
+  articleId,
+  buildBlogPostingNode,
+  canonicalPageUrl,
+} from "../lib/json-ld.ts";
+import { formatBlogCategory, SITE_ORIGIN } from "../lib/site-content.ts";
 import BaseLayout from "./base-layout.astro";
 
 export type { BlogPostSummary } from "../components/blog/related-posts.astro";
@@ -74,53 +80,114 @@ const MONTHS = [
 ] as const;
 
 const formattedDate = `${MONTHS[publishedAt.getUTCMonth()] ?? "Dec"} ${String(publishedAt.getUTCDate())}, ${String(publishedAt.getUTCFullYear())}`;
-const siteOrigin = Astro.site ?? new URL("https://peal.social");
-const canonicalUrl = new URL(`/blog/${slug}`, siteOrigin).href;
+const siteOrigin = (Astro.site ?? new URL(SITE_ORIGIN)).origin;
+const canonicalUrl = canonicalPageUrl(`/blog/${slug}`, siteOrigin);
 const markdownUrl = `/blog/${slug}.md`;
 const editUrl = `https://github.com/peal-social/peal/blob/main/packages/site/src/content/blog/${slug}.mdx`;
 
 const categoryLabel = formatBlogCategory(category);
 const hasBothNeighbors = prev !== undefined && next !== undefined;
+const hasNeighbors = prev !== undefined || next !== undefined;
+const hasRelatedPosts = relatedPosts.length > 0;
 
-const articleJsonLd = JSON.stringify({
-  "@context": "https://schema.org",
-  "@type": "Article",
-  author: authors.map((author) => ({
-    "@type": "Person",
+const navGridClass = hasBothNeighbors
+  ? "grid grid-cols-1 md:grid-cols-2"
+  : "grid grid-cols-1";
+
+const prevLinkClass = hasBothNeighbors
+  ? "group border-border hover:bg-surface-subtle/50 focus-visible:ring-peal-blue-accent relative flex min-h-[130px] flex-col items-start justify-center border-b px-gutter py-5 text-left transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset md:border-r md:border-b-0"
+  : "group hover:bg-surface-subtle/50 focus-visible:ring-peal-blue-accent relative flex min-h-[130px] flex-col items-start justify-center px-gutter py-5 text-left transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset";
+
+const publishedIso = publishedAt.toISOString();
+const publishedDateAttr = publishedIso.slice(0, 10);
+const modifiedIso = (updatedAt ?? publishedAt).toISOString();
+
+const LINK_CHIP_CLASS =
+  "tap text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent inline-flex items-center gap-[10px] rounded-full py-1 pr-3 pl-1 text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none";
+
+const STATIC_CHIP_CLASS =
+  "text-foreground inline-flex items-center gap-[10px] rounded-full py-1 pr-3 pl-1 text-[15.04px] leading-none font-medium tracking-[-0.02em]";
+
+const isNonEmpty = (value: string | undefined): value is string =>
+  value !== undefined && value.length > 0;
+
+const buildAuthorChipProps = (url: string | undefined) =>
+  isNonEmpty(url)
+    ? {
+        class: LINK_CHIP_CLASS,
+        href: url,
+        rel: "noopener noreferrer",
+        target: "_blank",
+      }
+    : { class: STATIC_CHIP_CLASS };
+
+const authorChips = authors.map((author) => ({
+  avatar: isNonEmpty(author.avatar) ? author.avatar : undefined,
+  ChipTag: isNonEmpty(author.url) ? ("a" as const) : ("span" as const),
+  chipProps: buildAuthorChipProps(author.url),
+  initials: initialsOf(author.name),
+  name: author.name,
+}));
+
+const breadcrumbs: readonly BreadcrumbInputItem[] = [
+  { href: "/", label: "Home" },
+  { href: "/blog", label: "Blog" },
+  { href: `/blog/category/${category}`, label: categoryLabel },
+  { label: title },
+];
+
+const seriesOrder = series?.entries.find(
+  (entry) => entry.slug === slug
+)?.order;
+
+const blogPostingNode = buildBlogPostingNode({
+  articleSection: categoryLabel,
+  authors: authors.map((author) => ({
+    id: author.id,
     name: author.name,
+    role: author.role,
+    url: author.url,
   })),
-  dateModified: (updatedAt ?? publishedAt).toISOString(),
-  datePublished: publishedAt.toISOString(),
+  dateModified: modifiedIso,
+  datePublished: publishedIso,
   description,
   headline: title,
-  keywords: tags.join(", "),
-  mainEntityOfPage: canonicalUrl,
-  publisher: {
-    "@type": "Organization",
-    name: "Peal",
-    url: siteOrigin.href,
-  },
-}).replaceAll("<", "\\u003c");
+  origin: siteOrigin,
+  readingMinutes,
+  series:
+    series === undefined
+      ? undefined
+      : {
+          order: seriesOrder,
+          title: series.title,
+        },
+  tags,
+  url: canonicalUrl,
+});
+
+const articleMeta = {
+  authors: authors.map((author) => author.name),
+  modifiedTime: modifiedIso,
+  publishedTime: publishedIso,
+  section: categoryLabel,
+  tags,
+};
 ---
 
-<BaseLayout title={title} description={description} ogType="article">
-  <Fragment slot="head">
-    <link
-      rel="alternate"
-      type="text/markdown"
-      title={`${title} (Markdown)`}
-      href={markdownUrl}
-    />
-    <link
-      rel="alternate"
-      type="application/rss+xml"
-      title="Peal Blog RSS"
-      href="/blog/rss.xml"
-    />
-    <script is:inline type="application/ld+json" set:html={articleJsonLd} />
-  </Fragment>
-
-  <!-- 1. Centered Editorial Header (Monitor 600px / 540px inner measure, plain canvas) -->
+<BaseLayout
+  title={title}
+  description={description}
+  ogType="article"
+  articleMeta={articleMeta}
+  markdownHref={markdownUrl}
+  breadcrumbs={breadcrumbs}
+  jsonLdNodes={[blogPostingNode]}
+  datePublished={publishedIso}
+  dateModified={modifiedIso}
+  mainEntityId={articleId(canonicalUrl)}
+>
+  <article>
+    <!-- 1. Centered Editorial Header (Monitor 600px / 540px inner measure, plain canvas) -->
   <SectionFrame
     borderBottom={false}
     innerClass="pt-[120px] pb-[110px]"
@@ -154,7 +221,7 @@ const articleJsonLd = JSON.stringify({
             aria-hidden="true"
             class="bg-muted-foreground size-1 shrink-0 rounded-full"
           ></span>
-          <time datetime={publishedAt.toISOString().slice(0, 10)}>
+          <time datetime={publishedDateAttr}>
             {formattedDate}
           </time>
         </span>
@@ -177,27 +244,12 @@ const articleJsonLd = JSON.stringify({
 
       <div class="flex w-full flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
-          {authors.map((author) => {
-            const hasUrl = author.url !== undefined && author.url.length > 0;
-            const hasAvatar =
-              author.avatar !== undefined && author.avatar.length > 0;
-            const ChipTag = hasUrl ? "a" : "span";
-            const chipProps = hasUrl
-              ? {
-                  class:
-                    "tap text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent inline-flex items-center gap-[10px] rounded-full py-1 pr-3 pl-1 text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none",
-                  href: author.url,
-                  rel: "noopener noreferrer",
-                  target: "_blank",
-                }
-              : {
-                  class:
-                    "text-foreground inline-flex items-center gap-[10px] rounded-full py-1 pr-3 pl-1 text-[15.04px] leading-none font-medium tracking-[-0.02em]",
-                };
+          {authorChips.map((author) => {
+            const { ChipTag } = author;
 
             return (
-              <ChipTag {...chipProps}>
-                {hasAvatar ? (
+              <ChipTag {...author.chipProps}>
+                {author.avatar !== undefined ? (
                   <img
                     src={author.avatar}
                     alt={author.name}
@@ -212,7 +264,7 @@ const articleJsonLd = JSON.stringify({
                     aria-hidden="true"
                     class="bg-surface-pill text-foreground inline-flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-[10px] leading-none font-medium select-none"
                   >
-                    {initialsOf(author.name)}
+                    {author.initials}
                   </span>
                 )}
                 <span>{author.name}</span>
@@ -276,32 +328,19 @@ const articleJsonLd = JSON.stringify({
   <!-- 3. Centered 540px Editorial Reading Column (Monitor 600px outer, 30px padding) -->
   <SectionFrame borderBottom={false}>
     <div class="mx-auto max-w-[600px] px-gutter py-[80px]">
-      <article class="editorial-prose peal-blog-prose">
+      <div class="editorial-prose peal-blog-prose">
         <slot />
-      </article>
+      </div>
     </div>
   </SectionFrame>
+  </article>
 
   <!-- 4. Flush 130px Previous / Next Editorial Navigation Bar -->
-  {(prev !== undefined || next !== undefined) && (
+  {hasNeighbors && (
     <SectionFrame borderTop borderBottom={false}>
-      <nav
-        aria-label="Article navigation"
-        class={
-          hasBothNeighbors
-            ? "grid grid-cols-1 md:grid-cols-2"
-            : "grid grid-cols-1"
-        }
-      >
+      <nav aria-label="Article navigation" class={navGridClass}>
         {prev !== undefined && (
-          <a
-            href={prev.href}
-            class={
-              hasBothNeighbors
-                ? "group border-border hover:bg-surface-subtle/50 focus-visible:ring-peal-blue-accent relative flex min-h-[130px] flex-col items-start justify-center border-b px-gutter py-5 text-left transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset md:border-r md:border-b-0"
-                : "group hover:bg-surface-subtle/50 focus-visible:ring-peal-blue-accent relative flex min-h-[130px] flex-col items-start justify-center px-gutter py-5 text-left transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
-            }
-          >
+          <a href={prev.href} rel="prev" class={prevLinkClass}>
             <span
               aria-hidden="true"
               class="pointer-events-none opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
@@ -324,6 +363,7 @@ const articleJsonLd = JSON.stringify({
         {next !== undefined && (
           <a
             href={next.href}
+            rel="next"
             class="group hover:bg-surface-subtle/50 focus-visible:ring-peal-blue-accent relative flex min-h-[130px] flex-col items-end justify-center px-gutter py-5 text-right transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
           >
             <span
@@ -349,7 +389,7 @@ const articleJsonLd = JSON.stringify({
   )}
 
   <!-- 5. Monitor Keep Reading 2-Col Hairline Grid -->
-  {relatedPosts.length > 0 && (
+  {hasRelatedPosts && (
     <BlogPostGrid
       heading="Keep reading"
       viewAllHref="/blog"

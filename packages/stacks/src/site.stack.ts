@@ -18,16 +18,19 @@ export const siteStackProgram = Effect.gen(function* () {
 
   const site = yield* Cloudflare.Website.Astro("Site", {
     assets: {
+      htmlHandling: "drop-trailing-slash",
       notFoundHandling: "404-page",
     },
     astro: {
       output: "static",
       site: siteUrl,
+      trailingSlash: "never",
     },
     domain,
     prerenderEnvironment: "node",
     rootDir: siteRootDir,
     sessionKVBindingName: false,
+    workersDev: false,
   });
 
   return {

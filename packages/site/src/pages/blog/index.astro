@@ -6,9 +6,12 @@ import PageHero from "../../components/blocks/page-hero.astro";
 import BlogRssPill from "../../components/blog/blog-rss-pill.astro";
 import BaseLayout from "../../layouts/base-layout.astro";
 import {
-  formatBlogCategory,
-  loadPublishedBlogSummaries,
-} from "../../lib/site-content.ts";
+  buildItemListNode,
+  canonicalPageUrl,
+  itemListId,
+} from "../../lib/json-ld.ts";
+import type { JsonLdGraphNode } from "../../lib/json-ld.ts";
+import { formatBlogCategory, loadPublishedBlogSummaries, SITE_ORIGIN } from "../../lib/site-content.ts";
 
 const { publishedPosts, summaries } = await loadPublishedBlogSummaries();
 
@@ -34,21 +37,34 @@ const categoryTabs: readonly BlogCategoryTab[] = [
       slug: category,
     })),
 ];
+
+const { origin } = Astro.site ?? new URL(SITE_ORIGIN);
+const canonicalUrl = canonicalPageUrl("/blog", origin);
+
+const blogListNode = buildItemListNode(
+  summaries.map((post) => ({
+    description: post.description,
+    name: post.title,
+    url: `/blog/${post.slug}`,
+  })),
+  canonicalUrl,
+  "Peal Blog",
+  origin
+);
+
+const jsonLdNodes: readonly JsonLdGraphNode[] =
+  blogListNode === null ? [] : [blogListNode];
 ---
 
 <BaseLayout
-  title="Blog"
-  description="What the Peal team is building, and why."
+  title="Blog — engineering, paid ads control, and self-hosting"
+  description="Engineering notes, release stories, paid ads guardrails, MCP workflows, and self-hosting guides from the team building Peal."
+  markdownHref="/blog.md"
+  pageType="CollectionPage"
+  breadcrumbs={[{ href: "/", label: "Home" }, { label: "Blog" }]}
+  mainEntityId={blogListNode === null ? undefined : itemListId(canonicalUrl)}
+  jsonLdNodes={jsonLdNodes}
 >
-  <Fragment slot="head">
-    <link
-      rel="alternate"
-      type="application/rss+xml"
-      title="Peal Blog RSS"
-      href="/blog/rss.xml"
-    />
-  </Fragment>
-
   <PageHero
     title="Blog"
     subtitle="What we're building at Peal, and why."

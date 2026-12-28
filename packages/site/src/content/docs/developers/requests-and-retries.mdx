@@ -8,6 +8,8 @@ sources:
   - packages/server/src/runtime/CommandGuard.ts
 ---
 
+Peal lets you pick your own IDs and attach idempotency keys so retries never create duplicates. You can also read your own writes immediately with a receipt, page through cursor lists, and handle concurrency limits safely.
+
 ## IDs are yours to choose
 
 When you create a post, you pick its ID. IDs can use letters, digits, `_`, and `-`, up to 128 characters. Use something unique that you can find again, such as `post_` followed by the ID from your own database.

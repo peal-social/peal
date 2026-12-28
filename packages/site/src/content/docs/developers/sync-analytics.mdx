@@ -7,6 +7,8 @@ sources:
   - packages/server/src/workers/SocialAccountPollingCadence.ts
 ---
 
+Use cursor-based delta sync (`analytics.getDelta`) to mirror organic post metrics, account totals, and paid ad results into your own database without refetching unchanged rows. Combine it with the `analytics.synced` webhook to pull updates only when new data arrives.
+
 ## Get everything once, then only what's new
 
 [`analytics.getDelta`](/docs/api-reference/analytics/get-delta) returns rows that were added or updated since a cursor. Start without one, save `nextCursor`, and pass it as `since` next time:

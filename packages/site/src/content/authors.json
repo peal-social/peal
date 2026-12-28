@@ -3,6 +3,7 @@
     "id": "peal-team",
     "name": "The Peal team",
     "role": "Maintainers",
+    "type": "Organization",
     "bio": "The team that builds Peal, the modern marketing infrastructure for teams and agents.",
     "url": "https://github.com/peal-social/peal"
   }

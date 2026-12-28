@@ -24,6 +24,7 @@ const tableRow = (cells: readonly string[]): string =>
 export const pricingMarkdown = (siteOrigin: string): string =>
   [
     `> Documentation Index: ${siteOrigin}/llms.txt`,
+    `> Canonical URL: ${siteOrigin}/pricing`,
     "",
     "# Peal pricing",
     "",

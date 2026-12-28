@@ -705,19 +705,35 @@ export const cleanRawMarkdown = (body: string): string => {
   return parts.join("\n\n").trim();
 };
 
+const MARKDOWN_MIRROR_ROUTE_RE =
+  /^\/(?:docs(?:\/.*)?|pricing|blog\/[^/]+|changelog\/[^/]+)$/u;
+
 const absoluteDocsUrl = (origin: string, href: string): string => {
   const hashIndex = href.indexOf("#");
-  const pathname = hashIndex === -1 ? href : href.slice(0, hashIndex);
+  const withoutHash = hashIndex === -1 ? href : href.slice(0, hashIndex);
   const fragment = hashIndex === -1 ? "" : href.slice(hashIndex);
-  const isDocsPage = pathname === "/docs" || pathname.startsWith("/docs/");
-  const hasExtension = /\.[a-z]+$/u.test(pathname);
+  const queryIndex = withoutHash.indexOf("?");
 
-  return `${origin}${pathname}${isDocsPage && !hasExtension ? ".md" : ""}${fragment}`;
+  const rawPathname =
+    queryIndex === -1 ? withoutHash : withoutHash.slice(0, queryIndex);
+
+  const query = queryIndex === -1 ? "" : withoutHash.slice(queryIndex);
+
+  const pathname =
+    rawPathname.length > 1 ? rawPathname.replace(/\/+$/u, "") : rawPathname;
+
+  const hasExtension = /\.[a-z0-9]+$/iu.test(pathname);
+
+  const suffix =
+    !hasExtension && MARKDOWN_MIRROR_ROUTE_RE.test(pathname) ? ".md" : "";
+
+  return `${origin}${pathname}${suffix}${query}${fragment}`;
 };
 
 /**
- * Points site-relative links at absolute URLs, and docs links at their `.md` version, so an
- * agent that fetched one page can follow its links without parsing HTML. Code is left alone.
+ * Points site-relative links at absolute URLs, and routes with `.md` mirrors at their `.md`
+ * version, so an agent that fetched one page can follow its links without parsing HTML. Code is
+ * left alone.
  */
 export const absolutizeDocsLinks = (markdown: string, origin: string): string =>
   splitByCodeFences(markdown)

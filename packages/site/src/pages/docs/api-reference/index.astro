@@ -1,24 +1,55 @@
 ---
 import DocsLayout from "../../../layouts/docs-layout.astro";
 import { listApiEndpoints, loadApiReference } from "../../../lib/api-reference.ts";
+import {
+  buildItemListNode,
+  canonicalPageUrl,
+  itemListId,
+} from "../../../lib/json-ld.ts";
+import { SITE_ORIGIN } from "../../../lib/site-content.ts";
+import type { JsonLdGraphNode } from "../../../lib/json-ld.ts";
 
 const groups = loadApiReference();
-const endpointCount = listApiEndpoints().length;
+const endpoints = listApiEndpoints();
+const endpointCount = endpoints.length;
 
 const headings = groups.map((group) => ({
   depth: 2,
   slug: group.slug,
   text: group.label,
 }));
+
+const { origin } = Astro.site ?? new URL(SITE_ORIGIN);
+const canonicalUrl = canonicalPageUrl("/docs/api-reference", origin);
+
+const endpointsListNode = buildItemListNode(
+  endpoints.map((endpoint) => ({
+    description: `${endpoint.groupLabel}: ${endpoint.summary}`,
+    name: `${endpoint.method} ${endpoint.path}`,
+    url: endpoint.href,
+  })),
+  canonicalUrl,
+  "Peal REST API Reference",
+  origin
+);
+
+const jsonLdNodes: readonly JsonLdGraphNode[] =
+  endpointsListNode === null ? [] : [endpointsListNode];
 ---
 
 <DocsLayout
   artId="api-reference"
   title="API reference"
+  seoTitle={`REST API reference — ${String(endpointCount)} endpoints for social and ads`}
   description={`All ${String(endpointCount)} endpoints, with their parameters, the scope each one needs, and an example.`}
   tab="api-reference"
   headings={headings}
   markdownUrl="/docs/api-reference.md"
+  pageType="CollectionPage"
+  mainEntityId={
+    endpointsListNode === null ? undefined : itemListId(canonicalUrl)
+  }
+  jsonLdNodes={jsonLdNodes}
 >
   <p>
     Send requests to <code>https://api.peal.social</code> with your API key in the{" "}

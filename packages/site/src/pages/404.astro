@@ -2,13 +2,22 @@
 import SectionFrame from "../components/blocks/section-frame.astro";
 import AsciiArt from "../components/primitives/ascii-art.astro";
 import ButtonLink from "../components/primitives/button-link.astro";
+import Icon from "../components/primitives/icon.astro";
 import BaseLayout from "../layouts/base-layout.astro";
+
+const recoveryLinks = [
+  { href: "/pricing", label: "Pricing" },
+  { href: "/docs/api-reference", label: "API reference" },
+  { href: "/blog", label: "Blog" },
+  { href: "/changelog", label: "Changelog" },
+] as const;
 ---
 
 <BaseLayout
   title="Page not found"
   description="This page has moved or never existed."
   noindex={true}
+  pageStatus="404"
 >
   <SectionFrame innerClass="px-gutter py-24 text-center  sm:py-32">
     <div class="mx-auto flex max-w-[540px] flex-col items-center">
@@ -19,8 +28,8 @@ import BaseLayout from "../layouts/base-layout.astro";
       </h1>
 
       <p class="text-muted-foreground mt-4 text-[18px] leading-[1.35] tracking-[-0.02em] text-balance">
-        The page has moved or never existed. The docs are a good place to look
-        for it.
+        The page has moved or never existed. Search the site or jump into the
+        docs to find what you need.
       </p>
 
       <div class="mt-8 flex flex-wrap items-center justify-center gap-[10px]">
@@ -30,7 +39,40 @@ import BaseLayout from "../layouts/base-layout.astro";
         <ButtonLink href="/docs" variant="secondary" size="lg">
           Open the docs
         </ButtonLink>
+        <button
+          type="button"
+          data-slot="button"
+          data-404-search-trigger
+          class="border-border bg-surface-subtle text-foreground hover:bg-surface-pill focus-visible:ring-peal-blue-accent inline-flex h-[44px] cursor-pointer items-center gap-2 rounded-full border px-5 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+        >
+          <Icon name="search" size={15} />
+          <span>Search docs &amp; pages</span>
+        </button>
       </div>
+
+      <nav
+        aria-label="Popular destinations"
+        class="border-border mt-10 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t pt-6"
+      >
+        {recoveryLinks.map((link) => (
+          <a
+            href={link.href}
+            class="text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent rounded-xs text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+          >
+            {link.label}
+          </a>
+        ))}
+      </nav>
     </div>
   </SectionFrame>
 </BaseLayout>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>(
+    "[data-404-search-trigger]"
+  )) {
+    button.addEventListener("click", () => {
+      window.dispatchEvent(new CustomEvent("peal:open-search"));
+    });
+  }
+</script>

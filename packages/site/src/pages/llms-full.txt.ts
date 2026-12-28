@@ -1,42 +1,42 @@
 import type { APIRoute } from "astro";
 import { getCollection } from "astro:content";
 
+import {
+  absolutizeDocsLinks,
+  cleanRawMarkdown,
+} from "../lib/agent-markdown.ts";
 import { renderDocBody } from "../lib/docs-markdown.ts";
 import { docsMarkdownHref, sortDocs } from "../lib/docs-nav.ts";
+import { pricingMarkdown } from "../lib/pricing-markdown.ts";
 import {
-  cleanRawMarkdown,
   formatIsoDate,
+  getPublishedBlogEntries,
+  getSortedChangelogEntries,
   SITE_ORIGIN,
 } from "../lib/site-content.ts";
+import { plainTextResponse } from "../lib/text-response.ts";
 
 export const GET: APIRoute = async () => {
-  const [docs, blog, changelog] = await Promise.all([
+  const [docs, sortedBlog, sortedChangelog] = await Promise.all([
     getCollection("docs"),
-    getCollection("blog"),
-    getCollection("changelog"),
+    getPublishedBlogEntries(),
+    getSortedChangelogEntries(),
   ]);
 
   const sortedDocs = sortDocs(docs);
-
-  const sortedBlog = blog
-    .filter((entry) => entry.data.draft !== true)
-    .toSorted(
-      (left, right) =>
-        right.data.publishedAt.getTime() - left.data.publishedAt.getTime()
-    );
-
-  const sortedChangelog = [...changelog].toSorted(
-    (left, right) =>
-      right.data.publishedAt.getTime() - left.data.publishedAt.getTime()
-  );
 
   const sections: string[] = [
     "# Peal: all documentation",
     "",
     `> Documentation Index: ${SITE_ORIGIN}/llms.txt`,
     "",
-    "Every guide, release note, and blog post. API endpoints aren't included: find them at",
+    "Every guide, pricing table, release note, and blog post. API endpoints aren't included: find them at",
     `${SITE_ORIGIN}/docs/api-reference/llms.txt or in https://api.peal.social/openapi.json.`,
+    "",
+    "---",
+    "",
+    `<!-- Source: ${SITE_ORIGIN}/pricing.md -->`,
+    pricingMarkdown(SITE_ORIGIN),
     "",
   ];
 
@@ -65,7 +65,7 @@ export const GET: APIRoute = async () => {
       "",
       entry.data.summary,
       "",
-      cleanRawMarkdown(entry.body ?? ""),
+      absolutizeDocsLinks(cleanRawMarkdown(entry.body ?? ""), SITE_ORIGIN),
       ""
     );
   }
@@ -79,14 +79,10 @@ export const GET: APIRoute = async () => {
       "",
       `> Published ${formatIsoDate(entry.data.publishedAt)} · Category: ${entry.data.category} · Tags: ${entry.data.tags.join(", ")}`,
       "",
-      cleanRawMarkdown(entry.body ?? ""),
+      absolutizeDocsLinks(cleanRawMarkdown(entry.body ?? ""), SITE_ORIGIN),
       ""
     );
   }
 
-  return new Response(sections.join("\n"), {
-    headers: {
-      "Content-Type": "text/plain; charset=utf-8",
-    },
-  });
+  return plainTextResponse(sections.join("\n"));
 };

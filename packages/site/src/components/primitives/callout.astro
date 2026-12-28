@@ -43,7 +43,9 @@ const resolvedIcon = icon ?? defaultIcons[tone];
 const hasAction = Astro.slots.has("action");
 ---
 
-<aside
+<div
+  role="note"
+  aria-label={title ?? `${tone} note`}
   data-callout-tone={tone}
   class={cn(
     "border-border bg-surface-subtle relative my-6 border border-l-2 p-4",
@@ -80,7 +82,7 @@ const hasAction = Astro.slots.has("action");
       </div>
     )}
   </div>
-</aside>
+</div>
 
 <style>
   p.peal-callout-title {

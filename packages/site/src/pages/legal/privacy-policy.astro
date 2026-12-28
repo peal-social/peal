@@ -31,9 +31,9 @@ const sections: readonly LegalTocItem[] = [
 
 <LegalDocLayout
   title="Privacy Policy"
-  description="How Peal collects, encrypts, uses, and retains personal and workspace data across the Peal application, peal.social, and Peal Cloud, including Google and YouTube API Services disclosures."
+  description="How Peal collects, uses, encrypts, and retains personal and workspace data across Peal Cloud, peal.social, and connected social and ad APIs."
   effectiveDate="December 15, 2026"
-  lastUpdated="December 25, 2026"
+  lastUpdated="December 28, 2026"
   sections={sections}
 >
   <h2 id="introduction">Introduction</h2>
@@ -136,20 +136,29 @@ const sections: readonly LegalTocItem[] = [
       recordings (all text on the screen and everything you type is masked before
       it leaves your browser, and images and videos are left out), linked to your user ID, name, email address, and
       workspace, and Peal forwards the visitor&apos;s IP address to PostHog. Our
-      servers also send sign-up, account-connection and billing events linked to
-      your user or workspace ID. These do not read or store anything in your
-      browser. To object, email{" "}
+      servers also send sign-up, social and ad account connection, MCP
+      connection, first post scheduled, review batch shared, ad change approved,
+      and billing events linked to your user or workspace ID. These do not read
+      or store anything in your browser. To object, email{" "}
       <a href="mailto:privacy@peal.social">privacy@peal.social</a>.
     </li>
     <li>
       On the website (<code>peal.social</code>), PostHog EU and Google Analytics
-      run only if you accept, on the same legal basis. They record the pages you
-      open, the page you came from, your clicks on “Start for free”, and whether
-      you opened the support chat, along with your browser, device type and
-      approximate location. Your IP address reaches both services when your
-      browser connects to them. We do not link these visits to your Peal
-      account. You can withdraw consent with “Analytics settings” at the bottom
-      of every page.
+      run only if you accept, on the same legal basis. If your browser sends a
+      Global Privacy Control or Do Not Track signal and you have not opted in,
+      we treat that as a decline and do not ask. When enabled, both services
+      collect page visits (including 404 views) and referring URLs, along with
+      your browser, device type, and approximate location. They also log
+      interactions with sign-up, plan, log-in, and self-hosting buttons,
+      Markdown and AI-assistant page actions, external links to GitHub, Discord,
+      and the status page, and whether you opened the support chat or
+      documentation search (never the query text). PostHog EU additionally
+      measures Core Web Vitals performance timings. The website never captures
+      form inputs, search text, screen
+      recordings, or personal identifiers, and we do not link these visits to
+      your Peal account. Your IP address reaches both services when your browser
+      connects to them. You can withdraw consent at any time with &ldquo;Analytics
+      settings&rdquo; at the bottom of every page.
     </li>
     <li>
       When you open the support chat on the website, Crisp receives the messages
@@ -637,9 +646,11 @@ const sections: readonly LegalTocItem[] = [
       service security, abuse and fraud prevention, operational logging, and
       workspace audit trails (our interest in protecting accounts, tokens, and
       ad budgets); server-side product lifecycle events sent to PostHog EU
-      (sign-up, account-connection, and billing events keyed by user or
-      workspace ID without reading or writing browser storage, based on our
-      interest in measuring onboarding and reliability); and answering support
+      (sign-up, social and ad account connection, MCP connection, first post
+      scheduled, review batch shared, ad change approved, and billing events
+      keyed by user or workspace ID without reading or writing browser storage,
+      based on our interest in measuring onboarding and reliability); and
+      answering support
       conversations initiated through Crisp on <code>peal.social</code> (our
       interest in assisting people who contact us). You may object to processing
       based on legitimate interest under Article 21 by emailing{" "}
@@ -725,9 +736,10 @@ const sections: readonly LegalTocItem[] = [
       workspace, and forwarded IP address. On <code>peal.social</code>, PostHog
       EU also runs directly in the browser only after you accept, with session
       recording disabled and without linking visits to a Peal account.
-      Separately, Peal&apos;s servers emit sign-up, account-connection and
-      billing events keyed by user or workspace ID without reading or writing
-      browser storage; email{" "}
+      Separately, Peal&apos;s servers emit sign-up, social and ad account
+      connection, MCP connection, first post scheduled, review batch shared, ad
+      change approved, and billing events keyed by user or workspace ID without
+      reading or writing browser storage; email{" "}
       <a href="mailto:privacy@peal.social">privacy@peal.social</a> to object.
     </li>
     <li>
@@ -842,8 +854,11 @@ const sections: readonly LegalTocItem[] = [
     YouTube data within 7 days of your request and other data within 30 days.
   </p>
   <p>
-    We keep support conversations for three years after the last message. Google
-    Analytics deletes data tied to a browser after two months.
+    We keep support conversations for three years after the last message. In
+    PostHog EU, in-app session recordings are retained for 30 days, and product
+    and website analytics events are retained for up to 1 year on Peal&apos;s EU
+    project (or erased within 30 days of an account deletion or erasure
+    request). Google Analytics deletes data tied to a browser after two months.
   </p>
   <p>
     Operational logs and traces are kept for 30 days. Stripe keeps billing
@@ -916,9 +931,10 @@ const sections: readonly LegalTocItem[] = [
   <p>
     We do not sell personal information, and we do not share personal
     information for cross-context behavioral advertising. On{" "}
-    <code>peal.social</code>, we honor Global Privacy Control (GPC) browser
-    signals automatically and decline optional analytics without asking you. We
-    will not discriminate against you for exercising any privacy right, whether
+    <code>peal.social</code>, if your browser sends a Global Privacy Control
+    (GPC) signal and you have not opted in, we honor it automatically and
+    decline optional analytics without asking you. We will not discriminate
+    against you for exercising any privacy right, whether
     by denying service, charging different prices, or lowering service quality.
     You, or an authorized agent acting on your behalf, may submit a request by
     emailing <a href="mailto:privacy@peal.social">privacy@peal.social</a>.

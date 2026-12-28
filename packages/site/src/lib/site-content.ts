@@ -10,8 +10,6 @@ import type { DocsNavSection, DocsSectionId } from "./docs-nav.ts";
 import { docsHref, docsNav, docsTopTabs, pagesOfSection } from "./docs-nav.ts";
 import { resolveRepoFile } from "./repo-file.ts";
 
-export { cleanRawMarkdown } from "./agent-markdown.ts";
-
 export { resolveRepoFile } from "./repo-file.ts";
 
 export type EditorialVisual =
@@ -153,23 +151,42 @@ interface LoadedBlogSummaries {
   readonly summaries: readonly BlogPostSummary[];
 }
 
+const byPublishedAtDesc = <
+  T extends { readonly data: { readonly publishedAt: Date } },
+>(
+  left: T,
+  right: T
+): number => right.data.publishedAt.getTime() - left.data.publishedAt.getTime();
+
+export const getPublishedBlogEntries = async (): Promise<
+  readonly CollectionEntry<"blog">[]
+> => {
+  const entries = await getCollection(
+    "blog",
+    (entry) => entry.data.draft !== true
+  );
+
+  return entries.toSorted(byPublishedAtDesc);
+};
+
+export const getSortedChangelogEntries = async (): Promise<
+  readonly CollectionEntry<"changelog">[]
+> => {
+  const entries = await getCollection("changelog");
+
+  return entries.toSorted(byPublishedAtDesc);
+};
+
 export const loadPublishedBlogSummaries =
   async (): Promise<LoadedBlogSummaries> => {
-    const [rawPosts, rawAuthors] = await Promise.all([
-      getCollection("blog"),
+    const [publishedPosts, rawAuthors] = await Promise.all([
+      getPublishedBlogEntries(),
       getCollection("authors"),
     ]);
 
     const authorById = new Map<string, BlogAuthor>(
       rawAuthors.map((author) => [author.id, author.data])
     );
-
-    const publishedPosts = rawPosts
-      .filter((entry) => entry.data.draft !== true)
-      .toSorted(
-        (left, right) =>
-          right.data.publishedAt.getTime() - left.data.publishedAt.getTime()
-      );
 
     const summaries: readonly BlogPostSummary[] = publishedPosts.map(
       (entry) => {

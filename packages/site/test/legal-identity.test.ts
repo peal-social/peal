@@ -334,7 +334,9 @@ describe("@peal/site legal operator identity", () => {
       "utf-8"
     );
 
-    expect(sitemapXml).toContain("https://peal.social/legal/legal-notice/");
+    expect(sitemapXml).toContain(
+      "<loc>https://peal.social/legal/legal-notice</loc>"
+    );
 
     const llmsTxt = readFileSync(path.join(siteRoot, "dist/llms.txt"), "utf-8");
 
@@ -582,7 +584,7 @@ describe("@peal/site legal operator identity", () => {
       "utf-8"
     );
 
-    expect(sitemapXml).toContain("https://peal.social/legal/dpa/");
+    expect(sitemapXml).toContain("<loc>https://peal.social/legal/dpa</loc>");
 
     const llmsTxt = readFileSync(path.join(siteRoot, "dist/llms.txt"), "utf-8");
 

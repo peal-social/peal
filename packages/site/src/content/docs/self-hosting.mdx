@@ -1,5 +1,6 @@
 ---
 title: Install Peal on your server
+seoTitle: "Self-host with Docker Compose and PostgreSQL 18"
 description: Run Peal yourself with Docker Compose. It's free, and there are no limits on accounts or teammates.
 sources:
   - docker-compose.yaml
@@ -8,13 +9,15 @@ sources:
   - update.sh
 ---
 
-Peal runs as two containers: the app and a PostgreSQL 18 database. You don't need Redis or anything else.
+Peal runs as two containers: the app and a PostgreSQL 18 database. You don't need Redis or anything else. For the architecture behind this two-container layout, read [Host Peal yourself with two containers](/blog/self-hosting-peal-in-two-containers).
 
 You'll want:
 
 - a server with [Docker](https://docs.docker.com/engine/install/) and Docker Compose
 - a domain name with HTTPS, because social networks only send people back to secure addresses
 - an [email key from Resend](https://resend.com), or a GitHub or Google app for sign-in
+
+## Deploy with Docker Compose
 
 <StepList>
 

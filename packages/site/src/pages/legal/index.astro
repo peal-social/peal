@@ -2,12 +2,40 @@
 import LegalHubGrid from "../../components/blocks/legal-hub-grid.astro";
 import PageHero from "../../components/blocks/page-hero.astro";
 import BaseLayout from "../../layouts/base-layout.astro";
+import {
+  buildItemListNode,
+  canonicalPageUrl,
+  itemListId,
+} from "../../lib/json-ld.ts";
+import { SITE_ORIGIN } from "../../lib/site-content.ts";
+import type { JsonLdGraphNode } from "../../lib/json-ld.ts";
 import { legalHubItems } from "../../lib/marketing-data.ts";
+
+const { origin } = Astro.site ?? new URL(SITE_ORIGIN);
+const canonicalUrl = canonicalPageUrl("/legal", origin);
+
+const legalListNode = buildItemListNode(
+  legalHubItems.map((item) => ({
+    description: item.meta,
+    name: item.title,
+    url: item.href,
+  })),
+  canonicalUrl,
+  "Peal Legal Documents",
+  origin
+);
+
+const jsonLdNodes: readonly JsonLdGraphNode[] =
+  legalListNode === null ? [] : [legalListNode];
 ---
 
 <BaseLayout
-  title="Legal"
-  description="Peal's legal notice, privacy policy, terms, data processing agreement, data deletion, cookie policy, and security and licensing pages."
+  title="Legal, privacy, security, and compliance"
+  description="Peal's legal notice, privacy policy, terms of service, GDPR Article 28 DPA, data deletion guide, cookie policy, and security disclosures."
+  pageType="CollectionPage"
+  breadcrumbs={[{ href: "/", label: "Home" }, { label: "Legal" }]}
+  mainEntityId={legalListNode === null ? undefined : itemListId(canonicalUrl)}
+  jsonLdNodes={jsonLdNodes}
 >
   <PageHero
     ascii={false}

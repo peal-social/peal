@@ -1,13 +1,72 @@
 ---
-import { getEntry } from "astro:content";
+import { getEntry, render } from "astro:content";
 
-import DocContent from "../../components/docs/doc-content.astro";
+import CodeGroup from "../../components/docs/code-group.astro";
+import DocsCard from "../../components/docs/docs-card.astro";
+import DocsCards from "../../components/docs/docs-cards.astro";
+import DocsPre from "../../components/docs/docs-pre.astro";
+import Screenshot from "../../components/docs/screenshot.astro";
+import StepList from "../../components/docs/step-list.astro";
+import Callout from "../../components/primitives/callout.astro";
+import DocsLayout from "../../layouts/docs-layout.astro";
+import { docsHref, docsNav, pagesOfSection } from "../../lib/docs-nav.ts";
+import {
+  buildItemListNode,
+  canonicalPageUrl,
+  itemListId,
+} from "../../lib/json-ld.ts";
+import { SITE_ORIGIN } from "../../lib/site-content.ts";
+import type { JsonLdGraphNode } from "../../lib/json-ld.ts";
 
 const entry = await getEntry("docs", "index");
 
 if (entry === undefined) {
   throw new Error("Missing src/content/docs/index.mdx");
 }
+
+const { Content, headings } = await render(entry);
+
+const components = {
+  Callout,
+  Card: DocsCard,
+  Cards: DocsCards,
+  CodeGroup,
+  Screenshot,
+  StepList,
+  pre: DocsPre,
+};
+
+const { origin } = Astro.site ?? new URL(SITE_ORIGIN);
+const canonicalUrl = canonicalPageUrl("/docs", origin);
+
+const guideItems = docsNav.map((section) => {
+  const firstPage = pagesOfSection(section).find((page) => page.id !== "index");
+
+  return {
+    description: section.summary,
+    name: section.label,
+    url:
+      firstPage === undefined ? "/docs/api-reference" : docsHref(firstPage.id),
+  };
+});
+
+const guidesListNode = buildItemListNode(
+  guideItems,
+  canonicalUrl,
+  "Peal Documentation Sections",
+  origin
+);
+
+const jsonLdNodes: readonly JsonLdGraphNode[] =
+  guidesListNode === null ? [] : [guidesListNode];
 ---
 
-<DocContent entry={entry} />
+<DocsLayout
+  entry={entry}
+  headings={headings}
+  pageType="CollectionPage"
+  mainEntityId={guidesListNode === null ? undefined : itemListId(canonicalUrl)}
+  jsonLdNodes={jsonLdNodes}
+>
+  <Content components={components} />
+</DocsLayout>

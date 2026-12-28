@@ -288,7 +288,7 @@ describe("Markdown for agents", () => {
     expect(cleaned).toContain(
       "[scopes](https://peal.social/docs/developers/authentication.md#scopes)"
     );
-    expect(cleaned).toContain("[pricing](https://peal.social/pricing)");
+    expect(cleaned).toContain("[pricing](https://peal.social/pricing.md)");
     expect(cleaned).not.toContain("CodeGroup");
   });
 

@@ -23,15 +23,24 @@ const normalizedPath = currentPath.replace(/\/+$/u, "") || "/";
 const signUpHref = "https://app.peal.social/onboarding/welcome";
 const logInHref = "https://app.peal.social/login";
 
-const mobileProducts: readonly {
-  readonly href: string;
-  readonly label: string;
-  readonly product: ProductId;
-}[] = [
+type MobileProductItem =
+  | {
+      readonly href: string;
+      readonly label: string;
+      readonly product: ProductId;
+    }
+  | {
+      readonly href: string;
+      readonly icon: "code";
+      readonly label: string;
+    };
+
+const mobileProducts: readonly MobileProductItem[] = [
   { href: "/#publish", label: "Peal Publish", product: "publish" },
   { href: "/#ads", label: "Peal Ads", product: "ads" },
   { href: "/#analytics", label: "Peal Analytics", product: "analytics" },
   { href: "/#agents", label: "Peal Agents", product: "agents" },
+  { href: "/docs/sdk-and-api", icon: "code", label: "API and SDKs" },
 ];
 
 const solutions: readonly NavColumn[] = [
@@ -283,10 +292,22 @@ const panelClass =
     </nav>
 
     <div class="hidden items-center justify-end gap-2 lg:flex lg:w-[230px]">
-      <ButtonLink href={logInHref} variant="secondary" size="sm" class="text-[15px]">
+      <ButtonLink
+        href={logInHref}
+        variant="secondary"
+        size="sm"
+        data-analytics-placement="header"
+        class="text-[15px]"
+      >
         Log in
       </ButtonLink>
-      <ButtonLink href={signUpHref} variant="primary" size="sm" class="text-[15px]">
+      <ButtonLink
+        href={signUpHref}
+        variant="primary"
+        size="sm"
+        data-analytics-placement="header"
+        class="text-[15px]"
+      >
         Start for free
       </ButtonLink>
     </div>
@@ -297,6 +318,7 @@ const panelClass =
         href={signUpHref}
         variant="primary"
         size="sm"
+        data-analytics-placement="header"
         class="text-[15px] group-has-[[data-mobile-menu][open]]/mobile:invisible"
       >
         Start for free
@@ -339,10 +361,20 @@ const panelClass =
                   <li>
                     <a
                       href={item.href}
+                      aria-current={activeHref === item.href ? "page" : undefined}
                       data-slot="sidebar-link"
                       class="text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent -mx-2 flex min-h-[46px] items-center gap-3 rounded-[10px] px-2 text-[16px] font-medium tracking-[-0.02em] focus-visible:ring-2 focus-visible:outline-none"
                     >
-                      <ProductMark product={item.product} />
+                      {"product" in item ? (
+                        <ProductMark product={item.product} />
+                      ) : (
+                        <span
+                          aria-hidden="true"
+                          class="border-border bg-surface-subtle text-foreground inline-flex size-[26px] shrink-0 items-center justify-center rounded-[7px] border"
+                        >
+                          <Icon name={item.icon} size={14} strokeWidth={2.25} />
+                        </span>
+                      )}
                       {item.label}
                     </a>
                   </li>
@@ -403,10 +435,22 @@ const panelClass =
           </nav>
 
           <div class="border-border mt-6 grid grid-cols-2 gap-2.5 border-t pt-5">
-            <ButtonLink href={logInHref} variant="secondary" size="md" class="w-full">
+            <ButtonLink
+              href={logInHref}
+              variant="secondary"
+              size="md"
+              data-analytics-placement="header"
+              class="w-full"
+            >
               Log in
             </ButtonLink>
-            <ButtonLink href={signUpHref} variant="primary" size="md" class="w-full">
+            <ButtonLink
+              href={signUpHref}
+              variant="primary"
+              size="md"
+              data-analytics-placement="header"
+              class="w-full"
+            >
               Start for free
             </ButtonLink>
           </div>

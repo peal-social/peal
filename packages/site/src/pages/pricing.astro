@@ -1,19 +1,93 @@
 ---
+import { getCollection } from "astro:content";
+
 import ComparisonTable from "../components/blocks/comparison-table.astro";
 import FaqSplit from "../components/blocks/faq-split.astro";
 import PageHero from "../components/blocks/page-hero.astro";
 import PricingTiersGrid from "../components/blocks/pricing-tiers-grid.astro";
+import SectionFrame from "../components/blocks/section-frame.astro";
+import Icon from "../components/primitives/icon.astro";
 import BaseLayout from "../layouts/base-layout.astro";
+import {
+  buildFaqNode,
+  buildSoftwareApplicationNode,
+  canonicalPageUrl,
+  SOFTWARE_ID,
+} from "../lib/json-ld.ts";
+import { SITE_ORIGIN } from "../lib/site-content.ts";
+import type { JsonLdGraphNode } from "../lib/json-ld.ts";
 import {
   marketingFaqItems,
   planComparisonColumns,
   planComparisonRows,
 } from "../lib/marketing-data.ts";
+
+const rawChangelog = await getCollection("changelog");
+
+const [latestRelease] = [...rawChangelog].toSorted(
+  (left, right) =>
+    right.data.publishedAt.getTime() - left.data.publishedAt.getTime()
+);
+
+const { origin } = Astro.site ?? new URL(SITE_ORIGIN);
+const canonicalUrl = canonicalPageUrl("/pricing", origin);
+const pricingFaqNode = buildFaqNode(marketingFaqItems, canonicalUrl, origin);
+
+const jsonLdNodes: readonly JsonLdGraphNode[] = [
+  buildSoftwareApplicationNode({
+    includeTierOffers: true,
+    origin,
+    softwareVersion: latestRelease?.data.version,
+  }),
+  ...(pricingFaqNode === null ? [] : [pricingFaqNode]),
+];
+
+const pricingDocLinks = [
+  {
+    description: "Exact account caps, upload limits, and rate limits per plan.",
+    href: "/docs/plans-and-limits",
+    label: "Plans and limits",
+  },
+  {
+    description: "Upgrades, proration, pausing extra accounts, and invoices.",
+    href: "/docs/guides/billing",
+    label: "Billing guide",
+  },
+  {
+    description: "Why Peal Cloud blocks X links and how BYO X apps work.",
+    href: "/docs/guides/x-links-and-costs",
+    label: "X links and costs",
+  },
+  {
+    description: "Supported networks, media formats, and per-platform rules.",
+    href: "/docs/platforms",
+    label: "Platforms",
+  },
+  {
+    description: "Connect Claude, Cursor, Codex, and other agents over MCP.",
+    href: "/docs/mcp",
+    label: "MCP server",
+  },
+  {
+    description: "Change Sheets, spend limits, owner approval, and rollback.",
+    href: "/docs/guides/ads",
+    label: "Ads guardrails",
+  },
+  {
+    description: "Subscription terms, 14-day withdrawal, and open-source licensing.",
+    href: "/legal/terms-of-service",
+    label: "Terms of service",
+  },
+] as const;
 ---
 
 <BaseLayout
-  title="Pricing"
+  title="Pricing — flat per-workspace plans in USD"
   description="One price per workspace, with unlimited teammates. Start for free, or host Peal yourself at no cost."
+  markdownHref="/pricing.md"
+  breadcrumbs={[{ href: "/", label: "Home" }, { label: "Pricing" }]}
+  mainEntityId={SOFTWARE_ID}
+  jsonLdNodes={jsonLdNodes}
 >
   <PageHero
     compact
@@ -34,6 +108,34 @@ import {
     columns={planComparisonColumns}
     rows={planComparisonRows}
   />
+
+  <SectionFrame id="pricing-docs">
+    <div class="border-border border-b px-gutter py-6">
+      <h2 class="text-foreground text-[20px] leading-[1.2] font-medium tracking-[-0.02em]">
+        Billing, limits, and platform documentation
+      </h2>
+    </div>
+    <div class="overflow-hidden">
+      <div class="-mr-px -mb-px grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
+        {pricingDocLinks.map((item) => (
+          <a
+            href={item.href}
+            class="border-border hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex flex-col justify-between gap-3 border-r border-b px-gutter py-5 transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
+          >
+            <div class="space-y-1.5">
+              <span class="text-foreground inline-flex items-center gap-1 text-[15px] leading-[1.3] font-medium tracking-[-0.02em]">
+                <span>{item.label}</span>
+                <Icon name="chevronRight" size={14} class="text-muted-foreground" />
+              </span>
+              <p class="text-muted-foreground text-[13.5px] leading-[1.45] tracking-[-0.01em]">
+                {item.description}
+              </p>
+            </div>
+          </a>
+        ))}
+      </div>
+    </div>
+  </SectionFrame>
 
   <FaqSplit id="faq" items={marketingFaqItems} />
 </BaseLayout>

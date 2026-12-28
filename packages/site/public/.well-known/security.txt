@@ -1,0 +1,6 @@
+Contact: mailto:security@peal.social
+Contact: https://github.com/peal-social/peal/security/advisories/new
+Policy: https://peal.social/legal/security
+Canonical: https://peal.social/.well-known/security.txt
+Preferred-Languages: en, fr
+Expires: 2027-12-28T00:00:00.000Z

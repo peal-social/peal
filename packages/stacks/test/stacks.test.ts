@@ -547,8 +547,15 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isTrue(Predicate.isObject(assetsProp));
 
         if (Predicate.isObject(assetsProp)) {
+          assert.equal(assetsProp["htmlHandling"], "drop-trailing-slash");
           assert.equal(assetsProp["notFoundHandling"], "404-page");
         }
+
+        assert.equal(
+          readProp(compiled.resources, { key: "domain", logicalId: "Site" }),
+          "peal.social",
+        );
+        assert.equal(readProp(compiled.resources, { key: "workersDev", logicalId: "Site" }), false);
 
         const sourceProp = readProp(compiled.resources, { key: "source", logicalId: "Site" });
         assert.isTrue(Predicate.isObject(sourceProp));
@@ -558,6 +565,13 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           assert.isTrue(Predicate.isObject(sourceOptions));
           if (Predicate.isObject(sourceOptions)) {
             assert.equal(sourceOptions["prerenderEnvironment"], "node");
+            const astroOptions = sourceOptions["astro"];
+            assert.isTrue(Predicate.isObject(astroOptions));
+            if (Predicate.isObject(astroOptions)) {
+              assert.equal(astroOptions["output"], "static");
+              assert.equal(astroOptions["site"], "https://peal.social");
+              assert.equal(astroOptions["trailingSlash"], "never");
+            }
           }
         }
       }).pipe(Effect.asVoid),
@@ -1765,6 +1779,9 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isTrue(Output.isOutput(unsetCompiled.output.pythonSdkUrl));
         assert.isTrue(Output.isOutput(unsetCompiled.output.mainRulesetId));
         assert.isTrue(Output.isOutput(unsetCompiled.output.mainRulesetName));
+        assert.isTrue(Output.isOutput(unsetCompiled.output.siteCacheRulesetId));
+        assert.isTrue(Output.isOutput(unsetCompiled.output.siteRedirectsRulesetId));
+        assert.isTrue(Output.isOutput(unsetCompiled.output.wwwDnsRecordId));
         assert.isTrue(Output.isOutput(unsetCompiled.output.sitePreviewEnvironmentName));
         assert.isTrue(Output.isOutput(unsetCompiled.output.stacksPlanEnvironmentName));
         assert.isTrue(Output.isOutput(unsetCompiled.output.stacksDriftEnvironmentName));
@@ -1778,6 +1795,275 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.equal(unsetCompiled.output.stacksDriftCloudflareTokenManaged, true);
         assert.equal(unsetCompiled.output.stagingCloudflareTokenManaged, true);
         assert.equal(unsetCompiled.output.productionCloudflareTokenManaged, true);
+
+        // Cloudflare DNS record for www -> apex 301 redirect (blog & docs already exist live)
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "name", logicalId: "PealWwwDnsRecord" }),
+          "www.peal.social",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "type", logicalId: "PealWwwDnsRecord" }),
+          "AAAA",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "content", logicalId: "PealWwwDnsRecord" }),
+          "100::",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "proxied", logicalId: "PealWwwDnsRecord" }),
+          true,
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "ttl", logicalId: "PealWwwDnsRecord" }),
+          1,
+        );
+
+        // Dynamic redirect ruleset adopts the zone entrypoint with 5 Free-plan 301 rules
+        assert.equal(unsetCompiled.resources["PealSiteRedirects"]?.Adopt, true);
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "phase", logicalId: "PealSiteRedirects" }),
+          "http_request_dynamic_redirect",
+        );
+        const redirectRules = Schema.decodeUnknownSync(
+          Schema.Array(
+            Schema.Struct({
+              action: Schema.String,
+              actionParameters: Schema.Struct({
+                fromValue: Schema.Struct({
+                  preserveQueryString: Schema.Boolean,
+                  statusCode: Schema.Finite,
+                  targetUrl: Schema.Struct({
+                    expression: Schema.optional(Schema.String),
+                    value: Schema.optional(Schema.String),
+                  }),
+                }),
+              }),
+              enabled: Schema.Boolean,
+              expression: Schema.String,
+            }),
+          ),
+        )(readProp(unsetCompiled.resources, { key: "rules", logicalId: "PealSiteRedirects" }));
+        assert.equal(redirectRules.length, 5);
+        for (const rule of redirectRules) {
+          assert.equal(rule.action, "redirect");
+          assert.equal(rule.enabled, true);
+          assert.equal(rule.actionParameters.fromValue.statusCode, 301);
+          assert.equal(rule.actionParameters.fromValue.preserveQueryString, true);
+          assert.isFalse(
+            rule.expression.includes("regex_replace"),
+            "Free plan redirect rules must not use Business+ regex_replace",
+          );
+        }
+        assert.equal(
+          redirectRules[0]?.actionParameters.fromValue.targetUrl.expression,
+          'concat("https://peal.social", http.request.uri.path)',
+        );
+        assert.equal(
+          redirectRules[1]?.actionParameters.fromValue.targetUrl.value,
+          "https://peal.social/docs",
+        );
+        assert.equal(
+          redirectRules[2]?.actionParameters.fromValue.targetUrl.expression,
+          'concat("https://peal.social/docs", http.request.uri.path)',
+        );
+        assert.equal(
+          redirectRules[3]?.actionParameters.fromValue.targetUrl.value,
+          "https://peal.social/blog",
+        );
+        assert.equal(
+          redirectRules[4]?.actionParameters.fromValue.targetUrl.expression,
+          'concat("https://peal.social/blog", http.request.uri.path)',
+        );
+
+        // Cache ruleset adopts the zone entrypoint with 5 Free-plan rules ordered general -> specific
+        assert.equal(unsetCompiled.resources["PealSiteCacheRules"]?.Adopt, true);
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "phase", logicalId: "PealSiteCacheRules" }),
+          "http_request_cache_settings",
+        );
+        const cacheRules = Schema.decodeUnknownSync(
+          Schema.Array(
+            Schema.Struct({
+              action: Schema.String,
+              actionParameters: Schema.Struct({
+                browserTtl: Schema.optional(Schema.Struct({ mode: Schema.String })),
+                cache: Schema.Boolean,
+                edgeTtl: Schema.Struct({
+                  default: Schema.optional(Schema.Finite),
+                  mode: Schema.String,
+                }),
+                serveStale: Schema.optional(
+                  Schema.Struct({ disableStaleWhileUpdating: Schema.Boolean }),
+                ),
+              }),
+              enabled: Schema.Boolean,
+              expression: Schema.String,
+            }),
+          ),
+        )(readProp(unsetCompiled.resources, { key: "rules", logicalId: "PealSiteCacheRules" }));
+        assert.equal(cacheRules.length, 5);
+        for (const rule of cacheRules) {
+          assert.equal(rule.action, "set_cache_settings");
+          assert.equal(rule.enabled, true);
+          assert.equal(rule.actionParameters.cache, true);
+          assert.isFalse(
+            rule.expression.includes("ends_with("),
+            "Use http.request.uri.path.extension instead of ends_with for Free plan compatibility",
+          );
+        }
+        // HTML rule comes before static icons/images so last-match-wins gives icons 30d and /_astro/ 1y
+        assert.deepEqual(cacheRules[0]?.actionParameters.serveStale, {
+          disableStaleWhileUpdating: false,
+        });
+        assert.equal(cacheRules[0]?.actionParameters.edgeTtl.default, 3600);
+        assert.include(
+          cacheRules[1]?.expression ?? "",
+          'http.request.uri.path.extension in {"md" "xml" "txt"}',
+        );
+        assert.equal(cacheRules[1]?.actionParameters.edgeTtl.default, 3600);
+        assert.equal(cacheRules[2]?.actionParameters.edgeTtl.default, 2_592_000);
+        assert.equal(cacheRules[3]?.actionParameters.edgeTtl.default, 31_536_000);
+        assert.include(cacheRules[4]?.expression ?? "", 'http.host eq "app.peal.social"');
+        assert.equal(cacheRules[4]?.actionParameters.edgeTtl.mode, "respect_origin");
+
+        // Free-plan zone speed & clean-HTML settings (leaving ssl, min_tls_version, speed_brain untouched)
+        const expectedZoneSettings = [
+          ["PealZoneEarlyHints", "early_hints", "on"],
+          ["PealZoneZeroRtt", "0rtt", "on"],
+          ["PealZoneBrotli", "brotli", "on"],
+          ["PealZoneHttp3", "http3", "on"],
+          ["PealZoneAlwaysUseHttps", "always_use_https", "on"],
+          ["PealZoneAutomaticHttpsRewrites", "automatic_https_rewrites", "on"],
+          ["PealZoneEmailObfuscation", "email_obfuscation", "off"],
+          ["PealZoneRocketLoader", "rocket_loader", "off"],
+        ] as const;
+
+        for (const [logicalId, settingId, value] of expectedZoneSettings) {
+          assert.equal(
+            readProp(unsetCompiled.resources, { key: "settingId", logicalId }),
+            settingId,
+          );
+          assert.equal(readProp(unsetCompiled.resources, { key: "value", logicalId }), value);
+        }
+
+        const managedSettingIds = Object.values(unsetCompiled.resources)
+          .filter((resource) => resource.Type === "Cloudflare.Zone.Setting")
+          .map((resource) =>
+            Predicate.isObject(resource.Props) ? resource.Props["settingId"] : undefined,
+          );
+        assert.notInclude(managedSettingIds, "ssl");
+        assert.notInclude(managedSettingIds, "min_tls_version");
+        assert.notInclude(managedSettingIds, "speed_brain");
+
+        // Smart Tiered Cache enabled on Free plan
+        assert.equal(
+          readProp(unsetCompiled.resources, {
+            key: "enabled",
+            logicalId: "PealZoneSmartTieredCache",
+          }),
+          true,
+        );
+
+        // Free-plan Bot Management keeps search/AI crawlers & custom robots.txt unblocked without Pro+ fields
+        assert.equal(
+          readProp(unsetCompiled.resources, {
+            key: "fightMode",
+            logicalId: "PealZoneBotManagement",
+          }),
+          false,
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, {
+            key: "aiSearch",
+            logicalId: "PealZoneBotManagement",
+          }),
+          "disabled",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, {
+            key: "aiUser",
+            logicalId: "PealZoneBotManagement",
+          }),
+          "disabled",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, {
+            key: "aiTraining",
+            logicalId: "PealZoneBotManagement",
+          }),
+          "disabled",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, {
+            key: "botPreferenceSyncEnabled",
+            logicalId: "PealZoneBotManagement",
+          }),
+          false,
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, {
+            key: "crawlerProtection",
+            logicalId: "PealZoneBotManagement",
+          }),
+          "disabled",
+        );
+        for (const paidBotField of [
+          "sbfmDefinitelyAutomated",
+          "sbfmLikelyAutomated",
+          "sbfmVerifiedBots",
+          "sbfmStaticResourceProtection",
+          "optimizeWordpress",
+          "autoUpdateModel",
+          "bmCookieEnabled",
+          "suppressSessionScore",
+        ]) {
+          assert.isUndefined(
+            readProp(unsetCompiled.resources, {
+              key: paidBotField,
+              logicalId: "PealZoneBotManagement",
+            }),
+            `Free-plan PealZoneBotManagement must not set paid field ${paidBotField}`,
+          );
+        }
+
+        // Plan & drift tokens carry read permissions for the managed zone settings, rulesets, and bot config
+        const expectedReadZonePermissions = [
+          "Bot Management Read",
+          "Cache Settings Read",
+          "DNS Read",
+          "Dynamic URL Redirects Read",
+          "Workers Routes Read",
+          "Zone Read",
+          "Zone Settings Read",
+        ];
+        const PolicyListSchema = Schema.Array(
+          Schema.Struct({
+            permissionGroups: Schema.Array(Schema.String),
+            resources: Schema.Record(Schema.String, Schema.String),
+          }),
+        );
+        for (const tokenLogicalId of [
+          "PealStacksPlanCloudflareToken",
+          "PealStacksDriftCloudflareToken",
+        ] as const) {
+          const rawPolicies = readProp(unsetCompiled.resources, {
+            key: "policies",
+            logicalId: tokenLogicalId,
+          });
+          assert.isTrue(Array.isArray(rawPolicies));
+          if (Array.isArray(rawPolicies)) {
+            const zonePolicyExpr: unknown = rawPolicies[1];
+            assert.isTrue(Output.isOutput(zonePolicyExpr) && Output.isApplyExpr(zonePolicyExpr));
+            if (Output.isOutput(zonePolicyExpr) && Output.isApplyExpr(zonePolicyExpr)) {
+              const zonePolicy: unknown = zonePolicyExpr.f("zone_synthetic");
+              const decoded = Schema.decodeUnknownSync(PolicyListSchema)([zonePolicy]);
+              assert.deepEqual(decoded[0]?.permissionGroups, expectedReadZonePermissions);
+              assert.deepEqual(decoded[0]?.resources, {
+                "com.cloudflare.api.account.zone.zone_synthetic": "*",
+              });
+            }
+          }
+        }
 
         const assertEnvSecretWiring = (
           resources: Record<string, Alchemy.ResourceLike>,

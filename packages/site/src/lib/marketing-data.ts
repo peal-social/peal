@@ -163,6 +163,17 @@ export const marketingFaqItems: readonly FaqEntry[] = [
       "Yes. Peal is open source under AGPL-3.0 and runs with Docker Compose as two containers: the app and a PostgreSQL database. It's free, with no limits on accounts or teammates. You register your own app with each network you want to use.",
     question: "Can I host Peal myself?",
   },
+  {
+    answer:
+      "Yes. Send a client review link (/review/:token) so clients can approve posts or request changes from their phone with no account to create. Client connect links (/connect/:token) let them connect their social accounts directly to your workspace, and every plan includes them.",
+    question: "Can clients review posts or connect accounts without a login?",
+  },
+  {
+    answer:
+      "Yes. Peal includes Zapier, Make, and n8n integrations alongside its REST API, webhooks, CLI, and TypeScript and Python SDKs. Peal Cloud runs in the European Union (Scaleway in France and Cloudflare EU R2 storage) with an automatic GDPR Article 28 Data Processing Agreement.",
+    question:
+      "Does Peal work with Zapier, Make, and n8n, and where is it hosted?",
+  },
 ];
 
 export const legalHubItems: readonly LegalHubItem[] = [
@@ -175,7 +186,7 @@ export const legalHubItems: readonly LegalHubItem[] = [
   {
     href: "/legal/privacy-policy",
     icon: "shieldCheck",
-    meta: "Last updated: December 23, 2026",
+    meta: "Last updated: December 28, 2026",
     title: "Privacy policy",
   },
   {
@@ -199,7 +210,7 @@ export const legalHubItems: readonly LegalHubItem[] = [
   {
     href: "/legal/cookie-policy",
     icon: "sliders",
-    meta: "Last updated: December 23, 2026",
+    meta: "Last updated: December 28, 2026",
     title: "Cookie policy",
   },
   {
