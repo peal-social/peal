@@ -140,7 +140,7 @@ export const startDoubleFireServer = (databaseUrl: string) =>
       if (url.hostname === "api.x.com") {
         return fakeX()(request);
       }
-      if (url.hostname.endsWith("facebook.com")) {
+      if (url.hostname === "graph.facebook.com") {
         return fakeMetaAds(request);
       }
 
