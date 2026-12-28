@@ -29,6 +29,7 @@ import {
   PEAL_EU_RESIDENCY,
   pealCloudState,
   resolveDockerSshEndpoint,
+  resolveBackupImage,
   resolveServerImage,
   resolveStageProviderSecret,
   resolveStageSecret,
@@ -454,6 +455,7 @@ export const appStackProgram = Effect.gen(function* () {
     Config.withDefault("Peal <no-reply@peal.social>"),
   );
   const serverImage = yield* resolveServerImage(isProd);
+  const backupImage = yield* resolveBackupImage;
   const axiomEnvironment = yield* resolveAxiomServerEnvironment(
     stage,
     isProd || Option.isSome(dockerSshEndpoint),
@@ -746,6 +748,7 @@ export const appStackProgram = Effect.gen(function* () {
         postgres,
         postgresImage: POSTGRES_IMAGE,
         postgresPassword,
+        publishedImage: backupImage,
         serverImage,
         stage,
       }),

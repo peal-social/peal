@@ -1,4 +1,5 @@
-# Both images are passed by app.stack.ts, pinned by digest: no version lives here.
+# app-images.yml builds and publishes this next to every server image. app.stack.ts builds it on the
+# Docker host when none was published. Both pass the two images pinned by digest: no version lives here.
 ARG PEAL_SERVER_IMAGE
 ARG POSTGRES_IMAGE
 

@@ -370,6 +370,32 @@ export const resolveServerImage = (isProd: boolean): Config.Config<string> =>
         Config.map(Option.getOrElse(() => DEFAULT_DEV_SERVER_IMAGE)),
       );
 
+const BackupImageSchema = Schema.String.pipe(
+  Schema.check(
+    Schema.makeFilter((value) =>
+      /^[^\s@]+@sha256:[a-f0-9]{64}$/u.test(value.trim())
+        ? undefined
+        : "PEAL_BACKUP_IMAGE must be an immutable <repository>@sha256:<64-hex> reference",
+    ),
+  ),
+);
+
+/**
+ * The published backup image that was built from the same commit as `PEAL_SERVER_IMAGE`.
+ * Without one, the stack builds it on the Docker host.
+ */
+export const resolveBackupImage: Config.Config<Option.Option<string>> = optionalConfigString(
+  "PEAL_BACKUP_IMAGE",
+).pipe(
+  Config.flatMap((image) =>
+    Option.isNone(image)
+      ? Config.succeed(Option.none<string>())
+      : Config.schema(BackupImageSchema, "PEAL_BACKUP_IMAGE").pipe(
+          Config.map((value) => Option.some(value.trim())),
+        ),
+  ),
+);
+
 /**
  * Builds a PostgreSQL connection URL with strict RFC 3986 percent-encoding on credentials
  * so special characters (`@`, `:`, `/`, `#`, `%`, `?`, `+`) never corrupt `DATABASE_URL`.
