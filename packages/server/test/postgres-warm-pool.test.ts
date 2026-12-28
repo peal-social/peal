@@ -16,7 +16,7 @@ const countActivity = (dbName: string) =>
       Request: Schema.String,
       Result: Schema.Struct({ count: Schema.Finite }),
       execute: (name) =>
-        sql`SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname = ${name}`,
+        sql`SELECT count(*)::int AS count FROM pg_stat_activity WHERE datname = ${name} AND backend_type = 'client backend'`,
     });
     const row = yield* query(dbName);
 
