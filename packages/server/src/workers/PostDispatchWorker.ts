@@ -2572,10 +2572,9 @@ export const runPostDispatchOnce = (
                     entitlementsResult,
                     platform: target.platform,
                     storedOAuthClientId: storedCred.oauthClientId,
-                    tokenBilledToServer: Option.match(maybeConfig, {
-                      onNone: () => false,
-                      onSome: (config) => isXTokenBilledToServer(config, storedCred.oauthClientId),
-                    }),
+                    tokenBilledToServer: Option.exists(maybeConfig, (config) =>
+                      isXTokenBilledToServer(config, storedCred.oauthClientId),
+                    ),
                   });
                   if (xPrecheck.kind !== "allow") {
                     yield* releasePublishLocks(
