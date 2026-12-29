@@ -1,5 +1,6 @@
 interface GitExecResult {
-  readonly exitCode: number;
+  /** `null` when a signal ended the process. */
+  readonly exitCode: number | null;
   readonly stderr: string;
   readonly stdout: string;
 }

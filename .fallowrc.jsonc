@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/fallow/schema.json",
-  "minimumVersion": "3.58.0",
+  "minimumVersion": "4.0.0",
   // Tooling, config, and test-harness entry points outside built-in plugin discovery.
   "supportEntry": [
     "oxfmt.config.ts",
@@ -41,16 +41,29 @@
     },
   },
   "rules": {
+    // v4 only warns about these by default. Keep them failing.
+    "duplicate-export": "error",
+    "dynamic-segment-name-conflict": "error",
+    "high-cognitive-complexity": "error",
+    "high-crap-score": "error",
+    "high-cyclomatic-complexity": "error",
+    "long-file": "error",
+    "misconfigured-dependency-override": "error",
+    "route-collision": "error",
+    "unresolved-catalog-reference": "error",
+    "unresolved-import": "error",
+    "unused-class-member": "error",
+    "unused-enum-member": "error",
     "policy-violation": "error",
-    "require-suppression-reason": "error",
-    "stale-suppressions": "error",
+    "missing-suppression-reason": "error",
+    "stale-suppression": "error",
   },
   "overrides": [
     {
       // Alchemy stacks intentionally export both a named `*Stack` (for barrel/tests) and `default` (for Alchemy CLI `--config`).
       "files": ["packages/stacks/src/*.stack.ts"],
       "rules": {
-        "duplicate-export-aliases": "off",
+        "duplicate-export-alias": "off",
       },
     },
   ],
@@ -157,7 +170,7 @@
     "worsened": "warn",
     "deadCode": true,
     "health": true,
-    "dupes": true,
+    "duplication": true,
     "css": true,
   },
 }

@@ -621,7 +621,8 @@ export const computeVerifyPlan = (
     {
       cmd: ["bun", "run", "check"],
       id: "check",
-      label: "check (fmt + effect-tsgo oxlint + fallow dead-code)",
+      label:
+        "check (fmt + effect-tsgo oxlint + fallow dead-code + architecture)",
       phase: 1,
     },
     {
