@@ -202,7 +202,7 @@ describe("Coming back to the sign-in page", () => {
           // The page to come back to never repeats the error.
           scene.resolve(AppNavigation.Login.replace({ search: {} }), "navigated");
         }
-        scene.expect(Locator.text(message)).toExist();
+        scene.expect(Locator.text(message, { exact: false })).toExist();
       }).pipe(Effect.scoped),
     );
   }
@@ -236,8 +236,10 @@ describe("Coming back to the sign-in page", () => {
       scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
       scene.resolve(LoadBrowserSessionCommand.make({}), signedIn);
 
-      scene.expect(Locator.text("Your new address isn't confirmed yet")).toExist();
-      scene.expect(Locator.text("personal@peal.example")).toExist();
+      scene
+        .expect(Locator.text("Your new address isn't confirmed yet", { exact: false }))
+        .toExist();
+      scene.expect(Locator.text("personal@peal.example", { exact: false })).toExist();
       scene.type(HtmlLocator.label("Email"), "work@peal.example");
       scene.type(HtmlLocator.label("Password"), "SyntheticPassword!1");
       scene.click(HtmlLocator.role("button", { name: "Sign in with email" }));
@@ -346,8 +348,10 @@ describe("Coming back to the sign-in page", () => {
       );
       scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
-      scene.expect(Locator.text("You're signed in as personal@peal.example")).toExist();
-      scene.expect(Locator.text("This confirmation link has expired.")).toExist();
+      scene
+        .expect(Locator.text("You're signed in as personal@peal.example", { exact: false }))
+        .toExist();
+      scene.expect(Locator.text("This confirmation link has expired.", { exact: false })).toExist();
     }).pipe(Effect.scoped),
   );
 });
@@ -461,8 +465,8 @@ describe("SAML settings", () => {
       scene.loaded("persistedWorkspace", snapshot);
 
       scene.expect(HtmlLocator.role("switch", { name: /^Sign in with SAML/u })).toExist();
-      scene.expect(Locator.text("Require workspace members")).toBeAbsent();
-      scene.expect(Locator.text("enforce")).toBeAbsent();
+      scene.expect(Locator.text("Require workspace members", { exact: false })).toBeAbsent();
+      scene.expect(Locator.text("enforce", { exact: false })).toBeAbsent();
     }).pipe(Effect.scoped),
   );
 });

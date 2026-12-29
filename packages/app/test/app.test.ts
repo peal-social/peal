@@ -107,8 +107,10 @@ describe("Peal V2 Core Shell, Publish & Onboarding", () => {
         composerScene
           .expect(HtmlLocator.role("textbox", { name: "X override" }))
           .toHaveValue("Read the benchmark at");
-        composerScene.expect(Locator.text("Fix before scheduling")).toBeAbsent();
-        composerScene.expect(Locator.text("X posts can't have links")).toBeAbsent();
+        composerScene.expect(Locator.text("Fix before scheduling", { exact: false })).toBeAbsent();
+        composerScene
+          .expect(Locator.text("X posts can't have links", { exact: false }))
+          .toBeAbsent();
 
         // Putting a link in Self-reply (2/2) ALSO stays hard-blocked on Peal Cloud
         composerScene.type(
@@ -121,7 +123,7 @@ describe("Peal V2 Core Shell, Publish & Onboarding", () => {
           .toHaveAttribute("aria-disabled", "true");
 
         composerScene.click(HtmlLocator.role("button", { name: "Remove links for X" }));
-        composerScene.expect(Locator.text("Fix before scheduling")).toBeAbsent();
+        composerScene.expect(Locator.text("Fix before scheduling", { exact: false })).toBeAbsent();
 
         composerScene.type(
           HtmlLocator.role("textbox", { name: "X override" }),
@@ -147,7 +149,7 @@ describe("Peal V2 Core Shell, Publish & Onboarding", () => {
           .toExist();
         publishScene.click(HtmlLocator.role("button", { name: "Retry" }));
         publishScene
-          .expect(Locator.text("Facebook rate limit (code 32). Draft preserved."))
+          .expect(Locator.text("Facebook rate limit (code 32). Draft preserved.", { exact: false }))
           .toBeAbsent();
 
         publishScene.click(HtmlLocator.role("tab", { name: "Calendar" }));
@@ -335,10 +337,10 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
 
         const today = buildChartDateLabels("7d").at(-1) ?? "";
         analyticsScene.click(HtmlLocator.role("button", { name: new RegExp(`^${today}:`, "u") }));
-        analyticsScene.expect(Locator.text("Peal:")).toExist();
+        analyticsScene.expect(Locator.text("Peal:", { exact: false })).toExist();
 
         analyticsScene.click(HtmlLocator.role("button", { name: "Export CSV" }));
-        analyticsScene.expect(Locator.text("CSV downloaded")).toExist();
+        analyticsScene.expect(Locator.text("CSV downloaded", { exact: false })).toExist();
       }),
   );
 
@@ -377,7 +379,9 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         }).pipe(Effect.provide(makeTestAppLayer("/northstar/settings/connections")));
 
         connScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-        connScene.expect(Locator.text("1 connection token expiring soon")).toBeAbsent();
+        connScene
+          .expect(Locator.text("1 connection token expiring soon", { exact: false }))
+          .toBeAbsent();
         connScene.click(HtmlLocator.role("button", { name: "Client link" }));
         connScene.expect(HtmlLocator.role("dialog", { name: "Client link" })).toExist();
         connScene.click(HtmlLocator.role("button", { name: "Copy Client link" }));
@@ -420,7 +424,9 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
 
         mcpScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         mcpScene.expect(HtmlLocator.role("textbox", { name: "MCP server URL" })).toExist();
-        mcpScene.expect(Locator.text("Human-approval guardrail enforced server-side")).toBeAbsent();
+        mcpScene
+          .expect(Locator.text("Human-approval guardrail enforced server-side", { exact: false }))
+          .toBeAbsent();
         mcpScene.expect(Locator.text('"mcpServers"')).toExist();
         mcpScene.click(HtmlLocator.role("tab", { name: "Codex" }));
         mcpScene.expect(Locator.text("mcp_servers")).toExist();
@@ -481,7 +487,9 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
 
         publishScene.expect(Locator.text("Q4 Vision Latency Benchmarks")).toExist();
         publishScene.change(Locator.attr("id", "publish-status-filter"), "failed");
-        publishScene.expect(Locator.text("Q4 Vision Latency Benchmarks")).toBeAbsent();
+        publishScene
+          .expect(Locator.text("Q4 Vision Latency Benchmarks", { exact: false }))
+          .toBeAbsent();
         publishScene.expect(Locator.text("Cold-Storage LiDAR Housing Launch")).toExist();
         publishScene.change(Locator.attr("id", "publish-platform-filter"), "tiktok");
         publishScene.expect(Locator.text("No matching posts")).toExist();
@@ -495,7 +503,7 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         mediaScene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
         mediaScene.change(Locator.attr("id", "media-kind-filter"), "document");
         mediaScene.expect(Locator.text("q4-benchmark-carousel.pdf")).toExist();
-        mediaScene.expect(Locator.text("lidar-enclosure-4x5.jpg")).toBeAbsent();
+        mediaScene.expect(Locator.text("lidar-enclosure-4x5.jpg", { exact: false })).toBeAbsent();
       }),
   );
 
@@ -551,7 +559,7 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
       scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
 
       // Usage footer is removed from the sidebar
-      scene.expect(Locator.text("Usage")).toBeAbsent();
+      scene.expect(Locator.text("Usage", { exact: false })).toBeAbsent();
 
       scene.click(HtmlLocator.role("button", { name: /Northstar Robotics/u }));
       scene.expect(HtmlLocator.role("menu", { name: "Workspaces and account" })).toExist();
@@ -750,7 +758,9 @@ describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
         connScene.expect(Locator.text("Northstar Q4 Client Onboarding")).toExist();
         connScene.click(firstOf(HtmlLocator.role("button", { name: "Revoke" })));
         connScene.expect(Locator.text("Client link revoked")).toExist();
-        connScene.expect(Locator.text("Northstar Q4 Client Onboarding")).toBeAbsent();
+        connScene
+          .expect(Locator.text("Northstar Q4 Client Onboarding", { exact: false }))
+          .toBeAbsent();
       }),
   );
 });

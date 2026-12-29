@@ -216,7 +216,7 @@ describe("reviewers see what every account publishes", () => {
     Effect.gen(function* () {
       const approve = HtmlLocator.role("button", { name: "Approve" });
       const complete = yield* openReview({ targets: [target("linkedin", "li")] });
-      complete.expect(Locator.text("Media missing")).toBeAbsent();
+      complete.expect(Locator.text("Media missing", { exact: false })).toBeAbsent();
       complete.click(approve);
       complete.expect(Locator.text("1 / 1 approved")).toExist();
       complete.resolve(

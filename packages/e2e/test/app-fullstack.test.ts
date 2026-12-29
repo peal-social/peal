@@ -127,7 +127,9 @@ describe("the web app on the real server", () => {
         );
 
         yield* play.expect(Locator.text("Launch draft")).toExist();
-        yield* play.expect(Locator.text("Withdrawn draft")).toBeAbsent();
+        yield* play
+          .expect(Locator.text("Withdrawn draft", { exact: false }))
+          .toBeAbsent();
       }).pipe(Effect.provide(appLayer(path, owner, workspace)));
     }).pipe(Effect.scoped)
   );
@@ -239,7 +241,9 @@ describe("the web app on the real server", () => {
           );
 
           yield* play.expect(Locator.text("Post of second")).toExist();
-          yield* play.expect(Locator.text("Post of first")).toBeAbsent();
+          yield* play
+            .expect(Locator.text("Post of first", { exact: false }))
+            .toBeAbsent();
           yield* play.click(firstOf(button("New post")));
           yield* play.type(composerBody, "Unsaved text of second");
 
@@ -253,7 +257,9 @@ describe("the web app on the real server", () => {
           );
           yield* settle;
           yield* play.expect(Locator.text("Post of first")).toExist();
-          yield* play.expect(Locator.text("Post of second")).toBeAbsent();
+          yield* play
+            .expect(Locator.text("Post of second", { exact: false }))
+            .toBeAbsent();
 
           yield* play.click(firstOf(button("New post")));
           yield* play.expect(composerBody).toHaveValue("");
@@ -637,7 +643,11 @@ describe("the web app on the real server", () => {
         yield* play.click(button("Confirm withdrawal"));
         yield* settle;
         yield* play
-          .expect(Locator.text("We emailed a receipt to owner@peal.example"))
+          .expect(
+            Locator.text("We emailed a receipt to owner@peal.example", {
+              exact: false,
+            })
+          )
           .toExist();
         yield* play.expect(button("Withdraw from contract here")).toBeAbsent();
       }).pipe(Effect.provide(appLayer(path, owner, workspace)));

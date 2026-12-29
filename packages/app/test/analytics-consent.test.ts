@@ -1384,7 +1384,9 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
               } else if (targetRoute._tag === "Demo") {
                 routeScene.loaded("persistedWorkspace", makeEmptyWorkspaceSnapshot());
               }
-              routeScene.expect(Locator.text("Can Peal record how you use the app?")).toBeAbsent();
+              routeScene
+                .expect(Locator.text("Can Peal record how you use the app?", { exact: false }))
+                .toBeAbsent();
             }
 
             // Also check sign-out drops both subscriptions and hides the banner.
@@ -1490,8 +1492,12 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
       }).pipe(Effect.provide(makeTestAppLayer("/account/settings")));
 
       scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-      scene.expect(Locator.text("Can Peal record how you use the app?")).toBeAbsent();
-      scene.expect(Locator.text("Product analytics and screen recordings")).toBeAbsent();
+      scene
+        .expect(Locator.text("Can Peal record how you use the app?", { exact: false }))
+        .toBeAbsent();
+      scene
+        .expect(Locator.text("Product analytics and screen recordings", { exact: false }))
+        .toBeAbsent();
     }),
   );
 
@@ -1545,7 +1551,9 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
               SaveAnalyticsConsentCommand.make({ choice: "granted", userId: "user_live_1" }),
               undefined,
             );
-            scene.expect(Locator.text("Can Peal record how you use the app?")).toBeAbsent();
+            scene
+              .expect(Locator.text("Can Peal record how you use the app?", { exact: false }))
+              .toBeAbsent();
             scene.expect(consentSwitch).toHaveAttribute("aria-checked", "true");
 
             scene.click(consentSwitch);
@@ -1554,7 +1562,9 @@ describe("PostHog opt-in analytics consent (App state & views)", () => {
               undefined,
             );
             scene.expect(consentSwitch).toHaveAttribute("aria-checked", "false");
-            scene.expect(Locator.text("Can Peal record how you use the app?")).toBeAbsent();
+            scene
+              .expect(Locator.text("Can Peal record how you use the app?", { exact: false }))
+              .toBeAbsent();
           }),
         );
 

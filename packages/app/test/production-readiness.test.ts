@@ -1571,7 +1571,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
 
         const publicScene = yield* HtmlScene.make(PublicConnectProbe, {});
         // A client only sees networks this server can connect.
-        publicScene.expect(Locator.text("LinkedIn Profile")).toBeAbsent();
+        publicScene.expect(Locator.text("LinkedIn Profile", { exact: false })).toBeAbsent();
         publicScene.click(HtmlLocator.role("button", { name: "Connect: LinkedIn Company Page" }));
         publicScene.expect(Locator.text("linkedin:linkedinPage")).toExist();
       }),
