@@ -1624,10 +1624,10 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
         // pealCopyButton announces copied status in a sibling live region
         assert.include(html, "Copied to clipboard");
 
-        // pealCodeBlock is keyboard focusable for horizontal scrolling
+        // pealCodeBlock wraps, so there is nothing to scroll and no stop for the keyboard
         const preEl = /<pre[^>]*>/u.exec(html);
         assert.isNotNull(preEl);
-        assert.include(preEl[0], 'tabindex="0"');
+        assert.notInclude(preEl[0], "tabindex");
 
         // The yellow badge uses a semantic tag token
         assert.include(html, "bg-ui-tag-orange-bg");
