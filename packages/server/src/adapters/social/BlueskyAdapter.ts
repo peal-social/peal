@@ -5,6 +5,7 @@ import {
   getRecord,
   uploadBlob,
 } from "@distilled.cloud/bluesky/atproto-repo";
+import { getServiceAuth } from "@distilled.cloud/bluesky/atproto-server";
 import { getAuthorFeed } from "@distilled.cloud/bluesky/bsky-feed";
 import { getJobStatus, uploadVideo } from "@distilled.cloud/bluesky/bsky-video";
 import * as BlueskyCredentials from "@distilled.cloud/bluesky/Credentials";
@@ -15,9 +16,14 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import type * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Random from "effect/Random";
 import type * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import { DidDocumentSchema, didDocumentUrl, pdsUrlOf } from "../../http/oauth/blueskyIdentity.ts";
+import { BLUESKY_ENTRYWAY_ORIGIN } from "../../shared/BlueskyServers.ts";
 import { fetchMediaBytes } from "./MediaFetch.ts";
 import type { PollStepResult, PublishPostInput, SocialPlatformAdapter } from "./SocialAdapter.ts";
 import {
@@ -44,9 +50,76 @@ const makeBlueskySessionLayer = (
   );
 
 const POST_COLLECTION = "app.bsky.feed.post";
+const BLUESKY_VIDEO_SERVICE_URL = "https://video.bsky.app";
+const BLUESKY_VIDEO_UPLOAD_LXM = "com.atproto.repo.uploadBlob";
+/** 10 minutes: covers the 5-minute media budget while staying below the PDS 30-minute Service Auth cap. */
+const BLUESKY_VIDEO_SERVICE_AUTH_TTL_SECONDS = 10 * 60;
 /** The protocol's own limits: a record key has at most 512 characters, a content ID about 60. */
 const RECORD_KEY_RE = /^[A-Za-z0-9._:~-]{1,512}$/u;
 const CONTENT_ID_RE = /^[\w+/=-]{1,256}$/u;
+
+const BlueskyDidDocumentFromJson = Schema.fromJsonString(DidDocumentSchema);
+
+const pdsServiceDidOf = (input: {
+  readonly apiClient: HttpClient.HttpClient;
+  readonly did: string;
+  readonly serviceUrl: string | undefined;
+}): Effect.Effect<string, SocialAdapterError> =>
+  Effect.gen(function* () {
+    const rawServiceUrl = input.serviceUrl ?? BlueskyCredentials.DEFAULT_SERVICE;
+    if (!URL.canParse(rawServiceUrl)) {
+      return yield* new SocialAdapterError({
+        kind: "pre_publish_error",
+        platform: "bluesky",
+        reason: `Invalid Bluesky PDS service URL: ${rawServiceUrl}`,
+      });
+    }
+
+    const parsedService = new URL(rawServiceUrl);
+    if (parsedService.origin !== BLUESKY_ENTRYWAY_ORIGIN) {
+      return `did:web:${parsedService.hostname}`;
+    }
+
+    // Default Bluesky accounts store the entryway (`https://bsky.social`), while video.bsky.app
+    // requires the Service Auth audience (`aud`) to match the account's actual PDS DID.
+    const docUrl = didDocumentUrl(input.did);
+    if (docUrl === null) {
+      return yield* new SocialAdapterError({
+        kind: "pre_publish_error",
+        platform: "bluesky",
+        reason: `Cannot resolve Bluesky PDS DID for unrecognized account DID: ${input.did}`,
+      });
+    }
+
+    const unavailable = new SocialAdapterError({
+      kind: "pre_publish_error",
+      platform: "bluesky",
+      reason: `Could not resolve Bluesky PDS from DID document for ${input.did}`,
+    });
+    const response = yield* input.apiClient
+      .execute(
+        HttpClientRequest.get(docUrl).pipe(
+          HttpClientRequest.setHeader("accept", "application/json"),
+        ),
+      )
+      .pipe(Effect.mapError(() => unavailable));
+    if (response.status < 200 || response.status >= 300) {
+      return yield* unavailable;
+    }
+
+    const bodyText = yield* response.text.pipe(Effect.mapError(() => unavailable));
+    const maybeDoc = Schema.decodeOption(BlueskyDidDocumentFromJson)(bodyText);
+    if (Option.isNone(maybeDoc)) {
+      return yield* unavailable;
+    }
+
+    const pds = pdsUrlOf(maybeDoc.value);
+    if (pds === null) {
+      return yield* unavailable;
+    }
+
+    return `did:web:${pds.hostname}`;
+  });
 
 /** How long the files of a post may take, from download to the end of the server's processing. */
 const MEDIA_BUDGET = "5 minutes";
@@ -418,16 +491,43 @@ export const makeBlueskyAdapter = ({
           videoAsset.url,
           input.workspaceId !== undefined ? { expectedWorkspaceId: input.workspaceId } : undefined,
         );
-        const uploadRes = yield* runPrePublishDistilled(
+        const pdsDid = yield* pdsServiceDidOf({
+          apiClient,
+          did: input.credentials.externalAccountId,
+          serviceUrl: input.credentials.serviceUrl,
+        });
+        const authNowMs = yield* Clock.currentTimeMillis;
+        const serviceAuth = yield* runPrePublishDistilled(
           "bluesky",
           credentials,
+          apiClient,
+          getServiceAuth({
+            aud: pdsDid,
+            exp: Math.floor(authNowMs / 1000) + BLUESKY_VIDEO_SERVICE_AUTH_TTL_SECONDS,
+            lxm: BLUESKY_VIDEO_UPLOAD_LXM,
+          }),
+        );
+        const videoCredentials = makeBlueskySessionLayer(serviceAuth.token, {
+          did: input.credentials.externalAccountId,
+          service: BLUESKY_VIDEO_SERVICE_URL,
+        });
+        const uploadRes = yield* runPrePublishDistilled(
+          "bluesky",
+          videoCredentials,
           uploadClient,
           uploadVideo({
             body: bytes,
             contentType: videoAsset.mimeType,
             did: input.credentials.externalAccountId,
             name: "clip.mp4",
-          }),
+          }).pipe(
+            Effect.catchTag("AlreadyExists", (existing) =>
+              Effect.succeed({
+                blob: undefined,
+                jobId: existing.jobId,
+              }),
+            ),
+          ),
         );
 
         let blob = uploadRes.blob;
@@ -438,7 +538,7 @@ export const makeBlueskyAdapter = ({
             poll: () =>
               runPrePublishDistilled(
                 "bluesky",
-                credentials,
+                videoCredentials,
                 apiClient,
                 getJobStatus({ jobId: uploadRes.jobId }),
               ).pipe(
@@ -449,6 +549,15 @@ export const makeBlueskyAdapter = ({
                     PollStepResult<NonNullable<typeof uploadRes.blob>>,
                     SocialAdapterError
                   > => {
+                    // Bluesky docs note a finished job can carry a usable blob even if state is
+                    // JOB_STATE_FAILED (e.g., duplicate/already-processed upload).
+                    if (statusRes.jobStatus.blob !== undefined) {
+                      return Effect.succeed({
+                        _tag: "done",
+                        value: statusRes.jobStatus.blob,
+                      });
+                    }
+
                     if (statusRes.jobStatus.state === "JOB_STATE_FAILED") {
                       return Effect.fail(
                         new SocialAdapterError({
@@ -457,13 +566,6 @@ export const makeBlueskyAdapter = ({
                           reason: `Bluesky video processing failed for job ${uploadRes.jobId}`,
                         }),
                       );
-                    }
-
-                    if (statusRes.jobStatus.blob !== undefined) {
-                      return Effect.succeed({
-                        _tag: "done",
-                        value: statusRes.jobStatus.blob,
-                      });
                     }
 
                     return Effect.succeed({ _tag: "pending" });

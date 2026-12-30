@@ -80,7 +80,7 @@ Every body has the same shape. `data` depends on the event:
 
 `timestamp` is in seconds.
 
-`post.scheduled`, `post.published`, `post.failed`, and `post.unconfirmed` carry only the post's ID. To see what happened on each network, subscribe to `post.finished`. Its `targets` list has the status, link, and failure reason for each one.
+`post.scheduled`, `post.published`, `post.failed`, and `post.unconfirmed` carry only the post's ID. To see what happened on each network, subscribe to `post.finished`. Its `targets` list has the status, link, failure reason, and any non-fatal warnings for each one.
 
 A post that is live on some networks and failed on others sends `post.failed`, `post.partial`, and `post.finished`.
 

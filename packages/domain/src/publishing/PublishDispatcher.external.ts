@@ -1,5 +1,5 @@
 import * as Domain from "@alchemy.run/domain";
-import { PostId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
+import { PostId, PostTargetId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialPlatform } from "@peal/shared/Platforms";
 import { ToldWebhookEvent } from "@peal/shared/WebhookEvents";
 import * as Schema from "effect/Schema";
@@ -57,6 +57,8 @@ export class PublishDispatcher extends Domain.ExternalSystem("PublishDispatcher"
     args: {
       eventIdentity: Schema.optionalKey(Schema.NonEmptyString),
       postId: PostId,
+      retryTargetIds: Schema.optionalKey(Schema.Array(PostTargetId)),
+      round: Schema.optionalKey(Schema.Int),
       scheduledAt: Schema.DateTimeUtc,
       workspaceId: WorkspaceId,
     },

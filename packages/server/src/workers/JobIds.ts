@@ -19,6 +19,23 @@ export const publishJobId = (workspaceId: string, postId: string): JobId => ({
   legacyId: `pub_${workspaceId}_${postId}`,
 });
 
+export const publishTargetRetryJobId = (input: {
+  readonly postId: string;
+  readonly round: number;
+  readonly targetId: string;
+  readonly workspaceId: string;
+}): JobId => {
+  const id = compositeKey(
+    "pub-retry",
+    input.workspaceId,
+    input.postId,
+    input.targetId,
+    String(input.round),
+  );
+
+  return { id, legacyId: id };
+};
+
 export const liveVerificationJobId = (input: {
   readonly postId: string;
   readonly targetId: string;

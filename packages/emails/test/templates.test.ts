@@ -530,4 +530,17 @@ describe("Peal transactional emails", () => {
     expect(rendered.text).toContain("Open Peal to read the full comment.");
     expect(rendered.text).toContain("…");
   });
+
+  it("renders publish warnings email clearly when a post goes live with non-fatal warnings", () => {
+    const rendered = renderEmail(emailFixtures.postPublishWarnings);
+
+    expect(rendered.subject).toBe(
+      "A post went out with warnings on LinkedIn: Northstar Coffee"
+    );
+    expect(rendered.text).toContain("The main post is live.");
+    expect(rendered.text).toContain(
+      "First comment not posted. Reconnect this account to allow Peal to post comments."
+    );
+    expect(rendered.html).toContain("Open post");
+  });
 });

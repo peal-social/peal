@@ -2,6 +2,11 @@ import * as Domain from "@alchemy.run/domain";
 import type { PostId } from "@peal/shared/Ids";
 import { WorkspaceId } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
+import {
+  maxTargetFailureReasonLength,
+  maxTargetWarningLength,
+  maxTargetWarnings,
+} from "@peal/shared/WebhookEvents";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -29,6 +34,7 @@ import {
   StoredPostRevision,
   TargetOutcomeRecorded,
   TargetOutcomeStatus,
+  TargetRetried,
 } from "./Post.command.ts";
 import { PublishDispatcher } from "./PublishDispatcher.external.ts";
 import {
@@ -44,7 +50,7 @@ export { PublishDispatcher, PublishDispatchFailed } from "./PublishDispatcher.ex
 
 export class PublishNotifications extends Domain.Policy("PublishNotifications", {
   from: Post,
-  on: [PostScheduled, PostUpdated, PostCancelled, TargetOutcomeRecorded],
+  on: [PostScheduled, PostUpdated, PostCancelled, TargetRetried, TargetOutcomeRecorded],
 }) {}
 
 export const PublishNotificationsLive = PublishNotifications.toLayer(
@@ -97,6 +103,23 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
               dispatcher.cancelScheduledPublish({
                 postId: updated.postId,
                 workspaceId: updated.workspaceId,
+              }),
+            ),
+          TargetRetried: (retried) =>
+            retryPolicyDeliveryOrDie(
+              "PublishNotifications.enqueueScheduledPublish",
+              {
+                postId: retried.postId,
+                targetId: retried.targetId,
+                workspaceId: retried.workspaceId,
+              },
+              dispatcher.enqueueScheduledPublish({
+                eventIdentity,
+                postId: retried.postId,
+                retryTargetIds: [retried.targetId],
+                round: retried.round,
+                scheduledAt: envelope.at,
+                workspaceId: retried.workspaceId,
               }),
             ),
           TargetOutcomeRecorded: Effect.fn(function* (outcome) {
@@ -236,10 +259,13 @@ export const PublishNotificationsLive = PublishNotifications.toLayer(
 
 export const PostSummaryTarget = Schema.Struct({
   ...PostTargetSpec.fields,
+  failureReason: Schema.optionalKey(Schema.NullOr(Schema.String)),
   permalink: Schema.optionalKey(
     Schema.String.annotate({ description: "Address of the live post on the network." }),
   ),
+  platformPostId: Schema.optionalKey(Schema.NullOr(Schema.String)),
   status: Schema.optionalKey(TargetOutcomeStatus),
+  warnings: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type PostSummaryTarget = typeof PostSummaryTarget.Type;
 
@@ -274,12 +300,15 @@ const withListedPost = (
       ...summary,
       ...(targets !== undefined
         ? {
-            targets: targets.map(({ platform, socialAccountId, status, targetId }) => ({
-              platform,
-              socialAccountId,
-              ...(status !== undefined ? { status } : {}),
-              targetId,
-            })),
+            targets: targets.map(
+              ({ platform, platformPostId, socialAccountId, status, targetId }) => ({
+                platform,
+                ...(platformPostId !== undefined ? { platformPostId } : {}),
+                socialAccountId,
+                ...(status !== undefined ? { status } : {}),
+                targetId,
+              }),
+            ),
           }
         : {}),
     }),
@@ -337,9 +366,14 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
         ...(event.title !== undefined ? { title: event.title.trim() } : {}),
       }),
     PostPublishingStarted: (view, event) =>
-      updatePostSummaryStatusAndTargets(view, event.postId, "publishing", (target) =>
-        target.status === "failed" ? { ...target, status: "pending" as const } : target,
-      ),
+      updatePostSummaryStatusAndTargets(view, event.postId, "publishing", (target) => {
+        if (target.status !== "failed") {
+          return target;
+        }
+        const { warnings: _warnings, ...rest } = target;
+
+        return { ...rest, failureReason: null, status: "pending" as const };
+      }),
     PostReviewed: (view, event) => {
       const existing = view.posts[event.postId];
 
@@ -436,15 +470,31 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
       const isPublished =
         event.nextPostStatus === "published" || event.nextPostStatus === "partialFailure";
       const publishedAt = isPublished ? (existing.publishedAt ?? context.at) : existing.publishedAt;
-      const targets = existing.targets?.map((target) =>
-        target.targetId === event.targetId
-          ? {
-              ...target,
-              ...(event.permalink !== null ? { permalink: event.permalink } : {}),
-              status: event.status,
-            }
-          : target,
-      );
+      const nextFailureReason =
+        event.failureReason !== null
+          ? event.failureReason.slice(0, maxTargetFailureReasonLength)
+          : null;
+      const nextWarnings =
+        event.warnings !== undefined && Array.isReadonlyArrayNonEmpty(event.warnings)
+          ? event.warnings
+              .slice(0, maxTargetWarnings)
+              .map((warning) => warning.slice(0, maxTargetWarningLength))
+          : undefined;
+      const targets = existing.targets?.map((target) => {
+        if (target.targetId !== event.targetId) {
+          return target;
+        }
+        const { warnings: _previousWarnings, ...rest } = target;
+
+        return {
+          ...rest,
+          failureReason: nextFailureReason,
+          ...(event.permalink !== null ? { permalink: event.permalink } : {}),
+          platformPostId: event.platformPostId,
+          status: event.status,
+          ...(nextWarnings !== undefined ? { warnings: nextWarnings } : {}),
+        };
+      });
 
       return {
         ...view,
@@ -459,6 +509,15 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
         },
       };
     },
+    TargetRetried: (view, event) =>
+      updatePostSummaryStatusAndTargets(view, event.postId, "publishing", (target) => {
+        if (target.targetId !== event.targetId) {
+          return target;
+        }
+        const { warnings: _warnings, ...rest } = target;
+
+        return { ...rest, failureReason: null, status: "pending" as const };
+      }),
   },
   from: [Post],
   initial: { posts: {} },
@@ -472,6 +531,7 @@ export class WorkspacePosts extends Domain.View("WorkspacePosts", {
     PostSubmittedForReview: ({ event }) => event.workspaceId,
     PostUpdated: ({ event }) => event.workspaceId,
     TargetOutcomeRecorded: ({ event }) => event.workspaceId,
+    TargetRetried: ({ event }) => event.workspaceId,
   },
   middleware: [Session],
   rejects: [Forbidden],

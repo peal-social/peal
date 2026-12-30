@@ -398,6 +398,7 @@ export const ValidatePostPayload = Schema.Struct({
   ).check(Schema.isMinLength(1), Schema.isMaxLength(maxPostParts)),
   targets: Schema.Array(
     Schema.Struct({
+      firstComment: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(maxPostTextLength))),
       options: Schema.optionalKey(TargetOptionsSchema),
       platform: SocialPlatform,
       targetId: Schema.NonEmptyString.check(Schema.isMaxLength(256)),

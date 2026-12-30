@@ -19,9 +19,9 @@ import {
   ProfileDto,
   ProposeAdChange,
   RejectAdChange,
+  RetryTarget,
   ReviewPost,
   RollbackAdChange,
-  SchedulePost,
   TestWebhookDeliveryDto,
   maxValidationDiagnostics,
   requireWorkspaceAccess,
@@ -49,14 +49,16 @@ import {
   AdChangeProposalId,
   MediaAssetId,
   PostId,
+  PostTargetId,
   ProfileId,
   WorkspaceId,
 } from "@peal/shared/Ids";
 import type { SocialPlatform } from "@peal/shared/Platforms";
-import type { PostShape } from "@peal/shared/PostText";
+import type { PostShape, PostTargetValidationIssue } from "@peal/shared/PostText";
 import {
   hasXLink,
   postFormatOf,
+  validatePostFollowUpRules,
   validatePostPart,
   validateTargetOptions,
 } from "@peal/shared/PostText";
@@ -65,7 +67,6 @@ import type { ApiScope } from "@peal/shared/Roles";
 import { roleHasCapability } from "@peal/shared/Roles";
 import type { TargetOptions, UnsentTargetOptions } from "@peal/shared/TargetOptions";
 import { unsentOptionsIn } from "@peal/shared/TargetOptions";
-import { TimeZone } from "@peal/shared/TimeZone";
 import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -528,7 +529,7 @@ type PealClient = (typeof PealApi.Client)["Service"];
 
 /** Everything these calls fail with: what they reject, and what keeps them from being answered. */
 type PostDomainCallError =
-  | Effect.Error<ReturnType<PealClient["ReviewPost"] | PealClient["SchedulePost"]>>
+  | Effect.Error<ReturnType<PealClient["ReviewPost"] | PealClient["RetryTarget"]>>
   | Effect.Error<ReturnType<typeof requireWorkspaceAccess>>;
 
 type DisconnectAdAccountError = Effect.Error<ReturnType<PealClient["DisconnectAdAccount"]>>;
@@ -579,7 +580,18 @@ const mapPostDomainError = (postId: string, error: PostDomainCallError, actionLa
           },
         }),
     ),
-    Match.tag("PostNotEditable", "PostCannotSchedule", () =>
+    Match.tag(
+      "TargetNotFound",
+      () =>
+        new ApiNotFoundError({
+          error: {
+            code: "NOT_FOUND",
+            message: `Target was not found on post "${postId}".`,
+            retryable: false,
+          },
+        }),
+    ),
+    Match.tag("PostNotEditable", "TargetNotRetryable", () =>
       postStateConflict(postId, actionLabel),
     ),
     Match.tag(
@@ -841,29 +853,63 @@ interface PostValidationDiagnostic<P extends string = string> {
   readonly targetId: string;
 }
 
-interface ValidatedPart {
-  readonly hasXLink: boolean;
-  readonly issues: ReturnType<typeof validatePostPart>;
+interface ValidatedTargetParts {
+  readonly issues: readonly PostTargetValidationIssue[];
+  readonly xLinkPartIndices: readonly number[];
 }
 
 /**
- * Checks each part against one platform's rules. Other requests run between two parts, so a long
- * post cannot hold the server.
+ * Checks all parts and optional first comment against one platform's rules, yielding between
+ * parts so a 25-part, 20k-character post cannot starve other requests.
  */
-const validateParts = (
-  platform: SocialPlatform,
-  options: TargetOptions | undefined,
-  parts: (typeof ValidatePostPayload.Type)["parts"],
-): Effect.Effect<readonly ValidatedPart[]> =>
-  Effect.forEach(
-    parts,
-    (part, partIndex) =>
-      Effect.map(Effect.yieldNow, () => ({
-        hasXLink: platform === "x" && hasXLink(part.text),
-        issues: validatePostPart(platform, part.text, part.media ?? [], options, partIndex > 0),
-      })),
-    { concurrency: 1 },
-  );
+const validateTargetParts = (input: {
+  readonly firstComment?: string | undefined;
+  readonly options: TargetOptions | undefined;
+  readonly parts: (typeof ValidatePostPayload.Type)["parts"];
+  readonly platform: SocialPlatform;
+}): Effect.Effect<ValidatedTargetParts> =>
+  Effect.gen(function* () {
+    const normalizedParts = input.parts.map((part) => ({
+      media: part.media ?? [],
+      text: part.text,
+    }));
+    const followUpCheck = validatePostFollowUpRules({
+      firstComment: input.firstComment,
+      options: input.options,
+      parts: normalizedParts,
+      platform: input.platform,
+    });
+    const issues: PostTargetValidationIssue[] = [];
+    const xLinkPartIndices: number[] = [];
+
+    yield* Effect.forEach(
+      normalizedParts,
+      (part, partIndex) =>
+        Effect.map(Effect.yieldNow, () => {
+          if (input.platform === "x" && hasXLink(part.text)) {
+            xLinkPartIndices.push(partIndex);
+          }
+          if (partIndex < followUpCheck.partsToValidateCount) {
+            for (const issue of validatePostPart(
+              input.platform,
+              part.text,
+              part.media,
+              input.options,
+              partIndex > 0,
+            )) {
+              issues.push({ ...issue, partIndex });
+            }
+          }
+        }),
+      { concurrency: 1, discard: true },
+    );
+
+    for (const issue of followUpCheck.issues) {
+      issues.push(issue);
+    }
+
+    return { issues, xLinkPartIndices };
+  });
 
 type ValidatedTarget = (typeof ValidatePostPayload.Type)["targets"][number];
 
@@ -930,7 +976,7 @@ const collectPostValidation = Effect.fn(function* (
   const unsentByPlatform = yield* UnsentOptions;
   const issues: PostValidationDiagnostic<SocialPlatform>[] = [];
   const warnings: PostValidationDiagnostic<SocialPlatform>[] = [];
-  const validatedParts = new Map<string, readonly ValidatedPart[]>();
+  const validatedParts = new Map<string, ValidatedTargetParts>();
   const post: PostShape = {
     mediaTypes: payload.parts[0]?.media?.map(({ contentType }) => contentType),
     partCount: payload.parts.length,
@@ -944,7 +990,7 @@ const collectPostValidation = Effect.fn(function* (
   const duplicateXTargetIds = new Set(xTextKey.length > 0 ? xTargetIds.slice(1) : []);
 
   for (const target of payload.targets) {
-    const { options, platform, targetId } = target;
+    const { firstComment, options, platform, targetId } = target;
     const report = (
       list: PostValidationDiagnostic<SocialPlatform>[],
       partIndex: number,
@@ -968,14 +1014,17 @@ const collectPostValidation = Effect.fn(function* (
     );
     report(warnings, 0, platform === "youtube" ? [YOUTUBE_NEEDS_A_PERSON] : []);
 
-    const rulesKey = `${platform}:${postFormatOf(platform, options) ?? ""}`;
-    const partResults =
-      validatedParts.get(rulesKey) ?? (yield* validateParts(platform, options, payload.parts));
-    validatedParts.set(rulesKey, partResults);
+    const rulesKey = `${platform}:${postFormatOf(platform, options) ?? ""}:${firstComment?.trim() ?? ""}`;
+    const targetValidation =
+      validatedParts.get(rulesKey) ??
+      (yield* validateTargetParts({ firstComment, options, parts: payload.parts, platform }));
+    validatedParts.set(rulesKey, targetValidation);
 
-    for (const [partIndex, result] of partResults.entries()) {
-      report(issues, partIndex, result.issues);
-      report(warnings, partIndex, result.hasXLink ? [X_LINK_COST] : []);
+    for (const issue of targetValidation.issues) {
+      report(issues, issue.partIndex, [issue]);
+    }
+    for (const partIndex of targetValidation.xLinkPartIndices) {
+      report(warnings, partIndex, [X_LINK_COST]);
     }
   }
 
@@ -2679,7 +2728,10 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           }
 
           const isRetryable =
-            (post.status === "failed" || post.status === "partialFailure") &&
+            (post.status === "failed" ||
+              post.status === "partialFailure" ||
+              post.status === "unconfirmed" ||
+              post.status === "publishing") &&
             target.status === "failed";
           if (!isRetryable) {
             return yield* new ApiConflictError({
@@ -2691,13 +2743,11 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             });
           }
 
-          const nowMs = yield* Clock.currentTimeMillis;
           yield* peal
-            .SchedulePost(
-              new SchedulePost({
+            .RetryTarget(
+              new RetryTarget({
                 postId,
-                scheduledAt: DateTime.makeUnsafe(nowMs),
-                timeZone: post.timeZone ?? TimeZone.make("UTC"),
+                targetId: PostTargetId.make(params.targetId),
                 workspaceId: wsId,
               }),
               { headers: request.headers },

@@ -13,7 +13,7 @@ const RESOLVE_HANDLE_URL =
 /** Identity documents are a few hundred bytes, and did:web ones come from any host. */
 const IDENTITY_LOOKUP_POLICY = { maxBytes: 64 * 1024, timeoutMs: 10_000 } as const;
 
-const DidDocumentSchema = Schema.Struct({
+export const DidDocumentSchema = Schema.Struct({
   alsoKnownAs: Schema.optional(Schema.Array(Schema.String)),
   id: Schema.String,
   service: Schema.optional(
@@ -74,7 +74,7 @@ const lookUp = <S extends Schema.Decoder<unknown, never>>(input: {
     return decoded === null ? yield* unavailable : decoded;
   });
 
-const didDocumentUrl = (did: string): string | null => {
+export const didDocumentUrl = (did: string): string | null => {
   if (PLC_DID_RE.test(did)) {
     return `https://plc.directory/${did}`;
   }
@@ -83,7 +83,7 @@ const didDocumentUrl = (did: string): string | null => {
   return webHost === undefined ? null : `https://${webHost}/.well-known/did.json`;
 };
 
-const pdsUrlOf = (document: typeof DidDocumentSchema.Type): URL | null => {
+export const pdsUrlOf = (document: typeof DidDocumentSchema.Type): URL | null => {
   const service = document.service?.find(
     ({ id, type }) =>
       (id === "#atproto_pds" || id === `${document.id}#atproto_pds`) &&

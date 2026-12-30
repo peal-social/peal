@@ -458,6 +458,18 @@ interface PublicReviewDecisionEntry {
   readonly revision: number;
 }
 
+const readCommittedReviewBatch = (
+  committed: CommittedDomain["Service"],
+  reviewBatchId: ReviewBatchId,
+) =>
+  committed.reviewBatch(reviewBatchId).pipe(
+    Effect.map((found) => ({ batch: found, ok: true as const })),
+    Effect.catchCauseIf(
+      (cause) => !Cause.hasInterruptsOnly(cause),
+      () => Effect.succeed({ ok: false as const }),
+    ),
+  );
+
 const formatBatchDecisions = (
   batchDecisions: Extract<ReviewBatchState, { readonly _tag: "Active" }>["decisions"],
   postIds: readonly string[],
@@ -817,15 +829,10 @@ export const PublicVisitorRoutes = HttpRouter.use(
             );
           }
 
-          const batchResult = yield* maybeCommitted.value
-            .reviewBatch(ReviewBatchId.make(reviewBatchId))
-            .pipe(
-              Effect.map((found) => ({ batch: found, ok: true as const })),
-              Effect.catchCauseIf(
-                (cause) => !Cause.hasInterruptsOnly(cause),
-                () => Effect.succeed({ ok: false as const }),
-              ),
-            );
+          const batchResult = yield* readCommittedReviewBatch(
+            maybeCommitted.value,
+            ReviewBatchId.make(reviewBatchId),
+          );
           if (!batchResult.ok) {
             return unavailableResponse(
               "Peal couldn't read this review batch. Try again in a moment.",
@@ -997,15 +1004,10 @@ export const PublicVisitorRoutes = HttpRouter.use(
 
           let liveBatch: ReviewBatchState | null = null;
           if (Option.isSome(maybeCommitted)) {
-            const liveBatchResult = yield* maybeCommitted.value
-              .reviewBatch(ReviewBatchId.make(record.resourceId))
-              .pipe(
-                Effect.map((found) => ({ batch: found, ok: true as const })),
-                Effect.catchCauseIf(
-                  (cause) => !Cause.hasInterruptsOnly(cause),
-                  () => Effect.succeed({ ok: false as const }),
-                ),
-              );
+            const liveBatchResult = yield* readCommittedReviewBatch(
+              maybeCommitted.value,
+              ReviewBatchId.make(record.resourceId),
+            );
             if (!liveBatchResult.ok) {
               return unavailableResponse(
                 "Peal couldn't load this review link right now. Try again in a moment.",

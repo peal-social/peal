@@ -151,10 +151,13 @@ describe("a request about one post", () => {
 
       yield* server.ours.publish("post_new", ["failed", "failed"]);
       const retried = yield* server.retry("post_new");
-      // The first retry sends every account that failed again, so there is nothing left to retry.
+      // Single-target retry resets ONLY tgt_0; tgt_1 remains failed and can be retried independently,
+      // while repeating tgt_0 while it is already pending returns 409 CONFLICT.
+      const repeatFirst = yield* server.retry("post_new", "tgt_0");
       const secondRetry = yield* server.retry("post_new", "tgt_1");
       expect(codeOf(retried)).toBe("200 ok");
-      expect(codeOf(secondRetry)).toBe("409 CONFLICT");
+      expect(codeOf(repeatFirst)).toBe("409 CONFLICT");
+      expect(codeOf(secondRetry)).toBe("200 ok");
     }).pipe(Effect.scoped),
   );
 
@@ -190,10 +193,11 @@ describe("a request about one post", () => {
       for (const id of [...ids, "partial", "failed"]) {
         for (const target of ["tgt_0", "tgt_1", "tgt_none"]) {
           // Asked twice, before the list followed and after: the answer is the same.
-          const early =
-            id === "failed" || (id === "partial" && target === "tgt_1")
-              ? undefined
-              : yield* server.retry(`post_${id}`, target);
+          const isMutableRetry =
+            (id === "failed" && target !== "tgt_none") ||
+            (id === "partial" && target === "tgt_1") ||
+            (id === "publishing" && target === "tgt_0");
+          const early = isMutableRetry ? undefined : yield* server.retry(`post_${id}`, target);
           yield* server.drain;
           const answer = yield* server.retry(`post_${id}`, target);
           if (early !== undefined) {
@@ -210,7 +214,7 @@ describe("a request about one post", () => {
         "draft tgt_1": "409 CONFLICT",
         "draft tgt_none": "404 NOT_FOUND",
         "failed tgt_0": "200 ok",
-        "failed tgt_1": "409 CONFLICT",
+        "failed tgt_1": "200 ok",
         "failed tgt_none": "404 NOT_FOUND",
         "partial tgt_0": "409 TARGET_ALREADY_PUBLISHED",
         "partial tgt_1": "200 ok",
@@ -218,7 +222,7 @@ describe("a request about one post", () => {
         "published tgt_0": "409 TARGET_ALREADY_PUBLISHED",
         "published tgt_1": "409 TARGET_ALREADY_PUBLISHED",
         "published tgt_none": "404 NOT_FOUND",
-        "publishing tgt_0": "409 CONFLICT",
+        "publishing tgt_0": "200 ok",
         "publishing tgt_1": "409 CONFLICT",
         "publishing tgt_none": "404 NOT_FOUND",
         "scheduled tgt_0": "409 CONFLICT",

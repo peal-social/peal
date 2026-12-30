@@ -56,6 +56,8 @@ export interface RecordedPublishDispatch {
   readonly occurredAt?: DateTime.Utc;
   readonly platform?: string;
   readonly postId: string;
+  readonly retryTargetIds?: readonly string[];
+  readonly round?: number;
   readonly socialAccountId?: string;
   readonly subjectId?: string;
   readonly targetId?: string;
@@ -128,6 +130,8 @@ export const makePublishDispatcherMemory = () => {
           ...(args.eventIdentity !== undefined ? { eventIdentity: args.eventIdentity } : {}),
           kind: "enqueueScheduledPublish",
           postId: args.postId,
+          ...(args.retryTargetIds !== undefined ? { retryTargetIds: args.retryTargetIds } : {}),
+          ...(args.round !== undefined ? { round: args.round } : {}),
           workspaceId: args.workspaceId,
         };
         yield* Ref.update(dispatchesRef, (items) => [...items, entry]);

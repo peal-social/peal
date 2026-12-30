@@ -10,6 +10,7 @@ import {
 } from "@peal/domain";
 import {
   AdAccountId,
+  MediaAssetId,
   PostId,
   PostTargetId,
   SocialAccountId,
@@ -626,10 +627,22 @@ describe("Better Auth Enterprise, Stripe Webhooks & Full Background Workers", ()
             workspaceId,
           });
 
+          const entVideoId = MediaAssetId.make("med_ent_tt_video_1");
+          yield* store.saveMediaAsset({
+            byteSize: 2048,
+            contentType: "video/mp4",
+            createdAtIso: DateTime.formatIso(DateTime.makeUnsafe(nowMs)),
+            fileName: "launch.mp4",
+            mediaAssetId: entVideoId,
+            objectKey: `workspaces/${workspaceId}/media/${entVideoId}/launch.mp4`,
+            publicUrl: `https://cdn.peal.example/workspaces/${workspaceId}/media/${entVideoId}/launch.mp4`,
+            workspaceId,
+          });
+
           yield* peal.CreatePost(
             new CreatePost({
               idempotencyKey: "ent_post_key_1",
-              parts: [{ mediaIds: [], text: "Enterprise TikTok launch clip" }],
+              parts: [{ mediaIds: [entVideoId], text: "Enterprise TikTok launch clip" }],
               postId,
               targets: [
                 {

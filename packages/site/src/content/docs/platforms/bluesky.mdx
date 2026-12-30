@@ -52,7 +52,8 @@ Links and hashtags become clickable automatically. You don't need to add any mar
 
 ## Good to know
 
-- Bluesky doesn't report views, so [Analytics](/docs/guides/analytics) shows `0` for that number.
+- Bluesky video uploads request a short-lived Service Auth token from your account's PDS (`com.atproto.server.getServiceAuth`) and upload through Bluesky's video service (`video.bsky.app`) before attaching the processed video blob to your post.
+- Bluesky doesn't report views, so that number stays blank in [Analytics](/docs/guides/analytics).
 - If your account lives on another server, pass its address as `serviceUrl` when you [connect through the API](/docs/api-reference/connections/connect-bluesky-app-password). It has to be the server that hosts the account: Peal checks this, and the handle, in the account's public Bluesky records before it connects.
 
 ## If the server is slow

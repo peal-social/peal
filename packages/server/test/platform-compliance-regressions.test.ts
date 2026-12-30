@@ -29,6 +29,7 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Headers from "effect/http/Headers";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
@@ -38,6 +39,7 @@ import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
 import { makeMetaAdsAdapter } from "../src/adapters/ads/MetaAdsAdapter.ts";
 import { SocialAdapterRegistryLive } from "../src/adapters/Registry.ts";
 import { makeBlueskyAdapter } from "../src/adapters/social/BlueskyAdapter.ts";
@@ -375,6 +377,293 @@ describe("Platform compliance backend regressions", () => {
         )(capturedCreateRecord);
         expect(parsed.record?.labels?.$type).toBe("com.atproto.label.defs#selfLabels");
         expect(parsed.record?.labels?.values?.[0]?.val).toBe("sexual");
+      }),
+  );
+
+  it.effect(
+    "Bluesky video upload mints PDS Service Auth JWT (aud=did:web:<pds-host>, lxm=com.atproto.repo.uploadBlob) and targets video.bsky.app",
+    () =>
+      Effect.gen(function* () {
+        const requests: Array<{
+          readonly authorization: string | undefined;
+          readonly method: string;
+          readonly url: string;
+        }> = [];
+        let capturedRecordBody = "";
+
+        const publicHttp = makeRecordingPublicHttp((url, method, body, headers) => {
+          requests.push({
+            authorization: headers["authorization"],
+            method,
+            url,
+          });
+
+          if (url === "https://cdn.peal.example/media/launch.mp4") {
+            return {
+              body: "fake-mp4-video-bytes",
+              headers: { "content-type": "video/mp4" },
+              status: 200,
+            };
+          }
+
+          if (url.includes("/xrpc/com.atproto.server.getServiceAuth")) {
+            return {
+              body: JSON.stringify({ token: "svc_jwt_bsky_video_123" }),
+              status: 200,
+            };
+          }
+
+          if (url.includes("/xrpc/app.bsky.video.uploadVideo")) {
+            return {
+              body: JSON.stringify({
+                did: "did:plc:video_user",
+                jobId: "job_bsky_vid_1",
+                state: "JOB_STATE_PROCESSING",
+              }),
+              status: 200,
+            };
+          }
+
+          if (url.includes("/xrpc/app.bsky.video.getJobStatus")) {
+            return {
+              body: JSON.stringify({
+                jobStatus: {
+                  blob: {
+                    $type: "blob",
+                    mimeType: "video/mp4",
+                    ref: { $link: "bafkreivideo123" },
+                    size: 20,
+                  },
+                  did: "did:plc:video_user",
+                  jobId: "job_bsky_vid_1",
+                  state: "JOB_STATE_COMPLETED",
+                },
+              }),
+              status: 200,
+            };
+          }
+
+          if (url.includes("/xrpc/com.atproto.repo.createRecord")) {
+            capturedRecordBody = body;
+            return {
+              body: JSON.stringify({
+                cid: "bafyvideo1",
+                uri: "at://did:plc:video_user/app.bsky.feed.post/vid1",
+              }),
+              status: 200,
+            };
+          }
+
+          return { body: "{}", status: 404 };
+        });
+
+        const adapter = makeBlueskyAdapter({
+          apiClient: publicHttp.client,
+          mediaClient: publicHttp.client,
+          uploadClient: publicHttp.client,
+        });
+
+        const publishFiber = yield* Effect.forkChild(
+          adapter.publish({
+            credentials: {
+              accessToken: Redacted.make("pds_access_jwt_abc"),
+              externalAccountId: "did:plc:video_user",
+              handle: "studio.bsky.social",
+              serviceUrl: "https://morel.us-east.host.bsky.network",
+            },
+            media: [
+              {
+                altText: "Product launch clip",
+                byteSize: 20,
+                mimeType: "video/mp4",
+                url: "https://cdn.peal.example/media/launch.mp4",
+              },
+            ],
+            targetOptions: { platform: "bluesky" },
+            text: "Watch our launch clip",
+          }),
+        );
+        yield* TestClock.adjust(Duration.seconds(10));
+        const outcome = yield* Fiber.join(publishFiber);
+
+        expect(outcome.externalPostId).toBe("at://did:plc:video_user/app.bsky.feed.post/vid1");
+
+        const serviceAuthReq = requests.find((request) =>
+          request.url.includes("/xrpc/com.atproto.server.getServiceAuth"),
+        );
+        expect(serviceAuthReq).toBeDefined();
+        const serviceAuthUrl = new URL(serviceAuthReq?.url ?? "https://missing.invalid");
+        expect(serviceAuthUrl.origin).toBe("https://morel.us-east.host.bsky.network");
+        expect(serviceAuthUrl.searchParams.get("aud")).toBe(
+          "did:web:morel.us-east.host.bsky.network",
+        );
+        expect(serviceAuthUrl.searchParams.get("lxm")).toBe("com.atproto.repo.uploadBlob");
+        expect(serviceAuthReq?.authorization).toBe("Bearer pds_access_jwt_abc");
+
+        const uploadReq = requests.find((request) =>
+          request.url.includes("/xrpc/app.bsky.video.uploadVideo"),
+        );
+        expect(uploadReq).toBeDefined();
+        const uploadUrl = new URL(uploadReq?.url ?? "https://missing.invalid");
+        expect(uploadUrl.origin).toBe("https://video.bsky.app");
+        expect(uploadUrl.searchParams.get("did")).toBe("did:plc:video_user");
+        expect(uploadUrl.searchParams.get("name")).toBe("clip.mp4");
+        expect(uploadReq?.authorization).toBe("Bearer svc_jwt_bsky_video_123");
+
+        const statusReq = requests.find((request) =>
+          request.url.includes("/xrpc/app.bsky.video.getJobStatus"),
+        );
+        expect(statusReq).toBeDefined();
+        const statusUrl = new URL(statusReq?.url ?? "https://missing.invalid");
+        expect(statusUrl.origin).toBe("https://video.bsky.app");
+        expect(statusUrl.searchParams.get("jobId")).toBe("job_bsky_vid_1");
+        expect(statusReq?.authorization).toBe("Bearer svc_jwt_bsky_video_123");
+
+        const createReq = requests.find((request) =>
+          request.url.includes("/xrpc/com.atproto.repo.createRecord"),
+        );
+        expect(createReq).toBeDefined();
+        expect(new URL(createReq?.url ?? "https://missing.invalid").origin).toBe(
+          "https://morel.us-east.host.bsky.network",
+        );
+        expect(createReq?.authorization).toBe("Bearer pds_access_jwt_abc");
+        expect(capturedRecordBody).toContain("app.bsky.embed.video");
+        expect(capturedRecordBody).toContain("bafkreivideo123");
+      }),
+  );
+
+  it.effect(
+    "Bluesky video upload resolves real PDS DID from plc.directory when serviceUrl is bsky.social, and recovers from AlreadyExists 409 + blob on JOB_STATE_FAILED",
+    () =>
+      Effect.gen(function* () {
+        const requests: Array<{
+          readonly authorization: string | undefined;
+          readonly url: string;
+        }> = [];
+        let capturedRecordBody = "";
+
+        const publicHttp = makeRecordingPublicHttp((url, _method, body, headers) => {
+          requests.push({ authorization: headers["authorization"], url });
+
+          if (url === "https://cdn.peal.example/media/reused.mp4") {
+            return {
+              body: "fake-mp4-video-bytes",
+              headers: { "content-type": "video/mp4" },
+              status: 200,
+            };
+          }
+
+          if (url === "https://plc.directory/did:plc:entrywayuser123") {
+            return {
+              body: JSON.stringify({
+                id: "did:plc:entrywayuser123",
+                service: [
+                  {
+                    id: "#atproto_pds",
+                    serviceEndpoint: "https://porcini.us-east.host.bsky.network",
+                    type: "AtprotoPersonalDataServer",
+                  },
+                ],
+              }),
+              status: 200,
+            };
+          }
+
+          if (url.includes("/xrpc/com.atproto.server.getServiceAuth")) {
+            return {
+              body: JSON.stringify({ token: "svc_jwt_entryway_999" }),
+              status: 200,
+            };
+          }
+
+          if (url.includes("/xrpc/app.bsky.video.uploadVideo")) {
+            return {
+              body: JSON.stringify({
+                error: "already_exists",
+                jobId: "job_existing_409",
+                message: "Video already processed",
+              }),
+              status: 409,
+            };
+          }
+
+          if (url.includes("/xrpc/app.bsky.video.getJobStatus")) {
+            return {
+              body: JSON.stringify({
+                jobStatus: {
+                  blob: {
+                    $type: "blob",
+                    mimeType: "video/mp4",
+                    ref: { $link: "bafkreiexisting409" },
+                    size: 20,
+                  },
+                  did: "did:plc:entrywayuser123",
+                  jobId: "job_existing_409",
+                  state: "JOB_STATE_FAILED",
+                },
+              }),
+              status: 200,
+            };
+          }
+
+          if (url.includes("/xrpc/com.atproto.repo.createRecord")) {
+            capturedRecordBody = body;
+            return {
+              body: JSON.stringify({
+                cid: "bafyreused409",
+                uri: "at://did:plc:entrywayuser123/app.bsky.feed.post/vid409",
+              }),
+              status: 200,
+            };
+          }
+
+          return { body: "{}", status: 404 };
+        });
+
+        const adapter = makeBlueskyAdapter({
+          apiClient: publicHttp.client,
+          mediaClient: publicHttp.client,
+          uploadClient: publicHttp.client,
+        });
+
+        const publishFiber = yield* Effect.forkChild(
+          adapter.publish({
+            credentials: {
+              accessToken: Redacted.make("entryway_jwt_abc"),
+              externalAccountId: "did:plc:entrywayuser123",
+              handle: "default.bsky.social",
+              serviceUrl: "https://bsky.social",
+            },
+            media: [
+              {
+                byteSize: 20,
+                mimeType: "video/mp4",
+                url: "https://cdn.peal.example/media/reused.mp4",
+              },
+            ],
+            targetOptions: { platform: "bluesky" },
+            text: "Reused launch clip",
+          }),
+        );
+        yield* TestClock.adjust(Duration.seconds(10));
+        const outcome = yield* Fiber.join(publishFiber);
+
+        expect(outcome.externalPostId).toBe(
+          "at://did:plc:entrywayuser123/app.bsky.feed.post/vid409",
+        );
+        const serviceAuthReq = requests.find((request) =>
+          request.url.includes("/xrpc/com.atproto.server.getServiceAuth"),
+        );
+        const serviceAuthUrl = new URL(serviceAuthReq?.url ?? "https://missing.invalid");
+        expect(serviceAuthUrl.searchParams.get("aud")).toBe(
+          "did:web:porcini.us-east.host.bsky.network",
+        );
+        expect(
+          requests.some((request) =>
+            request.url.includes("/xrpc/app.bsky.video.getJobStatus?jobId=job_existing_409"),
+          ),
+        ).toBe(true);
+        expect(capturedRecordBody).toContain("bafkreiexisting409");
       }),
   );
 

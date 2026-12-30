@@ -57,7 +57,7 @@ import {
 } from "@peal/shared/Ids";
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import { MediaType } from "@peal/shared/Platforms";
-import { platformRules } from "@peal/shared/PostText";
+import { rulesFor } from "@peal/shared/PostText";
 import type { XBillingMode } from "@peal/shared/Pricing";
 import { effectiveMonthlyXUsage } from "@peal/shared/Pricing";
 import type { WorkspaceRole } from "@peal/shared/Roles";
@@ -1818,17 +1818,24 @@ const buildXOverrideParts = (input: {
 const resolveTargetFirstComment = (
   platform: SocialPlatform,
   {
+    options,
     socialAccountId,
     targetFirstComments,
     trimmedFirstComment,
     usedFallbackConnection,
   }: {
+    readonly options?: TargetOptions | undefined;
     readonly socialAccountId: string;
     readonly targetFirstComments: readonly TargetFirstComment[] | undefined;
     readonly trimmedFirstComment: string;
     readonly usedFallbackConnection: boolean;
   },
 ): string | undefined => {
+  const followUps = rulesFor(platform, options).followUps;
+  if (followUps === undefined) {
+    return undefined;
+  }
+
   if (targetFirstComments !== undefined && Array.isReadonlyArrayNonEmpty(targetFirstComments)) {
     return firstCommentForTarget(
       platform,
@@ -1838,7 +1845,7 @@ const resolveTargetFirstComment = (
     );
   }
 
-  return trimmedFirstComment.length > 0 && platformRules[platform].followUps?.kind === "comment"
+  return trimmedFirstComment.length > 0 && followUps.kind === "comment"
     ? trimmedFirstComment
     : undefined;
 };
@@ -1847,6 +1854,7 @@ const resolveTargetOverrideParts = (input: {
   readonly accountId: string;
   readonly altTextField: { readonly altTextByMediaId?: Readonly<Record<string, string>> };
   readonly hasSelfReply: boolean;
+  readonly options?: TargetOptions | undefined;
   readonly platform: SocialPlatform;
   readonly preservedParts?: PreservedPostParts | undefined;
   readonly primaryPart: {
@@ -1876,18 +1884,14 @@ const resolveTargetOverrideParts = (input: {
     return buildXOverrideParts(input);
   }
 
-  if (
-    platformRules[input.platform].followUps?.kind === "comment" &&
-    input.hasSelfReply &&
-    input.targetFirstComment === undefined
-  ) {
+  if (input.hasSelfReply && rulesFor(input.platform, input.options).followUps?.kind !== "thread") {
     return [input.primaryPart];
   }
 
   return undefined;
 };
 
-const buildPostPartsAndTargets = (input: {
+export const buildPostPartsAndTargets = (input: {
   readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
   readonly connections: readonly SampleConnection[];
   readonly existingTargetIdByKey?: Readonly<Record<string, string>> | undefined;
@@ -1940,6 +1944,7 @@ const buildPostPartsAndTargets = (input: {
         usedFallbackConnection,
       });
       const targetFirstComment = resolveTargetFirstComment(platform, {
+        options,
         socialAccountId: accountId,
         targetFirstComments: input.targetFirstComments,
         trimmedFirstComment,
@@ -1950,6 +1955,7 @@ const buildPostPartsAndTargets = (input: {
         accountId,
         altTextField,
         hasSelfReply: parts.length > 1,
+        options,
         platform,
         primaryPart,
         safeMediaIds,

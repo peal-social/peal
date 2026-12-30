@@ -1666,27 +1666,43 @@ describe("OPUS-FIX-3: Publishing target identity, final-attempt settlement, adap
         );
 
         const nowMs = yield* Clock.currentTimeMillis;
-        for (const pId of [laterPartPostId, octetPostId]) {
-          yield* peal.SchedulePost(
+
+        // Case 1 is now rejected synchronously on SchedulePost with HTTP 422 PostValidationFailed
+        const laterPartScheduleResult = yield* peal
+          .SchedulePost(
             new SchedulePost({
-              postId: pId,
+              postId: laterPartPostId,
               scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
               timeZone: TimeZone.make("UTC"),
               workspaceId: wsId,
             }),
             { headers: ownerHeaders },
-          );
-          yield* waitForPendingJob(harness.runtime, publishJobId(wsId, pId).id);
+          )
+          .pipe(Effect.result);
+        expect(Result.isFailure(laterPartScheduleResult)).toBe(true);
+        if (Result.isFailure(laterPartScheduleResult)) {
+          expect(laterPartScheduleResult.failure._tag).toBe("PostValidationFailed");
         }
 
+        yield* peal.SchedulePost(
+          new SchedulePost({
+            postId: octetPostId,
+            scheduledAt: DateTime.makeUnsafe(nowMs - 1_000),
+            timeZone: TimeZone.make("UTC"),
+            workspaceId: wsId,
+          }),
+          { headers: ownerHeaders },
+        );
+        yield* waitForPendingJob(harness.runtime, publishJobId(wsId, octetPostId).id);
+
         const summary = yield* runPostDispatchOnce(10);
-        expect(summary.failedTargets).toBe(2);
+        expect(summary.failedTargets).toBe(1);
         expect(summary.publishedTargets).toBe(0);
         expect(publishCalls).toBe(0);
 
         yield* harness.runtime.control.drain;
         const view = yield* peal.WorkspacePosts.get(wsId, { headers: ownerHeaders });
-        expect(view?.posts[laterPartPostId]?.status).toBe("failed");
+        expect(view?.posts[laterPartPostId]?.status).toBe("draft");
         expect(view?.posts[octetPostId]?.status).toBe("failed");
 
         // Case 3: /v1/media/from-url rejects unsupported MIME and unknown extension, infers .jpg

@@ -7,6 +7,7 @@ import {
   CreatePost,
   CreateWorkspace,
   PealApi,
+  RetryTarget,
   SchedulePost,
   UpdatePost,
 } from "@peal/domain";
@@ -72,6 +73,7 @@ type TargetShape = "a" | "ab";
 
 type AdapterMode =
   | "ok"
+  | "ok_with_warning"
   | "rate_limited"
   | "network_error"
   | "content_rejected"
@@ -95,6 +97,7 @@ type Act =
       readonly textKind: TextKind;
     }
   | { readonly op: "reschedulePost"; readonly postId: string }
+  | { readonly op: "retryTarget"; readonly postId: string; readonly target: "a" | "b" }
   | { readonly account: AccountKey; readonly mode: AdapterMode; readonly op: "setAdapterMode" }
   | { readonly deltaMs: number; readonly op: "advanceTime" };
 
@@ -133,6 +136,12 @@ const ReplySchema = Schema.Union([
     postId: Schema.String,
   }),
   Schema.Struct({
+    accepted: Schema.Boolean,
+    kind: Schema.Literal("retryTarget"),
+    postId: Schema.String,
+    target: Schema.Literals(["a", "b"]),
+  }),
+  Schema.Struct({
     account: Schema.Literals(["soc_a", "soc_b"]),
     kind: Schema.Literal("mode"),
     mode: Schema.String,
@@ -146,6 +155,7 @@ const ReplySchema = Schema.Union([
 interface PublishLogEntry {
   readonly accountId: AccountKey;
   readonly atMs: number;
+  readonly hasWarning?: boolean;
   readonly outcome: "published" | SocialAdapterErrorKind;
   readonly seq: number;
   readonly text: string;
@@ -162,6 +172,7 @@ interface JobSnap {
 interface PostSnap {
   readonly status: string;
   readonly targetAccounts: readonly AccountKey[];
+  readonly targetStatuses: Readonly<Partial<Record<"a" | "b", string>>>;
   readonly text: string;
 }
 
@@ -173,6 +184,7 @@ interface Snap {
   readonly posts: Readonly<Record<string, PostSnap>>;
   readonly publishLog: readonly PublishLogEntry[];
   readonly unconfirmedAlertCount: number;
+  readonly warningAlertCount: number;
 }
 
 interface State {
@@ -397,10 +409,12 @@ const makeFakeSocialAdapterRegistry = (input: {
         const atMs = input.getNowMs();
         const seq = input.nextSeq();
 
-        if (mode === "ok" || mode === "slow_ok") {
+        if (mode === "ok" || mode === "ok_with_warning" || mode === "slow_ok") {
+          const hasWarning = mode === "ok_with_warning";
           input.publishLog.push({
             accountId,
             atMs,
+            ...(hasWarning ? { hasWarning: true } : {}),
             outcome: "published",
             seq,
             text: pub.text,
@@ -413,7 +427,7 @@ const makeFakeSocialAdapterRegistry = (input: {
             permalink: `https://social.tear.example/${accountId}/${String(seq)}`,
             platform,
             threadIds: [],
-            warnings: [],
+            warnings: hasWarning ? ["Optional first comment failed on platform"] : [],
           };
         }
 
@@ -662,6 +676,33 @@ const runActionOnScheduler = (app: WorkerApp, action: Act): Promise<typeof Reply
     });
   }
 
+  if (action.op === "retryTarget") {
+    const eff = Effect.gen(function* () {
+      const peal = yield* PealApi.Client;
+      const outcome = yield* peal
+        .RetryTarget(
+          new RetryTarget({
+            postId: PostId.make(action.postId),
+            targetId: PostTargetId.make(`tgt_${action.postId}_${action.target}`),
+            workspaceId: WORKSPACE_ID,
+          }),
+          { headers: app.ownerHeaders },
+        )
+        .pipe(Effect.result);
+
+      return {
+        accepted: Result.isSuccess(outcome),
+        kind: "retryTarget" as const,
+        postId: action.postId,
+        target: action.target,
+      };
+    });
+
+    return app.sched.run(eff.pipe(Effect.provide(app.services)), {
+      label: `retryTarget:${action.postId}:${action.target}`,
+    });
+  }
+
   const eff = Effect.gen(function* () {
     const peal = yield* PealApi.Client;
     const nowMs = app.sched.runtime.clock.currentTimeMillisUnsafe();
@@ -735,9 +776,17 @@ const readSnapshot = (app: WorkerApp): Effect.Effect<Snap, never, AppServices> =
         const targetAccounts: AccountKey[] = (summary.targets ?? []).map((spec) =>
           spec.socialAccountId === ACCOUNT_A ? "soc_a" : "soc_b",
         );
+        const targetStatuses: Partial<Record<"a" | "b", string>> = {};
+        for (const spec of summary.targets ?? []) {
+          const slot = spec.socialAccountId === ACCOUNT_A ? "a" : "b";
+          if (spec.status !== undefined) {
+            targetStatuses[slot] = spec.status;
+          }
+        }
         posts[postId] = {
           status: summary.status,
           targetAccounts,
+          targetStatuses,
           text: summary.parts?.[0]?.text ?? summary.previewText,
         };
       }
@@ -755,6 +804,10 @@ const readSnapshot = (app: WorkerApp): Effect.Effect<Snap, never, AppServices> =
         entry.email.failures.some((failure) => failure.unconfirmed),
     ).length;
 
+    const warningAlertCount = sentEmails.filter(
+      (entry) => entry.to === OWNER_EMAIL && entry.email.kind === "postPublishWarnings",
+    ).length;
+
     return {
       adapterModes: { soc_a: app.adapterModes.soc_a, soc_b: app.adapterModes.soc_b },
       connectionStatuses,
@@ -763,6 +816,7 @@ const readSnapshot = (app: WorkerApp): Effect.Effect<Snap, never, AppServices> =
       posts,
       publishLog: [...app.publishLog],
       unconfirmedAlertCount,
+      warningAlertCount,
     };
   });
 
@@ -1003,6 +1057,7 @@ const workerHost = host<WorkerApp, Act, typeof ReplySchema.Type, Snap>({
         posts: {},
         publishLog: [],
         unconfirmedAlertCount: 0,
+        warningAlertCount: 0,
       },
     };
     await refreshSnapshot(app);
@@ -1236,6 +1291,21 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
         "needsReconnect",
       );
     }
+
+    // 8. Any settled publish with warnings must alert the workspace owner (never silent green).
+    const hasSettledWarningPublish = snap.publishLog.some(
+      (entry) => entry.outcome === "published" && entry.hasWarning === true,
+    );
+    if (
+      hasSettledWarningPublish &&
+      Object.values(snap.posts).every((post) => post.status !== "publishing")
+    ) {
+      assert(
+        snap.warningAlertCount >= 1,
+        "warning-publish-alerts-owner",
+        "Published target with warnings settled without sending owner warning alert email",
+      );
+    }
   },
   choices(world): Choice<Act>[] {
     const snap = world.snapshots.worker;
@@ -1253,6 +1323,7 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
       choice<Act>({ deltaMs: 35_000, op: "advanceTime" }, 2),
       choice<Act>({ deltaMs: 65_000, op: "advanceTime" }),
       choice<Act>({ account: "soc_a", mode: "ok", op: "setAdapterMode" }, 2),
+      choice<Act>({ account: "soc_a", mode: "ok_with_warning", op: "setAdapterMode" }, 2),
       choice<Act>({ account: "soc_a", mode: "rate_limited", op: "setAdapterMode" }, 2),
       choice<Act>({ account: "soc_a", mode: "network_error", op: "setAdapterMode" }),
       choice<Act>({ account: "soc_a", mode: "content_rejected", op: "setAdapterMode" }),
@@ -1260,6 +1331,7 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
       choice<Act>({ account: "soc_a", mode: "slow_ok", op: "setAdapterMode" }, 2),
       choice<Act>({ account: "soc_a", mode: "slow_rate_limited", op: "setAdapterMode" }),
       choice<Act>({ account: "soc_b", mode: "ok", op: "setAdapterMode" }, 2),
+      choice<Act>({ account: "soc_b", mode: "ok_with_warning", op: "setAdapterMode" }, 2),
       choice<Act>({ account: "soc_b", mode: "rate_limited", op: "setAdapterMode" }, 2),
       choice<Act>({ account: "soc_b", mode: "network_error", op: "setAdapterMode" }),
       choice<Act>({ account: "soc_b", mode: "content_rejected", op: "setAdapterMode" }),
@@ -1308,6 +1380,19 @@ export default test<Act, State, { readonly worker: typeof workerHost }>({
       }
       if (post.status === "draft" || post.status === "failed" || post.status === "partialFailure") {
         list.push(choice<Act>({ op: "reschedulePost", postId }, 2));
+      }
+      if (
+        post.status === "failed" ||
+        post.status === "partialFailure" ||
+        post.status === "unconfirmed" ||
+        post.status === "publishing"
+      ) {
+        if (post.targetStatuses.a === "failed") {
+          list.push(choice<Act>({ op: "retryTarget", postId, target: "a" }, 3));
+        }
+        if (post.targetStatuses.b === "failed") {
+          list.push(choice<Act>({ op: "retryTarget", postId, target: "b" }, 3));
+        }
       }
     }
 

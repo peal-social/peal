@@ -2,7 +2,7 @@ import * as Domain from "@alchemy.run/domain";
 import type { Any as AnyAggregate, ClientImpl } from "@alchemy.run/domain/Aggregate";
 import { predict, targetOf } from "@alchemy.run/domain/Aggregate";
 import { Internals } from "@alchemy.run/domain/Model";
-import type { Actor } from "@peal/domain";
+import type { Actor, PostValidationIssue } from "@peal/domain";
 import {
   ApproveAdChange,
   CreatePost,
@@ -22,20 +22,26 @@ import {
   PostOptionNotSent,
   PostState,
   PostStatus,
+  PostValidationFailed,
   REDACTED_WEBHOOK_SECRET_PREFIX,
   RecordReviewDecision,
   RegisterWebhookEndpoint,
   requireHumanOwner,
   requireInteractiveHumanOwner,
   requireReviewAccess,
+  requiresHumanApprovalForTargets,
   requireWorkspaceAccess,
   ReviewBatchState,
   RollbackAdChange,
+  SchedulePost,
   UpdatePost,
   WorkspacePosts,
   WorkspacePostsFull,
   WorkspaceState,
 } from "@peal/domain";
+import { MediaType } from "@peal/shared/Platforms";
+import type { MediaAttachmentMeta } from "@peal/shared/PostText";
+import { validatePostForTarget, validateTargetOptions } from "@peal/shared/PostText";
 import type { UnsentTargetOptions } from "@peal/shared/TargetOptions";
 import { unsentOptionsIn } from "@peal/shared/TargetOptions";
 import * as Array from "effect/Array";
@@ -49,7 +55,8 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
-import { sha256Hex } from "../db/OperationalStore.ts";
+import type { MediaAssetRecord } from "../db/OperationalStore.ts";
+import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import { validateOutboundUrl } from "../outbound/PublicHttp.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 import { UnsentOptions } from "./UnsentOptions.ts";
@@ -78,8 +85,11 @@ const isRecordReviewDecision = Schema.is(RecordReviewDecision);
 const isReviewBatchState = Schema.is(ReviewBatchState);
 const isCreatePost = Schema.is(CreatePost);
 const isRegisterWebhookEndpoint = Schema.is(RegisterWebhookEndpoint);
+const isSchedulePost = Schema.is(SchedulePost);
 const isUpdatePost = Schema.is(UpdatePost);
 const isPostState = Schema.is(PostState);
+const isMediaType = Schema.is(MediaType);
+const maxScheduledValidationIssues = 50;
 const utf8Encoder = new TextEncoder();
 
 /**
@@ -472,6 +482,270 @@ const requirePublishablePost = (
     }
   });
 
+interface ResolvedPartMediaForValidation {
+  readonly hasUnresolvedMedia: boolean;
+  readonly media: readonly MediaAttachmentMeta[];
+}
+
+const resolvePartMediaForValidation = (
+  part: {
+    readonly altTextByMediaId?: Readonly<Record<string, string>> | undefined;
+    readonly mediaIds: readonly string[];
+  },
+  assetsById: ReadonlyMap<string, MediaAssetRecord>,
+): ResolvedPartMediaForValidation => {
+  const media: MediaAttachmentMeta[] = [];
+  let hasUnresolvedMedia = false;
+
+  for (const mediaId of part.mediaIds) {
+    const asset = assetsById.get(mediaId);
+    if (asset === undefined) {
+      hasUnresolvedMedia = true;
+      continue;
+    }
+    if (!isMediaType(asset.contentType)) {
+      continue;
+    }
+    const trimmedAlt = part.altTextByMediaId?.[mediaId]?.trim();
+    media.push({
+      ...(trimmedAlt !== undefined && trimmedAlt.length > 0 ? { altText: trimmedAlt } : {}),
+      byteSize: asset.byteSize,
+      contentType: asset.contentType,
+    });
+  }
+
+  return { hasUnresolvedMedia, media };
+};
+
+type ExistingPostState = Extract<PostState, { readonly _tag: "Existing" }>;
+
+const isSchedulablePostStatus = (status: PostStatus): boolean =>
+  status !== "cancelled" &&
+  status !== "published" &&
+  status !== "publishing" &&
+  status !== "unconfirmed";
+
+const loadSchedulablePostForValidation = (
+  client: ClientImpl,
+  command: SchedulePost,
+): Effect.Effect<ExistingPostState | undefined> =>
+  Effect.gen(function* () {
+    const maybeActor = yield* Effect.serviceOption(CurrentActor);
+    if (Option.isNone(maybeActor)) {
+      return undefined;
+    }
+
+    const maybeAccess = yield* requireWorkspaceAccess(
+      command.workspaceId,
+      "workspace:publish",
+      "workspace:publish",
+    ).pipe(Effect.provideService(CurrentActor, maybeActor.value), Effect.option);
+    if (Option.isNone(maybeAccess)) {
+      return undefined;
+    }
+
+    const state = yield* client.get(command.postId);
+    if (
+      !isPostState(state) ||
+      state._tag !== "Existing" ||
+      state.workspaceId !== command.workspaceId ||
+      !isSchedulablePostStatus(state.status)
+    ) {
+      return undefined;
+    }
+
+    if (command.revision !== undefined && command.revision !== state.revision) {
+      return undefined;
+    }
+
+    const isHumanSession =
+      maybeActor.value._tag === "Member" && maybeActor.value.via._tag === "Session";
+    const approvedByHuman =
+      state.approvedByHuman || (command.revision !== undefined && isHumanSession);
+
+    return !approvedByHuman && requiresHumanApprovalForTargets(state.targets) ? undefined : state;
+  });
+
+const effectivePartsOf = (
+  state: ExistingPostState,
+  target: ExistingPostState["targets"][string],
+) =>
+  target.spec.overrideParts !== undefined &&
+  Array.isReadonlyArrayNonEmpty(target.spec.overrideParts)
+    ? target.spec.overrideParts
+    : state.parts;
+
+const loadPostMediaAssets = (
+  maybeLayerStore: Option.Option<OperationalStore["Service"]>,
+  input: {
+    readonly activeTargets: readonly ExistingPostState["targets"][string][];
+    readonly state: ExistingPostState;
+    readonly workspaceId: string;
+  },
+): Effect.Effect<ReadonlyMap<string, MediaAssetRecord>> =>
+  Effect.gen(function* () {
+    const uniqueMediaIds = new Set<string>();
+    for (const target of input.activeTargets) {
+      for (const part of effectivePartsOf(input.state, target)) {
+        for (const mediaId of part.mediaIds) {
+          uniqueMediaIds.add(mediaId);
+        }
+      }
+    }
+
+    const assetsById = new Map<string, MediaAssetRecord>();
+    if (uniqueMediaIds.size === 0) {
+      return assetsById;
+    }
+
+    const maybeCallStore = yield* Effect.serviceOption(OperationalStore);
+    const maybeStore = Option.isSome(maybeCallStore) ? maybeCallStore : maybeLayerStore;
+    if (Option.isNone(maybeStore)) {
+      return assetsById;
+    }
+
+    const loadedAssets = yield* maybeStore.value
+      .listMediaAssetsByIds(input.workspaceId, [...uniqueMediaIds])
+      .pipe(
+        Effect.catch((error) =>
+          Effect.logWarning(
+            `SchedulePost media lookup unavailable for ${input.workspaceId}: ${error.message}`,
+          ).pipe(Effect.as([] as readonly MediaAssetRecord[])),
+        ),
+      );
+    for (const asset of loadedAssets) {
+      assetsById.set(asset.mediaAssetId, asset);
+    }
+
+    return assetsById;
+  });
+
+const collectScheduledTargetIssues = (input: {
+  readonly assetsById: ReadonlyMap<string, MediaAssetRecord>;
+  readonly seenXTextKeys: Set<string>;
+  readonly state: ExistingPostState;
+  readonly target: ExistingPostState["targets"][string];
+}): readonly PostValidationIssue[] => {
+  const { assetsById, seenXTextKeys, state, target } = input;
+  const { firstComment, options, platform, targetId } = target.spec;
+  const effectiveParts = effectivePartsOf(state, target);
+  const issues: PostValidationIssue[] = [];
+
+  if (platform === "x") {
+    const xTextKey = effectiveParts.map((part) => part.text.trim()).join("\n");
+    if (xTextKey.length > 0 && seenXTextKeys.has(xTextKey)) {
+      issues.push({
+        code: "X_CROSS_ACCOUNT_DUPLICATE",
+        message:
+          "Multiple X targets share identical copy. X Automation Rules prohibit posting identical content across multiple X accounts; tailor each X target's copy.",
+        partIndex: 0,
+        platform,
+        targetId,
+      });
+    } else if (xTextKey.length > 0) {
+      seenXTextKeys.add(xTextKey);
+    }
+  }
+
+  const resolvedParts = effectiveParts.map((part) => ({
+    ...resolvePartMediaForValidation(part, assetsById),
+    rawMediaCount: part.mediaIds.length,
+    text: part.text,
+  }));
+  const primaryMedia = resolvedParts[0];
+  const mediaTypes =
+    primaryMedia !== undefined && !primaryMedia.hasUnresolvedMedia
+      ? primaryMedia.media.map((item) => item.contentType)
+      : undefined;
+
+  for (const optionIssue of validateTargetOptions(options, {
+    mediaTypes,
+    partCount: effectiveParts.length,
+    text: effectiveParts[0]?.text,
+  })) {
+    issues.push({
+      code: optionIssue.code,
+      message: optionIssue.message,
+      partIndex: 0,
+      platform,
+      targetId,
+    });
+  }
+
+  const targetIssues = validatePostForTarget({
+    firstComment,
+    options,
+    parts: resolvedParts.map(({ media, text }) => ({ media, text })),
+    platform,
+  });
+
+  for (const issue of targetIssues) {
+    const part = resolvedParts[issue.partIndex];
+    const skipUnresolvedMediaRequired =
+      issue.code === "media_required" &&
+      part !== undefined &&
+      part.rawMediaCount > 0 &&
+      part.hasUnresolvedMedia;
+    if (!skipUnresolvedMediaRequired) {
+      issues.push({
+        code: issue.code,
+        message: issue.message,
+        partIndex: issue.partIndex,
+        platform,
+        targetId,
+      });
+    }
+  }
+
+  return issues;
+};
+
+/**
+ * Validates every non-published target against platform text, media, follow-up, and target-option
+ * rules before `SchedulePost` commits, returning HTTP 422 (`PostValidationFailed`) while keeping
+ * `Post.aggregate.ts` under the Z3 path limit.
+ */
+const requireValidScheduledPost = (
+  maybeLayerStore: Option.Option<OperationalStore["Service"]>,
+  client: ClientImpl,
+  command: Command,
+): Effect.Effect<void, PostValidationFailed> =>
+  Effect.gen(function* () {
+    if (!isSchedulePost(command)) {
+      return;
+    }
+
+    const state = yield* loadSchedulablePostForValidation(client, command);
+    if (state === undefined) {
+      return;
+    }
+
+    const activeTargets = Object.values(state.targets).filter(
+      (target) => target.status !== "published" && target.status !== "cancelled",
+    );
+    if (Array.isReadonlyArrayEmpty(activeTargets)) {
+      return;
+    }
+
+    const assetsById = yield* loadPostMediaAssets(maybeLayerStore, {
+      activeTargets,
+      state,
+      workspaceId: command.workspaceId,
+    });
+
+    const seenXTextKeys = new Set<string>();
+    const issues = activeTargets.flatMap((target) =>
+      collectScheduledTargetIssues({ assetsById, seenXTextKeys, state, target }),
+    );
+    const [firstIssue] = issues;
+    if (firstIssue !== undefined) {
+      return yield* new PostValidationFailed({
+        issues: issues.slice(0, maxScheduledValidationIssues),
+        reason: firstIssue.message,
+      });
+    }
+  });
+
 const mayRegisterWebhook = (command: RegisterWebhookEndpoint): Effect.Effect<boolean> =>
   Effect.gen(function* () {
     const maybeActor = yield* Effect.serviceOption(CurrentActor);
@@ -505,6 +779,7 @@ const requireValidWebhookUrl = (command: Command): Effect.Effect<void, Forbidden
 
 const guardClient = (
   unsentByPlatform: UnsentTargetOptions,
+  maybeStore: Option.Option<OperationalStore["Service"]>,
   readReviewBatch: ReadReviewBatch,
   readView: ReadView,
   client: ClientImpl,
@@ -512,6 +787,7 @@ const guardClient = (
   ...client,
   send: (command, options) =>
     requirePublishablePost(unsentByPlatform, readView, client, command).pipe(
+      Effect.andThen(requireValidScheduledPost(maybeStore, client, command)),
       Effect.andThen(requireValidWebhookUrl(command)),
       Effect.andThen(requireRoomInList(readView, command)),
       Effect.andThen(redactWebhookRegistration(command)),
@@ -533,6 +809,7 @@ export const CommandGuardLive: Layer.Layer<Internals, never, Internals> = Layer.
   Effect.gen(function* () {
     const internals = yield* Internals;
     const unsentByPlatform = yield* UnsentOptions;
+    const maybeStore = yield* Effect.serviceOption(OperationalStore);
     const readReviewBatch: ReadReviewBatch = (id) =>
       internals.commands.get(CreateReviewBatch.tag)?.get(id) ??
       Effect.die("The model hosts no review batches");
@@ -544,7 +821,10 @@ export const CommandGuardLive: Layer.Layer<Internals, never, Internals> = Layer.
       commands: new Map(
         [...internals.commands].map(
           ([tag, client]) =>
-            [tag, guardClient(unsentByPlatform, readReviewBatch, readView, client)] as const,
+            [
+              tag,
+              guardClient(unsentByPlatform, maybeStore, readReviewBatch, readView, client),
+            ] as const,
         ),
       ),
     };

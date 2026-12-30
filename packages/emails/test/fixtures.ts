@@ -83,6 +83,20 @@ export const emailFixtures = {
     postUrl: `${appUrl}/ws_1/publish/post_1`,
     workspaceName,
   },
+  postPublishWarnings: {
+    kind: "postPublishWarnings",
+    postPreview: "New roast, out today",
+    postUrl: `${appUrl}/ws_1/publish/post_1`,
+    targets: [
+      {
+        platform: "linkedin",
+        warnings: [
+          "First comment not posted. Reconnect this account to allow Peal to post comments.",
+        ],
+      },
+    ],
+    workspaceName,
+  },
   reviewBatchReady: {
     batchTitle: "Week of December 28",
     kind: "reviewBatchReady",

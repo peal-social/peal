@@ -33,12 +33,22 @@ export const LiveVerificationState = Schema.Literals([
 ]);
 export type LiveVerificationState = typeof LiveVerificationState.Type;
 
+/** Maximum target warnings persisted on a post outcome and emitted in webhooks. */
+export const maxTargetWarnings = 10;
+
+/** Maximum length of a single target warning, in UTF-16 code units. */
+export const maxTargetWarningLength = 500;
+
+/** Maximum length of a target failure reason persisted in domain views, in UTF-16 code units. */
+export const maxTargetFailureReasonLength = 2000;
+
 export const FinishedWebhookTarget = Schema.Struct({
   ...WebhookTarget.fields,
   failureReason: Schema.NullOr(Schema.String),
   liveVerification: LiveVerificationState,
   permalink: Schema.NullOr(Schema.String),
   status: Schema.Literals(["published", "failed", "unconfirmed", "cancelled"]),
+  warnings: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type FinishedWebhookTarget = typeof FinishedWebhookTarget.Type;
 

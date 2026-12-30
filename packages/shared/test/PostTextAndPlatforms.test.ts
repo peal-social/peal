@@ -12,6 +12,7 @@ import {
   measureText,
   platformRules,
   rulesFor,
+  validatePostForTarget,
   validatePostPart,
   weightedLinkLength,
 } from "../src/PostText.ts";
@@ -167,5 +168,94 @@ describe("8 social platforms", () => {
         { byteSize: MAX_URL_PULL_VIDEO_BYTES + 1, contentType: "video/mp4" },
       ]).map((issue) => issue.code),
     ).toContain("media_byte_size_out_of_range");
+  });
+
+  it("defines Threads thread follow-ups and enforces unified validatePostForTarget rules", () => {
+    expect(platformRules.threads.followUps).toEqual({ kind: "thread", maximum: 24 });
+
+    // Over-limit X tweet
+    const longTweet = validatePostForTarget({
+      parts: [{ media: [], text: "a".repeat(300) }],
+      platform: "x",
+    });
+    expect(longTweet.map((issue) => issue.code)).toEqual(["text_too_long"]);
+
+    // Text-only Instagram requires media
+    const textOnlyInstagram = validatePostForTarget({
+      parts: [{ media: [], text: "Hello Instagram" }],
+      platform: "instagram",
+    });
+    expect(textOnlyInstagram.map((issue) => issue.code)).toEqual(["media_required"]);
+
+    // 3-part LinkedIn rejects unsupported 3rd+ part
+    const threePartLinkedIn = validatePostForTarget({
+      parts: [
+        { media: [], text: "Main update" },
+        { media: [], text: "First comment" },
+        { media: [], text: "Unsupported third part" },
+      ],
+      platform: "linkedin",
+    });
+    expect(threePartLinkedIn).toEqual([
+      expect.objectContaining({ code: "too_many_follow_ups", partIndex: 2 }),
+    ]);
+
+    // Explicit firstComment + extra parts conflict on comment-only networks
+    const conflictLinkedIn = validatePostForTarget({
+      firstComment: "Explicit comment",
+      parts: [
+        { media: [], text: "Main update" },
+        { media: [], text: "Extra part" },
+      ],
+      platform: "linkedin",
+    });
+    expect(conflictLinkedIn.map((issue) => issue.code)).toContain(
+      "first_comment_conflicts_with_extra_parts",
+    );
+
+    // Platforms without follow-ups reject extra parts and first comments
+    const twoPartTikTok = validatePostForTarget({
+      parts: [
+        { media: [{ byteSize: 1024, contentType: "video/mp4" }], text: "Main clip" },
+        { media: [], text: "Follow-up" },
+      ],
+      platform: "tiktok",
+    });
+    expect(twoPartTikTok.map((issue) => issue.code)).toEqual(["follow_up_not_supported"]);
+
+    // Threads 2-part text thread passes; follow-up media is rejected consistently with worker
+    expect(
+      validatePostForTarget({
+        parts: [
+          { media: [], text: "Root thread post" },
+          { media: [], text: "Reply 2/2" },
+        ],
+        platform: "threads",
+      }),
+    ).toEqual([]);
+
+    const followUpMediaX = validatePostForTarget({
+      parts: [
+        { media: [], text: "Root tweet" },
+        { media: [{ byteSize: 10_000, contentType: "image/jpeg" }], text: "Reply with image" },
+      ],
+      platform: "x",
+    });
+    expect(followUpMediaX.map((issue) => issue.code)).toContain("follow_up_media_not_supported");
+
+    // First comments validate length when non-empty and skip validation when empty/blank
+    expect(
+      validatePostForTarget({
+        firstComment: "   ",
+        parts: [{ media: [], text: "Hello LinkedIn" }],
+        platform: "linkedin",
+      }),
+    ).toEqual([]);
+    const tooLongFirstComment = validatePostForTarget({
+      firstComment: "a".repeat(3100),
+      parts: [{ media: [], text: "Hello LinkedIn" }],
+      platform: "linkedin",
+    });
+    expect(tooLongFirstComment.map((issue) => issue.code)).toContain("text_too_long");
   });
 });

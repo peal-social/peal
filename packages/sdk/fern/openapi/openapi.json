@@ -8348,7 +8348,7 @@
             }
           },
           "422": {
-            "description": "PostNotFound | PostCannotSchedule | ConsistencyTimeout | CommandIdReused",
+            "description": "PostNotFound | PostCannotSchedule | PostValidationFailed | ConsistencyTimeout | CommandIdReused",
             "content": {
               "application/json": {
                 "schema": {
@@ -8358,6 +8358,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/PostCannotScheduleEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PostValidationFailedEncoded"
                     },
                     {
                       "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
@@ -12057,9 +12060,29 @@
                                       "maxLength": 128,
                                       "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                                     },
+                                    "failureReason": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
                                     "permalink": {
                                       "type": "string",
                                       "description": "Address of the live post on the network."
+                                    },
+                                    "platformPostId": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
                                     },
                                     "status": {
                                       "type": "string",
@@ -12070,6 +12093,12 @@
                                         "unconfirmed",
                                         "cancelled"
                                       ]
+                                    },
+                                    "warnings": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
                                     }
                                   },
                                   "required": [
@@ -12371,9 +12400,29 @@
                                           "maxLength": 128,
                                           "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
                                         },
+                                        "failureReason": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
                                         "permalink": {
                                           "type": "string",
                                           "description": "Address of the live post on the network."
+                                        },
+                                        "platformPostId": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         },
                                         "status": {
                                           "type": "string",
@@ -12384,6 +12433,12 @@
                                             "unconfirmed",
                                             "cancelled"
                                           ]
+                                        },
+                                        "warnings": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
                                         }
                                       },
                                       "required": [
@@ -15574,6 +15629,10 @@
             "items": {
               "type": "object",
               "properties": {
+                "firstComment": {
+                  "type": "string",
+                  "maxLength": 65536
+                },
                 "options": {
                   "$ref": "#/components/schemas/TargetOptions"
                 },
@@ -17826,6 +17885,62 @@
         },
         "required": [
           "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "PostValidationFailedEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "PostValidationFailed"
+            ]
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "partIndex": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "platform": {
+                  "$ref": "#/components/schemas/SocialPlatform"
+                },
+                "targetId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "partIndex",
+                "platform",
+                "targetId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "issues",
+          "reason"
         ],
         "additionalProperties": false
       },

@@ -9,12 +9,17 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Redacted from "effect/Redacted";
 import { Peal } from "../src/Peal.model.ts";
-import { Post } from "../src/publishing/Post.aggregate.ts";
+import {
+  Post,
+  resetFailedTargetsToPending,
+  resetTargetToPending,
+} from "../src/publishing/Post.aggregate.ts";
 import {
   PostCancelled,
   PostCreated,
   PostPublishingStarted,
   PostUpdated,
+  TargetOutcomeRecorded,
 } from "../src/publishing/Post.command.ts";
 import { WorkspacePosts } from "../src/publishing/Publishing.model.ts";
 import {
@@ -120,6 +125,47 @@ describe("how large a workspace's lists get", () => {
     expect(after.posts["post_old_1"]?.parts).toBeDefined();
     expect(after.posts["post_new"]?.parts).toEqual(partsOf(mebibyte + 1000));
     expect(lengthOf(after)).toBeLessThan(maxWorkspacePostsLength + 1000);
+  });
+
+  it("strips warnings and failureReason when shortening finished posts while preserving platformPostId", () => {
+    let view = apply(null, created("post_published_0", mebibyte));
+    view = apply(
+      view,
+      inputOf(
+        new TargetOutcomeRecorded({
+          failureReason: "transient note",
+          liveVerification: "verifiedPublic",
+          nextPostStatus: "published",
+          permalink: "https://x.com/northstar/status/12345",
+          platform: "x",
+          platformPostId: "12345",
+          postId: PostId.make("post_published_0"),
+          round: 1,
+          socialAccountId: SocialAccountId.make("soc_size"),
+          status: "published",
+          targetId: PostTargetId.make("tgt_size"),
+          warnings: ["Optional reply failed"],
+          workspaceId,
+        }),
+      ),
+    );
+    for (let index = 1; index < 7; index += 1) {
+      view = apply(view, created(`post_old_${String(index)}`, mebibyte));
+      view = apply(view, cancelled(`post_old_${String(index)}`));
+    }
+
+    const after = apply(view, created("post_new", mebibyte + 1000));
+    const compactedTarget = after.posts["post_published_0"]?.targets?.[0];
+
+    expect(compactedTarget).toEqual({
+      platform: "x",
+      platformPostId: "12345",
+      socialAccountId: SocialAccountId.make("soc_size"),
+      status: "published",
+      targetId: PostTargetId.make("tgt_size"),
+    });
+    expect(compactedTarget?.warnings).toBeUndefined();
+    expect(compactedTarget?.failureReason).toBeUndefined();
   });
 
   it("leaves finished posts out once shortening them is not enough", () => {
@@ -435,5 +481,46 @@ describe("how large WorkspaceReviews gets and how it counts decisions", () => {
     expect(afterStrippedRevision.batches[legacyBatchId]?.decidedCount).toBe(100);
     expect(afterStrippedRevision.batches[legacyBatchId]?.approvedCount).toBeUndefined();
     expect(afterStrippedRevision.batches[legacyBatchId]?.changesRequestedCount).toBeUndefined();
+  });
+
+  it("resets only failed targets in resetFailedTargetsToPending and ignores missing targets in resetTargetToPending", () => {
+    const publishedTargetId = PostTargetId.make("tgt_pub_1");
+    const failedTargetId = PostTargetId.make("tgt_fail_1");
+    const targets = {
+      [failedTargetId]: {
+        failureReason: "Upstream 500",
+        liveVerification: "pending" as const,
+        permalink: null,
+        platformPostId: null,
+        spec: {
+          platform: "linkedin" as const,
+          socialAccountId: SocialAccountId.make("soc_li_1"),
+          targetId: failedTargetId,
+        },
+        status: "failed" as const,
+        warnings: ["First comment skipped"],
+      },
+      [publishedTargetId]: {
+        failureReason: null,
+        liveVerification: "verifiedPublic" as const,
+        permalink: "https://linkedin.com/feed/update/1",
+        platformPostId: "urn:li:share:1",
+        spec: {
+          platform: "linkedin" as const,
+          socialAccountId: SocialAccountId.make("soc_li_2"),
+          targetId: publishedTargetId,
+        },
+        status: "published" as const,
+      },
+    };
+
+    const afterResetFailed = resetFailedTargetsToPending(targets);
+    expect(afterResetFailed[publishedTargetId]?.status).toBe("published");
+    expect(afterResetFailed[failedTargetId]?.status).toBe("pending");
+    expect(afterResetFailed[failedTargetId]?.failureReason).toBeNull();
+    expect(afterResetFailed[failedTargetId]?.warnings).toBeUndefined();
+
+    const afterMissingTarget = resetTargetToPending(targets, "tgt_does_not_exist");
+    expect(afterMissingTarget).toBe(targets);
   });
 });

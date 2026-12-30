@@ -801,6 +801,13 @@ describe("Phase 0C operability signals", () => {
         expect(normalizeHttpRoute("/api/public/review/rev_secret_token_999/decisions")).toBe(
           "/api/public/review/:token/decisions",
         );
+        expect(normalizeHttpRoute("/api/workspaces/ws_1/review-batches/rvb_99")).toBe(
+          "/api/workspaces/:workspaceId/review-batches/:reviewBatchId",
+        );
+        expect(normalizeHttpRoute("/api/workspaces/ws_1/review-batches")).toBe(
+          "/api/workspaces/:workspaceId/review-batches",
+        );
+        expect(normalizeHttpRoute("/api/workspaces/ws_1/other/rvb_99")).toBe("/api/workspaces/*");
         expect(normalizeHttpRoute("/api/auth/sign-in/email")).toBe("/api/auth/*");
         expect(normalizeHttpRoute("/rpc")).toBe("/rpc");
         expect(normalizeHttpRoute("/definitely-unknown/ws_abc")).toBe("/other");

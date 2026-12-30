@@ -33,18 +33,18 @@ A post to LinkedIn, X, and Threads is one post with three targets. Each target s
 
 ## Post status
 
-| Status           | What it means                                                                                   |
-| ---------------- | ----------------------------------------------------------------------------------------------- |
-| `draft`          | Being written. Nothing will publish.                                                            |
-| `inReview`       | Waiting for an owner or approver.                                                               |
-| `approved`       | Approved, but without a time yet.                                                               |
-| `scheduled`      | Will publish at the set time.                                                                   |
-| `publishing`     | Being sent to the networks now.                                                                 |
-| `published`      | Live on every target.                                                                           |
-| `partialFailure` | Live on some targets, failed on others. You can retry the failed ones.                          |
-| `failed`         | Failed on every target. Your draft is kept.                                                     |
-| `unconfirmed`    | The network didn't confirm either way. Check there before you post again, to avoid a duplicate. |
-| `cancelled`      | Cancelled before it was published.                                                              |
+| Status           | What it means                                                                                        |
+| ---------------- | ---------------------------------------------------------------------------------------------------- |
+| `draft`          | Being written. Nothing will publish.                                                                 |
+| `inReview`       | Waiting for an owner or approver.                                                                    |
+| `approved`       | Approved, but without a time yet.                                                                    |
+| `scheduled`      | Will publish at the set time.                                                                        |
+| `publishing`     | Being sent to the networks now.                                                                      |
+| `published`      | Live on every target. Non-fatal issues (such as a failed first comment) appear in target `warnings`. |
+| `partialFailure` | Live on some targets, failed on others. You can retry the failed ones.                               |
+| `failed`         | Failed on every target. Your draft is kept.                                                          |
+| `unconfirmed`    | The network didn't confirm either way. Check there before you post again, to avoid a duplicate.      |
+| `cancelled`      | Cancelled before it was published.                                                                   |
 
 Editing a scheduled or approved post turns it back into a draft. That way nobody publishes a version that wasn't approved.
 

@@ -108,6 +108,7 @@ const sharedFailureHints = {
     "This workspace has no post with that postId. Read its posts to find the right one.",
   ),
   PostOptionNotSent: becauseOf("INVALID_REQUEST"),
+  PostValidationFailed: becauseOf("INVALID_REQUEST"),
   ProposalAlreadyExists: always(
     "CONFLICT",
     "This proposalId is taken. If you were trying again, the first call worked. Otherwise pick a new proposalId.",

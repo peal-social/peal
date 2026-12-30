@@ -131,6 +131,10 @@ The post is being published, is already live, or was cancelled. Create a new one
 
 The post has already been published or cancelled, or its delivery is unconfirmed. For the last one, check the network before you post again.
 
+### PostValidationFailed
+
+One or more targets failed platform text, media, follow-up, or option checks when you tried to schedule the post (`422`). Read `issues` for each failing `targetId`, `partIndex`, `code`, and `message`, update the post, and schedule again.
+
 ### TARGET_ALREADY_PUBLISHED
 
 You tried to retry a target that's already live. There's nothing to do.
