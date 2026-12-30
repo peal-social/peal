@@ -39,12 +39,23 @@ export class AdSpendCeilingExceeded extends Domain.Rejection("AdSpendCeilingExce
   proposedDailyBudgetCents: AdCents,
 }) {}
 
+/**
+ * The manager account and the conversion action of a Google Ads account. Empty when there is none,
+ * and in events from before they were kept.
+ */
+const GoogleAdsDetail = Schema.String.check(Schema.isMaxLength(1000)).pipe(
+  Schema.withDecodingDefaultKey(Effect.succeed("")),
+  Schema.withConstructorDefault(Effect.succeed("")),
+);
+
 export class AdAccountConnected extends Domain.Event("AdAccountConnected", {
   adAccountId: AdAccountId,
   currency: Schema.optionalKey(Iso4217Currency),
   defaultAttributionWindow: AttributionWindow,
+  defaultConversionAction: GoogleAdsDetail,
   displayName: Schema.NonEmptyString,
   externalAccountId: Schema.NonEmptyString,
+  loginCustomerId: GoogleAdsDetail,
   network: AdNetwork,
   vaultRef: Schema.NonEmptyString,
   workspaceId: WorkspaceId,
@@ -144,8 +155,10 @@ export class ConnectAdAccount extends Domain.Command("ConnectAdAccount", {
     adAccountId: AdAccountId,
     currency: Schema.optionalKey(Iso4217Currency),
     defaultAttributionWindow: AttributionWindow,
+    defaultConversionAction: GoogleAdsDetail,
     displayName: AdAccountTextInput,
     externalAccountId: AdAccountTextInput,
+    loginCustomerId: GoogleAdsDetail,
     network: AdNetwork,
     vaultRef: AdAccountTextInput,
     workspaceId: WorkspaceId,
@@ -372,14 +385,13 @@ export const ownDailyBudgetOf = (
  */
 export const dailyBudgetOf = (account: CommittedBudgets, targetRef: string): number => {
   const own = account.committedTargetBudgets.find((entry) => entry.targetRef === targetRef);
-  const reported =
-    account.runningBudgets.find((entry) => entry.targetRef === targetRef)?.dailyBudgetCents ?? 0;
-
-  if (own === undefined) {
-    return reported;
+  if (own?.confirmed === true) {
+    return own.dailyBudgetCents;
   }
 
-  return own.confirmed ? own.dailyBudgetCents : higherDailyBudget(own.dailyBudgetCents, reported);
+  const reported = account.runningBudgets.find((entry) => entry.targetRef === targetRef);
+
+  return higherDailyBudget(own?.dailyBudgetCents ?? 0, reported?.dailyBudgetCents ?? 0);
 };
 
 /**
@@ -1091,18 +1103,9 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
         });
       }
 
-      return [
-        new AdAccountConnected({
-          adAccountId: command.adAccountId,
-          ...(command.currency !== undefined ? { currency: command.currency } : {}),
-          defaultAttributionWindow: command.defaultAttributionWindow,
-          displayName: command.displayName,
-          externalAccountId: command.externalAccountId,
-          network: command.network,
-          vaultRef: command.vaultRef,
-          workspaceId: command.workspaceId,
-        }),
-      ];
+      const connection: { readonly [K in keyof ConnectAdAccount]: ConnectAdAccount[K] } = command;
+
+      return [new AdAccountConnected({ ...connection, _tag: "AdAccountConnected" })];
     }),
     DisconnectAdAccount: Effect.fn(function* (state, command) {
       yield* requireHumanOwner(command.workspaceId, "disconnect an ad account");
@@ -1520,8 +1523,8 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
 
 /**
  * Removes what the ad network told Peal about a disconnected ad account: every synced spend
- * total, its name, and its external ID. The connection record itself stays, so past Change
- * Sheets keep a valid reference. Only run it on an account whose status is `disconnected`, and send
+ * total, its name, its external and manager account IDs, and its conversion action. The connection
+ * record itself stays, so past Change Sheets keep a valid reference. Only run it on an account whose status is `disconnected`, and send
  * `RecordAdAccountCleanup` afterwards: the PostgreSQL runtime keeps no log in `WorkspaceAds`, so
  * the list doesn't follow by itself.
  */
@@ -1529,7 +1532,9 @@ export class ScrubDisconnectedAdAccount extends Domain.Rewrite("ScrubDisconnecte
   events: {
     AdAccountConnected: (event) =>
       event.displayName === cleanedUpAdAccountName &&
-      event.externalAccountId === cleanedUpExternalAccountId
+      event.externalAccountId === cleanedUpExternalAccountId &&
+      event.loginCustomerId === "" &&
+      event.defaultConversionAction === ""
         ? event
         : new AdAccountConnected({
             adAccountId: event.adAccountId,

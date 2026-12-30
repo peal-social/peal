@@ -82,6 +82,8 @@ Every body has the same shape. `data` depends on the event:
 
 `post.scheduled`, `post.published`, `post.failed`, and `post.unconfirmed` carry only the post's ID. To see what happened on each network, subscribe to `post.finished`. Its `targets` list has the status, link, failure reason, and any non-fatal warnings for each one.
 
+When an ad network gives no clear answer, Peal sends only `ad_change.updated`, with the status `outcomeUnknown`. `ad_change.verified` or `ad_change.failed` follows once an owner settles it.
+
 A post that is live on some networks and failed on others sends `post.failed`, `post.partial`, and `post.finished`.
 
 ## Verify the signature

@@ -4,6 +4,8 @@ seoTitle: "Meta Ads reporting, budgets, and Change Sheets"
 description: Read Facebook and Instagram campaign results, and change budgets with approval.
 sources:
   - packages/server/src/adapters/ads/MetaAdsAdapter.ts
+  - packages/server/src/adapters/ads/MetaBoost.ts
+  - packages/server/src/adapters/ads/MetaCampaignBudget.ts
 ---
 
 Connect Meta Ads from **Ads > Accounts**. It's a separate connection from your Facebook page or Instagram account, because it asks for different permissions: `ads_read` and `ads_management` for your campaigns, and `pages_show_list`, `pages_read_engagement` and `pages_manage_ads` to boost posts from your page.
@@ -19,6 +21,22 @@ Each of these goes through a [Change Sheet](/docs/guides/ads#propose-a-change) t
 - change a daily budget
 - pause or resume a campaign
 - create a campaign, which starts paused
+- boost a published post
+
+A campaign can have its budget on the campaign or on its ad sets. Peal reads both. When it resumes a campaign with ad set budgets, it adds up the ad sets that would start and refuses if the total is above what the owner approved, or if one of them has no daily budget. Peal changes a budget only when it's on the campaign itself.
+
+## Boost a post
+
+In **Publish**, open a published post's menu and select **Boost as Meta Ad**. Peal prepares the proposal with a daily budget. Once an owner approves it, Peal creates the campaign paused, so it spends nothing yet. To start it, propose to resume the campaign, or start it in Meta Ads Manager. Its ad set and ad start with it.
+
+Through the API, name the post in `targetRef`:
+
+- `<page id>_<post id>` for a Facebook page post
+- `ig:<account id>:<media id>` for an Instagram post, whose account has to be linked to a Facebook page your sign-in can reach
+
+`boostSpec` sets the countries, the ages from 18 to 65, and a duration of 1 to 90 days. The owner reads them on the Change Sheet. If the start has passed by the time it's approved, the days count from then. For a country in the EU or EEA, Meta requires who benefits from the ad and who pays for it, so send `dsaBeneficiary` and `dsaPayor` too. Without `boostSpec`, the boost reaches adults in the United States until you pause it.
+
+Peal tells Meta not to widen that audience, and to show the post on its own, without other advertisers' ads next to it.
 
 ## Watch out for the learning phase
 

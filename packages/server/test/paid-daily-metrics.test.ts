@@ -491,7 +491,9 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
 
         const httpClient = makeStubHttpClient(({ url }) => {
           const parsed = new URL(url);
-          requests.push(parsed);
+          if (parsed.pathname.endsWith("/insights")) {
+            requests.push(parsed);
+          }
 
           const isDaily = parsed.searchParams.get("time_increment") === "1";
           if (!isDaily) {

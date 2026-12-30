@@ -346,6 +346,9 @@ export const AdCampaignSnapshotState = Schema.Union([
   }),
 ]);
 
+/** Compares every field, so a new campaign name, status or budget is recorded like a new result. */
+const isSamePerformance = Schema.toEquivalence(AdPerformanceRow);
+
 /** Synced paid Meta & Google Ads metrics kept strictly separate from organic metrics. */
 export class AdCampaignSnapshot extends Domain.Aggregate("AdCampaignSnapshot", {
   commands: [RecordPaidCampaignSnapshot, UnlistPurgedAdCampaign],
@@ -359,20 +362,7 @@ export class AdCampaignSnapshot extends Domain.Aggregate("AdCampaignSnapshot", {
         });
       }
 
-      if (
-        state._tag === "Recorded" &&
-        state.row.adAccountId === command.row.adAccountId &&
-        state.row.attributionWindow === command.row.attributionWindow &&
-        state.row.campaignId === command.row.campaignId &&
-        state.row.clicks === command.row.clicks &&
-        state.row.conversionAction === command.row.conversionAction &&
-        state.row.conversions === command.row.conversions &&
-        state.row.currency === command.row.currency &&
-        state.row.impressions === command.row.impressions &&
-        state.row.linkedPostId === command.row.linkedPostId &&
-        state.row.network === command.row.network &&
-        state.row.spendCents === command.row.spendCents
-      ) {
+      if (state._tag === "Recorded" && isSamePerformance(state.row, command.row)) {
         return [];
       }
 

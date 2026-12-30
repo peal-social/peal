@@ -10,6 +10,7 @@ import { retryPolicyDeliveryOrDie } from "../shared/PolicyRetry.ts";
 import {
   AdChangeApproved,
   AdChangeExecutionFailed,
+  AdChangeOutcomeResolved,
   AdChangeProposal,
   AdChangeProposed,
   AdChangeRejected,
@@ -24,6 +25,7 @@ type AdChangeWebhookTriggerEvent =
   | AdChangeApproved
   | AdChangeVerified
   | AdChangeExecutionFailed
+  | AdChangeOutcomeResolved
   | AdChangeRejected
   | AdChangeRollbackRequested
   | AdChangeRolledBack
@@ -74,27 +76,55 @@ export const resolveAdChangeWebhookEvents = (
           occurredAt,
         ),
       ],
-      AdChangeExecutionFailed: (failed): readonly ToldWebhookEvent[] | null =>
-        failed.adAccountId === undefined || failed.network === undefined
-          ? null
+      AdChangeExecutionFailed: (failed): readonly ToldWebhookEvent[] | null => {
+        const { adAccountId, network, proposalId } = failed;
+        if (adAccountId === undefined || network === undefined) {
+          return null;
+        }
+
+        // Nobody knows yet whether it failed, so a receiver is only told the new status.
+        return failed.mayHaveRun === true
+          ? [updatedEvent(adAccountId, network, proposalId, "outcomeUnknown", occurredAt)]
           : [
               {
                 data: {
-                  adAccountId: failed.adAccountId,
-                  network: failed.network,
-                  proposalId: failed.proposalId,
+                  adAccountId,
+                  network,
+                  proposalId,
                   reason: failed.errorMessage,
                   updatedAt: occurredAt,
                 },
                 type: "ad_change.failed",
               },
-              updatedEvent(
-                failed.adAccountId,
-                failed.network,
-                failed.proposalId,
-                "failed",
-                occurredAt,
-              ),
+              updatedEvent(adAccountId, network, proposalId, "failed", occurredAt),
+            ];
+      },
+      AdChangeOutcomeResolved: ({
+        adAccountId,
+        network,
+        outcome,
+        proposalId,
+      }): readonly ToldWebhookEvent[] =>
+        outcome === "applied"
+          ? [
+              {
+                data: { adAccountId, network, proposalId, updatedAt: occurredAt },
+                type: "ad_change.verified",
+              },
+              updatedEvent(adAccountId, network, proposalId, "verified", occurredAt),
+            ]
+          : [
+              {
+                data: {
+                  adAccountId,
+                  network,
+                  proposalId,
+                  reason: "An owner confirmed that the ad network did not apply this change.",
+                  updatedAt: occurredAt,
+                },
+                type: "ad_change.failed",
+              },
+              updatedEvent(adAccountId, network, proposalId, "failed", occurredAt),
             ],
       AdChangeProposed: (proposed): readonly ToldWebhookEvent[] => [
         {
@@ -202,6 +232,7 @@ export class AdChangeWebhooks extends Domain.Policy("AdChangeWebhooks", {
     AdChangeApproved,
     AdChangeVerified,
     AdChangeExecutionFailed,
+    AdChangeOutcomeResolved,
     AdChangeRejected,
     AdChangeRollbackRequested,
     AdChangeRolledBack,

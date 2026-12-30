@@ -4,6 +4,7 @@ import { AdAccountId, AdChangeProposalId, UserId, WorkspaceId } from "@peal/shar
 import * as DateTime from "effect/DateTime";
 import {
   AdChangeExecutionFailed,
+  AdChangeOutcomeResolved,
   AdChangeProposal,
   AdChangeProposed,
   AdChangeRejected,
@@ -173,6 +174,47 @@ describe("Domain webhook policies (AdChangeWebhooks)", () => {
         at,
       )?.map((event) => event.type),
     ).toEqual(["ad_change.failed", "ad_change.updated"]);
+
+    // Without a clear answer nobody can say that the change failed, until an owner does.
+    expect(
+      resolveAdChangeWebhookEvents(
+        new AdChangeExecutionFailed({
+          adAccountId,
+          errorMessage: "err",
+          mayHaveRun: true,
+          network: "meta",
+          proposalId: propId,
+          workspaceId: wsId,
+        }),
+        at,
+      ),
+    ).toEqual([
+      {
+        data: {
+          adAccountId,
+          network: "meta",
+          proposalId: propId,
+          status: "outcomeUnknown",
+          updatedAt: at,
+        },
+        type: "ad_change.updated",
+      },
+    ]);
+    const resolvedAs = (outcome: "applied" | "notApplied") =>
+      resolveAdChangeWebhookEvents(
+        new AdChangeOutcomeResolved({
+          adAccountId,
+          commitmentRef: "camp_1",
+          network: "meta",
+          outcome,
+          proposalId: propId,
+          resolvedBy: ownerId,
+          workspaceId: wsId,
+        }),
+        at,
+      )?.map(({ data, type }) => ("status" in data ? `${type} ${data.status}` : type));
+    expect(resolvedAs("applied")).toEqual(["ad_change.verified", "ad_change.updated verified"]);
+    expect(resolvedAs("notApplied")).toEqual(["ad_change.failed", "ad_change.updated failed"]);
 
     // Legacy AdChangeVerified, AdChangeRolledBack, AdChangeRollbackFailed missing metadata -> null
     expect(

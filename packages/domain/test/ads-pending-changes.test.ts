@@ -164,7 +164,7 @@ describe("the room a lower budget or a pause makes", () => {
       yield* world.configure({ ...CEILING, enableWrites: false });
       world.hooks.interruptBefore = false;
       yield* world.deliverAgain(pause);
-      yield* expectStatus(world, { proposalId: pause, status: "failed" });
+      yield* expectStatus(world, { proposalId: pause, status: "outcomeUnknown" });
       yield* expectCommitted(world, 90_000);
     }).pipe(Effect.provide(world.layer));
   });
@@ -298,7 +298,7 @@ describe("two changes to one campaign that wait at the same time", () => {
       world.hooks.refusals = 1;
       yield* world.deliverAgain(pause.proposalId);
 
-      yield* expectStatus(world, { proposalId: pause.proposalId, status: "failed" });
+      yield* expectStatus(world, { proposalId: pause.proposalId, status: "outcomeUnknown" });
       expect(world.network.get("camp_1")).toEqual({ active: true, dailyBudgetCents: 60_000 });
       yield* expectCommitted(world, 60_000);
       const early = yield* world.change(

@@ -812,7 +812,7 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
                 account_id: "555001",
                 id: "meta_created_99",
                 name: "Boosted Post",
-                status: "PAUSED",
+                status: metaCreatedDeleted ? "DELETED" : "PAUSED",
               }),
               status: 200,
             };
@@ -822,7 +822,11 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
             matchesRoute(parsedUrl, { host: "graph.facebook.com", pathFragment: "/meta_camp_1" })
           ) {
             if (request.method === "POST") {
-              metaBudget = request.url.includes("5000") ? "5000" : "7500";
+              const body =
+                request.body._tag === "Uint8Array"
+                  ? new TextDecoder().decode(request.body.body)
+                  : "";
+              metaBudget = body.includes("5000") ? "5000" : "7500";
 
               return { body: JSON.stringify({ success: true }), status: 200 };
             }

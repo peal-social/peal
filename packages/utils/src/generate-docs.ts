@@ -932,6 +932,7 @@ const stackEnvCatalog = new Map<string, SimpleEnvVarMeta>([
 const humanOnlyCommands = [
   "ApproveAdChange",
   "RejectAdChange",
+  "ResolveAdChangeOutcome",
   "RollbackAdChange",
   "ConfigureAdAccountWrites",
   "CancelSubscription",

@@ -805,6 +805,7 @@ const AdChangeSheetRowSchema = Schema.Struct({
     "approved",
     "executing",
     "verified",
+    "outcomeUnknown",
     "failed",
     "rejected",
     "rolledBack",

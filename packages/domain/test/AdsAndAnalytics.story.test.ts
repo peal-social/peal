@@ -120,7 +120,9 @@ const expectBudgetRead = (
   budgetRef: string,
   dailyBudgetCents: number,
   workspaceId: WorkspaceId,
+  targetName?: string,
 ) => {
+  const name = targetName === undefined ? {} : { targetName };
   adWebhookTagSeq += 1;
   const tag = `ad_read_${String(adWebhookTagSeq)}`;
 
@@ -130,6 +132,7 @@ const expectBudgetRead = (
       active: false,
       budgetRef,
       dailyBudgetCents,
+      ...name,
     }),
     Story.then(
       AdChangeProposal.ref(proposalId),
@@ -138,6 +141,7 @@ const expectBudgetRead = (
         campaignActive: false,
         currentDailyBudgetCents: dailyBudgetCents,
         proposalId,
+        ...name,
         workspaceId,
       }),
     ),
@@ -3942,10 +3946,34 @@ describe("Ads Change Sheet & Analytics separation", () => {
             workspaceId: wsId,
           }),
         ),
+        // The same results with another campaign status are news. The same row again is not.
+        Story.when(
+          new RecordPaidCampaignSnapshot({
+            row: { ...rerecordedRow, campaignName: "Spring sale", campaignStatus: "paused" },
+            syncedAt: secondSyncedAt,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.then(
+          targetRef,
+          new PaidCampaignSnapshotRecorded({
+            row: { ...rerecordedRow, campaignName: "Spring sale", campaignStatus: "paused" },
+            syncedAt: secondSyncedAt,
+            workspaceId: wsId,
+          }),
+        ),
+        Story.when(
+          new RecordPaidCampaignSnapshot({
+            row: { ...rerecordedRow, campaignName: "Spring sale", campaignStatus: "paused" },
+            syncedAt: DateTime.makeUnsafe("2026-12-21T12:00:00Z"),
+            workspaceId: wsId,
+          }),
+        ),
         Story.provide(CurrentActor, humanMember(wsId, ownerId, "owner")),
         Story.view(WorkspaceAnalytics, wsId, (view) => {
           const rerecorded = view.paidCampaigns[workspacePaidCampaignKey(adAccountId, campaignId)];
           expect(rerecorded?.spendCents).toBe(3200);
+          expect(rerecorded?.campaignStatus).toBe("paused");
           expect(rerecorded?.clicks).toBe(42);
           expect(
             view.paidCampaigns[workspacePaidCampaignKey(keepAccountId, keepCampaignId)]?.spendCents,
@@ -3972,8 +4000,10 @@ describe("Ads Change Sheet & Analytics separation", () => {
             adAccountId,
             currency: "USD",
             defaultAttributionWindow: "7d_click",
+            defaultConversionAction: "Northstar lead",
             displayName: "Northstar Secret TikTok Account",
             externalAccountId: "tt_adv_99887766",
+            loginCustomerId: "mcc_1",
             network: "tiktok",
             vaultRef: "vault:tiktok:ads:1",
             workspaceId: wsId,
@@ -3985,8 +4015,10 @@ describe("Ads Change Sheet & Analytics separation", () => {
             adAccountId,
             currency: "USD",
             defaultAttributionWindow: "7d_click",
+            defaultConversionAction: "Northstar lead",
             displayName: "Northstar Secret TikTok Account",
             externalAccountId: "tt_adv_99887766",
+            loginCustomerId: "mcc_1",
             network: "tiktok",
             vaultRef: "vault:tiktok:ads:1",
             workspaceId: wsId,
@@ -4053,7 +4085,7 @@ describe("Ads Change Sheet & Analytics separation", () => {
           }),
         ),
         Story.replied({ proposalId }),
-        ...expectBudgetRead(proposalId, "camp_scrub_1", 6000, wsId),
+        ...expectBudgetRead(proposalId, "camp_scrub_1", 6000, wsId, "Northstar spring sale"),
         ...expectAdWebhooks(proposalId, 1),
         // Disconnect the ad account
         Story.when(new DisconnectAdAccount({ adAccountId, workspaceId: wsId })),
@@ -4062,7 +4094,14 @@ describe("Ads Change Sheet & Analytics separation", () => {
         Story.view(WorkspaceAds, wsId, (view) => {
           expect(view.accounts[adAccountId]?.status).toBe("disconnected");
           expect(view.accounts[adAccountId]?.currentMonthSpendCents).toBe(87_650);
-          expect(view.accounts[adAccountId]?.displayName).toBe("Northstar Secret TikTok Account");
+          expect(view.accounts[adAccountId]).toMatchObject({
+            defaultAttributionWindow: "7d_click",
+            defaultConversionAction: "Northstar lead",
+            displayName: "Northstar Secret TikTok Account",
+            externalAccountId: "tt_adv_99887766",
+            loginCustomerId: "mcc_1",
+          });
+          expect(view.proposals[proposalId]?.targetName).toBe("Northstar spring sale");
         }),
         // ScrubDisconnectedAdAccount removes month spend and replaces displayName & externalAccountId
         Story.rewrite(adAccountRef, new ScrubDisconnectedAdAccount()),
@@ -4070,6 +4109,8 @@ describe("Ads Change Sheet & Analytics separation", () => {
           expect(view.accounts[adAccountId]?.status).toBe("disconnected");
           expect(view.accounts[adAccountId]?.currentMonthSpendCents).toBe(0);
           expect(view.accounts[adAccountId]?.displayName).toBe("Disconnected ad account");
+          expect(view.accounts[adAccountId]?.defaultConversionAction).toBeUndefined();
+          expect(view.accounts[adAccountId]?.loginCustomerId).toBeUndefined();
           // Change Sheet stays intact and still points to the ad account
           expect(view.proposals[proposalId]?.adAccountId).toBe(adAccountId);
           expect(view.proposals[proposalId]?.status).toBe("pendingApproval");
@@ -4092,6 +4133,11 @@ describe("Ads Change Sheet & Analytics separation", () => {
             workspaceId: wsId,
           }),
         ),
+        Story.view(WorkspaceAds, wsId, (view) => {
+          expect(view.accounts[adAccountId]?.externalAccountId).toBeUndefined();
+          expect(view.proposals[proposalId]?.targetName).toBeUndefined();
+          expect(view.proposals[proposalId]?.targetRef).toBe("camp_scrub_1");
+        }),
         // Second scrub is an idempotent no-op
         Story.rewrite(adAccountRef, new ScrubDisconnectedAdAccount()),
         Story.view(WorkspaceAds, wsId, (view) => {

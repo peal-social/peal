@@ -33,11 +33,13 @@ import type {
   ValidatePostPayload,
   WorkspaceAds,
 } from "@peal/domain";
-import type { AdChangeLimits } from "@peal/shared/Ads";
+import type { AdChangeLimits, MetaBoostSpec } from "@peal/shared/Ads";
 import {
   DEFAULT_AD_CHANGE_LIMITS,
   describeAdChange,
   evaluateBudgetDeltaPct,
+  MetaBoostSpecJson,
+  metaBoostTargetRef,
 } from "@peal/shared/Ads";
 import {
   OrganicAccountMetricSnapshot,
@@ -507,6 +509,18 @@ export const validateRedirectUrl = (rawUrl: string, allowInsecureLocalhost: bool
 const OrganicPostJson = Schema.fromJsonString(OrganicPostMetricSnapshot);
 const OrganicAccountJson = Schema.fromJsonString(OrganicAccountMetricSnapshot);
 const PaidAdJson = Schema.fromJsonString(PaidAdDailyMetric);
+
+/** A boost's details as the domain keeps them, or nothing for any other change. */
+const boostDetailsOf = (
+  boostSpec: MetaBoostSpec | undefined,
+): Effect.Effect<{ readonly specJson?: string }> =>
+  boostSpec === undefined
+    ? Effect.succeed({})
+    : Schema.encodeEffect(MetaBoostSpecJson)(boostSpec).pipe(
+        Effect.orDie,
+        Effect.map((specJson) => ({ specJson })),
+      );
+
 const JsonStringCodec = Schema.fromJsonString(Schema.Json);
 
 const encodeJson = (value: Schema.Json): Effect.Effect<string> =>
@@ -1103,6 +1117,12 @@ const changeSheetBudget = (proposal: AdProposalView, limits: AdChangeLimits) => 
   };
 };
 
+/** Why the change or its last rollback failed. */
+const changeSheetFailures = ({
+  failureReason = null,
+  lastRollbackError = null,
+}: AdProposalView) => ({ failureReason, lastRollbackError });
+
 /** Who proposed a Change Sheet. Only older ones fall back to what the store kept. */
 const changeSheetProposer = (proposal: AdProposalView, stored: AdChangeSheetDto | undefined) => ({
   proposedBy: proposal.proposedByUserId ?? stored?.proposedBy ?? "unknown",
@@ -1685,14 +1705,18 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       if (proposal._tag === "Absent" || proposal.workspaceId !== workspaceId) {
         return view;
       }
+      // What the proposer claimed is only kept with the proposal.
+      const { estimatedDailySpendDeltaCents: _, ...recorded } = proposal;
       const { budgetRef, dailyBudgetCents } = proposal.liveBudget;
+      const currency = view.accounts[proposal.adAccountId]?.currency;
 
       return {
         ...view,
         proposals: {
           ...view.proposals,
           [changeSheetId]: {
-            ...proposal,
+            ...recorded,
+            ...describeAdChange({ ...proposal, currency }),
             // Until the ad network's budget was read, there is none to show.
             ...(budgetRef === "" ? {} : { currentDailyBudgetCents: dailyBudgetCents }),
           },
@@ -1793,6 +1817,20 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       return { currency: payload.currency, earlierLimits: enforcedLimits ?? savedLimits };
     });
 
+    const describedChangeSheetValues = (
+      proposal: WorkspaceAdsState["proposals"][string],
+      currency: string,
+    ) =>
+      proposal.kind === "boostOrganicPost"
+        ? { currentValue: proposal.currentValue, proposedValue: proposal.proposedValue }
+        : describeAdChange({
+            currency,
+            currentDailyBudgetCents: proposal.currentDailyBudgetCents,
+            kind: proposal.kind,
+            proposedDailyBudgetCents: proposal.proposedDailyBudgetCents ?? 0,
+            proposedValue: proposal.proposedValue,
+          });
+
     /**
      * The Change Sheet as the domain knows it. What it changes, from what, and who proposed it all
      * come from the domain, so a reader sees the values that run and not the proposer's text.
@@ -1817,14 +1855,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
         approvedBy: proposal.approvedBy ?? stored?.approvedBy ?? null,
         createdAt: stored?.createdAt ?? input.fallbackCreatedAt,
         currency,
-        ...describeAdChange({
-          currency,
-          currentDailyBudgetCents: proposal.currentDailyBudgetCents,
-          kind: proposal.kind,
-          proposedDailyBudgetCents: proposal.proposedDailyBudgetCents ?? 0,
-          proposedValue: proposal.proposedValue,
-        }),
+        ...describedChangeSheetValues(proposal, currency),
         ...changeSheetBudget(proposal, account?.changeLimits ?? DEFAULT_AD_CHANGE_LIMITS),
+        ...changeSheetFailures(proposal),
         ...changeSheetProposer(proposal, stored),
         field: proposal.field,
         id: input.id,
@@ -3398,6 +3431,22 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             return yield* makeXAdsDisabledError(config.xAdsEnabled);
           }
 
+          if (
+            payload.boostSpec !== undefined &&
+            metaBoostTargetRef(payload.boostSpec) !== payload.targetRef
+          ) {
+            return yield* new ApiBadRequestError({
+              error: {
+                code: "INVALID_REQUEST",
+                hint: "Set targetRef to the exact Meta post reference derived from boostSpec.",
+                message: `boostSpec post reference (${metaBoostTargetRef(payload.boostSpec)}) does not match targetRef (${payload.targetRef}).`,
+                retryable: false,
+              },
+            });
+          }
+
+          const boostDetails = yield* boostDetailsOf(payload.boostSpec);
+
           return yield* withIdempotency(
             {
               headers: request.headers,
@@ -3405,6 +3454,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               path: "/v1/ads/change-sheets",
               payload: {
                 adAccountId: payload.adAccountId,
+                ...boostDetails,
                 currency: payload.currency,
                 currentDailyBudgetMinorUnits: payload.currentDailyBudgetMinorUnits ?? null,
                 currentValue: payload.currentValue,
@@ -3454,6 +3504,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 kind: payload.kind,
                 proposedDailyBudgetCents: payload.proposedDailyBudgetMinorUnits ?? 0,
                 proposedValue: payload.proposedValue,
+                ...boostDetails,
               });
 
               const nowMs = yield* Clock.currentTimeMillis;
@@ -3481,6 +3532,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                       proposedDailyBudgetCents: payload.proposedDailyBudgetMinorUnits ?? 0,
                       proposedValue: payload.proposedValue,
                       rationale: payload.rationale,
+                      ...boostDetails,
                       targetRef: payload.targetRef,
                       workspaceId: WorkspaceId.make(workspaceId),
                     }),

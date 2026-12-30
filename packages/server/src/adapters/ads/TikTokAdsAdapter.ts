@@ -10,7 +10,11 @@ import {
   updateSmartPlusCampaignStatus,
 } from "@distilled.cloud/tiktok-business/tiktok-business";
 import type { Iso4217Currency } from "@peal/shared/Ads";
-import { majorDecimalToMinorUnits, minorUnitsToMajorDecimal } from "@peal/shared/Ads";
+import {
+  majorDecimalToMinorUnits,
+  maxAdCampaignNameLength,
+  minorUnitsToMajorDecimal,
+} from "@peal/shared/Ads";
 import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -24,10 +28,18 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { randomTokenHex } from "../../http/HttpHelpers.ts";
-import type { AdCredentials, AdNetworkAdapter, DistilledAdErrorInput } from "./AdAdapter.ts";
+import type {
+  AdCredentials,
+  AdNetworkAdapter,
+  ApplyAdChangeInput,
+  DistilledAdErrorInput,
+  RollbackAdChangeInput,
+} from "./AdAdapter.ts";
 import {
   AdAdapterError,
+  beforeWriting,
   classifyAdAdapterError,
+  classifyAdWriteError,
   formatAdMinorUnits,
   isValidIsoDay,
   normalizeAdCurrency,
@@ -35,9 +47,11 @@ import {
   recordAdAdapterErrorMetric,
   requireAdCurrency,
   requireApprovedCurrentBudget,
+  requireRolledBack,
   requireRollbackWithinLimit,
   runningBudgetsOf,
   validateDailyMetricRange,
+  withNothingWritten,
 } from "./AdAdapter.ts";
 
 const TIKTOK_DAILY_BUDGET_MODES = new Set(["BUDGET_MODE_DAY", "BUDGET_MODE_DYNAMIC_DAILY_BUDGET"]);
@@ -52,7 +66,9 @@ const TikTokCampaignRowSchema = Schema.Struct({
   campaign_id: Schema.String,
   campaign_name: Schema.optionalKey(Schema.String),
   operation_status: Schema.optionalKey(Schema.String),
+  secondary_status: Schema.optionalKey(Schema.String),
 });
+type TikTokCampaign = typeof TikTokCampaignRowSchema.Type;
 
 const TikTokPageInfoSchema = Schema.Struct({
   page: Schema.optionalKey(Schema.Finite),
@@ -103,6 +119,11 @@ const tiktokDailyBudgetCents = (
   TIKTOK_DAILY_BUDGET_MODES.has(row.budget_mode)
     ? majorDecimalToMinorUnits(row.budget, currency)
     : null;
+
+type TikTokOperationStatus = "DELETE" | "DISABLE" | "ENABLE";
+
+const isDeleted = ({ operation_status: operation, secondary_status: status }: TikTokCampaign) =>
+  operation === "DELETE" || status === "CAMPAIGN_STATUS_DELETE";
 
 const TikTokCreateCampaignDataSchema = Schema.Struct({
   campaign_id: Schema.String,
@@ -199,6 +220,21 @@ const classifyTikTokSdkError = (error: DistilledAdErrorInput): AdAdapterError =>
     network: "tiktok",
     reason: `TikTok Ads API error code=${String(code)}: ${message}`,
   });
+};
+
+/** TikTok's own failures start at 50000. Below, it turned the request down and changed nothing. */
+const isTikTokRefusal = (code: number): boolean => code >= 40_000 && code < 50_000;
+
+const classifyTikTokWriteError = (error: DistilledAdErrorInput): AdAdapterError => {
+  const maybeReturnCodeError = Schema.decodeUnknownOption(TikTokReturnCodeErrorSchema)(error);
+  if (Option.isNone(maybeReturnCodeError)) {
+    return classifyAdWriteError("tiktok", error);
+  }
+  const classified = classifyTikTokSdkError(error);
+
+  return isTikTokRefusal(maybeReturnCodeError.value.code)
+    ? withNothingWritten(classified)
+    : classified;
 };
 
 /** TikTok sends numbers as strings and uses "-" for "no value". */
@@ -313,7 +349,10 @@ const unwrapTikTokEnvelope = <A>(
   });
 
 const runTikTokDistilledWith =
-  (httpClient: HttpClient.HttpClient) =>
+  (
+    httpClient: HttpClient.HttpClient,
+    classify: (error: DistilledAdErrorInput) => AdAdapterError = classifyTikTokSdkError,
+  ) =>
   <A, E extends DistilledAdErrorInput, C, CE extends DistilledAdErrorInput = never>(
     credentials: Layer.Layer<C, CE>,
     effect: Effect.Effect<A, E, C | HttpClient.HttpClient>,
@@ -321,7 +360,7 @@ const runTikTokDistilledWith =
     effect.pipe(
       Effect.provide(credentials),
       Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.mapError(classifyTikTokSdkError),
+      Effect.mapError(classify),
     );
 
 interface TikTokAdvertiser {
@@ -360,205 +399,36 @@ export const fetchTikTokAdvertiser = (
 /**
  * TikTok Ads Marketing API `v1.3` adapter powered by `@distilled.cloud/tiktok-business`:
  * - Uses Effect-native distilled SDK operations (`createSmartPlusCampaign`, `getSmartPlusCampaign`, `updateSmartPlusCampaign`, `updateSmartPlusCampaignStatus`, `getReportIntegrated`)
+ * - Falls back to TikTok's standard campaign endpoints for campaigns that are not Smart+
  * - Major-unit decimal budget conversion via `minorUnitsToMajorDecimal` / `majorDecimalToMinorUnits`
  * - Paused-by-default (`operation_status: "DISABLE"`) campaign creation
  * - Inspects TikTok's HTTP-200 JSON `code` field (`0` vs `40100/40102/40105`)
- * - Mandatory post-write live read verification via `getSmartPlusCampaign`
+ * - A live read after every write and every rollback
  */
 export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetworkAdapter => {
   const runTikTokDistilled = runTikTokDistilledWith(httpClient);
 
-  const fetchCampaign = (
-    accessToken: Redacted.Redacted<string>,
-    { advertiserId, campaignId }: { readonly advertiserId: string; readonly campaignId: string },
+  const writeTikTokDistilled = runTikTokDistilledWith(httpClient, classifyTikTokWriteError);
+
+  const executeStandard = (
+    credentials: AdCredentials,
+    request: HttpClientRequest.HttpClientRequest,
+    isWrite = false,
   ) =>
-    Effect.gen(function* () {
-      const credentials = TikTokBusinessCredentials.fromAccessToken({ accessToken });
-      const response = yield* runTikTokDistilled(
-        credentials,
-        getSmartPlusCampaign({
-          advertiser_id: advertiserId,
-          filtering: { campaign_ids: [campaignId] },
-        }),
+    httpClient
+      .execute(
+        request.pipe(
+          HttpClientRequest.setHeader("access-token", Redacted.value(credentials.accessToken)),
+          HttpClientRequest.acceptJson,
+        ),
+      )
+      .pipe(
+        Effect.flatMap(HttpClientResponse.filterStatusOk),
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(TikTokEnvelopeSchema)),
+        Effect.mapError((error) =>
+          isWrite ? classifyTikTokWriteError(error) : classifyAdAdapterError("tiktok", error),
+        ),
       );
-      const data = yield* unwrapTikTokEnvelope(response, TikTokCampaignListDataSchema);
-
-      return data.list?.[0];
-    });
-
-  const createPausedCampaign = (
-    credentials: ReturnType<typeof TikTokBusinessCredentials.fromAccessToken>,
-    {
-      input,
-      advertiserId,
-      currency,
-    }: {
-      readonly input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0];
-      readonly advertiserId: string;
-      readonly currency: string;
-    },
-  ) =>
-    Effect.gen(function* () {
-      const budgetMinor = yield* parseProposedDailyBudgetCents(
-        "tiktok",
-        input.proposedDailyBudgetCents,
-        input.proposedValue,
-      );
-      const budgetDecimal = minorUnitsToMajorDecimal(budgetMinor, currency);
-      const raw = yield* runTikTokDistilled(
-        credentials,
-        createSmartPlusCampaign({
-          advertiser_id: advertiserId,
-          budget: budgetDecimal,
-          budget_mode: "BUDGET_MODE_DAY",
-          campaign_name: input.proposedValue,
-          objective_type: "TRAFFIC",
-          operation_status: "DISABLE",
-          request_id: `peal_${randomTokenHex(8)}`,
-        }).pipe(TikTokBusinessRetry.none),
-      );
-      const created = yield* unwrapTikTokEnvelope(raw, TikTokCreateCampaignDataSchema);
-      const live = yield* fetchCampaign(input.credentials.accessToken, {
-        advertiserId,
-        campaignId: created.campaign_id,
-      });
-
-      return {
-        liveVerifiedValue: `${created.campaign_id}:${live?.operation_status ?? "DISABLE"}`,
-        previousValueSnapshot: `delete:${created.campaign_id}`,
-      };
-    });
-
-  const updateCampaignBudget = (
-    credentials: ReturnType<typeof TikTokBusinessCredentials.fromAccessToken>,
-    {
-      input,
-      beforeBudget,
-      advertiserId,
-      currency,
-    }: {
-      readonly input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0];
-      readonly beforeBudget: number | null | undefined;
-      readonly advertiserId: string;
-      readonly currency: string;
-    },
-  ) =>
-    Effect.gen(function* () {
-      const prevMinor = yield* requireApprovedCurrentBudget(
-        "tiktok",
-        majorDecimalToMinorUnits(beforeBudget ?? 0, currency),
-        input,
-        currency,
-      );
-      const nextMinor = yield* parseProposedDailyBudgetCents(
-        "tiktok",
-        input.proposedDailyBudgetCents,
-        input.proposedValue,
-      );
-      const nextDecimal = minorUnitsToMajorDecimal(nextMinor, currency);
-      const raw = yield* runTikTokDistilled(
-        credentials,
-        updateSmartPlusCampaign({
-          advertiser_id: advertiserId,
-          budget: nextDecimal,
-          campaign_id: input.targetRef,
-        }).pipe(TikTokBusinessRetry.none),
-      );
-      yield* unwrapTikTokEnvelope(raw, Schema.Unknown);
-
-      const after = yield* fetchCampaign(input.credentials.accessToken, {
-        advertiserId,
-        campaignId: input.targetRef,
-      });
-      const verifiedMinor = majorDecimalToMinorUnits(after?.budget ?? 0, currency);
-      if (verifiedMinor !== nextMinor) {
-        return yield* new AdAdapterError({
-          kind: "unknown",
-          network: "tiktok",
-          reason: `Post-write live verification mismatch: expected ${String(nextMinor)} minor units, got ${String(verifiedMinor)}`,
-        });
-      }
-
-      return {
-        liveVerifiedValue: String(verifiedMinor),
-        previousValueSnapshot: String(prevMinor),
-      };
-    });
-
-  const updateCampaignStatus = (
-    credentials: ReturnType<typeof TikTokBusinessCredentials.fromAccessToken>,
-    {
-      input,
-      beforeBudget,
-      beforeBudgetMode,
-      beforeStatus,
-      advertiserId,
-    }: {
-      readonly input: Parameters<AdNetworkAdapter["applyAndVerify"]>[0];
-      readonly beforeBudget: number | null | undefined;
-      readonly beforeBudgetMode: string | null | undefined;
-      readonly beforeStatus: string | undefined;
-      readonly advertiserId: string;
-    },
-  ) =>
-    Effect.gen(function* () {
-      // Verify live daily budget and budget_mode before resuming so infinite, lifetime, or hidden
-      // high-budget campaigns cannot bypass approved caps.
-      if (input.kind === "resumeCampaign" && input.proposedDailyBudgetCents !== undefined) {
-        const currency = yield* requireAdCurrency("tiktok", input.credentials.currency);
-        if (
-          beforeBudgetMode === undefined ||
-          beforeBudgetMode === null ||
-          !TIKTOK_DAILY_BUDGET_MODES.has(beforeBudgetMode) ||
-          beforeBudget === undefined ||
-          beforeBudget === null ||
-          beforeBudget <= 0
-        ) {
-          return yield* new AdAdapterError({
-            kind: "invalid_request",
-            network: "tiktok",
-            reason: `Refusing to resume TikTok campaign "${input.targetRef}": could not verify a positive live daily budget (budget_mode=${beforeBudgetMode ?? "unknown"}) against approved cap`,
-          });
-        }
-        const liveBudgetMinor = majorDecimalToMinorUnits(beforeBudget, currency);
-        if (liveBudgetMinor > input.proposedDailyBudgetCents) {
-          return yield* new AdAdapterError({
-            kind: "invalid_request",
-            network: "tiktok",
-            reason: `Refusing to resume TikTok campaign: live daily budget (${formatAdMinorUnits(liveBudgetMinor, currency)}) exceeds approved budget (${formatAdMinorUnits(input.proposedDailyBudgetCents, currency)})`,
-          });
-        }
-      }
-
-      const nextStatus = input.kind === "pauseCampaign" ? "DISABLE" : "ENABLE";
-      const prevStatus = beforeStatus ?? "DISABLE";
-      const raw = yield* runTikTokDistilled(
-        credentials,
-        updateSmartPlusCampaignStatus({
-          advertiser_id: advertiserId,
-          campaign_ids: [input.targetRef],
-          operation_status: nextStatus,
-        }).pipe(TikTokBusinessRetry.none),
-      );
-      yield* unwrapTikTokEnvelope(raw, Schema.Unknown);
-
-      const after = yield* fetchCampaign(input.credentials.accessToken, {
-        advertiserId,
-        campaignId: input.targetRef,
-      });
-      if ((after?.operation_status ?? "") !== nextStatus) {
-        return yield* new AdAdapterError({
-          kind: "unknown",
-          network: "tiktok",
-          reason: `Post-write live verification mismatch: expected "${nextStatus}", got "${after?.operation_status ?? ""}"`,
-        });
-      }
-
-      return {
-        liveVerifiedValue: nextStatus,
-        previousValueSnapshot: prevStatus,
-      };
-    });
 
   /**
    * TikTok's standard listings (`/campaign/get/`, `/adgroup/get/`), which
@@ -567,25 +437,385 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
   const getStandardList = (
     credentials: AdCredentials,
     path: "/adgroup/get/" | "/campaign/get/",
-    page: number,
+    query: Readonly<Record<string, string>>,
   ) =>
-    httpClient
-      .execute(
-        HttpClientRequest.get(`${TikTokBusinessCredentials.DEFAULT_API_BASE_URL}${path}`).pipe(
-          HttpClientRequest.setUrlParams({
+    executeStandard(
+      credentials,
+      HttpClientRequest.get(`${TikTokBusinessCredentials.DEFAULT_API_BASE_URL}${path}`).pipe(
+        HttpClientRequest.setUrlParams({
+          advertiser_id: credentials.externalAccountId,
+          page_size: String(TIKTOK_LIST_PAGE_SIZE),
+          ...query,
+        }),
+      ),
+    );
+
+  /** TikTok's standard writes, which `@distilled.cloud/tiktok-business` has no operation for. */
+  const writeStandard = (
+    credentials: AdCredentials,
+    path: "/campaign/status/update/" | "/campaign/update/",
+    body: Readonly<Record<string, number | string | readonly string[]>>,
+  ) =>
+    Effect.gen(function* () {
+      const envelope = yield* executeStandard(
+        credentials,
+        HttpClientRequest.post(`${TikTokBusinessCredentials.DEFAULT_API_BASE_URL}${path}`).pipe(
+          HttpClientRequest.bodyJsonUnsafe({
+            ...body,
             advertiser_id: credentials.externalAccountId,
-            page: String(page),
-            page_size: String(TIKTOK_LIST_PAGE_SIZE),
           }),
-          HttpClientRequest.setHeader("access-token", Redacted.value(credentials.accessToken)),
-          HttpClientRequest.acceptJson,
         ),
-      )
-      .pipe(
-        Effect.flatMap(HttpClientResponse.filterStatusOk),
-        Effect.flatMap(HttpClientResponse.schemaBodyJson(TikTokEnvelopeSchema)),
-        Effect.mapError((error) => classifyAdAdapterError("tiktok", error)),
+        true,
       );
+      yield* unwrapTikTokEnvelope(envelope, Schema.Unknown).pipe(
+        Effect.mapError((error) =>
+          isTikTokRefusal(envelope.code) ? withNothingWritten(error) : error,
+        ),
+      );
+    });
+
+  const fetchSmartPlusCampaign = (credentials: AdCredentials, campaignId: string) =>
+    runTikTokDistilled(
+      TikTokBusinessCredentials.fromAccessToken({ accessToken: credentials.accessToken }),
+      getSmartPlusCampaign({
+        advertiser_id: credentials.externalAccountId,
+        filtering: { campaign_ids: [campaignId] },
+      }),
+    ).pipe(
+      Effect.flatMap((raw) => unwrapTikTokEnvelope(raw, TikTokCampaignListDataSchema)),
+      // TikTok can refuse the id of a standard campaign here instead of listing nothing.
+      Effect.catchIf(
+        (error) => error.kind === "invalid_request",
+        () => Effect.succeed<typeof TikTokCampaignListDataSchema.Type>({}),
+      ),
+      Effect.map(({ list = [] }) => list.find((row) => row.campaign_id === campaignId)),
+    );
+
+  const fetchStandardCampaign = (credentials: AdCredentials, campaignId: string) =>
+    getStandardList(credentials, "/campaign/get/", {
+      filtering: JSON.stringify({ campaign_ids: [campaignId] }),
+    }).pipe(
+      Effect.flatMap((raw) => unwrapTikTokEnvelope(raw, TikTokCampaignListDataSchema)),
+      Effect.map(({ list = [] }) => list.find((row) => row.campaign_id === campaignId)),
+    );
+
+  /** The two families of TikTok campaigns. Each only takes writes on its own endpoints. */
+  const campaignApis = {
+    smartPlus: {
+      fetch: fetchSmartPlusCampaign,
+      setBudget: (
+        credentials: AdCredentials,
+        change: { readonly budget: number; readonly campaignId: string },
+      ) =>
+        writeTikTokDistilled(
+          TikTokBusinessCredentials.fromAccessToken({ accessToken: credentials.accessToken }),
+          updateSmartPlusCampaign({
+            advertiser_id: credentials.externalAccountId,
+            budget: change.budget,
+            campaign_id: change.campaignId,
+          }).pipe(TikTokBusinessRetry.none),
+        ).pipe(
+          Effect.flatMap((raw) => unwrapTikTokEnvelope(raw, Schema.Unknown)),
+          Effect.asVoid,
+        ),
+      setStatus: (
+        credentials: AdCredentials,
+        change: { readonly campaignId: string; readonly status: TikTokOperationStatus },
+      ) =>
+        writeTikTokDistilled(
+          TikTokBusinessCredentials.fromAccessToken({ accessToken: credentials.accessToken }),
+          updateSmartPlusCampaignStatus({
+            advertiser_id: credentials.externalAccountId,
+            campaign_ids: [change.campaignId],
+            operation_status: change.status,
+          }).pipe(TikTokBusinessRetry.none),
+        ).pipe(
+          Effect.flatMap((raw) => unwrapTikTokEnvelope(raw, Schema.Unknown)),
+          Effect.asVoid,
+        ),
+    },
+    standard: {
+      fetch: fetchStandardCampaign,
+      setBudget: (
+        credentials: AdCredentials,
+        change: { readonly budget: number; readonly campaignId: string },
+      ) =>
+        writeStandard(credentials, "/campaign/update/", {
+          budget: change.budget,
+          campaign_id: change.campaignId,
+        }),
+      setStatus: (
+        credentials: AdCredentials,
+        change: { readonly campaignId: string; readonly status: TikTokOperationStatus },
+      ) =>
+        writeStandard(credentials, "/campaign/status/update/", {
+          campaign_ids: [change.campaignId],
+          operation_status: change.status,
+        }),
+    },
+  };
+
+  /** Asks for a Smart+ campaign first: the standard listing can hold those too. */
+  const findCampaign = Effect.fnUntraced(function* (
+    credentials: AdCredentials,
+    campaignId: string,
+  ) {
+    const smartPlus = yield* campaignApis.smartPlus.fetch(credentials, campaignId);
+    if (smartPlus !== undefined) {
+      return { api: campaignApis.smartPlus, campaign: smartPlus };
+    }
+
+    const standard = yield* campaignApis.standard.fetch(credentials, campaignId);
+
+    return standard === undefined ? undefined : { api: campaignApis.standard, campaign: standard };
+  });
+
+  const requireCampaign = Effect.fnUntraced(function* (
+    credentials: AdCredentials,
+    campaignId: string,
+  ) {
+    const found = yield* findCampaign(credentials, campaignId);
+    if (found === undefined) {
+      return yield* new AdAdapterError({
+        kind: "permission_denied",
+        network: "tiktok",
+        reason: `Cross-account or missing campaign: "${campaignId}" not found in TikTok advertiser "${credentials.externalAccountId}"`,
+      });
+    }
+
+    return found;
+  });
+
+  const createPausedCampaign = Effect.fnUntraced(function* (input: ApplyAdChangeInput) {
+    const { accessToken, externalAccountId } = input.credentials;
+    const currency = yield* beforeWriting(requireAdCurrency("tiktok", input.credentials.currency));
+    const budgetMinor = yield* beforeWriting(
+      parseProposedDailyBudgetCents("tiktok", input.proposedDailyBudgetCents, input.proposedValue),
+    );
+    const raw = yield* writeTikTokDistilled(
+      TikTokBusinessCredentials.fromAccessToken({ accessToken }),
+      createSmartPlusCampaign({
+        advertiser_id: externalAccountId,
+        budget: minorUnitsToMajorDecimal(budgetMinor, currency),
+        budget_mode: "BUDGET_MODE_DAY",
+        campaign_name: input.proposedValue,
+        objective_type: "TRAFFIC",
+        operation_status: "DISABLE",
+        request_id: `peal_${randomTokenHex(8)}`,
+      }).pipe(TikTokBusinessRetry.none),
+    );
+    const { campaign_id: campaignId } = yield* unwrapTikTokEnvelope(
+      raw,
+      TikTokCreateCampaignDataSchema,
+    );
+    const live = yield* campaignApis.smartPlus.fetch(input.credentials, campaignId);
+
+    return {
+      liveVerifiedValue: `${campaignId}:${live?.operation_status ?? "DISABLE"}`,
+      previousValueSnapshot: `delete:${campaignId}`,
+    };
+  });
+
+  const updateCampaignBudget = Effect.fnUntraced(function* (input: ApplyAdChangeInput) {
+    const { credentials, targetRef } = input;
+    const { api, currency, nextMinor, previousMinor } = yield* beforeWriting(
+      Effect.gen(function* () {
+        const found = yield* requireCampaign(credentials, targetRef);
+        const accountCurrency = yield* requireAdCurrency("tiktok", credentials.currency);
+        const liveDailyMinor = tiktokDailyBudgetCents(found.campaign, accountCurrency);
+        if (liveDailyMinor === null) {
+          return yield* new AdAdapterError({
+            kind: "invalid_request",
+            network: "tiktok",
+            nothingWritten: true,
+            reason: `Refusing to update budget on TikTok campaign "${targetRef}": campaign does not use a daily budget (budget_mode=${found.campaign.budget_mode ?? "unknown"})`,
+          });
+        }
+        const approvedMinor = yield* requireApprovedCurrentBudget(
+          "tiktok",
+          liveDailyMinor,
+          input,
+          accountCurrency,
+        );
+        const proposedMinor = yield* parseProposedDailyBudgetCents(
+          "tiktok",
+          input.proposedDailyBudgetCents,
+          input.proposedValue,
+        );
+
+        return {
+          api: found.api,
+          currency: accountCurrency,
+          nextMinor: proposedMinor,
+          previousMinor: approvedMinor,
+        };
+      }),
+    );
+    yield* api.setBudget(credentials, {
+      budget: minorUnitsToMajorDecimal(nextMinor, currency),
+      campaignId: targetRef,
+    });
+
+    const after = yield* api.fetch(credentials, targetRef);
+    const verifiedMinor = majorDecimalToMinorUnits(after?.budget ?? 0, currency);
+    if (verifiedMinor !== nextMinor) {
+      return yield* new AdAdapterError({
+        kind: "unknown",
+        network: "tiktok",
+        reason: `Post-write live verification mismatch: expected ${String(nextMinor)} minor units, got ${String(verifiedMinor)}`,
+      });
+    }
+
+    return {
+      liveVerifiedValue: String(verifiedMinor),
+      previousValueSnapshot: String(previousMinor),
+    };
+  });
+
+  /**
+   * Checks the live daily budget and `budget_mode` before a resume, so an unlimited, lifetime or
+   * higher budget can't get past the approved one.
+   */
+  const requireResumableBudget = Effect.fnUntraced(function* (
+    { credentials, proposedDailyBudgetCents, targetRef }: ApplyAdChangeInput,
+    campaign: TikTokCampaign,
+  ) {
+    if (proposedDailyBudgetCents === undefined) {
+      return;
+    }
+
+    const currency = yield* requireAdCurrency("tiktok", credentials.currency);
+    const liveMinor = tiktokDailyBudgetCents(campaign, currency);
+    if (liveMinor === null) {
+      return yield* new AdAdapterError({
+        kind: "invalid_request",
+        network: "tiktok",
+        reason: `Refusing to resume TikTok campaign "${targetRef}": could not verify a positive live daily budget (budget_mode=${campaign.budget_mode ?? "unknown"}) against approved cap`,
+      });
+    }
+
+    if (liveMinor > proposedDailyBudgetCents) {
+      return yield* new AdAdapterError({
+        kind: "invalid_request",
+        network: "tiktok",
+        reason: `Refusing to resume TikTok campaign: live daily budget (${formatAdMinorUnits(liveMinor, currency)}) exceeds approved budget (${formatAdMinorUnits(proposedDailyBudgetCents, currency)})`,
+      });
+    }
+  });
+
+  const updateCampaignStatus = Effect.fnUntraced(function* (input: ApplyAdChangeInput) {
+    const { credentials, targetRef } = input;
+    const { api, campaign } = yield* beforeWriting(requireCampaign(credentials, targetRef));
+    if (input.kind === "resumeCampaign") {
+      yield* beforeWriting(requireResumableBudget(input, campaign));
+    }
+
+    const status = input.kind === "pauseCampaign" ? "DISABLE" : "ENABLE";
+    yield* api.setStatus(credentials, { campaignId: targetRef, status });
+
+    const after = yield* api.fetch(credentials, targetRef);
+    if (after?.operation_status !== status) {
+      return yield* new AdAdapterError({
+        kind: "unknown",
+        network: "tiktok",
+        reason: `Post-write live verification mismatch: expected "${status}", got "${after?.operation_status ?? ""}"`,
+      });
+    }
+
+    return {
+      liveVerifiedValue: status,
+      previousValueSnapshot: campaign.operation_status ?? "DISABLE",
+    };
+  });
+
+  /** Removes the campaign a change created. */
+  const removeCreatedCampaign = Effect.fnUntraced(function* (
+    credentials: AdCredentials,
+    campaignId: string,
+  ) {
+    // TikTok stops listing a campaign once it is deleted, so an earlier attempt may have done it.
+    const found = yield* beforeWriting(findCampaign(credentials, campaignId));
+    if (found !== undefined && !isDeleted(found.campaign)) {
+      yield* found.api.setStatus(credentials, { campaignId, status: "DELETE" });
+    }
+
+    const after = yield* findCampaign(credentials, campaignId);
+
+    return yield* requireRolledBack("tiktok", {
+      expectedValue: "DELETE",
+      isRestored: after === undefined || isDeleted(after.campaign),
+      liveValue: after?.campaign.operation_status ?? "DELETE",
+    });
+  });
+
+  /** Puts back the daily budget a change replaced. */
+  const restoreBudget = Effect.fnUntraced(function* ({
+    credentials,
+    maxDailyBudgetCents,
+    previousValueSnapshot,
+    targetRef,
+  }: RollbackAdChangeInput) {
+    const previousMinor = Number.parseInt(previousValueSnapshot, 10);
+    const currency = yield* beforeWriting(requireAdCurrency("tiktok", credentials.currency));
+    yield* beforeWriting(
+      requireRollbackWithinLimit("tiktok", {
+        currency,
+        maxDailyBudgetCents,
+        restoredDailyBudgetCents: previousMinor,
+      }),
+    );
+    const found = yield* beforeWriting(requireCampaign(credentials, targetRef));
+    const liveDailyMinor = tiktokDailyBudgetCents(found.campaign, currency);
+    if (liveDailyMinor === null) {
+      return yield* new AdAdapterError({
+        kind: "invalid_request",
+        network: "tiktok",
+        nothingWritten: true,
+        reason: `Refusing to roll back budget on TikTok campaign "${targetRef}": campaign does not use a daily budget (budget_mode=${found.campaign.budget_mode ?? "unknown"})`,
+      });
+    }
+    yield* found.api.setBudget(credentials, {
+      budget: minorUnitsToMajorDecimal(previousMinor, currency),
+      campaignId: targetRef,
+    });
+
+    const after = yield* found.api.fetch(credentials, targetRef);
+    const liveMinor = after === undefined ? null : tiktokDailyBudgetCents(after, currency);
+
+    return yield* requireRolledBack("tiktok", {
+      expectedValue: String(previousMinor),
+      isRestored: liveMinor === previousMinor,
+      liveValue: String(liveMinor ?? "unknown"),
+    });
+  });
+
+  /** Starts or stops a campaign again, as it was before a change. */
+  const restoreStatus = Effect.fnUntraced(function* (
+    { credentials, maxDailyBudgetCents, targetRef }: RollbackAdChangeInput,
+    status: "DISABLE" | "ENABLE",
+  ) {
+    const { api, campaign } = yield* beforeWriting(requireCampaign(credentials, targetRef));
+    if (status === "ENABLE" && maxDailyBudgetCents !== undefined) {
+      const currency = yield* beforeWriting(requireAdCurrency("tiktok", credentials.currency));
+      yield* beforeWriting(
+        requireRollbackWithinLimit("tiktok", {
+          currency,
+          maxDailyBudgetCents,
+          restoredDailyBudgetCents: tiktokDailyBudgetCents(campaign, currency),
+        }),
+      );
+    }
+    yield* api.setStatus(credentials, { campaignId: targetRef, status });
+
+    const after = yield* api.fetch(credentials, targetRef);
+    const liveValue = after?.operation_status ?? "";
+
+    return yield* requireRolledBack("tiktok", {
+      expectedValue: status,
+      isRestored: liveValue === status,
+      liveValue,
+    });
+  });
 
   /** Reads every page of a listing, or fails: a partial list would leave budgets out. */
   const collectList = <Row>(
@@ -669,53 +899,22 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
 
   return {
     applyAndVerify: Effect.fn(function* (input) {
-      const credentials = TikTokBusinessCredentials.fromAccessToken({
-        accessToken: input.credentials.accessToken,
-      });
-      const advertiserId = input.credentials.externalAccountId;
-
       if (input.kind === "addNegativeKeyword" || input.kind === "boostOrganicPost") {
         return yield* new AdAdapterError({
           kind: "invalid_request",
           network: "tiktok",
+          nothingWritten: true,
           reason: `TikTok Ads adapter does not support kind "${input.kind}"`,
         });
       }
 
       if (input.kind === "createPausedCampaign") {
-        const currency = yield* requireAdCurrency("tiktok", input.credentials.currency);
-        return yield* createPausedCampaign(credentials, { input, advertiserId, currency });
+        return yield* createPausedCampaign(input);
       }
 
-      const before = yield* fetchCampaign(input.credentials.accessToken, {
-        advertiserId,
-        campaignId: input.targetRef,
-      });
-      if (before === undefined) {
-        return yield* new AdAdapterError({
-          kind: "permission_denied",
-          network: "tiktok",
-          reason: `Cross-account or missing campaign: "${input.targetRef}" not found in TikTok advertiser "${advertiserId}"`,
-        });
-      }
-
-      if (input.kind === "updateBudget") {
-        const currency = yield* requireAdCurrency("tiktok", input.credentials.currency);
-        return yield* updateCampaignBudget(credentials, {
-          input,
-          beforeBudget: before.budget,
-          advertiserId,
-          currency,
-        });
-      }
-
-      return yield* updateCampaignStatus(credentials, {
-        input,
-        beforeBudget: before.budget,
-        beforeBudgetMode: before.budget_mode,
-        beforeStatus: before.operation_status,
-        advertiserId,
-      });
+      return yield* input.kind === "updateBudget"
+        ? updateCampaignBudget(input)
+        : updateCampaignStatus(input);
     }, Effect.tapError(recordAdAdapterErrorMetric)),
 
     fetchRunningBudgets: Effect.fn(function* (credentials) {
@@ -731,7 +930,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
       const [campaigns, smartPlusCampaigns, adGroups, smartPlusAdGroups] = yield* Effect.all(
         [
           collectList((page) =>
-            getStandardList(credentials, "/campaign/get/", page).pipe(
+            getStandardList(credentials, "/campaign/get/", { page: String(page) }).pipe(
               Effect.flatMap((raw) => unwrapTikTokEnvelope(raw, TikTokCampaignListDataSchema)),
             ),
           ),
@@ -741,7 +940,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
             ),
           ),
           collectList((page) =>
-            getStandardList(credentials, "/adgroup/get/", page).pipe(
+            getStandardList(credentials, "/adgroup/get/", { page: String(page) }).pipe(
               Effect.flatMap((raw) => unwrapTikTokEnvelope(raw, TikTokAdGroupListDataSchema)),
             ),
           ),
@@ -925,97 +1124,43 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
 
     readCampaignBudget: Effect.fn(function* ({ credentials, targetRef }) {
       const currency = yield* requireAdCurrency("tiktok", credentials.currency);
-      const campaign = yield* fetchCampaign(credentials.accessToken, {
-        advertiserId: credentials.externalAccountId,
-        campaignId: targetRef,
-      });
-      if (campaign === undefined) {
-        return yield* new AdAdapterError({
-          kind: "permission_denied",
-          network: "tiktok",
-          reason: `Cross-account or missing campaign: "${targetRef}" not found in TikTok advertiser "${credentials.externalAccountId}"`,
-        });
-      }
+      const { campaign } = yield* requireCampaign(credentials, targetRef);
+      const targetName = campaign.campaign_name?.slice(0, maxAdCampaignNameLength) ?? "";
 
       return {
         active: campaign.operation_status === "ENABLE",
+        budgetLevel:
+          campaign.budget_mode === "BUDGET_MODE_INFINITE"
+            ? ("adset" as const)
+            : ("campaign" as const),
         budgetRef: campaign.campaign_id,
         dailyBudgetCents: tiktokDailyBudgetCents(campaign, currency),
+        ...(targetName.length > 0 ? { targetName } : {}),
       };
     }, Effect.tapError(recordAdAdapterErrorMetric)),
 
     rollbackChange: Effect.fn(function* (input) {
-      const credentials = TikTokBusinessCredentials.fromAccessToken({
-        accessToken: input.credentials.accessToken,
-      });
-      const advertiserId = input.credentials.externalAccountId;
-
-      if (input.previousValueSnapshot.startsWith("delete:")) {
-        const createdId = input.previousValueSnapshot.slice("delete:".length);
-        const raw = yield* runTikTokDistilled(
+      const { credentials, previousValueSnapshot } = input;
+      if (previousValueSnapshot.startsWith("delete:")) {
+        return yield* removeCreatedCampaign(
           credentials,
-          updateSmartPlusCampaignStatus({
-            advertiser_id: advertiserId,
-            campaign_ids: [createdId],
-            operation_status: "DELETE",
-          }).pipe(TikTokBusinessRetry.none),
+          previousValueSnapshot.slice("delete:".length),
         );
-        yield* unwrapTikTokEnvelope(raw, Schema.Unknown);
-
-        return { reverted: true };
       }
 
-      if (/^\d+$/u.test(input.previousValueSnapshot)) {
-        const currency = yield* requireAdCurrency("tiktok", input.credentials.currency);
-        const prevMinor = Number.parseInt(input.previousValueSnapshot, 10);
-        yield* requireRollbackWithinLimit("tiktok", {
-          restoredDailyBudgetCents: prevMinor,
-          maxDailyBudgetCents: input.maxDailyBudgetCents,
-          currency,
-        });
-        const raw = yield* runTikTokDistilled(
-          credentials,
-          updateSmartPlusCampaign({
-            advertiser_id: advertiserId,
-            budget: minorUnitsToMajorDecimal(prevMinor, currency),
-            campaign_id: input.targetRef,
-          }).pipe(TikTokBusinessRetry.none),
-        );
-        yield* unwrapTikTokEnvelope(raw, Schema.Unknown);
-
-        return { reverted: true };
+      if (/^\d+$/u.test(previousValueSnapshot)) {
+        return yield* restoreBudget(input);
       }
 
-      if (input.previousValueSnapshot === "ENABLE" || input.previousValueSnapshot === "DISABLE") {
-        if (input.previousValueSnapshot === "ENABLE" && input.maxDailyBudgetCents !== undefined) {
-          const currency = yield* requireAdCurrency("tiktok", input.credentials.currency);
-          const campaign = yield* fetchCampaign(input.credentials.accessToken, {
-            advertiserId,
-            campaignId: input.targetRef,
-          });
-          yield* requireRollbackWithinLimit("tiktok", {
-            restoredDailyBudgetCents: tiktokDailyBudgetCents(campaign, currency),
-            maxDailyBudgetCents: input.maxDailyBudgetCents,
-            currency,
-          });
-        }
-        const raw = yield* runTikTokDistilled(
-          credentials,
-          updateSmartPlusCampaignStatus({
-            advertiser_id: advertiserId,
-            campaign_ids: [input.targetRef],
-            operation_status: input.previousValueSnapshot,
-          }).pipe(TikTokBusinessRetry.none),
-        );
-        yield* unwrapTikTokEnvelope(raw, Schema.Unknown);
-
-        return { reverted: true };
+      if (previousValueSnapshot === "ENABLE" || previousValueSnapshot === "DISABLE") {
+        return yield* restoreStatus(input, previousValueSnapshot);
       }
 
       return yield* new AdAdapterError({
         kind: "invalid_request",
         network: "tiktok",
-        reason: `Unsupported TikTok Ads rollback snapshot "${input.previousValueSnapshot}"`,
+        nothingWritten: true,
+        reason: `Unsupported TikTok Ads rollback snapshot "${previousValueSnapshot}"`,
       });
     }, Effect.tapError(recordAdAdapterErrorMetric)),
   };

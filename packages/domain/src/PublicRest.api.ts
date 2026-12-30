@@ -1,4 +1,10 @@
-import { AdChangeKind, AdChangeStatus, AdNetwork, Iso4217Currency } from "@peal/shared/Ads";
+import {
+  AdChangeKind,
+  AdChangeStatus,
+  AdNetwork,
+  Iso4217Currency,
+  MetaBoostSpec,
+} from "@peal/shared/Ads";
 import {
   AnalyticsDeltaPage,
   OrganicAccountMetricSnapshot,
@@ -599,6 +605,7 @@ export type AdAccountSafetyDto = typeof AdAccountSafetyDto.Type;
 
 export const ProposeChangeSheetPayload = Schema.Struct({
   adAccountId: Schema.NonEmptyString,
+  boostSpec: Schema.optionalKey(MetaBoostSpec),
   currency: Iso4217Currency,
   currentDailyBudgetMinorUnits: Schema.optionalKey(
     Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -628,9 +635,17 @@ export const AdChangeSheetDto = Schema.Struct({
   /** Read from the ad network. `null` until Peal has read it or when there is no daily budget. */
   currentDailyBudgetMinorUnits: Schema.NullOr(Schema.Int),
   currentValue: Schema.String,
+  failureReason: Schema.optionalKey(
+    Schema.NullOr(Schema.String).annotate({
+      description: "Why the change failed, or why its outcome is unknown.",
+    }),
+  ),
   field: Schema.NonEmptyString,
   id: Schema.NonEmptyString,
   kind: AdChangeKind,
+  lastRollbackError: Schema.optionalKey(
+    Schema.NullOr(Schema.String).annotate({ description: "Why the last rollback failed." }),
+  ),
   learningPhaseWarning: Schema.Boolean,
   network: AdNetwork,
   proposedBy: Schema.NonEmptyString,

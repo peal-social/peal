@@ -55,7 +55,12 @@ import type { PealWorkerName } from "../../src/workers/WorkerMetrics.ts";
 import { runScheduledJobRetentionOnce } from "../../src/workers/WorkerSupervisor.ts";
 import { syncIdleAdAccount } from "./adBudget.ts";
 import type { DoubleFireServer, World } from "./double-fire-server.ts";
-import { API_URL, RESEND_WEBHOOK_SECRET, STRIPE_WEBHOOK_SECRET } from "./double-fire-server.ts";
+import {
+  API_URL,
+  RESEND_WEBHOOK_SECRET,
+  STRIPE_WEBHOOK_SECRET,
+  UNANSWERED_VALUE,
+} from "./double-fire-server.ts";
 import { inAWeek } from "./memory-server.ts";
 
 export interface Answer {
@@ -435,6 +440,18 @@ const withVerifiedChange: Setup = (server, world) =>
     yield* sheetSays(server, world, '"status":"verified"');
   });
 
+const withUnknownOutcome: Setup = (server, world) =>
+  Effect.gen(function* () {
+    yield* withAdAccount(server, world);
+    yield* run("ProposeAdChange", (proposer) => ({
+      ...proposalInput(proposer),
+      proposedValue: UNANSWERED_VALUE,
+    }))(server, world);
+    yield* sheetSays(server, world, '"currentDailyBudgetMinorUnits":10000');
+    yield* run("ApproveAdChange", approveInput)(server, world);
+    yield* sheetSays(server, world, '"status":"outcomeUnknown"');
+  });
+
 const subscriptionOf = ({ tag }: World) => `sub_${tag}`;
 
 const customerOf = ({ tag }: World) => `cus_${tag}`;
@@ -746,6 +763,11 @@ const commands: readonly Operation[] = [
     "RejectAdChange",
     (world) => ({ proposalId: proposalOf(world), reason: "No" }),
     all(withWebhook, withProposal),
+  ),
+  ...domainCommand(
+    "ResolveAdChangeOutcome",
+    (world) => ({ outcome: "applied", proposalId: proposalOf(world) }),
+    all(withWebhook, withUnknownOutcome),
   ),
   ...domainCommand(
     "RollbackAdChange",

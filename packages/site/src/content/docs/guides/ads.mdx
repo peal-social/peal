@@ -66,7 +66,7 @@ Each proposal is a **Change Sheet**. It shows:
 
 - the daily budget now, which Peal reads from the ad network
 - the daily budget after approval, in the ad account's currency
-- the daily spend change (with a `+` or `-` sign), when the proposal raises or lowers spend
+- the daily spend change (with a `+` or `-` sign), which Peal works out from the budget it read
 - the campaign or post it applies to
 - who proposed it: a team member, or an agent and its API key or app
 - the reason the proposer gave
@@ -85,11 +85,17 @@ If the budget changed on the ad network after you approved, or an owner turned a
   alt="The Approvals tab, with a budget change proposed by an agent and a negative keyword proposed by an editor"
 />
 
-If it fails, the Change Sheet says so and nothing else happens. When the ad network gives no clear answer, the higher of the two budgets counts toward your limits until the next sync. If several changes to one campaign wait at the same time, the highest of their budgets counts.
+If it fails, the Change Sheet says so and nothing else happens. If several changes to one campaign wait at the same time, the highest of their budgets counts.
+
+### When the outcome is unknown
+
+Sometimes the ad network gives no clear answer, for example when a request times out. The change may have gone through or not, so the Change Sheet shows **Outcome unknown** instead of failed. Look at the campaign in the ad network's own ads manager before you propose the change again. The higher of the two budgets counts toward your limits until the next sync.
+
+The Change Sheet keeps that status, and counts as one of your open changes, until an owner records what they found with [`ResolveAdChangeOutcome`](/docs/api-reference). It takes a signed-in owner, so an API key or an agent can't do it. Peal can't roll back a change that was settled this way, because it doesn't know the value to restore.
 
 ## Undo it
 
-On a verified change, an owner can select **Rollback**. Peal restores the value it recorded before the change.
+On a verified change, an owner can select **Rollback**. Peal restores the value it recorded before the change, then reads the campaign back from the ad network. If the campaign isn't what it was, the change stays verified and you can try again.
 
 A rollback is a change too. Approved writes have to be on, and if it would spend more again, it has to fit today's limits. If someone changed the budget on the ad network since, Peal only rolls back to a lower one.
 

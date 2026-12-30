@@ -7234,6 +7234,129 @@
         "x-fern-sdk-method-name": "reserveUpload"
       }
     },
+    "/v1/ResolveAdChangeOutcome": {
+      "post": {
+        "tags": [
+          "Ads"
+        ],
+        "operationId": "Peal.ResolveAdChangeOutcome",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveAdChangeOutcomeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Command accepted and committed to the event log.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "NotSignedIn",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotSignedInEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden | HumanSessionRequired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HumanSessionRequiredEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "ProposalNotFound | AdChangeOutcomeKnown | ConsistencyTimeout | CommandIdReused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProposalNotFoundEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AdChangeOutcomeKnownEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CommandIdReusedEncoded"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SignInCheckUnavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
+                }
+              }
+            }
+          }
+        },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "summary": "Resolve an unknown ad change outcome",
+        "description": "Records whether an ad change took effect when the ad network gave no clear answer (`outcomeUnknown`). `applied` settles it as `verified`, `notApplied` as `failed`. Check the campaign in the network's own ads manager first.",
+        "x-fern-sdk-group-name": "ads",
+        "x-fern-sdk-method-name": "resolveChangeOutcome"
+      }
+    },
     "/v1/ResumeSocialAccount": {
       "post": {
         "tags": [
@@ -9228,7 +9351,20 @@
                                 "minimum": 0,
                                 "maximum": 9007199254740991
                               },
+                              "defaultAttributionWindow": {
+                                "$ref": "#/components/schemas/AttributionWindow"
+                              },
+                              "defaultConversionAction": {
+                                "type": "string",
+                                "minLength": 1
+                              },
                               "displayName": {
+                                "type": "string"
+                              },
+                              "externalAccountId": {
+                                "type": "string"
+                              },
+                              "loginCustomerId": {
                                 "type": "string"
                               },
                               "network": {
@@ -9272,6 +9408,9 @@
                                   }
                                 ]
                               },
+                              "budgetLevel": {
+                                "$ref": "#/components/schemas/AdBudgetLevel"
+                              },
                               "currentDailyBudgetCents": {
                                 "type": "integer",
                                 "minimum": 0,
@@ -9285,11 +9424,31 @@
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
                               },
+                              "failureReason": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "field": {
                                 "type": "string"
                               },
                               "kind": {
                                 "$ref": "#/components/schemas/AdChangeKind"
+                              },
+                              "lastRollbackError": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "liveVerifiedValue": {
                                 "anyOf": [
@@ -9339,6 +9498,9 @@
                               },
                               "status": {
                                 "$ref": "#/components/schemas/AdChangeStatus"
+                              },
+                              "targetName": {
+                                "type": "string"
                               },
                               "targetRef": {
                                 "type": "string"
@@ -9500,7 +9662,20 @@
                                     "minimum": 0,
                                     "maximum": 9007199254740991
                                   },
+                                  "defaultAttributionWindow": {
+                                    "$ref": "#/components/schemas/AttributionWindow"
+                                  },
+                                  "defaultConversionAction": {
+                                    "type": "string",
+                                    "minLength": 1
+                                  },
                                   "displayName": {
+                                    "type": "string"
+                                  },
+                                  "externalAccountId": {
+                                    "type": "string"
+                                  },
+                                  "loginCustomerId": {
                                     "type": "string"
                                   },
                                   "network": {
@@ -9544,6 +9719,9 @@
                                       }
                                     ]
                                   },
+                                  "budgetLevel": {
+                                    "$ref": "#/components/schemas/AdBudgetLevel"
+                                  },
                                   "currentDailyBudgetCents": {
                                     "type": "integer",
                                     "minimum": 0,
@@ -9557,11 +9735,31 @@
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
                                   },
+                                  "failureReason": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "field": {
                                     "type": "string"
                                   },
                                   "kind": {
                                     "$ref": "#/components/schemas/AdChangeKind"
+                                  },
+                                  "lastRollbackError": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   },
                                   "liveVerifiedValue": {
                                     "anyOf": [
@@ -9611,6 +9809,9 @@
                                   },
                                   "status": {
                                     "$ref": "#/components/schemas/AdChangeStatus"
+                                  },
+                                  "targetName": {
+                                    "type": "string"
                                   },
                                   "targetRef": {
                                     "type": "string"
@@ -13984,6 +14185,17 @@
           "currentValue": {
             "type": "string"
           },
+          "failureReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the change failed, or why its outcome is unknown."
+          },
           "field": {
             "type": "string",
             "minLength": 1
@@ -13994,6 +14206,17 @@
           },
           "kind": {
             "$ref": "#/components/schemas/AdChangeKind"
+          },
+          "lastRollbackError": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the last rollback failed."
           },
           "learningPhaseWarning": {
             "type": "boolean"
@@ -14081,11 +14304,12 @@
           "approved",
           "executing",
           "verified",
+          "outcomeUnknown",
           "failed",
           "rejected",
           "rolledBack"
         ],
-        "description": "Lifecycle state of a Change Sheet proposal."
+        "description": "Lifecycle state of a Change Sheet proposal. `outcomeUnknown` means the ad network gave no clear answer, so an owner has to say whether the change took effect."
       },
       "AdNetwork": {
         "description": "The ad network.",
@@ -14147,6 +14371,9 @@
             "type": "string",
             "minLength": 1
           },
+          "boostSpec": {
+            "$ref": "#/components/schemas/MetaBoostSpec"
+          },
           "currency": {
             "$ref": "#/components/schemas/Iso4217Currency"
           },
@@ -14203,6 +14430,100 @@
         ],
         "additionalProperties": false,
         "description": "Agent or team member Change Sheet proposal (always created in `pendingApproval`, never self-approved)."
+      },
+      "MetaBoostSpec": {
+        "type": "object",
+        "properties": {
+          "campaignName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "dsaBeneficiary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "dsaPayor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "durationDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 90
+          },
+          "endTimeIso": {
+            "type": "string",
+            "minLength": 1
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "facebook",
+              "instagram"
+            ]
+          },
+          "platformAccountId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "platformPostId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "startTimeIso": {
+            "type": "string",
+            "minLength": 1
+          },
+          "targeting": {
+            "type": "object",
+            "properties": {
+              "ageMax": {
+                "type": "integer",
+                "minimum": 18,
+                "maximum": 65
+              },
+              "ageMin": {
+                "type": "integer",
+                "minimum": 18,
+                "maximum": 65
+              },
+              "countries": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  }
+                ],
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{2}$"
+                }
+              }
+            },
+            "required": [
+              "ageMax",
+              "ageMin",
+              "countries"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "campaignName",
+          "durationDays",
+          "endTimeIso",
+          "platform",
+          "platformAccountId",
+          "platformPostId",
+          "startTimeIso",
+          "targeting"
+        ],
+        "additionalProperties": false
       },
       "AdAccountSafety": {
         "type": "object",
@@ -14561,6 +14882,72 @@
       "PaidAdDailyMetric": {
         "type": "object",
         "properties": {
+          "budgetLevel": {
+            "$ref": "#/components/schemas/AdBudgetLevel"
+          },
+          "campaignName": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "campaignStatus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdCampaignStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dailyBudgetCents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "allConversions": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attributionWindowSource": {
+            "$ref": "#/components/schemas/AttributionWindowSource"
+          },
+          "cpaMinorUnits": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "frequency": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "adAccountId": {
             "type": "string",
             "minLength": 1,
@@ -14809,6 +15196,35 @@
           "custom"
         ],
         "description": "Explicit paid-ads attribution window attached to every synced performance row so paid and organic metrics are never conflated (`28d_click` retained for persisted decode compatibility)."
+      },
+      "AttributionWindowSource": {
+        "type": "string",
+        "enum": [
+          "upstream_enforced",
+          "network_default"
+        ],
+        "description": "Whether the ad network applied the requested attribution window or its own default one."
+      },
+      "AdCampaignStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "paused",
+          "ended",
+          "archived",
+          "unknown"
+        ],
+        "description": "Whether a synced ad campaign runs, normalized across ad networks."
+      },
+      "AdBudgetLevel": {
+        "type": "string",
+        "enum": [
+          "campaign",
+          "adset",
+          "shared",
+          "unknown"
+        ],
+        "description": "Where a campaign's daily budget is set: on the campaign, on its ad sets, or shared with other campaigns."
       },
       "OrganicPostMetricSnapshot": {
         "type": "object",
@@ -17153,6 +17569,72 @@
       "AdPerformanceRow": {
         "type": "object",
         "properties": {
+          "budgetLevel": {
+            "$ref": "#/components/schemas/AdBudgetLevel"
+          },
+          "campaignName": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "campaignStatus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdCampaignStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dailyBudgetCents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "allConversions": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attributionWindowSource": {
+            "$ref": "#/components/schemas/AttributionWindowSource"
+          },
+          "cpaMinorUnits": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "frequency": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "adAccountId": {
             "type": "string",
             "minLength": 1,
@@ -17181,6 +17663,18 @@
             "type": "number",
             "minimum": 0
           },
+          "conversionValueCents": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "currency": {
             "$ref": "#/components/schemas/Iso4217Currency"
           },
@@ -17202,8 +17696,41 @@
               }
             ]
           },
+          "nativeBoostPostRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "network": {
             "$ref": "#/components/schemas/AdNetwork"
+          },
+          "reach": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "roas": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "spendCents": {
             "type": "integer",
@@ -17722,6 +18249,21 @@
             "type": "string",
             "enum": [
               "ProposalNotPending"
+            ]
+          }
+        },
+        "required": [
+          "_tag"
+        ],
+        "additionalProperties": false
+      },
+      "AdChangeOutcomeKnownEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "AdChangeOutcomeKnown"
             ]
           }
         },
@@ -20262,7 +20804,8 @@
           "estimatedDailySpendDeltaCents": {
             "type": "integer",
             "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "Only kept with the proposal. Peal works out the daily spend delta an owner sees from the live budget."
           },
           "field": {
             "type": "string",
@@ -20307,6 +20850,10 @@
             "type": "string",
             "maxLength": 5000,
             "minLength": 1
+          },
+          "specJson": {
+            "type": "string",
+            "maxLength": 5000
           },
           "targetRef": {
             "type": "string",
@@ -21056,6 +21603,73 @@
           "stream",
           "version",
           "commits"
+        ],
+        "type": "object"
+      },
+      "ResolveAdChangeOutcomeInput": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "applied",
+              "notApplied"
+            ],
+            "description": "`applied` when the ad network's own ads manager shows the change, `notApplied` when it doesn't."
+          },
+          "proposalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          },
+          "workspaceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+          }
+        },
+        "required": [
+          "outcome",
+          "proposalId",
+          "workspaceId"
+        ],
+        "additionalProperties": false
+      },
+      "ResolveAdChangeOutcomeRequest": {
+        "additionalProperties": false,
+        "description": "Resolve an unknown ad change outcome",
+        "properties": {
+          "commandId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
+          },
+          "consistency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConsistencyMode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`strong` waits until lists include this change. `eventual` returns right away."
+          },
+          "input": {
+            "$ref": "#/components/schemas/ResolveAdChangeOutcomeInput",
+            "description": "The fields for this action."
+          }
+        },
+        "required": [
+          "input"
         ],
         "type": "object"
       },

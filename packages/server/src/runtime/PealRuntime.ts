@@ -1,6 +1,7 @@
 import * as Domain from "@alchemy.run/domain";
 import * as DomainInMemory from "@alchemy.run/domain/InMemory";
 import {
+  AdExecutionError,
   AdExecutor,
   Peal,
   PealApi,
@@ -162,6 +163,8 @@ export interface RecordedAdExecution {
 export const makeAdExecutorMemory = (options?: {
   /** The live daily budget every campaign reports. Defaults to 10,000 minor units. */
   readonly currentDailyBudgetCents?: number;
+  /** The proposed value of a change the network never answers, so its outcome stays unknown. */
+  readonly unansweredValue?: string;
 }) => {
   const executionsRef = Ref.makeUnsafe<readonly RecordedAdExecution[]>([]);
 
@@ -177,6 +180,10 @@ export const makeAdExecutorMemory = (options?: {
           value: args.proposedValue,
         };
         yield* Ref.update(executionsRef, (items) => [...items, entry]);
+
+        if (args.proposedValue === options?.unansweredValue) {
+          return yield* new AdExecutionError({ reason: "The ad network did not answer." });
+        }
 
         return {
           liveVerifiedValue: args.proposedValue,

@@ -299,10 +299,11 @@ describe("@peal-social/skills package & plugin manifests", () => {
     // Agent Skills / ClawHub conciseness limit
     expect(skillMd.split("\n").length).toBeLessThanOrEqual(500);
 
-    // Verify exposed MCP tools (the server's allowlist) and human-only exclusions (exact 7) independently
+    // Verify exposed MCP tools (the server's allowlist) and human-only exclusions (exact 8) independently
     const humanOnlyTools = [
       "Peal_ApproveAdChange_send",
       "Peal_RejectAdChange_send",
+      "Peal_ResolveAdChangeOutcome_send",
       "Peal_RollbackAdChange_send",
       "Peal_ConfigureAdAccountWrites_send",
       "Peal_CancelSubscription_send",

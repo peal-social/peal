@@ -1,4 +1,5 @@
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AdAccountId, AdCampaignId, AdChangeProposalId, PostId } from "./Ids.ts";
 
@@ -292,6 +293,151 @@ export const AdChangeKind = Schema.Literals([
 });
 export type AdChangeKind = typeof AdChangeKind.Type;
 
+/** Countries where Meta requires an ad to name who benefits from it and who pays for it. */
+export const EU_EEA_COUNTRIES: ReadonlySet<string> = new Set([
+  "AT",
+  "BE",
+  "BG",
+  "CY",
+  "CZ",
+  "DE",
+  "DK",
+  "EE",
+  "ES",
+  "FI",
+  "FR",
+  "GR",
+  "HR",
+  "HU",
+  "IE",
+  "IS",
+  "IT",
+  "LI",
+  "LT",
+  "LU",
+  "LV",
+  "MT",
+  "NL",
+  "NO",
+  "PL",
+  "PT",
+  "RO",
+  "SE",
+  "SI",
+  "SK",
+]);
+
+const MetaBoostAge = Schema.Int.check(Schema.isBetween({ maximum: 65, minimum: 18 }));
+
+/** Who sees a boosted post. Meta reads an `ageMax` of `65` as 65 and over. */
+export const MetaBoostTargeting = Schema.Struct({
+  ageMax: MetaBoostAge,
+  ageMin: MetaBoostAge,
+  countries: Schema.NonEmptyArray(Schema.String.check(Schema.isPattern(/^[A-Z]{2}$/u))),
+}).check(
+  Schema.makeFilter(({ ageMax, ageMin }) => ageMin <= ageMax, {
+    expected: "an ageMin that is not above ageMax",
+  }),
+);
+export type MetaBoostTargeting = typeof MetaBoostTargeting.Type;
+
+interface MetaBoostPost {
+  readonly platform: "facebook" | "instagram";
+  readonly platformAccountId: string;
+  readonly platformPostId: string;
+}
+
+/**
+ * The `targetRef` of a boost: `<page>_<post>` for a Facebook Page post and
+ * `ig:<account>:<media>` for an Instagram one.
+ */
+export const metaBoostTargetRef = ({
+  platform,
+  platformAccountId,
+  platformPostId,
+}: MetaBoostPost): string => {
+  if (platform === "instagram") {
+    return `ig:${platformAccountId}:${platformPostId}`;
+  }
+
+  return platformPostId.includes("_") ? platformPostId : `${platformAccountId}_${platformPostId}`;
+};
+
+const FACEBOOK_STORY_REF = /^(\d+)_\d+$/u;
+const INSTAGRAM_MEDIA_REF = /^ig:(\d+):(\d+)$/u;
+
+/** The post a boost's `targetRef` names, or none when it names no published post. */
+export const parseMetaBoostTargetRef = (targetRef: string): Option.Option<MetaBoostPost> => {
+  const [, pageId] = FACEBOOK_STORY_REF.exec(targetRef) ?? [];
+  if (pageId !== undefined) {
+    return Option.some({
+      platform: "facebook",
+      platformAccountId: pageId,
+      platformPostId: targetRef,
+    });
+  }
+
+  const [, accountId, mediaId] = INSTAGRAM_MEDIA_REF.exec(targetRef) ?? [];
+
+  return accountId === undefined || mediaId === undefined
+    ? Option.none()
+    : Option.some({
+        platform: "instagram",
+        platformAccountId: accountId,
+        platformPostId: mediaId,
+      });
+};
+
+const DAY_MS = 86_400_000;
+
+/** Whether a boost runs for exactly the number of days its approver reads. */
+const runsForItsDuration = (schedule: {
+  readonly durationDays: number;
+  readonly endTimeIso: string;
+  readonly startTimeIso: string;
+}): boolean =>
+  Date.parse(schedule.endTimeIso) - Date.parse(schedule.startTimeIso) ===
+  schedule.durationDays * DAY_MS;
+
+/** Everything a Meta boost needs besides its daily budget. */
+export const MetaBoostSpec = Schema.Struct({
+  campaignName: Schema.NonEmptyString.check(Schema.isMaxLength(200)),
+  dsaBeneficiary: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(200))),
+  dsaPayor: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(200))),
+  durationDays: Schema.Int.check(Schema.isBetween({ maximum: 90, minimum: 1 })),
+  endTimeIso: Schema.NonEmptyString,
+  platform: Schema.Literals(["facebook", "instagram"]),
+  platformAccountId: Schema.NonEmptyString,
+  platformPostId: Schema.NonEmptyString,
+  startTimeIso: Schema.NonEmptyString,
+  targeting: MetaBoostTargeting,
+})
+  .check(
+    Schema.makeFilter((spec) => Option.isSome(parseMetaBoostTargetRef(metaBoostTargetRef(spec))), {
+      expected: "the numeric ids of a published Facebook Page post or Instagram media",
+    }),
+    Schema.makeFilter(runsForItsDuration, {
+      expected: "an endTimeIso exactly durationDays after startTimeIso",
+    }),
+    Schema.makeFilter(
+      ({ dsaBeneficiary, dsaPayor, targeting }) =>
+        (dsaBeneficiary !== undefined && dsaPayor !== undefined) ||
+        !targeting.countries.some((country) => EU_EEA_COUNTRIES.has(country)),
+      { expected: "dsaBeneficiary and dsaPayor when a targeted country is in the EU or EEA" },
+    ),
+  )
+  .annotate({
+    description:
+      "Audience, schedule and EU transparency details of a Meta boost of a published Facebook or Instagram post.",
+    identifier: "MetaBoostSpec",
+  });
+export type MetaBoostSpec = typeof MetaBoostSpec.Type;
+
+export const MetaBoostSpecJson = Schema.fromJsonString(MetaBoostSpec);
+
+/** What a `specJson` holds, or none when it is not a valid boost. */
+export const decodeMetaBoostSpec = Schema.decodeOption(MetaBoostSpecJson);
+
 const formatDailyBudget = (minorUnits: number, currency: string | undefined): string =>
   currency === undefined
     ? `${String(minorUnits)} minor units/day (currency unknown)`
@@ -314,6 +460,7 @@ interface AdChangeValues {
   readonly kind: AdChangeKind;
   readonly proposedDailyBudgetCents: number;
   readonly proposedValue: string;
+  readonly specJson?: string | undefined;
 }
 
 export interface AdChangeDescription {
@@ -326,9 +473,42 @@ const describeAsWritten = (change: AdChangeValues): AdChangeDescription => ({
   proposedValue: change.proposedValue,
 });
 
+const describeBoostSpec = ({
+  campaignName,
+  dsaBeneficiary,
+  dsaPayor,
+  durationDays,
+  targeting: { ageMax, ageMin, countries },
+}: MetaBoostSpec): string =>
+  [
+    `${campaignName} (${countries.join(", ")}`,
+    `ages ${String(ageMin)}-${String(ageMax)}`,
+    `${String(durationDays)} ${durationDays === 1 ? "day" : "days"}`,
+    ...(dsaBeneficiary === undefined ? [] : [`for ${dsaBeneficiary}`]),
+    ...(dsaPayor === undefined ? [] : [`paid by ${dsaPayor}`]),
+  ]
+    .join("; ")
+    .concat(")");
+
+const DEFAULT_META_BOOST_AUDIENCE = "US; ages 18-65; until paused";
+
+/** An approver reads the audience and the schedule that run, not only the proposer's text. */
+const describeBoost = (change: AdChangeValues): AdChangeDescription => {
+  const maybeSpec =
+    change.specJson === undefined ? Option.none() : decodeMetaBoostSpec(change.specJson);
+
+  return Option.match(maybeSpec, {
+    onNone: () => ({
+      currentValue: "None",
+      proposedValue: `${change.proposedValue} (${DEFAULT_META_BOOST_AUDIENCE})`,
+    }),
+    onSome: (spec) => ({ currentValue: "None", proposedValue: describeBoostSpec(spec) }),
+  });
+};
+
 const AD_CHANGE_DESCRIPTIONS = {
   addNegativeKeyword: describeAsWritten,
-  boostOrganicPost: describeAsWritten,
+  boostOrganicPost: describeBoost,
   createPausedCampaign: describeAsWritten,
   pauseCampaign: () => ({ currentValue: "Active", proposedValue: "Paused" }),
   resumeCampaign: (change) => ({
@@ -349,6 +529,46 @@ const AD_CHANGE_DESCRIPTIONS = {
 export const describeAdChange = (change: AdChangeValues): AdChangeDescription =>
   AD_CHANGE_DESCRIPTIONS[change.kind](change);
 
+interface DailySpendChange {
+  /** Absent until the server read the campaign. */
+  readonly campaignActive?: boolean | undefined;
+  readonly currentDailyBudgetCents?: number | undefined;
+  readonly kind: AdChangeKind;
+  readonly proposedDailyBudgetCents: number;
+}
+
+/** Created paused, so nothing is spent until an owner resumes it. */
+const spendsNothingYet = (): number => 0;
+
+const DAILY_SPEND_DELTAS = {
+  addNegativeKeyword: spendsNothingYet,
+  boostOrganicPost: spendsNothingYet,
+  createPausedCampaign: spendsNothingYet,
+  pauseCampaign: ({ campaignActive, currentDailyBudgetCents }) => {
+    if (currentDailyBudgetCents === undefined) {
+      return null;
+    }
+
+    return campaignActive === false ? 0 : 0 - currentDailyBudgetCents;
+  },
+  resumeCampaign: ({ campaignActive, currentDailyBudgetCents = 0, proposedDailyBudgetCents }) => {
+    if (campaignActive === true) {
+      return 0;
+    }
+
+    return currentDailyBudgetCents > 0 ? currentDailyBudgetCents : proposedDailyBudgetCents;
+  },
+  updateBudget: ({ currentDailyBudgetCents = 0, proposedDailyBudgetCents }) =>
+    currentDailyBudgetCents > 0 ? proposedDailyBudgetCents - currentDailyBudgetCents : null,
+} satisfies Record<AdChangeKind, (change: DailySpendChange) => number | null>;
+
+/**
+ * How much more an account spends a day once a change runs, from what the server read and never from
+ * what the proposer claims. `null` until the budget it depends on was read.
+ */
+export const computeAuthoritativeDailySpendDeltaCents = (change: DailySpendChange): number | null =>
+  DAILY_SPEND_DELTAS[change.kind](change);
+
 /** What each kind of ad change does, in the words people read before they approve it. */
 export const AD_CHANGE_LABELS: Readonly<Record<AdChangeKind, string>> = {
   addNegativeKeyword: "Add a negative keyword",
@@ -364,11 +584,13 @@ export const AdChangeStatus = Schema.Literals([
   "approved",
   "executing",
   "verified",
+  "outcomeUnknown",
   "failed",
   "rejected",
   "rolledBack",
 ]).annotate({
-  description: "Lifecycle state of a Change Sheet proposal.",
+  description:
+    "Lifecycle state of a Change Sheet proposal. `outcomeUnknown` means the ad network gave no clear answer, so an owner has to say whether the change took effect.",
   identifier: "AdChangeStatus",
 });
 export type AdChangeStatus = typeof AdChangeStatus.Type;
@@ -402,18 +624,83 @@ export const AdChangeProposalSummary = Schema.Struct({
 });
 export type AdChangeProposalSummary = typeof AdChangeProposalSummary.Type;
 
+/** Whether a synced campaign runs, in the same words for every ad network. */
+export const AdCampaignStatus = Schema.Literals([
+  "active",
+  "paused",
+  "ended",
+  "archived",
+  "unknown",
+]).annotate({
+  description: "Whether a synced ad campaign runs, normalized across ad networks.",
+  identifier: "AdCampaignStatus",
+});
+export type AdCampaignStatus = typeof AdCampaignStatus.Type;
+
+/** Where a campaign's daily budget is set. */
+export const AdBudgetLevel = Schema.Literals(["campaign", "adset", "shared", "unknown"]).annotate({
+  description:
+    "Where a campaign's daily budget is set: on the campaign, on its ad sets, or shared with other campaigns.",
+  identifier: "AdBudgetLevel",
+});
+export type AdBudgetLevel = typeof AdBudgetLevel.Type;
+
+/** Whether the ad network was asked for this attribution window, or used its own. */
+export const AttributionWindowSource = Schema.Literals([
+  "upstream_enforced",
+  "network_default",
+]).annotate({
+  description:
+    "Whether the ad network applied the requested attribution window or its own default one.",
+  identifier: "AttributionWindowSource",
+});
+export type AttributionWindowSource = typeof AttributionWindowSource.Type;
+
+const NullableNonNegativeInt = Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)));
+
+const NullableNonNegativeFinite = Schema.NullOr(
+  Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+);
+
+/** Longest campaign name Peal keeps, in UTF-16 code units. */
+export const maxAdCampaignNameLength = 256;
+
+/** What a campaign is called, whether it runs and its budget. Absent when a sync didn't read it. */
+export const adCampaignMetadataFields = {
+  budgetLevel: Schema.optionalKey(AdBudgetLevel),
+  campaignName: Schema.optionalKey(
+    Schema.String.check(Schema.isMaxLength(maxAdCampaignNameLength)),
+  ),
+  campaignStatus: Schema.optionalKey(Schema.NullOr(AdCampaignStatus)),
+  dailyBudgetCents: Schema.optionalKey(NullableNonNegativeInt),
+};
+
+/** Results that only some ad networks report. */
+export const adResultFields = {
+  allConversions: Schema.optionalKey(NullableNonNegativeFinite),
+  attributionWindowSource: Schema.optionalKey(AttributionWindowSource),
+  cpaMinorUnits: Schema.optionalKey(NullableNonNegativeInt),
+  frequency: Schema.optionalKey(NullableNonNegativeFinite),
+};
+
 /** Paid campaign performance row kept strictly separate from organic social metrics. */
 export const AdPerformanceRow = Schema.Struct({
+  ...adCampaignMetadataFields,
+  ...adResultFields,
   adAccountId: AdAccountId,
   attributionWindow: AttributionWindow,
   campaignId: AdCampaignId,
   clicks: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   conversionAction: Schema.NonEmptyString,
   conversions: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  conversionValueCents: Schema.optionalKey(NullableNonNegativeInt),
   currency: Iso4217Currency,
   impressions: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   linkedPostId: Schema.NullOr(PostId),
+  nativeBoostPostRef: Schema.optionalKey(Schema.NullOr(Schema.String)),
   network: AdNetwork,
+  reach: Schema.optionalKey(NullableNonNegativeInt),
+  roas: Schema.optionalKey(NullableNonNegativeFinite),
   spendCents: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 }).annotate({
   description:

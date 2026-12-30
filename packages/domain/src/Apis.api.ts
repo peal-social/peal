@@ -79,6 +79,7 @@ export const pealHttpExpose = [
   "ProposeAdChange",
   "ApproveAdChange",
   "RejectAdChange",
+  "ResolveAdChangeOutcome",
   "RollbackAdChange",
   "WorkspaceAds.get",
   "WorkspaceAds.watch",
@@ -136,6 +137,7 @@ export const pealCliExpose = [
   "ProposeAdChange",
   "ApproveAdChange",
   "RejectAdChange",
+  "ResolveAdChangeOutcome",
   "RollbackAdChange",
   "WorkspaceAds.get",
   "WorkspaceAnalytics.get",
@@ -164,8 +166,8 @@ export const maxRpcCallsPerRequest = 16;
  * Explicit allowlist of MCP tools exposed to AI agents via `@alchemy.run/domain/Ai` (`toMcp`).
  *
  * Safety invariant: human-owner-only ad approval/rollback/write-config commands and
- * destructive workspace/billing commands (`ApproveAdChange`, `RejectAdChange`, `RollbackAdChange`,
- * `ConfigureAdAccountWrites`, `EraseWorkspace`, `CancelSubscription`, `RemovePaymentMethod`)
+ * destructive workspace/billing commands (`ApproveAdChange`, `RejectAdChange`,
+ * `ResolveAdChangeOutcome`, `RollbackAdChange`, `ConfigureAdAccountWrites`, `EraseWorkspace`, `CancelSubscription`, `RemovePaymentMethod`)
  * are structurally omitted so AI agents can NEVER invoke them.
  */
 export const pealMcpExpose = [
@@ -295,6 +297,7 @@ export const PEAL_OPERATION_AUTH = {
   "Peal.RemovePaymentMethod": ownerSessionAuth,
   "Peal.RenameWorkspace": ownerSessionAuth,
   "Peal.ReserveMediaUpload": writeScopeAuth,
+  "Peal.ResolveAdChangeOutcome": ownerSessionAuth,
   "Peal.ResumeSocialAccount": ownerSessionAuth,
   "Peal.ReviewPost": reviewerSessionAuth,
   "Peal.RevokeApiKey": ownerSessionAuth,

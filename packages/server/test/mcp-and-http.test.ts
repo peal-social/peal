@@ -389,6 +389,7 @@ describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Se
 
         expect(names).not.toContain("Peal_ApproveAdChange_send");
         expect(names).not.toContain("Peal_RejectAdChange_send");
+        expect(names).not.toContain("Peal_ResolveAdChangeOutcome_send");
         expect(names).not.toContain("Peal_RollbackAdChange_send");
         expect(names).not.toContain("Peal_ConfigureAdAccountWrites_send");
         expect(names).not.toContain("Peal_EraseWorkspace_send");

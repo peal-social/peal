@@ -865,12 +865,13 @@ describe("GoogleAdsAdapter and MetaAdsAdapter hardening", () => {
   );
 
   it.effect(
-    "MetaAdsAdapter validates boost budget before creating campaigns, cleans up on getCampaign failure, and rejects missing live daily_budget",
+    "MetaAdsAdapter validates boost budget before creating campaigns, removes a campaign only when Meta refuses the rest of a boost, and rejects missing live daily_budget",
     () =>
       Effect.gen(function* () {
         let createCampaignCalls = 0;
         let deletedCampaignId = "";
         let failVerify = false;
+        let refuseAdSet = false;
         let includeDailyBudget = false;
 
         const fakeHttp = PublicHttpFake((request) => {
@@ -879,6 +880,13 @@ describe("GoogleAdsAdapter and MetaAdsAdapter hardening", () => {
             return { body: JSON.stringify({ id: "meta_camp_temp_1" }), status: 200 };
           }
           if (request.url.includes("/adsets") && request.method === "POST") {
+            if (refuseAdSet) {
+              return {
+                body: JSON.stringify({ error: { message: "Budget too low" } }),
+                status: 400,
+              };
+            }
+
             return { body: JSON.stringify({ id: "meta_adset_1" }), status: 200 };
           }
           if (request.url.includes("/adcreatives") && request.method === "POST") {
@@ -933,7 +941,7 @@ describe("GoogleAdsAdapter and MetaAdsAdapter hardening", () => {
           expect(Exit.isFailure(preParseExit)).toBe(true);
           expect(createCampaignCalls).toBe(0);
 
-          // getCampaign verification failure must delete created campaign
+          // A read that fails says nothing about the boost, so what was created stays.
           failVerify = true;
           const verifyFailFiber = yield* Effect.forkChild(
             meta.applyAndVerify({
@@ -949,6 +957,21 @@ describe("GoogleAdsAdapter and MetaAdsAdapter hardening", () => {
           const verifyFailExit = yield* Fiber.await(verifyFailFiber);
           expect(Exit.isFailure(verifyFailExit)).toBe(true);
           expect(createCampaignCalls).toBe(1);
+          expect(deletedCampaignId).toBe("");
+
+          // A refused ad set leaves a campaign that can never run, so that one goes.
+          refuseAdSet = true;
+          const refusedExit = yield* Effect.exit(
+            meta.applyAndVerify({
+              credentials: metaCreds,
+              field: "boostDailyBudgetUsd",
+              kind: "boostOrganicPost",
+              proposedDailyBudgetCents: 5000,
+              proposedValue: "Boost Refused",
+              targetRef: "12345_67890",
+            }),
+          );
+          expect(Exit.isFailure(refusedExit)).toBe(true);
           expect(deletedCampaignId).toBe("meta_camp_temp_1");
 
           // Missing live daily_budget fails closed instead of inventing "0"

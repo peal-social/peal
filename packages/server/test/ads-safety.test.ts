@@ -181,6 +181,7 @@ describe("PR #8 — Paid Ads safety containment, Option A native currencies, Tik
               list: [
                 {
                   budget: currentBudget,
+                  budget_mode: "BUDGET_MODE_DAY",
                   campaign_id: "tt_cmp_1",
                   operation_status: "DISABLE",
                 },

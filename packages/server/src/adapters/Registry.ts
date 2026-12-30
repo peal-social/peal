@@ -12,10 +12,12 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { ServerConfig } from "../config/ServerConfig.ts";
 import { PublicHttp, tracedByHost } from "../outbound/PublicHttp.ts";
+import { redactMemberReason } from "../workers/WorkerMetrics.ts";
 import type { AdAdapterError } from "./ads/AdAdapter.ts";
 import {
   AdAdapterRegistry,
   AdCredentialStore,
+  beforeWriting,
   previousValueBeforeAnyRun,
 } from "./ads/AdAdapter.ts";
 import { makeGoogleAdsAdapter } from "./ads/GoogleAdsAdapter.ts";
@@ -165,10 +167,11 @@ export const AdAdapterRegistryLive: Layer.Layer<AdAdapterRegistry, never, HttpCl
     }),
   );
 
+/** A member reads the reason on the Change Sheet, so credentials the network quoted come out first. */
 const toExecutionError = (error: AdAdapterError | AdExecutionError): AdExecutionError =>
   new AdExecutionError({
     ...(error.nothingWritten === true ? { nothingWritten: true as const } : {}),
-    reason: error.reason,
+    reason: redactMemberReason(error.reason),
   });
 
 /**
@@ -181,10 +184,12 @@ export const AdExecutorLive = AdExecutor.toLayer(
 
     return {
       applyAndVerify: Effect.fn(function* (args) {
-        const credentials = yield* credentialsStore.resolve(args.adAccountId, {
-          network: args.network,
-          workspaceId: args.workspaceId,
-        });
+        const credentials = yield* beforeWriting(
+          credentialsStore.resolve(args.adAccountId, {
+            network: args.network,
+            workspaceId: args.workspaceId,
+          }),
+        );
         const adapter = registry.get(args.network);
         const result = yield* adapter.applyAndVerify({
           credentials,
@@ -193,8 +198,11 @@ export const AdExecutorLive = AdExecutor.toLayer(
             : {}),
           field: args.field,
           kind: args.kind,
+          ...(args.mayHaveRunBefore === true ? { mayHaveRunBefore: true as const } : {}),
+          proposalId: args.proposalId,
           proposedDailyBudgetCents: args.proposedDailyBudgetCents,
           proposedValue: args.proposedValue,
+          ...(args.specJson !== undefined ? { specJson: args.specJson } : {}),
           targetRef: args.targetRef,
         });
 
@@ -216,10 +224,12 @@ export const AdExecutorLive = AdExecutor.toLayer(
           .readCampaignBudget({ credentials, targetRef: args.targetRef });
       }, Effect.mapError(toExecutionError)),
       rollbackChange: Effect.fn(function* (args) {
-        const credentials = yield* credentialsStore.resolve(args.adAccountId, {
-          network: args.network,
-          workspaceId: args.workspaceId,
-        });
+        const credentials = yield* beforeWriting(
+          credentialsStore.resolve(args.adAccountId, {
+            network: args.network,
+            workspaceId: args.workspaceId,
+          }),
+        );
         const adapter = registry.get(args.network);
         const result = yield* adapter.rollbackChange({
           credentials,

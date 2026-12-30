@@ -25,7 +25,7 @@ metadata:
 
 # Peal Agent Skill
 
-Peal is an open-source social media scheduling (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) and Meta/Google Ads control plane. Its OpenAPI 3.1 HTTP API (85 endpoints), CLI, and Remote MCP server (18 tools) expose Peal's domain commands, views, and operational REST routes.
+Peal is an open-source social media scheduling (LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, Bluesky) and Meta/Google Ads control plane. Its OpenAPI 3.1 HTTP API (86 endpoints), CLI, and Remote MCP server (18 tools) expose Peal's domain commands, views, and operational REST routes.
 
 ## Remote MCP Endpoint (Streamable HTTP)
 
@@ -52,7 +52,7 @@ OAuth 2.1 Protected Resource Metadata is published at `https://api.peal.social/.
 
 ## Hard Safety Rules for AI Agents
 
-1. **Human-owner-only ads, billing & erasure protections:** `Peal_ApproveAdChange_send`, `Peal_RejectAdChange_send`, `Peal_RollbackAdChange_send`, `Peal_ConfigureAdAccountWrites_send`, `Peal_CancelSubscription_send`, `Peal_RemovePaymentMethod_send`, `Peal_EraseWorkspace_send` are structurally omitted from the MCP server. Always propose ad mutations with a clear `rationale`, `currentValue`, `proposedValue`, and spend delta for a human owner to approve in the Peal UI.
+1. **Human-owner-only ads, billing & erasure protections:** `Peal_ApproveAdChange_send`, `Peal_RejectAdChange_send`, `Peal_ResolveAdChangeOutcome_send`, `Peal_RollbackAdChange_send`, `Peal_ConfigureAdAccountWrites_send`, `Peal_CancelSubscription_send`, `Peal_RemovePaymentMethod_send`, `Peal_EraseWorkspace_send` are structurally omitted from the MCP server. Always propose ad mutations with a clear `rationale`, `currentValue`, `proposedValue`, and spend delta for a human owner to approve in the Peal UI.
 2. **Scoped publishing & YouTube human approval:** Scheduling requires the `workspace:publish` scope (`workspace:write` alone drafts and submits for review without scheduling), and scheduling any post targeting YouTube via API key or MCP requires prior explicit human approval (`HumanSessionRequired`).
 3. **Never blend organic and paid metrics:** Organic metrics (`Peal` / `Native`) and paid campaign rows (`attributionWindow`, `conversionAction`) are kept strictly separate.
 4. **X API `$0.20` link-post block on Peal Cloud:** X bills `$0.20` for API posts or replies containing outbound URLs versus `$0.015` for standard posts. On Peal Cloud, outbound links in X posts and self-replies are hard-blocked (strip links into an X override so links stay intact on other networks, or require Bring Your Own X App / self-hosting).

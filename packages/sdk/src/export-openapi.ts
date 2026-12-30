@@ -772,6 +772,17 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     },
   ],
   [
+    "/v1/ResolveAdChangeOutcome",
+    {
+      description:
+        "Records whether an ad change took effect when the ad network gave no clear answer (`outcomeUnknown`). `applied` settles it as `verified`, `notApplied` as `failed`. Check the campaign in the network's own ads manager first.",
+      group: "ads",
+      method: "resolveChangeOutcome",
+      summary: "Resolve an unknown ad change outcome",
+      tag: "Ads",
+    },
+  ],
+  [
     "/v1/ResumeSocialAccount",
     {
       description:

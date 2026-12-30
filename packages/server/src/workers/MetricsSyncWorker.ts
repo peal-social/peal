@@ -12,7 +12,7 @@ import {
 } from "@peal/domain";
 import type { OrganicPostSource } from "@peal/domain";
 import type { AttributionWindow, Iso4217Currency } from "@peal/shared/Ads";
-import { computeRoas } from "@peal/shared/Ads";
+import { computeRoas, maxAdCampaignNameLength } from "@peal/shared/Ads";
 import { OrganicPostMetricSnapshot, PaidAdDailyMetric } from "@peal/shared/Analytics";
 import type { PostId, ProfileId } from "@peal/shared/Ids";
 import { AdAccountId, AdCampaignId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
@@ -31,6 +31,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type {
   AdAdapterError,
+  AdCampaignMetricRow,
   AdCredentials,
   AdNetworkAdapter,
   DailyAdCampaignMetricRow,
@@ -235,17 +236,7 @@ const recordDomainPaidCampaignSnapshots = (input: {
   readonly headers: Headers.Headers;
   readonly peal: (typeof PealApi.Client)["Service"];
   readonly resolvedCurrency: Iso4217Currency;
-  readonly rows: readonly {
-    readonly attributionWindow: AttributionWindow;
-    readonly clicks: number;
-    readonly conversionAction: string;
-    readonly conversions: number;
-    readonly currency?: string;
-    readonly externalCampaignId: string;
-    readonly impressions: number;
-    readonly network: "meta" | "google" | "tiktok" | "x";
-    readonly spendUsdCents: number;
-  }[];
+  readonly rows: readonly AdCampaignMetricRow[];
   readonly syncedAt: DateTime.Utc;
   readonly workspaceId: WorkspaceId;
 }): Effect.Effect<number> =>
@@ -262,11 +253,19 @@ const recordDomainPaidCampaignSnapshots = (input: {
                 row: {
                   adAccountId: input.adAccountId,
                   attributionWindow: row.attributionWindow,
+                  ...(row.budgetLevel !== undefined ? { budgetLevel: row.budgetLevel } : {}),
                   campaignId,
+                  campaignName: row.campaignName.slice(0, maxAdCampaignNameLength),
+                  ...(row.campaignStatus !== undefined
+                    ? { campaignStatus: row.campaignStatus }
+                    : {}),
                   clicks: clampNonNegInt(row.clicks),
                   conversionAction: row.conversionAction,
                   conversions: clampNullableFinite(row.conversions) ?? 0,
                   currency: normalizeAdCurrency(row.currency) ?? input.resolvedCurrency,
+                  ...(row.dailyBudgetCents !== undefined
+                    ? { dailyBudgetCents: clampNullableInt(row.dailyBudgetCents) }
+                    : {}),
                   impressions: clampNonNegInt(row.impressions),
                   linkedPostId: null,
                   network: row.network,
@@ -687,6 +686,7 @@ const persistDailyPaidSnapshots = (input: {
             adSetId: null,
             attributionWindow: row.attributionWindow,
             campaignId,
+            campaignName: row.campaignName.slice(0, maxAdCampaignNameLength),
             clicks,
             conversionAction: row.conversionAction,
             conversionValueMinorUnits,

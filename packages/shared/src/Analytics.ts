@@ -1,5 +1,10 @@
 import * as Schema from "effect/Schema";
-import { AttributionWindow, Iso4217Currency } from "./Ads.ts";
+import {
+  adCampaignMetadataFields,
+  adResultFields,
+  AttributionWindow,
+  Iso4217Currency,
+} from "./Ads.ts";
 import {
   AdAccountId,
   AdCampaignId,
@@ -106,6 +111,8 @@ export type OrganicAccountMetricSnapshot = typeof OrganicAccountMetricSnapshot.T
 
 /** Canonical paid ad daily metric row (strictly separated from organic rows; joined only via `linkedPostId`). */
 export const PaidAdDailyMetric = Schema.Struct({
+  ...adCampaignMetadataFields,
+  ...adResultFields,
   adAccountId: AdAccountId,
   adId: Schema.NullOr(AdId),
   adSetId: Schema.NullOr(AdSetId),
