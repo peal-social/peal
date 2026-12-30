@@ -1064,7 +1064,7 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           handler(new Request("https://api.peal.example/healthz")),
         );
         expect(health.status).toBe(200);
-        const { auth, mailer, store, vault } = harness.getCaptured();
+        const { auth, mailer, peal, store, vault } = harness.getCaptured();
 
         yield* auth.registerSession({
           email: "victim@sync.example",
@@ -1301,22 +1301,20 @@ describe("DomainSync derived command schemas and strict fail-loud mode", () => {
           workspaceId: attackerWsId,
           xAnalyticsOptIn: false,
         });
-        const connectSocialRes = yield* postV1(handler, {
-          command: "ConnectSocialAccount",
-          input: {
+        yield* peal.ConnectSocialAccount(
+          new ConnectSocialAccount({
             displayName: "Attacker X",
             externalAccountId: "ext_atk_x_1",
             handle: "@attacker",
             loginKind: null,
             platform: "x",
-            socialAccountId: "soc_attacker_x_1",
+            socialAccountId: SocialAccountId.make("soc_attacker_x_1"),
             tokenExpiresAt: null,
             vaultRef: "vault_atk_x_1",
             workspaceId: attackerWsId,
-          },
-          token: "attacker_owner",
-        });
-        expect(connectSocialRes.status).toBe(200);
+          }),
+          { headers: yield* auth.internalSystemHeaders("domain-sync-test") },
+        );
         const xOptInRes = yield* postV1(handler, {
           command: "SetXAnalyticsOptIn",
           input: {

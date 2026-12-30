@@ -5,7 +5,7 @@ import {
   OrganicPostMetricSnapshot,
   PaidAdDailyMetric,
 } from "@peal/shared/Analytics";
-import { ApiErrorCode } from "@peal/shared/Errors";
+import { ApiErrorBody } from "@peal/shared/Errors";
 import {
   CredentialsMode,
   MediaType,
@@ -39,12 +39,7 @@ const maxMultipartUploadParts = 1000;
 
 // --- Canonical REST Error Responses ---
 
-const ApiErrorBody = Schema.Struct({
-  code: ApiErrorCode,
-  hint: Schema.optionalKey(Schema.String),
-  message: Schema.NonEmptyString,
-  retryable: Schema.Boolean,
-});
+export { ApiErrorBody };
 
 export class ApiBadRequestError extends Schema.TaggedError<
   ApiBadRequestError,
@@ -71,6 +66,11 @@ export class ApiConflictError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("ApiConflictError", { error: ApiErrorBody }, { httpApiStatus: 409 }) {}
 
+export class ApiInternalServerError extends Schema.TaggedError<
+  ApiInternalServerError,
+  { readonly brand: unique symbol }
+>()("ApiInternalServerError", { error: ApiErrorBody }, { httpApiStatus: 500 }) {}
+
 export class ApiServiceUnavailableError extends Schema.TaggedError<
   ApiServiceUnavailableError,
   { readonly brand: unique symbol }
@@ -90,8 +90,11 @@ const CommonApiErrors = [
 export const SocialPlatformCapability = Schema.Struct({
   analyticsOptInDefault: Schema.optionalKey(Schema.Boolean),
   apiVersion: Schema.NonEmptyString,
+  configured: Schema.Boolean,
   credentialsModesSupported: Schema.Array(CredentialsMode),
+  draftInboxAllowsApiPublish: Schema.optionalKey(Schema.Boolean),
   flagState: PlatformCapabilityState,
+  reason: Schema.optionalKey(Schema.String),
   requiresHumanApprovalOnApiPublish: Schema.optionalKey(Schema.Boolean),
 }).annotate({
   description: "Live capability status, API version, and credential modes for a social platform.",
@@ -101,6 +104,7 @@ export type SocialPlatformCapability = typeof SocialPlatformCapability.Type;
 
 export const AdNetworkCapability = Schema.Struct({
   apiVersion: Schema.NonEmptyString,
+  configured: Schema.Boolean,
   developerTokenRequired: Schema.optionalKey(Schema.Boolean),
   flagState: PlatformCapabilityState,
   nativeDryRun: Schema.Boolean,

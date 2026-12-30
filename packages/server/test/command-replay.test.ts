@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "@effect/vitest";
-import { PealApi } from "@peal/domain";
+import { ConnectAdAccount, PealApi } from "@peal/domain";
 import { AdAccountId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import type { WorkspaceRole } from "@peal/shared/Roles";
 import * as Effect from "effect/Effect";
@@ -541,19 +541,20 @@ describe("the documented retry contract", () => {
     Effect.gen(function* () {
       const server = yield* startWithTeam();
       const account = { adAccountId: "ad_1", workspaceId };
+      yield* server.peal.ConnectAdAccount(
+        new ConnectAdAccount({
+          adAccountId: AdAccountId.make(account.adAccountId),
+          currency: "USD",
+          defaultAttributionWindow: "7d_click",
+          displayName: "Ads",
+          externalAccountId: "act_1",
+          network: "meta",
+          vaultRef: "vault_1",
+          workspaceId: WorkspaceId.make(workspaceId),
+        }),
+        { headers: yield* server.auth.internalSystemHeaders("command-replay-test") },
+      );
       const steps: ReadonlyArray<readonly [string, Schema.JsonObject]> = [
-        [
-          "ConnectAdAccount",
-          {
-            ...account,
-            currency: "USD",
-            defaultAttributionWindow: "7d_click",
-            displayName: "Ads",
-            externalAccountId: "act_1",
-            network: "meta",
-            vaultRef: "vault_1",
-          },
-        ],
         [
           "ConfigureAdAccountWrites",
           {

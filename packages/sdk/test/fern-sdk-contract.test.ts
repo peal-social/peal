@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
+import { PEAL_OPERATION_AUTH, pealOperationAuthOf } from "@peal/domain";
 import { signStandardWebhook } from "@peal/server/adapters/Registry";
 import { toWebhookDeliveryBody } from "@peal/server/workers/WebhookEmitter";
 import {
@@ -56,6 +57,11 @@ const OpenApiOperationSchema = Schema.Struct({
       format: Schema.String,
     })
   ),
+  "x-peal-auth": Schema.optional(
+    Schema.Literals(["public", "api-key-or-oauth", "human-session"])
+  ),
+  "x-peal-human-role": Schema.optional(Schema.String),
+  "x-peal-scopes": Schema.optional(Schema.Array(Schema.String)),
 });
 
 const OpenApiContractSchema = Schema.fromJsonString(
@@ -152,6 +158,46 @@ const loadOpenApiDoc = () => {
   return { doc: Schema.decodeSync(OpenApiContractSchema)(raw), raw };
 };
 
+const assertOperationAuthMetadata = (
+  op: typeof OpenApiOperationSchema.Type,
+  label: string
+) => {
+  expect(op.operationId, label).toBeTruthy();
+  expect(op["x-peal-auth"], label).toBeTruthy();
+
+  const operationId = op.operationId ?? "";
+  const expectedAuth = pealOperationAuthOf(operationId);
+
+  expect(
+    expectedAuth,
+    `Missing PEAL_OPERATION_AUTH for ${operationId}`
+  ).toBeDefined();
+
+  if (expectedAuth?.auth === "human-session") {
+    expect(op["x-peal-auth"], label).toBe("human-session");
+    expect(
+      op["x-fern-ignore"],
+      `Human-only op ${label} must be x-fern-ignore: true`
+    ).toBe(true);
+    expect(op["x-peal-human-role"], label).toBe(expectedAuth.humanRole);
+    expect(op.security, label).toEqual([{ sessionCookie: [] }]);
+  } else if (expectedAuth?.auth === "public") {
+    expect(op["x-peal-auth"], label).toBe("public");
+    expect(op["x-fern-ignore"], label).toBeUndefined();
+    expect(op.security, label).toEqual([]);
+  } else if (expectedAuth?.auth === "api-key-or-oauth") {
+    expect(op["x-peal-auth"], label).toBe("api-key-or-oauth");
+    expect(op["x-fern-ignore"], label).toBeUndefined();
+    expect(op["x-peal-scopes"], label).toEqual([...expectedAuth.scopes]);
+    expect(
+      op.security,
+      `Unexpected security override on ${label}`
+    ).toBeUndefined();
+  }
+
+  return operationId;
+};
+
 describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
   it("validates OpenAPI 3.1.0 compliance, $ref integrity, and path parameters", () => {
     const { doc, raw } = loadOpenApiDoc();
@@ -169,7 +215,11 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
 
     expect(routePaths.length).toBeGreaterThanOrEqual(50);
     expect(routePaths.length).toBeLessThan(200);
+    // SEC-5: ConnectSocialAccount and ConnectAdAccount are internal OAuth-callback commands only
+    expect(doc.paths["/v1/ConnectSocialAccount"]).toBeUndefined();
+    expect(doc.paths["/v1/ConnectAdAccount"]).toBeUndefined();
     expect(doc.components.securitySchemes).toHaveProperty("bearerAuth");
+    expect(doc.components.securitySchemes).toHaveProperty("sessionCookie");
     expect(doc.components.schemas).toHaveProperty("CommandReceipt");
     expect(doc.components.schemas).toHaveProperty("StreamCommit");
     expect(doc.components.schemas).toHaveProperty("ConsistencyMode");
@@ -202,6 +252,7 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
     }
 
     let sseCount = 0;
+    const seenOperationIds = new Set<string>();
     const methodKeys = ["get", "post", "put", "patch", "delete"] as const;
 
     for (const [routePath, pathItem] of Object.entries(doc.paths)) {
@@ -222,12 +273,7 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
         expect(op.summary, label).toBeTruthy();
         expect(op.description, label).toBeTruthy();
 
-        if (op["x-fern-ignore"] !== true) {
-          expect(
-            op.security,
-            `Empty security override on ${label}`
-          ).toBeUndefined();
-        }
+        seenOperationIds.add(assertOperationAuthMetadata(op, label));
 
         // Every `{param}` in routePath must have a declared `in: "path"` parameter
         const declaredPathParams = new Set(
@@ -257,6 +303,9 @@ describe("Fern SDK & OpenAPI 3.1.0 contract quality", () => {
     }
 
     expect(sseCount).toBe(3);
+    expect([...seenOperationIds].toSorted()).toEqual(
+      Object.keys(PEAL_OPERATION_AUTH).toSorted()
+    );
   });
 
   it("gives every generated SDK method a unique name within its resource", () => {

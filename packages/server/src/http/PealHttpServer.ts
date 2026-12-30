@@ -16,6 +16,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as Etag from "effect/http/Etag";
+import * as Headers from "effect/http/Headers";
 import * as HttpEffect from "effect/http/HttpEffect";
 import * as HttpMiddleware from "effect/http/HttpMiddleware";
 import * as HttpPlatform from "effect/http/HttpPlatform";
@@ -51,6 +52,10 @@ import {
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { handleHealthCheck, handleReadinessCheck } from "../runtime/PealRuntime.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
+import {
+  PealSchemaErrorMiddlewareLive,
+  wrapRestNonJsonStatusResponse,
+} from "./ApiErrorMiddleware.ts";
 import { BillingRoutes } from "./BillingRoutes.ts";
 import type { DomainSyncError, DomainSyncErrorSlot } from "./DomainSync.ts";
 import {
@@ -342,6 +347,32 @@ const recordHttpMetrics = (input: {
 
 const hasBearerAuthorization = (header: string | undefined): boolean =>
   header !== undefined && header.trimStart().toLowerCase().startsWith("bearer ");
+
+/**
+ * Bearer-authenticated cross-origin browser MCP clients (e.g. Claude Web, ChatGPT, MCP Inspector)
+ * are already authorized via Bearer token and handled by non-credentialed wildcard CORS; strip
+ * `Origin` before Effect's `McpServer` static origin check.
+ */
+const adaptMcpOriginForDownstream = <E, R>(
+  app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
+  request: HttpServerRequest.HttpServerRequest,
+  guardedPath: string | undefined,
+): Effect.Effect<HttpServerResponse.HttpServerResponse, E, R> =>
+  guardedPath === "mcp" &&
+  hasBearerAuthorization(request.headers["authorization"]) &&
+  request.headers["origin"] !== undefined
+    ? Effect.provideService(
+        app,
+        HttpServerRequest.HttpServerRequest,
+        request.modify({ headers: Headers.remove(request.headers, "origin") }),
+      )
+    : app;
+
+const normalizeRestPayloadStatus = (
+  guardedPath: string | undefined,
+  response: HttpServerResponse.HttpServerResponse,
+): HttpServerResponse.HttpServerResponse =>
+  guardedPath === "rest" ? wrapRestNonJsonStatusResponse(response) : response;
 
 const safeOrigin = (rawUrl: string): string | null => {
   try {
@@ -656,11 +687,53 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
       maxAge: 86_400,
     });
 
+    const publicMcpAndOAuthCorsMiddleware = HttpMiddleware.cors({
+      allowedHeaders: [
+        "accept",
+        "authorization",
+        "content-type",
+        "last-event-id",
+        "mcp-protocol-version",
+        "mcp-session-id",
+      ],
+      allowedMethods: ["GET", "POST", "DELETE", "OPTIONS"],
+      allowedOrigins: ["*"],
+      credentials: false,
+      exposedHeaders: ["mcp-session-id", "retry-after", "www-authenticate"],
+      maxAge: 86_400,
+    });
+
     const isPublicDataDeletionStatusRequest = (
       request: HttpServerRequest.HttpServerRequest,
     ): boolean =>
       publicDataDeletionCorsMethods.has(request.method.toUpperCase()) &&
       requestPathname(request.url).startsWith("/api/data-deletion/");
+
+    const isPublicMcpOrOAuthCorsRequest = (
+      request: HttpServerRequest.HttpServerRequest,
+    ): boolean => {
+      const pathname = stripTrailingSlashesKeepRoot(requestPathname(request.url));
+      if (
+        pathname === OAUTH_PROTECTED_RESOURCE_ROOT_PATH ||
+        pathname.startsWith(`${OAUTH_PROTECTED_RESOURCE_ROOT_PATH}/`) ||
+        pathname === "/.well-known/oauth-authorization-server" ||
+        pathname === "/.well-known/openid-configuration" ||
+        pathname === "/api/auth/oauth2/register" ||
+        pathname === "/api/auth/oauth2/token"
+      ) {
+        return true;
+      }
+
+      if (pathname === MCP_RESOURCE_PATH) {
+        const hasCookieOnlyAuth =
+          request.headers["cookie"] !== undefined &&
+          !hasBearerAuthorization(request.headers["authorization"]);
+
+        return !hasCookieOnlyAuth;
+      }
+
+      return false;
+    };
 
     const limiter = yield* makeRequestLimiter;
     const mcpSessions = yield* makeMcpSessions((sessionId) =>
@@ -816,7 +889,9 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
           const requestSyncId = randomTokenHex(16);
           registerRequestDomainSyncSlot(session, requestSyncId, syncErrorSlot);
 
-          const appOutcome = yield* limiter.run(maxBodyBytes, app).pipe(
+          const downstreamApp = adaptMcpOriginForDownstream(app, request, guardedPath);
+
+          const appOutcome = yield* limiter.run(maxBodyBytes, downstreamApp).pipe(
             // Every other route that reads a whole body gets the same limit. Uploads, webhooks and
             // the analytics relay read the stream and count it against limits of their own.
             Effect.provideService(HttpServerRequest.MaxBodySize, MAX_DOMAIN_BODY_SIZE),
@@ -846,7 +921,7 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
             return yield* Effect.failCause(appOutcome.cause);
           }
 
-          const response = appOutcome.value;
+          const response = normalizeRestPayloadStatus(guardedPath, appOutcome.value);
 
           if (mcpCaller !== null) {
             if (method === "DELETE" && mcpSessionId !== undefined) {
@@ -912,11 +987,14 @@ const GlobalSecurityAndAuditMiddleware = HttpRouter.use(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
 
-        return yield* securityHeadersMiddleware(
-          isPublicDataDeletionStatusRequest(request)
-            ? dataDeletionStatusCorsMiddleware(securityMiddleware(app))
-            : corsMiddleware(securityMiddleware(app)),
-        );
+        let corsApplied = corsMiddleware;
+        if (isPublicDataDeletionStatusRequest(request)) {
+          corsApplied = dataDeletionStatusCorsMiddleware;
+        } else if (isPublicMcpOrOAuthCorsRequest(request)) {
+          corsApplied = publicMcpAndOAuthCorsMiddleware;
+        }
+
+        return yield* securityHeadersMiddleware(corsApplied(securityMiddleware(app)));
       }),
     );
   }),
@@ -947,6 +1025,7 @@ export const PealServerRoutes = Layer.mergeAll(
   HttpApiBuilder.layer(PealPublicHttpApi).pipe(
     Layer.provide(PealHttp.layerFor(PealPublicHttpApi)),
     Layer.provide(PublicRestHandlersLive),
+    Layer.provide(PealSchemaErrorMiddlewareLive),
   ),
 ).pipe(
   Layer.provide([HttpPlatform.layer, Etag.layer]),

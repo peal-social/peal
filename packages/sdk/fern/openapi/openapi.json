@@ -21,6 +21,8 @@
           "Workspaces"
         ],
         "operationId": "Peal.AcceptInvitation",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "the invited person",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -39,6 +41,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -96,6 +108,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -107,6 +129,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Accept an invitation",
         "description": "Adds the signed-in person to the workspace that invited them.",
         "x-fern-sdk-group-name": "workspaces",
@@ -119,6 +147,8 @@
           "Ads"
         ],
         "operationId": "rest.updateAdAccountSafety",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [
           {
             "name": "adAccountId",
@@ -210,6 +240,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -221,11 +261,16 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Update ad account safety",
         "description": "Allows or blocks approved changes on an ad account, and sets its spending limits and the largest budget change allowed.",
         "x-fern-sdk-group-name": "ads",
-        "x-fern-sdk-method-name": "updateAccountSafety",
-        "x-fern-ignore": true
+        "x-fern-sdk-method-name": "updateAccountSafety"
       }
     },
     "/v1/ads/change-sheets": {
@@ -234,6 +279,10 @@
           "Ads"
         ],
         "operationId": "rest.proposeAdChangeSheet",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "ads:propose"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -315,6 +364,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -338,6 +397,10 @@
           "Ads"
         ],
         "operationId": "rest.getAdChangeSheet",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "ads:read"
+        ],
         "parameters": [
           {
             "name": "changeSheetId",
@@ -419,6 +482,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -442,6 +515,8 @@
           "Ads"
         ],
         "operationId": "rest.approveAdChangeSheet",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [
           {
             "name": "changeSheetId",
@@ -533,6 +608,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -544,11 +629,16 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Approve a Change Sheet",
         "description": "Approves a proposed ad change, applies it, and confirms it on the ad network.",
         "x-fern-sdk-group-name": "ads",
-        "x-fern-sdk-method-name": "approveChangeSheet",
-        "x-fern-ignore": true
+        "x-fern-sdk-method-name": "approveChangeSheet"
       }
     },
     "/v1/ads/change-sheets/{changeSheetId}/reject": {
@@ -557,6 +647,8 @@
           "Ads"
         ],
         "operationId": "rest.rejectAdChangeSheet",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [
           {
             "name": "changeSheetId",
@@ -648,6 +740,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -659,11 +761,16 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Reject a Change Sheet",
         "description": "Rejects a proposed ad change.",
         "x-fern-sdk-group-name": "ads",
-        "x-fern-sdk-method-name": "rejectChangeSheet",
-        "x-fern-ignore": true
+        "x-fern-sdk-method-name": "rejectChangeSheet"
       }
     },
     "/v1/ads/change-sheets/{changeSheetId}/rollback": {
@@ -672,6 +779,8 @@
           "Ads"
         ],
         "operationId": "rest.rollbackAdChangeSheet",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [
           {
             "name": "changeSheetId",
@@ -753,6 +862,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -764,11 +883,16 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Undo a Change Sheet",
         "description": "Restores the value from before a verified change.",
         "x-fern-sdk-group-name": "ads",
-        "x-fern-sdk-method-name": "rollbackChangeSheet",
-        "x-fern-ignore": true
+        "x-fern-sdk-method-name": "rollbackChangeSheet"
       }
     },
     "/v1/ads/connections/{connectionId}": {
@@ -777,6 +901,8 @@
           "Ads"
         ],
         "operationId": "rest.disconnectAdConnection",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [
           {
             "name": "connectionId",
@@ -875,6 +1001,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -886,11 +1022,16 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Remove an ad connection",
         "description": "Disconnects an ad account and deletes its stored access.",
         "x-fern-sdk-group-name": "ads",
-        "x-fern-sdk-method-name": "disconnectConnection",
-        "x-fern-ignore": true
+        "x-fern-sdk-method-name": "disconnectConnection"
       }
     },
     "/v1/ads/connections/sessions": {
@@ -899,6 +1040,8 @@
           "Ads"
         ],
         "operationId": "rest.createAdConnectSession",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -980,6 +1123,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -991,11 +1144,16 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Start connecting an ad account",
         "description": "Creates the link an owner opens to sign in to an ad network.",
         "x-fern-sdk-group-name": "ads",
-        "x-fern-sdk-method-name": "createConnectSession",
-        "x-fern-ignore": true
+        "x-fern-sdk-method-name": "createConnectSession"
       }
     },
     "/v1/analytics/accounts": {
@@ -1004,6 +1162,10 @@
           "Analytics"
         ],
         "operationId": "rest.getOrganicAccountAnalytics",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
         "parameters": [
           {
             "name": "connectionId",
@@ -1108,6 +1270,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -1131,6 +1303,10 @@
           "Analytics"
         ],
         "operationId": "rest.getPaidAdAnalytics",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "ads:read"
+        ],
         "parameters": [
           {
             "name": "adAccountId",
@@ -1235,6 +1411,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -1258,6 +1444,10 @@
           "Analytics"
         ],
         "operationId": "rest.getAnalyticsDelta",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
         "parameters": [
           {
             "name": "adAccountId",
@@ -1371,6 +1561,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -1394,6 +1594,10 @@
           "Analytics"
         ],
         "operationId": "rest.getOrganicPostAnalytics",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
         "parameters": [
           {
             "name": "connectionId",
@@ -1508,6 +1712,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -1531,6 +1745,8 @@
           "Ads"
         ],
         "operationId": "Peal.ApproveAdChange",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -1573,6 +1789,16 @@
                   "sig": null,
                   "stream": "ad:ws_northstar:prop_meta_01",
                   "version": 2
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -1654,6 +1880,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -1665,6 +1901,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Approve an ad change",
         "description": "Approves a proposed ad change. Peal checks it against the account's limits, applies it, and confirms it on the ad network.",
         "x-fern-sdk-group-name": "ads",
@@ -1677,6 +1919,10 @@
           "Posts"
         ],
         "operationId": "Peal.CancelPost",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -1695,6 +1941,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -1739,6 +1995,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -1762,6 +2028,8 @@
           "Billing"
         ],
         "operationId": "Peal.CancelSubscription",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -1780,6 +2048,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -1831,6 +2109,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -1842,6 +2130,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Cancel the subscription",
         "description": "Cancels the workspace's plan. Set `cancelImmediately` to `false` to keep it until the end of the paid period.",
         "x-fern-sdk-group-name": "billing",
@@ -1854,6 +2148,7 @@
           "Capabilities"
         ],
         "operationId": "rest.getCapabilities",
+        "x-peal-auth": "public",
         "parameters": [],
         "responses": {
           "200": {
@@ -1865,8 +2160,29 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
           }
         },
+        "security": [],
         "summary": "Get capabilities",
         "description": "Lists the social and ad networks this Peal server has switched on, with the API version it uses for each.",
         "x-fern-sdk-group-name": "capabilities",
@@ -1879,6 +2195,8 @@
           "Workspaces"
         ],
         "operationId": "Peal.ChangeMemberRole",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -1897,6 +2215,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -1954,6 +2282,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -1965,6 +2303,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Change a member's role",
         "description": "Makes a member an `owner`, `editor`, or `approver`. A workspace always keeps at least one owner.",
         "x-fern-sdk-group-name": "workspaces",
@@ -1977,6 +2321,8 @@
           "Ads"
         ],
         "operationId": "Peal.ConfigureAdAccountWrites",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -1995,6 +2341,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -2055,6 +2411,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -2066,6 +2432,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Set ad account limits",
         "description": "Allows or blocks approved changes on an ad account, and sets its daily cap and monthly ceiling.",
         "x-fern-sdk-group-name": "ads",
@@ -2078,6 +2450,10 @@
           "Queues"
         ],
         "operationId": "Peal.ConfigureQueueSlots",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -2096,6 +2472,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -2137,6 +2523,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -2160,6 +2556,8 @@
           "Billing"
         ],
         "operationId": "Peal.ConfigureXGuardrail",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -2178,6 +2576,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -2229,6 +2637,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -2240,6 +2658,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Set X spending",
         "description": "Chooses whether X posts use the plan's monthly number or your own X app.",
         "x-fern-sdk-group-name": "billing",
@@ -2252,6 +2676,10 @@
           "Connections"
         ],
         "operationId": "rest.createConnectSession",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -2333,6 +2761,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -2356,6 +2794,10 @@
           "Connections"
         ],
         "operationId": "rest.getConnectSession",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
         "parameters": [
           {
             "name": "sessionId",
@@ -2437,6 +2879,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -2460,6 +2912,10 @@
           "Connections"
         ],
         "operationId": "rest.finalizeConnectSession",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [
           {
             "name": "sessionId",
@@ -2551,6 +3007,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -2568,104 +3034,16 @@
         "x-fern-sdk-method-name": "finalize"
       }
     },
-    "/v1/ConnectAdAccount": {
-      "post": {
-        "tags": [
-          "Ads"
-        ],
-        "operationId": "Peal.ConnectAdAccount",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConnectAdAccountRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Command accepted and committed to the event log.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectAdAccountResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "NotSignedIn",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotSignedInEncoded"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ForbiddenEncoded"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "WorkspaceListFull",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkspaceListFullEncoded"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "ConsistencyTimeout | CommandIdReused",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CommandIdReusedEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "SignInCheckUnavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Connect an ad account",
-        "description": "Adds an ad account, which starts as read-only. The Peal app calls this for you after sign-in on the ad network.",
-        "x-fern-sdk-group-name": "ads",
-        "x-fern-sdk-method-name": "connectAccount"
-      }
-    },
     "/v1/connections/bluesky/app-password": {
       "post": {
         "tags": [
           "Connections"
         ],
         "operationId": "rest.connectBlueskyAppPassword",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -2747,6 +3125,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -2764,101 +3152,14 @@
         "x-fern-sdk-method-name": "connectBlueskyAppPassword"
       }
     },
-    "/v1/ConnectSocialAccount": {
-      "post": {
-        "tags": [
-          "Connections"
-        ],
-        "operationId": "Peal.ConnectSocialAccount",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConnectSocialAccountRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Command accepted and committed to the event log.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ConnectSocialAccountResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "NotSignedIn",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/NotSignedInEncoded"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden | HumanSessionRequired",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ForbiddenEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/HumanSessionRequiredEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "ConsistencyTimeout | CommandIdReused",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/ConsistencyTimeoutEncoded"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CommandIdReusedEncoded"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "SignInCheckUnavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SignInCheckUnavailableEncoded"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Connect a social account",
-        "description": "Adds a social account. The Peal app calls this for you after sign-in on the network. To connect accounts from your own product, use connect sessions.",
-        "x-fern-sdk-group-name": "connections",
-        "x-fern-sdk-method-name": "connect"
-      }
-    },
     "/v1/CreateConnectLink": {
       "post": {
         "tags": [
           "Connections"
         ],
         "operationId": "Peal.CreateConnectLink",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -2916,11 +3217,18 @@
             }
           },
           "400": {
-            "description": "ShareLinkExpiryOutOfRange",
+            "description": "ShareLinkExpiryOutOfRange | ApiBadRequestError",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShareLinkExpiryOutOfRangeEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ShareLinkExpiryOutOfRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -2982,6 +3290,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -2993,6 +3311,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Create a client connect link",
         "description": "Creates a link where a client can connect their accounts to your workspace without a Peal login. Peal makes the link and returns it once, as `connectUrl`. `expiresAt` can be at most 30 days away.",
         "x-fern-sdk-group-name": "connections",
@@ -3005,6 +3329,10 @@
           "Posts"
         ],
         "operationId": "Peal.CreatePost",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3077,6 +3405,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -3139,6 +3477,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "MediaCheckUnavailable | SignInCheckUnavailable",
             "content": {
@@ -3169,6 +3517,10 @@
           "Reviews"
         ],
         "operationId": "Peal.CreateReviewBatch",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3220,11 +3572,18 @@
             }
           },
           "400": {
-            "description": "ShareLinkExpiryOutOfRange",
+            "description": "ShareLinkExpiryOutOfRange | ApiBadRequestError",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShareLinkExpiryOutOfRangeEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ShareLinkExpiryOutOfRangeEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -3282,6 +3641,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -3305,6 +3674,8 @@
           "Workspaces"
         ],
         "operationId": "Peal.CreateWorkspace",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "any signed-in person",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3323,6 +3694,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CreateWorkspaceResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -3374,6 +3755,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -3385,6 +3776,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Create a workspace",
         "description": "Creates a workspace owned by the signed-in person. Peal generates its id and returns it in `reply.workspaceId`. If you send a `workspaceId`, it is ignored. Send a `commandId` so a retry returns the same workspace. Without one, each request creates another.",
         "x-fern-sdk-group-name": "workspaces",
@@ -3397,6 +3794,10 @@
           "Media"
         ],
         "operationId": "Peal.DeleteMediaAsset",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3415,6 +3816,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -3459,6 +3870,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -3482,6 +3903,8 @@
           "Ads"
         ],
         "operationId": "Peal.DisconnectAdAccount",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3500,6 +3923,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -3551,6 +3984,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -3562,6 +4005,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Disconnect an ad account",
         "description": "Disconnects an ad account and deletes its stored access.",
         "x-fern-sdk-group-name": "ads",
@@ -3574,6 +4023,8 @@
           "Connections"
         ],
         "operationId": "Peal.DisconnectSocialAccount",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3592,6 +4043,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -3643,6 +4104,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -3654,6 +4125,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Disconnect a social account",
         "description": "Disconnects a social account and deletes its stored access. Posts that are already live stay up.",
         "x-fern-sdk-group-name": "connections",
@@ -3666,6 +4143,8 @@
           "Workspaces"
         ],
         "operationId": "Peal.EraseWorkspace",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3684,6 +4163,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -3735,6 +4224,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -3746,6 +4245,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Delete a workspace",
         "description": "Permanently deletes the workspace with its posts, media, analytics, and account access. It can't be undone.",
         "x-fern-sdk-group-name": "workspaces",
@@ -3758,6 +4263,8 @@
           "Workspaces"
         ],
         "operationId": "Peal.InviteMember",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3776,6 +4283,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -3837,6 +4354,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -3848,6 +4375,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Invite a member",
         "description": "Emails someone an invitation to join as an `owner`, `editor`, or `approver`.",
         "x-fern-sdk-group-name": "workspaces",
@@ -3860,6 +4393,8 @@
           "Workspaces"
         ],
         "operationId": "Peal.IssueApiKey",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3878,6 +4413,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/IssueApiKeyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -3942,6 +4487,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -3953,6 +4508,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Create an API key",
         "description": "Creates an API key with the scopes you choose.",
         "x-fern-sdk-group-name": "workspaces",
@@ -3965,6 +4526,10 @@
           "Media"
         ],
         "operationId": "Peal.MarkMediaReady",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -3983,6 +4548,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -4030,6 +4605,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -4053,6 +4638,10 @@
           "Media"
         ],
         "operationId": "rest.ingestMediaFromUrl",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -4134,6 +4723,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -4157,6 +4756,10 @@
           "Media"
         ],
         "operationId": "rest.initiateMediaUpload",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -4238,6 +4841,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -4261,6 +4874,10 @@
           "Media"
         ],
         "operationId": "rest.abortMediaUpload",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [
           {
             "name": "mediaId",
@@ -4342,6 +4959,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -4365,6 +4992,10 @@
           "Media"
         ],
         "operationId": "rest.completeMediaUpload",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [
           {
             "name": "mediaId",
@@ -4456,6 +5087,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -4479,6 +5120,10 @@
           "Media"
         ],
         "operationId": "rest.resignMediaUploadParts",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [
           {
             "name": "mediaId",
@@ -4598,6 +5243,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -4621,6 +5276,8 @@
           "Posts"
         ],
         "operationId": "rest.approvePost",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "an owner or an approver",
         "parameters": [
           {
             "name": "postId",
@@ -4712,6 +5369,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -4723,11 +5390,16 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Approve a post",
         "description": "Approves a post so it can be scheduled. YouTube posts created by an agent or an API key need this first. Send the `revision` you reviewed. If the post changed since, the call returns `409`.",
         "x-fern-sdk-group-name": "posts",
-        "x-fern-sdk-method-name": "approve",
-        "x-fern-ignore": true
+        "x-fern-sdk-method-name": "approve"
       }
     },
     "/v1/posts/{postId}/targets/{targetId}/retry": {
@@ -4736,6 +5408,10 @@
           "Posts"
         ],
         "operationId": "rest.retryPostTarget",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:publish"
+        ],
         "parameters": [
           {
             "name": "postId",
@@ -4826,6 +5502,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -4849,6 +5535,10 @@
           "Posts"
         ],
         "operationId": "rest.validatePost",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -4930,6 +5620,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -4953,6 +5653,10 @@
           "Profiles"
         ],
         "operationId": "rest.listProfiles",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
         "parameters": [
           {
             "name": "cursor",
@@ -5057,6 +5761,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -5078,6 +5792,10 @@
           "Profiles"
         ],
         "operationId": "rest.createProfile",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -5159,6 +5877,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -5182,6 +5910,10 @@
           "Profiles"
         ],
         "operationId": "rest.getProfile",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
         "parameters": [
           {
             "name": "profileId",
@@ -5263,6 +5995,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -5286,6 +6028,10 @@
           "Profiles"
         ],
         "operationId": "rest.upsertProfileByExternalId",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [
           {
             "name": "externalId",
@@ -5381,6 +6127,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -5404,6 +6160,10 @@
           "Ads"
         ],
         "operationId": "Peal.ProposeAdChange",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "ads:propose"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -5458,6 +6218,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -5508,6 +6278,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -5531,6 +6311,8 @@
           "Reviews"
         ],
         "operationId": "Peal.RecordReviewDecision",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "an owner, an approver, or a review-link visitor",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -5553,6 +6335,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -5564,11 +6356,18 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden | HumanSessionRequired",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HumanSessionRequiredEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -5618,6 +6417,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -5629,6 +6438,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Record a review decision",
         "description": "Records whether a reviewer approved a post in a batch or asked for changes. Send the `revision` the reviewer saw. If the post changed since, the call returns `PostContentChanged`. The post itself doesn't change.",
         "x-fern-sdk-group-name": "reviews",
@@ -5641,6 +6456,8 @@
           "Webhooks"
         ],
         "operationId": "Peal.RegisterWebhookEndpoint",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -5688,6 +6505,16 @@
                   "sig": null,
                   "stream": "post:ws_northstar:post_q4_launch",
                   "version": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -5752,6 +6579,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -5763,6 +6600,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Add a webhook",
         "description": "Adds an HTTPS address that Peal calls when the events you choose happen.",
         "x-fern-sdk-group-name": "webhooks",
@@ -5775,6 +6618,8 @@
           "Ads"
         ],
         "operationId": "Peal.RejectAdChange",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -5793,6 +6638,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -5847,6 +6702,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -5858,6 +6723,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Reject an ad change",
         "description": "Rejects a proposed ad change, with a reason.",
         "x-fern-sdk-group-name": "ads",
@@ -5870,6 +6741,8 @@
           "Workspaces"
         ],
         "operationId": "Peal.RemoveMember",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -5888,6 +6761,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -5942,6 +6825,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -5953,6 +6846,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Remove a member",
         "description": "Removes someone from the workspace. The last owner can't be removed.",
         "x-fern-sdk-group-name": "workspaces",
@@ -5965,6 +6864,8 @@
           "Billing"
         ],
         "operationId": "Peal.RemovePaymentMethod",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -5983,6 +6884,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -6037,6 +6948,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -6048,6 +6969,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Remove the saved card",
         "description": "Deletes the workspace's saved card. Cancel an active subscription first.",
         "x-fern-sdk-group-name": "billing",
@@ -6060,6 +6987,8 @@
           "Workspaces"
         ],
         "operationId": "Peal.RenameWorkspace",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -6082,6 +7011,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -6093,11 +7032,18 @@
             }
           },
           "403": {
-            "description": "Forbidden",
+            "description": "Forbidden | HumanSessionRequired",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ForbiddenEncoded"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ForbiddenEncoded"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HumanSessionRequiredEncoded"
+                    }
+                  ]
                 }
               }
             }
@@ -6122,6 +7068,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -6133,6 +7089,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Update a workspace",
         "description": "Changes the workspace's name and timezone.",
         "x-fern-sdk-group-name": "workspaces",
@@ -6145,6 +7107,10 @@
           "Media"
         ],
         "operationId": "Peal.ReserveMediaUpload",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -6191,6 +7157,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -6231,6 +7207,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -6254,6 +7240,8 @@
           "Connections"
         ],
         "operationId": "Peal.ResumeSocialAccount",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -6272,6 +7260,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -6326,6 +7324,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -6337,6 +7345,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Resume a paused account",
         "description": "Puts a paused account back to work. Accounts are paused when a workspace has more than its plan covers. If the plan has no room, you get a 403. On Scale, each account past 100 costs $1 a month.",
         "x-fern-sdk-group-name": "connections",
@@ -6349,6 +7363,8 @@
           "Posts"
         ],
         "operationId": "Peal.ReviewPost",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "an owner or an approver",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -6367,6 +7383,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -6431,6 +7457,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -6442,6 +7478,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Review a post",
         "description": "Approves a post, or sends it back to draft with a comment. Send the `revision` you reviewed. If the post changed since, the call returns `PostContentChanged`.",
         "x-fern-sdk-group-name": "posts",
@@ -6454,6 +7496,8 @@
           "Workspaces"
         ],
         "operationId": "Peal.RevokeApiKey",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -6472,6 +7516,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -6523,6 +7577,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -6534,6 +7598,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Revoke an API key",
         "description": "Revokes an API key. It stops working right away.",
         "x-fern-sdk-group-name": "workspaces",
@@ -6546,6 +7616,8 @@
           "Connections"
         ],
         "operationId": "Peal.RevokeConnectLink",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -6564,6 +7636,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -6615,6 +7697,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -6626,6 +7718,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Revoke a client connect link",
         "description": "Turns off a client connect link. Accounts it already connected stay connected.",
         "x-fern-sdk-group-name": "connections",
@@ -6638,6 +7736,8 @@
           "Workspaces"
         ],
         "operationId": "Peal.RevokeInvitation",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -6656,6 +7756,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -6710,6 +7820,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -6721,6 +7841,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Revoke an invitation",
         "description": "Cancels an invitation that hasn't been accepted.",
         "x-fern-sdk-group-name": "workspaces",
@@ -6733,6 +7859,10 @@
           "Reviews"
         ],
         "operationId": "Peal.RevokeReviewBatch",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -6751,6 +7881,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -6795,6 +7935,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -6818,6 +7968,8 @@
           "Webhooks"
         ],
         "operationId": "Peal.RevokeWebhookEndpoint",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -6836,6 +7988,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -6887,6 +8049,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -6898,6 +8070,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Remove a webhook",
         "description": "Stops sending events to an address.",
         "x-fern-sdk-group-name": "webhooks",
@@ -6910,6 +8088,8 @@
           "Ads"
         ],
         "operationId": "Peal.RollbackAdChange",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -6950,6 +8130,16 @@
                   "sig": null,
                   "stream": "ad:ws_northstar:prop_meta_01",
                   "version": 2
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -7022,6 +8212,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -7033,6 +8233,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Undo an ad change",
         "description": "Restores the value from before a verified change.",
         "x-fern-sdk-group-name": "ads",
@@ -7045,6 +8251,10 @@
           "Posts"
         ],
         "operationId": "Peal.SchedulePost",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:publish"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -7086,6 +8296,16 @@
                   "sig": null,
                   "stream": "post:ws_northstar:post_q4_launch",
                   "version": 1
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -7150,6 +8370,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -7173,6 +8403,8 @@
           "Connections"
         ],
         "operationId": "Peal.SetXAnalyticsOptIn",
+        "x-peal-auth": "human-session",
+        "x-peal-human-role": "a workspace owner",
         "parameters": [],
         "requestBody": {
           "content": {
@@ -7191,6 +8423,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -7248,6 +8490,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -7259,6 +8511,12 @@
             }
           }
         },
+        "x-fern-ignore": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
         "summary": "Turn X analytics on or off",
         "description": "Turns stats on or off for one X account. X charges $0.005 for each read, so they're off by default.",
         "x-fern-sdk-group-name": "connections",
@@ -7271,6 +8529,10 @@
           "Posts"
         ],
         "operationId": "Peal.SubmitPostForReview",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -7289,6 +8551,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CommandReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -7336,6 +8608,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -7359,6 +8641,10 @@
           "Posts"
         ],
         "operationId": "Peal.UpdatePost",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [],
         "requestBody": {
           "content": {
@@ -7377,6 +8663,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UpdatePostResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
                 }
               }
             }
@@ -7446,6 +8742,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "MediaCheckUnavailable | SignInCheckUnavailable",
             "content": {
@@ -7476,6 +8782,10 @@
           "Billing"
         ],
         "operationId": "rest.getUsage",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
         "parameters": [],
         "responses": {
           "200": {
@@ -7547,6 +8857,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -7570,6 +8890,10 @@
           "Webhooks"
         ],
         "operationId": "rest.replayWebhookDelivery",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [
           {
             "name": "deliveryId",
@@ -7660,6 +8984,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -7683,6 +9017,10 @@
           "Webhooks"
         ],
         "operationId": "rest.sendTestWebhook",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [
           {
             "name": "endpointId",
@@ -7774,6 +9112,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "ApiServiceUnavailableError",
             "content": {
@@ -7797,6 +9145,10 @@
           "Ads"
         ],
         "operationId": "Peal.WorkspaceAds.get",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "ads:read"
+        ],
         "parameters": [
           {
             "name": "key",
@@ -8017,6 +9369,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -8047,6 +9409,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -8070,6 +9442,10 @@
           "Ads"
         ],
         "operationId": "Peal.WorkspaceAds.watch",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "ads:read"
+        ],
         "parameters": [
           {
             "name": "key",
@@ -8439,6 +9815,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -8455,6 +9841,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
                 }
               }
             }
@@ -8485,6 +9881,11 @@
           "Analytics"
         ],
         "operationId": "Peal.WorkspaceAnalytics.get",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read",
+          "ads:read"
+        ],
         "parameters": [
           {
             "name": "key",
@@ -8640,6 +10041,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -8670,6 +10081,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -8693,6 +10114,10 @@
           "Connections"
         ],
         "operationId": "Peal.WorkspaceConnections.get",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
         "parameters": [
           {
             "name": "key",
@@ -8858,6 +10283,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -8888,6 +10323,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -8911,6 +10356,10 @@
           "Connections"
         ],
         "operationId": "Peal.WorkspaceConnections.watch",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
         "parameters": [
           {
             "name": "key",
@@ -9225,6 +10674,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -9241,6 +10700,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
                 }
               }
             }
@@ -9271,6 +10740,10 @@
           "Billing"
         ],
         "operationId": "Peal.WorkspaceEntitlements.get",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
         "parameters": [
           {
             "name": "key",
@@ -9389,6 +10862,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -9419,6 +10902,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -9442,6 +10935,10 @@
           "Workspaces"
         ],
         "operationId": "Peal.WorkspaceKeys.get",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
         "parameters": [
           {
             "name": "key",
@@ -9561,6 +11058,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -9591,6 +11098,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -9614,6 +11131,10 @@
           "Workspaces"
         ],
         "operationId": "Peal.WorkspaceMembers.get",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
         "parameters": [
           {
             "name": "key",
@@ -9751,6 +11272,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -9781,6 +11312,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -9804,6 +11345,10 @@
           "Analytics"
         ],
         "operationId": "Peal.WorkspaceOrganicAnalytics.get",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
         "parameters": [
           {
             "name": "key",
@@ -9952,6 +11497,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -9982,6 +11537,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -10005,6 +11570,10 @@
           "Posts"
         ],
         "operationId": "Peal.WorkspacePosts.get",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
         "parameters": [
           {
             "name": "key",
@@ -10267,6 +11836,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -10297,6 +11876,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -10320,6 +11909,10 @@
           "Posts"
         ],
         "operationId": "Peal.WorkspacePosts.watch",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
         "parameters": [
           {
             "name": "key",
@@ -10731,6 +12324,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -10747,6 +12350,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForbiddenEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
                 }
               }
             }
@@ -10777,6 +12390,10 @@
           "Queues"
         ],
         "operationId": "Peal.WorkspaceQueueSlots.get",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
         "parameters": [
           {
             "name": "key",
@@ -10892,6 +12509,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -10922,6 +12549,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -10945,6 +12582,10 @@
           "Reviews"
         ],
         "operationId": "Peal.WorkspaceReviews.get",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
         "parameters": [
           {
             "name": "key",
@@ -11061,6 +12702,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -11091,6 +12742,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -11114,6 +12775,10 @@
           "Webhooks"
         ],
         "operationId": "Peal.WorkspaceWebhooks.get",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:write"
+        ],
         "parameters": [
           {
             "name": "key",
@@ -11206,6 +12871,16 @@
               }
             }
           },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
           "401": {
             "description": "NotSignedIn",
             "content": {
@@ -11236,6 +12911,16 @@
               }
             }
           },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
           "503": {
             "description": "SignInCheckUnavailable",
             "content": {
@@ -11256,13 +12941,13 @@
   },
   "components": {
     "schemas": {
-      "ApiServiceUnavailableErrorEncoded": {
+      "ApiInternalServerErrorEncoded": {
         "type": "object",
         "properties": {
           "_tag": {
             "type": "string",
             "enum": [
-              "ApiServiceUnavailableError"
+              "ApiInternalServerError"
             ]
           },
           "error": {
@@ -11271,6 +12956,18 @@
               "code": {
                 "$ref": "#/components/schemas/ApiErrorCode"
               },
+              "details": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ApiErrorDetail"
+                }
+              },
+              "fieldIssues": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ApiFieldIssue"
+                }
+              },
               "hint": {
                 "type": "string"
               },
@@ -11278,7 +12975,25 @@
                 "type": "string",
                 "minLength": 1
               },
+              "requestId": {
+                "type": "string"
+              },
+              "retryAfterSeconds": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "retryable": {
+                "type": "boolean"
+              },
+              "transient": {
                 "type": "boolean"
               }
             },
@@ -11295,6 +13010,72 @@
           "error"
         ],
         "additionalProperties": false
+      },
+      "ApiFieldIssue": {
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            }
+          },
+          "code": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string",
+            "enum": [
+              "params",
+              "headers",
+              "query",
+              "payload",
+              "body"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "location",
+          "message"
+        ],
+        "additionalProperties": false,
+        "description": "Field-level request schema validation issue with optional accepted literal hints."
+      },
+      "ApiErrorDetail": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "additionalProperties": false,
+        "description": "Field-level or target-level error detail item."
       },
       "ApiErrorCode": {
         "type": "string",
@@ -11319,10 +13100,81 @@
           "RATE_LIMITED",
           "AD_ACCOUNT_WRITE_CAP",
           "MEDIA_TRANSFER_INTERRUPTED",
+          "INTERNAL_ERROR",
           "UPSTREAM_ERROR",
           "UPSTREAM_UNAVAILABLE"
         ],
         "description": "Canonical machine-readable Peal API error code."
+      },
+      "ApiServiceUnavailableErrorEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "ApiServiceUnavailableError"
+            ]
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "$ref": "#/components/schemas/ApiErrorCode"
+              },
+              "details": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ApiErrorDetail"
+                }
+              },
+              "fieldIssues": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ApiFieldIssue"
+                }
+              },
+              "hint": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              },
+              "requestId": {
+                "type": "string"
+              },
+              "retryAfterSeconds": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "retryable": {
+                "type": "boolean"
+              },
+              "transient": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "retryable"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "_tag",
+          "error"
+        ],
+        "additionalProperties": false
       },
       "ApiConflictErrorEncoded": {
         "type": "object",
@@ -11339,6 +13191,18 @@
               "code": {
                 "$ref": "#/components/schemas/ApiErrorCode"
               },
+              "details": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ApiErrorDetail"
+                }
+              },
+              "fieldIssues": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ApiFieldIssue"
+                }
+              },
               "hint": {
                 "type": "string"
               },
@@ -11346,7 +13210,25 @@
                 "type": "string",
                 "minLength": 1
               },
+              "requestId": {
+                "type": "string"
+              },
+              "retryAfterSeconds": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "retryable": {
+                "type": "boolean"
+              },
+              "transient": {
                 "type": "boolean"
               }
             },
@@ -11379,6 +13261,18 @@
               "code": {
                 "$ref": "#/components/schemas/ApiErrorCode"
               },
+              "details": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ApiErrorDetail"
+                }
+              },
+              "fieldIssues": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ApiFieldIssue"
+                }
+              },
               "hint": {
                 "type": "string"
               },
@@ -11386,7 +13280,25 @@
                 "type": "string",
                 "minLength": 1
               },
+              "requestId": {
+                "type": "string"
+              },
+              "retryAfterSeconds": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "retryable": {
+                "type": "boolean"
+              },
+              "transient": {
                 "type": "boolean"
               }
             },
@@ -11419,6 +13331,18 @@
               "code": {
                 "$ref": "#/components/schemas/ApiErrorCode"
               },
+              "details": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ApiErrorDetail"
+                }
+              },
+              "fieldIssues": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ApiFieldIssue"
+                }
+              },
               "hint": {
                 "type": "string"
               },
@@ -11426,7 +13350,25 @@
                 "type": "string",
                 "minLength": 1
               },
+              "requestId": {
+                "type": "string"
+              },
+              "retryAfterSeconds": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "retryable": {
+                "type": "boolean"
+              },
+              "transient": {
                 "type": "boolean"
               }
             },
@@ -11459,6 +13401,18 @@
               "code": {
                 "$ref": "#/components/schemas/ApiErrorCode"
               },
+              "details": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ApiErrorDetail"
+                }
+              },
+              "fieldIssues": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ApiFieldIssue"
+                }
+              },
               "hint": {
                 "type": "string"
               },
@@ -11466,7 +13420,25 @@
                 "type": "string",
                 "minLength": 1
               },
+              "requestId": {
+                "type": "string"
+              },
+              "retryAfterSeconds": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "retryable": {
+                "type": "boolean"
+              },
+              "transient": {
                 "type": "boolean"
               }
             },
@@ -11499,6 +13471,18 @@
               "code": {
                 "$ref": "#/components/schemas/ApiErrorCode"
               },
+              "details": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ApiErrorDetail"
+                }
+              },
+              "fieldIssues": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ApiFieldIssue"
+                }
+              },
               "hint": {
                 "type": "string"
               },
@@ -11506,7 +13490,25 @@
                 "type": "string",
                 "minLength": 1
               },
+              "requestId": {
+                "type": "string"
+              },
+              "retryAfterSeconds": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "retryable": {
+                "type": "boolean"
+              },
+              "transient": {
                 "type": "boolean"
               }
             },
@@ -14545,14 +16547,23 @@
             "type": "string",
             "minLength": 1
           },
+          "configured": {
+            "type": "boolean"
+          },
           "credentialsModesSupported": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CredentialsMode"
             }
           },
+          "draftInboxAllowsApiPublish": {
+            "type": "boolean"
+          },
           "flagState": {
             "$ref": "#/components/schemas/PlatformCapabilityState"
+          },
+          "reason": {
+            "type": "string"
           },
           "requiresHumanApprovalOnApiPublish": {
             "type": "boolean"
@@ -14560,6 +16571,7 @@
         },
         "required": [
           "apiVersion",
+          "configured",
           "credentialsModesSupported",
           "flagState"
         ],
@@ -14583,6 +16595,9 @@
             "type": "string",
             "minLength": 1
           },
+          "configured": {
+            "type": "boolean"
+          },
           "developerTokenRequired": {
             "type": "boolean"
           },
@@ -14604,6 +16619,7 @@
         },
         "required": [
           "apiVersion",
+          "configured",
           "flagState",
           "nativeDryRun",
           "pausedByDefault"
@@ -15028,6 +17044,25 @@
         ],
         "additionalProperties": false
       },
+      "HumanSessionRequiredEncoded": {
+        "type": "object",
+        "properties": {
+          "_tag": {
+            "type": "string",
+            "enum": [
+              "HumanSessionRequired"
+            ]
+          },
+          "action": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "_tag",
+          "action"
+        ],
+        "additionalProperties": false
+      },
       "AdBudgetChangeLimitExceededEncoded": {
         "type": "object",
         "properties": {
@@ -15181,25 +17216,6 @@
         },
         "required": [
           "_tag"
-        ],
-        "additionalProperties": false
-      },
-      "HumanSessionRequiredEncoded": {
-        "type": "object",
-        "properties": {
-          "_tag": {
-            "type": "string",
-            "enum": [
-              "HumanSessionRequired"
-            ]
-          },
-          "action": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "_tag",
-          "action"
         ],
         "additionalProperties": false
       },
@@ -16547,315 +18563,6 @@
         },
         "required": [
           "input"
-        ],
-        "type": "object"
-      },
-      "ConnectAdAccountInput": {
-        "type": "object",
-        "properties": {
-          "adAccountId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
-          },
-          "currency": {
-            "$ref": "#/components/schemas/Iso4217Currency"
-          },
-          "defaultAttributionWindow": {
-            "$ref": "#/components/schemas/AttributionWindow"
-          },
-          "displayName": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1000
-          },
-          "externalAccountId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1000
-          },
-          "network": {
-            "$ref": "#/components/schemas/AdNetwork"
-          },
-          "vaultRef": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1000
-          },
-          "workspaceId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
-          }
-        },
-        "required": [
-          "adAccountId",
-          "defaultAttributionWindow",
-          "displayName",
-          "externalAccountId",
-          "network",
-          "vaultRef",
-          "workspaceId"
-        ],
-        "additionalProperties": false
-      },
-      "ConnectAdAccountRequest": {
-        "additionalProperties": false,
-        "description": "Connect an ad account",
-        "properties": {
-          "commandId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
-          },
-          "consistency": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ConsistencyMode"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`strong` waits until lists include this change. `eventual` returns right away."
-          },
-          "input": {
-            "$ref": "#/components/schemas/ConnectAdAccountInput",
-            "description": "The fields for this action."
-          }
-        },
-        "required": [
-          "input"
-        ],
-        "type": "object"
-      },
-      "ConnectAdAccountResponse": {
-        "additionalProperties": false,
-        "description": "Commit receipt and typed reply returned by ConnectAdAccount.",
-        "properties": {
-          "commits": {
-            "description": "All event streams touched by this command.",
-            "items": {
-              "$ref": "#/components/schemas/StreamCommit"
-            },
-            "type": "array"
-          },
-          "reply": {
-            "type": "object",
-            "properties": {
-              "adAccountId": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128,
-                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
-              }
-            },
-            "required": [
-              "adAccountId"
-            ],
-            "additionalProperties": false
-          },
-          "sig": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Optional signed consistency token."
-          },
-          "stream": {
-            "description": "Primary aggregate stream identifier.",
-            "type": "string"
-          },
-          "version": {
-            "description": "Committed monotonic stream version.",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "reply",
-          "stream",
-          "version",
-          "commits"
-        ],
-        "type": "object"
-      },
-      "ConnectSocialAccountInput": {
-        "type": "object",
-        "properties": {
-          "displayName": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 160
-          },
-          "externalAccountId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          },
-          "handle": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 160
-          },
-          "loginKind": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SocialLoginKind"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "platform": {
-            "$ref": "#/components/schemas/SocialPlatform"
-          },
-          "profileId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
-          },
-          "socialAccountId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
-          },
-          "tokenExpiresAt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "vaultRef": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          },
-          "workspaceId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
-          }
-        },
-        "required": [
-          "displayName",
-          "externalAccountId",
-          "handle",
-          "loginKind",
-          "platform",
-          "socialAccountId",
-          "tokenExpiresAt",
-          "vaultRef",
-          "workspaceId"
-        ],
-        "additionalProperties": false
-      },
-      "ConnectSocialAccountRequest": {
-        "additionalProperties": false,
-        "description": "Connect a social account",
-        "properties": {
-          "commandId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Makes retries safe. Send the same ID with the same input and Peal applies it once."
-          },
-          "consistency": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ConsistencyMode"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`strong` waits until lists include this change. `eventual` returns right away."
-          },
-          "input": {
-            "$ref": "#/components/schemas/ConnectSocialAccountInput",
-            "description": "The fields for this action."
-          }
-        },
-        "required": [
-          "input"
-        ],
-        "type": "object"
-      },
-      "ConnectSocialAccountResponse": {
-        "additionalProperties": false,
-        "description": "Commit receipt and typed reply returned by ConnectSocialAccount.",
-        "properties": {
-          "commits": {
-            "description": "All event streams touched by this command.",
-            "items": {
-              "$ref": "#/components/schemas/StreamCommit"
-            },
-            "type": "array"
-          },
-          "reply": {
-            "type": "object",
-            "properties": {
-              "socialAccountId": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128,
-                "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
-              }
-            },
-            "required": [
-              "socialAccountId"
-            ],
-            "additionalProperties": false
-          },
-          "sig": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Optional signed consistency token."
-          },
-          "stream": {
-            "description": "Primary aggregate stream identifier.",
-            "type": "string"
-          },
-          "version": {
-            "description": "Committed monotonic stream version.",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "reply",
-          "stream",
-          "version",
-          "commits"
         ],
         "type": "object"
       },
@@ -19780,6 +21487,12 @@
         "description": "Authenticate with a Peal API key (`PEAL_API_KEY`) or OAuth 2.1 bearer token.",
         "scheme": "bearer",
         "type": "http"
+      },
+      "sessionCookie": {
+        "description": "Signed-in human browser session cookie (`__Secure-better-auth.session_token` over HTTPS in production; `better-auth.session_token` on local HTTP).",
+        "in": "cookie",
+        "name": "better-auth.session_token",
+        "type": "apiKey"
       }
     }
   },

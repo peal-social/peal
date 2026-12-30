@@ -84,14 +84,234 @@ const parseCapabilityState = (
   return fallback;
 };
 
+const hasCredentialPair = (
+  maybeClientId: Option.Option<string>,
+  maybeClientSecret: Option.Option<unknown>,
+): boolean => Option.isSome(maybeClientId) && Option.isSome(maybeClientSecret);
+
+type CapabilityPicker = (key: string, fallback: PlatformCapabilityState) => PlatformCapabilityState;
+
+const buildOAuthSocialCapability = (input: {
+  readonly apiVersion: string;
+  readonly baseDefault: PlatformCapabilityState;
+  readonly configured: boolean;
+  readonly draftInboxAllowsApiPublish?: true;
+  readonly flagKey: string;
+  readonly missingReason: string;
+  readonly pick: CapabilityPicker;
+  readonly requiresHumanApprovalOnApiPublish?: true;
+}) => ({
+  apiVersion: input.apiVersion,
+  configured: input.configured,
+  credentialsModesSupported: ["managed_oauth" as const],
+  ...(input.draftInboxAllowsApiPublish !== undefined
+    ? { draftInboxAllowsApiPublish: input.draftInboxAllowsApiPublish }
+    : {}),
+  flagState: input.configured
+    ? input.pick(input.flagKey, input.baseDefault)
+    : ("disabled" as const),
+  ...(input.configured ? {} : { reason: input.missingReason }),
+  ...(input.requiresHumanApprovalOnApiPublish !== undefined
+    ? { requiresHumanApprovalOnApiPublish: input.requiresHumanApprovalOnApiPublish }
+    : {}),
+});
+
+const buildStandardAdCapability = (input: {
+  readonly apiVersion: string;
+  readonly baseDefault: PlatformCapabilityState;
+  readonly configured: boolean;
+  readonly developerTokenRequired?: false;
+  readonly flagKey: string;
+  readonly missingReason: string;
+  readonly pick: CapabilityPicker;
+}) => ({
+  apiVersion: input.apiVersion,
+  configured: input.configured,
+  ...(input.developerTokenRequired !== undefined
+    ? { developerTokenRequired: input.developerTokenRequired }
+    : {}),
+  flagState: input.configured
+    ? input.pick(input.flagKey, input.baseDefault)
+    : ("disabled" as const),
+  nativeDryRun: false,
+  pausedByDefault: true as const,
+  ...(input.configured ? {} : { reason: input.missingReason }),
+});
+
+const buildAdCapabilities = (input: {
+  readonly baseDefault: PlatformCapabilityState;
+  readonly config: ServerConfigValues;
+  readonly metaConfigured: boolean;
+  readonly pick: CapabilityPicker;
+}): CapabilitiesResponse["ads"] => {
+  const { baseDefault, config, metaConfigured, pick } = input;
+  // Google Ads checks OAuth credentials ONLY; GOOGLE_ADS_DEVELOPER_TOKEN is an optional legacy header.
+  const googleAdsConfigured =
+    hasCredentialPair(config.googleAdsClientId, config.googleAdsClientSecret) ||
+    hasCredentialPair(config.googleClientId, config.googleClientSecret);
+  const tiktokAdsConfigured = hasCredentialPair(config.tiktokAdsAppId, config.tiktokAdsAppSecret);
+  const xAdsConfigured =
+    config.xAdsEnabled && hasCredentialPair(config.xAdsConsumerKey, config.xAdsConsumerSecret);
+  const xAdsReason = config.xAdsEnabled
+    ? "Requires X_ADS_CONSUMER_KEY and X_ADS_CONSUMER_SECRET for BYO OAuth 1.0a X Ads (OAuth 1.0a retires 2027-03-31)."
+    : "X_ADS_ENABLED=false; requires manually approved BYO OAuth 1.0a X Ads app (OAuth 1.0a retires 2027-03-31).";
+
+  return {
+    google: buildStandardAdCapability({
+      apiVersion: "v26.3",
+      baseDefault,
+      configured: googleAdsConfigured,
+      developerTokenRequired: false,
+      flagKey: "ads_google",
+      missingReason:
+        "Set GOOGLE_ADS_CLIENT_ID and GOOGLE_ADS_CLIENT_SECRET (or GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET).",
+      pick,
+    }),
+    meta: buildStandardAdCapability({
+      apiVersion: "v27.0",
+      baseDefault,
+      configured: metaConfigured,
+      flagKey: "ads_meta",
+      missingReason: "Set META_APP_ID and META_APP_SECRET.",
+      pick,
+    }),
+    tiktok: buildStandardAdCapability({
+      apiVersion: "v1.3",
+      baseDefault,
+      configured: tiktokAdsConfigured,
+      flagKey: "ads_tiktok",
+      missingReason: "Set TIKTOK_ADS_APP_ID and TIKTOK_ADS_APP_SECRET.",
+      pick,
+    }),
+    x: {
+      apiVersion: "v12",
+      configured: xAdsConfigured,
+      flagState: xAdsConfigured ? pick("ads_x", "byo_only") : "disabled",
+      nativeDryRun: false,
+      pausedByDefault: true,
+      ...(xAdsConfigured ? {} : { reason: xAdsReason }),
+    },
+  };
+};
+
+const resolveXSocialFlagState = (input: {
+  readonly configured: boolean;
+  readonly pick: CapabilityPicker;
+  readonly xSocialDefault: PlatformCapabilityState;
+}): PlatformCapabilityState => {
+  if (input.configured) {
+    return input.pick("social_x", input.xSocialDefault);
+  }
+
+  return input.pick("social_x", "byo_only") === "disabled" ? "disabled" : "byo_only";
+};
+
+const buildSocialCapabilities = (input: {
+  readonly baseDefault: PlatformCapabilityState;
+  readonly config: ServerConfigValues;
+  readonly metaConfigured: boolean;
+  readonly pick: CapabilityPicker;
+  readonly xSocialDefault: PlatformCapabilityState;
+}): CapabilitiesResponse["social"] => {
+  const { baseDefault, config, metaConfigured, pick, xSocialDefault } = input;
+  const linkedinConfigured =
+    hasCredentialPair(config.linkedinClientId, config.linkedinClientSecret) ||
+    hasCredentialPair(config.linkedinPagesClientId, config.linkedinPagesClientSecret);
+  const threadsConfigured = hasCredentialPair(config.threadsAppId, config.threadsAppSecret);
+  const tiktokConfigured = hasCredentialPair(config.tiktokClientKey, config.tiktokClientSecret);
+  const youtubeConfigured =
+    hasCredentialPair(config.youtubeClientId, config.youtubeClientSecret) ||
+    hasCredentialPair(config.googleClientId, config.googleClientSecret);
+  const xSocialConfigured = hasCredentialPair(config.xClientId, config.xClientSecret);
+
+  return {
+    bluesky: {
+      apiVersion: "atproto",
+      configured: true,
+      credentialsModesSupported: Option.isSome(config.blueskyOAuthClientId)
+        ? ["managed_oauth", "app_password"]
+        : ["app_password"],
+      flagState: pick("social_bluesky", "ga_cloud"),
+    },
+    facebook: buildOAuthSocialCapability({
+      apiVersion: "v27.0",
+      baseDefault,
+      configured: metaConfigured,
+      flagKey: "social_facebook",
+      missingReason: "Set META_APP_ID and META_APP_SECRET.",
+      pick,
+    }),
+    instagram: buildOAuthSocialCapability({
+      apiVersion: "v27.0",
+      baseDefault,
+      configured: metaConfigured,
+      flagKey: "social_instagram",
+      missingReason: "Set META_APP_ID and META_APP_SECRET.",
+      pick,
+    }),
+    linkedin: buildOAuthSocialCapability({
+      apiVersion: config.linkedinApiVersion,
+      baseDefault,
+      configured: linkedinConfigured,
+      flagKey: "social_linkedin",
+      missingReason:
+        "Set LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET (or LINKEDIN_PAGES_CLIENT_ID and LINKEDIN_PAGES_CLIENT_SECRET).",
+      pick,
+    }),
+    threads: buildOAuthSocialCapability({
+      apiVersion: "v1.0",
+      baseDefault,
+      configured: threadsConfigured,
+      flagKey: "social_threads",
+      missingReason: "Set THREADS_APP_ID and THREADS_APP_SECRET.",
+      pick,
+    }),
+    tiktok: buildOAuthSocialCapability({
+      apiVersion: "v2",
+      baseDefault,
+      configured: tiktokConfigured,
+      draftInboxAllowsApiPublish: true,
+      flagKey: "social_tiktok",
+      missingReason: "Set TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET.",
+      pick,
+      requiresHumanApprovalOnApiPublish: true,
+    }),
+    x: {
+      analyticsOptInDefault: false,
+      apiVersion: "v2",
+      configured: xSocialConfigured,
+      credentialsModesSupported: xSocialConfigured
+        ? ["managed_oauth", "byo_credentials"]
+        : ["byo_credentials"],
+      flagState: resolveXSocialFlagState({
+        configured: xSocialConfigured,
+        pick,
+        xSocialDefault,
+      }),
+    },
+    youtube: buildOAuthSocialCapability({
+      apiVersion: "v3",
+      baseDefault,
+      configured: youtubeConfigured,
+      flagKey: "social_youtube",
+      missingReason:
+        "Set YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET (or GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET).",
+      pick,
+      requiresHumanApprovalOnApiPublish: true,
+    }),
+  };
+};
+
 /**
  * Pure capabilities resolver:
  * - Self-host (`billingEnabled === false` or PostHog unconfigured): fail-open (`ga_cloud`)
- *   for social & core ads platforms; X Ads is `byo_only` when enabled and configured with
- *   `X_ADS_CONSUMER_KEY` + `X_ADS_CONSUMER_SECRET` (otherwise `disabled`).
+ *   for configured social & core ads platforms; unconfigured platforms report `configured: false`
+ *   and `flagState: "disabled"` (except Bluesky App Password and BYO X App).
  * - Cloud (`billingEnabled === true`): fail-closed Day-1 defaults (`bluesky=ga_cloud`,
- *   `x=byo_only`, `x` ads=`byo_only` when configured else `disabled`, others=`beta_testers`),
+ *   `x=byo_only`, `x` ads=`byo_only` when configured else `disabled`, configured others=`beta_testers`),
  *   optionally overridden by PostHog flags.
+ * - Google Ads checks OAuth client credentials ONLY (`developerTokenRequired: false` permanently
+ *   after Google's Sep 9, 2026 developer-token sunset).
  */
 export const buildCapabilitiesFromConfig = (
   config: ServerConfigValues,
@@ -100,102 +320,27 @@ export const buildCapabilitiesFromConfig = (
   const posthogConfigured = Option.isSome(config.posthogPublicKey);
   const isCloud = config.billingEnabled;
   const selfHostFailOpenApplied = !isCloud || !posthogConfigured;
-
   const baseDefault: PlatformCapabilityState = selfHostFailOpenApplied
     ? "ga_cloud"
     : "beta_testers";
   const xSocialDefault: PlatformCapabilityState = selfHostFailOpenApplied ? "ga_cloud" : "byo_only";
-  const xAdsConfigured =
-    config.xAdsEnabled &&
-    Option.isSome(config.xAdsConsumerKey) &&
-    Option.isSome(config.xAdsConsumerSecret);
-  const xAdsDefault: PlatformCapabilityState = xAdsConfigured ? "byo_only" : "disabled";
+  const metaConfigured = hasCredentialPair(config.metaAppId, config.metaAppSecret);
 
-  const pick = (key: string, fallback: PlatformCapabilityState): PlatformCapabilityState =>
+  const pick: CapabilityPicker = (key, fallback) =>
     selfHostFailOpenApplied ? fallback : parseCapabilityState(flagOverrides?.[key], fallback);
 
   return {
-    ads: {
-      google: {
-        apiVersion: "v26.3",
-        developerTokenRequired: false,
-        flagState: pick("ads_google", baseDefault),
-        nativeDryRun: true,
-        pausedByDefault: true,
-      },
-      meta: {
-        apiVersion: "v27.0",
-        flagState: pick("ads_meta", baseDefault),
-        nativeDryRun: true,
-        pausedByDefault: true,
-      },
-      tiktok: {
-        apiVersion: "v1.3",
-        flagState: pick("ads_tiktok", baseDefault),
-        nativeDryRun: false,
-        pausedByDefault: true,
-      },
-      x: {
-        apiVersion: "v12",
-        flagState: xAdsConfigured ? pick("ads_x", xAdsDefault) : "disabled",
-        nativeDryRun: false,
-        pausedByDefault: true,
-        ...(xAdsConfigured
-          ? {}
-          : {
-              reason: config.xAdsEnabled
-                ? "Requires X_ADS_CONSUMER_KEY and X_ADS_CONSUMER_SECRET for BYO OAuth 1.0a X Ads (OAuth 1.0a retires 2027-03-31)."
-                : "X_ADS_ENABLED=false; requires manually approved BYO OAuth 1.0a X Ads app (OAuth 1.0a retires 2027-03-31).",
-            }),
-      },
-    },
+    ads: buildAdCapabilities({ baseDefault, config, metaConfigured, pick }),
     mode: isCloud ? "cloud" : "self_hosted",
     posthogConfigured,
     selfHostFailOpenApplied,
-    social: {
-      bluesky: {
-        apiVersion: "atproto",
-        credentialsModesSupported: ["managed_oauth", "byo_credentials", "app_password"],
-        flagState: pick("social_bluesky", "ga_cloud"),
-      },
-      facebook: {
-        apiVersion: "v27.0",
-        credentialsModesSupported: ["managed_oauth", "byo_credentials"],
-        flagState: pick("social_facebook", baseDefault),
-      },
-      instagram: {
-        apiVersion: "v27.0",
-        credentialsModesSupported: ["managed_oauth", "byo_credentials"],
-        flagState: pick("social_instagram", baseDefault),
-      },
-      linkedin: {
-        apiVersion: config.linkedinApiVersion,
-        credentialsModesSupported: ["managed_oauth", "byo_credentials"],
-        flagState: pick("social_linkedin", baseDefault),
-      },
-      threads: {
-        apiVersion: "v1.0",
-        credentialsModesSupported: ["managed_oauth", "byo_credentials"],
-        flagState: pick("social_threads", baseDefault),
-      },
-      tiktok: {
-        apiVersion: "v2",
-        credentialsModesSupported: ["managed_oauth", "byo_credentials"],
-        flagState: pick("social_tiktok", baseDefault),
-      },
-      x: {
-        analyticsOptInDefault: false,
-        apiVersion: "v2",
-        credentialsModesSupported: ["managed_oauth", "byo_credentials"],
-        flagState: pick("social_x", xSocialDefault),
-      },
-      youtube: {
-        apiVersion: "v3",
-        credentialsModesSupported: ["managed_oauth", "byo_credentials"],
-        flagState: pick("social_youtube", baseDefault),
-        requiresHumanApprovalOnApiPublish: true,
-      },
-    },
+    social: buildSocialCapabilities({
+      baseDefault,
+      config,
+      metaConfigured,
+      pick,
+      xSocialDefault,
+    }),
   };
 };
 

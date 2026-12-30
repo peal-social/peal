@@ -45,7 +45,7 @@ No scope unlocks these. They work only for someone signed in to Peal in a browse
 - **Billing:** change X spending, remove a card, and cancel the plan
 - **Workspace:** create, rename, or delete it
 
-An agent that tries gets `HumanSessionRequired` or `Forbidden`. If your agent keeps retrying, tell it to stop and ask you.
+An agent that tries gets `HumanSessionRequired` (or error code `HUMAN_SESSION_REQUIRED` on REST `/v1` endpoints). These endpoints are also marked `x-peal-auth: human-session` in OpenAPI and excluded from the generated TypeScript and Python SDKs. If your agent keeps retrying, tell it to stop and ask you.
 
 There's one exception: a key with `workspace:write` can connect Bluesky with an app password, and create links for [your own customers](/docs/developers/customer-accounts) to connect their accounts.
 

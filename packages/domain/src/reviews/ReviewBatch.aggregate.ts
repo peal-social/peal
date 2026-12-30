@@ -13,9 +13,9 @@ import {
   ReviewCommentInput,
   ReviewerNameInput,
 } from "../publishing/Post.command.ts";
-import { requireWorkspaceAccess } from "../shared/Authorization.ts";
+import { requireHumanWorkspaceAccess, requireWorkspaceAccess } from "../shared/Authorization.ts";
 import { CurrentActor } from "../shared/CurrentActor.context.ts";
-import { Forbidden } from "../shared/Rejections.ts";
+import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 import {
   IssuedShareLink,
@@ -127,6 +127,7 @@ export class RecordReviewDecision extends Domain.Command("RecordReviewDecision",
   middleware: [Session],
   rejects: [
     Forbidden,
+    HumanSessionRequired,
     ReviewBatchNotFound,
     ReviewBatchClosed,
     ReviewBatchExpired,
@@ -232,7 +233,10 @@ export const requireReviewAccess = (
     const actor = yield* CurrentActor;
 
     if (actor._tag !== "Visitor") {
-      yield* requireWorkspaceAccess(batch.workspaceId, "posts:review");
+      yield* requireHumanWorkspaceAccess(batch.workspaceId, {
+        action: "record a review decision",
+        capability: "posts:review",
+      });
     } else if (
       !matchesReviewToken(batch.tokenDigest, {
         commandTokenDigest: command.tokenDigest,

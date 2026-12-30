@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { maxListedAdProposals, PealApi, SignInCheckUnavailable } from "@peal/domain";
+import {
+  ConnectAdAccount,
+  maxListedAdProposals,
+  PealApi,
+  SignInCheckUnavailable,
+} from "@peal/domain";
 import { AdAccountId, ApiKeyId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import type { ApiScope } from "@peal/shared/Roles";
 import * as Effect from "effect/Effect";
@@ -222,22 +227,25 @@ const withHarness = async (
 ): Promise<void> => {
   const harness = await Effect.runPromise(makeHarness());
   try {
-    const connected = await harness.call("/v1/ConnectAdAccount", {
-      body: {
-        input: {
-          adAccountId: "ad_approval",
-          currency: "EUR",
-          defaultAttributionWindow: "7d_click",
-          displayName: "Synthetic Ads",
-          externalAccountId: "act_approval",
-          network: "meta",
-          vaultRef: "vault:ad_approval",
-          workspaceId,
-        },
-      },
-      token: OWNER,
-    });
-    expect(connected.status).toBe(200);
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const auth = yield* AuthService;
+        const peal = yield* PealApi.Client;
+        yield* peal.ConnectAdAccount(
+          new ConnectAdAccount({
+            adAccountId: AdAccountId.make("ad_approval"),
+            currency: "EUR",
+            defaultAttributionWindow: "7d_click",
+            displayName: "Synthetic Ads",
+            externalAccountId: "act_approval",
+            network: "meta",
+            vaultRef: "vault:ad_approval",
+            workspaceId,
+          }),
+          { headers: yield* auth.internalSystemHeaders("ad-change-approval-test") },
+        );
+      }).pipe(Effect.provide(harness.services)),
+    );
     if (options?.unread !== true) {
       await Effect.runPromise(
         syncIdleAdAccount(workspaceId, AdAccountId.make("ad_approval")).pipe(

@@ -2,11 +2,13 @@ import * as Domain from "@alchemy.run/domain";
 import type * as DomainAi from "@alchemy.run/domain/Ai";
 import type * as DomainCli from "@alchemy.run/domain/Cli";
 import * as DomainHttp from "@alchemy.run/domain/Http";
+import type { ApiScope } from "@peal/shared/Roles";
 import * as HttpApi from "effect/http-api/HttpApi";
+import * as HttpApiMiddleware from "effect/http-api/HttpApiMiddleware";
 import * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
 import { Peal } from "./Peal.model.ts";
-import { PublicRestGroup } from "./PublicRest.api.ts";
+import { ApiBadRequestError, ApiInternalServerError, PublicRestGroup } from "./PublicRest.api.ts";
 
 /**
  * Unified Peal Domain Api — single source of truth for:
@@ -41,7 +43,6 @@ export const pealHttpExpose = [
   "RevokeApiKey",
   "WorkspaceMembers.get",
   "WorkspaceKeys.get",
-  "ConnectSocialAccount",
   "DisconnectSocialAccount",
   "ResumeSocialAccount",
   "SetXAnalyticsOptIn",
@@ -73,7 +74,6 @@ export const pealHttpExpose = [
   "RecordReviewDecision",
   "RevokeReviewBatch",
   "WorkspaceReviews.get",
-  "ConnectAdAccount",
   "ConfigureAdAccountWrites",
   "DisconnectAdAccount",
   "ProposeAdChange",
@@ -102,7 +102,6 @@ export const pealCliExpose = [
   "RevokeApiKey",
   "WorkspaceMembers.get",
   "WorkspaceKeys.get",
-  "ConnectSocialAccount",
   "DisconnectSocialAccount",
   "ResumeSocialAccount",
   "SetXAnalyticsOptIn",
@@ -132,7 +131,6 @@ export const pealCliExpose = [
   "RecordReviewDecision",
   "RevokeReviewBatch",
   "WorkspaceReviews.get",
-  "ConnectAdAccount",
   "ConfigureAdAccountWrites",
   "DisconnectAdAccount",
   "ProposeAdChange",
@@ -201,16 +199,169 @@ export const PealHttp = /*#__PURE__*/ DomainHttp.toHttpApi(PealApi, {
   expose: pealHttpExpose,
 });
 
+/**
+ * Request/response schema error middleware turning malformed JSON, query, param, and body decode
+ * failures on `/v1/*` into structured JSON `ApiErrorEnvelope` responses instead of empty 400s.
+ */
+export class PealSchemaErrorMiddleware extends HttpApiMiddleware.Service<PealSchemaErrorMiddleware>()(
+  "Peal/SchemaErrorMiddleware",
+  { error: [ApiBadRequestError, ApiInternalServerError] },
+) {}
+
 /** Public HTTP API mounted under `/v1` for `/openapi.json` and `@peal-social/sdk` generation. */
 export const PealPublicHttpApi = /*#__PURE__*/ HttpApi.make("PealApi")
   .add(PealHttp.group.prefix("/v1"))
   .add(PublicRestGroup)
+  .middleware(PealSchemaErrorMiddleware)
+  .annotate(HttpApi.PayloadParseOptions, { errors: "all" })
+  .annotate(HttpApi.QueryParseOptions, { errors: "all" })
+  .annotate(HttpApi.ParamsParseOptions, { errors: "all" })
   .annotate(OpenApi.Title, "Peal API")
   .annotate(OpenApi.Version, "0.1.0")
   .annotate(
     OpenApi.Description,
     "Open-source social media scheduling (8 networks) and Meta, Google, TikTok, and X Ads control plane for teams and AI agents.",
   );
+
+/** Canonical authentication classification for every public `/v1/*` OpenAPI operation. */
+export type PealOperationAuth =
+  | { readonly auth: "public" }
+  | { readonly auth: "api-key-or-oauth"; readonly scopes: readonly [ApiScope, ...ApiScope[]] }
+  | { readonly auth: "human-session"; readonly humanRole: string };
+
+const ownerSessionAuth: PealOperationAuth = {
+  auth: "human-session",
+  humanRole: "a workspace owner",
+};
+
+const reviewerSessionAuth: PealOperationAuth = {
+  auth: "human-session",
+  humanRole: "an owner or an approver",
+};
+
+const readScopeAuth: PealOperationAuth = { auth: "api-key-or-oauth", scopes: ["workspace:read"] };
+
+const writeScopeAuth: PealOperationAuth = { auth: "api-key-or-oauth", scopes: ["workspace:write"] };
+
+const publishScopeAuth: PealOperationAuth = {
+  auth: "api-key-or-oauth",
+  scopes: ["workspace:publish"],
+};
+
+const adsReadScopeAuth: PealOperationAuth = { auth: "api-key-or-oauth", scopes: ["ads:read"] };
+
+const workspaceAndAdsReadScopeAuth: PealOperationAuth = {
+  auth: "api-key-or-oauth",
+  scopes: ["workspace:read", "ads:read"],
+};
+
+const adsProposeScopeAuth: PealOperationAuth = {
+  auth: "api-key-or-oauth",
+  scopes: ["ads:propose"],
+};
+
+/**
+ * Single source of truth classifying every public operation exposed on `PealPublicHttpApi`
+ * (`x-peal-auth`, `x-peal-scopes`, `x-fern-ignore`, and API reference documentation).
+ */
+export const PEAL_OPERATION_AUTH = {
+  "Peal.AcceptInvitation": { auth: "human-session", humanRole: "the invited person" },
+  "Peal.ApproveAdChange": ownerSessionAuth,
+  "Peal.CancelPost": writeScopeAuth,
+  "Peal.CancelSubscription": ownerSessionAuth,
+  "Peal.ChangeMemberRole": ownerSessionAuth,
+  "Peal.ConfigureAdAccountWrites": ownerSessionAuth,
+  "Peal.ConfigureQueueSlots": writeScopeAuth,
+  "Peal.ConfigureXGuardrail": ownerSessionAuth,
+  "Peal.CreateConnectLink": ownerSessionAuth,
+  "Peal.CreatePost": writeScopeAuth,
+  "Peal.CreateReviewBatch": writeScopeAuth,
+  "Peal.CreateWorkspace": { auth: "human-session", humanRole: "any signed-in person" },
+  "Peal.DeleteMediaAsset": writeScopeAuth,
+  "Peal.DisconnectAdAccount": ownerSessionAuth,
+  "Peal.DisconnectSocialAccount": ownerSessionAuth,
+  "Peal.EraseWorkspace": ownerSessionAuth,
+  "Peal.InviteMember": ownerSessionAuth,
+  "Peal.IssueApiKey": ownerSessionAuth,
+  "Peal.MarkMediaReady": writeScopeAuth,
+  "Peal.ProposeAdChange": adsProposeScopeAuth,
+  "Peal.RecordReviewDecision": {
+    auth: "human-session",
+    humanRole: "an owner, an approver, or a review-link visitor",
+  },
+  "Peal.RegisterWebhookEndpoint": ownerSessionAuth,
+  "Peal.RejectAdChange": ownerSessionAuth,
+  "Peal.RemoveMember": ownerSessionAuth,
+  "Peal.RemovePaymentMethod": ownerSessionAuth,
+  "Peal.RenameWorkspace": ownerSessionAuth,
+  "Peal.ReserveMediaUpload": writeScopeAuth,
+  "Peal.ResumeSocialAccount": ownerSessionAuth,
+  "Peal.ReviewPost": reviewerSessionAuth,
+  "Peal.RevokeApiKey": ownerSessionAuth,
+  "Peal.RevokeConnectLink": ownerSessionAuth,
+  "Peal.RevokeInvitation": ownerSessionAuth,
+  "Peal.RevokeReviewBatch": writeScopeAuth,
+  "Peal.RevokeWebhookEndpoint": ownerSessionAuth,
+  "Peal.RollbackAdChange": ownerSessionAuth,
+  "Peal.SchedulePost": publishScopeAuth,
+  "Peal.SetXAnalyticsOptIn": ownerSessionAuth,
+  "Peal.SubmitPostForReview": writeScopeAuth,
+  "Peal.UpdatePost": writeScopeAuth,
+  "Peal.WorkspaceAds.get": adsReadScopeAuth,
+  "Peal.WorkspaceAds.watch": adsReadScopeAuth,
+  "Peal.WorkspaceAnalytics.get": workspaceAndAdsReadScopeAuth,
+  "Peal.WorkspaceConnections.get": readScopeAuth,
+  "Peal.WorkspaceConnections.watch": readScopeAuth,
+  "Peal.WorkspaceEntitlements.get": readScopeAuth,
+  "Peal.WorkspaceKeys.get": readScopeAuth,
+  "Peal.WorkspaceMembers.get": readScopeAuth,
+  "Peal.WorkspaceOrganicAnalytics.get": readScopeAuth,
+  "Peal.WorkspacePosts.get": readScopeAuth,
+  "Peal.WorkspacePosts.watch": readScopeAuth,
+  "Peal.WorkspaceQueueSlots.get": readScopeAuth,
+  "Peal.WorkspaceReviews.get": readScopeAuth,
+  "Peal.WorkspaceWebhooks.get": writeScopeAuth,
+  "rest.abortMediaUpload": writeScopeAuth,
+  "rest.approveAdChangeSheet": ownerSessionAuth,
+  "rest.approvePost": reviewerSessionAuth,
+  "rest.completeMediaUpload": writeScopeAuth,
+  "rest.connectBlueskyAppPassword": writeScopeAuth,
+  "rest.createAdConnectSession": ownerSessionAuth,
+  "rest.createConnectSession": writeScopeAuth,
+  "rest.createProfile": writeScopeAuth,
+  "rest.disconnectAdConnection": ownerSessionAuth,
+  "rest.finalizeConnectSession": writeScopeAuth,
+  "rest.getAdChangeSheet": adsReadScopeAuth,
+  "rest.getAnalyticsDelta": readScopeAuth,
+  "rest.getCapabilities": { auth: "public" },
+  "rest.getConnectSession": readScopeAuth,
+  "rest.getOrganicAccountAnalytics": readScopeAuth,
+  "rest.getOrganicPostAnalytics": readScopeAuth,
+  "rest.getPaidAdAnalytics": adsReadScopeAuth,
+  "rest.getProfile": readScopeAuth,
+  "rest.getUsage": readScopeAuth,
+  "rest.ingestMediaFromUrl": writeScopeAuth,
+  "rest.initiateMediaUpload": writeScopeAuth,
+  "rest.listProfiles": readScopeAuth,
+  "rest.proposeAdChangeSheet": adsProposeScopeAuth,
+  "rest.rejectAdChangeSheet": ownerSessionAuth,
+  "rest.replayWebhookDelivery": writeScopeAuth,
+  "rest.resignMediaUploadParts": writeScopeAuth,
+  "rest.retryPostTarget": publishScopeAuth,
+  "rest.rollbackAdChangeSheet": ownerSessionAuth,
+  "rest.sendTestWebhook": writeScopeAuth,
+  "rest.updateAdAccountSafety": ownerSessionAuth,
+  "rest.upsertProfileByExternalId": writeScopeAuth,
+  "rest.validatePost": readScopeAuth,
+} as const satisfies Readonly<Record<string, PealOperationAuth>>;
+
+const PEAL_OPERATION_AUTH_MAP: ReadonlyMap<string, PealOperationAuth> = new Map(
+  Object.entries(PEAL_OPERATION_AUTH),
+);
+
+/** Looks up the canonical authentication classification for a public OpenAPI `operationId`. */
+export const pealOperationAuthOf = (operationId: string): PealOperationAuth | undefined =>
+  PEAL_OPERATION_AUTH_MAP.get(operationId);
 
 const decodeJsonString = Schema.decodeOption(Schema.fromJsonString(Schema.Json));
 
@@ -309,10 +460,57 @@ const sanitizeOpenApiContent = (
   return out;
 };
 
+const resolveOperationSecurity = (
+  authMeta: PealOperationAuth | undefined,
+  existingSecurity: OpenApi.OpenAPISpecOperation["security"],
+): OpenApi.OpenAPISpecOperation["security"] => {
+  if (authMeta?.auth === "public") {
+    return [];
+  }
+
+  if (authMeta?.auth === "human-session") {
+    return [{ sessionCookie: [] }];
+  }
+
+  return existingSecurity.length > 0 ? existingSecurity : [{ bearerAuth: [] }];
+};
+
+interface PealOperationAuthExtensions {
+  readonly "x-peal-auth"?: PealOperationAuth["auth"];
+  readonly "x-peal-human-role"?: string;
+  readonly "x-peal-scopes"?: readonly ApiScope[];
+}
+
+const resolveOperationAuthExtensions = (
+  authMeta: PealOperationAuth | undefined,
+): PealOperationAuthExtensions => {
+  if (authMeta === undefined) {
+    return {};
+  }
+
+  if (authMeta.auth === "api-key-or-oauth") {
+    return {
+      "x-peal-auth": authMeta.auth,
+      "x-peal-scopes": [...authMeta.scopes],
+    };
+  }
+
+  if (authMeta.auth === "human-session") {
+    return {
+      "x-peal-auth": authMeta.auth,
+      "x-peal-human-role": authMeta.humanRole,
+    };
+  }
+
+  return {
+    "x-peal-auth": authMeta.auth,
+  };
+};
+
 const sanitizeOpenApiOperation = (
-  op: OpenApi.OpenAPISpecOperation,
+  operation: OpenApi.OpenAPISpecOperation,
 ): OpenApi.OpenAPISpecOperation => {
-  const { parameters, requestBody, responses, security, ...rest } = op;
+  const { parameters, requestBody, responses, security, ...rest } = operation;
 
   const cleanResponses: Record<string, OpenApi.OpenApiSpecResponse> = {};
   for (const [statusCode, response] of Object.entries(responses)) {
@@ -324,8 +522,11 @@ const sanitizeOpenApiOperation = (
     };
   }
 
+  const authMeta = pealOperationAuthOf(operation.operationId);
+
   return {
     ...rest,
+    ...resolveOperationAuthExtensions(authMeta),
     parameters: parameters.map((param) => ({
       ...param,
       schema: sanitizeOpenApiJsonSchema(param.schema),
@@ -339,7 +540,7 @@ const sanitizeOpenApiOperation = (
         }
       : {}),
     responses: cleanResponses,
-    security: security.length > 0 ? security : [{ bearerAuth: [] }],
+    security: resolveOperationSecurity(authMeta, security),
   };
 };
 
@@ -390,6 +591,13 @@ export const buildPealOpenApiDocument = (): OpenApi.OpenAPISpec => {
             "Authenticate with a Peal API key (`peal_sk_...`) or OAuth 2.1 bearer token.",
           scheme: "bearer",
           type: "http",
+        },
+        sessionCookie: {
+          description:
+            "Signed-in human browser session cookie (`__Secure-better-auth.session_token` over HTTPS in production; `better-auth.session_token` on local HTTP).",
+          in: "cookie",
+          name: "better-auth.session_token",
+          type: "apiKey",
         },
       },
     },

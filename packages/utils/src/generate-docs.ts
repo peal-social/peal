@@ -1,13 +1,12 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { pealMcpExpose } from "@peal/domain";
+import { pealMcpExpose, pealOperationAuthOf } from "@peal/domain";
 import type { MediaType, SocialPlatform } from "@peal/shared/Platforms";
 import { allSocialPlatforms } from "@peal/shared/Platforms";
 import type { FormatLimits } from "@peal/shared/PostText";
 import { platformRules } from "@peal/shared/PostText";
 import { planRateCard, xApiCostCents } from "@peal/shared/Pricing";
-import type { ApiScope } from "@peal/shared/Roles";
 import { SubscribableEventType } from "@peal/shared/WebhookEvents";
 import * as Schema from "effect/Schema";
 
@@ -1716,79 +1715,42 @@ const buildPlatformLimitsRegion = (platform: SocialPlatform): string => {
 
 type McpToolId = (typeof pealMcpExpose)[number];
 
-/** What each tool does in plain words, with the scope its domain command or view checks. */
-const mcpToolInfo: Readonly<
-  Record<McpToolId, { readonly does: string; readonly scope: ApiScope }>
-> = {
-  CancelPost: {
-    does: "Cancels a post that hasn't been published",
-    scope: "workspace:write",
-  },
-  ConfigureQueueSlots: {
-    does: "Replaces the weekly queue slots",
-    scope: "workspace:write",
-  },
-  CreatePost: { does: "Saves a new draft", scope: "workspace:write" },
-  CreateReviewBatch: {
-    does: "Shares posts with a client for review",
-    scope: "workspace:write",
-  },
-  MarkMediaReady: {
-    does: "Confirms that a file has been uploaded",
-    scope: "workspace:write",
-  },
-  ProposeAdChange: {
-    does: "Proposes an ad change for an owner to approve",
-    scope: "ads:propose",
-  },
-  ReserveMediaUpload: {
-    does: "Registers a file before it's uploaded",
-    scope: "workspace:write",
-  },
-  SchedulePost: {
-    does: "Schedules a post for a set time",
-    scope: "workspace:publish",
-  },
-  SubmitPostForReview: {
-    does: "Sends a draft to an owner or approver",
-    scope: "workspace:write",
-  },
-  UpdatePost: {
-    does: "Changes a post's text, media, or targets",
-    scope: "workspace:write",
-  },
-  "WorkspaceAds.get": {
-    does: "Reads ad accounts, their spending limits, and proposals",
-    scope: "ads:read",
-  },
-  "WorkspaceAnalytics.get": {
-    does: "Reads post and ad results together",
-    scope: "ads:read",
-  },
-  "WorkspaceConnections.get": {
-    does: "Lists connected social accounts",
-    scope: "workspace:read",
-  },
+/** What each tool does in plain words; scopes are read from `PEAL_OPERATION_AUTH`. */
+const mcpToolInfo: Readonly<Record<McpToolId, { readonly does: string }>> = {
+  CancelPost: { does: "Cancels a post that hasn't been published" },
+  ConfigureQueueSlots: { does: "Replaces the weekly queue slots" },
+  CreatePost: { does: "Saves a new draft" },
+  CreateReviewBatch: { does: "Shares posts with a client for review" },
+  MarkMediaReady: { does: "Confirms that a file has been uploaded" },
+  ProposeAdChange: { does: "Proposes an ad change for an owner to approve" },
+  ReserveMediaUpload: { does: "Registers a file before it's uploaded" },
+  SchedulePost: { does: "Schedules a post for a set time" },
+  SubmitPostForReview: { does: "Sends a draft to an owner or approver" },
+  UpdatePost: { does: "Changes a post's text, media, or targets" },
+  "WorkspaceAds.get": { does: "Reads ad accounts, campaigns, and proposals" },
+  "WorkspaceAnalytics.get": { does: "Reads post and ad results together" },
+  "WorkspaceConnections.get": { does: "Lists connected social accounts" },
   "WorkspaceEntitlements.get": {
     does: "Reads the plan's limits and what's been used",
-    scope: "workspace:read",
   },
-  "WorkspaceMembers.get": {
-    does: "Lists teammates and their roles",
-    scope: "workspace:read",
-  },
-  "WorkspaceOrganicAnalytics.get": {
-    does: "Reads post results",
-    scope: "workspace:read",
-  },
-  "WorkspacePosts.get": {
-    does: "Lists posts with their status",
-    scope: "workspace:read",
-  },
+  "WorkspaceMembers.get": { does: "Lists teammates and their roles" },
+  "WorkspaceOrganicAnalytics.get": { does: "Reads post results" },
+  "WorkspacePosts.get": { does: "Lists posts with their status" },
   "WorkspaceReviews.get": {
     does: "Lists review batches and how many posts are decided",
-    scope: "workspace:read",
   },
+};
+
+const mcpToolScopesOf = (tool: McpToolId): string => {
+  const auth = pealOperationAuthOf(`Peal.${tool}`);
+
+  if (auth?.auth !== "api-key-or-oauth") {
+    throw new Error(
+      `MCP tool Peal.${tool} must declare api-key-or-oauth scopes.`
+    );
+  }
+
+  return auth.scopes.map((scope) => `\`${scope}\``).join(", ");
 };
 
 const renderToolSection = (
@@ -1805,7 +1767,7 @@ const renderToolSection = (
         .map((tool) => [
           `\`${mcpToolNameOf(tool)}\``,
           mcpToolInfo[tool].does,
-          `\`${mcpToolInfo[tool].scope}\``,
+          mcpToolScopesOf(tool),
         ])
     ),
   ].join("\n");

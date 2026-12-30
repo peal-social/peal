@@ -1,8 +1,10 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { buildPealOpenApiDocument } from "@peal/domain";
+import { buildPealOpenApiDocument, pealOperationAuthOf } from "@peal/domain";
+import type { PealOperationAuth } from "@peal/domain";
 import { allSocialPlatforms } from "@peal/shared/Platforms";
+import type { ApiScope } from "@peal/shared/Roles";
 import type * as OpenApi from "effect/http-api/OpenApi";
 import * as Schema from "effect/Schema";
 
@@ -329,28 +331,6 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
       method: "configureXGuardrail",
       summary: "Set X spending",
       tag: "Billing",
-    },
-  ],
-  [
-    "/v1/ConnectAdAccount",
-    {
-      description:
-        "Adds an ad account, which starts as read-only. The Peal app calls this for you after sign-in on the ad network.",
-      group: "ads",
-      method: "connectAccount",
-      summary: "Connect an ad account",
-      tag: "Ads",
-    },
-  ],
-  [
-    "/v1/ConnectSocialAccount",
-    {
-      description:
-        "Adds a social account. The Peal app calls this for you after sign-in on the network. To connect accounts from your own product, use connect sessions.",
-      group: "connections",
-      method: "connect",
-      summary: "Connect a social account",
-      tag: "Connections",
     },
   ],
   [
@@ -1376,10 +1356,14 @@ const sanitizeJsonNode = (node: Schema.Json): Schema.Json => {
 type OpenApiOperation = NonNullable<OpenApi.OpenAPISpecPathItem["post"]>;
 
 type EnrichedOperation = Omit<OpenApiOperation, "security"> & {
+  security?: OpenApiOperation["security"];
   "x-fern-ignore"?: true;
   "x-fern-sdk-group-name"?: string;
   "x-fern-sdk-method-name"?: string;
   "x-fern-streaming"?: { readonly format: "sse" };
+  "x-peal-auth"?: PealOperationAuth["auth"];
+  "x-peal-human-role"?: string;
+  "x-peal-scopes"?: readonly ApiScope[];
 };
 
 type HttpMethodKey = "get" | "post" | "put" | "patch" | "delete";
@@ -1628,14 +1612,40 @@ const queryParameterSchemas = new Map<string, Record<string, Schema.Json>>([
   ],
 ]);
 
+const applyOperationAuthMetadata = (
+  enriched: EnrichedOperation,
+  authMeta: PealOperationAuth
+): void => {
+  enriched["x-peal-auth"] = authMeta.auth;
+
+  if (authMeta.auth === "api-key-or-oauth") {
+    enriched["x-peal-scopes"] = [...authMeta.scopes];
+  } else if (authMeta.auth === "human-session") {
+    enriched["x-peal-human-role"] = authMeta.humanRole;
+    enriched["x-fern-ignore"] = true;
+    enriched.security = [{ sessionCookie: [] }];
+  } else {
+    enriched.security = [];
+  }
+};
+
 const enrichOperation = (
   routePath: string,
   operation: OpenApiOperation,
   spec: FernEndpointSpec | undefined,
   extractedSchemas: Record<string, Schema.Json>
 ): EnrichedOperation => {
-  // Drop Effect's operation-level `security: []` so every endpoint cleanly inherits top-level `bearerAuth`.
+  // Drop Effect's operation-level `security` default so API-key endpoints cleanly inherit top-level
+  // `bearerAuth`, while public and human-session endpoints declare explicit overrides below.
   const { security: _ignored, ...withoutEmptySecurity } = operation;
+
+  const authMeta = pealOperationAuthOf(operation.operationId);
+
+  if (authMeta === undefined) {
+    throw new Error(
+      `Missing PEAL_OPERATION_AUTH entry in packages/domain/src/Apis.api.ts for operationId: ${operation.operationId}`
+    );
+  }
 
   const parameters = withoutEmptySecurity.parameters.map((param) => {
     const description = parameterDescriptions.get(param.name);
@@ -1671,6 +1681,8 @@ const enrichOperation = (
     parameters,
     responses,
   };
+
+  applyOperationAuthMetadata(enriched, authMeta);
 
   if (requestBody !== undefined) {
     enriched.requestBody = requestBody;

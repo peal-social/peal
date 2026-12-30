@@ -15,11 +15,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
-import {
-  requireHumanOwner,
-  requireSystem,
-  requireWorkspaceAccess,
-} from "../shared/Authorization.ts";
+import { requireHumanOwner, requireSystem } from "../shared/Authorization.ts";
 import { Forbidden, HumanSessionRequired } from "../shared/Rejections.ts";
 import { Session } from "../shared/Session.middleware.ts";
 import { WorkspaceListFull } from "../shared/WorkspaceListLimits.ts";
@@ -155,7 +151,7 @@ export class ConnectAdAccount extends Domain.Command("ConnectAdAccount", {
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
-  rejects: [Forbidden, WorkspaceListFull],
+  rejects: [Forbidden, HumanSessionRequired, WorkspaceListFull],
   reply: { adAccountId: AdAccountId },
 }) {}
 
@@ -1087,7 +1083,7 @@ export class AdAccount extends Domain.Aggregate("AdAccount", {
       ];
     }),
     ConnectAdAccount: Effect.fn(function* (state, command) {
-      yield* requireWorkspaceAccess(command.workspaceId, "connections:manage");
+      yield* requireHumanOwner(command.workspaceId, "connect an ad account");
 
       if (state._tag === "Connected" && state.workspaceId !== command.workspaceId) {
         return yield* new Forbidden({

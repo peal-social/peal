@@ -6,6 +6,8 @@ import { makeAppPersistenceLayer } from "@peal/app/persistence";
 import { AppRoute } from "@peal/app/routes";
 import { WorkspaceSnapshotQuery } from "@peal/app/workspace-data";
 import {
+  ConnectAdAccount,
+  ConnectSocialAccount,
   PauseSocialAccount,
   PealApi,
   RecordTargetOutcome,
@@ -378,23 +380,32 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
     );
 
   const connect = (
-    owner: Person,
+    _owner: Person,
     workspace: TestWorkspace,
     platform: "bluesky" | "linkedin" | "x"
   ) => {
     const accountId = `soc_${platform}_${workspace.slug}`;
 
-    return command(owner, "ConnectSocialAccount", {
-      displayName: `${platform} ${workspace.slug}`,
-      externalAccountId: `external:${accountId}`,
-      handle: `@${workspace.slug}.${platform}`,
-      loginKind: null,
-      platform,
-      socialAccountId: accountId,
-      tokenExpiresAt: null,
-      vaultRef: `vault:${accountId}`,
-      workspaceId: workspace.id,
-    }).pipe(Effect.as(accountId));
+    return Effect.gen(function* connectAccount() {
+      const auth = yield* AuthService;
+      const peal = yield* PealApi.Client;
+      yield* peal.ConnectSocialAccount(
+        new ConnectSocialAccount({
+          displayName: `${platform} ${workspace.slug}`,
+          externalAccountId: `external:${accountId}`,
+          handle: `@${workspace.slug}.${platform}`,
+          loginKind: null,
+          platform,
+          socialAccountId: SocialAccountId.make(accountId),
+          tokenExpiresAt: null,
+          vaultRef: `vault:${accountId}`,
+          workspaceId: WorkspaceId.make(workspace.id),
+        }),
+        { headers: yield* auth.internalSystemHeaders("fullstack-test") }
+      );
+
+      return accountId;
+    }).pipe(Effect.provideContext(context));
   };
 
   /** Signs in at Facebook and comes back. Returns the page of the app the browser is sent to. */
@@ -672,16 +683,22 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
   /** Connects an ad account that may be changed, up to €100 a day. */
   const connectAds = (owner: Person, workspace: TestWorkspace) =>
     Effect.gen(function* connectAdAccount() {
-      yield* command(owner, "ConnectAdAccount", {
-        adAccountId: "ad_acme",
-        currency: "EUR",
-        defaultAttributionWindow: "7d_click",
-        displayName: "Acme ads",
-        externalAccountId: "act_1",
-        network: "meta",
-        vaultRef: "vault:ad_acme",
-        workspaceId: workspace.id,
-      });
+      const auth = yield* AuthService;
+      const peal = yield* PealApi.Client;
+      const sysHeaders = yield* auth.internalSystemHeaders("fullstack-test");
+      yield* peal.ConnectAdAccount(
+        new ConnectAdAccount({
+          adAccountId: AdAccountId.make("ad_acme"),
+          currency: "EUR",
+          defaultAttributionWindow: "7d_click",
+          displayName: "Acme ads",
+          externalAccountId: "act_1",
+          network: "meta",
+          vaultRef: "vault:ad_acme",
+          workspaceId: WorkspaceId.make(workspace.id),
+        }),
+        { headers: sysHeaders }
+      );
       yield* command(owner, "ConfigureAdAccountWrites", {
         adAccountId: "ad_acme",
         dailyBudgetCapCents: 10_000,
@@ -690,8 +707,6 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
         workspaceId: workspace.id,
       });
       // The metrics worker reads what runs now, and nothing is approved before it has.
-      const auth = yield* AuthService;
-      const peal = yield* PealApi.Client;
       yield* peal.SyncAdAccountMonthSpend(
         new SyncAdAccountMonthSpend({
           adAccountId: AdAccountId.make("ad_acme"),
@@ -699,7 +714,7 @@ export const makeFullStack = Effect.gen(function* makeFullStack() {
           running: { budgets: [], readAtMs: Date.now() },
           workspaceId: WorkspaceId.make(workspace.id),
         }),
-        { headers: yield* auth.internalSystemHeaders("fullstack-test") }
+        { headers: sysHeaders }
       );
     }).pipe(Effect.provideContext(context));
 

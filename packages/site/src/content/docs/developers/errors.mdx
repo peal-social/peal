@@ -16,16 +16,34 @@ Actions and views name the problem in `_tag`:
 { "_tag": "Forbidden", "reason": "Token lacks required API/MCP scope." }
 ```
 
-Resource endpoints return an `error` object. `retryable` tells you whether sending the same request again can work:
+Resource endpoints and malformed `/v1/*` requests return an `error` object. `retryable` (and `transient`) tell you whether sending the same request again can work, and validation errors include `fieldIssues` with the field path and any accepted literal values:
 
 ```json
 {
-  "_tag": "ApiForbiddenError",
+  "_tag": "ApiBadRequestError",
   "error": {
-    "code": "FORBIDDEN_SCOPE",
-    "message": "This endpoint requires the `ads:read` scope.",
-    "hint": "Grant the `ads:read` scope on your API key or OAuth MCP token.",
-    "retryable": false
+    "code": "INVALID_REQUEST",
+    "message": "Invalid payload.targets[0].platform: expected one of \"linkedin\", \"x\", \"instagram\", \"facebook\", \"tiktok\", \"youtube\", \"threads\", \"bluesky\".",
+    "fieldIssues": [
+      {
+        "location": "payload",
+        "field": "payload.targets[0].platform",
+        "code": "AnyOf",
+        "message": "Expected one of \"linkedin\", \"x\", \"instagram\", \"facebook\", \"tiktok\", \"youtube\", \"threads\", \"bluesky\".",
+        "accepted": [
+          "linkedin",
+          "x",
+          "instagram",
+          "facebook",
+          "tiktok",
+          "youtube",
+          "threads",
+          "bluesky"
+        ]
+      }
+    ],
+    "retryable": false,
+    "transient": false
   }
 }
 ```
@@ -47,8 +65,10 @@ The SDKs retry temporary failures for you.
 | `408`  | The request took over 30 seconds to arrive. Send it again.      |
 | `409`  | It conflicts with something that already exists or has happened |
 | `413`  | The request body is over 2 MB                                   |
+| `415`  | Unsupported `Content-Type` header; send `application/json`      |
 | `422`  | An action was refused. Look at `_tag`.                          |
 | `429`  | Too much at once. Wait as long as `Retry-After` says.           |
+| `500`  | Peal hit an internal serialization error (`INTERNAL_ERROR`).    |
 | `503`  | Peal or a network it depends on is unavailable. Try again.      |
 
 ## Access
@@ -190,6 +210,10 @@ You've used that `proposalId` before. Pick a new one.
 This Peal server doesn't have that network switched on. [Check capabilities](/docs/api-reference/capabilities/get)
 
 ## Peal and the networks
+
+### INTERNAL_ERROR
+
+Peal hit an unexpected serialization or server error (`500`). Safe to retry with the same `commandId` or `Idempotency-Key`.
 
 ### UPSTREAM_UNAVAILABLE
 

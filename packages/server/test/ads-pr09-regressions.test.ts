@@ -1383,12 +1383,14 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
       );
       expect(unconnectedSafety.status).toBe(404);
 
-      // 2. Connect ad_sync_1 with EUR via domain & configure writes via domain (web app path)
-      const connRes = await handler(
-        new Request("https://api.peal.example/v1/ConnectAdAccount", {
-          body: JSON.stringify({
-            input: {
-              adAccountId: "ad_sync_1",
+      // 2. Connect ad_sync_1 with EUR via in-process domain command (OAuth callback path)
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const auth = yield* AuthService;
+          const peal = yield* PealApi.Client;
+          yield* peal.ConnectAdAccount(
+            new ConnectAdAccount({
+              adAccountId: AdAccountId.make("ad_sync_1"),
               currency: "EUR",
               defaultAttributionWindow: "1d_view_7d_click",
               displayName: "EU Sync Ads",
@@ -1396,16 +1398,11 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
               network: "meta",
               vaultRef: "vault:eu:sync",
               workspaceId: wsId,
-            },
-          }),
-          headers: {
-            authorization: "Bearer sess_sync_owner",
-            "content-type": "application/json",
-          },
-          method: "POST",
-        }),
+            }),
+            { headers: yield* auth.internalSystemHeaders("ads-pr09-test") },
+          );
+        }).pipe(Effect.provide(runtimeWithAuth)),
       );
-      expect(connRes.status).toBe(200);
       await Effect.runPromise(
         syncIdleAdAccount(wsId, AdAccountId.make("ad_sync_1")).pipe(
           Effect.provide(runtimeWithAuth),

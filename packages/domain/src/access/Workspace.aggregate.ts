@@ -8,12 +8,7 @@ import * as Effect from "effect/Effect";
 import { pipe } from "effect/Function";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
-import {
-  requireHumanOwner,
-  requireSignedInHuman,
-  requireSystem,
-  requireWorkspaceAccess,
-} from "../shared/Authorization.ts";
+import { requireHumanOwner, requireSignedInHuman, requireSystem } from "../shared/Authorization.ts";
 import { Forbidden } from "../shared/Rejections.ts";
 import { MemberAddress } from "./MemberAddress.ts";
 import {
@@ -360,7 +355,7 @@ export class Workspace extends Domain.Aggregate("Workspace", {
       ];
     }),
     RenameWorkspace: Effect.fn(function* (state, command) {
-      yield* requireWorkspaceAccess(command.workspaceId, "workspace:manage");
+      yield* requireHumanOwner(command.workspaceId, "rename a workspace");
       const active = yield* activeState(state);
 
       if (active.name === command.name && active.timeZone === command.timeZone) {
