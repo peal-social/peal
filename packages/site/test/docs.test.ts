@@ -209,11 +209,12 @@ describe("API samples in the docs", () => {
   it("uses SDK methods that exist and that an API key may call", () => {
     const callable = new Set(
       endpoints
-        .filter((endpoint) => endpoint.access.kind !== "session")
+        .filter((endpoint) => endpoint.inSdk)
         .map((endpoint) => `${endpoint.group}.${endpoint.sdkMethod}`)
     );
-    // Added by the SDK wrappers rather than the OpenAPI document.
 
+    // Added by the SDK wrappers rather than the OpenAPI document.
+    callable.add("media.upload");
     callable.add("webhooks.constructEvent");
 
     for (const { id, source } of pages) {
@@ -244,6 +245,22 @@ describe("API reference", () => {
       endpoints.length
     );
     expect(endpoints.length).toBeGreaterThan(80);
+  });
+
+  it("keeps endpoints an API key can never call out of the SDKs", () => {
+    expect(
+      endpoints
+        .filter(({ access, inSdk }) => inSdk && access.kind === "session")
+        .map(({ path: route }) => route)
+    ).toStrictEqual([]);
+  });
+
+  it("shows only cURL for an endpoint the SDKs leave out", () => {
+    const reserve = endpoints.find(
+      (endpoint) => endpoint.path === "/v1/ReserveMediaUpload"
+    );
+
+    expect(reserve?.requestTabs.map((tab) => tab.id)).toStrictEqual(["curl"]);
   });
 
   it("never shows an API key example for something only a person can do", () => {

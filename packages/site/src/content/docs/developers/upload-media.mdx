@@ -8,9 +8,31 @@ sources:
   - packages/shared/src/PostText.ts
 ---
 
-Files go straight to storage, not through the API. You ask for an upload address, send the file there, and tell Peal you're done. Then use the `mediaId` in a post.
+Files go straight to storage, not through the API. The SDKs do it in one call. Then use the `mediaId` in a post.
 
 ## Upload a file
+
+<CodeGroup>
+
+```ts
+const media = await peal.media.upload("winter.jpg");
+
+console.log(media.mediaId);
+```
+
+```python
+media = client.media.upload("winter.jpg")
+
+print(media.media_id)
+```
+
+</CodeGroup>
+
+You can pass bytes instead of a path. Add the file's name, so Peal knows its type: `{ fileName: "winter.jpg" }` in TypeScript, `file_name="winter.jpg"` in Python. TypeScript also takes a `File` or a `Blob`. Large files are sent in parts.
+
+## Upload without the helper
+
+To send the file from somewhere else, such as a browser, or without an SDK, make the three requests yourself: ask for an upload address, send the file there, and tell Peal you're done.
 
 <StepList>
 

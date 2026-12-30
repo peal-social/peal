@@ -6,7 +6,7 @@ sources:
   - "packages/sdk/fern/custom/typescript/*"
 ---
 
-The official `@peal-social/sdk` TypeScript client wraps every Peal API endpoint with typed inputs, automatic retries, and webhook signature verification. It runs on Node.js, Bun, Deno, and edge runtimes under Apache-2.0.
+The official `@peal-social/sdk` TypeScript client covers everything an API key can do, with typed inputs, automatic retries, file uploads, and webhook signature verification. It runs on Node.js, Bun, Deno, and edge runtimes under Apache-2.0.
 
 ```bash
 npm install @peal-social/sdk@alpha
@@ -38,7 +38,7 @@ Use it on your server only. In a browser, anyone could copy your key.
 
 ## Make a call
 
-Methods are grouped by what they act on, and every one is listed in the [API reference](/docs/api-reference):
+Methods are grouped by what they act on, and listed in the [API reference](/docs/api-reference). Actions that [need a signed-in person](/docs/agents/permissions#what-always-needs-a-person) are in the reference but not in the SDK:
 
 ```ts
 const view = await peal.posts.get("ws_northstar");
@@ -47,6 +47,28 @@ for (const [postId, post] of Object.entries(view?.posts ?? {})) {
   console.log(postId, post.status, post.previewText);
 }
 ```
+
+## Handle an error
+
+A failed call throws a `PealError`. Its `message` says what went wrong, and `hint` what to do about it when Peal knows:
+
+```ts
+import { PealError } from "@peal-social/sdk";
+
+try {
+  await peal.profiles.get("prof_8f2a");
+} catch (error) {
+  if (error instanceof PealError) {
+    console.error(error.message, error.code, error.hint, error.retryable);
+  }
+}
+```
+
+[What each code means](/docs/developers/errors)
+
+## Work with a coding agent
+
+The package includes `AGENTS.md`, a one-page guide with a complete example and the rules that are easy to miss. Tell your agent to read `node_modules/@peal-social/sdk/AGENTS.md` first.
 
 ## Cancel a slow request
 

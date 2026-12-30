@@ -5,6 +5,9 @@
 .github/workflows/python-versions.yml
 AGENTS.md
 LICENSE
+src/peal_social/AGENTS.md
 src/peal_social/client.py
+src/peal_social/core/api_error.py
+src/peal_social/media_custom.py
 src/peal_social/webhooks_custom.py
 tests/custom/

@@ -1,0 +1,122 @@
+import type * as Peal from "../api/index.js";
+import { MediaClient } from "../api/resources/media/client/Client.js";
+import { requestWithRetries } from "../core/fetcher/requestWithRetries.js";
+
+const mimeTypes: Record<string, Peal.MediaType> = {
+  gif: "image/gif",
+  jpeg: "image/jpeg",
+  jpg: "image/jpeg",
+  mov: "video/quicktime",
+  mp4: "video/mp4",
+  pdf: "application/pdf",
+  png: "image/png",
+  webp: "image/webp",
+};
+
+/** A path (Node.js, Bun and Deno), a `File` or `Blob`, or the bytes themselves. */
+export type UploadSource = string | Blob | Uint8Array;
+
+export interface UploadOptions {
+  /** The file's name, with its extension. Needed for bytes and for a `Blob` without a name. */
+  fileName?: string;
+}
+
+const readSource = async (source: UploadSource): Promise<{ blob: Blob; name: string }> => {
+  if (typeof source === "string") {
+    const { openAsBlob, promises } = await import(/* webpackIgnore: true */ "node:fs");
+    const name = source.split(/[\\/]/).pop() ?? "";
+
+    // Reads the file from disk as it is sent. Node.js 18 has to load it first.
+    return typeof openAsBlob === "function"
+      ? { blob: await openAsBlob(source), name }
+      : { blob: new Blob([await promises.readFile(source)]), name };
+  }
+
+  if (source instanceof Uint8Array) {
+    return { blob: new Blob([source as Uint8Array<ArrayBuffer>]), name: "" };
+  }
+
+  return { blob: source, name: (source as Partial<File>).name ?? "" };
+};
+
+const mimeTypeOf = (fileName: string): Peal.MediaType => {
+  const extension = /\.([^.]+)$/.exec(fileName)?.[1]?.toLowerCase() ?? "";
+  const mimeType = Object.prototype.hasOwnProperty.call(mimeTypes, extension) ? mimeTypes[extension] : undefined;
+
+  if (mimeType === undefined) {
+    throw new Error(
+      `Can't tell the type of "${fileName}". Pass a fileName that ends in .${Object.keys(mimeTypes).join(", .")}`
+    );
+  }
+
+  return mimeType;
+};
+
+/** The media endpoints, plus `upload`, which sends a file in one call. */
+export class PealMediaClient extends MediaClient {
+  /**
+   * Uploads a file and returns it ready to use. Put its `mediaId` in a post's `mediaIds`.
+   *
+   * @example
+   * const media = await client.media.upload("launch.png");
+   *
+   * @example
+   * const media = await client.media.upload(bytes, { fileName: "launch.png" });
+   */
+  public async upload(
+    file: UploadSource,
+    options: UploadOptions = {},
+    requestOptions?: MediaClient.RequestOptions
+  ): Promise<Peal.MediaUploadStatus> {
+    const { blob, name } = await readSource(file);
+    const fileName = options.fileName ?? name;
+    const mimeType = mimeTypeOf(fileName);
+    const { data: ticket } = await this.initiateUpload({ byteSize: blob.size, fileName, mimeType }, requestOptions);
+
+    if (ticket.uploadUrl !== undefined) {
+      await this.sendToStorage(fileName, ticket.uploadUrl, { body: blob, headers: ticket.headers }, requestOptions);
+
+      return (await this.completeUpload(ticket.mediaId, {}, requestOptions)).data;
+    }
+
+    const partSize = ticket.partSizeBytes ?? blob.size;
+    const parts = [];
+
+    for (const { partNumber, uploadUrl } of ticket.parts ?? []) {
+      const body = blob.slice((partNumber - 1) * partSize, partNumber * partSize);
+      const response = await this.sendToStorage(fileName, uploadUrl, { body }, requestOptions);
+
+      parts.push({ etag: response.headers.get("etag") ?? "", partNumber });
+    }
+
+    return (await this.completeUpload(ticket.mediaId, { parts }, requestOptions)).data;
+  }
+
+  /** The address is signed, so this request must not carry the API key. */
+  private async sendToStorage(
+    fileName: string,
+    url: string,
+    init: { body: Blob; headers?: Record<string, string> },
+    requestOptions: MediaClient.RequestOptions | undefined
+  ): Promise<Response> {
+    const send = this._options.fetch ?? fetch;
+    const signal = requestOptions?.abortSignal;
+    let attempts = 0;
+    const response = await requestWithRetries(
+      () => {
+        attempts += 1;
+
+        return send(url, { ...init, method: "PUT", signal });
+      },
+      requestOptions?.maxRetries ?? this._options.maxRetries,
+      signal
+    );
+
+    // Storage keeps the first copy. A 412 on a retry means an earlier attempt had stored the file.
+    if (!response.ok && !(response.status === 412 && attempts > 1)) {
+      throw new Error(`Couldn't upload "${fileName}": storage answered with status ${response.status}`);
+    }
+
+    return response;
+  }
+}

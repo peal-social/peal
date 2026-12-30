@@ -1,0 +1,114 @@
+import type * as core from "../core/index.js";
+import { toJson } from "../core/json.js";
+
+interface ErrorDetail {
+  code?: string;
+  hint?: string;
+  message?: string;
+  retryable?: boolean;
+}
+
+const textOf = (value: unknown): string | undefined =>
+  typeof value === "string" && value !== "" ? value : undefined;
+
+/** The API describes an error in one of three ways, depending on the endpoint. */
+const detailOf = (body: unknown): ErrorDetail => {
+  if (typeof body !== "object" || body === null) {
+    return {};
+  }
+
+  const { _tag, code, error, reason } = body as Record<string, unknown>;
+
+  if (typeof error === "object" && error !== null) {
+    const nested = error as Record<string, unknown>;
+
+    return {
+      code: textOf(nested.code),
+      hint: textOf(nested.hint),
+      message: textOf(nested.message),
+      retryable: typeof nested.retryable === "boolean" ? nested.retryable : undefined,
+    };
+  }
+
+  return { code: textOf(code) ?? textOf(_tag), message: textOf(error) ?? textOf(reason) };
+};
+
+const buildMessage = (message: string | undefined, statusCode: number | undefined, body: unknown): string => {
+  const { code, hint, message: explanation } = detailOf(body);
+
+  if (explanation !== undefined) {
+    const source = [code, statusCode].filter((part) => part !== undefined).join(", ");
+
+    return [explanation, hint, source === "" ? undefined : `(${source})`].filter(Boolean).join(" ");
+  }
+
+  return [
+    code ?? message,
+    statusCode === undefined ? undefined : `Status code: ${statusCode}`,
+    body === undefined || body === null || body === "" ? undefined : `Body: ${toJson(body, undefined, 2)}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+};
+
+/** What every failed call throws. */
+export class PealError extends Error {
+  public readonly statusCode?: number;
+  public readonly body?: unknown;
+  public readonly rawResponse?: core.RawResponse;
+  public readonly cause?: unknown;
+  /** What went wrong, to use in your code. For example `NOT_FOUND` or `PostAlreadyExists`. */
+  public readonly code?: string;
+  /** What to do about it, when the API says so. */
+  public readonly hint?: string;
+  /** Whether the same request can work later. */
+  public readonly retryable: boolean;
+
+  constructor({
+    message,
+    statusCode,
+    body,
+    rawResponse,
+    cause,
+  }: {
+    message?: string;
+    statusCode?: number;
+    body?: unknown;
+    rawResponse?: core.RawResponse;
+    cause?: unknown;
+  }) {
+    super(buildMessage(message, statusCode, body));
+    Object.setPrototypeOf(this, new.target.prototype);
+
+    if (Error.captureStackTrace) {
+      Error.captureStackTrace(this, this.constructor);
+    }
+
+    const { code, hint, retryable } = detailOf(body);
+
+    this.name = "PealError";
+    this.statusCode = statusCode;
+    this.body = body;
+    this.rawResponse = rawResponse;
+    this.code = code;
+    this.hint = hint;
+    this.retryable = retryable ?? (statusCode === 408 || statusCode === 429 || (statusCode ?? 0) >= 500);
+
+    if (cause != null) {
+      this.cause = cause;
+    }
+  }
+
+  public get requestId(): string | undefined {
+    const headers = this.rawResponse?.headers;
+    let requestId = headers?.get("X-Request-Id") ?? undefined;
+
+    headers?.forEach((value, name) => {
+      if (requestId === undefined && /request[-_]?id$/i.test(name)) {
+        requestId = value;
+      }
+    });
+
+    return requestId;
+  }
+}

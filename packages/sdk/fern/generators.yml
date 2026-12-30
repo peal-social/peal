@@ -9,6 +9,8 @@ api:
         idiomatic-request-names: true
         # Path parameters are positional: `client.posts.get("ws_northstar")`.
         inline-path-parameters: false
+        # Leaves out the types of endpoints that are not in the SDKs.
+        only-include-referenced-schemas: true
         prefer-undiscriminated-unions-with-literals: true
 
 auth-schemes:
@@ -29,6 +31,26 @@ readme:
     method: POST
     path: /v1/CreatePost
   customSections:
+    - title: Upload a file
+      language: typescript
+      content: |
+        Pass a path, a `File` or `Blob`, or bytes with a `fileName`. Large files are sent in parts.
+
+        ```typescript
+        const media = await client.media.upload("launch.png");
+        ```
+
+        Then put `media.mediaId` in a post's `mediaIds`.
+    - title: Upload a file
+      language: python
+      content: |
+        Pass a path, or bytes with a `file_name`. Large files are sent in parts.
+
+        ```python
+        media = client.media.upload("launch.png")
+        ```
+
+        Then put `media.media_id` in a post's `media_ids`.
     - title: Read your own writes
       language: typescript
       content: |
@@ -87,11 +109,11 @@ readme:
     - title: Ad changes need a person
       language: typescript
       content: |
-        An API key can propose an ad change with `client.ads.proposeChange`. Approving, rejecting and rolling back need a signed-in person, so those calls fail with a `403` for an API key.
+        An API key can propose an ad change with `client.ads.proposeChangeSheet`. The workspace's owner then approves or rejects it in Peal.
     - title: Ad changes need a person
       language: python
       content: |
-        An API key can propose an ad change with `client.ads.propose_change`. Approving, rejecting and rolling back need a signed-in person, so those calls fail with a `403` for an API key.
+        An API key can propose an ad change with `client.ads.propose_change_sheet`. The workspace's owner then approves or rejects it in Peal.
     - title: Use a self-hosted server
       language: typescript
       content: |
@@ -143,6 +165,8 @@ groups:
           packageManager: pnpm
           testFramework: vitest
           packageJson:
+            # `AGENTS.md` tells coding agents how to use the package.
+            files: [dist, AGENTS.md, README.md, reference.md, LICENSE]
             description: Official Peal SDK for scheduling social media posts and managing Meta and Google Ads.
             homepage: https://peal.social/docs/developers/typescript
             keywords: [peal, social-media, scheduler, meta-ads, google-ads]
@@ -177,6 +201,8 @@ groups:
             exported_class_name: Peal
             exported_filename: client.py
           additional_init_exports:
+            - from: core.api_error
+              imports: [ApiError]
             - from: webhooks_custom
               imports: [PealWebhookVerificationError]
           enable_wire_tests: true

@@ -110,7 +110,8 @@
         "summary": "Accept an invitation",
         "description": "Adds the signed-in person to the workspace that invited them.",
         "x-fern-sdk-group-name": "workspaces",
-        "x-fern-sdk-method-name": "acceptInvitation"
+        "x-fern-sdk-method-name": "acceptInvitation",
+        "x-fern-ignore": true
       }
     },
     "/v1/ads/accounts/{adAccountId}": {
@@ -1122,7 +1123,12 @@
         "summary": "List account metrics",
         "description": "Returns followers and totals for each account. A metric the network doesn't provide is `null`.",
         "x-fern-sdk-group-name": "analytics",
-        "x-fern-sdk-method-name": "listAccountMetrics"
+        "x-fern-sdk-method-name": "listAccountMetrics",
+        "x-fern-pagination": {
+          "cursor": "$request.cursor",
+          "next_cursor": "$response.pagination.nextCursor",
+          "results": "$response.data"
+        }
       }
     },
     "/v1/analytics/ads": {
@@ -1249,7 +1255,12 @@
         "summary": "List ad metrics",
         "description": "Returns daily ad results. Amounts are in the ad account's currency, in its smallest unit.",
         "x-fern-sdk-group-name": "analytics",
-        "x-fern-sdk-method-name": "listPaidAdMetrics"
+        "x-fern-sdk-method-name": "listPaidAdMetrics",
+        "x-fern-pagination": {
+          "cursor": "$request.cursor",
+          "next_cursor": "$response.pagination.nextCursor",
+          "results": "$response.data"
+        }
       }
     },
     "/v1/analytics/delta": {
@@ -1668,7 +1679,8 @@
         "summary": "Approve an ad change",
         "description": "Approves a proposed ad change. Peal checks it against the account's limits, applies it, and confirms it on the ad network.",
         "x-fern-sdk-group-name": "ads",
-        "x-fern-sdk-method-name": "approveChange"
+        "x-fern-sdk-method-name": "approveChange",
+        "x-fern-ignore": true
       }
     },
     "/v1/CancelPost": {
@@ -1845,7 +1857,8 @@
         "summary": "Cancel the subscription",
         "description": "Cancels the workspace's plan. Set `cancelImmediately` to `false` to keep it until the end of the paid period.",
         "x-fern-sdk-group-name": "billing",
-        "x-fern-sdk-method-name": "cancelSubscription"
+        "x-fern-sdk-method-name": "cancelSubscription",
+        "x-fern-ignore": true
       }
     },
     "/v1/capabilities": {
@@ -1968,7 +1981,8 @@
         "summary": "Change a member's role",
         "description": "Makes a member an `owner`, `editor`, or `approver`. A workspace always keeps at least one owner.",
         "x-fern-sdk-group-name": "workspaces",
-        "x-fern-sdk-method-name": "changeMemberRole"
+        "x-fern-sdk-method-name": "changeMemberRole",
+        "x-fern-ignore": true
       }
     },
     "/v1/ConfigureAdAccountWrites": {
@@ -2069,7 +2083,8 @@
         "summary": "Set ad account limits",
         "description": "Allows or blocks approved changes on an ad account, and sets its daily cap and monthly ceiling.",
         "x-fern-sdk-group-name": "ads",
-        "x-fern-sdk-method-name": "configureWrites"
+        "x-fern-sdk-method-name": "configureWrites",
+        "x-fern-ignore": true
       }
     },
     "/v1/ConfigureQueueSlots": {
@@ -2243,7 +2258,8 @@
         "summary": "Set X spending",
         "description": "Chooses whether X posts use the plan's monthly number or your own X app.",
         "x-fern-sdk-group-name": "billing",
-        "x-fern-sdk-method-name": "configureXGuardrail"
+        "x-fern-sdk-method-name": "configureXGuardrail",
+        "x-fern-ignore": true
       }
     },
     "/v1/connect-sessions": {
@@ -2657,7 +2673,8 @@
         "summary": "Connect an ad account",
         "description": "Adds an ad account, which starts as read-only. The Peal app calls this for you after sign-in on the ad network.",
         "x-fern-sdk-group-name": "ads",
-        "x-fern-sdk-method-name": "connectAccount"
+        "x-fern-sdk-method-name": "connectAccount",
+        "x-fern-ignore": true
       }
     },
     "/v1/connections/bluesky/app-password": {
@@ -2850,7 +2867,8 @@
         "summary": "Connect a social account",
         "description": "Adds a social account. The Peal app calls this for you after sign-in on the network. To connect accounts from your own product, use connect sessions.",
         "x-fern-sdk-group-name": "connections",
-        "x-fern-sdk-method-name": "connect"
+        "x-fern-sdk-method-name": "connect",
+        "x-fern-ignore": true
       }
     },
     "/v1/CreateConnectLink": {
@@ -2996,7 +3014,8 @@
         "summary": "Create a client connect link",
         "description": "Creates a link where a client can connect their accounts to your workspace without a Peal login. Peal makes the link and returns it once, as `connectUrl`. `expiresAt` can be at most 30 days away.",
         "x-fern-sdk-group-name": "connections",
-        "x-fern-sdk-method-name": "createConnectLink"
+        "x-fern-sdk-method-name": "createConnectLink",
+        "x-fern-ignore": true
       }
     },
     "/v1/CreatePost": {
@@ -3388,7 +3407,8 @@
         "summary": "Create a workspace",
         "description": "Creates a workspace owned by the signed-in person. Peal generates its id and returns it in `reply.workspaceId`. If you send a `workspaceId`, it is ignored. Send a `commandId` so a retry returns the same workspace. Without one, each request creates another.",
         "x-fern-sdk-group-name": "workspaces",
-        "x-fern-sdk-method-name": "create"
+        "x-fern-sdk-method-name": "create",
+        "x-fern-ignore": true
       }
     },
     "/v1/DeleteMediaAsset": {
@@ -3565,7 +3585,8 @@
         "summary": "Disconnect an ad account",
         "description": "Disconnects an ad account and deletes its stored access.",
         "x-fern-sdk-group-name": "ads",
-        "x-fern-sdk-method-name": "disconnectAccount"
+        "x-fern-sdk-method-name": "disconnectAccount",
+        "x-fern-ignore": true
       }
     },
     "/v1/DisconnectSocialAccount": {
@@ -3657,7 +3678,8 @@
         "summary": "Disconnect a social account",
         "description": "Disconnects a social account and deletes its stored access. Posts that are already live stay up.",
         "x-fern-sdk-group-name": "connections",
-        "x-fern-sdk-method-name": "disconnect"
+        "x-fern-sdk-method-name": "disconnect",
+        "x-fern-ignore": true
       }
     },
     "/v1/EraseWorkspace": {
@@ -3749,7 +3771,8 @@
         "summary": "Delete a workspace",
         "description": "Permanently deletes the workspace with its posts, media, analytics, and account access. It can't be undone.",
         "x-fern-sdk-group-name": "workspaces",
-        "x-fern-sdk-method-name": "erase"
+        "x-fern-sdk-method-name": "erase",
+        "x-fern-ignore": true
       }
     },
     "/v1/InviteMember": {
@@ -3851,7 +3874,8 @@
         "summary": "Invite a member",
         "description": "Emails someone an invitation to join as an `owner`, `editor`, or `approver`.",
         "x-fern-sdk-group-name": "workspaces",
-        "x-fern-sdk-method-name": "inviteMember"
+        "x-fern-sdk-method-name": "inviteMember",
+        "x-fern-ignore": true
       }
     },
     "/v1/IssueApiKey": {
@@ -3956,7 +3980,8 @@
         "summary": "Create an API key",
         "description": "Creates an API key with the scopes you choose.",
         "x-fern-sdk-group-name": "workspaces",
-        "x-fern-sdk-method-name": "issueApiKey"
+        "x-fern-sdk-method-name": "issueApiKey",
+        "x-fern-ignore": true
       }
     },
     "/v1/MarkMediaReady": {
@@ -4044,7 +4069,8 @@
         "summary": "Confirm an upload",
         "description": "Marks a reserved file as uploaded and records its size and dimensions. Most integrations should finish uploads with the complete endpoint instead.",
         "x-fern-sdk-group-name": "media",
-        "x-fern-sdk-method-name": "markReady"
+        "x-fern-sdk-method-name": "markReady",
+        "x-fern-ignore": true
       }
     },
     "/v1/media/from-url": {
@@ -5071,7 +5097,12 @@
         "summary": "List profiles",
         "description": "Lists the customer profiles in your workspace. Filter by `externalId` to find one by your own ID.",
         "x-fern-sdk-group-name": "profiles",
-        "x-fern-sdk-method-name": "list"
+        "x-fern-sdk-method-name": "list",
+        "x-fern-pagination": {
+          "cursor": "$request.cursor",
+          "next_cursor": "$response.pagination.nextCursor",
+          "results": "$response.data"
+        }
       },
       "post": {
         "tags": [
@@ -5520,9 +5551,10 @@
           }
         },
         "summary": "Propose an ad change",
-        "description": "Creates a Change Sheet that waits for an owner's approval. Nothing changes on the ad network until then.",
+        "description": "Creates a Change Sheet that waits for an owner's approval. Nothing changes on the ad network until then. Most integrations should use the change sheets endpoint instead, which makes the ID for you.",
         "x-fern-sdk-group-name": "ads",
-        "x-fern-sdk-method-name": "proposeChange"
+        "x-fern-sdk-method-name": "proposeChange",
+        "x-fern-ignore": true
       }
     },
     "/v1/RecordReviewDecision": {
@@ -5632,7 +5664,8 @@
         "summary": "Record a review decision",
         "description": "Records whether a reviewer approved a post in a batch or asked for changes. Send the `revision` the reviewer saw. If the post changed since, the call returns `PostContentChanged`. The post itself doesn't change.",
         "x-fern-sdk-group-name": "reviews",
-        "x-fern-sdk-method-name": "recordDecision"
+        "x-fern-sdk-method-name": "recordDecision",
+        "x-fern-ignore": true
       }
     },
     "/v1/RegisterWebhookEndpoint": {
@@ -5766,7 +5799,8 @@
         "summary": "Add a webhook",
         "description": "Adds an HTTPS address that Peal calls when the events you choose happen.",
         "x-fern-sdk-group-name": "webhooks",
-        "x-fern-sdk-method-name": "register"
+        "x-fern-sdk-method-name": "register",
+        "x-fern-ignore": true
       }
     },
     "/v1/RejectAdChange": {
@@ -5861,7 +5895,8 @@
         "summary": "Reject an ad change",
         "description": "Rejects a proposed ad change, with a reason.",
         "x-fern-sdk-group-name": "ads",
-        "x-fern-sdk-method-name": "rejectChange"
+        "x-fern-sdk-method-name": "rejectChange",
+        "x-fern-ignore": true
       }
     },
     "/v1/RemoveMember": {
@@ -5956,7 +5991,8 @@
         "summary": "Remove a member",
         "description": "Removes someone from the workspace. The last owner can't be removed.",
         "x-fern-sdk-group-name": "workspaces",
-        "x-fern-sdk-method-name": "removeMember"
+        "x-fern-sdk-method-name": "removeMember",
+        "x-fern-ignore": true
       }
     },
     "/v1/RemovePaymentMethod": {
@@ -6051,7 +6087,8 @@
         "summary": "Remove the saved card",
         "description": "Deletes the workspace's saved card. Cancel an active subscription first.",
         "x-fern-sdk-group-name": "billing",
-        "x-fern-sdk-method-name": "removePaymentMethod"
+        "x-fern-sdk-method-name": "removePaymentMethod",
+        "x-fern-ignore": true
       }
     },
     "/v1/RenameWorkspace": {
@@ -6136,7 +6173,8 @@
         "summary": "Update a workspace",
         "description": "Changes the workspace's name and timezone.",
         "x-fern-sdk-group-name": "workspaces",
-        "x-fern-sdk-method-name": "rename"
+        "x-fern-sdk-method-name": "rename",
+        "x-fern-ignore": true
       }
     },
     "/v1/ReserveMediaUpload": {
@@ -6245,7 +6283,8 @@
         "summary": "Reserve a media file",
         "description": "Registers a file before it's uploaded. Most integrations should start uploads with the uploads endpoint instead, which also returns an address to send the file to.",
         "x-fern-sdk-group-name": "media",
-        "x-fern-sdk-method-name": "reserveUpload"
+        "x-fern-sdk-method-name": "reserveUpload",
+        "x-fern-ignore": true
       }
     },
     "/v1/ResumeSocialAccount": {
@@ -6340,7 +6379,8 @@
         "summary": "Resume a paused account",
         "description": "Puts a paused account back to work. Accounts are paused when a workspace has more than its plan covers. If the plan has no room, you get a 403. On Scale, each account past 100 costs $1 a month.",
         "x-fern-sdk-group-name": "connections",
-        "x-fern-sdk-method-name": "resumeSocialAccount"
+        "x-fern-sdk-method-name": "resumeSocialAccount",
+        "x-fern-ignore": true
       }
     },
     "/v1/ReviewPost": {
@@ -6445,7 +6485,8 @@
         "summary": "Review a post",
         "description": "Approves a post, or sends it back to draft with a comment. Send the `revision` you reviewed. If the post changed since, the call returns `PostContentChanged`.",
         "x-fern-sdk-group-name": "posts",
-        "x-fern-sdk-method-name": "review"
+        "x-fern-sdk-method-name": "review",
+        "x-fern-ignore": true
       }
     },
     "/v1/RevokeApiKey": {
@@ -6537,7 +6578,8 @@
         "summary": "Revoke an API key",
         "description": "Revokes an API key. It stops working right away.",
         "x-fern-sdk-group-name": "workspaces",
-        "x-fern-sdk-method-name": "revokeApiKey"
+        "x-fern-sdk-method-name": "revokeApiKey",
+        "x-fern-ignore": true
       }
     },
     "/v1/RevokeConnectLink": {
@@ -6629,7 +6671,8 @@
         "summary": "Revoke a client connect link",
         "description": "Turns off a client connect link. Accounts it already connected stay connected.",
         "x-fern-sdk-group-name": "connections",
-        "x-fern-sdk-method-name": "revokeConnectLink"
+        "x-fern-sdk-method-name": "revokeConnectLink",
+        "x-fern-ignore": true
       }
     },
     "/v1/RevokeInvitation": {
@@ -6724,7 +6767,8 @@
         "summary": "Revoke an invitation",
         "description": "Cancels an invitation that hasn't been accepted.",
         "x-fern-sdk-group-name": "workspaces",
-        "x-fern-sdk-method-name": "revokeInvitation"
+        "x-fern-sdk-method-name": "revokeInvitation",
+        "x-fern-ignore": true
       }
     },
     "/v1/RevokeReviewBatch": {
@@ -6901,7 +6945,8 @@
         "summary": "Remove a webhook",
         "description": "Stops sending events to an address.",
         "x-fern-sdk-group-name": "webhooks",
-        "x-fern-sdk-method-name": "revoke"
+        "x-fern-sdk-method-name": "revoke",
+        "x-fern-ignore": true
       }
     },
     "/v1/RollbackAdChange": {
@@ -7036,7 +7081,8 @@
         "summary": "Undo an ad change",
         "description": "Restores the value from before a verified change.",
         "x-fern-sdk-group-name": "ads",
-        "x-fern-sdk-method-name": "rollbackChange"
+        "x-fern-sdk-method-name": "rollbackChange",
+        "x-fern-ignore": true
       }
     },
     "/v1/SchedulePost": {
@@ -7262,7 +7308,8 @@
         "summary": "Turn X analytics on or off",
         "description": "Turns stats on or off for one X account. X charges $0.005 for each read, so they're off by default.",
         "x-fern-sdk-group-name": "connections",
-        "x-fern-sdk-method-name": "setXAnalyticsOptIn"
+        "x-fern-sdk-method-name": "setXAnalyticsOptIn",
+        "x-fern-ignore": true
       }
     },
     "/v1/SubmitPostForReview": {
@@ -8682,9 +8729,10 @@
           }
         },
         "summary": "Get workspace analytics",
-        "description": "Returns post results and ad results for the workspace, kept separate. Needs the `ads:read` scope.",
+        "description": "Returns post results and ad results for the workspace, kept separate. Needs the `ads:read` scope. To filter or page through results, use the list endpoints instead.",
         "x-fern-sdk-group-name": "analytics",
-        "x-fern-sdk-method-name": "get"
+        "x-fern-sdk-method-name": "get",
+        "x-fern-ignore": true
       }
     },
     "/v1/WorkspaceConnections/{key}": {
@@ -9994,9 +10042,10 @@
           }
         },
         "summary": "Get workspace post results",
-        "description": "Returns post results for the workspace, without any ad results.",
+        "description": "Returns post results for the workspace, without any ad results. To filter or page through results, use the list endpoints instead.",
         "x-fern-sdk-group-name": "analytics",
-        "x-fern-sdk-method-name": "getOrganic"
+        "x-fern-sdk-method-name": "getOrganic",
+        "x-fern-ignore": true
       }
     },
     "/v1/WorkspacePosts/{key}": {

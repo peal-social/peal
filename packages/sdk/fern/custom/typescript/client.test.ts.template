@@ -1,5 +1,8 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PealClient, PealEnvironment, PealWebhookVerificationError } from "../../src/index";
+import { Peal, PealClient, PealEnvironment, PealError, PealWebhookVerificationError } from "../../src/index";
 
 const secret = `whsec_${btoa("peal_sdk_test_secret")}`;
 
@@ -93,7 +96,7 @@ describe("webhooks", () => {
   });
 
   it("keeps the generated endpoints", () => {
-    expect(new PealClient({ token: "test" }).webhooks.register).toBeTypeOf("function");
+    expect(new PealClient({ token: "test" }).webhooks.sendTest).toBeTypeOf("function");
   });
 });
 
@@ -113,5 +116,159 @@ describe("streams", () => {
     }
 
     expect(states).toEqual([{ posts: {} }]);
+  });
+});
+
+interface SentRequest {
+  auth: string | null;
+  body: string;
+  call: string;
+}
+
+/** Answers like the API and storage. `storage` lists the statuses of the file requests, in order. */
+const uploadServer = (ticket: object, storage: number[]) => {
+  const sent: SentRequest[] = [];
+  const answer = (status: number, data: unknown) =>
+    new Response(JSON.stringify({ data }), { status, headers: { "content-type": "application/json" } });
+  const client = new PealClient({
+    token: "test",
+    fetch: async (url, init) => {
+      const { host, pathname } = new URL(String(url));
+      const body = await new Response(init?.body as BodyInit).text();
+      sent.push({ auth: new Headers(init?.headers).get("authorization"), body, call: `${init?.method} ${pathname}` });
+
+      if (host === "storage.example.com") {
+        return new Response(null, { status: storage.shift(), headers: { etag: `etag of ${body}` } });
+      }
+
+      return pathname.endsWith("/complete")
+        ? answer(200, { mediaId: "med_1", objectKey: "k", publicUrl: "https://m.example.com/1", status: "ready" })
+        : answer(200, { mediaId: "med_1", ...ticket });
+    },
+  });
+
+  return { client, sent };
+};
+
+const single = { uploadUrl: "https://storage.example.com/one", headers: { "content-type": "image/png" } };
+
+describe("media.upload", () => {
+  it("sends a file from disk without the API key", async () => {
+    const file = path.join(await mkdtemp(path.join(tmpdir(), "peal-")), "launch.PNG");
+    await writeFile(file, "pixels");
+    const { client, sent } = uploadServer(single, [200]);
+
+    expect((await client.media.upload(file)).mediaId).toBe("med_1");
+    expect(sent.map(({ call }) => call)).toEqual([
+      "POST /v1/media/uploads",
+      "PUT /one",
+      "POST /v1/media/uploads/med_1/complete",
+    ]);
+    expect(JSON.parse(sent[0]?.body ?? "")).toEqual({ byteSize: 6, fileName: "launch.PNG", mimeType: "image/png" });
+    expect(sent[1]).toMatchObject({ auth: null, body: "pixels" });
+  });
+
+  it("cuts a large file into the parts it is asked for", async () => {
+    const parts = [1, 2, 3].map((partNumber) => ({ partNumber, uploadUrl: `https://storage.example.com/${partNumber}` }));
+    const { client, sent } = uploadServer({ partSizeBytes: 4, parts }, [200, 200, 200]);
+
+    await client.media.upload(new TextEncoder().encode("0123456789"), { fileName: "reel.mp4" });
+
+    expect(JSON.parse(sent[4]?.body ?? "")).toEqual({
+      parts: [
+        { etag: "etag of 0123", partNumber: 1 },
+        { etag: "etag of 4567", partNumber: 2 },
+        { etag: "etag of 89", partNumber: 3 },
+      ],
+    });
+  });
+
+  it("finishes when a retry finds the file already stored", async () => {
+    vi.spyOn(globalThis, "setTimeout").mockImplementation((run) => {
+      queueMicrotask(run as () => void);
+
+      return 0 as unknown as ReturnType<typeof setTimeout>;
+    });
+    const { client, sent } = uploadServer(single, [503, 412]);
+
+    expect((await client.media.upload(new File(["pixels"], "a.png"))).status).toBe("ready");
+    expect(sent).toHaveLength(4);
+    vi.restoreAllMocks();
+  });
+
+  it("stops when storage refuses the file, or when its type is unknown", async () => {
+    const refused = uploadServer(single, [412]);
+    await expect(refused.client.media.upload(new File(["pixels"], "a.png"))).rejects.toThrow("status 412");
+    expect(refused.sent).toHaveLength(2);
+
+    const unknown = uploadServer(single, []);
+    await expect(unknown.client.media.upload(new Uint8Array([1]))).rejects.toThrow("Pass a fileName");
+    expect(unknown.sent).toHaveLength(0);
+  });
+});
+
+describe("errors", () => {
+  const failWith = async (status: number, body: unknown): Promise<PealError> => {
+    const client = new PealClient({
+      maxRetries: 0,
+      token: "test",
+      fetch: async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }),
+    });
+
+    return client.profiles.get("prof_1").then(
+      () => expect.fail("The call should fail"),
+      (error: PealError) => error
+    );
+  };
+
+  it("say what went wrong and what to do", async () => {
+    const error = await failWith(404, {
+      _tag: "ApiNotFoundError",
+      error: { code: "NOT_FOUND", hint: "List them.", message: "No such profile.", retryable: false },
+    });
+
+    expect(error).toBeInstanceOf(Peal.NotFoundError);
+    expect(error.message).toBe("No such profile. List them. (NOT_FOUND, 404)");
+    expect(error).toMatchObject({ code: "NOT_FOUND", hint: "List them.", retryable: false, statusCode: 404 });
+  });
+
+  it("read the shapes of refused actions and limits", async () => {
+    const refused = await failWith(422, { _tag: "PostOptionNotSent", option: "x.poll" });
+    expect(refused).toMatchObject({ code: "PostOptionNotSent", retryable: false });
+    expect(refused.message).toContain("x.poll");
+
+    expect((await failWith(403, { _tag: "Forbidden", reason: "Token lacks a scope." })).message).toBe(
+      "Token lacks a scope. (Forbidden, 403)"
+    );
+
+    const limited = await failWith(429, { _tag: "TooMany", code: "RATE_LIMITED", error: "Too many requests." });
+    expect(limited).toMatchObject({ code: "RATE_LIMITED", retryable: true });
+    expect(limited.message).toBe("Too many requests. (RATE_LIMITED, 429)");
+  });
+});
+
+describe("lists", () => {
+  it("fetch the next pages by themselves", async () => {
+    const cursors: (string | null)[] = [];
+    const client = new PealClient({
+      token: "test",
+      fetch: async (url) => {
+        const cursor = new URL(String(url)).searchParams.get("cursor");
+        cursors.push(cursor);
+        const body = cursor === null
+          ? { data: [{ id: "prof_1" }], pagination: { hasMore: true, nextCursor: "next" } }
+          : { data: [{ id: "prof_2" }], pagination: { hasMore: false, nextCursor: null } };
+
+        return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+      },
+    });
+    const ids = [];
+
+    for await (const profile of await client.profiles.list({ limit: 1 })) {
+      ids.push(profile.id);
+    }
+
+    expect(ids).toEqual(["prof_1", "prof_2"]);
+    expect(cursors).toEqual([null, "next"]);
   });
 });
