@@ -107,7 +107,8 @@ export class CreateReviewBatch extends Domain.Command("CreateReviewBatch", {
     reviewBatchId: ReviewBatchId,
     reviewUrl: Schema.optionalKey(
       Schema.String.annotate({
-        description: "The private link to send to the reviewer. Shown only in this reply.",
+        description:
+          "The private link to send to the reviewer. Owners and editors with workspace:write can also fetch it again while the link is active.",
       }),
     ),
   },
@@ -212,6 +213,7 @@ export const putReviewDecision = (
 export const ReviewBatchState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
   Schema.TaggedStruct("Active", {
+    createdAt: Schema.optionalKey(Schema.DateTimeUtc),
     decisions: Schema.Record(Schema.String, ReviewAuditEntry),
     expiresAt: Schema.DateTimeUtc,
     postIds: Schema.Array(PostId),
@@ -298,8 +300,9 @@ export class ReviewBatch extends Domain.Aggregate("ReviewBatch", {
   },
   events: [ReviewDecisionRecorded],
   evolve: {
-    ReviewBatchCreated: (_, event) => ({
+    ReviewBatchCreated: (_, event, { at }) => ({
       _tag: "Active" as const,
+      createdAt: at,
       decisions: {},
       expiresAt: event.expiresAt,
       postIds: event.postIds,

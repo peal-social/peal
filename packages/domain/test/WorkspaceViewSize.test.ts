@@ -1,6 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
-import { PostId, PostTargetId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
+import {
+  PostId,
+  PostTargetId,
+  ReviewBatchId,
+  SocialAccountId,
+  WorkspaceId,
+} from "@peal/shared/Ids";
 import * as DateTime from "effect/DateTime";
+import * as Redacted from "effect/Redacted";
 import { Peal } from "../src/Peal.model.ts";
 import { Post } from "../src/publishing/Post.aggregate.ts";
 import {
@@ -15,6 +22,16 @@ import {
   maxWorkspacePostsLength,
   openPostsLength,
 } from "../src/publishing/WorkspacePostsLimit.ts";
+import {
+  maxListedReviewCommentPreviewLength,
+  maxListedReviewerNameLength,
+  maxWorkspaceReviewsLength,
+  ReviewBatch,
+  ReviewBatchCreated,
+  ReviewBatchRevoked,
+  ReviewDecisionRecorded,
+  WorkspaceReviews,
+} from "../src/reviews/Reviews.model.ts";
 
 type Posts = (typeof WorkspacePosts)["~state"];
 
@@ -163,5 +180,260 @@ describe("how large a workspace's lists get", () => {
     expect(open).toBeLessThan(2 * mebibyte + 2000);
     expect(openPostsLength(publishing.posts, "post_a")).toBeLessThan(mebibyte + 1000);
     expect(maxOpenPostsLength).toBeLessThan(maxWorkspacePostsLength);
+  });
+});
+
+type Reviews = (typeof WorkspaceReviews)["~state"];
+
+const reviewNow = DateTime.makeUnsafe("2026-12-24T08:00:00.000Z");
+const reviewExpiresAt = DateTime.makeUnsafe("2026-12-31T08:00:00.000Z");
+
+const reviewInputOf = <Event extends { readonly reviewBatchId: ReviewBatchId }>(event: Event) => ({
+  envelope: {
+    at: reviewNow,
+    commandId: "cmd_review_size",
+    correlationId: "cmd_review_size",
+    id: event.reviewBatchId,
+    seq: 1,
+    stream: `ReviewBatch/${event.reviewBatchId}`,
+  },
+  event,
+  name: "ReviewBatch" as const,
+  source: ReviewBatch.ref(event.reviewBatchId),
+});
+
+const applyReview = (
+  view: Reviews | null,
+  input: Parameters<(typeof WorkspaceReviews)["evolve"]>[1],
+): Reviews => WorkspaceReviews.evolve(view, input) ?? { batches: {} };
+
+describe("how large WorkspaceReviews gets and how it counts decisions", () => {
+  it("projects bounded decisions and recounts cleanly when a decision is revised", () => {
+    const batchId = ReviewBatchId.make("rvb_recount");
+    const postA = PostId.make("post_a");
+    const postB = PostId.make("post_b");
+
+    let view = applyReview(
+      null,
+      reviewInputOf(
+        new ReviewBatchCreated({
+          expiresAt: reviewExpiresAt,
+          postIds: [postA, postB],
+          reviewBatchId: batchId,
+          title: "Launch week",
+          tokenDigest: Redacted.make("digest_1"),
+          workspaceId,
+        }),
+      ),
+    );
+
+    expect(view.batches[batchId]).toMatchObject({
+      approvedCount: 0,
+      changesRequestedCount: 0,
+      createdAt: reviewNow,
+      decidedCount: 0,
+      decisions: {},
+      postCount: 2,
+      postIds: [postA, postB],
+    });
+
+    view = applyReview(
+      view,
+      reviewInputOf(
+        new ReviewDecisionRecorded({
+          comment: "c".repeat(400),
+          completedBatch: false,
+          decidedAt: reviewNow,
+          decision: "changesRequested",
+          isFirstDecisionForPost: true,
+          postId: postA,
+          reviewBatchId: batchId,
+          reviewerName: "N".repeat(120),
+          revision: 0,
+          workspaceId,
+        }),
+      ),
+    );
+
+    const firstSummary = view.batches[batchId];
+    expect(firstSummary?.approvedCount).toBe(0);
+    expect(firstSummary?.changesRequestedCount).toBe(1);
+    expect(firstSummary?.decidedCount).toBe(1);
+    expect(firstSummary?.decisions?.[postA]?.commentPreview).toHaveLength(
+      maxListedReviewCommentPreviewLength,
+    );
+    expect(firstSummary?.decisions?.[postA]?.commentTruncated).toBe(true);
+    expect(firstSummary?.decisions?.[postA]?.reviewerName).toHaveLength(
+      maxListedReviewerNameLength,
+    );
+
+    // Revising the same post from changesRequested -> approved must not double-count.
+    view = applyReview(
+      view,
+      reviewInputOf(
+        new ReviewDecisionRecorded({
+          comment: "Looks great now",
+          completedBatch: false,
+          decidedAt: reviewNow,
+          decision: "approved",
+          isFirstDecisionForPost: false,
+          postId: postA,
+          reviewBatchId: batchId,
+          reviewerName: "Client Reviewer",
+          revision: 1,
+          workspaceId,
+        }),
+      ),
+    );
+
+    const revisedSummary = view.batches[batchId];
+    expect(revisedSummary?.approvedCount).toBe(1);
+    expect(revisedSummary?.changesRequestedCount).toBe(0);
+    expect(revisedSummary?.decidedCount).toBe(1);
+    expect(revisedSummary?.decisions?.[postA]).toMatchObject({
+      commentPreview: "Looks great now",
+      decision: "approved",
+      reviewerName: "Client Reviewer",
+      revision: 1,
+    });
+    expect(revisedSummary?.decisions?.[postA]?.commentTruncated).toBeUndefined();
+  });
+
+  it("enforces the 4 MiB cap by stripping oldest revoked batches before touching the newest batch", () => {
+    const postIds = Array.from({ length: 100 }, (_, index) => PostId.make(`post_${String(index)}`));
+    const longComment = "x".repeat(maxListedReviewCommentPreviewLength);
+    const longName = "R".repeat(maxListedReviewerNameLength);
+    let view: Reviews = { batches: {} };
+
+    // Build 115 batches × 100 decisions (~4.8 MiB unconstrained), revoking the first 60.
+    for (let batchIndex = 0; batchIndex < 115; batchIndex += 1) {
+      const batchId = ReviewBatchId.make(`rvb_cap_${String(batchIndex)}`);
+      view = applyReview(
+        view,
+        reviewInputOf(
+          new ReviewBatchCreated({
+            expiresAt: reviewExpiresAt,
+            postIds,
+            reviewBatchId: batchId,
+            title: `Batch ${String(batchIndex)}`,
+            tokenDigest: Redacted.make(`digest_${String(batchIndex)}`),
+            workspaceId,
+          }),
+        ),
+      );
+
+      for (const postId of postIds) {
+        view = applyReview(
+          view,
+          reviewInputOf(
+            new ReviewDecisionRecorded({
+              comment: longComment,
+              completedBatch: false,
+              decidedAt: reviewNow,
+              decision: "changesRequested",
+              isFirstDecisionForPost: true,
+              postId,
+              reviewBatchId: batchId,
+              reviewerName: longName,
+              revision: 0,
+              workspaceId,
+            }),
+          ),
+        );
+      }
+
+      if (batchIndex < 60) {
+        view = applyReview(
+          view,
+          reviewInputOf(
+            new ReviewBatchRevoked({
+              reviewBatchId: batchId,
+              workspaceId,
+            }),
+          ),
+        );
+      }
+    }
+
+    expect(JSON.stringify(view.batches).length).toBeLessThanOrEqual(
+      maxWorkspaceReviewsLength + 10_000,
+    );
+    expect(view.batches["rvb_cap_0"]?.decisions).toBeUndefined();
+    expect(view.batches["rvb_cap_114"]?.decisions?.["post_99"]?.commentPreview).toBe(longComment);
+  });
+
+  it("omits approvedCount and changesRequestedCount when decisions are incomplete (legacy or cap-stripped batches)", () => {
+    const legacyBatchId = ReviewBatchId.make("rvb_legacy");
+    const postD = PostId.make("post_d");
+
+    // Pre-PR-A6 batch: decidedCount=3 but no projected decisions map yet.
+    const legacyView: Reviews = {
+      batches: {
+        [legacyBatchId]: {
+          decidedCount: 3,
+          expiresAt: reviewExpiresAt,
+          postCount: 4,
+          status: "open",
+          title: "Legacy batch",
+        },
+      },
+    };
+
+    const afterLegacyDecision = applyReview(
+      legacyView,
+      reviewInputOf(
+        new ReviewDecisionRecorded({
+          comment: "Ship it",
+          completedBatch: true,
+          decidedAt: reviewNow,
+          decision: "approved",
+          isFirstDecisionForPost: true,
+          postId: postD,
+          reviewBatchId: legacyBatchId,
+          reviewerName: "Client",
+          revision: 0,
+          workspaceId,
+        }),
+      ),
+    );
+    expect(afterLegacyDecision.batches[legacyBatchId]?.decidedCount).toBe(4);
+    expect(afterLegacyDecision.batches[legacyBatchId]?.approvedCount).toBeUndefined();
+    expect(afterLegacyDecision.batches[legacyBatchId]?.changesRequestedCount).toBeUndefined();
+
+    // Cap-stripped completed batch: earlier decisions were evicted, then one post is revised.
+    const strippedView: Reviews = {
+      batches: {
+        [legacyBatchId]: {
+          approvedCount: 90,
+          changesRequestedCount: 10,
+          decidedCount: 100,
+          expiresAt: reviewExpiresAt,
+          postCount: 100,
+          status: "completed",
+          title: "Cap-stripped batch",
+        },
+      },
+    };
+
+    const afterStrippedRevision = applyReview(
+      strippedView,
+      reviewInputOf(
+        new ReviewDecisionRecorded({
+          comment: "Approved after revision",
+          completedBatch: true,
+          decidedAt: reviewNow,
+          decision: "approved",
+          isFirstDecisionForPost: false,
+          postId: postD,
+          reviewBatchId: legacyBatchId,
+          reviewerName: "Client",
+          revision: 1,
+          workspaceId,
+        }),
+      ),
+    );
+    expect(afterStrippedRevision.batches[legacyBatchId]?.decidedCount).toBe(100);
+    expect(afterStrippedRevision.batches[legacyBatchId]?.approvedCount).toBeUndefined();
+    expect(afterStrippedRevision.batches[legacyBatchId]?.changesRequestedCount).toBeUndefined();
   });
 });

@@ -130,7 +130,7 @@ export const takeUserMail = (
   );
 
 /** What a mail to the owners of a workspace is about. */
-export type OwnerMailSort = "adApproval" | "connection" | "post";
+export type OwnerMailSort = "adApproval" | "connection" | "post" | "review";
 
 /**
  * Takes one place for a mail about a workspace to one of its owners, in the daily allowance of the

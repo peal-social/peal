@@ -12653,10 +12653,71 @@
                                 },
                                 "description": "The revision each post had when it was answered, by post id. If the post's revision is now higher, the post changed since and the answer is out of date."
                               },
+                              "approvedCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "changesRequestedCount": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "createdAt": {
+                                "type": "string"
+                              },
                               "decidedCount": {
                                 "type": "integer",
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
+                              },
+                              "decisions": {
+                                "type": "object",
+                                "additionalProperties": {
+                                  "type": "object",
+                                  "properties": {
+                                    "commentPreview": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "commentTruncated": {
+                                      "type": "boolean"
+                                    },
+                                    "decidedAt": {
+                                      "type": "string"
+                                    },
+                                    "decision": {
+                                      "type": "string",
+                                      "enum": [
+                                        "approved",
+                                        "changesRequested"
+                                      ]
+                                    },
+                                    "reviewerName": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "revision": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 9007199254740991,
+                                      "description": "Revision of the post's content: `0` when created, one more after each update. Read it from `WorkspacePosts` and send back the one you reviewed."
+                                    }
+                                  },
+                                  "required": [
+                                    "commentPreview",
+                                    "decidedAt",
+                                    "decision",
+                                    "reviewerName"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               },
                               "expiresAt": {
                                 "type": "string"
@@ -12665,6 +12726,15 @@
                                 "type": "integer",
                                 "minimum": -9007199254740991,
                                 "maximum": 9007199254740991
+                              },
+                              "postIds": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 128,
+                                  "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
+                                }
                               },
                               "status": {
                                 "type": "string",
@@ -19039,7 +19109,7 @@
               },
               "reviewUrl": {
                 "type": "string",
-                "description": "The private link to send to the reviewer. Shown only in this reply."
+                "description": "The private link to send to the reviewer. Owners and editors with workspace:write can also fetch it again while the link is active."
               }
             },
             "required": [

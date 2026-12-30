@@ -276,6 +276,9 @@ export const normalizeHttpRoute = (pathname: string): string => {
     ) {
       return `/api/workspaces/:workspaceId/${segments[1]}`;
     }
+    if (segments.length === 3 && segments[1] === "review-batches") {
+      return "/api/workspaces/:workspaceId/review-batches/:reviewBatchId";
+    }
     return "/api/workspaces/*";
   }
 

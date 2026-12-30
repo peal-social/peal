@@ -1,4 +1,4 @@
-import type { WorkspaceConnections, WorkspacePosts } from "@peal/domain";
+import type { Actor, ReviewBatchState, WorkspaceConnections, WorkspacePosts } from "@peal/domain";
 import {
   CreateConnectLink,
   CreateReviewBatch,
@@ -13,10 +13,12 @@ import { AdNetwork } from "@peal/shared/Ads";
 import { SingleEmailAddress } from "@peal/shared/EmailAddress";
 import { ConnectLinkId, PostId, ReviewBatchId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import { SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
+import { roleHasCapability } from "@peal/shared/Roles";
 import type { TargetOptions } from "@peal/shared/TargetOptions";
 import { coverMediaIdOf } from "@peal/shared/TargetOptions";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Array from "effect/Array";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -24,6 +26,7 @@ import * as Headers from "effect/http/Headers";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import { AuthService } from "../auth/AuthService.ts";
@@ -37,6 +40,7 @@ import { Mailer } from "../mail/Mailer.ts";
 import { takeUserMail } from "../mail/UserMail.ts";
 import { workspaceDisplayName } from "../mail/WorkspaceDisplayName.ts";
 import { MediaStorage, resolveMediaDeliveryUrl } from "../media/MediaStorage.ts";
+import { CommittedDomain } from "../runtime/CommittedDomain.ts";
 import { StoredPosts } from "../runtime/StoredPosts.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
@@ -47,6 +51,7 @@ import {
   workspaceMemberMarkKey,
 } from "./DomainSync.ts";
 import {
+  isSafeIdentifier,
   orUnavailableResponse,
   randomTokenHex,
   readBoundedJsonBody,
@@ -432,6 +437,50 @@ const resolveConnectStartRedirect = (input: {
 
 const LINK_UNAVAILABLE = "Peal couldn't check this link. Try again in a moment.";
 
+const actorHasWorkspaceWrite = (actor: Actor): boolean => {
+  if (actor._tag !== "Member" || !roleHasCapability(actor.role, "workspace:write")) {
+    return false;
+  }
+
+  if (actor.via._tag === "ApiKey" || actor.via._tag === "OAuthMcp") {
+    return actor.via.scopes.includes("workspace:write");
+  }
+
+  return true;
+};
+
+interface PublicReviewDecisionEntry {
+  readonly comment: string | null;
+  readonly decidedAt: string;
+  readonly decision: "approved" | "changesRequested";
+  readonly postId: string;
+  readonly reviewerName: string;
+  readonly revision: number;
+}
+
+const formatBatchDecisions = (
+  batchDecisions: Extract<ReviewBatchState, { readonly _tag: "Active" }>["decisions"],
+  postIds: readonly string[],
+) => {
+  const decisions: Record<string, PublicReviewDecisionEntry> = {};
+
+  for (const postId of postIds) {
+    const entry = batchDecisions[postId];
+    if (entry !== undefined) {
+      decisions[postId] = {
+        comment: entry.comment,
+        decidedAt: DateTime.formatIso(entry.decidedAt),
+        decision: entry.decision,
+        postId: entry.postId,
+        reviewerName: entry.reviewerName,
+        revision: entry.revision ?? 0,
+      };
+    }
+  }
+
+  return decisions;
+};
+
 /** How many accounts the workspace behind a public link can use, and whether it is full. */
 const readAccountLimit = (
   store: OperationalStore["Service"],
@@ -471,6 +520,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
     const peal = yield* PealApi.Client;
     const storedPosts = yield* StoredPosts;
     const mailer = yield* Mailer;
+    const maybeCommitted = yield* Effect.serviceOption(CommittedDomain);
     const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
     const answerOnce = yield* makeAnswerOnce.pipe(Effect.provideService(ServerConfig, config));
 
@@ -740,6 +790,102 @@ export const PublicVisitorRoutes = HttpRouter.use(
       }).pipe(answerRequest),
     );
 
+    // 2b. Authenticated owner/member readback of full ReviewBatch aggregate state + deterministic reviewUrl
+    yield* router.add(
+      "GET",
+      "/api/workspaces/:workspaceId/review-batches/:reviewBatchId",
+      (request) =>
+        Effect.gen(function* () {
+          const params = yield* HttpRouter.params;
+          const workspaceId = params["workspaceId"] ?? "";
+          const reviewBatchId = params["reviewBatchId"] ?? "";
+          const member = yield* requireWorkspaceMemberActor(request.headers, workspaceId, {
+            requiredApiScope: "workspace:read",
+            requiredCapability: "workspace:read",
+          });
+
+          if (!isSafeIdentifier(reviewBatchId)) {
+            return HttpServerResponse.jsonUnsafe(
+              { error: "Invalid review batch identifier" },
+              { status: 400 },
+            );
+          }
+
+          if (Option.isNone(maybeCommitted)) {
+            return unavailableResponse(
+              "Peal couldn't read this review batch. Try again in a moment.",
+            );
+          }
+
+          const batchResult = yield* maybeCommitted.value
+            .reviewBatch(ReviewBatchId.make(reviewBatchId))
+            .pipe(
+              Effect.map((found) => ({ batch: found, ok: true as const })),
+              Effect.catchCauseIf(
+                (cause) => !Cause.hasInterruptsOnly(cause),
+                () => Effect.succeed({ ok: false as const }),
+              ),
+            );
+          if (!batchResult.ok) {
+            return unavailableResponse(
+              "Peal couldn't read this review batch. Try again in a moment.",
+            );
+          }
+
+          const { batch } = batchResult;
+          if (batch._tag !== "Active" || batch.workspaceId !== workspaceId) {
+            return HttpServerResponse.jsonUnsafe(
+              { error: "Review batch not found" },
+              { status: 404 },
+            );
+          }
+
+          const now = yield* DateTime.now;
+          const revoked = batch.status === "revoked";
+          const expired = DateTime.isLessThanOrEqualTo(batch.expiresAt, now);
+
+          let reviewUrl: string | null = null;
+          if (!revoked && !expired && actorHasWorkspaceWrite(member.actor)) {
+            const link = yield* issueShareLink(config, {
+              expiresAt: batch.expiresAt,
+              kind: "review",
+              resourceId: batch.reviewBatchId,
+              workspaceId: batch.workspaceId,
+            });
+            if (Redacted.value(batch.tokenDigest) === link.digest) {
+              reviewUrl = link.url;
+            }
+          }
+
+          const decisions = formatBatchDecisions(batch.decisions, batch.postIds);
+          const decisionValues = Object.values(decisions);
+          const approvedCount = decisionValues.filter(
+            (entry) => entry.decision === "approved",
+          ).length;
+          const changesRequestedCount = decisionValues.length - approvedCount;
+
+          return HttpServerResponse.jsonUnsafe(
+            {
+              approvedCount,
+              changesRequestedCount,
+              createdAt: batch.createdAt !== undefined ? DateTime.formatIso(batch.createdAt) : null,
+              decidedCount: decisionValues.length,
+              decisions,
+              expiresAt: DateTime.formatIso(batch.expiresAt),
+              postCount: batch.postIds.length,
+              postIds: batch.postIds,
+              reviewBatchId: batch.reviewBatchId,
+              reviewUrl,
+              revoked,
+              status: batch.status,
+              title: batch.title,
+              workspaceId: batch.workspaceId,
+            },
+            { headers: { "cache-control": "no-store" } },
+          );
+        }).pipe(answerRequest),
+    );
+
     // 3. Owner creates a Client Connect Link + durable hashed capability token
     yield* router.add("POST", "/api/workspaces/:workspaceId/connect-links", (request) =>
       Effect.gen(function* () {
@@ -849,7 +995,42 @@ export const PublicVisitorRoutes = HttpRouter.use(
             })),
           );
 
+          let liveBatch: ReviewBatchState | null = null;
+          if (Option.isSome(maybeCommitted)) {
+            const liveBatchResult = yield* maybeCommitted.value
+              .reviewBatch(ReviewBatchId.make(record.resourceId))
+              .pipe(
+                Effect.map((found) => ({ batch: found, ok: true as const })),
+                Effect.catchCauseIf(
+                  (cause) => !Cause.hasInterruptsOnly(cause),
+                  () => Effect.succeed({ ok: false as const }),
+                ),
+              );
+            if (!liveBatchResult.ok) {
+              return unavailableResponse(
+                "Peal couldn't load this review link right now. Try again in a moment.",
+              );
+            }
+            liveBatch = liveBatchResult.batch;
+          }
+          if (
+            liveBatch !== null &&
+            liveBatch._tag === "Active" &&
+            (liveBatch.workspaceId !== record.workspaceId || liveBatch.status === "revoked")
+          ) {
+            return HttpServerResponse.jsonUnsafe(
+              { error: "Review link is invalid, revoked, or expired" },
+              { status: 404 },
+            );
+          }
+
           const postIds = [...new Set(meta.postIds)];
+          const decisions =
+            liveBatch !== null &&
+            liveBatch._tag === "Active" &&
+            liveBatch.workspaceId === record.workspaceId
+              ? formatBatchDecisions(liveBatch.decisions, postIds)
+              : {};
           const postsById = yield* storedPosts.find(WorkspaceId.make(record.workspaceId), postIds);
           const { batchAltTextByMediaId, distinctMediaIds, postMediaRefs } =
             collectReviewBatchMediaRefs(postIds, postsById);
@@ -911,6 +1092,7 @@ export const PublicVisitorRoutes = HttpRouter.use(
           );
 
           return HttpServerResponse.jsonUnsafe({
+            decisions,
             expiresAtIso: DateTime.formatIso(DateTime.makeUnsafe(record.expiresAtMs)),
             media,
             posts,
