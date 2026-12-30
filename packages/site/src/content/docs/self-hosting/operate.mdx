@@ -114,7 +114,7 @@ Try this once before you need it.
 
 This is for servers that run Peal's backup container, which saves encrypted backups to a bucket. `docker-compose.yaml` doesn't include it. If you followed the steps above, load your dump into a spare install instead.
 
-The test restores a backup into a temporary PostgreSQL and checks that every table has as many rows as the backup recorded. Synced post and ad analytics are left out of these backups, so the test doesn't cover them. Peal syncs them again after a real restore. It never starts Peal, so no post can go out, and it doesn't touch your live database. The restore runs in a container with no network, so the backup has to be downloaded first.
+The test restores a backup into a temporary PostgreSQL and checks that every table has as many rows as the backup recorded. Synced post and ad analytics are left out of these backups, so the test doesn't cover them. Peal syncs them again after a real restore. The test never starts Peal, so no post can go out, and it doesn't touch your live database. The restore runs in a container with no network, so the backup has to be downloaded first.
 
 **1. Download the backup.** Put the name of your backup container in `BACKUP`, then pick an ID from the list:
 
