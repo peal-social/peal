@@ -161,7 +161,7 @@ Only headings have letter spacing. Two short lines read better than one long one
 - **Code:** dark blocks in Roboto Mono. Samples use the published SDKs and are checked against the API.
 - **Statements:** three panels, one open at a time. They state facts about Peal and never quote anyone.
 - **Footer:** five columns whose headings share one gradient underline, a policies menu, Peal's name pressed into the page, and light beams along the bottom edge. "Cancel subscription" stays visible outside the menu, because French law asks for it.
-- **Motion:** state changes take 150ms, menus and panels 200 to 350ms, with an ease-out or ease-in-out curve. What leaves goes before what arrives. Elements that enter fade in from a few pixels away. Animate `opacity` and `translate` where you can, never blur a large shape, and turn all of it off for reduced motion. The header's timings are in `lib/menu-motion.ts`.
+- **Motion:** state changes take 150ms, menus and panels 200 to 350ms, with an ease-out or ease-in-out curve. What leaves goes before what arrives. Elements that enter fade in from a few pixels away. Move things with `opacity` and transforms, never loop a `clip-path`, never blur a large shape, and turn all of it off for reduced motion. The header's timings are in `lib/menu-motion.ts`.
 - **Hero text:** the headline and the line under it come in a few words at a time, once, in under 1.5 seconds. Nothing else on the page waits for a script before it shows.
 - **Closing band:** `closing-band.astro`, a hatched strip with one title and one button, at the end of every page except the home page, the docs, and the legal pages.
 - **Support chat:** a round button at the bottom right of every page. Any link with `data-support-chat` opens the same chat.

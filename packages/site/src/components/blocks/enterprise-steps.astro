@@ -32,7 +32,7 @@ const lastStep = enterpriseSteps.length - 1;
         >
           <span
             class:list={[
-              "relative block h-full w-full lg:h-1.5",
+              "bar relative block h-full w-full lg:h-1.5",
               index === lastStep && "fade",
             ]}
           >
@@ -58,6 +58,11 @@ const lastStep = enterpriseSteps.length - 1;
     background-color: var(--art-panel);
     box-shadow: 0 0 0 2px #8f8f92;
     transition: transform 300ms;
+  }
+
+  /* The fill slides in from behind this edge. Moving it is cheaper than changing its clip on every frame. */
+  .bar {
+    clip-path: inset(0 -16px -16px);
   }
 
   .fill {
@@ -96,6 +101,12 @@ const lastStep = enterpriseSteps.length - 1;
 
     .step[data-active="false"] .text {
       opacity: 0.8;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .bar {
+      clip-path: inset(-16px -16px -16px 0);
     }
   }
 
@@ -143,21 +154,21 @@ const lastStep = enterpriseSteps.length - 1;
 
   @keyframes step-fill {
     from {
-      clip-path: inset(-16px 100% -16px -16px);
+      transform: translateX(-100%);
     }
 
     to {
-      clip-path: inset(-16px -16px -16px -16px);
+      transform: none;
     }
   }
 
   @keyframes step-fill-down {
     from {
-      clip-path: inset(-16px -16px 100% -16px);
+      transform: translateY(-100%);
     }
 
     to {
-      clip-path: inset(-16px -16px -16px -16px);
+      transform: none;
     }
   }
 </style>
