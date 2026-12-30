@@ -15,10 +15,11 @@ const steps: readonly Step[] = [
 ];
 ---
 
+<!-- It has its own layer, so the page behind it is not drawn again with every frame. -->
 <svg
   viewBox="0 0 1080 1080"
   aria-hidden="true"
-  class="art pointer-events-none absolute top-1/2 right-[calc(-1*min(40px,3vw))] hidden size-[min(640px,52vw)] -translate-y-1/2 fill-[#f4f4f5] text-[26px] font-medium xl:block"
+  class="art will-change-transform pointer-events-none absolute top-1/2 right-[calc(-1*min(40px,3vw))] hidden size-[min(640px,52vw)] -translate-y-1/2 fill-[#f4f4f5] text-[26px] font-medium xl:block"
 >
   <defs>
     <filter id="bar-glow" x="-30%" y="-300%" width="160%" height="700%">
