@@ -114,36 +114,47 @@ Try this once before you need it.
 
 This is for servers that run Peal's backup container, which saves encrypted backups to a bucket. `docker-compose.yaml` doesn't include it. If you followed the steps above, load your dump into a spare install instead.
 
-The test restores a backup into a temporary PostgreSQL and checks that every table has as many rows as when the backup was made. It never starts Peal, so no post can go out, and it doesn't touch your live database. The restore runs in a container with no network, so the backup has to be downloaded first.
+The test restores a backup into a temporary PostgreSQL and checks that every table has as many rows as the backup recorded. Synced post and ad analytics are left out of these backups, so the test doesn't cover them. Peal syncs them again after a real restore. It never starts Peal, so no post can go out, and it doesn't touch your live database. The restore runs in a container with no network, so the backup has to be downloaded first.
 
 **1. Download the backup.** Put the name of your backup container in `BACKUP`, then pick an ID from the list:
 
 ```bash
 BACKUP=<backup-container>
 docker exec "$BACKUP" peal-backup list
-docker exec "$BACKUP" peal-backup download --backup <id> --into /work/offline
+docker exec -it "$BACKUP" peal-backup download --backup <id> --into /work/offline
 ```
 
-The files stay encrypted. Peal checks the size and checksum of the data and deletes the download if they don't match.
+With `-it`, Ctrl-C stops the download. Without it, the download goes on in the container. The files stay encrypted. Peal checks the size and checksum of the data and deletes the download if they don't match.
 
-**2. Restore it with the network off.** Paste the backup key when the terminal waits for it. Take it from the place where you keep your copy, so the test also proves that the copy works:
+**2. Restore it with the network off.** Run this line on its own, then paste the backup key and press Enter. Nothing shows while you paste. Take it from the place where you keep your copy, so the test also proves that the copy works:
 
 ```bash
 read -rs PEAL_BACKUP_ENCRYPTION_KEY && export PEAL_BACKUP_ENCRYPTION_KEY
-IMAGE="$(docker inspect --format '{{.Config.Image}}' "$BACKUP")"
-VOLUME="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/work"}}{{.Name}}{{end}}{{end}}' "$BACKUP")"
-docker run --rm --network none -e PEAL_BACKUP_ENCRYPTION_KEY \
-  -v "$VOLUME":/backup:ro "$IMAGE" drill --from /backup/offline
 ```
 
-`drill completed` means the backup is good, and `tablesVerified` says how many tables matched. Anything else ends with an error that says what's wrong, such as a file that is missing or was changed. This step needs only the key: no database address and no bucket credentials. Without `--backup <id>`, it takes the newest backup in the folder.
+Then start the test, with the same limits as the backup container:
 
-**3. Delete the download.** Peal doesn't remove it when the backup expires:
+```bash
+IMAGE="$(docker inspect --format '{{.Config.Image}}' "$BACKUP")"
+VOLUME="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/work"}}{{.Name}}{{end}}{{end}}' "$BACKUP")"
+docker run --rm --network none --read-only --cap-drop ALL \
+  --security-opt no-new-privileges --memory 1g --cpus 1 --pids-limit 128 \
+  --tmpfs /tmp:size=64m -v /work -v "$VOLUME":/backup:ro \
+  -e PEAL_BACKUP_ENCRYPTION_KEY "$IMAGE" drill --from /backup/offline
+```
+
+The test needs free disk space for the decrypted data and the temporary database, about 10 times the size of the download. A 43 MB backup used about 376 MB. Docker frees it when the test ends.
+
+`drill completed` means the backup is good, and `tablesVerified` says how many tables matched. Anything else ends with an error that says what's wrong, such as a file that is missing or was changed, or a key that doesn't match. This step needs only the key: no database address and no bucket credentials. Without `--backup <id>`, it takes the newest backup in the folder.
+
+**3. Delete the download right after the test**, also when the download or the test failed. Peal never removes it, so it would keep data that people have since deleted:
 
 ```bash
 docker exec "$BACKUP" rm -r /work/offline
 unset PEAL_BACKUP_ENCRYPTION_KEY
 ```
+
+On Peal Cloud, a download must never stay longer than 5 days after its backup was made. The [privacy policy](/legal/privacy-policy) promises that deleted data is gone from backups by then.
 
 ## Upgrade
 

@@ -4,6 +4,7 @@ import path from "node:path";
 import { assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Redacted from "effect/Redacted";
 import { BackupPlatformLayer } from "../src/backup/Backup.ts";
 import { loadOfflineBackupConfig } from "../src/backup/BackupConfig.ts";
@@ -17,6 +18,7 @@ import { runDrill } from "../src/backup/Restore.ts";
 const RAW_KEY = "synthetic-offline-drill-key-0123456789abcdef012345";
 const KEY = Redacted.make(RAW_KEY);
 const BACKUP_ID = "20261228T135731Z";
+const OLDER_BACKUP_ID = "20261228T075700Z";
 const KEYS = backupObjectKeys(BACKUP_ID);
 const DUMP_TEXT = "synthetic plaintext dump";
 const DOMAIN_TEXT = "Peal.Post/p1\tevent/1\t{}\t1\n";
@@ -60,6 +62,29 @@ const recordStoreCalls = (store: BackupStoreShape) => {
   };
 };
 
+const seedBackup = (store: BackupStoreShape, backupId: string) =>
+  Effect.gen(function* () {
+    const keys = backupObjectKeys(backupId);
+    const database = yield* encryptBytes(new TextEncoder().encode(DUMP_TEXT), KEY);
+    const domainObjects = yield* encryptBytes(new TextEncoder().encode(DOMAIN_TEXT), KEY);
+    const manifest = yield* encodeBackupManifest({
+      backupId,
+      completedAt: "2026-12-28T13:58:00Z",
+      parts: {
+        database: describePart(database, keys.database),
+        domainObjects: describePart(domainObjects, keys.domainObjects),
+      },
+      postgresVersion: "18.0",
+      startedAt: "2026-12-28T13:57:31Z",
+      tableCounts: { customers: 2 },
+      version: 1,
+    }).pipe(Effect.flatMap((bytes) => encryptBytes(bytes, KEY)));
+
+    yield* store.putBytes(keys.database, database);
+    yield* store.putBytes(keys.domainObjects, domainObjects);
+    yield* store.putBytes(keys.manifest, manifest);
+  });
+
 const makeFixture = Effect.gen(function* () {
   const rootDir = yield* Effect.acquireRelease(
     Effect.sync(() => mkdtempSync(path.join(tmpdir(), "peal-offline-drill-"))),
@@ -76,25 +101,9 @@ const makeFixture = Effect.gen(function* () {
     chmodSync(commandPath, 0o755);
   }
 
-  const bucket = yield* makeDirectoryBackupStore(path.join(rootDir, "bucket"));
-  const database = yield* encryptBytes(new TextEncoder().encode(DUMP_TEXT), KEY);
-  const domainObjects = yield* encryptBytes(new TextEncoder().encode(DOMAIN_TEXT), KEY);
-  const manifest = yield* encodeBackupManifest({
-    backupId: BACKUP_ID,
-    completedAt: "2026-12-28T13:58:00Z",
-    parts: {
-      database: describePart(database, KEYS.database),
-      domainObjects: describePart(domainObjects, KEYS.domainObjects),
-    },
-    postgresVersion: "18.0",
-    startedAt: "2026-12-28T13:57:31Z",
-    tableCounts: { customers: 2 },
-    version: 1,
-  }).pipe(Effect.flatMap((bytes) => encryptBytes(bytes, KEY)));
-
-  yield* bucket.putBytes(KEYS.database, database);
-  yield* bucket.putBytes(KEYS.domainObjects, domainObjects);
-  yield* bucket.putBytes(KEYS.manifest, manifest);
+  const bucketDir = path.join(rootDir, "bucket");
+  const bucket = yield* makeDirectoryBackupStore(bucketDir);
+  yield* seedBackup(bucket, BACKUP_ID);
 
   const { calls, store } = recordStoreCalls(bucket);
   const downloadDir = path.join(rootDir, "downloaded");
@@ -104,22 +113,25 @@ const makeFixture = Effect.gen(function* () {
     workDir: path.join(rootDir, "work"),
   };
 
+  const downloadInput = {
+    backupId: BACKUP_ID,
+    encryptionKey: KEY,
+    intoDir: downloadDir,
+    store,
+    workDir: drillInput.workDir,
+  };
+  const offlineDrillInput = { ...drillInput, backupId: undefined, sourceDir: downloadDir };
+
   return {
     bucket,
+    bucketDir,
     calls,
-    download: downloadBackup({
-      backupId: BACKUP_ID,
-      encryptionKey: KEY,
-      intoDir: downloadDir,
-      store,
-    }),
+    download: downloadBackup(downloadInput),
     downloadDir,
+    downloadInput,
     drill: runDrill({ ...drillInput, store }),
-    offlineDrill: runOfflineDrill({
-      ...drillInput,
-      backupId: undefined,
-      sourceDir: downloadDir,
-    }),
+    offlineDrill: runOfflineDrill(offlineDrillInput),
+    offlineDrillInput,
   };
 });
 
@@ -128,6 +140,25 @@ const flipLastByte = (filePath: string) =>
     const bytes = new Uint8Array(readFileSync(filePath));
     bytes[bytes.length - 1] = (bytes.at(-1) ?? 0) ^ 1;
     await Bun.write(filePath, bytes);
+  });
+
+const runCli = (args: readonly string[], environment: Readonly<Record<string, string>>) =>
+  Effect.promise(async () => {
+    const cli = Bun.spawn(
+      [process.execPath, path.resolve(import.meta.dirname, "../src/backup/main.ts"), ...args],
+      {
+        env: {
+          PATH: process.env["PATH"] ?? "",
+          PEAL_BACKUP_ENCRYPTION_KEY: RAW_KEY,
+          ...environment,
+        },
+        stderr: "pipe",
+        stdout: "ignore",
+      },
+    );
+    const stderr = await new Response(cli.stderr).text();
+
+    return { exitCode: await cli.exited, stderr };
   });
 
 describe("Backup drill without internet access", () => {
@@ -221,6 +252,77 @@ describe("Backup drill without internet access", () => {
     }).pipe(Effect.scoped, Effect.provide(BackupPlatformLayer)),
   );
 
+  it.live("lets only one of two downloads of the same backup start", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture;
+      const exits = yield* Effect.all(
+        [Effect.exit(fixture.download), Effect.exit(fixture.download)],
+        { concurrency: "unbounded" },
+      );
+
+      assert.strictEqual(exits.filter(Exit.isSuccess).length, 1);
+      assert.strictEqual((yield* fixture.offlineDrill).tablesVerified, 1);
+    }).pipe(Effect.scoped, Effect.provide(BackupPlatformLayer)),
+  );
+
+  it.live("drills the backup it was asked for, and the newest one otherwise", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture;
+      yield* seedBackup(fixture.bucket, OLDER_BACKUP_ID);
+      yield* fixture.download;
+      yield* downloadBackup({ ...fixture.downloadInput, backupId: OLDER_BACKUP_ID });
+
+      const newest = yield* fixture.offlineDrill;
+      const requested = yield* runOfflineDrill({
+        ...fixture.offlineDrillInput,
+        backupId: OLDER_BACKUP_ID,
+      });
+
+      assert.strictEqual(newest.backupId, BACKUP_ID);
+      assert.strictEqual(requested.backupId, OLDER_BACKUP_ID);
+    }).pipe(Effect.scoped, Effect.provide(BackupPlatformLayer)),
+  );
+
+  it.live("refuses the folder that drills and backups empty", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture;
+      const emptiedDir = path.join(fixture.downloadInput.workDir, "tmp");
+
+      for (const directory of [emptiedDir, path.join(emptiedDir, "offline")]) {
+        const download = yield* Effect.flip(
+          downloadBackup({ ...fixture.downloadInput, intoDir: directory }),
+        );
+        const drill = yield* Effect.flip(
+          runOfflineDrill({ ...fixture.offlineDrillInput, sourceDir: directory }),
+        );
+
+        assert.include(download.message, "--into can't be inside");
+        assert.include(drill.message, "--from can't be inside");
+      }
+      assert.deepStrictEqual(fixture.calls, []);
+    }).pipe(Effect.scoped, Effect.provide(BackupPlatformLayer)),
+  );
+
+  it.live("says that the key does not match, without printing it", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture;
+      const wrongKey = "synthetic-wrong-drill-key-fedcba9876543210fedcba98";
+      yield* fixture.download;
+
+      const failure = yield* Effect.flip(
+        runOfflineDrill({
+          ...fixture.offlineDrillInput,
+          encryptionKey: Redacted.make(wrongKey),
+        }),
+      );
+
+      assert.strictEqual(
+        failure.message,
+        "PEAL_BACKUP_ENCRYPTION_KEY does not match the key this backup was encrypted with.",
+      );
+    }).pipe(Effect.scoped, Effect.provide(BackupPlatformLayer)),
+  );
+
   it.effect("reads its settings without a database URL or bucket credentials", () =>
     Effect.gen(function* () {
       const load = (environment: Record<string, string>) =>
@@ -236,28 +338,49 @@ describe("Backup drill without internet access", () => {
     }),
   );
 
+  it.live("runs `download` from the command line against the bucket", () =>
+    Effect.gen(function* () {
+      const fixture = yield* makeFixture;
+      const bucketServer = yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          Bun.serve({
+            fetch: (request) =>
+              new Response(
+                Bun.file(
+                  path.join(
+                    fixture.bucketDir,
+                    new URL(request.url).pathname.replace("/synthetic-bucket/", ""),
+                  ),
+                ),
+              ),
+            hostname: "127.0.0.1",
+            port: 0,
+          }),
+        ),
+        (server) => Effect.promise(() => server.stop(true)),
+      );
+
+      const { exitCode, stderr } = yield* runCli(
+        ["download", "--backup", BACKUP_ID, "--into", fixture.downloadDir],
+        {
+          DATABASE_URL: "postgres://peal:synthetic@127.0.0.1:1/peal",
+          S3_ACCESS_KEY_ID: "synthetic-access-key",
+          S3_BUCKET: "synthetic-bucket",
+          S3_ENDPOINT: `http://127.0.0.1:${String(bucketServer.port)}`,
+          S3_SECRET_ACCESS_KEY: "synthetic-secret-key",
+        },
+      );
+
+      assert.strictEqual(stderr, "");
+      assert.strictEqual(exitCode, 0);
+      assert.strictEqual((yield* fixture.offlineDrill).tablesVerified, 1);
+    }).pipe(Effect.scoped, Effect.provide(BackupPlatformLayer)),
+  );
+
   it.live("runs `drill --from` with only the key set", () =>
     Effect.gen(function* () {
       const missingDir = path.join(tmpdir(), "peal-offline-drill-missing");
-      const { exitCode, stderr } = yield* Effect.promise(async () => {
-        const cli = Bun.spawn(
-          [
-            process.execPath,
-            path.resolve(import.meta.dirname, "../src/backup/main.ts"),
-            "drill",
-            "--from",
-            missingDir,
-          ],
-          {
-            env: { PATH: process.env["PATH"] ?? "", PEAL_BACKUP_ENCRYPTION_KEY: RAW_KEY },
-            stderr: "pipe",
-            stdout: "ignore",
-          },
-        );
-        const output = await new Response(cli.stderr).text();
-
-        return { exitCode: await cli.exited, stderr: output };
-      });
+      const { exitCode, stderr } = yield* runCli(["drill", "--from", missingDir], {});
 
       assert.strictEqual(exitCode, 1);
       assert.include(stderr, "peal-backup: No complete backup in");

@@ -13,6 +13,8 @@ docker --context peal-prod-host exec peal-prod-postgres-backup peal-backup drill
 
 To prove it on a network without internet access, follow [Test a backup without internet access](../../site/src/content/docs/self-hosting/operate.mdx#test-a-backup-without-internet-access) with `BACKUP=peal-prod-postgres-backup`, and add `--context peal-prod-host` to each `docker` command.
 
+**Delete the download right after the test**, also when it failed or was cut short. Nothing removes `/work/offline` for you, and it must never stay longer than 5 days after its backup was made: the privacy policy promises that deleted data is gone from backups by then.
+
 ## 2. Stop Peal
 
 Note the time.

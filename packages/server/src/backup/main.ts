@@ -238,6 +238,7 @@ const executeBucketCommand = (command: BucketCommand, config: BackupConfigValues
             encryptionKey: config.encryptionKey,
             intoDir: command.intoDir,
             store,
+            workDir: config.workDir,
           }),
         drill: (command) =>
           runDrill({

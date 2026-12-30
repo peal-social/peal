@@ -29,6 +29,16 @@ const makeCryptoError = (prefix: string, cause: unknown): BackupCryptoError => {
   });
 };
 
+/** `age-encryption` reports a wrong passphrase only in the text of a plain `Error`. */
+const AGE_WRONG_KEY_MESSAGE = "no identity matched";
+
+const makeDecryptError = (prefix: string, cause: unknown): BackupCryptoError =>
+  cause instanceof Error && cause.message.includes(AGE_WRONG_KEY_MESSAGE)
+    ? new BackupCryptoError({
+        reason: "PEAL_BACKUP_ENCRYPTION_KEY does not match the key this backup was encrypted with.",
+      })
+    : makeCryptoError(prefix, cause);
+
 const createEncrypter = (key: Redacted.Redacted<string>): Encrypter => {
   const encrypter = new Encrypter();
   encrypter.setPassphrase(Redacted.value(key));
@@ -58,7 +68,7 @@ export const decryptBytes = (
   key: Redacted.Redacted<string>,
 ): Effect.Effect<Uint8Array, BackupCryptoError> =>
   Effect.tryPromise({
-    catch: (cause) => makeCryptoError("Failed to decrypt bytes with age", cause),
+    catch: (cause) => makeDecryptError("Failed to decrypt bytes with age", cause),
     try: () => createDecrypter(key).decrypt(ciphertext),
   });
 
@@ -185,7 +195,7 @@ export const decryptFileVerified = (input: {
     const ciphertextWebStream = yield* Stream.toReadableStreamEffect(fs.stream(input.inputPath));
 
     const decryptedStream = yield* Effect.tryPromise({
-      catch: (cause) => makeCryptoError("Failed to decrypt age header", cause),
+      catch: (cause) => makeDecryptError("Failed to decrypt age header", cause),
       try: () => createDecrypter(input.key).decrypt(ciphertextWebStream),
     });
 
