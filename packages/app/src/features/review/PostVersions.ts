@@ -83,7 +83,7 @@ const renderAttachmentVisual = <M>(
         loading: "lazy",
         src: publicUrl,
       })
-      .class("max-h-64 w-full bg-gray-100 object-contain dark:bg-obsidian-950");
+      .class("max-h-64 w-full bg-ui-bg-subtle object-contain");
   }
 
   if (kind === "video") {
@@ -94,12 +94,14 @@ const renderAttachmentVisual = <M>(
         preload: "metadata",
         src: publicUrl,
       })
-      .class("max-h-64 w-full bg-black object-contain");
+      .class("max-h-64 w-full bg-ui-contrast-bg-base object-contain");
   }
 
   return h.a
     .attrs({ href: publicUrl, rel: "noopener noreferrer", target: "_blank" })
-    .class("block px-3 pt-2 text-xs font-medium text-[#415eee] underline-offset-2 hover:underline")
+    .class(
+      "block px-3 pt-2 txt-compact-xsmall-plus text-ui-fg-interactive underline-offset-2 transition-fg hover:text-ui-fg-interactive-hover hover:underline",
+    )
     .children("Open file");
 };
 
@@ -125,31 +127,23 @@ export const renderMediaAttachment = <M>(
 
   return h.div
     .key(key)
-    .class(
-      "overflow-hidden rounded-xl border border-gray-200 bg-gray-50/80 dark:border-obsidian-700 dark:bg-obsidian-950/60",
-    )
+    .class("overflow-hidden rounded-lg border border-ui-border-base bg-ui-bg-subtle")
     .children(
       renderAttachmentVisual(h, resolved, alt),
       h.div
-        .class("flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2 text-xs")
+        .class(
+          "flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2 txt-compact-xsmall",
+        )
         .children(
           h.div
             .class("min-w-0")
             .children(
-              h.p
-                .class("truncate font-medium text-gray-800 dark:text-obsidian-100")
-                .children(title),
+              h.p.class("truncate txt-compact-xsmall-plus text-ui-fg-base").children(title),
               showAltSubtitle &&
-                h.p
-                  .class("break-words text-[11px] text-gray-500 dark:text-obsidian-400")
-                  .children(alt),
+                h.p.class("break-words txt-compact-xsmall text-ui-fg-muted").children(alt),
             ),
           metaText !== null &&
-            h.span
-              .class(
-                "shrink-0 font-mono text-[11px] tabular-nums text-gray-500 dark:text-obsidian-400",
-              )
-              .children(metaText),
+            h.span.class("shrink-0 code-label tabular-nums text-ui-fg-muted").children(metaText),
         ),
     );
 };
@@ -300,10 +294,10 @@ export const renderOwnVersion = <M>(
   return h.div
     .key(keyPrefix)
     .class(
-      "space-y-1 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-xs dark:border-obsidian-700 dark:bg-obsidian-800",
+      "space-y-1.5 rounded-lg border border-ui-border-base bg-ui-bg-subtle px-3 py-2.5 txt-compact-xsmall",
     )
     .children(
-      h.p.class("font-medium text-gray-700 dark:text-obsidian-200").children(heading),
+      h.p.class("txt-compact-xsmall-plus text-ui-fg-base").children(heading),
       ...parts.map((part, index) => {
         const sharedPart = shared[index];
         const mediaOmitted = (sharedPart?.mediaIds.length ?? 0) > 0 && part.mediaIds.length === 0;
@@ -312,15 +306,13 @@ export const renderOwnVersion = <M>(
 
         return h.div
           .key(`${keyPrefix}-part-${String(index)}`)
-          .class(index > 0 ? "space-y-1 border-l-2 border-[#415eee]/40 pl-2" : "space-y-1")
+          .class(
+            index > 0 ? "space-y-1 border-l-2 border-ui-border-interactive pl-2.5" : "space-y-1",
+          )
           .children(
-            h.p
-              .class("whitespace-pre-wrap wrap-anywhere text-gray-600 dark:text-obsidian-300")
-              .children(part.text),
+            h.p.class("whitespace-pre-wrap wrap-anywhere text-ui-fg-subtle").children(part.text),
             mediaOmitted &&
-              h.p
-                .class("italic text-gray-500 dark:text-obsidian-400")
-                .children(`Media omitted on ${network}`),
+              h.p.class("italic text-ui-fg-muted").children(`Media omitted on ${network}`),
             ...(mediaUnchanged
               ? []
               : part.mediaIds.map((mediaId, mediaIdx) =>
@@ -334,7 +326,7 @@ export const renderOwnVersion = <M>(
       }),
       omittedCount > 0 &&
         h.p
-          .class("border-l-2 border-amber-400/60 pl-2 italic text-gray-600 dark:text-obsidian-300")
+          .class("border-l-2 border-ui-tag-orange-border pl-2.5 italic text-ui-tag-orange-text")
           .children(omittedPartsLabel(network, { omittedCount, ownPartCount: parts.length })),
     );
 };
@@ -347,10 +339,10 @@ const renderTargetSettings = <M>(
 ) =>
   h.div
     .key(`${keyPrefix}-settings-${target.platform}-${target.accountId}`)
-    .class("space-y-1 text-xs text-gray-600 break-words dark:text-obsidian-300")
+    .class("space-y-1 txt-compact-xsmall text-ui-fg-subtle break-words")
     .children(
       h.p
-        .class("font-medium text-gray-700 dark:text-obsidian-200")
+        .class("txt-compact-xsmall-plus text-ui-fg-base")
         .children(`Settings for ${reviewTargetLabel(target)}`),
       ...target.settings.map((setting) =>
         h.p.key(`setting-${setting.label}`).children(`${setting.label}: ${setting.value}`),
@@ -402,27 +394,21 @@ export const renderPostVersions = <M>(
   return h.div.class("space-y-3").children(
     versions !== null &&
       h.p
-        .class("text-[11px] font-medium text-gray-500 break-words dark:text-obsidian-400")
+        .class("txt-compact-xsmall-plus text-ui-fg-muted break-words")
         .children(accountsHeading(versions.sharedTargets, post.status === "published")),
     ...input.shared.map((part, partIdx) => {
       const isReplyPart = partIdx > 0;
 
       return h.div
         .key(`${keyPrefix}-part-${String(partIdx)}`)
-        .class(
-          isReplyPart
-            ? "space-y-2 border-l-2 border-[#415eee]/40 pl-3 dark:border-[#415eee]/50"
-            : "space-y-2",
-        )
+        .class(isReplyPart ? "space-y-2 border-l-2 border-ui-border-interactive pl-3" : "space-y-2")
         .children(
           isReplyPart &&
             h.p
-              .class("text-[11px] font-medium text-gray-500 dark:text-obsidian-400")
+              .class("txt-compact-xsmall-plus text-ui-fg-muted")
               .children(`Self-reply · ${String(partIdx + 1)}/${String(input.shared.length)}`),
           h.p
-            .class(
-              "whitespace-pre-wrap wrap-anywhere text-[13px] leading-relaxed text-gray-800 dark:text-obsidian-200",
-            )
+            .class("whitespace-pre-wrap wrap-anywhere txt-small text-ui-fg-base")
             .children(part.text),
           part.mediaIds.length > 0 &&
             h.div

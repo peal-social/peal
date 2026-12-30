@@ -1,15 +1,14 @@
 import { cx } from "../tokens/cx.ts";
 
-/** @internal The pill track and its items, shared by `pealTabs` and `pealSegmented`. */
+/** @internal The segmented track and its items, shared by `pealTabs` and `pealSegmented`. */
 export const segmentedTrackClass =
-  "inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full bg-gray-100 p-1 dark:bg-obsidian-950";
+  "inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-ui-border-base bg-ui-bg-subtle p-0.5";
 
 /** @internal */
 export const segmentedItemClass = (selected: boolean): string =>
   cx(
-    "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors select-none",
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+    "inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2.5 txt-compact-small-plus whitespace-nowrap select-none transition-fg outline-hidden focus-visible:shadow-borders-focus",
     selected
-      ? "bg-white text-black shadow-lg dark:bg-obsidian-700 dark:text-white"
-      : "text-gray-500 hover:text-gray-900 dark:text-obsidian-400 dark:hover:text-white",
+      ? "bg-ui-bg-base text-ui-fg-base shadow-elevation-card-rest"
+      : "text-ui-fg-subtle hover:text-ui-fg-base",
   );

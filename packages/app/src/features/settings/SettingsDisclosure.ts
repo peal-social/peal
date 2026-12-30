@@ -19,14 +19,14 @@ export const settingsDisclosure = <M, C extends View.Children<M> = []>(
     .children(
       h.summary
         .class(
-          "flex cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-4 py-4 text-sm font-medium text-gray-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:px-6 dark:text-white [&::-webkit-details-marker]:hidden",
+          "transition-fg txt-compact-small-plus flex cursor-pointer list-none items-center justify-between gap-4 rounded-lg px-4 py-4 text-ui-fg-base hover:bg-ui-bg-base-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ui-border-interactive sm:px-6 [&::-webkit-details-marker]:hidden",
         )
         .children(
           options.title,
           pealIcon(
             h,
             pealIcons.chevronDown,
-            "h-4 w-4 shrink-0 text-gray-500 transition-transform group-open:rotate-180 dark:text-obsidian-400",
+            "h-4 w-4 shrink-0 text-ui-fg-muted transition-transform group-open:rotate-180",
           ),
         ),
       h.div.class("space-y-4 px-4 pb-6 sm:px-6").children(options.children),

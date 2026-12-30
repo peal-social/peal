@@ -189,9 +189,9 @@ const renderYouTubeMetrics = <M>(
               h.div
                 .key(stat.label)
                 .children(
-                  h.dt.class("text-sm text-gray-500 dark:text-obsidian-400").children(stat.label),
+                  h.dt.class("txt-compact-small text-ui-fg-subtle").children(stat.label),
                   h.dd
-                    .class("mt-1 text-xl tabular-nums text-gray-950 dark:text-white")
+                    .class("mt-1 text-xl font-medium tabular-nums tracking-tight text-ui-fg-base")
                     .children(stat.value),
                 ),
             ),
@@ -287,10 +287,10 @@ const filterOrganicMetrics = memoizeLast(
 
 const renderAnalyticsMetricCell = <M>(h: Html.H<M>, mobileLabel: string, value: number) =>
   h.div
-    .class("tabular-nums md:text-right")
+    .class("tabular-nums text-ui-fg-base md:text-right")
     .children(
       formatInteger(value),
-      h.span.class("text-gray-500 md:hidden dark:text-obsidian-400").children(` ${mobileLabel}`),
+      h.span.class("text-ui-fg-muted md:hidden").children(` ${mobileLabel}`),
     );
 
 const renderAnalyticsRow = <M>(h: Html.H<M>, row: SampleOrganicMetric) =>
@@ -300,7 +300,7 @@ const renderAnalyticsRow = <M>(h: Html.H<M>, row: SampleOrganicMetric) =>
     .children(
       h.p
         .attr("title", row.postTitle)
-        .class("min-w-0 truncate font-medium text-gray-950 max-md:w-full dark:text-white")
+        .class("min-w-0 truncate txt-compact-small-plus text-ui-fg-base max-md:w-full")
         .children(row.postTitle),
       pealPlatformLabel(h, { platform: row.platform }),
       renderAnalyticsMetricCell(h, "impressions", row.impressions),

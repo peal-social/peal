@@ -1,9 +1,11 @@
+import * as Array from "effect/Array";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { Dialog, DialogTrigger } from "effect/ui/kit";
 import { cx } from "../../tokens/cx.ts";
 import type { PealIconNode } from "../PealIcon.ts";
 import { pealIcon, pealIcons } from "../PealIcon.ts";
+import { pealKbd } from "../PealKbd.ts";
 import { pealMarkSvg } from "../PealMarkSvg.ts";
 
 /** Top-level workspace navigation items in the Peal dashboard shell. */
@@ -121,7 +123,10 @@ const settingsGroups: readonly ("Workspace" | "Developers" | "Account")[] = [
 const isPlainPrimaryClick = (event: Html.PointerPayload): boolean =>
   event.button === 0 && !event.meta && !event.ctrl && !event.shift && !event.alt;
 
-/** Navigation link item with crisp elevated active card pill. */
+const renderDashedDivider = <M>(h: Html.H<M>) =>
+  h.div.class("shrink-0 px-3").children(h.div.class("ui-dashed-divider"));
+
+/** Navigation link item using Medusa Admin's compact elevated active pill. */
 const renderSidebarLink = <M>(
   h: Html.H<M>,
   options: {
@@ -143,145 +148,92 @@ const renderSidebarLink = <M>(
     })
     .class(
       cx(
-        "group relative flex h-8 scroll-my-2 items-center gap-4 rounded-lg border px-2 text-sm font-medium transition-colors duration-75",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "group relative flex h-7 scroll-my-2 items-center gap-x-2 rounded-md px-2 txt-compact-small-plus transition-fg",
+        "focus-visible:outline-none focus-visible:shadow-borders-focus",
         options.active
-          ? "border-gray-200 bg-white text-black shadow-xs dark:border-obsidian-800 dark:bg-obsidian-900 dark:text-white"
-          : "border-transparent text-gray-500 hover:text-black dark:text-obsidian-400 dark:hover:text-obsidian-100",
+          ? "bg-ui-bg-base text-ui-fg-base shadow-elevation-card-rest"
+          : "text-ui-fg-subtle hover:bg-ui-bg-subtle-hover hover:text-ui-fg-base",
       ),
     )
     .on("click", (event) => (isPlainPrimaryClick(event) ? options.onPress : undefined), {
       preventDefault: true,
     })
     .children(
-      pealIcon(h, options.icon, "h-[15px] w-[15px] shrink-0"),
+      pealIcon(
+        h,
+        options.icon,
+        cx("size-[15px] shrink-0", options.active ? "text-ui-fg-base" : "text-ui-fg-muted"),
+      ),
       h.span.class("min-w-0 flex-1 truncate").children(options.label),
       options.badge !== undefined &&
-        h.span
-          .class("text-xs tabular-nums text-gray-500 dark:text-obsidian-400")
-          .children(options.badge),
+        h.span.class("txt-compact-xsmall tabular-nums text-ui-fg-muted").children(options.badge),
     );
 
 const connectionAlertsLabel = (count: number): string =>
   count === 1 ? "1 connection alert" : `${String(count)} connection alerts`;
 
-/** Sidebar top brand header with logo + quick health bell + OmniSearch trigger. */
-const renderSidebarBrandHeader = <M>(
+const makeSidebarMenuContainer = <M>(
   h: Html.H<M>,
-  options: {
-    readonly activeWorkspace: WorkspaceOption;
-    readonly brandIdPrefix: string;
-    readonly expiringConnectionsCount?: number | undefined;
-    readonly onCloseMobileMenu?: M | undefined;
-    readonly onNavigateHome: M;
-    readonly onOpenCommandPalette?: M | undefined;
-    readonly onOpenConnectionsHealth?: M | undefined;
-  },
-) => {
-  const expiring = options.expiringConnectionsCount ?? 0;
-
-  return h.div
-    .class("flex shrink-0 flex-row items-center justify-between px-3 pt-3.5 pb-2")
-    .children(
-      h.button
-        .attrs({
-          "aria-label": "Peal home",
-          type: "button",
-        })
-        .class(
-          "inline-flex items-center gap-2 rounded-lg px-1 py-0.5 text-left transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
-        )
-        .on("click", options.onNavigateHome)
-        .children(pealMarkSvg(h, { idPrefix: options.brandIdPrefix, size: 24 })),
-      h.div.class("flex items-center gap-1").children(
-        options.onOpenConnectionsHealth !== undefined &&
-          expiring > 0 &&
-          h.button
-            .attrs({
-              "aria-label": connectionAlertsLabel(expiring),
-              "data-slot": "icon-button",
-              type: "button",
-            })
-            .class(
-              "relative inline-flex h-8 w-8 items-center justify-center rounded-full text-black transition-colors hover:bg-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-white dark:hover:bg-obsidian-700 cursor-pointer",
-            )
-            .on("click", options.onOpenConnectionsHealth)
-            .children(
-              h.span
-                .attr("aria-hidden", "true")
-                .class("relative inline-flex")
-                .children(
-                  pealIcon(h, pealIcons.bell, "h-4 w-4"),
-                  h.span.class(
-                    "absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-gray-100 dark:ring-obsidian-950",
-                  ),
-                ),
-            ),
-        options.onOpenCommandPalette !== undefined &&
-          h.button
-            .attrs({
-              "aria-label": "Search",
-              "data-slot": "icon-button",
-              title: "Search (⌘K)",
-              type: "button",
-            })
-            .class(
-              "inline-flex h-8 w-8 items-center justify-center rounded-full text-black transition-colors hover:bg-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-white dark:hover:bg-obsidian-700 cursor-pointer",
-            )
-            .on("click", options.onOpenCommandPalette)
-            .children(pealIcon(h, pealIcons.search, "h-4 w-4")),
-        options.onCloseMobileMenu !== undefined &&
-          h.button
-            .attrs({
-              "aria-label": "Close navigation",
-              "data-slot": "dialog-close",
-              type: "button",
-            })
-            .class(
-              "inline-flex h-8 w-8 items-center justify-center rounded-full text-black transition-colors hover:bg-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-white dark:hover:bg-obsidian-700 cursor-pointer",
-            )
-            .on("click", options.onCloseMobileMenu)
-            .children(pealIcon(h, pealIcons.x, "h-4 w-4")),
-      ),
-    );
-};
-
-const makeSidebarMenuContainer = <M>(h: Html.H<M>, open: boolean, onClosePopovers: M) =>
-  open
+  options: { readonly onClosePopovers: M; readonly open: boolean },
+) =>
+  options.open
     ? h.div
-        .class("relative shrink-0")
-        .on("keydown", ({ key }) => (key === "Escape" ? onClosePopovers : undefined), {
+        .class("relative min-w-0 flex-1")
+        .on("keydown", ({ key }) => (key === "Escape" ? options.onClosePopovers : undefined), {
           preventDefault: true,
         })
-    : h.div.class("relative shrink-0");
+    : h.div.class("relative min-w-0 flex-1");
 
 const menuItemClass =
-  "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-gray-950 transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11 dark:text-white dark:hover:bg-obsidian-700";
+  "flex w-full cursor-pointer items-center gap-2 rounded-[4px] px-2 py-1.5 text-left txt-compact-small text-ui-fg-base transition-fg hover:bg-ui-bg-component-hover focus-visible:outline-none focus-visible:shadow-borders-focus pointer-coarse:min-h-11";
 
-const renderMenuItem = <M>(h: Html.H<M>, label: string, onPress: M) =>
+const renderMenuItem = <M>(
+  h: Html.H<M>,
+  options: { readonly label: string; readonly onPress: M },
+) =>
   h.button
-    .key(`menu-${label}`)
+    .key(`menu-${options.label}`)
     .attrs({ role: "menuitem", type: "button" })
     .class(menuItemClass)
-    .on("click", onPress)
-    .children(label);
+    .on("click", options.onPress)
+    .children(options.label);
 
 const renderWorkspaceAvatar = <M>(h: Html.H<M>, workspace: WorkspaceOption) =>
   h.span
     .attr("aria-hidden", "true")
     .class(
-      cx(
-        "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-medium text-white",
-        workspace.logoColor,
-      ),
+      "flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-ui-bg-base p-0.5 shadow-borders-base",
     )
-    .children(workspace.logoInitials);
+    .children(
+      h.span
+        .class(
+          cx(
+            "flex h-5 w-5 items-center justify-center rounded-[4px] text-[10px] font-medium text-white",
+            workspace.logoColor,
+          ),
+        )
+        .children(workspace.logoInitials),
+    );
 
-/** Sidebar footer: the current workspace, which opens the list of workspaces and the account. */
-const renderWorkspaceMenu = <M>(
+const renderDrawerCloseButton = <M>(h: Html.H<M>, onCloseMobileMenu: M) =>
+  h.button
+    .attrs({
+      "aria-label": "Close navigation",
+      "data-slot": "dialog-close",
+      type: "button",
+    })
+    .class(
+      "inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-ui-fg-subtle transition-fg hover:bg-ui-bg-subtle-hover hover:text-ui-fg-base focus-visible:outline-none focus-visible:shadow-borders-focus",
+    )
+    .on("click", onCloseMobileMenu)
+    .children(pealIcon(h, pealIcons.x, "size-[15px]"));
+
+/** Top sticky workspace switcher with downward Medusa flyout menu. */
+const renderWorkspaceSwitcher = <M>(
   h: Html.H<M>,
   options: {
     readonly activeWorkspace: WorkspaceOption;
+    readonly onCloseMobileMenu?: M | undefined;
     readonly onClosePopovers: M;
     readonly onCreateWorkspace: M;
     readonly onNavigateSettings: (id: PealSettingsNavId) => M;
@@ -292,60 +244,101 @@ const renderWorkspaceMenu = <M>(
     readonly workspaces: readonly WorkspaceOption[];
   },
 ) =>
-  makeSidebarMenuContainer(h, options.open, options.onClosePopovers).children(
-    h.button
-      .attrs({
-        "aria-expanded": options.open ? "true" : "false",
-        "aria-haspopup": "menu",
-        "data-slot": "sidebar-link",
-        type: "button",
-      })
-      .class(
-        "flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm text-gray-950 transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-white dark:hover:bg-obsidian-900",
-      )
-      .on("click", options.onToggleMenu)
-      .children(
-        renderWorkspaceAvatar(h, options.activeWorkspace),
-        h.span.class("min-w-0 flex-1 truncate").children(options.activeWorkspace.name),
-        pealIcon(h, pealIcons.chevronDown, "h-4 w-4 shrink-0"),
-      ),
-    options.open &&
-      h.div
+  h.div.class("flex shrink-0 items-center gap-x-1.5 p-3").children(
+    makeSidebarMenuContainer(h, {
+      onClosePopovers: options.onClosePopovers,
+      open: options.open,
+    }).children(
+      h.button
         .attrs({
-          "aria-label": "Workspaces and account",
-          "data-viewport-cap": "popover-scroll",
-          role: "menu",
+          "aria-expanded": options.open ? "true" : "false",
+          "aria-haspopup": "menu",
+          "data-slot": "sidebar-link",
+          type: "button",
         })
         .class(
-          "absolute bottom-full left-0 z-50 mb-1 w-full min-w-50 rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl dark:border-obsidian-700 dark:bg-obsidian-800",
+          "grid w-full cursor-pointer grid-cols-[24px_1fr_15px] items-center gap-x-2.5 rounded-md bg-ui-bg-subtle p-1 pr-2 text-left transition-fg hover:bg-ui-bg-subtle-hover focus-visible:outline-none focus-visible:shadow-borders-focus",
         )
+        .on("click", options.onToggleMenu)
         .children(
-          options.workspaces.map((workspace) =>
-            h.button
-              .key(`switcher-${workspace.id}`)
-              .attrs({
-                "aria-current": workspace.id === options.activeWorkspace.id ? "true" : undefined,
-                role: "menuitem",
-                type: "button",
-              })
-              .class(menuItemClass)
-              .on("click", options.onSelectWorkspace(workspace.id))
-              .children(
-                renderWorkspaceAvatar(h, workspace),
-                h.span.class("min-w-0 truncate").children(workspace.name),
-              ),
-          ),
-          h.div
-            .attr("role", "separator")
-            .class("-mx-1.5 my-1.5 h-px bg-gray-200 dark:bg-obsidian-700"),
-          renderMenuItem(h, "New workspace", options.onCreateWorkspace),
-          renderMenuItem(h, "Account settings", options.onNavigateSettings("accountGeneral")),
-          renderMenuItem(h, "Log out", options.onSignOut),
+          renderWorkspaceAvatar(h, options.activeWorkspace),
+          h.span
+            .class("txt-compact-small-plus truncate text-ui-fg-base")
+            .children(options.activeWorkspace.name),
+          pealIcon(h, pealIcons.chevronDown, "h-3.5 w-3.5 text-ui-fg-muted"),
         ),
+      options.open &&
+        h.div
+          .attrs({
+            "aria-label": "Workspaces and account",
+            "data-viewport-cap": "popover-scroll",
+            role: "menu",
+          })
+          .class(
+            "absolute top-full left-0 z-50 mt-1.5 w-full min-w-52 rounded-lg bg-ui-bg-component p-1 shadow-elevation-flyout",
+          )
+          .children(
+            options.workspaces.map((workspace) =>
+              h.button
+                .key(`switcher-${workspace.id}`)
+                .attrs({
+                  "aria-current": workspace.id === options.activeWorkspace.id ? "true" : undefined,
+                  role: "menuitem",
+                  type: "button",
+                })
+                .class(menuItemClass)
+                .on("click", options.onSelectWorkspace(workspace.id))
+                .children(
+                  renderWorkspaceAvatar(h, workspace),
+                  h.span.class("min-w-0 truncate").children(workspace.name),
+                ),
+            ),
+            h.div.attr("role", "separator").class("-mx-1 my-1 h-px bg-ui-border-base"),
+            renderMenuItem(h, { label: "New workspace", onPress: options.onCreateWorkspace }),
+            renderMenuItem(h, {
+              label: "Account settings",
+              onPress: options.onNavigateSettings("accountGeneral"),
+            }),
+            renderMenuItem(h, { label: "Log out", onPress: options.onSignOut }),
+          ),
+    ),
+    options.onCloseMobileMenu !== undefined &&
+      renderDrawerCloseButton(h, options.onCloseMobileMenu),
+  );
+
+const renderSettingsBackHeader = <M>(
+  h: Html.H<M>,
+  options: {
+    readonly backToWorkspaceHref: string;
+    readonly onBackToWorkspace: M;
+    readonly onCloseMobileMenu?: M | undefined;
+  },
+) =>
+  h.div.class("flex shrink-0 items-center gap-x-1.5 p-3").children(
+    h.a
+      .attrs({
+        "aria-label": "Back from Settings to the workspace",
+        "data-slot": "sidebar-link",
+        href: options.backToWorkspaceHref,
+      })
+      .class(
+        "flex h-7 min-w-0 flex-1 items-center gap-x-2 rounded-md px-2 txt-compact-small-plus text-ui-fg-base transition-fg hover:bg-ui-bg-subtle-hover focus-visible:outline-none focus-visible:shadow-borders-focus",
+      )
+      .on(
+        "click",
+        (event) => (isPlainPrimaryClick(event) ? options.onBackToWorkspace : undefined),
+        { preventDefault: true },
+      )
+      .children(
+        pealIcon(h, pealIcons.arrowLeft, "size-[15px] shrink-0 text-ui-fg-subtle"),
+        h.span.class("truncate").children("Settings"),
+      ),
+    options.onCloseMobileMenu !== undefined &&
+      renderDrawerCloseButton(h, options.onCloseMobileMenu),
   );
 
 const externalLinkClass =
-  "flex h-7 items-center gap-4 rounded-lg px-2 text-sm font-medium text-gray-500 transition-colors hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-400 dark:hover:text-obsidian-100";
+  "flex h-7 items-center gap-x-2 rounded-md px-2 txt-compact-small text-ui-fg-subtle transition-fg hover:bg-ui-bg-subtle-hover hover:text-ui-fg-base focus-visible:outline-none focus-visible:shadow-borders-focus";
 
 const renderExternalLink = <M>(
   h: Html.H<M>,
@@ -362,7 +355,7 @@ const renderExternalLink = <M>(
     })
     .class(externalLinkClass)
     .children(
-      pealIcon(h, pealIcons.arrowUpRight, "h-[15px] w-[15px] shrink-0"),
+      pealIcon(h, pealIcons.arrowUpRight, "size-[15px] shrink-0 text-ui-fg-muted"),
       h.span.class("truncate").children(options.label),
     );
 
@@ -376,7 +369,7 @@ const renderWorkspaceSidebarContent = <M>(
 ) =>
   h.nav
     .attr("aria-label", "Primary navigation")
-    .class("flex-1 space-y-1 overflow-y-auto px-2 py-2")
+    .class("flex-1 space-y-0.5 overflow-y-auto px-3 py-2")
     .children(
       options.navItems.map((item) =>
         renderSidebarLink(h, {
@@ -398,23 +391,23 @@ const renderSettingsSidebarContent = <M>(
     readonly items: readonly PealSettingsNavItem[];
     readonly onNavigateSettings: (id: PealSettingsNavId) => M;
   },
-) =>
-  h.nav
-    .attr("aria-label", "Settings navigation")
-    .class("flex-1 space-y-6 overflow-y-auto px-2 pb-2")
-    .children(
-      settingsGroups.map((group, index) => {
-        const groupItems = options.items.filter((item) => item.group === group);
+) => {
+  const populatedGroups = settingsGroups.flatMap((group) => {
+    const items = options.items.filter((item) => item.group === group);
 
-        return h.div
-          .key(`settings-group-${group}`)
-          .class("space-y-1")
-          .children(
-            index > 0 &&
-              h.p
-                .class("px-2 pb-1 text-xs font-medium text-gray-500 dark:text-obsidian-400")
-                .children(group),
-            groupItems.map((item) =>
+    return Array.isReadonlyArrayNonEmpty(items) ? [{ group, items }] : [];
+  });
+
+  return h.nav
+    .attr("aria-label", "Settings navigation")
+    .class("flex-1 overflow-y-auto py-1")
+    .children(
+      populatedGroups.map(({ group, items }, index) =>
+        h.div.key(`settings-group-${group}`).children(
+          index > 0 && renderDashedDivider(h),
+          h.div.class("space-y-0.5 px-3 py-2").children(
+            h.p.class("px-2 pb-1 txt-compact-xsmall-plus text-ui-fg-muted").children(group),
+            items.map((item) =>
               renderSidebarLink(h, {
                 active: item.id === options.activeSettingsNav,
                 badge: item.badge,
@@ -425,64 +418,80 @@ const renderSettingsSidebarContent = <M>(
                 onPress: options.onNavigateSettings(item.id),
               }),
             ),
-          );
-      }),
+          ),
+        ),
+      ),
     );
+};
 
 const renderSidebarInner = <M, C extends View.Children<M>, A extends View.Children<M>>(
   h: Html.H<M>,
-  options: AppShellOptions<M, C, A>,
-  brandIdPrefix: string,
-  homeNavId: PealNavId,
-  onCloseMobileMenu?: M,
+  options: {
+    readonly brandIdPrefix: string;
+    readonly homeNavId: PealNavId;
+    readonly onCloseMobileMenu?: M | undefined;
+    readonly shell: AppShellOptions<M, C, A>;
+  },
 ) => {
-  const newTabHintId = `${brandIdPrefix}-new-tab`;
+  const { shell } = options;
+  const newTabHintId = `${options.brandIdPrefix}-new-tab`;
 
   return [
-    renderSidebarBrandHeader(h, {
-      activeWorkspace: options.activeWorkspace,
-      brandIdPrefix,
-      expiringConnectionsCount: options.expiringConnectionsCount,
-      onCloseMobileMenu,
-      onNavigateHome: options.onNavigate(homeNavId),
-      onOpenCommandPalette: options.onOpenCommandPalette,
-      onOpenConnectionsHealth: options.onOpenConnectionsHealth,
-    }),
-    options.sidebarMode === "settings" &&
-      h.div.class("shrink-0 px-2 pt-1 pb-2").children(
-        h.a
+    shell.sidebarMode === "workspace" &&
+      renderWorkspaceSwitcher(h, {
+        activeWorkspace: shell.activeWorkspace,
+        onCloseMobileMenu: options.onCloseMobileMenu,
+        onClosePopovers: shell.onClosePopovers,
+        onCreateWorkspace: shell.onCreateWorkspace,
+        onNavigateSettings: shell.onNavigateSettings,
+        onSelectWorkspace: shell.onSelectWorkspace,
+        onSignOut: shell.onSignOut,
+        onToggleMenu: shell.onToggleWorkspaceMenu,
+        open: shell.workspaceMenuOpen,
+        workspaces: shell.workspaces,
+      }),
+    shell.sidebarMode === "settings" &&
+      renderSettingsBackHeader(h, {
+        backToWorkspaceHref: shell.backToWorkspaceHref,
+        onBackToWorkspace: shell.onBackToWorkspace,
+        onCloseMobileMenu: options.onCloseMobileMenu,
+      }),
+    renderDashedDivider(h),
+    shell.sidebarMode === "workspace" &&
+      shell.onOpenCommandPalette !== undefined &&
+      h.div.class("shrink-0 px-3 pt-3 pb-1").children(
+        h.button
           .attrs({
-            "aria-label": "Back from Settings to the workspace",
+            "aria-label": "Search",
             "data-slot": "sidebar-link",
-            href: options.backToWorkspaceHref,
+            title: "Search (⌘K)",
+            type: "button",
           })
           .class(
-            "flex h-8 w-full items-center gap-4 rounded-lg px-2 text-sm font-medium text-black transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-white dark:hover:bg-obsidian-900",
+            "flex h-7 w-full cursor-pointer items-center gap-x-2 rounded-md px-2 txt-compact-small-plus text-ui-fg-subtle transition-fg hover:bg-ui-bg-subtle-hover hover:text-ui-fg-base focus-visible:outline-none focus-visible:shadow-borders-focus",
           )
-          .on(
-            "click",
-            (event) => (isPlainPrimaryClick(event) ? options.onBackToWorkspace : undefined),
-            { preventDefault: true },
-          )
+          .on("click", shell.onOpenCommandPalette)
           .children(
-            pealIcon(h, pealIcons.arrowLeft, "h-[15px] w-[15px] shrink-0"),
-            h.span.class("truncate").children("Settings"),
+            pealIcon(h, pealIcons.search, "size-[15px] shrink-0 text-ui-fg-muted"),
+            h.span.class("min-w-0 flex-1 truncate text-left").children("Search"),
+            pealKbd(h, { keys: "⌘K" }),
           ),
       ),
-    options.sidebarMode === "workspace" &&
+    shell.sidebarMode === "workspace" &&
       renderWorkspaceSidebarContent(h, {
-        activeNav: options.activeNav,
-        navItems: options.navItems,
-        onNavigate: options.onNavigate,
+        activeNav: shell.activeNav,
+        navItems: shell.navItems,
+        onNavigate: shell.onNavigate,
       }),
-    options.sidebarMode === "settings" &&
+    shell.sidebarMode === "settings" &&
       renderSettingsSidebarContent(h, {
-        activeSettingsNav: options.activeSettingsNav,
-        items: options.settingsNavItems,
-        onNavigateSettings: options.onNavigateSettings,
+        activeSettingsNav: shell.activeSettingsNav,
+        items: shell.settingsNavItems,
+        onNavigateSettings: shell.onNavigateSettings,
       }),
-    h.div.class("shrink-0 p-2").children(
-      h.div.class("mb-2 border-b border-gray-200 pb-2 dark:border-obsidian-800").children(
+    h.div.class("shrink-0 bg-ui-bg-subtle").children(
+      renderDashedDivider(h),
+      h.div.class("space-y-1 p-3").children(
         renderExternalLink(h, {
           hintId: newTabHintId,
           href: "https://peal.social/docs",
@@ -494,143 +503,115 @@ const renderSidebarInner = <M, C extends View.Children<M>, A extends View.Childr
           label: "Source (AGPL-3.0)",
         }),
         h.span.attr("id", newTabHintId).class("sr-only").children("Opens in new tab"),
+        h.button
+          .attrs({
+            "aria-label": "Peal home",
+            "data-slot": "sidebar-link",
+            type: "button",
+          })
+          .class(
+            "flex h-7 w-full cursor-pointer items-center gap-x-2 rounded-md px-2 text-left transition-fg hover:bg-ui-bg-subtle-hover focus-visible:outline-none focus-visible:shadow-borders-focus",
+          )
+          .on("click", shell.onNavigate(options.homeNavId))
+          .children(
+            pealMarkSvg(h, { idPrefix: options.brandIdPrefix, size: 18 }),
+            h.span.class("txt-compact-xsmall-plus text-ui-fg-muted").children("Peal"),
+          ),
       ),
-      renderWorkspaceMenu(h, {
-        activeWorkspace: options.activeWorkspace,
-        onClosePopovers: options.onClosePopovers,
-        onCreateWorkspace: options.onCreateWorkspace,
-        onNavigateSettings: options.onNavigateSettings,
-        onSelectWorkspace: options.onSelectWorkspace,
-        onSignOut: options.onSignOut,
-        onToggleMenu: options.onToggleWorkspaceMenu,
-        open: options.workspaceMenuOpen,
-        workspaces: options.workspaces,
-      }),
     ),
   ];
 };
 
 const renderDesktopSidebar = <M, C extends View.Children<M>, A extends View.Children<M>>(
   h: Html.H<M>,
-  options: AppShellOptions<M, C, A>,
-  homeNavId: PealNavId,
+  options: { readonly homeNavId: PealNavId; readonly shell: AppShellOptions<M, C, A> },
 ) =>
   h.aside
     .attr(
       "aria-label",
-      options.sidebarMode === "settings" ? "Settings sidebar" : "Workspace sidebar",
+      options.shell.sidebarMode === "settings" ? "Settings sidebar" : "Workspace sidebar",
     )
     .class(
       cx(
-        "hidden w-56 lg:flex lg:h-full lg:shrink-0 lg:flex-col lg:pr-2 select-none",
-        options.workspaceMenuOpen ? "lg:z-40" : "lg:z-20",
+        "hidden w-[220px] shrink-0 border-r border-ui-border-base bg-ui-bg-subtle select-none lg:flex lg:h-full lg:flex-col",
+        options.shell.workspaceMenuOpen ? "lg:z-40" : "lg:z-20",
       ),
     )
-    .children(...renderSidebarInner(h, options, "shell-desktop-mark", homeNavId));
+    .children(
+      ...renderSidebarInner(h, {
+        brandIdPrefix: "shell-desktop-mark",
+        homeNavId: options.homeNavId,
+        shell: options.shell,
+      }),
+    );
 
-/** Ties the top bar's menu button to the drawer, which gives focus back to it on close. */
+/** Ties the topbar's menu button to the drawer, which gives focus back to it on close. */
 const mobileDrawerId = "shell-mobile-drawer";
 
 /** Navigation drawer below `lg`: a modal Dialog, so focus moves in, stays in, and returns. */
 const renderMobileDrawer = <M, C extends View.Children<M>, A extends View.Children<M>>(
   h: Html.H<M>,
-  options: AppShellOptions<M, C, A>,
-  homeNavId: PealNavId,
-) =>
-  Dialog(h, {
+  options: { readonly homeNavId: PealNavId; readonly shell: AppShellOptions<M, C, A> },
+) => {
+  const { shell } = options;
+
+  return Dialog(h, {
     key: "shell-mobile-drawer",
     onEmit: {
       // Escape or Back with the workspace menu open closes that menu and keeps the drawer.
       RequestedClose: () =>
-        options.workspaceMenuOpen ? options.onClosePopovers : options.onToggleMobileMenu,
+        shell.workspaceMenuOpen ? shell.onClosePopovers : shell.onToggleMobileMenu,
       RequestedOpen: () => undefined,
       Settled: () => undefined,
     },
-    props: { id: mobileDrawerId, modal: true, open: options.mobileMenuOpen },
+    props: { id: mobileDrawerId, modal: true, open: shell.mobileMenuOpen },
     view: (dialog) =>
-      dialog
-        .portal(h.div)
-        ?.children(
-          dialog.backdrop(
-            h.div.class("fixed inset-0 z-40 bg-black/60 backdrop-blur-[1px] lg:hidden"),
-          ),
-          dialog
-            .popup(
-              h.div
-                .attr("aria-label", "Mobile navigation")
-                .class(
-                  "fixed inset-y-0 left-0 z-50 flex w-72 max-w-[84vw] flex-col border-r border-gray-200 bg-gray-100 shadow-xl focus:outline-none lg:hidden dark:border-obsidian-800 dark:bg-obsidian-950",
-                ),
-            )
-            .children(
-              options.workspaceMenuOpen &&
-                h.div
-                  .attrs({ "aria-hidden": "true" })
-                  .class("fixed inset-0 z-40 bg-transparent")
-                  .on("click", options.onClosePopovers),
-              ...renderSidebarInner(
-                h,
-                options,
-                "shell-drawer-mark",
-                homeNavId,
-                options.onToggleMobileMenu,
+      dialog.portal(h.div)?.children(
+        dialog.backdrop(h.div.class("fixed inset-0 z-40 bg-ui-bg-overlay lg:hidden")),
+        dialog
+          .popup(
+            h.div
+              .attrs({
+                "aria-label": "Mobile navigation",
+                "data-viewport-cap": "drawer-panel",
+              })
+              .class(
+                "fixed inset-y-2 left-2 z-50 flex w-76 max-w-[304px] flex-col overflow-hidden rounded-lg border border-ui-border-base bg-ui-bg-subtle shadow-elevation-modal focus:outline-none lg:hidden",
               ),
-            ),
-        ) ?? h.text(""),
+          )
+          .children(
+            shell.workspaceMenuOpen &&
+              h.div
+                .attrs({ "aria-hidden": "true" })
+                .class("fixed inset-0 z-40 bg-transparent")
+                .on("click", shell.onClosePopovers),
+            ...renderSidebarInner(h, {
+              brandIdPrefix: "shell-drawer-mark",
+              homeNavId: options.homeNavId,
+              onCloseMobileMenu: shell.onToggleMobileMenu,
+              shell,
+            }),
+          ),
+      ) ?? h.text(""),
   });
+};
 
-const renderMobileTopBar = <M, C extends View.Children<M>, A extends View.Children<M>>(
+const renderTopBar = <M, C extends View.Children<M>, A extends View.Children<M>>(
   h: Html.H<M>,
-  options: AppShellOptions<M, C, A>,
-  expiring: number,
-) =>
-  h.div
+  options: { readonly expiring: number; readonly shell: AppShellOptions<M, C, A> },
+) => {
+  const { expiring, shell } = options;
+  const contextParent = shell.sidebarMode === "settings" ? "Settings" : shell.activeWorkspace.name;
+
+  return h.div
     .class(
-      "sticky top-0 z-20 flex h-14 w-full shrink-0 items-center justify-between gap-2 bg-gray-50 px-4 lg:hidden dark:bg-obsidian-900",
+      "flex h-[52px] w-full shrink-0 items-center justify-between gap-3 border-b border-ui-border-base bg-ui-bg-subtle px-4 lg:px-6",
     )
     .children(
-      h.div
-        .class("flex min-w-0 flex-1 items-center gap-2.5")
-        .children(pealMarkSvg(h, { idPrefix: "shell-mobile-mark", size: 28 })),
-      h.div.class("flex shrink-0 items-center gap-1").children(
-        expiring > 0 &&
-          options.onOpenConnectionsHealth !== undefined &&
-          h.button
-            .attrs({
-              "aria-label": connectionAlertsLabel(expiring),
-              "data-slot": "icon-button",
-              type: "button",
-            })
-            .class(
-              "relative inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-600 hover:bg-gray-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-300 dark:hover:bg-obsidian-800 cursor-pointer",
-            )
-            .on("click", options.onOpenConnectionsHealth)
-            .children(
-              h.span
-                .attr("aria-hidden", "true")
-                .class("relative inline-flex")
-                .children(
-                  pealIcon(h, pealIcons.bell, "h-4 w-4"),
-                  h.span.class(
-                    "absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-gray-50 dark:ring-obsidian-900",
-                  ),
-                ),
-            ),
-        options.onOpenCommandPalette !== undefined &&
-          h.button
-            .attrs({
-              "aria-label": "Search",
-              "data-slot": "icon-button",
-              type: "button",
-            })
-            .class(
-              "inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-600 hover:bg-gray-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-300 dark:hover:bg-obsidian-800 cursor-pointer",
-            )
-            .on("click", options.onOpenCommandPalette)
-            .children(pealIcon(h, pealIcons.search, "h-4 w-4")),
+      h.div.class("flex min-w-0 items-center gap-x-2").children(
         DialogTrigger(h, {
-          onPress: options.onToggleMobileMenu,
-          props: { open: options.mobileMenuOpen, popupId: mobileDrawerId },
+          onPress: shell.onToggleMobileMenu,
+          props: { open: shell.mobileMenuOpen, popupId: mobileDrawerId },
         })
           .attrs({
             "aria-label": "Open navigation menu",
@@ -638,11 +619,63 @@ const renderMobileTopBar = <M, C extends View.Children<M>, A extends View.Childr
             type: "button",
           })
           .class(
-            "inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-700 hover:bg-gray-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-200 dark:hover:bg-obsidian-800 cursor-pointer",
+            "inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-ui-fg-subtle transition-fg hover:bg-ui-bg-subtle-hover hover:text-ui-fg-base focus-visible:outline-none focus-visible:shadow-borders-focus lg:hidden",
           )
-          .children(pealIcon(h, pealIcons.panelLeft, "h-4.5 w-4.5")),
+          .children(pealIcon(h, pealIcons.panelLeft, "size-[15px]")),
+        h.span
+          .class("inline-flex shrink-0 items-center lg:hidden")
+          .children(pealMarkSvg(h, { idPrefix: "shell-mobile-mark", size: 20 })),
+        h.div
+          .class("flex min-w-0 items-center gap-x-1.5 txt-compact-small-plus text-ui-fg-muted")
+          .children(
+            h.span.class("hidden truncate sm:inline").children(contextParent),
+            pealIcon(
+              h,
+              pealIcons.chevronRight,
+              "hidden size-3.5 shrink-0 text-ui-fg-disabled sm:inline-block",
+            ),
+            h.span.class("truncate text-ui-fg-base").children(shell.pageTitle),
+          ),
+      ),
+      h.div.class("flex shrink-0 items-center gap-1.5").children(
+        expiring > 0 &&
+          shell.onOpenConnectionsHealth !== undefined &&
+          h.button
+            .attrs({
+              "aria-label": connectionAlertsLabel(expiring),
+              "data-slot": "icon-button",
+              type: "button",
+            })
+            .class(
+              "relative inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-ui-fg-subtle transition-fg hover:bg-ui-bg-subtle-hover hover:text-ui-fg-base focus-visible:outline-none focus-visible:shadow-borders-focus",
+            )
+            .on("click", shell.onOpenConnectionsHealth)
+            .children(
+              h.span
+                .attr("aria-hidden", "true")
+                .class("relative inline-flex")
+                .children(
+                  pealIcon(h, pealIcons.bell, "size-[15px]"),
+                  h.span.class(
+                    "absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-ui-bg-subtle",
+                  ),
+                ),
+            ),
+        shell.onOpenCommandPalette !== undefined &&
+          h.button
+            .attrs({
+              "aria-label": "Search",
+              "data-slot": "icon-button",
+              type: "button",
+            })
+            .class(
+              "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-ui-fg-subtle transition-fg hover:bg-ui-bg-subtle-hover hover:text-ui-fg-base focus-visible:outline-none focus-visible:shadow-borders-focus lg:hidden",
+            )
+            .on("click", shell.onOpenCommandPalette)
+            .children(pealIcon(h, pealIcons.search, "size-[15px]")),
       ),
     );
+};
 
 const renderMainCanvas = <M, C extends View.Children<M>, A extends View.Children<M>>(
   h: Html.H<M>,
@@ -655,35 +688,36 @@ const renderMainCanvas = <M, C extends View.Children<M>, A extends View.Children
   return h.main
     .key(`shell-canvas-${options.activeSettingsNav ?? options.activeNav}-${options.pageTitle}`)
     .class(
-      "relative flex min-h-0 min-w-0 flex-1 flex-col items-center bg-white lg:overflow-y-auto lg:rounded-2xl lg:border lg:border-gray-200 lg:shadow-xs dark:bg-obsidian-900 dark:lg:border-obsidian-800",
+      "relative flex min-h-0 min-w-0 flex-1 flex-col items-center overflow-y-auto bg-ui-bg-subtle",
     )
     .children(
       h.div
         .class(
           cx(
-            "flex w-full flex-1 flex-col gap-8 px-4 pt-8 pb-20 sm:pb-8 md:px-8",
-            options.narrow === true ? "max-w-208" : "max-w-7xl",
+            "flex w-full flex-1 flex-col gap-y-4 px-4 py-4 pb-20 sm:pb-6 lg:px-6",
+            options.narrow === true ? "max-w-[820px]" : "max-w-[1440px]",
           ),
         )
         .children(
           h.header
-            .class("flex min-h-10 flex-wrap items-center justify-between gap-x-4 gap-y-3")
+            .class("flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2")
             .children(
               h.h1
-                .class("min-w-0 text-2xl font-medium text-balance text-gray-950 dark:text-white")
+                .class("h1-core min-w-0 text-balance text-ui-fg-base focus:outline-none")
                 .children(options.pageTitle),
               hasHeaderActions &&
                 options.headerActions !== undefined &&
                 h.div.class("flex flex-wrap items-center gap-2").children(options.headerActions),
             ),
-          h.div.class("flex min-w-0 flex-1 flex-col gap-6").children(options.children),
+          h.div.class("flex min-w-0 flex-1 flex-col gap-y-3").children(options.children),
         ),
     );
 };
 
 /**
- * Dashboard shell: a gray frame, a 224px sidebar, and the page on a rounded white canvas.
- * Below `lg` the sidebar moves into a drawer behind a top bar.
+ * Dashboard shell built on Medusa Admin's two-pane layout: a 220px subtle sidebar
+ * separated by a hairline border from the unified topbar and scrolling canvas.
+ * Below `lg` the sidebar moves into a floating modal drawer behind the topbar trigger.
  */
 export const appShell = <M, C extends View.Children<M> = [], A extends View.Children<M> = []>(
   h: Html.H<M>,
@@ -696,7 +730,7 @@ export const appShell = <M, C extends View.Children<M> = [], A extends View.Chil
 
   return h.div
     .class(
-      "relative flex min-h-screen w-full flex-col bg-white text-foreground md:bg-gray-100 lg:h-screen lg:flex-row lg:overflow-hidden lg:p-2 dark:bg-obsidian-950",
+      "relative flex min-h-screen w-full flex-col bg-ui-bg-subtle text-ui-fg-base lg:h-screen lg:flex-row lg:overflow-hidden",
     )
     .children(
       options.workspaceMenuOpen &&
@@ -704,9 +738,10 @@ export const appShell = <M, C extends View.Children<M> = [], A extends View.Chil
           .attrs({ "aria-hidden": "true" })
           .class("fixed inset-0 z-30 bg-transparent")
           .on("click", options.onClosePopovers),
-      renderDesktopSidebar(h, options, homeNavId),
-      renderMobileDrawer(h, options, homeNavId),
-      renderMobileTopBar(h, options, expiring),
-      renderMainCanvas(h, options),
+      renderDesktopSidebar(h, { homeNavId, shell: options }),
+      renderMobileDrawer(h, { homeNavId, shell: options }),
+      h.div
+        .class("flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden")
+        .children(renderTopBar(h, { expiring, shell: options }), renderMainCanvas(h, options)),
     );
 };

@@ -51,7 +51,7 @@ interface AuthViewOptions<M> {
 const renderGoogleIcon = <M>(h: Html.H<M>) =>
   h.svg
     .attrs({ "aria-hidden": "true", fill: "none", viewBox: "0 0 18 18" })
-    .class("h-5 w-5 shrink-0")
+    .class("h-4 w-4 shrink-0")
     .children(
       h.path.attrs({
         d: "M17.64 9.205c0-.639-.057-1.252-.164-1.841H9v3.481h4.844a4.14 4.14 0 0 1-1.796 2.716v2.259h2.908c1.702-1.567 2.684-3.875 2.684-6.615Z",
@@ -122,6 +122,9 @@ const authSubmitLabel = (options: AuthViewOptions<unknown>): string => {
   return isSignup ? "Create account" : "Sign in with email";
 };
 
+const medusaInputBaseClass =
+  "h-8 rounded-md bg-ui-bg-field-component hover:bg-ui-bg-field-component-hover px-2.5 txt-compact-small text-ui-fg-base placeholder:text-ui-fg-muted shadow-borders-base transition-fg focus-visible:shadow-borders-interactive-with-active outline-hidden";
+
 const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
   h.form
     .class("space-y-4")
@@ -130,7 +133,7 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
       h.div.class("space-y-1.5").children(
         h.label
           .attr("for", "auth-2fa-code")
-          .class("block text-xs font-medium text-gray-700 dark:text-obsidian-300")
+          .class("block txt-compact-xsmall-plus text-ui-fg-subtle")
           .children(options.twoFactorUseBackup ? "Recovery code" : "Authenticator code"),
         h.input
           .attrs({
@@ -143,9 +146,7 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
             spellcheck: "false",
             type: "text",
           })
-          .class(
-            "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 font-mono text-sm tracking-wider text-gray-950 placeholder:text-gray-500 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white",
-          )
+          .class(cx(medusaInputBaseClass, "w-full font-mono tracking-wider"))
           .value(options.twoFactorCode)
           .on("input", ({ value }) => options.onChangeTwoFactorCode(value)),
       ),
@@ -156,7 +157,7 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
           type: "button",
         })
         .class(
-          "flex items-center gap-2 rounded text-left text-xs text-gray-700 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-blue-500/15 dark:text-obsidian-300 cursor-pointer pointer-coarse:-my-3 pointer-coarse:min-h-11",
+          "flex items-center gap-2 rounded-md text-left txt-compact-xsmall text-ui-fg-subtle transition-fg focus-visible:outline-hidden focus-visible:shadow-borders-focus cursor-pointer pointer-coarse:-my-3 pointer-coarse:min-h-11",
         )
         .on("click", options.onToggleTwoFactorTrustDevice)
         .children(
@@ -164,10 +165,10 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
             .attrs({ "aria-hidden": "true", "data-slot": "checkbox" })
             .class(
               cx(
-                "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-semibold",
+                "inline-flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-[3px] text-[10px] font-semibold transition-fg",
                 options.twoFactorTrustDevice
-                  ? "border-[#415eee] bg-[#415eee] text-white"
-                  : "border-gray-300 bg-white text-transparent dark:border-obsidian-700 dark:bg-obsidian-900",
+                  ? "bg-ui-bg-interactive text-ui-fg-on-color shadow-borders-interactive-with-shadow"
+                  : "bg-ui-bg-base text-transparent shadow-borders-base",
               ),
             )
             .children("✓"),
@@ -182,11 +183,11 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
         type: "submit",
         variant: "primary",
       }),
-      h.div.class("flex items-center justify-between pt-1 text-xs").children(
+      h.div.class("flex items-center justify-between pt-1 txt-compact-xsmall").children(
         h.button
           .attr("type", "button")
           .class(
-            "text-gray-500 transition-colors hover:text-gray-950 dark:text-obsidian-400 dark:hover:text-white cursor-pointer pointer-coarse:-my-3 pointer-coarse:min-h-11",
+            "rounded-sm text-ui-fg-subtle transition-fg hover:text-ui-fg-base focus-visible:outline-hidden focus-visible:shadow-borders-focus cursor-pointer pointer-coarse:-my-3 pointer-coarse:min-h-11",
           )
           .on("click", options.onToggleTwoFactorBackup)
           .children(
@@ -195,27 +196,20 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
         h.button
           .attr("type", "button")
           .class(
-            "text-gray-500 transition-colors hover:text-gray-950 dark:text-obsidian-400 dark:hover:text-white cursor-pointer pointer-coarse:-my-3 pointer-coarse:min-h-11",
+            "rounded-sm text-ui-fg-subtle transition-fg hover:text-ui-fg-base focus-visible:outline-hidden focus-visible:shadow-borders-focus cursor-pointer pointer-coarse:-my-3 pointer-coarse:min-h-11",
           )
           .on("click", options.onCancelTwoFactor)
           .children("Back to sign in"),
       ),
     );
 
-const oauthPillClass = (featured: boolean): string =>
-  cx(
-    "relative flex h-10 w-full items-center justify-center gap-2.5 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring cursor-pointer disabled:cursor-not-allowed disabled:opacity-50",
-    featured
-      ? "bg-gray-950 text-white hover:bg-gray-800 dark:bg-white dark:text-gray-950 dark:hover:bg-gray-100"
-      : "border border-gray-200 bg-gray-100 text-gray-900 hover:bg-gray-200/80 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-white dark:hover:bg-obsidian-700",
-  );
+const oauthButtonClass =
+  "relative flex h-8 w-full items-center justify-center gap-2 rounded-md bg-ui-button-neutral px-3 txt-compact-small-plus text-ui-fg-base shadow-buttons-neutral transition-fg hover:bg-ui-button-neutral-hover focus-visible:outline-hidden focus-visible:shadow-buttons-neutral-focus cursor-pointer disabled:cursor-not-allowed disabled:opacity-50";
 
 const renderProviderStack = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
-  const googleFeatured = options.googleEnabled;
-  const githubFeatured = options.githubEnabled && !options.googleEnabled;
   const verb = options.mode === "signup" ? "Sign up" : "Sign in";
 
-  return h.div.class("space-y-2.5").children(
+  return h.div.class("space-y-2").children(
     options.googleEnabled &&
       h.div.class("relative").children(
         h.button
@@ -223,7 +217,7 @@ const renderProviderStack = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
             ...(options.authSubmitting ? { disabled: "" } : {}),
             type: "button",
           })
-          .class(oauthPillClass(googleFeatured))
+          .class(oauthButtonClass)
           .on("click", options.onStartSocialAuth("google"))
           .children(renderGoogleIcon(h), h.span.children(`${verb} with Google`)),
       ),
@@ -235,7 +229,7 @@ const renderProviderStack = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
             ...(options.authSubmitting ? { disabled: "" } : {}),
             type: "button",
           })
-          .class(oauthPillClass(githubFeatured))
+          .class(oauthButtonClass)
           .on("click", options.onStartSocialAuth("github"))
           .children(renderGitHubIcon(h), h.span.children(`${verb} with GitHub`)),
       ),
@@ -245,9 +239,9 @@ const renderProviderStack = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
 const renderSsoForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
   h.details.class("group").children(
     h.summary
-      .class(cx(oauthPillClass(false), "list-none [&::-webkit-details-marker]:hidden"))
+      .class(cx(oauthButtonClass, "list-none [&::-webkit-details-marker]:hidden"))
       .children(
-        pealIcon(h, pealIcons.lock, "h-3.5 w-3.5 shrink-0 opacity-80"),
+        pealIcon(h, pealIcons.lock, "h-3.5 w-3.5 shrink-0 text-ui-fg-muted"),
         h.span.children("Continue with SSO"),
       ),
     h.form
@@ -264,9 +258,7 @@ const renderSsoForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
             spellcheck: "false",
             type: "text",
           })
-          .class(
-            "h-10 min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-500 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-400",
-          )
+          .class(cx(medusaInputBaseClass, "min-w-0 flex-1"))
           .value(options.authSamlDomain)
           .on("input", ({ value }) => options.onChangeSamlDomain(value)),
         pealButton(h, {
@@ -281,7 +273,6 @@ const renderSsoForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
 
 const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
   const isSignup = options.mode === "signup";
-  const hasSocialOAuth = options.googleEnabled || options.githubEnabled;
   const emailDisabled =
     options.authSubmitting ||
     options.authEmail.trim().length === 0 ||
@@ -302,9 +293,7 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
               placeholder: "Full name",
               type: "text",
             })
-            .class(
-              "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-500 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-400",
-            )
+            .class(cx(medusaInputBaseClass, "w-full"))
             .value(options.authName)
             .on("input", ({ value }) => options.onChangeName(value)),
         ),
@@ -318,9 +307,7 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
             placeholder: "Email",
             type: "email",
           })
-          .class(
-            "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-500 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-400",
-          )
+          .class(cx(medusaInputBaseClass, "w-full"))
           .value(options.authEmail)
           .on("input", ({ value }) => options.onChangeEmail(value)),
       ),
@@ -334,9 +321,7 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
             placeholder: "Password",
             type: "password",
           })
-          .class(
-            "h-10 w-full rounded-xl border border-gray-200 bg-white px-3.5 text-sm text-gray-950 placeholder:text-gray-500 focus:border-[#415eee] focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-900 dark:text-white dark:placeholder:text-obsidian-400",
-          )
+          .class(cx(medusaInputBaseClass, "w-full"))
           .value(options.authPassword)
           .on("input", ({ value }) => options.onChangePassword(value)),
       ),
@@ -347,7 +332,7 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
           disabled: emailDisabled,
           size: "lg",
           type: "submit",
-          variant: hasSocialOAuth ? "secondary" : "primary",
+          variant: "primary",
         }),
       ),
     );
@@ -375,20 +360,20 @@ const renderTermsConsent = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
       })
       .class(
         cx(
-          "mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-blue-500/15 cursor-pointer",
+          "mt-0.5 inline-flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-[3px] text-[10px] font-semibold transition-fg focus-visible:outline-hidden focus-visible:shadow-borders-focus cursor-pointer",
           accepted
-            ? "border-[#415eee] bg-[#415eee] text-white"
-            : "border-gray-300 bg-white text-transparent dark:border-obsidian-700 dark:bg-obsidian-900",
+            ? "bg-ui-bg-interactive text-ui-fg-on-color shadow-borders-interactive-with-shadow"
+            : "bg-ui-bg-base text-transparent shadow-borders-base",
         ),
       );
 
     return h.div
       .class(
         cx(
-          "flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-xs leading-relaxed text-gray-600 dark:text-obsidian-300",
+          "flex items-start gap-2.5 rounded-lg border px-3 py-2.5 txt-xsmall text-ui-fg-subtle",
           options.authError !== null && !accepted
-            ? "border-red-300 bg-red-50/50 dark:border-red-900/60 dark:bg-red-950/20"
-            : "border-gray-200 bg-gray-50/60 dark:border-obsidian-800 dark:bg-obsidian-900/50",
+            ? "border-ui-tag-red-border bg-ui-bg-base"
+            : "border-ui-border-base bg-ui-bg-base",
         ),
       )
       .children(
@@ -409,10 +394,10 @@ const renderTermsConsent = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
                 target: "_blank",
               })
               .class(
-                "font-medium text-gray-900 underline underline-offset-2 transition-colors hover:text-[#415eee] dark:text-white dark:hover:text-blue-300 pointer-coarse:py-2.5",
+                "font-medium text-ui-fg-base underline underline-offset-2 transition-fg hover:text-ui-fg-interactive pointer-coarse:py-2.5",
               )
               .children("Terms of Service"),
-            h.span.attr("aria-hidden", "true").class("text-gray-400").children("·"),
+            h.span.attr("aria-hidden", "true").class("text-ui-fg-muted").children("·"),
             h.a
               .attrs({
                 href: PEAL_PRIVACY_URL,
@@ -420,7 +405,7 @@ const renderTermsConsent = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
                 target: "_blank",
               })
               .class(
-                "font-medium text-gray-900 underline underline-offset-2 transition-colors hover:text-[#415eee] dark:text-white dark:hover:text-blue-300 pointer-coarse:py-2.5",
+                "font-medium text-ui-fg-base underline underline-offset-2 transition-fg hover:text-ui-fg-interactive pointer-coarse:py-2.5",
               )
               .children("Privacy Policy"),
           ),
@@ -429,20 +414,20 @@ const renderTermsConsent = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
   }
 
   return h.p
-    .class("pt-1 text-center text-xs leading-relaxed text-gray-500 dark:text-obsidian-400")
+    .class("pt-1 text-center txt-xsmall text-ui-fg-muted")
     .children(
       "By continuing, you agree to our ",
       h.a
         .attrs({ href: PEAL_TERMS_URL, rel: "noopener noreferrer", target: "_blank" })
         .class(
-          "text-gray-700 underline-offset-4 transition-colors hover:text-gray-950 hover:underline dark:text-obsidian-300 dark:hover:text-white",
+          "text-ui-fg-subtle underline-offset-4 transition-fg hover:text-ui-fg-base hover:underline",
         )
         .children("Terms of Service"),
       " and acknowledge our ",
       h.a
         .attrs({ href: PEAL_PRIVACY_URL, rel: "noopener noreferrer", target: "_blank" })
         .class(
-          "text-gray-700 underline-offset-4 transition-colors hover:text-gray-950 hover:underline dark:text-obsidian-300 dark:hover:text-white",
+          "text-ui-fg-subtle underline-offset-4 transition-fg hover:text-ui-fg-base hover:underline",
         )
         .children("Privacy Policy"),
       ".",
@@ -462,39 +447,36 @@ export const authScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
   const awaitingConfirmation = isAwaitingConfirmation(options);
 
   return h.main
-    .class(
-      "grid min-h-dvh grid-cols-1 bg-white text-gray-950 lg:grid-cols-2 dark:bg-obsidian-950 dark:text-white",
-    )
+    .class("grid min-h-dvh grid-cols-1 bg-ui-bg-subtle text-ui-fg-base lg:grid-cols-2")
     .children(
       h.div
         .class("flex min-h-dvh flex-col justify-between px-6 py-8 sm:px-12 lg:px-16 lg:py-10")
         .children(
           h.header
-            .class("flex items-center gap-2.5")
+            .class("flex items-center gap-3")
             .children(
-              pealMarkSvg(h, { idPrefix: "auth-mark", size: 26 }),
               h.span
-                .class("text-base font-semibold tracking-[-0.02em] text-gray-950 dark:text-white")
+                .class(
+                  "inline-flex h-12 w-12 items-center justify-center rounded-xl bg-ui-button-neutral shadow-buttons-neutral",
+                )
+                .children(pealMarkSvg(h, { idPrefix: "auth-mark", size: 26 })),
+              h.span
+                .class("txt-compact-large-plus tracking-[-0.02em] text-ui-fg-base")
                 .children("Peal"),
             ),
 
           h.div.class("mx-auto my-auto w-full max-w-[360px] py-10").children(
             h.div
-              .class("mb-7 space-y-2")
+              .class("mb-7 space-y-1.5")
               .children(
-                h.h1
-                  .class("text-2xl font-medium tracking-[-0.02em] text-gray-950 dark:text-white")
-                  .children(authHeading(options)),
-                subtitle !== null &&
-                  h.p
-                    .class("text-sm leading-relaxed text-gray-500 dark:text-obsidian-400")
-                    .children(subtitle),
+                h.h1.class("h1-core text-ui-fg-base").children(authHeading(options)),
+                subtitle !== null && h.p.class("txt-small text-ui-fg-subtle").children(subtitle),
               ),
             options.authError !== null &&
               h.div
                 .attr("role", "alert")
                 .class(
-                  "mb-5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300",
+                  "mb-5 rounded-lg border border-ui-tag-red-border bg-ui-bg-base p-3 txt-small text-ui-fg-error",
                 )
                 .children(options.authError),
             !awaitingConfirmation &&
@@ -503,7 +485,7 @@ export const authScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
               h.div
                 .attr("role", "status")
                 .class(
-                  "mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300",
+                  "mb-5 rounded-lg border border-ui-tag-green-border bg-ui-bg-base p-3 txt-small text-ui-tag-green-text",
                 )
                 .children(options.authNotice),
             awaitingConfirmation &&
@@ -524,11 +506,9 @@ export const authScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
                         h.div
                           .class("flex items-center gap-3")
                           .children(
-                            h.div.class("h-px flex-1 bg-gray-200 dark:bg-obsidian-800"),
-                            h.span
-                              .class("text-xs text-gray-500 dark:text-obsidian-400")
-                              .children("or"),
-                            h.div.class("h-px flex-1 bg-gray-200 dark:bg-obsidian-800"),
+                            h.div.class("h-px flex-1 bg-ui-border-base"),
+                            h.span.class("txt-compact-xsmall text-ui-fg-muted").children("or"),
+                            h.div.class("h-px flex-1 bg-ui-border-base"),
                           ),
                       renderEmailAuthForm(h, options),
                       renderSsoForm(h, options),
@@ -537,12 +517,12 @@ export const authScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
           ),
 
           h.footer
-            .class("flex flex-wrap items-center gap-5 text-xs text-gray-500 dark:text-obsidian-400")
+            .class("flex flex-wrap items-center gap-5 txt-compact-xsmall text-ui-fg-subtle")
             .children(
               h.button
                 .attr("type", "button")
                 .class(
-                  "transition-colors hover:text-gray-950 dark:hover:text-white cursor-pointer pointer-coarse:-my-3 pointer-coarse:min-h-11",
+                  "rounded-sm transition-fg hover:text-ui-fg-base focus-visible:outline-hidden focus-visible:shadow-borders-focus cursor-pointer pointer-coarse:-my-3 pointer-coarse:min-h-11",
                 )
                 .on("click", options.onNavigateMode(isSignup ? "login" : "signup"))
                 .children(
@@ -551,7 +531,7 @@ export const authScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
               h.button
                 .attr("type", "button")
                 .class(
-                  "inline-flex items-center gap-1 transition-colors hover:text-gray-950 dark:hover:text-white cursor-pointer pointer-coarse:-my-3 pointer-coarse:min-h-11",
+                  "inline-flex items-center gap-1 rounded-sm transition-fg hover:text-ui-fg-base focus-visible:outline-hidden focus-visible:shadow-borders-focus cursor-pointer pointer-coarse:-my-3 pointer-coarse:min-h-11",
                 )
                 .on("click", options.onContinueDemo)
                 .children("Interactive demo", pealIcon(h, pealIcons.chevronRight, "h-3 w-3")),
@@ -604,29 +584,29 @@ const consentFact = <M>(
     .key(label)
     .class("flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3")
     .children(
-      h.dt.class("text-gray-500 dark:text-obsidian-400").children(label),
+      h.dt.class("txt-compact-small text-ui-fg-subtle").children(label),
       h.dd
         .class(
           mono
-            ? "min-w-0 font-mono text-xs break-all text-gray-950 dark:text-white"
-            : "min-w-0 break-all text-gray-950 dark:text-white",
+            ? "min-w-0 font-mono txt-compact-xsmall break-all text-ui-fg-base"
+            : "min-w-0 txt-compact-small break-all text-ui-fg-base",
         )
         .children(value),
     );
 
 const consentListClass =
-  "divide-y divide-gray-200 rounded-2xl border border-gray-200 bg-white text-sm dark:divide-obsidian-700 dark:border-obsidian-700 dark:bg-obsidian-900";
+  "divide-y divide-ui-border-base rounded-lg border border-ui-border-base bg-ui-bg-base txt-small";
 
 const renderOAuthScopeList = <M>(h: Html.H<M>, scopes: readonly string[]) =>
   Array.isReadonlyArrayNonEmpty(scopes) &&
   h.section.class("space-y-3").children(
-    h.h2.class("text-sm text-gray-950 dark:text-white").children("The app will be able to"),
+    h.h2.class("txt-compact-small-plus text-ui-fg-base").children("The app will be able to"),
     h.ul.class(consentListClass).children(
       scopes.map((scope) =>
         h.li
           .key(scope)
           .attr("title", scope)
-          .class("px-4 py-3 text-gray-950 dark:text-white")
+          .class("px-4 py-3 text-ui-fg-base")
           .children(scopeDescriptions.get(scope) ?? scope),
       ),
     ),
@@ -643,7 +623,7 @@ const renderOAuthWorkspaceSelector = <M>(h: Html.H<M>, options: OAuthConsentView
         h.a
           .attr("href", "/onboarding/welcome")
           .class(
-            "inline-flex h-8 items-center justify-center rounded-full border border-black/4 bg-gray-100 px-3 text-xs font-medium text-black transition-colors hover:bg-gray-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none dark:border-white/5 dark:bg-obsidian-700 dark:text-white dark:hover:bg-obsidian-600",
+            "inline-flex h-8 items-center justify-center rounded-md bg-ui-button-neutral px-3 txt-compact-small-plus text-ui-fg-base shadow-buttons-neutral transition-fg hover:bg-ui-button-neutral-hover focus-visible:outline-hidden focus-visible:shadow-buttons-neutral-focus",
           )
           .children("Create a workspace"),
       ],
@@ -667,7 +647,7 @@ const renderOAuthWorkspaceSelector = <M>(h: Html.H<M>, options: OAuthConsentView
     }),
     h.p
       .attr("id", "oauth-consent-workspace-hint")
-      .class("text-xs text-gray-500 dark:text-obsidian-400")
+      .class("txt-xsmall text-ui-fg-subtle")
       .children("The app can use only this one. Revoke access any time in Account > Security."),
   );
 };
@@ -687,7 +667,7 @@ export const oAuthConsentView = <M>(h: Html.H<M>, options: OAuthConsentViewOptio
       isLoading &&
         h.p
           .attrs({ "aria-live": "polite", role: "status" })
-          .class("text-sm text-gray-500 dark:text-obsidian-400")
+          .class("txt-small text-ui-fg-subtle")
           .children("Loading the request…"),
       details?.selfRegistered === true &&
         pealCallout(h, {
@@ -750,9 +730,7 @@ const inviteLegalLink = <M>(
 ) =>
   h.a
     .attrs({ href, rel: "noopener noreferrer", target: "_blank" })
-    .class(
-      "text-gray-700 underline underline-offset-4 transition-colors hover:text-gray-950 dark:text-obsidian-300 dark:hover:text-white",
-    )
+    .class("text-ui-fg-subtle underline underline-offset-4 transition-fg hover:text-ui-fg-base")
     .children(label);
 
 /**

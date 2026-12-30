@@ -83,7 +83,7 @@ export const planDisplayName: Readonly<Record<PlanTier, string>> = {
 const workspaceLogoPresets: readonly { readonly color: string; readonly label: string }[] = [
   { color: "bg-[#415eee]", label: "Peal Blue" },
   { color: "bg-[#9278f5]", label: "Lavender" },
-  { color: "bg-zinc-900", label: "Obsidian" },
+  { color: "bg-[#18181b]", label: "Obsidian" },
   { color: "bg-emerald-600", label: "Emerald" },
   { color: "bg-amber-700", label: "Amber" },
 ];
@@ -276,10 +276,10 @@ export const workspaceGeneralSettingsView = <M>(
                     })
                     .class(
                       cx(
-                        "h-6 w-6 cursor-pointer rounded-full dark:border dark:border-white/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background pointer-coarse:h-8 pointer-coarse:w-8",
+                        "transition-fg h-6 w-6 cursor-pointer rounded-md border border-ui-border-base shadow-borders-base focus-visible:outline-none focus-visible:shadow-borders-interactive-with-focus pointer-coarse:h-8 pointer-coarse:w-8",
                         preset.color,
                         selected &&
-                          "ring-2 ring-black ring-offset-2 ring-offset-background dark:ring-white",
+                          "shadow-borders-interactive-with-focus ring-2 ring-ui-border-interactive ring-offset-2 ring-offset-ui-bg-base",
                       ),
                     )
                     .on("click", options.onChangeLogoColorDraft(preset.color));
@@ -741,7 +741,7 @@ export const workspaceConnectionsSettingsView = <M>(
     }),
     renderConnectLinksCard(h, options),
     workspace.connections.some((connection) => connection.platform === "youtube") &&
-      h.p.class("text-sm text-gray-500 dark:text-obsidian-400").children(
+      h.p.class("txt-small text-ui-fg-subtle").children(
         "You can also end Peal's access to YouTube in your ",
         h.a
           .attrs({
@@ -749,7 +749,7 @@ export const workspaceConnectionsSettingsView = <M>(
             rel: "noopener noreferrer",
             target: "_blank",
           })
-          .class("underline underline-offset-4 hover:text-black dark:hover:text-white")
+          .class("transition-fg underline underline-offset-4 hover:text-ui-fg-base")
           .children("Google permissions"),
         ".",
       ),
@@ -780,7 +780,7 @@ const renderPersonAvatar = <M>(h: Html.H<M>, name: string) =>
   h.span
     .attr("aria-hidden", "true")
     .class(
-      "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-gray-200 bg-gray-50 text-xs text-gray-700 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-200",
+      "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-ui-border-base bg-ui-bg-subtle txt-compact-xsmall-plus text-ui-fg-base",
     )
     .children(initialsOf(name));
 
@@ -801,13 +801,14 @@ const renderMemberRow = <M>(
           h.div
             .class("min-w-0")
             .children(
-              h.p.class("truncate font-medium text-gray-950 dark:text-white").children(member.name),
-              h.p.class("truncate text-gray-500 dark:text-obsidian-400").children(member.email),
+              h.p.class("txt-compact-small-plus truncate text-ui-fg-base").children(member.name),
+              h.p.class("txt-compact-small truncate text-ui-fg-subtle").children(member.email),
             ),
         ),
       isSoleOwner
         ? h.span
             .attr("title", "A workspace needs at least one owner")
+            .class("txt-compact-small text-ui-fg-subtle")
             .children(memberRoleLabels[member.role])
         : pealSelect(h, {
             hideLabel: true,
@@ -1092,7 +1093,7 @@ const renderByoXAppSection = <M>(h: Html.H<M>, options: WorkspaceBillingViewOpti
   return settingsDisclosure(h, {
     children: [
       h.p
-        .class("max-w-prose text-sm text-gray-500 dark:text-obsidian-400")
+        .class("txt-small max-w-prose text-ui-fg-subtle")
         .children(
           "Posts go out through your X developer account, with links and without a Peal limit. X bills you directly.",
         ),
@@ -1127,6 +1128,18 @@ const renderByoXAppSection = <M>(h: Html.H<M>, options: WorkspaceBillingViewOpti
   });
 };
 
+const usageBarFillClass = (percent: number): string => {
+  if (percent >= 100) {
+    return "bg-red-500";
+  }
+
+  if (percent >= 80) {
+    return "bg-amber-500";
+  }
+
+  return "bg-ui-bg-interactive";
+};
+
 const renderUsageStat = <M>(
   h: Html.H<M>,
   stat: {
@@ -1137,18 +1150,20 @@ const renderUsageStat = <M>(
   },
 ) =>
   h.div
-    .class("text-sm")
+    .class("txt-small")
     .children(
-      h.p.class("text-gray-500 dark:text-obsidian-400").children(stat.label),
-      h.p.class("mt-1 text-2xl tabular-nums text-gray-950 dark:text-white").children(stat.value),
+      h.p.class("txt-compact-small text-ui-fg-subtle").children(stat.label),
+      h.p
+        .class("mt-1 text-2xl font-medium tracking-tight tabular-nums text-ui-fg-base")
+        .children(stat.value),
       h.div
-        .class("mt-3 h-1 w-full bg-gray-100 dark:bg-obsidian-800")
+        .class("mt-3 h-1.5 w-full overflow-hidden rounded-full bg-ui-bg-switch-off")
         .children(
           h.div
             .attr("style", `width:${String(stat.percent)}%`)
-            .class("h-full bg-black dark:bg-white"),
+            .class(cx("transition-fg h-full rounded-full", usageBarFillClass(stat.percent))),
         ),
-      h.p.class("mt-2 tabular-nums text-gray-500 dark:text-obsidian-400").children(stat.caption),
+      h.p.class("mt-2 txt-compact-xsmall tabular-nums text-ui-fg-muted").children(stat.caption),
     );
 
 const accountAllowanceFeature = (tier: PlanTier): string => {
@@ -1258,7 +1273,7 @@ const renderBillingUsageGroup = <M>(
 };
 
 const renderBillingTerms = <M>(h: Html.H<M>) =>
-  h.p.class("max-w-prose text-xs text-gray-500 dark:text-obsidian-400").children(
+  h.p.class("txt-xsmall max-w-prose text-ui-fg-muted").children(
     "Paid plans are billed monthly in USD (excl. tax). Sold through Link, LLC (merchant of record), which adds applicable sales tax or VAT at checkout. Consumers keep a 14-day right of withdrawal and free consumer mediation. See our ",
     h.a
       .attrs({
@@ -1266,7 +1281,7 @@ const renderBillingTerms = <M>(h: Html.H<M>) =>
         rel: "noopener noreferrer",
         target: "_blank",
       })
-      .class("underline hover:text-foreground")
+      .class("transition-fg underline underline-offset-4 hover:text-ui-fg-base")
       .children("Terms of Service"),
     ", ",
     h.a
@@ -1275,7 +1290,7 @@ const renderBillingTerms = <M>(h: Html.H<M>) =>
         rel: "noopener noreferrer",
         target: "_blank",
       })
-      .class("underline hover:text-foreground")
+      .class("transition-fg underline underline-offset-4 hover:text-ui-fg-base")
       .children("Privacy Policy"),
     ", ",
     h.a
@@ -1284,7 +1299,7 @@ const renderBillingTerms = <M>(h: Html.H<M>) =>
         rel: "noopener noreferrer",
         target: "_blank",
       })
-      .class("underline hover:text-foreground")
+      .class("transition-fg underline underline-offset-4 hover:text-ui-fg-base")
       .children("Legal Notice"),
     ", and ",
     h.a
@@ -1293,7 +1308,7 @@ const renderBillingTerms = <M>(h: Html.H<M>) =>
         rel: "noopener noreferrer",
         target: "_blank",
       })
-      .class("underline hover:text-foreground")
+      .class("transition-fg underline underline-offset-4 hover:text-ui-fg-base")
       .children("Link Buyer Terms"),
     ".",
   );
@@ -1310,7 +1325,7 @@ const renderBillingPlans = <M>(h: Html.H<M>, options: WorkspaceBillingViewOption
         return pealSettingsGroupItem(h, {
           children: [
             h.span
-              .class("text-sm tabular-nums text-gray-500 dark:text-obsidian-400")
+              .class("txt-compact-small tabular-nums text-ui-fg-subtle")
               .children(
                 `${formatUsdCents(ent.monthlyPriceUsdCents)}/mo${ent.monthlyPriceUsdCents > 0 ? " excl. tax" : ""}`,
               ),
@@ -1407,7 +1422,7 @@ const renderPaymentGroup = <M>(h: Html.H<M>, options: WorkspaceBillingViewOption
         pealSettingsGroupItem(h, {
           children: [
             h.span
-              .class("text-sm tabular-nums text-gray-950 dark:text-white")
+              .class("txt-compact-small-plus tabular-nums text-ui-fg-base")
               .children(formatUsdCents(invoice.amountCents)),
           ],
           description: invoice.status === "paid" ? invoice.date : `${invoice.date} · Upcoming`,
@@ -1616,50 +1631,54 @@ const renderDomainVerification = <M>(h: Html.H<M>, options: WorkspaceSecurityVie
     hasDomain &&
     !domainVerified &&
     verificationToken.length > 0 &&
-    h.div.class("space-y-4 rounded-xl bg-amber-50 p-4 text-sm dark:bg-amber-950/40").children(
-      h.div.class("flex flex-wrap items-center justify-between gap-2").children(
-        h.p
-          .class("font-medium text-amber-900 dark:text-amber-200")
-          .children("Add this TXT record to verify your domain"),
-        options.onVerifySamlDomain !== undefined &&
-          pealButton(h, {
-            children: [options.samlVerifyingDomain === true ? "Checking DNS…" : "Verify DNS"],
-            disabled: options.samlVerifyingDomain === true,
-            onPress: options.onVerifySamlDomain,
-            size: "sm",
-            variant: "secondary",
-          }),
-      ),
-      h.p
-        .class("text-amber-900 dark:text-amber-200")
-        .children(
-          "SAML sign-in and directory sync need it. Changing these settings asks for a new one.",
+    h.div
+      .class(
+        "space-y-4 rounded-lg border border-ui-tag-orange-border bg-ui-bg-subtle p-3 txt-small text-ui-fg-subtle sm:p-4",
+      )
+      .children(
+        h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+          h.p
+            .class("txt-compact-small-plus text-ui-tag-orange-text")
+            .children("Add this TXT record to verify your domain"),
+          options.onVerifySamlDomain !== undefined &&
+            pealButton(h, {
+              children: [options.samlVerifyingDomain === true ? "Checking DNS…" : "Verify DNS"],
+              disabled: options.samlVerifyingDomain === true,
+              onPress: options.onVerifySamlDomain,
+              size: "sm",
+              variant: "secondary",
+            }),
         ),
-      h.div.class("grid grid-cols-1 gap-2 sm:grid-cols-2").children(
-        pealCopyField(h, {
-          copied: options.copiedFieldId === "saml-txt-host",
-          id: "saml-txt-host",
-          label: "TXT Host",
-          onCopy: options.onCopySecurityValue({
-            fieldId: "saml-txt-host",
-            label: "DNS TXT Host",
+        h.p
+          .class("txt-small text-ui-fg-subtle")
+          .children(
+            "SAML sign-in and directory sync need it. Changing these settings asks for a new one.",
+          ),
+        h.div.class("grid grid-cols-1 gap-2 sm:grid-cols-2").children(
+          pealCopyField(h, {
+            copied: options.copiedFieldId === "saml-txt-host",
+            id: "saml-txt-host",
+            label: "TXT Host",
+            onCopy: options.onCopySecurityValue({
+              fieldId: "saml-txt-host",
+              label: "DNS TXT Host",
+              value: txtHost,
+            }),
             value: txtHost,
           }),
-          value: txtHost,
-        }),
-        pealCopyField(h, {
-          copied: options.copiedFieldId === "saml-txt-val",
-          id: "saml-txt-val",
-          label: "TXT Value",
-          onCopy: options.onCopySecurityValue({
-            fieldId: "saml-txt-val",
-            label: "DNS TXT Value",
+          pealCopyField(h, {
+            copied: options.copiedFieldId === "saml-txt-val",
+            id: "saml-txt-val",
+            label: "TXT Value",
+            onCopy: options.onCopySecurityValue({
+              fieldId: "saml-txt-val",
+              label: "DNS TXT Value",
+              value: verificationToken,
+            }),
             value: verificationToken,
           }),
-          value: verificationToken,
-        }),
-      ),
-    )
+        ),
+      )
   );
 };
 
@@ -1833,20 +1852,24 @@ const renderDirectorySyncGroup = <M>(h: Html.H<M>, options: WorkspaceSecurityVie
             }),
             value: workspace.scim.endpointUrl,
           }),
-          h.div.class("flex flex-wrap items-center justify-between gap-3 text-sm").children(
-            h.p
-              .class("min-w-0 text-gray-500 dark:text-obsidian-400")
-              .children(
-                "Token ",
-                h.span.class(scimHasToken ? "font-mono text-xs" : "").children(scimTokenDisplay),
-              ),
-            pealButton(h, {
-              children: [scimHasToken ? "Rotate token" : "Create token"],
-              onPress: options.onRotateScimToken,
-              size: "sm",
-              variant: "secondary",
-            }),
-          ),
+          h.div
+            .class("flex flex-wrap items-center justify-between gap-3 txt-compact-small")
+            .children(
+              h.p
+                .class("min-w-0 text-ui-fg-subtle")
+                .children(
+                  "Token ",
+                  h.span
+                    .class(scimHasToken ? "code-label text-ui-fg-base" : "text-ui-fg-muted")
+                    .children(scimTokenDisplay),
+                ),
+              pealButton(h, {
+                children: [scimHasToken ? "Rotate token" : "Create token"],
+                onPress: options.onRotateScimToken,
+                size: "sm",
+                variant: "secondary",
+              }),
+            ),
         ],
         key: "scim-config",
         open: false,
@@ -1872,20 +1895,20 @@ const renderAuditLogRow = <M>(
         .children(
           h.p
             .attr("title", `${entry.action} · ${entry.target}`)
-            .class("truncate font-medium text-gray-950 dark:text-white")
+            .class("txt-compact-small-plus truncate text-ui-fg-base")
             .children(formatAuditAction(entry.action)),
           !isOpaqueId(entry.target) &&
             h.p
               .attr("title", entry.target)
-              .class("truncate text-gray-500 dark:text-obsidian-400")
+              .class("txt-compact-small truncate text-ui-fg-subtle")
               .children(entry.target),
         ),
       h.p
         .attr("title", entry.ip)
-        .class("min-w-0 truncate max-md:flex-1")
+        .class("txt-compact-small min-w-0 truncate text-ui-fg-subtle max-md:flex-1")
         .children(formatAuditActor(entry.actor, workspace.members)),
       h.p
-        .class("tabular-nums text-gray-500 max-md:ml-auto md:text-right dark:text-obsidian-400")
+        .class("txt-compact-small tabular-nums text-ui-fg-muted max-md:ml-auto md:text-right")
         .children(formatDateTimeInZone(entry.timestamp, workspace.timezone, entry.timestamp)),
     );
 
@@ -1894,7 +1917,7 @@ const renderAuditLogSection = <M>(h: Html.H<M>, options: WorkspaceSecurityViewOp
   const sortedLogs = visibleAuditLogs(options);
 
   return h.section.class("space-y-3").children(
-    h.h2.class("text-base text-gray-950 dark:text-white").children("Audit log"),
+    h.h2.class("h2-core text-ui-fg-base").children("Audit log"),
     isLongList(workspace.auditLogs.length) &&
       pealToolbar(h, {
         filters: [

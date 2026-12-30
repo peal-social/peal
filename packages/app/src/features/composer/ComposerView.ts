@@ -751,30 +751,28 @@ const renderPreviewTrailingParts = <M>(
 
     return h.div
       .key(`preview-trailing-${String(index)}`)
-      .class(
-        "mt-3 border-t border-gray-200 pt-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
-      )
+      .class("mt-3 border-t border-ui-border-base pt-3 txt-compact-xsmall text-ui-fg-subtle")
       .children(
         h.p
-          .class("text-[11px] font-medium text-gray-500 dark:text-obsidian-400")
+          .class("txt-compact-xsmall-plus text-ui-fg-muted")
           .children(`Self-reply · ${String(partNumber)}/${String(input.previewTotalThreadParts)}`),
-        h.p.class("mt-0.5 whitespace-pre-wrap wrap-anywhere").children(part.text),
+        h.p
+          .class("mt-0.5 whitespace-pre-wrap wrap-anywhere txt-small text-ui-fg-base")
+          .children(part.text),
         partMedia.length > 0 &&
           h.div.class("mt-2 space-y-1").children(
             partMedia.map((asset) =>
               h.div
                 .key(`preview-trailing-${String(index)}-media-${asset.id}`)
                 .class(
-                  "flex items-center justify-between gap-2 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] dark:border-obsidian-700 dark:bg-obsidian-800",
+                  "flex items-center justify-between gap-2 rounded-lg border border-ui-border-base bg-ui-bg-subtle px-2.5 py-1.5 txt-compact-xsmall",
                 )
                 .children(
                   h.span
-                    .class("truncate font-medium text-gray-800 dark:text-obsidian-200")
+                    .class("truncate txt-compact-xsmall-plus text-ui-fg-base")
                     .children(asset.filename),
                   h.span
-                    .class(
-                      "shrink-0 font-mono text-[10px] text-gray-500 dark:text-obsidian-400 tabular-nums",
-                    )
+                    .class("shrink-0 font-mono txt-compact-xsmall text-ui-fg-muted tabular-nums")
                     .children(asset.dimensions),
                 ),
             ),
@@ -1276,7 +1274,7 @@ const renderTikTokInteractionSwitches = <M>(
 
   return h.div.class("space-y-1.5").children(
     h.span
-      .class("block text-sm text-gray-950 dark:text-white")
+      .class("block txt-compact-small-plus text-ui-fg-base")
       .children("Allow viewers to (off by default)"),
     h.div.class("flex flex-wrap gap-3").children(
       pealSwitch(h, {
@@ -1344,8 +1342,8 @@ const renderTikTokBrandChoices = <M>(
     h.p
       .class(
         isBrandedContent || isYourBrand
-          ? "text-xs font-medium text-foreground"
-          : "text-xs text-amber-700 dark:text-amber-400",
+          ? "txt-compact-xsmall-plus text-ui-fg-base"
+          : "txt-compact-xsmall text-ui-tag-orange-text",
       )
       .children(tikTokLabelNotice(disclosure)),
   );
@@ -1360,7 +1358,7 @@ const renderTikTokCommercialDisclosure = <M>(
 ) => {
   const { isDisclosed } = tikTokDisclosureOf(input.tiktokOptions);
 
-  return h.div.class("space-y-2 border-t border-border/70 pt-2.5").children(
+  return h.div.class("space-y-2 border-t border-ui-border-base pt-3").children(
     pealSwitch(h, {
       checked: isDisclosed,
       description: "This post promotes yourself, a brand, a product, or a service.",
@@ -1390,7 +1388,7 @@ const renderTikTokTitle = <M>(
   // A title left over from photos stays on screen, or nobody could remove it.
   if (!input.isPhotoPost && photoTitle.length === 0) {
     return h.p
-      .class("text-xs text-muted-foreground")
+      .class("txt-compact-xsmall text-ui-fg-subtle")
       .children("TikTok shows your post copy as the title of the video.");
   }
 
@@ -1499,17 +1497,19 @@ const renderTikTokDirectPostPanel = <M>(
   const maxDurationSec = creatorInfo?.maxVideoPostDurationSec ?? null;
 
   return h.div
-    .class("space-y-4 rounded-xl bg-gray-50 p-4 text-xs dark:bg-obsidian-800/60")
+    .class(
+      "space-y-4 rounded-lg border border-ui-border-base bg-ui-bg-subtle p-4 txt-compact-xsmall",
+    )
     .children(
       h.div
         .class("flex flex-wrap items-center justify-between gap-2")
         .children(
           h.p
-            .class("text-xs font-medium text-foreground")
+            .class("txt-compact-small-plus text-ui-fg-base")
             .children(`Posting to TikTok as ${creatorLabel}`),
           maxDurationSec !== null &&
             h.span
-              .class("text-[11px] tabular-nums text-muted-foreground")
+              .class("txt-compact-xsmall tabular-nums text-ui-fg-muted")
               .children(`Max video duration: ${String(maxDurationSec)}s`),
         ),
       renderTikTokCreatorStatusCallout(h, {
@@ -1535,7 +1535,7 @@ const renderTikTokDirectPostPanel = <M>(
       }),
       renderTikTokCommercialDisclosure(h, { onUpdateTikTok, tiktokOptions }),
       h.p
-        .class("text-xs text-muted-foreground")
+        .class("txt-compact-xsmall text-ui-fg-subtle")
         .children(
           "After posting, it may take a few minutes for TikTok to process your content before it appears on your profile.",
         ),
@@ -1726,14 +1726,14 @@ const renderFooterScheduleGroup = <M>(
       h.span
         .attr("title", options.timeZone)
         .class(
-          "block h-10 max-w-28 min-w-0 truncate text-xs leading-10 text-gray-500 sm:max-w-32 pointer-coarse:h-11 pointer-coarse:leading-11 dark:text-obsidian-400",
+          "block h-8 max-w-28 min-w-0 truncate txt-compact-xsmall leading-8 text-ui-fg-muted sm:max-w-32 pointer-coarse:h-11 pointer-coarse:leading-11",
         )
         .children(options.timeZone),
     ),
     options.onPickNextQueueSlot !== undefined &&
       pealButton(h, {
         children: ["Next queue slot"],
-        className: "sm:mt-1 pointer-coarse:mt-0",
+        className: "sm:mt-0.5 pointer-coarse:mt-0",
         key: "composer-next-queue-slot",
         onPress: options.onPickNextQueueSlot,
         size: "sm",
@@ -1831,9 +1831,7 @@ const renderFooterActionButtons = <M>(
     hasBlockerHint &&
       h.p
         .attr("id", "composer-blocker-reason")
-        .class(
-          "w-full truncate text-left text-[11px] text-amber-800 sm:text-right dark:text-amber-300",
-        )
+        .class("w-full truncate text-left txt-compact-xsmall text-ui-tag-orange-text sm:text-right")
         .children(blockerReason),
   );
 };
@@ -1867,12 +1865,12 @@ export const composerStickyFooter = <M>(
 
   return h.footer
     .class(
-      "sticky bottom-0 z-10 shrink-0 border-t border-gray-200 bg-white px-5 py-2.5 sm:py-3.5 md:px-8 dark:border-obsidian-800 dark:bg-obsidian-900 lg:static max-lg:[@media(max-height:30rem)]:static",
+      "sticky bottom-0 z-10 shrink-0 border-t border-ui-border-base bg-ui-bg-base px-6 py-3.5 lg:static max-lg:[@media(max-height:30rem)]:static",
     )
     .children(
       isTikTokDirectPost &&
         tikTokConsent(h, {
-          className: "mb-2 text-xs text-muted-foreground sm:text-right",
+          className: "mb-2 txt-compact-xsmall text-ui-fg-subtle sm:text-right",
           isBrandedContent: tikTokDisclosureOf(draft.tiktokOptions).isBrandedContent,
         }),
       h.div.class("flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between").children(
@@ -1913,7 +1911,7 @@ const renderComposerMediaList = <M>(
         ];
   const hasMore = visible.length < composerMedia.length;
 
-  return h.div.class("divide-y divide-gray-200 dark:divide-obsidian-700").children(
+  return h.div.class("divide-y divide-ui-border-base").children(
     visible.map((asset) => {
       const attached = attachedIds.has(asset.id);
 
@@ -1921,23 +1919,27 @@ const renderComposerMediaList = <M>(
         .key(asset.id)
         .attrs({ "aria-pressed": attached ? "true" : "false", type: "button" })
         .class(
-          "flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left text-sm transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-obsidian-800",
+          "flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-2.5 text-left txt-compact-small transition-fg hover:bg-ui-bg-base-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ui-border-interactive",
         )
         .on("click", onToggleMedia(asset.id))
         .children(
           h.span
             .class("min-w-0")
             .children(
-              h.span.class("block truncate text-gray-950 dark:text-white").children(asset.name),
               h.span
-                .class("block truncate text-gray-500 dark:text-obsidian-400")
+                .class("block truncate txt-compact-small-plus text-ui-fg-base")
+                .children(asset.name),
+              h.span
+                .class("block truncate txt-compact-xsmall text-ui-fg-muted")
                 .children(asset.detail),
             ),
           attached
             ? h.span
-                .class("inline-flex shrink-0 items-center gap-1 text-blue-600 dark:text-blue-300")
-                .children(pealIcon(h, pealIcons.check, "h-4 w-4"), "Attached")
-            : h.span.class("shrink-0 text-gray-500 dark:text-obsidian-400").children("Attach"),
+                .class(
+                  "inline-flex shrink-0 items-center gap-1 rounded-md border border-ui-tag-blue-border bg-ui-tag-blue-bg px-2 py-0.5 txt-compact-xsmall-plus text-ui-tag-blue-text",
+                )
+                .children(pealIcon(h, pealIcons.check, "h-3.5 w-3.5"), "Attached")
+            : h.span.class("shrink-0 txt-compact-xsmall-plus text-ui-fg-muted").children("Attach"),
         );
     }),
     hasMore &&
@@ -2058,7 +2060,7 @@ const renderPlatformPicker = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) 
   );
 
   return h.div.class("space-y-2").children(
-    h.span.class("block text-sm text-gray-950 dark:text-white").children("Post to"),
+    h.span.class("block txt-compact-small-plus text-ui-fg-base").children("Post to"),
     h.div.class("flex flex-wrap gap-1.5").children(
       pickablePlatforms.map((platform) => {
         const selected = draft.platforms.includes(platform);
@@ -2071,10 +2073,10 @@ const renderPlatformPicker = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) 
           })
           .class(
             cx(
-              "inline-flex h-8 cursor-pointer items-center gap-2 rounded-full border px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11",
+              "inline-flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 txt-compact-small-plus transition-fg focus-visible:outline-hidden focus-visible:shadow-borders-interactive-with-active pointer-coarse:min-h-11",
               selected
-                ? "border-blue-500 bg-blue-50 text-blue-600 dark:border-blue-400 dark:bg-blue-500/20 dark:text-blue-200"
-                : "border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:text-gray-950 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-obsidian-300 dark:hover:border-obsidian-600 dark:hover:text-white",
+                ? "border-ui-border-interactive bg-ui-bg-highlight text-ui-tag-blue-text"
+                : "border-ui-border-base bg-ui-bg-subtle text-ui-fg-subtle hover:bg-ui-bg-subtle-hover hover:text-ui-fg-base",
             ),
           )
           .on("click", options.onTogglePlatform(platform))
@@ -2188,10 +2190,10 @@ const renderPerAccountFirstComments = <M>(
   h.div
     .key("composer-per-target-first-comments")
     .class(
-      "space-y-1 rounded-xl bg-gray-50 px-3.5 py-2.5 text-xs text-gray-700 break-words dark:bg-obsidian-800 dark:text-obsidian-200",
+      "space-y-1 rounded-lg border border-ui-border-base bg-ui-bg-subtle px-3.5 py-2.5 txt-compact-xsmall text-ui-fg-subtle break-words",
     )
     .children(
-      h.p.class("font-medium text-gray-900 dark:text-white").children("First comments per account"),
+      h.p.class("txt-compact-xsmall-plus text-ui-fg-base").children("First comments per account"),
       ...firstCommentLines.map((line) =>
         h.p.key(`composer-fc-${line.key}`).children(line.formatted),
       ),
@@ -2224,13 +2226,13 @@ const renderFirstCommentFields = <M>(
     showYouTubeFirstCommentNote &&
       h.p
         .key("composer-youtube-first-comment-unavailable")
-        .class("text-xs text-muted-foreground")
+        .class("txt-compact-xsmall text-ui-fg-subtle")
         .children("YouTube comments aren't available yet. Your video will publish without one."),
     supportsFirstComment &&
       hasPerTargetFirstComments &&
       h.p
         .key("composer-first-comment-replace-note")
-        .class("text-[11px] text-muted-foreground")
+        .class("txt-compact-xsmall text-ui-fg-muted")
         .children("Writing here replaces the comments set per account."),
     hasPerTargetFirstComments && renderPerAccountFirstComments(h, firstCommentLines),
   ] as const;
@@ -2280,7 +2282,7 @@ const renderXReplyOverrideNote = <M>(h: Html.H<M>, draft: ComposerDraft) =>
   draft.xThreadFollowUpOverride !== undefined &&
   draft.xThreadFollowUpOverride !== null &&
   h.p
-    .class("text-[11px] text-muted-foreground")
+    .class("txt-compact-xsmall text-ui-fg-muted")
     .children(
       `X self-reply override active (links stripped for X; Bluesky keeps original self-reply): "${draft.xThreadFollowUpOverride || "(empty)"}"`,
     );
@@ -2312,7 +2314,7 @@ const renderMoreFields = <M>(
 
   return h.div
     .key("composer-more-box")
-    .class("rounded-2xl border border-gray-200 dark:border-obsidian-700")
+    .class("rounded-lg bg-ui-bg-base shadow-elevation-card-rest")
     .children(
       settingsDisclosure(h, {
         children: [
@@ -2399,7 +2401,7 @@ const renderInstagramFormat = <M>(h: Html.H<M>, options: ComposerViewOptions<M>)
   const { draft } = options;
 
   return h.div.class("space-y-2").children(
-    h.span.class("block text-sm text-gray-950 dark:text-white").children("Instagram format"),
+    h.span.class("block txt-compact-small-plus text-ui-fg-base").children("Instagram format"),
     h.div.children(
       pealSegmented(h, {
         ariaLabel: "Instagram format",
@@ -2460,7 +2462,7 @@ const renderTikTokDelivery = <M>(
 
   return h.div.class("space-y-4").children(
     h.div.class("space-y-2").children(
-      h.span.class("block text-sm text-gray-950 dark:text-white").children("TikTok delivery mode"),
+      h.span.class("block txt-compact-small-plus text-ui-fg-base").children("TikTok delivery mode"),
       h.div.children(
         pealSegmented(h, {
           ariaLabel: "TikTok delivery mode",
@@ -2492,7 +2494,7 @@ const renderYouTubeOptions = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) 
   } as const;
 
   return h.div.class("space-y-2.5").children(
-    h.span.class("block text-sm text-gray-950 dark:text-white").children("YouTube visibility"),
+    h.span.class("block txt-compact-small-plus text-ui-fg-base").children("YouTube visibility"),
     h.div.children(
       pealSegmented(h, {
         ariaLabel: "YouTube visibility",
@@ -2574,17 +2576,17 @@ const renderPreviewAuthor = <M>(
       h.span
         .attr("aria-hidden", "true")
         .class(
-          "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-900 text-[11px] font-semibold text-white dark:bg-white dark:text-obsidian-950",
+          "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ui-fg-base txt-compact-xsmall-plus text-ui-fg-on-inverted",
         )
         .children(initialsOf(preview.connection?.name ?? "Peal")),
       h.div
         .class("min-w-0")
         .children(
           h.p
-            .class("truncate text-xs font-semibold text-gray-950 dark:text-white")
+            .class("truncate txt-compact-small-plus text-ui-fg-base")
             .children(preview.connection?.name ?? socialPlatformMeta[preview.platform].label),
           h.p
-            .class("truncate text-[11px] text-gray-500 dark:text-obsidian-400")
+            .class("truncate txt-compact-xsmall text-ui-fg-muted")
             .children(
               `${preview.connection?.handle ?? "@workspace"} · ${formatDateTimeInZone(draft.scheduledAt, options.timeZone, draft.scheduledAtLabel)}`,
             ),
@@ -2600,7 +2602,7 @@ const renderPreviewFirstComment = <M>(
 ) =>
   h.div
     .class(
-      "mt-3 space-y-1 border-t border-gray-200 pt-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
+      "mt-3 space-y-1 border-t border-ui-border-base pt-3 txt-compact-xsmall text-ui-fg-subtle",
     )
     .children(
       hasPerTargetFirstComments
@@ -2610,11 +2612,11 @@ const renderPreviewFirstComment = <M>(
         : [
             h.p
               .key("preview-fc-heading")
-              .class("text-[11px] font-medium text-gray-500 dark:text-obsidian-400")
+              .class("txt-compact-xsmall-plus text-ui-fg-muted")
               .children("First comment"),
             h.p
               .key("preview-fc-body")
-              .class("mt-0.5")
+              .class("mt-0.5 txt-small text-ui-fg-base")
               .children(firstCommentLines[0]?.text ?? draft.firstComment),
           ],
     );
@@ -2635,14 +2637,14 @@ const renderPreviewThread = <M>(
   return [
     previewHasFollowUp &&
       h.div
-        .class(
-          "mt-3 border-t border-gray-200 pt-3 text-xs text-gray-600 dark:border-obsidian-700 dark:text-obsidian-300",
-        )
+        .class("mt-3 border-t border-ui-border-base pt-3 txt-compact-xsmall text-ui-fg-subtle")
         .children(
           h.p
-            .class("text-[11px] font-medium text-gray-500 dark:text-obsidian-400")
+            .class("txt-compact-xsmall-plus text-ui-fg-muted")
             .children(`Self-reply · 2/${String(previewTotalThreadParts)}`),
-          h.p.class("mt-0.5 whitespace-pre-wrap wrap-anywhere").children(preview.followUp),
+          h.p
+            .class("mt-0.5 whitespace-pre-wrap wrap-anywhere txt-small text-ui-fg-base")
+            .children(preview.followUp),
         ),
     ...(Array.isReadonlyArrayNonEmpty(preview.trailingParts)
       ? renderPreviewTrailingParts(h, {
@@ -2668,14 +2670,12 @@ const renderPreviewCard = <M>(
   return h.div
     .attrs({ "aria-label": "Post preview", role: "group", tabindex: "0" })
     .class(
-      "max-h-96 overflow-y-auto rounded-2xl border border-gray-200 p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:max-h-none dark:border-obsidian-700",
+      "max-h-96 overflow-y-auto rounded-lg bg-ui-bg-base p-4 shadow-elevation-card-rest focus-visible:outline-hidden focus-visible:shadow-borders-interactive-with-active lg:max-h-none",
     )
     .children(
       renderPreviewAuthor(h, options, preview),
       h.p
-        .class(
-          "mt-3 whitespace-pre-wrap wrap-anywhere text-[13px] leading-relaxed text-gray-800 dark:text-obsidian-200",
-        )
+        .class("mt-3 whitespace-pre-wrap wrap-anywhere txt-small text-ui-fg-base")
         .children(preview.text.trim().length > 0 ? preview.text : "Start writing your post…"),
       Array.isReadonlyArrayNonEmpty(preview.media) &&
         h.div.class("mt-3 space-y-1.5").children(
@@ -2705,7 +2705,7 @@ const renderPreview = <M>(
 
   return h.section.class("space-y-3").children(
     h.div.class("flex min-h-9 flex-wrap items-center justify-between gap-3").children(
-      h.h2.class("text-base text-gray-950 dark:text-white").children("Preview"),
+      h.h2.class("h3-core text-ui-fg-base").children("Preview"),
       preview !== null &&
         pealSegmented(h, {
           ariaLabel: "Preview connection",
@@ -2722,7 +2722,7 @@ const renderPreview = <M>(
 
     preview === null &&
       h.p
-        .class("text-xs text-gray-500 dark:text-obsidian-400")
+        .class("txt-compact-xsmall text-ui-fg-muted")
         .children("Pick an account to see the preview."),
     preview !== null && renderPreviewCard(h, options, { firstComment, preview }),
     ...(preview !== null
@@ -2742,14 +2742,14 @@ const renderMediaSection = <M>(h: Html.H<M>, options: ComposerViewOptions<M>) =>
   return h.section
     .class("space-y-3")
     .children(
-      h.h2.class("text-base text-gray-950 dark:text-white").children("Media"),
+      h.h2.class("h3-core text-ui-fg-base").children("Media"),
       Array.isReadonlyArrayEmpty(options.mediaAssets) && draft.mediaIds.length === 0
         ? (options.mediaNotice ??
             h.p
-              .class("text-sm text-gray-500 dark:text-obsidian-400")
+              .class("txt-compact-small text-ui-fg-muted")
               .children("Files you upload in Media show up here."))
         : h.div
-            .class("overflow-hidden rounded-2xl border border-gray-200 dark:border-obsidian-700")
+            .class("overflow-hidden rounded-lg bg-ui-bg-base shadow-elevation-card-rest")
             .children(
               h.lazy(
                 renderComposerMediaList<M>,

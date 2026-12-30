@@ -103,7 +103,7 @@ interface QueueRowNote {
 /** Text at the end of a queue row: when the post goes out, or the state that stops it. */
 const queueRowNote = (post: SampleWorkspace["posts"][number], timezone: string): QueueRowNote => {
   if (post.status === "failed") {
-    return { className: "text-red-600 dark:text-red-400", text: "Failed" };
+    return { className: "text-ui-fg-error", text: "Failed" };
   }
 
   return {
@@ -119,9 +119,9 @@ const renderEmptyWidget = <M>(
     readonly title: string;
   },
 ) =>
-  h.div.class("flex flex-1 flex-col items-start justify-end pb-3 text-sm").children(
-    h.p.class("text-gray-950 dark:text-white").children(config.title),
-    h.p.class("text-gray-500 dark:text-obsidian-400").children(config.description),
+  h.div.class("flex flex-1 flex-col items-start justify-end pb-3 txt-compact-small").children(
+    h.p.class("txt-compact-small-plus text-ui-fg-base").children(config.title),
+    h.p.class("text-ui-fg-subtle").children(config.description),
     config.action !== undefined &&
       pealButton(h, {
         children: [config.action.label],
@@ -148,7 +148,7 @@ const renderWidgetGap = <M>(
   }
 
   return h.div
-    .class("mt-auto pb-3 text-sm text-gray-500 dark:text-obsidian-400")
+    .class("mt-auto pb-3 txt-compact-small text-ui-fg-muted")
     .children(
       status === "failed"
         ? notLoaded(h, { onRetry: options.onRetryLoad })
@@ -169,12 +169,12 @@ const renderHeadline = <M>(
     .children(
       h.span
         .class(
-          "truncate text-3xl leading-tight font-figure tabular-nums text-gray-950 md:text-4xl md:leading-tight dark:text-white",
+          "truncate text-3xl leading-tight font-medium tabular-nums tracking-tight text-ui-fg-base md:text-4xl md:leading-tight",
         )
         .children(status === "loaded" ? value : "–"),
       status === "loaded" &&
         note.length > 0 &&
-        h.span.class("text-sm text-gray-500 dark:text-obsidian-400").children(note),
+        h.span.class("txt-compact-small text-ui-fg-subtle").children(note),
     );
 
 const renderRowTitle = <M>(h: Html.H<M>, title: string) =>
@@ -314,7 +314,7 @@ const renderConnectionsWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M
             ? {
                 trailing: [
                   h.span
-                    .class("text-amber-700 dark:text-amber-400")
+                    .class("text-ui-tag-orange-text")
                     .children(connectionHealthLabel[connection.health]),
                 ],
               }

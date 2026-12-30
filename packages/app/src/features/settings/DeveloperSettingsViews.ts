@@ -126,18 +126,18 @@ export const developerApiKeysSettingsView = <M>(
                 .class("min-w-0 max-md:w-full")
                 .children(
                   h.p
-                    .class("truncate font-medium text-gray-950 dark:text-white")
+                    .class("txt-compact-small-plus truncate text-ui-fg-base")
                     .children(apiKey.name),
                   h.p
                     .attr("title", apiKey.scopes.join(", "))
-                    .class("truncate text-gray-500 dark:text-obsidian-400")
+                    .class("txt-compact-small truncate text-ui-fg-subtle")
                     .children(apiKey.scopes.join(", ")),
                 ),
               h.span
-                .class("truncate font-mono text-xs text-gray-500 dark:text-obsidian-400")
+                .class("code-label truncate text-ui-fg-subtle")
                 .children(apiKey.prefix.includes("•") ? apiKey.prefix : `${apiKey.prefix}••••`),
               h.span
-                .class("tabular-nums text-gray-500 dark:text-obsidian-400")
+                .class("txt-compact-small tabular-nums text-ui-fg-muted")
                 .children(apiKey.lastUsedAt),
               h.div.class("flex justify-end max-md:ml-auto").children(
                 pealActionMenu(h, {
@@ -217,19 +217,17 @@ export const developerOAuthAppsSettingsView = <M>(
                       .class("flex items-center gap-2")
                       .children(
                         h.p
-                          .class("truncate font-medium text-gray-950 dark:text-white")
+                          .class("txt-compact-small-plus truncate text-ui-fg-base")
                           .children(app.name),
                         app.status !== "active" && pealBadge(h, { label: "Revoked" }),
                       ),
                     h.p
                       .attr("title", app.scopes.join(", "))
-                      .class("truncate text-gray-500 dark:text-obsidian-400")
+                      .class("txt-compact-small truncate text-ui-fg-subtle")
                       .children(app.redirectUri),
                   ),
                 h.div.class("flex min-w-0 items-center gap-1").children(
-                  h.span
-                    .class("truncate font-mono text-xs text-gray-500 dark:text-obsidian-400")
-                    .children(app.clientId),
+                  h.span.class("code-label truncate text-ui-fg-subtle").children(app.clientId),
                   pealCopyButton(h, {
                     ariaLabel: `Copy client ID for ${app.name}`,
                     copied: options.copiedFieldId === `oauth-${app.id}`,
@@ -330,7 +328,7 @@ export const developerMcpSettingsView = <M>(h: Html.H<M>, options: DeveloperMcpV
             }),
           ),
           pealCodeBlock(h, {
-            className: "dark:bg-obsidian-950",
+            className: "rounded-lg border-ui-contrast-border-base bg-ui-contrast-bg-base",
             code: buildMcpSnippets(endpointUrl)[options.activeClient],
             lang: mcpSnippetLangs[options.activeClient],
           }),
@@ -439,22 +437,22 @@ export const developerWebhooksSettingsView = <M>(
                 .children(
                   h.p
                     .attr("title", hook.url)
-                    .class("truncate font-medium text-gray-950 dark:text-white")
+                    .class("txt-compact-small-plus truncate text-ui-fg-base")
                     .children(hook.url),
                   !hook.active && pealBadge(h, { label: "Paused" }),
                   hook.replaced === true && pealBadge(h, { label: "Old secret", tone: "yellow" }),
                 ),
               h.p
                 .attr("title", hook.events.join(", "))
-                .class("truncate text-gray-500 dark:text-obsidian-400")
+                .class("txt-compact-small truncate text-ui-fg-subtle")
                 .children(webhookEventsSummary(hook.events)),
             ),
           h.p
             .attr("title", hook.lastDeliveryStatus)
             .class(
               isFailedDelivery(hook.lastDeliveryStatus)
-                ? "min-w-0 truncate text-red-600 max-md:flex-1 dark:text-red-400"
-                : "min-w-0 truncate text-gray-500 max-md:flex-1 dark:text-obsidian-400",
+                ? "txt-compact-small min-w-0 truncate text-ui-fg-error max-md:flex-1"
+                : "txt-compact-small min-w-0 truncate text-ui-fg-subtle max-md:flex-1",
             )
             .children(
               hook.lastDeliveryStatus === "" ? "Nothing sent yet" : hook.lastDeliveryStatus,
@@ -608,33 +606,33 @@ export const developerLogsSettingsView = <M>(
                 .class(
                   cx(
                     pealTableRowClass(LOGS_GRID_CLASS),
-                    "w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                    "transition-fg w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ui-border-interactive",
                   ),
                 )
                 .on("click", options.onToggleExpandLog(entry.id))
                 .children(
                   h.span
-                    .class("truncate font-mono text-xs text-gray-950 max-md:w-full dark:text-white")
+                    .class("code-label truncate text-ui-fg-base max-md:w-full")
                     .children(entry.endpoint),
                   h.span
-                    .class("truncate text-gray-500 dark:text-obsidian-400")
+                    .class("txt-compact-small truncate text-ui-fg-subtle")
                     .children(entry.method),
                   h.span
                     .class(
                       entry.statusCode >= 400
-                        ? "tabular-nums text-red-600 dark:text-red-400"
-                        : "tabular-nums text-gray-500 dark:text-obsidian-400",
+                        ? "txt-compact-small-plus tabular-nums text-ui-fg-error"
+                        : "txt-compact-small tabular-nums text-ui-fg-subtle",
                     )
                     .children(String(entry.statusCode)),
                   h.span
-                    .class("tabular-nums text-gray-500 dark:text-obsidian-400")
+                    .class("txt-compact-small tabular-nums text-ui-fg-muted")
                     .children(`${String(entry.latencyMs)} ms`),
                   h.span
                     .class("flex flex-1 items-center justify-between gap-3 md:contents")
                     .children(
                       h.span
                         .class(
-                          "whitespace-nowrap tabular-nums text-gray-500 md:text-right dark:text-obsidian-400",
+                          "txt-compact-small whitespace-nowrap tabular-nums text-ui-fg-muted md:text-right",
                         )
                         .children(
                           formatDateTimeInZone(
@@ -646,20 +644,20 @@ export const developerLogsSettingsView = <M>(
                       pealIcon(
                         h,
                         expanded ? pealIcons.chevronUp : pealIcons.chevronDown,
-                        "h-4 w-4 shrink-0 text-gray-500 dark:text-obsidian-400",
+                        "h-4 w-4 shrink-0 text-ui-fg-muted",
                       ),
                     ),
                 ),
               expanded &&
                 h.div
                   .class(
-                    "grid grid-cols-1 gap-3 border-t border-border bg-gray-50 p-4 md:grid-cols-2 dark:bg-obsidian-950/50",
+                    "grid grid-cols-1 gap-3 border-t border-ui-border-base bg-ui-bg-subtle p-4 md:grid-cols-2",
                   )
                   .children(
                     h.div.class("min-w-0 space-y-1.5").children(
                       h.div.class("flex items-center justify-between gap-2").children(
                         h.p
-                          .class("text-sm text-gray-500 dark:text-obsidian-400")
+                          .class("txt-compact-small-plus text-ui-fg-subtle")
                           .children("Request payload"),
                         pealCopyButton(h, {
                           ariaLabel: `Copy request payload for ${entry.id}`,
@@ -672,7 +670,7 @@ export const developerLogsSettingsView = <M>(
                         }),
                       ),
                       pealCodeBlock(h, {
-                        className: "rounded-md",
+                        className: "rounded-md border-ui-border-base bg-ui-bg-base",
                         code: formatJsonPayload(entry.requestSummary),
                         lang: "json",
                         surface: "adaptive",
@@ -681,7 +679,7 @@ export const developerLogsSettingsView = <M>(
                     h.div.class("min-w-0 space-y-1.5").children(
                       h.div.class("flex items-center justify-between gap-2").children(
                         h.p
-                          .class("text-sm text-gray-500 dark:text-obsidian-400")
+                          .class("txt-compact-small-plus text-ui-fg-subtle")
                           .children("Response body"),
                         pealCopyButton(h, {
                           ariaLabel: `Copy response body for ${entry.id}`,
@@ -694,7 +692,7 @@ export const developerLogsSettingsView = <M>(
                         }),
                       ),
                       pealCodeBlock(h, {
-                        className: "rounded-md",
+                        className: "rounded-md border-ui-border-base bg-ui-bg-base",
                         code: formatJsonPayload(entry.responseSummary),
                         lang: "json",
                         surface: "adaptive",

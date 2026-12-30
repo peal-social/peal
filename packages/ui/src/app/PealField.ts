@@ -3,6 +3,14 @@ import type { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
 import { pealFieldLabel } from "./PealFieldLabel.ts";
 
+type PealFieldHintTone = "danger" | "warning" | "neutral";
+
+const hintToneClasses: Readonly<Record<PealFieldHintTone, string>> = {
+  danger: "text-ui-fg-error",
+  neutral: "text-ui-fg-subtle",
+  warning: "text-ui-tag-orange-text",
+};
+
 export interface PealInputOptions<M> {
   readonly ariaDescribedBy?: string;
   readonly autoCapitalize?: string;
@@ -12,6 +20,7 @@ export interface PealInputOptions<M> {
   readonly error?: string | null;
   readonly hideLabel?: boolean;
   readonly hint?: string;
+  readonly hintTone?: PealFieldHintTone;
   readonly id: string;
   readonly label: string;
   readonly max?: string;
@@ -83,36 +92,32 @@ export const resolveFieldFeedback = (options: {
 export const renderFieldFeedback = <M>(
   h: Html.H<M>,
   feedback: FieldFeedback,
-  hintTone: "danger" | "neutral" = "neutral",
+  hintTone: PealFieldHintTone = "neutral",
 ) => {
   if (feedback.error !== undefined) {
     return h.p
       .attrs({ id: feedback.errorId, role: "alert" })
-      .class("text-xs text-red-600 dark:text-red-400")
+      .class("txt-xsmall text-ui-fg-error")
       .children(feedback.error);
   }
 
   if (feedback.hint !== undefined) {
     return h.p
       .attr("id", feedback.hintId)
-      .class(
-        hintTone === "danger"
-          ? "text-xs text-red-600 dark:text-red-400"
-          : "text-xs text-gray-500 dark:text-obsidian-400",
-      )
+      .class(cx("txt-xsmall", hintToneClasses[hintTone]))
       .children(feedback.hint);
   }
 
   return false;
 };
 
-/** Rounded-xl text input with accessible hint/error wiring. */
+/** Compact text input with Medusa UI tokens and accessible hint/error wiring. */
 export const pealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
   const feedback = resolveFieldFeedback(options);
 
   return h.div
     .key(options.id)
-    .class(cx("space-y-2", options.className))
+    .class(cx("space-y-1.5", options.className))
     .children(
       pealFieldLabel(h, options),
       h.input
@@ -136,19 +141,18 @@ export const pealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
         })
         .class(
           cx(
-            "block h-10 w-full rounded-xl border px-3 text-sm shadow-xs",
-            "placeholder:text-gray-500 dark:placeholder:text-obsidian-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]",
+            "w-full appearance-none rounded-md h-8 py-1.5 px-2.5 txt-compact-small caret-ui-fg-base transition-fg outline-hidden placeholder:text-ui-fg-muted",
             feedback.hasError
-              ? "border-red-400 focus:border-red-500 focus:ring-red-500/20"
-              : "border-gray-200 focus:border-blue-400 focus:ring-blue-500/15 dark:border-obsidian-700 dark:focus:border-blue-400 dark:focus:ring-blue-400/20",
+              ? "shadow-borders-error focus-visible:shadow-borders-error focus:shadow-borders-error"
+              : "shadow-borders-base focus-visible:shadow-borders-interactive-with-active focus:shadow-borders-interactive-with-active",
             options.disabled === true
-              ? "bg-gray-50 text-gray-500 cursor-not-allowed dark:bg-obsidian-900 dark:text-obsidian-400"
-              : "bg-white text-gray-950 dark:bg-obsidian-800 dark:text-white",
+              ? "bg-ui-bg-disabled text-ui-fg-disabled placeholder:text-ui-fg-disabled cursor-not-allowed"
+              : "bg-ui-bg-field hover:bg-ui-bg-field-hover text-ui-fg-base",
           ),
         )
         .value(options.value)
         .on("input", ({ value }) => options.onInput(value)),
-      renderFieldFeedback(h, feedback),
+      renderFieldFeedback(h, feedback, options.hintTone),
     );
 };
 
@@ -161,7 +165,7 @@ export interface PealTextareaOptions<M> {
   readonly hideLabel?: boolean;
   readonly hint?: string;
   /** "danger" turns the hint red, for a character count over its limit. */
-  readonly hintTone?: "danger" | "neutral";
+  readonly hintTone?: PealFieldHintTone;
   readonly id: string;
   readonly label: string;
   readonly maxLength?: number;
@@ -171,13 +175,13 @@ export interface PealTextareaOptions<M> {
   readonly value: string;
 }
 
-/** Rounded-xl multi-line textarea for post drafts and review feedback. */
+/** Multi-line textarea with Medusa UI tokens for post drafts and review feedback. */
 export const pealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) => {
   const feedback = resolveFieldFeedback(options);
 
   return h.div
     .key(options.id)
-    .class(cx("space-y-2", options.className))
+    .class(cx("space-y-1.5", options.className))
     .children(
       pealFieldLabel(h, options),
       h.textarea
@@ -195,14 +199,13 @@ export const pealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) =
         })
         .class(
           cx(
-            "block w-full resize-y rounded-xl border px-3 py-2 text-sm leading-relaxed shadow-xs",
-            "placeholder:text-gray-500 dark:placeholder:text-obsidian-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]",
+            "w-full appearance-none resize-y rounded-md min-h-[72px] px-2.5 py-2 txt-small caret-ui-fg-base transition-fg outline-hidden placeholder:text-ui-fg-muted",
             feedback.hasError
-              ? "border-red-400 focus:border-red-500 focus:ring-red-500/20"
-              : "border-gray-200 focus:border-blue-400 focus:ring-blue-500/15 dark:border-obsidian-700 dark:focus:border-blue-400 dark:focus:ring-blue-400/20",
+              ? "shadow-borders-error focus-visible:shadow-borders-error focus:shadow-borders-error"
+              : "shadow-borders-base focus-visible:shadow-borders-interactive-with-active focus:shadow-borders-interactive-with-active",
             options.disabled === true
-              ? "bg-gray-50 text-gray-500 cursor-not-allowed dark:bg-obsidian-900 dark:text-obsidian-400"
-              : "bg-white text-gray-950 dark:bg-obsidian-800 dark:text-white",
+              ? "bg-ui-bg-disabled text-ui-fg-disabled placeholder:text-ui-fg-disabled cursor-not-allowed"
+              : "bg-ui-bg-field hover:bg-ui-bg-field-hover text-ui-fg-base",
           ),
         )
         .value(options.value)

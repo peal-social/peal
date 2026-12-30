@@ -26,17 +26,26 @@ export const keepAccountsModal = <M>(h: Html.H<M>, options: KeepAccountsModalOpt
   return pealModal(h, {
     children: [
       h.p
-        .class("text-[13px] leading-relaxed text-muted-foreground")
+        .class("txt-small text-ui-fg-subtle")
         .children(
           `Paused accounts stay connected and keep their history, but their scheduled posts won't go out. Upgrade to bring them all back.`,
         ),
       h.div
         .attrs({ "aria-label": "Accounts to keep active", role: "group" })
-        .class("space-y-1 rounded-xl border border-border p-1.5")
+        .class("space-y-1 rounded-lg border border-ui-border-base bg-ui-bg-subtle p-1.5")
         .children(
           connections.map((connection) => {
             const kept = options.keptAccountIds.includes(connection.id);
             const disabled = !kept && full;
+            let rowStateClass =
+              "cursor-pointer border-transparent bg-ui-bg-base hover:bg-ui-bg-base-hover";
+            if (disabled) {
+              rowStateClass = "cursor-not-allowed border-transparent bg-ui-bg-base opacity-50";
+            } else if (kept) {
+              rowStateClass =
+                "cursor-pointer border-ui-border-interactive bg-ui-bg-highlight hover:bg-ui-bg-highlight";
+            }
+
             const row = h.button
               .key(`keep-${connection.id}`)
               .attrs({
@@ -47,20 +56,20 @@ export const keepAccountsModal = <M>(h: Html.H<M>, options: KeepAccountsModalOpt
               })
               .class(
                 cx(
-                  "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-muted",
+                  "flex w-full items-center gap-3 rounded-md border px-3 py-2 text-left transition-fg focus-visible:shadow-borders-focus focus-visible:outline-none",
+                  rowStateClass,
                 ),
               );
 
             return (disabled ? row : row.on("click", options.onToggle(connection.id))).children(
               h.span
-                .attr("aria-hidden", "true")
+                .attrs({ "aria-hidden": "true", "data-slot": "checkbox" })
                 .class(
                   cx(
-                    "flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] leading-none",
+                    "inline-flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-[3px] text-[10px] leading-none font-semibold transition-fg",
                     kept
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-background",
+                      ? "bg-ui-bg-interactive text-ui-fg-on-color shadow-borders-interactive-with-shadow"
+                      : "bg-ui-bg-base text-transparent shadow-borders-base",
                   ),
                 )
                 .children(kept ? "✓" : ""),
@@ -69,10 +78,10 @@ export const keepAccountsModal = <M>(h: Html.H<M>, options: KeepAccountsModalOpt
                 .class("min-w-0 flex-1")
                 .children(
                   h.span
-                    .class("block truncate text-[13px] font-medium text-foreground")
+                    .class("block truncate txt-compact-small-plus text-ui-fg-base")
                     .children(connection.name),
                   h.span
-                    .class("block truncate text-xs text-muted-foreground")
+                    .class("block truncate txt-compact-xsmall text-ui-fg-subtle")
                     .children(connection.handle),
                 ),
             );
@@ -80,7 +89,7 @@ export const keepAccountsModal = <M>(h: Html.H<M>, options: KeepAccountsModalOpt
         ),
       h.p
         .attr("aria-live", "polite")
-        .class("text-xs tabular-nums text-muted-foreground")
+        .class("txt-compact-xsmall tabular-nums text-ui-fg-subtle")
         .children(
           full
             ? `${String(options.keptAccountIds.length)} of ${String(limit)} chosen. Uncheck one to select another.`

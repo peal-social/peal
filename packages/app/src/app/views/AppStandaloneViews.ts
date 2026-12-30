@@ -268,10 +268,8 @@ const inviteWorkspaceLabel = (name: string | undefined): string =>
 
 const renderSessionLoading = (h: Html.H<AppMessage>) =>
   h.main
-    .class(
-      "flex min-h-dvh items-center justify-center bg-gray-100 text-gray-500 dark:bg-obsidian-950 dark:text-obsidian-400",
-    )
-    .children(h.h1.attr("role", "status").class("text-sm").children("Loading…"));
+    .class("flex min-h-dvh items-center justify-center bg-ui-bg-subtle text-ui-fg-muted")
+    .children(h.h1.attr("role", "status").class("txt-small").children("Loading…"));
 
 const renderSessionErrorCard = (h: Html.H<AppMessage>, error: string) =>
   pealStandaloneCard(h, {

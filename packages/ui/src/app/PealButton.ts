@@ -8,18 +8,19 @@ export type PealButtonSize = "sm" | "md" | "lg";
 
 const variantClasses: Readonly<Record<PealButtonVariant, string>> = {
   danger:
-    "border-transparent bg-red-600 text-white hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700",
+    "bg-ui-button-danger text-ui-fg-on-color shadow-buttons-danger hover:bg-ui-button-danger-hover active:bg-ui-button-danger-pressed focus-visible:shadow-buttons-danger-focus disabled:bg-ui-bg-disabled disabled:text-ui-fg-disabled disabled:shadow-buttons-neutral aria-disabled:bg-ui-bg-disabled aria-disabled:text-ui-fg-disabled aria-disabled:shadow-buttons-neutral",
   ghost:
-    "border-transparent bg-transparent text-black hover:bg-gray-200 dark:text-white dark:hover:bg-obsidian-700",
-  primary: "border-transparent bg-black text-white hover:opacity-85 dark:bg-white dark:text-black",
+    "bg-ui-button-transparent text-ui-fg-base hover:bg-ui-button-transparent-hover active:bg-ui-button-transparent-pressed focus-visible:bg-ui-bg-base focus-visible:shadow-buttons-neutral-focus disabled:bg-transparent disabled:text-ui-fg-disabled disabled:shadow-none aria-disabled:bg-transparent aria-disabled:text-ui-fg-disabled aria-disabled:shadow-none",
+  primary:
+    "bg-ui-button-inverted text-ui-contrast-fg-primary shadow-buttons-inverted hover:bg-ui-button-inverted-hover active:bg-ui-button-inverted-pressed focus-visible:shadow-buttons-inverted-focus disabled:bg-ui-bg-disabled disabled:text-ui-fg-disabled disabled:shadow-buttons-neutral aria-disabled:bg-ui-bg-disabled aria-disabled:text-ui-fg-disabled aria-disabled:shadow-buttons-neutral",
   secondary:
-    "border-black/4 bg-gray-100 text-black hover:bg-gray-200 dark:border-white/5 dark:bg-obsidian-700 dark:text-white dark:hover:bg-obsidian-600",
+    "bg-ui-button-neutral text-ui-fg-base shadow-buttons-neutral hover:bg-ui-button-neutral-hover active:bg-ui-button-neutral-pressed focus-visible:shadow-buttons-neutral-focus disabled:bg-ui-bg-disabled disabled:text-ui-fg-disabled disabled:shadow-buttons-neutral aria-disabled:bg-ui-bg-disabled aria-disabled:text-ui-fg-disabled aria-disabled:shadow-buttons-neutral",
 };
 
 const sizeClasses: Readonly<Record<PealButtonSize, string>> = {
-  lg: "h-12 px-5 text-sm",
-  md: "h-10 px-5 text-sm",
-  sm: "h-8 px-3 text-xs",
+  lg: "h-10 gap-x-1.5 px-4 py-2.5 txt-compact-medium-plus",
+  md: "h-8 gap-x-1.5 px-3 py-1.5 txt-compact-small-plus",
+  sm: "h-7 gap-x-1.5 px-2.5 py-1 txt-compact-small-plus",
 };
 
 export interface PealButtonOptions<M, C extends View.Children<M> = []> {
@@ -38,14 +39,13 @@ export interface PealButtonOptions<M, C extends View.Children<M> = []> {
   readonly variant?: PealButtonVariant;
 }
 
-/** Pill button built on `effect/ui/kit`'s `Button` with Peal tokens. */
+/** Button built on `effect/ui/kit`'s `Button` with Medusa UI semantic tokens. */
 export const pealButton = <M, C extends View.Children<M> = []>(
   h: Html.H<M>,
   options: PealButtonOptions<M, C>,
 ) => {
   const variant = options.variant ?? "primary";
   const size = options.size ?? "md";
-  const isDisabled = options.disabled === true;
   const baseButton = Button(h, {
     onPress: options.onPress,
     props: {
@@ -64,10 +64,8 @@ export const pealButton = <M, C extends View.Children<M> = []>(
     })
     .class(
       cx(
-        "inline-flex shrink-0 items-center justify-center gap-2 rounded-full border font-action tracking-[0.01em] whitespace-nowrap select-none",
-        "transition-[background-color,opacity] duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        "transition-fg inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md font-medium whitespace-nowrap outline-hidden select-none disabled:cursor-not-allowed aria-disabled:cursor-not-allowed",
         variantClasses[variant],
-        isDisabled ? "pointer-events-none cursor-not-allowed opacity-50" : "cursor-pointer",
         sizeClasses[size],
         options.className,
       ),

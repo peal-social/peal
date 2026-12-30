@@ -28,13 +28,13 @@ const ALPHA_TIERS = 6;
 const TONE_COUNT = 4;
 const BUCKET_COUNT = TONE_COUNT * ALPHA_TIERS;
 
-// 4 tones (0=Silver-white optical crest, 1=Peal Blue, 2=Peal Lavender, 3=Peal Gold) x 6 opacity tiers
+// 4 tones (0=Zinc optical crest, 1=Peal Blue, 2=Peal Lavender, 3=Peal Gold) x 6 opacity tiers
 const DARK_PALETTE: readonly string[] = [
-  "rgb(235 237 245 / 0.16)",
-  "rgb(238 240 248 / 0.28)",
-  "rgb(242 244 252 / 0.44)",
-  "rgb(248 249 255 / 0.62)",
-  "rgb(252 253 255 / 0.80)",
+  "rgb(244 244 245 / 0.16)",
+  "rgb(244 244 245 / 0.28)",
+  "rgb(244 244 245 / 0.44)",
+  "rgb(248 248 250 / 0.62)",
+  "rgb(252 252 253 / 0.80)",
   "rgb(255 255 255 / 0.96)",
   "rgb(108 131 243 / 0.20)",
   "rgb(108 131 243 / 0.34)",
@@ -57,12 +57,12 @@ const DARK_PALETTE: readonly string[] = [
 ];
 
 const LIGHT_PALETTE: readonly string[] = [
-  "rgb(30 36 58 / 0.12)",
-  "rgb(30 36 58 / 0.22)",
-  "rgb(28 34 56 / 0.36)",
-  "rgb(24 30 52 / 0.52)",
-  "rgb(20 26 46 / 0.68)",
-  "rgb(15 20 38 / 0.84)",
+  "rgb(24 24 27 / 0.12)",
+  "rgb(24 24 27 / 0.22)",
+  "rgb(24 24 27 / 0.36)",
+  "rgb(24 24 27 / 0.52)",
+  "rgb(24 24 27 / 0.68)",
+  "rgb(24 24 27 / 0.84)",
   "rgb(65 94 238 / 0.18)",
   "rgb(65 94 238 / 0.32)",
   "rgb(65 94 238 / 0.48)",
@@ -455,13 +455,13 @@ export const AuthAsciiShowcase = Html.component({
         role: "img",
       })
       .class(
-        "relative flex h-full min-h-[600px] w-full flex-1 overflow-hidden rounded-3xl border border-gray-200/90 bg-[#f7f8fc] dark:border-obsidian-800 dark:bg-[#090a0d]",
+        "relative flex h-full min-h-[600px] w-full flex-1 overflow-hidden rounded-lg border border-ui-border-base bg-ui-bg-base shadow-elevation-card-rest",
       )
       .children(
         h.div
           .attr("aria-hidden", "true")
           .class(
-            "pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_42%,rgba(65,94,238,0.06),transparent_66%)] dark:bg-[radial-gradient(ellipse_at_50%_42%,rgba(65,94,238,0.12),transparent_64%)]",
+            "pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_42%,rgb(65_94_238/0.05),transparent_66%)] dark:bg-[radial-gradient(ellipse_at_50%_42%,rgb(108_131_243/0.12),transparent_64%)]",
           ),
         h.canvas
           .attr("aria-hidden", "true")
@@ -469,17 +469,15 @@ export const AuthAsciiShowcase = Html.component({
           .onMount(AuthAsciiFieldMount()),
         h.div
           .class(
-            "pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[#f7f8fc] via-[#f7f8fc]/85 to-transparent px-10 pb-10 pt-24 dark:from-[#090a0d] dark:via-[#090a0d]/85",
+            "pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-ui-bg-base via-ui-bg-base/85 to-transparent px-10 pb-10 pt-24",
           )
           .children(
             h.div
-              .class("max-w-md space-y-2")
+              .class("max-w-md space-y-1.5")
               .children(
+                h.p.class("h1-core text-ui-fg-base").children("Turn agents into marketers"),
                 h.p
-                  .class("text-2xl font-medium tracking-[-0.025em] text-gray-950 dark:text-white")
-                  .children("Turn agents into marketers"),
-                h.p
-                  .class("text-sm leading-relaxed text-gray-600 dark:text-obsidian-400")
+                  .class("txt-small text-ui-fg-subtle")
                   .children("Peal is the modern marketing infrastructure for teams and agents."),
               ),
           ),

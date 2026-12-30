@@ -274,12 +274,12 @@ const statusFilterOrder: readonly PostStatus[] = [
 ];
 
 const statusDotClass: Readonly<Record<PostStatus, string>> = {
-  approved: "bg-teal-500",
-  draft: "bg-gray-400",
-  failed: "bg-red-500",
-  inReview: "bg-[#9278f5]",
-  published: "bg-emerald-500",
-  scheduled: "bg-[#415eee]",
+  approved: "bg-ui-tag-green-icon",
+  draft: "bg-ui-tag-neutral-icon",
+  failed: "bg-ui-tag-red-icon",
+  inReview: "bg-ui-tag-purple-icon",
+  published: "bg-ui-tag-green-icon",
+  scheduled: "bg-ui-tag-blue-icon",
 };
 
 const displayScheduleLabel = (post: SamplePost, timezone: string): string => {
@@ -425,7 +425,7 @@ const groupPostsByLocalDate = (
 };
 
 const calendarStepClass =
-  "inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-300 dark:hover:bg-obsidian-800 dark:hover:text-white";
+  "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-ui-fg-subtle transition-fg hover:bg-ui-button-transparent-hover hover:text-ui-fg-base focus-visible:shadow-borders-focus focus-visible:outline-none";
 
 const renderCalendarToolbar = <M>(
   h: Html.H<M>,
@@ -439,13 +439,11 @@ const renderCalendarToolbar = <M>(
 ) =>
   h.div.class("flex flex-wrap items-center justify-between gap-x-4 gap-y-2").children(
     h.div.class("flex flex-wrap items-center gap-x-3 gap-y-1").children(
-      h.h2
-        .class("min-w-40 text-base tabular-nums text-gray-950 dark:text-white")
-        .children(config.title),
+      h.h2.class("h2-core min-w-40 tabular-nums text-ui-fg-base").children(config.title),
       config.onCalendarStep !== undefined &&
         h.div
           .attrs({ "aria-label": `Change ${config.range}`, role: "group" })
-          .class("inline-flex items-center")
+          .class("inline-flex items-center gap-0.5")
           .children(
             h.button
               .attrs({
@@ -473,7 +471,7 @@ const renderCalendarToolbar = <M>(
             }),
           ),
     ),
-    h.div.class("flex items-center gap-4 text-sm text-gray-500 dark:text-obsidian-400").children(
+    h.div.class("flex items-center gap-3 txt-compact-small text-ui-fg-subtle").children(
       h.span.class("max-sm:hidden").children(config.timezone),
       pealSegmented(h, {
         ariaLabel: "Calendar range",
@@ -535,7 +533,7 @@ const renderPostCardReview = <M>(h: Html.H<M>, post: SamplePost, review: PostRev
     }),
     Array.isReadonlyArrayNonEmpty(review.missingMedia) &&
       h.p
-        .class("text-xs text-red-700 dark:text-red-300")
+        .class("txt-compact-xsmall text-ui-fg-error")
         .children(
           "Some media in this post can't be shown here, so it can't be approved yet. Check it in Media.",
         ),
@@ -557,7 +555,7 @@ const renderFirstComment = <M>(
   return (
     lines.length > 0 &&
     h.div
-      .class("space-y-1 text-sm break-words text-gray-500 dark:text-obsidian-300")
+      .class("space-y-1 txt-small break-words text-ui-fg-subtle")
       .children(lines.map((line) => h.p.key(`fc-${post.id}-${line.key}`).children(line.formatted)))
   );
 };
@@ -579,8 +577,8 @@ const failureReasonOf = (post: SamplePost): string => {
 };
 
 const renderPostFailure = <M>(h: Html.H<M>, actions: PublishRowActions<M>, post: SamplePost) =>
-  h.div.class("flex flex-wrap items-center justify-between gap-3 px-4 pb-3 text-sm").children(
-    h.p.class("text-red-600 dark:text-red-400").children(failureReasonOf(post)),
+  h.div.class("flex flex-wrap items-center justify-between gap-3 px-4 pb-3 txt-small").children(
+    h.p.class("text-ui-fg-error").children(failureReasonOf(post)),
     post.canRetry !== false &&
       pealButton(h, {
         children: ["Retry"],
@@ -678,7 +676,7 @@ const renderPostStatus = <M>(h: Html.H<M>, post: SamplePost) =>
         tone: post.status === "failed" ? "danger" : "lavender",
       })
     : h.span
-        .class("inline-flex items-center gap-1.5 text-gray-500 dark:text-obsidian-300")
+        .class("inline-flex items-center gap-1.5 txt-compact-small text-ui-fg-subtle")
         .children(
           statusLabel[post.status],
           post.liveVerified &&
@@ -725,7 +723,7 @@ const renderLazyPostRow = <M>(
         .attrs({ type: "button" })
         .attr("title", post.title)
         .class(
-          "min-w-0 flex-1 cursor-pointer truncate rounded-sm text-left font-medium text-gray-950 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-3 dark:text-white",
+          "txt-compact-small-plus min-w-0 flex-1 cursor-pointer truncate rounded-sm text-left text-ui-fg-base underline-offset-4 transition-fg hover:underline focus-visible:shadow-borders-focus focus-visible:outline-none pointer-coarse:py-3",
         )
         .on("click", actions.onOpenPost(post.id))
         .children(post.title),
@@ -744,14 +742,9 @@ const renderLazyPostRow = <M>(
         .class("order-last flex w-full flex-wrap items-center gap-x-4 gap-y-1 md:contents")
         .children(
           h.div.children(renderPostStatus(h, post)),
-          renderPlatformIcons(
-            h,
-            `row-plat-${post.id}`,
-            post.platforms,
-            "text-gray-700 dark:text-obsidian-100",
-          ),
+          renderPlatformIcons(h, `row-plat-${post.id}`, post.platforms, "text-ui-fg-subtle"),
           h.span
-            .class("tabular-nums text-gray-500 dark:text-obsidian-300")
+            .class("txt-compact-small tabular-nums text-ui-fg-subtle")
             .children(displayScheduleLabel(post, timezone)),
         ),
     ),
@@ -883,7 +876,7 @@ const renderLazyCalendarWeek = <M>(
     }),
     h.div
       .class(
-        "grid grid-cols-1 divide-y divide-border overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-obsidian-700 dark:bg-obsidian-900 lg:min-h-[max(28rem,calc(100dvh-20rem))] lg:grid-cols-7 lg:divide-x lg:divide-y-0",
+        "grid grid-cols-1 divide-y divide-ui-border-base overflow-hidden rounded-lg bg-ui-bg-base shadow-elevation-card-rest lg:min-h-112 lg:grid-cols-7 lg:divide-x lg:divide-y-0",
       )
       .children(
         weekModel.days.map(({ dateKey, dateNumber, day, isToday }) => {
@@ -894,8 +887,8 @@ const renderLazyCalendarWeek = <M>(
             .attrs(isToday ? { "aria-current": "date" } : {})
             .class(
               cx(
-                "group/day flex min-w-0 flex-col p-2.5",
-                isToday && "bg-gray-50 dark:bg-obsidian-800/50",
+                "group/day flex min-w-0 flex-col bg-ui-bg-base p-2.5",
+                isToday && "bg-ui-bg-subtle",
               ),
             )
             .children(
@@ -906,16 +899,16 @@ const renderLazyCalendarWeek = <M>(
                     h.span
                       .class(
                         cx(
-                          "text-xs font-medium",
-                          isToday ? "text-foreground" : "text-muted-foreground",
+                          "txt-compact-xsmall-plus",
+                          isToday ? "text-ui-fg-base" : "text-ui-fg-muted",
                         ),
                       )
                       .children(day),
                     h.span
                       .class(
                         cx(
-                          "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-medium tabular-nums",
-                          isToday ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+                          "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 txt-compact-xsmall-plus tabular-nums",
+                          isToday ? "bg-ui-bg-interactive text-ui-fg-on-color" : "text-ui-fg-muted",
                         ),
                       )
                       .children(dateNumber),
@@ -927,7 +920,7 @@ const renderLazyCalendarWeek = <M>(
                     type: "button",
                   })
                   .class(
-                    "inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-gray-200/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-obsidian-700",
+                    "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-ui-fg-subtle transition-fg hover:bg-ui-button-transparent-hover hover:text-ui-fg-base focus-visible:shadow-borders-focus focus-visible:outline-none",
                   )
                   .on("click", onCreateForDate(dateKey))
                   .children(pealIcon(h, pealIcons.plus, "h-3.5 w-3.5")),
@@ -971,17 +964,13 @@ const renderCalendarDayPostCard = <M>(
     .attrs({ type: "button" })
     .class(
       isWeek
-        ? "w-full cursor-pointer rounded-xl border border-border bg-card p-2.5 text-left transition-colors hover:border-gray-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:border-obsidian-500"
-        : "flex w-full cursor-pointer flex-col gap-1.5 px-4 py-3 text-left transition-colors hover:bg-gray-50/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-obsidian-800/40",
+        ? "w-full cursor-pointer rounded-md border border-ui-border-base bg-ui-bg-subtle p-2.5 text-left transition-fg hover:border-ui-border-strong hover:bg-ui-bg-base-hover focus-visible:shadow-borders-focus focus-visible:outline-none"
+        : "flex w-full cursor-pointer flex-col gap-1.5 px-4 py-3 text-left transition-fg hover:bg-ui-bg-base-hover focus-visible:shadow-borders-focus focus-visible:outline-none",
     )
     .on("click", params.onOpenPost(post.id))
     .children(
       h.span
-        .class(
-          isWeek
-            ? "flex items-center justify-between gap-2 text-[11px] text-muted-foreground"
-            : "flex w-full items-center justify-between gap-2 text-[11px] text-muted-foreground",
-        )
+        .class("flex w-full items-center justify-between gap-2 txt-compact-xsmall text-ui-fg-muted")
         .children(
           isWeek
             ? h.span
@@ -1006,15 +995,15 @@ const renderCalendarDayPostCard = <M>(
       h.span
         .class(
           isWeek
-            ? "mt-1.5 line-clamp-2 text-xs leading-snug break-words text-foreground"
-            : "text-sm text-foreground",
+            ? "mt-1.5 line-clamp-2 txt-compact-xsmall-plus break-words text-ui-fg-base"
+            : "txt-compact-small-plus text-ui-fg-base",
         )
         .children(post.title),
       renderPlatformIcons(
         h,
         params.platformKeyPrefix,
         post.platforms,
-        cx("text-muted-foreground", isWeek && "mt-2"),
+        cx("text-ui-fg-muted", isWeek && "mt-2"),
       ),
     );
 };
@@ -1047,7 +1036,7 @@ const renderQueueSlot = <M>(
   return h.li
     .key(`qslot-${slotKeyOf(slot)}`)
     .class(
-      "inline-flex h-8 items-center gap-1 rounded-full bg-gray-100 pr-1.5 pl-3 text-sm tabular-nums text-gray-950 dark:bg-obsidian-700 dark:text-white",
+      "inline-flex h-7 items-center gap-1 rounded-md border border-ui-border-base bg-ui-bg-subtle px-2 py-0.5 txt-compact-xsmall-plus tabular-nums text-ui-fg-base",
     )
     .children(
       label,
@@ -1059,7 +1048,7 @@ const renderQueueSlot = <M>(
             type: "button",
           })
           .class(
-            "relative inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-200 hover:text-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5 dark:text-obsidian-300 dark:hover:bg-obsidian-600 dark:hover:text-white",
+            "relative inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-sm text-ui-fg-subtle transition-fg hover:bg-ui-button-transparent-hover hover:text-ui-fg-base focus-visible:shadow-borders-focus focus-visible:outline-none pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5",
           )
           .on("click", onRemove(slot.dayOfWeek, slot.time))
           .children(pealIcon(h, pealIcons.x, "h-3 w-3")),
@@ -1097,7 +1086,7 @@ const renderQueueSlotForm = <M>(h: Html.H<M>, options: PublishViewOptions<M>, on
         type: "time",
       })
       .class(
-        "h-10 rounded-xl border border-gray-200 bg-white px-3 text-sm tabular-nums text-gray-950 shadow-xs focus:border-blue-400 focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-white",
+        "h-8 rounded-md bg-ui-bg-field px-2.5 txt-compact-small tabular-nums text-ui-fg-base shadow-borders-base transition-fg hover:bg-ui-bg-field-hover focus-visible:shadow-borders-interactive-with-active focus-visible:outline-none",
       )
       .value(timeDraft)
       .on("input", ({ value }) =>
@@ -1111,10 +1100,7 @@ const renderQueueSlotForm = <M>(h: Html.H<M>, options: PublishViewOptions<M>, on
       variant: "secondary",
     }),
     hint !== null &&
-      h.p
-        .attr("id", "queue-slot-hint")
-        .class("text-sm text-gray-500 dark:text-obsidian-400")
-        .children(hint),
+      h.p.attr("id", "queue-slot-hint").class("txt-compact-small text-ui-fg-subtle").children(hint),
   );
 };
 
@@ -1217,14 +1203,14 @@ const renderLiveLinks = <M>(h: Html.H<M>, post: SamplePost) => {
   return (
     links.length > 0 &&
     h.div
-      .class("flex flex-wrap gap-x-4 gap-y-2 text-sm")
+      .class("flex flex-wrap gap-x-4 gap-y-2 txt-compact-small")
       .children(
         links.map(({ platform, url }) =>
           h.a
             .key(url)
             .attrs({ href: url, rel: "noopener noreferrer", target: "_blank" })
             .class(
-              "rounded-sm text-blue-600 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-blue-300",
+              "rounded-sm text-ui-fg-interactive underline-offset-4 transition-fg hover:text-ui-fg-interactive-hover hover:underline focus-visible:shadow-borders-focus focus-visible:outline-none",
             )
             .children(`View on ${socialPlatformMeta[platform].label}`),
         ),
@@ -1241,23 +1227,16 @@ const renderSentPost = <M>(h: Html.H<M>, options: PublishViewOptions<M>, post: S
     .class("space-y-6")
     .children(
       h.div
-        .class(
-          "flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-500 dark:text-obsidian-300",
-        )
+        .class("flex flex-wrap items-center gap-x-4 gap-y-1 txt-compact-small text-ui-fg-subtle")
         .children(
           renderPostStatus(h, post),
-          renderPlatformIcons(
-            h,
-            `sent-plat-${post.id}`,
-            post.platforms,
-            "text-gray-700 dark:text-obsidian-100",
-          ),
+          renderPlatformIcons(h, `sent-plat-${post.id}`, post.platforms, "text-ui-fg-subtle"),
           h.span.children(
             formatDateTimeInZone(post.scheduledAt, options.timezone, post.scheduledAtLabel),
           ),
         ),
       post.status === "failed" &&
-        h.p.class("text-sm text-red-600 dark:text-red-400").children(failureReasonOf(post)),
+        h.p.class("txt-small text-ui-fg-error").children(failureReasonOf(post)),
       renderLiveLinks(h, post),
       renderPostCardReview(h, post, review),
       renderFirstComment(h, post, connections),
@@ -1266,9 +1245,7 @@ const renderSentPost = <M>(h: Html.H<M>, options: PublishViewOptions<M>, post: S
 
 const renderSentPostFooter = <M>(h: Html.H<M>, options: PublishViewOptions<M>, post: SamplePost) =>
   h.footer
-    .class(
-      "flex shrink-0 justify-end border-t border-gray-200 bg-white px-5 py-2.5 sm:py-3.5 md:px-8 dark:border-obsidian-800 dark:bg-obsidian-900",
-    )
+    .class("flex shrink-0 justify-end border-t border-ui-border-base bg-ui-bg-base px-6 py-4")
     .children(
       pealButton(h, {
         children: ["Duplicate as draft"],
@@ -1298,50 +1275,58 @@ const renderComposerDrawerContent = <M>(
   }
 
   return portal.children(
-    dialog.backdrop(h.div.class("fixed inset-0 z-40 bg-black/50")),
+    dialog.backdrop(h.div.class("fixed inset-0 z-50 bg-ui-bg-overlay")),
     dialog
-      .viewport(h.div.class("pointer-events-none fixed inset-0 z-40 flex justify-end p-0 sm:p-2"))
+      .viewport(h.div.class("pointer-events-none fixed inset-0 z-50 flex justify-end p-2"))
       .children(
         dialog
           .popup(
             h.div
               .attrs({
                 "aria-label": sentPost === undefined ? `${drawerTitle} composer` : drawerTitle,
+                "data-viewport-cap": "drawer-panel",
               })
               .class(
                 cx(
-                  "pointer-events-auto relative z-50 flex h-full w-full flex-col overflow-hidden bg-white shadow-2xl focus:outline-none sm:rounded-2xl sm:border sm:border-gray-200 dark:bg-obsidian-900 dark:sm:border-obsidian-800 max-lg:[@media(max-height:30rem)]:overflow-y-auto",
-                  sentPost === undefined ? "max-w-5xl" : "max-w-xl",
+                  "pointer-events-auto fixed inset-y-2 right-2 z-50 flex w-full flex-col overflow-hidden rounded-lg border border-ui-border-base bg-ui-bg-base shadow-elevation-modal outline-hidden max-lg:[@media(max-height:30rem)]:overflow-y-auto",
+                  sentPost === undefined ? "sm:max-w-2xl lg:max-w-5xl" : "sm:max-w-2xl",
                 ),
               ),
           )
           .children(
             h.header
               .class(
-                "sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-gray-200 bg-white px-5 md:px-8 dark:border-obsidian-800 dark:bg-obsidian-900",
+                "sticky top-0 z-10 flex shrink-0 items-center justify-between gap-x-4 border-b border-ui-border-base bg-ui-bg-base px-6 py-4",
               )
               .children(
                 dialog
-                  .title(h.h2.class("min-w-0 truncate text-base text-gray-950 dark:text-white"))
+                  .title(h.h2.class("h2-core min-w-0 truncate text-ui-fg-base"))
                   .children(drawerTitle),
-                dialog
-                  .close(
-                    h.button
-                      .attrs({
-                        "aria-label": "Close composer drawer",
-                        "data-slot": "dialog-close",
-                        type: "button",
-                      })
-                      .class(
-                        "inline-flex h-8 w-8 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-400 dark:hover:bg-obsidian-800 dark:hover:text-white cursor-pointer",
-                      )
-                      .on("click", options.onCloseComposer),
-                  )
-                  .children(pealIcon(h, pealIcons.x, "h-4 w-4")),
+                h.div.class("flex shrink-0 items-center gap-x-2").children(
+                  h.kbd
+                    .class(
+                      "inline-flex h-5 w-fit min-w-5 items-center justify-center rounded-md border border-ui-tag-neutral-border bg-ui-tag-neutral-bg px-1 txt-compact-xsmall-plus text-ui-tag-neutral-text max-sm:hidden pointer-coarse:hidden",
+                    )
+                    .children("esc"),
+                  dialog
+                    .close(
+                      h.button
+                        .attrs({
+                          "aria-label": "Close composer drawer",
+                          "data-slot": "dialog-close",
+                          type: "button",
+                        })
+                        .class(
+                          "inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-ui-fg-subtle transition-fg hover:bg-ui-button-transparent-hover hover:text-ui-fg-base focus-visible:shadow-borders-focus focus-visible:outline-none",
+                        )
+                        .on("click", options.onCloseComposer),
+                    )
+                    .children(pealIcon(h, pealIcons.x, "h-4 w-4")),
+                ),
               ),
             h.div
               .class(
-                "flex-1 overflow-y-auto px-5 py-6 md:px-8 max-lg:[@media(max-height:30rem)]:flex-none max-lg:[@media(max-height:30rem)]:overflow-visible",
+                "flex-1 overflow-y-auto px-6 py-5 max-lg:[@media(max-height:30rem)]:flex-none max-lg:[@media(max-height:30rem)]:overflow-visible",
               )
               .children(
                 sentPost === undefined
@@ -1480,10 +1465,10 @@ const renderLazyCalendarMonth = <M>(
         onEmpty: () =>
           h.div
             .class(
-              "flex flex-col items-start gap-3 rounded-2xl border border-gray-200 bg-white dark:border-obsidian-700 dark:bg-obsidian-900 p-4",
+              "flex flex-col items-start gap-3 rounded-lg bg-ui-bg-base p-4 shadow-elevation-card-rest",
             )
             .children(
-              h.p.class("text-sm text-muted-foreground").children("No posts scheduled this month."),
+              h.p.class("txt-small text-ui-fg-subtle").children("No posts scheduled this month."),
               pealButton(h, {
                 children: ["Schedule a post"],
                 onPress: onCreateForDate(mobileScheduleDateKey),
@@ -1495,20 +1480,18 @@ const renderLazyCalendarMonth = <M>(
           ...agendaDays.map((day) =>
             h.section
               .key(`agenda-${day.dateKey}`)
-              .class(
-                "overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-obsidian-700 dark:bg-obsidian-900",
-              )
+              .class("overflow-hidden rounded-lg bg-ui-bg-base shadow-elevation-card-rest")
               .children(
                 h.header
                   .class(
-                    "flex items-center justify-between border-b border-border bg-gray-50/70 px-4 py-2 dark:bg-obsidian-950/40",
+                    "flex items-center justify-between border-b border-ui-border-base bg-ui-bg-subtle px-4 py-2",
                   )
                   .children(
                     h.div
                       .class("flex items-center gap-2")
                       .children(
                         h.h3
-                          .class("text-xs font-medium tabular-nums text-foreground")
+                          .class("txt-compact-xsmall-plus tabular-nums text-ui-fg-base")
                           .children(`${day.dayOfWeek}, ${shortMonth} ${String(day.dateNumber)}`),
                         day.isToday && pealBadge(h, { label: "Today", tone: "blue" }),
                       ),
@@ -1519,12 +1502,12 @@ const renderLazyCalendarMonth = <M>(
                         type: "button",
                       })
                       .class(
-                        "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-gray-200/70 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-obsidian-700",
+                        "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-ui-fg-subtle transition-fg hover:bg-ui-button-transparent-hover hover:text-ui-fg-base focus-visible:shadow-borders-focus focus-visible:outline-none",
                       )
                       .on("click", onCreateForDate(day.dateKey))
                       .children(pealIcon(h, pealIcons.plus, "h-3.5 w-3.5")),
                   ),
-                h.div.class("divide-y divide-border").children(
+                h.div.class("divide-y divide-ui-border-base").children(
                   day.posts.map((post) =>
                     renderCalendarDayPostCard(h, {
                       key: `agenda-post-${day.dateKey}-${post.id}`,
@@ -1551,25 +1534,25 @@ const renderLazyCalendarMonth = <M>(
     ),
     // Desktop 7-column calendar grid (sm and up)
     h.div
-      .class(
-        "hidden overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-obsidian-700 dark:bg-obsidian-900 sm:block",
-      )
+      .class("hidden overflow-hidden rounded-lg bg-ui-bg-base shadow-elevation-card-rest sm:block")
       .children(
         h.div
           .class(
-            "grid grid-cols-7 border-b border-border bg-gray-50/70 text-xs font-medium text-muted-foreground dark:bg-obsidian-950/40",
+            "grid grid-cols-7 border-b border-ui-border-base bg-ui-bg-subtle txt-compact-xsmall-plus text-ui-fg-muted",
           )
           .children(
-            DAY_ORDER.map((day) =>
-              h.div.key(`month-hdr-${day}`).class("px-3 py-2.5").children(day),
-            ),
+            DAY_ORDER.map((day) => h.div.key(`month-hdr-${day}`).class("px-3 py-2").children(day)),
           ),
-        h.div.class("grid grid-cols-7 gap-px bg-border").children(
+        h.div.class("grid grid-cols-7").children(
           monthModel.cells.map((cell) => {
             const cellDateNumber = cell.dateNumber;
             const cellDateKey = cell.dateKey;
             if (cellDateNumber === null || cellDateKey === null) {
-              return h.div.key(cell.key).class("min-h-28 bg-gray-50 p-2 dark:bg-obsidian-950");
+              return h.div
+                .key(cell.key)
+                .class(
+                  "min-h-28 border-r border-b border-ui-border-base bg-ui-bg-subtle p-2 [&:nth-child(7n)]:border-r-0 [&:nth-last-child(-n+7)]:border-b-0",
+                );
             }
 
             const matchingPosts = postsByDate.get(cellDateKey) ?? [];
@@ -1579,8 +1562,8 @@ const renderLazyCalendarMonth = <M>(
               .attrs(cell.isToday ? { "aria-current": "date" } : {})
               .class(
                 cx(
-                  "group/cell flex min-h-28 min-w-0 flex-col gap-1 bg-card p-2",
-                  cell.isToday && "bg-blue-50 dark:bg-obsidian-800",
+                  "group/cell flex min-h-28 min-w-0 flex-col gap-1 border-r border-b border-ui-border-base bg-ui-bg-base p-2 [&:nth-child(7n)]:border-r-0 [&:nth-last-child(-n+7)]:border-b-0",
+                  cell.isToday && "bg-ui-bg-highlight",
                 ),
               )
               .children(
@@ -1588,10 +1571,10 @@ const renderLazyCalendarMonth = <M>(
                   h.span
                     .class(
                       cx(
-                        "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-medium tabular-nums",
+                        "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 txt-compact-xsmall-plus tabular-nums",
                         cell.isToday
-                          ? "bg-primary text-primary-foreground"
-                          : "text-muted-foreground",
+                          ? "bg-ui-bg-interactive text-ui-fg-on-color"
+                          : "text-ui-fg-muted",
                       ),
                     )
                     .children(String(cellDateNumber)),
@@ -1602,17 +1585,17 @@ const renderLazyCalendarMonth = <M>(
                       type: "button",
                     })
                     .class(
-                      "inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-muted-foreground opacity-0 transition-opacity group-hover/cell:opacity-100 hover:bg-gray-200/70 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:hidden pointer-coarse:opacity-100 dark:hover:bg-obsidian-700",
+                      "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-ui-fg-subtle opacity-0 transition-fg group-hover/cell:opacity-100 hover:bg-ui-button-transparent-hover hover:text-ui-fg-base focus-visible:opacity-100 focus-visible:shadow-borders-focus focus-visible:outline-none max-sm:hidden pointer-coarse:opacity-100",
                     )
                     .on("click", onCreateForDate(cellDateKey))
-                    .children(pealIcon(h, pealIcons.plus, "h-3 w-3")),
+                    .children(pealIcon(h, pealIcons.plus, "h-3.5 w-3.5")),
                 ),
                 ...matchingPosts.slice(0, 3).map((post) =>
                   h.button
                     .key(`mcell-${cell.key}-${post.id}`)
                     .attrs({ title: `${statusLabel[post.status]} · ${post.title}`, type: "button" })
                     .class(
-                      "flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md max-sm:h-6 max-sm:justify-center bg-gray-100 px-1.5 py-1 text-left text-[11px] text-foreground transition-colors hover:bg-gray-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-obsidian-700 dark:hover:bg-obsidian-600",
+                      "flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md border border-ui-border-base bg-ui-bg-subtle px-1.5 py-1 text-left txt-compact-xsmall text-ui-fg-base transition-fg hover:bg-ui-bg-base-hover focus-visible:shadow-borders-focus focus-visible:outline-none max-sm:h-6 max-sm:justify-center",
                     )
                     .on("click", onOpenPost(post.id))
                     .children(
@@ -1632,7 +1615,7 @@ const renderLazyCalendarMonth = <M>(
                       type: "button",
                     })
                     .class(
-                      "cursor-pointer self-start rounded-sm px-1 text-left text-[10px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:py-1.5",
+                      "cursor-pointer self-start rounded-sm px-1 text-left txt-compact-xsmall-plus text-ui-fg-muted transition-fg hover:text-ui-fg-base focus-visible:shadow-borders-focus focus-visible:outline-none pointer-coarse:py-1.5",
                     )
                     .on(
                       "click",

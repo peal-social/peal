@@ -182,7 +182,7 @@ const postAddressState = (
   return isLiveMutating(model) && workspace.postsSynced !== true ? "loading" : "missing";
 };
 
-/** Renders the active route body inside the rounded-2xl workspace canvas. */
+/** Renders the active route body inside the workspace canvas. */
 export const renderMainWorkspaceRoute = (
   h: Html.H<AppMessage>,
   context: WorkspaceRenderContext,

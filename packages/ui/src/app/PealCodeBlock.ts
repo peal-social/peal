@@ -569,8 +569,10 @@ export const tokenizeCode = (
 /** `cx` merges Tailwind classes, so a caller's own radius, padding, or colour wins. */
 const buildPreClass = (surface: PealCodeSurface, className: string | undefined): string =>
   cx(
-    "overflow-x-auto rounded-xl border border-border font-mono text-xs leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-    surface === "dark" ? "bg-gray-950 p-4 text-gray-100" : "bg-background p-3 text-foreground",
+    "overflow-x-auto rounded-lg border font-mono code-paragraph focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    surface === "dark"
+      ? "border-ui-contrast-border-base bg-ui-contrast-bg-base p-4 text-ui-contrast-fg-primary shadow-elevation-code-block"
+      : "border-ui-border-base bg-ui-bg-subtle p-3 text-ui-fg-base",
     className,
   );
 

@@ -310,27 +310,27 @@ const formatDailySpendDelta = (
 const verificationNoteStyle = (status: SampleChangeProposal["status"]) => {
   if (status === "verified") {
     return {
-      className: "flex items-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-400",
+      className: "flex items-center gap-1.5 txt-compact-small text-ui-tag-green-text",
       icon: pealIcons.check,
     };
   }
 
   if (status === "rolledBack") {
     return {
-      className: "flex items-center gap-1.5 text-sm text-amber-700 dark:text-amber-400",
+      className: "flex items-center gap-1.5 txt-compact-small text-ui-tag-orange-text",
       icon: pealIcons.refreshCw,
     };
   }
 
   if (status === "failed") {
     return {
-      className: "flex items-center gap-1.5 text-sm text-red-700 dark:text-red-400",
+      className: "flex items-center gap-1.5 txt-compact-small text-ui-fg-error",
       icon: pealIcons.circleAlert,
     };
   }
 
   return {
-    className: "flex items-center gap-1.5 text-sm text-muted-foreground",
+    className: "flex items-center gap-1.5 txt-compact-small text-ui-fg-subtle",
     icon: pealIcons.info,
   };
 };
@@ -383,10 +383,8 @@ const renderProposalFact = <M>(
   h.div
     .class("min-w-0")
     .children(
-      h.dt.class("text-sm text-gray-500 dark:text-obsidian-400").children(label),
-      h.dd
-        .class("mt-1 text-sm break-words tabular-nums text-gray-950 dark:text-white")
-        .children(value),
+      h.dt.class("txt-compact-xsmall text-ui-fg-muted").children(label),
+      h.dd.class("mt-1 txt-compact-small break-words tabular-nums text-ui-fg-base").children(value),
     );
 
 const renderProposalCard = <M>(
@@ -417,7 +415,7 @@ const renderProposalCard = <M>(
     ],
     children: [
       h.div.class("space-y-6").children(
-        h.p.class("max-w-prose text-sm text-gray-950 dark:text-white").children(proposal.rationale),
+        h.p.class("max-w-prose txt-small text-ui-fg-base").children(proposal.rationale),
         h.dl
           .class(
             cx(
@@ -605,11 +603,8 @@ const renderCampaignFigure = <M>(
   { mobileLabel, value }: { readonly mobileLabel: string; readonly value: string },
 ) =>
   h.div
-    .class("tabular-nums md:text-right")
-    .children(
-      value,
-      h.span.class("text-gray-500 md:hidden dark:text-obsidian-400").children(` ${mobileLabel}`),
-    );
+    .class("tabular-nums text-ui-fg-base md:text-right")
+    .children(value, h.span.class("text-ui-fg-muted md:hidden").children(` ${mobileLabel}`));
 
 /** One row per campaign. The line under the name says how its conversions are counted. */
 const renderCampaignTable = <M>(
@@ -633,10 +628,10 @@ const renderCampaignTable = <M>(
             .class("min-w-0 max-md:w-full")
             .children(
               h.p
-                .class("line-clamp-2 font-medium text-gray-950 dark:text-white")
+                .class("line-clamp-2 txt-compact-small-plus text-ui-fg-base")
                 .children(campaign.name),
               h.p
-                .class("text-gray-500 dark:text-obsidian-400")
+                .class("txt-compact-xsmall text-ui-fg-subtle")
                 .children(
                   [
                     ...(campaign.status === "paused" ? ["Paused"] : []),

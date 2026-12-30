@@ -690,11 +690,11 @@ describe("@peal/ui pealModal, pealTabs, PealField, pealMeter, pealEmptyState, an
         assert.include(html, 'aria-describedby="post-copy-error"');
         assert.include(html, 'id="post-copy-error"');
 
-        // Disabled input must not simultaneously carry enabled `bg-white` and disabled `bg-gray-50`
+        // Disabled input must not simultaneously carry enabled `bg-ui-bg-field` and disabled `bg-ui-bg-disabled`
         const slugMatch = /<input[^>]*id="ws-slug"[^>]*>/u.exec(html);
         assert.isNotNull(slugMatch);
-        assert.include(slugMatch[0], "bg-gray-50");
-        assert.notInclude(slugMatch[0], "bg-white");
+        assert.include(slugMatch[0], "bg-ui-bg-disabled");
+        assert.notInclude(slugMatch[0], "bg-ui-bg-field");
       }),
   );
 
@@ -1629,8 +1629,8 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
         assert.isNotNull(preEl);
         assert.include(preEl[0], 'tabindex="0"');
 
-        // The yellow badge uses a theme token
-        assert.include(html, "bg-peal-yellow-100");
+        // The yellow badge uses a Medusa semantic tag token
+        assert.include(html, "bg-ui-tag-orange-bg");
       }),
   );
 
@@ -1737,7 +1737,7 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
           .toBeAbsent();
         yield* play
           .expect(HtmlLocator.role("button", { name: "2 connection alerts" }))
-          .toHaveCount(3);
+          .toHaveCount(1);
 
         yield* play.click(HtmlLocator.role("button", { name: "Close navigation" }));
         assert.isFalse(play.root.model()?.mobileOpen);

@@ -58,69 +58,63 @@ export const onboardingWelcomeView = <M>(
       title: choice.title,
     });
 
-  return h.div
-    .class("flex min-h-dvh flex-col bg-white px-4 py-8 dark:bg-obsidian-950 dark:text-white")
-    .children(
-      pealMarkSvg(h, { idPrefix: "welcome-mark", size: 28 }),
-      h.main.class("mx-auto my-auto w-full max-w-lg space-y-8 py-10").children(
-        h.div
-          .class("space-y-1")
-          .children(
-            h.h1
-              .class("text-2xl font-medium text-gray-950 dark:text-white")
-              .children("Welcome to Peal"),
-            planName !== null &&
-              h.p
-                .class("text-sm text-gray-500 dark:text-obsidian-400")
-                .children(`Selected plan: ${planName}`),
-          ),
-        onChangeWorkspaceName !== undefined &&
-          pealInput(h, {
-            hint: "You can change it later.",
-            id: "onboarding-workspace-name",
-            label: "Workspace name",
-            maxLength: 48,
-            onInput: onChangeWorkspaceName,
-            placeholder: "My Studio",
-            value: options.workspaceName ?? "",
-          }),
-        pealSettingsGroup(h, {
-          children: [
-            renderChoice({
-              description: "Plan, schedule, and measure your posts",
-              label: "Continue as a creator",
-              onPress: options.onSelectCreator,
-              title: "My own accounts",
-            }),
-            renderChoice({
-              description: "Connect client accounts and send posts for review",
-              label: "Continue as an agency",
-              onPress: options.onSelectAgency,
-              title: "Client accounts",
-            }),
-          ],
-          title: "What will you use it for?",
-        }),
-      ),
-      h.footer
-        .class(
-          "mx-auto flex w-full max-w-lg flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-500 dark:text-obsidian-400",
-        )
+  return h.div.class("flex min-h-dvh flex-col bg-ui-bg-subtle px-4 py-8 text-ui-fg-base").children(
+    pealMarkSvg(h, { idPrefix: "welcome-mark", size: 28 }),
+    h.main.class("mx-auto my-auto w-full max-w-lg space-y-8 py-10").children(
+      h.div
+        .class("space-y-1")
         .children(
-          options.email.trim().length > 0 && h.p.children(`Signed in as ${options.email}`),
-          pealButton(h, {
-            children: [options.switchAccountNotice ? "Signing out…" : "Use another account"],
-            onPress: options.onSwitchAccount,
-            size: "sm",
-            variant: "secondary",
-          }),
-          onDeleteAccount !== undefined &&
-            pealButton(h, {
-              children: ["Delete account"],
-              onPress: onDeleteAccount,
-              size: "sm",
-              variant: "ghost",
-            }),
+          h.h1.class("h1-core text-ui-fg-base").children("Welcome to Peal"),
+          planName !== null &&
+            h.p.class("txt-small text-ui-fg-subtle").children(`Selected plan: ${planName}`),
         ),
-    );
+      onChangeWorkspaceName !== undefined &&
+        pealInput(h, {
+          hint: "You can change it later.",
+          id: "onboarding-workspace-name",
+          label: "Workspace name",
+          maxLength: 48,
+          onInput: onChangeWorkspaceName,
+          placeholder: "My Studio",
+          value: options.workspaceName ?? "",
+        }),
+      pealSettingsGroup(h, {
+        children: [
+          renderChoice({
+            description: "Plan, schedule, and measure your posts",
+            label: "Continue as a creator",
+            onPress: options.onSelectCreator,
+            title: "My own accounts",
+          }),
+          renderChoice({
+            description: "Connect client accounts and send posts for review",
+            label: "Continue as an agency",
+            onPress: options.onSelectAgency,
+            title: "Client accounts",
+          }),
+        ],
+        title: "What will you use it for?",
+      }),
+    ),
+    h.footer
+      .class(
+        "mx-auto flex w-full max-w-lg flex-wrap items-center gap-x-4 gap-y-2 txt-small text-ui-fg-subtle",
+      )
+      .children(
+        options.email.trim().length > 0 && h.p.children(`Signed in as ${options.email}`),
+        pealButton(h, {
+          children: [options.switchAccountNotice ? "Signing out…" : "Use another account"],
+          onPress: options.onSwitchAccount,
+          size: "sm",
+          variant: "secondary",
+        }),
+        onDeleteAccount !== undefined &&
+          pealButton(h, {
+            children: ["Delete account"],
+            onPress: onDeleteAccount,
+            size: "sm",
+            variant: "ghost",
+          }),
+      ),
+  );
 };

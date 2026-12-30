@@ -42,7 +42,7 @@ export const pealSelect = <M>(h: Html.H<M>, options: PealSelectOptions<M>) => {
 
   return h.div
     .key(options.id)
-    .class(cx("space-y-2", options.className))
+    .class(cx("space-y-1.5", options.className))
     .children(
       pealFieldLabel(h, options),
       h.div.class("relative").children(
@@ -58,13 +58,14 @@ export const pealSelect = <M>(h: Html.H<M>, options: PealSelectOptions<M>) => {
           })
           .class(
             cx(
-              "block w-full appearance-none border bg-white text-gray-950 shadow-xs transition-[border-color,box-shadow] duration-150",
-              "focus:outline-none focus:ring-[3px] dark:bg-obsidian-800 dark:text-white",
+              "w-full appearance-none rounded-md transition-fg outline-hidden",
+              isSmall ? "h-7 pr-7 pl-2.5 txt-compact-small" : "h-8 pr-8 pl-2.5 txt-compact-small",
               feedback.hasError
-                ? "border-red-400 focus:border-red-500 focus:ring-red-500/20"
-                : "border-gray-200 focus:border-blue-400 focus:ring-blue-500/15 dark:border-obsidian-700 dark:focus:border-blue-400 dark:focus:ring-blue-400/20",
-              isSmall ? "h-8 rounded-lg pr-8 pl-3 text-sm" : "h-10 rounded-xl pr-9 pl-3 text-sm",
-              isDisabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
+                ? "shadow-borders-error focus-visible:shadow-borders-error"
+                : "shadow-buttons-neutral focus-visible:shadow-borders-interactive-with-active",
+              isDisabled
+                ? "bg-ui-bg-disabled text-ui-fg-disabled cursor-not-allowed"
+                : "bg-ui-bg-field hover:bg-ui-bg-field-hover text-ui-fg-base cursor-pointer",
             ),
           )
           .value(options.value)
@@ -78,16 +79,17 @@ export const pealSelect = <M>(h: Html.H<M>, options: PealSelectOptions<M>) => {
                   title: option.title,
                   value: option.value,
                 })
-                .class("bg-white text-gray-950 dark:bg-obsidian-800 dark:text-white")
+                .class("bg-ui-bg-base text-ui-fg-base")
                 .children(option.label),
             ),
           ),
         pealIcon(
           h,
-          pealIcons.chevronDown,
+          pealIcons.chevronsUpDown,
           cx(
-            "pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-500 dark:text-obsidian-400",
-            isSmall ? "right-2.5" : "right-3",
+            "pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-y-1/2",
+            isDisabled ? "text-ui-fg-disabled" : "text-ui-fg-muted",
+            isSmall ? "right-2" : "right-2.5",
           ),
         ),
       ),

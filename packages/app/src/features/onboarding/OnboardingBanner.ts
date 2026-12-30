@@ -12,7 +12,7 @@ export const onboardingBanner = <M>(h: Html.H<M>, options: OnboardingBannerOptio
   h.div
     .attr("role", "note")
     .class(
-      "flex items-center justify-between gap-4 rounded-xl bg-gray-50 py-2 pr-2 pl-4 text-sm text-gray-500 dark:bg-obsidian-800 dark:text-obsidian-300",
+      "flex items-center justify-between gap-4 rounded-lg border border-ui-border-base bg-ui-bg-base px-4 py-2.5 shadow-elevation-card-rest txt-compact-small text-ui-fg-subtle",
     )
     .children(
       h.p.children(
