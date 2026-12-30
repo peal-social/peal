@@ -835,7 +835,9 @@ export const publishHandlers = {
     const exists = baseDraft.mediaIds.includes(assetId);
     const nextMediaIds = exists ? baseDraft.mediaIds : [...baseDraft.mediaIds, assetId];
     const nextDraft = { ...baseDraft, mediaIds: nextMediaIds };
-    const tiktokLoad = prepareTikTokCreatorInfoForDraft($.model, workspace, nextDraft);
+    const tiktokLoad = prepareTikTokCreatorInfoForDraft($.model, workspace, nextDraft, {
+      forceReload: true,
+    });
     const navCmd = AppNavigation.PublishNew.push({
       params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
     }).pipe(Command.asNoop);
@@ -1285,7 +1287,9 @@ export const publishHandlers = {
   OpenedNewPost: ($: AppUpdate<"OpenedNewPost">) => {
     const workspace = activeWorkspaceOf($.model.snapshot);
     const freshDraft = makeDefaultComposerDraft(activeConnections(workspace), workspace.timezone);
-    const tiktokLoad = prepareTikTokCreatorInfoForDraft($.model, workspace, freshDraft);
+    const tiktokLoad = prepareTikTokCreatorInfoForDraft($.model, workspace, freshDraft, {
+      forceReload: true,
+    });
     const navCmd = AppNavigation.PublishNew.push({
       params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
     }).pipe(Command.asNoop);
@@ -1318,7 +1322,9 @@ export const publishHandlers = {
       scheduledAtLabel: schedule.scheduledAtLabel,
       scheduledAtLocal: schedule.scheduledAtLocal,
     };
-    const tiktokLoad = prepareTikTokCreatorInfoForDraft($.model, workspace, nextDraft);
+    const tiktokLoad = prepareTikTokCreatorInfoForDraft($.model, workspace, nextDraft, {
+      forceReload: true,
+    });
     const navCmd = AppNavigation.PublishNew.push({
       params: { workspace: workspaceAddressOf($.model.snapshot, workspace) },
     }).pipe(Command.asNoop);

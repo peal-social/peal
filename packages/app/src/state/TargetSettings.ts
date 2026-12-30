@@ -45,6 +45,7 @@ const tikTokOptionsOf = ({ tiktokMode, tiktokOptions }: ComposerSettings): Targe
     tiktokOptions?.privacyLevel !== undefined && tiktokOptions.privacyLevel !== ""
       ? tiktokOptions.privacyLevel
       : undefined;
+  const photoTitle = tiktokOptions?.photoTitle?.trim() ?? "";
 
   return {
     ...(tiktokOptions?.brandContent !== undefined
@@ -60,6 +61,7 @@ const tikTokOptionsOf = ({ tiktokMode, tiktokOptions }: ComposerSettings): Targe
     disableComment: tiktokOptions?.allowComment !== true,
     disableDuet: tiktokOptions?.allowDuet !== true,
     disableStitch: tiktokOptions?.allowStitch !== true,
+    ...(photoTitle.length > 0 ? { photoTitle } : {}),
     platform: "tiktok",
     ...(privacyLevel !== undefined ? { privacyLevel } : {}),
   };
@@ -133,6 +135,7 @@ const editableOptions = (
         disableComment: options.disableComment ?? true,
         disableDuet: options.disableDuet ?? true,
         disableStitch: options.disableStitch ?? true,
+        photoTitle: options.photoTitle,
         privacyLevel: options.privacyLevel,
       };
 };

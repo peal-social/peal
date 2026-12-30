@@ -547,6 +547,7 @@ const resolveTiktokOptions = (
     ...(options.commercialContent !== undefined
       ? { commercialContent: options.commercialContent }
       : {}),
+    ...(options.photoTitle !== undefined ? { photoTitle: options.photoTitle } : {}),
     ...(options.privacyLevel !== undefined ? { privacyLevel: options.privacyLevel } : {}),
   };
 
