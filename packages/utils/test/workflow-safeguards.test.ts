@@ -172,7 +172,7 @@ const PLAN_ENV = {
 };
 
 /** The summary of a deployment's plan job, which holds no production secret. */
-const planSummaryOf = (stack: string) =>
+const planSummaryOf = (stack: string, target = "production") =>
   withTempDir((temp) => {
     const { exitCode, summary } = runStep({
       cwd: REPO_ROOT,
@@ -181,7 +181,7 @@ const planSummaryOf = (stack: string) =>
         CLOUDFLARE_API_TOKEN: "synthetic-token",
         PLAN_STAGE: "prod",
         STACK: stack,
-        TARGET: "production",
+        TARGET: target,
       },
       script: scriptOf("deploy.yml", "plan", "Run Alchemy plan"),
       stubs: { bun: "exit 1" },
@@ -259,6 +259,7 @@ describe("published plans", () => {
     expect(planSummaryOf("app")).toContain("read the staging plan below");
     expect(planSummaryOf("global")).toContain("plan:global -- --stage prod");
     expect(planSummaryOf("global")).not.toContain("staging plan");
+    expect(planSummaryOf("app", "staging")).not.toContain("approve production");
   });
 
   it("shows what staging replaced or deleted, without property values", () => {

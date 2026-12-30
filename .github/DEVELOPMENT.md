@@ -122,8 +122,9 @@ the diff, dependencies included, before you approve it.
 Before you approve production, read the summary of the run. It shows the
 production plan of `site`. A production plan of `app` or `telemetry` needs
 production secrets, which stay behind the approval, so for those it shows the
-plan staging just applied, from the same commit and image. `global` and `uptime`
-have no staging: plan them locally first.
+staging plan, made from the same commit and image. Production can change more
+than that: whatever an earlier deployment changed on staging only, and anything
+edited by hand. `global` and `uptime` have no staging: plan them locally first.
 
 Jobs on `main` can use some of these without asking. A pull request reaches
 `main` once `ci` passes and the merge queue takes it, and no review is required.

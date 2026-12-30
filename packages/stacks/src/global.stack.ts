@@ -184,8 +184,8 @@ export const globalStackProgram = Effect.gen(function* () {
   });
 
   // The plan job of `deploy.yml`. It runs without an approval, so it can't share `stacks-plan`,
-  // which pull request branches enter. Adopted because GitHub creates an environment without rules
-  // the first time a job names it, and the deployment that adds this one names it.
+  // which pull request branches enter. GitHub creates an environment without rules the first
+  // time a job names it. That one holds no secret, and this sets its rules before its secrets.
   const deployPlanEnv = yield* GitHub.Environment("PealDeployPlanEnv", {
     deploymentBranchPolicy: {
       customBranchPolicies: ["main"],
@@ -194,7 +194,7 @@ export const globalStackProgram = Effect.gen(function* () {
     name: "deploy-plan",
     owner: githubOwner,
     repository: mainRepository,
-  }).pipe(adopt(true));
+  });
 
   // Dedicated `main`-only environment for daily scheduled `alchemy drift` runs so
   // PR-accessible `stacks-plan` stays separated from drift-check credentials.
