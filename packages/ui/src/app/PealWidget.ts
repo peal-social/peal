@@ -44,7 +44,7 @@ export const pealWidgetContainer = <
 
   return root
     .class(
-      "flex min-w-0 flex-col justify-between gap-4 overflow-hidden border-r border-b border-ui-border-base p-5 xl:h-76",
+      "flex min-w-0 flex-col gap-3 overflow-hidden border-r border-b border-ui-border-base p-5 xl:h-72",
     )
     .children(
       h.div
@@ -137,7 +137,7 @@ export const pealBars = <M>(
 ) => {
   const high = Math.max(1, options.max ?? Math.max(0, ...options.bars.map((bar) => bar.value)));
 
-  return h.div.class("grid grid-cols-[minmax(0,auto)_minmax(3rem,1fr)_auto]").children(
+  return h.div.class("-mx-2 grid grid-cols-[minmax(0,auto)_minmax(3rem,1fr)_auto]").children(
     options.bars.map((bar, index) => {
       const share = Math.max(0, Math.min(1, bar.value / high));
       const highlighted = bar.highlighted === true;
@@ -147,7 +147,7 @@ export const pealBars = <M>(
       const cells = [
         h.div
           .class(
-            "flex min-w-0 max-w-[45vw] items-center border-t border-ui-border-base py-2 txt-compact-small sm:max-w-48",
+            "flex min-w-0 max-w-[45vw] items-center border-t border-ui-border-base py-2 pl-2 txt-compact-small sm:max-w-48",
           )
           .children(
             h.span
@@ -179,7 +179,7 @@ export const pealBars = <M>(
           ),
         h.div
           .class(
-            "flex items-center justify-end border-t border-ui-border-base py-2 txt-compact-small tabular-nums",
+            "flex items-center justify-end border-t border-ui-border-base py-2 pr-2 txt-compact-small tabular-nums",
           )
           .children(h.span.class(labelColor).children(bar.formatted)),
       ];

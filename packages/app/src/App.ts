@@ -78,7 +78,7 @@ import {
   syncDocumentThemeClass,
 } from "./persistence/AppPersistence.ts";
 import { AppRoute } from "./routes.ts";
-import { workspaceAddressOf } from "./state/WorkspaceAddress.ts";
+import { workspaceAddressOf, workspaceLabelOf } from "./state/WorkspaceAddress.ts";
 import type { WorkspaceSnapshot } from "./state/WorkspaceData.ts";
 import {
   makeDemoWorkspaceSnapshot,
@@ -333,7 +333,7 @@ export const App = Html.component({
       publishStatusFilter: "all",
       publishViewMode: initialPublishView,
       publishVisibleCount: DEFAULT_LIST_PAGE_SIZE,
-      queueSlotDayDraft: 1,
+      queueSlotDayDraft: null,
       queueSlotTimeDraft: "09:00",
       recoveryCodes: [],
       revealTokenLabel: "API key",
@@ -652,7 +652,7 @@ export const App = Html.component({
           id: workspace.id,
           logoColor: workspace.logoColor,
           logoInitials: workspace.logoInitials,
-          name: workspace.name,
+          name: workspaceLabelOf(workspace),
           slug: workspace.slug,
         },
         backToWorkspaceHref: overviewHref,
@@ -700,7 +700,7 @@ export const App = Html.component({
           id: workspace.id,
           logoColor: workspace.logoColor,
           logoInitials: workspace.logoInitials,
-          name: workspace.name,
+          name: workspaceLabelOf(workspace),
           slug: workspace.slug,
         })),
       }),

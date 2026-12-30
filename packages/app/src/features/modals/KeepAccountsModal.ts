@@ -1,5 +1,5 @@
 import type { PlanTier } from "@peal/shared/Pricing";
-import { cx, pealButton, pealModal, pealPlatformAvatar } from "@peal/ui/app";
+import { cx, pealButton, pealCheckMark, pealModal, pealPlatformAvatar } from "@peal/ui/app";
 import type { Html } from "effect/ui/html";
 import type { SampleWorkspace } from "../../state/WorkspaceData.ts";
 import { accountLimitOnPlan } from "../../state/WorkspaceData.ts";
@@ -62,17 +62,7 @@ export const keepAccountsModal = <M>(h: Html.H<M>, options: KeepAccountsModalOpt
               );
 
             return (disabled ? row : row.on("click", options.onToggle(connection.id))).children(
-              h.span
-                .attrs({ "aria-hidden": "true", "data-slot": "checkbox" })
-                .class(
-                  cx(
-                    "inline-flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-[3px] text-[10px] leading-none font-semibold transition-fg",
-                    kept
-                      ? "bg-ui-bg-interactive text-ui-fg-on-color shadow-borders-interactive-with-shadow"
-                      : "bg-ui-bg-base text-transparent shadow-borders-base",
-                  ),
-                )
-                .children(kept ? "✓" : ""),
+              pealCheckMark(h, { checked: kept }),
               pealPlatformAvatar(h, { platform: connection.platform }),
               h.span
                 .class("min-w-0 flex-1")
@@ -99,16 +89,16 @@ export const keepAccountsModal = <M>(h: Html.H<M>, options: KeepAccountsModalOpt
     description: `${options.planName} covers ${String(limit)} accounts and you have ${String(connections.length)}, so ${String(pausedCount)} will be paused.`,
     footer: [
       pealButton(h, {
-        children: [options.submitting ? "Saving…" : `Continue to ${options.planName}`],
-        disabled: options.submitting,
-        onPress: options.onConfirm,
-        variant: "primary",
-      }),
-      pealButton(h, {
         children: ["Keep current plan"],
         disabled: options.submitting,
         onPress: options.onClose,
         variant: "ghost",
+      }),
+      pealButton(h, {
+        children: [options.submitting ? "Saving…" : `Continue to ${options.planName}`],
+        disabled: options.submitting,
+        onPress: options.onConfirm,
+        variant: "primary",
       }),
     ],
     onClose: options.onClose,

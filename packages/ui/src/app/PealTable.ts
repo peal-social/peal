@@ -30,6 +30,13 @@ export const pealTableRowClass = (gridClassName: string): string =>
     gridClassName,
   );
 
+/**
+ * Class of the wrapper around a row that has more under it, such as an open log or a post waiting
+ * for a decision. The wrapper draws the hairline, so the row and its details read as one.
+ */
+export const pealTableRowGroupClass =
+  "border-b border-ui-border-base last:border-b-0 [&>:first-child]:border-b-0";
+
 /** Elevated table container: a subtle header row from `md` up, then hairline-divided rows. */
 export const pealTable = <M, C extends View.Children<M> = [], F extends View.Children<M> = []>(
   h: Html.H<M>,

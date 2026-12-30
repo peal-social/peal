@@ -440,20 +440,8 @@ export const chromeHandlers = {
   ChangedTheme: ($: AppUpdate<"ChangedTheme">, { theme }: AppMsg<"ChangedTheme">) => {
     saveThemePreference(theme);
     syncDocumentThemeClass(theme, $.model.systemDark);
-    const seq = $.model.nextSeq;
 
-    return $.evolve({
-      commandPaletteOpen: false,
-      commandQuery: "",
-      nextSeq: seq + 1,
-      theme,
-      toasts: appendToast(
-        $.model.toasts,
-        seq,
-        `Theme set to ${theme.charAt(0).toUpperCase()}${theme.slice(1)}`,
-        "info",
-      ),
-    });
+    return $.evolve({ commandPaletteOpen: false, commandQuery: "", theme });
   },
 
   ClosedModal: ($: AppUpdate<"ClosedModal">) => {
@@ -602,6 +590,7 @@ export const chromeHandlers = {
       deleteAccountConfirm: "",
       deleteAccountPassword: "",
       deleteWorkspaceSlugConfirm: "",
+      mobileMenuOpen: false,
       modalSubmitting: false,
       openRowMenuId: null,
       submittingModalWorkspaceId: null,

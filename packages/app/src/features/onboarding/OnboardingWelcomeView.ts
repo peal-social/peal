@@ -25,6 +25,18 @@ interface OnboardingWelcomeViewOptions<M> {
   readonly workspaceName?: string;
 }
 
+const footerButton = <M>(
+  h: Html.H<M>,
+  { label, onPress }: { readonly label: string; readonly onPress: M },
+) =>
+  h.button
+    .attr("type", "button")
+    .class(
+      "tap shrink-0 cursor-pointer rounded-sm transition-fg hover:text-ui-fg-base focus-visible:shadow-borders-focus focus-visible:outline-none",
+    )
+    .on("click", onPress)
+    .children(label);
+
 /** `/onboarding/welcome`: a name for the workspace, then one of two ways to start. */
 export const onboardingWelcomeView = <M>(
   h: Html.H<M>,
@@ -59,11 +71,15 @@ export const onboardingWelcomeView = <M>(
     });
 
   return h.div.class("flex min-h-dvh flex-col bg-ui-bg-subtle px-4 py-8 text-ui-fg-base").children(
-    pealMarkSvg(h, { idPrefix: "welcome-mark", size: 28 }),
-    h.main.class("mx-auto my-auto w-full max-w-lg space-y-8 py-10").children(
+    h.main.class("mx-auto my-auto w-full max-w-lg space-y-6 py-10").children(
       h.div
         .class("space-y-1")
         .children(
+          h.span
+            .class(
+              "mb-4 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-ui-button-neutral shadow-buttons-neutral",
+            )
+            .children(pealMarkSvg(h, { idPrefix: "welcome-mark", size: 28 })),
           h.h1.class("h1-core text-ui-fg-base").children("Welcome to Peal"),
           planName !== null &&
             h.p.class("txt-small text-ui-fg-subtle").children(`Selected plan: ${planName}`),
@@ -98,23 +114,17 @@ export const onboardingWelcomeView = <M>(
     ),
     h.footer
       .class(
-        "mx-auto flex w-full max-w-lg flex-wrap items-center gap-x-4 gap-y-2 txt-small text-ui-fg-subtle",
+        "mx-auto flex w-full max-w-lg flex-wrap items-center gap-x-4 gap-y-2 txt-compact-small text-ui-fg-subtle sm:flex-nowrap",
       )
       .children(
-        options.email.trim().length > 0 && h.p.children(`Signed in as ${options.email}`),
-        pealButton(h, {
-          children: [options.switchAccountNotice ? "Signing out…" : "Use another account"],
+        options.email.trim().length > 0 &&
+          h.p.class("mr-auto min-w-0 truncate").children(`Signed in as ${options.email}`),
+        footerButton(h, {
+          label: options.switchAccountNotice ? "Signing out…" : "Use another account",
           onPress: options.onSwitchAccount,
-          size: "sm",
-          variant: "secondary",
         }),
         onDeleteAccount !== undefined &&
-          pealButton(h, {
-            children: ["Delete account"],
-            onPress: onDeleteAccount,
-            size: "sm",
-            variant: "ghost",
-          }),
+          footerButton(h, { label: "Delete account", onPress: onDeleteAccount }),
       ),
   );
 };

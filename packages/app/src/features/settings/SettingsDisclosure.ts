@@ -29,5 +29,5 @@ export const settingsDisclosure = <M, C extends View.Children<M> = []>(
             "h-4 w-4 shrink-0 text-ui-fg-muted transition-transform group-open:rotate-180",
           ),
         ),
-      h.div.class("space-y-4 px-4 pb-6 sm:px-6").children(options.children),
+      h.div.class("space-y-4 px-4 pt-3 pb-6 sm:px-6").children(options.children),
     );

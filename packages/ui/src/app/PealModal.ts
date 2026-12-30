@@ -31,7 +31,7 @@ const modalWidthClasses: Readonly<Record<PealModalSize, string>> = {
   sm: "sm:max-w-[400px]",
 };
 
-/** Single-layer elevated dialog sheet built on `effect/ui/kit`'s `Dialog` with Medusa UI tokens. */
+/** Single-layer elevated dialog sheet built on `effect/ui/kit`'s `Dialog`. */
 export const pealModal = <
   M,
   C extends View.Children<M, never> = [],
@@ -42,6 +42,7 @@ export const pealModal = <
 ) => {
   const size = options.size ?? "md";
   const hasFooter = options.footer !== undefined && options.footer.length > 0;
+  const hasBody = options.children.some(Boolean);
   const isSubmitting = options.submitting === true;
   const dismissOnOutsidePress = options.dismissOnOutsidePress ?? true;
   const dismissOnEscape = options.dismissOnEscape ?? true;
@@ -71,7 +72,7 @@ export const pealModal = <
     },
     view: (dialog) =>
       dialog.portal(h.div)?.children(
-        dialog.backdrop(h.div.class("fixed inset-0 z-50 bg-ui-bg-overlay")),
+        dialog.backdrop(h.div.class("motion-backdrop fixed inset-0 z-50 bg-ui-bg-overlay")),
         dialog
           .viewport(
             h.div
@@ -87,16 +88,14 @@ export const pealModal = <
                   .attr("data-viewport-cap", "modal-panel")
                   .class(
                     cx(
-                      "pointer-events-auto relative flex w-full flex-col overflow-hidden rounded-lg border border-ui-border-base bg-ui-bg-base shadow-elevation-modal outline-hidden",
+                      "motion-dialog pointer-events-auto relative flex w-full flex-col overflow-hidden rounded-lg border border-ui-border-base bg-ui-bg-base shadow-elevation-modal outline-hidden",
                       modalWidthClasses[size],
                     ),
                   ),
               )
               .children(
                 h.header
-                  .class(
-                    "flex shrink-0 items-start justify-between gap-x-4 border-b border-ui-border-base px-6 py-4",
-                  )
+                  .class("flex shrink-0 items-start justify-between gap-x-4 px-6 py-4")
                   .children(
                     h.div
                       .class("min-w-0 flex-1")
@@ -110,7 +109,7 @@ export const pealModal = <
                             .children(options.description),
                       ),
                     h.div.class("flex shrink-0 items-center gap-x-2").children(
-                      pealKbd(h, { keys: "esc" }),
+                      dismissOnEscape && pealKbd(h, { keys: "esc" }),
                       dialog
                         .close(
                           h.button
@@ -121,14 +120,19 @@ export const pealModal = <
                               disabled: isSubmitting ? "" : undefined,
                             })
                             .class(
-                              "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-ui-fg-subtle transition-fg hover:bg-ui-button-transparent-hover hover:text-ui-fg-base focus-visible:outline-none focus-visible:shadow-buttons-neutral-focus disabled:cursor-not-allowed disabled:opacity-50",
+                              "inline-flex h-7 w-7 pointer-coarse:-my-2.5 pointer-coarse:-mr-2.5 cursor-pointer items-center justify-center rounded-md text-ui-fg-subtle transition-fg hover:bg-ui-button-transparent-hover hover:text-ui-fg-base focus-visible:outline-none focus-visible:shadow-buttons-neutral-focus disabled:cursor-not-allowed disabled:opacity-50",
                             )
                             .on("click", () => (isSubmitting ? undefined : options.onClose)),
                         )
                         .children(pealIcon(h, pealIcons.x, "h-4 w-4")),
                     ),
                   ),
-                h.div.class("min-h-0 flex-1 overflow-y-auto px-6 py-4").children(options.children),
+                hasBody &&
+                  h.div
+                    .class(
+                      "min-h-0 flex-1 overflow-y-auto border-t border-ui-border-base px-6 py-4",
+                    )
+                    .children(options.children),
                 hasFooter &&
                   options.footer !== undefined &&
                   h.footer

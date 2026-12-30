@@ -276,7 +276,7 @@ export const workspaceGeneralSettingsView = <M>(
                     })
                     .class(
                       cx(
-                        "transition-fg h-6 w-6 cursor-pointer rounded-md border border-ui-border-base shadow-borders-base focus-visible:outline-none focus-visible:shadow-borders-interactive-with-focus pointer-coarse:h-8 pointer-coarse:w-8",
+                        "tap transition-fg h-6 w-6 cursor-pointer rounded-md border border-ui-border-base shadow-borders-base focus-visible:outline-none focus-visible:shadow-borders-interactive-with-focus pointer-coarse:h-8 pointer-coarse:w-8",
                         preset.color,
                         selected &&
                           "shadow-borders-interactive-with-focus ring-2 ring-ui-border-interactive ring-offset-2 ring-offset-ui-bg-base",
@@ -1816,7 +1816,7 @@ const renderSingleSignOnGroup = <M>(h: Html.H<M>, options: WorkspaceSecurityView
 const renderDirectorySyncGroup = <M>(h: Html.H<M>, options: WorkspaceSecurityViewOptions<M>) => {
   const { workspace } = options;
   const scimHasToken = workspace.scim.tokenPrefix.trim().length > 0;
-  let scimTokenDisplay = "No token generated yet";
+  let scimTokenDisplay = "Not created yet";
   if (scimHasToken) {
     scimTokenDisplay = workspace.scim.tokenPrefix.includes("•")
       ? workspace.scim.tokenPrefix

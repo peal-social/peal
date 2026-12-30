@@ -920,7 +920,8 @@ export const AppModel = Schema.Struct({
   ]),
   publishViewMode: Schema.Literals(["list", "calendar", "queue"]),
   publishVisibleCount: Schema.Int,
-  queueSlotDayDraft: Schema.Int,
+  /** `null` until someone picks a day. */
+  queueSlotDayDraft: Schema.NullOr(Schema.Int),
   queueSlotTimeDraft: Schema.String,
   recoveryCodes: Schema.Array(Schema.String),
   revealTokenLabel: Schema.String,
@@ -2299,8 +2300,8 @@ const mapPublicReviewPostItem = (
   const resolvedTz = resolveTimeZoneName(post.timeZone ?? batchTimeZone);
   const formattedSchedule =
     post.scheduledAt !== null
-      ? `${formatDateTimeInZone(post.scheduledAt, resolvedTz, "Unscheduled")} (${resolvedTz})`
-      : "Unscheduled";
+      ? `${formatDateTimeInZone(post.scheduledAt, resolvedTz, "Not scheduled")} (${resolvedTz})`
+      : "Not scheduled";
 
   return {
     ...extractPublicReviewTargetExtras(targets, sharedSelfReply),

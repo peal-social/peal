@@ -82,6 +82,8 @@ export const resolveReviewParts = (
 };
 
 interface ReviewPostContext<M> {
+  /** Every post has an answer. The server takes no more of them. */
+  readonly isClosed: boolean;
   readonly nameValid: boolean;
   readonly options: ExternalReviewViewOptions<M>;
   readonly post: SamplePost;
@@ -234,7 +236,7 @@ const renderReviewActionButtons = <M>(
 };
 
 const renderReviewPost = <M>(h: Html.H<M>, context: ReviewPostContext<M>) => {
-  const { nameValid, options, post } = context;
+  const { isClosed, nameValid, options, post } = context;
   const state = resolveReviewPostState(context);
   const { decision, isMediaMissing, isUnavailable } = state;
 
@@ -257,26 +259,28 @@ const renderReviewPost = <M>(h: Html.H<M>, context: ReviewPostContext<M>) => {
             targets: state.targets,
           }),
         renderReviewFirstComments(h, post, state.targets),
-        pealTextarea(h, {
-          id: `review-note-${post.id}`,
-          label: "Comment",
-          onInput: (value) => options.onChangeComment(post.id, value),
-          placeholder: "Optional feedback…",
-          rows: 2,
-          value: state.commentValue,
-        }),
+        !isClosed &&
+          pealTextarea(h, {
+            id: `review-note-${post.id}`,
+            label: "Comment",
+            onInput: (value) => options.onChangeComment(post.id, value),
+            placeholder: "Optional feedback…",
+            rows: 2,
+            value: state.commentValue,
+          }),
         decision !== undefined &&
           decision.reviewerName !== null &&
           renderRecordedDecision(h, decision),
         ...renderReviewNotices(h, { isMediaMissing, isUnavailable }),
-        renderReviewActionButtons(h, {
-          cannotAnswer: state.cannotAnswer,
-          isBusy: state.isBusy,
-          isMediaMissing,
-          nameValid,
-          onRecordDecision: options.onRecordDecision,
-          postId: post.id,
-        }),
+        !isClosed &&
+          renderReviewActionButtons(h, {
+            cannotAnswer: state.cannotAnswer,
+            isBusy: state.isBusy,
+            isMediaMissing,
+            nameValid,
+            onRecordDecision: options.onRecordDecision,
+            postId: post.id,
+          }),
       ),
     ],
     description: post.scheduledAtLabel,
@@ -301,6 +305,13 @@ export const externalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
       options.decisions.find((decision) => decision.postId === post.id)?.decision === "approved",
   ).length;
   const totalCount = reviewPosts.length;
+  const isClosed =
+    Array.isReadonlyArrayNonEmpty(reviewPosts) &&
+    reviewPosts.every((post) =>
+      options.decisions.some(
+        ({ decision, postId }) => postId === post.id && decision !== "pending",
+      ),
+    );
   const nameValid = options.reviewerName.trim().length > 0;
   const isLoading = options.loading === true;
   const workspaceMediaById = new Map<string, ReviewMediaItem>(
@@ -349,13 +360,19 @@ export const externalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
           ),
       ),
       h.div.class("space-y-5").children(
-        pealInput(h, {
-          hint: "The sender sees it next to your answers.",
-          id: "reviewer-display-name",
-          label: "Your name",
-          onInput: options.onChangeReviewerName,
-          value: options.reviewerName,
-        }),
+        isClosed &&
+          pealCallout(h, {
+            title: "Every post has an answer. You can close this page.",
+            tone: "success",
+          }),
+        !isClosed &&
+          pealInput(h, {
+            hint: "The sender sees it next to your answers.",
+            id: "reviewer-display-name",
+            label: "Your name",
+            onInput: options.onChangeReviewerName,
+            value: options.reviewerName,
+          }),
         Array.isReadonlyArrayEmpty(reviewPosts) &&
           pealEmptyState(h, {
             icon: pealIcons.circleCheck,
@@ -366,7 +383,7 @@ export const externalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
             .class("space-y-4")
             .children(
               reviewPosts.map((post) =>
-                renderReviewPost(h, { nameValid, options, post, workspaceMediaById }),
+                renderReviewPost(h, { isClosed, nameValid, options, post, workspaceMediaById }),
               ),
             ),
         h.footer.class("space-y-1 txt-compact-xsmall text-ui-fg-muted").children(

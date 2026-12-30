@@ -1,4 +1,5 @@
 import { cx, pealButton, pealStandaloneCard, pealToastStack } from "@peal/ui/app";
+import * as Array from "effect/Array";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { isLiveBrowserSession } from "../../api/PealBackendClient.ts";
@@ -13,7 +14,9 @@ import { clientConnectView } from "../../features/review/ClientConnectView.ts";
 import { externalReviewView } from "../../features/review/ExternalReviewView.ts";
 import type { ReviewMediaItem } from "../../features/review/PostVersions.ts";
 import type { ReviewPart, ReviewTarget } from "../../state/ReviewContent.ts";
+import { findWorkspaceByAddress } from "../../state/WorkspaceAddress.ts";
 import type { SamplePost, SampleWorkspace } from "../../state/WorkspaceData.ts";
+import { workspaceAddressOfRoute } from "../AppHelpers.ts";
 import type { AppModel } from "../handlers/shared.ts";
 import { AppMessage, isLiveMutating, AccountChoiceState } from "../handlers/shared.ts";
 import { renderWorkspaceModals } from "./AppWorkspaceRouter.ts";
@@ -301,6 +304,40 @@ const renderNotFoundCard = (h: Html.H<AppMessage>) =>
     title: "This page doesn't exist",
   });
 
+/**
+ * The address names a workspace this person isn't in. One that hasn't loaded has its ID as its slug,
+ * so as long as there is one, the address may still be its own.
+ */
+const isUnknownWorkspaceAddress = (model: AppModel): boolean => {
+  const address = workspaceAddressOfRoute(model.route);
+  const { workspaces } = model.snapshot;
+
+  return (
+    address !== null &&
+    isLiveBrowserSession() &&
+    !model.isDemoMode &&
+    model.authStatus === "authenticated" &&
+    Array.isReadonlyArrayNonEmpty(workspaces) &&
+    workspaces.every(({ id, slug }) => slug !== id) &&
+    findWorkspaceByAddress(workspaces, address) === undefined
+  );
+};
+
+const renderUnknownWorkspaceCard = (h: Html.H<AppMessage>, workspace: SampleWorkspace) =>
+  pealStandaloneCard(h, {
+    children: [
+      pealButton(h, {
+        children: [`Open ${workspace.name}`],
+        className: "w-full",
+        onPress: AppMessage.NavigatedToSection({ section: "overview" }),
+        size: "lg",
+      }),
+    ],
+    description: "Check the address, or ask a member to invite you.",
+    markIdPrefix: "unknown-workspace-mark",
+    title: "You're not in this workspace",
+  });
+
 /** What a live page shows until its session is known to be good, or `null` once it is. */
 const renderSessionCard = (h: Html.H<AppMessage>, model: AppModel) => {
   if (!isLiveBrowserSession() || model.isDemoMode) {
@@ -395,6 +432,10 @@ export const renderStandaloneView = (
   // After the session cards: the page can't load the request or allow access without a session.
   if (route._tag === "OAuthConsent") {
     return wrap(renderOAuthView(h, model, route.search));
+  }
+
+  if (isUnknownWorkspaceAddress(model)) {
+    return wrap(renderUnknownWorkspaceCard(h, workspace));
   }
 
   return null;

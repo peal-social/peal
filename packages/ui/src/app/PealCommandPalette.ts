@@ -298,7 +298,7 @@ export const pealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
     },
     view: (dialog) =>
       dialog.portal(h.div)?.children(
-        dialog.backdrop(h.div.class("fixed inset-0 z-50 bg-ui-bg-overlay")),
+        dialog.backdrop(h.div.class("motion-backdrop fixed inset-0 z-50 bg-ui-bg-overlay")),
         dialog
           .viewport(
             h.div.class(
@@ -314,7 +314,7 @@ export const pealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                     "data-viewport-cap": "palette-panel",
                   })
                   .class(
-                    "pointer-events-auto relative flex w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-ui-border-base bg-ui-bg-base shadow-elevation-modal outline-hidden",
+                    "motion-dialog pointer-events-auto relative flex w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-ui-border-base bg-ui-bg-base shadow-elevation-modal outline-hidden",
                   ),
               )
               .children(
@@ -387,7 +387,7 @@ export const pealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                                         .key(item.id)
                                         .class(
                                           cx(
-                                            "flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left txt-compact-small transition-colors outline-hidden",
+                                            "flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left txt-compact-small transition-fg pointer-coarse:min-h-11 outline-hidden",
                                             isActive
                                               ? "bg-ui-bg-base-hover text-ui-fg-base"
                                               : "text-ui-fg-subtle hover:bg-ui-bg-subtle",
@@ -416,7 +416,7 @@ export const pealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                       ),
                       h.div
                         .class(
-                          "flex shrink-0 items-center justify-between gap-3 border-t border-ui-border-base bg-ui-bg-field px-4 py-2 txt-compact-xsmall text-ui-fg-muted",
+                          "flex shrink-0 items-center justify-between gap-3 border-t border-ui-border-base bg-ui-bg-field px-4 py-2 txt-compact-xsmall text-ui-fg-muted max-sm:hidden pointer-coarse:hidden",
                         )
                         .children(
                           h.div

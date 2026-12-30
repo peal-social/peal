@@ -2,6 +2,8 @@ import {
   cx,
   pealButton,
   pealCallout,
+  pealCheckbox,
+  pealCheckMark,
   pealIcon,
   pealIcons,
   pealMarkSvg,
@@ -11,7 +13,7 @@ import {
 import * as Array from "effect/Array";
 import type { Html } from "effect/ui/html";
 import type { OAuthConsentDetails } from "../../api/PealBackendClient.ts";
-import { AuthAsciiShowcase } from "./AuthAsciiCanvas.ts";
+import { AuthLightBeams } from "./AuthLightBeams.ts";
 
 interface AuthViewOptions<M> {
   readonly authEmail: string;
@@ -122,7 +124,7 @@ const authSubmitLabel = (options: AuthViewOptions<unknown>): string => {
   return isSignup ? "Create account" : "Sign in with email";
 };
 
-const medusaInputBaseClass =
+const authInputClass =
   "h-8 rounded-md bg-ui-bg-field-component hover:bg-ui-bg-field-component-hover px-2.5 txt-compact-small text-ui-fg-base placeholder:text-ui-fg-muted shadow-borders-base transition-fg focus-visible:shadow-borders-interactive-with-active outline-hidden";
 
 const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
@@ -146,7 +148,7 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
             spellcheck: "false",
             type: "text",
           })
-          .class(cx(medusaInputBaseClass, "w-full font-mono tracking-wider"))
+          .class(cx(authInputClass, "w-full font-mono tracking-wider"))
           .value(options.twoFactorCode)
           .on("input", ({ value }) => options.onChangeTwoFactorCode(value)),
       ),
@@ -161,17 +163,7 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
         )
         .on("click", options.onToggleTwoFactorTrustDevice)
         .children(
-          h.span
-            .attrs({ "aria-hidden": "true", "data-slot": "checkbox" })
-            .class(
-              cx(
-                "inline-flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-[3px] text-[10px] font-semibold transition-fg",
-                options.twoFactorTrustDevice
-                  ? "bg-ui-bg-interactive text-ui-fg-on-color shadow-borders-interactive-with-shadow"
-                  : "bg-ui-bg-base text-transparent shadow-borders-base",
-              ),
-            )
-            .children("✓"),
+          pealCheckMark(h, { checked: options.twoFactorTrustDevice }),
           "Trust this browser for 30 days",
         ),
       pealButton(h, {
@@ -179,7 +171,7 @@ const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
         className: "w-full",
         disabled:
           options.authSubmitting || options.twoFactorCode.replaceAll(/\s+/gu, "").length < 6,
-        size: "lg",
+        size: "md",
         type: "submit",
         variant: "primary",
       }),
@@ -214,6 +206,7 @@ const renderProviderStack = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
       h.div.class("relative").children(
         h.button
           .attrs({
+            "data-slot": "button",
             ...(options.authSubmitting ? { disabled: "" } : {}),
             type: "button",
           })
@@ -226,6 +219,7 @@ const renderProviderStack = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
       h.div.class("relative").children(
         h.button
           .attrs({
+            "data-slot": "button",
             ...(options.authSubmitting ? { disabled: "" } : {}),
             type: "button",
           })
@@ -239,6 +233,7 @@ const renderProviderStack = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
 const renderSsoForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
   h.details.class("group").children(
     h.summary
+      .attr("data-slot", "button")
       .class(cx(oauthButtonClass, "list-none [&::-webkit-details-marker]:hidden"))
       .children(
         pealIcon(h, pealIcons.lock, "h-3.5 w-3.5 shrink-0 text-ui-fg-muted"),
@@ -258,7 +253,7 @@ const renderSsoForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
             spellcheck: "false",
             type: "text",
           })
-          .class(cx(medusaInputBaseClass, "min-w-0 flex-1"))
+          .class(cx(authInputClass, "min-w-0 flex-1"))
           .value(options.authSamlDomain)
           .on("input", ({ value }) => options.onChangeSamlDomain(value)),
         pealButton(h, {
@@ -270,6 +265,64 @@ const renderSsoForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
         }),
       ),
   );
+
+const PEAL_TERMS_URL = "https://peal.social/legal/terms-of-service";
+const PEAL_PRIVACY_URL = "https://peal.social/legal/privacy-policy";
+
+const legalLink = <M>(
+  h: Html.H<M>,
+  { href, label }: { readonly href: string; readonly label: string },
+) =>
+  h.a
+    .attrs({ href, rel: "noopener noreferrer", target: "_blank" })
+    .class(
+      "rounded-sm text-ui-fg-base underline underline-offset-2 transition-fg hover:text-ui-fg-interactive focus-visible:shadow-borders-focus focus-visible:outline-hidden",
+    )
+    .children(label);
+
+const consentLabel = <M>(h: Html.H<M>, text: string) =>
+  h.label.attr("for", "auth-signup-terms").class("cursor-pointer select-none").children(text);
+
+const renderTermsConsent = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
+  const showCloudTerms = options.showCloudTermsNotice ?? options.serverBillingEnabled === true;
+  if (!showCloudTerms) {
+    return null;
+  }
+
+  if (options.mode === "signup") {
+    const accepted = options.authTermsAccepted === true;
+
+    return h.div.class("flex items-start gap-2.5 txt-xsmall text-ui-fg-subtle").children(
+      pealCheckbox(h, {
+        ariaLabel: "I accept the Terms of Service and acknowledge the Privacy Policy",
+        checked: accepted,
+        id: "auth-signup-terms",
+        ...(options.onToggleAuthTermsAccepted === undefined
+          ? {}
+          : { onToggle: options.onToggleAuthTermsAccepted }),
+      }),
+      h.p
+        .class(cx("min-w-0", options.authError !== null && !accepted && "text-ui-fg-error"))
+        .children(
+          consentLabel(h, "I accept the "),
+          legalLink(h, { href: PEAL_TERMS_URL, label: "Terms of Service" }),
+          consentLabel(h, " and acknowledge the "),
+          legalLink(h, { href: PEAL_PRIVACY_URL, label: "Privacy Policy" }),
+          consentLabel(h, "."),
+        ),
+    );
+  }
+
+  return h.p
+    .class("pt-1 text-center txt-xsmall text-ui-fg-muted")
+    .children(
+      "By continuing, you agree to our ",
+      legalLink(h, { href: PEAL_TERMS_URL, label: "Terms of Service" }),
+      " and acknowledge our ",
+      legalLink(h, { href: PEAL_PRIVACY_URL, label: "Privacy Policy" }),
+      ".",
+    );
+};
 
 const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
   const isSignup = options.mode === "signup";
@@ -293,7 +346,7 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
               placeholder: "Full name",
               type: "text",
             })
-            .class(cx(medusaInputBaseClass, "w-full"))
+            .class(cx(authInputClass, "w-full"))
             .value(options.authName)
             .on("input", ({ value }) => options.onChangeName(value)),
         ),
@@ -307,7 +360,7 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
             placeholder: "Email",
             type: "email",
           })
-          .class(cx(medusaInputBaseClass, "w-full"))
+          .class(cx(authInputClass, "w-full"))
           .value(options.authEmail)
           .on("input", ({ value }) => options.onChangeEmail(value)),
       ),
@@ -321,16 +374,17 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
             placeholder: "Password",
             type: "password",
           })
-          .class(cx(medusaInputBaseClass, "w-full"))
+          .class(cx(authInputClass, "w-full"))
           .value(options.authPassword)
           .on("input", ({ value }) => options.onChangePassword(value)),
       ),
-      h.div.class("relative pt-0.5").children(
+      isSignup && renderTermsConsent(h, options),
+      h.div.class("pt-0.5").children(
         pealButton(h, {
           children: [authSubmitLabel(options)],
           className: "w-full",
           disabled: emailDisabled,
-          size: "lg",
+          size: "md",
           type: "submit",
           variant: "primary",
         }),
@@ -338,107 +392,11 @@ const renderEmailAuthForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
     );
 };
 
-const PEAL_TERMS_URL = "https://peal.social/legal/terms-of-service";
-const PEAL_PRIVACY_URL = "https://peal.social/legal/privacy-policy";
-
-const renderTermsConsent = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
-  const showCloudTerms = options.showCloudTermsNotice ?? options.serverBillingEnabled === true;
-  if (!showCloudTerms) {
-    return null;
-  }
-
-  if (options.mode === "signup") {
-    const accepted = options.authTermsAccepted === true;
-    const checkboxButton = h.button
-      .attrs({
-        "aria-checked": accepted ? "true" : "false",
-        "aria-label": "I accept the Terms of Service and acknowledge the Privacy Policy",
-        "data-slot": "checkbox",
-        id: "auth-signup-terms",
-        role: "checkbox",
-        type: "button",
-      })
-      .class(
-        cx(
-          "mt-0.5 inline-flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-[3px] text-[10px] font-semibold transition-fg focus-visible:outline-hidden focus-visible:shadow-borders-focus cursor-pointer",
-          accepted
-            ? "bg-ui-bg-interactive text-ui-fg-on-color shadow-borders-interactive-with-shadow"
-            : "bg-ui-bg-base text-transparent shadow-borders-base",
-        ),
-      );
-
-    return h.div
-      .class(
-        cx(
-          "flex items-start gap-2.5 rounded-lg border px-3 py-2.5 txt-xsmall text-ui-fg-subtle",
-          options.authError !== null && !accepted
-            ? "border-ui-tag-red-border bg-ui-bg-base"
-            : "border-ui-border-base bg-ui-bg-base",
-        ),
-      )
-      .children(
-        (options.onToggleAuthTermsAccepted !== undefined
-          ? checkboxButton.on("click", options.onToggleAuthTermsAccepted)
-          : checkboxButton
-        ).children("✓"),
-        h.div.class("min-w-0 space-y-1").children(
-          h.label
-            .attr("for", "auth-signup-terms")
-            .class("block cursor-pointer select-none")
-            .children("I accept the Terms of Service and acknowledge the Privacy Policy."),
-          h.p.class("flex flex-wrap items-center gap-2 pointer-coarse:-mb-2.5").children(
-            h.a
-              .attrs({
-                href: PEAL_TERMS_URL,
-                rel: "noopener noreferrer",
-                target: "_blank",
-              })
-              .class(
-                "font-medium text-ui-fg-base underline underline-offset-2 transition-fg hover:text-ui-fg-interactive pointer-coarse:py-2.5",
-              )
-              .children("Terms of Service"),
-            h.span.attr("aria-hidden", "true").class("text-ui-fg-muted").children("·"),
-            h.a
-              .attrs({
-                href: PEAL_PRIVACY_URL,
-                rel: "noopener noreferrer",
-                target: "_blank",
-              })
-              .class(
-                "font-medium text-ui-fg-base underline underline-offset-2 transition-fg hover:text-ui-fg-interactive pointer-coarse:py-2.5",
-              )
-              .children("Privacy Policy"),
-          ),
-        ),
-      );
-  }
-
-  return h.p
-    .class("pt-1 text-center txt-xsmall text-ui-fg-muted")
-    .children(
-      "By continuing, you agree to our ",
-      h.a
-        .attrs({ href: PEAL_TERMS_URL, rel: "noopener noreferrer", target: "_blank" })
-        .class(
-          "text-ui-fg-subtle underline-offset-4 transition-fg hover:text-ui-fg-base hover:underline",
-        )
-        .children("Terms of Service"),
-      " and acknowledge our ",
-      h.a
-        .attrs({ href: PEAL_PRIVACY_URL, rel: "noopener noreferrer", target: "_blank" })
-        .class(
-          "text-ui-fg-subtle underline-offset-4 transition-fg hover:text-ui-fg-base hover:underline",
-        )
-        .children("Privacy Policy"),
-      ".",
-    );
-};
-
 /**
  * Calm 2-column split sign-in / sign-up screen (`/login`, `/signup`) with streamlined OAuth,
  * SAML SSO, and email sign-in on the left, affirmative Peal Cloud Terms & Privacy clickwrap on
  * signup (and agreement notice on sign-in where social sign-in can create an account), and a
- * full-bleed animated Peal prism ASCII artwork on the right.
+ * panel of the site's light on the right.
  */
 export const authScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => {
   const isSignup = options.mode === "signup";
@@ -457,12 +415,10 @@ export const authScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
             .children(
               h.span
                 .class(
-                  "inline-flex h-12 w-12 items-center justify-center rounded-xl bg-ui-button-neutral shadow-buttons-neutral",
+                  "inline-flex h-9 w-9 items-center justify-center rounded-lg bg-ui-button-neutral shadow-buttons-neutral",
                 )
-                .children(pealMarkSvg(h, { idPrefix: "auth-mark", size: 26 })),
-              h.span
-                .class("txt-compact-large-plus tracking-[-0.02em] text-ui-fg-base")
-                .children("Peal"),
+                .children(pealMarkSvg(h, { idPrefix: "auth-mark", size: 20 })),
+              h.span.class("txt-compact-medium-plus text-ui-fg-base").children("Peal"),
             ),
 
           h.div.class("mx-auto my-auto w-full max-w-[360px] py-10").children(
@@ -493,7 +449,6 @@ export const authScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
                 children: ["Sign in"],
                 className: "w-full",
                 onPress: options.onNavigateMode("login"),
-                size: "lg",
               }),
             !awaitingConfirmation &&
               (options.twoFactorRequired
@@ -512,7 +467,7 @@ export const authScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
                           ),
                       renderEmailAuthForm(h, options),
                       renderSsoForm(h, options),
-                      renderTermsConsent(h, options),
+                      !isSignup && renderTermsConsent(h, options),
                     )),
           ),
 
@@ -538,9 +493,7 @@ export const authScreenView = <M>(h: Html.H<M>, options: AuthViewOptions<M>) => 
             ),
         ),
 
-      h.aside
-        .class("hidden p-4 lg:flex")
-        .children(AuthAsciiShowcase(h, { key: "auth-ascii-showcase" })),
+      h.aside.class("hidden p-4 lg:flex").children(AuthLightBeams(h, { key: "auth-light-beams" })),
     );
 };
 
@@ -662,6 +615,19 @@ export const oAuthConsentView = <M>(h: Html.H<M>, options: OAuthConsentViewOptio
   const staysOnComputer = loopbackHost.test(redirectHost);
   const isLoading = details === null && (options.error ?? null) === null;
 
+  // Without the server's description there is nothing to allow, and its answer is a bare code.
+  if (details === null && !isLoading) {
+    return pealStandaloneCard(h, {
+      // The server answers in a sentence, except for a request it can't read: that gets a code.
+      description:
+        options.error?.includes(" ") === true
+          ? options.error
+          : "It expired or was changed on the way. Start again from the app that sent you here.",
+      markIdPrefix: "consent-mark",
+      title: "This request doesn't work",
+    });
+  }
+
   return pealStandaloneCard(h, {
     children: [
       isLoading &&
@@ -724,15 +690,6 @@ interface InviteAcceptViewOptions<M> {
   readonly workspaceLabel: string;
 }
 
-const inviteLegalLink = <M>(
-  h: Html.H<M>,
-  { href, label }: { readonly href: string; readonly label: string },
-) =>
-  h.a
-    .attrs({ href, rel: "noopener noreferrer", target: "_blank" })
-    .class("text-ui-fg-subtle underline underline-offset-4 transition-fg hover:text-ui-fg-base")
-    .children(label);
-
 /**
  * Standalone `/invite/:slug` screen letting invited teammates join a workspace once signed in.
  */
@@ -777,11 +734,11 @@ export const inviteAcceptView = <M>(h: Html.H<M>, options: InviteAcceptViewOptio
       "You got this invitation because a workspace member entered your email address. Not expecting it? Close this page.",
       options.showLegalLinks === true &&
         h.p.class("mt-1").children(
-          inviteLegalLink(h, { href: PEAL_TERMS_URL, label: "Terms of Service" }),
+          legalLink(h, { href: PEAL_TERMS_URL, label: "Terms of Service" }),
           " · ",
-          inviteLegalLink(h, { href: PEAL_PRIVACY_URL, label: "Privacy Policy" }),
+          legalLink(h, { href: PEAL_PRIVACY_URL, label: "Privacy Policy" }),
           " · ",
-          inviteLegalLink(h, {
+          legalLink(h, {
             href: "https://peal.social/legal/data-deletion",
             label: "User Data Deletion",
           }),

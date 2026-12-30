@@ -31,6 +31,7 @@ export {
   type PealButtonSize,
   type PealButtonVariant,
 } from "./PealButton.ts";
+export { pealCheckbox, pealCheckMark } from "./PealCheckbox.ts";
 export { pealCallout, type PealCalloutOptions, type PealCalloutTone } from "./PealCallout.ts";
 export { pealCard, type PealCardOptions } from "./PealCard.ts";
 export {
@@ -99,6 +100,7 @@ export {
 export {
   pealTable,
   pealTableRowClass,
+  pealTableRowGroupClass,
   type PealTableColumn,
   type PealTableOptions,
 } from "./PealTable.ts";

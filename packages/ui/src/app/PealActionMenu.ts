@@ -79,7 +79,7 @@ export const pealActionMenu = <M>(h: Html.H<M>, options: PealActionMenuOptions<M
                   "data-slot": "menu-popup",
                 })
                 .class(
-                  "min-w-44 max-w-64 overflow-hidden rounded-lg bg-ui-bg-component p-1 text-ui-fg-base shadow-elevation-flyout outline-hidden",
+                  "motion-menu min-w-44 max-w-64 overflow-hidden rounded-lg bg-ui-bg-component p-1 text-ui-fg-base shadow-elevation-flyout outline-hidden",
                 ),
             )
             .children(

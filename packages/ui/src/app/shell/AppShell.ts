@@ -126,7 +126,7 @@ const isPlainPrimaryClick = (event: Html.PointerPayload): boolean =>
 const renderDashedDivider = <M>(h: Html.H<M>) =>
   h.div.class("shrink-0 px-3").children(h.div.class("ui-dashed-divider"));
 
-/** Navigation link item using Medusa Admin's compact elevated active pill. */
+/** Navigation link item with a compact elevated active pill. */
 const renderSidebarLink = <M>(
   h: Html.H<M>,
   options: {
@@ -228,7 +228,7 @@ const renderDrawerCloseButton = <M>(h: Html.H<M>, onCloseMobileMenu: M) =>
     .on("click", onCloseMobileMenu)
     .children(pealIcon(h, pealIcons.x, "size-[15px]"));
 
-/** Top sticky workspace switcher with downward Medusa flyout menu. */
+/** Top sticky workspace switcher with downward flyout menu. */
 const renderWorkspaceSwitcher = <M>(
   h: Html.H<M>,
   options: {
@@ -275,7 +275,7 @@ const renderWorkspaceSwitcher = <M>(
             role: "menu",
           })
           .class(
-            "absolute top-full left-0 z-50 mt-1.5 w-full min-w-52 rounded-lg bg-ui-bg-component p-1 shadow-elevation-flyout",
+            "motion-menu absolute top-full left-0 z-50 mt-1.5 w-full min-w-52 rounded-lg bg-ui-bg-component p-1 shadow-elevation-flyout",
           )
           .children(
             options.workspaces.map((workspace) =>
@@ -567,7 +567,9 @@ const renderMobileDrawer = <M, C extends View.Children<M>, A extends View.Childr
     props: { id: mobileDrawerId, modal: true, open: shell.mobileMenuOpen },
     view: (dialog) =>
       dialog.portal(h.div)?.children(
-        dialog.backdrop(h.div.class("fixed inset-0 z-40 bg-ui-bg-overlay lg:hidden")),
+        dialog.backdrop(
+          h.div.class("motion-backdrop fixed inset-0 z-40 bg-ui-bg-overlay lg:hidden"),
+        ),
         dialog
           .popup(
             h.div
@@ -576,7 +578,7 @@ const renderMobileDrawer = <M, C extends View.Children<M>, A extends View.Childr
                 "data-viewport-cap": "drawer-panel",
               })
               .class(
-                "fixed inset-y-2 left-2 z-50 flex w-76 max-w-[304px] flex-col overflow-hidden rounded-lg border border-ui-border-base bg-ui-bg-subtle shadow-elevation-modal focus:outline-none lg:hidden",
+                "motion-drawer-left fixed inset-y-2 left-2 z-50 flex w-76 max-w-[304px] flex-col overflow-hidden rounded-lg border border-ui-border-base bg-ui-bg-subtle shadow-elevation-modal focus:outline-none lg:hidden",
               ),
           )
           .children(
@@ -628,13 +630,14 @@ const renderTopBar = <M, C extends View.Children<M>, A extends View.Children<M>>
         h.div
           .class("flex min-w-0 items-center gap-x-1.5 txt-compact-small-plus text-ui-fg-muted")
           .children(
-            h.span.class("hidden truncate sm:inline").children(contextParent),
+            // On a phone the page's own title is right below.
+            h.span.class("truncate").children(contextParent),
             pealIcon(
               h,
               pealIcons.chevronRight,
               "hidden size-3.5 shrink-0 text-ui-fg-disabled sm:inline-block",
             ),
-            h.span.class("truncate text-ui-fg-base").children(shell.pageTitle),
+            h.span.class("hidden truncate text-ui-fg-base sm:inline").children(shell.pageTitle),
           ),
       ),
       h.div.class("flex shrink-0 items-center gap-1.5").children(
@@ -715,7 +718,7 @@ const renderMainCanvas = <M, C extends View.Children<M>, A extends View.Children
 };
 
 /**
- * Dashboard shell built on Medusa Admin's two-pane layout: a 220px subtle sidebar
+ * Dashboard shell in two panes: a 220px subtle sidebar
  * separated by a hairline border from the unified topbar and scrolling canvas.
  * Below `lg` the sidebar moves into a floating modal drawer behind the topbar trigger.
  */

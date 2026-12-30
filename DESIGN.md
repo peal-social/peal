@@ -335,46 +335,50 @@ Depth comes from crisp `1px` hairline divisions, translucent blurred overlays (`
 
 ## Webapp (`packages/app`)
 
-The sections above describe the public site. The app shares its colours, marks, pill controls, and voice, and follows the rules below for everything else. Blue marks what is selected or in focus. It never fills a button in the app: actions are ink.
+The sections above describe the public site. The app shares its brand colours, marks, and voice, and follows the rules below for everything else. Blue marks what is selected or in focus. It never fills a button in the app: actions are ink.
 
 A screen shows what someone needs to decide or act on, and nothing else. Before adding a line of help, a count, a badge, or an option, ask what someone would do differently without it. If the answer is nothing, leave it out. State a fact once per screen.
 
 ### App foundations
 
-Tokens live in [`packages/app/src/styles/app.css`](packages/app/src/styles/app.css). Use them through Tailwind classes.
+Colours and shadows live in [`packages/ui/src/tokens/colors.css`](packages/ui/src/tokens/colors.css), and type, motion, and the Tailwind names in [`packages/app/src/styles/app.css`](packages/app/src/styles/app.css). Use them through Tailwind classes.
 
 - **Typefaces:** Inter Variable with its optical-size axis, and Geist Mono for code, keys, tokens, and URLs only. `packages/app/src/main.ts` loads both from the bundle, so every machine renders the same faces. Numbers use Inter with `tabular-nums`.
-- **Neutrals:** `gray-*` in light and `obsidian-*` in dark. `zinc-*` is for data (logo colours) and theme previews, not for UI.
-- **Contrast:** text is at least 4.5:1 and large text 3:1 in both themes. `gray-500` and `obsidian-400` are the lightest text colours allowed.
-- **Focus:** `focus-visible:ring-2 focus-visible:ring-ring` on every control. Fields use `focus:border-blue-400` with a 3px soft ring.
+- **Neutrals:** `ui-bg-*`, `ui-fg-*`, and `ui-border-*`, which change with the theme. The page is `ui-bg-subtle`, and what sits on it is `ui-bg-base`. Raw palette classes (`gray-*`, `zinc-*`) are for data such as logo colours.
+- **Contrast:** text is at least 4.5:1 and large text 3:1 in both themes. `ui-fg-muted` is the lightest text colour allowed.
+- **Focus:** every control shows a ring from the `shadow-borders-*` and `shadow-buttons-*-focus` tokens on `focus-visible`. A heading that only receives focus for screen readers shows none.
 
-| Role                  | Classes                                                                                                |
-| --------------------- | ------------------------------------------------------------------------------------------------------ |
-| Page title (one h1)   | `text-2xl font-medium`                                                                                 |
-| Section title         | `text-base`                                                                                            |
-| Widget title          | `text-sm`                                                                                              |
-| Row title, body       | `text-sm`, with `font-medium` for a row's own name                                                     |
-| Field label           | `text-sm`                                                                                              |
-| Badge, tab, axis, key | `text-xs`                                                                                              |
-| Metric                | `text-3xl` in a chart tab, `text-4xl` in a widget, smaller on a phone, with `font-figure tabular-nums` |
+| Role                              | Classes                                        |
+| --------------------------------- | ---------------------------------------------- |
+| Page title (one h1), 18px         | `h1-core`                                      |
+| Section, card, dialog title, 16px | `h2-core`                                      |
+| Row title, field label, button    | `txt-compact-small-plus`                       |
+| Body                              | `txt-compact-small`, `txt-small` when it wraps |
+| Badge, axis, key, hint            | `txt-compact-xsmall`                           |
+| Metric, 24px in a widget          | `text-2xl font-medium tabular-nums`            |
 
-Corners: `rounded-2xl` for tables, settings groups, and the page canvas, `rounded-xl` for fields, widget rows, and empty states, `rounded-full` for buttons, tabs, and segments. A card never holds another bordered card; separate its parts with space or a hairline. Labels use sentence case, and no label sits above a heading in capitals.
+Corners: `rounded-lg` for cards, tables, dialogs, and menus, `rounded-md` for buttons, fields, and tabs, `rounded-full` for dots, meters, and today's date. A surface has `shadow-elevation-card-rest`, which draws its hairline too. A card never holds another card; separate its parts with space or a hairline. Labels use sentence case, and no label sits above a heading in capitals.
+
+**Motion** says where something came from, and is over in 250ms. The classes are `motion-backdrop`, `motion-dialog`, `motion-drawer-left`, `motion-drawer-right`, `motion-menu`, and `motion-toast`. Hover and focus use `transition-fg`. All of it is off for people who asked for less motion.
 
 ### App components
 
-- **Buttons:** `primary` is ink (black, white in dark) and there is one per view, in the page header. `secondary` is for row actions, `ghost` for the quieter one of a pair, and `danger` is solid red for something that can't be undone. Labels use `font-action`. Sizes are `sm` (32px), `md` (40px), and `lg` (48px).
+- **Buttons:** `primary` is ink and there is one per view, in the page header. `secondary` is for row actions, `ghost` for the quieter one of a pair, and `danger` is solid red for something that can't be undone. The main action of a group is the last one on the right: `Cancel` then `Save`, `Request changes` then `Approve`. Sizes are `sm` (28px), `md` (32px), and `lg` (40px). A finger always gets 44px.
+- **Checkboxes:** `pealCheckbox` beside its own label, or `pealCheckMark` inside a row that is itself the checkbox. Consent to terms comes right above the button it is for.
 - **Page header:** the title on the left and the page's actions on the right. No line below the title. On a phone the actions wrap below the title when they don't fit.
 - **Networks:** `pealPlatformIcon`, `pealPlatformLabel`, `pealPlatformAvatar`, and `pealAdNetworkLabel` show a network by its mark in the text colour, drawn with `pealBrandLogo`. Don't use initials or coloured dots. An icon without its name needs an accessible name.
 - **Choices:** `pealTabs` when the choice swaps the content below it, `pealSegmented` for a setting with a few values, `pealSelect` for longer lists. Selected chips are blue-tinted, never filled.
 - **Toolbar:** `pealToolbar` holds the tabs on the left, then the search field and one select per filter. No filter builder and no display options. Settings lists show their toolbar above 10 rows, and Publish shows its order select above 10 posts. An empty list has no toolbar.
-- **Tables:** rows share one bordered `pealTable` with hairlines and a column header from `md` up. There is a footer only while more rows can be loaded. A row shows its name and what sets it apart from the others; everything else is on the page it opens or in its `⋯` menu. On a phone the row's name takes the full width.
-- **Widgets:** Overview has `pealWidgetRow`s of three cells. A cell has a title, one figure, "View all", and up to five one-line rows. They sit side by side from `xl` and stack below it. Nothing is approved or revoked from a widget.
+- **Tables:** rows share one bordered `pealTable` with hairlines and a column header from `md` up. There is a footer only while more rows can be loaded. A row shows its name and what sets it apart from the others; everything else is on the page it opens or in its `⋯` menu. A row with more under it, such as an open log, sits in `pealTableRowGroupClass`, so the hairline comes after the whole of it. On a phone the row's name takes the full width.
+- **Widgets:** Overview has `pealWidgetRow`s of three cells. A cell has a title, one figure, "View all", and up to five one-line rows. When it is empty, its text starts where the first row would. They sit side by side from `xl` and stack below it. Nothing is approved or revoked from a widget.
 - **Settings:** `pealSettingsGroup` puts settings in one bordered box, one row each: what it is on the left, its control on the right. Help text is for what the title can't say. "Save changes" appears when there is something to save. What few people set sits in a closed disclosure.
 - **Charts:** the metric tabs above the chart are its title. Gridlines are at round values with their labels in a left gutter, dates placed under their points, and red only for errors.
 - **Status:** a badge for a state someone should notice. A healthy state is plain muted text, or nothing.
-- **Dialogs:** `pealModal` opens near the top of the window. The action comes first in the footer, then `Cancel` as a ghost button. One sentence of text, unless the law or a network asks for more.
-- **Notifications:** one at a time, and a warning or an error isn't replaced by the next one. On a phone they sit under the top bar. When a part of the workspace doesn't load, one notification with "Try again" stays until it has loaded or someone closes it. Each failure shows once: while that notification is up the page has a muted "–" where the content would be, and once it is closed a muted line with the same button, never an empty state; an error about a form stays by the form and has no notification.
+- **Dialogs:** `pealModal` opens near the top of the window. The footer has `Cancel` as a ghost button, then the action. Opening one closes the navigation drawer. One sentence of text, unless the law or a network asks for more.
+- **Notifications:** one at a time, and a warning or an error isn't replaced by the next one. There is none for what the screen already shows, such as a new theme or a key in its own dialog. On a phone they sit under the top bar. When a part of the workspace doesn't load, one notification with "Try again" stays until it has loaded or someone closes it. Each failure shows once: while that notification is up the page has a muted "–" where the content would be, and once it is closed a muted line with the same button, never an empty state; an error about a form stays by the form and has no notification.
 - **Pages outside the dashboard:** invitations, app consent, dead links, and load errors use `pealStandaloneCard`: the mark, a title, one sentence, and full-width `lg` buttons.
+- **Sign-in:** the form on the left and, from `lg`, the light beams of the site on the right (`AuthLightBeams.ts`), with the headline and "Open-source marketing platform for teams and agents to publish posts, run ads, and see what works." under them. No ASCII artwork in the app.
+- **Errors from other services:** say what happened to the person's request and what to do next. The service's own words go to the log: they can hold keys and ids.
 - **Empty states:** `pealEmptyState` has an icon, says what is missing ("No posts yet"), and offers the one action that fills it. A filter with no results says "No matching posts" and offers to clear it.
 
 Some text stays whatever the space: what a network requires us to show, consent and withdrawal wording, prices and what they include, and the full content of a post above its Approve button.
@@ -382,7 +386,8 @@ Some text stays whatever the space: what a network requires us to show, consent 
 ### App navigation
 
 - **One flat list of 6 workspace items:** `Overview` · `Publish` (list, calendar, and queue views, and the composer) · `Media` · `Analytics` · `Ads` · `Settings`. A count shows only for ad changes waiting for approval.
-- **Sidebar:** 224px wide, with 32px rows. The logo, connection alerts, and search (`⌘K`) are at the top. The docs, the AGPL source link, and the workspace menu are at the bottom. The workspace menu holds the workspaces, account settings, and log out. Below `lg` the sidebar is a drawer.
+- **Sidebar:** 220px wide, with 28px rows. The workspace menu and search (`⌘K`) are at the top. The docs, the AGPL source link, and Peal's mark are at the bottom. The workspace menu holds the workspaces, account settings, and log out. Below `lg` the sidebar is a drawer.
+- **Top bar:** 52px, with the workspace and the page's name, and connection alerts on the right. On a phone it shows the workspace alone, because the page's title is right below.
 - **Grouped settings navigation:**
   - **Workspace:** `General` · `Connections` · `Members` · `Billing` · `Security`.
   - **Developers:** `API Keys` · `OAuth` · `MCP` · `Webhooks` · `Logs`.

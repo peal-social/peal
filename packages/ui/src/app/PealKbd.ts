@@ -6,7 +6,7 @@ interface PealKbdOptions {
   readonly keys: string;
 }
 
-/** Medusa UI keyboard shortcut badge (`⌘K`, `⌘B`, `Esc`). */
+/** Keyboard shortcut badge (`⌘K`, `⌘B`, `Esc`). */
 export const pealKbd = <M>(h: Html.H<M>, options: PealKbdOptions) =>
   h.kbd
     .class(

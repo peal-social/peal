@@ -15,6 +15,7 @@ import {
   targetAccountChanges,
 } from "../../features/composer/ComposerView.ts";
 import { compareScheduledOrder, PUBLISH_PAGE_SIZE } from "../../features/publish/PublishView.ts";
+import { firstFreeQueueDay } from "../../state/QueueDays.ts";
 import {
   copyTargetIds,
   resolveTargetAccountsForPlatform,
@@ -511,6 +512,8 @@ const commitQueueSlots = (
   }));
   const next = $.evolve({
     nextSeq: seq + 1,
+    // The day just used is taken now, so the form suggests the next free one.
+    ...(Array.isReadonlyArrayNonEmpty(change.add) ? { queueSlotDayDraft: null } : {}),
     snapshot: nextSnapshot,
     toasts: appendToast($.model.toasts, seq, toastTitle, tone),
   });
@@ -775,9 +778,17 @@ const applyComposerScheduledAt = (
 };
 
 const resolveBlockedComposerToastTitle = (
-  evaluation: { readonly xLinkBlocked: boolean; readonly xPlanBlocked: boolean },
+  evaluation: {
+    readonly isEmpty: boolean;
+    readonly xLinkBlocked: boolean;
+    readonly xPlanBlocked: boolean;
+  },
   xLinkPostsBlockedOnCloud: boolean,
 ): string => {
+  if (evaluation.isEmpty) {
+    return "Write something or attach a file";
+  }
+
   if (evaluation.xPlanBlocked) {
     return "The Free plan doesn't include X posts";
   }
@@ -792,8 +803,9 @@ const resolveBlockedComposerToastTitle = (
 export const publishHandlers = {
   AddedQueueSlot: ($: AppUpdate<"AddedQueueSlot">) => {
     const workspace = activeWorkspaceOf($.model.snapshot);
-    const dayOfWeek = Math.min(6, Math.max(0, Math.trunc($.model.queueSlotDayDraft)));
     const time = $.model.queueSlotTimeDraft.trim();
+    const dayOfWeek =
+      $.model.queueSlotDayDraft ?? firstFreeQueueDay(workspace.queueSlots ?? [], time);
     if (!/^\d{2}:\d{2}$/u.test(time)) {
       return $.model;
     }

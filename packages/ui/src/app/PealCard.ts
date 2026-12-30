@@ -15,7 +15,7 @@ export interface PealCardOptions<
   readonly title?: string;
 }
 
-/** Rounded surface container with Medusa card elevation and clean vertical rhythm. */
+/** Rounded surface container with card elevation and clean vertical rhythm. */
 export const pealCard = <M, C extends View.Children<M> = [], A extends View.Children<M> = []>(
   h: Html.H<M>,
   options: PealCardOptions<M, C, A>,

@@ -15,6 +15,7 @@ import {
   pealSettingsGroupRow,
   pealTable,
   pealTableRowClass,
+  pealTableRowGroupClass,
   pealTabs,
   pealToolbar,
 } from "@peal/ui/app";
@@ -226,7 +227,7 @@ export const developerOAuthAppsSettingsView = <M>(
                       .class("txt-compact-small truncate text-ui-fg-subtle")
                       .children(app.redirectUri),
                   ),
-                h.div.class("flex min-w-0 items-center gap-1").children(
+                h.div.class("flex min-w-0 flex-1 items-center gap-1").children(
                   h.span.class("code-label truncate text-ui-fg-subtle").children(app.clientId),
                   pealCopyButton(h, {
                     ariaLabel: `Copy client ID for ${app.name}`,
@@ -307,8 +308,8 @@ export const developerMcpSettingsView = <M>(h: Html.H<M>, options: DeveloperMcpV
       }),
       pealSettingsGroupRow(h, {
         children: [
-          h.div.class("flex items-center justify-between gap-2").children(
-            h.div.class("min-w-0 overflow-x-auto").children(
+          h.div.class("flex flex-wrap items-center justify-between gap-2").children(
+            h.div.class("min-w-0 max-w-full").children(
               pealTabs(h, {
                 active: options.activeClient,
                 ariaLabel: "MCP client",
@@ -600,106 +601,109 @@ export const developerLogsSettingsView = <M>(
           children: sorted.map((entry) => {
             const expanded = options.expandedLogId === entry.id;
 
-            return h.div.key(entry.id).children(
-              h.button
-                .attrs({ "aria-expanded": expanded ? "true" : "false", type: "button" })
-                .class(
-                  cx(
-                    pealTableRowClass(LOGS_GRID_CLASS),
-                    "transition-fg w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ui-border-interactive",
-                  ),
-                )
-                .on("click", options.onToggleExpandLog(entry.id))
-                .children(
-                  h.span
-                    .class("code-label truncate text-ui-fg-base max-md:w-full")
-                    .children(entry.endpoint),
-                  h.span
-                    .class("txt-compact-small truncate text-ui-fg-subtle")
-                    .children(entry.method),
-                  h.span
-                    .class(
-                      entry.statusCode >= 400
-                        ? "txt-compact-small-plus tabular-nums text-ui-fg-error"
-                        : "txt-compact-small tabular-nums text-ui-fg-subtle",
-                    )
-                    .children(String(entry.statusCode)),
-                  h.span
-                    .class("txt-compact-small tabular-nums text-ui-fg-muted")
-                    .children(`${String(entry.latencyMs)} ms`),
-                  h.span
-                    .class("flex flex-1 items-center justify-between gap-3 md:contents")
-                    .children(
-                      h.span
-                        .class(
-                          "txt-compact-small whitespace-nowrap tabular-nums text-ui-fg-muted md:text-right",
-                        )
-                        .children(
-                          formatDateTimeInZone(
-                            entry.timestamp,
-                            options.workspace.timezone,
-                            entry.timestamp,
-                          ),
-                        ),
-                      pealIcon(
-                        h,
-                        expanded ? pealIcons.chevronUp : pealIcons.chevronDown,
-                        "h-4 w-4 shrink-0 text-ui-fg-muted",
-                      ),
-                    ),
-                ),
-              expanded &&
-                h.div
+            return h.div
+              .key(entry.id)
+              .class(pealTableRowGroupClass)
+              .children(
+                h.button
+                  .attrs({ "aria-expanded": expanded ? "true" : "false", type: "button" })
                   .class(
-                    "grid grid-cols-1 gap-3 border-t border-ui-border-base bg-ui-bg-subtle p-4 md:grid-cols-2",
+                    cx(
+                      pealTableRowClass(LOGS_GRID_CLASS),
+                      "transition-fg w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ui-border-interactive",
+                    ),
                   )
+                  .on("click", options.onToggleExpandLog(entry.id))
                   .children(
-                    h.div.class("min-w-0 space-y-1.5").children(
-                      h.div.class("flex items-center justify-between gap-2").children(
-                        h.p
-                          .class("txt-compact-small-plus text-ui-fg-subtle")
-                          .children("Request payload"),
-                        pealCopyButton(h, {
-                          ariaLabel: `Copy request payload for ${entry.id}`,
-                          copied: options.copiedFieldId === `req-${entry.id}`,
-                          onCopy: options.onCopyLogPayload({
-                            fieldId: `req-${entry.id}`,
-                            label: "Request payload",
-                            payload: entry.requestSummary,
-                          }),
-                        }),
+                    h.span
+                      .class("code-label truncate text-ui-fg-base max-md:w-full")
+                      .children(entry.endpoint),
+                    h.span
+                      .class("txt-compact-small truncate text-ui-fg-subtle")
+                      .children(entry.method),
+                    h.span
+                      .class(
+                        entry.statusCode >= 400
+                          ? "txt-compact-small-plus tabular-nums text-ui-tag-red-text"
+                          : "txt-compact-small tabular-nums text-ui-fg-subtle",
+                      )
+                      .children(String(entry.statusCode)),
+                    h.span
+                      .class("txt-compact-small tabular-nums text-ui-fg-muted")
+                      .children(`${String(entry.latencyMs)} ms`),
+                    h.span
+                      .class("flex flex-1 items-center justify-between gap-3 md:contents")
+                      .children(
+                        h.span
+                          .class(
+                            "txt-compact-small whitespace-nowrap tabular-nums text-ui-fg-muted md:text-right",
+                          )
+                          .children(
+                            formatDateTimeInZone(
+                              entry.timestamp,
+                              options.workspace.timezone,
+                              entry.timestamp,
+                            ),
+                          ),
+                        pealIcon(
+                          h,
+                          expanded ? pealIcons.chevronUp : pealIcons.chevronDown,
+                          "h-4 w-4 shrink-0 text-ui-fg-muted",
+                        ),
                       ),
-                      pealCodeBlock(h, {
-                        className: "rounded-md border-ui-border-base bg-ui-bg-base",
-                        code: formatJsonPayload(entry.requestSummary),
-                        lang: "json",
-                        surface: "adaptive",
-                      }),
-                    ),
-                    h.div.class("min-w-0 space-y-1.5").children(
-                      h.div.class("flex items-center justify-between gap-2").children(
-                        h.p
-                          .class("txt-compact-small-plus text-ui-fg-subtle")
-                          .children("Response body"),
-                        pealCopyButton(h, {
-                          ariaLabel: `Copy response body for ${entry.id}`,
-                          copied: options.copiedFieldId === `res-${entry.id}`,
-                          onCopy: options.onCopyLogPayload({
-                            fieldId: `res-${entry.id}`,
-                            label: "Response body",
-                            payload: entry.responseSummary,
-                          }),
-                        }),
-                      ),
-                      pealCodeBlock(h, {
-                        className: "rounded-md border-ui-border-base bg-ui-bg-base",
-                        code: formatJsonPayload(entry.responseSummary),
-                        lang: "json",
-                        surface: "adaptive",
-                      }),
-                    ),
                   ),
-            );
+                expanded &&
+                  h.div
+                    .class(
+                      "grid grid-cols-1 gap-4 border-t border-ui-border-base bg-ui-bg-subtle p-4 md:grid-cols-2 md:px-6",
+                    )
+                    .children(
+                      h.div.class("min-w-0 space-y-1.5").children(
+                        h.div.class("flex items-center justify-between gap-2").children(
+                          h.p
+                            .class("txt-compact-small-plus text-ui-fg-subtle")
+                            .children("Request payload"),
+                          pealCopyButton(h, {
+                            ariaLabel: `Copy request payload for ${entry.id}`,
+                            copied: options.copiedFieldId === `req-${entry.id}`,
+                            onCopy: options.onCopyLogPayload({
+                              fieldId: `req-${entry.id}`,
+                              label: "Request payload",
+                              payload: entry.requestSummary,
+                            }),
+                          }),
+                        ),
+                        pealCodeBlock(h, {
+                          className: "rounded-md border-ui-border-base bg-ui-bg-base",
+                          code: formatJsonPayload(entry.requestSummary),
+                          lang: "json",
+                          surface: "adaptive",
+                        }),
+                      ),
+                      h.div.class("min-w-0 space-y-1.5").children(
+                        h.div.class("flex items-center justify-between gap-2").children(
+                          h.p
+                            .class("txt-compact-small-plus text-ui-fg-subtle")
+                            .children("Response body"),
+                          pealCopyButton(h, {
+                            ariaLabel: `Copy response body for ${entry.id}`,
+                            copied: options.copiedFieldId === `res-${entry.id}`,
+                            onCopy: options.onCopyLogPayload({
+                              fieldId: `res-${entry.id}`,
+                              label: "Response body",
+                              payload: entry.responseSummary,
+                            }),
+                          }),
+                        ),
+                        pealCodeBlock(h, {
+                          className: "rounded-md border-ui-border-base bg-ui-bg-base",
+                          code: formatJsonPayload(entry.responseSummary),
+                          lang: "json",
+                          surface: "adaptive",
+                        }),
+                      ),
+                    ),
+              );
           }),
           columns: [
             { label: "Endpoint" },

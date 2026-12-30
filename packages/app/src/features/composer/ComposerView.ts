@@ -561,6 +561,8 @@ const formatKeptSettingsNotice = (
 
 interface PlatformValidationVariant {
   readonly followUp: string;
+  /** Also true for a file that has not loaded or was deleted. */
+  readonly hasMedia: boolean;
   readonly hasVideo: boolean;
   /** True for a version set through the API or MCP, which the composer cannot edit. */
   readonly isOwnVersion: boolean;
@@ -583,6 +585,7 @@ const buildPlatformValidationVariants = (input: {
   if (summary.usesSharedContent) {
     variants.push({
       followUp: sharedFollowUpForPlatform(input.draft, input.platform),
+      hasMedia: input.draft.mediaIds.length > 0,
       hasVideo: input.hasSelectedVideo,
       isOwnVersion: false,
       mediaInputs: input.selectedMediaInputs,
@@ -595,6 +598,7 @@ const buildPlatformValidationVariants = (input: {
     const platformMedia = resolveSelectedMedia(own.parts[0]?.mediaIds ?? [], input.mediaAssets);
     variants.push({
       followUp: own.parts[1]?.text ?? "",
+      hasMedia: (own.parts[0]?.mediaIds.length ?? 0) > 0,
       hasVideo: hasVideoAsset(platformMedia),
       isOwnVersion: true,
       mediaInputs: toMediaValidationInputs(platformMedia, own.parts[0]?.altTextByMediaId),
@@ -831,6 +835,10 @@ const firstComposerBlockerReason = (
 ): string | null => {
   if (draft.platforms.length === 0) {
     return "Pick an account to post to.";
+  }
+
+  if (evaluation.isEmpty) {
+    return "Write something or attach a file.";
   }
 
   if (evaluation.xPlanBlocked) {
@@ -1652,6 +1660,8 @@ export const evaluateComposerDraft = (
     }
 
     return {
+      // Every network refuses a post with nothing in it.
+      isEmpty: variants.some(({ hasMedia, text }) => !hasMedia && text.trim().length === 0),
       issues: deduplicateIssues(allIssues),
       length,
       maximum,
@@ -1660,13 +1670,17 @@ export const evaluateComposerDraft = (
     };
   });
 
+  const isEmpty = platformValidations.some((entry) => entry.isEmpty);
+
   const hasBlockingIssues =
     draft.platforms.length === 0 ||
+    isEmpty ||
     xLinkBlocked ||
     platformValidations.some((entry) => entry.issues.length > 0);
 
   return {
     hasBlockingIssues,
+    isEmpty,
     platformValidations,
     selectedMedia,
     xHasLink,
@@ -1714,7 +1728,7 @@ const renderFooterScheduleGroup = <M>(
   h.div.class("flex flex-wrap items-start gap-2").children(
     h.div.class("flex w-full min-w-0 items-start gap-2 sm:w-auto sm:flex-initial").children(
       pealInput(h, {
-        className: "min-w-52 flex-1 sm:w-52 sm:flex-initial",
+        className: "min-w-44 flex-1 sm:w-52 sm:flex-initial",
         error: scheduleError,
         hideLabel: true,
         id: "composer-schedule-at",
@@ -1726,7 +1740,7 @@ const renderFooterScheduleGroup = <M>(
       h.span
         .attr("title", options.timeZone)
         .class(
-          "block h-8 max-w-28 min-w-0 truncate txt-compact-xsmall leading-8 text-ui-fg-muted sm:max-w-32 pointer-coarse:h-11 pointer-coarse:leading-11",
+          "block h-8 min-w-0 truncate txt-compact-xsmall leading-8 text-ui-fg-muted sm:max-w-40 pointer-coarse:h-11 pointer-coarse:leading-11",
         )
         .children(options.timeZone),
     ),

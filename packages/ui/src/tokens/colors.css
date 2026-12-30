@@ -15,7 +15,7 @@
     "Geist Mono Variable", "Geist Mono", "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas,
     monospace;
 
-  /* Medusa UI surface tokens (light mode) */
+  /* Surface tokens (light mode) */
   --bg-base: #ffffff;
   --bg-base-hover: #f4f4f5;
   --bg-base-pressed: #e4e4e7;
@@ -37,7 +37,7 @@
   --bg-disabled: #f4f4f5;
   --bg-overlay: rgb(24 24 27 / 0.4);
 
-  /* Medusa UI foreground tokens (light mode; muted tuned for >= 4.5:1 AA on #fafafa) */
+  /* Foreground tokens (light mode; muted tuned for >= 4.5:1 AA on #fafafa) */
   --fg-base: #18181b;
   --fg-subtle: #52525b;
   --fg-muted: #66666e;
@@ -48,7 +48,7 @@
   --fg-interactive-hover: #1e339e;
   --fg-error: #e11d48;
 
-  /* Medusa UI border tokens (light mode) */
+  /* Border tokens (light mode) */
   --border-base: #e4e4e7;
   --border-strong: #d4d4d8;
   --border-interactive: #415eee;
@@ -58,7 +58,7 @@
   --border-menu-top: #e4e4e7;
   --border-menu-bot: #ffffff;
 
-  /* Medusa UI button surfaces (light mode) */
+  /* Button surfaces (light mode) */
   --button-inverted: #27272a;
   --button-inverted-hover: #3f3f46;
   --button-inverted-pressed: #52525b;
@@ -72,7 +72,7 @@
   --button-danger-hover: #be123c;
   --button-danger-pressed: #9f1239;
 
-  /* Medusa UI contrast surfaces (dark code blocks, command bars, inverted pills) */
+  /* Contrast surfaces (dark code blocks, command bars, inverted pills) */
   --contrast-bg-base: #18181b;
   --contrast-bg-base-hover: #27272a;
   --contrast-bg-base-pressed: #3f3f46;
@@ -83,11 +83,11 @@
   --contrast-border-top: #18181b;
   --contrast-border-bot: rgb(255 255 255 / 0.1);
 
-  /* Medusa UI alpha tokens */
+  /* Alpha tokens */
   --alpha-250: rgb(24 24 27 / 0.1);
   --alpha-400: rgb(24 24 27 / 0.24);
 
-  /* Medusa UI tag / badge / status tokens (light mode; blue/purple aligned to Peal brand) */
+  /* Tag / badge / status tokens (light mode; blue/purple aligned to Peal brand) */
   --tag-neutral-bg: #f4f4f5;
   --tag-neutral-bg-hover: #e4e4e7;
   --tag-neutral-text: #52525b;
@@ -124,7 +124,7 @@
   --tag-purple-icon: #9278f5;
   --tag-purple-border: #dcd2ff;
 
-  /* Medusa UI elevation, button, border, and switch shadows (light mode) */
+  /* Elevation, button, border, and switch shadows (light mode) */
   --elevation-card-rest:
     0px 0px 0px 1px rgb(0 0 0 / 0.08),
     0px 1px 2px -1px rgb(0 0 0 / 0.08),
@@ -289,7 +289,7 @@
 .dark {
   color-scheme: dark;
 
-  /* Medusa UI surface tokens (dark mode) */
+  /* Surface tokens (dark mode) */
   --bg-base: #212124;
   --bg-base-hover: #27272a;
   --bg-base-pressed: #3f3f46;
@@ -311,7 +311,7 @@
   --bg-disabled: #27272a;
   --bg-overlay: rgb(24 24 27 / 0.72);
 
-  /* Medusa UI foreground tokens (dark mode; muted tuned for >= 4.5:1 AA on #212124) */
+  /* Foreground tokens (dark mode; muted tuned for >= 4.5:1 AA on #212124) */
   --fg-base: #f4f4f5;
   --fg-subtle: #a1a1aa;
   --fg-muted: #93939d;
@@ -322,7 +322,7 @@
   --fg-interactive-hover: #b4c2fb;
   --fg-error: #fb7185;
 
-  /* Medusa UI border tokens (dark mode) */
+  /* Border tokens (dark mode) */
   --border-base: rgb(255 255 255 / 0.08);
   --border-strong: rgb(255 255 255 / 0.16);
   --border-interactive: #6c83f3;
@@ -332,7 +332,7 @@
   --border-menu-top: #212124;
   --border-menu-bot: rgb(255 255 255 / 0.08);
 
-  /* Medusa UI button surfaces (dark mode) */
+  /* Button surfaces (dark mode) */
   --button-inverted: #3f3f46;
   --button-inverted-hover: #52525b;
   --button-inverted-pressed: #71717a;
@@ -346,7 +346,7 @@
   --button-danger-hover: #e11d48;
   --button-danger-pressed: #f43f5e;
 
-  /* Medusa UI contrast surfaces (dark mode) */
+  /* Contrast surfaces (dark mode) */
   --contrast-bg-base: #18181b;
   --contrast-bg-base-hover: #27272a;
   --contrast-bg-base-pressed: #3f3f46;
@@ -357,11 +357,11 @@
   --contrast-border-top: #212124;
   --contrast-border-bot: rgb(255 255 255 / 0.08);
 
-  /* Medusa UI alpha tokens (dark mode) */
+  /* Alpha tokens (dark mode) */
   --alpha-250: rgb(255 255 255 / 0.1);
   --alpha-400: rgb(255 255 255 / 0.24);
 
-  /* Medusa UI tag / badge / status tokens (dark mode) */
+  /* Tag / badge / status tokens (dark mode) */
   --tag-neutral-bg: rgb(255 255 255 / 0.08);
   --tag-neutral-bg-hover: rgb(255 255 255 / 0.12);
   --tag-neutral-text: #d4d4d8;
@@ -398,7 +398,7 @@
   --tag-purple-icon: #b9a6ff;
   --tag-purple-border: rgb(185 166 255 / 0.32);
 
-  /* Medusa UI elevation, button, border, and switch shadows (dark mode) */
+  /* Elevation, button, border, and switch shadows (dark mode) */
   --elevation-card-rest:
     0px -1px 0px 0px rgb(255 255 255 / 0.06),
     0px 0px 0px 1px rgb(255 255 255 / 0.06),
@@ -576,13 +576,13 @@
   [data-slot="checkbox"]::after {
     content: "";
     position: absolute;
-    inset: -0.75rem;
+    inset: -0.875rem;
   }
 
   [data-slot="filter-chip-remove"]::after {
     content: "";
     position: absolute;
-    inset: -0.5rem -0.5rem -0.5rem 0;
+    inset: -0.875rem -0.5rem;
   }
 
   [data-slot="icon-button"],
@@ -651,5 +651,9 @@
 
 [data-viewport-cap~="drawer-panel"] {
   max-height: calc(100dvh - 1rem);
-  max-width: calc(100vw - 1rem);
+}
+
+/* A drawer as wide as the window allows, up to its own max-width class. */
+[data-viewport-cap~="drawer-wide"] {
+  width: calc(100vw - 1rem);
 }

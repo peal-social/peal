@@ -417,12 +417,7 @@ const renderProposalCard = <M>(
       h.div.class("space-y-6").children(
         h.p.class("max-w-prose txt-small text-ui-fg-base").children(proposal.rationale),
         h.dl
-          .class(
-            cx(
-              "grid grid-cols-1 gap-3",
-              showSpendDelta ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3",
-            ),
-          )
+          .class(cx("grid grid-cols-2 gap-3", showSpendDelta ? "lg:grid-cols-4" : "sm:grid-cols-3"))
           .children(
             // A keyword doesn't touch the budget, so Peal doesn't read it for one.
             proposal.kind !== "addNegativeKeyword" &&

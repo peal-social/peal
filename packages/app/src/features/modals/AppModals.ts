@@ -7,6 +7,8 @@ import {
   formatUsdCents,
   pealButton,
   pealCallout,
+  pealCheckbox,
+  pealCheckMark,
   pealCopyButton,
   pealCopyField,
   pealInput,
@@ -234,27 +236,14 @@ const renderWebhookEventOption = <M>(
     })
     .class(
       cx(
-        "flex w-full cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left txt-compact-small transition-fg focus-visible:shadow-borders-focus focus-visible:outline-none",
+        "flex w-full cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left pointer-coarse:min-h-11 txt-compact-small transition-fg focus-visible:shadow-borders-focus focus-visible:outline-none",
         options.checked
           ? "border-ui-border-interactive bg-ui-bg-highlight text-ui-tag-blue-text"
           : "border-ui-border-base bg-ui-bg-base text-ui-fg-base hover:bg-ui-bg-base-hover",
       ),
     )
     .on("click", options.onToggle)
-    .children(
-      h.span
-        .attrs({ "aria-hidden": "true", "data-slot": "checkbox" })
-        .class(
-          cx(
-            "inline-flex h-[15px] w-[15px] shrink-0 items-center justify-center rounded-[3px] text-[10px] leading-none font-semibold transition-fg",
-            options.checked
-              ? "bg-ui-bg-interactive text-ui-fg-on-color shadow-borders-interactive-with-shadow"
-              : "bg-ui-bg-base text-transparent shadow-borders-base hover:bg-ui-bg-base-hover",
-          ),
-        )
-        .children("✓"),
-      options.label,
-    );
+    .children(pealCheckMark(h, { checked: options.checked }), options.label);
 
 const renderCreateWebhookModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
   const busy = options.submitting === true;
@@ -313,16 +302,16 @@ const renderCreateWebhookModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>)
     ],
     footer: [
       pealButton(h, {
-        children: [busy ? "Creating…" : "Create webhook"],
-        disabled: !canSubmit,
-        onPress: options.onSubmitCreateWebhook,
-        variant: "primary",
-      }),
-      pealButton(h, {
         children: ["Cancel"],
         disabled: busy,
         onPress: options.onClose,
         variant: "ghost",
+      }),
+      pealButton(h, {
+        children: [busy ? "Creating…" : "Create webhook"],
+        disabled: !canSubmit,
+        onPress: options.onSubmitCreateWebhook,
+        variant: "primary",
       }),
     ],
     onClose: options.onClose,
@@ -360,7 +349,7 @@ const renderCreateWorkspaceModal = <M>(h: Html.H<M>, options: AppModalsOptions<M
               .children("Workspace URL"),
             h.div
               .class(
-                "flex h-8 overflow-hidden rounded-md bg-ui-bg-field txt-compact-small text-ui-fg-base shadow-borders-base transition-fg hover:bg-ui-bg-field-hover focus-within:shadow-borders-interactive-with-active",
+                "flex h-8 overflow-hidden rounded-md bg-ui-bg-field txt-compact-small pointer-coarse:h-11 text-ui-fg-base shadow-borders-base transition-fg hover:bg-ui-bg-field-hover focus-within:shadow-borders-interactive-with-active",
               )
               .children(
                 h.span
@@ -383,16 +372,16 @@ const renderCreateWorkspaceModal = <M>(h: Html.H<M>, options: AppModalsOptions<M
     ],
     footer: [
       pealButton(h, {
-        children: [busy ? "Creating…" : "Create workspace"],
-        disabled: !canSubmit,
-        onPress: options.onSubmitCreateWorkspace,
-        variant: "primary",
-      }),
-      pealButton(h, {
         children: ["Cancel"],
         disabled: busy,
         onPress: options.onClose,
         variant: "ghost",
+      }),
+      pealButton(h, {
+        children: [busy ? "Creating…" : "Create workspace"],
+        disabled: !canSubmit,
+        onPress: options.onSubmitCreateWorkspace,
+        variant: "primary",
       }),
     ],
     onClose: options.onClose,
@@ -425,22 +414,22 @@ const renderClientConnectLinkModal = <M>(h: Html.H<M>, options: AppModalsOptions
     description: `Anyone with this link can connect accounts to ${workspace.name}. They don't need a Peal login.`,
     footer: hasLink
       ? [
-          pealButton(h, { children: ["Done"], onPress: options.onClose }),
           pealButton(h, {
             children: ["New link"],
             disabled: busy,
             onPress: options.onResetClientConnectLink,
             variant: "ghost",
           }),
+          pealButton(h, { children: ["Done"], onPress: options.onClose }),
         ]
       : [
+          pealButton(h, { children: ["Cancel"], onPress: options.onClose, variant: "ghost" }),
           pealButton(h, {
             children: ["Generate link"],
             disabled: busy,
             focusableWhenDisabled: true,
             onPress: options.onResetClientConnectLink,
           }),
-          pealButton(h, { children: ["Cancel"], onPress: options.onClose, variant: "ghost" }),
         ],
     onClose: options.onClose,
     open: true,
@@ -741,16 +730,16 @@ const renderInviteMemberModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) 
     ],
     footer: [
       pealButton(h, {
-        children: [busy ? "Sending…" : "Send invitation"],
-        disabled: !canSubmit,
-        onPress: options.onSubmitInviteMember,
-        variant: "primary",
-      }),
-      pealButton(h, {
         children: ["Cancel"],
         disabled: busy,
         onPress: options.onClose,
         variant: "ghost",
+      }),
+      pealButton(h, {
+        children: [busy ? "Sending…" : "Send invitation"],
+        disabled: !canSubmit,
+        onPress: options.onSubmitInviteMember,
+        variant: "primary",
       }),
     ],
     onClose: options.onClose,
@@ -836,16 +825,16 @@ const renderCreateApiKeyModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) 
     ],
     footer: [
       pealButton(h, {
-        children: [busy ? "Creating…" : "Create API key"],
-        disabled: !canSubmit,
-        onPress: options.onSubmitCreateApiKey,
-        variant: "primary",
-      }),
-      pealButton(h, {
         children: ["Cancel"],
         disabled: busy,
         onPress: options.onClose,
         variant: "ghost",
+      }),
+      pealButton(h, {
+        children: [busy ? "Creating…" : "Create API key"],
+        disabled: !canSubmit,
+        onPress: options.onSubmitCreateApiKey,
+        variant: "primary",
       }),
     ],
     onClose: options.onClose,
@@ -919,16 +908,16 @@ const renderRegisterOAuthAppModal = <M>(h: Html.H<M>, options: AppModalsOptions<
     ],
     footer: [
       pealButton(h, {
-        children: [busy ? "Registering…" : "Register app"],
-        disabled: !canSubmit,
-        onPress: options.onSubmitRegisterOAuthApp,
-        variant: "primary",
-      }),
-      pealButton(h, {
         children: ["Cancel"],
         disabled: busy,
         onPress: options.onClose,
         variant: "ghost",
+      }),
+      pealButton(h, {
+        children: [busy ? "Registering…" : "Register app"],
+        disabled: !canSubmit,
+        onPress: options.onSubmitRegisterOAuthApp,
+        variant: "primary",
       }),
     ],
     onClose: options.onClose,
@@ -974,16 +963,16 @@ const renderUploadMediaModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) =
     ],
     footer: [
       pealButton(h, {
-        children: [busy ? "Uploading…" : "Upload"],
-        disabled: !canSubmit,
-        onPress: options.onSubmitUploadMedia,
-        variant: "primary",
-      }),
-      pealButton(h, {
         children: ["Cancel"],
         disabled: busy,
         onPress: options.onClose,
         variant: "ghost",
+      }),
+      pealButton(h, {
+        children: [busy ? "Uploading…" : "Upload"],
+        disabled: !canSubmit,
+        onPress: options.onSubmitUploadMedia,
+        variant: "primary",
       }),
     ],
     onClose: options.onClose,
@@ -1038,16 +1027,16 @@ const renderDeleteWorkspaceModal = <M>(h: Html.H<M>, options: AppModalsOptions<M
     description: `Deletes ${workspace.name} with its posts, accounts, and analytics. This can't be undone.`,
     footer: [
       pealButton(h, {
-        children: [busy ? "Deleting…" : "Delete"],
-        disabled: !canConfirm,
-        onPress: options.onConfirmDeleteWorkspace,
-        variant: "danger",
-      }),
-      pealButton(h, {
         children: ["Cancel"],
         disabled: busy,
         onPress: options.onClose,
         variant: "ghost",
+      }),
+      pealButton(h, {
+        children: [busy ? "Deleting…" : "Delete"],
+        disabled: !canConfirm,
+        onPress: options.onConfirmDeleteWorkspace,
+        variant: "danger",
       }),
     ],
     onClose: options.onClose,
@@ -1079,24 +1068,14 @@ const renderDeleteAccountModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>)
             value: options.deleteAccountConfirm,
           }),
           options.onChangeDeleteAccountPassword !== undefined &&
-            h.div.class("space-y-1.5").children(
-              h.label
-                .attr("for", "modal-delete-acct-password")
-                .class("block txt-compact-small-plus text-ui-fg-base")
-                .children("Current password, if you have one"),
-              h.input
-                .attrs({
-                  autocomplete: "current-password",
-                  id: "modal-delete-acct-password",
-                  placeholder: "••••••••••••",
-                  type: "password",
-                })
-                .class(
-                  "h-8 w-full rounded-md bg-ui-bg-field px-2.5 txt-compact-small text-ui-fg-base shadow-borders-base transition-fg placeholder:text-ui-fg-muted hover:bg-ui-bg-field-hover focus:shadow-borders-interactive-with-active focus:outline-none",
-                )
-                .value(options.deleteAccountPassword ?? "")
-                .on("input", ({ value }) => options.onChangeDeleteAccountPassword?.(value)),
-            ),
+            pealInput(h, {
+              autocomplete: "current-password",
+              id: "modal-delete-acct-password",
+              label: "Current password, if you have one",
+              onInput: options.onChangeDeleteAccountPassword,
+              type: "password",
+              value: options.deleteAccountPassword ?? "",
+            }),
         ],
         onSubmit: options.onConfirmDeleteAccount,
       }),
@@ -1105,16 +1084,16 @@ const renderDeleteAccountModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>)
       "Deletes your account and signs you out everywhere. If you're the only owner of a workspace, delete it or make someone else an owner first.",
     footer: [
       pealButton(h, {
-        children: [busy ? "Deleting…" : "Delete"],
-        disabled: !canConfirm,
-        onPress: options.onConfirmDeleteAccount,
-        variant: "danger",
-      }),
-      pealButton(h, {
         children: ["Cancel"],
         disabled: busy,
         onPress: options.onClose,
         variant: "ghost",
+      }),
+      pealButton(h, {
+        children: [busy ? "Deleting…" : "Delete"],
+        disabled: !canConfirm,
+        onPress: options.onConfirmDeleteAccount,
+        variant: "danger",
       }),
     ],
     onClose: options.onClose,
@@ -1147,33 +1126,20 @@ const renderKeepAccountsModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) 
 
 const renderCheckoutTerms = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => {
   const accepted = options.checkoutTermsAccepted === true;
-  const checkboxButton = h.button
-    .attrs({
-      "aria-checked": accepted ? "true" : "false",
-      "aria-label": "I accept Peal's Terms of Service and acknowledge the Privacy Policy",
-      "data-slot": "checkbox",
-      id: "modal-checkout-terms",
-      role: "checkbox",
-      type: "button",
-    })
-    .class(
-      cx(
-        "mt-0.5 inline-flex h-[15px] w-[15px] shrink-0 cursor-pointer items-center justify-center rounded-[3px] text-[10px] leading-none font-semibold transition-fg focus-visible:shadow-borders-interactive-with-focus focus-visible:outline-none",
-        accepted
-          ? "bg-ui-bg-interactive text-ui-fg-on-color shadow-borders-interactive-with-shadow"
-          : "bg-ui-bg-base text-transparent shadow-borders-base hover:bg-ui-bg-base-hover",
-      ),
-    );
 
   return h.div
     .class(
       "flex items-start gap-2.5 rounded-lg border border-ui-border-base bg-ui-bg-base p-3 txt-small text-ui-fg-base",
     )
     .children(
-      (options.onToggleCheckoutTermsAccepted !== undefined
-        ? checkboxButton.on("click", options.onToggleCheckoutTermsAccepted)
-        : checkboxButton
-      ).children("✓"),
+      pealCheckbox(h, {
+        ariaLabel: "I accept Peal's Terms of Service and acknowledge the Privacy Policy",
+        checked: accepted,
+        id: "modal-checkout-terms",
+        ...(options.onToggleCheckoutTermsAccepted === undefined
+          ? {}
+          : { onToggle: options.onToggleCheckoutTermsAccepted }),
+      }),
       h.div.class("min-w-0").children(
         h.label
           .attr("for", "modal-checkout-terms")
@@ -1263,6 +1229,12 @@ const renderConfirmCheckoutModal = <M>(h: Html.H<M>, options: AppModalsOptions<M
     description: `Review your ${planName} subscription terms for ${workspace.name} before continuing to Stripe Checkout.`,
     footer: [
       pealButton(h, {
+        children: ["Cancel"],
+        disabled: busy,
+        onPress: options.onClose,
+        variant: "ghost",
+      }),
+      pealButton(h, {
         ariaBusy: busy,
         children: ["Continue to payment"],
         disabled: !canContinue,
@@ -1270,12 +1242,6 @@ const renderConfirmCheckoutModal = <M>(h: Html.H<M>, options: AppModalsOptions<M
           ? { onPress: options.onConfirmCheckoutPlan }
           : {}),
         variant: "primary",
-      }),
-      pealButton(h, {
-        children: ["Cancel"],
-        disabled: busy,
-        onPress: options.onClose,
-        variant: "ghost",
       }),
     ],
     onClose: options.onClose,
@@ -1358,17 +1324,17 @@ const renderCancelPlanModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>) =>
     ],
     footer: [
       pealButton(h, {
+        children: ["Keep plan"],
+        disabled: busy,
+        onPress: options.onClose,
+        variant: "ghost",
+      }),
+      pealButton(h, {
         ariaBusy: busy,
         children: ["Confirm cancellation"],
         disabled: busy,
         onPress: options.onConfirmCancelPlan,
         variant: "danger",
-      }),
-      pealButton(h, {
-        children: ["Keep plan"],
-        disabled: busy,
-        onPress: options.onClose,
-        variant: "ghost",
       }),
     ],
     onClose: options.onClose,
@@ -1464,6 +1430,12 @@ const renderWithdrawContractModal = <M>(h: Html.H<M>, options: AppModalsOptions<
       "Exercise your 14-day statutory right of withdrawal (French Consumer Code, Articles L221-18 and L221-21).",
     footer: [
       pealButton(h, {
+        children: ["Keep plan"],
+        disabled: busy,
+        onPress: options.onClose,
+        variant: "ghost",
+      }),
+      pealButton(h, {
         ariaBusy: busy,
         children: ["Confirm withdrawal"],
         disabled: !canConfirm,
@@ -1471,12 +1443,6 @@ const renderWithdrawContractModal = <M>(h: Html.H<M>, options: AppModalsOptions<
           ? { onPress: options.onConfirmWithdrawContract }
           : {}),
         variant: "danger",
-      }),
-      pealButton(h, {
-        children: ["Keep plan"],
-        disabled: busy,
-        onPress: options.onClose,
-        variant: "ghost",
       }),
     ],
     onClose: options.onClose,
@@ -1508,6 +1474,7 @@ const renderSetupCodeField = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => 
         "aria-describedby": showCodeError ? "modal-totp-verify-code-error" : undefined,
         "aria-invalid": showCodeError ? "true" : undefined,
         autocomplete: "one-time-code",
+        "data-slot": "input",
         id: "modal-totp-verify-code",
         inputmode: "numeric",
         maxlength: "6",
@@ -1584,18 +1551,18 @@ const renderTwoFactorSetupModal = <M>(h: Html.H<M>, options: AppModalsOptions<M>
       "Add the key to your authenticator app or password manager, then enter the code it shows.",
     footer: [
       pealButton(h, {
+        children: ["Cancel"],
+        disabled: busy,
+        onPress: options.onClose,
+        variant: "ghost",
+      }),
+      pealButton(h, {
         children: [busy ? "Verifying…" : "Turn on"],
         disabled: !canVerify,
         ...(options.onConfirmTwoFactorSetup !== undefined
           ? { onPress: options.onConfirmTwoFactorSetup }
           : {}),
         variant: "primary",
-      }),
-      pealButton(h, {
-        children: ["Cancel"],
-        disabled: busy,
-        onPress: options.onClose,
-        variant: "ghost",
       }),
     ],
     dismissOnEscape: false,

@@ -209,7 +209,8 @@ const renderMediaCard = <M>(
             label: `Alt text for ${asset.filename}`,
             onInput: (altText) => actions.onUpdateAltText(asset.id, altText),
             placeholder: "Add alt text",
-            value: asset.altText,
+            // A file without alt text has its name there, and Peal never sends that to a network.
+            value: asset.altText === asset.filename ? "" : asset.altText,
           }),
         ),
       ),

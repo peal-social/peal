@@ -16,6 +16,7 @@ import {
   pealSettingsGroupRow,
   pealTable,
   pealTableRowClass,
+  pealTableRowGroupClass,
   pealSegmented,
   pealTabs,
   pealToolbar,
@@ -287,9 +288,7 @@ const displayScheduleLabel = (post: SamplePost, timezone: string): string => {
     return formatDateTimeInZone(post.scheduledAt, timezone, post.scheduledAtLabel);
   }
 
-  return post.status === "approved" && post.scheduledAtLabel === "Draft"
-    ? "Not scheduled"
-    : post.scheduledAtLabel;
+  return post.scheduledAtLabel === "Draft" ? "Not scheduled" : post.scheduledAtLabel;
 };
 
 /** Clock time alone, for places where the day is already the column. */
@@ -577,16 +576,18 @@ const failureReasonOf = (post: SamplePost): string => {
 };
 
 const renderPostFailure = <M>(h: Html.H<M>, actions: PublishRowActions<M>, post: SamplePost) =>
-  h.div.class("flex flex-wrap items-center justify-between gap-3 px-4 pb-3 txt-small").children(
-    h.p.class("text-ui-fg-error").children(failureReasonOf(post)),
-    post.canRetry !== false &&
-      pealButton(h, {
-        children: ["Retry"],
-        onPress: actions.onRetryFailedPost(post.id),
-        size: "sm",
-        variant: "secondary",
-      }),
-  );
+  h.div
+    .class("flex flex-wrap items-center justify-between gap-3 px-4 pb-3 txt-small md:px-6")
+    .children(
+      h.p.class("text-ui-fg-error").children(failureReasonOf(post)),
+      post.canRetry !== false &&
+        pealButton(h, {
+          children: ["Retry"],
+          onPress: actions.onRetryFailedPost(post.id),
+          size: "sm",
+          variant: "secondary",
+        }),
+    );
 
 /** The whole post and the decision on it. Nobody can approve what isn't on screen. */
 const renderPostDecision = <M>(
@@ -596,12 +597,18 @@ const renderPostDecision = <M>(
   review: PostReview,
   connections: readonly SampleConnection[],
 ) =>
-  h.div.class("space-y-4 px-4 pb-4").children(
+  h.div.class("space-y-4 px-4 pb-4 md:px-6").children(
     renderPostCardReview(h, post, review),
     renderFirstComment(h, post, connections),
     actions.onReviewPost !== undefined && tikTokApprovalConsent(h, review.targets),
     actions.onReviewPost !== undefined &&
-      h.div.class("flex flex-wrap items-center gap-2").children(
+      h.div.class("flex flex-wrap items-center justify-end gap-2").children(
+        pealButton(h, {
+          children: ["Request changes"],
+          onPress: actions.onReviewPost(post.id, "changesRequested"),
+          size: "sm",
+          variant: "secondary",
+        }),
         pealButton(h, {
           children: ["Approve"],
           disabled: Array.isReadonlyArrayNonEmpty(review.missingMedia),
@@ -609,12 +616,6 @@ const renderPostDecision = <M>(
           onPress: actions.onReviewPost(post.id, "approved"),
           size: "sm",
           variant: "primary",
-        }),
-        pealButton(h, {
-          children: ["Request changes"],
-          onPress: actions.onReviewPost(post.id, "changesRequested"),
-          size: "sm",
-          variant: "secondary",
         }),
       ),
   );
@@ -717,47 +718,50 @@ const renderLazyPostRow = <M>(
   reviewMedia: readonly SampleMediaAsset[],
   mediaAssets: readonly SampleMediaAsset[],
 ) =>
-  h.article.key(post.id).children(
-    h.div.class(pealTableRowClass(PUBLISH_GRID_CLASS)).children(
-      h.button
-        .attrs({ type: "button" })
-        .attr("title", post.title)
-        .class(
-          "txt-compact-small-plus min-w-0 flex-1 cursor-pointer truncate rounded-sm text-left text-ui-fg-base underline-offset-4 transition-fg hover:underline focus-visible:shadow-borders-focus focus-visible:outline-none pointer-coarse:py-3",
-        )
-        .on("click", actions.onOpenPost(post.id))
-        .children(post.title),
-      h.div.class("order-last flex justify-end").children(
-        pealActionMenu(h, {
-          ariaLabel: `Actions for ${post.title}`,
-          items: buildPostMenuItems(actions, post),
-          // Two posts can have the same title.
-          key: `post-menu-${post.id}`,
-          onClose: actions.onCloseMenus,
-          onToggle: actions.onToggleRowMenu(`post-${post.id}`),
-          open: menuOpen,
-        }),
-      ),
-      h.div
-        .class("order-last flex w-full flex-wrap items-center gap-x-4 gap-y-1 md:contents")
-        .children(
-          h.div.children(renderPostStatus(h, post)),
-          renderPlatformIcons(h, `row-plat-${post.id}`, post.platforms, "text-ui-fg-subtle"),
-          h.span
-            .class("txt-compact-small tabular-nums text-ui-fg-subtle")
-            .children(displayScheduleLabel(post, timezone)),
+  h.article
+    .key(post.id)
+    .class(pealTableRowGroupClass)
+    .children(
+      h.div.class(pealTableRowClass(PUBLISH_GRID_CLASS)).children(
+        h.button
+          .attrs({ type: "button" })
+          .attr("title", post.title)
+          .class(
+            "txt-compact-small-plus min-w-0 flex-1 cursor-pointer truncate rounded-sm text-left text-ui-fg-base underline-offset-4 transition-fg hover:underline focus-visible:shadow-borders-focus focus-visible:outline-none pointer-coarse:py-3",
+          )
+          .on("click", actions.onOpenPost(post.id))
+          .children(post.title),
+        h.div.class("order-last flex justify-end").children(
+          pealActionMenu(h, {
+            ariaLabel: `Actions for ${post.title}`,
+            items: buildPostMenuItems(actions, post),
+            // Two posts can have the same title.
+            key: `post-menu-${post.id}`,
+            onClose: actions.onCloseMenus,
+            onToggle: actions.onToggleRowMenu(`post-${post.id}`),
+            open: menuOpen,
+          }),
         ),
-    ),
-    post.status === "inReview" &&
-      renderPostDecision(
-        h,
-        actions,
-        post,
-        resolvePostReview(post, connections, [...reviewMedia, ...mediaAssets]),
-        connections,
+        h.div
+          .class("order-last flex w-full flex-wrap items-center gap-x-4 gap-y-1 md:contents")
+          .children(
+            h.div.children(renderPostStatus(h, post)),
+            renderPlatformIcons(h, `row-plat-${post.id}`, post.platforms, "text-ui-fg-subtle"),
+            h.span
+              .class("txt-compact-small tabular-nums text-ui-fg-subtle")
+              .children(displayScheduleLabel(post, timezone)),
+          ),
       ),
-    post.status === "failed" && renderPostFailure(h, actions, post),
-  );
+      post.status === "inReview" &&
+        renderPostDecision(
+          h,
+          actions,
+          post,
+          resolvePostReview(post, connections, [...reviewMedia, ...mediaAssets]),
+          connections,
+        ),
+      post.status === "failed" && renderPostFailure(h, actions, post),
+    );
 
 const renderLazyPostTable = <M>(
   h: Html.H<M>,
@@ -885,12 +889,7 @@ const renderLazyCalendarWeek = <M>(
           return h.section
             .key(dateKey)
             .attrs(isToday ? { "aria-current": "date" } : {})
-            .class(
-              cx(
-                "group/day flex min-w-0 flex-col bg-ui-bg-base p-2.5",
-                isToday && "bg-ui-bg-subtle",
-              ),
-            )
+            .class(cx("group/day flex min-w-0 flex-col bg-ui-bg-base p-2.5"))
             .children(
               h.header.class("flex items-center justify-between px-1 lg:mb-2.5").children(
                 h.div
@@ -908,7 +907,7 @@ const renderLazyCalendarWeek = <M>(
                       .class(
                         cx(
                           "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 txt-compact-xsmall-plus tabular-nums",
-                          isToday ? "bg-ui-bg-interactive text-ui-fg-on-color" : "text-ui-fg-muted",
+                          isToday ? "bg-peal-blue-500 text-ui-fg-on-color" : "text-ui-fg-muted",
                         ),
                       )
                       .children(dateNumber),
@@ -1048,7 +1047,7 @@ const renderQueueSlot = <M>(
             type: "button",
           })
           .class(
-            "relative inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-sm text-ui-fg-subtle transition-fg hover:bg-ui-button-transparent-hover hover:text-ui-fg-base focus-visible:shadow-borders-focus focus-visible:outline-none pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5",
+            "relative inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-sm text-ui-fg-subtle transition-fg hover:bg-ui-button-transparent-hover hover:text-ui-fg-base focus-visible:shadow-borders-focus focus-visible:outline-none",
           )
           .on("click", onRemove(slot.dayOfWeek, slot.time))
           .children(pealIcon(h, pealIcons.x, "h-3 w-3")),
@@ -1275,7 +1274,7 @@ const renderComposerDrawerContent = <M>(
   }
 
   return portal.children(
-    dialog.backdrop(h.div.class("fixed inset-0 z-50 bg-ui-bg-overlay")),
+    dialog.backdrop(h.div.class("motion-backdrop fixed inset-0 z-50 bg-ui-bg-overlay")),
     dialog
       .viewport(h.div.class("pointer-events-none fixed inset-0 z-50 flex justify-end p-2"))
       .children(
@@ -1284,11 +1283,11 @@ const renderComposerDrawerContent = <M>(
             h.div
               .attrs({
                 "aria-label": sentPost === undefined ? `${drawerTitle} composer` : drawerTitle,
-                "data-viewport-cap": "drawer-panel",
+                "data-viewport-cap": "drawer-panel drawer-wide",
               })
               .class(
                 cx(
-                  "pointer-events-auto fixed inset-y-2 right-2 z-50 flex w-full flex-col overflow-hidden rounded-lg border border-ui-border-base bg-ui-bg-base shadow-elevation-modal outline-hidden max-lg:[@media(max-height:30rem)]:overflow-y-auto",
+                  "motion-drawer-right pointer-events-auto fixed inset-y-2 right-2 z-50 flex flex-col overflow-hidden rounded-lg border border-ui-border-base bg-ui-bg-base shadow-elevation-modal outline-hidden max-lg:[@media(max-height:30rem)]:overflow-y-auto",
                   sentPost === undefined ? "sm:max-w-2xl lg:max-w-5xl" : "sm:max-w-2xl",
                 ),
               ),
@@ -1563,7 +1562,6 @@ const renderLazyCalendarMonth = <M>(
               .class(
                 cx(
                   "group/cell flex min-h-28 min-w-0 flex-col gap-1 border-r border-b border-ui-border-base bg-ui-bg-base p-2 [&:nth-child(7n)]:border-r-0 [&:nth-last-child(-n+7)]:border-b-0",
-                  cell.isToday && "bg-ui-bg-highlight",
                 ),
               )
               .children(
@@ -1572,9 +1570,7 @@ const renderLazyCalendarMonth = <M>(
                     .class(
                       cx(
                         "inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 txt-compact-xsmall-plus tabular-nums",
-                        cell.isToday
-                          ? "bg-ui-bg-interactive text-ui-fg-on-color"
-                          : "text-ui-fg-muted",
+                        cell.isToday ? "bg-peal-blue-500 text-ui-fg-on-color" : "text-ui-fg-muted",
                       ),
                     )
                     .children(String(cellDateNumber)),

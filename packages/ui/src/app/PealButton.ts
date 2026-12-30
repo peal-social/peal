@@ -39,7 +39,7 @@ export interface PealButtonOptions<M, C extends View.Children<M> = []> {
   readonly variant?: PealButtonVariant;
 }
 
-/** Button built on `effect/ui/kit`'s `Button` with Medusa UI semantic tokens. */
+/** Button built on `effect/ui/kit`'s `Button`. */
 export const pealButton = <M, C extends View.Children<M> = []>(
   h: Html.H<M>,
   options: PealButtonOptions<M, C>,

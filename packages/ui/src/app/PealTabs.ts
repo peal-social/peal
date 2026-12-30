@@ -20,7 +20,7 @@ export interface PealTabsOptions<T extends string, M> {
 
 /**
  * Segmented Tabs built on `effect/ui/kit`'s `Tabs`:
- * roving tabindex, ArrowLeft/ArrowRight/Home/End navigation, and Medusa UI track styling.
+ * roving tabindex, ArrowLeft/ArrowRight/Home/End navigation, and the shared segmented track.
  */
 export const pealTabs = <T extends string, M>(h: Html.H<M>, options: PealTabsOptions<T, M>) =>
   Tabs(h, {

@@ -1629,7 +1629,7 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
         assert.isNotNull(preEl);
         assert.include(preEl[0], 'tabindex="0"');
 
-        // The yellow badge uses a Medusa semantic tag token
+        // The yellow badge uses a semantic tag token
         assert.include(html, "bg-ui-tag-orange-bg");
       }),
   );

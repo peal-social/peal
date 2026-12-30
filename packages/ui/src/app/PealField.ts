@@ -111,7 +111,7 @@ export const renderFieldFeedback = <M>(
   return false;
 };
 
-/** Compact text input with Medusa UI tokens and accessible hint/error wiring. */
+/** Compact text input with accessible hint/error wiring. */
 export const pealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
   const feedback = resolveFieldFeedback(options);
 
@@ -175,7 +175,7 @@ export interface PealTextareaOptions<M> {
   readonly value: string;
 }
 
-/** Multi-line textarea with Medusa UI tokens for post drafts and review feedback. */
+/** Multi-line textarea for post drafts and review feedback. */
 export const pealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) => {
   const feedback = resolveFieldFeedback(options);
 
