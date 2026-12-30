@@ -72,6 +72,7 @@ describe("PealClient", () => {
 
   it("rejects an empty base URL, and a base URL with an environment", () => {
     expect(() => new PealClient({ baseUrl: " " })).toThrow("must not be empty");
+    expect(() => new PealClient({ baseUrl: "peal.example.com" })).toThrow("must start with https://");
     expect(() => new PealClient({ baseUrl: "https://a.example.com", environment: PealEnvironment.Local })).toThrow("not both");
   });
 });
@@ -244,6 +245,13 @@ describe("media.upload", () => {
     expect(calls()).not.toContain("DELETE /v1/media/uploads/med_1");
   });
 
+  it("tries the last step once when the caller turns retries off", async () => {
+    const { calls, client } = uploadServer(single, { complete: [502] });
+
+    await expect(client.media.upload(image, {}, { maxRetries: 0 })).rejects.toMatchObject({ statusCode: 502 });
+    expect(calls().filter((call) => call.endsWith("/complete"))).toHaveLength(1);
+  });
+
   it("cleans up and says why when storage refuses the file", async () => {
     const { calls, client } = uploadServer(single, { storage: [400] });
     const error: unknown = await client.media.upload(image).catch((caught: unknown) => caught);
@@ -317,6 +325,11 @@ describe("requests without an answer", () => {
     expect(await fail({}, () => Promise.reject(new TypeError("fetch failed")))).toMatchObject({ retryable: true });
     expect(await fail({ timeoutInSeconds: 0.01 }, untilAborted)).toMatchObject({ retryable: true });
     expect(await fail({ abortSignal: AbortSignal.abort() }, untilAborted)).toMatchObject({ retryable: false });
+
+    vi.stubEnv("PEAL_API_KEY", "");
+    const withoutKey: unknown = await new PealClient().profiles.get("prof_1").catch((error: unknown) => error);
+    vi.unstubAllEnvs();
+    expect(withoutKey).toMatchObject({ retryable: false });
   });
 
   it("repeat their idempotency key, so nothing happens twice", async () => {

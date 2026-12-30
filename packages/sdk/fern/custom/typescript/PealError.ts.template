@@ -54,9 +54,12 @@ const buildMessage = (message: string | undefined, statusCode: number | undefine
 /** What Fern's fetcher says when the caller's own signal stopped the request. */
 const ABORTED = "The user aborted a request";
 
-/** Without an answer, the network failed or the request timed out. Both can work later. */
-const isTemporary = (statusCode: number | undefined, message: string | undefined): boolean =>
-  statusCode === undefined ? message !== ABORTED : statusCode === 408 || statusCode === 429 || statusCode >= 500;
+/**
+ * Without an answer, the network failed or the request timed out, and both leave a cause. An error
+ * without either comes from the SDK itself, such as a missing API key.
+ */
+const isTemporary = (statusCode: number | undefined, message: string | undefined, cause: unknown): boolean =>
+  statusCode === undefined ? cause != null && message !== ABORTED : statusCode === 408 || statusCode === 429 || statusCode >= 500;
 
 /** What every failed API call throws. */
 export class PealError extends Error {
@@ -99,7 +102,7 @@ export class PealError extends Error {
     this.rawResponse = rawResponse;
     this.code = code;
     this.hint = hint;
-    this.retryable = retryable ?? isTemporary(statusCode, message);
+    this.retryable = retryable ?? isTemporary(statusCode, message, cause);
 
     if (cause != null) {
       this.cause = cause;

@@ -57,7 +57,7 @@ print(post.status if post else "Not listed yet")
 - YouTube and TikTok posts need a person's approval. Call `posts.submit_for_review`, and `posts.schedule` once the status is `approved`. TikTok posts sent to the draft inbox don't need it.
 - `posts.update` turns a scheduled post back into a draft. Schedule it again afterwards.
 - Never publish an `unconfirmed` post again before checking the network: it may be live.
-- To repeat a call yourself, for example after a crash, pass the same `idempotency_key` to `ads.propose_change_sheet`, `connect_sessions.create` or `media.from_url`. The SDK's own retries already do this. For posts, reuse the `post_id`: Peal refuses to create it twice.
+- Choose an idempotency key before you propose an ad change, and pass it from the first call: `client.ads.propose_change_sheet(..., idempotency_key="winter-budget-1")`. If the answer gets lost, call again with the same key, or the owner may see the proposal twice. `connect_sessions.create` and `media.from_url` take one too. For posts, reuse the `post_id`: Peal refuses to create it twice.
 - Ads: a key can only propose. Call `ads.propose_change_sheet` once, and the workspace's owner approves it in Peal. Budgets are in the currency's smallest unit (`12000` is €120.00).
 - `client.profiles.list()`, `client.analytics.list_account_metrics()` and `client.analytics.list_paid_ad_metrics()` fetch the next pages by themselves when you loop over them.
 - In analytics, `None` means the network doesn't give that number. It isn't zero.

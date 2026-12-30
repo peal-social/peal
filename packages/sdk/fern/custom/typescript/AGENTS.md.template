@@ -48,7 +48,7 @@ console.log(posts?.posts[postId]?.status);
 - YouTube and TikTok posts need a person's approval. Call `posts.submitForReview`, and `posts.schedule` once the status is `approved`. TikTok posts sent to the draft inbox don't need it.
 - `posts.update` turns a scheduled post back into a draft. Schedule it again afterwards.
 - Never publish an `unconfirmed` post again before checking the network: it may be live.
-- To repeat a call yourself, for example after a crash, pass the same `{ idempotencyKey }` as the last argument to `ads.proposeChangeSheet`, `connectSessions.create` or `media.fromUrl`. The SDK's own retries already do this. For posts, reuse the `postId`: Peal refuses to create it twice.
+- Choose an idempotency key before you propose an ad change, and pass it from the first call: `client.ads.proposeChangeSheet(change, { idempotencyKey: "winter-budget-1" })`. If the answer gets lost, call again with the same key, or the owner may see the proposal twice. `connectSessions.create` and `media.fromUrl` take one too. For posts, reuse the `postId`: Peal refuses to create it twice.
 - Ads: a key can only propose. Call `ads.proposeChangeSheet` once, and the workspace's owner approves it in Peal. Budgets are in the currency's smallest unit (`12000` is €120.00).
 - `profiles.list`, `analytics.listAccountMetrics` and `analytics.listPaidAdMetrics` fetch the next pages by themselves: `for await (const profile of await client.profiles.list()) { ... }`
 - In analytics, `null` means the network doesn't give that number. It isn't zero.

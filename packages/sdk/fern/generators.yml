@@ -111,11 +111,11 @@ readme:
     - title: Ad changes need a person
       language: typescript
       content: |
-        An API key can propose an ad change with `client.ads.proposeChangeSheet`. The workspace's owner then approves or rejects it in Peal.
+        An API key can propose an ad change with `client.ads.proposeChangeSheet`. The workspace's owner then approves or rejects it in Peal. Pass your own `{ idempotencyKey }` as the last argument, and the same one if you call again, so it can't be proposed twice.
     - title: Ad changes need a person
       language: python
       content: |
-        An API key can propose an ad change with `client.ads.propose_change_sheet`. The workspace's owner then approves or rejects it in Peal.
+        An API key can propose an ad change with `client.ads.propose_change_sheet`. The workspace's owner then approves or rejects it in Peal. Pass your own `idempotency_key`, and the same one if you call again, so it can't be proposed twice.
     - title: Use a self-hosted server
       language: typescript
       content: |

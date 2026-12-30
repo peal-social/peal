@@ -158,8 +158,8 @@ COMPLETED = 'Media upload "med_1" cannot be completed from status "completed".'
 def upload(monkeypatch):
     """Upload with either client. Returns the outcome and every request, to the API and to storage.
 
-    `storage` and `complete` list the statuses of those requests, in order. `0` drops the connection. After the list,
-    everything works.
+    `storage` and `complete` list the statuses of those requests, in order. `0` drops the connection and `-1`
+    is the caller cancelling. After the list, everything works.
     """
 
     async def no_wait(_):
@@ -179,6 +179,8 @@ def upload(monkeypatch):
                 status = next(storage_statuses, 200)
                 if status == 0:
                     raise httpx.ReadError("Connection reset")
+                if status == -1:
+                    raise asyncio.CancelledError
                 return httpx.Response(status, headers={"etag": f"etag of {body}"})
             if request.url.path.endswith("/resign"):
                 numbers = json.loads(body)["partNumbers"]
@@ -193,15 +195,16 @@ def upload(monkeypatch):
             return httpx.Response(200, json={"data": {**READY, "expiresInSeconds": 900, **ticket}})
 
         # Storage gets its requests through the caller's own client too, with its proxy and certificates.
-        transport = httpx.MockTransport(respond)
+        # Its own headers stay out of it: a signed address must not get a second credential.
+        options = {"transport": httpx.MockTransport(respond), "headers": {"Authorization": "Bearer proxy"}}
         try:
             if client_type is AsyncPeal:
-                client = AsyncPeal(max_retries=1, httpx_client=httpx.AsyncClient(transport=transport))
+                client = AsyncPeal(max_retries=1, httpx_client=httpx.AsyncClient(**options))
                 outcome = await client.media.upload(*args, **kwargs)
             else:
-                client = Peal(max_retries=1, httpx_client=httpx.Client(transport=transport))
+                client = Peal(max_retries=1, httpx_client=httpx.Client(**options))
                 outcome = client.media.upload(*args, **kwargs)
-        except Exception as error:
+        except (Exception, asyncio.CancelledError) as error:
             outcome = error
         return outcome, sent
 
@@ -263,6 +266,20 @@ async def test_upload_cleans_up_and_says_why_when_storage_refuses_the_file(clien
     assert (error.status_code, error.retryable) == (400, False)
     assert "Couldn't send 'a.png' to storage" in str(error)
     assert sent[-1][0] == "DELETE /v1/media/uploads/med_1"
+
+
+async def test_upload_cleans_up_when_the_caller_cancels(upload):
+    error, sent = await upload(AsyncPeal, SINGLE, b"pixels", file_name="a.png", storage=[-1])
+    assert isinstance(error, asyncio.CancelledError)
+    assert sent[-1][0] == "DELETE /v1/media/uploads/med_1"
+
+
+async def test_upload_tries_the_last_step_once_when_the_caller_turns_retries_off(upload):
+    error, sent = await upload(
+        Peal, SINGLE, b"pixels", file_name="a.png", complete=[502], request_options={"max_retries": 0}
+    )
+    assert error.status_code == 502
+    assert [call for call, _, _ in sent].count("POST /v1/media/uploads/med_1/complete") == 1
 
 
 async def test_upload_refuses_an_empty_file_or_an_unknown_type_before_any_request(upload):

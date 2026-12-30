@@ -21,7 +21,9 @@ const RENEWAL_MARGIN_SECONDS = 60;
 const STORAGE_TIMEOUT_SECONDS = 900;
 /** Longer than the server waits for storage, so that a slow answer still reaches us. */
 const COMPLETE_TIMEOUT_SECONDS = 150;
-const COMPLETE_ATTEMPTS = 6;
+const MAX_RETRIES = 2;
+/** How often we look again while the server is still finishing an earlier attempt of ours. */
+const COMPLETING_CHECKS = 5;
 
 /** A path (Node.js, Bun and Deno), a `File` or `Blob`, or the bytes themselves. */
 export type UploadSource = string | Blob | Uint8Array;
@@ -154,7 +156,7 @@ export class PealMediaClient extends MediaClient {
     { body, fileName, headers, renew, url }: StorageRequest,
     requestOptions: MediaClient.RequestOptions | undefined
   ): Promise<Response> {
-    const maxRetries = requestOptions?.maxRetries ?? this._options.maxRetries ?? 2;
+    const maxRetries = requestOptions?.maxRetries ?? this._options.maxRetries ?? MAX_RETRIES;
     let address = url;
     let renewed = false;
 
@@ -220,7 +222,8 @@ export class PealMediaClient extends MediaClient {
     request: Peal.CompleteMediaUploadRequest,
     requestOptions: MediaClient.RequestOptions | undefined
   ): Promise<Peal.MediaUploadStatus> {
-    const options = { timeoutInSeconds: COMPLETE_TIMEOUT_SECONDS, ...requestOptions };
+    const maxRetries = requestOptions?.maxRetries ?? this._options.maxRetries ?? MAX_RETRIES;
+    const options = { timeoutInSeconds: COMPLETE_TIMEOUT_SECONDS, ...requestOptions, maxRetries: 0 };
 
     for (let attempt = 0; ; attempt += 1) {
       try {
@@ -237,7 +240,10 @@ export class PealMediaClient extends MediaClient {
           return { mediaId, objectKey, publicUrl, status: "ready" };
         }
 
-        if (!(error.retryable || status === "completing") || attempt + 1 >= COMPLETE_ATTEMPTS) {
+        const mayTryAgain =
+          status === "completing" ? attempt < COMPLETING_CHECKS : error.retryable && attempt < maxRetries;
+
+        if (!mayTryAgain) {
           throw error;
         }
 

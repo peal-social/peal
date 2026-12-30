@@ -74,6 +74,12 @@ export class PealClient extends GeneratedPealClient {
         ? readEnv("PEAL_BASE_URL")
         : undefined;
 
+    const address = envBaseUrl ?? baseUrl;
+
+    if (typeof address === "string" && !/^https?:\/\/[^/]/i.test(address)) {
+      throw new Error(`baseUrl must start with https:// or http://, not "${address}"`);
+    }
+
     super(envBaseUrl === undefined ? options : { ...options, baseUrl: envBaseUrl });
   }
 
