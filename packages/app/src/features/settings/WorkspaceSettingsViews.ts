@@ -276,7 +276,7 @@ export const workspaceGeneralSettingsView = <M>(
                     })
                     .class(
                       cx(
-                        "tap transition-fg h-6 w-6 cursor-pointer rounded-md border border-ui-border-base shadow-borders-base focus-visible:outline-none focus-visible:shadow-borders-interactive-with-focus pointer-coarse:h-8 pointer-coarse:w-8",
+                        "tap transition-fg h-6 w-6 cursor-pointer rounded-md border border-ui-border-strong shadow-borders-base focus-visible:outline-none focus-visible:shadow-borders-interactive-with-focus pointer-coarse:h-8 pointer-coarse:w-8",
                         preset.color,
                         selected &&
                           "shadow-borders-interactive-with-focus ring-2 ring-ui-border-interactive ring-offset-2 ring-offset-ui-bg-base",
