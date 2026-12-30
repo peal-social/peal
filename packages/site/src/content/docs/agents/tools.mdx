@@ -56,6 +56,8 @@ Say you ask for a LinkedIn post about your winter menu. The agent will usually:
 
 ## When a tool returns an error
 
+Each of these errors comes with a `hint` that tells your agent what to do next, and `retryable`, which says whether the same call can work later.
+
 | The agent sees              | What it should do                                                       |
 | --------------------------- | ----------------------------------------------------------------------- |
 | `Forbidden`                 | Stop and tell you which permission is missing. Trying again won't help. |
