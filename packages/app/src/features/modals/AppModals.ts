@@ -354,13 +354,13 @@ const renderCreateWorkspaceModal = <M>(h: Html.H<M>, options: AppModalsOptions<M
               .children(
                 h.span
                   .class(
-                    "inline-flex max-w-[45%] items-center truncate border-r border-ui-border-base bg-ui-bg-subtle px-2.5 font-mono txt-compact-xsmall text-ui-fg-subtle select-none",
+                    "inline-flex max-w-[45%] items-center truncate border-r border-ui-border-base bg-ui-bg-subtle px-2 font-mono txt-compact-xsmall text-ui-fg-subtle select-none",
                   )
                   .children(hostPrefix),
                 h.input
                   .attrs({ id: "modal-ws-slug", placeholder: "acme-studio", type: "text" })
                   .class(
-                    "h-full min-w-0 flex-1 bg-transparent px-2.5 font-mono txt-compact-xsmall text-ui-fg-base placeholder:text-ui-fg-muted focus:outline-none",
+                    "h-full min-w-0 flex-1 bg-transparent px-2 font-mono txt-compact-xsmall text-ui-fg-base placeholder:text-ui-fg-muted focus:outline-none",
                   )
                   .value(options.newWorkspaceSlug)
                   .on("input", ({ value }) => options.onChangeNewWorkspaceSlug(value)),
@@ -1484,7 +1484,7 @@ const renderSetupCodeField = <M>(h: Html.H<M>, options: AppModalsOptions<M>) => 
       })
       .class(
         cx(
-          "h-8 w-full rounded-md bg-ui-bg-field px-2.5 font-mono txt-compact-small tracking-wider text-ui-fg-base transition-fg placeholder:text-ui-fg-muted hover:bg-ui-bg-field-hover focus:outline-none",
+          "h-8 w-full rounded-md bg-ui-bg-field px-2 font-mono txt-compact-small tracking-wider text-ui-fg-base transition-fg placeholder:text-ui-fg-muted hover:bg-ui-bg-field-hover focus:outline-none",
           showCodeError
             ? "shadow-borders-error"
             : "shadow-borders-base focus:shadow-borders-interactive-with-active",

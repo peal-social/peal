@@ -77,8 +77,8 @@
   --contrast-bg-base-hover: #27272a;
   --contrast-bg-base-pressed: #3f3f46;
   --contrast-bg-subtle: #27272a;
-  --contrast-fg-primary: rgb(255 255 255 / 0.92);
-  --contrast-fg-secondary: rgb(255 255 255 / 0.62);
+  --contrast-fg-primary: rgb(255 255 255 / 0.88);
+  --contrast-fg-secondary: rgb(255 255 255 / 0.56);
   --contrast-border-base: rgb(255 255 255 / 0.15);
   --contrast-border-top: #18181b;
   --contrast-border-bot: rgb(255 255 255 / 0.1);
@@ -315,7 +315,7 @@
   --fg-base: #f4f4f5;
   --fg-subtle: #a1a1aa;
   --fg-muted: #93939d;
-  --fg-disabled: #63636c;
+  --fg-disabled: #52525b;
   --fg-on-color: #ffffff;
   --fg-on-inverted: #18181b;
   --fg-interactive: #8aa0f8;
@@ -332,27 +332,27 @@
   --border-menu-top: #212124;
   --border-menu-bot: rgb(255 255 255 / 0.08);
 
-  /* Button surfaces (dark mode) */
-  --button-inverted: #3f3f46;
-  --button-inverted-hover: #52525b;
-  --button-inverted-pressed: #71717a;
+  /* Button surfaces (dark mode; inverted hover and pressed kept dark enough for >= 4.5:1 text) */
+  --button-inverted: #52525b;
+  --button-inverted-hover: #62626b;
+  --button-inverted-pressed: #6b6b75;
   --button-neutral: rgb(255 255 255 / 0.04);
   --button-neutral-hover: rgb(255 255 255 / 0.08);
   --button-neutral-pressed: rgb(255 255 255 / 0.12);
   --button-transparent: rgb(255 255 255 / 0);
   --button-transparent-hover: rgb(255 255 255 / 0.08);
   --button-transparent-pressed: rgb(255 255 255 / 0.12);
-  --button-danger: #be123c;
-  --button-danger-hover: #e11d48;
-  --button-danger-pressed: #f43f5e;
+  --button-danger: #9f1239;
+  --button-danger-hover: #be123c;
+  --button-danger-pressed: #e11d48;
 
   /* Contrast surfaces (dark mode) */
-  --contrast-bg-base: #18181b;
-  --contrast-bg-base-hover: #27272a;
-  --contrast-bg-base-pressed: #3f3f46;
+  --contrast-bg-base: #27272a;
+  --contrast-bg-base-hover: #3f3f46;
+  --contrast-bg-base-pressed: #52525b;
   --contrast-bg-subtle: rgb(255 255 255 / 0.04);
-  --contrast-fg-primary: rgb(255 255 255 / 0.94);
-  --contrast-fg-secondary: rgb(255 255 255 / 0.62);
+  --contrast-fg-primary: rgb(255 255 255 / 0.88);
+  --contrast-fg-secondary: rgb(255 255 255 / 0.56);
   --contrast-border-base: rgb(255 255 255 / 0.16);
   --contrast-border-top: #212124;
   --contrast-border-bot: rgb(255 255 255 / 0.08);
@@ -365,8 +365,8 @@
   --tag-neutral-bg: rgb(255 255 255 / 0.08);
   --tag-neutral-bg-hover: rgb(255 255 255 / 0.12);
   --tag-neutral-text: #d4d4d8;
-  --tag-neutral-icon: #a1a1aa;
-  --tag-neutral-border: rgb(255 255 255 / 0.08);
+  --tag-neutral-icon: #71717a;
+  --tag-neutral-border: rgb(255 255 255 / 0.06);
 
   --tag-blue-bg: rgb(65 94 238 / 0.22);
   --tag-blue-bg-hover: rgb(65 94 238 / 0.32);
@@ -376,9 +376,9 @@
 
   --tag-green-bg: #022c22;
   --tag-green-bg-hover: #064e3b;
-  --tag-green-text: #6ee7b7;
+  --tag-green-text: #34d399;
   --tag-green-icon: #10b981;
-  --tag-green-border: #065f46;
+  --tag-green-border: #064e3b;
 
   --tag-orange-bg: #431407;
   --tag-orange-bg-hover: #7c2d12;

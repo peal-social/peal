@@ -22,7 +22,7 @@ export const pealCopyField = <M>(h: Html.H<M>, options: PealCopyFieldOptions<M>)
       pealFieldLabel(h, options),
       h.div
         .class(
-          "flex min-h-8 w-full items-center gap-1 rounded-md bg-ui-bg-field pr-1 pl-2.5 shadow-borders-base transition-fg focus-within:shadow-borders-interactive-with-active",
+          "flex min-h-8 w-full items-center gap-1 rounded-md bg-ui-bg-field pr-1 pl-2 shadow-borders-base transition-fg focus-within:shadow-borders-interactive-with-active",
         )
         .children(
           h.input

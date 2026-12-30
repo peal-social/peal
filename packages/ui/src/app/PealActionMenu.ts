@@ -90,7 +90,7 @@ export const pealActionMenu = <M>(h: Html.H<M>, options: PealActionMenuOptions<M
                       .attr("data-slot", "menu-item")
                       .class(
                         cx(
-                          "flex w-full items-center gap-2 rounded-[4px] px-2 py-1.5 text-left txt-compact-small select-none transition-colors outline-hidden",
+                          "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left txt-compact-small select-none transition-colors outline-hidden",
                           item.disabled === true
                             ? "cursor-not-allowed opacity-45"
                             : "cursor-pointer",

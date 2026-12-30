@@ -125,7 +125,7 @@ const authSubmitLabel = (options: AuthViewOptions<unknown>): string => {
 };
 
 const authInputClass =
-  "h-8 rounded-md bg-ui-bg-field-component hover:bg-ui-bg-field-component-hover px-2.5 txt-compact-small text-ui-fg-base placeholder:text-ui-fg-muted shadow-borders-base transition-fg focus-visible:shadow-borders-interactive-with-active outline-hidden";
+  "h-8 rounded-md bg-ui-bg-field-component hover:bg-ui-bg-field-component-hover px-2 txt-compact-small text-ui-fg-base placeholder:text-ui-fg-muted shadow-borders-base transition-fg focus-visible:shadow-borders-interactive-with-active outline-hidden";
 
 const renderTwoFactorForm = <M>(h: Html.H<M>, options: AuthViewOptions<M>) =>
   h.form

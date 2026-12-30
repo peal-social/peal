@@ -185,7 +185,7 @@ const makeSidebarMenuContainer = <M>(
     : h.div.class("relative min-w-0 flex-1");
 
 const menuItemClass =
-  "flex w-full cursor-pointer items-center gap-2 rounded-[4px] px-2 py-1.5 text-left txt-compact-small text-ui-fg-base transition-fg hover:bg-ui-bg-component-hover focus-visible:outline-none focus-visible:shadow-borders-focus pointer-coarse:min-h-11";
+  "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left txt-compact-small text-ui-fg-base transition-fg hover:bg-ui-bg-component-hover focus-visible:outline-none focus-visible:shadow-borders-focus pointer-coarse:min-h-11";
 
 const renderMenuItem = <M>(
   h: Html.H<M>,

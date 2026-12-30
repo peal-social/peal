@@ -141,7 +141,7 @@ export const pealInput = <M>(h: Html.H<M>, options: PealInputOptions<M>) => {
         })
         .class(
           cx(
-            "w-full appearance-none rounded-md h-8 py-1.5 px-2.5 txt-compact-small caret-ui-fg-base transition-fg outline-hidden placeholder:text-ui-fg-muted",
+            "w-full appearance-none rounded-md h-8 py-1.5 px-2 txt-compact-small caret-ui-fg-base transition-fg outline-hidden placeholder:text-ui-fg-muted",
             feedback.hasError
               ? "shadow-borders-error focus-visible:shadow-borders-error focus:shadow-borders-error"
               : "shadow-borders-base focus-visible:shadow-borders-interactive-with-active focus:shadow-borders-interactive-with-active",
@@ -199,7 +199,7 @@ export const pealTextarea = <M>(h: Html.H<M>, options: PealTextareaOptions<M>) =
         })
         .class(
           cx(
-            "w-full appearance-none resize-y rounded-md min-h-[72px] px-2.5 py-2 txt-small caret-ui-fg-base transition-fg outline-hidden placeholder:text-ui-fg-muted",
+            "w-full appearance-none resize-y rounded-md min-h-[72px] px-2 py-2 txt-small caret-ui-fg-base transition-fg outline-hidden placeholder:text-ui-fg-muted",
             feedback.hasError
               ? "shadow-borders-error focus-visible:shadow-borders-error focus:shadow-borders-error"
               : "shadow-borders-base focus-visible:shadow-borders-interactive-with-active focus:shadow-borders-interactive-with-active",

@@ -1085,7 +1085,7 @@ const renderQueueSlotForm = <M>(h: Html.H<M>, options: PublishViewOptions<M>, on
         type: "time",
       })
       .class(
-        "h-8 rounded-md bg-ui-bg-field px-2.5 txt-compact-small tabular-nums text-ui-fg-base shadow-borders-base transition-fg hover:bg-ui-bg-field-hover focus-visible:shadow-borders-interactive-with-active focus-visible:outline-none",
+        "h-8 rounded-md bg-ui-bg-field px-2 txt-compact-small tabular-nums text-ui-fg-base shadow-borders-base transition-fg hover:bg-ui-bg-field-hover focus-visible:shadow-borders-interactive-with-active focus-visible:outline-none",
       )
       .value(timeDraft)
       .on("input", ({ value }) =>

@@ -59,7 +59,7 @@ export const pealSelect = <M>(h: Html.H<M>, options: PealSelectOptions<M>) => {
           .class(
             cx(
               "w-full appearance-none rounded-md transition-fg outline-hidden",
-              isSmall ? "h-7 pr-7 pl-2.5 txt-compact-small" : "h-8 pr-8 pl-2.5 txt-compact-small",
+              isSmall ? "h-7 pr-7 pl-2 txt-compact-small" : "h-8 pr-8 pl-2 txt-compact-small",
               feedback.hasError
                 ? "shadow-borders-error focus-visible:shadow-borders-error"
                 : "shadow-buttons-neutral focus-visible:shadow-borders-interactive-with-active",

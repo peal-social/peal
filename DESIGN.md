@@ -346,6 +346,7 @@ Colours and shadows live in [`packages/ui/src/tokens/colors.css`](packages/ui/sr
 - **Typefaces:** Inter Variable with its optical-size axis, and Geist Mono for code, keys, tokens, and URLs only. `packages/app/src/main.ts` loads both from the bundle, so every machine renders the same faces. Numbers use Inter with `tabular-nums`.
 - **Neutrals:** `ui-bg-*`, `ui-fg-*`, and `ui-border-*`, which change with the theme. The page is `ui-bg-subtle`, and what sits on it is `ui-bg-base`. Raw palette classes (`gray-*`, `zinc-*`) are for data such as logo colours.
 - **Contrast:** text is at least 4.5:1 and large text 3:1 in both themes. `ui-fg-muted` is the lightest text colour allowed.
+- **Where values differ from the system they come from:** blue and lavender are Peal's own, and a few text and pressed colours are darker or lighter to reach that contrast. Nothing else differs, so check the source before you change a token.
 - **Focus:** every control shows a ring from the `shadow-borders-*` and `shadow-buttons-*-focus` tokens on `focus-visible`. A heading that only receives focus for screen readers shows none.
 
 | Role                              | Classes                                        |
