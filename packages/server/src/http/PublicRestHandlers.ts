@@ -40,6 +40,7 @@ import {
   evaluateBudgetDeltaPct,
   MetaBoostSpecJson,
   metaBoostTargetRef,
+  normalizeGoogleCampaignTargetRef,
 } from "@peal/shared/Ads";
 import {
   OrganicAccountMetricSnapshot,
@@ -1151,6 +1152,43 @@ const namedLimits = ({
   ...(max24hBudgetDeltaPct !== undefined ? { max24hBudgetDeltaPct } : {}),
   ...(maxCampaignsCreatedPer24h !== undefined ? { maxCampaignsCreatedPer24h } : {}),
 });
+
+/** Normalizes Google campaign targetRefs on REST ingress while blocking cross-account IDs. */
+const resolveGoogleProposedTargetRef = ({
+  domainExternalAccountId,
+  kind,
+  network,
+  targetRef,
+}: {
+  readonly domainExternalAccountId: string | undefined;
+  readonly kind: string;
+  readonly network: string;
+  readonly targetRef: string;
+}): Effect.Effect<string, ApiBadRequestError> => {
+  if (
+    network !== "google" ||
+    domainExternalAccountId === undefined ||
+    kind === "boostOrganicPost" ||
+    kind === "createPausedCampaign"
+  ) {
+    return Effect.succeed(targetRef);
+  }
+
+  const normalized = normalizeGoogleCampaignTargetRef(targetRef, domainExternalAccountId);
+
+  return normalized.ok
+    ? Effect.succeed(normalized.canonical)
+    : Effect.fail(
+        new ApiBadRequestError({
+          error: {
+            code: "INVALID_REQUEST",
+            hint: "Use a numeric Google Ads campaign ID or customers/<customerId>/campaigns/<campaignId> belonging to this account.",
+            message: normalized.reason,
+            retryable: false,
+          },
+        }),
+      );
+};
 
 /**
  * How far a proposal moves the budget its caller says runs now, and whether that restarts the ad
@@ -3494,6 +3532,13 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                   },
                 });
               }
+
+              const canonicalTargetRef = yield* resolveGoogleProposedTargetRef({
+                domainExternalAccountId: domainAccount?.externalAccountId,
+                kind: payload.kind,
+                network: payload.network,
+                targetRef: payload.targetRef,
+              });
               const { budgetDeltaPct, learningPhaseWarning } = evaluateProposedBudgetDelta(
                 payload,
                 domainAccount?.changeLimits ??
@@ -3533,7 +3578,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                       proposedValue: payload.proposedValue,
                       rationale: payload.rationale,
                       ...boostDetails,
-                      targetRef: payload.targetRef,
+                      targetRef: canonicalTargetRef,
                       workspaceId: WorkspaceId.make(workspaceId),
                     }),
                     { headers: request.headers },
@@ -3572,7 +3617,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
                 proposedValue: described.proposedValue,
                 rationale: payload.rationale,
                 status: "pendingApproval",
-                targetRef: payload.targetRef,
+                targetRef: canonicalTargetRef,
               };
 
               const save = store.createAdChangeSheet({

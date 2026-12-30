@@ -116,6 +116,8 @@ const CurrentBudgetFields = {
   /** The network's own id for the budget. Two campaigns can share one. */
   budgetRef: Schema.NonEmptyString,
   campaignActive: Schema.Boolean,
+  /** Canonical campaign reference matching `fetchRunningBudgets` when the proposal used a shorthand ID. */
+  canonicalTargetRef: Schema.optionalKey(Schema.NonEmptyString),
   /** `0` when the campaign has no daily budget of its own. */
   currentDailyBudgetCents: AdCents,
   /** What the ad network calls the campaign. */
@@ -685,6 +687,9 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
           ...(command.budgetLevel !== undefined ? { budgetLevel: command.budgetLevel } : {}),
           budgetRef: command.budgetRef,
           campaignActive: command.campaignActive,
+          ...(command.canonicalTargetRef !== undefined
+            ? { canonicalTargetRef: command.canonicalTargetRef }
+            : {}),
           currentDailyBudgetCents: command.currentDailyBudgetCents,
           proposalId: command.proposalId,
           ...(command.targetName !== undefined ? { targetName: command.targetName } : {}),
@@ -768,6 +773,7 @@ export class AdChangeProposal extends Domain.Aggregate("AdChangeProposal", {
               dailyBudgetCents: event.currentDailyBudgetCents,
               runningDailyBudgetCents: event.campaignActive ? event.currentDailyBudgetCents : 0,
             },
+            targetRef: event.canonicalTargetRef ?? state.targetRef,
           }
         : state,
     AdChangeExecutionFailed: (state, event) =>

@@ -5,6 +5,7 @@ import type {
   AdChangeKind,
   AdNetwork,
   AttributionWindow,
+  AttributionWindowSource,
   Iso4217Currency,
 } from "@peal/shared/Ads";
 import { formatMinorUnits, Iso4217Currency as Iso4217CurrencySchema } from "@peal/shared/Ads";
@@ -482,13 +483,15 @@ export interface AdCredentials {
 }
 
 export interface AdCampaignMetricRow {
+  readonly allConversions?: number | null;
   readonly attributionWindow: AttributionWindow;
+  readonly attributionWindowSource?: AttributionWindowSource;
   readonly budgetLevel?: AdBudgetLevel;
   readonly campaignName: string;
   readonly campaignStatus?: AdCampaignStatus;
   readonly clicks: number;
   readonly conversionAction: string;
-  readonly conversionValueUsdCents: number;
+  readonly conversionValueUsdCents: number | null;
   readonly conversions: number;
   readonly currency?: string;
   /** In minor units. `null` when the campaign has no daily budget. */
@@ -501,12 +504,7 @@ export interface AdCampaignMetricRow {
 
 export interface DailyAdCampaignMetricRow extends Omit<
   AdCampaignMetricRow,
-  | "budgetLevel"
-  | "campaignStatus"
-  | "conversionValueUsdCents"
-  | "currency"
-  | "dailyBudgetCents"
-  | "spendUsdCents"
+  "conversionValueUsdCents" | "currency" | "spendUsdCents"
 > {
   readonly conversionValueMinorUnits: number | null;
   readonly currency: Iso4217Currency;
@@ -560,6 +558,8 @@ export interface LiveCampaignBudget {
   readonly budgetLevel?: AdBudgetLevel;
   /** The network's id for the budget itself. Campaigns that share a budget share this. */
   readonly budgetRef: string;
+  /** Canonical campaign reference matching `fetchRunningBudgets` when the proposal used a shorthand ID. */
+  readonly canonicalTargetRef?: string;
   /** `null` when the campaign has no daily budget of its own. */
   readonly dailyBudgetCents: number | null;
   /** What the ad network calls the campaign. */

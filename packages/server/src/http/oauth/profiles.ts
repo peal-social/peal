@@ -51,6 +51,8 @@ export interface ResolvedAdAccountProfile {
   readonly currency?: Iso4217Currency;
   readonly displayName: string;
   readonly externalAccountId: string;
+  readonly loginCustomerId?: string;
+  readonly managerDisplayName?: string;
   readonly providerUserId?: string | null;
 }
 
@@ -62,12 +64,48 @@ const GoogleAdsCustomerSearchSchema = Schema.Struct({
           Schema.Struct({
             currencyCode: Schema.optional(Schema.String),
             descriptiveName: Schema.optional(Schema.String),
+            id: Schema.optional(Schema.String),
+            manager: Schema.optional(Schema.Boolean),
+            status: Schema.optional(Schema.String),
           }),
         ),
       }),
     ),
   ),
 });
+
+const GoogleAdsCustomerClientSearchSchema = Schema.Struct({
+  nextPageToken: Schema.optional(Schema.String),
+  results: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        customerClient: Schema.optional(
+          Schema.Struct({
+            currencyCode: Schema.optional(Schema.String),
+            descriptiveName: Schema.optional(Schema.String),
+            hidden: Schema.optional(Schema.Boolean),
+            id: Schema.optional(Schema.String),
+            level: Schema.optional(Schema.Union([Schema.Finite, Schema.FiniteFromString])),
+            manager: Schema.optional(Schema.Boolean),
+            status: Schema.optional(Schema.String),
+          }),
+        ),
+      }),
+    ),
+  ),
+});
+
+const GoogleAdsSearchRequestJson = Schema.fromJsonString(
+  Schema.Struct({
+    pageToken: Schema.optionalKey(Schema.String),
+    query: Schema.String,
+  }),
+);
+
+const GOOGLE_ADS_MAX_ROOT_CUSTOMERS = 50;
+const GOOGLE_ADS_MAX_CLIENT_PAGES = 20;
+const GOOGLE_ADS_CLIENT_ALLOWED_STATUSES = new Set(["ENABLED", "SUSPENDED"]);
+const GOOGLE_ADS_EXCLUDED_DIRECT_STATUSES = new Set(["CANCELED", "CLOSED"]);
 
 const parseOptionalIso4217Currency = (raw: string | undefined): Iso4217Currency | undefined => {
   if (raw === undefined) {
@@ -735,6 +773,58 @@ const withOptionalGoogleDeveloperToken = (
     ? HttpClientRequest.setHeader(request, "developer-token", Redacted.value(developerToken.value))
     : request;
 
+const postGoogleAdsSearch = <A>(
+  publicHttp: PublicHttp["Service"],
+  {
+    accessToken,
+    customerId,
+    developerToken,
+    loginCustomerId,
+    pageToken,
+    query,
+    schema,
+  }: {
+    readonly accessToken: string;
+    readonly customerId: string;
+    readonly developerToken: Option.Option<Redacted.Redacted<string>>;
+    readonly loginCustomerId: string;
+    readonly pageToken?: string;
+    readonly query: string;
+    readonly schema: Schema.Decoder<A, never>;
+  },
+): Effect.Effect<{ readonly ok: true; readonly data: A } | { readonly ok: false }> =>
+  Effect.gen(function* () {
+    const body = yield* Schema.encodeEffect(GoogleAdsSearchRequestJson)({
+      ...(pageToken !== undefined && pageToken.length > 0 ? { pageToken } : {}),
+      query,
+    }).pipe(Effect.orElseSucceed(() => null));
+    if (body === null) {
+      return { ok: false as const };
+    }
+
+    const request = withOptionalGoogleDeveloperToken(
+      HttpClientRequest.post(
+        `https://googleads.googleapis.com/v26/customers/${encodeURIComponent(customerId)}/googleAds:search`,
+      ).pipe(
+        HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`),
+        HttpClientRequest.setHeader("accept", "application/json"),
+        HttpClientRequest.setHeader("login-customer-id", loginCustomerId),
+        HttpClientRequest.bodyText(body, "application/json"),
+      ),
+      developerToken,
+    );
+
+    const response = yield* publicHttp.execute(request).pipe(Effect.orElseSucceed(() => null));
+    if (response === null || response.status < 200 || response.status >= 300) {
+      return { ok: false as const };
+    }
+
+    const bodyText = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
+    const decoded = yield* decodeJsonResponse(bodyText, schema);
+
+    return decoded === null ? { ok: false as const } : { data: decoded, ok: true as const };
+  });
+
 const lookupGoogleAdsCustomerDetails = (
   publicHttp: PublicHttp["Service"],
   {
@@ -746,43 +836,165 @@ const lookupGoogleAdsCustomerDetails = (
     readonly accessToken: string;
     readonly developerToken: Option.Option<Redacted.Redacted<string>>;
   },
-): Effect.Effect<{
-  readonly currency?: Iso4217Currency;
-  readonly descriptiveName: string | null;
-}> =>
+): Effect.Effect<
+  | {
+      readonly currency?: Iso4217Currency;
+      readonly descriptiveName: string | null;
+      readonly manager: boolean;
+      readonly ok: true;
+      readonly status: string | null;
+    }
+  | { readonly ok: false }
+> =>
   Effect.gen(function* () {
-    // Best-effort lookup of customer currency_code and descriptive_name via GAQL.
-    // If unavailable, currency remains unset so ad writes fail closed until MetricsSyncWorker backfills it.
-    const detailsReq = withOptionalGoogleDeveloperToken(
-      HttpClientRequest.post(
-        `https://googleads.googleapis.com/v26/customers/${encodeURIComponent(customerId)}/googleAds:search`,
-      ).pipe(
-        HttpClientRequest.setHeader("authorization", `Bearer ${accessToken}`),
-        HttpClientRequest.setHeader("accept", "application/json"),
-        HttpClientRequest.bodyText(
-          '{"query":"SELECT customer.currency_code, customer.descriptive_name FROM customer LIMIT 1"}',
-          "application/json",
-        ),
-      ),
+    const searchResult = yield* postGoogleAdsSearch(publicHttp, {
+      accessToken,
+      customerId,
       developerToken,
-    );
-
-    const detailsRes = yield* publicHttp.execute(detailsReq).pipe(Effect.orElseSucceed(() => null));
-    if (detailsRes === null || detailsRes.status < 200 || detailsRes.status >= 300) {
-      return { descriptiveName: null };
+      loginCustomerId: customerId,
+      query:
+        "SELECT customer.id, customer.descriptive_name, customer.currency_code, customer.manager, customer.status FROM customer LIMIT 1",
+      schema: GoogleAdsCustomerSearchSchema,
+    });
+    if (!searchResult.ok) {
+      return { ok: false as const };
     }
 
-    const detailsText = yield* detailsRes.text.pipe(Effect.orElseSucceed(() => ""));
-    const detailsParsed = yield* decodeJsonResponse(detailsText, GoogleAdsCustomerSearchSchema);
-
-    const customer = detailsParsed?.results?.[0]?.customer;
+    const customer = searchResult.data.results?.[0]?.customer;
     const currency = parseOptionalIso4217Currency(customer?.currencyCode);
     const descriptiveName = nonEmptyTrimmed(customer?.descriptiveName);
+    const status = nonEmptyTrimmed(customer?.status)?.toUpperCase() ?? null;
+
     return {
       ...(currency !== undefined ? { currency } : {}),
       descriptiveName,
+      manager: customer?.manager === true,
+      ok: true as const,
+      status,
     };
   });
+
+const parseGoogleClientLevel = (raw: number | undefined): number | null =>
+  raw !== undefined && Number.isFinite(raw) ? raw : null;
+
+type GoogleCustomerClientRow = NonNullable<
+  (typeof GoogleAdsCustomerClientSearchSchema.Type)["results"]
+>[number];
+
+const toGoogleManagerClientProfile = (
+  entry: GoogleCustomerClientRow,
+  manager: {
+    readonly managerCustomerId: string;
+    readonly managerDisplayName: string | null;
+  },
+): Option.Option<ResolvedAdAccountProfile> => {
+  const client = entry.customerClient;
+  const clientId = nonEmptyTrimmed(client?.id);
+  if (
+    client === undefined ||
+    clientId === null ||
+    client.manager === true ||
+    client.hidden === true
+  ) {
+    return Option.none();
+  }
+
+  const status = nonEmptyTrimmed(client.status)?.toUpperCase();
+  if (status !== undefined && !GOOGLE_ADS_CLIENT_ALLOWED_STATUSES.has(status)) {
+    return Option.none();
+  }
+
+  const level = parseGoogleClientLevel(client.level);
+  if (level !== null && (level < 1 || level > 2)) {
+    return Option.none();
+  }
+
+  const currency = parseOptionalIso4217Currency(client.currencyCode);
+  const descriptiveName = nonEmptyTrimmed(client.descriptiveName);
+
+  return Option.some({
+    ...(currency !== undefined ? { currency } : {}),
+    displayName: descriptiveName ?? `Google Ads ${clientId}`,
+    externalAccountId: clientId,
+    loginCustomerId: manager.managerCustomerId,
+    ...(manager.managerDisplayName !== null
+      ? { managerDisplayName: manager.managerDisplayName }
+      : {}),
+  });
+};
+
+const lookupGoogleAdsManagerClients = (
+  publicHttp: PublicHttp["Service"],
+  {
+    accessToken,
+    developerToken,
+    managerCustomerId,
+    managerDisplayName,
+  }: {
+    readonly accessToken: string;
+    readonly developerToken: Option.Option<Redacted.Redacted<string>>;
+    readonly managerCustomerId: string;
+    readonly managerDisplayName: string | null;
+  },
+): Effect.Effect<{
+  readonly lookupFailed: boolean;
+  readonly profiles: readonly ResolvedAdAccountProfile[];
+}> =>
+  Effect.gen(function* () {
+    const clients: ResolvedAdAccountProfile[] = [];
+    let lookupFailed = false;
+    let pageToken: string | undefined;
+
+    for (let page = 0; page < GOOGLE_ADS_MAX_CLIENT_PAGES; page += 1) {
+      const searchResult = yield* postGoogleAdsSearch(publicHttp, {
+        accessToken,
+        customerId: managerCustomerId,
+        developerToken,
+        loginCustomerId: managerCustomerId,
+        ...(pageToken !== undefined ? { pageToken } : {}),
+        query:
+          "SELECT customer_client.id, customer_client.descriptive_name, customer_client.currency_code, customer_client.manager, customer_client.status, customer_client.level, customer_client.hidden FROM customer_client WHERE customer_client.manager = false AND customer_client.hidden = false AND customer_client.status IN ('ENABLED', 'SUSPENDED') AND customer_client.level <= 2",
+        schema: GoogleAdsCustomerClientSearchSchema,
+      });
+      if (!searchResult.ok) {
+        lookupFailed = true;
+        break;
+      }
+
+      const pageClients = Array.getSomes(
+        Array.map(searchResult.data.results ?? [], (entry) =>
+          toGoogleManagerClientProfile(entry, { managerCustomerId, managerDisplayName }),
+        ),
+      );
+      clients.push(...pageClients);
+
+      const nextToken = nonEmptyTrimmed(searchResult.data.nextPageToken);
+      if (nextToken === null || nextToken === pageToken) {
+        break;
+      }
+      pageToken = nextToken;
+    }
+
+    return { lookupFailed, profiles: clients };
+  });
+
+const dedupeGoogleAdAccountProfiles = (
+  profiles: readonly ResolvedAdAccountProfile[],
+): readonly ResolvedAdAccountProfile[] => {
+  const byExternalAccountId = new Map<string, ResolvedAdAccountProfile>();
+
+  for (const profile of profiles) {
+    const existing = byExternalAccountId.get(profile.externalAccountId);
+    if (existing === undefined) {
+      byExternalAccountId.set(profile.externalAccountId, profile);
+    } else if (existing.loginCustomerId !== undefined && profile.loginCustomerId === undefined) {
+      // Prefer direct access when a client account is reachable both directly and via an MCC.
+      byExternalAccountId.set(profile.externalAccountId, profile);
+    }
+  }
+
+  return [...byExternalAccountId.values()];
+};
 
 const resolveGoogleAdAccountProfiles = (
   publicHttp: PublicHttp["Service"],
@@ -818,12 +1030,14 @@ const resolveGoogleAdAccountProfiles = (
       });
     }
 
-    const customerIds = Array.getSomes(
-      Array.map(parsed.resourceNames ?? [], (resourceName) =>
-        Option.fromNullishOr(nonEmptyTrimmed(resourceName.replace(/^customers\//u, ""))),
+    const rootCustomerIds = Array.dedupe(
+      Array.getSomes(
+        Array.map(parsed.resourceNames ?? [], (resourceName) =>
+          Option.fromNullishOr(nonEmptyTrimmed(resourceName.replace(/^customers\//u, ""))),
+        ),
       ),
-    );
-    if (!Array.isReadonlyArrayNonEmpty(customerIds)) {
+    ).slice(0, GOOGLE_ADS_MAX_ROOT_CUSTOMERS);
+    if (!Array.isReadonlyArrayNonEmpty(rootCustomerIds)) {
       return yield* new OAuthProfileLookupError({
         code: "no_accessible_ad_account",
         provider: "google",
@@ -831,22 +1045,83 @@ const resolveGoogleAdAccountProfiles = (
       });
     }
 
-    return yield* Effect.forEach(
-      customerIds,
+    const resolvedBatches = yield* Effect.forEach(
+      rootCustomerIds,
       (customerId) =>
-        lookupGoogleAdsCustomerDetails(publicHttp, {
-          customerId,
-          accessToken,
-          developerToken,
-        }).pipe(
-          Effect.map(({ currency, descriptiveName }) => ({
-            ...(currency !== undefined ? { currency } : {}),
-            displayName: descriptiveName ?? `Google Ads ${customerId}`,
-            externalAccountId: customerId,
-          })),
-        ),
+        Effect.gen(function* () {
+          const details = yield* lookupGoogleAdsCustomerDetails(publicHttp, {
+            accessToken,
+            customerId,
+            developerToken,
+          });
+          if (!details.ok) {
+            return {
+              lookupFailed: true,
+              profiles: [] as readonly ResolvedAdAccountProfile[],
+              sawManager: false,
+            };
+          }
+          if (details.manager) {
+            const { lookupFailed, profiles: clients } = yield* lookupGoogleAdsManagerClients(
+              publicHttp,
+              {
+                accessToken,
+                developerToken,
+                managerCustomerId: customerId,
+                managerDisplayName: details.descriptiveName,
+              },
+            );
+
+            return { lookupFailed, profiles: clients, sawManager: true };
+          }
+
+          if (details.status !== null && GOOGLE_ADS_EXCLUDED_DIRECT_STATUSES.has(details.status)) {
+            return {
+              lookupFailed: false,
+              profiles: [] as readonly ResolvedAdAccountProfile[],
+              sawManager: false,
+            };
+          }
+
+          return {
+            lookupFailed: false,
+            profiles: [
+              {
+                ...(details.currency !== undefined ? { currency: details.currency } : {}),
+                displayName: details.descriptiveName ?? `Google Ads ${customerId}`,
+                externalAccountId: customerId,
+              },
+            ] as readonly ResolvedAdAccountProfile[],
+            sawManager: false,
+          };
+        }),
       { concurrency: 5 },
     );
+
+    const anyLookupFailed = resolvedBatches.some((batch) => batch.lookupFailed);
+    const sawManager = resolvedBatches.some((batch) => batch.sawManager);
+    const accounts = dedupeGoogleAdAccountProfiles(
+      resolvedBatches.flatMap((batch) => batch.profiles),
+    );
+    if (!Array.isReadonlyArrayNonEmpty(accounts)) {
+      if (anyLookupFailed) {
+        return yield* new OAuthProfileLookupError({
+          code: "profile_lookup_failed",
+          provider: "google",
+          reason: "Google Ads account details could not be loaded. Please try again.",
+        });
+      }
+
+      return yield* new OAuthProfileLookupError({
+        code: "no_accessible_ad_account",
+        provider: "google",
+        reason: sawManager
+          ? "Only Google Ads Manager (MCC) accounts were found with no enabled or suspended client accounts underneath."
+          : "No accessible Google Ads customer account was returned for this authorization",
+      });
+    }
+
+    return accounts;
   });
 
 export const resolveAdAccountProfiles = (

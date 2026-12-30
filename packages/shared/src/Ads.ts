@@ -43,6 +43,22 @@ export const AttributionWindow = Schema.Literals([
 });
 export type AttributionWindow = typeof AttributionWindow.Type;
 
+/** Default attribution window for each ad network when none is configured. */
+export const DEFAULT_AD_ATTRIBUTION_WINDOW: Readonly<Record<AdNetwork, AttributionWindow>> = {
+  google: "data_driven",
+  meta: "1d_view_7d_click",
+  tiktok: "7d_click",
+  x: "7d_click",
+};
+
+/** Default conversion action filter for each ad network when none is configured. */
+export const DEFAULT_AD_CONVERSION_ACTION: Readonly<Record<AdNetwork, string>> = {
+  google: "all",
+  meta: "purchase",
+  tiktok: "purchase",
+  x: "all",
+};
+
 /** Uppercase ISO-4217 three-letter currency code (e.g. `USD`, `EUR`, `JPY`, `KWD`). */
 export const Iso4217Currency = Schema.String.check(
   Schema.isPattern(/^[A-Z]{3}$/, {
@@ -655,6 +671,72 @@ export const AttributionWindowSource = Schema.Literals([
   identifier: "AttributionWindowSource",
 });
 export type AttributionWindowSource = typeof AttributionWindowSource.Type;
+
+/** Whether each ad network enforces the requested attribution window or reports its own default. */
+export const AD_ATTRIBUTION_WINDOW_SOURCE: Readonly<Record<AdNetwork, AttributionWindowSource>> = {
+  google: "network_default",
+  meta: "upstream_enforced",
+  tiktok: "network_default",
+  x: "network_default",
+};
+
+const GOOGLE_DIGITS_ID_RE = /^\d{1,20}$/u;
+const GOOGLE_CAMPAIGN_RESOURCE_RE = /^customers\/(\d{1,20})\/campaigns\/(\d{1,20})$/u;
+
+export type GoogleCampaignTargetRefResult =
+  | { readonly canonical: string; readonly ok: true }
+  | {
+      readonly kind: "cross_account" | "invalid_format";
+      readonly ok: false;
+      readonly reason: string;
+    };
+
+/**
+ * Accepts a bare numeric Google Ads campaign ID (`1234567890`) or a canonical campaign resource
+ * name (`customers/<customerId>/campaigns/<campaignId>`) belonging to `expectedCustomerId`,
+ * rejecting malformed strings and cross-account customer IDs.
+ */
+export const normalizeGoogleCampaignTargetRef = (
+  rawTargetRef: string,
+  expectedCustomerId: string,
+): GoogleCampaignTargetRefResult => {
+  const trimmedTargetRef = rawTargetRef.trim();
+  const cleanCustomerId = expectedCustomerId.trim().replaceAll("-", "");
+
+  if (!GOOGLE_DIGITS_ID_RE.test(cleanCustomerId)) {
+    return {
+      kind: "invalid_format",
+      ok: false,
+      reason: `Invalid Google Ads customer ID "${expectedCustomerId}"`,
+    };
+  }
+
+  if (GOOGLE_DIGITS_ID_RE.test(trimmedTargetRef)) {
+    return {
+      canonical: `customers/${cleanCustomerId}/campaigns/${trimmedTargetRef}`,
+      ok: true,
+    };
+  }
+
+  const resourceMatch = GOOGLE_CAMPAIGN_RESOURCE_RE.exec(trimmedTargetRef);
+  if (resourceMatch === null) {
+    return {
+      kind: "invalid_format",
+      ok: false,
+      reason: `Invalid Google Ads campaign targetRef "${rawTargetRef}": expected a numeric campaign ID or "customers/${cleanCustomerId}/campaigns/<id>"`,
+    };
+  }
+
+  if (resourceMatch[1] !== cleanCustomerId) {
+    return {
+      kind: "cross_account",
+      ok: false,
+      reason: `Cross-account mutation blocked: campaign "${rawTargetRef}" does not belong to customer "${cleanCustomerId}"`,
+    };
+  }
+
+  return { canonical: trimmedTargetRef, ok: true };
+};
 
 const NullableNonNegativeInt = Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)));
 

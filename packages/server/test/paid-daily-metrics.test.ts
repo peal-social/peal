@@ -801,24 +801,29 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           }
 
           if (query.includes("conversion_action_name")) {
-            // Two campaigns x two days to prove join keys on BOTH campaignId and day
+            // Two campaigns x two days plus a non-matching action to prove case-insensitive filtering
             return {
               body: {
                 results: [
                   {
                     campaign: { id: "g_cmp_1" },
                     metrics: { conversions: 2, conversionsValue: 120.5 },
-                    segments: { date: "2026-12-16" },
+                    segments: { conversionActionName: "Purchase", date: "2026-12-16" },
+                  },
+                  {
+                    campaign: { id: "g_cmp_1" },
+                    metrics: { conversions: 99, conversionsValue: 9999 },
+                    segments: { conversionActionName: "Newsletter Signup", date: "2026-12-16" },
                   },
                   {
                     campaign: { id: "g_cmp_1" },
                     metrics: { conversions: 5, conversionsValue: 310.25 },
-                    segments: { date: "2026-12-17" },
+                    segments: { conversionActionName: "purchase", date: "2026-12-17" },
                   },
                   {
                     campaign: { id: "g_cmp_2" },
                     metrics: { conversions: 1, conversionsValue: 50 },
-                    segments: { date: "2026-12-16" },
+                    segments: { conversionActionName: "PURCHASE", date: "2026-12-16" },
                   },
                 ],
               },
@@ -907,9 +912,11 @@ describe("PR E — Daily paid campaign metrics adapters & worker persistence", (
           "WHERE segments.date BETWEEN '2026-12-11' AND '2026-12-18'",
         );
         expect(convDailyQuery).toContain("segments.date");
+        expect(convDailyQuery).toContain("segments.conversion_action_name");
         expect(convDailyQuery).toContain(
-          "WHERE segments.date BETWEEN '2026-12-11' AND '2026-12-18' AND segments.conversion_action_name = 'purchase'",
+          "WHERE segments.date BETWEEN '2026-12-11' AND '2026-12-18'",
         );
+        expect(convDailyQuery).not.toContain("segments.conversion_action_name =");
 
         expect(dailyRows[0]).toMatchObject({
           conversionValueMinorUnits: 12_050,

@@ -854,13 +854,34 @@ describe("Phase 4 — Meta Ads & Google Ads v26 distilled adapters", () => {
             if (bodyText.includes("FROM campaign_criterion")) {
               return {
                 body: JSON.stringify({
+                  results: googleCriterionRemoved.startsWith("customers/")
+                    ? []
+                    : [
+                        {
+                          campaignCriterion: {
+                            keyword: { text: "free trial" },
+                            negative: true,
+                            resourceName: "customers/1234567890/campaignCriteria/998877~777",
+                          },
+                        },
+                      ],
+                }),
+                status: 200,
+              };
+            }
+            if (bodyText.includes("segments.conversion_action_name")) {
+              return {
+                body: JSON.stringify({
                   results: [
                     {
-                      campaignCriterion: {
-                        keyword: { text: "free trial" },
-                        negative: true,
-                        resourceName: "customers/1234567890/campaignCriteria/998877~777",
-                      },
+                      campaign: { id: "998877" },
+                      metrics: { conversions: 14, conversionsValue: 890 },
+                      segments: { conversionActionName: "Purchase" },
+                    },
+                    {
+                      campaign: { id: "998877" },
+                      metrics: { conversions: 99, conversionsValue: 9999 },
+                      segments: { conversionActionName: "Newsletter Signup" },
                     },
                   ],
                 }),

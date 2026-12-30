@@ -120,14 +120,37 @@ const pretendMeta = (): PretendNetwork => {
 const pretendGoogle = (): PretendNetwork => {
   const campaign = (
     id: string,
-    { amountMicros, budget }: { readonly amountMicros: string; readonly budget: string },
+    {
+      amountMicros,
+      budget,
+      name,
+      status = "ENABLED",
+    }: {
+      readonly amountMicros: string;
+      readonly budget: string;
+      readonly name?: string;
+      readonly status?: string;
+    },
   ) => ({
-    campaign: { resourceName: `customers/123/campaigns/${id}`, status: "ENABLED" },
-    campaignBudget: { amountMicros, resourceName: `customers/123/campaignBudgets/${budget}` },
+    campaign: {
+      ...(name !== undefined ? { name } : {}),
+      resourceName: `customers/123/campaigns/${id}`,
+      status,
+    },
+    campaignBudget: {
+      amountMicros,
+      explicitlyShared: false,
+      resourceName: `customers/123/campaignBudgets/${budget}`,
+    },
   });
   const http = stub((_url, _isWrite, live) => ({
     results: [
-      campaign("1", { amountMicros: String(live.budget * 10_000), budget: "7" }),
+      campaign("1", {
+        amountMicros: String(live.budget * 10_000),
+        budget: "7",
+        name: "Winter launch",
+        status: live.running ? "ENABLED" : "PAUSED",
+      }),
       // Shares the first campaign's budget, so Google spends it once.
       campaign("2", { amountMicros: String(live.budget * 10_000), budget: "7" }),
       campaign("3", { amountMicros: "50000000", budget: "8" }),
@@ -137,7 +160,11 @@ const pretendGoogle = (): PretendNetwork => {
   return {
     adapter: makeGoogleAdsAdapter(http.client),
     budgetRef: "customers/123/campaignBudgets/7",
-    details: {},
+    details: {
+      budgetLevel: "campaign",
+      canonicalTargetRef: "customers/123/campaigns/1",
+      targetName: "Winter launch",
+    },
     budgetSnapshot: (minorUnits) =>
       `customers/123/campaignBudgets/7|${String(minorUnits * 10_000)}`,
     externalAccountId: "123",

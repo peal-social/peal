@@ -8,6 +8,7 @@ import {
   EU_EEA_COUNTRIES,
   MetaBoostSpec,
   metaBoostTargetRef,
+  normalizeGoogleCampaignTargetRef,
   parseMetaBoostTargetRef,
 } from "../src/Ads.ts";
 
@@ -130,5 +131,40 @@ describe("computeAuthoritativeDailySpendDeltaCents", () => {
     ["updateBudget", { campaignActive: true, currentDailyBudgetCents: 0 }, null],
   ] as const)("is worked out for %s from %p as %p", (kind, live, expected) => {
     expect(delta(kind, live)).toBe(expected);
+  });
+});
+
+describe("normalizeGoogleCampaignTargetRef", () => {
+  it("normalizes bare numeric campaign IDs and accepts matching canonical resource names", () => {
+    expect(normalizeGoogleCampaignTargetRef("998877", "123-456-7890")).toEqual({
+      canonical: "customers/1234567890/campaigns/998877",
+      ok: true,
+    });
+    expect(
+      normalizeGoogleCampaignTargetRef("customers/1234567890/campaigns/998877", "123-456-7890"),
+    ).toEqual({
+      canonical: "customers/1234567890/campaigns/998877",
+      ok: true,
+    });
+  });
+
+  it("blocks cross-account campaign references and malformed inputs", () => {
+    const crossAccount = normalizeGoogleCampaignTargetRef(
+      "customers/9999999999/campaigns/998877",
+      "123-456-7890",
+    );
+    expect(crossAccount.ok).toBe(false);
+    expect(!crossAccount.ok ? crossAccount.kind : "").toBe("cross_account");
+
+    for (const bad of [
+      "",
+      "camp_abc",
+      "customers/1234567890/campaigns/1' OR '1'='1",
+      "customers/1234567890/adGroups/998877",
+    ]) {
+      const result = normalizeGoogleCampaignTargetRef(bad, "123-456-7890");
+      expect(result.ok).toBe(false);
+      expect(!result.ok ? result.kind : "").toBe("invalid_format");
+    }
   });
 });

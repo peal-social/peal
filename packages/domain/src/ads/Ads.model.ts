@@ -539,6 +539,9 @@ export const AdChangeExecutionLive = AdChangeExecution.toLayer(
                           : {}),
                         budgetRef: campaign.budgetRef,
                         campaignActive: campaign.active,
+                        ...(campaign.canonicalTargetRef !== undefined
+                          ? { canonicalTargetRef: campaign.canonicalTargetRef }
+                          : {}),
                         currentDailyBudgetCents: campaign.dailyBudgetCents ?? 0,
                         proposalId: proposed.proposalId,
                         ...(campaign.targetName !== undefined
@@ -1011,6 +1014,7 @@ export class WorkspaceAds extends Domain.View("WorkspaceAds", {
         currentDailyBudgetCents: event.currentDailyBudgetCents,
         ...(spendDeltaCents !== null ? { estimatedDailySpendDeltaCents: spendDeltaCents } : {}),
         ...(event.targetName !== undefined ? { targetName: event.targetName } : {}),
+        ...(event.canonicalTargetRef !== undefined ? { targetRef: event.canonicalTargetRef } : {}),
       });
     },
     AdChangeExecutionFailed: (view, event) => {

@@ -28,6 +28,8 @@ const AdCandidate = Schema.Struct({
   currency: Schema.optionalKey(Iso4217Currency),
   displayName: Schema.String,
   externalAccountId: Schema.NonEmptyString,
+  loginCustomerId: Schema.optionalKey(Schema.NonEmptyString),
+  managerDisplayName: Schema.optionalKey(Schema.String),
   providerUserId: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 

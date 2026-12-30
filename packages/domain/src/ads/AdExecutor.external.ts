@@ -51,6 +51,7 @@ export class AdExecutor extends Domain.ExternalSystem("AdExecutor", {
       active: Schema.Boolean,
       budgetLevel: Schema.optionalKey(AdBudgetLevel),
       budgetRef: Schema.NonEmptyString,
+      canonicalTargetRef: Schema.optionalKey(Schema.NonEmptyString),
       dailyBudgetCents: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
       targetName: Schema.optionalKey(Schema.String),
     },

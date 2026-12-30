@@ -1025,7 +1025,7 @@ export const makeTikTokAdsAdapter = (httpClient: HttpClient.HttpClient): AdNetwo
             campaignName: metrics?.campaign_name ?? campaignId,
             clicks: Math.trunc(parseTikTokNumber(metrics?.clicks) ?? 0),
             conversionAction,
-            conversionValueUsdCents: valueMinorUnits ?? 0,
+            conversionValueUsdCents: valueMinorUnits,
             conversions,
             currency,
             externalCampaignId: campaignId,

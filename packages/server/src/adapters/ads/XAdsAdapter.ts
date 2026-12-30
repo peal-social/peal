@@ -798,7 +798,7 @@ export const makeXAdsAdapter = (
           campaignName: camp.name ?? camp.id,
           clicks: totals?.clicks ?? 0,
           conversionAction,
-          conversionValueUsdCents: 0,
+          conversionValueUsdCents: null,
           conversions: 0,
           currency,
           externalCampaignId: camp.id,

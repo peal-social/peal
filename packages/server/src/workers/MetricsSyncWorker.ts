@@ -12,7 +12,13 @@ import {
 } from "@peal/domain";
 import type { OrganicPostSource } from "@peal/domain";
 import type { AttributionWindow, Iso4217Currency } from "@peal/shared/Ads";
-import { computeRoas, maxAdCampaignNameLength } from "@peal/shared/Ads";
+import {
+  AD_ATTRIBUTION_WINDOW_SOURCE,
+  computeRoas,
+  DEFAULT_AD_ATTRIBUTION_WINDOW,
+  DEFAULT_AD_CONVERSION_ACTION,
+  maxAdCampaignNameLength,
+} from "@peal/shared/Ads";
 import { OrganicPostMetricSnapshot, PaidAdDailyMetric } from "@peal/shared/Analytics";
 import type { PostId, ProfileId } from "@peal/shared/Ids";
 import { AdAccountId, AdCampaignId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
@@ -252,7 +258,12 @@ const recordDomainPaidCampaignSnapshots = (input: {
               new RecordPaidCampaignSnapshot({
                 row: {
                   adAccountId: input.adAccountId,
+                  ...(row.allConversions !== undefined
+                    ? { allConversions: clampNullableFinite(row.allConversions) }
+                    : {}),
                   attributionWindow: row.attributionWindow,
+                  attributionWindowSource:
+                    row.attributionWindowSource ?? AD_ATTRIBUTION_WINDOW_SOURCE[row.network],
                   ...(row.budgetLevel !== undefined ? { budgetLevel: row.budgetLevel } : {}),
                   campaignId,
                   campaignName: row.campaignName.slice(0, maxAdCampaignNameLength),
@@ -261,6 +272,7 @@ const recordDomainPaidCampaignSnapshots = (input: {
                     : {}),
                   clicks: clampNonNegInt(row.clicks),
                   conversionAction: row.conversionAction,
+                  conversionValueCents: clampNullableInt(row.conversionValueUsdCents),
                   conversions: clampNullableFinite(row.conversions) ?? 0,
                   currency: normalizeAdCurrency(row.currency) ?? input.resolvedCurrency,
                   ...(row.dailyBudgetCents !== undefined
@@ -684,9 +696,16 @@ const persistDailyPaidSnapshots = (input: {
             adAccountId: input.adAccountId,
             adId: null,
             adSetId: null,
+            ...(row.allConversions !== undefined
+              ? { allConversions: clampNullableFinite(row.allConversions) }
+              : {}),
             attributionWindow: row.attributionWindow,
+            attributionWindowSource:
+              row.attributionWindowSource ?? AD_ATTRIBUTION_WINDOW_SOURCE[row.network],
+            ...(row.budgetLevel !== undefined ? { budgetLevel: row.budgetLevel } : {}),
             campaignId,
             campaignName: row.campaignName.slice(0, maxAdCampaignNameLength),
+            ...(row.campaignStatus !== undefined ? { campaignStatus: row.campaignStatus } : {}),
             clicks,
             conversionAction: row.conversionAction,
             conversionValueMinorUnits,
@@ -695,6 +714,9 @@ const persistDailyPaidSnapshots = (input: {
             cpmMinorUnits,
             ctr,
             currency,
+            ...(row.dailyBudgetCents !== undefined
+              ? { dailyBudgetCents: clampNullableInt(row.dailyBudgetCents) }
+              : {}),
             day: row.day,
             impressions,
             isFinalized: row.day <= input.finalizedCutoffDay,
@@ -1796,8 +1818,6 @@ export const syncWorkspaceMetricsUnserialized = (
     const syncedAt = DateTime.makeUnsafe(nowMs);
     const syncedAtIso = DateTime.formatIso(syncedAt);
     const snapshotDate = syncedAtIso.slice(0, 10);
-    const attributionWindow: AttributionWindow = input.attributionWindow ?? "1d_view_7d_click";
-    const conversionAction = input.conversionAction ?? "purchase";
     const parts = new Set(input.parts ?? ALL_METRICS_SYNC_PARTS);
 
     let organicPostsSynced = 0;
@@ -2150,10 +2170,18 @@ export const syncWorkspaceMetricsUnserialized = (
             ...storedAd.credentials,
             currency: resolvedCurrency,
           };
+          const accountAttributionWindow: AttributionWindow =
+            input.attributionWindow ??
+            domainAd?.defaultAttributionWindow ??
+            DEFAULT_AD_ATTRIBUTION_WINDOW[storedAd.network];
+          const accountConversionAction =
+            input.conversionAction ??
+            domainAd?.defaultConversionAction ??
+            DEFAULT_AD_CONVERSION_ACTION[storedAd.network];
 
           const monthResult = yield* fetchMonthResults(adapter, {
-            attributionWindow,
-            conversionAction,
+            attributionWindow: accountAttributionWindow,
+            conversionAction: accountConversionAction,
             credentials: credentialsWithCurrency,
           }).pipe(Effect.result);
 
@@ -2251,8 +2279,8 @@ export const syncWorkspaceMetricsUnserialized = (
             accountRefId: storedAd.accountRefId,
             adAccountId,
             adapter,
-            attributionWindow,
-            conversionAction,
+            attributionWindow: accountAttributionWindow,
+            conversionAction: accountConversionAction,
             credentials: credentialsWithCurrency,
             maybePlatformStore,
             network: storedAd.network,
