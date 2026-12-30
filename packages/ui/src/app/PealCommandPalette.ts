@@ -298,7 +298,7 @@ export const pealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
     },
     view: (dialog) =>
       dialog.portal(h.div)?.children(
-        dialog.backdrop(h.div.class("motion-backdrop fixed inset-0 z-50 bg-ui-bg-overlay")),
+        dialog.backdrop(h.div.class("fixed inset-0 z-50")),
         dialog
           .viewport(
             h.div.class(

@@ -359,7 +359,7 @@ Colours and shadows live in [`packages/ui/src/tokens/colors.css`](packages/ui/sr
 
 Corners: `rounded-lg` for cards, tables, dialogs, and menus, `rounded-md` for buttons, fields, and tabs, `rounded-full` for dots, meters, and today's date. A surface has `shadow-elevation-card-rest`, which draws its hairline too. A card never holds another card; separate its parts with space or a hairline. Labels use sentence case, and no label sits above a heading in capitals.
 
-**Motion** says where something came from, and is over in 250ms. The classes are `motion-backdrop`, `motion-dialog`, `motion-drawer-left`, `motion-drawer-right`, `motion-menu`, and `motion-toast`. Hover and focus use `transition-fg`. All of it is off for people who asked for less motion.
+**Motion** says where something came from, and is over in 250ms. The classes are `motion-backdrop`, `motion-dialog`, `motion-drawer-left`, `motion-drawer-right`, `motion-menu`, and `motion-toast`. Menus and drawers leave the way they came. A dialog leaves at once, because its form is emptied in the same step, and `pealScrim` fades the shade behind it. Hover and focus use `transition-fg`. All of it is off for people who asked for less motion.
 
 ### App components
 

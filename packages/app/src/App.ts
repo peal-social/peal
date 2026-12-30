@@ -1,5 +1,5 @@
 import type { PealNavItem, PealSettingsNavItem } from "@peal/ui/app";
-import { appShell, cx, pealCommandPalette, pealToastStack } from "@peal/ui/app";
+import { appShell, cx, pealCommandPalette, pealScrim, pealToastStack } from "@peal/ui/app";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -704,6 +704,7 @@ export const App = Html.component({
           slug: workspace.slug,
         })),
       }),
+      pealScrim(h, { open: model.activeModal !== "none" || model.commandPaletteOpen }),
       renderWorkspaceModals(h, context),
       pealCommandPalette(h, {
         items: buildAppCommandItems(model, workspace, isDark, expiringConnections),

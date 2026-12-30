@@ -1,4 +1,4 @@
-import { cx, pealButton, pealStandaloneCard, pealToastStack } from "@peal/ui/app";
+import { cx, pealButton, pealScrim, pealStandaloneCard, pealToastStack } from "@peal/ui/app";
 import * as Array from "effect/Array";
 import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
@@ -403,6 +403,7 @@ export const renderStandaloneView = (
   if (route._tag === "OnboardingWelcome") {
     return wrap(
       renderOnboardingView(h, model, route.search.plan ?? null),
+      pealScrim(h, { open: model.activeModal !== "none" }),
       renderWorkspaceModals(h, {
         model,
         runtimeHostPrefix: "",

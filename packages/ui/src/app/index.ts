@@ -55,6 +55,7 @@ export {
 export { pealIcon, pealIcons, type PealIconNode } from "./PealIcon.ts";
 export { pealMarkSvg, type PealMarkSvgOptions } from "./PealMarkSvg.ts";
 export { pealMeter, type PealMeterOptions } from "./PealMeter.ts";
+export { pealScrim } from "./PealScrim.ts";
 export { pealModal, type PealModalOptions, type PealModalSize } from "./PealModal.ts";
 export {
   pealAdNetworkLabel,
