@@ -310,6 +310,23 @@ describe("network settings of a saved post", () => {
     });
   });
 
+  it("carry the title of a TikTok photo post, and drop it when it is cleared", async () => {
+    const settings = {
+      tt_1: { ...approved.tt_1, photoTitle: "Launch" },
+    } satisfies Settings;
+    const shown = { privacyLevel: "PUBLIC_TO_EVERYONE" } as const;
+
+    assert.deepStrictEqual(await savedOptions(settings, { text: "Edited" }), settings);
+    assert.deepStrictEqual(
+      await savedOptions(settings, { tiktokOptions: { ...shown, photoTitle: " Day one " } }),
+      { tt_1: { ...settings.tt_1, photoTitle: "Day one" } },
+    );
+    assert.deepStrictEqual(
+      await savedOptions(settings, { tiktokOptions: { ...shown, photoTitle: "" } }),
+      { tt_1: approved.tt_1 },
+    );
+  });
+
   it("carry a place on Threads, and drop it when it is removed", async () => {
     const settings = {
       th_1: { locationId: "110", platform: "threads", topicTag: "Travel" },

@@ -8,6 +8,7 @@ import {
   xLinksIn,
 } from "@peal/shared/PostText";
 import { xApiCostCents } from "@peal/shared/Pricing";
+import { maxTikTokPhotoTitleLength } from "@peal/shared/TargetOptions";
 import {
   cx,
   formatMediaType,
@@ -73,6 +74,12 @@ import { settingsDisclosure } from "../settings/SettingsDisclosure.ts";
 import { plainIssue } from "./IssueCopy.ts";
 import type { ThreadsPlacePickerOptions } from "./ThreadsPlacePicker.ts";
 import { threadsPlacePicker } from "./ThreadsPlacePicker.ts";
+import {
+  TIKTOK_BRANDED_CANNOT_BE_PRIVATE,
+  TIKTOK_DISCLOSURE_INCOMPLETE,
+  tikTokConsent,
+  tikTokDisclosureOf,
+} from "./TikTokConsent.ts";
 
 export const ComposerDraft = Schema.Struct({
   /**
@@ -1005,6 +1012,9 @@ const buildTikTokValidationTargetOptions = (draft: ComposerDraft) => {
       ? { commercialContent: tiktokOpts.commercialContent }
       : {}),
     deliveryMode: draft.tiktokMode,
+    ...(tiktokOpts?.photoTitle !== undefined && draft.tiktokMode === "directPost"
+      ? { photoTitle: tiktokOpts.photoTitle }
+      : {}),
     platform: "tiktok" as const,
     ...(privacyLevel !== undefined ? { privacyLevel } : {}),
   };
@@ -1083,6 +1093,61 @@ const evaluateMissingTikTokCreatorInfoIssue = (
   };
 };
 
+/** What the creator's own TikTok account doesn't allow right now. */
+const evaluateTikTokCreatorLimits = (
+  creatorInfo: TikTokCreatorInfo,
+  post: {
+    readonly privacyLevel: string | undefined;
+    readonly selectedMedia: readonly SampleMediaAsset[];
+  },
+): readonly { readonly code: string; readonly message: string }[] => {
+  const issues: { readonly code: string; readonly message: string }[] = [];
+  if (!creatorInfo.canPost) {
+    issues.push({
+      code: "tiktok_creator_cannot_post",
+      message:
+        creatorInfo.cannotPostReason ??
+        "This TikTok account can't post more right now. Try again later.",
+    });
+  }
+
+  if (
+    post.privacyLevel !== undefined &&
+    Array.isReadonlyArrayNonEmpty(creatorInfo.privacyLevelOptions) &&
+    !creatorInfo.privacyLevelOptions.includes(post.privacyLevel)
+  ) {
+    issues.push({
+      code: "tiktok_privacy_not_allowed",
+      message: `Selected TikTok audience "${post.privacyLevel}" is not allowed for this creator account.`,
+    });
+  }
+
+  const maxSec = creatorInfo.maxVideoPostDurationSec;
+  const durationMs =
+    maxSec !== null && maxSec > 0 ? findSelectedVideoDurationMs(post.selectedMedia) : undefined;
+  if (maxSec !== null && durationMs !== undefined && durationMs > maxSec * 1000) {
+    issues.push({
+      code: "tiktok_video_exceeds_creator_duration",
+      message: `Attached video (${String(Math.ceil(durationMs / 1000))}s) exceeds this TikTok creator's maximum duration of ${String(maxSec)}s.`,
+    });
+  }
+
+  return issues;
+};
+
+const evaluateTikTokPhotoTitle = (
+  photoTitle: string | undefined,
+  selectedMedia: readonly SampleMediaAsset[],
+): readonly { readonly code: string; readonly message: string }[] =>
+  (photoTitle ?? "").trim().length > 0 && hasVideoAsset(selectedMedia)
+    ? [
+        {
+          code: "tiktok_option_needs_photos",
+          message: "TikTok photoTitle works on a photo post only.",
+        },
+      ]
+    : [];
+
 const evaluateTikTokDirectPostIssues = (
   draft: ComposerDraft,
   targetOptions: Parameters<typeof validatePostPart>[3],
@@ -1094,51 +1159,28 @@ const evaluateTikTokDirectPostIssues = (
     return [];
   }
 
-  const issues: { readonly code: string; readonly message: string }[] = [
-    ...validateTikTokDisclosures(targetOptions),
-  ];
+  const disclosureIssues = validateTikTokDisclosures(targetOptions);
   if (draft.tiktokMode !== "directPost") {
-    return issues;
+    return disclosureIssues;
   }
 
+  const issues = [
+    ...disclosureIssues,
+    ...evaluateTikTokPhotoTitle(targetOptions.photoTitle, selectedMedia),
+  ];
   if (creatorInfo === undefined || creatorInfo === null) {
     const missingIssue = evaluateMissingTikTokCreatorInfoIssue(context);
-    if (missingIssue !== null) {
-      issues.push(missingIssue);
-    }
 
-    return issues;
+    return missingIssue === null ? issues : [...issues, missingIssue];
   }
 
-  if (!creatorInfo.canPost) {
-    issues.push({
-      code: "tiktok_creator_cannot_post",
-      message:
-        creatorInfo.cannotPostReason ??
-        "This TikTok creator account has reached its posting limit and cannot Direct Post right now.",
-    });
-  }
-  if (
-    targetOptions.privacyLevel !== undefined &&
-    creatorInfo.privacyLevelOptions.length > 0 &&
-    !creatorInfo.privacyLevelOptions.includes(targetOptions.privacyLevel)
-  ) {
-    issues.push({
-      code: "tiktok_privacy_not_allowed",
-      message: `Selected TikTok audience "${targetOptions.privacyLevel}" is not allowed for this creator account.`,
-    });
-  }
-  const maxSec = creatorInfo.maxVideoPostDurationSec;
-  const durationMs =
-    maxSec !== null && maxSec > 0 ? findSelectedVideoDurationMs(selectedMedia) : undefined;
-  if (maxSec !== null && durationMs !== undefined && durationMs > maxSec * 1000) {
-    issues.push({
-      code: "tiktok_video_exceeds_creator_duration",
-      message: `Attached video (${String(Math.ceil(durationMs / 1000))}s) exceeds this TikTok creator's maximum duration of ${String(maxSec)}s.`,
-    });
-  }
-
-  return issues;
+  return [
+    ...issues,
+    ...evaluateTikTokCreatorLimits(creatorInfo, {
+      privacyLevel: targetOptions.privacyLevel,
+      selectedMedia,
+    }),
+  ];
 };
 
 const ALL_TIKTOK_PRIVACY_OPTIONS = [
@@ -1165,26 +1207,17 @@ const parseTikTokPrivacyChoice = (
     ? value
     : "";
 
-const resolveTikTokCommercialNotice = ({
-  brandContentOn,
-  brandOrganicOn,
-  commercialOn,
-}: {
-  readonly brandContentOn: boolean;
-  readonly brandOrganicOn: boolean;
-  readonly commercialOn: boolean;
-}): string | null => {
-  if (!commercialOn) {
-    return null;
-  }
-  if (brandContentOn) {
+const tikTokLabelNotice = ({
+  isBrandedContent,
+  isYourBrand,
+}: ReturnType<typeof tikTokDisclosureOf>): string => {
+  if (isBrandedContent) {
     return "Your photo/video will be labeled as 'Paid partnership'.";
   }
-  if (brandOrganicOn) {
-    return "Your photo/video will be labeled as 'Promotional content'.";
-  }
 
-  return "You need to indicate if your content promotes yourself, a third party, or both.";
+  return isYourBrand
+    ? "Your photo/video will be labeled as 'Promotional content'."
+    : TIKTOK_DISCLOSURE_INCOMPLETE;
 };
 
 const renderTikTokPrivacySelect = <M>(
@@ -1197,6 +1230,9 @@ const renderTikTokPrivacySelect = <M>(
   },
 ) =>
   pealSelect(h, {
+    ...(input.brandContentOn
+      ? { hint: TIKTOK_BRANDED_CANNOT_BE_PRIVATE, title: TIKTOK_BRANDED_CANNOT_BE_PRIVATE }
+      : {}),
     id: "composer-tiktok-privacy",
     label: "TikTok audience (required)",
     onChange: (value) =>
@@ -1214,6 +1250,7 @@ const renderTikTokPrivacySelect = <M>(
           label: disabled
             ? "Only me (unavailable for branded content)"
             : (TIKTOK_PRIVACY_LABELS[option] ?? option),
+          ...(disabled ? { title: TIKTOK_BRANDED_CANNOT_BE_PRIVATE } : {}),
           value: option,
         };
       }),
@@ -1227,6 +1264,8 @@ const renderTikTokInteractionSwitches = <M>(
     readonly creatorInfo: TikTokCreatorInfo | null;
     /** TikTok has no Duet or Stitch for photos, and its rules forbid offering them. */
     readonly isPhotoPost: boolean;
+    /** What the creator turned off in TikTok isn't known yet, so nothing can be turned on. */
+    readonly isWaitingForTikTok: boolean;
     readonly onUpdateTikTok: (options: ComposerTikTokOptions) => M;
     readonly tiktokOptions: ComposerTikTokOptions;
   },
@@ -1242,7 +1281,7 @@ const renderTikTokInteractionSwitches = <M>(
     h.div.class("flex flex-wrap gap-3").children(
       pealSwitch(h, {
         checked: !commentDisabled && input.tiktokOptions.allowComment === true,
-        disabled: commentDisabled,
+        disabled: commentDisabled || input.isWaitingForTikTok,
         label: commentDisabled ? "Comment (disabled in TikTok)" : "Comment",
         name: "tiktok-allow-comment",
         onToggle: (checked) =>
@@ -1251,7 +1290,7 @@ const renderTikTokInteractionSwitches = <M>(
       !input.isPhotoPost &&
         pealSwitch(h, {
           checked: !duetDisabled && input.tiktokOptions.allowDuet === true,
-          disabled: duetDisabled,
+          disabled: duetDisabled || input.isWaitingForTikTok,
           label: duetDisabled ? "Duet (disabled in TikTok)" : "Duet",
           name: "tiktok-allow-duet",
           onToggle: (checked) =>
@@ -1260,13 +1299,55 @@ const renderTikTokInteractionSwitches = <M>(
       !input.isPhotoPost &&
         pealSwitch(h, {
           checked: !stitchDisabled && input.tiktokOptions.allowStitch === true,
-          disabled: stitchDisabled,
+          disabled: stitchDisabled || input.isWaitingForTikTok,
           label: stitchDisabled ? "Stitch (disabled in TikTok)" : "Stitch",
           name: "tiktok-allow-stitch",
           onToggle: (checked) =>
             input.onUpdateTikTok({ ...input.tiktokOptions, allowStitch: checked }),
         }),
     ),
+  );
+};
+
+const renderTikTokBrandChoices = <M>(
+  h: Html.H<M>,
+  input: {
+    readonly onUpdateTikTok: (options: ComposerTikTokOptions) => M;
+    readonly tiktokOptions: ComposerTikTokOptions;
+  },
+) => {
+  const disclosure = tikTokDisclosureOf(input.tiktokOptions);
+  const { isBrandedContent, isYourBrand } = disclosure;
+  // A saved post can hold both. Its switch stays on so that the person can turn it off.
+  const isPrivatePost = input.tiktokOptions.privacyLevel === "SELF_ONLY" && !isBrandedContent;
+
+  return h.div.class("space-y-2 pl-2").children(
+    pealSwitch(h, {
+      checked: isYourBrand,
+      description: "You are promoting yourself or your own business.",
+      label: "Your brand",
+      name: "tiktok-brand-organic",
+      onToggle: (checked) =>
+        input.onUpdateTikTok({ ...input.tiktokOptions, brandOrganic: checked }),
+    }),
+    pealSwitch(h, {
+      checked: isBrandedContent,
+      description: isPrivatePost
+        ? `${TIKTOK_BRANDED_CANNOT_BE_PRIVATE} Pick another audience first.`
+        : "You are promoting another brand or a third party.",
+      disabled: isPrivatePost,
+      label: "Branded content",
+      name: "tiktok-brand-content",
+      onToggle: (checked) =>
+        input.onUpdateTikTok({ ...input.tiktokOptions, brandContent: checked }),
+    }),
+    h.p
+      .class(
+        isBrandedContent || isYourBrand
+          ? "text-xs font-medium text-foreground"
+          : "text-xs text-amber-700 dark:text-amber-400",
+      )
+      .children(tikTokLabelNotice(disclosure)),
   );
 };
 
@@ -1277,14 +1358,12 @@ const renderTikTokCommercialDisclosure = <M>(
     readonly tiktokOptions: ComposerTikTokOptions;
   },
 ) => {
-  const commercialOn = input.tiktokOptions.commercialContent === true;
-  const brandOrganicOn = input.tiktokOptions.brandOrganic === true;
-  const brandContentOn = input.tiktokOptions.brandContent === true;
-  const notice = resolveTikTokCommercialNotice({ brandContentOn, brandOrganicOn, commercialOn });
+  const { isDisclosed } = tikTokDisclosureOf(input.tiktokOptions);
 
   return h.div.class("space-y-2 border-t border-border/70 pt-2.5").children(
     pealSwitch(h, {
-      checked: commercialOn,
+      checked: isDisclosed,
+      description: "This post promotes yourself, a brand, a product, or a service.",
       label: "Disclose commercial content",
       name: "tiktok-commercial-content",
       onToggle: (checked) =>
@@ -1294,66 +1373,35 @@ const renderTikTokCommercialDisclosure = <M>(
           commercialContent: checked,
         }),
     }),
-    commercialOn &&
-      h.div.class("space-y-2 pl-2").children(
-        pealSwitch(h, {
-          checked: brandOrganicOn,
-          label: "Your brand (promotional content for your own business)",
-          name: "tiktok-brand-organic",
-          onToggle: (checked) =>
-            input.onUpdateTikTok({ ...input.tiktokOptions, brandOrganic: checked }),
-        }),
-        pealSwitch(h, {
-          checked: brandContentOn,
-          label: "Branded content (paid partnership with a third party)",
-          name: "tiktok-brand-content",
-          onToggle: (checked) =>
-            input.onUpdateTikTok({
-              ...input.tiktokOptions,
-              brandContent: checked,
-              ...(checked && input.tiktokOptions.privacyLevel === "SELF_ONLY"
-                ? { privacyLevel: "" }
-                : {}),
-            }),
-        }),
-        notice !== null &&
-          h.p
-            .class(
-              brandOrganicOn || brandContentOn
-                ? "text-[11px] font-medium text-foreground"
-                : "text-[11px] text-amber-700 dark:text-amber-400",
-            )
-            .children(notice),
-      ),
+    isDisclosed && renderTikTokBrandChoices(h, input),
   );
 };
 
-const renderTikTokConsentNotice = <M>(h: Html.H<M>, includeBrandedPolicy: boolean) =>
-  h.p.class("text-[11px] leading-relaxed text-muted-foreground").children(
-    "By posting, you agree to TikTok's ",
-    ...(includeBrandedPolicy
-      ? [
-          h.a
-            .attrs({
-              href: "https://www.tiktok.com/legal/bc-policy",
-              rel: "noopener noreferrer",
-              target: "_blank",
-            })
-            .class("underline hover:text-foreground")
-            .children("Branded Content Policy"),
-          " and ",
-        ]
-      : []),
-    h.a
-      .attrs({
-        href: "https://www.tiktok.com/legal/page/global/music-usage-confirmation/en",
-        rel: "noopener noreferrer",
-        target: "_blank",
-      })
-      .class("underline hover:text-foreground")
-      .children("Music Usage Confirmation"),
-    ". After posting, it may take a few minutes for TikTok to process your content before it appears on your profile.",
-  );
+/** TikTok shows a video's text as its title. A photo post has a title of its own above the text. */
+const renderTikTokTitle = <M>(
+  h: Html.H<M>,
+  input: {
+    readonly isPhotoPost: boolean;
+    readonly onUpdateTikTok: (options: ComposerTikTokOptions) => M;
+    readonly tiktokOptions: ComposerTikTokOptions;
+  },
+) => {
+  const photoTitle = input.tiktokOptions.photoTitle ?? "";
+  // A title left over from photos stays on screen, or nobody could remove it.
+  if (!input.isPhotoPost && photoTitle.length === 0) {
+    return h.p
+      .class("text-xs text-muted-foreground")
+      .children("TikTok shows your post copy as the title of the video.");
+  }
+
+  return pealInput(h, {
+    hint: `${String(photoTitle.length)} / ${String(maxTikTokPhotoTitleLength)}, shown above your post copy`,
+    id: "composer-tiktok-photo-title",
+    label: "TikTok title",
+    onInput: (value) => input.onUpdateTikTok({ ...input.tiktokOptions, photoTitle: value }),
+    value: photoTitle,
+  });
+};
 
 const renderTikTokCreatorStatusCallout = <M>(
   h: Html.H<M>,
@@ -1370,7 +1418,7 @@ const renderTikTokCreatorStatusCallout = <M>(
       return pealCallout(h, {
         body:
           input.creatorInfo.cannotPostReason ??
-          "This TikTok creator account has reached its posting limit and cannot Direct Post right now.",
+          "This TikTok account can't post more right now. Try again later.",
         title: "TikTok posting limit reached",
         tone: "danger",
       });
@@ -1449,8 +1497,6 @@ const renderTikTokDirectPostPanel = <M>(
     allowedOptions = [];
   }
   const maxDurationSec = creatorInfo?.maxVideoPostDurationSec ?? null;
-  const includeBrandedPolicy =
-    tiktokOptions.commercialContent === true && tiktokOptions.brandContent === true;
 
   return h.div
     .class("space-y-4 rounded-xl bg-gray-50 p-4 text-xs dark:bg-obsidian-800/60")
@@ -1473,6 +1519,7 @@ const renderTikTokDirectPostPanel = <M>(
         ...(isLiveMode !== undefined ? { isLiveMode } : {}),
         ...(onRetryCreatorInfo !== undefined ? { onRetry: onRetryCreatorInfo } : {}),
       }),
+      renderTikTokTitle(h, { isPhotoPost: input.isPhotoPost, onUpdateTikTok, tiktokOptions }),
       renderTikTokPrivacySelect(h, {
         allowedOptions,
         brandContentOn: tiktokOptions.brandContent === true,
@@ -1482,11 +1529,16 @@ const renderTikTokDirectPostPanel = <M>(
       renderTikTokInteractionSwitches(h, {
         creatorInfo,
         isPhotoPost: input.isPhotoPost,
+        isWaitingForTikTok: isLiveMode === true && creatorInfo === null,
         onUpdateTikTok,
         tiktokOptions,
       }),
       renderTikTokCommercialDisclosure(h, { onUpdateTikTok, tiktokOptions }),
-      renderTikTokConsentNotice(h, includeBrandedPolicy),
+      h.p
+        .class("text-xs text-muted-foreground")
+        .children(
+          "After posting, it may take a few minutes for TikTok to process your content before it appears on your profile.",
+        ),
     );
 };
 
@@ -1689,6 +1741,30 @@ const renderFooterScheduleGroup = <M>(
       }),
   );
 
+/** Why the buttons are off, for someone who hovers over them. TikTok asks for its own sentence. */
+const blockedButtonHint = (
+  evaluation: ComposerDraftEvaluation,
+  blockerReason: string | null,
+): string | undefined =>
+  evaluation.platformValidations.some(({ issues }) =>
+    issues.some(({ code }) => code === "tiktok_commercial_disclosure_incomplete"),
+  )
+    ? TIKTOK_DISCLOSURE_INCOMPLETE
+    : (blockerReason ?? undefined);
+
+/** A disabled button ignores the pointer, so what is around it carries the hint. */
+const withBlockedHint = <M>(
+  h: Html.H<M>,
+  {
+    button,
+    hint,
+  }: { readonly button: ReturnType<typeof pealButton<M>>; readonly hint: string | undefined },
+) =>
+  h.span
+    .attr("title", hint)
+    .class(cx("inline-flex", hint !== undefined && "cursor-not-allowed"))
+    .children(button);
+
 const blockerDescribedByAttr = (
   disabled: boolean,
   reasonId: string | null,
@@ -1699,13 +1775,14 @@ const renderFooterActionButtons = <M>(
   h: Html.H<M>,
   options: ComposerViewOptions<M>,
   state: {
+    readonly blockedHint: string | undefined;
     readonly blockerReason: string | null;
     readonly hasBlockingIssues: boolean;
     readonly isSaving: boolean;
     readonly scheduleBlocked: boolean;
   },
 ) => {
-  const { blockerReason, hasBlockingIssues, isSaving, scheduleBlocked } = state;
+  const { blockedHint, blockerReason, hasBlockingIssues, isSaving, scheduleBlocked } = state;
   const reviewDisabled = isSaving || hasBlockingIssues;
   const scheduleDisabled = reviewDisabled || scheduleBlocked;
   const hasBlockerHint = blockerReason !== null;
@@ -1723,26 +1800,32 @@ const renderFooterActionButtons = <M>(
           size: "sm",
           variant: "secondary",
         }),
-        pealButton(h, {
-          ...blockerDescribedByAttr(reviewDisabled, blockerId),
-          children: ["Send for review"],
-          disabled: reviewDisabled,
-          focusableWhenDisabled: true,
-          onPress: options.onSubmitForReview,
-          size: "sm",
-          variant: "secondary",
+        withBlockedHint(h, {
+          button: pealButton(h, {
+            ...blockerDescribedByAttr(reviewDisabled, blockerId),
+            children: ["Send for review"],
+            disabled: reviewDisabled,
+            focusableWhenDisabled: true,
+            onPress: options.onSubmitForReview,
+            size: "sm",
+            variant: "secondary",
+          }),
+          hint: blockedHint,
         }),
-        pealButton(h, {
-          ...blockerDescribedByAttr(
-            scheduleDisabled,
-            blockerId ?? (scheduleBlocked ? "composer-schedule-at-error" : null),
-          ),
-          children: [isSaving ? "Saving…" : "Schedule"],
-          disabled: scheduleDisabled,
-          focusableWhenDisabled: true,
-          onPress: options.onSchedulePost,
-          size: "sm",
-          variant: "primary",
+        withBlockedHint(h, {
+          button: pealButton(h, {
+            ...blockerDescribedByAttr(
+              scheduleDisabled,
+              blockerId ?? (scheduleBlocked ? "composer-schedule-at-error" : null),
+            ),
+            children: [isSaving ? "Saving…" : "Schedule"],
+            disabled: scheduleDisabled,
+            focusableWhenDisabled: true,
+            onPress: options.onSchedulePost,
+            size: "sm",
+            variant: "primary",
+          }),
+          hint: blockedHint,
         }),
       ),
     hasBlockerHint &&
@@ -1779,17 +1862,26 @@ export const composerStickyFooter = <M>(
   const blockerReason = isSaving
     ? null
     : firstComposerBlockerReason(draft, evaluation, options.xLinkPostsBlockedOnCloud);
+  const isTikTokDirectPost =
+    draft.platforms.includes("tiktok") && draft.tiktokMode === "directPost";
+
   return h.footer
     .class(
       "sticky bottom-0 z-10 shrink-0 border-t border-gray-200 bg-white px-5 py-2.5 sm:py-3.5 md:px-8 dark:border-obsidian-800 dark:bg-obsidian-900 lg:static max-lg:[@media(max-height:30rem)]:static",
     )
     .children(
+      isTikTokDirectPost &&
+        tikTokConsent(h, {
+          className: "mb-2 text-xs text-muted-foreground sm:text-right",
+          isBrandedContent: tikTokDisclosureOf(draft.tiktokOptions).isBrandedContent,
+        }),
       h.div.class("flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between").children(
         renderFooterScheduleGroup(h, options, {
           scheduleError: scheduleValidation.ok ? null : scheduleValidation.message,
           scheduleInputValue,
         }),
         renderFooterActionButtons(h, options, {
+          blockedHint: isSaving ? undefined : blockedButtonHint(evaluation, blockerReason),
           blockerReason,
           hasBlockingIssues,
           isSaving,

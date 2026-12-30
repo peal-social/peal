@@ -1,3 +1,5 @@
+import { TIKTOK_BRANDED_CANNOT_BE_PRIVATE, TIKTOK_DISCLOSURE_INCOMPLETE } from "./TikTokConsent.ts";
+
 interface ComposerIssue {
   readonly code: string;
   readonly message: string;
@@ -57,14 +59,14 @@ const PLAIN_MESSAGES = new Map<string, (facts: IssueFacts) => string>([
   ["media_required", () => "Add an image or a video."],
   ["mixed_media_kinds", () => "Images, videos and PDFs can't go in the same post."],
   ["text_too_long", ({ first, second }) => `${countOf(first - second, "character")} too long.`],
+  ["tiktok_branded_content_cannot_be_private", () => TIKTOK_BRANDED_CANNOT_BE_PRIVATE],
+  ["tiktok_commercial_disclosure_incomplete", () => TIKTOK_DISCLOSURE_INCOMPLETE],
   [
-    "tiktok_branded_content_cannot_be_private",
-    () => "Branded content can't be visible only to you. Pick another audience.",
+    "tiktok_option_needs_photos",
+    ({ message }) =>
+      message.includes("photoTitle") ? "Clear the TikTok title. It's for photos only." : message,
   ],
-  [
-    "tiktok_commercial_disclosure_incomplete",
-    () => "Say if the content promotes your brand, a third party, or both.",
-  ],
+  ["tiktok_photo_title_too_long", ({ first }) => `The title is over ${String(first)} characters.`],
   ["tiktok_privacy_level_required", () => "Select an audience."],
   ["too_many_hashtags", ({ first }) => `Use at most ${countOf(first, "hashtag")}.`],
   ["too_many_links", ({ first }) => `Use at most ${countOf(first, "link")}.`],
