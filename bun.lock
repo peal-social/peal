@@ -25,7 +25,7 @@
       "name": "@peal/app",
       "dependencies": {
         "@alchemy.run/domain": "2.0.0-beta.88",
-        "@fontsource-variable/geist-mono": "5.3.1",
+        "@fontsource-variable/geist-mono": "6.0.1",
         "@fontsource-variable/inter": "6.0.0",
         "@peal/domain": "workspace:*",
         "@peal/shared": "workspace:*",
@@ -592,7 +592,7 @@
 
     "@fallow-cli/win32-x64-msvc": ["@fallow-cli/win32-x64-msvc@3.59.0", "", { "os": "win32", "cpu": "x64" }, "sha512-PQ+hdUqmktmKrM9mvD73gRfdl14zpzTjUh2ffd+mIqQQgRPIj94SOYh7YC3OwM7yZyOFkqrWR9623Gh5dBlS4A=="],
 
-    "@fontsource-variable/geist-mono": ["@fontsource-variable/geist-mono@5.3.1", "", {}, "sha512-v56FPkAweNYp/9XlfU2pTs+8nDAKDuP8VGyXty/95BDJjEuGftAY7sWQ58C7iQF2MXM4rL2zGlpzPDIEGJWebw=="],
+    "@fontsource-variable/geist-mono": ["@fontsource-variable/geist-mono@6.0.1", "", {}, "sha512-Co7agl6kVwqt2vxr8w+FNJ00PeGAwctARJOR4zEVJfQwRxIl88ZZ65CmnUhDABkdnWKF3JLh1hLUYXQCiBc8JA=="],
 
     "@fontsource-variable/inter": ["@fontsource-variable/inter@6.0.0", "", {}, "sha512-sMmOXLk3u91uicB3uoUosbHxmCsVDkUmoLLWerjtW84E7GM7+l7UWnL88QpLGBu+Q+LSVGRUAke1POLzaTCFng=="],
 
