@@ -1,4 +1,6 @@
+import type { PlanTier } from "@peal/shared/Pricing";
 import * as Predicate from "effect/Predicate";
+import * as Struct from "effect/Struct";
 import type {
   CaptureResult,
   CapturedNetworkRequest,
@@ -8,6 +10,7 @@ import type {
   Properties,
 } from "posthog-js";
 import { purgePostHogBrowserStorage, purgePostHogCookies } from "../persistence/AppPersistence.ts";
+import { isReservedAddress } from "../state/WorkspaceAddress.ts";
 
 type PostHogClientEvent =
   | "ad_change_approved"
@@ -62,15 +65,8 @@ interface PostHogTarget {
 }
 
 interface PostHogContext {
-  group: {
-    readonly groupKey: string;
-    readonly groupType: string;
-    readonly properties?: PostHogProps;
-  } | null;
-  identity: {
-    readonly distinctId: string;
-    readonly properties?: PostHogProps;
-  } | null;
+  group: { readonly planTier: PlanTier; readonly workspaceId: string } | null;
+  identity: { readonly distinctId: string } | null;
   path: string | null;
 }
 
@@ -88,6 +84,7 @@ const DISCORD_WEBHOOK_URL_RE =
   /https:\/\/(?:canary\.|ptb\.)?discord(?:app)?\.com\/api\/webhooks\/[^\s"'<>)]+/giu;
 const SECRET_PREFIX_RE =
   /\b(?:(?:peal_sk_|peal_mcp_|peal_dev_|peal_scim_|sk_live_|sk_test_|rk_live_|rk_test_|whsec_|phx_|phc_|github_pat_)[A-Za-z0-9._-]{6,}|re_(?:live|test)_[A-Za-z0-9_-]+|re_[A-Za-z0-9]{16,}|(?:AKIA|ASIA)[0-9A-Z]{16}|(?:rev_|con_)[A-Za-z0-9._-]{8,}|cs_[0-9a-f]{24}|acs_[0-9a-f]{20}|(?:sk-ant-|sk-proj-|xaat-|xapt-|xox[baprs]-)[A-Za-z0-9_-]{6,}|gh[pousr]_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|EAA[A-Za-z0-9]{20,})\b/gu;
+const INLINE_URL_RE = /https?:\/\/[^\s"'<>()]+/giu;
 const URL_WITH_QUERY_OR_HASH_RE = /(https?:\/\/[^\s?#]+)[?#][^\s]*/giu;
 const LONG_TOKEN_BLOB_RE = /\b[A-Za-z0-9_-]{32,}\b/gu;
 const SENSITIVE_ROUTE_RE = /^\/(api\/public\/)?(review|connect|invite)\/[^/]+/u;
@@ -95,6 +92,8 @@ const VISITOR_ROUTE_RE = /^\/(?:api\/public\/)?(?:review|connect|invite)(?:\/|$)
 const INLINE_SENSITIVE_ROUTE_RE =
   /\/(api\/public\/)?(review|connect|invite)\/[^/\s"'<>?#);]+(?:[?#][^\s"'<>);]*)?/gu;
 const MAX_SCRUB_DEPTH = 16;
+const GZIP_MAGIC = "\u001F\u008B";
+const PROFILE_PROPERTY_KEYS = new Set(["$group_set", "$set", "$set_once"]);
 
 const POSTHOG_URL_PROPERTY_KEYS = new Set([
   "$current_url",
@@ -187,8 +186,7 @@ const scrubClientFilename = (raw: string | undefined): string | undefined => {
     : withoutQuery;
 };
 
-/** Normalizes browser pathname for telemetry (no query string, no hash, no capability tokens). */
-export const scrubClientRoute = (rawPathname: string | undefined): string => {
+const scrubPathname = (rawPathname: string | undefined): string => {
   const clean = (rawPathname ?? "/").split("?")[0]?.split("#")[0]?.trim() ?? "/";
   if (clean.length === 0) {
     return "/";
@@ -202,13 +200,43 @@ export const scrubClientRoute = (rawPathname: string | undefined): string => {
     .replaceAll(SECRET_PREFIX_RE, ":token");
 };
 
+/** First path segments the server answers itself. A file at the root has a dot, which a slug can't. */
+const SERVER_PATHS = new Set(["api", "assets", "pulse", "rpc", "v1"]);
+
+/** A workspace's address comes from its name, which defaults to its owner's name. */
+const hideWorkspaceAddress = (path: string): string =>
+  path.replace(/^\/([^/]+)/u, (match, address: string) =>
+    address.startsWith(":") ||
+    address.includes(".") ||
+    SERVER_PATHS.has(address) ||
+    isReservedAddress(address)
+      ? match
+      : "/:workspace",
+  );
+
+/**
+ * Normalizes an app pathname for telemetry (no query string, no hash, no capability tokens, no
+ * workspace address).
+ */
+export const scrubClientRoute = (rawPathname: string | undefined): string =>
+  hideWorkspaceAddress(scrubPathname(rawPathname));
+
+const isAppUrl = (url: string): boolean => {
+  const origin = globalThis.location?.origin;
+
+  return origin !== undefined && (url === origin || url.startsWith(`${origin}/`));
+};
+
+/** An error's file and message can quote the page's own address. */
 const scrubPostHogString = (raw: string): string =>
   raw
+    .replaceAll(INLINE_URL_RE, (url) => (isAppUrl(url) ? scrubClientUrl(url) : url))
     .replaceAll(
       INLINE_SENSITIVE_ROUTE_RE,
       (_match, apiPrefix: string | undefined, kind: string) => `/${apiPrefix ?? ""}${kind}/:token`,
     )
-    .replaceAll(SECRET_PREFIX_RE, "[redacted-secret]");
+    .replaceAll(SECRET_PREFIX_RE, "[redacted-secret]")
+    .replaceAll(EMAIL_RE, "[redacted-email]");
 
 /** Scrubs full HTTP(S) URLs and relative paths to strip query strings, hashes, and capability tokens. */
 export const scrubClientUrl = (rawUrl: string): string => {
@@ -220,8 +248,9 @@ export const scrubClientUrl = (rawUrl: string): string => {
   if (/^https?:\/\//iu.test(trimmed)) {
     try {
       const parsed = new URL(trimmed);
+      const scrub = isAppUrl(parsed.href) ? scrubClientRoute : scrubPathname;
 
-      return `${parsed.origin}${scrubClientRoute(parsed.pathname)}`;
+      return `${parsed.origin}${scrub(parsed.pathname)}`;
     } catch {
       const withoutQuery = trimmed.split("?")[0]?.split("#")[0] ?? "";
 
@@ -245,15 +274,24 @@ export const scrubClientUrl = (rawUrl: string): string => {
 const isJsonRecord = (value: JsonType): value is JsonRecord =>
   Predicate.isObject(value) && !Array.isArray(value);
 
+const omitPersonalDetails = (profile: JsonRecord): JsonRecord =>
+  Struct.omit(profile, ["email", "name"]);
+
 const scrubPostHogKey = (key: string): string =>
   /^https?:\/\//iu.test(key.trim())
     ? scrubPostHogString(scrubClientUrl(key))
     : scrubPostHogString(key);
 
-const scrubPostHogStringValue = (value: string, propertyKey: string | undefined): string =>
-  propertyKey !== undefined && POSTHOG_URL_PROPERTY_KEYS.has(propertyKey)
+const scrubPostHogStringValue = (value: string, propertyKey: string | undefined): string => {
+  // Recordings carry gzip bytes as strings. A chance match in them would corrupt the recording.
+  if (value.startsWith(GZIP_MAGIC)) {
+    return value;
+  }
+
+  return propertyKey !== undefined && POSTHOG_URL_PROPERTY_KEYS.has(propertyKey)
     ? scrubPostHogString(scrubClientUrl(value))
     : scrubPostHogString(value);
+};
 
 const scrubPostHogArray = (
   items: readonly JsonType[],
@@ -297,9 +335,15 @@ const scrubPostHogValue = (
   }
 
   if (isJsonRecord(value)) {
-    return ancestors.has(value)
-      ? "[redacted-cycle]"
-      : scrubPostHogRecord(value, depth + 1, ancestors);
+    if (ancestors.has(value)) {
+      return "[redacted-cycle]";
+    }
+
+    const scrubbed = scrubPostHogRecord(value, depth + 1, ancestors);
+
+    return propertyKey !== undefined && PROFILE_PROPERTY_KEYS.has(propertyKey)
+      ? omitPersonalDetails(scrubbed)
+      : scrubbed;
   }
 
   return value;
@@ -330,6 +374,9 @@ const scrubPostHogRecord = (
 const scrubPostHogProperties = (properties: Properties): Properties =>
   isJsonRecord(properties) ? scrubPostHogRecord(properties) : properties;
 
+const scrubProfileProperties = (properties: Properties): Properties =>
+  isJsonRecord(properties) ? omitPersonalDetails(scrubPostHogRecord(properties)) : properties;
+
 const scrubTopLevelEventProperties = (properties: Properties): Properties => {
   const scrubbed = scrubPostHogProperties(properties);
   const originalToken = isJsonRecord(properties) ? properties["token"] : undefined;
@@ -352,15 +399,16 @@ export const scrubPostHogNetworkRequest = (
 
 /**
  * PostHog `before_send` hook that recursively scrubs review/connect/invite tokens, secret token
- * prefixes, and query strings from every property key and string value on captured events
- * (including autocapture, `$pageview`, `$pageleave`, `$elements_chain`, `$heatmap_data`,
- * `$web_vitals_*_event`, `$set`, and `$set_once`) without touching person/group linkage flags
- * or PostHog's own top-level `properties.token` project key.
+ * prefixes, email addresses, and query strings from every property key and string value on captured
+ * events (including autocapture, `$pageview`, `$pageleave`, `$elements_chain`, `$heatmap_data`,
+ * `$web_vitals_*_event`, `$set`, and `$set_once`) and drops `email` and `name` from person and
+ * group profiles, without touching person/group linkage flags or PostHog's own top-level
+ * `properties.token` project key.
  */
 export const scrubPostHogEvent = (event: CaptureResult): CaptureResult => ({
   ...event,
-  ...(event.$set !== undefined ? { $set: scrubPostHogProperties(event.$set) } : {}),
-  ...(event.$set_once !== undefined ? { $set_once: scrubPostHogProperties(event.$set_once) } : {}),
+  ...(event.$set !== undefined ? { $set: scrubProfileProperties(event.$set) } : {}),
+  ...(event.$set_once !== undefined ? { $set_once: scrubProfileProperties(event.$set_once) } : {}),
   properties: scrubTopLevelEventProperties(event.properties),
 });
 
@@ -573,10 +621,10 @@ const initializePostHogSdk = (sdk: PostHogSdk, target: PostHogTarget): void => {
 
 const flushContextAndQueue = (sdk: PostHogSdk, queued: readonly PendingPostHogCapture[]): void => {
   if (context.identity !== null) {
-    sdk.identify(context.identity.distinctId, context.identity.properties);
+    sdk.identify(context.identity.distinctId);
   }
   if (context.group !== null) {
-    sdk.group(context.group.groupType, context.group.groupKey, context.group.properties);
+    sdk.group("workspace", context.group.workspaceId, { planTier: context.group.planTier });
   }
   if (context.path !== null) {
     sdk.capture("$pageview", { path: context.path });
@@ -695,37 +743,36 @@ export const stopPostHog = (): void => {
   purgePostHogBrowserStorage();
 };
 
-/** Identifies a signed-in Peal user for person profiles and group analytics. */
-export const identifyAppUser = (distinctId: string, properties?: PostHogProps): void => {
+/** Identifies a signed-in Peal user by ID alone: PostHog never receives their name or email. */
+export const identifyAppUser = (distinctId: string): void => {
   const trimmed = distinctId.trim();
 
   if (trimmed.length === 0) {
     return;
   }
 
-  context.identity =
-    properties !== undefined ? { distinctId: trimmed, properties } : { distinctId: trimmed };
+  context.identity = { distinctId: trimmed };
 
   if (phase._tag === "On") {
-    phase.client.identify(trimmed, properties);
+    phase.client.identify(trimmed);
   }
 };
 
-/** Associates subsequent events with the active workspace group (`workspace`). */
-export const groupAppWorkspace = (workspaceId: string, properties?: PostHogProps): void => {
+/**
+ * Associates subsequent events with the active workspace group (`workspace`). The workspace's name
+ * stays out of PostHog because it defaults to its owner's name.
+ */
+export const groupAppWorkspace = (workspaceId: string, planTier: PlanTier): void => {
   const trimmed = workspaceId.trim();
 
   if (trimmed.length === 0) {
     return;
   }
 
-  context.group =
-    properties !== undefined
-      ? { groupKey: trimmed, groupType: "workspace", properties }
-      : { groupKey: trimmed, groupType: "workspace" };
+  context.group = { planTier, workspaceId: trimmed };
 
   if (phase._tag === "On") {
-    phase.client.group("workspace", trimmed, properties);
+    phase.client.group("workspace", trimmed, { planTier });
   }
 };
 

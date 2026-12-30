@@ -641,7 +641,7 @@ export const authHandlers = {
 
     const consentSwitchPatch = analyticsConsentSwitchPatch($.model.snapshot.account.id, userId);
 
-    identifyAppUser(userId, { email: resolvedEmail, name: resolvedName });
+    identifyAppUser(userId);
 
     const redirectTarget =
       $.model.route._tag === "Login" || $.model.route._tag === "Signup"
@@ -751,10 +751,7 @@ export const authHandlers = {
     if (validSavedDefault === undefined) {
       saveDefaultWorkspaceSlug(resolvedDefaultSlug);
     }
-    groupAppWorkspace(matchedWorkspace.id, {
-      name: matchedWorkspace.name,
-      planTier: matchedWorkspace.planTier,
-    });
+    groupAppWorkspace(matchedWorkspace.id, matchedWorkspace.planTier);
 
     const hydratedSnapshot: WorkspaceSnapshot = {
       account: {
@@ -1086,7 +1083,7 @@ export const authHandlers = {
     );
 
     if (resolvedUserId.length > 0) {
-      identifyAppUser(resolvedUserId, { email: resolvedEmail, name: resolvedName });
+      identifyAppUser(resolvedUserId);
     }
 
     const { planParam, redirectTarget } = resolveAuthRouteSearchParams($.model.route);
@@ -1118,7 +1115,7 @@ export const authHandlers = {
     if (validSavedDefault === undefined) {
       saveDefaultWorkspaceSlug(resolvedDefaultSlug);
     }
-    groupAppWorkspace(firstWs.id, { name: firstWs.name, planTier: firstWs.planTier });
+    groupAppWorkspace(firstWs.id, firstWs.planTier);
 
     const hydratedSnapshot = buildEmailAuthSignedInSnapshot({
       activeWorkspace: firstWs,

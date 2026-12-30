@@ -722,8 +722,8 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
     configurePostHog({ apiKey: "phc_synthetic_readiness" });
     assert.isTrue(isPostHogConfigured());
     captureAppPageview("/northstar/publish");
-    identifyAppUser("user_42", { email: "alex@acme.example" });
-    groupAppWorkspace("ws_42", { name: "Acme", planTier: "pro" });
+    identifyAppUser("user_42");
+    groupAppWorkspace("ws_42", "pro");
     captureAppEvent("post_scheduled", { platformCount: 2 });
     assert.deepStrictEqual(currentPostHogSessionHeader(), {});
     resetPostHogOnSignOut();
@@ -844,6 +844,11 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
     assert.equal(scrubbedAutocapture.$set_once?.["$initial_pathname"], "/invite/:token");
     assert.equal(scrubbedAutocapture.$set_once?.["$initial_referrer"], "https://mail.example/open");
 
+    // A workspace's address holds its owner's name by default. The app's own pages keep theirs.
+    assert.equal(scrubClientRoute("/alex-rivera-workspace/publish"), "/:workspace/publish");
+    assert.equal(scrubClientRoute("/account/privacy"), "/account/privacy");
+    assert.equal(scrubClientRoute("/api/v1/posts"), "/api/v1/posts");
+
     const socialSessionToken = "cs_0123456789abcdef01234567";
     const adSessionToken = "acs_0123456789abcdef0123";
     const safeProposalId = "acs_prop_0123456789abcdef";
@@ -942,6 +947,39 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
       uuid: "evt_synthetic_no_token",
     });
     assert.isFalse("token" in noTokenEvent.properties);
+
+    const compressedSnapshot = "\u001F\u008Ba@b.cd";
+    const personalDetails = { email: "alex@acme.example", name: "Alex Rivera" };
+    const profileEvent = scrubPostHogEvent({
+      $set: { ...personalDetails, theme: "dark" },
+      $set_once: { ...personalDetails, $initial_os: "macOS" },
+      event: "$identify",
+      properties: {
+        $group_set: { name: "Alex Rivera Workspace", planTier: "pro" },
+        $set: { ...personalDetails, theme: "dark" },
+        $set_once: personalDetails,
+        $snapshot_data: [{ data: compressedSnapshot }],
+        distinct_id: "user_42",
+        name: "LCP",
+        note: "Invited alex@acme.example today",
+      },
+      uuid: "evt_synthetic_profile",
+    });
+    assert.deepStrictEqual(profileEvent, {
+      $set: { theme: "dark" },
+      $set_once: { $initial_os: "macOS" },
+      event: "$identify",
+      properties: {
+        $group_set: { planTier: "pro" },
+        $set: { theme: "dark" },
+        $set_once: {},
+        $snapshot_data: [{ data: compressedSnapshot }],
+        distinct_id: "user_42",
+        name: "LCP",
+        note: "Invited [redacted-email] today",
+      },
+      uuid: "evt_synthetic_profile",
+    });
 
     const scrubbedNetReq = scrubPostHogNetworkRequest({
       duration: 42,
