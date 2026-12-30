@@ -140,6 +140,8 @@ describe("PR-09 regressions — native ad currency, Meta HUF/COP/IDR scaling, MT
         });
         const rawLegacy = yield* store.getEncryptedToken("ad_legacy_unknown");
         expect(rawLegacy?.currency).toBeNull();
+        // Scopes the network never reported are stored as empty: the column takes no null.
+        expect(rawLegacy?.scopes).toBe("");
         const legacy = yield* vault.getAdCredential("ad_legacy_unknown", {
           network: "meta",
           workspaceId: workspace,

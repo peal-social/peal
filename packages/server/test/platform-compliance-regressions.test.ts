@@ -25,6 +25,7 @@ import type { SocialPlatform } from "@peal/shared/Platforms";
 import { validateTikTokDisclosures } from "@peal/shared/PostText";
 import { TimeZone } from "@peal/shared/TimeZone";
 import * as Clock from "effect/Clock";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -48,7 +49,11 @@ import { AuthService, AuthServiceLive, SessionLive } from "../src/auth/AuthServi
 import { PealBetterAuthLive } from "../src/auth/EnterpriseAuth.ts";
 import { TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
-import { ServerConfigTest, makeTestServerConfig } from "../src/config/ServerConfig.ts";
+import {
+  ServerConfigSchema,
+  ServerConfigTest,
+  makeTestServerConfig,
+} from "../src/config/ServerConfig.ts";
 import type { OperationalStoreShape } from "../src/db/OperationalStore.ts";
 import {
   OperationalStore,
@@ -58,7 +63,11 @@ import {
 } from "../src/db/OperationalStore.ts";
 import { PlatformStoreMemory } from "../src/db/PlatformStore.ts";
 import { BillingRoutes, computeFrenchWithdrawalDeadlineMs } from "../src/http/BillingRoutes.ts";
-import { AD_OAUTH_DESCRIPTORS, canPostFirstComment } from "../src/http/oauth/descriptors.ts";
+import {
+  AD_OAUTH_DESCRIPTORS,
+  canPostFirstComment,
+  resolveSocialOAuthScopes,
+} from "../src/http/oauth/descriptors.ts";
 import { resolveAdAccountProfiles, resolveSocialProfiles } from "../src/http/oauth/profiles.ts";
 import {
   revokeGoogleOAuthToken,
@@ -187,8 +196,21 @@ describe("Platform compliance backend regressions", () => {
     }),
   );
 
+  it("asks to read what visitors write on a Page only once the comments inbox is on", () => {
+    const scopesWhen = (metaCommentsInboxEnabled: boolean) =>
+      resolveSocialOAuthScopes("facebook", null, {
+        metaCommentsInboxEnabled,
+        youtubeFirstCommentEnabled: false,
+      }).split(",");
+
+    expect(scopesWhen(false)).not.toContain("pages_read_user_content");
+    expect(scopesWhen(true)).toContain("pages_read_user_content");
+  });
+
   it("drops unused business_management from Meta Ads scopes and checks instagram_manage_comments for IG first comments", () => {
-    expect(AD_OAUTH_DESCRIPTORS.meta.scopes).toBe("ads_read,ads_management");
+    expect(AD_OAUTH_DESCRIPTORS.meta.scopes).toBe(
+      "ads_read,ads_management,pages_show_list,pages_read_engagement,pages_manage_ads",
+    );
     expect(AD_OAUTH_DESCRIPTORS.meta.scopes).not.toContain("business_management");
     expect(canPostFirstComment("instagram", "instagram_basic instagram_content_publish")).toBe(
       false,
@@ -1325,15 +1347,28 @@ describe("Platform compliance backend regressions", () => {
     },
   );
 
-  it("enables X Ads by default in ServerConfig and requires consumer credentials in capabilities", () => {
-    const defaultCfg = makeTestServerConfig();
-    expect(defaultCfg.xAdsEnabled).toBe(true);
-    // Keys unset -> disabled
-    expect(buildCapabilitiesFromConfig(defaultCfg).ads.x.flagState).toBe("disabled");
+  it.effect("leaves X Ads off until X_ADS_ENABLED turns it on", () =>
+    Effect.gen(function* () {
+      const defaults = yield* ServerConfigSchema.parse(ConfigProvider.fromUnknown({}));
+      expect(defaults.xAdsEnabled).toBe(false);
+
+      const turnedOn = yield* ServerConfigSchema.parse(
+        ConfigProvider.fromUnknown({ X_ADS_ENABLED: "true" }),
+      );
+      expect(turnedOn.xAdsEnabled).toBe(true);
+    }),
+  );
+
+  it("requires consumer credentials for X Ads in capabilities", () => {
+    // Turned on, keys unset -> disabled
+    expect(
+      buildCapabilitiesFromConfig(makeTestServerConfig({ xAdsEnabled: true })).ads.x.flagState,
+    ).toBe("disabled");
     // Keys configured -> byo_only
     const configuredCfg = makeTestServerConfig({
       xAdsConsumerKey: Option.some("x_ads_consumer_key"),
       xAdsConsumerSecret: Option.some(Redacted.make("x_ads_consumer_secret")),
+      xAdsEnabled: true,
     });
     expect(buildCapabilitiesFromConfig(configuredCfg).ads.x.flagState).toBe("byo_only");
   });

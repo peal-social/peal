@@ -16,6 +16,7 @@ export { LINKEDIN_API_VERSION, META_GRAPH_API_VERSION };
 export const META_PAGE_LIST_LIMIT = 100;
 
 export const OAUTH_STATE_TTL_MS = 15 * 60 * 1000;
+const META_COMMENTS_INBOX_SCOPE = "pages_read_user_content";
 const THREADS_LOCATION_SCOPE = "threads_location_tagging";
 export const THREADS_EXCHANGE_URL = "https://graph.threads.net/access_token";
 export const THREADS_REFRESH_URL = "https://graph.threads.net/refresh_access_token";
@@ -49,7 +50,7 @@ export const SOCIAL_OAUTH_DESCRIPTORS: Readonly<Record<SocialPlatform, SocialOAu
   facebook: {
     authUrl: `https://www.facebook.com/${META_GRAPH_API_VERSION}/dialog/oauth`,
     defaultScopes:
-      "pages_show_list,pages_read_engagement,pages_manage_posts,pages_manage_engagement,pages_read_user_content,read_insights",
+      "pages_show_list,pages_read_engagement,pages_manage_posts,pages_manage_engagement,read_insights",
     mode: "oauth2",
     tokenUrl: `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token`,
   },
@@ -106,7 +107,8 @@ export const AD_OAUTH_DESCRIPTORS: Readonly<
   },
   meta: {
     authUrl: `https://www.facebook.com/${META_GRAPH_API_VERSION}/dialog/oauth`,
-    scopes: "ads_read,ads_management",
+    // Boosting a Page post needs the Page scopes: the ad points at the post by its `object_story_id`.
+    scopes: "ads_read,ads_management,pages_show_list,pages_read_engagement,pages_manage_ads",
     tokenUrl: `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token`,
   },
   tiktok: {
@@ -141,6 +143,7 @@ export const resolveSocialOAuthScopes = (
   platform: SocialPlatform,
   loginKind: SocialLoginKind | null | undefined,
   gates: {
+    readonly metaCommentsInboxEnabled?: boolean;
     readonly threadsLocationTaggingEnabled?: boolean;
     readonly youtubeFirstCommentEnabled: boolean;
   },
@@ -155,6 +158,10 @@ export const resolveSocialOAuthScopes = (
       .split(" ")
       .filter((scope) => scope !== YOUTUBE_FORCE_SSL_SCOPE)
       .join(" ");
+  }
+  // Reads what visitors write on a Page. Nothing in Peal does that yet, so it is off by default.
+  if (platform === "facebook" && gates.metaCommentsInboxEnabled === true) {
+    return `${defaultScopes},${META_COMMENTS_INBOX_SCOPE}`;
   }
   // Threads lets people grant this before Meta gave it to the app, and then refuses every search.
   if (platform === "threads" && gates.threadsLocationTaggingEnabled === true) {

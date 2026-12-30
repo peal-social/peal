@@ -47,6 +47,16 @@ describe("8 social platforms", () => {
     expect(ytIssues.map((issue) => issue.code)).toContain("forbidden_character");
   });
 
+  it("accepts a LinkedIn video of 30 minutes and refuses one of 31", () => {
+    const codesFor = (minutes: number) =>
+      validatePostPart("linkedin", "Factory tour", [
+        { byteSize: 500_000, contentType: "video/mp4", durationMs: minutes * 60 * 1000 },
+      ]).map((issue) => issue.code);
+
+    expect(codesFor(30)).toEqual([]);
+    expect(codesFor(31)).toEqual(["duration_out_of_range"]);
+  });
+
   it("switches Instagram rules between feed and story formats", () => {
     const storyOptions = { format: "story" as const, platform: "instagram" as const };
     const storyRules = rulesFor("instagram", storyOptions);

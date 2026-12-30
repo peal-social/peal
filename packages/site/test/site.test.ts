@@ -1158,7 +1158,6 @@ describe("@peal/site documentation and marketing invariants", () => {
       "pages_read_engagement",
       "pages_manage_posts",
       "pages_manage_engagement",
-      "pages_read_user_content",
       "read_insights",
     ]) {
       expect(descriptorsSource).toContain(fbScope);
@@ -1167,6 +1166,7 @@ describe("@peal/site documentation and marketing invariants", () => {
 
     expect(descriptorsSource).not.toContain("pages_read_user_engagement");
     expect(privacySource).not.toContain("pages_read_user_engagement");
+    expect(privacySource).not.toContain("pages_read_user_content");
     expect(privacySource).toContain("Facebook permissions we request");
     expect(youtubeSource).toContain("youtube.force-ssl");
 

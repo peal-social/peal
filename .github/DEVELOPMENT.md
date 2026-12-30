@@ -71,6 +71,9 @@ such a package, remove its patch, and run the tests to see whether the new versi
 
 - `@alchemy.run/domain`: a view added after a rewrite or a compaction removed the last events of an
   aggregate was never built, and the server kept trying at full speed. `emptied-logs.test.ts` covers it.
+- `@distilled.cloud/meta-business`: adds `creative_id` to `AdCreative`, which creating an ad from an
+  existing creative needs. It covers the types and `src`, which Bun runs, not the bundled `lib/*.js` that
+  Node would load. `platform-adapters-readiness.test.ts` covers it.
 - `z3-solver`: drops an Emscripten debug assertion in `getWasmTableEntry(funcPtr)`
   (`assert(wasmTable.get(funcPtr) == func, ...)`) that re-checks the Wasm function table on every
   indirect solver call and slows formal proofs by ~30%. `z3-solver` is pinned by `@alchemy.run/domain`;

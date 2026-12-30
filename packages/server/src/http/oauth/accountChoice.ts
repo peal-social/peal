@@ -48,6 +48,7 @@ export const AdGrant = Schema.Struct({
   accessToken: Schema.String,
   expiresAtMs: Schema.NullOr(Schema.Finite),
   refreshToken: Schema.NullOr(Schema.String),
+  scopes: Schema.optionalKey(Schema.String),
   tiktokAdvertiserIds: Schema.Array(Schema.String),
 });
 export type AdGrant = typeof AdGrant.Type;
