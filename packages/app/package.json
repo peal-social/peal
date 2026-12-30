@@ -32,7 +32,7 @@
     "@peal/shared": "workspace:*",
     "@peal/ui": "workspace:*",
     "effect": "4.2.2",
-    "posthog-js": "1.467.1"
+    "posthog-js": "1.467.13"
   },
   "devDependencies": {
     "@effect/platform-node": "4.2.2",
