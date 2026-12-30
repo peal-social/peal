@@ -7,6 +7,8 @@ sources:
   - update.sh
   - packages/server/src/config/ServerConfig.ts
   - packages/server/src/workers/OverduePostsWorker.ts
+  - packages/server/src/backup/main.ts
+  - packages/server/src/backup/OfflineDrill.ts
 ---
 
 Run these commands in the folder that contains your `.env` file.
@@ -107,6 +109,41 @@ The posts you held still show as scheduled in **Publish**, but Peal doesn't send
 If you ended access, sign in, check the members and roles of each workspace, and create new keys, OAuth apps, and links. Everyone connects their agents again. Set up single sign-on and SCIM again if you use them. Anyone who changed their password since the backup must change it again.
 
 Try this once before you need it.
+
+## Test a backup without internet access
+
+This is for servers that run Peal's backup container, which saves encrypted backups to a bucket. `docker-compose.yaml` doesn't include it. If you followed the steps above, load your dump into a spare install instead.
+
+The test restores a backup into a temporary PostgreSQL and checks that every table has as many rows as when the backup was made. It never starts Peal, so no post can go out, and it doesn't touch your live database. The restore runs in a container with no network, so the backup has to be downloaded first.
+
+**1. Download the backup.** Put the name of your backup container in `BACKUP`, then pick an ID from the list:
+
+```bash
+BACKUP=<backup-container>
+docker exec "$BACKUP" peal-backup list
+docker exec "$BACKUP" peal-backup download --backup <id> --into /work/offline
+```
+
+The files stay encrypted. Peal checks the size and checksum of the data and deletes the download if they don't match.
+
+**2. Restore it with the network off.** Paste the backup key when the terminal waits for it. Take it from the place where you keep your copy, so the test also proves that the copy works:
+
+```bash
+read -rs PEAL_BACKUP_ENCRYPTION_KEY && export PEAL_BACKUP_ENCRYPTION_KEY
+IMAGE="$(docker inspect --format '{{.Config.Image}}' "$BACKUP")"
+VOLUME="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/work"}}{{.Name}}{{end}}{{end}}' "$BACKUP")"
+docker run --rm --network none -e PEAL_BACKUP_ENCRYPTION_KEY \
+  -v "$VOLUME":/backup:ro "$IMAGE" drill --from /backup/offline
+```
+
+`drill completed` means the backup is good, and `tablesVerified` says how many tables matched. Anything else ends with an error that says what's wrong, such as a file that is missing or was changed. This step needs only the key: no database address and no bucket credentials. Without `--backup <id>`, it takes the newest backup in the folder.
+
+**3. Delete the download.** Peal doesn't remove it when the backup expires:
+
+```bash
+docker exec "$BACKUP" rm -r /work/offline
+unset PEAL_BACKUP_ENCRYPTION_KEY
+```
 
 ## Upgrade
 

@@ -11,6 +11,8 @@ docker --context peal-prod-host exec peal-prod-postgres-backup peal-backup list
 docker --context peal-prod-host exec peal-prod-postgres-backup peal-backup drill --backup <id>
 ```
 
+To prove it on a network without internet access, follow [Test a backup without internet access](../../site/src/content/docs/self-hosting/operate.mdx#test-a-backup-without-internet-access) with `BACKUP=peal-prod-postgres-backup`, and add `--context peal-prod-host` to each `docker` command.
+
 ## 2. Stop Peal
 
 Note the time.

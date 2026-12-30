@@ -43,13 +43,16 @@ export interface BackupAxiomConfig {
   readonly serverImage: Option.Option<string>;
 }
 
-export interface BackupConfigValues {
+export interface OfflineBackupConfigValues {
   readonly axiom: BackupAxiomConfig;
-  readonly databaseUrl: Redacted.Redacted<string>;
   readonly encryptionKey: Redacted.Redacted<string>;
   readonly pathEnv: string;
-  readonly s3: BackupS3Config;
   readonly workDir: string;
+}
+
+export interface BackupConfigValues extends OfflineBackupConfigValues {
+  readonly databaseUrl: Redacted.Redacted<string>;
+  readonly s3: BackupS3Config;
 }
 
 const optionalNonEmptyString = (name: string): Config.Config<Option.Option<string>> =>
@@ -206,7 +209,7 @@ export const withPostgresDatabase = (
     },
   });
 
-const BackupConfigSchema: Config.Config<BackupConfigValues> = Config.all({
+const OfflineBackupConfigSchema: Config.Config<OfflineBackupConfigValues> = Config.all({
   axiom: Config.all({
     axiomApiToken: optionalNonEmptyRedacted("AXIOM_API_TOKEN"),
     axiomLogsDataset: optionalNonEmptyString("AXIOM_LOGS_DATASET"),
@@ -214,9 +217,13 @@ const BackupConfigSchema: Config.Config<BackupConfigValues> = Config.all({
     nodeEnv: Config.String("NODE_ENV").pipe(Config.withDefault("production")),
     serverImage: optionalNonEmptyString("PEAL_SERVER_IMAGE"),
   }),
-  databaseUrl: Config.Redacted("DATABASE_URL"),
   encryptionKey: Config.Redacted("PEAL_BACKUP_ENCRYPTION_KEY"),
   pathEnv: Config.String("PATH").pipe(Config.withDefault(DEFAULT_BACKUP_PATH_ENV)),
+}).pipe(Config.map((raw) => ({ ...raw, workDir: DEFAULT_BACKUP_WORK_DIR })));
+
+const BackupConfigSchema: Config.Config<BackupConfigValues> = Config.all({
+  databaseUrl: Config.Redacted("DATABASE_URL"),
+  offline: OfflineBackupConfigSchema,
   s3: Config.all({
     accessKeyId: Config.Redacted("S3_ACCESS_KEY_ID"),
     bucket: Config.String("S3_BUCKET"),
@@ -225,28 +232,39 @@ const BackupConfigSchema: Config.Config<BackupConfigValues> = Config.all({
     secretAccessKey: Config.Redacted("S3_SECRET_ACCESS_KEY"),
   }),
 }).pipe(
-  Config.map((raw) => ({
-    ...raw,
+  Config.map(({ databaseUrl, offline, s3 }) => ({
+    ...offline,
+    databaseUrl,
     s3: {
-      ...raw.s3,
-      bucket: raw.s3.bucket.trim(),
-      endpoint: raw.s3.endpoint.trim(),
-      region: raw.s3.region.trim(),
+      ...s3,
+      bucket: s3.bucket.trim(),
+      endpoint: s3.endpoint.trim(),
+      region: s3.region.trim(),
     },
-    workDir: DEFAULT_BACKUP_WORK_DIR,
   })),
 );
 
+const readConfig = <A>(config: Config.Config<A>): Effect.Effect<A, BackupConfigError> =>
+  config.pipe(
+    Effect.mapError(
+      (cause) =>
+        new BackupConfigError({
+          reason: redactTelemetryText(String(cause.message)),
+        }),
+    ),
+  );
+
+export const loadOfflineBackupConfig: Effect.Effect<OfflineBackupConfigValues, BackupConfigError> =
+  Effect.gen(function* () {
+    const raw = yield* readConfig(OfflineBackupConfigSchema);
+    const encryptionKey = yield* validateBackupEncryptionKey(raw.encryptionKey);
+
+    return { ...raw, encryptionKey };
+  });
+
 export const loadBackupConfig: Effect.Effect<BackupConfigValues, BackupConfigError> = Effect.gen(
   function* () {
-    const raw = yield* BackupConfigSchema.pipe(
-      Effect.mapError(
-        (cause) =>
-          new BackupConfigError({
-            reason: redactTelemetryText(String(cause.message)),
-          }),
-      ),
-    );
+    const raw = yield* readConfig(BackupConfigSchema);
     const encryptionKey = yield* validateBackupEncryptionKey(raw.encryptionKey);
     yield* parsePostgresConnection(raw.databaseUrl);
 
