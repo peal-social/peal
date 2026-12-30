@@ -325,6 +325,11 @@ const MemberAuthContextRowSchema = Schema.Struct({
   workspace_id: Schema.String,
 });
 
+const OverdueJobsRowSchema = Schema.Struct({
+  oldest_overdue_ms: Schema.Finite,
+  overdue_count: Schema.Int,
+});
+
 const CountRowSchema = Schema.Struct({ cnt: PgBigIntSchema });
 
 const AccountAllowanceRowSchema = Schema.Struct({
@@ -905,6 +910,35 @@ export const OperationalStorePostgres: Layer.Layer<
           WHERE job.id = picked.id
           RETURNING job.*
         `,
+    });
+
+    const countOverdueJobsQuery = SqlSchema.findOne({
+      Request: Schema.Struct({ kind: Schema.String, overdueForMs: Schema.Finite }),
+      Result: OverdueJobsRowSchema,
+      execute: (request) => {
+        const isOverdue = sql`
+          kind = ${request.kind}
+          AND run_at < now() - (${request.overdueForMs} * interval '1 millisecond')
+          AND created_at < now() - (${request.overdueForMs} * interval '1 millisecond')
+        `;
+
+        // Two selects, because one with OR scans the whole table instead of the two partial indexes.
+        return sql`
+          SELECT
+            COUNT(*)::int AS overdue_count,
+            COALESCE(EXTRACT(EPOCH FROM now() - MIN(due_since)) * 1000, 0)::float8
+              AS oldest_overdue_ms
+          FROM (
+            SELECT GREATEST(run_at, created_at) AS due_since
+            FROM peal_scheduled_jobs
+            WHERE status = 'pending' AND ${isOverdue}
+            UNION ALL
+            SELECT GREATEST(run_at, created_at) AS due_since
+            FROM peal_scheduled_jobs
+            WHERE status = 'running' AND ${isOverdue}
+          ) overdue
+        `;
+      },
     });
 
     const reapPublishPostExpiredFinalAttemptJobsQuery = SqlSchema.findAll({
@@ -2263,6 +2297,17 @@ export const OperationalStorePostgres: Layer.Layer<
             }),
           );
         }).pipe(Effect.mapError(mapSqlError)),
+
+      countOverdueJobs: (kind, overdueForMs) =>
+        countOverdueJobsQuery({ kind, overdueForMs }).pipe(
+          Effect.mapBoth({
+            onFailure: (error) => new OperationalStoreError({ reason: error.message }),
+            onSuccess: (row) => ({
+              count: row.overdue_count,
+              oldestOverdueMs: Math.round(row.oldest_overdue_ms),
+            }),
+          }),
+        ),
 
       getShareHolder: (workspaceId) =>
         getShareHolderQuery(workspaceId).pipe(

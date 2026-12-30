@@ -30,6 +30,7 @@ export {
   type OAuthConnectStateRecord,
   type OAuthStateExpectation,
   type OperationalStoreShape,
+  type OverdueJobs,
   type PersistedApiKeyRecord,
   type ScheduledJobKind,
   type ScheduledJobRecord,

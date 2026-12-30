@@ -46,6 +46,15 @@ export const globalStackProgram = Effect.gen(function* () {
     licenseTemplate: "apache-2.0",
     name: "peal-typescript-sdk",
     owner: githubOwner,
+    topics: [
+      "openapi",
+      "paid-ads",
+      "peal",
+      "sdk",
+      "social-media",
+      "social-media-scheduling",
+      "typescript",
+    ],
     visibility: "public",
   });
 
@@ -60,6 +69,15 @@ export const globalStackProgram = Effect.gen(function* () {
     licenseTemplate: "apache-2.0",
     name: "peal-python-sdk",
     owner: githubOwner,
+    topics: [
+      "openapi",
+      "paid-ads",
+      "peal",
+      "python",
+      "sdk",
+      "social-media",
+      "social-media-scheduling",
+    ],
     visibility: "public",
   });
 
