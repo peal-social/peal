@@ -3,6 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import { mailAllowanceKey } from "../src/db/MailAllowanceKeys.ts";
 import {
   OperationalStore,
   OperationalStoreMemory,
@@ -316,6 +317,71 @@ const allowanceSuite = <E>(
           expect(sent).toBe(3);
           yield* send(Effect.succeed(true));
           expect(sent).toBe(3);
+        }),
+      ),
+    );
+
+    it.live("forgets the counters of a deleted person or workspace, and nobody else's", () =>
+      run(
+        Effect.gen(function* () {
+          const store = yield* OperationalStore;
+          const id = randomTokenHex(6);
+          const maya = { email: `Maya-${id}@northstar.example`, userId: `usr_maya_${id}` };
+          const leo = { email: `leo-${id}@northstar.example`, userId: `usr_leo_${id}` };
+          const workspaceId = `ws_${id}`;
+          const sendAs = ({ email, userId }: typeof maya) =>
+            takeUserMail({ billingEnabled: false, store, to: email, userId, workspaceId });
+          const keyOf = (name: string, subject: string) => mailAllowanceKey({ name, subject });
+          /** Which of the counters still count anything: a used one refuses a limit of 1. */
+          const kept = (keys: readonly string[]) =>
+            Effect.gen(function* () {
+              const nowMs = yield* Clock.currentTimeMillis;
+              const used: string[] = [];
+              for (const key of keys) {
+                if (!(yield* store.takeMailAllowance([{ key, limit: 1 }], nowMs))) {
+                  used.push(key);
+                }
+              }
+
+              return used;
+            });
+
+          yield* sendAs(maya);
+          yield* sendAs(leo);
+          yield* takeVerificationMail(store, maya.email);
+          yield* store.upsertMembership({
+            email: maya.email,
+            mfaEnabled: false,
+            name: "Maya Chen",
+            role: "owner",
+            userId: maya.userId,
+            workspaceId: `ws_other_${id}`,
+          });
+          const hour = Math.floor((yield* Clock.currentTimeMillis) / 3_600_000);
+          const ofMaya = [
+            yield* keyOf("share-user", maya.userId),
+            yield* keyOf("share-recipient", maya.email.toLowerCase()),
+            yield* keyOf(`verify-hour-${String(hour)}`, maya.email.toLowerCase()),
+          ];
+          const ofLeo = [
+            yield* keyOf("share-user", leo.userId),
+            yield* keyOf("share-recipient", leo.email),
+          ];
+          const ofWorkspace = [yield* keyOf("share-workspace", workspaceId)];
+
+          // Her address is only known from the membership that goes with her.
+          yield* store.deleteUserData(maya.userId);
+          const afterMaya = yield* kept([...ofMaya, ...ofLeo, ...ofWorkspace]);
+          expect(afterMaya).toEqual([...ofLeo, ...ofWorkspace]);
+
+          // His memberships were gone before, as when someone deletes their own account.
+          yield* store.deleteUserData(leo.userId, leo.email);
+          const afterLeo = yield* kept(ofLeo);
+          expect(afterLeo).toEqual([]);
+
+          yield* store.deleteWorkspaceData(workspaceId);
+          const afterWorkspace = yield* kept(ofWorkspace);
+          expect(afterWorkspace).toEqual([]);
         }),
       ),
     );

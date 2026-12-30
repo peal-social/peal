@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import type * as HttpBody from "effect/http/HttpBody";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Metric from "effect/Metric";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -24,7 +25,9 @@ import {
 import { BillingRoutes } from "../src/http/BillingRoutes.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import {
+  CheckedPriceStore,
   ConfirmedQuantityStore,
+  FLAT_SCALE_PRICE_MESSAGE,
   runAccountBillingOnce,
 } from "../src/workers/AccountBillingWorker.ts";
 import { workerOpFailuresTotal } from "../src/workers/WorkerMetrics.ts";
@@ -54,6 +57,8 @@ const makeFakeStripe = () => {
     priceId: "price_test_scale",
     quantity: 1 as number | undefined,
     reads: 0,
+    /** Of the price new plans are sold at. `billingScheme` is the one a subscription is on. */
+    soldPriceScheme: "tiered",
     status: "active",
     updates: [] as URLSearchParams[],
   };
@@ -79,6 +84,17 @@ const makeFakeStripe = () => {
             id: "bps_1",
             object: "billing_portal.session",
             url: "https://stripe",
+          }),
+          status: 200,
+        };
+      }
+
+      if (request.method === "GET" && new URL(request.url).pathname.startsWith("/v1/prices/")) {
+        return {
+          body: JSON.stringify({
+            billing_scheme: state.soldPriceScheme,
+            id: state.priceId,
+            object: "price",
           }),
           status: 200,
         };
@@ -199,6 +215,7 @@ const withBilling = <A, E>(
 ) =>
   effect.pipe(
     Effect.provideService(ConfirmedQuantityStore, new Map()),
+    Effect.provideService(CheckedPriceStore, new Map()),
     Effect.provide([
       config(billingEnabled),
       AuthServiceMemory,
@@ -384,6 +401,32 @@ describe("Scale accounts past 100", () => {
         );
         expect(summary).toStrictEqual({ failed: 1, scanned: 0, updated: 0 });
       }),
+    );
+  });
+
+  it.effect("alerts at the first run when new Scale plans are sold at a flat price", () => {
+    const stripe = makeFakeStripe();
+    const messages: string[] = [];
+    const logs = Logger.layer([
+      Logger.make(({ logLevel, message }) => {
+        messages.push(`${logLevel} ${String(message)}`);
+      }),
+    ]);
+    const alert = `Error ${FLAT_SCALE_PRICE_MESSAGE}`;
+
+    return withBilling(
+      stripe,
+      Effect.gen(function* () {
+        yield* runAccountBillingOnce;
+        expect(messages).not.toContain(alert);
+
+        // An hour later the price is read again. Nobody has to be on Scale yet.
+        stripe.state.soldPriceScheme = "per_unit";
+        yield* TestClock.adjust("1 hour");
+        yield* runAccountBillingOnce;
+        yield* runAccountBillingOnce;
+        expect(messages.filter((message) => message === alert)).toHaveLength(1);
+      }).pipe(Effect.provide(logs)),
     );
   });
 

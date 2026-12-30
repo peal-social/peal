@@ -23,6 +23,8 @@ import type * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import { SqlClient } from "effect/sql/SqlClient";
+import { AdvisoryLockError } from "../auth/AdvisoryLock.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import { CHECKOUT_STARTED_ACTION, closeLatestCheckout } from "../billing/StripeCheckout.ts";
 import { formatRefundAmountsForEmail, undoStripeSubscription } from "../billing/StripeRefund.ts";
@@ -47,6 +49,7 @@ import { PublicHttp } from "../outbound/PublicHttp.ts";
 import { scheduleWithdrawalEmailRetry } from "../workers/WithdrawalEmailWorker.ts";
 import { makeAnswerOnce } from "./AnswerOnce.ts";
 import {
+  orUnavailableResponse,
   randomTokenHex,
   readBoundedJsonBody,
   recordOwnerAudit,
@@ -79,7 +82,11 @@ const WithdrawRequestSchema = Schema.Struct({
   consumerName: Schema.String,
 });
 
+const BILLING_UNAVAILABLE = "Peal couldn't reach its billing records. Try again in a moment.";
 const WITHDRAWAL_CALENDAR_DAYS = 14;
+const WITHDRAWAL_REQUESTED_ACTION = "billing.contract_withdrawal_requested";
+const WITHDRAWN_ACTION = "billing.contract_withdrawn";
+const isAdvisoryLockError = Schema.is(AdvisoryLockError);
 const isSingleEmailAddress = Schema.is(SingleEmailAddress);
 const PARIS_TZ = "Europe/Paris";
 
@@ -322,7 +329,7 @@ const collectCompletedWithdrawalRefs = (
 ): ReadonlySet<string> => {
   const completedRefs = new Set<string>();
   for (const ev of events) {
-    if (ev.action !== "billing.contract_withdrawn") {
+    if (ev.action !== WITHDRAWN_ACTION) {
       continue;
     }
     const ref = decodeWithdrawalAuditMeta(ev.metadataJson)?.referenceId ?? "";
@@ -338,7 +345,7 @@ const toPendingWithdrawalRecord = (
   ev: { readonly action: string; readonly createdAtIso: string; readonly metadataJson: string },
   completedRefs: ReadonlySet<string>,
 ): PendingWithdrawalRecord | null => {
-  if (ev.action !== "billing.contract_withdrawal_requested") {
+  if (ev.action !== WITHDRAWAL_REQUESTED_ACTION) {
     return null;
   }
   const meta = decodeWithdrawalAuditMeta(ev.metadataJson);
@@ -369,7 +376,7 @@ const findPendingWithdrawalRequest = (
 ): Effect.Effect<PendingWithdrawalRecord | null, HttpServerResponse.HttpServerResponse> =>
   Effect.gen(function* () {
     const events = yield* store
-      .listAuditEvents(workspaceId, 50)
+      .listAuditEventsByAction(workspaceId, [WITHDRAWAL_REQUESTED_ACTION, WITHDRAWN_ACTION])
       .pipe(
         Effect.mapError((error) =>
           HttpServerResponse.jsonUnsafe(
@@ -412,7 +419,7 @@ const recordDurableWithdrawalDeclaration = (input: {
 
     yield* input.store
       .recordAuditEvent({
-        action: "billing.contract_withdrawal_requested",
+        action: WITHDRAWAL_REQUESTED_ACTION,
         actorId: input.userId,
         actorKind: "human",
         actorLabel: input.userId,
@@ -918,6 +925,11 @@ export const BillingRoutes = HttpRouter.use(
     const publicHttp = yield* PublicHttp;
     const maybeMailer = yield* Effect.serviceOption(Mailer);
     const maybePeal = yield* Effect.serviceOption(PealApi.Client);
+    const maybeSql = yield* Effect.serviceOption(SqlClient);
+    const database = Option.match(maybeSql, {
+      onNone: () => Context.empty(),
+      onSome: (sql) => Context.make(SqlClient, sql),
+    });
     const answerOnce = yield* makeAnswerOnce;
 
     const stripeCredsLayer = Option.isSome(config.stripeApiKey)
@@ -932,6 +944,18 @@ export const BillingRoutes = HttpRouter.use(
         Effect.provideService(OperationalStore, store),
         Effect.provideService(AuthService, auth),
         Effect.provideService(PublicHttp, publicHttp),
+      );
+
+    /** Two billing changes to a workspace never overlap, or it could pay twice or lose a refund. */
+    const oneAtATime = <A, R>(
+      workspaceId: string,
+      change: Effect.Effect<A, HttpServerResponse.HttpServerResponse, R>,
+    ): Effect.Effect<A, HttpServerResponse.HttpServerResponse, R> =>
+      withWorkspaceStripeLock(workspaceId, change).pipe(
+        Effect.catchIf(isAdvisoryLockError, (error) =>
+          Effect.fail(error).pipe(orUnavailableResponse(BILLING_UNAVAILABLE)),
+        ),
+        Effect.provideContext(database),
       );
 
     yield* router.add("POST", "/api/billing/:workspaceId/checkout", (request) =>
@@ -1036,7 +1060,7 @@ export const BillingRoutes = HttpRouter.use(
             }
 
             // One page at a time: a workspace with two open pages can pay for two subscriptions.
-            const session = yield* withWorkspaceStripeLock(
+            const session = yield* oneAtATime(
               workspaceId,
               Effect.gen(function* () {
                 const alreadyPaid = yield* closeLatestCheckout(workspaceId).pipe(
@@ -1253,7 +1277,7 @@ export const BillingRoutes = HttpRouter.use(
           });
           const { consumerEmail, consumerName } = yield* parseWithdrawalInput(request);
 
-          return yield* withWorkspaceStripeLock(
+          return yield* oneAtATime(
             workspaceId,
             Effect.gen(function* () {
               const nowMs = yield* Clock.currentTimeMillis;
@@ -1382,7 +1406,7 @@ export const BillingRoutes = HttpRouter.use(
               });
 
               yield* recordOwnerAudit({
-                action: "billing.contract_withdrawn",
+                action: WITHDRAWN_ACTION,
                 category: "workspace",
                 metadata: {
                   consumerEmail,

@@ -457,8 +457,13 @@ export interface OperationalStoreShape {
     workspaceId: string,
     userId: string,
   ) => Effect.Effect<void, OperationalStoreError>;
+  /**
+   * Also resets the mail counters of the person's addresses: the ones their memberships name, and
+   * `email`, for when those are already gone.
+   */
   readonly deleteUserData: (
     userId: string,
+    email?: string,
   ) => Effect.Effect<
     { readonly deletedMemberships: number; readonly revokedApiKeys: number },
     OperationalStoreError
@@ -765,6 +770,11 @@ export interface OperationalStoreShape {
   readonly listAuditEvents: (
     workspaceId: string,
     limit?: number,
+  ) => Effect.Effect<readonly AuditEventRecord[], OperationalStoreError>;
+  /** Every audit event of these actions in a workspace, newest first, however many came after it. */
+  readonly listAuditEventsByAction: (
+    workspaceId: string,
+    actions: readonly string[],
   ) => Effect.Effect<readonly AuditEventRecord[], OperationalStoreError>;
   /** Every audit event of `action`, in any workspace, about the person behind `asidHash`. */
   readonly listDeauthorizations: (

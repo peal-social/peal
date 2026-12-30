@@ -17,6 +17,7 @@ import { SqlClient } from "effect/sql/SqlClient";
 import { registerLocalMediaResolver } from "../adapters/social/MediaFetch.ts";
 import { AdvisoryLockError, makeAdvisoryLock } from "../auth/AdvisoryLock.ts";
 import { AuthService } from "../auth/AuthService.ts";
+import { CLIENT_ADDRESS_HEADER } from "../auth/ClientAddressHeader.ts";
 import { directoryConnectionId } from "../auth/DirectoryErasure.ts";
 import {
   adoptDirectoryMembers,
@@ -40,6 +41,8 @@ import { withIngestSlot } from "../media/MediaIngest.ts";
 import {
   ALLOWED_MEDIA_MIME_TYPES,
   hasS3Credentials,
+  losesLocalMedia,
+  MEDIA_STORAGE_REQUIRED,
   MediaStorage,
   isSafeMediaObjectKey,
   sanitizeFilename,
@@ -53,6 +56,7 @@ import {
 } from "../shared/ServerHelpers.ts";
 import { PostHogService } from "../telemetry/PostHogService.ts";
 import { makeAnswerOnce } from "./AnswerOnce.ts";
+import { clientAddressOf } from "./ClientAddress.ts";
 import {
   isSafeIdentifier,
   orUnavailableResponse,
@@ -437,25 +441,6 @@ const oauthGrantsResponse = (
     })),
   });
 
-/**
- * Resolves the visitor IP forwarded to PostHog behind Cloudflare Tunnel, matching `RequestCallers`:
- * prefer `cf-connecting-ip`, then the proxy-appended rightmost `x-forwarded-for` entry, then the
- * socket remote address.
- */
-const clientIpHeader = (request: HttpServerRequest.HttpServerRequest): string => {
-  const cfIp = request.headers["cf-connecting-ip"]?.trim();
-  if (cfIp !== undefined && cfIp.length > 0) {
-    return cfIp;
-  }
-
-  const forwarded = request.headers["x-forwarded-for"]?.split(",").at(-1)?.trim();
-  if (forwarded !== undefined && forwarded.length > 0) {
-    return forwarded;
-  }
-
-  return Option.getOrElse(request.remoteAddress, () => "127.0.0.1");
-};
-
 const STORAGE_UNAVAILABLE = "Peal couldn't reach its file storage. Try again in a moment.";
 const SESSION_UNAVAILABLE = "Peal couldn't check your session. Try again in a moment.";
 const FILES_UNAVAILABLE = "Peal couldn't load this workspace's files. Try again in a moment.";
@@ -705,6 +690,11 @@ export const EnterpriseRoutes = HttpRouter.use(
         }
 
         const webReq = yield* toWebRequest(request, config.apiUrl, MAX_AUTH_BODY_BYTES);
+        webReq.headers.delete(CLIENT_ADDRESS_HEADER);
+        const maybeAddress = clientAddressOf(request, config.trustProxyHeader);
+        if (Option.isSome(maybeAddress)) {
+          webReq.headers.set(CLIENT_ADDRESS_HEADER, maybeAddress.value);
+        }
         const webRes = yield* Effect.promise(() => betterAuth.handler(webReq));
 
         return yield* fromWebResponse(webRes);
@@ -744,6 +734,9 @@ export const EnterpriseRoutes = HttpRouter.use(
         }
         if (Option.isSome(maybeMailer)) {
           webhookEffect = Effect.provideService(webhookEffect, Mailer, maybeMailer.value);
+        }
+        if (Option.isSome(maybeSql)) {
+          webhookEffect = Effect.provideService(webhookEffect, SqlClient, maybeSql.value);
         }
 
         return yield* webhookEffect.pipe(
@@ -808,7 +801,7 @@ export const EnterpriseRoutes = HttpRouter.use(
         upstreamReq = HttpClientRequest.setHeader(
           upstreamReq,
           "x-forwarded-for",
-          clientIpHeader(request),
+          Option.getOrElse(clientAddressOf(request, config.trustProxyHeader), () => "127.0.0.1"),
         );
 
         if (body !== undefined && body.byteLength > 0) {
@@ -873,6 +866,13 @@ export const EnterpriseRoutes = HttpRouter.use(
             const apiBase = config.apiUrl.replace(/\/+$/u, "");
             const buildPrivateMediaViewUrl = (wsId: string, id: string): string =>
               `${apiBase}/api/media/view/${encodeURIComponent(wsId)}/${encodeURIComponent(id)}`;
+
+            if (losesLocalMedia(config)) {
+              return HttpServerResponse.jsonUnsafe(
+                { error: MEDIA_STORAGE_REQUIRED },
+                { status: 503 },
+              );
+            }
 
             if (hasS3Credentials(config)) {
               const presigned = yield* mediaStorage
@@ -1075,6 +1075,9 @@ export const EnterpriseRoutes = HttpRouter.use(
             { error: "Send the file to the uploadUrl you got when you started the upload" },
             { status: 404 },
           );
+        }
+        if (losesLocalMedia(config)) {
+          return HttpServerResponse.jsonUnsafe({ error: MEDIA_STORAGE_REQUIRED }, { status: 503 });
         }
 
         const params = yield* HttpRouter.params;

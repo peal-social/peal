@@ -95,7 +95,9 @@ import type {
   MultipartPlan,
 } from "../media/MediaStorage.ts";
 import {
+  losesLocalMedia,
   makeStorageHttpClient,
+  MEDIA_STORAGE_REQUIRED,
   MediaStorage,
   MediaStorageMemory,
   MULTIPART_THRESHOLD_BYTES,
@@ -1145,6 +1147,18 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
       ? { httpClient: storageHttpClient.value }
       : {};
 
+    const requireMediaStorage = losesLocalMedia(config)
+      ? Effect.fail(
+          new ApiServiceUnavailableError({
+            error: {
+              code: "UPSTREAM_UNAVAILABLE",
+              message: MEDIA_STORAGE_REQUIRED,
+              retryable: false,
+            },
+          }),
+        )
+      : Effect.void;
+
     /**
      * Runs a request once for its `Idempotency-Key`. It finishes when the sender hangs up too: that is
      * when they send it again, and a change left halfway would be made a second time.
@@ -2177,6 +2191,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:write",
             requiredCapability: "media:write",
           });
+          yield* requireMediaStorage;
 
           return yield* withIdempotency(
             {
@@ -2452,6 +2467,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:write",
             requiredCapability: "media:write",
           });
+          yield* requireMediaStorage;
 
           return yield* withIdempotency(
             {

@@ -37,6 +37,8 @@ import {
   PealBetterAuthLive,
   PealFullServerRoutes,
   PealRuntimePostgres,
+  OPERATIONAL_WORKSPACE_PURGED_TABLE_COUNT,
+  PLATFORM_STORE_TABLE_COUNT,
   PlatformStoreLive,
   PostHogServiceMemory,
   PublicHttpFake,
@@ -1628,7 +1630,10 @@ describePostgres(
                   workspaceId: wsTarget,
                 });
 
-                expect(cascade.purgedTables).toBe(27);
+                expect(cascade.purgedTables).toBe(
+                  OPERATIONAL_WORKSPACE_PURGED_TABLE_COUNT +
+                    PLATFORM_STORE_TABLE_COUNT
+                );
 
                 // Verify alchemy_domain_objects: ZERO event/post/PII rows left for wsTarget,
                 // ONLY PII-free `{"_tag":"Erased"}` meta tombstone remains!

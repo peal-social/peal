@@ -177,6 +177,68 @@ export const OVERDUE_POSTS_LOG_BODY = "Scheduled posts are overdue";
 const overduePostsLogsAplQuery = (logsDataset: string): string =>
   `['${logsDataset}']\n| where tostring(column_ifexists("service.name", "")) == "peal-server"\n| where tostring(column_ifexists("body", "")) == "${OVERDUE_POSTS_LOG_BODY}"\n| summarize count() by bin_auto(_time)`;
 
+interface LogAlert {
+  readonly description: string;
+  /** The log messages to count, word for word as `packages/server` writes them. */
+  readonly messages: readonly string[];
+  readonly name: string;
+  /** Alerts above this many lines in 15 minutes. */
+  readonly threshold: number;
+}
+
+/**
+ * Alerts on single log lines that cost money or break a promise, which the error spike monitor would
+ * miss. They read logs because Axiom's APL can't query the metrics dataset, where
+ * `peal.billing.webhook_errors` and `peal.billing.webhook_alerts` count the same events.
+ */
+export const LOG_ALERTS = {
+  BillingWebhookFailedMonitor: {
+    description: "Peal failed to process a Stripe webhook, and Stripe will send it again",
+    messages: ["Stripe webhook processing failed"],
+    name: "Billing Webhook Failed",
+    threshold: 0,
+  },
+  // Anyone can post a badly signed request to the endpoint, so a few of them mean nothing.
+  BillingWebhookRejectedMonitor: {
+    description: "Peal keeps rejecting Stripe webhooks: check STRIPE_WEBHOOK_SECRET",
+    messages: ["Stripe webhook rejected"],
+    name: "Billing Webhooks Rejected",
+    threshold: 5,
+  },
+  StripeDisputeMonitor: {
+    description: "A customer disputed a charge, or Stripe couldn't finalize an invoice",
+    messages: [
+      "Stripe billing alert webhook received: charge.dispute.created",
+      "Stripe billing alert webhook received: invoice.finalization_failed",
+    ],
+    name: "Stripe Dispute or Invoice Failure",
+    threshold: 0,
+  },
+  FlatScalePriceMonitor: {
+    description: "The Scale price in Stripe isn't tiered, so extra accounts are not billed",
+    messages: [
+      "Scale is on a flat Stripe price, so accounts past the included ones are not billed",
+    ],
+    name: "Flat Scale Price",
+    threshold: 0,
+  },
+  WorkspaceErasureFailedMonitor: {
+    description: "Erasing the data of a deleted workspace or account failed",
+    messages: [
+      "Workspace GDPR erasure attempt failed",
+      "Unexpected defect while processing erasure job",
+      "User cleanup job attempt failed",
+    ],
+    name: "Erasure Failed",
+    threshold: 0,
+  },
+} as const satisfies Record<string, LogAlert>;
+
+const logAlertAplQuery =
+  ({ messages }: LogAlert) =>
+  (logsDataset: string): string =>
+    `['${logsDataset}']\n| where tostring(column_ifexists("body", "")) in (${messages.map((message) => `"${message}"`).join(", ")})\n| summarize count() by bin_auto(_time)`;
+
 /**
  * EU-resident Axiom OpenTelemetry datasets (`edgeDeployment: "cloud.eu-central-1.aws"`, Frankfurt),
  * scoped ingest token, baseline alert monitors, and optional webhook notifier for Peal server
@@ -363,6 +425,25 @@ export const telemetryStackProgram = Effect.gen(function* () {
     type: "Threshold",
   });
 
+  const logAlertMonitors = yield* Effect.forEach(
+    Object.entries<LogAlert>(LOG_ALERTS),
+    ([logicalId, alert]) =>
+      Axiom.Monitor(logicalId, {
+        alertOnNoData: false,
+        aplQuery: logs.name.pipe(Output.map(logAlertAplQuery(alert))),
+        description: `Peal ${stage}: ${alert.description}`,
+        intervalMinutes: 5,
+        name: `Peal ${stage} — ${alert.name}`,
+        ...(notifierIds !== undefined ? { notifierIds } : {}),
+        operator: "Above",
+        rangeMinutes: 15,
+        resolvable: true,
+        threshold: alert.threshold,
+        type: "Threshold",
+      }),
+    { concurrency: 1 },
+  );
+
   return {
     backupFailedMonitorId: backupFailedMonitor.id,
     backupMissingMonitorId: backupMissingMonitor.id,
@@ -370,6 +451,7 @@ export const telemetryStackProgram = Effect.gen(function* () {
     edgeDeployment: PEAL_EU_RESIDENCY.axiomEdgeDeployment,
     errorLogsSpikeMonitorId: errorLogsSpikeMonitor.id,
     ingestTokenId: ingestToken.id,
+    logAlertMonitorIds: logAlertMonitors.map((monitor) => monitor.id),
     logsDataset: logs.name,
     metricsDataset: metrics.name,
     ...(opsNotifier !== undefined ? { opsNotifierId: opsNotifier.id } : {}),

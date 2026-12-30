@@ -1,5 +1,5 @@
 import * as StripeCredentials from "@distilled.cloud/stripe/Credentials";
-import { GetSubscription, UpdateSubscription } from "@distilled.cloud/stripe/stripe";
+import { GetPrice, GetSubscription, UpdateSubscription } from "@distilled.cloud/stripe/stripe";
 import { planSubscriptionQuantity } from "@peal/shared/Pricing";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -15,6 +15,7 @@ import type { ScaleSubscriptionRecord } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
 import {
+  catchAndWarnWorkerFailure,
   isolateWorkerItemDefect,
   orElseWarnWorkerFailure,
   warnWorkerFailure,
@@ -40,6 +41,54 @@ export const ConfirmedQuantityStore = Context.Reference<Map<string, ConfirmedQua
   "Peal/AccountBilling/ConfirmedQuantityStore",
   { defaultValue: () => defaultConfirmedQuantities },
 );
+
+const defaultCheckedPrices = new Map<string, number>();
+
+/** When each Scale price was last read from Stripe, by price ID. Only a cache, as above. */
+export const CheckedPriceStore = Context.Reference<Map<string, number>>(
+  "Peal/AccountBilling/CheckedPriceStore",
+  { defaultValue: () => defaultCheckedPrices },
+);
+
+/** The Axiom monitor for this alert looks for the same words. See `telemetry.stack.ts`. */
+export const FLAT_SCALE_PRICE_MESSAGE =
+  "Scale is on a flat Stripe price, so accounts past the included ones are not billed";
+
+const alertFlatScalePrice = (context: { readonly reason: string; readonly workspaceId?: string }) =>
+  warnWorkerFailure({
+    message: FLAT_SCALE_PRICE_MESSAGE,
+    operation: "flat_scale_price",
+    severity: "Error",
+    worker: "account-billing",
+    ...context,
+  });
+
+/**
+ * Reads the price new Scale plans are sold at, on the first run after a start and every hour after.
+ * Nothing else would notice a flat one before a customer connects more accounts than are included.
+ */
+const checkScalePrice = (priceId: string, nowMs: number) =>
+  Effect.gen(function* () {
+    const checked = yield* CheckedPriceStore;
+    const checkedAtMs = checked.get(priceId);
+    if (checkedAtMs !== undefined && nowMs - checkedAtMs < RECHECK_AFTER_MS) {
+      return;
+    }
+
+    const price = yield* GetPrice({ price: priceId });
+    checked.set(priceId, nowMs);
+    if (price.billing_scheme !== "tiered") {
+      yield* alertFlatScalePrice({
+        reason: `Point STRIPE_PRICE_SCALE at a graduated tiered price: ${priceId} is not one`,
+      });
+    }
+  }).pipe(
+    catchAndWarnWorkerFailure({
+      message: "Failed to read the Scale price from Stripe",
+      operation: "check_scale_price",
+      worker: "account-billing",
+    }),
+  );
 
 export interface AccountBillingSummary {
   readonly failed: number;
@@ -80,6 +129,13 @@ export const runAccountBillingOnce: Effect.Effect<AccountBillingSummary, never, 
       apiKey: maybeConfig.value.stripeApiKey.value,
     });
     const { client } = maybePublicHttp.value;
+
+    if (Option.isSome(maybeConfig.value.stripePriceScale)) {
+      yield* checkScalePrice(maybeConfig.value.stripePriceScale.value, nowMs).pipe(
+        Effect.provide(credentials),
+        Effect.provideService(HttpClient.HttpClient, client),
+      );
+    }
 
     const subscriptions = yield* store.listScaleSubscriptions.pipe(
       orElseWarnWorkerFailure({
@@ -130,11 +186,8 @@ export const runAccountBillingOnce: Effect.Effect<AccountBillingSummary, never, 
           yield* confirm;
 
           if (quantity > 1) {
-            yield* warnWorkerFailure({
-              message: "Scale subscription is on a flat price, so extra accounts are not billed",
-              operation: "flat_scale_price",
+            yield* alertFlatScalePrice({
               reason: "Move the subscription to the tiered Scale price",
-              worker: "account-billing",
               workspaceId: record.workspaceId,
             });
           }

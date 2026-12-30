@@ -515,6 +515,7 @@ const addComposeStep = (
     env: {
       BETTER_AUTH_SECRET: "local-verify-compose-placeholder-secret-32chars",
       PEAL_ENCRYPTION_KEY: "local-verify-compose-placeholder-secret-32chars",
+      POSTGRES_PASSWORD: "local-verify-compose-placeholder",
     },
     id: "compose",
     label: "compose (2-container self-host config validation)",

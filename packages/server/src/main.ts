@@ -9,6 +9,7 @@ import {
   WorkspaceId,
 } from "@peal/shared/Ids";
 import { TimeZone } from "@peal/shared/TimeZone";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -27,7 +28,9 @@ import { PealBetterAuthLive } from "./auth/EnterpriseAuth.ts";
 import { AdCredentialStoreVaultLive, TokenVaultLive } from "./auth/TokenVault.ts";
 import { StripePaymentProviderLive } from "./billing/StripePaymentProvider.ts";
 import {
+  isProductionServer,
   productionEmailConfigWarning,
+  productionProxyConfigWarning,
   ServerConfig,
   ServerConfigLive,
   validateServerConfigSecrets,
@@ -41,7 +44,7 @@ import { PlatformStoreLive, PlatformStoreMemory } from "./db/PlatformStore.ts";
 import { PealFullServerRoutes } from "./http/PealHttpServer.ts";
 import { StaticAppSpaRoutes } from "./http/StaticAppSpaRoutes.ts";
 import { MailerLive, ReconnectAlertsLive } from "./mail/Mailer.ts";
-import { MediaStorageLive } from "./media/MediaStorage.ts";
+import { losesLocalMedia, MEDIA_STORAGE_REQUIRED, MediaStorageLive } from "./media/MediaStorage.ts";
 import { PublicHttpLive } from "./outbound/PublicHttp.ts";
 import { PealRuntimeMemory, PealRuntimePostgres } from "./runtime/PealRuntime.ts";
 import { makePostgresSqlLayer } from "./runtime/PostgresClusterRuntime.ts";
@@ -69,12 +72,16 @@ const POSTGRES_MIN_CONNECTIONS = 8;
 const seedLocalDemo = Layer.effectDiscard(
   Effect.gen(function* () {
     const config = yield* ServerConfig;
-    const isProduction = config.nodeEnv.toLowerCase() === "production";
-    const emailWarning = productionEmailConfigWarning(config);
-
-    if (Option.isSome(emailWarning)) {
-      yield* Effect.logWarning(emailWarning.value);
-    }
+    const isProduction = isProductionServer(config);
+    const warnings = [
+      productionEmailConfigWarning(config),
+      productionProxyConfigWarning(config),
+      losesLocalMedia(config) ? Option.some(MEDIA_STORAGE_REQUIRED) : Option.none(),
+    ];
+    yield* Effect.forEach(Array.getSomes(warnings), (warning) => Effect.logWarning(warning), {
+      concurrency: 1,
+      discard: true,
+    });
 
     if (Option.isSome(config.databaseUrl) || isProduction || !config.enableLocalDevSeed) {
       yield* Effect.logInfo(

@@ -16,7 +16,7 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { ServerConfigValues } from "../config/ServerConfig.ts";
-import { ServerConfig } from "../config/ServerConfig.ts";
+import { isProductionServer, ServerConfig } from "../config/ServerConfig.ts";
 import type { MediaAssetRecord } from "../db/OperationalStoreTypes.ts";
 import type { PublicHttpShape } from "../outbound/PublicHttp.ts";
 import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
@@ -37,6 +37,8 @@ export class MediaStorageUnavailableError extends Schema.TaggedError<
 }) {}
 
 const STORAGE_TIMEOUT_MS = 120_000;
+
+const MAX_LISTED_PAGES = 100;
 
 /** Turns a refusal or an outage of the storage itself into the failure that can be tried again. */
 const orStorageUnavailable = Effect.mapError(
@@ -241,6 +243,17 @@ const encodeObjectKeyPath = (objectKey: string): string =>
 export const hasS3Credentials = (
   config: Pick<ServerConfigValues, "s3AccessKeyId" | "s3SecretAccessKey">,
 ): boolean => Option.isSome(config.s3AccessKeyId) && Option.isSome(config.s3SecretAccessKey);
+
+export const MEDIA_STORAGE_REQUIRED =
+  "File storage isn't set up on this Peal server, so it can't take uploads. Whoever runs it can set S3_BUCKET, S3_ENDPOINT, S3_PUBLIC_BASE_URL, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY, then restart Peal.";
+
+/**
+ * Whether an uploaded file would only live in this process's memory, on a server where people
+ * expect it to outlast a restart.
+ */
+export const losesLocalMedia = (
+  config: Pick<ServerConfigValues, "nodeEnv" | "s3AccessKeyId" | "s3SecretAccessKey">,
+): boolean => isProductionServer(config) && !hasS3Credentials(config);
 
 /**
  * Resolves the canonical public or authenticated-view URL for a media object key registered via
@@ -805,7 +818,7 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
       let continuationToken: string | undefined;
       let truncated = false;
 
-      for (let page = 0; page < 100; page += 1) {
+      for (let page = 0; page < MAX_LISTED_PAGES; page += 1) {
         const listed = yield* S3.listObjectsV2({
           Bucket: config.s3Bucket,
           ...(continuationToken !== undefined ? { ContinuationToken: continuationToken } : {}),
@@ -842,11 +855,70 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
 
       if (truncated) {
         return yield* new MediaStorageError({
-          reason: `S3 media deletion under ${prefix} remained truncated after 100 pages; retry required`,
+          reason: `S3 media deletion under ${prefix} remained truncated after ${String(MAX_LISTED_PAGES)} pages; retry required`,
         });
       }
 
       return deletedCount;
+    });
+
+    /** Drops the parts of every unfinished upload whose key starts with `prefix`. */
+    const abortUploadsUnder = Effect.fn(function* (
+      prefix: string,
+      httpClient: HttpClient.HttpClient | undefined,
+    ) {
+      if (httpClient === undefined || !hasS3Credentials(config)) {
+        return;
+      }
+
+      const s3Layer = yield* requireS3ClientLayer(httpClient);
+      let after: { readonly key: string; readonly uploadId: string | undefined } | undefined;
+
+      for (let page = 0; page < MAX_LISTED_PAGES; page += 1) {
+        const listed = yield* S3.listMultipartUploads({
+          Bucket: config.s3Bucket,
+          ...(after !== undefined ? { KeyMarker: after.key, UploadIdMarker: after.uploadId } : {}),
+          Prefix: prefix,
+          region: config.s3Region,
+        }).pipe(
+          Effect.provide(s3Layer),
+          Effect.mapError((error) => new MediaStorageError({ reason: String(error) })),
+        );
+
+        yield* Effect.forEach(
+          listed.Uploads ?? [],
+          ({ Key, UploadId }) =>
+            Key === undefined || UploadId === undefined || !Key.startsWith(prefix)
+              ? Effect.void
+              : S3.abortMultipartUpload({
+                  Bucket: config.s3Bucket,
+                  Key,
+                  region: config.s3Region,
+                  UploadId,
+                }).pipe(
+                  // Its sender finished or gave it up a moment ago.
+                  Effect.catchTag("NoSuchUpload", () => Effect.void),
+                  Effect.provide(s3Layer),
+                  Effect.mapError((error) => new MediaStorageError({ reason: String(error) })),
+                ),
+          { concurrency: 4, discard: true },
+        );
+
+        if (listed.IsTruncated !== true) {
+          return;
+        }
+        if (listed.NextKeyMarker === undefined) {
+          return yield* new MediaStorageError({
+            reason: `S3 listMultipartUploads returned IsTruncated=true without NextKeyMarker for ${prefix}`,
+          });
+        }
+
+        after = { key: listed.NextKeyMarker, uploadId: listed.NextUploadIdMarker };
+      }
+
+      return yield* new MediaStorageError({
+        reason: `Unfinished uploads under ${prefix} remained truncated after ${String(MAX_LISTED_PAGES)} pages; retry required`,
+      });
     });
 
     const deleteMediaFiles: MediaStorageShape["deleteMediaFiles"] = Effect.fn(function* (input) {
@@ -863,7 +935,11 @@ export const MediaStorageLive: Layer.Layer<MediaStorage, never, ServerConfig> = 
       function* (workspaceId, httpClient) {
         yield* validateSafeStorageId("workspaceId", workspaceId);
 
-        return yield* deletePrefix(`workspaces/${workspaceId}/`, httpClient);
+        const prefix = `workspaces/${workspaceId}/`;
+        // First, so an upload that finishes meanwhile is a file by the time files are listed.
+        yield* abortUploadsUnder(prefix, httpClient);
+
+        return yield* deletePrefix(prefix, httpClient);
       },
     );
 

@@ -13,7 +13,7 @@ faq:
   - question: Is self-hosting Peal free, and what license does it use?
     answer: Yes. Self-hosting Peal is free with PEAL_BILLING_ENABLED=false by default, giving you unlimited connected accounts, unlimited teammates, Remote MCP, and client review links. The app and server are licensed under AGPL-3.0-only, while the official TypeScript and Python SDKs use Apache-2.0.
   - question: Do I need S3 storage or Resend before starting?
-    answer: You can schedule text-only posts without object storage; configure S3-compatible storage such as Cloudflare R2, AWS S3, or MinIO when you want to upload images, PDFs, or videos. In Docker, RESEND_API_KEY and PEAL_EMAIL_FROM are required for email/password sign-in, or you can omit them and sign in with GitHub or Google OAuth instead.
+    answer: You can schedule text-only posts without object storage. Peal refuses uploads until you configure S3-compatible storage such as Cloudflare R2, AWS S3, or MinIO for images, PDFs, and videos. In Docker, RESEND_API_KEY and PEAL_EMAIL_FROM are required for email/password sign-in, or you can omit them and sign in with GitHub or Google OAuth instead.
   - question: What happens if I lose or change PEAL_ENCRYPTION_KEY?
     answer: PEAL_ENCRYPTION_KEY encrypts your connected social and ads account tokens at rest. If you lose or change it, stored tokens become unreadable and every account must be reconnected, so keep an encrypted backup of your .env file off the server.
   - question: How do I back up and upgrade self-hosted Peal safely?
@@ -90,6 +90,14 @@ peal.example.com {
   reverse_proxy localhost:3001
 }
 ```
+
+Then tell Peal which header the proxy puts a visitor's address in, and restart with `docker compose up -d`. Add this to `.env` for Caddy, Nginx, or Traefik:
+
+```bash
+PEAL_TRUST_PROXY_HEADER=x-forwarded-for
+```
+
+Behind Cloudflare, use `cf-connecting-ip` instead. Peal limits sign-in attempts per address. Without this setting, everyone shares the proxy's address and one limit. Block port `3001` from the internet too: whoever reaches it directly can write that header and pick any address.
 
 Open your domain and create your account.
 

@@ -17,7 +17,9 @@ import {
   ensureOperationalTables,
 } from "../src/db/OperationalStore.ts";
 import type { ScheduledJobKind } from "../src/db/OperationalStore.ts";
+import { OPERATIONAL_WORKSPACE_PURGED_TABLE_COUNT } from "../src/db/OperationalStoreDdl.ts";
 import { PlatformStore, PlatformStoreLive } from "../src/db/PlatformStore.ts";
+import { PLATFORM_STORE_TABLE_COUNT } from "../src/db/PlatformStoreDdl.ts";
 import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { ownDatabase } from "./support/postgres-database.ts";
 
@@ -478,7 +480,9 @@ describe.skipIf(!postgresUrl)(
             workspaceId: wsKeep,
           });
           const purged = yield* opStore.deleteWorkspaceData(workspace);
-          expect(purged.purgedTables).toBe(27);
+          expect(purged.purgedTables).toBe(
+            OPERATIONAL_WORKSPACE_PURGED_TABLE_COUNT + PLATFORM_STORE_TABLE_COUNT,
+          );
           const erasedProfile = yield* platform.getProfile(workspace, u1.profile.id);
           const erasedSession = yield* platform.getConnectSession(workspace, `cs_ok_${suffix}`);
           const erasedDlq = yield* platform.listWebhookDlq(workspace);

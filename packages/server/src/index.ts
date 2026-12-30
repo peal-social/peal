@@ -47,7 +47,9 @@ export {
   type WorkspaceBillingSnapshot,
   type WorkspaceMembershipRecord,
 } from "./db/OperationalStore.ts";
+export { OPERATIONAL_WORKSPACE_PURGED_TABLE_COUNT } from "./db/OperationalStoreDdl.ts";
 export * from "./db/PlatformStore.ts";
+export { PLATFORM_STORE_TABLE_COUNT } from "./db/PlatformStoreDdl.ts";
 export * from "./db/schema.ts";
 export * from "./http/BillingRoutes.ts";
 export * from "./http/DomainSync.ts";

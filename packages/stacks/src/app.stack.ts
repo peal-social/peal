@@ -37,6 +37,7 @@ import {
 import {
   deriveR2S3Credentials,
   ensureDistinctBackupKey,
+  DAY_SECONDS,
   makeR2BucketReadWritePolicy,
   postgresBackup,
 } from "./postgres-backup.ts";
@@ -496,6 +497,15 @@ export const appStackProgram = Effect.gen(function* () {
     // and the bucket can't be listed through a custom domain.
     domains: [{ minTLS: "1.2", name: mediaHostname }],
     jurisdiction: PEAL_EU_RESIDENCY.cloudflareJurisdiction,
+    lifecycleRules: [
+      {
+        // Upload addresses work for 15 minutes, so nobody is still sending parts a day later.
+        abortMultipartUploadsTransition: { condition: { maxAge: DAY_SECONDS, type: "Age" } },
+        enabled: true,
+        id: "abort-incomplete-uploads",
+        prefix: "",
+      },
+    ],
     locationHint: PEAL_EU_RESIDENCY.cloudflareLocationHint,
     name: `peal-${stage}-media`,
   }).pipe(RemovalPolicy.protect(isProd));
@@ -771,6 +781,8 @@ export const appStackProgram = Effect.gen(function* () {
     PEAL_EMAIL_FROM: emailFrom,
     PEAL_ENCRYPTION_KEY: encryptionKey,
     PEAL_SERVER_IMAGE: serverImage,
+    // Only the Cloudflare Tunnel below reaches this container, and it always sets the header.
+    PEAL_TRUST_PROXY_HEADER: "cf-connecting-ip",
     PORT: "3001",
     POSTHOG_API_HOST: PEAL_EU_RESIDENCY.posthogApiHost,
     POSTHOG_HOST: PEAL_EU_RESIDENCY.posthogHost,

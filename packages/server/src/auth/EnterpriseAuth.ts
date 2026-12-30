@@ -51,6 +51,7 @@ import { releasePostgresAdvisoryLock } from "../shared/AdvisoryLock.ts";
 import { stripTrailingDots, stripTrailingSlashes, toMs } from "../shared/ServerHelpers.ts";
 import type { PostHogServiceShape } from "../telemetry/PostHogService.ts";
 import { extractPostHogSessionId, PostHogService } from "../telemetry/PostHogService.ts";
+import { CLIENT_ADDRESS_HEADER } from "./ClientAddressHeader.ts";
 import {
   deleteDirectoryData,
   deleteLeftoverDirectories,
@@ -83,6 +84,7 @@ import {
   revokeOAuthGrant as revokeStoredOAuthGrant,
   splitScopes,
 } from "./OAuthGrants.ts";
+import { findPrivateNetworkRedirect } from "./OAuthRedirects.ts";
 import { refuseOversizedSamlResponse, SAML_RESPONSE_PATH } from "./SamlResponseLimits.ts";
 
 const SignupTermsAcceptanceAuditSchema = Schema.fromJsonString(
@@ -259,9 +261,9 @@ export const recordUserCleanup = (
  */
 export const cleanupDeletedUserOperationalData = (
   store: OperationalStoreShape,
-  userId: string,
+  { email, id: userId }: { readonly email?: string; readonly id: string },
 ): Effect.Effect<void> =>
-  store.deleteUserData(userId).pipe(
+  store.deleteUserData(userId, email).pipe(
     Effect.retry(USER_CLEANUP_RETRY_SCHEDULE),
     Effect.as(USER_ANALYTICS_ERASURE_DELAY_MS),
     Effect.catchCause((cause) =>
@@ -497,6 +499,18 @@ const refuseUnsupportedInput = (context: GenericEndpointContext) => {
       error: "invalid_client_metadata",
       error_description: "backchannel_logout_uri is not supported",
     });
+  }
+
+  // Peal's own calls carry no request: they register an app for a workspace owner, whose tool may
+  // well run inside their network.
+  if (context.request !== undefined && context.path.includes("/oauth2/")) {
+    const refused = findPrivateNetworkRedirect(context.body);
+    if (refused !== undefined) {
+      throw new APIError("BAD_REQUEST", {
+        error: "invalid_redirect_uri",
+        error_description: `redirect URI must not point to a private or reserved address: ${refused}`,
+      });
+    }
   }
 };
 
@@ -1023,6 +1037,8 @@ const buildBetterAuthInstance = (input: {
     advanced: {
       disableCSRFCheck: false,
       disableOriginCheck: false,
+      // Its sign-in and registration limits count per address. Without one, everyone shares a count.
+      ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] },
       ...(isCrossSiteHttps(config.appUrl, config.apiUrl)
         ? {
             defaultCookieAttributes: {
@@ -1197,6 +1213,9 @@ const buildBetterAuthInstance = (input: {
         advertisedMetadata: {
           claims_supported: ["sub", "iss", "aud", "exp", "iat", "sid", "scope", "azp"],
         },
+        // RFC 7591 native MCP clients often omit application_type when registering loopback or
+        // custom-scheme callbacks; "infer" keeps web defaults for HTTPS while allowing native URIs.
+        clientRegistrationDefaultApplicationType: "infer",
         allowDynamicClientRegistration: true,
         allowUnauthenticatedClientRegistration: true,
         clientRegistrationDefaultResources: [mcpResourceUrl, apiBase],
@@ -1262,7 +1281,7 @@ const buildBetterAuthInstance = (input: {
     user: {
       deleteUser: {
         afterDelete: async (deletedUser) => {
-          await Effect.runPromise(cleanupDeletedUserOperationalData(store, deletedUser.id));
+          await Effect.runPromise(cleanupDeletedUserOperationalData(store, deletedUser));
           if (cleanupDeletedUserPluginData !== null) {
             await cleanupDeletedUserPluginData(deletedUser.id, deletedUser.email);
           }

@@ -509,6 +509,16 @@ const grantSuite = (
           expected: chosen,
           requestedWorkspaceId: chosen,
         });
+        // `pruneUnusedOAuthClients` keeps an app for good once these differ.
+        const client = yield* Effect.promise(async () => {
+          const { adapter } = await harness.betterAuth.auth.$context;
+
+          return await adapter.findOne<{ readonly createdAt: Date; readonly updatedAt: Date }>({
+            model: "oauthClient",
+            where: [{ field: "clientId", value: clientId }],
+          });
+        });
+        expect(client?.updatedAt.getTime()).toBeGreaterThan(client?.createdAt.getTime() ?? 0);
         yield* harness.expectWorkspace(tokens.access_token, {
           expected: null,
           requestedWorkspaceId: other,

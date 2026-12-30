@@ -25,6 +25,7 @@ import { formatRefundAmountsForEmail } from "../src/billing/StripeRefund.ts";
 import { processStripeWebhook, signStripeWebhookPayload } from "../src/billing/StripeWebhook.ts";
 import type { ServerConfig } from "../src/config/ServerConfig.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
+import type { OperationalStoreError } from "../src/db/OperationalStore.ts";
 import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
 import { BillingRoutes } from "../src/http/BillingRoutes.ts";
 import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
@@ -305,7 +306,14 @@ describe("Withdrawal currency formatting", () => {
 });
 
 describe("Withdrawal receipt currency, ordering, locking, and audit hygiene", () => {
-  const runWithdrawalScenario = (scenario: StripeScenario, drain: Effect.Effect<void>) =>
+  const runWithdrawalScenario = (
+    scenario: StripeScenario,
+    drain: Effect.Effect<void>,
+    earlier: (
+      store: OperationalStore["Service"],
+      workspaceId: string,
+    ) => Effect.Effect<void, OperationalStoreError> = () => Effect.void,
+  ) =>
     Effect.scoped(
       Effect.gen(function* () {
         const auth = yield* AuthService;
@@ -343,6 +351,7 @@ describe("Withdrawal receipt currency, ordering, locking, and audit hygiene", ()
           tier: "pro",
           workspaceId: wsId,
         });
+        yield* earlier(store, wsId);
 
         const services = yield* Effect.context<
           | AuthService
@@ -558,6 +567,81 @@ describe("Withdrawal receipt currency, ordering, locking, and audit hygiene", ()
       );
     },
   );
+
+  it.effect("finds a declaration made in time however much happened in the workspace since", () => {
+    const daySec = 86_400;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const requestedAtSec = nowSec - 20 * daySec;
+    const isoAt = (seconds: number) => new Date(seconds * 1000).toISOString();
+    const scenario: StripeScenario = {
+      invoiceAmountPaid: 2900,
+      invoiceCurrency: "usd",
+      refundAmount: 2900,
+      refundCurrency: "usd",
+      subscriptionCreatedSec: nowSec - 25 * daySec,
+      subscriptionId: "sub_declared_in_time",
+    };
+    const withdraw = (declared: boolean) => {
+      const harness = makeComplianceHarness(scenario);
+      const recordEvent = (
+        store: OperationalStore["Service"],
+        event: {
+          readonly action: string;
+          readonly atSec: number;
+          readonly id: string;
+          readonly metadataJson: string;
+        },
+      ) =>
+        store.recordAuditEvent({
+          action: event.action,
+          actorId: "usr_lrh_owner",
+          actorKind: "human",
+          actorLabel: "Camille Laurent",
+          category: "workspace",
+          createdAtIso: isoAt(event.atSec),
+          id: event.id,
+          ipAddress: "workspace-session",
+          metadataJson: event.metadataJson,
+          targetId: "ws_lrh_receipt",
+          workspaceId: "ws_lrh_receipt",
+        });
+
+      return runWithdrawalScenario(scenario, harness.runtime.control.drain, (store) =>
+        Effect.gen(function* () {
+          if (declared) {
+            yield* recordEvent(store, {
+              action: "billing.contract_withdrawal_requested",
+              atSec: requestedAtSec,
+              id: "aud_declared",
+              metadataJson: JSON.stringify({
+                planTier: "pro",
+                referenceId: "wdr_synthetic",
+                requestedAtIso: isoAt(requestedAtSec),
+                subscriptionId: scenario.subscriptionId,
+              }),
+            });
+          }
+          for (let index = 0; index < 60; index += 1) {
+            yield* recordEvent(store, {
+              action: "post.scheduled",
+              atSec: nowSec - daySec + index,
+              id: `aud_later_${String(index)}`,
+              metadataJson: "{}",
+            });
+          }
+        }),
+      ).pipe(Effect.provide(harness.layer), StripeRetry.none);
+    };
+
+    return Effect.gen(function* () {
+      const inTime = yield* withdraw(true);
+      expect(inTime.status).toBe(200);
+      expect(inTime.bodyText).toContain(isoAt(requestedAtSec));
+      // Without it, day 25 is too late.
+      const tooLate = yield* withdraw(false);
+      expect(tooLate.status).toBe(422);
+    });
+  });
 
   it.effect(
     "serializes withdrawal with concurrent Stripe webhooks via withWorkspaceStripeLock",

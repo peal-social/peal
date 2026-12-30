@@ -272,7 +272,7 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     {
       defaultDisplay: "`development` (`production` in Docker)",
       purpose:
-        "Runtime environment (`development`, `test`, or `production`). `production` enforces >= 32-char secrets and rejects `PEAL_ENABLE_DEV_SEED=true`.",
+        "Runtime environment (`development`, `test`, or `production`). `production` enforces >= 32-char secrets, rejects `PEAL_ENABLE_DEV_SEED=true`, and takes uploads only when S3 storage is set up.",
       requiredDisplay: "Yes",
       section: "core",
     },
@@ -336,6 +336,16 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
       purpose:
         "Seeds a local in-memory demo workspace and dev tokens on startup when `DATABASE_URL` is unset. Rejected when `NODE_ENV=production`.",
       requiredDisplay: "No",
+      section: "core",
+    },
+  ],
+  [
+    "PEAL_TRUST_PROXY_HEADER",
+    {
+      defaultDisplay: "`none`",
+      purpose:
+        "The header your reverse proxy puts a visitor's address in: `x-forwarded-for` behind Caddy, Nginx, or Traefik, `cf-connecting-ip` behind Cloudflare. Peal counts sign-in attempts and requests per address. With `none` it uses the address that connects, so behind a proxy all visitors share one limit. Set it only when nobody can reach Peal without going through the proxy.",
+      requiredDisplay: "Behind a proxy",
       section: "core",
     },
   ],
@@ -813,9 +823,9 @@ const composeEnvCatalog = new Map<string, SimpleEnvVarMeta>([
   [
     "POSTGRES_PASSWORD",
     {
-      defaultDisplay: "`peal` _(replace in prod)_",
+      defaultDisplay: "— _(required)_",
       purpose:
-        "PostgreSQL 18 password for `POSTGRES_USER`; always generate a unique secret in production.",
+        "PostgreSQL 18 password for `POSTGRES_USER`. Compose doesn't start without it. If your database was created before it was required and you never set one, its password is `peal`.",
     },
   ],
   [

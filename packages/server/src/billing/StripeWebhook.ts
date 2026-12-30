@@ -26,6 +26,8 @@ import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import type { AdvisoryLockError } from "../auth/AdvisoryLock.ts";
+import { withAdvisoryLock } from "../auth/AdvisoryLock.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import type { ServerConfigValues } from "../config/ServerConfig.ts";
 import { ServerConfig } from "../config/ServerConfig.ts";
@@ -114,38 +116,20 @@ const utf8Encoder = new TextEncoder();
 const hmacKeyCache = new Map<string, Promise<CryptoKey>>();
 const MAX_HMAC_KEY_CACHE = 16;
 
-interface WorkspaceStripeLockEntry {
-  readonly semaphore: Semaphore.Semaphore;
-  waiters: number;
-}
+/** Well below the size of the database pool, which the work done under these locks also needs. */
+const stripeLockConnections = Semaphore.makeUnsafe(4);
 
-const workspaceStripeLocks = new Map<string, WorkspaceStripeLockEntry>();
-
-/** Runs one billing change at a time for each workspace. */
+/**
+ * Runs one billing change at a time for each workspace, also while two servers overlap during a
+ * deploy. The lock is in the database, so callers provide the `SqlClient` their route was built with.
+ */
 export const withWorkspaceStripeLock = <A, E, R>(
   workspaceId: string,
   effect: Effect.Effect<A, E, R>,
-): Effect.Effect<A, E, R> =>
-  Effect.acquireUseRelease(
-    Effect.sync(() => {
-      let entry = workspaceStripeLocks.get(workspaceId);
-      if (entry === undefined) {
-        entry = { semaphore: Semaphore.makeUnsafe(1), waiters: 0 };
-        workspaceStripeLocks.set(workspaceId, entry);
-      }
-      entry.waiters += 1;
-
-      return entry;
-    }),
-    (entry) => entry.semaphore.withPermits(1)(effect),
-    (entry) =>
-      Effect.sync(() => {
-        entry.waiters = Math.max(0, entry.waiters - 1);
-        if (entry.waiters === 0 && workspaceStripeLocks.get(workspaceId) === entry) {
-          workspaceStripeLocks.delete(workspaceId);
-        }
-      }),
-  );
+): Effect.Effect<A, AdvisoryLockError | E, R> =>
+  withAdvisoryLock(`workspace-stripe:${workspaceId}`, effect, {
+    connections: stripeLockConnections,
+  });
 
 const bytesToHex = (bytes: Uint8Array): string =>
   Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("hex");
@@ -729,13 +713,11 @@ const hasExistingContractConfirmation = (input: {
     }
 
     const recentAudits = yield* input.store
-      .listAuditEvents(input.workspaceId, 50)
+      .listAuditEventsByAction(input.workspaceId, ["billing.contract_confirmation_email_delivered"])
       .pipe(Effect.orElseSucceed(() => []));
 
-    return recentAudits.some(
-      (event) =>
-        event.action === "billing.contract_confirmation_email_delivered" &&
-        event.id.startsWith(`aud_ctr_mail_${input.subscriptionId}_`),
+    return recentAudits.some((event) =>
+      event.id.startsWith(`aud_ctr_mail_${input.subscriptionId}_`),
     );
   });
 
@@ -1008,7 +990,8 @@ export const processStripeWebhook = (input: {
         1,
       ).pipe(
         Effect.andThen(
-          Effect.logWarning("Stripe billing alert webhook received").pipe(
+          // The Axiom monitor for disputes matches this text. See `telemetry.stack.ts`.
+          Effect.logWarning(`Stripe billing alert webhook received: ${event.type}`).pipe(
             Effect.annotateLogs({
               ...(obj.attempt_count !== null && obj.attempt_count !== undefined
                 ? { attempt_count: obj.attempt_count }
@@ -1058,6 +1041,17 @@ export const processStripeWebhook = (input: {
         );
       });
 
+    const oneAtATime = <A, R>(
+      workspaceId: string,
+      change: Effect.Effect<A, StripeWebhookError, R>,
+    ): Effect.Effect<A, StripeWebhookError, R> =>
+      withWorkspaceStripeLock(workspaceId, change).pipe(
+        Effect.catchTag("AdvisoryLockError", ({ reason }) =>
+          // Stripe sends the event again.
+          failStripeWebhook(503, "billing_store", `Failed to lock workspace billing: ${reason}`),
+        ),
+      );
+
     const processEvent = Effect.gen(function* () {
       const obj = event.data.object;
       const workspaceIdRaw = yield* resolveWorkspaceIdFromObject(obj);
@@ -1077,7 +1071,7 @@ export const processStripeWebhook = (input: {
 
       const workspaceId = WorkspaceId.make(workspaceIdRaw);
 
-      return yield* withWorkspaceStripeLock(
+      return yield* oneAtATime(
         workspaceId,
         Effect.gen(function* () {
           const existingBilling = yield* store

@@ -137,13 +137,15 @@ export interface WorkerWarningContext {
   readonly message: string;
   readonly operation: string;
   readonly reason: string;
+  /** `Error` for what someone has to fix by hand. Anything else is tried again and logs a warning. */
+  readonly severity?: "Error" | "Warn";
   readonly worker: PealWorkerName;
   readonly workspaceId?: string;
 }
 
 /**
  * Increments the low-cardinality worker operation failure counter and emits a
- * structured warning log with redacted error details and safe identifiers only.
+ * structured log with redacted error details and safe identifiers only.
  */
 export const warnWorkerFailure = (context: WorkerWarningContext): Effect.Effect<void> =>
   Metric.update(
@@ -154,7 +156,7 @@ export const warnWorkerFailure = (context: WorkerWarningContext): Effect.Effect<
     1,
   ).pipe(
     Effect.andThen(
-      Effect.logWarning(context.message).pipe(
+      Effect.logWithLevel(context.severity ?? "Warn")(context.message).pipe(
         Effect.annotateLogs({
           ...(context.entityId !== undefined ? { entityId: context.entityId } : {}),
           ...(context.errorTag !== undefined ? { errorTag: context.errorTag } : {}),

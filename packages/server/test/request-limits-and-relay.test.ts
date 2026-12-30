@@ -64,6 +64,7 @@ beforeAll(async () => {
       apiUrl: "https://api.peal.example",
       appUrl: "https://app.peal.example",
       posthogPublicKey: Option.some("phc_test_key"),
+      trustProxyHeader: "cf-connecting-ip",
       ...withoutS3,
     }),
     fakeHttp,
@@ -423,7 +424,7 @@ describe("PostHog relay", () => {
     expect(await response.json()).toEqual({ status: 1 });
   });
 
-  it("prefers cf-connecting-ip over spoofable x-forwarded-for when relaying to PostHog", async () => {
+  it("tells PostHog the address the trusted proxy names, and no other one", async () => {
     relayedForwardedFor.length = 0;
     const cfResponse = await send("/pulse/site/e/s/", {
       body: "{}",
@@ -445,6 +446,6 @@ describe("PostHog relay", () => {
       method: "POST",
     });
     expect(proxyResponse.status).toBe(200);
-    expect(relayedForwardedFor.at(-1)).toBe("203.0.113.9");
+    expect(relayedForwardedFor.at(-1)).toBe("127.0.0.1");
   });
 });
