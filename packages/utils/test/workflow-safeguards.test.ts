@@ -139,6 +139,13 @@ const runStep = (input: {
   };
 };
 
+const environmentsOf = (file: string) =>
+  Object.values(
+    decodeEnvironments(
+      Bun.YAML.parse(readRepoFile(`.github/workflows/${file}`))
+    ).jobs
+  ).map(({ environment }) => JSON.stringify(environment));
+
 const digestOf = (character: string) => `sha256:${character.repeat(64)}`;
 
 const imageOf = (character: string): string =>
@@ -163,6 +170,28 @@ const PLAN_ENV = {
   CLOUDFLARE_ACCOUNT_ID: "synthetic-account",
   CLOUDFLARE_API_TOKEN: "synthetic-token",
 };
+
+/** The summary of a deployment's plan job, which holds no production secret. */
+const planSummaryOf = (stack: string) =>
+  withTempDir((temp) => {
+    const { exitCode, summary } = runStep({
+      cwd: REPO_ROOT,
+      env: {
+        CLOUDFLARE_ACCOUNT_ID: "synthetic-account",
+        CLOUDFLARE_API_TOKEN: "synthetic-token",
+        PLAN_STAGE: "prod",
+        STACK: stack,
+        TARGET: "production",
+      },
+      script: scriptOf("deploy.yml", "plan", "Run Alchemy plan"),
+      stubs: { bun: "exit 1" },
+      temp,
+    });
+
+    expect(exitCode).toBe(0);
+
+    return summary;
+  });
 
 describe("published plans", () => {
   it("lists resource actions and no property values in the pull request comment", () => {
@@ -221,6 +250,33 @@ describe("published plans", () => {
       });
 
       expect(exitCode).toBe(0);
+      expect(summary).toContain("[OldMonitor] delete");
+      expect(summary).not.toContain("synthetic-credential");
+    });
+  });
+
+  it("says what to read before approving when production can't be planned yet", () => {
+    expect(planSummaryOf("app")).toContain("read the staging plan below");
+    expect(planSummaryOf("global")).toContain("plan:global -- --stage prod");
+    expect(planSummaryOf("global")).not.toContain("staging plan");
+  });
+
+  it("shows what staging replaced or deleted, without property values", () => {
+    withTempDir((temp) => {
+      const { exitCode, summary } = runStep({
+        cwd: REPO_ROOT,
+        env: { ...PLAN_ENV, STACK: "telemetry" },
+        script: scriptOf(
+          "deploy.yml",
+          "deploy-staging",
+          "Deploy staging stack"
+        ),
+        stubs: { bun: PLAN_STUB },
+        temp,
+      });
+
+      expect(exitCode).toBe(0);
+      expect(summary).toContain("Destructive");
       expect(summary).toContain("[OldMonitor] delete");
       expect(summary).not.toContain("synthetic-credential");
     });
@@ -736,6 +792,21 @@ describe("credentials", () => {
       job,
       name: `${path.basename(file)} ${id}`,
     }));
+  });
+
+  // `deploy-plan` and `staging` skip the approval, so code from a pull request must not enter them.
+  it("keeps the environments of a deployment out of pull request workflows", () => {
+    const [plan, staging, production] = environmentsOf("deploy.yml");
+
+    expect(plan).toBe('"deploy-plan"');
+    expect(staging).toContain('"staging"');
+    expect(production).toContain('"production"');
+
+    for (const file of ["stacks-plan.yml", "site-preview.yml"]) {
+      for (const environment of environmentsOf(file)) {
+        expect(environment).toMatch(/"(?:stacks-plan|site-preview)"/u);
+      }
+    }
   });
 
   // A workflow on any branch can read a repository secret.

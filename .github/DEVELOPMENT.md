@@ -101,22 +101,29 @@ there: read it before you approve production.
 
 ## Approvals & Releases
 
-Jobs that hold a Cloudflare, npm, or server credential wait for the owner to
-approve their GitHub Environment. The environments and rulesets are declared in
+A deployment asks the owner once, before production. Publishing the npm packages
+of a release asks separately, because a published version can't be replaced. The environments and rulesets are declared in
 [`packages/stacks/src/global.stack.ts`](../packages/stacks/src/global.stack.ts).
 
-| Environment    | Used by                                             | Gate                           |
-| -------------- | --------------------------------------------------- | ------------------------------ |
-| `site-preview` | Pull request site previews, and their cleanup       | Owner approval                 |
-| `stacks-plan`  | Pull request plans, and the plan of each deployment | Owner approval                 |
-| `staging`      | Staging deployments                                 | Owner approval, `main` or `v*` |
-| `production`   | Production deployments                              | Owner approval, `main` or `v*` |
-| `npm-release`  | npm packages                                        | Owner approval, `v*` only      |
-| `stacks-drift` | Daily drift checks                                  | `main` only, no approval       |
-| `publish`      | Container images and SDKs                           | `main` or `v*`, no approval    |
+| Environment    | Used by                                       | Gate                           |
+| -------------- | --------------------------------------------- | ------------------------------ |
+| `site-preview` | Pull request site previews, and their cleanup | Owner approval                 |
+| `stacks-plan`  | Pull request plans                            | Owner approval                 |
+| `deploy-plan`  | The plan of each deployment                   | `main` or `v*`, no approval    |
+| `staging`      | Staging deployments                           | `main` or `v*`, no approval    |
+| `production`   | Production deployments                        | Owner approval, `main` or `v*` |
+| `npm-release`  | npm packages                                  | Owner approval, `v*` only      |
+| `stacks-drift` | Daily drift checks                            | `main` only, no approval       |
+| `publish`      | Container images and SDKs                     | `main` or `v*`, no approval    |
 
 A preview or plan runs the pull request's own code with that credential, so read
 the diff, dependencies included, before you approve it.
+
+Before you approve production, read the summary of the run. It shows the
+production plan of `site`. A production plan of `app` or `telemetry` needs
+production secrets, which stay behind the approval, so for those it shows the
+plan staging just applied, from the same commit and image. `global` and `uptime`
+have no staging: plan them locally first.
 
 Jobs on `main` can use some of these without asking. A pull request reaches
 `main` once `ci` passes and the merge queue takes it, and no review is required.

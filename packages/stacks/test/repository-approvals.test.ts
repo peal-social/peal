@@ -18,51 +18,65 @@ const compileGlobalStack = Alchemy.Stack(
 
 const OWNER_REVIEW = { users: ["maximebrmd"] };
 
+const MAIN_AND_RELEASE_TAGS = { customBranchPolicies: ["main"], customTagPolicies: ["v*"] };
+
 describe("GitHub approvals", () => {
-  it.live("gives Cloudflare credentials only to owner-approved or main-only environments", () =>
-    Effect.gen(function* () {
-      const { resources } = yield* compileGlobalStack;
-      const environmentsWithCredentials = new Set<string>();
+  it.live(
+    "gives Cloudflare credentials only to owner-approved environments or ones closed to pull requests",
+    () =>
+      Effect.gen(function* () {
+        const { resources } = yield* compileGlobalStack;
+        const environmentsWithCredentials = new Set<string>();
 
-      for (const [logicalId, resource] of Object.entries(resources)) {
-        if (
-          resource.Type !== "GitHub.Secret" ||
-          readProp(resources, { key: "name", logicalId }) !== "CLOUDFLARE_API_TOKEN"
-        ) {
-          continue;
-        }
+        for (const [logicalId, resource] of Object.entries(resources)) {
+          if (
+            resource.Type !== "GitHub.Secret" ||
+            readProp(resources, { key: "name", logicalId }) !== "CLOUDFLARE_API_TOKEN"
+          ) {
+            continue;
+          }
 
-        const environmentIds = upstreamResourceIds(
-          readProp(resources, { key: "environment", logicalId }),
-        );
-        assert.equal(environmentIds.length, 1, `${logicalId} must name an environment`);
-
-        for (const environmentId of environmentIds) {
-          environmentsWithCredentials.add(environmentId);
-        }
-      }
-
-      assert.isAbove(environmentsWithCredentials.size, 0);
-      const mainOnly: string[] = [];
-
-      for (const environmentId of environmentsWithCredentials) {
-        const reviewers = readProp(resources, { key: "reviewers", logicalId: environmentId });
-
-        if (reviewers === undefined) {
-          assert.deepEqual(
-            readProp(resources, { key: "deploymentBranchPolicy", logicalId: environmentId }),
-            { customBranchPolicies: ["main"] },
-            `${environmentId} needs the owner's approval or must be limited to main`,
+          const environmentIds = upstreamResourceIds(
+            readProp(resources, { key: "environment", logicalId }),
           );
-          mainOnly.push(environmentId);
-        } else {
-          assert.deepEqual(reviewers, OWNER_REVIEW);
-        }
-      }
+          assert.equal(environmentIds.length, 1, `${logicalId} must name an environment`);
 
-      // Scheduled drift checks run unattended, so they are the only exception.
-      assert.deepEqual(mainOnly, ["PealStacksDriftEnv"]);
-    }),
+          for (const environmentId of environmentIds) {
+            environmentsWithCredentials.add(environmentId);
+          }
+        }
+
+        assert.isAbove(environmentsWithCredentials.size, 0);
+        const unapproved: string[] = [];
+
+        for (const environmentId of environmentsWithCredentials) {
+          const reviewers = readProp(resources, { key: "reviewers", logicalId: environmentId });
+
+          if (reviewers === undefined) {
+            unapproved.push(environmentId);
+          } else {
+            assert.deepEqual(reviewers, OWNER_REVIEW);
+          }
+        }
+
+        // A deployment asks once, before production, and drift checks run unattended. A pull request
+        // branch can enter none of these.
+        const branchesAndTags = {
+          PealDeployPlanEnv: MAIN_AND_RELEASE_TAGS,
+          PealStacksDriftEnv: { customBranchPolicies: ["main"] },
+          PealStagingEnv: MAIN_AND_RELEASE_TAGS,
+        };
+
+        assert.deepEqual(unapproved.toSorted(), Object.keys(branchesAndTags));
+
+        for (const [logicalId, policy] of Object.entries(branchesAndTags)) {
+          assert.deepEqual(
+            readProp(resources, { key: "deploymentBranchPolicy", logicalId }),
+            policy,
+            `${logicalId} skips the approval, so it must stay closed to pull request branches`,
+          );
+        }
+      }),
   );
 
   it.live("takes a change to main only through the merge queue, once ci passed", () =>
