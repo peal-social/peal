@@ -12,7 +12,7 @@ Group end-customer social and paid ad accounts under a customer `Profile` keyed 
 
 Mint short-lived `/connect/:token` OAuth links for your end users without sharing credentials:
 
-- `POST /v1/connect-sessions` (supports `managed_oauth` and `byo_credentials`, optional `headless: true` for custom page/channel selectors)
+- `POST /v1/connect-sessions` (defaults to `managed_oauth`; `byo_credentials` is supported for X with a workspace BYO X app; optional `headless: true` for custom page/channel selectors)
 - `GET /v1/connect-sessions/{sessionId}`
 - `POST /v1/connect-sessions/{sessionId}/finalize`
 - `POST /v1/connections/bluesky/app-password` for Bluesky App Password onboarding

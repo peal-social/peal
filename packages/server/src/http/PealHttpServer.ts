@@ -360,14 +360,16 @@ const adaptMcpOriginForDownstream = <E, R>(
   app: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>,
   request: HttpServerRequest.HttpServerRequest,
   guardedPath: string | undefined,
-): Effect.Effect<HttpServerResponse.HttpServerResponse, E, R> =>
+): Effect.Effect<
+  HttpServerResponse.HttpServerResponse,
+  E,
+  R | HttpServerRequest.HttpServerRequest
+> =>
   guardedPath === "mcp" &&
   hasBearerAuthorization(request.headers["authorization"]) &&
   request.headers["origin"] !== undefined
-    ? Effect.provideService(
-        app,
-        HttpServerRequest.HttpServerRequest,
-        request.modify({ headers: Headers.remove(request.headers, "origin") }),
+    ? Effect.updateService(app, HttpServerRequest.HttpServerRequest, (current) =>
+        current.modify({ headers: Headers.remove(current.headers, "origin") }),
       )
     : app;
 

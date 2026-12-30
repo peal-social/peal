@@ -40,6 +40,15 @@ export interface LegalHubItem {
 /** How many tools the MCP server gives an agent. `site.test.ts` checks it against `pealMcpExpose`. */
 export const mcpToolCount = 18;
 
+/** How many Z3 SMT formal proof suites live under `packages/domain/prove/`. Checked in `site.test.ts`. */
+export const z3ProofSuiteCount = 20;
+
+/** How many TLA+ concurrency models live under `packages/server/tla/`. Checked in `site.test.ts`. */
+export const tlaSpecCount = 9;
+
+/** How many Tear concurrent worker models live under `packages/server/test/`. Checked in `site.test.ts`. */
+export const tearModelCount = 9;
+
 /** Has no price or checkout: the topics are what a customer can agree with us, not what is included. */
 export const enterprisePlan = {
   badge: "For large teams",
@@ -102,6 +111,11 @@ export const planComparisonRows: readonly ComparisonRow[] = [
         ? included
         : `${included}\nthen ${formatUsdCents(plan.extraSocialAccountUsdCents)} each / mo (excl. tax)`;
     }),
+  },
+  {
+    category: "workspace",
+    feature: "Connected ad accounts",
+    values: perPlan(() => "Up to 100 (don't count toward social limit)"),
   },
   {
     category: "workspace",
@@ -217,7 +231,7 @@ export const marketingFaqItems: readonly FaqEntry[] = [
   },
   {
     answer:
-      "An agent can suggest a budget change, but only a signed-in workspace owner can approve it. Peal refuses an approval that adds spend past the daily or monthly limit you set for the ad account. These limits cover changes made through Peal, so they don't stop spend you start in Ads Manager.",
+      "An agent can suggest a budget change, but only a signed-in workspace owner can approve it (any API key or MCP token gets 403 HumanSessionRequired). Peal refuses an approval that adds spend past the per-target daily cap or monthly ceiling you set for the ad account. These limits cover changes made through Peal, so they don't stop spend you start in Ads Manager.",
     link: { href: "/docs/guides/ads", label: "How ad approvals work" },
     question: "Can an agent spend my ad budget?",
   },

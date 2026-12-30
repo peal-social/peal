@@ -637,6 +637,9 @@ describe("PR-A2: Structured JSON 400s, 3 guard fixes, SEC-5, and MCP/OAuth CORS"
         expect(mcpBearerPost.headers.get("access-control-expose-headers")).toContain(
           "mcp-session-id",
         );
+        const mcpBearerText = yield* Effect.promise(() => mcpBearerPost.text());
+        expect(mcpBearerText).toContain('"protocolVersion":"2025-11-25"');
+        expect(mcpBearerText).not.toContain("-32700");
 
         // 4. Cookie-authenticated routes MUST still reject foreign origins and allow trusted appOrigin with credentials
         const foreignCookieRoute = yield* Effect.promise(() =>

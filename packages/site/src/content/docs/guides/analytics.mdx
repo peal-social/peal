@@ -40,7 +40,7 @@ A post published outside Peal on a quiet account can take up to 2 hours to show 
 
 Story numbers stop after 24 hours, when the story disappears.
 
-The page lists up to 100 posts for each account. When an account has more, the ones whose numbers changed longest ago leave the page. Their daily history stays available [through the API](/docs/developers/sync-analytics).
+The page lists up to 100 posts for each account (25 most recent posts for X). When a non-X account has more than 100 posts, the ones whose numbers changed longest ago leave the page while their daily history stays available [through the API](/docs/developers/sync-analytics). For X, posts outside the 25-post window and their daily history are removed automatically.
 
 Networks also limit how long an app may store these numbers. Peal deletes daily history after 29 days for X and YouTube, and after 90 days for the others. Disconnecting an account deletes its history within an hour. A [paused account](/docs/guides/connect-accounts#resume-a-paused-account) collects no new numbers until you resume it.
 
