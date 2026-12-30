@@ -1740,9 +1740,9 @@ const renderFooterScheduleGroup = <M>(
       h.span
         .attr("title", options.timeZone)
         .class(
-          "block h-8 min-w-0 truncate txt-compact-xsmall leading-8 text-ui-fg-muted sm:max-w-40 pointer-coarse:h-11 pointer-coarse:leading-11",
+          "flex h-8 min-w-0 items-center txt-compact-xsmall text-ui-fg-muted sm:max-w-40 pointer-coarse:h-11",
         )
-        .children(options.timeZone),
+        .children(h.span.class("truncate").children(options.timeZone)),
     ),
     options.onPickNextQueueSlot !== undefined &&
       pealButton(h, {

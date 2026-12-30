@@ -733,9 +733,9 @@ describe("@peal/ui pealModal, pealTabs, PealField, pealMeter, pealEmptyState, an
 
         assert.isDefined(exactPart);
         assert.isDefined(overPart);
-        assert.include(exactPart, "bg-amber-500");
-        assert.notInclude(exactPart, "bg-red-500");
-        assert.include(overPart, "bg-red-500");
+        assert.include(exactPart, "bg-ui-tag-orange-icon");
+        assert.notInclude(exactPart, "bg-ui-tag-red-icon");
+        assert.include(overPart, "bg-ui-tag-red-icon");
       }),
   );
 

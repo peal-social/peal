@@ -190,9 +190,7 @@ const renderYouTubeMetrics = <M>(
                 .key(stat.label)
                 .children(
                   h.dt.class("txt-compact-small text-ui-fg-subtle").children(stat.label),
-                  h.dd
-                    .class("mt-1 text-xl font-medium tabular-nums tracking-tight text-ui-fg-base")
-                    .children(stat.value),
+                  h.dd.class("mt-1 h1-core tabular-nums text-ui-fg-base").children(stat.value),
                 ),
             ),
           ),

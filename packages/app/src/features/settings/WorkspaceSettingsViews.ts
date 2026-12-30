@@ -278,8 +278,7 @@ export const workspaceGeneralSettingsView = <M>(
                       cx(
                         "tap transition-fg h-6 w-6 cursor-pointer rounded-md border border-ui-border-strong shadow-borders-base focus-visible:outline-none focus-visible:shadow-borders-interactive-with-focus pointer-coarse:h-8 pointer-coarse:w-8",
                         preset.color,
-                        selected &&
-                          "shadow-borders-interactive-with-focus ring-2 ring-ui-border-interactive ring-offset-2 ring-offset-ui-bg-base",
+                        selected && "shadow-borders-interactive-with-focus",
                       ),
                     )
                     .on("click", options.onChangeLogoColorDraft(preset.color));
@@ -1130,11 +1129,11 @@ const renderByoXAppSection = <M>(h: Html.H<M>, options: WorkspaceBillingViewOpti
 
 const usageBarFillClass = (percent: number): string => {
   if (percent >= 100) {
-    return "bg-red-500";
+    return "bg-ui-tag-red-icon";
   }
 
   if (percent >= 80) {
-    return "bg-amber-500";
+    return "bg-ui-tag-orange-icon";
   }
 
   return "bg-ui-bg-interactive";
@@ -1153,9 +1152,7 @@ const renderUsageStat = <M>(
     .class("txt-small")
     .children(
       h.p.class("txt-compact-small text-ui-fg-subtle").children(stat.label),
-      h.p
-        .class("mt-1 text-2xl font-medium tracking-tight tabular-nums text-ui-fg-base")
-        .children(stat.value),
+      h.p.class("mt-1 txt-figure text-ui-fg-base").children(stat.value),
       h.div
         .class("mt-3 h-1.5 w-full overflow-hidden rounded-full bg-ui-bg-switch-off")
         .children(

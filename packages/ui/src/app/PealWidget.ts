@@ -59,9 +59,7 @@ export const pealWidgetContainer = <
               options.action !== undefined && h.div.class("shrink-0").children(options.action),
             ),
           options.headline !== undefined &&
-            h.div
-              .class("text-2xl font-medium tracking-tight tabular-nums text-ui-fg-base")
-              .children(options.headline),
+            h.div.class("txt-figure text-ui-fg-base").children(options.headline),
         ),
       h.div.class("-mx-2 flex flex-1 flex-col overflow-y-auto px-2").children(options.children),
     );
@@ -172,7 +170,7 @@ export const pealBars = <M>(
                     .class(
                       cx(
                         "h-full origin-left rounded-full motion-safe:animate-bar-grow-x",
-                        highlighted ? "bg-ui-bg-interactive" : "bg-ui-fg-base/25",
+                        highlighted ? "bg-ui-bg-interactive" : "bg-ui-alpha-400",
                       ),
                     ),
               ),

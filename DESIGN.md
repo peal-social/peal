@@ -349,14 +349,14 @@ Colours and shadows live in [`packages/ui/src/tokens/colors.css`](packages/ui/sr
 - **Where values differ from the system they come from:** blue and lavender are Peal's own, and a few text and pressed colours are darker or lighter to reach that contrast. Nothing else differs, so check the source before you change a token.
 - **Focus:** every control shows a ring from the `shadow-borders-*` and `shadow-buttons-*-focus` tokens on `focus-visible`. A heading that only receives focus for screen readers shows none.
 
-| Role                              | Classes                                        |
-| --------------------------------- | ---------------------------------------------- |
-| Page title (one h1), 18px         | `h1-core`                                      |
-| Section, card, dialog title, 16px | `h2-core`                                      |
-| Row title, field label, button    | `txt-compact-small-plus`                       |
-| Body                              | `txt-compact-small`, `txt-small` when it wraps |
-| Badge, axis, key, hint            | `txt-compact-xsmall`                           |
-| Metric, 24px in a widget          | `text-2xl font-medium tabular-nums`            |
+| Role                                    | Classes                                        |
+| --------------------------------------- | ---------------------------------------------- |
+| Page title (one h1), 18px               | `h1-core`                                      |
+| Section, card, dialog title, 16px       | `h2-core`                                      |
+| Row title, field label, button          | `txt-compact-small-plus`                       |
+| Body                                    | `txt-compact-small`, `txt-small` when it wraps |
+| Badge, axis, key, hint                  | `txt-compact-xsmall`                           |
+| Figure, 24px, 18px where space is short | `txt-figure`, `h1-core tabular-nums`           |
 
 Corners: `rounded-lg` for cards, tables, dialogs, and menus, `rounded-md` for buttons, fields, and tabs, `rounded-full` for dots, meters, and today's date. A surface has `shadow-elevation-card-rest`, which draws its hairline too. A card never holds another card; separate its parts with space or a hairline. Labels use sentence case, and no label sits above a heading in capitals.
 

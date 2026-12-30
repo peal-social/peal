@@ -20,11 +20,11 @@ const meterFillClass = (value: number, max: number): string => {
   const ratio = value / max;
 
   if (ratio > 1) {
-    return "bg-red-500";
+    return "bg-ui-tag-red-icon";
   }
 
   if (ratio >= 0.75) {
-    return "bg-amber-500";
+    return "bg-ui-tag-orange-icon";
   }
 
   return "bg-ui-bg-interactive";

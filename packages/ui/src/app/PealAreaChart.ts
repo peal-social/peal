@@ -107,9 +107,7 @@ const tabGridClass = (count: number): string => {
 const renderMetricTabInner = <M>(h: Html.H<M>, tab: PealChartMetricTab<M>) => [
   h.span.class("block truncate txt-compact-xsmall-plus text-ui-fg-subtle").children(tab.label),
   h.span
-    .class(
-      "mt-1 block truncate text-xl sm:text-2xl font-medium tracking-tight tabular-nums text-ui-fg-base",
-    )
+    .class("mt-1 block truncate h1-core tabular-nums text-ui-fg-base sm:txt-figure")
     .children(tab.value),
 ];
 
@@ -732,7 +730,7 @@ const renderChartPlot = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>, hasT
               style: `top:${((context.yOf(value) / context.height) * PLOT_HEIGHT_PX).toFixed(1)}px`,
             })
             .class(
-              "pointer-events-none absolute -left-14 w-12 -translate-y-1/2 text-right text-[11px] leading-none tabular-nums text-ui-fg-muted",
+              "pointer-events-none absolute -left-14 w-12 -translate-y-1/2 text-right txt-compact-xsmall tabular-nums text-ui-fg-muted",
             )
             .children(context.formatter(value)),
         ),
@@ -747,7 +745,7 @@ const renderChartPlot = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>, hasT
         ),
         renderActiveTooltip(h, context),
         h.div
-          .class("relative mt-3 h-4 text-[11px] tabular-nums text-ui-fg-muted")
+          .class("relative mt-3 h-5 txt-compact-xsmall tabular-nums text-ui-fg-muted")
           .children(
             context.axisLabels.map((tick, position) => renderXAxisTick(h, context, tick, position)),
           ),

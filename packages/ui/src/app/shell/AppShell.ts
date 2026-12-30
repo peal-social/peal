@@ -208,11 +208,11 @@ const renderWorkspaceAvatar = <M>(h: Html.H<M>, workspace: WorkspaceOption) =>
       h.span
         .class(
           cx(
-            "flex h-5 w-5 items-center justify-center rounded-[4px] text-[10px] font-medium text-white",
+            "flex h-5 w-5 items-center justify-center rounded-[4px] txt-compact-xsmall-plus text-white",
             workspace.logoColor,
           ),
         )
-        .children(workspace.logoInitials),
+        .children(workspace.logoInitials.slice(0, 1)),
     );
 
 const renderDrawerCloseButton = <M>(h: Html.H<M>, onCloseMobileMenu: M) =>
@@ -660,7 +660,7 @@ const renderTopBar = <M, C extends View.Children<M>, A extends View.Children<M>>
                 .children(
                   pealIcon(h, pealIcons.bell, "size-[15px]"),
                   h.span.class(
-                    "absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-ui-bg-subtle",
+                    "absolute -top-1 -right-1 h-3 w-3 rounded-full border-2 border-ui-bg-subtle bg-ui-tag-orange-icon",
                   ),
                 ),
             ),

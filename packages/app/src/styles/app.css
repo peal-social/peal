@@ -244,6 +244,15 @@
   letter-spacing: -0.015em;
 }
 
+/* The one size for a figure, such as a total: the 24px step of the same scale. */
+@utility txt-figure {
+  font-size: 1.5rem;
+  line-height: 1.875rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+}
+
 @utility h2-core {
   font-size: 1rem;
   line-height: 1.5rem;
