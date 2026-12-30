@@ -1016,6 +1016,17 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     },
   ],
   [
+    "GET /v1/analytics/timeseries",
+    {
+      description:
+        "Returns one point for each day between `from` and `to`, up to 90 days. With `scope=organic`, a point is what posts gained that day, and YouTube has its own list. With `scope=paid`, a point is what ads did that day, in one list per currency, and the request also needs the `ads:read` scope. `origin` only goes with `organic`, and `adAccountId` with `paid`.",
+      group: "analytics",
+      method: "getTimeSeries",
+      summary: "Get daily results",
+      tag: "Analytics",
+    },
+  ],
+  [
     "GET /v1/analytics/delta",
     {
       description:

@@ -15,6 +15,8 @@ import { ConnectionStatus } from "./SocialAccount.command.ts";
 
 const ConnectionSummary = Schema.Struct({
   displayName: Schema.String,
+  /** The network's own id for the account. Absent until the account connects again. */
+  externalAccountId: Schema.optionalKey(Schema.String),
   handle: Schema.String,
   loginKind: Schema.optionalKey(Schema.NullOr(SocialLoginKind)),
   /** Over the plan limit: still connected, but not publishing. */
@@ -118,6 +120,7 @@ export class WorkspaceConnections extends Domain.View("WorkspaceConnections", {
           ...view.connections,
           [event.socialAccountId]: {
             displayName: event.displayName,
+            externalAccountId: event.externalAccountId,
             handle: event.handle,
             loginKind: event.loginKind,
             paused: event.reconnected && existing?.paused === true,

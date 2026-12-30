@@ -336,6 +336,7 @@ export const PEAL_OPERATION_AUTH = {
   "rest.finalizeConnectSession": writeScopeAuth,
   "rest.getAdChangeSheet": adsReadScopeAuth,
   "rest.getAnalyticsDelta": readScopeAuth,
+  "rest.getAnalyticsTimeSeries": readScopeAuth,
   "rest.getCapabilities": { auth: "public" },
   "rest.getConnectSession": readScopeAuth,
   "rest.getOrganicAccountAnalytics": readScopeAuth,

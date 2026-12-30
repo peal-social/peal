@@ -79,6 +79,7 @@ export const ensurePlatformTables = (
           AND to_regclass('idx_peal_connect_sessions_expires') IS NOT NULL
           AND to_regclass('idx_peal_idempotency_keys_expires') IS NOT NULL
           AND to_regclass('uidx_peal_analytics_entity') IS NOT NULL
+          AND to_regclass('idx_peal_analytics_ws_scope_date') IS NOT NULL
           AND to_regclass('idx_peal_webhook_dlq_quarantined') IS NOT NULL
           AND to_regclass('idx_peal_upload_sessions_terminal_updated') IS NOT NULL
           AND EXISTS (
@@ -87,6 +88,13 @@ export const ensurePlatformTables = (
             WHERE table_schema = current_schema()
               AND table_name = 'peal_idempotency_keys'
               AND column_name = 'state'
+          )
+          AND EXISTS (
+            SELECT 1
+            FROM information_schema.columns
+            WHERE table_schema = current_schema()
+              AND table_name = 'peal_analytics_snapshots'
+              AND column_name = 'snapshot_date'
           )
           AND EXISTS (
             SELECT 1
@@ -225,9 +233,23 @@ export const ensurePlatformTables = (
             platform_or_network TEXT NOT NULL,
             entity_key TEXT NOT NULL,
             payload_json TEXT NOT NULL,
+            snapshot_date TEXT,
             synced_at TIMESTAMPTZ NOT NULL DEFAULT now(),
             created_at TIMESTAMPTZ NOT NULL DEFAULT now()
           )
+        `;
+        yield* sql`
+          ALTER TABLE peal_analytics_snapshots
+          ADD COLUMN IF NOT EXISTS snapshot_date TEXT
+        `;
+        yield* sql`
+          UPDATE peal_analytics_snapshots
+          SET snapshot_date = COALESCE(
+            payload_json::jsonb ->> 'snapshotDate',
+            payload_json::jsonb ->> 'day',
+            to_char(synced_at AT TIME ZONE 'UTC', 'YYYY-MM-DD')
+          )
+          WHERE snapshot_date IS NULL
         `;
         yield* sql`
           CREATE TABLE IF NOT EXISTS peal_backfill_jobs (
@@ -338,6 +360,10 @@ export const ensurePlatformTables = (
         yield* sql`
           CREATE UNIQUE INDEX IF NOT EXISTS uidx_peal_analytics_entity
           ON peal_analytics_snapshots (workspace_id, scope, entity_key)
+        `;
+        yield* sql`
+          CREATE INDEX IF NOT EXISTS idx_peal_analytics_ws_scope_date
+          ON peal_analytics_snapshots (workspace_id, scope, snapshot_date)
         `;
         yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_webhook_dlq_ws ON peal_webhook_dlq (workspace_id, endpoint_id)`;
         yield* sql`CREATE INDEX IF NOT EXISTS idx_peal_webhook_dlq_quarantined ON peal_webhook_dlq (quarantined_at)`;

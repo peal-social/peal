@@ -478,7 +478,7 @@ describe("Peal End-to-End Journeys", () => {
         );
         yield* posts.expect(Locator.text("Boost post")).toExist();
         yield* posts.click(
-          HtmlLocator.role("button", { name: "Propose $50/day boost" })
+          HtmlLocator.role("button", { name: "Propose boost" })
         );
         // The approval button names the budget that runs, not the proposer's text.
         yield* posts

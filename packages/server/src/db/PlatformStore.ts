@@ -1,6 +1,8 @@
 import type { AdAccountSafetyDto, AdChangeSheetDto } from "@peal/domain";
 import type { AdChangeStatus } from "@peal/shared/Ads";
 import { exceedsSpendCeiling, remainingDaysInUtcMonth } from "@peal/shared/Ads";
+import { maxTimeSeriesDays, shiftCalendarDay } from "@peal/shared/AnalyticsTimeSeries";
+import { CalendarDay } from "@peal/shared/CalendarDay";
 import type { CredentialsMode, SocialPlatform } from "@peal/shared/Platforms";
 import type * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -99,8 +101,16 @@ export interface AnalyticsSnapshotRecord {
   readonly platformOrNetwork: string;
   readonly profileId: string | null;
   readonly scope: AnalyticsSnapshotScope;
+  /** The `YYYY-MM-DD` day the numbers are for. */
+  readonly snapshotDate: string;
   readonly syncedAt: string;
   readonly workspaceId: string;
+}
+
+/** Where the next page of a time series starts. */
+export interface AnalyticsTimeSeriesCursor {
+  readonly deltaSeq: number;
+  readonly snapshotDate: string;
 }
 
 export interface RecordAnalyticsSnapshotInput {
@@ -111,6 +121,8 @@ export interface RecordAnalyticsSnapshotInput {
   readonly platformOrNetwork: string;
   readonly profileId?: string | null;
   readonly scope: AnalyticsSnapshotScope;
+  /** The `YYYY-MM-DD` day the numbers are for. Read from the payload when left out. */
+  readonly snapshotDate?: string;
   readonly syncedAt: string;
 }
 
@@ -311,13 +323,32 @@ export interface PlatformStoreShape {
     readonly adAccountId?: string;
     readonly connectionId?: string;
     readonly cursor?: number;
+    readonly from?: string;
     readonly limit: number;
     readonly platformOrNetwork?: string;
     readonly profileId?: string;
     readonly scope: AnalyticsSnapshotScope;
+    readonly to?: string;
     readonly workspaceId: string;
   }) => Effect.Effect<
     { readonly items: readonly AnalyticsSnapshotRecord[]; readonly nextCursor: string | null },
+    PlatformStoreError
+  >;
+  /** Every stored day between `from` and `to`, oldest first. Reads at most the 91 days up to `to`. */
+  readonly listAnalyticsTimeSeries: (input: {
+    readonly adAccountId?: string;
+    readonly cursor?: AnalyticsTimeSeriesCursor;
+    readonly from: string;
+    readonly limit: number;
+    readonly platformOrNetwork?: string;
+    readonly scope: AnalyticsSnapshotScope;
+    readonly to: string;
+    readonly workspaceId: string;
+  }) => Effect.Effect<
+    {
+      readonly items: readonly AnalyticsSnapshotRecord[];
+      readonly nextCursor: AnalyticsTimeSeriesCursor | null;
+    },
     PlatformStoreError
   >;
   readonly listProfiles: (input: {
@@ -484,6 +515,7 @@ const AnalyticsSnapshotBatchRowSchema = Schema.Struct({
   platform_or_network: Schema.String,
   profile_id: Schema.NullOr(Schema.String),
   scope: Schema.Literals(["organic_post", "organic_account", "paid_ad"]),
+  snapshot_date: Schema.String,
   synced_at: Schema.String,
 });
 
@@ -545,6 +577,24 @@ const extractPlatformPostId = (rawJson: string): string | null => {
   return Option.isSome(maybePayload) ? (maybePayload.value.platformPostId ?? null) : null;
 };
 
+const SnapshotDayPayloadSchema = Schema.fromJsonString(
+  Schema.Struct({
+    day: Schema.optionalKey(Schema.String),
+    snapshotDate: Schema.optionalKey(Schema.String),
+  }),
+);
+
+/** The same answer as the backfill of `snapshot_date` in `PlatformStoreDdl.ts`. */
+const snapshotDateOf = (input: RecordAnalyticsSnapshotInput): string => {
+  if (input.snapshotDate !== undefined) {
+    return input.snapshotDate;
+  }
+  const maybePayload = Schema.decodeOption(SnapshotDayPayloadSchema)(input.payloadJson);
+  const payload = Option.getOrUndefined(maybePayload);
+
+  return payload?.snapshotDate ?? payload?.day ?? input.syncedAt.slice(0, 10);
+};
+
 const deduplicateSnapshotInputs = (
   rows: readonly RecordAnalyticsSnapshotInput[],
 ): readonly RecordAnalyticsSnapshotInput[] => {
@@ -569,9 +619,61 @@ const buildSnapshotRecordFromInput = (
   platformOrNetwork: input.platformOrNetwork,
   profileId: input.profileId ?? null,
   scope: input.scope,
+  snapshotDate: snapshotDateOf(input),
   syncedAt: input.syncedAt,
   workspaceId,
 });
+
+/** A query reads a filter that was left out as `null`. */
+const toNullableFilters = (input: Parameters<PlatformStoreShape["listAnalyticsSnapshots"]>[0]) => ({
+  adAccountId: input.adAccountId ?? null,
+  connectionId: input.connectionId ?? null,
+  from: input.from ?? null,
+  platformOrNetwork: input.platformOrNetwork ?? null,
+  profileId: input.profileId ?? null,
+  to: input.to ?? null,
+});
+
+const isAfterTimeSeriesCursor = (
+  row: AnalyticsSnapshotRecord,
+  cursor: AnalyticsTimeSeriesCursor | undefined,
+): boolean =>
+  cursor === undefined ||
+  row.snapshotDate > cursor.snapshotDate ||
+  (row.snapshotDate === cursor.snapshotDate && row.deltaSeq > cursor.deltaSeq);
+
+/** The longest period, and the day before it that its first day is compared with. */
+const maxTimeSeriesStoredDays = maxTimeSeriesDays + 1;
+
+const earliestTimeSeriesDay = ({
+  from,
+  to,
+}: {
+  readonly from: string;
+  readonly to: string;
+}): string => {
+  const maybeLastDay = Schema.decodeOption(CalendarDay)(to);
+  const earliest = Option.match(maybeLastDay, {
+    onNone: () => from,
+    onSome: (lastDay) => shiftCalendarDay(lastDay, 1 - maxTimeSeriesStoredDays),
+  });
+
+  return from > earliest ? from : earliest;
+};
+
+/** `rows` holds one more than `limit` when there is a next page. */
+const timeSeriesPage = (rows: readonly AnalyticsSnapshotRecord[], limit: number) => {
+  const items = rows.slice(0, limit);
+  const last = items.at(-1);
+
+  return {
+    items,
+    nextCursor:
+      rows.length > limit && last !== undefined
+        ? { deltaSeq: last.deltaSeq, snapshotDate: last.snapshotDate }
+        : null,
+  };
+};
 
 const isSnapshotExpired = (
   row: AnalyticsSnapshotRecord,
@@ -722,6 +824,7 @@ const AnalyticsSnapshotRowSchema = Schema.Struct({
   platform_or_network: Schema.String,
   profile_id: Schema.NullOr(Schema.String),
   scope: Schema.Literals(["organic_post", "organic_account", "paid_ad"]),
+  snapshot_date: Schema.NullOr(Schema.String),
   synced_at: PgTimestamp,
   workspace_id: Schema.String,
 });
@@ -825,6 +928,7 @@ const mapAnalyticsSnapshotRow = (
   platformOrNetwork: row.platform_or_network,
   profileId: row.profile_id,
   scope: row.scope,
+  snapshotDate: row.snapshot_date ?? toIsoString(row.synced_at).slice(0, 10),
   syncedAt: toIsoString(row.synced_at),
   workspaceId: row.workspace_id,
 });
@@ -1546,7 +1650,11 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
         if (input.cursor !== undefined && row.deltaSeq <= input.cursor) {
           return false;
         }
-        return true;
+
+        return (
+          (input.from === undefined || row.snapshotDate >= input.from) &&
+          (input.to === undefined || row.snapshotDate <= input.to)
+        );
       });
       const page = matching.slice(0, input.limit);
       const hasMore = matching.length > page.length;
@@ -1556,6 +1664,31 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
         items: page,
         nextCursor: hasMore && last !== undefined ? String(last.deltaSeq) : null,
       };
+    },
+  );
+
+  const listAnalyticsTimeSeries: PlatformStoreShape["listAnalyticsTimeSeries"] = Effect.fn(
+    function* (input) {
+      const { rows } = yield* Ref.get(analyticsRef);
+      const from = earliestTimeSeriesDay(input);
+      const matching = rows
+        .filter(
+          (row) =>
+            row.workspaceId === input.workspaceId &&
+            row.scope === input.scope &&
+            row.snapshotDate >= from &&
+            row.snapshotDate <= input.to &&
+            (input.adAccountId === undefined || row.adAccountId === input.adAccountId) &&
+            (input.platformOrNetwork === undefined ||
+              row.platformOrNetwork === input.platformOrNetwork) &&
+            isAfterTimeSeriesCursor(row, input.cursor),
+        )
+        .toSorted(
+          (left, right) =>
+            left.snapshotDate.localeCompare(right.snapshotDate) || left.deltaSeq - right.deltaSeq,
+        );
+
+      return timeSeriesPage(matching, input.limit);
     },
   );
 
@@ -2195,6 +2328,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     getUploadSession,
     getWebhookDlqEntry,
     listAnalyticsSnapshots,
+    listAnalyticsTimeSeries,
     listProfiles,
     countWebhookDlqAndProfiles,
     listWebhookDlq,
@@ -2494,16 +2628,18 @@ export const makePostgresPlatformStore = (
         adAccountId: Schema.NullOr(Schema.String),
         connectionId: Schema.NullOr(Schema.String),
         cursor: Schema.Int,
+        from: Schema.NullOr(Schema.String),
         limitPlusOne: Schema.Int,
         platformOrNetwork: Schema.NullOr(Schema.String),
         profileId: Schema.NullOr(Schema.String),
         scope: Schema.String,
+        to: Schema.NullOr(Schema.String),
         workspaceId: Schema.String,
       }),
       Result: AnalyticsSnapshotRowSchema,
       execute: (request) => sql`
         SELECT delta_seq, workspace_id, scope, profile_id, connection_id, ad_account_id,
-               platform_or_network, entity_key, payload_json, synced_at
+               platform_or_network, entity_key, payload_json, snapshot_date, synced_at
         FROM peal_analytics_snapshots
         WHERE workspace_id = ${request.workspaceId}
           AND scope = ${request.scope}
@@ -2512,7 +2648,38 @@ export const makePostgresPlatformStore = (
           ${request.connectionId !== null ? sql`AND connection_id = ${request.connectionId}` : sql``}
           ${request.adAccountId !== null ? sql`AND ad_account_id = ${request.adAccountId}` : sql``}
           ${request.platformOrNetwork !== null ? sql`AND platform_or_network = ${request.platformOrNetwork}` : sql``}
+          ${request.from !== null ? sql`AND snapshot_date >= ${request.from}` : sql``}
+          ${request.to !== null ? sql`AND snapshot_date <= ${request.to}` : sql``}
         ORDER BY delta_seq ASC
+        LIMIT ${request.limitPlusOne}
+      `,
+    });
+
+    const findTimeSeriesRows = SqlSchema.findAll({
+      Request: Schema.Struct({
+        adAccountId: Schema.NullOr(Schema.String),
+        afterDate: Schema.String,
+        afterSeq: Schema.Int,
+        from: Schema.String,
+        limitPlusOne: Schema.Int,
+        platformOrNetwork: Schema.NullOr(Schema.String),
+        scope: Schema.String,
+        to: Schema.String,
+        workspaceId: Schema.String,
+      }),
+      Result: AnalyticsSnapshotRowSchema,
+      execute: (request) => sql`
+        SELECT delta_seq, workspace_id, scope, profile_id, connection_id, ad_account_id,
+               platform_or_network, entity_key, payload_json, snapshot_date, synced_at
+        FROM peal_analytics_snapshots
+        WHERE workspace_id = ${request.workspaceId}
+          AND scope = ${request.scope}
+          AND snapshot_date >= ${request.from}
+          AND snapshot_date <= ${request.to}
+          AND (snapshot_date, delta_seq) > (${request.afterDate}, ${request.afterSeq})
+          ${request.adAccountId !== null ? sql`AND ad_account_id = ${request.adAccountId}` : sql``}
+          ${request.platformOrNetwork !== null ? sql`AND platform_or_network = ${request.platformOrNetwork}` : sql``}
+        ORDER BY snapshot_date ASC, delta_seq ASC
         LIMIT ${request.limitPlusOne}
       `,
     });
@@ -2530,7 +2697,7 @@ export const makePostgresPlatformStore = (
       Result: AnalyticsSnapshotRowSchema,
       execute: (request) => sql`
         SELECT delta_seq, workspace_id, scope, profile_id, connection_id, ad_account_id,
-               platform_or_network, entity_key, payload_json, synced_at
+               platform_or_network, entity_key, payload_json, snapshot_date, synced_at
         FROM peal_analytics_snapshots
         WHERE workspace_id = ${request.workspaceId}
           AND delta_seq > ${request.sinceSeq}
@@ -2552,7 +2719,7 @@ export const makePostgresPlatformStore = (
       Result: AnalyticsSnapshotRowSchema,
       execute: (request) => sql`
         SELECT delta_seq, workspace_id, scope, profile_id, connection_id, ad_account_id,
-               platform_or_network, entity_key, payload_json, synced_at
+               platform_or_network, entity_key, payload_json, snapshot_date, synced_at
         FROM peal_analytics_snapshots
         WHERE workspace_id = ${request.workspaceId}
           AND scope = ${request.scope}
@@ -2569,11 +2736,12 @@ export const makePostgresPlatformStore = (
       execute: (request) => sql`
         INSERT INTO peal_analytics_snapshots AS t (
           workspace_id, scope, profile_id, connection_id, ad_account_id,
-          platform_or_network, entity_key, payload_json, synced_at
+          platform_or_network, entity_key, payload_json, snapshot_date, synced_at
         )
         SELECT
           ${request.workspaceId}, r.scope, r.profile_id, r.connection_id, r.ad_account_id,
-          r.platform_or_network, r.entity_key, r.payload_json, r.synced_at::timestamptz
+          r.platform_or_network, r.entity_key, r.payload_json, r.snapshot_date,
+          r.synced_at::timestamptz
         FROM jsonb_to_recordset(${request.rowsJson}::jsonb) AS r(
           scope TEXT,
           profile_id TEXT,
@@ -2582,6 +2750,7 @@ export const makePostgresPlatformStore = (
           platform_or_network TEXT,
           entity_key TEXT,
           payload_json TEXT,
+          snapshot_date TEXT,
           synced_at TEXT
         )
         WHERE NOT EXISTS (
@@ -2589,12 +2758,14 @@ export const makePostgresPlatformStore = (
           WHERE s.workspace_id = ${request.workspaceId}
             AND s.scope = r.scope
             AND s.entity_key = r.entity_key
+            AND s.snapshot_date IS NOT NULL
             AND (s.payload_json::jsonb - 'syncedAt') = (r.payload_json::jsonb - 'syncedAt')
         )
         ON CONFLICT (workspace_id, scope, entity_key) DO UPDATE SET
           delta_seq = nextval(pg_get_serial_sequence('peal_analytics_snapshots', 'delta_seq')),
           payload_json = excluded.payload_json,
           profile_id = excluded.profile_id,
+          snapshot_date = excluded.snapshot_date,
           synced_at = excluded.synced_at
         RETURNING delta_seq
       `,
@@ -2634,7 +2805,7 @@ export const makePostgresPlatformStore = (
       execute: (request) => sql`
         SELECT DISTINCT ON (payload_json::jsonb ->> 'platformPostId')
                delta_seq, workspace_id, scope, profile_id, connection_id, ad_account_id,
-               platform_or_network, entity_key, payload_json, synced_at
+               platform_or_network, entity_key, payload_json, snapshot_date, synced_at
         FROM peal_analytics_snapshots
         WHERE workspace_id = ${request.workspaceId}
           AND scope = 'organic_post'
@@ -2706,6 +2877,7 @@ export const makePostgresPlatformStore = (
             platform_or_network: row.platformOrNetwork,
             profile_id: row.profileId ?? null,
             scope: row.scope,
+            snapshot_date: snapshotDateOf(row),
             synced_at: row.syncedAt,
           })),
         );
@@ -3308,12 +3480,9 @@ export const makePostgresPlatformStore = (
       listAnalyticsSnapshots: Effect.fn(function* (input) {
         const safeLimit = Math.max(0, input.limit);
         const rows = yield* findSnapshotRows({
-          adAccountId: input.adAccountId ?? null,
-          connectionId: input.connectionId ?? null,
+          ...toNullableFilters(input),
           cursor: input.cursor ?? 0,
           limitPlusOne: safeLimit + 1,
-          platformOrNetwork: input.platformOrNetwork ?? null,
-          profileId: input.profileId ?? null,
           scope: input.scope,
           workspaceId: input.workspaceId,
         }).pipe(Effect.mapError(mapError));
@@ -3325,6 +3494,21 @@ export const makePostgresPlatformStore = (
           items: page,
           nextCursor: hasMore && last !== undefined ? String(last.deltaSeq) : null,
         };
+      }),
+      listAnalyticsTimeSeries: Effect.fn(function* (input) {
+        const rows = yield* findTimeSeriesRows({
+          adAccountId: input.adAccountId ?? null,
+          afterDate: input.cursor?.snapshotDate ?? "",
+          afterSeq: input.cursor?.deltaSeq ?? 0,
+          from: earliestTimeSeriesDay(input),
+          limitPlusOne: input.limit + 1,
+          platformOrNetwork: input.platformOrNetwork ?? null,
+          scope: input.scope,
+          to: input.to,
+          workspaceId: input.workspaceId,
+        }).pipe(Effect.mapError(mapError));
+
+        return timeSeriesPage(rows.map(mapAnalyticsSnapshotRow), input.limit);
       }),
       listProfiles: Effect.fn(function* (input) {
         const rows = yield* listProfileRows({

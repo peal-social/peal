@@ -1,5 +1,6 @@
 import type { AdNetwork } from "@peal/shared/Ads";
 import { AD_CHANGE_LABELS } from "@peal/shared/Ads";
+import { sumKnown } from "@peal/shared/AnalyticsTimeSeries";
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import type { PealBarItem } from "@peal/ui/app";
 import {
@@ -205,14 +206,14 @@ const compareQueuePosts = (
 };
 
 const renderReachWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) => {
+  const { organicMetrics } = options.workspace;
+  const totalImpressions = sumKnown(organicMetrics.map((row) => row.impressions));
   const impressionsByPlatform = new Map<SocialPlatform, number>();
-  let totalImpressions = 0;
-  for (const row of options.workspace.organicMetrics) {
-    totalImpressions += row.impressions;
-    impressionsByPlatform.set(
-      row.platform,
-      (impressionsByPlatform.get(row.platform) ?? 0) + row.impressions,
-    );
+  for (const { impressions, platform } of organicMetrics) {
+    // A network that doesn't report impressions gets no bar, because an empty one would say 0.
+    if (impressions !== null) {
+      impressionsByPlatform.set(platform, (impressionsByPlatform.get(platform) ?? 0) + impressions);
+    }
   }
 
   const bars: readonly PealBarItem<M>[] = [...impressionsByPlatform.entries()]
@@ -244,7 +245,7 @@ const renderReachWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) => 
       renderHeadline(h, {
         note: "impressions",
         status: options.statuses.reach,
-        value: formatCompactCount(totalImpressions),
+        value: totalImpressions === null ? "—" : formatCompactCount(totalImpressions),
       }),
     ],
     key: "widget-organic-reach",

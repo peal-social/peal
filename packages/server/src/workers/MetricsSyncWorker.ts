@@ -757,6 +757,7 @@ const persistDailyPaidSnapshots = (input: {
         platformOrNetwork: row.network,
         profileId: null,
         scope: "paid_ad",
+        snapshotDate: row.day,
         syncedAt: input.syncedAtIso,
       });
     }
@@ -1204,6 +1205,7 @@ const persistOrganicPostSnapshots = (input: {
         platformOrNetwork: post.platform,
         profileId: input.profileId,
         scope: "organic_post",
+        snapshotDate: input.snapshotDate,
         syncedAt: input.syncedAtIso,
       });
     }

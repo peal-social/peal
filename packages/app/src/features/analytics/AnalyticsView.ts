@@ -1,3 +1,5 @@
+import type { AnalyticsTimeSeries } from "@peal/shared/AnalyticsTimeSeries";
+import { sumKnown } from "@peal/shared/AnalyticsTimeSeries";
 import type { PealAreaChartPoint, PealChartMetricTab } from "@peal/ui/app";
 import {
   formatCompactCount,
@@ -12,19 +14,27 @@ import {
   pealTable,
   pealTableRowClass,
   pealTabs,
+  socialPlatformMeta,
 } from "@peal/ui/app";
 import * as Array from "effect/Array";
+import type { View } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import { buildChartDateLabels } from "../../app/AppHelpers.ts";
 import { DEFAULT_LIST_PAGE_SIZE, memoizeLast, showMoreLabel } from "../../app/ListWindow.ts";
 import type { SectionNoticeContent } from "../../app/views/SectionNotice.ts";
+import type {
+  ChartRange,
+  OrganicOriginFilter,
+  OrganicTrendMetric,
+} from "../../state/AnalyticsTrend.ts";
+import { organicTrendChart, trendGapNote } from "../../state/AnalyticsTrend.ts";
 import type { SampleOrganicMetric } from "../../state/WorkspaceData.ts";
 
 export const ANALYTICS_PAGE_SIZE = DEFAULT_LIST_PAGE_SIZE;
 
-type AnalyticsOriginFilter = "all" | "peal" | "native";
-type AnalyticsChartRange = "7d" | "14d" | "30d";
-type AnalyticsMetricTab = "impressions" | "engagements" | "views";
+type AnalyticsOriginFilter = OrganicOriginFilter;
+type AnalyticsChartRange = ChartRange;
+type AnalyticsMetricTab = OrganicTrendMetric;
 
 interface AnalyticsViewOptions<M> {
   readonly activeMetric: AnalyticsMetricTab;
@@ -44,29 +54,31 @@ interface AnalyticsViewOptions<M> {
   readonly onSelectMetric: (metric: AnalyticsMetricTab) => M;
   readonly onSelectOriginFilter: (filter: AnalyticsOriginFilter) => M;
   readonly originFilter: AnalyticsOriginFilter;
+  /** Shown in place of the chart while its numbers load, or when they didn't. */
+  readonly trendNotice?: SectionNoticeContent<M>;
+  /** The daily numbers, once they have loaded. */
+  readonly trendSeries?: AnalyticsTimeSeries | null;
   readonly visibleCount?: number;
 }
 
-const CSV_FORMULA_PREFIX_RE = /^[\t\r=+\-@]/u;
+/** A cell a spreadsheet would run as a formula, at its start or after a `;` some of them split on. */
+const CSV_FORMULA_RE =
+  /^[\t\r\n=+\-@\uFF1D\uFF0B\uFF0D\uFF20]|;\s*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20]/u;
 
 const escapeCsvField = (value: string): string => {
-  const neutralized = CSV_FORMULA_PREFIX_RE.test(value) ? `'${value}` : value;
+  const neutralized = CSV_FORMULA_RE.test(value) ? `'${value}` : value;
 
-  if (
-    neutralized.includes(",") ||
-    neutralized.includes('"') ||
-    neutralized.includes("\n") ||
-    neutralized.includes("\r")
-  ) {
-    return `"${neutralized.replaceAll('"', '""')}"`;
-  }
-
-  return neutralized;
+  return /[",\n\r]/u.test(neutralized) ? `"${neutralized.replaceAll('"', '""')}"` : neutralized;
 };
 
+/** An unreported number leaves its cell empty: a `0` there would be a made-up result. */
+const csvNumber = (value: number | null | undefined): string =>
+  value === null || value === undefined ? "" : String(value);
+
+const CSV_HEADER =
+  "post_id,title,platform,origin,published_date,impressions,likes,comments,shares,views";
+
 export const buildOrganicCsv = (rows: readonly SampleOrganicMetric[]): string => {
-  const header =
-    "post_id,title,platform,origin,published_date,impressions,likes,comments,shares,views";
   const lines = rows.map((row) =>
     [
       row.postId,
@@ -74,17 +86,17 @@ export const buildOrganicCsv = (rows: readonly SampleOrganicMetric[]): string =>
       row.platform,
       row.origin,
       row.publishedDate,
-      String(row.impressions),
-      String(row.likes),
-      String(row.comments),
-      String(row.shares),
-      String(row.views),
+      csvNumber(row.impressions),
+      csvNumber(row.likes),
+      csvNumber(row.comments),
+      csvNumber(row.shares),
+      csvNumber(row.views),
     ]
       .map(escapeCsvField)
       .join(","),
   );
 
-  return [header, ...lines].join("\n");
+  return [CSV_HEADER, ...lines].join("\n");
 };
 
 const organicTrendWeights: readonly number[] = [
@@ -107,19 +119,7 @@ const buildOrganicSeries = (
   const weightSum = weights.reduce((sum, weight) => sum + weight, 0) || 1;
 
   const totalFor = (origin: "peal" | "native"): number =>
-    rows
-      .filter((row) => row.origin === origin)
-      .reduce((sum, row) => {
-        if (metric === "impressions") {
-          return sum + row.impressions;
-        }
-
-        if (metric === "engagements") {
-          return sum + row.likes + row.comments + row.shares;
-        }
-
-        return sum + row.views;
-      }, 0);
+    sumOrganicMetrics(rows.filter((row) => row.origin === origin))[metric] ?? 0;
 
   const pealTotal = totalFor("peal");
   const nativeTotal = totalFor("native");
@@ -137,35 +137,23 @@ const buildOrganicSeries = (
 
 const chartMetaFor = (metric: AnalyticsMetricTab) => chartMetaByMetric[metric];
 
-const sumOrganicMetrics = (rows: readonly SampleOrganicMetric[]) =>
-  rows.reduce(
-    (acc, row) => ({
-      comments: acc.comments + row.comments,
-      impressions: acc.impressions + row.impressions,
-      likes: acc.likes + row.likes,
-      shares: acc.shares + row.shares,
-      views: acc.views + row.views,
-    }),
-    { comments: 0, impressions: 0, likes: 0, shares: 0, views: 0 },
-  );
+const engagementsOf = (row: SampleOrganicMetric): number | null =>
+  sumKnown([row.likes, row.comments, row.shares]);
 
-const resolveOrganicChartTitle = ({
-  activeTitle,
-  hasMixedYouTube,
-  isDemoMode,
-}: {
-  readonly activeTitle: string;
-  readonly hasMixedYouTube: boolean;
-  readonly isDemoMode: boolean;
-}): string => {
-  if (hasMixedYouTube) {
-    return isDemoMode
-      ? `${activeTitle} (excl. YouTube)`
-      : "Organic analytics totals (excl. YouTube)";
-  }
+/** Adds up what the networks reported. `null` when none of them did. */
+const sumOrganicMetrics = (rows: readonly SampleOrganicMetric[]) => ({
+  comments: sumKnown(rows.map((row) => row.comments)),
+  engagements: sumKnown(rows.map(engagementsOf)),
+  impressions: sumKnown(rows.map((row) => row.impressions)),
+  likes: sumKnown(rows.map((row) => row.likes)),
+  shares: sumKnown(rows.map((row) => row.shares)),
+  views: sumKnown(rows.map((row) => row.views)),
+});
 
-  return isDemoMode ? activeTitle : "Organic analytics totals";
-};
+const NOT_REPORTED = "—";
+
+const reported = (value: number | null, format: (value: number) => string): string =>
+  value === null ? NOT_REPORTED : format(value);
 
 /** YouTube's own numbers. Its terms keep them apart from the totals of other networks. */
 const renderYouTubeMetrics = <M>(
@@ -180,10 +168,10 @@ const renderYouTubeMetrics = <M>(
         children: [
           h.dl.class("grid grid-cols-2 gap-6 sm:grid-cols-5").children(
             [
-              { label: "Video views", value: formatCompactCount(youtubeTotals.views) },
-              { label: "Likes", value: formatInteger(youtubeTotals.likes) },
-              { label: "Comments", value: formatInteger(youtubeTotals.comments) },
-              { label: "Shares", value: formatInteger(youtubeTotals.shares) },
+              { label: "Video views", value: reported(youtubeTotals.views, formatCompactCount) },
+              { label: "Likes", value: reported(youtubeTotals.likes, formatInteger) },
+              { label: "Comments", value: reported(youtubeTotals.comments, formatInteger) },
+              { label: "Shares", value: reported(youtubeTotals.shares, formatInteger) },
               { label: "Videos", value: String(videoCount) },
             ].map((stat) =>
               h.div
@@ -207,7 +195,6 @@ const renderYouTubeMetrics = <M>(
 
 const buildOrganicMetricTabs = <M>(input: {
   readonly activeMetric: AnalyticsMetricTab;
-  readonly engagements: number;
   readonly onSelectMetric: (metric: AnalyticsMetricTab) => M;
   readonly totals: ReturnType<typeof sumOrganicMetrics>;
 }): readonly PealChartMetricTab<M>[] =>
@@ -215,14 +202,18 @@ const buildOrganicMetricTabs = <M>(input: {
     {
       id: "impressions" as const,
       label: "Impressions",
-      value: formatCompactCount(input.totals.impressions),
+      value: reported(input.totals.impressions, formatCompactCount),
     },
     {
       id: "engagements" as const,
       label: "Engagements",
-      value: formatCompactCount(input.engagements),
+      value: reported(input.totals.engagements, formatCompactCount),
     },
-    { id: "views" as const, label: "Video views", value: formatCompactCount(input.totals.views) },
+    {
+      id: "views" as const,
+      label: "Video views",
+      value: reported(input.totals.views, formatCompactCount),
+    },
   ].map((tab) => ({
     ...tab,
     active: input.activeMetric === tab.id,
@@ -285,23 +276,55 @@ const filterOrganicMetrics = memoizeLast(
     originFilter === "all" ? metrics : metrics.filter((row) => row.origin === originFilter),
 );
 
-const renderAnalyticsMetricCell = <M>(h: Html.H<M>, mobileLabel: string, value: number) =>
+const renderAnalyticsMetricCell = <M>(h: Html.H<M>, mobileLabel: string, value: number | null) =>
   h.div
     .class("tabular-nums md:text-right")
     .children(
-      formatInteger(value),
+      value === null
+        ? h.span
+            .attr("title", "Not reported by this network")
+            .class("text-gray-500 dark:text-obsidian-400")
+            .children(
+              h.span.attr("aria-hidden", "true").children(NOT_REPORTED),
+              h.span.class("sr-only").children("Not reported"),
+            )
+        : formatInteger(value),
       h.span.class("text-gray-500 md:hidden dark:text-obsidian-400").children(` ${mobileLabel}`),
     );
+
+/** When the post went out, which is also the link to it when the network gave one. */
+const renderPostedOn = <M>(
+  h: Html.H<M>,
+  { permalink, platform, publishedDate }: SampleOrganicMetric,
+) =>
+  permalink === undefined || !permalink.startsWith("https://")
+    ? publishedDate.length > 0 &&
+      h.p.class("text-gray-500 dark:text-obsidian-400").children(publishedDate)
+    : h.a
+        .attrs({ href: permalink, rel: "noopener noreferrer", target: "_blank" })
+        .class(
+          "rounded-sm text-gray-500 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-400",
+        )
+        .children(
+          publishedDate.length > 0 ? publishedDate : "View post",
+          h.span.class("sr-only").children(` on ${socialPlatformMeta[platform].label}`),
+          h.span.attr("aria-hidden", "true").children(" ↗"),
+        );
 
 const renderAnalyticsRow = <M>(h: Html.H<M>, row: SampleOrganicMetric) =>
   h.div
     .key(row.metricKey ?? `${row.postId}-${row.platform}`)
     .class(pealTableRowClass(ANALYTICS_GRID_CLASS))
     .children(
-      h.p
-        .attr("title", row.postTitle)
-        .class("min-w-0 truncate font-medium text-gray-950 max-md:w-full dark:text-white")
-        .children(row.postTitle),
+      h.div
+        .class("min-w-0 max-md:w-full")
+        .children(
+          h.p
+            .attr("title", row.postTitle)
+            .class("truncate font-medium text-gray-950 dark:text-white")
+            .children(row.postTitle),
+          renderPostedOn(h, row),
+        ),
       pealPlatformLabel(h, { platform: row.platform }),
       renderAnalyticsMetricCell(h, "impressions", row.impressions),
       renderAnalyticsMetricCell(h, "likes", row.likes),
@@ -380,7 +403,6 @@ const computeAnalyticsSummary = <M>(
     Array.isReadonlyArrayNonEmpty(youtubeRows) && Array.isReadonlyArrayNonEmpty(nonYoutubeRows);
   const chartSourceRows = hasMixedYouTube ? nonYoutubeRows : filtered;
   const totals = sumOrganicMetrics(chartSourceRows);
-  const engagements = totals.likes + totals.comments + totals.shares;
 
   return {
     activeMeta: chartMetaFor(options.activeMetric),
@@ -390,12 +412,51 @@ const computeAnalyticsSummary = <M>(
       Array.isReadonlyArrayNonEmpty(youtubeRows) && Array.isReadonlyArrayEmpty(nonYoutubeRows),
     metricTabs: buildOrganicMetricTabs({
       activeMetric: options.activeMetric,
-      engagements,
       onSelectMetric: options.onSelectMetric,
       totals,
     }),
     youtubeRowsCount: youtubeRows.length,
     youtubeTotals: sumOrganicMetrics(youtubeRows),
+  };
+};
+
+interface OrganicTrend<M> {
+  readonly placeholder: View.Content<M, never> | null;
+  readonly points: readonly PealAreaChartPoint[];
+}
+
+/** The line to draw, or what stands in for it: still loading, didn't load, or not enough days. */
+const resolveOrganicTrend = <M>(
+  h: Html.H<M>,
+  options: AnalyticsViewOptions<M>,
+  chartSourceRows: readonly SampleOrganicMetric[],
+): OrganicTrend<M> => {
+  if (options.isDemoMode === true) {
+    return {
+      placeholder: null,
+      points: buildOrganicSeries(chartSourceRows, options.activeMetric, options.chartRange),
+    };
+  }
+
+  const series = options.trendSeries?.organic ?? null;
+  if (options.trendSeries === undefined || options.trendSeries === null || series === null) {
+    return { placeholder: options.trendNotice ?? null, points: [] };
+  }
+
+  const chart = organicTrendChart(series, {
+    from: options.trendSeries.from,
+    metric: options.activeMetric,
+    originFilter: options.originFilter,
+    to: options.trendSeries.to,
+  });
+  const note = trendGapNote(chart);
+
+  return {
+    placeholder:
+      note === null
+        ? null
+        : h.p.class("text-sm text-gray-500 dark:text-obsidian-400").children(note),
+    points: chart.points,
   };
 };
 
@@ -405,30 +466,29 @@ const renderAnalyticsSummarySection = <M>(
   filtered: readonly SampleOrganicMetric[],
 ) => {
   const summary = computeAnalyticsSummary(options, filtered);
-  const isDemoMode = options.isDemoMode === true;
+  const { placeholder, points } = resolveOrganicTrend(h, options, summary.chartSourceRows);
+  const showsNative = options.originFilter === "all";
+  // Without a trend to load, there is nothing to hold a place for.
+  const hidePlot = placeholder === null && Array.isReadonlyArrayEmpty(points);
+  const title = hidePlot ? "Organic analytics totals" : summary.activeMeta.title;
 
   return [
     !summary.isYouTubeOnly &&
       pealAreaChart(h, {
         activeRange: options.chartRange,
-        hidePlot: !isDemoMode,
+        hidePlot,
         hoveredIndex: options.hoveredChartIndex,
         idPrefix: `organic-${options.activeMetric}`,
         onHoverPoint: options.onHoverChartPoint,
         onSelectRange: options.onSelectChartRange,
-        points: isDemoMode
-          ? buildOrganicSeries(summary.chartSourceRows, options.activeMetric, options.chartRange)
-          : [],
+        ...(placeholder === null ? {} : { placeholder }),
+        points,
         primaryColor: summary.activeMeta.color,
-        primaryLabel: "Peal",
+        primaryLabel: options.originFilter === "native" ? "Native" : "Peal",
         secondaryColor: "#a1a1aa",
-        secondaryLabel: "Native",
+        ...(showsNative ? { secondaryLabel: "Native" } : {}),
         tabs: summary.metricTabs,
-        title: resolveOrganicChartTitle({
-          activeTitle: summary.activeMeta.title,
-          hasMixedYouTube: summary.hasMixedYouTube,
-          isDemoMode,
-        }),
+        title: summary.hasMixedYouTube ? `${title} (excl. YouTube)` : title,
       }),
     summary.youtubeRowsCount > 0 &&
       renderYouTubeMetrics(

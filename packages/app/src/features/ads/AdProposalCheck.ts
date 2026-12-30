@@ -54,7 +54,7 @@ export const resolveProposalBlocker = (
 
   if (exceedsDailyCap(proposal.proposedDailyBudgetCents, account)) {
     return {
-      body: `${formatMinorCurrency(proposal.proposedDailyBudgetCents, account.currency)}/day is above this account's daily cap of ${formatMinorCurrency(account.dailyBudgetCapCents, account.currency)}. This applies to a lower budget too. Raise the cap, or propose a budget within it.`,
+      body: `${formatMinorCurrency(proposal.proposedDailyBudgetCents, account.currency)}/day is above this account's max daily budget of ${formatMinorCurrency(account.dailyBudgetCapCents, account.currency)}. This applies to a lower budget too. Raise the maximum, or propose a budget within it.`,
       title: "Exceeds spend ceiling",
     };
   }

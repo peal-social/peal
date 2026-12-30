@@ -1,10 +1,12 @@
 import {
   AdAccountStatus,
+  AdCampaignStatus,
   AdChangeKind,
   AdChangeStatus,
   AdNetwork,
   AdProposalActorKind,
   AttributionWindow,
+  AttributionWindowSource,
   Iso4217Currency,
 } from "@peal/shared/Ads";
 import { MediaType, SocialLoginKind, SocialPlatform } from "@peal/shared/Platforms";
@@ -14,6 +16,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Query } from "effect/ui";
+import { PublishedMetaTarget } from "./BoostTargets.ts";
 import { moveDemoDatesToToday } from "./DemoDates.ts";
 import { PreservedPostParts } from "./PreservedPostParts.ts";
 import { ReviewContent } from "./ReviewContent.ts";
@@ -24,6 +27,8 @@ export type ConnectionHealth = typeof ConnectionHealth.Type;
 
 export const SampleConnection = Schema.Struct({
   expiresInDays: Schema.NullOr(Schema.Finite),
+  /** The network's own id for the account. */
+  externalAccountId: Schema.optional(Schema.String),
   handle: Schema.String,
   health: ConnectionHealth,
   id: Schema.String,
@@ -78,10 +83,22 @@ export const ComposerYouTubeOptions = Schema.Struct({
 });
 export type ComposerYouTubeOptions = typeof ComposerYouTubeOptions.Type;
 
+/** What a network said about one account's copy of a post, when it wasn't a plain success. */
+export const TargetDeliveryNote = Schema.Struct({
+  accountId: Schema.String,
+  /** Why it didn't go out. */
+  failureReason: Schema.NullOr(Schema.String),
+  platform: SocialPlatform,
+  /** What went wrong after it went out, such as a first comment the network refused. */
+  warnings: Schema.Array(Schema.String),
+});
+export type TargetDeliveryNote = typeof TargetDeliveryNote.Type;
+
 export const SamplePost = Schema.Struct({
   altTextByMediaId: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   canRetry: Schema.optional(Schema.Boolean),
   dayOfWeek: Schema.Literals(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]),
+  deliveryNotes: Schema.optional(Schema.Array(TargetDeliveryNote)),
   draftPreservedOnFailure: Schema.Boolean,
   failureReason: Schema.NullOr(Schema.String),
   firstComment: Schema.String,
@@ -99,6 +116,7 @@ export const SamplePost = Schema.Struct({
   partsSynced: Schema.optional(Schema.Boolean),
   platforms: Schema.Array(SocialPlatform),
   preservedParts: Schema.optional(PreservedPostParts),
+  publishedMetaTargets: Schema.optional(Schema.Array(PublishedMetaTarget)),
   /** Set while the post matches the server's copy; an approval needs it. */
   reviewContent: Schema.optional(ReviewContent),
   scheduledAt: Schema.optional(Schema.NullOr(Schema.String)),
@@ -149,7 +167,11 @@ export const SampleAdAccount = Schema.Struct({
   currency: Schema.NullOr(Iso4217Currency),
   currentMonthSpendCents: Schema.Finite,
   dailyBudgetCapCents: Schema.Finite,
+  /** The ad network's own id for the account. */
+  externalAccountId: Schema.optional(Schema.String),
   id: Schema.String,
+  /** The Google Ads manager account it is reached through. */
+  loginCustomerId: Schema.optional(Schema.String),
   max24hBudgetDeltaPct: Schema.optional(Schema.Finite),
   monthlySpendCeilingCents: Schema.Finite,
   name: Schema.String,
@@ -161,6 +183,7 @@ export type SampleAdAccount = typeof SampleAdAccount.Type;
 export const SampleAdCampaign = Schema.Struct({
   adAccountId: Schema.String,
   attributionWindow: AttributionWindow,
+  attributionWindowSource: Schema.optional(AttributionWindowSource),
   clicks: Schema.Finite,
   conversionAction: Schema.String,
   conversions: Schema.Finite,
@@ -172,7 +195,7 @@ export const SampleAdCampaign = Schema.Struct({
   name: Schema.String,
   network: AdNetwork,
   spendCents: Schema.Finite,
-  status: Schema.optional(Schema.NullOr(Schema.Literals(["active", "paused"]))),
+  status: Schema.optional(Schema.NullOr(AdCampaignStatus)),
 });
 export type SampleAdCampaign = typeof SampleAdCampaign.Type;
 
@@ -182,10 +205,15 @@ export const SampleChangeProposal = Schema.Struct({
   /** Read from the ad network. Absent until Peal has read it, `0` without a daily budget. */
   currentDailyBudgetCents: Schema.optional(Schema.Finite),
   currentValue: Schema.String,
-  estimatedDailySpendDeltaCents: Schema.Finite,
+  /** Worked out by the server. Absent while it hasn't read the budget this depends on. */
+  estimatedDailySpendDeltaCents: Schema.optional(Schema.Finite),
+  /** Why the change failed, or why nobody knows whether it ran. */
+  failureReason: Schema.optional(Schema.NullOr(Schema.String)),
   field: Schema.String,
   id: Schema.String,
   kind: AdChangeKind,
+  /** Why the last rollback failed. The change itself still runs. */
+  lastRollbackError: Schema.optional(Schema.NullOr(Schema.String)),
   linkedPostId: Schema.NullOr(Schema.String),
   network: AdNetwork,
   /** `null` for proposals made before Peal kept who sent them. */
@@ -195,24 +223,35 @@ export const SampleChangeProposal = Schema.Struct({
   proposedValue: Schema.String,
   rationale: Schema.String,
   status: AdChangeStatus,
+  /** What the ad network calls the campaign. */
+  targetName: Schema.optional(Schema.String),
   targetRef: Schema.String,
   verificationNote: Schema.NullOr(Schema.String),
 });
 export type SampleChangeProposal = typeof SampleChangeProposal.Type;
 
+/** `null` when the network doesn't report the number, which is not the same as `0`. */
+const ReportedCount = Schema.NullOr(Schema.Finite);
+
 export const SampleOrganicMetric = Schema.Struct({
-  comments: Schema.Finite,
-  impressions: Schema.Finite,
-  likes: Schema.Finite,
+  clicks: Schema.optional(ReportedCount),
+  comments: ReportedCount,
+  impressions: ReportedCount,
+  likes: ReportedCount,
   /** Tells apart the rows of one Peal post published to several accounts of a network. */
   metricKey: Schema.optional(Schema.String),
   origin: Schema.Literals(["peal", "native"]),
+  permalink: Schema.optional(Schema.String),
   platform: SocialPlatform,
   postId: Schema.String,
   postTitle: Schema.String,
+  /** The day it went out, or empty when the network didn't say. */
   publishedDate: Schema.String,
-  shares: Schema.Finite,
-  views: Schema.Finite,
+  quotes: Schema.optional(ReportedCount),
+  reach: Schema.optional(ReportedCount),
+  saves: Schema.optional(ReportedCount),
+  shares: ReportedCount,
+  views: ReportedCount,
 });
 export type SampleOrganicMetric = typeof SampleOrganicMetric.Type;
 
@@ -376,11 +415,30 @@ export const SampleConnectLink = Schema.Struct({
 });
 export type SampleConnectLink = typeof SampleConnectLink.Type;
 
+export const SampleReviewBatchDecision = Schema.Struct({
+  comment: Schema.NullOr(Schema.String),
+  /** Only the start of the comment is here. The whole of it comes with the batch's details. */
+  commentTruncated: Schema.optional(Schema.Boolean),
+  decidedAt: Schema.String,
+  decision: Schema.Literals(["approved", "changesRequested"]),
+  /** The post changed after this answer, so it no longer counts. */
+  outdated: Schema.Boolean,
+  postId: Schema.String,
+  reviewerName: Schema.String,
+  revision: Schema.optional(Schema.Finite),
+});
+export type SampleReviewBatchDecision = typeof SampleReviewBatchDecision.Type;
+
 export const SampleReviewBatchSummary = Schema.Struct({
+  /** Absent when the list doesn't hold every answer, so nothing claims there are none. */
+  approvedCount: Schema.optional(Schema.Finite),
+  changesRequestedCount: Schema.optional(Schema.Finite),
   decidedCount: Schema.Finite,
+  decisions: Schema.optional(Schema.Array(SampleReviewBatchDecision)),
   expiresAtLabel: Schema.String,
   id: Schema.String,
   postCount: Schema.Finite,
+  postIds: Schema.optional(Schema.Array(Schema.String)),
   status: Schema.Literals(["open", "completed", "revoked"]),
   title: Schema.String,
 });
@@ -1071,6 +1129,14 @@ export const makeInitialWorkspaceSnapshot = (): WorkspaceSnapshot => ({
           liveVerifiedNote: "Verified public 5 min after publish",
           mediaIds: ["med_reel_01"],
           platforms: ["instagram", "youtube", "bluesky", "linkedin"],
+          publishedMetaTargets: [
+            {
+              platform: "instagram",
+              platformAccountId: "17841400000000001",
+              platformPostId: "18000000000000001",
+              socialAccountId: "conn_instagram",
+            },
+          ],
           scheduledAt: "2026-12-15T15:00:00.000Z",
           scheduledAtLabel: "Tue, Dec 15 · 10:00",
           sortOrder: 1_797_346_800_000,

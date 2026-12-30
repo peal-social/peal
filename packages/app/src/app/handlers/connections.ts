@@ -27,6 +27,7 @@ import {
   updateActiveWorkspace,
   updateWorkspaceById,
 } from "../AppHelpers.ts";
+import { rememberPlanIntent, socialCallbackPathOf } from "../PlanIntent.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
   AppMessage,
@@ -884,14 +885,11 @@ export const connectionsHandlers = {
       });
     }
 
-    const redirectTarget =
-      $.model.route._tag === "Login" || $.model.route._tag === "Signup"
-        ? ($.model.route.search.redirect ?? "/")
-        : "/";
+    rememberPlanIntent($.model.route);
 
     return $.evolve({ authError: null, authNotice: null, authSubmitting: true }).run(
       StartSocialAuthCommand.make({
-        callbackPath: redirectTarget,
+        callbackPath: socialCallbackPathOf($.model.route),
         ...($.model.pendingOAuthQuery.length > 0
           ? { pendingOAuthQuery: $.model.pendingOAuthQuery }
           : {}),

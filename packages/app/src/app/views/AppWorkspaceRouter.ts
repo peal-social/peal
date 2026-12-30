@@ -1,4 +1,6 @@
 import { pealButton, pealEmptyState, pealIcons } from "@peal/ui/app";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
 import type { Html } from "effect/ui/html";
 import { isTikTokAdsConfigured } from "../../api/PealBackendClient.ts";
 import { adsView } from "../../features/ads/AdsView.ts";
@@ -9,7 +11,9 @@ import { appModals } from "../../features/modals/AppModals.ts";
 import { overviewStatusesOf, overviewView } from "../../features/overview/OverviewView.ts";
 import type { PublishRowActions } from "../../features/publish/PublishView.ts";
 import { publishView } from "../../features/publish/PublishView.ts";
+import type { ReviewBatchActions } from "../../features/publish/ReviewBatches.ts";
 import { AppRoute } from "../../routes.ts";
+import { trendOutcomeFor } from "../../state/AnalyticsTrend.ts";
 import type {
   SampleMediaAsset,
   SampleQueueSlot,
@@ -19,6 +23,7 @@ import type {
 } from "../../state/WorkspaceData.ts";
 import { activeConnections } from "../../state/WorkspaceData.ts";
 import { restrictedSectionStatus, sectionStatus } from "../../state/WorkspaceSections.ts";
+import { trendRequestOf } from "../AnalyticsTrendLoader.ts";
 import { isOverviewRoute, xPostingLimitsOf } from "../AppHelpers.ts";
 import type { AppModel } from "../handlers/shared.ts";
 import {
@@ -30,6 +35,7 @@ import {
 import { isLoadFailureShown } from "../WorkspaceToasts.ts";
 import { renderSettingsRoute } from "./AppSettingsRouter.ts";
 import { sectionNotice } from "./SectionNotice.ts";
+import { trendNotice } from "./TrendNotice.ts";
 
 interface WorkspaceRenderContext {
   readonly model: AppModel;
@@ -144,6 +150,14 @@ const publishRowActions: PublishRowActions<AppMessage> = {
   onToggleRowMenu: (rowId) => AppMessage.ToggledRowMenu({ rowId }),
 };
 
+const reviewBatchActions: ReviewBatchActions<AppMessage> = {
+  onCopyLink: (reviewBatchId) => AppMessage.RequestedReviewBatchLink({ reviewBatchId }),
+  onOpenPost: publishRowActions.onOpenPost,
+  onRetryDetail: (reviewBatchId) => AppMessage.RetriedReviewBatchDetail({ reviewBatchId }),
+  onRevoke: (reviewBatchId) => AppMessage.RevokedReviewBatch({ reviewBatchId }),
+  onToggle: (reviewBatchId) => AppMessage.ToggledReviewBatch({ reviewBatchId }),
+};
+
 const onCalendarStep = (delta: -1 | 0 | 1) => AppMessage.SteppedCalendarPeriod({ delta });
 
 const onCreateForDate = (date: string) => AppMessage.OpenedNewPostForDate({ date });
@@ -195,6 +209,11 @@ export const renderMainWorkspaceRoute = (
       status: sectionStatus(workspace, ...needed),
       subject,
     });
+  const trendOutcome = trendOutcomeFor(model.analyticsTrend, trendRequestOf(model));
+  const trend = {
+    trendNotice: trendNotice(h, trendOutcome),
+    trendSeries: trendOutcome?._tag === "Loaded" ? trendOutcome.series : null,
+  };
   const composerOpen =
     model.route._tag === "PublishNew" ||
     (model.route._tag === "PublishPost" &&
@@ -265,6 +284,7 @@ export const renderMainWorkspaceRoute = (
           model.oauthProviders?.social.youtube.firstCommentEnabled ?? false,
       },
       composerOpen,
+      expandedReviewBatchId: model.expandedReviewBatchId,
       notice: noticeFor("posts", "posts"),
       onAddQueueSlot: AppMessage.AddedQueueSlot(),
       onBoostPost: publishRowActions.onBoostPost,
@@ -290,7 +310,6 @@ export const renderMainWorkspaceRoute = (
       ...(publishRowActions.onReviewPost !== undefined
         ? { onReviewPost: publishRowActions.onReviewPost }
         : {}),
-      onRevokeReviewBatch: (reviewBatchId) => AppMessage.RevokedReviewBatch({ reviewBatchId }),
       onSelectCalendarRange: (range, periodOffset = 0) =>
         AppMessage.ChangedCalendarRange({ periodOffset, range }),
       onSelectViewMode: (view) => AppMessage.ChangedPublishViewMode({ view }),
@@ -303,6 +322,8 @@ export const renderMainWorkspaceRoute = (
       queueSlotDayDraft: model.queueSlotDayDraft,
       queueSlotTimeDraft: model.queueSlotTimeDraft,
       queueSlots: workspace.queueSlots ?? EMPTY_QUEUE_SLOTS,
+      reviewBatchActions,
+      reviewBatchDetails: model.reviewBatchDetails,
       reviewBatches: workspace.reviewBatches ?? EMPTY_REVIEW_BATCHES,
       reviewMedia: workspace.reviewMedia ?? EMPTY_MEDIA_ASSETS,
       rowActions: publishRowActions,
@@ -350,6 +371,7 @@ export const renderMainWorkspaceRoute = (
             ? null
             : (workspace.posts.find((post) => post.id === model.boostPostId) ?? null),
         campaigns: workspace.adCampaigns,
+        boostDraft: model.boostDraft,
         campaignsNotice: noticeFor("campaigns", "analytics"),
         chartRange: model.chartRange,
         dailyCapDrafts: model.adDailyCapDrafts,
@@ -359,6 +381,7 @@ export const renderMainWorkspaceRoute = (
         onApproveProposal: (proposalId) => AppMessage.ApprovedAdProposal({ proposalId }),
         onChangeAccountDailyCap: (accountId, dollars) =>
           AppMessage.ChangedAdAccountDailyCap({ accountId, dollars }),
+        onChangeBoostDraft: (field, value) => AppMessage.ChangedBoostDraft({ field, value }),
         onChangeAccountMonthlyCeiling: (accountId, dollars) =>
           AppMessage.ChangedAdAccountMonthlyCeiling({ accountId, dollars }),
         onConnectAdNetwork: (network) => AppMessage.StartedAdOAuth({ network }),
@@ -367,6 +390,8 @@ export const renderMainWorkspaceRoute = (
         onDismissBoostPrompt: AppMessage.DismissedBoostPrompt(),
         onHoverChartPoint: (index) => AppMessage.HoveredChartPoint({ index }),
         onRejectProposal: (proposalId) => AppMessage.RejectedAdProposal({ proposalId }),
+        onResolveOutcome: (proposalId, outcome) =>
+          AppMessage.ResolvedAdOutcome({ outcome, proposalId }),
         onRollbackProposal: (proposalId) => AppMessage.RolledBackAdProposal({ proposalId }),
         onSaveAccountCaps: (accountId) => AppMessage.SavedAdAccountCaps({ accountId }),
         onSelectChartRange: (range) => AppMessage.ChangedChartRange({ range }),
@@ -375,6 +400,9 @@ export const renderMainWorkspaceRoute = (
         onToggleAccountWrites: (accountId, enableWrites) =>
           AppMessage.ToggledAdAccountWrites({ accountId, enableWrites }),
         proposals: workspace.changeProposals,
+        nowMs: Effect.runSync(Clock.currentTimeMillis),
+        ...trend,
+        workspaceId: workspace.id,
         tiktokAdsConfigured: isTikTokAdsConfigured(model.oauthProviders),
       }),
     Analytics: () =>
@@ -394,6 +422,7 @@ export const renderMainWorkspaceRoute = (
         onSelectMetric: (metric) => AppMessage.ChangedAnalyticsMetric({ metric }),
         onSelectOriginFilter: (filter) => AppMessage.ChangedAnalyticsOriginFilter({ filter }),
         originFilter: model.analyticsOriginFilter,
+        ...trend,
         visibleCount: model.analyticsVisibleCount,
       }),
     ChooseAccount: () => null,

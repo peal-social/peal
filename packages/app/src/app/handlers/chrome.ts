@@ -36,6 +36,7 @@ import {
   updateActiveWorkspace,
   updateWorkspaceById,
 } from "../AppHelpers.ts";
+import { checkoutIntentPatchOf } from "../PlanIntent.ts";
 import { dismissComposerOrWarn } from "./publish.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
 import {
@@ -371,6 +372,7 @@ export const chromeHandlers = {
       acctNameDraft: account.name,
       authTermsAccepted: false,
       ...modalClosePatch,
+      ...checkoutIntentPatchOf($.model, route),
       ...(shouldReloadSession ? { authStatus: "checking" as const } : {}),
       commandPaletteOpen: false,
       commandQuery: "",

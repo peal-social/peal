@@ -1376,6 +1376,14 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           liveVerifiedNote: null,
           mediaIds: [],
           platforms: ["instagram"],
+          publishedMetaTargets: [
+            {
+              platform: "instagram",
+              platformAccountId: "17841400000000001",
+              platformPostId: "18000000000000001",
+              socialAccountId: "sa_ig",
+            },
+          ],
           scheduledAt: null,
           scheduledAtLabel: "Published",
           sortOrder: 1,
@@ -1411,6 +1419,8 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                 onDismissBoostPrompt: ProbeMessage.Noop(),
                 onHoverChartPoint: () => ProbeMessage.Noop(),
                 onRejectProposal: () => ProbeMessage.Noop(),
+                onChangeBoostDraft: () => ProbeMessage.Noop(),
+                onResolveOutcome: () => ProbeMessage.Noop(),
                 onRollbackProposal: () => ProbeMessage.Noop(),
                 onSaveAccountCaps: () => ProbeMessage.Noop(),
                 onSelectChartRange: () => ProbeMessage.Noop(),
@@ -1431,7 +1441,7 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
         assert.include(unknownHtml, "disabled");
         assert.notInclude(unknownHtml, "$50/day");
 
-        // 3. EUR boost callout formats in €
+        // 3. The EUR boost form asks for euros
         const eurAccount: SampleAdAccount = {
           currency: "EUR",
           currentMonthSpendCents: 0,
@@ -1443,7 +1453,8 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           status: "writesApproved",
         };
         const eurHtml = (yield* renderAdsHtml(eurAccount, "overview")).html;
-        assert.include(eurHtml, "Propose €50/day boost");
+        assert.include(eurHtml, "Daily budget (EUR)");
+        assert.include(eurHtml, 'value="50"');
         assert.include(eurHtml, "the campaign starts paused");
 
         // 4. Story test: JPY boost sends 5000 formatted as ¥5,000, while unknown currency blocks boost/caps/writes
@@ -1491,25 +1502,22 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
           story.loaded("persistedWorkspace", story.model.snapshot);
 
           story.send(AppMessage.CreatedBoostProposal({ postId: "post_boost_1" }));
-          story.resolve(
-            ProposeAdChangeCommand.make({
-              adAccountId: "ad_meta_jpy",
-              campaignId: null,
-              currentValue: "¥0/day",
-              estimatedDailySpendDeltaCents: 5000,
-              field: "boostDailyBudgetUsd",
-              kind: "boostOrganicPost",
-              linkedPostId: "post_boost_1",
-              network: "meta",
-              proposedDailyBudgetCents: 5000,
-              proposedValue: "Boost: Launch Reel",
-              rationale:
-                'Boost organic post "Launch Reel" at ¥5,000/day within workspace Meta Ads spend ceilings.',
-              targetRef: "adset_boost_post_boost_1",
-              workspaceId: workspace.id,
-            }),
-            { data: { proposalId: "prop_jpy_1" }, ok: true },
-          );
+          const proposed = story.pending.find(({ command }) => command.name === "ProposeAdChange");
+          assert.deepInclude(proposed?.command.args, {
+            adAccountId: "ad_meta_jpy",
+            estimatedDailySpendDeltaCents: 0,
+            kind: "boostOrganicPost",
+            linkedPostId: "post_boost_1",
+            proposedDailyBudgetCents: 5000,
+            proposedValue: "Boost: Launch Reel",
+            rationale: 'Boost "Launch Reel" at ¥5,000/day for 7 days.',
+            targetRef: "ig:17841400000000001:18000000000000001",
+            workspaceId: workspace.id,
+          });
+          story.resolve(ProposeAdChangeCommand, {
+            data: { proposalId: "prop_jpy_1" },
+            ok: true,
+          });
           story.resolve(
             HydrateWorkspaceCommand.make({
               billingEnabled: false,
@@ -1902,6 +1910,13 @@ describe("OPUS-FIX-5: App & UI cross-PR regressions (N1–N12 + R2-F11)", () => 
                 onSelectCalendarRange: () => ProbeMessage.Noop(),
                 onSelectViewMode: () => ProbeMessage.Noop(),
                 onToggleRowMenu: () => ProbeMessage.Noop(),
+                reviewBatchActions: {
+                  onCopyLink: () => ProbeMessage.Noop(),
+                  onOpenPost: () => ProbeMessage.Noop(),
+                  onRetryDetail: () => ProbeMessage.Noop(),
+                  onRevoke: () => ProbeMessage.Noop(),
+                  onToggle: () => ProbeMessage.Noop(),
+                },
                 openRowMenuId: null,
                 platformFilter: "all",
                 posts: [unconfirmedPost],

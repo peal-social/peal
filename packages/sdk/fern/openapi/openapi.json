@@ -1184,6 +1184,15 @@
             "required": false
           },
           {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
             "name": "limit",
             "in": "query",
             "schema": {
@@ -1205,6 +1214,15 @@
             "in": "query",
             "schema": {
               "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
             },
             "required": false
           }
@@ -1325,6 +1343,15 @@
             "required": false
           },
           {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
             "name": "limit",
             "in": "query",
             "schema": {
@@ -1346,6 +1373,15 @@
             "in": "query",
             "schema": {
               "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
             },
             "required": false
           }
@@ -1616,6 +1652,15 @@
             "required": false
           },
           {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": false
+          },
+          {
             "name": "limit",
             "in": "query",
             "schema": {
@@ -1637,6 +1682,15 @@
             "in": "query",
             "schema": {
               "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
             },
             "required": false
           }
@@ -1737,6 +1791,165 @@
         "description": "Returns results for each post. A metric the network doesn't provide is `null`. While a new account's history loads, the response is `202`.",
         "x-fern-sdk-group-name": "analytics",
         "x-fern-sdk-method-name": "listPostMetrics"
+      }
+    },
+    "/v1/analytics/timeseries": {
+      "get": {
+        "tags": [
+          "Analytics"
+        ],
+        "operationId": "rest.getAnalyticsTimeSeries",
+        "x-peal-auth": "api-key-or-oauth",
+        "x-peal-scopes": [
+          "workspace:read"
+        ],
+        "parameters": [
+          {
+            "name": "adAccountId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": true
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/TimeSeriesOrigin"
+            },
+            "required": false
+          },
+          {
+            "name": "platform",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SocialPlatform"
+            },
+            "required": false
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AnalyticsScope"
+            },
+            "required": true
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/AnalyticsTimeSeries"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "ApiBadRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiBadRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "ApiUnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiUnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "ApiForbiddenError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiForbiddenErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "ApiNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ApiConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "ApiInternalServerError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiInternalServerErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ApiServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get daily results",
+        "description": "Returns one point for each day between `from` and `to`, up to 90 days. With `scope=organic`, a point is what posts gained that day, and YouTube has its own list. With `scope=paid`, a point is what ads did that day, in one list per currency, and the request also needs the `ads:read` scope. `origin` only goes with `organic`, and `adAccountId` with `paid`.",
+        "x-fern-sdk-group-name": "analytics",
+        "x-fern-sdk-method-name": "getTimeSeries"
       }
     },
     "/v1/ApproveAdChange": {
@@ -10555,6 +10768,9 @@
                               "displayName": {
                                 "type": "string"
                               },
+                              "externalAccountId": {
+                                "type": "string"
+                              },
                               "handle": {
                                 "type": "string"
                               },
@@ -10770,6 +10986,9 @@
                                 "type": "object",
                                 "properties": {
                                   "displayName": {
+                                    "type": "string"
+                                  },
+                                  "externalAccountId": {
                                     "type": "string"
                                   },
                                   "handle": {
@@ -15674,6 +15893,321 @@
         ],
         "additionalProperties": false,
         "description": "Strictly organic account-level metric snapshot; unavailable platform metrics are always `null`."
+      },
+      "AnalyticsTimeSeries": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "organic": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrganicTimeSeries"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when `scope` is `organic`."
+          },
+          "paid": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaidTimeSeries"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when `scope` is `paid`."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/AnalyticsScope"
+          },
+          "strictSeparationInvariant": {
+            "type": "string",
+            "enum": [
+              "organic_and_paid_never_blended"
+            ]
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
+        },
+        "required": [
+          "from",
+          "organic",
+          "paid",
+          "scope",
+          "strictSeparationInvariant",
+          "to"
+        ],
+        "additionalProperties": false,
+        "description": "Daily results between two days, for organic posts or for ads."
+      },
+      "AnalyticsScope": {
+        "type": "string",
+        "enum": [
+          "organic",
+          "paid"
+        ],
+        "description": "Analytics scope (`organic` or `paid`); organic and paid metrics are never blended."
+      },
+      "PaidTimeSeries": {
+        "type": "object",
+        "properties": {
+          "spendByCurrency": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaidCurrencySeries"
+            },
+            "description": "One series per currency. Amounts in different currencies are never added up."
+          }
+        },
+        "required": [
+          "spendByCurrency"
+        ],
+        "additionalProperties": false,
+        "description": "Daily ad results, one series per currency."
+      },
+      "PaidCurrencySeries": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/Iso4217Currency"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PaidDailyPoint"
+            }
+          }
+        },
+        "required": [
+          "currency",
+          "points"
+        ],
+        "additionalProperties": false,
+        "description": "Daily ad results of the ad accounts that spend in one currency."
+      },
+      "PaidDailyPoint": {
+        "type": "object",
+        "properties": {
+          "clicks": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "conversions": {
+            "type": "number",
+            "minimum": 0
+          },
+          "conversionValueMinorUnits": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "date": {
+            "type": "string",
+            "minLength": 1
+          },
+          "impressions": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "network": {
+            "$ref": "#/components/schemas/AdNetwork"
+          },
+          "spendMinorUnits": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "clicks",
+          "conversions",
+          "conversionValueMinorUnits",
+          "date",
+          "impressions",
+          "network",
+          "spendMinorUnits"
+        ],
+        "additionalProperties": false,
+        "description": "Ad results of one network on one day."
+      },
+      "OrganicTimeSeries": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganicDailyPoint"
+            },
+            "description": "Every network but YouTube. A day Peal read nothing on is left out."
+          },
+          "youtubePoints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganicDailyPoint"
+            },
+            "description": "YouTube alone. Its numbers are never added to those of other networks."
+          }
+        },
+        "required": [
+          "points",
+          "youtubePoints"
+        ],
+        "additionalProperties": false,
+        "description": "Daily gains of organic posts, with YouTube kept apart."
+      },
+      "OrganicDailyPoint": {
+        "type": "object",
+        "properties": {
+          "clicks": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "comments": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "date": {
+            "type": "string",
+            "minLength": 1
+          },
+          "engagements": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Likes, comments and shares together. `null` when none of the three is known."
+          },
+          "impressions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "likes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "peal",
+              "native"
+            ],
+            "description": "Whether the posts went out through Peal (`peal`) or were made elsewhere (`native`)."
+          },
+          "saves": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shares": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "views": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "clicks",
+          "comments",
+          "date",
+          "engagements",
+          "impressions",
+          "likes",
+          "origin",
+          "saves",
+          "shares",
+          "views"
+        ],
+        "additionalProperties": false,
+        "description": "What posts of one origin gained on one day since the numbers Peal read before. A metric no network reported, or with no earlier number to compare to, is `null`."
+      },
+      "TimeSeriesOrigin": {
+        "type": "string",
+        "enum": [
+          "all",
+          "peal",
+          "native"
+        ],
+        "description": "Which posts to count: those that went out through Peal, those made elsewhere, or both."
       },
       "PaidAdsAnalyticsResponse": {
         "type": "object",

@@ -47,6 +47,7 @@ import {
   OrganicPostMetricSnapshot,
   PaidAdDailyMetric,
 } from "@peal/shared/Analytics";
+import { dayRangeProblem, maxTimeSeriesDays } from "@peal/shared/AnalyticsTimeSeries";
 import {
   AdAccountId,
   AdChangeProposalId,
@@ -116,6 +117,7 @@ import { buildCapabilitiesFromConfig, PostHogService } from "../telemetry/PostHo
 import { scheduleMediaDeletion } from "../workers/JobIds.ts";
 import { WEBHOOK_MAX_ATTEMPTS } from "../workers/WebhookDeliveryWorker.ts";
 import { enqueueWorkspaceWebhookEvent } from "../workers/WebhookEmitter.ts";
+import { readOrganicTimeSeries, readPaidTimeSeries } from "./AnalyticsTimeSeriesReads.ts";
 import { ConnectVisitorMetadataSchema } from "./DomainSync.ts";
 import { INFRASTRUCTURE_FAILURES, randomTokenHex } from "./HttpHelpers.ts";
 import { resolveAdAppCredentials } from "./oauth/descriptors.ts";
@@ -851,6 +853,57 @@ const mapDomainAdError = (
     ConsistencyTimeout: adDomainUnavailable,
     RpcClientError: adDomainUnavailable,
   });
+
+type SnapshotFilters = Pick<
+  Parameters<PlatformStore["Service"]["listAnalyticsSnapshots"]>[0],
+  "adAccountId" | "connectionId" | "from" | "platformOrNetwork" | "profileId" | "to"
+>;
+
+/** The filters a request has, without those it left out. */
+const snapshotFilters = (query: {
+  readonly [Filter in keyof SnapshotFilters]?: SnapshotFilters[Filter] | undefined;
+}): SnapshotFilters => ({
+  ...(query.adAccountId !== undefined ? { adAccountId: query.adAccountId } : {}),
+  ...(query.connectionId !== undefined ? { connectionId: query.connectionId } : {}),
+  ...(query.from !== undefined ? { from: query.from } : {}),
+  ...(query.platformOrNetwork !== undefined ? { platformOrNetwork: query.platformOrNetwork } : {}),
+  ...(query.profileId !== undefined ? { profileId: query.profileId } : {}),
+  ...(query.to !== undefined ? { to: query.to } : {}),
+});
+
+const requireDayRange = (range: Parameters<typeof dayRangeProblem>[0]) =>
+  Option.match(dayRangeProblem(range), {
+    onNone: () => Effect.void,
+    onSome: (message) =>
+      Effect.fail(
+        new ApiBadRequestError({ error: { code: "INVALID_REQUEST", message, retryable: false } }),
+      ),
+  });
+
+/** The parts of `scope=organic` and `scope=paid` that would silently do nothing in the other. */
+const requireScopeFilters = (query: {
+  readonly adAccountId?: string | undefined;
+  readonly origin?: string | undefined;
+  readonly scope: "organic" | "paid";
+}) => {
+  const misplaced = query.scope === "organic" ? query.adAccountId : query.origin;
+  if (misplaced === undefined) {
+    return Effect.void;
+  }
+
+  return Effect.fail(
+    new ApiBadRequestError({
+      error: {
+        code: "INVALID_REQUEST",
+        message:
+          query.scope === "organic"
+            ? "`adAccountId` only goes with `scope=paid`."
+            : "`origin` only goes with `scope=organic`.",
+        retryable: false,
+      },
+    }),
+  );
+};
 
 const parseCursorSeq = (raw: string | undefined): number => {
   if (raw === undefined || raw.trim().length === 0) {
@@ -2884,6 +2937,7 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:read",
             requiredCapability: "analytics:read",
           });
+          yield* requireDayRange(query);
           if (query.connectionId !== undefined && query.connectionId.length > 0) {
             const job = yield* store
               .getBackfillJob({
@@ -2908,11 +2962,9 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
           const limit = Math.min(100, Math.max(1, Math.trunc(query.limit ?? 50)));
           const page = yield* store
             .listAnalyticsSnapshots({
-              ...(query.connectionId !== undefined ? { connectionId: query.connectionId } : {}),
+              ...snapshotFilters({ ...query, platformOrNetwork: query.platform }),
               cursor: parseCursorSeq(query.cursor),
               limit,
-              ...(query.platform !== undefined ? { platformOrNetwork: query.platform } : {}),
-              ...(query.profileId !== undefined ? { profileId: query.profileId } : {}),
               scope: "organic_post",
               workspaceId,
             })
@@ -2943,14 +2995,13 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "workspace:read",
             requiredCapability: "analytics:read",
           });
+          yield* requireDayRange(query);
           const limit = Math.min(100, Math.max(1, Math.trunc(query.limit ?? 50)));
           const page = yield* store
             .listAnalyticsSnapshots({
-              ...(query.connectionId !== undefined ? { connectionId: query.connectionId } : {}),
+              ...snapshotFilters({ ...query, platformOrNetwork: query.platform }),
               cursor: parseCursorSeq(query.cursor),
               limit,
-              ...(query.platform !== undefined ? { platformOrNetwork: query.platform } : {}),
-              ...(query.profileId !== undefined ? { profileId: query.profileId } : {}),
               scope: "organic_account",
               workspaceId,
             })
@@ -2980,15 +3031,14 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
             requiredApiScope: "ads:read",
             requiredCapability: "ads:read",
           });
+          yield* requireDayRange(query);
 
           const limit = Math.min(100, Math.max(1, Math.trunc(query.limit ?? 50)));
           const page = yield* store
             .listAnalyticsSnapshots({
-              ...(query.adAccountId !== undefined ? { adAccountId: query.adAccountId } : {}),
+              ...snapshotFilters({ ...query, platformOrNetwork: query.network }),
               cursor: parseCursorSeq(query.cursor),
               limit,
-              ...(query.network !== undefined ? { platformOrNetwork: query.network } : {}),
-              ...(query.profileId !== undefined ? { profileId: query.profileId } : {}),
               scope: "paid_ad",
               workspaceId,
             })
@@ -3009,6 +3059,55 @@ export const PublicRestHandlersLive = HttpApiBuilder.group(
               nextCursor: page.nextCursor,
             },
             strictSeparationInvariant: "organic_and_paid_never_blended" as const,
+          };
+        }),
+      )
+      .handle("getAnalyticsTimeSeries", ({ query, request }) =>
+        Effect.gen(function* () {
+          const { workspaceId } = yield* requireWorkspace(request.headers, {
+            requiredApiScope: "workspace:read",
+            requiredCapability: "analytics:read",
+          });
+          if (query.scope === "paid") {
+            yield* requireWorkspace(request.headers, {
+              requiredApiScope: "ads:read",
+              requiredCapability: "ads:read",
+            });
+          }
+          yield* requireScopeFilters(query);
+          yield* requireDayRange({ from: query.from, maxDays: maxTimeSeriesDays, to: query.to });
+
+          const { from, scope, to } = query;
+          const organic =
+            scope === "organic"
+              ? yield* readOrganicTimeSeries(store, {
+                  from,
+                  origin: query.origin ?? "all",
+                  platform: query.platform,
+                  to,
+                  workspaceId,
+                }).pipe(orStoreUnavailable)
+              : null;
+          const paid =
+            scope === "paid"
+              ? yield* readPaidTimeSeries(store, {
+                  adAccountId: query.adAccountId,
+                  from,
+                  network: query.platform,
+                  to,
+                  workspaceId,
+                }).pipe(orStoreUnavailable)
+              : null;
+
+          return {
+            data: {
+              from,
+              organic,
+              paid,
+              scope,
+              strictSeparationInvariant: "organic_and_paid_never_blended" as const,
+              to,
+            },
           };
         }),
       )

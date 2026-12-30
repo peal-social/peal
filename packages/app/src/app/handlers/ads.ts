@@ -1,11 +1,24 @@
-import { currencyOffset, majorDecimalToMinorUnits } from "@peal/shared/Ads";
+import { describeAdChange } from "@peal/shared/Ads";
 import { formatMinorCurrency } from "@peal/ui/app";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { Command } from "effect/ui";
 import { resolveProposalBlocker } from "../../features/ads/AdProposalCheck.ts";
 import { validateAdAccountCapDrafts } from "../../features/ads/AdsView.ts";
+import {
+  boostAccountOf,
+  emptyBoostDraft,
+  evaluateBoostDraft,
+} from "../../features/ads/BoostDraft.ts";
 import { ANALYTICS_PAGE_SIZE, buildOrganicCsv } from "../../features/analytics/AnalyticsView.ts";
+import { boostBlockerOf } from "../../state/BoostTargets.ts";
 import { workspaceAddressOf } from "../../state/WorkspaceAddress.ts";
-import type { SampleChangeProposal, SampleWorkspace } from "../../state/WorkspaceData.ts";
+import type {
+  SampleChangeProposal,
+  SampleWorkspace,
+  WorkspaceSnapshot,
+} from "../../state/WorkspaceData.ts";
 import { captureAppEvent } from "../../telemetry/PostHogClient.ts";
 import {
   ApproveAdChangeCommand,
@@ -14,6 +27,7 @@ import {
   DisconnectAdAccountCommand,
   ProposeAdChangeCommand,
   RejectAdChangeCommand,
+  ResolveAdChangeOutcomeCommand,
   RollbackAdChangeCommand,
 } from "../AppCommands.ts";
 import {
@@ -23,10 +37,7 @@ import {
   updateActiveWorkspace,
 } from "../AppHelpers.ts";
 import type { AppMsg, AppUpdate } from "./shared.ts";
-import { AppMessage, isLiveMutating, mapRemoteAction, triggerCsvBlobDownload } from "./shared.ts";
-
-const defaultBoostDailyMinorUnits = (currency: string): number =>
-  majorDecimalToMinorUnits(currencyOffset(currency) === 1 ? 5000 : 50, currency);
+import { isLiveMutating, mapRemoteAction, triggerCsvBlobDownload } from "./shared.ts";
 
 type ValidatedAdAccountCapsResult =
   | {
@@ -86,7 +97,7 @@ const resolveValidatedAdAccountCaps = (
   if (draftError !== null || dailyResult === null || monthlyResult === null) {
     return {
       description:
-        "Both amounts must be 0 or more, and the daily cap can't be above the monthly ceiling.",
+        "Both amounts must be 0 or more, and the max daily budget can't be above the monthly ceiling.",
       ok: false,
       title: draftError ?? "Check the caps",
     };
@@ -158,6 +169,19 @@ const applyUpdatedAdAccountCaps = (
   return next;
 };
 
+/** Changes a proposal on the spot, where no server answers for it. */
+const updateProposal = (
+  snapshot: WorkspaceSnapshot,
+  proposalId: string,
+  change: Partial<Pick<SampleChangeProposal, "status" | "verificationNote">>,
+): WorkspaceSnapshot =>
+  updateActiveWorkspace(snapshot, (workspace) => ({
+    ...workspace,
+    changeProposals: workspace.changeProposals.map((proposal) =>
+      proposal.id === proposalId ? { ...proposal, ...change } : proposal,
+    ),
+  }));
+
 export const adsHandlers = {
   ApprovedAdProposal: (
     $: AppUpdate<"ApprovedAdProposal">,
@@ -196,32 +220,16 @@ export const adsHandlers = {
           expectedDailyBudgetCents: target.proposedDailyBudgetCents,
           proposalId,
           workspaceId: workspace.id,
-        }).pipe(
-          Command.map((result) =>
-            AppMessage.RemoteActionCompleted({
-              error: result.ok ? null : result.error,
-              ok: result.ok,
-              successMessage: result.ok ? "Change approved" : null,
-            }),
-          ),
-        ),
+        }).pipe(Command.map((result) => mapRemoteAction(result, "Change approved"))),
       );
     }
 
     return $.evolve({
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
-        ...workspace,
-        changeProposals: workspace.changeProposals.map((proposal) =>
-          proposal.id === proposalId
-            ? {
-                ...proposal,
-                status: "verified" as const,
-                verificationNote: "The ad network confirmed the change.",
-              }
-            : proposal,
-        ),
-      })),
+      snapshot: updateProposal($.model.snapshot, proposalId, {
+        status: "verified" as const,
+        verificationNote: "The ad network confirmed the change.",
+      }),
       toasts: appendToast($.model.toasts, seq, "Change approved and live", "success"),
     });
   },
@@ -267,6 +275,11 @@ export const adsHandlers = {
       analyticsVisibleCount: $.model.analyticsVisibleCount + ANALYTICS_PAGE_SIZE,
     }),
 
+  ChangedBoostDraft: (
+    $: AppUpdate<"ChangedBoostDraft">,
+    { field, value }: AppMsg<"ChangedBoostDraft">,
+  ) => $.evolve({ boostDraft: { ...$.model.boostDraft, [field]: value } }),
+
   ChangedChartRange: ($: AppUpdate<"ChangedChartRange">, { range }: AppMsg<"ChangedChartRange">) =>
     $.evolve({ chartRange: range, hoveredChartIndex: null }),
 
@@ -311,15 +324,7 @@ export const adsHandlers = {
           mode,
           monthlyCapCents: workspace.xMonthlyCapCents,
           workspaceId: workspace.id,
-        }).pipe(
-          Command.map((result) =>
-            AppMessage.RemoteActionCompleted({
-              error: result.ok ? null : result.error,
-              ok: result.ok,
-              successMessage: null,
-            }),
-          ),
-        ),
+        }).pipe(Command.map((result) => mapRemoteAction(result))),
       );
     }
 
@@ -338,9 +343,7 @@ export const adsHandlers = {
     }
 
     const seq = $.model.nextSeq;
-    const metaAccount = workspace.adAccounts.find(
-      (item) => item.network === "meta" && item.status !== "disconnected",
-    );
+    const metaAccount = boostAccountOf(workspace);
 
     if (metaAccount === undefined) {
       return $.evolve({
@@ -356,7 +359,8 @@ export const adsHandlers = {
       });
     }
 
-    if (metaAccount.currency === null) {
+    const { currency } = metaAccount;
+    if (currency === null) {
       return $.evolve({
         adsTab: "accounts" as const,
         boostPostId: null,
@@ -371,67 +375,71 @@ export const adsHandlers = {
       });
     }
 
-    const boostCurrency = metaAccount.currency;
-    const boostDailyMinor = defaultBoostDailyMinorUnits(boostCurrency);
-    const zeroBudgetLabel = `${formatMinorCurrency(0, boostCurrency)}/day`;
-    const dailyBudgetLabel = `${formatMinorCurrency(boostDailyMinor, boostCurrency)}/day`;
-    const proposedValueLabel = `Boost: ${post.title}`;
-    const rationaleText = `Boost organic post "${post.title}" at ${dailyBudgetLabel} within workspace Meta Ads spend ceilings.`;
+    const { maybePlan } = evaluateBoostDraft($.model.boostDraft, {
+      account: { ...metaAccount, currency },
+      nowMs: Effect.runSync(Clock.currentTimeMillis),
+      post,
+    });
+    if (Option.isNone(maybePlan)) {
+      return $.evolve({
+        nextSeq: seq + 1,
+        toasts: appendToast(
+          $.model.toasts,
+          seq,
+          "Check the boost",
+          "warning",
+          boostBlockerOf(post.publishedMetaTargets) ?? "Some of the details need fixing.",
+        ),
+      });
+    }
+
+    const { dailyBudgetCents, spec, specJson, targetRef } = maybePlan.value;
+    const dailyBudgetLabel = `${formatMinorCurrency(dailyBudgetCents, currency)}/day`;
+    const days = spec.durationDays === 1 ? "1 day" : `${String(spec.durationDays)} days`;
+    const change = {
+      adAccountId: metaAccount.id,
+      campaignId: null,
+      currentValue: "None",
+      // A boost starts paused, so nothing is spent until an owner resumes it.
+      estimatedDailySpendDeltaCents: 0,
+      field: "boostDailyBudgetUsd",
+      kind: "boostOrganicPost" as const,
+      linkedPostId: post.id,
+      network: "meta" as const,
+      proposedDailyBudgetCents: dailyBudgetCents,
+      proposedValue: spec.campaignName,
+      rationale: `Boost "${post.title}" at ${dailyBudgetLabel} for ${days}.`,
+      targetRef,
+    };
+    const closed = {
+      adsTab: "queue" as const,
+      boostDraft: emptyBoostDraft,
+      boostPostId: null,
+      nextSeq: seq + 1,
+    };
 
     captureAppEvent("ad_change_proposed", { kind: "boostPost" });
 
     if (isLiveMutating($.model)) {
-      return $.evolve({ adsTab: "queue" as const, boostPostId: null, nextSeq: seq + 1 }).run(
-        ProposeAdChangeCommand.make({
-          adAccountId: metaAccount.id,
-          campaignId: null,
-          currentValue: zeroBudgetLabel,
-          estimatedDailySpendDeltaCents: boostDailyMinor,
-          field: "boostDailyBudgetUsd",
-          kind: "boostOrganicPost",
-          linkedPostId: post.id,
-          network: "meta",
-          proposedDailyBudgetCents: boostDailyMinor,
-          proposedValue: proposedValueLabel,
-          rationale: rationaleText,
-          targetRef: `adset_boost_${post.id}`,
-          workspaceId: workspace.id,
-        }).pipe(
-          Command.map((result) =>
-            AppMessage.RemoteActionCompleted({
-              error: result.ok ? null : result.error,
-              ok: result.ok,
-              successMessage: result.ok ? "Boost sent for approval" : null,
-            }),
-          ),
+      return $.evolve(closed).run(
+        ProposeAdChangeCommand.make({ ...change, specJson, workspaceId: workspace.id }).pipe(
+          Command.map((result) => mapRemoteAction(result, "Boost sent for approval")),
         ),
       );
     }
 
     const proposal: SampleChangeProposal = {
-      adAccountId: metaAccount.id,
-      campaignId: null,
-      currentValue: zeroBudgetLabel,
-      estimatedDailySpendDeltaCents: boostDailyMinor,
-      field: "boostDailyBudgetUsd",
+      ...change,
+      ...describeAdChange({ ...change, currency, specJson }),
       id: `prop_boost_${String(seq)}`,
-      kind: "boostOrganicPost",
-      linkedPostId: post.id,
-      network: "meta",
       proposedByKind: "member",
       proposedByLabel: `${$.model.snapshot.account.name} (Owner)`,
-      proposedDailyBudgetCents: boostDailyMinor,
-      proposedValue: proposedValueLabel,
-      rationale: rationaleText,
       status: "pendingApproval",
-      targetRef: `adset_boost_${post.id}`,
       verificationNote: null,
     };
 
     return $.evolve({
-      adsTab: "queue" as const,
-      boostPostId: null,
-      nextSeq: seq + 1,
+      ...closed,
       snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
         ...workspace,
         changeProposals: [proposal, ...workspace.changeProposals],
@@ -461,22 +469,15 @@ export const adsHandlers = {
         DisconnectAdAccountCommand.make({
           adAccountId: accountId,
           workspaceId: workspace.id,
-        }).pipe(
-          Command.map((result) =>
-            AppMessage.RemoteActionCompleted({
-              error: result.ok ? null : result.error,
-              ok: result.ok,
-              successMessage: null,
-            }),
-          ),
-        ),
+        }).pipe(Command.map((result) => mapRemoteAction(result))),
       );
     }
 
     return next;
   },
 
-  DismissedBoostPrompt: ($: AppUpdate<"DismissedBoostPrompt">) => $.evolve({ boostPostId: null }),
+  DismissedBoostPrompt: ($: AppUpdate<"DismissedBoostPrompt">) =>
+    $.evolve({ boostDraft: emptyBoostDraft, boostPostId: null }),
 
   DownloadedAnalyticsCsv: ($: AppUpdate<"DownloadedAnalyticsCsv">) => {
     const workspace = activeWorkspaceOf($.model.snapshot);
@@ -507,6 +508,7 @@ export const adsHandlers = {
 
     return $.evolve({
       adsTab: "overview" as const,
+      boostDraft: emptyBoostDraft,
       boostPostId: postId,
       commandPaletteOpen: false,
       openRowMenuId: null,
@@ -526,12 +528,7 @@ export const adsHandlers = {
 
     const next = $.evolve({
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
-        ...workspace,
-        changeProposals: workspace.changeProposals.map((proposal) =>
-          proposal.id === proposalId ? { ...proposal, status: "rejected" as const } : proposal,
-        ),
-      })),
+      snapshot: updateProposal($.model.snapshot, proposalId, { status: "rejected" as const }),
       toasts: appendToast($.model.toasts, seq, "Change rejected", "info"),
     });
 
@@ -541,20 +538,52 @@ export const adsHandlers = {
           proposalId,
           reason: "Rejected by an owner",
           workspaceId: workspace.id,
-        }).pipe(
-          Command.map((result) =>
-            AppMessage.RemoteActionCompleted({
-              error: result.ok ? null : result.error,
-              ok: result.ok,
-              successMessage: null,
-            }),
-          ),
-        ),
+        }).pipe(Command.map((result) => mapRemoteAction(result))),
       );
     }
 
     return next;
   },
+
+  ResolvedAdOutcome: (
+    $: AppUpdate<"ResolvedAdOutcome">,
+    { outcome, proposalId }: AppMsg<"ResolvedAdOutcome">,
+  ) => {
+    const seq = $.model.nextSeq;
+    const workspace = activeWorkspaceOf($.model.snapshot);
+    const target = workspace.changeProposals.find((proposal) => proposal.id === proposalId);
+    if (target?.status !== "outcomeUnknown") {
+      return $.model;
+    }
+
+    const successTitle =
+      outcome === "applied" ? "Change marked as applied" : "Change marked as not applied";
+    if (isLiveMutating($.model)) {
+      return $.evolve({ nextSeq: seq + 1 }).run(
+        ResolveAdChangeOutcomeCommand.make({
+          outcome,
+          proposalId,
+          workspaceId: workspace.id,
+        }).pipe(Command.map((result) => mapRemoteAction(result, successTitle))),
+      );
+    }
+
+    const status = outcome === "applied" ? ("verified" as const) : ("failed" as const);
+
+    return $.evolve({
+      nextSeq: seq + 1,
+      snapshot: updateProposal($.model.snapshot, proposalId, { status }),
+      toasts: appendToast($.model.toasts, seq, successTitle, "info"),
+    });
+  },
+
+  ResolvedAnalyticsTrend: (
+    $: AppUpdate<"ResolvedAnalyticsTrend">,
+    { outcome, request }: AppMsg<"ResolvedAnalyticsTrend">,
+  ) => $.evolve({ analyticsTrend: { outcome, request }, hoveredChartIndex: null }),
+
+  RetriedAnalyticsTrend: ($: AppUpdate<"RetriedAnalyticsTrend">) =>
+    $.evolve({ trendAttempt: $.model.trendAttempt + 1 }),
 
   RolledBackAdProposal: (
     $: AppUpdate<"RolledBackAdProposal">,
@@ -574,32 +603,16 @@ export const adsHandlers = {
               adAccountId: target.adAccountId,
               proposalId,
               workspaceId: workspace.id,
-            }).pipe(
-              Command.map((result) =>
-                AppMessage.RemoteActionCompleted({
-                  error: result.ok ? null : result.error,
-                  ok: result.ok,
-                  successMessage: result.ok ? "Rollback started" : null,
-                }),
-              ),
-            ),
+            }).pipe(Command.map((result) => mapRemoteAction(result, "Rollback started"))),
           );
     }
 
     return $.evolve({
       nextSeq: seq + 1,
-      snapshot: updateActiveWorkspace($.model.snapshot, (workspace) => ({
-        ...workspace,
-        changeProposals: workspace.changeProposals.map((proposal) =>
-          proposal.id === proposalId
-            ? {
-                ...proposal,
-                status: "rolledBack" as const,
-                verificationNote: "The campaign is back to how it was before the change.",
-              }
-            : proposal,
-        ),
-      })),
+      snapshot: updateProposal($.model.snapshot, proposalId, {
+        status: "rolledBack" as const,
+        verificationNote: "The campaign is back to how it was before the change.",
+      }),
       toasts: appendToast($.model.toasts, seq, "Change rolled back", "info"),
     });
   },
@@ -684,15 +697,7 @@ export const adsHandlers = {
           enableWrites,
           monthlySpendCeilingCents: account.monthlySpendCeilingCents,
           workspaceId: workspace.id,
-        }).pipe(
-          Command.map((result) =>
-            AppMessage.RemoteActionCompleted({
-              error: result.ok ? null : result.error,
-              ok: result.ok,
-              successMessage: null,
-            }),
-          ),
-        ),
+        }).pipe(Command.map((result) => mapRemoteAction(result))),
       );
     }
 

@@ -69,6 +69,8 @@ const renderCard = (shown: SampleChangeProposal, shownAccount = account) => {
         onDismissBoostPrompt: ProbeMessage.Noop(),
         onHoverChartPoint: () => ProbeMessage.Noop(),
         onRejectProposal: () => ProbeMessage.Noop(),
+        onChangeBoostDraft: () => ProbeMessage.Noop(),
+        onResolveOutcome: () => ProbeMessage.Noop(),
         onRollbackProposal: () => ProbeMessage.Noop(),
         onSelectChartRange: () => ProbeMessage.Noop(),
         onSelectMetric: () => ProbeMessage.Noop(),
@@ -135,15 +137,82 @@ describe("ad proposal card", () => {
     }),
   );
 
-  it.effect("blocks a lower budget that is still above the daily cap", () =>
+  it.effect("blocks a lower budget that is still above the max daily budget", () =>
     Effect.gen(function* () {
       const html = yield* renderCard(
         { ...proposal, currentDailyBudgetCents: 30_000, proposedDailyBudgetCents: 20_000 },
         { ...account, dailyBudgetCapCents: 10_000 },
       );
 
-      assert.include(html, "daily cap of $100");
+      assert.include(html, "max daily budget of $100");
       assert.include(html, 'aria-disabled="true"');
+    }),
+  );
+});
+
+describe("what became of an ad change", () => {
+  it.effect("says why it failed, in the ad network's words", () =>
+    Effect.gen(function* () {
+      const html = yield* renderCard({
+        ...proposal,
+        failureReason: "Budget below the minimum",
+        status: "failed",
+      });
+      assert.include(html, "Budget below the minimum");
+      assert.include(html, "This change didn't go through");
+    }),
+  );
+
+  it.effect("keeps a failed rollback apart from a change that failed", () =>
+    Effect.gen(function* () {
+      const html = yield* renderCard({
+        ...proposal,
+        lastRollbackError: "Session expired",
+        status: "verified",
+      });
+      assert.include(html, "The last rollback failed");
+      assert.include(html, "Session expired");
+      assert.include(html, "The change is still live.");
+      assert.notInclude(html, "This change didn't go through");
+    }),
+  );
+
+  it.effect("asks an owner only when nobody knows whether it ran", () =>
+    Effect.gen(function* () {
+      const unknown = yield* renderCard({
+        ...proposal,
+        failureReason: "The connection dropped",
+        status: "outcomeUnknown",
+      });
+      assert.include(unknown, "Resolve outcome");
+      assert.include(unknown, "The connection dropped");
+      assert.include(unknown, "It wasn't applied");
+
+      const verified = yield* renderCard({ ...proposal, status: "verified" });
+      assert.notInclude(verified, "Resolve outcome");
+    }),
+  );
+
+  it.effect("shows the server's spend figure, and says when there is none", () =>
+    Effect.gen(function* () {
+      const { estimatedDailySpendDeltaCents: _delta, ...unread } = proposal;
+      const known = yield* renderCard(proposal);
+      const notRead = yield* renderCard(unread);
+      const paused = yield* renderCard({
+        ...proposal,
+        estimatedDailySpendDeltaCents: 0,
+        kind: "boostOrganicPost",
+      });
+      assert.include(known, "+$100/day");
+      assert.include(notRead, "Not confirmed yet");
+      assert.include(paused, "None until you resume it");
+    }),
+  );
+
+  it.effect("names the campaign as the ad network does", () =>
+    Effect.gen(function* () {
+      const html = yield* renderCard({ ...proposal, targetName: "Winter Sale" });
+      assert.include(html, "Winter Sale (camp_running)");
     }),
   );
 });
@@ -168,7 +237,14 @@ describe("ad proposal proposer", () => {
     ],
     members: [{ email: "e@peal.example", id: "usr_ed", name: "Edda", role: "editor" }],
   };
-  const { proposedByKind: _kind, ...withoutProposer } = proposal;
+  const {
+    estimatedDailySpendDeltaCents: _delta,
+    proposedByKind: _kind,
+    failureReason: _reason,
+    lastRollbackError: _rollbackError,
+    targetName: _targetName,
+    ...withoutProposer
+  } = proposal;
   type Row = Parameters<typeof applyAdsViewData>[2]["proposals"][string];
   const mapProposer = (
     who: Pick<Row, "proposedByCredentialId" | "proposedByKind" | "proposedByUserId">,

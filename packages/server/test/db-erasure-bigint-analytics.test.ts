@@ -143,6 +143,7 @@ interface FakeSnapshotRow {
   readonly platform_or_network: string;
   readonly profile_id: string | null;
   readonly scope: string;
+  readonly snapshot_date: string;
   readonly synced_at: string;
   readonly workspace_id: string;
 }
@@ -792,6 +793,7 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
                     platform_or_network: Schema.String,
                     profile_id: Schema.NullOr(Schema.String),
                     scope: Schema.String,
+                    snapshot_date: Schema.String,
                     synced_at: Schema.String,
                   }),
                 ),
@@ -809,6 +811,7 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
                 platform_or_network: item.platform_or_network,
                 profile_id: item.profile_id,
                 scope: item.scope,
+                snapshot_date: item.snapshot_date,
                 synced_at: item.synced_at,
                 workspace_id: workspaceId,
               };

@@ -7,10 +7,13 @@ import {
 } from "@peal/shared/Ads";
 import {
   AnalyticsDeltaPage,
+  AnalyticsScope,
   OrganicAccountMetricSnapshot,
   OrganicPostMetricSnapshot,
   PaidAdDailyMetric,
 } from "@peal/shared/Analytics";
+import { AnalyticsTimeSeries } from "@peal/shared/AnalyticsTimeSeries";
+import { CalendarDay } from "@peal/shared/CalendarDay";
 import { ApiErrorBody } from "@peal/shared/Errors";
 import {
   CredentialsMode,
@@ -506,6 +509,12 @@ export const PaidAdsAnalyticsResponse = Schema.Struct({
   identifier: "PaidAdsAnalyticsResponse",
 });
 
+export const TimeSeriesOrigin = Schema.Literals(["all", "peal", "native"]).annotate({
+  description:
+    "Which posts to count: those that went out through Peal, those made elsewhere, or both.",
+  identifier: "TimeSeriesOrigin",
+});
+
 export const UsageSummaryDto = Schema.Struct({
   accountsConnected: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   dlqCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -826,9 +835,11 @@ export const PublicRestGroup = /*#__PURE__*/ HttpApiGroup.make("rest")
       query: {
         connectionId: Schema.optional(Schema.String),
         cursor: Schema.optional(Schema.String),
+        from: Schema.optional(CalendarDay),
         limit: Schema.optional(Schema.FiniteFromString),
         platform: Schema.optional(Schema.String),
         profileId: Schema.optional(Schema.String),
+        to: Schema.optional(CalendarDay),
       },
       success: [OrganicPostsAnalyticsReadyResponse, AnalyticsBackfillPendingResponse],
     }),
@@ -839,9 +850,11 @@ export const PublicRestGroup = /*#__PURE__*/ HttpApiGroup.make("rest")
       query: {
         connectionId: Schema.optional(Schema.String),
         cursor: Schema.optional(Schema.String),
+        from: Schema.optional(CalendarDay),
         limit: Schema.optional(Schema.FiniteFromString),
         platform: Schema.optional(Schema.String),
         profileId: Schema.optional(Schema.String),
+        to: Schema.optional(CalendarDay),
       },
       success: OrganicAccountsAnalyticsResponse,
     }),
@@ -852,11 +865,27 @@ export const PublicRestGroup = /*#__PURE__*/ HttpApiGroup.make("rest")
       query: {
         adAccountId: Schema.optional(Schema.String),
         cursor: Schema.optional(Schema.String),
+        from: Schema.optional(CalendarDay),
         limit: Schema.optional(Schema.FiniteFromString),
         network: Schema.optional(Schema.String),
         profileId: Schema.optional(Schema.String),
+        to: Schema.optional(CalendarDay),
       },
       success: PaidAdsAnalyticsResponse,
+    }),
+  )
+  .add(
+    HttpApiEndpoint.get("getAnalyticsTimeSeries", "/analytics/timeseries", {
+      error: CommonApiErrors,
+      query: {
+        adAccountId: Schema.optional(Schema.String),
+        from: CalendarDay,
+        origin: Schema.optional(TimeSeriesOrigin),
+        platform: Schema.optional(Schema.String),
+        scope: AnalyticsScope,
+        to: CalendarDay,
+      },
+      success: Schema.Struct({ data: AnalyticsTimeSeries }),
     }),
   )
   .add(

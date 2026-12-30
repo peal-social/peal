@@ -4,6 +4,8 @@ seoTitle: "Social analytics, refresh cadence, and CSV export"
 description: See how posts perform across networks, understand missing numbers, and export your data.
 sources:
   - "packages/app/src/features/analytics/*.ts"
+  - packages/app/src/state/AnalyticsTrend.ts
+  - packages/shared/src/AnalyticsTimeSeries.ts
   - packages/server/src/workers/MetricsSyncWorker.ts
   - packages/server/src/workers/SocialAccountPollingCadence.ts
   - packages/server/src/workers/DomainAnalyticsRetention.ts
@@ -16,6 +18,14 @@ sources:
   height={800}
   alt="The Analytics page, with impressions, engagements, views, a trend chart, and YouTube metrics in their own card"
 />
+
+Each post shows the start of its text, the day it went out, and a link to it when the network gives one.
+
+## Read the daily trend
+
+The chart shows what your posts gained each day, with Peal posts next to native ones. Choose 7, 14, or 30 days, and select a metric above the chart to switch to it. It appears once Peal has two days of numbers.
+
+Networks report totals, so Peal works out a day's gain from the numbers it read before. A post that was already online when you connected the account starts counting the day after. The line has a gap on a day without a number to show.
 
 ## How fresh the numbers are
 
@@ -36,7 +46,7 @@ Networks also limit how long an app may store these numbers. Peal deletes daily 
 
 ## When a number is missing
 
-Networks don't all share the same stats. Bluesky doesn't report views, for instance. [The API](/docs/developers/sync-analytics) returns `null` for those, and `0` only when nobody did it. The **Analytics** page and its CSV export show both as `0`.
+Networks don't all share the same stats. Bluesky doesn't report views, for instance. The **Analytics** page shows a dash (—) for those and the CSV export leaves the cell empty, while [the API](/docs/developers/sync-analytics) returns `null`. A `0` always means nobody did it.
 
 X stats are off by default because X charges for them. [Turn on X analytics](/docs/guides/x-links-and-costs#x-analytics)
 
@@ -44,7 +54,7 @@ X stats are off by default because X charges for them. [Turn on X analytics](/do
 
 Ad results live in **Ads**, never in these totals. Adding the two together would count some people twice and make your posts look better than they are.
 
-When you have YouTube alongside other networks, YouTube Data API v3 metrics (views, likes, comments, shares, and video count) are shown in their own card and excluded from the combined non-YouTube summary totals.
+When you have YouTube alongside other networks, YouTube Data API v3 metrics (views, likes, comments, shares, and video count) are shown in their own card and excluded from the combined non-YouTube summary totals and the daily trend.
 
 ## Export
 

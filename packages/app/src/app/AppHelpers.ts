@@ -296,6 +296,21 @@ export const copyTextSafely = (text: string): void => {
   }
 };
 
+/** Copies text and says whether the browser let it. Some refuse once the click is a while ago. */
+export const copyTextReporting = async (text: string): Promise<boolean> => {
+  if (!("navigator" in globalThis) || !("clipboard" in globalThis.navigator)) {
+    return false;
+  }
+
+  try {
+    await globalThis.navigator.clipboard.writeText(text);
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /** The ID of the toast added at this step. */
 export const toastIdOf = (seq: number): string => `toast_${String(seq)}`;
 
