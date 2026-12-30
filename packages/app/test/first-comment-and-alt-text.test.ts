@@ -860,6 +860,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           .expect(
             Locator.text(
               "First comment: Full benchmark PDF & methodology notes in the comments below.",
+              { exact: false },
             ),
           )
           .toBeAbsent();
@@ -2640,10 +2641,11 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           .expect(
             Locator.text(
               "YouTube comments aren't available yet. Your video will publish without one.",
+              { exact: false },
             ),
           )
           .toBeAbsent();
-        ytOnlyOffScene.expect(Locator.text("Saved YouTube comment")).toBeAbsent();
+        ytOnlyOffScene.expect(Locator.text("Saved YouTube comment", { exact: false })).toBeAbsent();
 
         // 3. Flag OFF + YouTube + LinkedIn: First comment field + note shown; LinkedIn preview shows comment, YouTube preview omits it
         const ytLiLinkedInPreviewScene = yield* HtmlScene.make(
@@ -2685,7 +2687,9 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
             ),
           )
           .toExist();
-        ytLiYouTubePreviewScene.expect(Locator.text("Shared launch link")).toBeAbsent();
+        ytLiYouTubePreviewScene
+          .expect(Locator.text("Shared launch link", { exact: false }))
+          .toBeAbsent();
 
         // 4. Flag OFF + YouTube-only draft with differing targetFirstComments:
         // hides First comment field, hides First comments per account box, and keeps draft targets untouched
@@ -2719,9 +2723,11 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         ytOnlyPerTargetOffScene
           .expect(HtmlLocator.role("textbox", { name: "First comment" }))
           .toBeAbsent();
-        ytOnlyPerTargetOffScene.expect(Locator.text("First comments per account")).toBeAbsent();
-        ytOnlyPerTargetOffScene.expect(Locator.text("YT A comment")).toBeAbsent();
-        ytOnlyPerTargetOffScene.expect(Locator.text("YT B comment")).toBeAbsent();
+        ytOnlyPerTargetOffScene
+          .expect(Locator.text("First comments per account", { exact: false }))
+          .toBeAbsent();
+        ytOnlyPerTargetOffScene.expect(Locator.text("YT A comment", { exact: false })).toBeAbsent();
+        ytOnlyPerTargetOffScene.expect(Locator.text("YT B comment", { exact: false })).toBeAbsent();
 
         // 5. Flag OFF + LinkedIn + YouTube draft with differing targetFirstComments:
         // displays LinkedIn comment and note, omits YouTube comment line from editor and preview
@@ -2760,10 +2766,10 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           )
           .toExist();
         liYtPerTargetLinkedInScene
-          .expect(Locator.text("First comment: LinkedIn target comment"))
+          .expect(Locator.text("First comment: LinkedIn target comment", { exact: false }))
           .toHaveCount(2);
         liYtPerTargetLinkedInScene
-          .expect(Locator.text("YouTube hidden target comment"))
+          .expect(Locator.text("YouTube hidden target comment", { exact: false }))
           .toBeAbsent();
 
         const liYtPerTargetYouTubeScene = yield* HtmlScene.make(
@@ -2783,10 +2789,10 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         );
         // Only the left-column First comments per account summary shows LinkedIn's comment; YouTube preview omits it
         liYtPerTargetYouTubeScene
-          .expect(Locator.text("First comment: LinkedIn target comment"))
+          .expect(Locator.text("First comment: LinkedIn target comment", { exact: false }))
           .toHaveCount(1);
         liYtPerTargetYouTubeScene
-          .expect(Locator.text("YouTube hidden target comment"))
+          .expect(Locator.text("YouTube hidden target comment", { exact: false }))
           .toBeAbsent();
 
         // 5b. Flag OFF + LinkedIn + YouTube differing targetFirstComments after deselecting YouTube:
@@ -2807,10 +2813,10 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           {},
         );
         liDeselectedYtPerTargetOffScene
-          .expect(Locator.text("First comment: LinkedIn target comment"))
+          .expect(Locator.text("First comment: LinkedIn target comment", { exact: false }))
           .toHaveCount(2);
         liDeselectedYtPerTargetOffScene
-          .expect(Locator.text("YouTube hidden target comment"))
+          .expect(Locator.text("YouTube hidden target comment", { exact: false }))
           .toBeAbsent();
 
         // 5c. Flag OFF + X + YouTube with a shared firstComment:
@@ -2828,8 +2834,12 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
         xYtSharedOffScene
           .expect(HtmlLocator.role("textbox", { name: "First comment" }))
           .toBeAbsent();
-        xYtSharedOffScene.expect(Locator.text("First comments per account")).toBeAbsent();
-        xYtSharedOffScene.expect(Locator.text("YouTube shared comment")).toBeAbsent();
+        xYtSharedOffScene
+          .expect(Locator.text("First comments per account", { exact: false }))
+          .toBeAbsent();
+        xYtSharedOffScene
+          .expect(Locator.text("YouTube shared comment", { exact: false }))
+          .toBeAbsent();
 
         // 6. Flag OFF + X-only draft with a leftover shared firstComment (no YouTube selected):
         // preserves main behavior and still displays the saved comment box
@@ -2869,6 +2879,7 @@ describe("Composer firstComment and media altTextByMediaId RPC wire & hydration"
           .expect(
             Locator.text(
               "YouTube comments aren't available yet. Your video will publish without one.",
+              { exact: false },
             ),
           )
           .toBeAbsent();

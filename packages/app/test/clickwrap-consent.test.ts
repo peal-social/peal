@@ -68,7 +68,7 @@ describe("Affirmative clickwrap consent on signup and pre-checkout", () => {
         });
 
         // No passive browsewrap copy; unchecked checkbox with canonical legal links.
-        scene.expect(Locator.text("By using Peal, you agree")).toBeAbsent();
+        scene.expect(Locator.text("By using Peal, you agree", { exact: false })).toBeAbsent();
         scene
           .expect(HtmlLocator.role("link", { name: "Terms of Service" }))
           .toHaveAttribute("href", "https://peal.social/legal/terms-of-service");
@@ -85,14 +85,14 @@ describe("Affirmative clickwrap consent on signup and pre-checkout", () => {
         // Attempt OAuth Google signup while unchecked -> blocked with inline alert (no command sent).
         scene.click(HtmlLocator.role("button", { name: "Sign up with Google" }));
         scene.expect(alertLocator).toExist();
-        scene.expect(Locator.text("Accept the Terms of Service")).toExist();
+        scene.expect(Locator.text("Accept the Terms of Service", { exact: false })).toExist();
 
         // Attempt email signup while unchecked -> blocked with inline alert (no command sent).
         scene.type(HtmlLocator.label("Full name"), "Maya Lin");
         scene.type(HtmlLocator.label("Email"), "maya@northstar.example");
         scene.type(HtmlLocator.label("Password"), "SyntheticPassword!1");
         scene.click(HtmlLocator.role("button", { name: "Create account" }));
-        scene.expect(Locator.text("Accept the Terms of Service")).toExist();
+        scene.expect(Locator.text("Accept the Terms of Service", { exact: false })).toExist();
 
         // Tick checkbox -> clears error and allows OAuth and email signup submission.
         scene.click(termsCheckbox);
@@ -152,7 +152,9 @@ describe("Affirmative clickwrap consent on signup and pre-checkout", () => {
           workspaces: [],
         });
 
-        cloudScene.expect(Locator.text("By continuing, you agree to our")).toExist();
+        cloudScene
+          .expect(Locator.text("By continuing, you agree to our", { exact: false }))
+          .toExist();
         cloudScene
           .expect(HtmlLocator.role("link", { name: "Terms of Service" }))
           .toHaveAttribute("href", "https://peal.social/legal/terms-of-service");
@@ -174,7 +176,9 @@ describe("Affirmative clickwrap consent on signup and pre-checkout", () => {
           workspaces: [],
         });
 
-        selfHostedScene.expect(Locator.text("By continuing, you agree to our")).toBeAbsent();
+        selfHostedScene
+          .expect(Locator.text("By continuing, you agree to our", { exact: false }))
+          .toBeAbsent();
       }).pipe(Effect.scoped),
   );
 
@@ -208,7 +212,7 @@ describe("Affirmative clickwrap consent on signup and pre-checkout", () => {
             }),
           )
           .toBeAbsent();
-        scene.expect(Locator.text("By using Peal, you agree")).toBeAbsent();
+        scene.expect(Locator.text("By using Peal, you agree", { exact: false })).toBeAbsent();
 
         scene.type(HtmlLocator.label("Full name"), "Alex Selfhost");
         scene.type(HtmlLocator.label("Email"), "alex@selfhost.example");
@@ -281,12 +285,14 @@ describe("Affirmative clickwrap consent on signup and pre-checkout", () => {
         scene.click(HtmlLocator.role("button", { name: "Switch to Pro" }));
 
         scene.expect(Locator.text("Subscribe to Pro")).toExist();
-        scene.expect(Locator.text("$29/month USD")).toExist();
-        scene.expect(Locator.text("Sold through Link, LLC")).toExist();
-        scene.expect(Locator.text("Monthly auto-renewal")).toExist();
-        scene.expect(Locator.text("Cancel anytime online")).toExist();
-        scene.expect(Locator.text("14-day consumer right of withdrawal")).toExist();
-        scene.expect(Locator.text("does not waive this right")).toExist();
+        scene.expect(Locator.text("$29/month USD", { exact: false })).toExist();
+        scene.expect(Locator.text("Sold through Link, LLC", { exact: false })).toExist();
+        scene.expect(Locator.text("Monthly auto-renewal", { exact: false })).toExist();
+        scene.expect(Locator.text("Cancel anytime online", { exact: false })).toExist();
+        scene
+          .expect(Locator.text("14-day consumer right of withdrawal", { exact: false }))
+          .toExist();
+        scene.expect(Locator.text("does not waive this right", { exact: false })).toExist();
         const checkoutDialog = HtmlLocator.role("dialog", { name: "Subscribe to Pro" });
         const inCheckoutDialog = (child: Locator.Locator): Locator.Locator =>
           Locator.make(`in(Subscribe to Pro, ${child.description})`, (root) =>
@@ -312,7 +318,7 @@ describe("Affirmative clickwrap consent on signup and pre-checkout", () => {
         scene.expect(continueBtn).toBeDisabled(false);
 
         scene.click(continueBtn);
-        scene.expect(Locator.text("Subscribe to Pro")).toBeAbsent();
+        scene.expect(Locator.text("Subscribe to Pro", { exact: false })).toBeAbsent();
 
         scene.resolve(
           StartBillingCheckoutCommand.make({

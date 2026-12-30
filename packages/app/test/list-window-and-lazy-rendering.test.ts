@@ -170,15 +170,15 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
         scene.expectLazyReused();
         scene.expect(Locator.text("Bulk Post 000")).toExist();
         scene.expect(Locator.text("Bulk Post 049")).toExist();
-        scene.expect(Locator.text("Bulk Post 050")).toBeAbsent();
-        scene.expect(Locator.text("Bulk Post 075")).toBeAbsent();
+        scene.expect(Locator.text("Bulk Post 050", { exact: false })).toBeAbsent();
+        scene.expect(Locator.text("Bulk Post 075", { exact: false })).toBeAbsent();
         scene.expect(HtmlLocator.role("button", { name: "Show more (50 of 120)" })).toExist();
 
         // Clicking Show more loads the next 50 posts, then the final 20.
         scene.click(HtmlLocator.role("button", { name: "Show more (50 of 120)" }));
         scene.expect(Locator.text("Bulk Post 075")).toExist();
         scene.expect(Locator.text("Bulk Post 099")).toExist();
-        scene.expect(Locator.text("Bulk Post 100")).toBeAbsent();
+        scene.expect(Locator.text("Bulk Post 100", { exact: false })).toBeAbsent();
         scene.expect(HtmlLocator.role("button", { name: "Show more (100 of 120)" })).toExist();
 
         scene.click(HtmlLocator.role("button", { name: "Show more (100 of 120)" }));
@@ -189,11 +189,11 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
         const searchBox = HtmlLocator.role("searchbox", { name: "Search posts" });
         scene.type(searchBox, "Bulk Post 115");
         scene.expect(Locator.text("Bulk Post 115")).toExist();
-        scene.expect(Locator.text("Bulk Post 000")).toBeAbsent();
+        scene.expect(Locator.text("Bulk Post 000", { exact: false })).toBeAbsent();
 
         scene.type(searchBox, "");
         scene.expect(Locator.text("Bulk Post 000")).toExist();
-        scene.expect(Locator.text("Bulk Post 115")).toBeAbsent();
+        scene.expect(Locator.text("Bulk Post 115", { exact: false })).toBeAbsent();
         scene.expect(HtmlLocator.role("button", { name: "Show more (50 of 120)" })).toExist();
 
         scene.click(HtmlLocator.role("button", { name: "Show more (50 of 120)" }));
@@ -233,7 +233,7 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
           }),
         );
         scene.expect(Locator.text("Second WS Bulk Post 000")).toExist();
-        scene.expect(Locator.text("Second WS Bulk Post 075")).toBeAbsent();
+        scene.expect(Locator.text("Second WS Bulk Post 075", { exact: false })).toBeAbsent();
         scene.expect(HtmlLocator.role("button", { name: "Show more (50 of 120)" })).toExist();
       }),
   );
@@ -416,18 +416,18 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
         // Initial grid shows 50 assets, hides asset-075.jpg.
         scene.expectLazyReused();
         scene.expect(Locator.text("asset-000.jpg")).toExist();
-        scene.expect(Locator.text("asset-075.jpg")).toBeAbsent();
+        scene.expect(Locator.text("asset-075.jpg", { exact: false })).toBeAbsent();
         scene.expect(HtmlLocator.role("button", { name: "Show more (50 of 80)" })).toExist();
 
         // Search finds asset-075.jpg immediately beyond the 50-item window.
         const searchBox = HtmlLocator.role("searchbox", { name: "Search media" });
         scene.type(searchBox, "asset-075");
         scene.expect(Locator.text("asset-075.jpg")).toExist();
-        scene.expect(Locator.text("asset-000.jpg")).toBeAbsent();
+        scene.expect(Locator.text("asset-000.jpg", { exact: false })).toBeAbsent();
 
         // Clearing search resets window back to 50; Show more expands to all 80.
         scene.type(searchBox, "");
-        scene.expect(Locator.text("asset-075.jpg")).toBeAbsent();
+        scene.expect(Locator.text("asset-075.jpg", { exact: false })).toBeAbsent();
         scene.click(HtmlLocator.role("button", { name: "Show more (50 of 80)" }));
         scene.expect(Locator.text("asset-075.jpg")).toExist();
         scene.expect(HtmlLocator.role("button", { name: /^Show more/u })).toBeAbsent();
@@ -485,7 +485,7 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
         // Attached asset #75 stays visible and marked Attached immediately while picker remains bounded.
         scene.expectLazyReused();
         scene.expect(Locator.text("asset-075.jpg")).toExist();
-        scene.expect(Locator.text("asset-070.jpg")).toBeAbsent();
+        scene.expect(Locator.text("asset-070.jpg", { exact: false })).toBeAbsent();
         scene.expect(HtmlLocator.role("button", { name: "Show more (51 of 80)" })).toExist();
 
         scene.click(HtmlLocator.role("button", { name: "Show more (51 of 80)" }));
@@ -508,7 +508,7 @@ describe("Bounded list windows and h.lazy rendering correctness", () => {
       scene.expectLazyReused();
       scene.expect(Locator.text("80k")).toExist();
       scene.expect(Locator.text("Analytics Row 000")).toExist();
-      scene.expect(Locator.text("Analytics Row 075")).toBeAbsent();
+      scene.expect(Locator.text("Analytics Row 075", { exact: false })).toBeAbsent();
       scene.expect(HtmlLocator.role("button", { name: "Show more (50 of 80)" })).toExist();
 
       scene.click(HtmlLocator.role("button", { name: "Show more (50 of 80)" }));

@@ -1374,7 +1374,9 @@ describe("PR-12: multi-workspace hydration, refresh/rollback safety, draft isola
                 workspaces: [samplePrimaryWorkspace()],
               });
               scene.loaded("persistedWorkspace", makeInitialWorkspaceSnapshot());
-              scene.expect(Locator.text("Peal couldn't load your workspace")).toBeAbsent();
+              scene
+                .expect(Locator.text("Peal couldn't load your workspace", { exact: false }))
+                .toBeAbsent();
             }),
           (origWindow) =>
             Effect.sync(() => {

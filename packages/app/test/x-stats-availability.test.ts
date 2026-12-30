@@ -61,7 +61,7 @@ const connectionsScene = (workspace: SampleWorkspace, serverBillingEnabled = tru
   );
 
 const xStats = HtmlLocator.role("menuitem", { name: /X stats/u });
-const reason = Locator.text("X stats need a paid plan or your own X app");
+const reason = Locator.text("X stats need a paid plan or your own X app", { exact: false });
 
 describe("X stats switch", () => {
   it.effect("can't be turned on where the plan has no X posts, and says why", () =>

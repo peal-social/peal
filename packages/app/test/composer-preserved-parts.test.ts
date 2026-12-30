@@ -1439,10 +1439,11 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
           .expect(
             Locator.text(
               "Part 4 contains a link, and X posts can't have links. Edit it through the API or MCP.",
+              { exact: false },
             ),
           )
           .toExist();
-        fivePartScene.expect(Locator.text("Remove links for X")).toBeAbsent();
+        fivePartScene.expect(Locator.text("Remove links for X", { exact: false })).toBeAbsent();
         fivePartScene
           .expect(HtmlLocator.role("button", { name: "Schedule" }))
           .toHaveAttribute("aria-disabled", "true");
@@ -1458,6 +1459,7 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
           .expect(
             Locator.text(
               "Part 3 contains a link, and X posts can't have links. Edit it through the API or MCP.",
+              { exact: false },
             ),
           )
           .toExist();
@@ -1475,9 +1477,9 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
           {},
         );
 
-        twoPartScene.expect(Locator.text("more parts are kept")).toBeAbsent();
-        twoPartScene.expect(Locator.text("more part is kept")).toBeAbsent();
-        twoPartScene.expect(Locator.text("has its own version")).toBeAbsent();
+        twoPartScene.expect(Locator.text("more parts are kept", { exact: false })).toBeAbsent();
+        twoPartScene.expect(Locator.text("more part is kept", { exact: false })).toBeAbsent();
+        twoPartScene.expect(Locator.text("has its own version", { exact: false })).toBeAbsent();
         twoPartScene.expect(HtmlLocator.role("textbox", { name: "Self-reply (2/2)" })).toExist();
       }),
   );
@@ -2211,7 +2213,7 @@ describe("PR 4C-B: composer preserved parts & per-platform versions", () => {
         {},
       );
       mixedScene.expect(Locator.text("South X")).toExist();
-      mixedScene.expect(Locator.text("North X")).toBeAbsent();
+      mixedScene.expect(Locator.text("North X", { exact: false })).toBeAbsent();
       mixedScene.expect(Locator.text("Own copy")).toExist();
 
       // x1 is not a target of this post at all.

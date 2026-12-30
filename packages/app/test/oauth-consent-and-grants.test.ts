@@ -191,7 +191,7 @@ describe("OAuth consent page", () => {
         scene.expect(HtmlLocator.label("Workspace")).toHaveValue("ws_a");
         scene.expect(allow).toBeDisabled(false);
         scene.expect(Locator.text("An app on this computer (127.0.0.1:33418)")).toExist();
-        scene.expect(Locator.text("Unverified name")).toBeAbsent();
+        scene.expect(Locator.text("Unverified name", { exact: false })).toBeAbsent();
       }),
     ),
   );
@@ -229,7 +229,7 @@ describe("OAuth consent page", () => {
           }),
           { accepted: false, error: "This request expired.", ok: false, redirected: false },
         );
-        scene.expect(Locator.text("This request expired.")).toHaveCount(1);
+        scene.expect(Locator.text("This request expired.", { exact: false })).toHaveCount(1);
         scene.expect(HtmlLocator.role("region", { name: "Notifications" })).toBeAbsent();
         scene.expect(allow).toBeDisabled(false);
       }),
@@ -254,7 +254,7 @@ describe("OAuth consent page", () => {
           }),
           { error: "This invitation expired.", ok: false, status: 409 },
         );
-        scene.expect(Locator.text("This invitation expired.")).toHaveCount(1);
+        scene.expect(Locator.text("This invitation expired.", { exact: false })).toHaveCount(1);
         scene.expect(HtmlLocator.role("region", { name: "Notifications" })).toBeAbsent();
       }),
     ),
@@ -356,7 +356,7 @@ describe("Connected apps in settings", () => {
           status: 404,
         });
         scene.expect(revokeA).toBeAbsent();
-        scene.expect(Locator.text("Connected app not found")).toBeAbsent();
+        scene.expect(Locator.text("Connected app not found", { exact: false })).toBeAbsent();
       }),
     ),
   );
@@ -607,18 +607,18 @@ describe("Connected apps in settings", () => {
             );
           }
           scene.expect(Locator.text(shown)).toExist();
-          scene.expect(Locator.text(absent)).toBeAbsent();
+          scene.expect(Locator.text(absent, { exact: false })).toBeAbsent();
           if (retry) {
             // The toast has the message and the only button. The page doesn't repeat them.
-            scene.expect(Locator.text(left)).toBeAbsent();
+            scene.expect(Locator.text(left, { exact: false })).toBeAbsent();
             scene.expect(Locator.text("Not available")).toExist();
             scene.expect(HtmlLocator.role("button", { name: "Try again" })).toHaveCount(1);
             // Closing the toast leaves neither a false empty state nor a dead end.
             scene.click(HtmlLocator.role("button", { name: "Dismiss notification" }));
-            scene.expect(Locator.text(shown)).toBeAbsent();
-            scene.expect(Locator.text(absent)).toBeAbsent();
+            scene.expect(Locator.text(shown, { exact: false })).toBeAbsent();
+            scene.expect(Locator.text(absent, { exact: false })).toBeAbsent();
             scene.expect(Locator.text(left)).toExist();
-            scene.expect(Locator.text("Not available")).toBeAbsent();
+            scene.expect(Locator.text("Not available", { exact: false })).toBeAbsent();
             scene.expect(HtmlLocator.role("button", { name: "Try again" })).toExist();
           } else {
             scene.expect(HtmlLocator.role("button", { name: "Try again" })).toBeAbsent();

@@ -65,7 +65,7 @@ describe("a draft with a deleted file", () => {
       const scene = yield* HtmlScene.make(ComposerWithDeletedFile, {});
       scene.expect(Locator.text("File not in this list")).toExist();
       scene.click(HtmlLocator.role("button", { name: /File not in this list/u }));
-      scene.expect(Locator.text("File not in this list")).toBeAbsent();
+      scene.expect(Locator.text("File not in this list", { exact: false })).toBeAbsent();
     }).pipe(Effect.scoped),
   );
 });

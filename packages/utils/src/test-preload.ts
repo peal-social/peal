@@ -1,7 +1,7 @@
 // Preload for `bun test` (bunfig.toml): keeps every test file's `vitest` and
 // `@effect/vitest` imports intact under Bun's native test runner, provides Web
 // Storage, and bridges the three small runtime
-// gaps between `@effect/vitest@4.2.0` and Bun 1.4.5-canary.20261203.1's
+// gaps between `@effect/vitest@4.2.2` and Bun 1.4.5-canary.20261203.1's
 // built-in `vitest` module (`assert` export, `it.each` proxy binding, and
 // `beforeAll` / anonymous `layer()` wrappers).
 import { afterAll } from "bun:test";
@@ -476,6 +476,58 @@ const effectVitestIndexPattern = /@effect\/vitest\/dist\/index\.js$/u;
 const effectVitestInternalPattern =
   /@effect\/vitest\/dist\/internal\/internal\.js$/u;
 
+const EFFECT_VITEST_PATCHES: readonly (readonly [
+  anchor: string,
+  replacement: string,
+])[] = [
+  [
+    "const settle = (ctx, exit) => {",
+    "const settle = (ctx, exit) => { if (!ctx?.signal) return exit.then(getOrThrow);",
+  ],
+  // Bun passes hooks no test context, so the cleanup itself reports what fails in it.
+  [
+    "reportOnTestFinished(ctx, () => close().then(exit => exitErrors(exit)));\n  return () => close().then(constVoid);",
+    "return () => close().then(getOrThrow);",
+  ],
+  [
+    "return Reflect.get(target, property, receiver);",
+    "const val = Reflect.get(target, property, target); return typeof val === 'function' ? val.bind(target) : val;",
+  ],
+  [
+    'const withFixturesOf = (source, f) => Object.defineProperty(f, "toString", {\n  value: () => source.toString()\n});',
+    "const withFixturesOf = (_source, f) => f;",
+  ],
+  [
+    "const runHook = (fn, run) => withFixturesOf(fn, (...args) => {",
+    "const runHook = (fn, run) => withFixturesOf(fn, () => { const args = [];",
+  ],
+  [
+    "withFixturesOf(self, ctx => run(ctx, [ctx], self))",
+    "withFixturesOf(self, () => run(undefined, [undefined], self))",
+  ],
+  [
+    "const currentSuite = V.TestRunner.getCurrentSuite();",
+    "if (typeof V.TestRunner?.getCurrentSuite !== 'function') { return V.describe('', suiteOptions, () => { V.beforeAll(() => runPromise(Effect.asVoid(contextEffect)), timeout); V.afterAll(() => closeScope(), timeout); return args[0](makeBlockMethods(provide, parentPerTest)); }); }\n    const currentSuite = V.TestRunner.getCurrentSuite();",
+  ],
+];
+
+/** Throws when an anchor is gone, so an update of `@effect/vitest` names the patch it broke. */
+const patchEffectVitest = (raw: string): string => {
+  let patched = raw;
+
+  for (const [anchor, replacement] of EFFECT_VITEST_PATCHES) {
+    if (!patched.includes(anchor)) {
+      throw new Error(
+        `packages/utils/src/test-preload.ts can't patch this version of @effect/vitest, it no longer has: ${anchor}`
+      );
+    }
+
+    patched = patched.replace(anchor, () => replacement);
+  }
+
+  return patched;
+};
+
 plugin({
   name: "peal-effect-vitest-bun-compat",
   setup(build) {
@@ -491,41 +543,7 @@ plugin({
     build.onLoad({ filter: effectVitestInternalPattern }, async (args) => {
       const raw = await Bun.file(args.path).text();
 
-      const patched = raw
-        .replace(
-          "const getCurrentSuite = V.TestRunner.getCurrentSuite;",
-          "const getCurrentSuite = V.TestRunner?.getCurrentSuite;"
-        )
-        .replace(
-          "const settleOnAbort = (ctx, promise) => {",
-          "const settleOnAbort = (ctx, promise) => { if (!ctx?.signal) return promise;"
-        )
-        .replace(
-          "return Reflect.get(target, property, receiver);",
-          "const val = Reflect.get(target, property, target); return typeof val === 'function' ? val.bind(target) : val;"
-        )
-        .replace(
-          'const withFixturesOf = (source, f) => Object.defineProperty(f, "toString", {\n  value: () => source.toString()\n});',
-          "const withFixturesOf = (_source, f) => f;"
-        )
-        .replace(
-          "const runHook = (fn, run) => withFixturesOf(fn, (...args) => {",
-          "const runHook = (fn, run) => withFixturesOf(fn, () => { const args = [];"
-        )
-        .replace(
-          "withFixturesOf(self, ctx => run(ctx, [ctx], self))",
-          "withFixturesOf(self, () => run(undefined, [undefined], self))"
-        )
-        .replace(
-          `  return Object.assign(register(it), {\n    skip: register(it.skip),\n    skipIf: condition => register(it.skipIf(condition)),\n    runIf: condition => register(it.runIf(condition)),\n    only: register(it.only),\n    each,\n    fails: register(it.fails),\n    prop\n  });`,
-          `  return Object.defineProperty(Object.assign(register(it), { skip: register(it.skip), skipIf: condition => register(it.skipIf(condition)), runIf: condition => register(it.runIf(condition)), each, fails: register(it.fails), prop }), "only", { get() { return register(it.only); } });`
-        )
-        .replace(
-          "const currentSuite = getCurrentSuite();",
-          "if (typeof getCurrentSuite !== 'function') { return V.describe('', suiteOptions, () => { V.beforeAll(() => runPromise(Effect.asVoid(contextEffect)), timeout); V.afterAll(() => closeScope(), timeout); return args[0](makeBlockMethods(provide, parentPerTest)); }); }\n    const currentSuite = getCurrentSuite();"
-        );
-
-      return { contents: patched, loader: "js" };
+      return { contents: patchEffectVitest(raw), loader: "js" };
     });
   },
 });

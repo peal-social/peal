@@ -651,7 +651,9 @@ describe("BYO X reconnect warnings and connectionsOnOtherClient handling", () =>
             ),
           )
           .toExist();
-        configuredScene.expect(Locator.text("Reconnect 1 existing X account")).toBeAbsent();
+        configuredScene
+          .expect(Locator.text("Reconnect 1 existing X account", { exact: false }))
+          .toBeAbsent();
 
         // 2. User edits Client ID to a different value: specific change warning shown.
         const changingScene = yield* HtmlScene.make(

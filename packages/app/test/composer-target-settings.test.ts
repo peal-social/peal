@@ -423,7 +423,7 @@ describe("network settings of a saved post", () => {
       );
 
       scene.expect(Locator.text("Some network settings are kept")).toExist();
-      const notice = Locator.text("They were set through the API or MCP.");
+      const notice = Locator.text("They were set through the API or MCP.", { exact: false });
       scene.expect(notice).toHaveText(/LinkedIn \(Account li_1\): Visibility connections\. /u);
       scene.expect(notice).toHaveText(/YouTube \(Account yt_2\): [^.]*Privacy private/u);
       // The composer shows the first channel's settings itself, and `li_2` has none.
@@ -436,7 +436,9 @@ describe("network settings of a saved post", () => {
         ),
         {},
       );
-      plainScene.expect(Locator.text("Some network settings are kept")).toBeAbsent();
+      plainScene
+        .expect(Locator.text("Some network settings are kept", { exact: false }))
+        .toBeAbsent();
     }).pipe(Effect.scoped),
   );
 });
@@ -495,9 +497,11 @@ describe("an account that relies on a network's defaults", () => {
         yt_1: { madeForKids: true, platform: "youtube", privacy: "private" },
         yt_2: { platform: "youtube", tags: ["launch"] },
       });
-      tagged.expect(Locator.text("YouTube (Account yt_2): Tags launch.")).toExist();
       tagged
-        .expect(Locator.text("Not set for YouTube (Account yt_2)"))
+        .expect(Locator.text("YouTube (Account yt_2): Tags launch.", { exact: false }))
+        .toExist();
+      tagged
+        .expect(Locator.text("Not set for YouTube (Account yt_2)", { exact: false }))
         .toHaveText(/default applies: Made for kids No, Privacy public\./u);
 
       const bare = yield* noticeFor({
@@ -505,7 +509,7 @@ describe("an account that relies on a network's defaults", () => {
         yt_2: undefined,
       });
       bare
-        .expect(Locator.text("Not set for YouTube (Account yt_2)"))
+        .expect(Locator.text("Not set for YouTube (Account yt_2)", { exact: false }))
         .toHaveText(/default applies: Privacy public\./u);
 
       const disclosed = yield* noticeFor({
@@ -518,7 +522,7 @@ describe("an account that relies on a network's defaults", () => {
         tt_2: undefined,
       });
       disclosed
-        .expect(Locator.text("Not set for TikTok (Account tt_2)"))
+        .expect(Locator.text("Not set for TikTok (Account tt_2)", { exact: false }))
         .toHaveText(/Brand content No, Commercial content No, Privacy level not set\./u);
     }).pipe(Effect.scoped),
   );
@@ -572,8 +576,8 @@ describe("an account that relies on a network's defaults", () => {
         yt_2: undefined,
       } satisfies Settings;
       const scene = yield* HtmlScene.make(composerOf(loadPost(settings), [connection("yt_1")]), {});
-      scene.expect(Locator.text("Some network settings are kept")).toBeAbsent();
-      scene.expect(Locator.text("1 YouTube account can't publish")).toExist();
+      scene.expect(Locator.text("Some network settings are kept", { exact: false })).toBeAbsent();
+      scene.expect(Locator.text("1 YouTube account can't publish", { exact: false })).toExist();
     }).pipe(Effect.scoped),
   );
 });

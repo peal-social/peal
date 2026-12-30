@@ -605,7 +605,9 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
         // Advancing to Next week (Dec 21-27, 2026) must NOT repeat Dec 14-20 posts!
         calendarScene.click(HtmlLocator.role("button", { name: "Next week" }));
         calendarScene.expect(Locator.text("Dec 21–27, 2026")).toExist();
-        calendarScene.expect(Locator.text("Q4 Vision Latency Benchmarks")).toBeAbsent();
+        calendarScene
+          .expect(Locator.text("Q4 Vision Latency Benchmarks", { exact: false }))
+          .toBeAbsent();
 
         // Switch to Month view -> December 2026 shows Dec 16 post, January 2027 does NOT
         calendarScene.click(HtmlLocator.role("button", { name: "Month" }));
@@ -614,7 +616,9 @@ describe("Scheduling timestamps, timezone conversion, calendar grouping, retry &
 
         calendarScene.click(HtmlLocator.role("button", { name: "Next month" }));
         calendarScene.expect(Locator.text("January 2027")).toExist();
-        calendarScene.expect(Locator.text("Q4 Vision Latency Benchmarks")).toBeAbsent();
+        calendarScene
+          .expect(Locator.text("Q4 Vision Latency Benchmarks", { exact: false }))
+          .toBeAbsent();
 
         // Clicking "+" on January 2027 25 prefills the Composer draft with 2027-01-25T10:00 in America/New_York
         const calendarStory = yield* Story.make(App, {
