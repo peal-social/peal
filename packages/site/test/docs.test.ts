@@ -171,6 +171,45 @@ describe("documentation structure", () => {
   });
 });
 
+describe("moved documentation pages", () => {
+  it("redirects each old address, with or without a trailing slash, to a page that exists", () => {
+    const pageIds = new Set(pages.map((page) => page.id));
+
+    const redirects = readFileSync(
+      path.resolve(import.meta.dirname, "../public/_redirects"),
+      "utf-8"
+    )
+      .split("\n")
+      .map((line) => line.split(" "))
+      .flatMap(([from = "", to = ""]) =>
+        to.startsWith("/docs/") ? [{ from, to }] : []
+      );
+
+    const targets = new Map(redirects.map(({ from, to }) => [from, to]));
+
+    const problems = redirects.flatMap(({ from, to }) => {
+      const bare = from.replace(/\/$/u, "");
+
+      return [
+        ...(pageIds.has(to.slice("/docs/".length))
+          ? []
+          : [`${from} goes to ${to}, which isn't a page`]),
+        ...(pageIds.has(bare.slice("/docs/".length))
+          ? [`${from} hides a page that exists`]
+          : []),
+        ...(targets.get(bare) === to && targets.get(`${bare}/`) === to
+          ? []
+          : [`${bare} needs the same redirect with and without a slash`]),
+      ];
+    });
+
+    expect(targets.get("/docs/self-hosting/environment-variables")).toBe(
+      "/docs/environment-variables"
+    );
+    expect(problems).toStrictEqual([]);
+  });
+});
+
 describe("API field descriptions", () => {
   it("uses a field's own description over the shared one for its name", () => {
     const title = endpoints

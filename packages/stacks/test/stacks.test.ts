@@ -37,6 +37,7 @@ import { BACKUP_LOCK_DAYS, BACKUP_RETENTION_DAYS } from "../src/postgres-backup.
 import SiteStackDefault, { SiteStack, siteStackProgram } from "../src/site.stack.ts";
 import TelemetryStackDefault, {
   BACKUP_MISSING_RANGE_MINUTES,
+  OVERDUE_POSTS_LOG_BODY,
   TELEMETRY_STACK_NAME,
   TelemetryStack,
   telemetryAxiomProviders,
@@ -1312,6 +1313,33 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         `export const BACKUP_HEALTH_MAX_AGE_HOURS = ${String(BACKUP_MISSING_RANGE_MINUTES / 60)};`,
       );
 
+      const overduePostsApl = yield* Output.evaluate(
+        readProp(compiled.resources, { key: "aplQuery", logicalId: "OverduePostsMonitor" }),
+        { LogsDataset: { name: "peal-prod-logs" } },
+      ).pipe(Effect.provide(Alchemy.inMemoryState()));
+      assert.equal(
+        overduePostsApl,
+        `['peal-prod-logs']\n| where tostring(column_ifexists("service.name", "")) == "peal-server"\n| where tostring(column_ifexists("body", "")) == "Scheduled posts are overdue"\n| summarize count() by bin_auto(_time)`,
+      );
+      assert.include(
+        readFileSync(
+          resolve(import.meta.dirname, "../../server/src/workers/OverduePostsWorker.ts"),
+          "utf8",
+        ),
+        `Effect.logWarning("${OVERDUE_POSTS_LOG_BODY}")`,
+      );
+      for (const [key, expected] of [
+        ["alertOnNoData", false],
+        ["operator", "Above"],
+        ["rangeMinutes", 15],
+        ["threshold", 0],
+      ] as const) {
+        assert.equal(
+          readProp(compiled.resources, { key, logicalId: "OverduePostsMonitor" }),
+          expected,
+        );
+      }
+
       // Non-HTTPS and credentialed alert webhook URLs must fail closed
       for (const badUrl of [
         "http://alerts.peal.example/hook",
@@ -1411,7 +1439,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         );
       }
 
-      // Valid Telegram pair creates TelegramAlertNotifier with Axiom's Go template and attaches to all 3 monitors
+      // Valid Telegram pair creates TelegramAlertNotifier with Axiom's Go template and attaches to every monitor
       const telegramCompiled = yield* testTelemetryStack.pipe(
         Effect.provide(
           makeTestHarness("prod", {
@@ -1452,6 +1480,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         "ErrorLogsSpikeMonitor",
         "BackupFailedMonitor",
         "BackupMissingMonitor",
+        "OverduePostsMonitor",
       ]) {
         const ids = readProp(telegramCompiled.resources, {
           key: "notifierIds",
@@ -1463,7 +1492,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         }
       }
 
-      // Setting both webhook URL and Telegram pair attaches both notifiers to all 5 monitors
+      // Setting both webhook URL and Telegram pair attaches both notifiers to every monitor
       const bothCompiled = yield* testTelemetryStack.pipe(
         Effect.provide(
           makeTestHarness("prod", {
@@ -1480,6 +1509,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         "ErrorLogsSpikeMonitor",
         "BackupFailedMonitor",
         "BackupMissingMonitor",
+        "OverduePostsMonitor",
       ]) {
         const ids = readProp(bothCompiled.resources, { key: "notifierIds", logicalId: monitorId });
         assert.isTrue(Array.isArray(ids));

@@ -337,6 +337,7 @@ const startMetricsSupervisor = <A>(sharedLayer: Layer.Layer<A>) =>
         liveVerificationInterval: "100 hours",
         mediaDeletionInterval: "100 hours",
         metricsSyncInterval: "30 minutes",
+        overduePostsInterval: "100 hours",
         postDispatchInterval: "100 hours",
         scheduledJobPruneInterval: "100 hours",
         tokenHealthInterval: "100 hours",

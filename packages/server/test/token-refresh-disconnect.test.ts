@@ -9,6 +9,7 @@ import { TokenVault } from "../src/auth/TokenVault.ts";
 import type { OperationalStoreShape } from "../src/db/OperationalStore.ts";
 import { OperationalStore, OperationalStoreError } from "../src/db/OperationalStore.ts";
 import { repairTikTokSiblingTokens } from "../src/http/oauth/tiktokAdvertisers.ts";
+import { Mailer } from "../src/mail/Mailer.ts";
 import { PublicHttp } from "../src/outbound/PublicHttp.ts";
 import { AccountRefreshLockStore, runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
 import {
@@ -275,10 +276,11 @@ describe("a login the provider refused to renew", () => {
           });
           yield* runtime.control.drain;
 
-          yield* scanOnce;
+          const first = yield* scanOnce;
           const second = yield* scanOnce;
           expect(refreshes).toBe(1);
-          expect(second.refreshFailedCount).toBe(1);
+          expect(first).toMatchObject({ expiredCount: 1, refreshFailedCount: 1 });
+          expect(second).toMatchObject({ expiredCount: 1, refreshFailedCount: 0 });
           expect(new Set(windows)).toStrictEqual(new Set([24 * 60 * 60 * 1000]));
 
           yield* runtime.control.drain;
@@ -299,6 +301,58 @@ describe("a login the provider refused to renew", () => {
           });
           yield* scanOnce;
           expect(refreshes).toBe(3);
+        }).pipe(Effect.provide(sharedLayer));
+      }),
+    ),
+  );
+
+  it.live("is one failed refresh for an ad account, which still counts as expired", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const workspaceId = WorkspaceId.make("ws_refresh_refused_ad");
+        let refreshes = 0;
+        const { sharedLayer } = yield* makeConnectionHarness({
+          config,
+          onOutbound: () => {
+            refreshes += 1;
+
+            return jsonReply({ error: "invalid_grant" }, 400);
+          },
+        });
+
+        yield* Effect.gen(function* () {
+          const vault = yield* TokenVault;
+          const mailer = yield* Mailer;
+          yield* seedConnectionWorkspace({ prefix: "refusedad", workspaceId });
+          const nowMs = yield* Clock.currentTimeMillis;
+          yield* vault.storeAdCredential({
+            accountRefId: "ad_google_refused",
+            credentials: {
+              accessToken: Redacted.make("synthetic_access"),
+              externalAccountId: "4445556666",
+            },
+            expiresAtMs: nowMs - 60_000,
+            network: "google",
+            refreshToken: Redacted.make("synthetic_refresh"),
+            workspaceId,
+          });
+
+          const first = yield* scanOnce;
+          const second = yield* scanOnce;
+
+          expect(refreshes).toBe(1);
+          expect(first).toMatchObject({
+            adAccountsAlerted: 1,
+            expiredCount: 1,
+            refreshFailedCount: 1,
+          });
+          expect(second).toMatchObject({
+            adAccountsAlerted: 0,
+            expiredCount: 1,
+            refreshFailedCount: 0,
+          });
+          const emails = yield* mailer.getSentEmails;
+          expect(emails).toHaveLength(1);
         }).pipe(Effect.provide(sharedLayer));
       }),
     ),

@@ -30,6 +30,7 @@ import {
 import { runLiveVerificationOnce } from "../../src/workers/LiveVerificationWorker.ts";
 import { runMediaDeletionOnce } from "../../src/workers/MediaDeletionWorker.ts";
 import { runMetricsSyncAllWorkspacesOnce } from "../../src/workers/MetricsSyncWorker.ts";
+import { runOverduePostsOnce } from "../../src/workers/OverduePostsWorker.ts";
 import { runPostDispatchOnce } from "../../src/workers/PostDispatchWorker.ts";
 import { runTokenHealthOnce } from "../../src/workers/TokenHealthWorker.ts";
 import { runWebhookDeliveryOnce } from "../../src/workers/WebhookDeliveryWorker.ts";
@@ -2016,6 +2017,8 @@ const withDeletedUser: Setup = (server, world) =>
 
 const workers: readonly Operation[] = [
   worker("post-dispatch", runPostDispatchOnce(), withDuePost),
+  // It only counts and logs.
+  { ...worker("overdue-posts", runOverduePostsOnce, withDuePost), leavesNothing: true },
   worker("webhook-delivery", runWebhookDeliveryOnce(), withQueuedDelivery),
   worker("live-verification", runLiveVerificationOnce(), withUnverifiedPost),
   worker("token-health", runTokenHealthOnce({ servers: "platforms" }), withExpiringLogin),

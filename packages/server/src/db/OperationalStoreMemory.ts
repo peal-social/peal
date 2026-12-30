@@ -786,6 +786,21 @@ export const OperationalStoreMemory: Layer.Layer<OperationalStore> = Layer.effec
           });
         }),
 
+      countOverdueJobs: (kind, overdueForMs) =>
+        Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis;
+          const state = yield* Ref.get(stateRef);
+          const overdueByMs = globalThis.Array.from(state.jobs.values())
+            .filter(
+              ({ job }) =>
+                job.kind === kind && (job.status === "pending" || job.status === "running"),
+            )
+            .map(({ createdAtMs, job }) => now - Math.max(job.runAtMs, createdAtMs))
+            .filter((lateByMs) => lateByMs > overdueForMs);
+
+          return { count: overdueByMs.length, oldestOverdueMs: Math.max(0, ...overdueByMs) };
+        }),
+
       getShareHolder: (workspaceId) =>
         Effect.map(Ref.get(stateRef), (state) => shareHolderOf(state, workspaceId)),
 

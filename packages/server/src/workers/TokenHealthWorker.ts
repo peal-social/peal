@@ -221,16 +221,27 @@ export interface TokenHealthRunSummary {
   readonly expiredCount: number;
   readonly expiringSoonCount: number;
   readonly refreshedCount: number;
+  /** Refreshes tried in this scan that failed. A refusal from an earlier scan isn't counted again. */
   readonly refreshFailedCount: number;
   readonly scannedCount: number;
 }
 
 type RefreshAttemptOutcome =
   | { readonly kind: "disconnected_purged" }
-  | { readonly expiresAtMs: number; readonly isTemporary?: boolean; readonly kind: "failed" }
+  | {
+      readonly expiresAtMs: number;
+      /** Nobody was asked this time: the refusal is one from the last day. */
+      readonly isEarlierRefusal?: boolean;
+      readonly isTemporary?: boolean;
+      readonly kind: "failed";
+    }
   | { readonly kind: "healthy_skip" }
   | { readonly expiresAtMs: number; readonly kind: "not_attempted" }
   | { readonly kind: "refreshed" };
+
+/** 1 when a refresh was tried in this scan and failed, and 0 otherwise. */
+const failuresNow = (outcome: RefreshAttemptOutcome): number =>
+  outcome.kind === "failed" && outcome.isEarlierRefusal !== true ? 1 : 0;
 
 const isSelfExchangeSocialPlatform = (platform: SocialPlatform): boolean =>
   platform === "facebook" || platform === "instagram" || platform === "threads";
@@ -621,7 +632,11 @@ const rotateUnlessRefused = <T extends RotatedTokenPayload, R>(
     if (isRefused) {
       return {
         _tag: "done" as const,
-        outcome: { expiresAtMs: input.effectiveExpiresAtMs, kind: "failed" as const },
+        outcome: {
+          expiresAtMs: input.effectiveExpiresAtMs,
+          isEarlierRefusal: true,
+          kind: "failed" as const,
+        },
       };
     }
 
@@ -1178,9 +1193,7 @@ export const runTokenHealthOnce = ({
                 const expiresAtMs = refreshOutcome.expiresAtMs;
                 const expiryDayBucket = String(Math.floor(expiresAtMs / 86_400_000));
                 const refreshFailed = refreshOutcome.kind === "failed";
-                if (refreshFailed) {
-                  refreshFailedCount += 1;
-                }
+                refreshFailedCount += failuresNow(refreshOutcome);
 
                 const isExpired = expiresAtMs <= nowMs;
                 if (isExpired) {
@@ -1318,9 +1331,7 @@ export const runTokenHealthOnce = ({
               const expiresAtMs = refreshOutcome.expiresAtMs;
               const expiryDayBucket = String(Math.floor(expiresAtMs / 86_400_000));
               const refreshFailed = refreshOutcome.kind === "failed";
-              if (refreshFailed) {
-                refreshFailedCount += 1;
-              }
+              refreshFailedCount += failuresNow(refreshOutcome);
 
               const socialAccountId = SocialAccountId.make(beforeRow.accountRefId);
 

@@ -949,3 +949,59 @@ describe.skipIf(!postgresUrl)("reaping expired final-attempt jobs in PostgreSQL"
       }),
     ));
 });
+
+describe.skipIf(!postgresUrl)("counting overdue jobs in PostgreSQL", () => {
+  const TEN_MINUTES_MS = 600_000;
+  /** Makes a job as old as if it was stored and due `minutes` ago. */
+  const makeDue = (id: string, minutes: number) =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient;
+      const minutesAgo = sql`now() - (${minutes}::int * interval '1 minute')`;
+      yield* sql`
+        UPDATE peal_scheduled_jobs
+        SET run_at = ${minutesAgo}, created_at = ${minutesAgo}
+        WHERE id = ${id}
+      `;
+    });
+
+  test("counts waiting and running jobs by when they were due, in one query", () =>
+    withOwnQueue(
+      Effect.gen(function* () {
+        const store = yield* OperationalStore;
+        const nowMs = yield* Clock.currentTimeMillis;
+
+        const idle = yield* store.countOverdueJobs("publishPost", TEN_MINUTES_MS);
+        expect(idle).toEqual({ count: 0, oldestOverdueMs: 0 });
+
+        yield* enqueueJob("running", { kind: "publishPost" });
+        yield* enqueueJob("retried", { kind: "publishPost" });
+        yield* store.claimDueJobs("publishPost", { limit: 2 });
+        yield* makeDue("running", 20);
+        yield* makeDue("retried", 20);
+        yield* store.failJob({
+          jobId: "retried",
+          reason: "The network asked to wait",
+          retryAtMs: nowMs + 3_600_000,
+          workspaceId: "ws_queue",
+        });
+        yield* enqueueJob("done", { kind: "publishPost" });
+        yield* store.completeJob({ jobId: "done", workspaceId: "ws_queue" });
+        yield* makeDue("done", 20);
+        yield* enqueueJob("due_11_minutes_ago", { kind: "publishPost" });
+        yield* makeDue("due_11_minutes_ago", 11);
+        yield* enqueueJob("due_9_minutes_ago", { kind: "publishPost" });
+        yield* makeDue("due_9_minutes_ago", 9);
+        yield* enqueueJob("backdated", { kind: "publishPost" });
+        yield* enqueueJob("other_kind");
+        yield* makeDue("other_kind", 20);
+
+        const { queries, result } = yield* withSqlSpans(
+          store.countOverdueJobs("publishPost", TEN_MINUTES_MS),
+        );
+        expect(queries).toHaveLength(1);
+        expect(result.count).toBe(2);
+        expect(result.oldestOverdueMs).toBeGreaterThanOrEqual(20 * 60_000);
+        expect(result.oldestOverdueMs).toBeLessThan(21 * 60_000);
+      }),
+    ));
+});
