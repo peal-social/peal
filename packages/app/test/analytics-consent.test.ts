@@ -54,6 +54,7 @@ import {
   identifyAppUser,
   isPostHogConfigured,
   resetPostHogOnSignOut,
+  scrubPostHogEvent,
   startPostHog,
   stopPostHog,
 } from "../src/telemetry/PostHogClient.ts";
@@ -449,8 +450,8 @@ describe("PostHog opt-in analytics consent (Client)", () => {
       return Promise.resolve(makeFakePostHog().sdk);
     };
 
-    identifyAppUser("user_1", { email: "alex@northstar.example" });
-    groupAppWorkspace("ws_1", { name: "Northstar" });
+    identifyAppUser("user_1");
+    groupAppWorkspace("ws_1", "pro");
     captureAppPageview("/northstar/publish");
     captureAppEvent("post_scheduled", { platformCount: 2 });
 
@@ -468,8 +469,8 @@ describe("PostHog opt-in analytics consent (Client)", () => {
     configurePostHog({ apiKey: "phc_synthetic_test_2" });
     const fake = makeFakePostHog();
 
-    identifyAppUser("user_before", { email: "before@northstar.example" });
-    groupAppWorkspace("ws_before", { name: "Before WS" });
+    identifyAppUser("user_before");
+    groupAppWorkspace("ws_before", "pro");
     captureAppPageview("/before/overview");
     captureAppEvent("post_published", { platformCount: 1 });
     captureAppEvent("mcp_snippet_copied");
@@ -484,13 +485,13 @@ describe("PostHog opt-in analytics consent (Client)", () => {
       "x-posthog-session-id": "sess_fake_001",
     });
 
-    assert.deepStrictEqual(fake.identities, [
-      { distinctId: "user_before", properties: { email: "before@northstar.example" } },
-    ]);
+    assert.deepStrictEqual(fake.identities, [{ distinctId: "user_before", properties: undefined }]);
     assert.deepStrictEqual(fake.groups, [
-      { groupKey: "ws_before", groupType: "workspace", properties: { name: "Before WS" } },
+      { groupKey: "ws_before", groupType: "workspace", properties: { planTier: "pro" } },
     ]);
-    assert.deepStrictEqual(fake.acceptedEvents, [{ event: "$pageview", path: "/before/publish" }]);
+    assert.deepStrictEqual(fake.acceptedEvents, [
+      { event: "$pageview", path: "/:workspace/publish" },
+    ]);
 
     resetPostHogOnSignOut();
     configurePostHog({ apiKey: undefined });
@@ -525,6 +526,39 @@ describe("PostHog opt-in analytics consent (Client)", () => {
 
     resetPostHogOnSignOut();
     configurePostHog({ apiKey: undefined });
+  });
+
+  it("3b. hides the workspace address wherever an event quotes the page's address", () => {
+    const prevLocation = Object.getOwnPropertyDescriptor(globalThis, "location");
+    Object.defineProperty(globalThis, "location", {
+      configurable: true,
+      value: { origin: "https://app.peal.example" },
+    });
+
+    try {
+      const page = "https://app.peal.example/alex-rivera-workspace/publish";
+      const { properties } = scrubPostHogEvent({
+        event: "client_error",
+        properties: {
+          $current_url: page,
+          $referrer: "https://news.example/alex/post",
+          filename: page,
+          message: `Failed to load ${page}?draft=1 twice`,
+          script: "https://app.peal.example/assets/index.js",
+        },
+        uuid: "evt_synthetic_page_error",
+      });
+
+      assert.deepStrictEqual(properties, {
+        $current_url: "https://app.peal.example/:workspace/publish",
+        $referrer: "https://news.example/alex/post",
+        filename: "https://app.peal.example/:workspace/publish",
+        message: "Failed to load https://app.peal.example/:workspace/publish twice",
+        script: "https://app.peal.example/assets/index.js",
+      });
+    } finally {
+      restoreBrowserGlobal("location", prevLocation);
+    }
   });
 
   it("4. stop while the SDK is still loading never calls init", async () => {
@@ -563,7 +597,7 @@ describe("PostHog opt-in analytics consent (Client)", () => {
       return Promise.resolve(fake.sdk);
     };
 
-    identifyAppUser("user_first", { email: "first@northstar.example" });
+    identifyAppUser("user_first");
     assert.isTrue(await startPostHog(load));
     assert.equal(fake.initCount, 1);
     assert.equal(loadCalls, 1);
@@ -573,16 +607,14 @@ describe("PostHog opt-in analytics consent (Client)", () => {
     assert.isFalse(fake.recording);
 
     fake.identities.length = 0;
-    identifyAppUser("user_second", { email: "second@northstar.example" });
+    identifyAppUser("user_second");
     assert.isTrue(await startPostHog(load));
 
     assert.equal(fake.initCount, 1);
     assert.equal(loadCalls, 1);
     assert.isTrue(fake.isCapturing());
     assert.isTrue(fake.recording);
-    assert.deepStrictEqual(fake.identities, [
-      { distinctId: "user_second", properties: { email: "second@northstar.example" } },
-    ]);
+    assert.deepStrictEqual(fake.identities, [{ distinctId: "user_second", properties: undefined }]);
 
     resetPostHogOnSignOut();
     configurePostHog({ apiKey: undefined });
@@ -606,7 +638,7 @@ describe("PostHog opt-in analytics consent (Client)", () => {
 
     captureAppPageview("/northstar/analytics");
     assert.deepStrictEqual(fake.acceptedEvents, [
-      { event: "$pageview", path: "/northstar/analytics" },
+      { event: "$pageview", path: "/:workspace/analytics" },
     ]);
 
     resetPostHogOnSignOut();

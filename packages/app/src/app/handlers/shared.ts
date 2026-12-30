@@ -2051,7 +2051,7 @@ export const activateWorkspaceSideEffects = (
   if (accountId !== undefined && accountId.length > 0) {
     savePersistedSessionScope(accountId, workspace.id);
   }
-  groupAppWorkspace(workspace.id, { name: workspace.name, planTier: workspace.planTier });
+  groupAppWorkspace(workspace.id, workspace.planTier);
 };
 
 export const allocateWorkspaceHydration = (model: AppModel, workspaceId: string) => {

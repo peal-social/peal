@@ -1027,7 +1027,7 @@ export const workspaceHandlers = {
     if ($.model.snapshot.account.id) {
       savePersistedSessionScope($.model.snapshot.account.id, workspace.id);
     }
-    groupAppWorkspace(workspace.id, { name: workspace.name, planTier: workspace.planTier });
+    groupAppWorkspace(workspace.id, workspace.planTier);
 
     const createdDraft = makeDefaultComposerDraft(workspace.connections, workspace.timezone);
 
