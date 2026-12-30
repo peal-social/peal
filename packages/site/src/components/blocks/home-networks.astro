@@ -62,7 +62,7 @@ const networks: readonly Network[] = [
           href={href}
           class="group block h-[104px] overflow-hidden focus-visible:-outline-offset-2"
         >
-          <span class="block transition-transform duration-250 ease-[cubic-bezier(0.4,0,0.2,1)] group-hover:-translate-y-1/2 group-focus-visible:-translate-y-1/2 motion-reduce:transition-none">
+          <span class="block transition-[translate] duration-350 ease-[ease-in-out] group-hover:-translate-y-1/2 group-focus-visible:-translate-y-1/2 motion-reduce:transition-none">
             <span class="text-muted-foreground flex h-[104px] items-center justify-center p-4">
               <span class="flex h-10 items-center gap-2 text-[18px] leading-[24px] font-medium whitespace-nowrap">
                 <BrandLogo logo={logo} size={size} />
@@ -124,7 +124,7 @@ const networks: readonly Network[] = [
 
 <style>
   .strip-track {
-    animation: strip 40s linear infinite;
+    animation: strip 30.5s linear infinite;
   }
 
   .strip:hover .strip-track,

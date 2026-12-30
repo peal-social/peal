@@ -51,11 +51,10 @@ const count = slides.length;
             type="button"
             data-carousel-step={direction}
             aria-controls="home-slides"
-            aria-disabled={direction === "previous" ? "true" : "false"}
             aria-label={
               direction === "previous" ? "Previous slide" : "Next slide"
             }
-            class="tap text-muted-foreground hover:text-foreground hover:bg-surface-subtle aria-disabled:text-muted-foreground/40 aria-disabled:hover:bg-card bg-card shadow-button inline-flex size-10 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 aria-disabled:cursor-default"
+            class="tap text-muted-foreground hover:text-foreground hover:bg-surface-subtle bg-card shadow-button inline-flex size-10 cursor-pointer items-center justify-center rounded-full transition-colors duration-150"
           >
             <svg
               aria-hidden="true"
@@ -79,7 +78,7 @@ const count = slides.length;
       aria-roledescription="carousel"
       aria-label="Planning and publishing"
       tabindex="0"
-      class="slides border-border flex snap-x snap-mandatory scroll-px-2 overflow-x-auto overscroll-x-contain border-t p-2 focus-visible:-outline-offset-2"
+      class="slides border-border flex scroll-pl-8 overflow-x-auto overscroll-x-contain border-t p-2 focus-visible:-outline-offset-2 lg:scroll-pl-[143px]"
     >
       {slides.map(({ Preview, text, title }, index) => (
         <>
@@ -93,7 +92,7 @@ const count = slides.length;
             role="group"
             aria-roledescription="slide"
             aria-label={`${String(index + 1)} of ${String(count)}`}
-            class="w-[min(calc(100vw-32px),560px)] shrink-0 snap-start"
+            class="w-[min(calc(100vw-32px),560px)] shrink-0"
           >
             <div class="border-border h-[322.5px] overflow-hidden rounded-[8px] border sm:h-[490px]">
               <Preview />
@@ -128,6 +127,7 @@ const count = slides.length;
 
 <script>
   const SETTLE_MS = 150;
+  const MIN_STEP_PX = 48;
 
   const KEY_STEPS = new Map([
     ["ArrowLeft", -1],
@@ -145,59 +145,58 @@ const count = slides.length;
       ...root.querySelectorAll<HTMLButtonElement>("[data-carousel-step]"),
     ];
 
-    const startOf = (slide: HTMLElement): number =>
-      slide.offsetLeft - (slides[0]?.offsetLeft ?? 0);
+    /** Where the row rests for a slide. The end of the one before it stays in view. */
+    const restOf = (slide: HTMLElement): number => {
+      const inset = Number(
+        globalThis.getComputedStyle(track).scrollPaddingLeft.replace("px", "")
+      );
 
-    const maxScroll = (): number => track.scrollWidth - track.clientWidth;
-    const atEnd = (): boolean => track.scrollLeft >= maxScroll() - 2;
-
-    // The last slides share the final position, so that position counts as the last slide.
-    const current = (): number => {
-      if (atEnd()) {
-        return slides.length - 1;
-      }
-
-      return slides.findLastIndex(
-        (slide) => startOf(slide) <= track.scrollLeft + slide.clientWidth / 2
+      return Math.min(
+        Math.max(0, slide.offsetLeft - track.offsetLeft - inset),
+        track.scrollWidth - track.clientWidth
       );
     };
 
-    const go = (step: number): void => {
-      const target =
-        step > 0
-          ? slides.find((slide) => startOf(slide) > track.scrollLeft + 2)
-          : slides.findLast((slide) => startOf(slide) < track.scrollLeft - 2);
+    /** Each place the row can stop. The last slides fit together, so they share one. */
+    const stops = (): number[] => {
+      const rests = slides.map(restOf);
 
-      if (target !== undefined) {
-        track.scrollTo({
-          behavior: globalThis.matchMedia("(prefers-reduced-motion: reduce)")
-            .matches
-            ? "auto"
-            : "smooth",
-          left: startOf(target),
-        });
-      }
+      return rests.filter(
+        (rest, index) => index === 0 || rest - (rests[index - 1] ?? 0) > MIN_STEP_PX
+      );
+    };
+
+    const current = (all: readonly number[]): number => {
+      const distances = all.map((stop) => Math.abs(stop - track.scrollLeft));
+
+      return distances.indexOf(Math.min(...distances));
+    };
+
+    // After the last stop comes the first one again.
+    const go = (step: number): void => {
+      const all = stops();
+      const next = (current(all) + step + all.length) % all.length;
+
+      track.scrollTo({
+        behavior: globalThis.matchMedia("(prefers-reduced-motion: reduce)")
+          .matches
+          ? "instant"
+          : "smooth",
+        left: all[next] ?? 0,
+      });
     };
 
     const announce = (): void => {
-      const text = `Slide ${String(current() + 1)} of ${String(slides.length)}`;
+      const all = stops();
+      const index = current(all);
+      const isShared = index === all.length - 1 && all.length < slides.length;
+
+      const text = isShared
+        ? `Slides ${String(index + 1)} to ${String(slides.length)} of ${String(slides.length)}`
+        : `Slide ${String(index + 1)} of ${String(slides.length)}`;
 
       if (status !== null && status.textContent !== text) {
         status.textContent = text;
-      }
-    };
-
-    const isStuck = (step: string | undefined): boolean =>
-      step === "next" ? atEnd() : track.scrollLeft <= 2;
-
-    const update = (): void => {
-      announce();
-
-      for (const button of steps) {
-        button.setAttribute(
-          "aria-disabled",
-          String(isStuck(button.dataset.carouselStep))
-        );
       }
     };
 
@@ -222,7 +221,7 @@ const count = slides.length;
       "scroll",
       () => {
         globalThis.clearTimeout(timer);
-        timer = globalThis.setTimeout(update, SETTLE_MS);
+        timer = globalThis.setTimeout(announce, SETTLE_MS);
       },
       { passive: true }
     );

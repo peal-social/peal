@@ -117,6 +117,30 @@ const rowClass =
   </div>
 </div>
 
+<style>
+  @media (prefers-reduced-motion: no-preference) {
+    [data-connect-panel] {
+      transition:
+        opacity 150ms cubic-bezier(0.4, 0, 0.2, 1),
+        translate 150ms cubic-bezier(0.4, 0, 0.2, 1),
+        display 150ms allow-discrete;
+
+      &[hidden] {
+        opacity: 0;
+        translate: 0 -4px;
+        pointer-events: none;
+      }
+    }
+
+    @starting-style {
+      [data-connect-panel]:not([hidden]) {
+        opacity: 0;
+        translate: 0 -4px;
+      }
+    }
+  }
+</style>
+
 <script>
   import { setHidden, setText } from "../../lib/dom.ts";
 

@@ -225,6 +225,11 @@ const facts = [
     transition: scale 120ms;
   }
 
+  /* The story starts from its first frame without fading out the last one. */
+  [data-step="0"] :is([data-from], [data-until], .cursor) {
+    transition: none;
+  }
+
   [data-step="5"] .press {
     scale: 0.95;
   }

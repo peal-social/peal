@@ -153,7 +153,7 @@ Only headings have letter spacing. Two short lines read better than one long one
 
 - **Light beams:** `light-beams.astro`, slanted light seen through ribbed glass, drawn with WebGL. It has four scenes: behind the home page hero, behind the ad approval window, along the bottom of the footer, and `night` for the enterprise page. It moves slowly, stops off screen, and is still for reduced motion. Text over it sits on a white panel. Don't add a scene to a page that already shows one next to it.
 - **Announcement bar:** 48px, the beams' colors as one gradient, one line of ink text, and a close button.
-- **Navigation:** 56px and sticky. The mark, then Product, Resources, Enterprise, Pricing, and Documentation, with GitHub, See demo, and Start for free on the right. Log in is in the phone menu and the footer. Menus open as one panel across the window, in titled columns. Below `1024px` a full-screen sheet lists the same links.
+- **Navigation:** 56px and sticky. On wide screens the bar leaves while the reader scrolls down and comes back when they scroll up. The docs keep theirs in place. The mark, then Product, Resources, Enterprise, Pricing, and Documentation, with GitHub, See demo, and Start for free on the right. Log in is in the phone menu and the footer. Menus open as one panel across the window, in titled columns. Below `1024px` a full-screen sheet lists the same links.
 - **Buttons:** `button-link.astro`, primary or secondary, 32px high, 28px in the header. One primary button per view.
 - **Text link:** `text-link.astro`, muted text with a small triangle.
 - **Hero tabs:** five cells across the column. A 2px line shows how long until the next one. The rotation stops on hover, on focus, off screen, and for reduced motion.
@@ -161,6 +161,8 @@ Only headings have letter spacing. Two short lines read better than one long one
 - **Code:** dark blocks in Roboto Mono. Samples use the published SDKs and are checked against the API.
 - **Statements:** three panels, one open at a time. They state facts about Peal and never quote anyone.
 - **Footer:** five columns whose headings share one gradient underline, a policies menu, Peal's name pressed into the page, and light beams along the bottom edge. "Cancel subscription" stays visible outside the menu, because French law asks for it.
+- **Motion:** state changes take 150ms, menus and panels 200 to 350ms, with an ease-out or ease-in-out curve. What leaves goes before what arrives. Elements that enter fade in from a few pixels away. Animate `opacity` and `translate` where you can, never blur a large shape, and turn all of it off for reduced motion. The header's timings are in `lib/menu-motion.ts`.
+- **Hero text:** the headline and the line under it come in a few words at a time, once, in under 1.5 seconds. Nothing else on the page waits for a script before it shows.
 - **Closing band:** `closing-band.astro`, a hatched strip with one title and one button, at the end of every page except the home page, the docs, and the legal pages.
 - **Support chat:** a round button at the bottom right of every page. Any link with `data-support-chat` opens the same chat.
 - **Analytics notice:** one question with `Decline` and `Accept` in the same style, because refusing must be as easy as accepting. "Analytics settings" in the footer brings it back.

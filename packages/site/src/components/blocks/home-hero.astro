@@ -2,6 +2,7 @@
 import { mcpToolCount } from "../../lib/marketing-data.ts";
 import ButtonLink from "../primitives/button-link.astro";
 import LightBeams from "../primitives/light-beams.astro";
+import RevealWords from "../primitives/reveal-words.astro";
 import ConnectPealMenu from "../primitives/connect-peal-menu.astro";
 import AdsApprovals from "../showcase/ads-approvals.astro";
 import AgentTerminal from "../showcase/agent-terminal.astro";
@@ -99,6 +100,16 @@ const { data } = await peal.ads.proposeChangeSheet({
 
 console.log(data.status); // "pendingApproval"`;
 
+// The words come in a few at a time.
+const subtitle = [
+  "Open-source marketing",
+  "platform for",
+  "teams and agents",
+  "to publish posts,",
+  "run ads,",
+  "and see what works.",
+];
+
 const windowClass = "shadow-window absolute rounded-t-[8px]";
 ---
 
@@ -107,11 +118,11 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
   <div class="border-border relative mx-auto max-w-rail border-b px-gutter pt-20 pb-8 lg:pt-40">
     <div class="lg:max-w-[912px]">
       <h1 class="text-foreground text-[48px] leading-[55.2px] font-medium tracking-[-1.229px] lg:text-[64px] lg:leading-[73.6px] lg:tracking-[-1.638px]">
-        <span class="md:block">Turn agents</span>{" "}
-        <span class="md:block">into marketers</span>
+        <span class="md:block"><RevealWords phrases={["Turn agents"]} /></span>{" "}
+        <span class="md:block"><RevealWords phrases={["into marketers"]} from={100} /></span>
       </h1>
       <p class="text-muted-foreground mt-4 text-[16px] leading-[24px]">
-        Open-source marketing platform for teams and agents to publish posts, run ads, and see what works.
+        <RevealWords phrases={subtitle} />
       </p>
       <div class="mt-4 flex flex-col items-start gap-4 md:flex-row">
         <ButtonLink href="https://app.peal.social/onboarding/welcome">
@@ -175,7 +186,7 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
             aria-labelledby={`${tab.id}-tab`}
             tabindex="0"
             inert={index !== 0}
-            class="absolute inset-0 overflow-hidden transition-[opacity,transform,visibility] duration-300 ease-out focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2840bd] inert:invisible inert:translate-y-2.5 inert:scale-[0.99] inert:opacity-0 motion-reduce:transition-none"
+            class="absolute inset-0 overflow-hidden transition-[opacity,translate,scale,visibility] duration-350 ease-out focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2840bd] inert:invisible inert:translate-y-2.5 inert:scale-[0.99] inert:opacity-0 motion-reduce:transition-none"
           >
             <div role="img" aria-label={tab.picture} class="absolute inset-0">
               <div aria-hidden="true" class="absolute inset-0">

@@ -50,6 +50,24 @@ const { class: className } = Astro.props;
   </ul>
 </details>
 
+<style>
+  @media (prefers-reduced-motion: no-preference) {
+    details::details-content {
+      opacity: 0;
+      translate: 0 4px;
+      transition:
+        opacity 150ms cubic-bezier(0.4, 0, 0.2, 1),
+        translate 150ms cubic-bezier(0.4, 0, 0.2, 1),
+        content-visibility 150ms allow-discrete;
+    }
+
+    details[open]::details-content {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+</style>
+
 <script>
   for (const menu of document.querySelectorAll<HTMLDetailsElement>(
     "[data-footer-policies]"

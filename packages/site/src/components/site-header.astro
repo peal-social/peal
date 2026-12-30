@@ -26,10 +26,11 @@ interface Props {
 const { currentPath = "/" } = Astro.props;
 const normalizedPath = currentPath.replace(/\/+$/u, "") || "/";
 
-const isWide =
-  normalizedPath === "/" ||
-  normalizedPath === "/docs" ||
-  normalizedPath.startsWith("/docs/");
+// The docs keep their header, because their side columns hang from it.
+const isDocs =
+  normalizedPath === "/docs" || normalizedPath.startsWith("/docs/");
+
+const isWide = normalizedPath === "/" || isDocs;
 
 const { summaries } = await loadPublishedBlogSummaries();
 const [latestPost] = summaries;
@@ -70,7 +71,11 @@ const pillClass =
   "peal-menu-pill flex h-12 cursor-pointer items-center gap-1.5 rounded-full bg-primary/90 py-3.5 pr-[18px] pl-3.5 text-[16px] leading-[20px] font-medium text-[#fafafa] [&[hidden]]:hidden";
 ---
 
-<header class="peal-site-header relative z-40 lg:sticky lg:top-0">
+<header
+  data-hides={isDocs ? undefined : ""}
+  class="peal-site-header relative z-40 lg:sticky lg:top-0"
+>
+<div data-header-body>
   {!isPost && (
     <AnnouncementBar
       href="/docs/agent-quickstart"
@@ -172,6 +177,8 @@ const pillClass =
     </div>
   </div>
 
+  </div>
+
   <!-- Mobile -->
   <div class="border-rail bg-page flex h-[65px] items-center justify-between border-b px-4 lg:hidden">
     <a href="/" aria-label="Peal home" class="tap flex">
@@ -188,7 +195,7 @@ const pillClass =
           aria-label="Open menu"
           aria-expanded="false"
           aria-controls="mobile-menu-sheet"
-          class="tap bg-card text-foreground shadow-button flex size-8 cursor-pointer list-none items-center justify-center rounded-[6px] [&::-webkit-details-marker]:hidden"
+          class="tap bg-card hover:bg-surface-subtle active:bg-rail text-foreground shadow-button transition-colors duration-150 flex size-8 cursor-pointer list-none items-center justify-center rounded-[6px] [&::-webkit-details-marker]:hidden"
         >
           <Icon name="menu" size={16} />
         </summary>
@@ -200,12 +207,12 @@ const pillClass =
           aria-label="Menu"
           tabindex="-1"
           data-mobile-sheet
-          class="peal-mobile-sheet bg-card fixed inset-0 z-50 overscroll-contain outline-none"
+          class="fixed inset-0 z-50 overflow-hidden overscroll-contain outline-none"
         >
           <nav
             aria-label="Mobile navigation"
             data-mobile-scroll
-            class="flex h-full flex-col [justify-content:safe_center] overflow-y-auto px-6 pt-6 pb-24"
+            class="bg-card relative flex h-full flex-col [justify-content:safe_center] overflow-x-hidden overflow-y-auto px-6 pt-6 pb-24"
           >
             <div data-mobile-level="root">
               <p class={cn(mobileHeadingClass, "pt-3.5")}>Menu</p>
@@ -272,7 +279,7 @@ const pillClass =
             ))}
           </nav>
 
-          <div class="pointer-events-none fixed inset-x-0 bottom-4 flex justify-center gap-2 px-4 [&>button]:pointer-events-auto">
+          <div data-mobile-pills class="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center gap-2 px-4 [&>button]:pointer-events-auto">
             <button type="button" data-mobile-back hidden class={pillClass}>
               <svg
                 aria-hidden="true"
@@ -306,6 +313,7 @@ const pillClass =
   /* What the sticky header covers. It scrolls away on small screens. */
   :root {
     --site-header-height: 0px;
+    --site-header-offset: var(--site-header-height);
   }
 
   @media (min-width: 1024px) {
@@ -316,6 +324,28 @@ const pillClass =
     :root[data-announcement="dismissed"],
     :root:not(:has([data-announcement])) {
       --site-header-height: 57px;
+    }
+  }
+
+  @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+    [data-hides] > [data-header-body] {
+      transition:
+        opacity 150ms cubic-bezier(0.4, 0, 0.2, 1),
+        translate 150ms cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    :root[data-header-hidden]:has([data-hides]) {
+      /* Where a sticky row rests while the header is away. */
+      --site-header-offset: 0px;
+
+      [data-hides] {
+        pointer-events: none;
+      }
+
+      [data-header-body] {
+        opacity: 0;
+        translate: 0 -100%;
+      }
     }
   }
 </style>
@@ -341,37 +371,27 @@ const pillClass =
       0 2px 24px 0 rgb(9 9 11 / 0.08);
   }
 
-  @media (prefers-reduced-motion: no-preference) {
-    [data-mobile-menu][open] .peal-mobile-sheet {
-      animation: peal-sheet-in 200ms cubic-bezier(0, 0, 0.2, 1);
-    }
-
-    .peal-menu-pill:not([hidden]) {
-      animation: peal-pill-in 200ms cubic-bezier(0.4, 0, 0.2, 1);
-    }
-  }
-
-  @keyframes peal-sheet-in {
-    from {
-      transform: translateY(100%);
-    }
-  }
-
-  @keyframes peal-pill-in {
-    from {
-      opacity: 0;
-    }
+  /* The links of the menu that closes fade out over the one that opens. */
+  .peal-nav-panel[data-leaving] {
+    z-index: 51;
+    background: none;
+    box-shadow: none;
+    pointer-events: none;
   }
 </style>
 
 <script>
+  import { fadePanel, slidePanel } from "../lib/menu-motion.ts";
+  import { wireHeaderVisibility } from "../lib/header-visibility.ts";
+  import { createMobileSheet } from "../lib/mobile-sheet.ts";
+
   interface MegaNavState {
     activeGroup: string | null;
     closeTimer: number | null;
     openedByHover: boolean;
   }
 
-  const PANEL_DURATION_MS = 270;
+  const CLOSE_DELAY_MS = 120;
 
   let headerController: AbortController | null = null;
 
@@ -387,6 +407,23 @@ const pillClass =
     [...menu.querySelectorAll<HTMLElement>("a[href], button")].filter(
       isFocusableVisible
     );
+
+  const showPanel = (
+    panel: HTMLElement,
+    from: number,
+    name: string | null
+  ): void => {
+    const isOpen = panel.dataset["navPanel"] === name;
+    const isClosing = name === null && !panel.hidden;
+
+    panel.dataset["open"] = String(isOpen);
+
+    if (isOpen || isClosing) {
+      slidePanel(panel, from, isOpen);
+    } else if (!panel.hidden) {
+      fadePanel(panel, from);
+    }
+  };
 
   const initSiteHeader = (): void => {
     headerController?.abort();
@@ -404,16 +441,16 @@ const pillClass =
     let savedOverflow = "";
     let isLocked = false;
 
+    const sheet = menu === null ? null : createMobileSheet(menu);
+
     const syncMenuState = (): void => {
       if (menu === null) {
         return;
       }
 
-      const summary = menu.querySelector<HTMLElement>("summary");
-
-      if (summary !== null) {
-        summary.setAttribute("aria-expanded", menu.open ? "true" : "false");
-      }
+      menu
+        .querySelector("summary")
+        ?.setAttribute("aria-expanded", String(menu.open));
 
       if (menu.open === isLocked) {
         return;
@@ -424,42 +461,33 @@ const pillClass =
       if (menu.open) {
         savedOverflow = document.body.style.overflow;
         document.body.style.overflow = "hidden";
-        menu.querySelector<HTMLElement>("[data-mobile-sheet]")?.focus();
+        sheet?.open();
       } else {
         document.body.style.overflow = savedOverflow;
-        showLevel("root");
+        sheet?.reset();
       }
-    };
-
-    const showLevel = (name: string): void => {
-      if (menu === null) {
-        return;
-      }
-
-      for (const level of menu.querySelectorAll<HTMLElement>(
-        "[data-mobile-level]"
-      )) {
-        level.hidden = level.dataset["mobileLevel"] !== name;
-      }
-
-      menu
-        .querySelector("[data-mobile-back]")
-        ?.toggleAttribute("hidden", name === "root");
-      menu.querySelector("[data-mobile-scroll]")?.scrollTo(0, 0);
     };
 
     const closeMobileMenu = (restoreFocus: boolean): void => {
-      if (menu === null || !menu.open) {
+      if (!menu?.open) {
         return;
       }
 
-      menu.open = false;
-      syncMenuState();
+      sheet?.close(() => {
+        menu.open = false;
+        syncMenuState();
 
-      if (restoreFocus) {
-        menu.querySelector<HTMLElement>("summary")?.focus();
-      }
+        if (restoreFocus) {
+          menu.querySelector<HTMLElement>("summary")?.focus();
+        }
+      });
     };
+
+    const header = document.querySelector<HTMLElement>("[data-hides]");
+
+    if (header !== null) {
+      wireHeaderVisibility(header, signal);
+    }
 
     // Desktop menus open on hover, click, and the arrow keys.
     if (desktopNav !== null) {
@@ -488,72 +516,13 @@ const pillClass =
 
       signal.addEventListener("abort", clearCloseTimer, { once: true });
 
-      const animateHeight = (
-        panel: HTMLElement,
-        from: number,
-        isOpen: boolean
-      ): void => {
-        const heights = [from, isOpen ? panel.offsetHeight : 0];
-
-        const animation = panel.animate(
-          heights.map((height) => ({ height: `${String(height)}px` })),
-          {
-            duration: PANEL_DURATION_MS,
-            easing: isOpen
-              ? "cubic-bezier(0, 0, 0.2, 1)"
-              : "cubic-bezier(0.4, 0, 0.6, 1)",
-          }
-        );
-
-        animation.addEventListener("finish", () => {
-          panel.hidden = !isOpen;
-        });
-      };
-
-      // A menu grows from the height of the one it replaces, and shrinks to nothing when closed.
-      const slidePanel = (
-        panel: HTMLElement,
-        from: number,
-        isOpen: boolean
-      ): void => {
-        for (const animation of panel.getAnimations()) {
-          animation.cancel();
-        }
-
-        panel.hidden = false;
-        panel.inert = !isOpen;
-
-        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-          panel.hidden = !isOpen;
-        } else {
-          animateHeight(panel, from, isOpen);
-        }
-      };
-
-      const showPanel = (
-        panel: HTMLElement,
-        from: number,
-        name: string | null
-      ): void => {
-        const isOpen = panel.dataset["navPanel"] === name;
-        const isClosing = name === null && !panel.hidden;
-
-        panel.dataset["open"] = String(isOpen);
-
-        if (isOpen || isClosing) {
-          slidePanel(panel, from, isOpen);
-        } else {
-          panel.hidden = true;
-        }
-      };
-
       const setOpenGroup = (name: string | null): void => {
         if (navState.activeGroup === name) {
           return;
         }
 
         const visible = desktopNav.querySelector<HTMLElement>(
-          "[data-nav-panel]:not([hidden])"
+          "[data-nav-panel]:not([hidden], [data-leaving])"
         );
 
         const from = visible?.getBoundingClientRect().height ?? 0;
@@ -581,7 +550,7 @@ const pillClass =
         clearCloseTimer();
         navState.closeTimer = window.setTimeout(() => {
           setOpenGroup(null);
-        }, 150);
+        }, CLOSE_DELAY_MS);
       };
 
       const bindGroup = (group: HTMLElement): void => {
@@ -775,7 +744,7 @@ const pillClass =
       const openLevel = (opener: HTMLElement): void => {
         const name = opener.dataset["mobileOpen"] ?? "root";
         openedFrom = opener;
-        showLevel(name);
+        sheet?.show(name);
         menu
           .querySelector<HTMLElement>(`[data-mobile-level="${name}"] a`)
           ?.focus({ preventScroll: true });
@@ -796,7 +765,7 @@ const pillClass =
       menu.querySelector("[data-mobile-back]")?.addEventListener(
         "click",
         () => {
-          showLevel("root");
+          sheet?.show("root");
           openedFrom?.focus();
         },
         { signal }

@@ -62,19 +62,19 @@ const statements: readonly {
         <span class="open absolute top-0 left-0 flex flex-col items-center p-8 text-center lg:px-16">
           <span
             aria-hidden="true"
-            class="absolute inset-0 flex items-center justify-center overflow-hidden text-white"
+            class="part absolute inset-0 flex items-center justify-center overflow-hidden text-white"
           >
             <Icon name={icon} size={760} strokeWidth={2.75} />
           </span>
           <span class="relative flex flex-1 flex-col items-center justify-center">
-            <span class="text-muted-foreground mb-2 block text-[16px] leading-[24px] font-medium">
+            <span class="part soft text-muted-foreground mb-2 block text-[16px] leading-[24px] font-medium">
               {intro}
             </span>
-            <span class="text-foreground block max-w-[745px] text-[32px] leading-[35.2px] font-medium tracking-[-0.64px] text-balance lg:text-[40px] lg:leading-[44px]">
+            <span class="part soft text-foreground block max-w-[745px] [--wait:280ms] text-[32px] leading-[35.2px] font-medium tracking-[-0.64px] text-balance lg:text-[40px] lg:leading-[44px]">
               {text}
             </span>
           </span>
-          <span class="relative flex h-10 items-center gap-4">
+          <span class="part relative flex h-10 items-center gap-4 [--wait:380ms]">
             <span class="text-foreground flex size-10 items-center justify-center">
               <Icon name={icon} size={28} />
             </span>
@@ -94,21 +94,10 @@ const statements: readonly {
     container-type: size;
   }
 
-  .statement {
-    transition: flex-grow 250ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
   /* The open side keeps its final size while its panel grows, so the text never rewraps. */
   .open {
     width: 100cqw;
     height: calc(100cqh - 208px);
-  }
-
-  .open,
-  .closed {
-    transition:
-      opacity 150ms cubic-bezier(0.4, 0, 0.2, 1),
-      visibility 150ms;
   }
 
   .statement[aria-expanded="false"] .open,
@@ -117,18 +106,52 @@ const statements: readonly {
     opacity: 0;
   }
 
+  /* What leaves fades first, then the sides move, then the new text comes in part by part. */
+  @media (prefers-reduced-motion: no-preference) {
+    .statement {
+      transition: flex-grow 350ms cubic-bezier(0.22, 1, 0.36, 1) 180ms;
+    }
+
+    .open,
+    .closed {
+      transition:
+        opacity 180ms ease-out,
+        visibility 180ms;
+    }
+
+    .statement[aria-expanded="false"] .closed {
+      transition-delay: 180ms;
+    }
+
+    .part {
+      transition: opacity 432ms ease-out var(--wait, 180ms);
+    }
+
+    /* Only text blurs. Blurring the large mark costs too much on every frame. */
+    .part.soft {
+      transition:
+        opacity 432ms ease-out var(--wait, 180ms),
+        filter 720ms ease-out var(--wait, 180ms);
+    }
+
+    /* The parts reset once their panel is out of sight. */
+    .statement[aria-expanded="false"] .part {
+      opacity: 0;
+      transition: opacity 0ms 180ms;
+    }
+
+    .statement[aria-expanded="false"] .part.soft {
+      filter: blur(4px);
+      transition:
+        opacity 0ms 180ms,
+        filter 180ms ease-out;
+    }
+  }
+
   @media (min-width: 1024px) {
     .open {
       width: calc(100cqw - 208px);
       height: 100cqh;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .statement,
-    .open,
-    .closed {
-      transition: none;
     }
   }
 </style>

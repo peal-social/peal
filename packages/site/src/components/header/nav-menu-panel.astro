@@ -14,7 +14,10 @@ export interface Props {
 const { activeHref, columns, post } = Astro.props;
 ---
 
-<div class="max-w-rail mx-auto grid grid-cols-4 gap-8 px-[52px] py-8">
+<div
+  data-nav-content
+  class="max-w-rail mx-auto grid grid-cols-4 gap-8 px-[52px] py-8"
+>
   {columns.map((column) => (
     <div>
       <div class="mb-8 text-[14px] leading-[20px]">
