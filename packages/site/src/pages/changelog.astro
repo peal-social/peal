@@ -2,16 +2,15 @@
 import { getCollection, render } from "astro:content";
 
 import ChangelogFeedRow from "../components/blocks/changelog-feed-row.astro";
-import PageHero from "../components/blocks/page-hero.astro";
+import ClosingBand from "../components/blocks/closing-band.astro";
 import SectionFrame from "../components/blocks/section-frame.astro";
+import ChangelogCollage from "../components/changelog/changelog-collage.astro";
 import ChangelogFilterBar from "../components/changelog/changelog-filter-bar.astro";
+import Icon from "../components/primitives/icon.astro";
 import BaseLayout from "../layouts/base-layout.astro";
-import {
-  buildItemListNode,
-  canonicalPageUrl,
-} from "../lib/json-ld.ts";
-import { SITE_ORIGIN } from "../lib/site-content.ts";
+import { buildItemListNode, canonicalPageUrl } from "../lib/json-ld.ts";
 import type { JsonLdGraphNode } from "../lib/json-ld.ts";
+import { SITE_ORIGIN } from "../lib/site-content.ts";
 
 const rawEntries = await getCollection("changelog");
 
@@ -50,57 +49,64 @@ const jsonLdNodes: readonly JsonLdGraphNode[] =
 ---
 
 <BaseLayout
-  title="Changelog — product releases and updates"
-  description="Product releases and updates across Peal Cloud, the REST API, TypeScript and Python SDKs, CLI, MCP server, and self-hosting."
+  title="Changelog: changes to Peal"
+  description="Changes to Peal Cloud and to the version you host: the app, the API, the SDKs, the CLI, and the MCP server."
   markdownHref="/changelog.md"
   pageType="CollectionPage"
   breadcrumbs={[{ href: "/", label: "Home" }, { label: "Changelog" }]}
   jsonLdNodes={jsonLdNodes}
 >
-  <PageHero
-    title="Changelog"
-    subtitle="What's new in Peal Cloud and in the version you host."
-    class="pt-[110px] pb-[120px] sm:pt-[110px] sm:pb-[160px]"
+  <SectionFrame
+    wide
+    class="overflow-hidden"
+    innerClass="flex flex-col md:h-[280px] md:flex-row"
   >
-    <div class="flex flex-wrap items-center justify-center gap-2">
-      <a
-        href="/rss.xml"
-        class="tap border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[31px] items-center rounded-full border px-3 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
-      >
-        RSS feed
-      </a>
-      <a
-        href="/changelog/feed.json"
-        class="tap border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[31px] items-center rounded-full border px-3 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
-      >
-        JSON feed
-      </a>
+    <div class="order-2 flex shrink-0 flex-col justify-end gap-3 px-6 py-8 md:pb-[31px] md:pl-9 xl:pl-[72px]">
+      <p class="text-foreground flex items-center gap-2 text-[14px] leading-[21px] font-medium">
+        <Icon name="scrollText" size={16} />
+        Changelog
+      </p>
+      <h1 class="text-foreground text-[32px] leading-[36.8px] font-medium tracking-[-0.016em] lg:text-[40px] lg:leading-[46px]">
+        <span class="block">Changes</span>
+        <span class="block">to Peal</span>
+      </h1>
     </div>
-  </PageHero>
-
-  <!-- Filter Bar Strip inside continuous 1180px rail -->
-  <SectionFrame borderTop borderBottom={false} innerClass="px-gutter py-5">
-    <ChangelogFilterBar totalCount={renderedEntries.length} />
+    <div class="border-border order-1 h-[288px] min-w-0 border-b md:order-3 md:h-full md:flex-1 md:border-b-0">
+      <ChangelogCollage />
+    </div>
   </SectionFrame>
 
-  <!-- Monitor 2-Col Flush Hairline Timeline Rows -->
-  <SectionFrame borderTop={false} borderBottom>
-    {renderedEntries.map(({ Content, entry }) => (
-      <ChangelogFeedRow
-        slug={entry.id}
-        title={entry.data.title}
-        summary={entry.data.summary}
-        publishedAt={entry.data.publishedAt}
-        version={entry.data.version}
-        categories={entry.data.categories}
-        surfaces={entry.data.surfaces}
-        tryItHref={entry.data.tryItHref}
-        docsHref={entry.data.docsHref}
-        minorGroups={entry.data.minorGroups}
-        visual={entry.data.visual}
-      >
-        <Content />
-      </ChangelogFeedRow>
-    ))}
-  </SectionFrame>
+  {renderedEntries.length > 0 ? (
+    <SectionFrame wide innerClass="px-6 py-8 lg:px-16">
+      <ChangelogFilterBar totalCount={renderedEntries.length} />
+    </SectionFrame>
+  ) : (
+    <SectionFrame wide innerClass="px-6 py-16 lg:px-16">
+      <h2 class="text-foreground text-[24px] leading-[30px] font-medium tracking-[-0.23px]">
+        No entries yet
+      </h2>
+      <p class="text-muted-foreground mt-2 text-[16px] leading-[24px]">
+        Changes to Peal will be listed here.
+      </p>
+    </SectionFrame>
+  )}
+
+  {renderedEntries.map(({ Content, entry }) => (
+    <ChangelogFeedRow
+      slug={entry.id}
+      title={entry.data.title}
+      summary={entry.data.summary}
+      publishedAt={entry.data.publishedAt}
+      version={entry.data.version}
+      categories={entry.data.categories}
+      surfaces={entry.data.surfaces}
+      tryItHref={entry.data.tryItHref}
+      docsHref={entry.data.docsHref}
+      minorGroups={entry.data.minorGroups}
+    >
+      <Content />
+    </ChangelogFeedRow>
+  ))}
+
+  <ClosingBand spine={false} />
 </BaseLayout>

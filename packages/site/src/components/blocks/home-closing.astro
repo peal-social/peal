@@ -1,0 +1,41 @@
+---
+import { formatUsdCents, planRateCard } from "@peal/ui/marketing";
+
+import PealMark from "../peal-mark.astro";
+import SectionFrame from "./section-frame.astro";
+---
+
+<SectionFrame borderBottom={false}>
+  <div class="flex min-h-[554px] flex-col items-center justify-center px-8 py-16 text-center sm:px-16 md:min-h-[640px] md:p-8">
+    <p class="mb-2 text-[16px] leading-[24px] font-medium text-[rgb(154,52,18)]">
+      Paid plans from {formatUsdCents(planRateCard.pro.monthlyPriceUsdCents)} a
+      month (+ applicable tax). Cancel anytime.
+    </p>
+    <h2 class="text-foreground mb-4 text-[40px] leading-[44px] font-medium tracking-[-1.254px] lg:text-[56px] lg:leading-[61.6px]">
+      <span class="md:block">Ready to put your</span>{" "}
+      <span class="md:block">agent to work?</span>
+    </h2>
+    <p class="text-muted-foreground mb-8 max-w-[600px] text-[16px] leading-[24px] text-pretty">
+      Connect an account, plug in your agent, and schedule your first post. The
+      Free plan doesn't need a card.
+    </p>
+    <a
+      href="https://app.peal.social/onboarding/welcome"
+      data-analytics-placement="closing"
+      class="bg-surface-subtle hover:bg-surface-pill shadow-card flex items-center gap-3 rounded-[8px] border border-white p-1 pr-3 text-left transition-colors duration-150"
+    >
+      <span
+        aria-hidden="true"
+        class="relative flex h-10 w-16 items-center justify-center overflow-hidden rounded-[4px] bg-[linear-gradient(160deg,#c9d3ff_0%,#a99bf6_38%,#f7c948_74%,#ee8552_100%)] after:absolute after:inset-0 after:rounded-[4px] after:shadow-[inset_0_0_0_1px_rgb(24_24_27/0.086)]"
+      >
+        <span class="shadow-button flex size-6 items-center justify-center rounded-[6px] bg-white">
+          <PealMark idPrefix="closing" size={14} decorative />
+        </span>
+      </span>
+      <span class="text-[12px] leading-[18px] font-medium">
+        <span class="text-foreground block">Get started</span>
+        <span class="text-muted-foreground block">Free plan</span>
+      </span>
+    </a>
+  </div>
+</SectionFrame>

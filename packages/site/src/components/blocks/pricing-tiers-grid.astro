@@ -4,8 +4,6 @@ import { marketingPricingCards } from "@peal/ui/marketing";
 import { cn } from "@peal/ui/tokens";
 
 import ButtonLink from "../primitives/button-link.astro";
-import Icon from "../primitives/icon.astro";
-import SectionFrame from "./section-frame.astro";
 
 export interface Props {
   cards?: readonly MarketingPricingCard[];
@@ -14,202 +12,97 @@ export interface Props {
 
 const { cards = marketingPricingCards, id } = Astro.props;
 
-const cloudCards = cards.filter((card) => card.tier !== "selfHosted");
-const selfHostedCard = cards.find((card) => card.tier === "selfHosted");
-
-const TIER_CTA_LABELS = {
-  agency: "Start with Agency",
-  free: "Start for free",
-  pro: "Start with Pro",
-  scale: "Start with Scale",
-  selfHosted: "Self-host Peal",
-} as const;
-
-const CELL_BORDER_BY_INDEX: readonly string[] = [
-  "border-b md:border-r lg:border-b-0",
-  "border-b lg:border-r lg:border-b-0",
-  "border-b md:border-r md:border-b-0",
-];
-
-const preparedCloudCards = cloudCards.map((card, idx) => {
-  const priceParts = card.priceLabel.split("/");
-  const priceAmount = priceParts[0] ?? card.priceLabel;
-  const isForever = priceParts[1] === undefined;
-  const isLast = idx === cloudCards.length - 1;
-
-  const ctaVariant: "primary" | "secondary" = card.featured
-    ? "primary"
-    : "secondary";
-
-  const borderClass = isLast
-    ? ""
-    : (CELL_BORDER_BY_INDEX[idx] ?? "border-b lg:border-r lg:border-b-0");
-
-  return {
-    badge: card.badge,
-    cardClass: cn(
-      "border-border bg-background relative flex h-full flex-col justify-between p-5 xl:p-6",
-      borderClass
-    ),
-    ctaHref: card.ctaHref,
-    ctaLabel: TIER_CTA_LABELS[card.tier],
-    ctaVariant,
-    featured: card.featured,
-    featuredAttr: card.featured ? "true" : undefined,
-    highlightClass: cn(
-      "flex items-start gap-[10px] text-[15px] leading-6 font-normal tracking-[-0.02em]",
-      card.featured ? "text-foreground-soft" : "text-muted-foreground"
-    ),
-    highlights: card.highlightItems,
-    monthlyPriceUsdCents: card.monthlyPriceUsdCents,
-    name: card.name,
-    priceAmount,
-    priceCadence: isForever ? "forever" : "a month",
-    tier: card.tier,
-  };
-});
+const plans = cards
+  .filter((card) => card.tier !== "selfHosted")
+  .map((card, index) => ({
+    ...card,
+    first: index === 0,
+    priceAmount: card.priceLabel.split("/")[0] ?? card.priceLabel,
+  }));
 ---
 
-<SectionFrame id={id} innerClass="pt-4">
-  <!-- Flush Hairline Cloud Tiers Grid -->
-  <div class="border-border relative grid grid-cols-1 border-t md:grid-cols-2 lg:grid-cols-4">
-    {preparedCloudCards.map((card) => (
+<!-- Four plans side by side, stacked below 1024px. The line under the prices runs across the window. -->
+<section
+  id={id}
+  data-analytics-placement="plans"
+  class="border-border relative w-full scroll-mt-(--site-header-height) border-b"
+>
+  <div
+    aria-hidden="true"
+    class="bg-border absolute inset-x-0 top-32 z-[1] hidden h-px lg:block"
+  ></div>
+  <div class="max-w-rail mx-auto grid lg:grid-cols-4">
+    {plans.map((plan) => (
       <div
-        data-pricing-card={card.tier}
-        data-featured={card.featuredAttr}
-        class={card.cardClass}
-      >
-
-        {card.featured && (
-          <div
-            aria-hidden="true"
-            class="pointer-events-none absolute inset-0 overflow-hidden"
-          >
-            <div class="peal-pricing-prism absolute -inset-6 blur-[33px]"></div>
-            <div class="monitor-dither-mask peal-pricing-dither absolute inset-0 opacity-55"></div>
-          </div>
+        data-pricing-card={plan.tier}
+        class={cn(
+          "border-border lg:not-last:border-r-rail border-t first:border-t-0 lg:border-t-0 lg:not-last:border-r",
+          plan.first && "bg-card xl:shadow-[inset_1px_0_0_var(--rail-line)]"
         )}
-
-        <div class="relative z-[1] flex flex-col gap-[22px]">
-          <div class="space-y-1.5">
-            <div class="flex flex-wrap items-center gap-2.5">
-              <h2 class="text-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
-                {card.name}
-              </h2>
-            </div>
-            <p class="text-muted-foreground text-base leading-6 font-normal tracking-[-0.02em]">
-              {card.badge}
-            </p>
-          </div>
-
-          <div class="flex flex-wrap items-baseline gap-x-[7px] gap-y-1">
-            <span class="text-foreground text-[36px] leading-none font-semibold tracking-[-0.02em] tabular-nums">
-              {card.priceAmount}
-            </span>
-            <span class="text-muted-foreground text-[15px] leading-none font-medium tracking-[-0.02em]">
-              {card.priceCadence}
-            </span>
-            {card.monthlyPriceUsdCents > 0 && (
-              <span class="text-muted-foreground text-[13px] leading-none font-normal tracking-[-0.01em]">
-                excl. tax
+      >
+        <div class="flex h-32 flex-col gap-1 px-6 py-8 lg:h-[130px] lg:px-8 xl:px-10">
+          <h2 class="text-foreground text-[24px] leading-[30px] font-medium tracking-[-0.23px]">
+            {plan.name}
+          </h2>
+          <p class="text-muted-foreground flex items-baseline gap-1.5 text-[14px] leading-[21px] font-medium whitespace-nowrap">
+            <span class="text-foreground text-[24px] leading-[30px] tracking-[-0.23px]">
+              {plan.priceAmount}
+            </span>{" "}
+            <span>a month</span>
+            {plan.monthlyPriceUsdCents > 0 && <span>excl. tax</span>}
+          </p>
+        </div>
+        <div class="flex flex-col gap-10 px-6 pb-8 lg:px-8 lg:pt-8 lg:pb-[31px] xl:px-10">
+          <ButtonLink
+            href={plan.ctaHref}
+            variant={plan.first ? "primary" : "secondary"}
+            class="shadow-card w-full text-[14px]"
+          >
+            {plan.first ? (
+              "Start for free"
+            ) : (
+              <span>
+                Get started<span class="sr-only"> with {plan.name}</span>
               </span>
             )}
-          </div>
-
-          <ul class="space-y-1.5">
-            {card.highlights.map((highlight) => (
-              <li class={card.highlightClass}>
-                <Icon
-                  name={highlight.icon}
-                  size={16}
-                  strokeWidth={1.75}
-                  class="text-foreground mt-1 shrink-0"
-                />
-                <span>{highlight.text}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div class="relative z-[1] pt-5">
-          <ButtonLink
-            href={card.ctaHref}
-            variant={card.ctaVariant}
-            size="md"
-            class="h-10 w-full gap-[6px] border-transparent px-4 text-[15.04px] leading-none font-medium tracking-[-0.02em] shadow-none"
-          >
-            {card.ctaLabel}
           </ButtonLink>
+          <div class="text-foreground flex flex-col gap-6 text-[14px] leading-[21px] font-medium">
+            <p class="text-[16px] leading-6">{plan.badge}</p>
+            <ul class="flex flex-col gap-3">
+              {plan.includesPlan !== null && (
+                <li>Everything in {plan.includesPlan}, plus:</li>
+              )}
+              {plan.planItems.map((item) => (
+                <li class="flex items-start gap-2">
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 15 15"
+                    width="15"
+                    height="15"
+                    class="mt-1 shrink-0"
+                  >
+                    <circle
+                      cx="7.5"
+                      cy="7.5"
+                      r="7.5"
+                      fill="currentColor"
+                    ></circle>
+                    <path
+                      d="m4.6 7.8 2 2 3.8-4.4"
+                      fill="none"
+                      stroke="#fff"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    ></path>
+                  </svg>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
       </div>
     ))}
   </div>
-
-  <!-- Full-width Horizontal Self-Hosted Bar (Monitor Enterprise bar geometry) -->
-  {selfHostedCard !== undefined && (
-    <div class="border-border bg-background relative flex min-h-[100px] flex-col gap-5 border-t p-gutter sm:flex-row sm:items-center sm:justify-between">
-      <p class="max-w-[780px] text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
-        <span class="text-foreground">
-          {selfHostedCard.name}, {selfHostedCard.priceLabel}.
-        </span>{" "}
-        <span class="text-muted-foreground">
-          {selfHostedCard.description}
-        </span>
-      </p>
-
-      <ButtonLink
-        href={selfHostedCard.ctaHref}
-        variant="secondary"
-        size="md"
-        class="h-10 shrink-0 self-start gap-[6px] border-transparent px-4 text-[15.04px] leading-none font-medium tracking-[-0.02em] shadow-none sm:self-auto"
-      >
-        {selfHostedCard.ctaLabel}
-      </ButtonLink>
-    </div>
-  )}
-</SectionFrame>
-
-<style>
-  /* Bottom-anchored optical prism glow matching Monitor's featured card layer, tuned to Peal accents */
-  .peal-pricing-prism {
-    background:
-      radial-gradient(
-        92% 58% at 72% 100%,
-        rgb(255 202 0 / 0.36) 0%,
-        rgb(185 166 255 / 0.38) 34%,
-        rgb(65 94 238 / 0.48) 62%,
-        transparent 88%
-      ),
-      radial-gradient(
-        68% 50% at 18% 92%,
-        rgb(65 94 238 / 0.36) 0%,
-        transparent 76%
-      ),
-      linear-gradient(
-        165deg,
-        transparent 40%,
-        rgb(65 94 238 / 0.16) 64%,
-        rgb(185 166 255 / 0.28) 80%,
-        rgb(255 202 0 / 0.26) 96%
-      );
-    mask-image: linear-gradient(
-      to bottom,
-      transparent 43%,
-      rgb(0 0 0 / 1) 140%
-    );
-    -webkit-mask-image: linear-gradient(
-      to bottom,
-      transparent 43%,
-      rgb(0 0 0 / 1) 140%
-    );
-  }
-
-  :global(:root:not(.dark)) .peal-pricing-prism {
-    opacity: 0.24;
-  }
-
-  :global(:root:not(.dark)) .peal-pricing-dither {
-    display: none;
-    opacity: 0;
-  }
-</style>
+</section>

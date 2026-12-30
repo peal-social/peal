@@ -1,197 +1,253 @@
 ---
-import { legalEntity } from "../lib/legal-entity.ts";
+import { hasReleases } from "../lib/releases.ts";
+import NavLink from "./header/nav-link.astro";
+import type { NavItem } from "./header/navigation.ts";
+import {
+  demoHref,
+  discordHref,
+  discussionsLink,
+  gitHubHref,
+  mcpEndpoint,
+  statusHref,
+  supportLink,
+} from "./header/navigation.ts";
 import PealMark from "./peal-mark.astro";
 import BrandLogo from "./primitives/brand-logo.astro";
-import ThemeToggle from "./primitives/theme-toggle.astro";
-
-interface FooterLink {
-  external?: boolean;
-  href: string;
-  label: string;
-  /** Opens the support chat. `href` is the email address to use when the chat can't load. */
-  support?: boolean;
-}
+import CopyButton from "./primitives/copy-button.astro";
 
 interface FooterColumn {
   /** Adds the button that reopens the analytics question. */
-  analyticsSettings?: boolean;
-  heading: string;
-  links: readonly FooterLink[];
+  readonly analyticsSettings?: boolean;
+  readonly heading: string;
+  readonly links: readonly NavItem[];
 }
 
-const columns: readonly FooterColumn[] = [
-  {
-    heading: "Product",
-    links: [
-      { href: "/#publish", label: "Peal Publish" },
-      { href: "/#ads", label: "Peal Ads" },
-      { href: "/#analytics", label: "Peal Analytics" },
-      { href: "/#agents", label: "Peal Agents" },
-      { href: "/pricing", label: "Pricing" },
-    ],
-  },
-  {
-    heading: "Resources",
-    links: [
-      { href: "/docs", label: "Docs" },
-      { href: "/docs/api-reference", label: "API reference" },
-      { href: "/docs/self-hosting", label: "Self-hosting" },
-      { href: "/changelog", label: "Changelog" },
-      { href: "/blog", label: "Blog" },
-      { external: true, href: "https://status.peal.social", label: "Status" },
-      { href: "/llms.txt", label: "llms.txt" },
-      {
-        href: `mailto:${legalEntity.email}`,
-        label: "Chat with us",
-        support: true,
-      },
-    ],
-  },
-  {
-    analyticsSettings: true,
-    heading: "Legal",
-    links: [
-      { href: "/legal", label: "Legal hub" },
-      { href: "/legal/legal-notice", label: "Legal notice" },
-      { href: "/legal/privacy-policy", label: "Privacy" },
-      { href: "/legal/terms-of-service", label: "Terms" },
-      {
-        href: "/legal/terms-of-service#cancellation",
-        label: "Cancel subscription",
-      },
-      { href: "/legal/dpa", label: "DPA" },
-      { href: "/legal/cookie-policy", label: "Cookies" },
-      { href: "/legal/data-deletion", label: "Data deletion" },
-      { href: "/legal/security", label: "Security" },
-    ],
-  },
+const rows: readonly (readonly FooterColumn[])[] = [
+  [
+    {
+      heading: "Publish",
+      links: [
+        {
+          href: "/docs/guides/write-and-schedule",
+          label: "Write and schedule",
+        },
+        {
+          href: "/docs/guides/review-and-approval",
+          label: "Review and approval",
+        },
+        { href: "/docs/guides/media", label: "Media library" },
+        { href: "/docs/guides/connect-accounts", label: "Connect accounts" },
+        { href: "/docs/platforms", label: "Platform limits" },
+        { external: true, href: demoHref, label: "View demo" },
+      ],
+    },
+    {
+      heading: "Ads and analytics",
+      links: [
+        { href: "/docs/guides/ads", label: "Ad approvals" },
+        { href: "/docs/platforms/meta-ads", label: "Meta Ads" },
+        { href: "/docs/platforms/google-ads", label: "Google Ads" },
+        { href: "/docs/guides/analytics", label: "Post results" },
+        { href: "/docs/developers/sync-analytics", label: "Sync analytics" },
+      ],
+    },
+    {
+      heading: "Agents",
+      links: [
+        { href: "/docs/agent-quickstart", label: "Agent quickstart" },
+        { href: "/docs/mcp", label: "MCP server" },
+        { href: "/docs/agents/tools", label: "Agent tools" },
+        { href: "/docs/agents/permissions", label: "Permissions" },
+        { href: "/docs/agents/skill", label: "SKILL.md" },
+        { href: "/llms.txt", label: "llms.txt" },
+      ],
+    },
+    {
+      heading: "Developers",
+      links: [
+        { href: "/docs/sdk-and-api", label: "API and SDKs" },
+        { href: "/docs/api-reference", label: "API reference" },
+        { href: "/docs/developers/typescript", label: "TypeScript" },
+        { href: "/docs/developers/python", label: "Python" },
+        { href: "/docs/developers/cli", label: "Command line" },
+        { href: "/docs/developers/webhooks", label: "Webhooks" },
+      ],
+    },
+  ],
+  [
+    {
+      heading: "Peal",
+      links: [
+        { href: "/pricing", label: "Pricing" },
+        { href: "/docs/self-hosting", label: "Self-hosting" },
+        { href: "/docs", label: "Documentation" },
+        discussionsLink,
+        supportLink,
+      ],
+    },
+    {
+      heading: "Explore",
+      links: [
+        { href: "/blog", label: "Blog" },
+        { href: "/blog/rss.xml", label: "Blog RSS" },
+        { href: "/docs/quickstart", label: "Quickstart" },
+        { href: "/docs/platforms", label: "Platforms" },
+        ...(hasReleases
+          ? [
+              { href: "/changelog", label: "Changelog" },
+              { href: "/changelog/feed.json", label: "JSON Feed" },
+            ]
+          : []),
+      ],
+    },
+    {
+      heading: "Legal",
+      links: [
+        { href: "/legal", label: "Legal hub" },
+        { href: "/legal/legal-notice", label: "Legal notice" },
+        { href: "/legal/terms-of-service", label: "Terms" },
+        {
+          href: "/legal/terms-of-service#cancellation",
+          label: "Cancel subscription",
+        },
+        { href: "/legal/dpa", label: "DPA" },
+      ],
+    },
+    {
+      analyticsSettings: true,
+      heading: "Privacy and security",
+      links: [
+        { href: "/legal/privacy-policy", label: "Privacy" },
+        { href: "/legal/cookie-policy", label: "Cookies" },
+        { href: "/legal/data-deletion", label: "Data deletion" },
+        { href: "/legal/security", label: "Security" },
+      ],
+    },
+  ],
 ];
 
 const iconLinks = [
-  {
-    href: "https://github.com/peal-social/peal",
-    label: "Peal on GitHub",
-    logo: "github",
-  },
-  {
-    href: "https://discord.gg/VBZ5pPT9ss",
-    label: "Peal on Discord",
-    logo: "discord",
-  },
+  { href: discordHref, label: "Peal on Discord", logo: "discord" },
+  { href: gitHubHref, label: "Peal on GitHub", logo: "github" },
 ] as const;
 
 const linkClass =
-  "text-muted-foreground hover:text-foreground focus-visible:ring-offset-background inline-flex py-2.5 whitespace-nowrap rounded-sm text-[15.04px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none";
+  "text-muted-foreground hover:text-foreground inline-block py-1 text-left text-[14px] leading-[20px] font-medium transition-colors duration-150 lg:py-0 lg:align-bottom";
+
+const itemClass = "flex lg:min-h-[21px] lg:items-end";
 ---
 
-<footer class="bg-background w-full">
-  <div class="border-border mx-auto flex max-w-[1180px] flex-col gap-6 border-x pt-6 pb-6 sm:gap-10 sm:pt-10">
-    <!-- Band 1: Brand Lockup + 3 Navigation Columns (50/50 split) -->
-    <div class="grid grid-cols-1 gap-12 p-gutter lg:grid-cols-2">
-      <div class="flex flex-col items-start gap-5">
-        <a
-          href="/"
-          class="tap focus-visible:ring-offset-background inline-flex items-center gap-1 rounded-full focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
+<footer class="relative z-[1]">
+  <div class="max-w-rail mx-auto">
+    <div aria-hidden="true" class="border-border h-0.5 border-t"></div>
+    <div class="relative py-24 lg:pb-40">
+      <div class="flex flex-col gap-8 px-6 lg:flex-row lg:gap-4 lg:px-16">
+        <div class="lg:w-full lg:basis-1/6">
+          <a href="/" aria-label="Peal home" class="tap flex w-fit">
+            <PealMark idPrefix="footer" size={15} decorative />
+          </a>
+        </div>
+
+        <nav
+          aria-label="Footer"
+          class="flex w-full flex-col gap-y-8 lg:basis-5/6 lg:gap-y-10"
         >
-          <PealMark idPrefix="footer" size={20} />
-          <span class="text-foreground text-[20px] leading-none font-medium tracking-[-0.04em]">
-            PEAL
-          </span>
-        </a>
-
-        <p class="text-muted-foreground max-w-[420px] text-[16px] leading-[1.5] font-normal tracking-[-0.02em]">
-          The modern marketing infrastructure for teams and agents.
-        </p>
-
-        <div class="flex items-center gap-[6px]">
-          {iconLinks.map((item) => (
-            <a
-              href={item.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-slot="icon-button"
-              aria-label={item.label}
-              title={item.label}
-              class="border-border text-muted-foreground hover:border-border-node hover:text-foreground focus-visible:ring-offset-background inline-flex size-9 items-center justify-center rounded-full border bg-transparent p-[10px] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
-            >
-              <BrandLogo logo={item.logo} />
-            </a>
+          {rows.map((columns, index) => (
+            <Fragment>
+              {index > 0 && (
+                <div
+                  aria-hidden="true"
+                  class="border-border h-0.5 border-t"
+                ></div>
+              )}
+              <div class="grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-3 lg:gap-y-4 xl:grid-cols-4">
+                {columns.map((column) => (
+                  <div>
+                    <h2 class="text-foreground mb-3 text-[14px] leading-[20px] font-medium lg:mb-4">
+                      {column.heading}
+                    </h2>
+                    <ul class="flex flex-col gap-y-2 lg:gap-y-4">
+                      {column.links.map((link) => (
+                        <li class={itemClass}>
+                          <NavLink item={link} class={linkClass} />
+                        </li>
+                      ))}
+                      {column.analyticsSettings === true && (
+                        <li class={`${itemClass} has-[[hidden]]:hidden`}>
+                          <button
+                            type="button"
+                            hidden
+                            data-analytics-settings
+                            class={`${linkClass} cursor-pointer [&[hidden]]:hidden`}
+                          >
+                            Analytics settings
+                          </button>
+                        </li>
+                      )}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </Fragment>
           ))}
+        </nav>
+
+        <div class="w-full pt-8 lg:w-[280px] lg:shrink-0 lg:pt-0">
+          <h2 class="text-foreground text-[14px] leading-[20px] font-medium">
+            Connect an agent
+          </h2>
+          <div class="bg-surface-subtle shadow-card mt-4 flex h-10 items-center rounded-[6px]">
+            <code class="text-muted-foreground min-w-0 flex-1 truncate pl-3 font-sans text-[13px] leading-[20px]">
+              {mcpEndpoint}
+            </code>
+            <CopyButton
+              text={mcpEndpoint}
+              variant="inline"
+              ariaLabel="Copy the MCP server address"
+              class="text-foreground h-10 rounded-[6px] px-3 text-[13px] hover:bg-transparent [&>span:first-child]:hidden"
+            />
+          </div>
+          <p class="text-muted-foreground mt-4 text-[14px] leading-[24px]">
+            Add this address to Claude, Cursor, or another app that supports
+            MCP.{" "}
+            <a
+              href="/docs/mcp"
+              class="hover:text-foreground underline underline-offset-2 transition-colors duration-150"
+            >
+              Read the setup guide
+            </a>
+          </p>
+          <ul class="mt-4 flex gap-4">
+            {iconLinks.map((item) => (
+              <li class="flex">
+                <a
+                  href={item.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={item.label}
+                  title={item.label}
+                  class="tap text-foreground hover:text-muted-foreground flex transition-colors duration-150"
+                >
+                  <BrandLogo logo={item.logo} size={15} />
+                </a>
+              </li>
+            ))}
+          </ul>
+          <a
+            href={statusHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-muted-foreground hover:text-foreground mt-4 block w-fit text-[14px] leading-[20px] font-medium transition-colors duration-150"
+          >
+            Status
+          </a>
         </div>
       </div>
 
-      <nav
-        aria-label="Footer"
-        class="grid grid-cols-2 gap-x-8 gap-y-10 sm:grid-cols-3 lg:flex lg:justify-end lg:gap-x-10 xl:gap-x-[70px]"
-      >
-        {columns.map((column) => (
-          <div class="flex flex-col items-start gap-3 max-sm:nth-2:row-span-2">
-            <h2 class="text-foreground text-[16px] leading-[1.5] font-normal tracking-[-0.02em]">
-              {column.heading}
-            </h2>
-            <ul class="flex flex-col">
-              {column.links.map((link) => (
-                <li>
-                  <a
-                    href={link.href}
-                    target={link.external ? "_blank" : undefined}
-                    rel={link.external ? "noopener noreferrer" : undefined}
-                    data-support-chat={link.support === true ? "" : undefined}
-                    class={linkClass}
-                  >
-                    {link.label}
-                  </a>
-                </li>
-              ))}
-              {column.analyticsSettings === true && (
-                <li>
-                  <button
-                    type="button"
-                    hidden
-                    data-analytics-settings
-                    class={`${linkClass} cursor-pointer [&[hidden]]:hidden`}
-                  >
-                    Analytics settings
-                  </button>
-                </li>
-              )}
-            </ul>
-          </div>
-        ))}
-      </nav>
-    </div>
-
-    <div aria-hidden="true" class="bg-border h-px w-full"></div>
-
-    <!-- Band 2: Bottom Copyright, Feeds & Theme Switcher -->
-    <div class="flex flex-col gap-3 p-gutter lg:flex-row lg:items-center lg:justify-between">
-      <p class="text-muted-foreground text-[14px] leading-[1.4] font-medium tracking-[-0.02em] ">
-        &copy; 2026 Peal. Open source under AGPL-3.0. SDKs and agent skill
-        under Apache-2.0.
+      <p class="text-faint mt-14 px-6 text-[13px] leading-[20px] lg:absolute lg:inset-x-0 lg:bottom-14 lg:mt-0 lg:px-16">
+        &copy; 2026 Peal. Open source under AGPL-3.0. SDKs and agent skill under
+        Apache-2.0.
       </p>
-
-      <!-- The right padding keeps the theme switch clear of the chat button. -->
-      <div class="flex flex-wrap items-center gap-x-5 gap-y-2 lg:justify-end lg:pr-14 xl:pr-0">
-        <a
-          href="/docs/agents/skill"
-          class="tap text-foreground-soft hover:text-foreground focus-visible:ring-offset-background rounded-sm py-2 font-mono text-[13px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
-        >
-          SKILL.md
-        </a>
-        <a
-          href="/blog/rss.xml"
-          class="tap text-foreground-soft hover:text-foreground focus-visible:ring-offset-background rounded-sm py-2 font-mono text-[13px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
-        >
-          Blog RSS
-        </a>
-        <a
-          href="/changelog/feed.json"
-          class="tap text-foreground-soft hover:text-foreground focus-visible:ring-offset-background rounded-sm py-2 font-mono text-[13px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:outline-none"
-        >
-          JSON Feed
-        </a>
-        <ThemeToggle variant="segmented" />
-      </div>
     </div>
   </div>
 </footer>

@@ -1,0 +1,58 @@
+---
+import type { BrandLogoId } from "@peal/ui/icons";
+
+import Avatar from "../primitives/avatar.astro";
+import BrandLogo from "../primitives/brand-logo.astro";
+import Icon from "../primitives/icon.astro";
+import CardCanvas from "./card-canvas.astro";
+
+const networks: readonly {
+  readonly color: string;
+  readonly logo: BrandLogoId;
+}[] = [
+  { color: "#0a66c2", logo: "linkedin" },
+  { color: "#18181b", logo: "x" },
+  { color: "#d62976", logo: "instagram" },
+  { color: "#18181b", logo: "threads" },
+  { color: "#1185fe", logo: "bluesky" },
+];
+---
+
+<CardCanvas
+  width={408}
+  height={429}
+  label="A chat. June asks for next week's posts, and Claude answers that five drafts are in Peal."
+>
+  <div class="absolute inset-0 text-[13px] leading-[20px] text-[#18181b]">
+    <div class="absolute top-[118px] right-[32px] rounded-[14px] rounded-br-[3px] bg-[#415eee] px-3 py-2 font-medium text-white shadow-[0_1px_2px_rgb(40_64_189/0.4),inset_0_1px_0_rgb(255_255_255/0.2)]">
+      Draft next week's posts about the winter blend
+    </div>
+    <Avatar
+      person="june"
+      size={20}
+      class="absolute top-[162px] right-[32px] ring-2 ring-white"
+    />
+    <div class="absolute top-[174px] left-[64px] flex gap-[6px]">
+      {networks.map(({ color, logo }) => (
+        <span
+          class="flex h-7 w-5 items-start justify-center rounded-[5px] pt-[4px] text-white"
+          style={`background: ${color}`}
+        >
+          <BrandLogo logo={logo} size={11} />
+        </span>
+      ))}
+    </div>
+    <div class="absolute top-[194px] left-[31px] w-[342px] rounded-[14px] bg-white px-3 py-2 shadow-[0_0_0_1px_rgb(0_0_0/0.08),0_2px_6px_rgb(0_0_0/0.06)]">
+      Five drafts are in Peal, one for each weekday. Read them before I schedule?
+    </div>
+    <div class="shadow-card absolute top-[270px] left-[64px] flex h-[38px] w-[280px] items-center rounded-[8px] bg-white px-3 text-[#71717a]">
+      <span class="mr-2 text-[#d97757]">
+        <BrandLogo logo="claude" size={13} />
+      </span>
+      Write to Claude…
+      <span class="ml-auto flex size-4 items-center justify-center rounded-full bg-[#a1a1aa] text-white">
+        <Icon name="arrowUp" size={10} strokeWidth={2.5} />
+      </span>
+    </div>
+  </div>
+</CardCanvas>

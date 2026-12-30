@@ -1,0 +1,61 @@
+---
+import TextLink from "../primitives/text-link.astro";
+import CardChat from "../showcase/card-chat.astro";
+import CardResults from "../showcase/card-results.astro";
+import CardUsage from "../showcase/card-usage.astro";
+import SectionFrame from "./section-frame.astro";
+import SplitHeading from "./split-heading.astro";
+
+const cards = [
+  {
+    href: "/docs/agent-quickstart",
+    link: "Agent quickstart",
+    Preview: CardChat,
+    text: "Ask Claude, Cursor, or Codex for next week's posts. The drafts are in Peal for your team to read.",
+    title: "Draft and schedule from chat",
+  },
+  {
+    href: "/docs/guides/analytics",
+    link: "Analytics",
+    Preview: CardResults,
+    text: "Agents can read your post and ad results, and tell you which posts did best last week.",
+    title: "Ask what worked",
+  },
+  {
+    href: "/pricing",
+    link: "Pricing",
+    Preview: CardUsage,
+    text: "Every plan includes unlimited teammates, the API, and the MCP server.",
+    title: "One price for the whole team",
+  },
+] as const;
+---
+
+<SectionFrame borderBottom={false}>
+  <SplitHeading
+    class="max-lg:gap-3 lg:grid-cols-[minmax(0,608fr)_minmax(0,544fr)]"
+    eyebrow="Peal for agents"
+    lines={["Let agents work", "inside limits you set"]}
+    subtitle="Each agent gets its own permissions. Approving ads and changing your plan take a person."
+  />
+  <div class="border-border grid border-t md:grid-cols-3">
+    {cards.map(({ href, link, Preview, text, title }) => (
+      <div class="border-border flex flex-col p-2 max-md:border-b max-md:last:border-b-0 md:border-r md:last:border-r-0">
+        <div class="border-border bg-surface-subtle aspect-[410/430] overflow-hidden rounded-[8px] border">
+          <Preview />
+        </div>
+        <div class="flex flex-1 flex-col justify-between gap-8 px-6 pt-8 pb-6">
+          <div>
+            <h3 class="text-foreground text-[16px] leading-[24px] font-medium">
+              {title}
+            </h3>
+            <p class="text-muted-foreground text-[16px] leading-[24px]">
+              {text}
+            </p>
+          </div>
+          <TextLink href={href}>{link}</TextLink>
+        </div>
+      </div>
+    ))}
+  </div>
+</SectionFrame>

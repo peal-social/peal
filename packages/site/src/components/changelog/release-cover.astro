@@ -1,0 +1,17 @@
+---
+export interface Props {
+  version: string;
+}
+
+const { version } = Astro.props;
+---
+
+<div
+  aria-hidden="true"
+  class="shadow-card flex aspect-video w-full items-center justify-center rounded-[12px] bg-linear-[160deg,#fafafa_25%,#ededf0]"
+>
+  <span class="bg-card shadow-card text-foreground flex items-center gap-3 rounded-full py-3 pr-7 pl-5 text-[32px] leading-[36.8px] font-medium lg:text-[40px] lg:leading-[46px]">
+    <img src="/favicon.svg" alt="" width="40" height="40" />
+    {version}
+  </span>
+</div>

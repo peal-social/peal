@@ -1,9 +1,3 @@
----
-import CardGrid from "../primitives/card-grid.astro";
----
-
-<div class="not-prose my-6">
-  <CardGrid cols={2} variant="hairline">
-    <slot />
-  </CardGrid>
+<div class="not-prose my-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+  <slot />
 </div>

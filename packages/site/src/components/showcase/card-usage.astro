@@ -1,0 +1,75 @@
+---
+import {
+  formatInteger,
+  formatUsdCents,
+  planRateCard,
+} from "@peal/ui/marketing";
+
+import CardCanvas from "./card-canvas.astro";
+
+const plan = planRateCard.agency;
+const accountLimit = plan.includedSocialAccounts ?? 0;
+const postLimit = plan.includedMonthlyStandardXPosts ?? 0;
+const accountsUsed = Math.round(accountLimit * 0.7);
+const postsUsed = Math.round(postLimit * 0.62);
+const price = formatUsdCents(plan.monthlyPriceUsdCents);
+
+const POST_BLOCKS = 45;
+
+const meters = [
+  {
+    blocks: accountLimit,
+    color: "#415eee",
+    columns: 15,
+    label: "Accounts",
+    limit: accountLimit,
+    used: accountsUsed,
+  },
+  {
+    blocks: POST_BLOCKS,
+    color: "#9278f5",
+    columns: 15,
+    label: "X posts this month",
+    limit: postLimit,
+    used: postsUsed,
+  },
+];
+---
+
+<CardCanvas
+  width={408}
+  height={429}
+  label={`The Agency plan at ${price} a month, with ${String(accountsUsed)} of ${String(accountLimit)} accounts and ${String(postsUsed)} of ${String(postLimit)} X posts used.`}
+>
+  <div class="absolute inset-x-[32px] top-[67px] text-[13px] leading-[18px] text-[#18181b]">
+    <div class="shadow-button flex h-7 items-center justify-between rounded-[6px] bg-white px-2.5 font-medium">
+      Agency plan
+      <span class="tabular-nums">{price}/mo</span>
+    </div>
+    {meters.map(({ blocks, color, columns, label, limit, used }) => (
+      <div class="mt-7">
+        <p class="flex justify-between">
+          <span class="font-medium">{label}</span>
+          <span class="text-[#52525b] tabular-nums">
+            {formatInteger(used)} / {formatInteger(limit)}
+          </span>
+        </p>
+        <div
+          class="mt-3 grid gap-[4px]"
+          style={`grid-template-columns: repeat(${String(columns)}, 1fr)`}
+        >
+          {Array.from({ length: blocks }, (_, index) => (
+            <span
+              class="h-[14px] rounded-[2px]"
+              style={`background: ${index < Math.round((used / limit) * blocks) ? color : "#e4e4e7"}`}
+            ></span>
+          ))}
+        </div>
+      </div>
+    ))}
+    <p class="mt-7 flex justify-between border-t border-[#e6e8eb] pt-4">
+      <span class="font-medium">Teammates</span>
+      <span class="text-[#52525b]">Unlimited</span>
+    </p>
+  </div>
+</CardCanvas>

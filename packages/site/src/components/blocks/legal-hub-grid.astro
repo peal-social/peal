@@ -10,28 +10,40 @@ export interface Props {
 const { items } = Astro.props;
 ---
 
-<SectionFrame innerClass="px-gutter pb-28  sm:pb-36">
-  <div class="border-border bg-background relative mx-auto max-w-[780px] border">
-    <div class="divide-border grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-x">
+<SectionFrame
+  borderBottom={false}
+  innerClass="px-6 pt-16 pb-24 md:px-16 lg:pb-36"
+>
+  <div class="mx-auto max-w-[720px]">
+    <h1 class="text-foreground text-[32px] leading-[36.8px] font-medium tracking-[-0.016em] lg:text-[40px] lg:leading-[46px]">
+      Legal
+    </h1>
+    <p class="text-foreground mt-8 text-[16px] leading-[24px]">
+      Our terms and policies, and who to contact.
+    </p>
+    <ul class="border-border mt-10 border-t">
       {items.map((item) => (
-        <a
-          href={item.href}
-          class="group hover:bg-surface-subtle flex min-h-[192px] flex-col justify-center gap-4 p-gutter transition-colors duration-150"
-        >
-          <span class="text-muted-foreground inline-flex size-8 items-center justify-start">
-            <Icon name={item.icon} size={20} />
-          </span>
-
-          <div class="space-y-1">
-            <h2 class="text-foreground group-hover:text-peal-blue-accent text-[18px] leading-[1.3] font-medium transition-colors duration-150">
-              {item.title}
-            </h2>
-            <p class="text-muted-foreground text-sm leading-relaxed">
-              {item.meta}
-            </p>
-          </div>
-        </a>
+        <li class="border-border border-b">
+          <a
+            href={item.href}
+            class="group flex items-center justify-between gap-4 rounded-xs py-5"
+          >
+            <div>
+              <h2 class="text-foreground text-[18px] leading-[27px] font-medium">
+                {item.title}
+              </h2>
+              <p class="text-muted-foreground text-[14px] leading-[21px]">
+                {item.meta}
+              </p>
+            </div>
+            <Icon
+              name="chevronRight"
+              size={16}
+              class="text-faint group-hover:text-foreground transition-colors duration-150"
+            />
+          </a>
+        </li>
       ))}
-    </div>
+    </ul>
   </div>
 </SectionFrame>

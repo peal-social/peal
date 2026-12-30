@@ -1,0 +1,86 @@
+---
+import type { BrandLogoId } from "@peal/ui/icons";
+import { formatCompactCount, formatInteger } from "@peal/ui/tokens";
+
+import BrandLogo from "../primitives/brand-logo.astro";
+import AppButton from "./app-button.astro";
+import AppFrame from "./app-frame.astro";
+import AppTabs from "./app-tabs.astro";
+
+interface PostResult {
+  readonly comments: number;
+  readonly impressions: number;
+  readonly likes: number;
+  readonly logo: BrandLogoId;
+  readonly network: string;
+  readonly shares: number;
+  readonly title: string;
+  readonly views: number;
+}
+
+// Each network shares different numbers. The app shows 0 for the ones a network leaves out.
+const posts: readonly PostResult[] = [
+  { comments: 86, impressions: 0, likes: 1204, logo: "instagram", network: "Instagram", shares: 212, title: "First cups of the year", views: 18_420 },
+  { comments: 54, impressions: 0, likes: 861, logo: "tiktok", network: "TikTok", shares: 97, title: "First cups of the year", views: 11_730 },
+  { comments: 41, impressions: 7940, likes: 412, logo: "x", network: "X", shares: 28, title: "What we learned from 40 test roasts", views: 0 },
+  { comments: 19, impressions: 0, likes: 204, logo: "threads", network: "Threads", shares: 16, title: "What are you brewing today?", views: 3815 },
+  { comments: 12, impressions: 0, likes: 176, logo: "instagram", network: "Instagram", shares: 9, title: "A morning at the roastery", views: 2690 },
+  { comments: 8, impressions: 1985, likes: 97, logo: "x", network: "X", shares: 6, title: "Meet Rosa, our head roaster", views: 0 },
+  { comments: 6, impressions: 0, likes: 83, logo: "bluesky", network: "Bluesky", shares: 4, title: "A morning at the roastery", views: 0 },
+  { comments: 5, impressions: 1420, likes: 58, logo: "x", network: "X", shares: 4, title: "Our new opening hours", views: 0 },
+  { comments: 5, impressions: 0, likes: 64, logo: "threads", network: "Threads", shares: 3, title: "Oat milk or not?", views: 1130 },
+];
+
+const total = (read: (post: PostResult) => number): string =>
+  formatCompactCount(posts.reduce((sum, post) => sum + read(post), 0));
+
+const totals = [
+  ["Impressions", total((post) => post.impressions)],
+  ["Engagements", total((post) => post.likes + post.comments + post.shares)],
+  ["Video views", total((post) => post.views)],
+] as const;
+
+const columns = "grid grid-cols-[minmax(0,1fr)_150px_90px_70px_80px_70px] items-center px-3";
+---
+
+<AppFrame page="Analytics" adsCount={2}>
+  <div class="px-5 pt-2">
+    <div class="flex items-center justify-between">
+      <AppTabs selected="All" tabs={[{ label: "All" }, { label: "Peal" }, { label: "Native" }]} />
+      <AppButton>Export CSV</AppButton>
+    </div>
+    <div class="mt-4 grid grid-cols-3 overflow-hidden rounded-[10px] border border-[#e5e7eb]">
+      {totals.map(([label, value], index) => (
+        <div
+          class:list={[
+            "border-l border-[#e5e7eb] px-4 pt-3.5 pb-4 first:border-l-0",
+            index === 0 && "shadow-[inset_0_-2px_0_#18181b]",
+          ]}
+        >
+          <p class="text-[#646c7c]">{label}</p>
+          <p class="mt-1 text-[21px] leading-[27px] tabular-nums">{value}</p>
+        </div>
+      ))}
+    </div>
+    <div class="mt-5 min-w-[560px] overflow-hidden rounded-[10px] border border-[#e5e7eb]">
+      <div class={`${columns} h-8 bg-[#f9fafb] font-medium text-[#646c7c]`}>
+        <span>Post</span>
+        <span>Network</span>
+        {["Impressions", "Likes", "Comments", "Views"].map((label) => (
+          <span class="text-right">{label}</span>
+        ))}
+      </div>
+      {posts.map((post) => (
+        <div class={`${columns} h-[38px] border-t border-[#e5e7eb] tabular-nums`}>
+          <span class="truncate font-medium">{post.title}</span>
+          <span class="flex items-center gap-1.5 text-[#646c7c]">
+            <BrandLogo logo={post.logo} size={10} class="text-[#4b5563]" /> {post.network}
+          </span>
+          {[post.impressions, post.likes, post.comments, post.views].map((value) => (
+            <span class="text-right">{formatInteger(value)}</span>
+          ))}
+        </div>
+      ))}
+    </div>
+  </div>
+</AppFrame>

@@ -1,14 +1,11 @@
 ---
 import { cn } from "@peal/ui/tokens";
-import type { CodeLanguage } from "astro";
 import { Code } from "astro:components";
 
+import { codeLanguageLabel, resolveCodeLanguage } from "../../lib/code-lang.ts";
 import CopyButton from "./copy-button.astro";
-import Icon from "./icon.astro";
 
 type CodeBlockFrame = "code" | "terminal";
-
-type CodeBlockSurface = "auto" | "dark";
 
 export interface Props {
   class?: string;
@@ -17,63 +14,7 @@ export interface Props {
   filename?: string;
   frame?: CodeBlockFrame;
   lang?: string;
-  showWrapToggle?: boolean;
-  surface?: CodeBlockSurface;
 }
-
-const langAliases = new Map<string, CodeLanguage>([
-  ["ansi", "ansi"],
-  ["bash", "bash"],
-  ["cli", "bash"],
-  ["css", "css"],
-  ["curl", "bash"],
-  ["diff", "diff"],
-  ["docker", "dockerfile"],
-  ["dockerfile", "dockerfile"],
-  ["dotenv", "dotenv"],
-  ["env", "dotenv"],
-  ["go", "go"],
-  ["graphql", "graphql"],
-  ["html", "html"],
-  ["http", "http"],
-  ["ini", "ini"],
-  ["javascript", "javascript"],
-  ["js", "javascript"],
-  ["json", "json"],
-  ["jsonc", "jsonc"],
-  ["jsx", "jsx"],
-  ["markdown", "markdown"],
-  ["md", "markdown"],
-  ["mdx", "mdx"],
-  ["plaintext", "plaintext"],
-  ["py", "python"],
-  ["python", "python"],
-  ["rust", "rust"],
-  ["sh", "bash"],
-  ["shell", "bash"],
-  ["shellscript", "bash"],
-  ["sql", "sql"],
-  ["text", "plaintext"],
-  ["toml", "toml"],
-  ["ts", "typescript"],
-  ["tsx", "tsx"],
-  ["txt", "plaintext"],
-  ["typescript", "typescript"],
-  ["xml", "xml"],
-  ["yaml", "yaml"],
-  ["yml", "yaml"],
-  ["zsh", "bash"],
-]);
-
-const resolveCodeLanguage = (rawLang: string | undefined): CodeLanguage => {
-  if (rawLang === undefined) {
-    return "plaintext";
-  }
-
-  const normalized = rawLang.trim().toLowerCase();
-
-  return langAliases.get(normalized) ?? "plaintext";
-};
 
 const {
   class: className,
@@ -82,187 +23,30 @@ const {
   filename,
   frame = "code",
   lang,
-  showWrapToggle = false,
-  surface = "auto",
 } = Astro.props;
 
 const trimmedCode = code.trimEnd();
-const resolvedCopyText = copyText ?? trimmedCode;
-
-const resolvedLang = resolveCodeLanguage(
-  lang ?? (frame === "terminal" ? "bash" : undefined)
-);
-
-const isDark = surface === "dark";
-
-const headerLabel =
-  filename ?? lang ?? (frame === "terminal" ? "terminal" : "code");
+const effectiveLang = lang ?? (frame === "terminal" ? "bash" : undefined);
 ---
 
-<peal-code-block
-  data-code-surface={isDark ? "dark" : undefined}
-  data-wrap="false"
-  class={cn(
-    "peal-code-block my-6 block overflow-hidden border",
-    isDark
-      ? "border-[#1c1c1c] bg-[#070709] text-zinc-100"
-      : "border-border bg-background text-foreground",
-    className
-  )}
->
-  <div
-    class={cn(
-      "flex items-center justify-between gap-2 border-b px-4 py-2",
-      isDark
-        ? "border-[#1c1c1c] bg-[#0d0d0d] text-[#a1a1aa]"
-        : "border-border bg-surface-subtle text-muted-foreground"
-    )}
-  >
-    <div class="flex min-w-0 items-center gap-2">
-      <span
-        class={cn(
-          "inline-flex max-w-full items-center gap-2 truncate font-mono text-xs",
-          filename !== undefined &&
-            (isDark
-              ? "text-[#f0f0f0]"
-              : "text-foreground")
-        )}
-      >
-        <Icon
-          name={
-            frame === "terminal"
-              ? "terminal"
-              : filename !== undefined
-                ? "fileCode"
-                : "code"
-          }
-          size={14}
-          class="text-muted-foreground shrink-0"
-        />
-        <span class="truncate">{headerLabel}</span>
-      </span>
-      {filename !== undefined && lang !== undefined && (
-        <span
-          class={cn(
-            "hidden font-mono text-xs sm:inline",
-            isDark ? "text-[#8a8a8a]" : "text-muted-foreground"
-          )}
-        >
-          {lang}
-        </span>
-      )}
-    </div>
-
-    <div class="flex shrink-0 items-center gap-2">
-      {showWrapToggle && (
-        <button
-          type="button"
-          data-slot="icon-button"
-          data-code-wrap-toggle
-          aria-pressed="false"
-          aria-label="Toggle line wrapping"
-          title="Toggle line wrapping"
-          class={cn(
-            "inline-flex size-8 cursor-pointer items-center justify-center rounded-md border transition-colors duration-150",
-            "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
-            isDark
-              ? "border-[#1c1c1c] bg-[#141416] text-[#a1a1aa] hover:border-[#2e2e2e] hover:text-white aria-pressed:border-[#2e2e2e] aria-pressed:bg-[#1f1f1f] aria-pressed:text-white"
-              : "border-border bg-background text-muted-foreground hover:border-border-node hover:bg-surface-pill hover:text-foreground aria-pressed:border-border-node aria-pressed:bg-surface-pill aria-pressed:text-foreground"
-          )}
-        >
-          <Icon name="rows3" size={14} />
-        </button>
-      )}
-      <CopyButton
-        text={resolvedCopyText}
-        variant="icon"
-        size="sm"
-        ariaLabel="Copy code"
-        class={cn(
-          isDark &&
-            "border-[#1c1c1c] bg-[#141416] text-[#a1a1aa] hover:border-[#2e2e2e] hover:bg-[#1f1f1f] hover:text-white"
-        )}
-      />
-    </div>
+<div class={cn("peal-code-block peal-code-frame my-4", className)}>
+  <div class="peal-code-bar">
+    <span class="min-w-0 truncate">
+      {filename ?? codeLanguageLabel(effectiveLang)}
+    </span>
+    <CopyButton
+      text={copyText ?? trimmedCode}
+      variant="code"
+      ariaLabel="Copy code"
+    />
   </div>
 
-  <div class="peal-code-viewport overflow-x-auto">
+  <div class="peal-code-viewport">
     <Code
       code={trimmedCode}
-      lang={resolvedLang}
+      lang={resolveCodeLanguage(effectiveLang)}
       themes={{ dark: "github-dark-default", light: "github-light-default" }}
       defaultColor={false}
     />
   </div>
-</peal-code-block>
-
-<script>
-  class PealCodeBlock extends HTMLElement {
-    private controller: AbortController | null = null;
-
-    connectedCallback(): void {
-      this.controller?.abort();
-      this.controller = new AbortController();
-      const { signal } = this.controller;
-
-      const wrapButton = this.querySelector<HTMLButtonElement>(
-        "[data-code-wrap-toggle]"
-      );
-
-      if (wrapButton === null) {
-        return;
-      }
-
-      wrapButton.addEventListener(
-        "click",
-        () => {
-          const nextWrapped = this.dataset["wrap"] !== "true";
-          this.dataset["wrap"] = nextWrapped ? "true" : "false";
-          wrapButton.setAttribute(
-            "aria-pressed",
-            nextWrapped ? "true" : "false"
-          );
-        },
-        { signal }
-      );
-    }
-
-    disconnectedCallback(): void {
-      this.controller?.abort();
-      this.controller = null;
-    }
-  }
-
-  if (customElements.get("peal-code-block") === undefined) {
-    customElements.define("peal-code-block", PealCodeBlock);
-  }
-</script>
-
-<style>
-  .peal-code-viewport :global(pre) {
-    margin: 0;
-    border: 0;
-    border-radius: 0;
-    padding: 0.875rem 1rem;
-    overflow-x: auto;
-    font-size: 0.8125rem;
-    line-height: 1.6;
-  }
-
-  .peal-code-block[data-wrap="true"] .peal-code-viewport :global(pre) {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-
-  .peal-code-viewport :global(pre > code) {
-    display: block;
-    min-width: max-content;
-    padding: 0;
-    background: transparent;
-    color: inherit;
-  }
-
-  .peal-code-block[data-wrap="true"] .peal-code-viewport :global(pre > code) {
-    min-width: 0;
-  }
-</style>
+</div>

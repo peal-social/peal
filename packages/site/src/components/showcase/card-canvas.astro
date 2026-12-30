@@ -1,0 +1,40 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+export interface Props {
+  class?: string;
+  height: number;
+  /** What the picture shows, for people who can't see it. */
+  label: string;
+  /** The width the picture is drawn at. It scales to fit its frame. */
+  width: number;
+}
+
+const { class: className, height, label, width } = Astro.props;
+---
+
+<!-- Draws a preview at one size and scales it to the frame, so a phone gets the same picture. -->
+<div
+  role="img"
+  aria-label={label}
+  class={cn("canvas relative size-full overflow-hidden select-none", className)}
+>
+  <div
+    aria-hidden="true"
+    class="canvas-inner absolute top-0 left-0 origin-top-left"
+    style={`--canvas-width: ${String(width)}px; width: ${String(width)}px; height: ${String(height)}px`}
+  >
+    <slot />
+  </div>
+</div>
+
+<style>
+  .canvas {
+    container-type: inline-size;
+  }
+
+  /* The tangent of an arctangent turns two lengths into a plain number. */
+  .canvas-inner {
+    transform: scale(tan(atan2(100cqw, var(--canvas-width))));
+  }
+</style>

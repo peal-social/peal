@@ -16,72 +16,33 @@ const { class: className, next, prev } = Astro.props;
 {(prev !== undefined || next !== undefined) && (
   <nav
     aria-label="Pagination"
-    class={cn(
-      "border-border grid grid-cols-1 gap-4 border-t pt-6 sm:grid-cols-2",
-      className
-    )}
+    class={cn("grid grid-cols-1 gap-3 sm:grid-cols-2", className)}
   >
-    {prev !== undefined ? (
-      <a
-        href={prev.href}
-        rel="prev"
-        data-slot="button"
-        class={cn(
-          "peal-pagination-link group border-border bg-background hover:border-border-node hover:bg-surface-subtle flex flex-col items-start gap-1 border px-5 py-4 text-left transition-colors duration-150",
-          "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
-        )}
-      >
-        <span class="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
-          <Icon
-            name="chevronLeft"
-            size={14}
-            class="shrink-0"
-          />
-          <span>
-            {prev.section ? `Previous · ${prev.section}` : "Previous"}
+    {[
+      { ...prev, icon: "chevronLeft" as const, rel: "prev", word: "Previous" },
+      { ...next, icon: "chevronRight" as const, rel: "next", word: "Next" },
+    ].map(({ href, icon, label, rel, section, word }) =>
+      href === undefined ? (
+        <div aria-hidden="true" class="hidden sm:block"></div>
+      ) : (
+        <a
+          href={href}
+          rel={rel}
+          data-slot="button"
+          class={cn(
+            "bg-surface-subtle shadow-card hover:bg-surface-pill flex items-center gap-3 rounded-[8px] px-3 py-2 text-[13px] leading-[20px] font-medium transition-colors duration-150",
+            rel === "next" && "flex-row-reverse"
+          )}
+        >
+          <Icon name={icon} size={15} class="text-muted-foreground shrink-0" />
+          <span class="min-w-0 flex-1">
+            <span class="text-faint block text-[12px]">
+              {section ? `${word} · ${section}` : word}
+            </span>
+            <span class="text-foreground block">{label}</span>
           </span>
-        </span>
-        <span class="text-foreground text-[15px] font-medium">
-          {prev.label}
-        </span>
-      </a>
-    ) : (
-      <div aria-hidden="true" class="hidden sm:block" />
-    )}
-
-    {next !== undefined && (
-      <a
-        href={next.href}
-        rel="next"
-        data-slot="button"
-        class={cn(
-          "peal-pagination-link group border-border bg-background hover:border-border-node hover:bg-surface-subtle flex flex-col items-end gap-1 border px-5 py-4 text-right transition-colors duration-150",
-          "focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]"
-        )}
-      >
-        <span class="text-muted-foreground inline-flex items-center gap-1.5 text-xs">
-          <span>{next.section ? `${next.section} · Next` : "Next"}</span>
-          <Icon
-            name="chevronRight"
-            size={14}
-            class="shrink-0"
-          />
-        </span>
-        <span class="text-foreground text-[15px] font-medium">
-          {next.label}
-        </span>
-      </a>
+        </a>
+      )
     )}
   </nav>
 )}
-
-<style>
-  a.peal-pagination-link {
-    color: var(--foreground);
-    text-decoration: none;
-  }
-
-  a.peal-pagination-link:hover {
-    opacity: 1;
-  }
-</style>

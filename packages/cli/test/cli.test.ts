@@ -180,7 +180,7 @@ const makeCliRunner = Effect.gen(function* () {
         Layer.succeed(Console.Console, customConsole),
       );
 
-      const exit = yield* Command.runWith(cli, { version: "2.0.0" })(args).pipe(
+      const exit = yield* Command.runWith(cli, { version: "0.1.0" })(args).pipe(
         Effect.provide(cliLayers),
         Effect.exit,
       );

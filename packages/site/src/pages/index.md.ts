@@ -7,7 +7,7 @@ import {
 import type { APIRoute } from "astro";
 
 import { mcpToolCount } from "../lib/marketing-data.ts";
-import { products } from "../lib/products.ts";
+import { hasReleases } from "../lib/releases.ts";
 import { loadOpenApiSummary, SITE_ORIGIN } from "../lib/site-content.ts";
 import { markdownResponse } from "../lib/text-response.ts";
 
@@ -27,16 +27,19 @@ export const GET: APIRoute = () => {
       `> Documentation Index: ${SITE_ORIGIN}/llms.txt`,
       `> Canonical URL: ${SITE_ORIGIN}/`,
       "",
-      "# Peal",
+      "# Peal: Turn agents into marketers",
       "",
-      "> Peal is the modern marketing infrastructure for teams and agents. Publish posts, run ads, and see what worked.",
+      "> Open-source marketing platform for teams and agents to publish posts, run ads, and see what works.",
       "",
-      "## Products",
+      "## What it does",
       "",
-      `- **${products.publish.name}**: Write once and schedule across ${String(marketingPlatformSpecs.length)} social networks (${socialNetworkList}) with per-network overrides, pre-flight rule validation (\`POST /v1/posts/validate\`), weekly queue slots, zero-recompression media uploads, and no-login client review links.`,
-      `- **${products.ads.name}**: View ${adNetworkList} results, let teammates and AI agents propose Change Sheets with rationale and spend delta, enforce daily and monthly spend limits, require signed-in workspace owner approval (\`HumanSessionRequired\`), verify updates on the network, and roll back changes.`,
-      `- **${products.analytics.name}**: Track impressions, engagements, and views across every connected account (including posts published outside Peal) with organic and paid metrics strictly separated.`,
-      `- **${products.agents.name}**: Remote MCP server with ${String(mcpToolCount)} curated tools (\`https://api.peal.social/api/mcp\`, Streamable HTTP, OAuth 2.1 or scoped API keys) for Claude, Codex, Cursor, VS Code, Grok Bot, Muse, and OpenCode, alongside an OpenAPI 3.1 HTTP API (${String(openApi.endpointCount)} endpoints in ${String(openApi.namespaces.length)} groups), Apache-2.0 TypeScript (\`@peal-social/sdk\`) and Python (\`peal-social\`) SDKs, Standard Webhooks, and the \`@peal-social/cli\` CLI.`,
+      `- **Publish**: Write a post once and schedule it to ${String(marketingPlatformSpecs.length)} networks (${socialNetworkList}). The composer checks the text and files against each network's rules as you type, and takes a shorter text for X. Through the API, every account can have its own text and media. Peal has a week and month calendar, weekly queue slots, a media library that sends your original files, and links where clients approve posts or ask for changes without an account.`,
+      `- **Ads**: Read results from ${adNetworkList}. Agents and teammates propose changes with a reason, through MCP, the API, the SDKs, or the command line. Only a workspace owner signed in to Peal can approve one (\`HumanSessionRequired\`). Owners set a daily and a monthly cap for each ad account, and Peal refuses an approval that adds spend past them. After a budget, pause, or resume change, Peal reads the campaign back from the network. An owner can roll a verified change back.`,
+      "- **Analytics**: Read the numbers each network shares for your recent posts, including posts published outside Peal. Results refresh about every 30 minutes to 2 hours. Post and ad results are never added together.",
+      `- **Agents**: Remote MCP server with ${String(mcpToolCount)} tools at \`https://api.peal.social/api/mcp\` (Streamable HTTP), with OAuth sign-in or a scoped API key. Setup steps cover Claude, Cursor, and Codex. An agent with the \`workspace:publish\` scope can schedule posts on its own. YouTube posts and direct TikTok posts from an agent need a person's approval first.`,
+      `- **Developers**: OpenAPI 3.1 HTTP API (${String(openApi.endpointCount)} endpoints in ${String(openApi.namespaces.length)} groups), signed webhooks, the \`@peal-social/cli\` command line, and SDKs for TypeScript (\`@peal-social/sdk\`) and Python (\`peal-social\`). The SDKs are in alpha.`,
+      "",
+      "Try it without an account: https://app.peal.social/demo",
       "",
       "## Pricing (USD)",
       "",
@@ -48,17 +51,21 @@ export const GET: APIRoute = () => {
       "",
       "## Open source and self-hosting",
       "",
-      "Peal is open source under `AGPL-3.0-only` (with Apache-2.0 integration packages `@peal/shared`, `@peal-social/skills`, and the external TypeScript and Python SDKs). You can self-host Peal with Docker Compose in two containers (the Peal app and a PostgreSQL database) with no limits on accounts or teammates.",
+      "Peal is open source under `AGPL-3.0-only`. The SDKs, the agent skill, and the shared package are Apache-2.0. You can run Peal on your own server with Docker Compose, as two containers (the app and a PostgreSQL database), with no limits on accounts or teammates. You register your own app with each network except Bluesky, and need S3-compatible storage for media.",
       "",
       "## Key links",
       "",
       `- [Pricing](${SITE_ORIGIN}/pricing.md): Full plan comparison and FAQ.`,
       `- [Documentation](${SITE_ORIGIN}/docs.md): Guides, platform rules, API, and self-hosting.`,
-      `- [Connect with MCP](${SITE_ORIGIN}/docs/mcp.md): Add Peal to Claude, Cursor, Codex, VS Code, Grok Bot, Muse, or OpenCode.`,
-      `- [Agent skill](${SITE_ORIGIN}/SKILL.md): Installable SKILL.md with MCP tools, CLI usage, and safety rules.`,
+      `- [Connect with MCP](${SITE_ORIGIN}/docs/mcp.md): Add Peal to Claude, Cursor, Codex, and other MCP clients.`,
+      `- [Agent skill](${SITE_ORIGIN}/SKILL.md): What an agent needs to know to use Peal.`,
       `- [Documentation index](${SITE_ORIGIN}/llms.txt): Complete index of Markdown docs, feeds, and legal pages.`,
-      `- [Blog](${SITE_ORIGIN}/blog.md): Engineering posts and release stories.`,
-      `- [Changelog](${SITE_ORIGIN}/changelog.md): Release history.`,
+      `- [Blog](${SITE_ORIGIN}/blog.md): Posts from the people who build Peal.`,
+      ...(hasReleases
+        ? [
+            `- [Changelog](${SITE_ORIGIN}/changelog.md): Changes to Peal, by date.`,
+          ]
+        : []),
       "",
     ].join("\n")
   );

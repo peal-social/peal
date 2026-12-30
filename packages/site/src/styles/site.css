@@ -20,7 +20,7 @@
 @theme inline {
   --font-sans: var(
     --font-peal-sans,
-    "Geist",
+    "Inter",
     ui-sans-serif,
     system-ui,
     -apple-system,
@@ -30,7 +30,7 @@
   );
   --font-mono: var(
     --font-peal-mono,
-    "JetBrains Mono",
+    "Roboto Mono",
     ui-monospace,
     SFMono-Regular,
     Menlo,
@@ -45,6 +45,14 @@
   --color-sidebar: var(--sidebar);
   --color-card: var(--card);
   --spacing-gutter: var(--gutter);
+  --container-rail: var(--rail);
+  --color-rail: var(--rail-line);
+  --color-page: var(--page);
+  --color-faint: var(--faint-foreground);
+  --shadow-button: var(--lift-button);
+  --shadow-button-primary: var(--lift-button-primary);
+  --shadow-card: var(--lift-card);
+  --shadow-window: var(--lift-window);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
@@ -68,22 +76,17 @@
   --color-peal-yellow-accent: var(--peal-yellow-accent);
 }
 
-/* Light-mode architectural inversion (Monitor geometry on pure white) */
 /* The one page margin: every section, cell, and bar starts here. */
 :root {
-  --gutter: 20px;
-}
-
-@media (min-width: 640px) {
-  :root {
-    --gutter: 30px;
-  }
+  --gutter: 32px;
+  --rail: 1280px;
+  --page: #ffffff;
 }
 
 :root {
   --font-sans: var(
     --font-peal-sans,
-    "Geist",
+    "Inter",
     ui-sans-serif,
     system-ui,
     -apple-system,
@@ -93,7 +96,7 @@
   );
   --font-mono: var(
     --font-peal-mono,
-    "JetBrains Mono",
+    "Roboto Mono",
     ui-monospace,
     SFMono-Regular,
     Menlo,
@@ -103,28 +106,28 @@
   );
 
   --background: #ffffff;
-  --foreground: #09090b;
+  --foreground: #18181b;
   --sidebar: #fafafa;
   --card: #ffffff;
   --muted: #f4f4f5;
-  --muted-foreground: #666666;
+  --muted-foreground: #52525b;
   --accent: #f4f4f5;
-  --accent-foreground: #09090b;
-  --border: #e5e5e5;
-  --input: #e5e5e5;
-  --ring: #09090b;
-  --primary: #09090b;
+  --accent-foreground: #18181b;
+  --border: #e6e8eb;
+  --input: #e6e8eb;
+  --ring: #18181b;
+  --primary: #27272a;
   --primary-foreground: #ffffff;
 
   --monitor-surface-subtle: #fafafa;
-  --monitor-surface-pill: #f0f0f2;
+  --monitor-surface-pill: #f4f4f5;
   --monitor-surface-glass: rgb(0 0 0 / 0.04);
-  --monitor-surface-alpha: var(--monitor-surface-glass);
   --monitor-border-subtle: rgb(0 0 0 / 0.06);
-  --monitor-border-node: #cccccc;
-  --monitor-border-hover: #cccccc;
-  --monitor-foreground-soft: #18181b;
-  --monitor-grain-svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100' viewBox='0 0 100 100'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  --monitor-border-node: #d4d4d8;
+  --monitor-border-hover: #d4d4d8;
+  --monitor-foreground-soft: #27272a;
+  --rail-line: #e4e4e7;
+  --faint-foreground: #71717a;
 
   --peal-blue-accent: #2840bd;
   --peal-blue-pill-bg: #eef1fe;
@@ -156,37 +159,61 @@
   --peal-dot-red: #dc2626;
   --peal-dot-yellow: #e3a800;
 
-  --peal-prose-body: #3f3f46;
+  /* Buttons, popovers, and lifted cards. The ring replaces a border, so controls keep whole-pixel sizes. */
+  --lift-button: 0 1px 2px 0 rgb(0 0 0 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.08);
+  --lift-button-primary:
+    inset 0 0.75px 0 0 rgb(255 255 255 / 0.2), 0 1px 2px 0 rgb(0 0 0 / 0.4),
+    0 0 0 1px #18181b;
+  --lift-card:
+    0 0 0 1px rgb(0 0 0 / 0.08), 0 1px 2px -1px rgb(0 0 0 / 0.08),
+    0 2px 4px 0 rgb(0 0 0 / 0.04);
+  --lift-window:
+    0 0 0 1px rgb(0 0 0 / 0.08), 0 500px 200px 0 rgb(0 0 0 / 0.01),
+    0 281px 169px 0 rgb(0 0 0 / 0.05), 0 125px 125px 0 rgb(0 0 0 / 0.09),
+    0 31px 69px 0 rgb(0 0 0 / 0.1);
+
   --ease-peal: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-monitor: cubic-bezier(0.44, 0, 0.56, 1);
 }
 
-/* Primary Monitor Obsidian Design System (default on @peal/site) */
+/* Pages other than the home page and the docs sit on the light gray. */
+html[data-page-surface="subtle"] {
+  --page: #fafafa;
+}
+
+/* The docs reader can switch to dark. Every other page is light. */
 .dark {
   color-scheme: dark;
-  --shell-frame: #000000;
-  --background: #000000;
-  --foreground: #ffffff;
-  --sidebar: #060608;
-  --card: #08080a;
-  --muted: #141416;
-  --muted-foreground: #8a8a8a;
-  --accent: #1c1c1c;
+  --shell-frame: #18181b;
+  --page: #18181b;
+  --background: #18181b;
+  --foreground: #fafafa;
+  --sidebar: #18181b;
+  --card: #212124;
+  --muted: #27272a;
+  --muted-foreground: #a1a1aa;
+  --accent: #303036;
   --accent-foreground: #ffffff;
-  --border: #1c1c1c;
-  --input: #1f1f1f;
+  --border: #2e2e33;
+  --input: #35353b;
   --ring: #ffffff;
-  --primary: #ffffff;
-  --primary-foreground: #000000;
+  --primary: #3f3f46;
+  --primary-foreground: #ffffff;
 
-  --monitor-surface-subtle: #0d0d0d;
-  --monitor-surface-pill: #1f1f1f;
+  --monitor-surface-subtle: #212124;
+  --monitor-surface-pill: #303036;
   --monitor-surface-glass: rgb(255 255 255 / 0.06);
-  --monitor-surface-alpha: var(--monitor-surface-glass);
   --monitor-border-subtle: rgb(255 255 255 / 0.06);
-  --monitor-border-node: #2e2e2e;
-  --monitor-border-hover: #2e2e2e;
-  --monitor-foreground-soft: #f0f0f0;
+  --monitor-border-node: #46464f;
+  --monitor-border-hover: #46464f;
+  --monitor-foreground-soft: #e4e4e7;
+  --rail-line: #2e2e33;
+  --faint-foreground: #a1a1aa;
+  --lift-button: 0 1px 2px 0 rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.1);
+  --lift-button-primary:
+    0 1px 2px 0 rgb(0 0 0 / 0.4), 0 0 0 1px rgb(255 255 255 / 0.12);
+  --lift-window:
+    0 0 0 1px rgb(255 255 255 / 0.1), 0 31px 69px 0 rgb(0 0 0 / 0.5);
+  --lift-card: 0 0 0 1px rgb(255 255 255 / 0.1), 0 2px 4px 0 rgb(0 0 0 / 0.4);
 
   --peal-blue-accent: #6c83f3;
   --peal-blue-pill-bg: rgb(65 94 238 / 0.2);
@@ -217,8 +244,6 @@
   --peal-dot-neutral: #a1a1aa;
   --peal-dot-red: #f87171;
   --peal-dot-yellow: #ffca00;
-
-  --peal-prose-body: #a1a1aa;
 }
 
 @layer base {
@@ -227,7 +252,7 @@
   }
 
   html {
-    background-color: var(--background);
+    background-color: var(--page);
     color: var(--foreground);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
@@ -240,22 +265,8 @@
   }
 
   body {
-    background-color: var(--background);
+    background-color: var(--page);
     color: var(--foreground);
-    letter-spacing: -0.02em;
-    font-feature-settings: normal;
-  }
-
-  .dark body::after,
-  html.dark body::after {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: 10;
-    pointer-events: none;
-    background-image: var(--monitor-grain-svg);
-    background-size: 100px 100px;
-    opacity: 0.04;
   }
 
   :is(a, button, summary, input, textarea, select):focus-visible {
@@ -282,11 +293,6 @@
 }
 
 /* Semantic WCAG AA brand helpers */
-.peal-link-blue {
-  color: var(--peal-blue-accent);
-  text-underline-offset: 3px;
-}
-
 .peal-pill-blue {
   border-color: var(--peal-blue-pill-border);
   background-color: var(--peal-blue-pill-bg);
@@ -342,315 +348,168 @@
 }
 
 /* ==========================================================================
-   Monitor Architectural System (1180px rail & Peal optical prisms)
+   Rails and frames
    ========================================================================== */
 
-/* Subtle standalone obsidian grain utility */
-.monitor-grain {
+/* Two hairlines at the edges of the 1280px column, behind every section of a page. */
+.site-rails {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  margin-inline: auto;
+  max-width: var(--rail);
+  border-inline: 1px solid var(--rail-line);
   pointer-events: none;
-  background-image: var(--monitor-grain-svg);
-  background-size: 100px 100px;
-  opacity: 0.04;
 }
 
-/* Luminous Monitor optical refraction horizon tuned to Peal Blue / Lavender / Yellow */
-.monitor-hero-prism {
-  background:
-    /* Vivid warm amber/yellow horizon crest along lower-center edge */
-    radial-gradient(
-      62% 38% at 62% 104%,
-      rgb(255 202 0 / 0.62) 0%,
-      rgb(255 202 0 / 0.28) 32%,
-      transparent 66%
-    ),
-    /* Luminous lavender refraction sweep across mid-horizon */
-    radial-gradient(
-        78% 52% at 44% 108%,
-        rgb(185 166 255 / 0.66) 0%,
-        rgb(146 120 245 / 0.42) 38%,
-        transparent 72%
-      ),
-    /* Deep-to-electric Peal Blue optical dome anchoring the horizon */
-    radial-gradient(
-        98% 64% at 52% 114%,
-        rgb(108 131 243 / 0.78) 0%,
-        rgb(65 94 238 / 0.64) 36%,
-        rgb(24 38 112 / 0.36) 62%,
-        transparent 82%
-      ),
-    /* Crisp diagonal optical sheen rising from lower-left to lower-right */
-    linear-gradient(
-        146deg,
-        transparent 34%,
-        rgb(65 94 238 / 0.32) 50%,
-        rgb(185 166 255 / 0.42) 60%,
-        rgb(255 202 0 / 0.28) 68%,
-        transparent 82%
-      );
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 18%,
-    rgb(0 0 0 / 0.48) 46%,
-    black 82%,
-    black 100%
-  );
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 18%,
-    rgb(0 0 0 / 0.48) 46%,
-    black 82%,
-    black 100%
+@media (max-width: 1279px) {
+  .site-rails {
+    border-inline: 0;
+  }
+}
+
+/* Diagonal hatching behind the closing band of a page. */
+.site-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgb(24 24 27 / 0.045) 0 1px,
+    transparent 1px 4px
   );
 }
 
-:root:not(.dark) .monitor-hero-prism {
-  background:
-    radial-gradient(
-      58% 36% at 68% 102%,
-      rgb(255 202 0 / 0.24) 0%,
-      rgb(255 202 0 / 0.08) 42%,
-      transparent 72%
-    ),
-    radial-gradient(
-      72% 48% at 50% 106%,
-      rgb(146 120 245 / 0.22) 0%,
-      rgb(185 166 255 / 0.1) 46%,
-      transparent 76%
-    ),
-    radial-gradient(
-      76% 52% at 28% 104%,
-      rgb(65 94 238 / 0.22) 0%,
-      rgb(108 131 243 / 0.08) 46%,
-      transparent 78%
-    );
-  opacity: 0.9;
+/* The docs bar sticks under the site header, and both side columns stick under the bar. */
+:root {
+  --docs-top: 0px;
 }
 
-/* Prismatic diagonal side wings flanking the dark closing Radar CTA aperture */
-.monitor-cta-prism-wings {
-  background:
-    radial-gradient(
-      52% 72% at 8% 58%,
-      rgb(65 94 238 / 0.68) 0%,
-      rgb(185 166 255 / 0.34) 42%,
-      transparent 76%
-    ),
-    radial-gradient(
-      48% 66% at 92% 48%,
-      rgb(255 202 0 / 0.44) 0%,
-      rgb(146 120 245 / 0.42) 38%,
-      rgb(65 94 238 / 0.28) 64%,
-      transparent 82%
-    ),
-    linear-gradient(
-      128deg,
-      rgb(65 94 238 / 0.38) 0%,
-      transparent 36%,
-      transparent 64%,
-      rgb(185 166 255 / 0.36) 82%,
-      rgb(255 202 0 / 0.26) 100%
-    );
-  mask-image: radial-gradient(
-    ellipse 52% 132% at 50% 50%,
-    transparent 52%,
-    black 96%
+@media (width >= 1024px) {
+  :root {
+    --docs-top: calc(var(--site-header-height, 0px) + 45px);
+  }
+}
+
+.peal-docs-bar {
+  top: var(--site-header-height, 0px);
+}
+
+.peal-docs-sticky {
+  position: sticky;
+  top: var(--docs-top);
+  max-height: calc(100dvh - var(--docs-top));
+}
+
+/* Dotted hairline between groups in the docs columns. */
+.docs-dotted {
+  height: 1px;
+  background-image: linear-gradient(
+    90deg,
+    var(--monitor-border-node) 1px,
+    transparent 1px
   );
-  -webkit-mask-image: radial-gradient(
-    ellipse 52% 132% at 50% 50%,
-    transparent 52%,
-    black 96%
+  background-size: 4px 1px;
+}
+
+/* Hatched band under a docs title. */
+.docs-hatch {
+  height: 32px;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--monitor-border-node) 0 1px,
+    transparent 1px 4px
   );
 }
 
-:root:not(.dark) .monitor-cta-prism-wings {
-  opacity: 0.18;
-}
-
-/* Bold luminous halftone-dithered optical backdrops behind feature app windows */
-.monitor-dither-prism-1,
-.monitor-dither-prism-2,
-.monitor-dither-prism-3 {
-  position: relative;
+/* Code is dark on every page, whatever the theme. */
+.peal-code-frame {
   overflow: hidden;
+  border-radius: 8px;
+  background-color: #18181b;
+  color: rgb(255 255 255 / 0.88);
 }
 
-.monitor-dither-prism-1 {
-  background:
-    radial-gradient(
-      68% 62% at 82% 16%,
-      rgb(255 202 0 / 0.62) 0%,
-      rgb(255 202 0 / 0.18) 42%,
-      transparent 70%
-    ),
-    radial-gradient(
-      76% 74% at 46% 28%,
-      rgb(108 131 243 / 0.88) 0%,
-      rgb(65 94 238 / 0.54) 44%,
-      transparent 78%
-    ),
-    radial-gradient(
-      62% 58% at 14% 72%,
-      rgb(185 166 255 / 0.66) 0%,
-      transparent 72%
-    ),
-    linear-gradient(150deg, #1b2458 0%, #0e1024 52%, #05050a 100%);
+.dark .peal-code-frame {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12);
 }
 
-.monitor-dither-prism-2 {
-  background:
-    radial-gradient(
-      70% 66% at 20% 22%,
-      rgb(185 166 255 / 0.82) 0%,
-      rgb(146 120 245 / 0.48) 44%,
-      transparent 76%
-    ),
-    radial-gradient(
-      64% 60% at 78% 24%,
-      rgb(56 189 248 / 0.54) 0%,
-      rgb(65 94 238 / 0.42) 48%,
-      transparent 78%
-    ),
-    radial-gradient(
-      52% 48% at 88% 76%,
-      rgb(255 202 0 / 0.42) 0%,
-      transparent 68%
-    ),
-    linear-gradient(205deg, #211548 0%, #0d1229 54%, #05050a 100%);
+.peal-code-bar {
+  display: flex;
+  height: 40px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-inline: 16px 12px;
+  color: rgb(255 255 255 / 0.56);
+  font-size: 12px;
+  line-height: 20px;
 }
 
-.monitor-dither-prism-3 {
-  background:
-    radial-gradient(
-      74% 66% at 64% 18%,
-      rgb(108 131 243 / 0.84) 0%,
-      rgb(65 94 238 / 0.52) 44%,
-      transparent 76%
-    ),
-    radial-gradient(
-      58% 54% at 18% 22%,
-      rgb(185 166 255 / 0.68) 0%,
-      transparent 70%
-    ),
-    radial-gradient(
-      48% 48% at 84% 72%,
-      rgb(56 189 248 / 0.48) 0%,
-      transparent 68%
-    ),
-    linear-gradient(160deg, #161d4a 0%, #0f102a 54%, #05050a 100%);
+.peal-code-viewport {
+  margin: 0 5px 5px;
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 4px;
+  background-color: #212124;
 }
 
-/* Crisp pixel-block halftone dither overlay matching Monitor's obsidian feature art */
-.monitor-dither-mask {
-  background-image: conic-gradient(
-    rgb(0 0 0 / 0.58) 90deg,
-    rgb(255 255 255 / 0.08) 90deg 180deg,
-    rgb(0 0 0 / 0.58) 180deg 270deg,
-    rgb(255 255 255 / 0.08) 270deg
-  );
-  background-size: 6px 6px;
-}
-
-/* Light-mode airy Peal brand washes for FeatureSplitBand stages (zero muddy dark checkerboard) */
-:root:not(.dark) .monitor-dither-mask {
-  opacity: 0;
-}
-
-:root:not(.dark) .monitor-dither-prism-1 {
-  background:
-    radial-gradient(
-      68% 62% at 24% 24%,
-      rgb(65 94 238 / 0.26) 0%,
-      rgb(108 131 243 / 0.1) 48%,
-      transparent 78%
-    ),
-    radial-gradient(
-      52% 48% at 84% 16%,
-      rgb(146 120 245 / 0.18) 0%,
-      transparent 72%
-    ),
-    linear-gradient(150deg, #eef1fe 0%, #f8f9ff 52%, #ffffff 100%);
-  opacity: 0.9;
-}
-
-:root:not(.dark) .monitor-dither-prism-2 {
-  background:
-    radial-gradient(
-      66% 62% at 76% 24%,
-      rgb(255 202 0 / 0.24) 0%,
-      rgb(255 202 0 / 0.08) 46%,
-      transparent 76%
-    ),
-    radial-gradient(
-      64% 58% at 24% 22%,
-      rgb(146 120 245 / 0.24) 0%,
-      rgb(185 166 255 / 0.08) 48%,
-      transparent 76%
-    ),
-    linear-gradient(205deg, #f5f2ff 0%, #fffdf5 52%, #ffffff 100%);
-  opacity: 0.9;
-}
-
-:root:not(.dark) .monitor-dither-prism-3 {
-  background:
-    radial-gradient(
-      68% 62% at 28% 22%,
-      rgb(146 120 245 / 0.26) 0%,
-      rgb(185 166 255 / 0.1) 48%,
-      transparent 76%
-    ),
-    radial-gradient(
-      62% 58% at 76% 26%,
-      rgb(65 94 238 / 0.22) 0%,
-      transparent 74%
-    ),
-    linear-gradient(160deg, #f5f2ff 0%, #f5f7ff 52%, #ffffff 100%);
-  opacity: 0.9;
-}
-
-/* Legacy hero glow preserved for workbench compatibility */
-.peal-welcome-glow {
-  background: linear-gradient(
-    to bottom,
-    var(--monitor-surface-subtle) 0%,
-    transparent 100%
-  );
-}
-
-/* Dual-theme Shiki (defaultColor: false, zero !important) */
 .astro-code.astro-code-themes {
-  color: var(--shiki-light);
-  background-color: var(--shiki-light-bg);
+  border: 0;
+  border-radius: 8px;
+  background-color: #212124;
+  color: var(--shiki-dark);
+  font-size: 13px;
+  line-height: 20px;
 }
 
 .astro-code.astro-code-themes span {
-  color: var(--shiki-light);
-  font-style: var(--shiki-light-font-style);
-  font-weight: var(--shiki-light-font-weight);
-  text-decoration: var(--shiki-light-text-decoration);
-}
-
-/* GitHub's light comment grey is too faint on the code surface. */
-.astro-code.astro-code-themes span[style*="--shiki-light:#6E7781"] {
-  color: #59636e;
-}
-
-.dark .astro-code.astro-code-themes,
-[data-code-surface="dark"] .astro-code.astro-code-themes {
-  color: var(--shiki-dark);
-  background-color: #070709;
-}
-
-.dark .astro-code.astro-code-themes span,
-[data-code-surface="dark"] .astro-code.astro-code-themes span {
   color: var(--shiki-dark);
   font-style: var(--shiki-dark-font-style);
   font-weight: var(--shiki-dark-font-weight);
   text-decoration: var(--shiki-dark-text-decoration);
 }
 
-/* Control-plane SVG beam (static architectural trace) */
-.peal-beam-path {
-  stroke-dasharray: 28 240;
+.peal-code-viewport > pre.astro-code.astro-code-themes {
+  margin: 0;
+  overflow-x: auto;
+  border-radius: 0;
+  outline-offset: -2px;
+  padding: 12px 0;
+}
+
+.peal-code-viewport > pre > code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  padding-right: 16px;
+  counter-reset: code-line;
+}
+
+.peal-code-viewport .line::before {
+  position: sticky;
+  left: 0;
+  display: inline-block;
+  width: 40px;
+  margin-right: 8px;
+  padding-right: 8px;
+  background-color: #212124;
+  color: rgb(255 255 255 / 0.5);
+  content: counter(code-line) / "";
+  counter-increment: code-line;
+  text-align: right;
+}
+
+/* A single line needs no number. A single command gets a prompt. */
+.peal-code-viewport .line:only-child::before {
+  width: 16px;
+  margin-right: 0;
+  padding-right: 0;
+  content: "" / "";
+}
+
+.peal-code-viewport > pre[data-language="bash"] .line:only-child::before {
+  width: 40px;
+  margin-right: 8px;
+  padding-right: 8px;
+  content: "❯" / "";
 }
 
 /* Zero-JS [data-copied="true"] / [data-copy-error="true"] icon & label cross-fade */
@@ -719,219 +578,163 @@ peal-theme-toggle [data-theme-icon] {
   display: none;
 }
 
-peal-theme-toggle:not([data-theme-mode]) [data-theme-icon="dark"],
+peal-theme-toggle:not([data-theme-mode]) [data-theme-icon="light"],
 peal-theme-toggle[data-theme-mode="system"] [data-theme-icon="system"],
 peal-theme-toggle[data-theme-mode="light"] [data-theme-icon="light"],
 peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
   display: inline-flex;
 }
 
-/* Zero-JS CSS counter spine for <Steps> */
-.peal-steps {
-  counter-reset: peal-step;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-  margin-block: 1.5rem;
-  padding-left: 0;
-  list-style: none;
-}
+/* Documentation prose. In a layer, so utility classes on a component win over it. */
+@layer components {
+  .docs-prose {
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--foreground);
+  }
 
-.peal-steps > .peal-step,
-.peal-steps > li {
-  counter-increment: peal-step;
-  position: relative;
-  padding-left: 2.75rem;
-}
+  .docs-prose h1 {
+    font-size: 24px;
+    font-weight: 500;
+    letter-spacing: -0.23px;
+    line-height: 30px;
+  }
 
-.peal-steps > .peal-step::before,
-.peal-steps > li::before {
-  content: counter(peal-step);
-  position: absolute;
-  top: 0.0625rem;
-  left: 0;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.875rem;
-  height: 1.875rem;
-  border-radius: 0.375rem;
-  border: 0;
-  background-color: var(--monitor-surface-glass);
-  color: var(--monitor-foreground-soft);
-  font-family: var(--font-mono);
-  font-size: 0.94rem;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-  line-height: 1;
-}
+  .docs-prose h2 {
+    margin-top: 32px;
+    margin-bottom: 16px;
+    padding-top: 32px;
+    border-top: 1px solid var(--border);
+    font-size: 18px;
+    font-weight: 500;
+    line-height: 1.6;
+    scroll-margin-top: calc(var(--docs-top) + 8px);
+  }
 
-.peal-steps > .peal-step::after,
-.peal-steps > li::after {
-  content: "";
-  position: absolute;
-  top: 2.25rem;
-  bottom: -1.125rem;
-  left: 0.90625rem;
-  width: 1px;
-  background-color: var(--border);
-}
+  .docs-prose h3 {
+    margin-block: 24px 12px;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.6;
+    scroll-margin-top: calc(var(--docs-top) + 24px);
+  }
 
-.peal-steps > .peal-step:last-child::after,
-.peal-steps > li:last-child::after {
-  display: none;
-}
+  .docs-prose h4 {
+    margin-block: 16px;
+    font-weight: 500;
+  }
 
-/* Documentation prose (Monitor Geist medium hierarchy) */
-.docs-prose h1 {
-  font-size: 2.25rem;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-  color: var(--foreground);
-  margin-bottom: 1rem;
-}
+  .docs-prose :is(p, ul, ol) {
+    margin-bottom: 24px;
+  }
 
-.docs-prose .peal-docs-lead {
-  font-size: 1.0625rem;
-  line-height: 1.6;
-  color: var(--muted-foreground);
-  margin-bottom: 2rem;
-}
+  .docs-prose :is(p, ul, ol):has(+ :is(ul, ol, .peal-code-frame)) {
+    margin-bottom: 16px;
+  }
 
-.docs-prose .peal-docs-eyebrow {
-  margin-bottom: 0.5rem;
-  font-size: 0.8125rem;
-  color: var(--muted-foreground);
-}
+  .docs-prose strong {
+    font-weight: 500;
+  }
 
-.docs-prose h2 {
-  font-size: 1.5rem;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-  color: var(--foreground);
-  margin-top: 2.5rem;
-  margin-bottom: 0.75rem;
-  padding-top: 1.5rem;
-  border-top: 1px solid var(--border);
-  scroll-margin-top: 6rem;
-}
+  .docs-prose :is(ul, ol) {
+    padding-inline: 16px;
+  }
 
-.docs-prose h3 {
-  font-size: 1.125rem;
-  font-weight: 500;
-  color: var(--foreground);
-  margin-top: 1.5rem;
-  margin-bottom: 0.5rem;
-  scroll-margin-top: 6rem;
-}
+  .docs-prose ul {
+    list-style-type: disc;
+  }
 
-.docs-prose h4 {
-  font-size: 1rem;
-  font-weight: 500;
-  color: var(--foreground);
-  margin-top: 1.25rem;
-  margin-bottom: 0.5rem;
-}
+  .docs-prose ol {
+    list-style-type: decimal;
+  }
 
-.docs-prose p {
-  font-size: 0.9375rem;
-  line-height: 1.7;
-  color: var(--peal-prose-body);
-  margin-bottom: 1rem;
-}
+  .docs-prose li {
+    margin-bottom: 8px;
+  }
 
-.docs-prose strong {
-  font-weight: 500;
-  color: var(--foreground);
-}
+  .docs-prose li > :is(ul, ol) {
+    margin-block: 8px 0;
+  }
 
-.docs-prose ul,
-.docs-prose ol {
-  margin-bottom: 1rem;
-  padding-left: 1.25rem;
-  color: var(--peal-prose-body);
-  font-size: 0.9375rem;
-  line-height: 1.7;
-}
+  .docs-prose a:not(.not-prose a, [data-slot]) {
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-color: var(--faint-foreground);
+    text-underline-offset: 3px;
+    transition: text-decoration-color 150ms;
+  }
 
-.docs-prose ul {
-  list-style-type: disc;
-}
+  .docs-prose a:not(.not-prose a, [data-slot]):hover {
+    text-decoration-color: currentcolor;
+  }
 
-.docs-prose ol {
-  list-style-type: decimal;
-}
+  .docs-prose blockquote {
+    margin-block: 16px;
+    padding-left: 16px;
+    border-left: 4px solid var(--monitor-border-node);
+    color: var(--muted-foreground);
+  }
 
-.docs-prose li {
-  margin-bottom: 0.35rem;
-}
+  .docs-prose blockquote > p:last-child {
+    margin-bottom: 0;
+  }
 
-.docs-prose a:not(.not-prose a) {
-  color: var(--peal-blue-accent);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
+  .docs-prose hr {
+    margin-block: 32px;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
 
-.docs-prose a:not(.not-prose a):hover {
-  opacity: 0.85;
-}
+  .docs-prose hr + h2 {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
 
-.docs-prose blockquote {
-  margin: 1.25rem 0;
-  padding: 0.375rem 0 0.375rem 1rem;
-  border-left: 2px solid var(--peal-blue-accent);
-  color: var(--muted-foreground);
-}
+  .docs-prose :not(pre) > code {
+    padding: 1px 5px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background-color: var(--monitor-surface-pill);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    font-weight: 500;
+  }
 
-.docs-prose blockquote > p:last-child {
-  margin-bottom: 0;
-}
+  .docs-prose table {
+    width: 100%;
+    border-collapse: collapse;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+  }
 
-.docs-prose hr {
-  margin: 2rem 0;
-  border: 0;
-  border-top: 1px solid var(--border);
-}
+  .docs-prose :is(th, td) {
+    padding: 8px 12px;
+    text-align: left;
+    vertical-align: top;
+  }
 
-:where(.docs-prose) pre {
-  background-color: #070709;
-  color: var(--foreground);
-  border: 1px solid var(--border);
-  border-radius: 0;
-  padding: 1rem;
-  overflow-x: auto;
-  font-size: 0.8125rem;
-  line-height: 1.6;
-  margin-bottom: 1.25rem;
-}
+  .docs-prose td {
+    border-top: 1px solid var(--border);
+  }
 
-:root:not(.dark) :where(.docs-prose) pre {
-  background-color: var(--muted);
-}
-
-/* Keeps the end of a scrolled line clear of the copy button. */
-.peal-docs-pre > pre {
-  padding-right: 4rem;
-}
-
-.docs-prose :not(pre) > code {
-  background-color: var(--monitor-surface-subtle);
-  color: var(--monitor-foreground-soft);
-  border: 1px solid var(--border);
-  border-radius: 0.25rem;
-  padding: 0.1rem 0.35rem;
-  font-size: 0.85em;
+  .docs-prose th {
+    background-color: var(--monitor-surface-subtle);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 20px;
+    white-space: nowrap;
+  }
 }
 
 .docs-table-wrap {
   max-width: 100%;
+  margin-bottom: 24px;
   overflow-x: auto;
-  margin-bottom: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -970,99 +773,56 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
   outline-offset: 2px;
 }
 
-.docs-prose table {
-  width: 100%;
-  border-collapse: collapse;
-  margin-bottom: 1.5rem;
-  font-size: 0.875rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.docs-table-wrap > table {
-  margin-bottom: 0;
-}
-
-.docs-prose th,
-.docs-prose td {
-  border-bottom: 1px solid var(--border);
-  padding: 0.75rem 1rem;
-  text-align: left;
-  vertical-align: top;
-}
-
-.docs-prose tbody tr {
-  transition: background-color 150ms var(--ease-peal);
-}
-
-.docs-prose tbody tr:hover {
-  background-color: var(--monitor-surface-subtle);
-}
-
-.docs-prose td {
-  color: var(--peal-prose-body);
-}
-
-.docs-prose th {
-  font-weight: 500;
-  color: var(--foreground);
-  background-color: var(--monitor-surface-subtle);
-  white-space: nowrap;
-}
-
-/* Monitor editorial prose (blog, updates, legal — Geist Medium 500) */
+/* Blog posts, release notes, and legal pages. */
 .editorial-prose {
-  max-width: 68ch;
-  font-size: 1rem;
-  line-height: 1.5;
-  letter-spacing: -0.02em;
-  color: var(--peal-prose-body);
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--foreground);
 }
 
-.editorial-prose h2:not(.peal-cta-title) {
-  font-size: 2.2rem;
+.editorial-prose > :first-child {
+  margin-top: 0;
+}
+
+.editorial-prose :is(h2, h3, h4) {
+  margin: 40px 0 0;
   font-weight: 500;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
   color: var(--foreground);
-  margin-top: 2.5rem;
-  margin-bottom: 1.25rem;
-  scroll-margin-top: 6rem;
+  scroll-margin-top: calc(var(--site-header-height, 0px) + 32px);
+}
+
+.editorial-prose h2 {
+  font-size: 24px;
+  line-height: 32px;
 }
 
 .editorial-prose h3 {
-  font-size: 1.5rem;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-  color: var(--foreground);
-  margin-top: 2.5rem;
-  margin-bottom: 0.75rem;
-  scroll-margin-top: 6rem;
+  font-size: 18px;
+  line-height: 28px;
 }
 
 .editorial-prose h4 {
-  font-size: 1.25rem;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-  color: var(--foreground);
-  margin-top: 1.5rem;
-  margin-bottom: 0.5rem;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+@media (min-width: 768px) {
+  .editorial-prose h2 {
+    margin-top: 56px;
+  }
 }
 
 .editorial-prose p {
-  margin-bottom: 1.15rem;
+  margin: 8px 0 20px;
 }
 
 .editorial-prose strong {
   font-weight: 500;
-  color: var(--foreground);
 }
 
-.editorial-prose ul,
-.editorial-prose ol {
-  margin-bottom: 1.25rem;
-  padding-left: 1.375rem;
+.editorial-prose :is(ul, ol) {
+  margin: 8px 0 24px;
+  padding-left: 20px;
 }
 
 .editorial-prose ul {
@@ -1074,108 +834,87 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
 }
 
 .editorial-prose li {
-  margin-bottom: 0.45rem;
+  margin-bottom: 12px;
 }
 
-.editorial-prose a:not(.peal-cta-btn):not([data-slot="button"]) {
-  color: var(--peal-blue-accent);
+.editorial-prose li:last-child {
+  margin-bottom: 8px;
+}
+
+.editorial-prose a:not([data-slot="button-link"], .peal-heading-anchor) {
   text-decoration: underline;
+  text-decoration-color: var(--monitor-border-node);
   text-underline-offset: 3px;
+  transition: text-decoration-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-.editorial-prose a:not(.peal-cta-btn):not([data-slot="button"]):hover {
-  opacity: 0.85;
-}
-
-.editorial-prose aside:has(a.peal-cta-btn) > div:first-of-type {
-  flex-direction: column;
-  align-items: flex-start;
+.editorial-prose a:not([data-slot="button-link"], .peal-heading-anchor):hover {
+  text-decoration-color: currentcolor;
 }
 
 .editorial-prose blockquote {
-  margin: 1.75rem 0;
-  padding: 0.75rem 1.25rem;
-  border-left: 2px solid var(--peal-blue-accent);
-  background-color: var(--monitor-surface-subtle);
-  color: var(--foreground);
-  font-size: 1.05rem;
-  line-height: 1.65;
-}
-
-.editorial-prose blockquote > p:last-child {
-  margin-bottom: 0;
+  margin: 24px 0;
+  padding-left: 16px;
+  border-left: 2px solid var(--border);
 }
 
 .editorial-prose hr {
-  margin: 2.5rem 0;
+  margin: 40px 0;
   border: 0;
   border-top: 1px solid var(--border);
 }
 
-:where(.editorial-prose) pre {
-  background-color: var(--monitor-surface-subtle);
-  color: var(--foreground);
-  border: 1px solid var(--border);
-  border-radius: 0;
-  padding: 1.25rem 1.25rem 1.25rem 1.5rem;
-  overflow-x: auto;
-  font-size: 0.875rem;
-  line-height: 1.5;
-  margin-bottom: 1.5rem;
-}
-
 .editorial-prose table {
   width: 100%;
+  margin: 24px 0;
   border-collapse: collapse;
-  margin: 2rem 0;
-  border: 1px solid var(--border);
-  font-size: 1rem;
-  line-height: 1.5;
-  letter-spacing: -0.02em;
+  font-size: 14px;
+  line-height: 21px;
   font-variant-numeric: tabular-nums;
+}
+
+.editorial-prose .docs-table-wrap {
+  margin: 24px 0;
 }
 
 .editorial-prose .docs-table-wrap > table {
   margin: 0;
 }
 
-.editorial-prose th,
-.editorial-prose td {
-  padding: 0.625rem;
+.editorial-prose :is(th, td) {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
 }
 
 .editorial-prose th {
   font-weight: 500;
-  color: var(--foreground);
-  background-color: var(--monitor-surface-subtle);
-  border-bottom: 1px solid var(--border);
 }
 
 .editorial-prose td {
-  color: var(--peal-prose-body);
-  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
 }
 
 .editorial-prose :not(pre) > code {
-  background-color: var(--monitor-surface-subtle);
-  color: var(--monitor-foreground-soft);
-  border: 1px solid var(--border);
-  border-radius: 0.25rem;
-  padding: 0.1rem 0.35rem;
-  font-size: 0.85em;
+  padding: 1px 6px;
+  border: 1px solid var(--rail-line);
+  border-radius: 6px;
+  background-color: var(--monitor-surface-pill);
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 20px;
 }
 
 .editorial-prose figure {
-  margin: 1.75rem 0;
+  margin: 24px 0;
 }
 
 .editorial-prose figcaption {
-  margin-top: 0.625rem;
-  font-size: 0.8125rem;
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 20px;
   color: var(--muted-foreground);
-  text-align: center;
 }
 
 /* Heading permalink anchors (empty glyph span keeps Astro heading text clean) */
@@ -1241,10 +980,6 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
     scroll-behavior: auto;
   }
 
-  .peal-beam-path {
-    animation: none;
-  }
-
   .peal-copy-icon-default,
   .peal-copy-icon-copied,
   .peal-copy-icon-error {
@@ -1259,16 +994,16 @@ peal-theme-toggle[data-theme-mode="dark"] [data-theme-icon="dark"] {
   }
 }
 
-/* Crisp's window takes Peal's blue and Geist. Crisp only offers preset colours, so these replace the
+/* Crisp's window takes the site's font and button color. Crisp only offers preset colours, so these replace the
    variables it sets on its own root. Match its ids and data attributes, never its hashed class names. */
 .crisp-client {
-  --crisp-color-theme-100: 232, 236, 253 !important;
-  --crisp-color-theme-200: 232, 236, 253 !important;
-  --crisp-color-theme-500: 65, 94, 238 !important;
-  --crisp-color-theme-600: 47, 71, 201 !important;
-  --crisp-color-theme-700: 34, 51, 154 !important;
-  --crisp-color-theme-800: 28, 42, 128 !important;
-  --crisp-color-theme-900: 22, 33, 102 !important;
+  --crisp-color-theme-100: 244, 244, 245 !important;
+  --crisp-color-theme-200: 244, 244, 245 !important;
+  --crisp-color-theme-500: 39, 39, 42 !important;
+  --crisp-color-theme-600: 63, 63, 70 !important;
+  --crisp-color-theme-700: 24, 24, 27 !important;
+  --crisp-color-theme-800: 24, 24, 27 !important;
+  --crisp-color-theme-900: 24, 24, 27 !important;
   --crisp-color-theme-reverse: 255, 255, 255 !important;
 }
 

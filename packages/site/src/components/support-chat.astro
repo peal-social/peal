@@ -13,21 +13,25 @@ import Icon from "./primitives/icon.astro";
     role="button"
     aria-expanded="false"
     aria-label="Chat with us"
-    class="peal-support-launcher group border-border-node bg-surface-pill text-foreground hover:bg-accent focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background fixed right-4 bottom-4 z-30 inline-flex size-12 items-center justify-center rounded-full border transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none aria-busy:animate-pulse sm:right-5 sm:bottom-5"
+    class="peal-support-launcher group bg-card text-foreground shadow-card hover:bg-surface-pill fixed right-4 bottom-4 z-30 inline-flex size-10 items-center justify-center rounded-full transition-colors duration-150 aria-busy:animate-pulse motion-reduce:animate-none sm:right-5 sm:bottom-5"
   >
-    <Icon name="messageCircle" size={20} class="group-aria-expanded:hidden" />
-    <Icon name="chevronDown" size={20} class="hidden group-aria-expanded:block" />
+    <Icon name="messageCircle" size={18} class="group-aria-expanded:hidden" />
+    <Icon
+      name="chevronDown"
+      size={18}
+      class="hidden group-aria-expanded:block"
+    />
     <span
       data-support-unread
       hidden
-      class="border-background bg-peal-blue-accent absolute top-0 right-0 size-3 rounded-full border-2"
+      class="border-card bg-peal-blue-accent absolute top-0 right-0 size-3 rounded-full border-2"
     ></span>
   </a>
 </peal-support-chat>
 
 <script>
-  import type { ChatNews } from "../lib/support-chat.ts";
   import { setHidden } from "../lib/dom.ts";
+  import type { ChatNews } from "../lib/support-chat.ts";
   import {
     chatButtonAfter,
     closeSupportChat,

@@ -1,15 +1,13 @@
 ---
 import type { PealIconName } from "@peal/ui/tokens";
 import { cn } from "@peal/ui/tokens";
-import type { CodeLanguage } from "astro";
 import { Code } from "astro:components";
 
+import { resolveCodeLanguage } from "../../lib/code-lang.ts";
 import CopyButton from "./copy-button.astro";
 import Icon from "./icon.astro";
 
 type CodeTabsSyncKey = "pkg" | "sdk" | "interface" | "client";
-
-type CodeTabsSurface = "auto" | "dark";
 
 interface CodeTabItem {
   badge?: string;
@@ -24,60 +22,9 @@ interface CodeTabItem {
 export interface Props {
   ariaLabel?: string;
   class?: string;
-  surface?: CodeTabsSurface;
   syncKey?: CodeTabsSyncKey;
   tabs: readonly CodeTabItem[];
 }
-
-const langAliases = new Map<string, CodeLanguage>([
-  ["ansi", "ansi"],
-  ["bash", "bash"],
-  ["cli", "bash"],
-  ["css", "css"],
-  ["curl", "bash"],
-  ["diff", "diff"],
-  ["docker", "dockerfile"],
-  ["dockerfile", "dockerfile"],
-  ["dotenv", "dotenv"],
-  ["env", "dotenv"],
-  ["go", "go"],
-  ["graphql", "graphql"],
-  ["html", "html"],
-  ["http", "http"],
-  ["ini", "ini"],
-  ["javascript", "javascript"],
-  ["js", "javascript"],
-  ["json", "json"],
-  ["jsonc", "jsonc"],
-  ["jsx", "jsx"],
-  ["markdown", "markdown"],
-  ["md", "markdown"],
-  ["mdx", "mdx"],
-  ["plaintext", "plaintext"],
-  ["py", "python"],
-  ["python", "python"],
-  ["rust", "rust"],
-  ["sh", "bash"],
-  ["shell", "bash"],
-  ["shellscript", "bash"],
-  ["sql", "sql"],
-  ["text", "plaintext"],
-  ["toml", "toml"],
-  ["ts", "typescript"],
-  ["tsx", "tsx"],
-  ["txt", "plaintext"],
-  ["typescript", "typescript"],
-  ["xml", "xml"],
-  ["yaml", "yaml"],
-  ["yml", "yaml"],
-  ["zsh", "bash"],
-]);
-
-const resolveCodeLanguage = (rawLang: string): CodeLanguage => {
-  const normalized = rawLang.trim().toLowerCase();
-
-  return langAliases.get(normalized) ?? "plaintext";
-};
 
 const hashSeed = (input: string): string => {
   let hash = 5381;
@@ -93,12 +40,9 @@ const hashSeed = (input: string): string => {
 const {
   ariaLabel = "Code examples",
   class: className,
-  surface = "auto",
   syncKey,
   tabs,
 } = Astro.props;
-
-const isDark = surface === "dark";
 
 const seedKey = hashSeed(
   `${syncKey ?? "local"}|${tabs
@@ -110,28 +54,14 @@ const seedKey = hashSeed(
 {tabs.length > 0 && (
   <peal-code-tabs
     data-sync-key={syncKey}
-    data-code-surface={isDark ? "dark" : undefined}
-    class={cn(
-      "peal-code-tabs my-6 block overflow-hidden border",
-      isDark
-        ? "border-[#1c1c1c] bg-[#070709] text-zinc-100"
-        : "border-border bg-background text-foreground",
-      className
-    )}
+    class={cn("peal-code-tabs peal-code-frame my-4 block", className)}
   >
-    <div
-      class={cn(
-        "flex items-center justify-between gap-2 border-b px-3 py-2",
-        isDark
-          ? "border-[#1c1c1c] bg-[#0d0d0d] text-[#a1a1aa]"
-          : "border-border bg-surface-subtle text-muted-foreground"
-      )}
-    >
+    <div class="peal-code-bar">
       <div
         role="tablist"
         aria-label={ariaLabel}
         data-slot="tabs-list"
-        class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto"
+        class="flex min-w-0 flex-1 [scrollbar-width:none] items-stretch gap-3 self-stretch overflow-x-auto"
       >
         {tabs.map((tab, index) => {
           const isFirst = index === 0;
@@ -148,34 +78,21 @@ const seedKey = hashSeed(
               tabindex={isFirst ? "0" : "-1"}
               data-slot="tab"
               data-tab-id={tab.id}
-              class={cn(
-                "inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-transparent px-3 text-xs font-medium whitespace-nowrap transition-colors duration-150 select-none",
-                "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
-                isDark
-                  ? "text-[#8a8a8a] hover:text-white aria-selected:bg-[#1f1f1f] aria-selected:text-white"
-                  : "text-muted-foreground hover:text-foreground aria-selected:bg-surface-pill aria-selected:text-foreground"
-              )}
+              class="inline-flex shrink-0 cursor-pointer items-center gap-1.5 border-y border-transparent text-[12px] leading-[20px] font-medium whitespace-nowrap text-white/56 -outline-offset-2 transition-colors duration-150 select-none hover:text-white/88 aria-selected:border-b-white/88 aria-selected:text-white/88"
             >
               {tab.icon !== undefined && (
-                <Icon name={tab.icon} size={14} class="shrink-0 opacity-80" />
+                <Icon name={tab.icon} size={14} class="shrink-0" />
               )}
               <span>{tab.label}</span>
               {tab.badge !== undefined && (
-                <span
-                  class={cn(
-                    "font-mono text-[11px] leading-none",
-                    isDark ? "text-[#8a8a8a]" : "text-muted-foreground"
-                  )}
-                >
-                  {tab.badge}
-                </span>
+                <span class="font-mono font-normal">{tab.badge}</span>
               )}
             </button>
           );
         })}
       </div>
 
-      <div class="flex shrink-0 items-center gap-2">
+      <div class="flex shrink-0 items-center">
         {tabs.map((tab, index) => (
           <div
             data-tab-copy={tab.id}
@@ -183,24 +100,14 @@ const seedKey = hashSeed(
             class="flex items-center gap-2"
           >
             {tab.filename !== undefined && (
-              <span
-                class={cn(
-                  "hidden max-w-44 truncate font-mono text-xs sm:inline",
-                  isDark ? "text-[#8a8a8a]" : "text-muted-foreground"
-                )}
-              >
+              <span class="hidden max-w-44 truncate text-[12px] leading-[20px] text-white/56 sm:inline">
                 {tab.filename}
               </span>
             )}
             <CopyButton
               text={tab.code.trimEnd()}
-              variant="icon"
-              size="sm"
+              variant="code"
               ariaLabel={`Copy ${tab.label} snippet`}
-              class={cn(
-                isDark &&
-                  "border-[#1c1c1c] bg-[#141416] text-[#a1a1aa] hover:border-[#2e2e2e] hover:bg-[#1f1f1f] hover:text-white"
-              )}
             />
           </div>
         ))}
@@ -219,7 +126,7 @@ const seedKey = hashSeed(
           aria-labelledby={tabButtonId}
           data-tab-panel={tab.id}
           hidden={!isFirst}
-          class="peal-code-viewport overflow-x-auto"
+          class="peal-code-viewport"
         >
           <Code
             code={tab.code.trimEnd()}
@@ -422,23 +329,3 @@ const seedKey = hashSeed(
     customElements.define("peal-code-tabs", PealCodeTabs);
   }
 </script>
-
-<style>
-  .peal-code-viewport :global(pre) {
-    margin: 0;
-    border: 0;
-    border-radius: 0;
-    padding: 0.875rem 1rem;
-    overflow-x: auto;
-    font-size: 0.8125rem;
-    line-height: 1.6;
-  }
-
-  .peal-code-viewport :global(pre > code) {
-    display: block;
-    min-width: max-content;
-    padding: 0;
-    background: transparent;
-    color: inherit;
-  }
-</style>

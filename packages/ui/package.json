@@ -1,7 +1,7 @@
 {
   "name": "@peal/ui",
   "private": true,
-  "description": "Peal V2 shared brand tokens/colors, marketing Astro components, and Effect UI app primitives/shell.",
+  "description": "Peal shared brand tokens/colors, marketing Astro components, and Effect UI app primitives/shell.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "AGPL-3.0-only",

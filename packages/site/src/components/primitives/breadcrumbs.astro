@@ -31,37 +31,37 @@ const jsonLdPayload = jsonLd
 {items.length > 0 && (
   <nav
     aria-label="Breadcrumb"
-    class={cn(
-      "peal-breadcrumbs text-muted-foreground text-[14.08px] leading-none font-medium tracking-[-0.02em]",
-      className
-    )}
+    class={cn("text-faint text-[13px] leading-[20px] font-medium", className)}
   >
-    <ol class="flex flex-wrap items-center gap-[10px]">
+    <ol class="flex flex-wrap items-center gap-1">
       {items.map((item, index) => {
         const isLast = index === items.length - 1;
 
         return (
-          <li class="inline-flex items-center gap-[10px]">
+          <li class="inline-flex items-center gap-1">
             {index > 0 && (
-              <span
+              <svg
                 aria-hidden="true"
-                class="bg-muted-foreground size-1 shrink-0 rounded-full"
-              ></span>
+                viewBox="0 0 15 15"
+                width="15"
+                height="15"
+                fill="currentColor"
+                class="shrink-0"
+              >
+                <path d="M6 4.6v5.8a.5.5 0 0 0 .8.4l3.5-2.9a.5.5 0 0 0 0-.8L6.8 4.2a.5.5 0 0 0-.8.4Z"></path>
+              </svg>
             )}
             {!isLast && item.href !== undefined ? (
               <a
                 href={item.href}
-                class="peal-breadcrumb-link tap text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent rounded-sm transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none"
+                class="tap hover:text-foreground rounded-xs transition-colors duration-150"
               >
                 {item.label}
               </a>
             ) : (
               <span
                 aria-current={isLast ? "page" : undefined}
-                class={cn(
-                  "font-medium",
-                  isLast ? "text-foreground" : "text-muted-foreground"
-                )}
+                class={isLast ? "text-muted-foreground" : undefined}
               >
                 {item.label}
               </span>
@@ -75,25 +75,3 @@ const jsonLdPayload = jsonLd
     )}
   </nav>
 )}
-
-<style>
-  nav.peal-breadcrumbs ol {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  nav.peal-breadcrumbs li {
-    margin: 0;
-  }
-
-  a.peal-breadcrumb-link {
-    color: var(--muted-foreground);
-    text-decoration: none;
-  }
-
-  a.peal-breadcrumb-link:hover {
-    color: var(--foreground);
-    opacity: 1;
-  }
-</style>

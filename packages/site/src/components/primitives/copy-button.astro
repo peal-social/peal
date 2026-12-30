@@ -1,8 +1,9 @@
 ---
 import { cn } from "@peal/ui/tokens";
+
 import Icon from "./icon.astro";
 
-type CopyButtonVariant = "icon" | "pill" | "inline";
+type CopyButtonVariant = "code" | "icon" | "inline" | "pill";
 
 type CopyButtonSize = "sm" | "md";
 
@@ -18,27 +19,19 @@ export interface Props {
 }
 
 const variantClasses: Readonly<Record<CopyButtonVariant, string>> = {
-  icon: "border-border bg-surface-subtle text-muted-foreground hover:border-border-node hover:bg-surface-pill hover:text-foreground",
-  inline:
-    "border-transparent bg-transparent text-muted-foreground hover:bg-surface-subtle hover:text-foreground",
-  pill: "border-border bg-surface-subtle text-foreground hover:border-border-node hover:bg-surface-pill",
+  code: "size-6 text-white/56 hover:bg-white/10 hover:text-white/88",
+  icon: "text-muted-foreground hover:bg-surface-pill hover:text-foreground",
+  inline: "text-muted-foreground hover:bg-surface-pill hover:text-foreground",
+  pill: "bg-card text-foreground shadow-button hover:bg-surface-pill",
 };
 
 const sizeClasses: Readonly<
   Record<CopyButtonVariant, Readonly<Record<CopyButtonSize, string>>>
 > = {
-  icon: {
-    md: "size-8 rounded-md",
-    sm: "size-8 rounded-md",
-  },
-  inline: {
-    md: "h-8 gap-2 rounded-md px-3 text-xs",
-    sm: "h-8 gap-2 rounded-md px-2 text-xs",
-  },
-  pill: {
-    md: "h-9 gap-2 rounded-full px-4 text-sm",
-    sm: "h-8 gap-2 rounded-full px-3 text-xs",
-  },
+  code: { md: "", sm: "" },
+  icon: { md: "size-8", sm: "size-7" },
+  inline: { md: "h-8 gap-1.5 px-3", sm: "h-7 gap-1.5 px-2" },
+  pill: { md: "h-8 gap-1.5 px-3", sm: "h-7 gap-1.5 px-2" },
 };
 
 const {
@@ -52,7 +45,7 @@ const {
   variant = "icon",
 } = Astro.props;
 
-const isIconOnly = variant === "icon";
+const isIconOnly = variant === "icon" || variant === "code";
 const hasDefaultSlot = Astro.slots.has("default");
 const resolvedAriaLabel = isIconOnly ? (ariaLabel ?? label) : ariaLabel;
 ---
@@ -70,9 +63,8 @@ const resolvedAriaLabel = isIconOnly ? (ariaLabel ?? label) : ariaLabel;
     aria-label={resolvedAriaLabel}
     title={isIconOnly ? (ariaLabel ?? label) : undefined}
     class={cn(
-      "inline-flex shrink-0 cursor-pointer items-center justify-center border font-medium whitespace-nowrap select-none",
-      "transition-[background-color,border-color,color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]",
-      "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
+      "tap inline-flex shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-[13px] leading-[20px] font-medium whitespace-nowrap select-none",
+      "transition-[background-color,box-shadow,color] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)]",
       variantClasses[variant],
       sizeClasses[variant][size],
       className
@@ -90,25 +82,23 @@ const resolvedAriaLabel = isIconOnly ? (ariaLabel ?? label) : ariaLabel;
       <Icon
         name="check"
         size={14}
-        class="peal-copy-icon-copied absolute inset-0 m-auto text-emerald-600 dark:text-emerald-400"
+        class="peal-copy-icon-copied absolute inset-0 m-auto"
       />
       <Icon
         name="circleAlert"
         size={14}
-        class="peal-copy-icon-error absolute inset-0 m-auto text-amber-600 dark:text-amber-400"
+        class="peal-copy-icon-error absolute inset-0 m-auto"
       />
     </span>
-    {
-      !isIconOnly && (
-        <>
-          <span class="peal-copy-label-default">
-            {hasDefaultSlot ? <slot /> : label}
-          </span>
-          <span class="peal-copy-label-copied">{copiedLabel}</span>
-          <span class="peal-copy-label-error">Copy failed</span>
-        </>
-      )
-    }
+    {!isIconOnly && (
+      <>
+        <span class="peal-copy-label-default">
+          {hasDefaultSlot ? <slot /> : label}
+        </span>
+        <span class="peal-copy-label-copied">{copiedLabel}</span>
+        <span class="peal-copy-label-error">Copy failed</span>
+      </>
+    )}
   </button>
   <span class="sr-only" aria-live="polite" data-copy-status></span>
 </peal-copy-button>

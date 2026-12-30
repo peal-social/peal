@@ -29,6 +29,8 @@ export interface SmokeRouteSpec {
   readonly expectedRootTag?: "rss" | "sitemapindex";
   readonly expectedStatus: number;
   readonly kind: SmokeEndpointKind;
+  /** The changelog feed has no items before the first release. */
+  readonly mayBeEmpty?: boolean;
   readonly path: string;
 }
 
@@ -94,7 +96,12 @@ export const SMOKE_ROUTES: readonly SmokeRouteSpec[] = [
     kind: "xml",
     path: "/blog/rss.xml",
   },
-  { expectedStatus: 200, kind: "json", path: "/changelog/feed.json" },
+  {
+    expectedStatus: 200,
+    kind: "json",
+    mayBeEmpty: true,
+    path: "/changelog/feed.json",
+  },
   {
     expectedRootTag: "sitemapindex",
     expectedStatus: 200,
@@ -813,7 +820,7 @@ const verifyRoute = async (
       try {
         const parsed = decodeJsonItems(body);
 
-        if (parsed.items.length === 0) {
+        if (parsed.items.length === 0 && route.mayBeEmpty !== true) {
           failures.push({
             check: "json-items",
             message: "JSON endpoint returned an empty `items` array.",

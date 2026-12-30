@@ -1,4 +1,4 @@
-// Executable enforcement of Peal V2 repository-wide invariants:
+// Executable enforcement of Peal repository-wide invariants:
 // flattened 14-package governance, dual-licensing boundaries, exact version pins,
 // zero inline lint suppressions, zero React/retired UI packages, HTML safety,
 // no root `.env.example`, Varlock hygiene, sibling CLAUDE.md shims, and markdown links.

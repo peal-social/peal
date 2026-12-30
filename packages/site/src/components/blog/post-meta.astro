@@ -1,0 +1,49 @@
+---
+import { formatLongUtcDate } from "@peal/ui/marketing";
+import { cn } from "@peal/ui/tokens";
+
+import { formatBlogCategory } from "../../lib/site-content.ts";
+
+export interface Props {
+  category: string;
+  /** Links the category to its page. Leave it off inside a card that is a link. */
+  categoryLinked?: boolean;
+  class?: string;
+  publishedAt?: Date;
+}
+
+const {
+  category,
+  categoryLinked = false,
+  class: className,
+  publishedAt,
+} = Astro.props;
+
+const categoryLabel = formatBlogCategory(category);
+---
+
+<p
+  class={cn(
+    "text-foreground flex flex-wrap gap-x-2 text-[14px] leading-[20px] font-medium",
+    className
+  )}
+>
+  {publishedAt !== undefined && (
+    <>
+      <time datetime={publishedAt.toISOString().slice(0, 10)}>
+        {formatLongUtcDate(publishedAt)}
+      </time>
+      <span aria-hidden="true">·</span>
+    </>
+  )}
+  {categoryLinked ? (
+    <a
+      href={`/blog/category/${category}`}
+      class="tap hover:text-muted-foreground rounded-xs transition-colors duration-150"
+    >
+      {categoryLabel}
+    </a>
+  ) : (
+    <span>{categoryLabel}</span>
+  )}
+</p>

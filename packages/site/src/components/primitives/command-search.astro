@@ -28,7 +28,7 @@ const scopeFilters = [
   <dialog
     data-search-dialog
     aria-label="Search Peal"
-    class="peal-search-dialog border-border bg-background/95 text-foreground mx-auto mt-[10vh] w-[calc(100vw-1.5rem)] max-w-xl overflow-hidden border p-0 backdrop-blur-[20px]"
+    class="bg-card text-foreground shadow-window mx-auto mt-[10vh] w-[calc(100vw-24px)] max-w-[576px] overflow-hidden rounded-[8px] p-0 backdrop:bg-black/40"
   >
     <div class="border-border flex items-center gap-3 border-b px-4 py-3">
       <Icon name="search" size={16} class="text-muted-foreground shrink-0" />
@@ -46,17 +46,14 @@ const scopeFilters = [
         aria-expanded="true"
         aria-controls="peal-search-results"
         placeholder={placeholder}
-        class="text-foreground placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-[15.04px] tracking-[-0.02em] focus:outline-none"
+        class="text-foreground placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-[16px] leading-[24px] outline-none [&::-webkit-search-cancel-button]:appearance-none"
       />
       <button
         type="button"
         data-search-close
         data-slot="icon-button"
         aria-label="Close search"
-        class={cn(
-          "border-border bg-surface-subtle text-muted-foreground hover:text-foreground relative inline-flex h-[28px] shrink-0 cursor-pointer items-center justify-center rounded-[6px] border px-2 font-mono text-xs tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] after:absolute after:-inset-2 after:content-[''] sm:after:inset-0",
-          "focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:outline-none"
-        )}
+        class="tap text-muted-foreground shadow-button hover:bg-surface-pill hover:text-foreground inline-flex h-6 shrink-0 cursor-pointer items-center rounded-[6px] px-2 text-[12px] leading-[18px] font-medium transition-colors duration-150"
       >
         Esc
       </button>
@@ -65,7 +62,7 @@ const scopeFilters = [
     <div
       role="group"
       aria-label="Filter search by section"
-      class="border-border bg-surface-subtle flex items-center gap-1 overflow-x-auto border-b px-4 py-2"
+      class="border-border flex items-center gap-1 overflow-x-auto border-b px-2 py-2"
     >
       {scopeFilters.map((scope, index) => (
         <button
@@ -73,12 +70,7 @@ const scopeFilters = [
           data-slot="tab"
           data-search-scope={scope.id}
           aria-pressed={index === 0 ? "true" : "false"}
-          class={cn(
-            "inline-flex h-[32px] shrink-0 cursor-pointer items-center rounded-full border border-transparent px-3 text-[13px] leading-none font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
-            "text-muted-foreground hover:text-foreground",
-            "aria-pressed:bg-surface-pill aria-pressed:text-foreground",
-            "focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:outline-none"
-          )}
+          class="text-muted-foreground hover:text-foreground aria-pressed:bg-surface-pill aria-pressed:text-foreground inline-flex h-7 shrink-0 cursor-pointer items-center rounded-[6px] px-2 text-[13px] leading-[20px] font-medium -outline-offset-2 transition-colors duration-150"
         >
           {scope.label}
         </button>
@@ -91,20 +83,18 @@ const scopeFilters = [
         role="listbox"
         aria-label="Search results"
         data-search-results
-        class="space-y-1"
+        class="space-y-0.5"
       ></div>
       <p
         data-search-empty
         hidden
-        class="text-muted-foreground px-4 py-8 text-center text-xs leading-relaxed"
+        class="text-muted-foreground px-4 py-8 text-center text-[13px] leading-[20px]"
       ></p>
     </div>
 
-    <div class="border-border bg-surface-subtle text-muted-foreground flex items-center justify-between gap-3 border-t px-4 py-2 text-xs">
-      <span data-search-count class="font-mono tabular-nums"></span>
-      <span class="hidden font-mono sm:inline">
-        ↑↓ move · ↵ open · Esc close
-      </span>
+    <div class="border-border bg-surface-subtle text-muted-foreground flex items-center justify-between gap-3 border-t px-4 py-2 text-[12px] leading-[18px]">
+      <span data-search-count class="tabular-nums"></span>
+      <span class="hidden sm:inline">↑↓ move · ↵ open · Esc close</span>
     </div>
   </dialog>
 </peal-search>
@@ -133,24 +123,21 @@ const scopeFilters = [
       title: "Introduction",
     },
     {
-      description:
-        "Add Peal to Claude, Cursor, Codex, or another AI app.",
+      description: "Add Peal to Claude, Cursor, Codex, or another AI app.",
       href: "/docs/mcp",
       keywords: ["ai", "agents", "skill", "remote mcp"],
       section: "api",
       title: "Connect an agent with MCP",
     },
     {
-      description:
-        "HTTP API, TypeScript and Python SDKs, and the CLI.",
+      description: "HTTP API, TypeScript and Python SDKs, and the CLI.",
       href: "/docs/sdk-and-api",
       keywords: ["rest", "openapi", "typescript", "python", "cli"],
       section: "api",
       title: "Peal API",
     },
     {
-      description:
-        "Text, media, and follow-up limits for all eight networks.",
+      description: "Text, media, and follow-up limits for all eight networks.",
       href: "/docs/platforms",
       keywords: [
         "linkedin",
@@ -166,27 +153,18 @@ const scopeFilters = [
       title: "Platform limits",
     },
     {
-      description:
-        "Run Peal yourself with Docker Compose.",
+      description: "Run Peal yourself with Docker Compose.",
       href: "/docs/self-hosting",
       keywords: ["docker", "postgres", "agpl"],
       section: "docs",
       title: "Install Peal on your server",
     },
     {
-      description:
-        "Every setting Peal reads, with its default.",
+      description: "Every setting Peal reads, with its default.",
       href: "/docs/environment-variables",
       keywords: ["env", "config", "secrets"],
       section: "docs",
       title: "Environment variables",
-    },
-    {
-      description: "Latest releases, fixes, and platform updates for Peal.",
-      href: "/changelog",
-      keywords: ["releases", "updates", "rss"],
-      section: "changelog",
-      title: "Changelog",
     },
   ];
 
@@ -553,28 +531,27 @@ const scopeFilters = [
           link.setAttribute("aria-selected", index === 0 ? "true" : "false");
           link.dataset["active"] = index === 0 ? "true" : "false";
           link.className =
-            "peal-search-option flex min-h-11 items-center justify-between gap-3 rounded-md border-l-2 border-transparent px-3 py-2 text-left transition-colors duration-150 hover:bg-surface-subtle data-[active=true]:border-foreground data-[active=true]:bg-surface-subtle";
+            "flex min-h-11 items-center justify-between gap-3 rounded-[6px] px-2 py-1.5 text-left -outline-offset-2 transition-colors duration-150 hover:bg-surface-pill data-[active=true]:bg-surface-pill";
 
           const textWrap = document.createElement("span");
           textWrap.className = "min-w-0 flex-1";
 
           const titleEl = document.createElement("span");
           titleEl.className =
-            "block truncate text-sm font-medium text-foreground";
+            "block truncate text-[13px] leading-[20px] font-medium text-foreground";
           titleEl.textContent = entry.title;
           textWrap.append(titleEl);
 
           if (entry.description.length > 0) {
             const descEl = document.createElement("span");
             descEl.className =
-              "mt-0.5 block truncate text-xs text-muted-foreground";
+              "block truncate text-[12px] leading-[18px] text-muted-foreground";
             descEl.textContent = entry.description;
             textWrap.append(descEl);
           }
 
           const badgeEl = document.createElement("span");
-          badgeEl.className =
-            "shrink-0 font-mono text-xs text-muted-foreground";
+          badgeEl.className = "shrink-0 text-[12px] leading-[18px] text-faint";
           badgeEl.textContent = SECTION_LABELS[entry.section];
 
           link.append(textWrap, badgeEl);
@@ -829,27 +806,3 @@ const scopeFilters = [
     customElements.define("peal-search", PealSearch);
   }
 </script>
-
-<style>
-  dialog.peal-search-dialog {
-    box-shadow: 0 24px 64px rgb(0 0 0 / 0.16);
-  }
-
-  :global(.dark) dialog.peal-search-dialog {
-    box-shadow: 0 24px 64px rgb(0 0 0 / 0.65);
-  }
-
-  dialog.peal-search-dialog::backdrop {
-    background-color: rgb(0 0 0 / 0.62);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-  }
-
-  dialog.peal-search-dialog :global(a.peal-search-option) {
-    text-decoration: none;
-  }
-
-  dialog.peal-search-dialog :global(a.peal-search-option:hover) {
-    opacity: 1;
-  }
-</style>

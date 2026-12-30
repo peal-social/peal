@@ -4,26 +4,30 @@ import {
   buildJsonLdGraph,
   serializeJsonLd,
 } from "../../lib/json-ld.ts";
-import { SITE_ORIGIN } from "../../lib/site-content.ts";
-import { legalEntity } from "../../lib/legal-entity.ts";
 import type { FaqEntry } from "../../lib/marketing-data.ts";
-import Icon from "../primitives/icon.astro";
+import { SITE_ORIGIN } from "../../lib/site-content.ts";
+import TextLink from "../primitives/text-link.astro";
 import SectionFrame from "./section-frame.astro";
 
 export interface Props {
+  docsHref?: string;
+  docsLabel?: string;
   emitJsonLd?: boolean;
   eyebrow?: string;
   id?: string;
   items: readonly FaqEntry[];
-  title?: string;
+  /** The title. Each entry is one line. */
+  lines?: readonly string[];
 }
 
 const {
+  docsHref = "/docs/plans-and-limits",
+  docsLabel = "Plans and limits",
   emitJsonLd = false,
-  eyebrow = "FAQ",
+  eyebrow = "Q&A",
   id,
   items,
-  title = "Frequently asked questions",
+  lines = ["Questions about", "plans and agents"],
 } = Astro.props;
 
 const faqSchemaJson = emitJsonLd
@@ -39,48 +43,95 @@ const faqSchemaJson = emitJsonLd
   : null;
 ---
 
-<SectionFrame id={id}>
-  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-    <!-- Left Sticky Heading Column (Monitor 1:2 split, tablet 1:1, mobile stacked) -->
-    <div class="border-border border-b md:border-r md:border-b-0">
-      <div class="flex max-w-[360px] flex-col items-start gap-6 px-gutter py-12 md:sticky md:py-[60px] md:top-[70px]">
-        <span class="border-border text-foreground inline-flex h-[30px] items-center rounded-full border bg-transparent px-3 text-[14px] leading-none font-normal tracking-[-0.02em]">
+<!-- Title on the left, questions on the right. The page draws the gap above. -->
+<SectionFrame wide borderBottom={false} id={id}>
+  <div class="grid lg:grid-cols-2">
+    <div class="px-gutter flex flex-col items-start gap-6 py-16 lg:py-32 xl:px-12">
+      <div class="flex flex-col gap-3">
+        <p class="text-foreground text-[14px] leading-[21px] font-medium">
           {eyebrow}
-        </span>
-        <h2 class="text-foreground-soft max-w-[300px] text-[30px] leading-[1.2] font-medium tracking-[-0.02em] sm:text-[35.2px]">
-          {title}
-        </h2>
-        <p class="text-muted-foreground text-base leading-6 tracking-[-0.02em]">
-          Didn't find yours?{" "}
-          <a
-            href={`mailto:${legalEntity.email}`}
-            data-support-chat
-            class="tap text-foreground focus-visible:ring-peal-blue-accent rounded-xs font-medium whitespace-nowrap underline underline-offset-4 focus-visible:ring-2 focus-visible:outline-none"
-          >Chat with us</a>
         </p>
+        <h2 class="text-foreground text-[32px] leading-[36.8px] font-medium tracking-[-0.016em] lg:text-[40px] lg:leading-[46px]">
+          {lines.map((line, index) => (
+            <>
+              {index > 0 && " "}
+              <span class="block">{line}</span>
+            </>
+          ))}
+        </h2>
       </div>
+      <a
+        href={docsHref}
+        class="bg-surface-pill shadow-card hover:bg-card flex items-center gap-3 rounded-[8px] border border-white py-1 pr-3 pl-1 text-[12px] leading-[18px] font-medium transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)]"
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 64 40"
+          width="64"
+          height="40"
+          fill="none"
+          class="shrink-0 rounded-[4px]"
+        >
+          <rect width="64" height="40" fill="#e4e4e7"></rect>
+          <g transform="rotate(-6 32 24)">
+            <rect
+              x="13"
+              y="7"
+              width="40"
+              height="44"
+              rx="2"
+              fill="#fff"
+              stroke="#d4d4d8"
+              stroke-width="0.5"
+            ></rect>
+            <path d="M18 13h14" stroke="#52525b" stroke-width="2"></path>
+            <path
+              d="M18 19h30M18 23h27M18 27h30M18 31h22M18 35h28"
+              stroke="#d4d4d8"
+              stroke-width="1.25"
+            ></path>
+          </g>
+          <rect
+            x="0.5"
+            y="0.5"
+            width="63"
+            height="39"
+            rx="3.5"
+            stroke="#18181b"
+            stroke-opacity="0.086"
+          ></rect>
+        </svg>
+        <span class="flex flex-col">
+          <span class="text-foreground">Learn more</span>
+          <span class="text-muted-foreground">{docsLabel}</span>
+        </span>
+      </a>
     </div>
 
-    <!-- Right Flush Hairline Accordion Rows (Monitor 95.5px closed, 36px 30px pad) -->
-    <div class="divide-border divide-y md:col-span-1 lg:col-span-2">
+    <div class="lg:border-rail lg:border-l">
+      <div aria-hidden="true" class="site-hatch hidden h-24 lg:block"></div>
       {items.map((item) => (
-        <details class="peal-faq-item group bg-background relative">
-          <summary
-            data-slot="button"
-            class="text-foreground hover:bg-surface-subtle/50 focus-visible:ring-peal-blue-accent flex cursor-pointer list-none items-start justify-between gap-4 px-gutter py-9 text-left text-[18px] leading-[1.3] font-normal tracking-[-0.02em] transition-colors duration-150 group-open:pb-[10px] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset [&::-webkit-details-marker]:hidden"
-          >
+        <details class="peal-faq-item group border-border border-t pb-[17px]">
+          <summary class="text-foreground hover:text-muted-foreground flex cursor-pointer list-none items-start gap-3 px-6 pt-8 pb-4 text-[16px] leading-6 font-medium transition-colors duration-150 focus-visible:outline-offset-[-2px] lg:px-8 xl:px-12 [&::-webkit-details-marker]:hidden">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 15 15"
+              width="15"
+              height="15"
+              fill="currentColor"
+              class="text-muted-foreground mt-1 shrink-0 transition-transform duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] group-open:rotate-90 motion-reduce:transition-none"
+            >
+              <path d="M6 4.6v5.8a.5.5 0 0 0 .8.4l3.5-2.9a.5.5 0 0 0 0-.8L6.8 4.2a.5.5 0 0 0-.8.4Z"></path>
+            </svg>
             <span class="min-w-0 flex-1">{item.question}</span>
-            <span class="mt-[1.5px] inline-flex size-5 shrink-0 items-center justify-center">
-              <Icon
-                name="chevronDown"
-                size={14}
-                strokeWidth={2.5}
-                class="text-muted-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-open:rotate-180 motion-reduce:transition-none"
-              />
-            </span>
           </summary>
-          <div class="text-muted-foreground px-gutter pt-0 pb-9 text-base leading-6 font-normal tracking-[-0.02em]">
-            {item.answer}
+          <div class="text-muted-foreground flex flex-col gap-4 px-6 pb-4 text-[16px] leading-6 font-medium lg:px-8 xl:px-12">
+            <p>{item.answer}</p>
+            {item.link !== undefined && (
+              <TextLink href={item.link.href} class="text-foreground">
+                {item.link.label}
+              </TextLink>
+            )}
           </div>
         </details>
       ))}
@@ -100,9 +151,9 @@ const faqSchemaJson = emitJsonLd
         overflow: hidden;
         opacity: 0;
         transition:
-          block-size 260ms var(--ease-peal),
-          opacity 220ms var(--ease-peal),
-          content-visibility 260ms allow-discrete;
+          block-size 200ms cubic-bezier(0.4, 0, 0.2, 1),
+          opacity 150ms cubic-bezier(0.4, 0, 0.2, 1),
+          content-visibility 200ms allow-discrete;
       }
 
       .peal-faq-item[open]::details-content {

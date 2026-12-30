@@ -14,7 +14,7 @@ const formatCell = (value: boolean | string): string => {
     return "Yes";
   }
 
-  return value === false ? "No" : value;
+  return value === false ? "No" : value.replaceAll("\n", ", ");
 };
 
 const tableRow = (cells: readonly string[]): string =>
@@ -48,6 +48,9 @@ export const pricingMarkdown = (siteOrigin: string): string =>
       `### ${item.question}`,
       "",
       item.answer,
+      ...(item.link === undefined
+        ? []
+        : ["", `[${item.link.label}](${siteOrigin}${item.link.href})`]),
       "",
     ]),
   ].join("\n");

@@ -35,7 +35,7 @@ A fact that is a list or a number in code belongs in a generated region (`{/* ge
 
 ## Adding or editing a page
 
-- Put it in `packages/site/src/lib/docs-nav.ts`, the only place that sets order and grouping. Give it header art in `packages/site/src/lib/docs-art.json`.
+- Put it in `packages/site/src/lib/docs-nav.ts`, the only place that sets order and grouping.
 - Frontmatter has `title`, `description` and `sources`: the source files the hand-written text describes, as globs from the repo root. List the few files whose change would make the page wrong. A file that changes every week for other reasons makes people stop reading the warnings. Use `[]` when there are none.
 - Write for someone doing a task. Say what to do, then what happens. Use the words on the screen, short sentences and "you". No sales language and no internal names. Run the `humanizer` skill on new text if you have it.
 - Don't touch `llms.txt` or the `.md` versions. They are built from the same pages.

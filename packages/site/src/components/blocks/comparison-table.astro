@@ -1,177 +1,201 @@
 ---
+import {
+  marketingComparisonCategories,
+  marketingPricingCards,
+} from "@peal/ui/marketing";
+import { cn } from "@peal/ui/tokens";
+
 import type { ComparisonRow } from "../../lib/marketing-data.ts";
+import ButtonLink from "../primitives/button-link.astro";
+import Icon from "../primitives/icon.astro";
+import TextLink from "../primitives/text-link.astro";
 import ComparisonCell from "./comparison-cell.astro";
-import SectionFrame from "./section-frame.astro";
+import Spine from "./spine.astro";
 
 export interface Props {
-  columns: readonly string[];
-  diffToggleId?: string;
   id?: string;
-  mutedTitle?: string;
   rows: readonly ComparisonRow[];
-  title?: string;
 }
 
-const {
-  columns,
-  diffToggleId = "peal-compare-diff-only",
-  id,
-  mutedTitle = "to find the right fit",
-  rows,
-  title = "Compare our plans",
-} = Astro.props;
+const { id, rows } = Astro.props;
 
-const headerColumns = columns.map((label, colIdx) => {
-  const isLastCol = colIdx === columns.length - 1;
+const plans = marketingPricingCards.filter(
+  (card) => card.tier !== "selfHosted"
+);
 
-  return {
-    cellClass: isLastCol
-      ? "border-border bg-surface-subtle text-foreground sticky top-[70px] z-[7] h-[68px] border-b px-2 text-center align-middle text-[16px] lg:px-4 lg:text-[18px] leading-[1.3] font-medium tracking-[-0.02em]"
-      : "border-border bg-surface-subtle text-foreground sticky top-[70px] z-[7] h-[68px] border-r border-b px-2 text-center align-middle text-[16px] lg:px-4 lg:text-[18px] leading-[1.3] font-medium tracking-[-0.02em]",
-    isLastCol,
-    label,
-  };
-});
+const selfHosted = marketingPricingCards.find(
+  (card) => card.tier === "selfHosted"
+);
 
-const preparedRows = rows.map((row) => {
-  const [first] = row.values;
-  const isSame = row.values.every((val) => val === first);
+// Self-hosting is the last value of each row. It has its own line under the table instead of a column.
+const groups = marketingComparisonCategories.map((category) => ({
+  ...category,
+  rows: rows
+    .filter((row) => row.category === category.id)
+    .map((row) => ({
+      feature: row.feature,
+      values: row.values.slice(0, plans.length),
+    })),
+}));
 
-  return {
-    cells: row.values.map((value, colIdx) => {
-      const isLastCol = colIdx === row.values.length - 1;
-
-      return {
-        colAttr: String(colIdx),
-        hiddenInitially: colIdx !== 0,
-        isLastCol,
-        tdClass: isLastCol
-          ? "border-border text-muted-foreground relative h-[60px] border-b px-2 py-4 lg:px-4 text-center align-middle text-[15px] leading-[1.45] font-normal tracking-[-0.02em] tabular-nums"
-          : "border-border text-muted-foreground relative h-[60px] border-r border-b px-2 py-4 lg:px-4 text-center align-middle text-[15px] leading-[1.45] font-normal tracking-[-0.02em] tabular-nums",
-        value,
-      };
-    }),
-    feature: row.feature,
-    sameRowAttr: isSame ? "true" : undefined,
-  };
-});
-
-const subtitleText = mutedTitle ?? "";
+const planCell = "border-rail border-l text-center";
 ---
 
-<SectionFrame id={id}>
-  <div class="peal-compare-scope">
-    <div class="flex flex-col gap-5 px-gutter py-12 sm:py-[72px] sm:flex-row sm:items-end sm:justify-between">
-      <h2 class="text-foreground max-w-[440px] text-[24px] leading-[1.2] font-medium tracking-[-0.02em] text-balance">
-        {title}{" "}
-        <span class="text-muted-foreground">{subtitleText}</span>
-      </h2>
-
-      <label
-        for={diffToggleId}
-        data-slot="button"
-        class="border-border bg-background hover:bg-surface-subtle text-muted-foreground hover:text-foreground focus-within:ring-offset-background focus-within:ring-peal-blue-accent relative inline-flex h-8 cursor-pointer items-center gap-2 self-start rounded-full border px-3 text-[13px] leading-none font-normal tracking-[-0.02em] transition-colors duration-150 select-none before:absolute before:inset-x-0 before:-inset-y-2 before:content-[''] focus-within:ring-2 focus-within:ring-offset-2 sm:self-auto"
-      >
-        <input
-          id={diffToggleId}
-          type="checkbox"
-          data-diff-toggle
-          class="accent-peal-blue-accent size-3.5 rounded-none focus-visible:outline-none"
-        />
-        <span>Show differences only</span>
-      </label>
+<!-- Five columns from 1024px. Below that, one plan at a time, picked in the bar that stays on top. -->
+<peal-plan-compare
+  id={id}
+  data-plan="0"
+  class="block scroll-mt-(--site-header-height)"
+>
+  <div class="bg-page border-border sticky top-(--site-header-height) z-10 border-b">
+    <div
+      aria-hidden="true"
+      class="text-foreground max-w-rail mx-auto hidden h-[60px] grid-cols-5 text-[18px] leading-[27px] font-medium lg:grid"
+    >
+      <p class="text-muted-foreground px-8 py-4 xl:px-12">Features</p>
+      {plans.map((plan) => (
+        <p class="border-rail border-l py-4 text-center">{plan.name}</p>
+      ))}
     </div>
+    <div
+      role="group"
+      aria-label="Plan to compare"
+      class="flex gap-2 px-6 py-4 lg:hidden"
+    >
+      {plans.map((plan, index) => (
+        <button
+          type="button"
+          data-compare-plan={String(index)}
+          aria-pressed={index === 0 ? "true" : "false"}
+          class="tap text-faint aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-card inline-flex h-8 cursor-pointer items-center justify-center rounded-full px-[13px] text-[13px] leading-[19.5px] font-medium transition-[background-color,box-shadow,color] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)]"
+        >
+          {plan.name}
+        </button>
+      ))}
+    </div>
+  </div>
 
-    <!-- Desktop Multi-Column Matrix (>= 1200px: sticky 100px headers + 90px cells + per-intersection nodes) -->
-    <div class="peal-compare-matrix border-border relative -mb-px hidden border-t md:block">
-      <table class="w-full table-fixed border-separate border-spacing-0 text-left">
-        <thead>
-          <tr>
-            <th
-              scope="col"
-              class="border-border bg-background text-foreground sticky top-[70px] z-[7] h-[68px] w-[25%] border-r border-b px-gutter text-left align-middle text-base leading-6 font-normal tracking-[-0.02em]"
-            >
-              <span>Feature</span>
-            </th>
-            {headerColumns.map((col) => (
-              <th scope="col" class={col.cellClass}>
-                <span>{col.label}</span>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {preparedRows.map((row) => (
-            <tr
-              data-same-row={row.sameRowAttr}
-              class="hover:bg-surface-subtle/50 transition-colors duration-150"
-            >
-              <th
-                scope="row"
-                class="border-border text-foreground relative h-[60px] border-r border-b px-gutter py-4 text-left align-middle text-[15px] leading-[1.45] font-normal tracking-[-0.02em]"
-              >
-                <span>{row.feature}</span>
-              </th>
-              {row.cells.map((cell) => (
-                <td class={cell.tdClass}>
-                  <ComparisonCell value={cell.value} />
-                </td>
+  {groups.map((group, groupIndex) => (
+    <>
+      {groupIndex > 0 && <Spine wide />}
+      <div class="max-w-rail mx-auto flex flex-col gap-3 px-6 pt-16 pb-8 lg:px-8 xl:px-12">
+        <p class="text-foreground flex items-center gap-2 text-[14px] leading-[21px] font-medium">
+          <Icon name={group.icon} size={16} />
+          {group.label}
+        </p>
+        <h2
+          id={`compare-${group.id}`}
+          class="text-foreground text-[24px] leading-[30px] font-medium tracking-[-0.23px]"
+        >
+          {group.title}
+        </h2>
+      </div>
+      <div class="border-border border-t">
+        <table
+          aria-labelledby={`compare-${group.id}`}
+          class="text-foreground-soft max-w-rail mx-auto w-full table-fixed border-separate border-spacing-0 text-[14px] leading-[21px]"
+        >
+          <thead class="sr-only">
+            <tr>
+              <th scope="col">Feature</th>
+              {plans.map((plan, index) => (
+                <th scope="col" data-compare-col={String(index)}>
+                  {plan.name}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {group.rows.map((row, rowIndex) => {
+              const line = cn(
+                "py-4 align-middle",
+                rowIndex > 0 && "border-border border-t"
+              );
 
-    <!-- One plan at a time on phones, picked from the row of plan names -->
-    <peal-compare-switcher class="border-border relative -mb-px block border-t md:hidden">
-      <div
-        role="group"
-        aria-label="Plan to compare"
-        class="border-border bg-background sticky top-[70px] z-[7] flex justify-between gap-1 border-b px-3 py-2"
-      >
-        {columns.map((column, index) => (
-          <button
-            type="button"
-            data-compare-plan={String(index)}
-            aria-pressed={index === 0 ? "true" : "false"}
-            class="text-muted-foreground aria-pressed:bg-surface-pill aria-pressed:text-foreground focus-visible:ring-peal-blue-accent h-10 cursor-pointer rounded-full px-2.5 text-[13.5px] leading-none font-medium tracking-[-0.02em] whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
-          >
-            {column}
-          </button>
-        ))}
+              return (
+                <tr class="h-[55px]">
+                  <th
+                    scope="row"
+                    class={cn(
+                      "px-6 text-left font-medium lg:pr-6 lg:pl-8 xl:pl-12",
+                      line
+                    )}
+                  >
+                    {row.feature}
+                  </th>
+                  {row.values.map((value, index) => (
+                    <td
+                      data-compare-col={String(index)}
+                      class={cn("px-3", line, planCell, "border-l-rail")}
+                    >
+                      <ComparisonCell value={value} />
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
+    </>
+  ))}
 
-      {preparedRows.map((row) => (
-        <div
-          data-compare-mobile-row
-          data-same-row={row.sameRowAttr}
-          class="border-border flex min-h-[56px] items-center justify-between gap-6 border-b px-gutter py-3.5 text-[15px] leading-[1.4] tracking-[-0.02em]"
+  <div
+    data-analytics-placement="compare"
+    class="border-border max-w-rail mx-auto grid border-t lg:grid-cols-5"
+  >
+    <div class="hidden lg:block"></div>
+    {plans.map((plan, index) => (
+      <div
+        data-compare-col={String(index)}
+        class={cn("px-6 py-4 xl:px-12", "lg:border-rail lg:border-l")}
+      >
+        <ButtonLink
+          href={plan.ctaHref}
+          variant={plan.tier === "pro" ? "primary" : "secondary"}
+          class="w-full"
         >
-          <span class="text-foreground">{row.feature}</span>
-          <span class="text-muted-foreground shrink-0 text-right tabular-nums">
-            {row.cells.map((cell) => (
-              <span data-compare-col={cell.colAttr} hidden={cell.hiddenInitially}>
-                <ComparisonCell value={cell.value} />
-              </span>
-            ))}
+          <span>
+            {plan.tier === "free" ? "Start for free" : "Get started"}
+            {plan.tier !== "free" && (
+              <span class="sr-only"> with {plan.name}</span>
+            )}
           </span>
-        </div>
-      ))}
-    </peal-compare-switcher>
+        </ButtonLink>
+      </div>
+    ))}
   </div>
-</SectionFrame>
+
+  {selfHosted !== undefined && (
+    <div id="self-hosted" class="border-border border-t">
+      <div class="max-w-rail mx-auto flex flex-col gap-4 px-6 py-8 lg:flex-row lg:items-center lg:justify-between lg:px-8 xl:px-12">
+        <p class="text-muted-foreground text-[14px] leading-[21px] font-medium text-pretty">
+          <span class="text-foreground">
+            {selfHosted.name}, {selfHosted.priceLabel}.
+          </span>{" "}
+          {selfHosted.description}
+        </p>
+        <TextLink href={selfHosted.ctaHref} class="shrink-0 text-[14px]">
+          Self-hosting guide
+        </TextLink>
+      </div>
+    </div>
+  )}
+</peal-plan-compare>
 
 <style>
-  .peal-compare-scope:has([data-diff-toggle]:checked) tr[data-same-row="true"],
-  .peal-compare-scope:has([data-diff-toggle]:checked)
-    [data-compare-mobile-row][data-same-row="true"] {
-    display: none;
+  @media (max-width: 1023px) {
+    [data-plan="0"] [data-compare-col]:not([data-compare-col="0"]),
+    [data-plan="1"] [data-compare-col]:not([data-compare-col="1"]),
+    [data-plan="2"] [data-compare-col]:not([data-compare-col="2"]),
+    [data-plan="3"] [data-compare-col]:not([data-compare-col="3"]) {
+      display: none;
+    }
   }
 </style>
 
 <script>
-  class PealCompareSwitcher extends HTMLElement {
+  class PealPlanCompare extends HTMLElement {
     private controller: AbortController | null = null;
 
     connectedCallback(): void {
@@ -183,25 +207,17 @@ const subtitleText = mutedTitle ?? "";
         ...this.querySelectorAll<HTMLButtonElement>("[data-compare-plan]"),
       ];
 
-      const cells = [
-        ...this.querySelectorAll<HTMLElement>("[data-compare-col]"),
-      ];
-
       for (const button of buttons) {
         button.addEventListener(
           "click",
           () => {
-            const plan = button.dataset["comparePlan"];
+            this.dataset["plan"] = button.dataset["comparePlan"];
 
             for (const other of buttons) {
               other.setAttribute(
                 "aria-pressed",
                 other === button ? "true" : "false"
               );
-            }
-
-            for (const cell of cells) {
-              cell.hidden = cell.dataset["compareCol"] !== plan;
             }
           },
           { signal }
@@ -215,7 +231,7 @@ const subtitleText = mutedTitle ?? "";
     }
   }
 
-  if (customElements.get("peal-compare-switcher") === undefined) {
-    customElements.define("peal-compare-switcher", PealCompareSwitcher);
+  if (customElements.get("peal-plan-compare") === undefined) {
+    customElements.define("peal-plan-compare", PealPlanCompare);
   }
 </script>

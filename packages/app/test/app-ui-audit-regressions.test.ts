@@ -655,12 +655,12 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
               ],
               partCount: 3,
               parts: [
-                { mediaIds: ["med_hero_1"], text: "Part 1: Launching Peal v2" },
+                { mediaIds: ["med_hero_1"], text: "Part 1: Launching Peal" },
                 { mediaIds: ["med_vid_2"], text: "Part 2: Watch the zero-recompression clip" },
                 { mediaIds: ["med_unlisted_3"], text: "Part 3: Full benchmarks in our docs" },
               ],
               postId: "post_thread_1",
-              previewText: "Part 1: Launching Peal v2",
+              previewText: "Part 1: Launching Peal",
               scheduledAt: "2026-12-22T15:00:00Z",
               status: "inReview",
               targetCount: 1,
@@ -726,10 +726,10 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
                   scheduledAtLabel: "2026-12-22T15:00:00Z",
                   sortOrder: 1,
                   status: "inReview",
-                  text: "Part 1: Launching Peal v2",
+                  text: "Part 1: Launching Peal",
                   threadFollowUp: "",
                   tiktokMode: "directPost",
-                  title: "Part 1: Launching Peal v2",
+                  title: "Part 1: Launching Peal",
                   xOverrideText: "",
                 },
               ],
@@ -740,7 +740,7 @@ describe("PR-13 audit regressions: live analytics/ads, currency/caps, media prob
         });
 
         const html = (yield* HtmlServer.renderToHtml(ReviewProbe, {})).html;
-        assert.include(html, "Part 1: Launching Peal v2");
+        assert.include(html, "Part 1: Launching Peal");
         assert.include(html, "Part 2: Watch the zero-recompression clip");
         assert.include(html, "Part 3: Full benchmarks in our docs");
         assert.include(html, "Self-reply · 2/3");

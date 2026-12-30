@@ -1,0 +1,23 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+export interface Props {
+  class?: string;
+  /** Lines run across the whole window, as on the pricing page. */
+  wide?: boolean;
+}
+
+const { class: className, wide = false } = Astro.props;
+---
+
+<!-- The 64px gap between two sections, with one line down the middle. -->
+<div aria-hidden="true" class={cn("relative w-full", className)}>
+  <div
+    class={cn(
+      "border-border flex h-16 justify-center border-y",
+      !wide && "mx-auto max-w-rail"
+    )}
+  >
+    <div class="bg-rail h-full w-px"></div>
+  </div>
+</div>

@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 
 /**
- * The three workspace roles in Peal V2:
+ * The three workspace roles in Peal:
  * - `owner`: full workspace control, billing, ad spend caps, ad change approval, erasure.
  * - `editor`: drafts posts, uploads media, proposes ad changes; cannot directly approve ad spend.
  * - `approver`: reviews and approves/rejects posts and views workspace analytics.

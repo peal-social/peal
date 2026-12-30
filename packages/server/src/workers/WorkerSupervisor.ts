@@ -789,7 +789,7 @@ const METRICS_SYNC_LOOPS: ReadonlyArray<readonly [PealWorkerName, MetricsSyncPar
 ];
 
 /**
- * Supervises all Peal V2 background workers as scoped fibers inside the server process:
+ * Supervises all Peal background workers as scoped fibers inside the server process:
  * - Scheduled post dispatcher (15s) with 23-hour anti-duplicate fingerprinting
  * - Post-publish live visibility verifier (5m) for TikTok & YouTube 5-min checks
  * - Standard Webhooks delivery engine (15s) with SSRF guard & Developer Logs persistence

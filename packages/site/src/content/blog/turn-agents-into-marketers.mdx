@@ -1,0 +1,160 @@
+---
+title: "How Peal turns agents into marketers"
+description: "What your team and your agents can do in Peal: post to eight social networks, propose ad changes, and read the results."
+publishedAt: 2026-12-16
+category: "ai-mcp"
+tags:
+  - "agents"
+  - "ads"
+  - "mcp"
+authors:
+  - "peal-team"
+featured: true
+visual: "publishing"
+---
+
+import Callout from "../../components/primitives/callout.astro";
+import CodeTabs from "../../components/primitives/code-tabs.astro";
+import CtaBand from "../../components/primitives/cta-band.astro";
+
+Agents are already good at a lot of marketing work. They can draft a week of posts, read a campaign report, and notice which ad has stopped earning its budget. Then they hand the work back to you, because they can't get into the accounts, and you shouldn't give them your passwords.
+
+With Peal, you connect your accounts once. Then you, your teammates, and your agents can publish posts, propose ad changes, and look at the results. It's open source, and it runs on Peal Cloud or on your own server.
+
+## Write one post for eight networks
+
+You write a post once and send it to LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, and Bluesky. In the composer, X can have its own shorter text, and LinkedIn Pages, Instagram, and Facebook can have a first comment. Through the API, every account can have its own text and media.
+
+Networks count text differently. An emoji can be one character on LinkedIn and several on YouTube, and every link on X counts as 23. The composer checks each network's rules while you write, and you can't schedule until the post passes. The API has a separate call that checks a post.
+
+Peal sends your original images, videos, and PDFs, without compressing them.
+
+<Callout tone="warning" title="About links on X">
+  X charges $0.20 for every post with a link sent through its API, and $0.015
+  for one without. To keep plans at a flat price, Peal Cloud blocks links on X.
+  One click removes the link for X and leaves it in place everywhere else. If
+  you want links on X, [use your own X app](/docs/guides/x-links-and-costs) or
+  host Peal yourself.
+</Callout>
+
+## Approve every ad change
+
+Ad accounts start as read-only. To change a budget or pause a campaign, an agent or your own code sends a Change Sheet. It shows the current value, the new one, and the reason.
+
+Only a workspace owner who is signed in to Peal can approve it, and Peal refuses added spend past the daily and monthly limits set for the account. Once a change is approved, Peal makes it, reads the campaign back from the ad network, and keeps the old value so an owner can roll it back.
+
+We wrote more about this in [How we let agents work on ads without letting them spend](/blog/human-approved-ads-change-sheets).
+
+## Choose what your agent can do
+
+Peal has an MCP server. Claude, Cursor, Codex, and VS Code can use it, and so can other apps that support MCP over Streamable HTTP. Paste the address, sign in, and ask for what you need.
+
+With API keys, you decide how far an agent can go. One key can only read reports. Another can draft all day but never schedule. Approving ads and changing the plan always need a person. The server checks this on every request, whatever the prompt says.
+
+The MCP server comes with every plan, including Free.
+
+## Use the API from your own code
+
+Every plan includes the API and the command line. The TypeScript and Python SDKs are in alpha. They're licensed under Apache-2.0, so you can use them in a closed-source product.
+
+<CodeTabs
+  ariaLabel="Peal in TypeScript, Python, and MCP"
+  syncKey="sdk"
+  tabs={[
+    {
+      code: [
+        'import { PealClient } from "@peal-social/sdk";',
+        "",
+        "const peal = new PealClient(); // reads PEAL_API_KEY",
+        "",
+        "await peal.posts.create({",
+        "  input: {",
+        '    workspaceId: "ws_northstar",',
+        '    postId: "post_winter_blend",',
+        '    idempotencyKey: "winter_blend",',
+        '    parts: [{ text: "Our winter blend is back.", mediaIds: [] }],',
+        "    targets: [",
+        "      {",
+        '        targetId: "tgt_linkedin",',
+        '        platform: "linkedin",',
+        '        socialAccountId: "conn_li_northstar",',
+        "      },",
+        "      {",
+        '        targetId: "tgt_bluesky",',
+        '        platform: "bluesky",',
+        '        socialAccountId: "conn_bsky_northstar",',
+        "      },",
+        "    ],",
+        "  },",
+        "});",
+      ].join("\n"),
+      filename: "draft.ts",
+      id: "ts",
+      label: "TypeScript",
+      lang: "typescript",
+    },
+    {
+      code: [
+        "import asyncio",
+        "",
+        "from peal_social import AsyncPeal",
+        "",
+        "",
+        "async def propose_budget_bump() -> None:",
+        "    async_client = AsyncPeal()",
+        "    await async_client.ads.propose_change_sheet(",
+        '        ad_account_id="ad_meta_northstar",',
+        '        network="meta",',
+        '        kind="updateBudget",',
+        '        target_ref="120210000000000001",  # the Meta campaign ID',
+        '        field="dailyBudget",',
+        '        currency="USD",',
+        "        current_daily_budget_minor_units=12000,",
+        "        proposed_daily_budget_minor_units=14000,",
+        '        current_value="$120/day",',
+        '        proposed_value="$140/day",',
+        '        rationale="Cost per order has stayed under $14 for two weeks.",',
+        "    )",
+        "",
+        "",
+        "asyncio.run(propose_budget_bump())",
+      ].join("\n"),
+      filename: "suggest_budget.py",
+      id: "python",
+      label: "Python",
+      lang: "python",
+    },
+    {
+      code: [
+        "{",
+        '  "mcpServers": {',
+        '    "peal": {',
+        '      "url": "https://api.peal.social/api/mcp"',
+        "    }",
+        "  }",
+        "}",
+      ].join("\n"),
+      filename: ".cursor/mcp.json",
+      id: "mcp",
+      label: "MCP",
+      lang: "json",
+    },
+  ]}
+/>
+
+## Host it yourself, or use Peal Cloud
+
+Peal is licensed under AGPL-3.0. The version you install with Docker is the one we run, and it has no limits on accounts or teammates. We explain the setup in [Host Peal yourself with two containers](/blog/self-hosting-peal-in-two-containers).
+
+If you'd rather not run a server, start on Peal Cloud. The Free plan includes three social accounts. Paid plans have one price per workspace, with unlimited teammates. The [pricing page](/pricing) compares every plan.
+
+<CtaBand
+  title="Give your agent something to do"
+  subtitle="Start for free, or read how to connect it first."
+  primaryCta={{
+    external: true,
+    href: "https://app.peal.social/onboarding/welcome",
+    label: "Start for free",
+  }}
+  secondaryCta={{ href: "/docs/agent-quickstart", label: "Connect an agent" }}
+/>

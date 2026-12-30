@@ -216,7 +216,7 @@ const optionalNonEmptyRedacted = (
   );
 
 /**
- * Canonical Effect `Config` definition for Peal V2 server runtime.
+ * Canonical Effect `Config` definition for Peal server runtime.
  * Every variable declared here is documented in `packages/site` `environment-variables.mdx`.
  */
 export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all({

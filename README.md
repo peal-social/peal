@@ -5,7 +5,7 @@
 <h1 align="center">Turn agents into marketers</h1>
 
 <p align="center">
-  Peal is the modern marketing infrastructure for teams and agents.
+  Open-source marketing platform for teams and agents to publish posts, run ads, and see what works.
 </p>
 
 <p align="center">
@@ -16,7 +16,6 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/peal-social/peal/releases"><img src="https://img.shields.io/github/v/release/peal-social/peal" alt="Latest release" /></a>
   <a href="https://github.com/peal-social/peal/actions/workflows/ci.yml"><img src="https://github.com/peal-social/peal/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status" /></a>
 </p>
 
@@ -32,7 +31,7 @@ Schedule posts, get them approved, and manage ads in one place. Do it yourself i
 ## What you can do
 
 - **Publish to eight networks from one draft:** LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, and Bluesky. Peal checks each network's rules while you write.
-- **Manage Meta Ads and Google Ads:** read your results and propose changes. Nothing changes until a workspace owner approves it, within the spending limits they set.
+- **Manage Meta Ads and Google Ads:** read your results in the app, and let agents or your own code propose changes. A workspace owner approves each one, within the spending limits they set.
 - **Put your agent to work:** connect Claude, Cursor, Codex, or any app that supports MCP.
 - **Get sign-off from clients:** send a review link that opens on a phone, with no account needed.
 - **See how your posts did:** follow impressions, engagements, and video views, including for posts you published elsewhere.
@@ -159,7 +158,7 @@ Bug reports, docs fixes, and code are all welcome. The [contributing guide](.git
 
 - **Ask a question** in [Discussions](https://github.com/peal-social/peal/discussions) or on [Discord](https://discord.gg/VBZ5pPT9ss).
 - **Report a bug** in [Issues](https://github.com/peal-social/peal/issues/new/choose).
-- **See what's next** on the [roadmap](https://github.com/orgs/peal-social/projects/1), and what's new in the [changelog](https://peal.social/changelog/).
+- **See what's next** on the [roadmap](https://github.com/orgs/peal-social/projects/1), and what has changed in the [changelog](https://peal.social/changelog/).
 - **Check for an outage** on the [status page](https://status.peal.social).
 
 ## Security

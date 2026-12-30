@@ -1,4 +1,4 @@
-# Build context for the root Peal V2 container image. Installs happen inside the
+# Build context for the root Peal container image. Installs happen inside the
 # image, so local dependencies, caches, state, and secrets stay out.
 
 # Version control and CI

@@ -1,0 +1,397 @@
+---
+import type { BrandLogoId } from "@peal/ui/icons";
+import { cn } from "@peal/ui/tokens";
+
+import { northstarPhotos } from "../../lib/northstar.ts";
+import type { EditorialVisual } from "../../lib/site-content.ts";
+import BrandLogo from "../primitives/brand-logo.astro";
+import Icon from "../primitives/icon.astro";
+
+export interface Props {
+  /** The small label above the title. */
+  category?: string;
+  class?: string;
+  /** Describes the cover. Leave it out when the title is next to the cover. */
+  label?: string;
+  /** The piece of Peal drawn on the right. */
+  motif?: EditorialVisual;
+  title: string;
+}
+
+const {
+  category,
+  class: className,
+  label,
+  motif = "publishing",
+  title,
+} = Astro.props;
+
+const SECOND_HALF_WORDS = ["without", "with", "from", "for", "and"] as const;
+
+/** Splits a title in two, so the cover can set the second half in gray. */
+const splitTitle = (value: string): readonly [string, string] => {
+  const colon = value.indexOf(": ");
+
+  if (colon !== -1) {
+    return [value.slice(0, colon + 1), value.slice(colon + 2)];
+  }
+
+  for (const word of SECOND_HALF_WORDS) {
+    const index = value.indexOf(` ${word} `);
+
+    if (index > 0) {
+      return [value.slice(0, index), value.slice(index + 1)];
+    }
+  }
+
+  const words = value.split(" ");
+  const middle = Math.ceil(words.length / 2);
+
+  return [words.slice(0, middle).join(" "), words.slice(middle).join(" ")];
+};
+
+const [firstHalf, secondHalf] = splitTitle(title);
+
+const networks: readonly BrandLogoId[] = [
+  "linkedin",
+  "x",
+  "instagram",
+  "facebook",
+  "tiktok",
+  "youtube",
+  "threads",
+  "bluesky",
+];
+
+const thumbnails = [
+  northstarPhotos.bag,
+  northstarPhotos.pourOver,
+  northstarPhotos.roastery,
+  northstarPhotos.window,
+] as const;
+---
+
+<div
+  role={label === undefined ? undefined : "img"}
+  aria-label={label}
+  aria-hidden={label === undefined ? "true" : undefined}
+  class={cn(
+    "post-cover shadow-card aspect-[1200/627] w-full min-w-0 overflow-hidden rounded-[8px]",
+    className
+  )}
+>
+  <div class="canvas" aria-hidden={label === undefined ? undefined : "true"}>
+    <div class="words">
+      <img src="/favicon.svg" alt="" width="24" height="24" class="mark" />
+      <div>
+        {category !== undefined && <span class="tag">{category}</span>}
+        <p class="title">
+          <span class="text-foreground">{firstHalf}</span>
+          {" "}
+          <span class="soft">{secondHalf}</span>
+        </p>
+      </div>
+      <span class="mark"></span>
+    </div>
+
+    {motif === "ads" && (
+      <div class="panel">
+        <div class="row">
+          <span class="strong">Change a daily budget</span>
+          <span class="pending">Pending approval</span>
+        </div>
+        <span class="soft">Meta Ads · Proposed by an agent</span>
+        <div class="facts">
+          <span>
+            <span class="soft">Daily budget now</span>
+            <span class="strong">$120</span>
+          </span>
+          <span>
+            <span class="soft">After approval</span>
+            <span class="strong">$140</span>
+          </span>
+        </div>
+        <div class="row end">
+          <span class="button">Reject</span>
+          <span class="button dark">Approve $140/day</span>
+        </div>
+      </div>
+    )}
+
+    {motif === "self-host" && (
+      <div class="stack">
+        <div class="panel">
+          <div class="row">
+            <span class="name"><Icon name="appWindow" />peal</span>
+            <span class="code soft">:3001</span>
+          </div>
+          <span class="soft">Web app, API, and MCP server</span>
+        </div>
+        <span class="link"></span>
+        <div class="panel">
+          <div class="row">
+            <span class="name"><Icon name="database" />postgres</span>
+            <span class="code soft">18</span>
+          </div>
+          <span class="soft">Your posts and your schedule</span>
+        </div>
+      </div>
+    )}
+
+    {motif === "mcp" && (
+      <div class="panel terminal">
+        <span class="muted">MCP server</span>
+        <span>https://api.peal.social/api/mcp</span>
+        <span class="muted">› Draft the winter blend post</span>
+        <span><span class="muted">✓</span> Peal_CreatePost_send</span>
+      </div>
+    )}
+
+    {motif === "media" && (
+      <div class="thumbnails">
+        {thumbnails.map((photo) => (
+          <img src={photo} alt="" loading="lazy" decoding="async" />
+        ))}
+      </div>
+    )}
+
+    {motif === "agency" && (
+      <div class="panel">
+        <img src={northstarPhotos.pourOver} alt="" class="photo" />
+        <span class="strong">Our winter blend is back.</span>
+        <div class="row">
+          <span class="button">Request changes</span>
+          <span class="button dark">Approve</span>
+        </div>
+      </div>
+    )}
+
+    {motif === "publishing" && (
+      <div class="panel">
+        <div class="row">
+          <span class="status"><span class="dot"></span>Scheduled</span>
+          <span class="soft">09:30</span>
+        </div>
+        <img src={northstarPhotos.bag} alt="" class="photo" />
+        <span class="strong">Our winter blend is back.</span>
+        <div class="networks">
+          {networks.map((network) => <BrandLogo logo={network} />)}
+        </div>
+      </div>
+    )}
+  </div>
+</div>
+
+<style>
+  /* Every length is a share of the cover's width, so it scales like a picture. */
+  .post-cover {
+    container-type: inline-size;
+    background-image: linear-gradient(160deg, #fafafa 25%, #ededf0);
+  }
+
+  .canvas {
+    display: grid;
+    grid-template-columns: 43cqw 42cqw;
+    align-items: center;
+    justify-content: space-between;
+    height: 100%;
+    padding-inline: 5.5cqw;
+    color: var(--muted-foreground);
+    font-size: 1.8cqw;
+    line-height: 1.4;
+  }
+
+  .words {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    height: 100%;
+    padding-block: 5.5cqw;
+  }
+
+  .mark {
+    width: 4.8cqw;
+    height: 4.8cqw;
+    margin-left: -0.7cqw;
+  }
+
+  .tag {
+    display: inline-block;
+    margin-bottom: 1.6cqw;
+    padding: 0.4cqw 1.2cqw;
+    border-radius: 0.9cqw;
+    background-color: #fff;
+    box-shadow: 0 0 0 0.18cqw rgb(0 0 0 / 0.08);
+    color: var(--foreground);
+    font-size: 1.9cqw;
+    font-weight: 500;
+  }
+
+  .title {
+    font-size: 4.2cqw;
+    font-weight: 500;
+    line-height: 1.12;
+    text-wrap: balance;
+  }
+
+  .soft {
+    color: var(--faint-foreground);
+  }
+
+  .strong {
+    color: var(--foreground);
+    font-weight: 500;
+  }
+
+  .code {
+    font-family: var(--font-mono);
+  }
+
+  .panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1.3cqw;
+    padding: 2.4cqw;
+    border-radius: 1.6cqw;
+    background-color: #fff;
+    box-shadow:
+      0 0 0 0.18cqw rgb(0 0 0 / 0.07),
+      0 0.5cqw 1cqw rgb(0 0 0 / 0.04),
+      0 2.4cqw 5cqw -1cqw rgb(0 0 0 / 0.12);
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1cqw;
+    white-space: nowrap;
+  }
+
+  .row.end {
+    justify-content: flex-end;
+  }
+
+  .facts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-block: 0.8cqw;
+  }
+
+  .facts > span {
+    display: grid;
+    gap: 0.4cqw;
+  }
+
+  .facts .strong {
+    font-size: 2.6cqw;
+  }
+
+  .pending {
+    padding: 0.2cqw 0.9cqw;
+    border-radius: 0.9cqw;
+    background-color: #fff3c4;
+    color: #973c00;
+    font-size: 1.65cqw;
+  }
+
+  .button {
+    padding: 0.8cqw 1.7cqw;
+    border-radius: 100cqw;
+    background-color: #f4f4f5;
+    box-shadow: 0 0 0 0.18cqw rgb(0 0 0 / 0.05);
+    color: var(--foreground);
+    font-weight: 500;
+  }
+
+  .button.dark {
+    background-color: #000;
+    color: #fff;
+  }
+
+  .name {
+    display: flex;
+    align-items: center;
+    gap: 1cqw;
+    color: var(--foreground);
+    font-family: var(--font-mono);
+    font-weight: 500;
+  }
+
+  .name :global(svg) {
+    width: 2.6cqw;
+    height: 2.6cqw;
+    color: var(--faint-foreground);
+  }
+
+  .stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .stack .panel {
+    width: 100%;
+  }
+
+  .link {
+    width: 0.25cqw;
+    height: 3.4cqw;
+    background-color: #d4d4d8;
+  }
+
+  .status {
+    display: flex;
+    align-items: center;
+    gap: 0.9cqw;
+  }
+
+  .dot {
+    width: 1.2cqw;
+    height: 1.2cqw;
+    border-radius: 50%;
+    background-color: #415eee;
+  }
+
+  .photo {
+    width: 100%;
+    height: 14cqw;
+    border-radius: 1cqw;
+    object-fit: cover;
+  }
+
+  .networks {
+    display: flex;
+    justify-content: space-between;
+    color: var(--faint-foreground);
+  }
+
+  .networks :global(svg) {
+    width: 2.4cqw;
+    height: 2.4cqw;
+  }
+
+  .terminal {
+    background-color: #212124;
+    color: #fafafa;
+    font-family: var(--font-mono);
+    white-space: nowrap;
+  }
+
+  .terminal .muted {
+    color: #a1a1aa;
+  }
+
+  .thumbnails {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.4cqw;
+  }
+
+  .thumbnails img {
+    width: 100%;
+    aspect-ratio: 1;
+    border-radius: 1.2cqw;
+    object-fit: cover;
+  }
+</style>

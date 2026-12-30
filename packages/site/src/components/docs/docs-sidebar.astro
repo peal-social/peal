@@ -5,7 +5,6 @@ import type {
   ApiEndpointMethod,
   DocsSidebarGroup,
 } from "../../lib/site-content.ts";
-import Icon from "../primitives/icon.astro";
 
 export interface Props {
   class?: string;
@@ -37,34 +36,29 @@ const { class: className, currentPath, groups } = Astro.props;
 const activePath = normalizePath(currentPath);
 ---
 
-<nav
-  aria-label="Documentation navigation"
-  class={cn("peal-docs-sidebar flex flex-col gap-6", className)}
->
-  {groups.map((group) => {
-    const isOpen = group.defaultOpen ?? true;
-
-    return (
-      <details open={isOpen ? true : undefined} class="group/section">
+<nav aria-label="Documentation navigation" class={cn("px-3", className)}>
+  {groups.map((group, index) => (
+    <Fragment>
+      {index > 0 && <div aria-hidden="true" class="docs-dotted my-3"></div>}
+      <details open={group.defaultOpen ?? true} class="group/section">
         <summary
           data-slot="sidebar-link"
-          class={cn(
-            "text-muted-foreground hover:text-foreground flex h-8 cursor-pointer list-none items-center justify-between gap-2 px-2 text-left transition-colors duration-150 select-none",
-            "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
-            "[&::-webkit-details-marker]:hidden"
-          )}
+          class="text-faint hover:text-foreground flex cursor-pointer list-none items-center justify-between gap-2 rounded-[6px] px-2 py-1 text-[12px] leading-[20px] font-medium -outline-offset-2 transition-colors duration-150 select-none [&::-webkit-details-marker]:hidden"
         >
-          <span class="flex min-w-0 items-center gap-2 text-xs font-medium">
-            <span class="truncate">{group.label}</span>
-          </span>
-          <Icon
-            name="chevronDown"
-            size={14}
-            class="text-muted-foreground shrink-0 -rotate-90 transition-transform duration-150 group-open/section:rotate-0 motion-reduce:transition-none"
-          />
+          <span class="truncate">{group.label}</span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 15 15"
+            width="15"
+            height="15"
+            fill="currentColor"
+            class="shrink-0 rotate-180 group-open/section:rotate-0"
+          >
+            <path d="M4.6 6h5.8a.5.5 0 0 1 .4.8L7.9 10.3a.5.5 0 0 1-.8 0L4.2 6.8a.5.5 0 0 1 .4-.8Z"></path>
+          </svg>
         </summary>
 
-        <ul class="border-border mt-2 ml-2 space-y-1 border-l">
+        <ul class="flex flex-col gap-0.5">
           {group.items.map((item) => {
             const isActive = normalizePath(item.href) === activePath;
 
@@ -75,32 +69,18 @@ const activePath = normalizePath(currentPath);
                   aria-current={isActive ? "page" : undefined}
                   data-slot="sidebar-link"
                   class={cn(
-                    "peal-docs-sidebar-link -ml-px flex min-h-8 items-center gap-2 border-l-2 py-1.5 pr-2 pl-3 text-sm leading-snug transition-colors duration-150",
-                    "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
+                    "flex items-center gap-1.5 rounded-[6px] px-2 py-1 text-[13px] leading-[20px] font-medium -outline-offset-2 transition-colors duration-150",
                     isActive
-                      ? "border-foreground bg-surface-subtle text-foreground font-medium"
-                      : "text-muted-foreground hover:bg-surface-subtle/60 hover:text-foreground hover:border-border-node border-transparent"
+                      ? "bg-card text-foreground shadow-card"
+                      : "text-muted-foreground hover:bg-surface-pill hover:text-foreground"
                   )}
                 >
-                  {item.icon !== undefined && (
-                    <Icon
-                      name={item.icon}
-                      size={16}
-                      class={cn(
-                        "shrink-0",
-                        isActive ? "text-foreground" : "text-muted-foreground"
-                      )}
-                    />
-                  )}
-
-                  <span class="min-w-0 flex-1 truncate">
-                    {item.label}
-                  </span>
+                  <span class="min-w-0 flex-1">{item.label}</span>
 
                   {item.method !== undefined && (
                     <span
                       class={cn(
-                        "shrink-0 font-mono text-[11px] leading-none font-medium tabular-nums",
+                        "shrink-0 font-mono text-[11px] leading-[20px]",
                         methodClasses[item.method]
                       )}
                     >
@@ -109,7 +89,7 @@ const activePath = normalizePath(currentPath);
                   )}
 
                   {item.badge !== undefined && (
-                    <span class="text-muted-foreground shrink-0 font-mono text-[11px] tabular-nums">
+                    <span class="text-faint shrink-0 text-[12px] tabular-nums">
                       {item.badge}
                     </span>
                   )}
@@ -119,26 +99,6 @@ const activePath = normalizePath(currentPath);
           })}
         </ul>
       </details>
-    );
-  })}
+    </Fragment>
+  ))}
 </nav>
-
-<style>
-  nav.peal-docs-sidebar ul {
-    margin-bottom: 0;
-    padding-left: 0;
-    list-style: none;
-  }
-
-  nav.peal-docs-sidebar li {
-    margin: 0;
-  }
-
-  a.peal-docs-sidebar-link {
-    text-decoration: none;
-  }
-
-  a.peal-docs-sidebar-link:hover {
-    opacity: 1;
-  }
-</style>

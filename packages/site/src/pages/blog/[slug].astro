@@ -30,15 +30,7 @@ export const getStaticPaths = async () => {
         return rightScore - leftScore;
       });
 
-    let relatedCount = relatedCandidates.length;
-
-    if (relatedCandidates.length >= 4) {
-      relatedCount = 4;
-    } else if (relatedCandidates.length >= 2) {
-      relatedCount = 2;
-    }
-
-    const relatedPosts = relatedCandidates.slice(0, relatedCount);
+    const relatedPosts = relatedCandidates.slice(0, 3);
 
     let series: BlogSeries | undefined;
 
@@ -60,30 +52,11 @@ export const getStaticPaths = async () => {
       };
     }
 
-    const newer = published[index - 1];
-    const older = published[index + 1];
-
     return {
       params: { slug: entry.id },
       props: {
         authors: currentSummary?.authors ?? [FALLBACK_BLOG_AUTHOR],
         entry,
-        next:
-          newer === undefined
-            ? undefined
-            : {
-                href: `/blog/${newer.id}`,
-                label: newer.data.title,
-                section: "Newer post",
-              },
-        prev:
-          older === undefined
-            ? undefined
-            : {
-                href: `/blog/${older.id}`,
-                label: older.data.title,
-                section: "Previous post",
-              },
         readingMinutes: currentSummary?.readingMinutes ?? 1,
         relatedPosts,
         series,
@@ -95,14 +68,12 @@ export const getStaticPaths = async () => {
 const {
   authors,
   entry,
-  next,
-  prev,
   readingMinutes,
   relatedPosts,
   series,
 } = Astro.props;
 
-const { Content } = await render(entry);
+const { Content, headings } = await render(entry);
 ---
 
 <BlogPostLayout
@@ -117,9 +88,8 @@ const { Content } = await render(entry);
   slug={entry.id}
   visual={entry.data.visual}
   series={series}
+  headings={headings}
   relatedPosts={relatedPosts}
-  prev={prev}
-  next={next}
 >
   <Content />
 </BlogPostLayout>

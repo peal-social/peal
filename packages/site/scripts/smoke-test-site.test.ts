@@ -128,7 +128,7 @@ const createCompleteDistFixture = (root: string): void => {
     root,
     "changelog/feed.json",
     JSON.stringify({
-      items: [{ id: "v2", title: "v2.0.0" }],
+      items: [{ id: "entry", title: "Entry" }],
       version: "https://jsonfeed.org/version/1.1",
     })
   );

@@ -1,14 +1,17 @@
 ---
-import type { EditorialVisual } from "../blog/related-posts.astro";
-import { editorialArt } from "../../lib/docs-art.ts";
+import {
+  formatLongUtcDate,
+  marketingChangelogSurfaces,
+} from "@peal/ui/marketing";
+
 import { canonicalPageUrl } from "../../lib/json-ld.ts";
 import { SITE_ORIGIN } from "../../lib/site-content.ts";
+import ReleaseCover from "../changelog/release-cover.astro";
 import Accordion from "../primitives/accordion.astro";
 import CopyButton from "../primitives/copy-button.astro";
-import AsciiArt from "../primitives/ascii-art.astro";
 import Icon from "../primitives/icon.astro";
-
-type ChangelogVisualKind = EditorialVisual;
+import TextLink from "../primitives/text-link.astro";
+import SectionFrame from "./section-frame.astro";
 
 interface ChangelogMinorBucket {
   items: readonly string[];
@@ -18,17 +21,16 @@ interface ChangelogMinorBucket {
 export interface Props {
   categories: readonly string[];
   docsHref?: string;
+  /** The release's own page, where the title is the page's h1. */
   isPermalink?: boolean;
   minorGroups?: readonly ChangelogMinorBucket[];
   publishedAt: Date;
-  showPermalink?: boolean;
   slug: string;
   summary: string;
   surfaces: readonly string[];
   title: string;
   tryItHref?: string;
   version: string;
-  visual?: ChangelogVisualKind;
 }
 
 const {
@@ -37,88 +39,24 @@ const {
   isPermalink = false,
   minorGroups = [],
   publishedAt,
-  showPermalink = true,
   slug,
   summary,
   surfaces,
   title,
   tryItHref,
   version,
-  visual = "publishing",
 } = Astro.props;
 
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-] as const;
-
-const formattedDate = `${MONTHS[publishedAt.getUTCMonth()] ?? "December"} ${String(publishedAt.getUTCDate())}, ${String(publishedAt.getUTCFullYear())}`;
-const isoDate = publishedAt.toISOString().slice(0, 10);
 const permalink = `/changelog/${slug}`;
 const siteOrigin = (Astro.site ?? new URL(SITE_ORIGIN)).origin;
-const fullUrl = canonicalPageUrl(permalink, siteOrigin);
+const TitleTag = isPermalink ? "h1" : "h2";
 
-const resolveEntryTitleTag = (): "a" | "h1" | "p" => {
-  if (isPermalink) {
-    return "h1";
-  }
+const surfaceLabels = marketingChangelogSurfaces.filter(({ id }) =>
+  surfaces.includes(id)
+);
 
-  return showPermalink ? "a" : "p";
-};
-
-const EntryTitleTag = resolveEntryTitleTag();
-
-const entryTitleProps =
-  EntryTitleTag === "a"
-    ? {
-        class:
-          "text-foreground hover:text-peal-blue-accent focus-visible:ring-peal-blue-accent block rounded-xs text-[18px] leading-[1.3] font-normal tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none",
-        href: permalink,
-      }
-    : {
-        class:
-          "text-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]",
-      };
-
-const showBackToAll = !showPermalink || isPermalink;
-const linkHeading = showPermalink && !isPermalink;
-const hasSurfaces = surfaces.length > 0;
-const hasMinorGroups = minorGroups.length > 0;
-
-const actionLinks = [
-  ...(tryItHref === undefined
-    ? []
-    : [
-        {
-          class:
-            "text-foreground hover:text-peal-blue-accent focus-visible:ring-peal-blue-accent inline-flex min-h-8 items-center gap-1.5 rounded-xs transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none",
-          href: tryItHref,
-          label: "Open Peal",
-        },
-      ]),
-  ...(docsHref === undefined
-    ? []
-    : [
-        {
-          class:
-            "text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex min-h-8 items-center gap-1.5 rounded-xs transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none",
-          href: docsHref,
-          label: "Read documentation",
-        },
-      ]),
-];
-
-const hasActions = actionLinks.length > 0;
+const chipClass =
+  "border-rail bg-surface-pill text-muted-foreground rounded-[6px] border px-1 text-[12px] leading-[18px] font-medium";
 ---
 
 <article
@@ -126,179 +64,92 @@ const hasActions = actionLinks.length > 0;
   data-changelog-entry
   data-categories={categories.join(",")}
   data-surfaces={surfaces.join(",")}
-  class="border-border relative grid grid-cols-1 border-t min-[1200px]:grid-cols-[360px_1fr]"
+  class="scroll-mt-(--site-header-height)"
 >
-  <!-- Left 360px Sticky Architectural Rail (1:1 Monitor Updates page; stacks at <=1199px) -->
-  <aside
-    aria-label="Release details"
-    class="border-border relative min-[1200px]:border-r"
+  <SectionFrame
+    wide
+    innerClass="grid gap-4 px-6 py-16 lg:grid-cols-[296px_minmax(0,560px)] lg:gap-0 lg:px-16"
   >
-
-    <div class="relative z-[1] flex max-w-[280px] flex-col gap-1.5 p-gutter min-[1200px]:sticky min-[1200px]:top-[80px]">
-      <EntryTitleTag {...entryTitleProps}>
-        {version}: {title}
-      </EntryTitleTag>
-
-      <div class="flex flex-wrap items-center gap-2.5">
-        {showBackToAll && (
-          <a
-            href="/changelog"
-            class="tap text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[30px] items-center gap-0.5 rounded-xs text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
-          >
-            <Icon name="chevronLeft" size={16} class="shrink-0" />
-            <span>All</span>
-          </a>
-        )}
-        <time
-          datetime={isoDate}
-          class="text-muted-foreground block text-[16px] leading-[1.5] font-normal tracking-[-0.02em] tabular-nums"
+    <div class="flex w-full flex-col items-start gap-2 self-start lg:sticky lg:top-[121px] lg:w-[192px]">
+      {isPermalink && (
+        <a
+          href="/changelog"
+          class="tap text-muted-foreground hover:text-foreground mb-2 flex items-center gap-1 rounded-xs text-[14px] leading-[20px] font-medium transition-colors duration-150"
         >
-          {formattedDate}
-        </time>
-        <CopyButton
-          text={fullUrl}
-          variant="icon"
-          size="sm"
-          ariaLabel={`Copy link to ${version}`}
-        />
+          <Icon name="arrowLeft" size={15} />
+          Changelog
+        </a>
+      )}
+      <time
+        datetime={publishedAt.toISOString().slice(0, 10)}
+        class="text-muted-foreground text-[14px] leading-[21px] font-medium"
+      >
+        {formatLongUtcDate(publishedAt)}
+      </time>
+      <ul aria-label="Parts of Peal that changed" class="flex flex-wrap gap-1">
+        {surfaceLabels.map(({ label }) => <li class={chipClass}>{label}</li>)}
+      </ul>
+    </div>
+
+    <div class="flex min-w-0 flex-col gap-4">
+      <TitleTag class="text-foreground text-[32px] leading-[36.8px] font-medium tracking-[-0.016em] lg:text-[40px] lg:leading-[46px]">
+        {isPermalink ? (
+          title
+        ) : (
+          <a href={permalink} class="rounded-xs">{title}</a>
+        )}
+      </TitleTag>
+      <ReleaseCover version={version} />
+      <p class="text-muted-foreground text-[14px] leading-[21px] font-medium">
+        {summary}
+      </p>
+      {isPermalink && <h2 class="sr-only">What's new in {version}</h2>}
+
+      <div class="editorial-prose mt-2">
+        <slot />
       </div>
 
-      {hasSurfaces && (
-        <div class="flex flex-wrap gap-1.5 pt-1">
-          {surfaces.map((surface) => (
-            <span class="border-border bg-surface-subtle text-muted-foreground rounded-[4px] border px-2 py-0.5 font-mono text-xs tracking-normal">
-              {surface}
-            </span>
+      {minorGroups.length > 0 && (
+        <div class="mt-4 flex flex-col gap-3">
+          {minorGroups.map((group) => (
+            <Accordion summary={group.label} count={group.items.length}>
+              <ul class="flex list-disc flex-col gap-2 pl-5 text-[14px] leading-[21px]">
+                {group.items.map((item) => (
+                  <li>{item}</li>
+                ))}
+              </ul>
+            </Accordion>
           ))}
         </div>
       )}
-    </div>
-  </aside>
 
-  <!-- Right Release Content Column -->
-  <div class="min-w-0">
-    <!-- Top Framed 16:9 Visual Cell with 4 Intersection Corner Nodes -->
-    <div
-      class="border-border bg-surface-subtle relative aspect-[16/9] w-full border-t border-b min-[1200px]:border-t-0"
-    >
-      <div class="relative flex h-full w-full items-center justify-center overflow-hidden px-6">
-        <AsciiArt art={editorialArt[visual]} size="clamp(5px, 1.4vw, 11px)" />
-      </div>
-    </div>
-
-    <!-- Centered 520px Release Body (40px 30px 80px padding) -->
-    <div class="px-gutter pt-10 pb-20">
-      <div class="mx-auto max-w-[520px]">
-        <h2 class="text-foreground text-[20px] leading-[1.2] font-medium tracking-[-0.02em]">
-          {linkHeading ? (
+      <div class="mt-2 flex flex-wrap items-center gap-x-6 gap-y-3">
+        {tryItHref !== undefined && (
+          <TextLink href={tryItHref} class="text-[14px]">Open Peal</TextLink>
+        )}
+        {docsHref !== undefined && (
+          <TextLink href={docsHref} class="text-[14px]">
+            Read the docs
+          </TextLink>
+        )}
+        <span class="ml-auto flex">
+          <CopyButton
+            text={canonicalPageUrl(permalink, siteOrigin)}
+            ariaLabel={`Copy link to ${version}`}
+          />
+          {!isPermalink && (
             <a
               href={permalink}
-              class="hover:text-peal-blue-accent focus-visible:ring-peal-blue-accent rounded-xs transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
+              aria-label={`Open the ${version} release notes`}
+              class="text-muted-foreground hover:bg-surface-pill hover:text-foreground inline-flex size-7 items-center justify-center rounded-[6px] transition-colors duration-150"
             >
-              What&apos;s new in {version}
+              <Icon name="externalLink" size={15} />
             </a>
-          ) : (
-            <>What&apos;s new in {version}</>
           )}
-        </h2>
-
-        <p class="text-muted-foreground mt-5 text-[16px] leading-[1.5] font-normal tracking-[-0.02em]">
-          {summary}
-        </p>
-
-        <div class="peal-updates-prose editorial-prose mt-10">
-          <slot />
-        </div>
-
-        {hasMinorGroups && (
-          <div class="mt-10 space-y-3">
-            {minorGroups.map((group) => (
-              <Accordion summary={group.label} count={group.items.length}>
-                <ul class="text-muted-foreground list-disc space-y-2 pl-5 text-[15px] leading-[1.5] tracking-[-0.02em]">
-                  {group.items.map((item) => (
-                    <li>{item}</li>
-                  ))}
-                </ul>
-              </Accordion>
-            ))}
-          </div>
-        )}
-
-        {hasActions && (
-          <div class="border-border mt-10 flex flex-wrap items-center gap-6 border-t pt-6 text-[15px] leading-none font-medium tracking-[-0.02em]">
-            {actionLinks.map((action) => (
-              <a href={action.href} class={action.class}>
-                <span>{action.label}</span>
-                <Icon name="chevronRight" size={14} />
-              </a>
-            ))}
-          </div>
-        )}
+        </span>
       </div>
+
+      <slot name="after" />
     </div>
-  </div>
+  </SectionFrame>
 </article>
-
-<style>
-  .peal-updates-rail-grid {
-    opacity: 0.8;
-    mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 100%);
-    -webkit-mask-image: linear-gradient(
-      to bottom,
-      #000 0%,
-      #000 35%,
-      transparent 100%
-    );
-  }
-
-  .peal-updates-prose {
-    max-width: 520px;
-    font-size: 1rem;
-    line-height: 1.5;
-    letter-spacing: -0.02em;
-    color: var(--muted-foreground);
-  }
-
-  .peal-updates-prose :global(h2),
-  .peal-updates-prose :global(h3),
-  .peal-updates-prose :global(h4) {
-    font-size: 1.25rem;
-    font-weight: 500;
-    line-height: 1.2;
-    letter-spacing: -0.02em;
-    color: var(--foreground);
-    margin-top: 2.5rem;
-    margin-bottom: 1.25rem;
-  }
-
-  .peal-updates-prose :global(p) {
-    font-size: 1rem;
-    line-height: 1.5;
-    letter-spacing: -0.02em;
-    margin-bottom: 1.25rem;
-  }
-
-  .peal-updates-prose :global(ul),
-  .peal-updates-prose :global(ol) {
-    margin-top: 2rem;
-    margin-bottom: 1.25rem;
-    padding-left: 1.325rem;
-  }
-
-  .peal-updates-prose :global(li) {
-    font-size: 1rem;
-    line-height: 1.5;
-    letter-spacing: -0.02em;
-    margin-bottom: 0.75rem;
-  }
-
-  .peal-updates-prose :global(strong) {
-    font-weight: 500;
-    color: var(--foreground);
-  }
-
-  .peal-updates-prose :global(pre),
-  .peal-updates-prose :global(code) {
-    letter-spacing: 0;
-  }
-</style>

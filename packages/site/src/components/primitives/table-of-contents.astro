@@ -64,22 +64,12 @@ const tocItems = filteredHeadings.map((heading) => {
 const hasItems = tocItems.length > 0;
 const hasFooter = Astro.slots.has("footer");
 const showToc = hasItems || hasFooter;
-const footerClass = cn(hasItems && "border-border mt-5 border-t pt-4");
 
-const mobileLinkClass = (depth: number): string =>
+const linkClass = (depth: number): string =>
   cn(
-    "peal-toc-link text-muted-foreground hover:bg-surface-pill/60 hover:text-foreground flex items-center gap-2 px-3 py-1.5 text-[14.08px] leading-snug tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
-    "data-[active=true]:bg-surface-pill data-[active=true]:font-medium data-[active=true]:text-foreground",
-    "focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:outline-none",
-    depth >= 3 && "pl-6 text-xs"
-  );
-
-const desktopLinkClass = (depth: number): string =>
-  cn(
-    "peal-toc-link text-muted-foreground hover:text-foreground hover:border-border-node -ml-px flex items-baseline gap-2 border-l-2 border-transparent py-1.5 pr-2 text-[14.08px] leading-snug tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
-    "data-[active=true]:border-foreground data-[active=true]:text-foreground data-[active=true]:font-medium",
-    "focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:outline-none",
-    depth >= 3 ? "pl-6 text-xs" : "pl-4"
+    "text-muted-foreground hover:text-foreground flex items-baseline gap-2 rounded-xs py-1 text-[12px] leading-[18px] transition-colors duration-150",
+    "data-[active=true]:text-foreground data-[active=true]:font-medium",
+    depth >= 3 && "pl-3"
   );
 
 interface TocPanel {
@@ -91,7 +81,6 @@ interface TocPanel {
     readonly slug: string;
     readonly text: string;
   }[];
-  readonly listClass: string;
   readonly navClass: string;
   readonly navLabel: string;
   readonly showDesktopHeading: boolean;
@@ -108,19 +97,18 @@ if (hasItems && !desktopOnly) {
     hasList: true,
     isMobile: true,
     items: tocItems.map((item) => ({
-      linkClass: mobileLinkClass(item.depth),
+      linkClass: linkClass(item.depth),
       numberLabel: item.numberLabel,
       slug: item.slug,
       text: item.text,
     })),
-    listClass: "space-y-1",
-    navClass: "peal-toc-nav border-border border-t px-3 py-2",
+    navClass: "px-3 pb-2",
     navLabel: `${resolvedAriaLabel} (mobile)`,
     showDesktopHeading: false,
     showFooter: false,
     wrapperProps: {
       class: cn(
-        "group border-border bg-surface-subtle mb-6 overflow-hidden border",
+        "group border-border bg-surface-subtle rounded-[8px] border",
         !collapsed && "lg:hidden"
       ),
       "data-toc-mobile": true,
@@ -134,19 +122,17 @@ if (!collapsed) {
     hasList: hasItems,
     isMobile: false,
     items: tocItems.map((item) => ({
-      linkClass: desktopLinkClass(item.depth),
+      linkClass: linkClass(item.depth),
       numberLabel: item.numberLabel,
       slug: item.slug,
       text: item.text,
     })),
-    listClass: "border-border space-y-1 border-l",
-    navClass: "peal-toc-nav",
+    navClass: "px-4 py-3",
     navLabel: resolvedAriaLabel,
     showDesktopHeading: hasItems,
     showFooter: hasFooter,
     wrapperProps: {
-      class:
-        "hidden lg:sticky lg:top-[94px] lg:-mx-1 lg:block lg:max-h-[calc(100vh-94px)] lg:overflow-y-auto lg:px-1 lg:pb-6",
+      class: "hidden lg:block",
     },
   });
 }
@@ -162,33 +148,29 @@ if (!collapsed) {
           {panel.isMobile && (
             <summary
               data-slot="button"
-              class={cn(
-                "text-foreground hover:bg-surface-pill/60 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium tracking-[-0.02em] transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)]",
-                "focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
-                "[&::-webkit-details-marker]:hidden"
-              )}
+              class="text-foreground flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-[8px] px-3 text-[13px] leading-[20px] font-medium -outline-offset-2 [&::-webkit-details-marker]:hidden"
             >
-              <span class="text-foreground inline-flex items-center gap-2 text-xs font-medium">
-                <Icon name="layoutList" size={14} class="text-muted-foreground shrink-0" />
-                <span>{title}</span>
-              </span>
+              <span>{title}</span>
               <Icon
                 name="chevronDown"
-                size={16}
+                size={15}
                 class="text-muted-foreground shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
               />
             </summary>
           )}
 
           {panel.showDesktopHeading && (
-            <p class="peal-toc-heading text-foreground mb-3 text-[15.04px] leading-none font-medium tracking-[-0.02em]">
-              {title}
-            </p>
+            <Fragment>
+              <p class="text-faint px-4 py-3 font-mono text-[12px] leading-[20px] font-medium uppercase">
+                [{title}]
+              </p>
+              <div aria-hidden="true" class="docs-dotted"></div>
+            </Fragment>
           )}
 
           {panel.hasList && (
             <nav aria-label={panel.navLabel} class={panel.navClass}>
-              <ol class={panel.listClass}>
+              <ol>
                 {panel.items.map((item) => (
                   <li>
                     <a
@@ -198,11 +180,13 @@ if (!collapsed) {
                       class={item.linkClass}
                     >
                       {numbered && (
-                        <span class="text-muted-foreground/75 shrink-0 font-mono text-xs tabular-nums">
+                        <span class="text-faint shrink-0 tabular-nums">
                           {item.numberLabel}
                         </span>
                       )}
-                      <span class="min-w-0 [overflow-wrap:anywhere]">{item.text}</span>
+                      <span class="min-w-0 [overflow-wrap:anywhere]">
+                        {item.text}
+                      </span>
                     </a>
                   </li>
                 ))}
@@ -211,9 +195,12 @@ if (!collapsed) {
           )}
 
           {panel.showFooter && (
-            <div class={footerClass}>
-              <slot name="footer" />
-            </div>
+            <Fragment>
+              {hasItems && <div aria-hidden="true" class="docs-dotted"></div>}
+              <div class="p-4">
+                <slot name="footer" />
+              </div>
+            </Fragment>
           )}
         </PanelTag>
       );
@@ -409,27 +396,3 @@ if (!collapsed) {
     customElements.define("peal-toc", PealToc);
   }
 </script>
-
-<style>
-  p.peal-toc-heading {
-    margin-top: 0;
-  }
-
-  nav.peal-toc-nav ol {
-    margin: 0;
-    padding-left: 0;
-    list-style: none;
-  }
-
-  nav.peal-toc-nav li {
-    margin: 0;
-  }
-
-  a.peal-toc-link {
-    text-decoration: none;
-  }
-
-  a.peal-toc-link:hover {
-    opacity: 1;
-  }
-</style>

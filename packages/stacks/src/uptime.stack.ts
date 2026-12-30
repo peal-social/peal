@@ -130,12 +130,12 @@ export const UPTIME_STATUS_BUTTONS = [
 ] as const;
 
 /**
- * Obsidian architectural theme layered over Gatus v5.38.0 (`app.css`), mirroring
- * `packages/site/src/styles/site.css` tokens, 1180px rail, hairline `#1c1c1c` borders,
+ * Obsidian architectural theme layered over Gatus v5.38.0 (`app.css`): an
+ * 1180px rail, hairline `#1c1c1c` borders,
  * zero-radius grid cells, pill controls, Geist/Inter + JetBrains Mono typography,
  * WCAG AA+ contrast, and clean 390px mobile layout. Zero external asset URLs.
  */
-export const UPTIME_STATUS_CSS = `/* Peal Status — Obsidian Architectural System (mirrors packages/site/src/styles/site.css) */
+export const UPTIME_STATUS_CSS = `/* Peal Status — Obsidian Architectural System */
 
 html:root,
 html:root.dark {
@@ -855,7 +855,7 @@ export const buildStatusConfig = (
  * CORS from `peal.social` and `staging.peal.social`).
  */
 export const buildUptimeCaddyfile =
-  (): string => `# Peal V2 Uptime Caddy (packages/stacks/src/uptime.stack.ts)
+  (): string => `# Peal Uptime Caddy (packages/stacks/src/uptime.stack.ts)
 {
 	auto_https disable_redirects
 	servers {
@@ -991,7 +991,7 @@ const GATUS_DOCKERFILE = `FROM ${GATUS_BASE_IMAGE}\nCOPY config.yaml /config/con
 const CADDY_DOCKERFILE = `FROM ${CADDY_BASE_IMAGE}\nCOPY Caddyfile /etc/caddy/Caddyfile\nCOPY brand/ /srv/peal-brand/\n`;
 
 /**
- * Peal V2 Uptime & public status page stack (`status.peal.social` / `uptime.peal.social`)
+ * Peal Uptime & public status page stack (`status.peal.social` / `uptime.peal.social`)
  * deployed onto the Hetzner `peal-sandbox` Docker SSH host (`UPTIME_DOCKER_SSH_HOST`, falling
  * back to `PEAL_DOCKER_SSH_HOST`; fail-closed in `prod`). Reuses retained V1 volume names
  * (`peal-uptime-monitor`, `peal-uptime-caddy-data`, `peal-uptime-status`) so uptime history

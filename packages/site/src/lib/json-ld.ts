@@ -12,7 +12,7 @@ import { mcpToolCount } from "./marketing-data.ts";
 const SITE_ORIGIN = "https://peal.social";
 
 const DEFAULT_WEBSITE_DESCRIPTION =
-  "Peal is the modern marketing infrastructure for teams and agents. Publish to eight social networks, manage Meta and Google Ads, and see what worked.";
+  "Open-source marketing platform for teams and agents to publish posts, run ads, and see what works.";
 
 const DEFAULT_OG_IMAGE_PATH = "/og-default.png";
 const ORGANIZATION_LOGO_PATH = "/apple-touch-icon.png";
@@ -288,7 +288,7 @@ interface SoftwareApplicationNode {
   readonly offers: readonly SoftwareOfferNode[] | SoftwareAggregateOfferNode;
   readonly operatingSystem: string;
   readonly publisher: JsonLdReference;
-  readonly releaseNotes: string;
+  readonly releaseNotes?: string;
   readonly softwareHelp: {
     readonly "@type": "CreativeWork";
     readonly url: string;
@@ -684,9 +684,9 @@ export const buildSoftwareApplicationNode = (
 
   const featureList: readonly string[] = [
     `Social publishing across ${String(marketingPlatformSpecs.length)} networks: ${socialLabels}`,
-    `Paid ads control and guardrails for ${adLabels}`,
+    `Ad change proposals with owner approval for ${adLabels}`,
     `Model Context Protocol (MCP) server with ${String(mcpToolCount)} tools for AI agents`,
-    "Unified organic and paid analytics",
+    "Post and ad analytics, kept apart",
     "Client review links and account connect links",
     "REST API, TypeScript SDK, Python SDK, and CLI",
     "Open-source AGPL-3.0-only self-hosting with Docker Compose",
@@ -698,8 +698,7 @@ export const buildSoftwareApplicationNode = (
     "@id": softwareIdFor(baseOrigin),
     "@type": ["SoftwareApplication", "WebApplication"],
     applicationCategory: "BusinessApplication",
-    applicationSubCategory:
-      "Social Media Management and Paid Ads Control Plane",
+    applicationSubCategory: "Social media scheduling and ads management",
     author: orgRef,
     downloadUrl: "https://github.com/peal-social/peal",
     featureList,
@@ -709,7 +708,6 @@ export const buildSoftwareApplicationNode = (
     offers: buildSoftwareOffers(baseOrigin, includeTierOffers),
     operatingSystem: "Web, Linux, macOS, Windows",
     publisher: orgRef,
-    releaseNotes: canonicalPageUrl("/changelog", baseOrigin),
     softwareHelp: {
       "@type": "CreativeWork",
       url: canonicalPageUrl("/docs", baseOrigin),
@@ -719,6 +717,7 @@ export const buildSoftwareApplicationNode = (
 
   if (version !== undefined && version.length > 0) {
     node.softwareVersion = version;
+    node.releaseNotes = canonicalPageUrl("/changelog", baseOrigin);
   }
 
   return node;

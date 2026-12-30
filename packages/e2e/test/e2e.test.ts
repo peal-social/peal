@@ -154,7 +154,7 @@ const makeUiLayer = (initialPath: string) =>
     makeAppPersistenceLayer({ userId: "user_e2e", workspaceId: "ws_northstar" })
   );
 
-describe("Peal V2 End-to-End Journeys", () => {
+describe("Peal End-to-End Journeys", () => {
   it.live(
     "enforces MCP propose-only Ads Change Sheet -> human owner HTTP approval -> live verification -> 1-click rollback",
     () =>
@@ -235,7 +235,7 @@ describe("Peal V2 End-to-End Journeys", () => {
             method: "initialize",
             params: {
               capabilities: {},
-              clientInfo: { name: "e2e-agent", version: "2.0.0" },
+              clientInfo: { name: "e2e-agent", version: "0.1.0" },
               protocolVersion: "2025-11-25",
             },
           }),

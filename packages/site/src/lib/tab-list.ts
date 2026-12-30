@@ -1,16 +1,25 @@
-const TAB_STEP = new Map([
-  ["ArrowLeft", -1],
-  ["ArrowRight", 1],
-]);
+/** Where a key moves in a list of tabs, or undefined when the key does nothing here. */
+const tabForKey = (
+  key: string,
+  index: number,
+  count: number
+): number | undefined =>
+  new Map([
+    ["ArrowLeft", (index - 1 + count) % count],
+    ["ArrowRight", (index + 1) % count],
+    ["End", count - 1],
+    ["Home", 0],
+  ]).get(key);
 
-/** Shows one panel at a time, and moves between tabs with the arrow keys. Tabs and panels go in pairs. */
+/**
+ * Shows one panel at a time, and moves between tabs with the arrow keys, Home, and End. Tabs and
+ * panels go in pairs. The panels stay in place so they can cross-fade: a hidden one is inert.
+ */
 export const wireTabList = (
   root: HTMLElement,
   signal: AbortSignal,
-  onShow: (panel: HTMLElement) => void = () => {
-    // Most tab lists have nothing to reset.
-  }
-): void => {
+  onSelect: (selected: number) => void
+): ((selected: number) => void) => {
   const tabs = [...root.querySelectorAll<HTMLButtonElement>("[role=tab]")];
   const panels = [...root.querySelectorAll<HTMLElement>("[role=tabpanel]")];
 
@@ -21,9 +30,10 @@ export const wireTabList = (
     }
 
     for (const [index, panel] of panels.entries()) {
-      panel.hidden = index !== selected;
-      onShow(panel);
+      panel.inert = index !== selected;
     }
+
+    onSelect(selected);
   };
 
   for (const [index, tab] of tabs.entries()) {
@@ -38,18 +48,17 @@ export const wireTabList = (
     tab.addEventListener(
       "keydown",
       (event) => {
-        const step = TAB_STEP.get(event.key);
+        const next = tabForKey(event.key, index, tabs.length);
 
-        if (step === undefined) {
-          return;
+        if (next !== undefined) {
+          event.preventDefault();
+          select(next);
+          tabs[next]?.focus();
         }
-
-        event.preventDefault();
-        const next = (index + step + tabs.length) % tabs.length;
-        select(next);
-        tabs[next]?.focus();
       },
       { signal }
     );
   }
+
+  return select;
 };

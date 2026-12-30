@@ -1758,7 +1758,7 @@ const mcpToolInfo: Readonly<
     scope: "workspace:write",
   },
   "WorkspaceAds.get": {
-    does: "Reads ad accounts, campaigns, and proposals",
+    does: "Reads ad accounts, their spending limits, and proposals",
     scope: "ads:read",
   },
   "WorkspaceAnalytics.get": {

@@ -52,7 +52,7 @@ export * from "./reviews/Reviews.model.ts";
 export * from "./reviews/ReviewWebhooks.policy.ts";
 export * from "./shared/index.ts";
 
-/** V2 domain models (`access`, `accounts`, `publishing`, `reviews`, `ads`, `analytics`, `billing`). */
+/** Domain models (`access`, `accounts`, `publishing`, `reviews`, `ads`, `analytics`, `billing`). */
 export const domainModels = [
   "access",
   "accounts",

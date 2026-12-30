@@ -1,7 +1,7 @@
 {
   "name": "@peal/site",
   "private": true,
-  "description": "Unified Astro 7 site for Peal V2: marketing, documentation, platform specs, changelog, and engineering blog.",
+  "description": "Unified Astro 7 site for Peal: marketing, documentation, platform specs, changelog, and engineering blog.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "AGPL-3.0-only",

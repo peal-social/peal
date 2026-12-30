@@ -1,0 +1,61 @@
+---
+import type { PealIconName } from "@peal/ui/tokens";
+
+import Icon from "../primitives/icon.astro";
+import TextLink from "../primitives/text-link.astro";
+import ApprovalBackdrop from "../showcase/approval-backdrop.astro";
+import ApprovalWindow from "../showcase/approval-window.astro";
+import SectionFrame from "./section-frame.astro";
+import SplitHeading from "./split-heading.astro";
+
+const links: readonly {
+  readonly href: string;
+  readonly icon: PealIconName;
+  readonly label: string;
+  readonly tile: string;
+}[] = [
+  {
+    href: "/docs/guides/ads",
+    icon: "shieldCheck",
+    label: "Ad approvals",
+    tile: "bg-[linear-gradient(#f0a182,#dd6b45)]",
+  },
+  {
+    href: "/docs/mcp",
+    icon: "terminal",
+    label: "MCP server",
+    tile: "bg-[linear-gradient(#93a5f8,#5a72ee)]",
+  },
+];
+---
+
+<SectionFrame borderBottom={false}>
+  <SplitHeading
+    class="lg:min-h-[280px]"
+    lines={["Your agent asks,", "an owner approves"]}
+    subtitle="Agents write down the change and the reason. Nothing changes on Meta or Google until an owner says yes."
+  >
+    <div class="flex flex-wrap items-center gap-4 max-lg:mt-4 max-sm:flex-col max-sm:items-start">
+      {links.map(({ href, icon, label, tile }) => (
+        <div class="flex items-center gap-3">
+          <span
+            class={`flex size-7 items-center justify-center rounded-[6px] text-white shadow-[inset_0_0_0_0.5px_rgb(0_0_0/0.12)] ${tile}`}
+          >
+            <Icon name={icon} size={16} strokeWidth={1.75} />
+          </span>
+          <TextLink href={href}>{label}</TextLink>
+        </div>
+      ))}
+    </div>
+  </SplitHeading>
+  <div class="border-border border-y px-2 py-[9px]">
+    <div class="relative h-[622px] overflow-hidden rounded-[8px]">
+      <ApprovalBackdrop />
+      <ApprovalWindow />
+      <div
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-0 rounded-[8px] shadow-[inset_0_0_0_0.5px_rgb(24_24_27/0.1)]"
+      ></div>
+    </div>
+  </div>
+</SectionFrame>

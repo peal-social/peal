@@ -5,7 +5,7 @@ license: Apache-2.0
 metadata:
   homepage: https://peal.social
   source: https://github.com/peal-social/peal/tree/main/packages/skills/skills/peal
-  version: "2.0.0-alpha.0"
+  version: "0.1.0"
   openclaw:
     homepage: https://peal.social/docs/mcp
     primaryEnv: PEAL_API_KEY

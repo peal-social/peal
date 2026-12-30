@@ -1,11 +1,10 @@
 ---
-import { getCollection } from "astro:content";
-
+import ClosingBand from "../components/blocks/closing-band.astro";
 import ComparisonTable from "../components/blocks/comparison-table.astro";
 import FaqSplit from "../components/blocks/faq-split.astro";
-import PageHero from "../components/blocks/page-hero.astro";
 import PricingTiersGrid from "../components/blocks/pricing-tiers-grid.astro";
 import SectionFrame from "../components/blocks/section-frame.astro";
+import Spine from "../components/blocks/spine.astro";
 import Icon from "../components/primitives/icon.astro";
 import BaseLayout from "../layouts/base-layout.astro";
 import {
@@ -14,20 +13,13 @@ import {
   canonicalPageUrl,
   SOFTWARE_ID,
 } from "../lib/json-ld.ts";
-import { SITE_ORIGIN } from "../lib/site-content.ts";
 import type { JsonLdGraphNode } from "../lib/json-ld.ts";
 import {
   marketingFaqItems,
-  planComparisonColumns,
   planComparisonRows,
 } from "../lib/marketing-data.ts";
-
-const rawChangelog = await getCollection("changelog");
-
-const [latestRelease] = [...rawChangelog].toSorted(
-  (left, right) =>
-    right.data.publishedAt.getTime() - left.data.publishedAt.getTime()
-);
+import { latestVersion } from "../lib/releases.ts";
+import { SITE_ORIGIN } from "../lib/site-content.ts";
 
 const { origin } = Astro.site ?? new URL(SITE_ORIGIN);
 const canonicalUrl = canonicalPageUrl("/pricing", origin);
@@ -37,105 +29,90 @@ const jsonLdNodes: readonly JsonLdGraphNode[] = [
   buildSoftwareApplicationNode({
     includeTierOffers: true,
     origin,
-    softwareVersion: latestRelease?.data.version,
+    softwareVersion: latestVersion,
   }),
   ...(pricingFaqNode === null ? [] : [pricingFaqNode]),
 ];
 
-const pricingDocLinks = [
+const strip = [
   {
-    description: "Exact account caps, upload limits, and rate limits per plan.",
-    href: "/docs/plans-and-limits",
-    label: "Plans and limits",
+    icon: "refreshCw",
+    text: "Your posts stay on the Free plan",
+    title: "Cancel anytime",
   },
   {
-    description: "Upgrades, proration, pausing extra accounts, and invoices.",
-    href: "/docs/guides/billing",
-    label: "Billing guide",
+    icon: "creditCard",
+    text: "Prices exclude any applicable tax",
+    title: "Prices in USD",
   },
   {
-    description: "Why Peal Cloud blocks X links and how BYO X apps work.",
-    href: "/docs/guides/x-links-and-costs",
-    label: "X links and costs",
+    icon: "server",
+    text: "No limits on accounts or teammates",
+    title: "Self-host for free",
   },
   {
-    description: "Supported networks, media formats, and per-platform rules.",
-    href: "/docs/platforms",
-    label: "Platforms",
-  },
-  {
-    description: "Connect Claude, Cursor, Codex, and other agents over MCP.",
-    href: "/docs/mcp",
-    label: "MCP server",
-  },
-  {
-    description: "Change Sheets, spend limits, owner approval, and rollback.",
-    href: "/docs/guides/ads",
-    label: "Ads guardrails",
-  },
-  {
-    description: "Subscription terms, 14-day withdrawal, and open-source licensing.",
-    href: "/legal/terms-of-service",
-    label: "Terms of service",
+    icon: "code",
+    text: "AGPL-3.0, on GitHub",
+    title: "Open source",
   },
 ] as const;
 ---
 
 <BaseLayout
-  title="Pricing — flat per-workspace plans in USD"
+  title="Pricing: one price for the whole team"
   description="One price per workspace, with unlimited teammates. Start for free, or host Peal yourself at no cost."
   markdownHref="/pricing.md"
   breadcrumbs={[{ href: "/", label: "Home" }, { label: "Pricing" }]}
   mainEntityId={SOFTWARE_ID}
   jsonLdNodes={jsonLdNodes}
 >
-  <PageHero
-    compact
-    maxWidth="wide"
-    title="One price for the whole team"
-    subtitle="You pay per workspace, however many people you invite."
-    metaLines={[
-      "Prices exclude any applicable tax. Sales tax or VAT is calculated from your billing address (for example, 20% VAT for French consumers), and the tax-inclusive total is shown at checkout before you pay.",
-    ]}
-  />
-
-  <PricingTiersGrid id="plans" />
-
-  <ComparisonTable
-    id="compare"
-    title="Compare the plans"
-    mutedTitle="side by side"
-    columns={planComparisonColumns}
-    rows={planComparisonRows}
-  />
-
-  <SectionFrame id="pricing-docs">
-    <div class="border-border border-b px-gutter py-6">
-      <h2 class="text-foreground text-[20px] leading-[1.2] font-medium tracking-[-0.02em]">
-        Billing, limits, and platform documentation
-      </h2>
-    </div>
-    <div class="overflow-hidden">
-      <div class="-mr-px -mb-px grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
-        {pricingDocLinks.map((item) => (
-          <a
-            href={item.href}
-            class="border-border hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex flex-col justify-between gap-3 border-r border-b px-gutter py-5 transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset"
-          >
-            <div class="space-y-1.5">
-              <span class="text-foreground inline-flex items-center gap-1 text-[15px] leading-[1.3] font-medium tracking-[-0.02em]">
-                <span>{item.label}</span>
-                <Icon name="chevronRight" size={14} class="text-muted-foreground" />
-              </span>
-              <p class="text-muted-foreground text-[13.5px] leading-[1.45] tracking-[-0.01em]">
-                {item.description}
-              </p>
-            </div>
-          </a>
-        ))}
+  <SectionFrame wide>
+    <div class="text-muted-foreground flex flex-col gap-6 px-6 py-8 text-[14px] leading-[21px] font-medium md:flex-row md:items-end md:justify-between lg:h-[279px] lg:px-8 xl:px-12">
+      <div class="flex flex-col gap-3">
+        <p class="text-foreground flex items-center gap-2">
+          <Icon name="tag" size={16} />
+          Pricing
+        </p>
+        <h1 class="text-foreground text-[32px] leading-[36.8px] font-medium tracking-[-0.016em] lg:text-[40px] lg:leading-[46px]">
+          <span class="block">One price for</span>{" "}
+          <span class="block">the whole team</span>
+        </h1>
       </div>
+      <p>
+        <span class="block">Unlimited teammates on every plan.</span>{" "}
+        <span class="block">No charge per seat.</span>
+      </p>
     </div>
   </SectionFrame>
 
+  <PricingTiersGrid id="plans" />
+
+  <SectionFrame wide borderBottom={false}>
+    <ul class="grid gap-6 px-6 py-16 text-[14px] leading-[21px] font-medium md:grid-cols-3 md:gap-x-10 md:gap-y-16 lg:grid-cols-4 lg:px-8 xl:px-12">
+      {strip.map((item) => (
+        <li class="flex flex-col gap-1">
+          <p class="text-foreground-soft flex items-center gap-2">
+            <Icon name={item.icon} size={16} />
+            {item.title}
+          </p>
+          <p class="text-muted-foreground">{item.text}</p>
+        </li>
+      ))}
+    </ul>
+  </SectionFrame>
+
+  <Spine wide />
+  <ComparisonTable id="compare" rows={planComparisonRows} />
+  <SectionFrame wide borderBottom={false}>
+    <p class="text-muted-foreground max-w-[720px] px-6 pb-8 text-[14px] leading-[21px] lg:px-8 xl:px-12">
+      Prices exclude any applicable tax. Sales tax or VAT is calculated from
+      your billing address (for example, 20% VAT for French consumers), and the
+      tax-inclusive total is shown at checkout before you pay.
+    </p>
+  </SectionFrame>
+
+  <Spine wide />
   <FaqSplit id="faq" items={marketingFaqItems} />
+
+  <ClosingBand />
 </BaseLayout>

@@ -101,7 +101,6 @@ const BLOG_CATEGORY_LABELS = new Map<string, string>([
   ["ai-mcp", "Agents"],
   ["engineering", "Engineering"],
   ["guides", "Guides"],
-  ["releases", "Releases"],
   ["self-hosting", "Self-hosting"],
 ]);
 
@@ -140,7 +139,7 @@ const estimateReadingMinutes = (markdownBody: string): number => {
 };
 
 export const FALLBACK_BLOG_AUTHOR: BlogAuthor = {
-  bio: "The team that builds Peal, the modern marketing infrastructure for teams and agents.",
+  bio: "The team that builds Peal, the open-source marketing platform for teams and agents.",
   id: "peal-team",
   name: "The Peal team",
   role: "Maintainers",

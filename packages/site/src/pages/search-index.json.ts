@@ -320,7 +320,8 @@ export const GET: APIRoute = async () => {
 
   const items: SearchIndexEntry[] = [
     {
-      description: "The modern marketing infrastructure for teams and agents.",
+      description:
+        "Open-source marketing platform for teams and agents to publish posts, run ads, and see what works.",
       href: "/",
       keywords: ["home", "pricing", "features", "ads", "social"],
       section: "site",
@@ -348,13 +349,17 @@ export const GET: APIRoute = async () => {
       section: "blog",
       title: "Blog",
     },
-    {
-      description: "What's new in each release.",
-      href: "/changelog",
-      keywords: ["releases", "updates", "rss", "versions"],
-      section: "changelog",
-      title: "Changelog",
-    },
+    ...(sortedChangelog.length > 0
+      ? [
+          {
+            description: "Changes to Peal, by date.",
+            href: "/changelog",
+            keywords: ["releases", "updates", "rss", "versions"],
+            section: "changelog" as const,
+            title: "Changelog",
+          },
+        ]
+      : []),
     ...collectDocsSearchItems(docs),
     ...collectEndpointItems(),
   ];
@@ -379,7 +384,7 @@ export const GET: APIRoute = async () => {
         ...entry.data.surfaces,
       ],
       section: "changelog",
-      title: `${entry.data.version} — ${entry.data.title}`,
+      title: `${entry.data.version}: ${entry.data.title}`,
     });
   }
 

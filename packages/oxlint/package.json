@@ -1,7 +1,7 @@
 {
   "name": "@peal/oxlint",
   "private": true,
-  "description": "Custom Effect and Effect UI Oxlint JS plugins for Peal V2.",
+  "description": "Custom Effect and Effect UI Oxlint JS plugins for Peal.",
   "homepage": "https://peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "AGPL-3.0-only",
