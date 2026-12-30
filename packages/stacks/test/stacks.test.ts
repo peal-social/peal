@@ -1553,6 +1553,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.isTrue(unsetIds.includes("PealMainRuleset"));
         assert.isTrue(unsetIds.includes("PealSitePreviewEnv"));
         assert.isTrue(unsetIds.includes("PealStacksPlanEnv"));
+        assert.isTrue(unsetIds.includes("PealDeployPlanEnv"));
         assert.isTrue(unsetIds.includes("PealStacksDriftEnv"));
         assert.isTrue(unsetIds.includes("PealStagingEnv"));
         assert.isTrue(unsetIds.includes("PealProductionEnv"));
@@ -1803,6 +1804,14 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
             customTagPolicies: ["v*"],
           },
         );
+
+        // An unknown branch makes the plan replace the protection, which then deletes the new one.
+        for (const logicalId of [
+          "PealTypeScriptSdkMainProtection",
+          "PealPythonSdkMainProtection",
+        ]) {
+          assert.equal(readProp(unsetCompiled.resources, { key: "branch", logicalId }), "main");
+        }
 
         // Metadata outputs preserve SDK URLs and report managed preview secrets cleanly
         assert.isTrue(Output.isOutput(unsetCompiled.output.typescriptSdkUrl));
@@ -2073,6 +2082,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           }),
         );
         for (const tokenLogicalId of [
+          "PealDeployPlanCloudflareToken",
           "PealStacksPlanCloudflareToken",
           "PealStacksDriftCloudflareToken",
         ] as const) {
@@ -2120,6 +2130,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         for (const [prefix, envId] of [
           ["PealSitePreview", "PealSitePreviewEnv"],
           ["PealStacksPlan", "PealStacksPlanEnv"],
+          ["PealDeployPlan", "PealDeployPlanEnv"],
           ["PealStacksDrift", "PealStacksDriftEnv"],
           ["PealStaging", "PealStagingEnv"],
           ["PealProduction", "PealProductionEnv"],
