@@ -123,6 +123,7 @@ export const navMenus: readonly NavMenu[] = [
           { href: "/blog", label: "Blog" },
           ...(hasReleases ? [{ href: "/changelog", label: "Changelog" }] : []),
           { href: "/docs/quickstart", label: "Quickstart" },
+          { href: "/docs/platforms", label: "Platforms" },
           { href: "/docs/api-reference", label: "API reference" },
         ],
       },

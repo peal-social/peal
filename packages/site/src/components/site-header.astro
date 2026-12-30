@@ -47,6 +47,9 @@ const activeHref =
     )
     .toSorted((left, right) => right.length - left.length)[0] ?? null;
 
+// A post opens on its title, without the announcement above it.
+const isPost = /^\/blog\/(?!category\/)[^/]+$/u.test(normalizedPath);
+
 const mobileLinks: readonly NavItem[] = [
   ...navLinks,
   { href: logInHref, label: "Log in" },
@@ -67,10 +70,12 @@ const pillClass =
 ---
 
 <header class="peal-site-header relative z-40 lg:sticky lg:top-0">
-  <AnnouncementBar
-    href="/docs/agent-quickstart"
-    label="Connect Claude, Cursor, or Codex to Peal"
-  />
+  {!isPost && (
+    <AnnouncementBar
+      href="/docs/agent-quickstart"
+      label="Connect Claude, Cursor, or Codex to Peal"
+    />
+  )}
 
   <!-- Desktop -->
   <div class="border-rail bg-page relative hidden border-b lg:block">
@@ -306,7 +311,8 @@ const pillClass =
       --site-header-height: 105px;
     }
 
-    :root[data-announcement="dismissed"] {
+    :root[data-announcement="dismissed"],
+    :root:not(:has([data-announcement])) {
       --site-header-height: 57px;
     }
   }
