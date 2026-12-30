@@ -67,7 +67,7 @@ describe("drift-checklist", () => {
       );
     };
 
-    const enforce = (): number =>
+    const enforce = (): number | null =>
       Bun.spawnSync(
         [
           "bun",
