@@ -606,31 +606,27 @@ const renderOAuthWorkspaceSelector = <M>(h: Html.H<M>, options: OAuthConsentView
 };
 
 /**
- * OAuth 2.1 consent page (`/oauth/consent`) for MCP clients and registered OAuth apps. Shows who
- * asks and where access is sent, and has the person pick the one workspace the app can use.
+ * A request the server couldn't describe, so there is nothing to allow. It answers in a sentence,
+ * except for a request it can't read: that gets a code.
  */
-export const oAuthConsentView = <M>(h: Html.H<M>, options: OAuthConsentViewOptions<M>) => {
+const deadConsentRequest = <M>(h: Html.H<M>, error: string) =>
+  pealStandaloneCard(h, {
+    description: error.includes(" ")
+      ? error
+      : "It expired or was changed on the way. Start again from the app that sent you here.",
+    markIdPrefix: "consent-mark",
+    title: "This request doesn't work",
+  });
+
+/** Who asks, where access is sent, and what it covers, over the two answers. */
+const consentRequest = <M>(h: Html.H<M>, options: OAuthConsentViewOptions<M>) => {
   const { details } = options;
   const redirectHost = details?.redirectHost ?? "";
   const staysOnComputer = loopbackHost.test(redirectHost);
-  const isLoading = details === null && (options.error ?? null) === null;
-
-  // Without the server's description there is nothing to allow, and its answer is a bare code.
-  if (details === null && !isLoading) {
-    return pealStandaloneCard(h, {
-      // The server answers in a sentence, except for a request it can't read: that gets a code.
-      description:
-        options.error?.includes(" ") === true
-          ? options.error
-          : "It expired or was changed on the way. Start again from the app that sent you here.",
-      markIdPrefix: "consent-mark",
-      title: "This request doesn't work",
-    });
-  }
 
   return pealStandaloneCard(h, {
     children: [
-      isLoading &&
+      details === null &&
         h.p
           .attrs({ "aria-live": "polite", role: "status" })
           .class("txt-small text-ui-fg-subtle")
@@ -676,6 +672,18 @@ export const oAuthConsentView = <M>(h: Html.H<M>, options: OAuthConsentViewOptio
     markIdPrefix: "consent-mark",
     title: details === null ? "Connect an app" : `Connect ${details.clientName}`,
   });
+};
+
+/**
+ * OAuth 2.1 consent page (`/oauth/consent`) for MCP clients and registered OAuth apps. Shows who
+ * asks and where access is sent, and has the person pick the one workspace the app can use.
+ */
+export const oAuthConsentView = <M>(h: Html.H<M>, options: OAuthConsentViewOptions<M>) => {
+  const error = options.error ?? null;
+
+  return options.details === null && error !== null
+    ? deadConsentRequest(h, error)
+    : consentRequest(h, options);
 };
 
 interface InviteAcceptViewOptions<M> {
