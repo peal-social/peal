@@ -3,11 +3,11 @@ import * as GitHub from "@alchemy.run/github";
 import * as Alchemy from "alchemy";
 import { adopt } from "alchemy/AdoptPolicy";
 import * as Output from "alchemy/Output";
-import * as Provider from "alchemy/Provider";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { pealCloudState } from "./eu-config.ts";
+import { gitHubProvidersWithRepositoryDrift } from "./repository-drift.ts";
 
 const githubOwner = "peal-social";
 const mainRepository = "peal";
@@ -647,39 +647,10 @@ export const globalStackProgram = Effect.gen(function* () {
   };
 });
 
-/**
- * Work around a drift false positive on `GitHub.Repository`: GitHub moves `updated_at` whenever
- * anything touches the repository, and the provider saves it before it sets the topics, so every
- * deploy would leave drift behind. Keep the saved timestamp on `read`. A renamed, moved or deleted
- * repository still shows up. The provider doesn't read back a description or topics.
- */
-export const wrapGitHubRepositoryProvider = (
-  provider: Provider.ProviderService<GitHub.Repository>,
-): Provider.ProviderService<GitHub.Repository> =>
-  provider.read === undefined
-    ? provider
-    : {
-        ...provider,
-        read: (input) =>
-          (provider.read?.(input) ?? Effect.undefined).pipe(
-            Effect.map((observed) =>
-              observed === undefined || input.output === undefined
-                ? observed
-                : { ...observed, updatedAt: input.output.updatedAt },
-            ),
-          ),
-      };
-
-const globalGitHubProviders = () =>
-  Provider.effect(
-    GitHub.Repository,
-    Effect.map(GitHub.Repository.Provider, wrapGitHubRepositoryProvider),
-  ).pipe(Layer.provide(GitHub.RepositoryProvider()), Layer.provideMerge(GitHub.providers()));
-
 export const GlobalStack = Alchemy.Stack(
   "PealGlobal",
   {
-    providers: Layer.mergeAll(Cloudflare.providers(), globalGitHubProviders()),
+    providers: Layer.mergeAll(Cloudflare.providers(), gitHubProvidersWithRepositoryDrift()),
     state: pealCloudState(),
   },
   globalStackProgram,
