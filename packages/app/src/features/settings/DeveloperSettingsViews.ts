@@ -308,31 +308,35 @@ export const developerMcpSettingsView = <M>(h: Html.H<M>, options: DeveloperMcpV
       }),
       pealSettingsGroupRow(h, {
         children: [
-          h.div.class("flex flex-wrap items-center justify-between gap-2").children(
-            h.div.class("min-w-0 max-w-full").children(
-              pealTabs(h, {
-                active: options.activeClient,
-                ariaLabel: "MCP client",
-                items: [
-                  { id: "claude", label: "Claude Desktop" },
-                  { id: "cursor", label: "Cursor" },
-                  { id: "codex", label: "Codex" },
-                  { id: "generic", label: "cURL" },
-                ],
-                onSelect: options.onSelectClient,
-              }),
-            ),
-            pealCopyButton(h, {
-              ariaLabel: "Copy config",
-              copied: options.copiedFieldId === "mcp-snippet",
-              onCopy: options.onCopySnippet,
+          h.div.class("max-w-full").children(
+            pealTabs(h, {
+              active: options.activeClient,
+              ariaLabel: "MCP client",
+              items: [
+                { id: "claude", label: "Claude Desktop" },
+                { id: "cursor", label: "Cursor" },
+                { id: "codex", label: "Codex" },
+                { id: "generic", label: "cURL" },
+              ],
+              onSelect: options.onSelectClient,
             }),
           ),
-          pealCodeBlock(h, {
-            className: "rounded-lg border-ui-contrast-border-base bg-ui-contrast-bg-base",
-            code: buildMcpSnippets(endpointUrl)[options.activeClient],
-            lang: mcpSnippetLangs[options.activeClient],
-          }),
+          h.div.class("relative").children(
+            pealCodeBlock(h, {
+              className: "pr-14",
+              code: buildMcpSnippets(endpointUrl)[options.activeClient],
+              lang: mcpSnippetLangs[options.activeClient],
+            }),
+            h.div.class("absolute top-2 right-2").children(
+              pealCopyButton(h, {
+                ariaLabel: "Copy config",
+                className:
+                  "text-ui-contrast-fg-secondary hover:bg-ui-contrast-bg-base-hover hover:text-ui-contrast-fg-primary active:bg-ui-contrast-bg-base-pressed",
+                copied: options.copiedFieldId === "mcp-snippet",
+                onCopy: options.onCopySnippet,
+              }),
+            ),
+          ),
         ],
       }),
     ],
