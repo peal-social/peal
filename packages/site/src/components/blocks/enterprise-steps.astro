@@ -3,6 +3,9 @@ import { enterpriseSteps } from "../../lib/enterprise-data.ts";
 import SectionFrame from "./section-frame.astro";
 
 const lastStep = enterpriseSteps.length - 1;
+
+/** How long each step takes on a phone, where its text is always in view. On wide screens they all take the same time. */
+const PHONE_MS = [1825, 2350, 2350, 1600];
 ---
 
 <!-- One step is lit at a time. Below 1024px, and without motion, every step can be read at once. -->
@@ -14,6 +17,7 @@ const lastStep = enterpriseSteps.length - 1;
     {enterpriseSteps.map(({ text, title }, index) => (
       <li
         data-step
+        style={`--phone-ms: ${String(PHONE_MS[index] ?? 2000)}ms`}
         data-active={index === 0 ? "true" : "false"}
         class="step relative pb-10 pl-8 last:pb-0 lg:-my-4 lg:py-4 lg:pl-0"
       >
@@ -79,6 +83,7 @@ const lastStep = enterpriseSteps.length - 1;
     transform: scale(1.5);
   }
 
+  /* A quiet step keeps the least contrast that text may have, 4.5 to 1. */
   .title,
   .text {
     transition:
@@ -87,7 +92,7 @@ const lastStep = enterpriseSteps.length - 1;
   }
 
   .step[data-active="false"] .title {
-    opacity: 0.55;
+    opacity: 0.48;
   }
 
   .step[data-active="false"]:hover .title {
@@ -100,7 +105,7 @@ const lastStep = enterpriseSteps.length - 1;
     }
 
     .step[data-active="false"] .text {
-      opacity: 0.8;
+      opacity: 0.75;
     }
   }
 
@@ -117,13 +122,13 @@ const lastStep = enterpriseSteps.length - 1;
     }
 
     .step[data-active="true"] .fill {
-      animation: step-fill 1.9s linear both;
+      animation: step-fill 1100ms linear both;
     }
   }
 
   @media (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
     .step[data-active="true"] .fill {
-      animation: step-fill-down 1.9s linear both;
+      animation: step-fill-down var(--phone-ms) linear both;
     }
   }
 
@@ -174,15 +179,19 @@ const lastStep = enterpriseSteps.length - 1;
 </style>
 
 <script>
-  const STEP_MS = 1900;
-
   const wireSteps = (list: HTMLElement): void => {
     const steps = [...list.querySelectorAll<HTMLElement>("[data-step]")];
     let active = 0;
-    let visible = false;
+    let isVisible = false;
+    let isDone = false;
 
     const show = (next: number): void => {
+      if (next === active) {
+        return;
+      }
+
       active = next;
+      isDone = false;
 
       for (const [index, step] of steps.entries()) {
         const isActive = String(index === next);
@@ -202,20 +211,29 @@ const lastStep = enterpriseSteps.length - 1;
       step.addEventListener("click", select);
     }
 
-    new IntersectionObserver((entries) => {
-      visible = entries.some((entry) => entry.isIntersecting);
-    }).observe(list);
-
-    if (globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      return;
-    }
-
     // Pointing at a step, or moving focus to it, keeps it open.
-    globalThis.setInterval(() => {
-      if (visible && !list.matches(":hover, :focus-within")) {
+    const advance = (): void => {
+      if (isDone && isVisible && !list.matches(":hover, :focus-within")) {
         show((active + 1) % steps.length);
       }
-    }, STEP_MS);
+    };
+
+    // Without motion no line fills, so no step ends by itself.
+    list.addEventListener("animationend", (event) => {
+      if (event.target instanceof Element && event.target.matches(".fill")) {
+        isDone = true;
+        advance();
+      }
+    });
+
+    list.addEventListener("pointerleave", advance);
+    // The next element has focus only after this event.
+    list.addEventListener("focusout", () => setTimeout(advance, 0));
+
+    new IntersectionObserver((entries) => {
+      isVisible = entries.some((entry) => entry.isIntersecting);
+      advance();
+    }).observe(list);
   };
 
   for (const list of document.querySelectorAll<HTMLElement>("[data-steps]")) {
