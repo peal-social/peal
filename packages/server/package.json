@@ -26,10 +26,10 @@
   "dependencies": {
     "@alchemy.run/domain": "2.0.0-beta.88",
     "@alchemy.run/effect-cluster": "2.0.0-beta.88",
-    "@better-auth/core": "1.7.30",
-    "@better-auth/oauth-provider": "1.7.30",
-    "@better-auth/scim": "1.7.30",
-    "@better-auth/sso": "1.7.30",
+    "@better-auth/core": "1.7.32",
+    "@better-auth/oauth-provider": "1.7.32",
+    "@better-auth/scim": "1.7.32",
+    "@better-auth/sso": "1.7.32",
     "@distilled.cloud/bluesky": "1.0.0-rc.25",
     "@distilled.cloud/core": "1.0.0-rc.25",
     "@distilled.cloud/gcp": "1.0.0-rc.25",
@@ -51,7 +51,7 @@
     "@peal/shared": "workspace:*",
     "age-encryption": "0.3.1",
     "alchemy": "2.0.0-beta.88",
-    "better-auth": "1.7.30",
+    "better-auth": "1.7.32",
     "drizzle-orm": "1.0.0-rc.5",
     "effect": "4.2.2",
     "kysely": "0.29.10"
