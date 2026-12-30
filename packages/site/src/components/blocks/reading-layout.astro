@@ -10,6 +10,8 @@ interface OutlineItem {
 }
 
 export interface Props {
+  /** Classes for the link, such as the width it shows from. */
+  backClass?: string;
   backHref: string;
   backLabel: string;
   borderBottom?: boolean;
@@ -18,6 +20,7 @@ export interface Props {
 }
 
 const {
+  backClass,
   backHref,
   backLabel,
   borderBottom = false,
@@ -37,7 +40,10 @@ const {
 >
   <a
     href={backHref}
-    class="tap text-muted-foreground hover:text-foreground flex w-full max-w-[720px] items-center gap-1 rounded-xs text-[14px] leading-[20px] font-medium transition-colors duration-150 xl:w-fit"
+    class={cn(
+      "tap text-muted-foreground hover:text-foreground flex w-full max-w-[720px] items-center gap-1 rounded-xs text-[14px] leading-[20px] font-medium transition-colors duration-150 xl:w-fit",
+      backClass
+    )}
   >
     <Icon name="arrowLeft" size={15} />
     {backLabel}

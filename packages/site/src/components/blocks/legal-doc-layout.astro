@@ -80,13 +80,14 @@ const resolvedMainEntityId =
   mainEntityId={resolvedMainEntityId}
 >
   <ReadingLayout
+    backClass="hidden xl:flex"
     backHref={backHref}
     backLabel={backLabel}
     outline={sections}
     innerClass="pb-24 md:px-6 lg:pb-36 xl:px-16"
   >
     <article>
-      <h1 class="text-foreground text-[32px] leading-[48px] font-medium text-balance">
+      <h1 class="text-foreground-soft text-[32px] leading-[48px] font-medium text-balance">
         {title}
       </h1>
       <div class="text-foreground mt-8 mb-10 text-[16px] leading-[24px]">
