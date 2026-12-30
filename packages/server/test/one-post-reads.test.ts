@@ -1,11 +1,13 @@
 import { Internals } from "@alchemy.run/domain/Model";
-import { describe, expect, it } from "@effect/vitest";
+import { assert, describe, expect, it } from "@effect/vitest";
 import { CancelPost } from "@peal/domain";
 import { ApiKeyId, PostId, UserId, WorkspaceId } from "@peal/shared/Ids";
 import type { ApiScope } from "@peal/shared/Roles";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { pipe } from "effect/Function";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 import { StoredPosts } from "../src/runtime/StoredPosts.ts";
@@ -408,6 +410,99 @@ describe("a few posts of the list", () => {
       expect(found).toEqual({ post_a: view?.posts["post_a"], post_b: view?.posts["post_b"] });
       expect(emptyAsk).toEqual({});
       expect(emptyWorkspace).toEqual({});
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("a post read from a network", () => {
+  it.live("is matched with the Peal post published to the same account, and no other", () =>
+    Effect.gen(function* () {
+      const server = yield* startServer;
+      const publishedAs = (target: Readonly<Record<string, string>>) => ({
+        partCount: 1,
+        previewText: "Synthetic",
+        publishedAt: PAST,
+        revision: 0,
+        scheduledAt: null,
+        status: "published",
+        targetCount: 1,
+        targets: [{ platform: "youtube", socialAccountId: "sa_1", status: "published", ...target }],
+      });
+      const service = yield* StoredPosts.pipe(
+        Effect.provide(
+          storedPostsHolding({
+            post_by_id: publishedAs({ platformPostId: "native_1" }),
+            post_failed: publishedAs({ platformPostId: "native_failed", status: "failed" }),
+            post_facebook: publishedAs({ permalink: "https://www.facebook.com/page_7" }),
+            post_unlisted: { previewText: "Synthetic", status: "published" },
+            post_video_a: publishedAs({ permalink: "https://www.youtube.com/watch?v=a" }),
+            post_video_b: publishedAs({ permalink: "https://www.youtube.com/watch?v=b" }),
+            post_without_address: publishedAs({ permalink: "not an address" }),
+            post_x: publishedAs({ permalink: "https://x.com/old_name/status/55" }),
+          }).pipe(Layer.provide(Layer.succeed(Internals, server.internals))),
+        ),
+      );
+      const findPublishedPost = yield* service.publishedPostFinder(ourId);
+      const find = (
+        platformPostId: string,
+        {
+          permalink,
+          socialAccountId = "sa_1",
+        }: { readonly permalink: string; readonly socialAccountId?: string },
+      ) =>
+        pipe(
+          findPublishedPost({ permalink, platformPostId, socialAccountId }),
+          Option.map(({ postId }) => String(postId)),
+          Option.getOrNull,
+        );
+
+      assert.strictEqual(
+        find("native_1", { permalink: "https://example.test/moved" }),
+        "post_by_id",
+      );
+      assert.isNull(
+        find("native_1", { permalink: "https://example.test/moved", socialAccountId: "sa_2" }),
+      );
+      assert.isNull(find("native_failed", { permalink: "https://example.test/failed" }));
+      assert.strictEqual(
+        find("a", { permalink: "https://youtube.com/watch?v=a&utm_source=share" }),
+        "post_video_a",
+      );
+      assert.strictEqual(
+        find("b", { permalink: "https://www.youtube.com/watch?v=b" }),
+        "post_video_b",
+      );
+      assert.isNull(find("c", { permalink: "https://www.youtube.com/watch?v=c" }));
+      assert.strictEqual(find("55", { permalink: "https://x.com/new_name/status/55/" }), "post_x");
+      assert.strictEqual(
+        find("page_7", { permalink: "https://www.facebook.com/page/posts/9" }),
+        "post_facebook",
+      );
+      assert.isNull(find("other", { permalink: "not an address" }));
+
+      const found = Option.getOrUndefined(
+        findPublishedPost({ permalink: null, platformPostId: "native_1", socialAccountId: "sa_1" }),
+      );
+      assert.strictEqual(found?.previewText, "Synthetic");
+      assert.strictEqual(
+        found === undefined || found.publishedAt === null
+          ? null
+          : DateTime.toEpochMillis(found.publishedAt),
+        DateTime.toEpochMillis(DateTime.makeUnsafe(PAST)),
+      );
+
+      const findInEmptyWorkspace = yield* server.storedPosts.publishedPostFinder(
+        WorkspaceId.make("ws_empty"),
+      );
+      assert.isTrue(
+        Option.isNone(
+          findInEmptyWorkspace({
+            permalink: null,
+            platformPostId: "native_1",
+            socialAccountId: "sa_1",
+          }),
+        ),
+      );
     }).pipe(Effect.scoped),
   );
 });

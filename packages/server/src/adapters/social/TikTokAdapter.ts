@@ -713,13 +713,13 @@ export const makeTikTokAdapter = (
     });
 
     const parsed = yield* listVideos({
-      fields: "id,create_time,share_url,view_count,like_count,comment_count,share_count",
+      fields: "id,title,create_time,share_url,view_count,like_count,comment_count,share_count",
       max_count: Math.min(20, Math.max(1, limit)),
     }).pipe(
       TikTokRetry.none,
       Effect.provide(ttCreds),
       Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-      Effect.orElseSucceed(() => ({ data: { videos: [] } })),
+      Effect.mapError((error) => mapTikTokSdkError(error, "video list")),
     );
 
     const handle = credentials.handle.replace(/^@/, "");
@@ -734,6 +734,7 @@ export const makeTikTokAdapter = (
 
       return [
         {
+          caption: video.title ?? null,
           clicks: null,
           comments: video.comment_count !== undefined ? Math.trunc(video.comment_count) : null,
           externalPostId: id,

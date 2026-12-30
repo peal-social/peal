@@ -8,11 +8,13 @@ import {
   RecordPaidCampaignSnapshot,
   RefreshSocialAccountProfile,
   SyncAdAccountMonthSpend,
+  maxPostMetricPermalinkLength,
 } from "@peal/domain";
+import type { OrganicPostSource } from "@peal/domain";
 import type { AttributionWindow, Iso4217Currency } from "@peal/shared/Ads";
 import { computeRoas } from "@peal/shared/Ads";
 import { OrganicPostMetricSnapshot, PaidAdDailyMetric } from "@peal/shared/Analytics";
-import type { ProfileId } from "@peal/shared/Ids";
+import type { PostId, ProfileId } from "@peal/shared/Ids";
 import { AdAccountId, AdCampaignId, SocialAccountId, WorkspaceId } from "@peal/shared/Ids";
 import type { SocialPlatform } from "@peal/shared/Platforms";
 import { isXPostingUnavailableOnPlan } from "@peal/shared/Pricing";
@@ -20,6 +22,7 @@ import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { pipe } from "effect/Function";
 import type * as Headers from "effect/http/Headers";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -35,9 +38,10 @@ import type {
 import { AdAdapterRegistry, normalizeAdCurrency } from "../adapters/ads/AdAdapter.ts";
 import type {
   NativePostMetricRow,
+  OrganicMetricField,
   RefreshedSocialProfile,
 } from "../adapters/social/SocialAdapter.ts";
-import { SocialAdapterRegistry } from "../adapters/social/SocialAdapter.ts";
+import { SocialAdapterRegistry, organicMetricFields } from "../adapters/social/SocialAdapter.ts";
 import { AuthService } from "../auth/AuthService.ts";
 import type { StoredSocialCredential } from "../auth/TokenVault.ts";
 import { TokenVault } from "../auth/TokenVault.ts";
@@ -51,6 +55,8 @@ import type {
 } from "../db/PlatformStore.ts";
 import { randomTokenHex } from "../http/HttpHelpers.ts";
 import { isXTokenBilledToServer } from "../http/oauth/descriptors.ts";
+import type { FindPublishedPost } from "../runtime/StoredPosts.ts";
+import { StoredPosts } from "../runtime/StoredPosts.ts";
 import { isIndependentBlueskyServer } from "../shared/BlueskyServers.ts";
 import { cleanupStaleXDomainMetrics } from "./DomainAnalyticsRetention.ts";
 import {
@@ -458,8 +464,6 @@ const clampNonNegInt = (value: number | null | undefined): number => clampNullab
 const clampNullableFinite = (value: number | null | undefined): number | null =>
   isFiniteNumber(value) ? Math.max(0, value) : null;
 
-const toDomainCount = (value: number | null): number => clampNullableInt(value) ?? 0;
-
 const EMPTY_SNAPSHOT_WRITE: RecordAnalyticsSnapshotsResult = {
   latestSeq: null,
   written: 0,
@@ -853,12 +857,281 @@ const syncAccountDailyPaidSnapshots = (input: {
     };
   });
 
+type OrganicCounts = Readonly<Record<OrganicMetricField, number | null>>;
+type StoredCounts = { readonly [Field in OrganicMetricField]?: number | null };
+
+/** A post as the network returned it, completed with what Peal knows and stored before. */
+interface ReconciledPost {
+  readonly caption: string | null;
+  readonly counts: OrganicCounts;
+  readonly externalPostId: string;
+  readonly permalink: string | null;
+  readonly platform: SocialPlatform;
+  readonly postId: PostId | null;
+  readonly publishedAt: DateTime.Utc;
+  readonly source: OrganicPostSource;
+}
+
+const pickMerged = ({
+  failedFields,
+  field,
+  incoming,
+  prior,
+}: {
+  readonly failedFields: ReadonlySet<OrganicMetricField>;
+  readonly field: OrganicMetricField;
+  readonly incoming: StoredCounts;
+  readonly prior: StoredCounts;
+}): number | null => {
+  const value = failedFields.has(field) ? prior[field] : incoming[field];
+
+  return field === "completionRate" ? clampNullableFinite(value) : clampNullableInt(value);
+};
+
+const mergeCounts = (post: NativePostMetricRow, prior: StoredCounts): OrganicCounts => {
+  const failedFields = new Set(post.failedMetricFields);
+  const merged = (field: OrganicMetricField): number | null =>
+    pickMerged({ failedFields, field, incoming: post, prior });
+
+  return {
+    avgWatchTimeMs: merged("avgWatchTimeMs"),
+    clicks: merged("clicks"),
+    comments: merged("comments"),
+    completionRate: merged("completionRate"),
+    impressions: merged("impressions"),
+    likes: merged("likes"),
+    quotes: merged("quotes"),
+    reach: merged("reach"),
+    saves: merged("saves"),
+    shares: merged("shares"),
+    views: merged("views"),
+    watchTimeMs: merged("watchTimeMs"),
+  };
+};
+
+const hasFailedFields = ({ failedMetricFields = [] }: NativePostMetricRow): boolean =>
+  Array.isReadonlyArrayNonEmpty(failedMetricFields);
+
+/** Whether this read brought any number, so that there is something to store. */
+const hasFreshCounts = (post: NativePostMetricRow): boolean => {
+  const failedFields = new Set(post.failedMetricFields);
+
+  return (
+    !hasFailedFields(post) ||
+    organicMetricFields.some((field) => !failedFields.has(field) && isFiniteNumber(post[field]))
+  );
+};
+
+const MAX_CAPTION_LENGTH = 160;
+
+/** PostgreSQL refuses JSON with a NUL or half of a surrogate pair, and the whole batch with it. */
+const captionOf = (text: string | null | undefined): string | null => {
+  const caption = (text ?? "")
+    .replaceAll("\0", "")
+    .trim()
+    .slice(0, MAX_CAPTION_LENGTH)
+    .replace(/[\uD800-\uDBFF]$/u, "")
+    .toWellFormed();
+
+  return caption.length > 0 ? caption : null;
+};
+
+const permalinkOf = (permalink: string): string | null =>
+  /^https?:\/\//u.test(permalink) && permalink.length <= maxPostMetricPermalinkLength
+    ? permalink
+    : null;
+
+/** An adapter gives the time of the read when the network sent no date, which is no date at all. */
+const publishedAtOf = (post: NativePostMetricRow, nowMs: number): Option.Option<DateTime.Utc> =>
+  pipe(
+    DateTime.make(post.publishedAtIso),
+    Option.map(DateTime.toUtc),
+    Option.filter((publishedAt) => DateTime.toEpochMillis(publishedAt) < nowMs),
+  );
+
+type OrganicAnalyticsView = NonNullable<
+  Effect.Success<ReturnType<(typeof PealApi.Client)["Service"]["WorkspaceOrganicAnalytics"]["get"]>>
+>;
+
+const loadOrganicAnalyticsView = (input: {
+  readonly accountRefId: string;
+  readonly headers: Headers.Headers;
+  readonly peal: (typeof PealApi.Client)["Service"];
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<OrganicAnalyticsView | null> =>
+  Effect.suspend(() =>
+    input.peal.WorkspaceOrganicAnalytics.get(input.workspaceId, { headers: input.headers }),
+  ).pipe(
+    orElseWarnWorkerFailure({
+      entityId: input.accountRefId,
+      fallback: () => null,
+      message: "Failed to load workspace organic analytics view during metrics sync",
+      operation: "workspace_organic_analytics_get",
+      worker: "metrics-sync",
+      workspaceId: input.workspaceId,
+    }),
+    isolateWorkerItemDefect({
+      entityId: input.accountRefId,
+      fallback: () => null,
+      message:
+        "Unexpected defect while loading workspace organic analytics view during metrics sync",
+      operation: "workspace_organic_analytics_get",
+      worker: "metrics-sync",
+      workspaceId: input.workspaceId,
+    }),
+  );
+
+/** The stored numbers of the posts whose read failed in part, or `null` when they can't be read. */
+const loadPriorCounts = (input: {
+  readonly accountRefId: string;
+  readonly platformStore: PlatformStore["Service"];
+  readonly posts: readonly NativePostMetricRow[];
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<ReadonlyMap<string, StoredCounts> | null> => {
+  if (Array.isReadonlyArrayEmpty(input.posts)) {
+    return Effect.succeed(new Map());
+  }
+
+  return Effect.suspend(() =>
+    input.platformStore.getLatestOrganicPostSnapshotsByKeys({
+      connectionId: input.accountRefId,
+      platformPostIds: input.posts.map((post) => post.externalPostId),
+      workspaceId: input.workspaceId,
+    }),
+  ).pipe(
+    Effect.map((rows) =>
+      pipe(
+        rows,
+        Array.map((row) => Schema.decodeOption(OrganicPostSnapshotJson)(row.payloadJson)),
+        Array.getSomes,
+        Array.map((snapshot): readonly [string, StoredCounts] => [
+          snapshot.platformPostId,
+          snapshot,
+        ]),
+        (entries) => new Map(entries),
+      ),
+    ),
+    orElseWarnWorkerFailure({
+      entityId: input.accountRefId,
+      fallback: () => null,
+      message: "Failed to load stored organic post numbers during metrics sync",
+      operation: "latest_organic_snapshots_get",
+      worker: "metrics-sync",
+      workspaceId: input.workspaceId,
+    }),
+    isolateWorkerItemDefect({
+      entityId: input.accountRefId,
+      fallback: () => null,
+      message: "Unexpected defect while loading stored organic post numbers during metrics sync",
+      operation: "latest_organic_snapshots_get",
+      worker: "metrics-sync",
+      workspaceId: input.workspaceId,
+    }),
+  );
+};
+
+const loadPublishedPostFinder = (input: {
+  readonly accountRefId: string;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<FindPublishedPost> =>
+  Effect.gen(function* () {
+    const maybeStoredPosts = yield* Effect.serviceOption(StoredPosts);
+    if (Option.isNone(maybeStoredPosts)) {
+      return () => Option.none();
+    }
+
+    return yield* maybeStoredPosts.value.publishedPostFinder(input.workspaceId);
+  }).pipe(
+    isolateWorkerItemDefect({
+      entityId: input.accountRefId,
+      fallback: (): FindPublishedPost => () => Option.none(),
+      message: "Unexpected defect while matching synced posts with Peal posts",
+      operation: "published_posts_read",
+      worker: "metrics-sync",
+      workspaceId: input.workspaceId,
+    }),
+  );
+
+/**
+ * Completes the fetched posts with their Peal post and with the numbers that could not be read this
+ * time. A post is left out when nothing new was read, or when its stored numbers can't be: writing
+ * it would replace good numbers with none.
+ */
+const reconcileOrganicPosts = (input: {
+  readonly accountRefId: string;
+  readonly maybePlatformStore: Option.Option<PlatformStore["Service"]>;
+  readonly nowMs: number;
+  readonly organicView: OrganicAnalyticsView | null;
+  readonly platform: SocialPlatform;
+  readonly posts: readonly NativePostMetricRow[];
+  readonly syncedAt: DateTime.Utc;
+  readonly workspaceId: WorkspaceId;
+}): Effect.Effect<readonly ReconciledPost[]> =>
+  Effect.gen(function* () {
+    const incompletePosts = input.posts.filter(hasFailedFields);
+    if (Array.isReadonlyArrayNonEmpty(incompletePosts)) {
+      yield* warnWorkerFailure({
+        entityId: input.accountRefId,
+        errorTag: "InsightsNotRead",
+        message: `Kept the stored numbers of ${input.platform} posts whose insights could not be read`,
+        operation: "fetch_post_insights",
+        reason: `${incompletePosts.length} of ${input.posts.length} posts`,
+        worker: "metrics-sync",
+        workspaceId: input.workspaceId,
+      });
+    }
+
+    const snapshotCounts = Option.isSome(input.maybePlatformStore)
+      ? yield* loadPriorCounts({
+          accountRefId: input.accountRefId,
+          platformStore: input.maybePlatformStore.value,
+          posts: incompletePosts,
+          workspaceId: input.workspaceId,
+        })
+      : null;
+    const findPublishedPost = yield* loadPublishedPostFinder(input);
+
+    const isPriorKnown = snapshotCounts !== null || input.organicView !== null;
+
+    return input.posts
+      .filter((post) => hasFreshCounts(post) && (isPriorKnown || !hasFailedFields(post)))
+      .map((post): ReconciledPost => {
+        const listed =
+          input.organicView?.organicPosts[`${input.accountRefId}:${post.externalPostId}`];
+        const published = Option.getOrNull(
+          findPublishedPost({
+            permalink: post.permalink,
+            platformPostId: post.externalPostId,
+            socialAccountId: input.accountRefId,
+          }),
+        );
+
+        return {
+          caption:
+            captionOf(published?.title) ??
+            captionOf(published?.previewText) ??
+            captionOf(post.caption),
+          // A snapshot comes first: the view may still hold `0` for a number nobody reported.
+          counts: mergeCounts(post, snapshotCounts?.get(post.externalPostId) ?? listed ?? {}),
+          externalPostId: post.externalPostId,
+          permalink: permalinkOf(post.permalink),
+          platform: post.platform,
+          postId: published?.postId ?? null,
+          publishedAt: Option.getOrElse(
+            publishedAtOf(post, input.nowMs),
+            () => published?.publishedAt ?? listed?.publishedAt ?? input.syncedAt,
+          ),
+          source: published === null ? post.source : "peal",
+        };
+      });
+  });
+
 const persistOrganicPostSnapshots = (input: {
   readonly accountRefId: string;
   readonly nowMs: number;
   readonly platform: string;
   readonly platformStore: PlatformStore["Service"];
-  readonly posts: readonly NativePostMetricRow[];
+  readonly posts: readonly ReconciledPost[];
   readonly profileId: ProfileId | null;
   readonly snapshotDate: string;
   readonly syncedAt: DateTime.Utc;
@@ -868,34 +1141,23 @@ const persistOrganicPostSnapshots = (input: {
   Effect.gen(function* () {
     const snapshotRows: RecordAnalyticsSnapshotInput[] = [];
     for (const post of input.posts) {
-      const parsedPublished = DateTime.make(post.publishedAtIso);
-      const resolvedPublishedAt =
-        parsedPublished._tag === "Some" ? DateTime.toUtc(parsedPublished.value) : input.syncedAt;
-      const postAgeMs = Math.max(0, input.nowMs - DateTime.toEpochMillis(resolvedPublishedAt));
+      const postAgeMs = Math.max(0, input.nowMs - DateTime.toEpochMillis(post.publishedAt));
       const encoded = yield* Schema.encodeEffect(OrganicPostSnapshotJson)({
-        avgWatchTimeMs: clampNullableInt(post.avgWatchTimeMs),
-        clicks: clampNullableInt(post.clicks),
-        comments: clampNullableInt(post.comments),
-        completionRate: clampNullableFinite(post.completionRate),
+        ...post.counts,
+        caption: post.caption,
         connectionId: SocialAccountId.make(input.accountRefId),
         granularity: "lifetime",
-        impressions: clampNullableInt(post.impressions),
         isFinalized: selectPollingTier(postAgeMs) === "frozen",
-        likes: clampNullableInt(post.likes),
         organizationId: input.workspaceId,
+        permalink: post.permalink,
         platform: post.platform,
         platformPostId: post.externalPostId,
-        postId: null,
+        postId: post.postId,
         profileId: input.profileId,
-        quotes: null,
-        reach: clampNullableInt(post.reach),
-        saves: clampNullableInt(post.saves),
+        publishedAt: post.publishedAt,
         scope: "organic",
-        shares: clampNullableInt(post.shares),
         snapshotDate: input.snapshotDate,
         syncedAt: input.syncedAt,
-        views: clampNullableInt(post.views),
-        watchTimeMs: clampNullableInt(post.watchTimeMs),
       }).pipe(Effect.result);
 
       if (Result.isFailure(encoded)) {
@@ -937,14 +1199,14 @@ const persistOrganicPostSnapshots = (input: {
 
 const cleanupStaleXSnapshots = (input: {
   readonly accountRefId: string;
+  readonly platformPostIds: readonly string[];
   readonly platformStore: PlatformStore["Service"];
-  readonly posts: readonly NativePostMetricRow[];
   readonly workspaceId: string;
 }): Effect.Effect<void> =>
   Effect.suspend(() =>
     input.platformStore.deleteAnalyticsSnapshotsNotIn({
       connectionId: input.accountRefId,
-      platformPostIds: input.posts.map((post) => post.externalPostId),
+      platformPostIds: input.platformPostIds,
       workspaceId: input.workspaceId,
     }),
   ).pipe(
@@ -970,7 +1232,9 @@ const syncAccountOrganicSnapshots = (input: {
   readonly maybePlatformStore: Option.Option<PlatformStore["Service"]>;
   readonly nowMs: number;
   readonly platform: string;
-  readonly posts: readonly NativePostMetricRow[];
+  /** Every post the network returned, those left out of `posts` included. */
+  readonly platformPostIds: readonly string[];
+  readonly posts: readonly ReconciledPost[];
   readonly profileId: ProfileId | null;
   readonly snapshotDate: string;
   readonly syncedAt: DateTime.Utc;
@@ -999,8 +1263,8 @@ const syncAccountOrganicSnapshots = (input: {
     if (input.platform === "x") {
       yield* cleanupStaleXSnapshots({
         accountRefId: input.accountRefId,
+        platformPostIds: input.platformPostIds,
         platformStore,
-        posts: input.posts,
         workspaceId: input.workspaceId,
       });
     }
@@ -1008,37 +1272,33 @@ const syncAccountOrganicSnapshots = (input: {
     return writeResult;
   });
 
+const isAlreadyListed = (
+  listed: OrganicAnalyticsView["organicPosts"][string] | undefined,
+  command: RecordOrganicPostMetrics,
+): boolean =>
+  listed !== undefined &&
+  organicMetricFields.every((field) => listed[field] === command[field]) &&
+  listed.caption === command.caption &&
+  listed.externalPostId === command.externalPostId &&
+  listed.permalink === command.permalink &&
+  listed.platform === command.platform &&
+  listed.postId === command.postId &&
+  listed.publishedAt !== undefined &&
+  DateTime.toEpochMillis(listed.publishedAt) === DateTime.toEpochMillis(command.publishedAt) &&
+  listed.socialAccountId === command.socialAccountId &&
+  listed.source === command.source;
+
 const recordDomainOrganicPosts = (input: {
   readonly accountRefId: string;
   readonly headers: Headers.Headers;
+  readonly organicView: OrganicAnalyticsView | null;
   readonly peal: (typeof PealApi.Client)["Service"];
   readonly platform: string;
-  readonly posts: readonly NativePostMetricRow[];
+  readonly posts: readonly ReconciledPost[];
   readonly syncedAt: DateTime.Utc;
   readonly workspaceId: WorkspaceId;
 }): Effect.Effect<number> =>
   Effect.gen(function* () {
-    const existingOrganicView = yield* Effect.suspend(() =>
-      input.peal.WorkspaceOrganicAnalytics.get(input.workspaceId, { headers: input.headers }),
-    ).pipe(
-      orElseWarnWorkerFailure({
-        entityId: input.accountRefId,
-        fallback: () => null,
-        message: "Failed to load workspace organic analytics view during metrics sync",
-        operation: "workspace_organic_analytics_get",
-        worker: "metrics-sync",
-        workspaceId: input.workspaceId,
-      }),
-      isolateWorkerItemDefect({
-        entityId: input.accountRefId,
-        fallback: () => null,
-        message:
-          "Unexpected defect while loading workspace organic analytics view during metrics sync",
-        operation: "workspace_organic_analytics_get",
-        worker: "metrics-sync",
-        workspaceId: input.workspaceId,
-      }),
-    );
     const socialAccountId = SocialAccountId.make(input.accountRefId);
     let syncedCount = 0;
 
@@ -1046,63 +1306,28 @@ const recordDomainOrganicPosts = (input: {
       input.posts,
       (post) =>
         Effect.gen(function* () {
-          const metricKey = PostMetricKey.make(`${input.accountRefId}:${post.externalPostId}`);
-          const comments = toDomainCount(post.comments);
-          const impressions = toDomainCount(post.impressions);
-          const likes = toDomainCount(post.likes);
-          const saves = toDomainCount(post.saves);
-          const shares = toDomainCount(post.shares);
-          const views = toDomainCount(post.views);
-
-          // `WorkspaceOrganicAnalytics` omits `clicks` (sent by LinkedIn), so only skip when
-          // `post.clicks === null` and every projected field already matches.
-          const existing = existingOrganicView?.organicPosts[metricKey];
-          if (
-            existing !== undefined &&
-            post.clicks === null &&
-            existing.comments === comments &&
-            existing.impressions === impressions &&
-            existing.likes === likes &&
-            existing.saves === saves &&
-            existing.shares === shares &&
-            existing.views === views &&
-            existing.platform === post.platform &&
-            existing.source === post.source &&
-            existing.socialAccountId === socialAccountId &&
-            existing.postId === null
-          ) {
+          const command = new RecordOrganicPostMetrics({
+            ...post.counts,
+            caption: post.caption,
+            externalPostId: post.externalPostId,
+            metricKey: PostMetricKey.make(`${input.accountRefId}:${post.externalPostId}`),
+            permalink: post.permalink,
+            platform: post.platform,
+            postId: post.postId,
+            publishedAt: post.publishedAt,
+            socialAccountId,
+            source: post.source,
+            syncedAt: input.syncedAt,
+            workspaceId: input.workspaceId,
+          });
+          if (isAlreadyListed(input.organicView?.organicPosts[command.metricKey], command)) {
             syncedCount += 1;
 
             return;
           }
 
-          const parsedPublished = DateTime.make(post.publishedAtIso);
-          const resolvedPublishedAt =
-            parsedPublished._tag === "Some"
-              ? DateTime.toUtc(parsedPublished.value)
-              : input.syncedAt;
           const recorded = yield* input.peal
-            .RecordOrganicPostMetrics(
-              new RecordOrganicPostMetrics({
-                clicks: toDomainCount(post.clicks),
-                comments,
-                externalPostId: post.externalPostId,
-                impressions,
-                likes,
-                metricKey,
-                platform: post.platform,
-                postId: null,
-                publishedAt: resolvedPublishedAt,
-                saves,
-                shares,
-                socialAccountId,
-                source: post.source,
-                syncedAt: input.syncedAt,
-                views,
-                workspaceId: input.workspaceId,
-              }),
-              { headers: input.headers },
-            )
+            .RecordOrganicPostMetrics(command, { headers: input.headers })
             .pipe(Effect.result);
           if (Result.isFailure(recorded)) {
             const formatted = formatTaggedError(recorded.failure);
@@ -1767,25 +1992,43 @@ export const syncWorkspaceMetricsUnserialized = (
             workspaceId,
           });
 
-          if (posts.length > 0) {
-            const synced = yield* recordDomainOrganicPosts({
-              accountRefId: stored.accountRefId,
-              headers,
-              peal,
-              platform: stored.platform,
-              posts,
-              syncedAt,
-              workspaceId,
-            });
-            organicPostsSynced += synced;
-          }
+          const platformPostIds = posts.map((post) => post.externalPostId);
+          const organicView = Array.isReadonlyArrayNonEmpty(posts)
+            ? yield* loadOrganicAnalyticsView({
+                accountRefId: stored.accountRefId,
+                headers,
+                peal,
+                workspaceId,
+              })
+            : null;
+          const reconciledPosts = yield* reconcileOrganicPosts({
+            accountRefId: stored.accountRefId,
+            maybePlatformStore,
+            nowMs,
+            organicView,
+            platform: stored.platform,
+            posts,
+            syncedAt,
+            workspaceId,
+          });
+          const synced = yield* recordDomainOrganicPosts({
+            accountRefId: stored.accountRefId,
+            headers,
+            organicView,
+            peal,
+            platform: stored.platform,
+            posts: reconciledPosts,
+            syncedAt,
+            workspaceId,
+          });
+          organicPostsSynced += synced;
 
           yield* cleanupStaleXDomainMetrics({
             accountRefId: stored.accountRefId,
             headers,
             peal,
             platform: stored.platform,
-            platformPostIds: posts.map((post) => post.externalPostId),
+            platformPostIds,
             workspaceId,
           });
 
@@ -1794,7 +2037,8 @@ export const syncWorkspaceMetricsUnserialized = (
             maybePlatformStore,
             nowMs,
             platform: stored.platform,
-            posts,
+            platformPostIds,
+            posts: reconciledPosts,
             profileId: verification.profileId,
             snapshotDate,
             syncedAt,

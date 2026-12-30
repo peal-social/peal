@@ -295,7 +295,7 @@ const renderAnalyticsMetricCell = <M>(h: Html.H<M>, mobileLabel: string, value: 
 
 const renderAnalyticsRow = <M>(h: Html.H<M>, row: SampleOrganicMetric) =>
   h.div
-    .key(`${row.postId}-${row.platform}`)
+    .key(row.metricKey ?? `${row.postId}-${row.platform}`)
     .class(pealTableRowClass(ANALYTICS_GRID_CLASS))
     .children(
       h.p

@@ -29,48 +29,71 @@ export const adCampaignSnapshotKey = (
 export const workspacePaidCampaignKey = (adAccountId: string, campaignId: string): string =>
   `${adAccountId}:${campaignId}`;
 
+export const maxPostMetricCaptionLength = 200;
+export const maxPostMetricPermalinkLength = 2048;
+
 export const OrganicPostSource = Schema.Literals(["peal", "native"]);
 export type OrganicPostSource = typeof OrganicPostSource.Type;
 
-const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+const NullableNonNegativeInt = Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)));
+
+const NullableNonNegativeFinite = Schema.NullOr(
+  Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+);
+
+/** `null` when the network doesn't report the number. Rows stored before that hold `0` instead. */
+const postCounts = {
+  clicks: NullableNonNegativeInt,
+  comments: NullableNonNegativeInt,
+  impressions: NullableNonNegativeInt,
+  likes: NullableNonNegativeInt,
+  saves: NullableNonNegativeInt,
+  shares: NullableNonNegativeInt,
+  views: NullableNonNegativeInt,
+};
+
+/** Added after the first rows were stored, so a stored row may lack any of them. */
+const addedPostFields = {
+  avgWatchTimeMs: Schema.optionalKey(NullableNonNegativeInt),
+  caption: Schema.optionalKey(
+    Schema.NullOr(Schema.String.check(Schema.isMaxLength(maxPostMetricCaptionLength))),
+  ),
+  completionRate: Schema.optionalKey(NullableNonNegativeFinite),
+  permalink: Schema.optionalKey(
+    Schema.NullOr(Schema.String.check(Schema.isMaxLength(maxPostMetricPermalinkLength))),
+  ),
+  quotes: Schema.optionalKey(NullableNonNegativeInt),
+  reach: Schema.optionalKey(NullableNonNegativeInt),
+  watchTimeMs: Schema.optionalKey(NullableNonNegativeInt),
+};
 
 export class OrganicPostMetricsRecorded extends Domain.Event("OrganicPostMetricsRecorded", {
-  clicks: NonNegativeInt,
-  comments: NonNegativeInt,
+  ...addedPostFields,
+  ...postCounts,
   externalPostId: Schema.NonEmptyString,
-  impressions: NonNegativeInt,
-  likes: NonNegativeInt,
   metricKey: PostMetricKey,
   platform: SocialPlatform,
   postId: Schema.NullOr(PostId),
   publishedAt: Schema.DateTimeUtc,
-  saves: NonNegativeInt,
-  shares: NonNegativeInt,
   socialAccountId: SocialAccountId,
   source: OrganicPostSource,
   syncedAt: Schema.DateTimeUtc,
-  views: NonNegativeInt,
   workspaceId: WorkspaceId,
 }) {}
 
 export class RecordOrganicPostMetrics extends Domain.Command("RecordOrganicPostMetrics", {
   events: [OrganicPostMetricsRecorded],
   input: {
-    clicks: NonNegativeInt,
-    comments: NonNegativeInt,
+    ...addedPostFields,
+    ...postCounts,
     externalPostId: Schema.NonEmptyString.check(Schema.isMaxLength(maxPlatformPostIdLength)),
-    impressions: NonNegativeInt,
-    likes: NonNegativeInt,
     metricKey: PostMetricKey,
     platform: SocialPlatform,
     postId: Schema.NullOr(PostId),
     publishedAt: Schema.DateTimeUtc,
-    saves: NonNegativeInt,
-    shares: NonNegativeInt,
     socialAccountId: SocialAccountId,
     source: OrganicPostSource,
     syncedAt: Schema.DateTimeUtc,
-    views: NonNegativeInt,
     workspaceId: WorkspaceId,
   },
   middleware: [Session],
@@ -106,26 +129,57 @@ export class UnlistPurgedPostMetrics extends Domain.Command("UnlistPurgedPostMet
   rejects: [Forbidden],
 }) {}
 
+const RecordedPostMetrics = Schema.TaggedStruct("Recorded", {
+  ...addedPostFields,
+  ...postCounts,
+  externalPostId: Schema.NonEmptyString,
+  platform: SocialPlatform,
+  postId: Schema.NullOr(PostId),
+  publishedAt: Schema.DateTimeUtc,
+  socialAccountId: SocialAccountId,
+  source: OrganicPostSource,
+  syncedAt: Schema.DateTimeUtc,
+  workspaceId: WorkspaceId,
+});
+
 export const PostMetricSnapshotState = Schema.Union([
   Schema.TaggedStruct("Absent", {}),
-  Schema.TaggedStruct("Recorded", {
-    clicks: NonNegativeInt,
-    comments: NonNegativeInt,
-    externalPostId: Schema.NonEmptyString,
-    impressions: NonNegativeInt,
-    likes: NonNegativeInt,
-    platform: SocialPlatform,
-    postId: Schema.NullOr(PostId),
-    publishedAt: Schema.DateTimeUtc,
-    saves: NonNegativeInt,
-    shares: NonNegativeInt,
-    socialAccountId: SocialAccountId,
-    source: OrganicPostSource,
-    syncedAt: Schema.DateTimeUtc,
-    views: NonNegativeInt,
-    workspaceId: WorkspaceId,
-  }),
+  RecordedPostMetrics,
 ]);
+
+const recordedEventOf = (
+  { _tag: _stateTag, ...results }: typeof RecordedPostMetrics.Type,
+  metricKey: PostMetricKey,
+): OrganicPostMetricsRecorded => new OrganicPostMetricsRecorded({ ...results, metricKey });
+
+/**
+ * Whether a sync found nothing new. `0` and `null` differ, so a stored `0` for a number the network
+ * doesn't report is replaced by the next sync.
+ */
+export const hasSamePostMetrics = (
+  stored: OrganicPostMetricsRecorded,
+  incoming: OrganicPostMetricsRecorded,
+): boolean =>
+  stored.avgWatchTimeMs === incoming.avgWatchTimeMs &&
+  stored.caption === incoming.caption &&
+  stored.clicks === incoming.clicks &&
+  stored.comments === incoming.comments &&
+  stored.completionRate === incoming.completionRate &&
+  stored.externalPostId === incoming.externalPostId &&
+  stored.impressions === incoming.impressions &&
+  stored.likes === incoming.likes &&
+  stored.permalink === incoming.permalink &&
+  stored.platform === incoming.platform &&
+  stored.postId === incoming.postId &&
+  DateTime.toEpochMillis(stored.publishedAt) === DateTime.toEpochMillis(incoming.publishedAt) &&
+  stored.quotes === incoming.quotes &&
+  stored.reach === incoming.reach &&
+  stored.saves === incoming.saves &&
+  stored.shares === incoming.shares &&
+  stored.socialAccountId === incoming.socialAccountId &&
+  stored.source === incoming.source &&
+  stored.views === incoming.views &&
+  stored.watchTimeMs === incoming.watchTimeMs;
 
 /**
  * Synced organic metrics for BOTH Peal-published posts (`source: "peal"`) and
@@ -163,44 +217,17 @@ export class PostMetricSnapshot extends Domain.Aggregate("PostMetricSnapshot", {
         });
       }
 
+      const { _tag: _commandTag, ...results } = command;
+      const incoming = new OrganicPostMetricsRecorded(results);
+
       if (
         state._tag === "Recorded" &&
-        state.clicks === command.clicks &&
-        state.comments === command.comments &&
-        state.externalPostId === command.externalPostId &&
-        state.impressions === command.impressions &&
-        state.likes === command.likes &&
-        state.platform === command.platform &&
-        state.postId === command.postId &&
-        state.saves === command.saves &&
-        state.shares === command.shares &&
-        state.socialAccountId === command.socialAccountId &&
-        state.source === command.source &&
-        state.views === command.views
+        hasSamePostMetrics(recordedEventOf(state, command.metricKey), incoming)
       ) {
         return [];
       }
 
-      return [
-        new OrganicPostMetricsRecorded({
-          clicks: command.clicks,
-          comments: command.comments,
-          externalPostId: command.externalPostId,
-          impressions: command.impressions,
-          likes: command.likes,
-          metricKey: command.metricKey,
-          platform: command.platform,
-          postId: command.postId,
-          publishedAt: command.publishedAt,
-          saves: command.saves,
-          shares: command.shares,
-          socialAccountId: command.socialAccountId,
-          source: command.source,
-          syncedAt: command.syncedAt,
-          views: command.views,
-          workspaceId: command.workspaceId,
-        }),
-      ];
+      return [incoming];
     }),
     UnlistPurgedPostMetrics: Effect.fn(function* (state, command) {
       yield* requireSystem("take a purged post out of the lists");
@@ -218,23 +245,9 @@ export class PostMetricSnapshot extends Domain.Aggregate("PostMetricSnapshot", {
   },
   evolve: {
     OrganicPostMetricsForgotten: () => ({ _tag: "Absent" as const }),
-    OrganicPostMetricsRecorded: (_, event) => ({
+    OrganicPostMetricsRecorded: (_, { _tag: _eventTag, metricKey: _metricKey, ...recorded }) => ({
       _tag: "Recorded" as const,
-      clicks: event.clicks,
-      comments: event.comments,
-      externalPostId: event.externalPostId,
-      impressions: event.impressions,
-      likes: event.likes,
-      platform: event.platform,
-      postId: event.postId,
-      publishedAt: event.publishedAt,
-      saves: event.saves,
-      shares: event.shares,
-      socialAccountId: event.socialAccountId,
-      source: event.source,
-      syncedAt: event.syncedAt,
-      views: event.views,
-      workspaceId: event.workspaceId,
+      ...recorded,
     }),
   },
   id: PostMetricKey,
@@ -250,29 +263,7 @@ export class PostMetricSnapshot extends Domain.Aggregate("PostMetricSnapshot", {
  */
 export class CompactPostMetricSnapshot extends Domain.Compaction("CompactPostMetricSnapshot", {
   of: PostMetricSnapshot,
-  rollup: (state, { id }) =>
-    state._tag === "Recorded"
-      ? [
-          new OrganicPostMetricsRecorded({
-            clicks: state.clicks,
-            comments: state.comments,
-            externalPostId: state.externalPostId,
-            impressions: state.impressions,
-            likes: state.likes,
-            metricKey: id,
-            platform: state.platform,
-            postId: state.postId,
-            publishedAt: state.publishedAt,
-            saves: state.saves,
-            shares: state.shares,
-            socialAccountId: state.socialAccountId,
-            source: state.source,
-            syncedAt: state.syncedAt,
-            views: state.views,
-            workspaceId: state.workspaceId,
-          }),
-        ]
-      : [],
+  rollup: (state, { id }) => (state._tag === "Recorded" ? [recordedEventOf(state, id)] : []),
 }) {}
 
 export const CompactPostMetricSnapshotLive = CompactPostMetricSnapshot.toLayer(
@@ -435,32 +426,24 @@ export class PurgeAdCampaignSnapshot extends Domain.Rewrite("PurgeAdCampaignSnap
 }) {}
 
 const OrganicSummaryRow = Schema.Struct({
-  comments: NonNegativeInt,
-  impressions: NonNegativeInt,
-  likes: NonNegativeInt,
+  ...addedPostFields,
+  ...postCounts,
+  clicks: Schema.optionalKey(NullableNonNegativeInt),
+  externalPostId: Schema.optionalKey(Schema.NonEmptyString),
   platform: SocialPlatform,
   postId: Schema.NullOr(PostId),
-  saves: NonNegativeInt,
-  shares: NonNegativeInt,
+  publishedAt: Schema.optionalKey(Schema.DateTimeUtc),
   socialAccountId: Schema.optionalKey(SocialAccountId),
   source: OrganicPostSource,
   syncedAt: Schema.optionalKey(Schema.DateTimeUtc),
-  views: NonNegativeInt,
 });
 
-const toOrganicSummaryRow = (event: OrganicPostMetricsRecorded): typeof OrganicSummaryRow.Type => ({
-  comments: event.comments,
-  impressions: event.impressions,
-  likes: event.likes,
-  platform: event.platform,
-  postId: event.postId,
-  saves: event.saves,
-  shares: event.shares,
-  socialAccountId: event.socialAccountId,
-  source: event.source,
-  syncedAt: event.syncedAt,
-  views: event.views,
-});
+const toOrganicSummaryRow = ({
+  _tag: _eventTag,
+  metricKey: _metricKey,
+  workspaceId: _workspaceId,
+  ...row
+}: OrganicPostMetricsRecorded): typeof OrganicSummaryRow.Type => row;
 
 /**
  * Post results alone, for callers that may not see ad spend. `WorkspaceAnalytics` holds ad results

@@ -9943,20 +9943,174 @@
                           "additionalProperties": {
                             "type": "object",
                             "properties": {
+                              "avgWatchTimeMs": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "caption": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "completionRate": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "permalink": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 2048
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "quotes": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "reach": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "watchTimeMs": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "clicks": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "comments": {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 9007199254740991
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "impressions": {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 9007199254740991
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "likes": {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 9007199254740991
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "saves": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "shares": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "views": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "externalPostId": {
+                                "type": "string",
+                                "minLength": 1
                               },
                               "platform": {
                                 "$ref": "#/components/schemas/SocialPlatform"
@@ -9974,15 +10128,8 @@
                                   }
                                 ]
                               },
-                              "saves": {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 9007199254740991
-                              },
-                              "shares": {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 9007199254740991
+                              "publishedAt": {
+                                "type": "string"
                               },
                               "socialAccountId": {
                                 "type": "string",
@@ -9999,23 +10146,18 @@
                               },
                               "syncedAt": {
                                 "type": "string"
-                              },
-                              "views": {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 9007199254740991
                               }
                             },
                             "required": [
                               "comments",
                               "impressions",
                               "likes",
-                              "platform",
-                              "postId",
                               "saves",
                               "shares",
-                              "source",
-                              "views"
+                              "views",
+                              "platform",
+                              "postId",
+                              "source"
                             ],
                             "additionalProperties": false
                           }
@@ -11406,20 +11548,174 @@
                           "additionalProperties": {
                             "type": "object",
                             "properties": {
+                              "avgWatchTimeMs": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "caption": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "completionRate": {
+                                "anyOf": [
+                                  {
+                                    "type": "number",
+                                    "minimum": 0
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "permalink": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 2048
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "quotes": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "reach": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "watchTimeMs": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "clicks": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "comments": {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 9007199254740991
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "impressions": {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 9007199254740991
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "likes": {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 9007199254740991
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "saves": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "shares": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "views": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "externalPostId": {
+                                "type": "string",
+                                "minLength": 1
                               },
                               "platform": {
                                 "$ref": "#/components/schemas/SocialPlatform"
@@ -11437,15 +11733,8 @@
                                   }
                                 ]
                               },
-                              "saves": {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 9007199254740991
-                              },
-                              "shares": {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 9007199254740991
+                              "publishedAt": {
+                                "type": "string"
                               },
                               "socialAccountId": {
                                 "type": "string",
@@ -11462,23 +11751,18 @@
                               },
                               "syncedAt": {
                                 "type": "string"
-                              },
-                              "views": {
-                                "type": "integer",
-                                "minimum": 0,
-                                "maximum": 9007199254740991
                               }
                             },
                             "required": [
                               "comments",
                               "impressions",
                               "likes",
-                              "platform",
-                              "postId",
                               "saves",
                               "shares",
-                              "source",
-                              "views"
+                              "views",
+                              "platform",
+                              "postId",
+                              "source"
                             ],
                             "additionalProperties": false
                           }
@@ -14486,6 +14770,17 @@
               }
             ]
           },
+          "caption": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Start of the post's text, or its title in Peal. `null` when there is none."
+          },
           "clicks": {
             "anyOf": [
               {
@@ -14568,6 +14863,17 @@
             "maxLength": 128,
             "description": "Opaque identifier using only ASCII letters, digits, underscores, and hyphens"
           },
+          "permalink": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Address of the post on the network."
+          },
           "platform": {
             "$ref": "#/components/schemas/SocialPlatform"
           },
@@ -14586,7 +14892,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The Peal post this came from, or `null` for a post made outside Peal."
           },
           "profileId": {
             "anyOf": [
@@ -14600,6 +14907,9 @@
                 "type": "null"
               }
             ]
+          },
+          "publishedAt": {
+            "type": "string"
           },
           "quotes": {
             "anyOf": [

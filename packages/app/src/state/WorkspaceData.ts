@@ -204,6 +204,8 @@ export const SampleOrganicMetric = Schema.Struct({
   comments: Schema.Finite,
   impressions: Schema.Finite,
   likes: Schema.Finite,
+  /** Tells apart the rows of one Peal post published to several accounts of a network. */
+  metricKey: Schema.optional(Schema.String),
   origin: Schema.Literals(["peal", "native"]),
   platform: SocialPlatform,
   postId: Schema.String,

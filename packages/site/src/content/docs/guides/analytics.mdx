@@ -9,7 +9,7 @@ sources:
   - packages/server/src/workers/DomainAnalyticsRetention.ts
 ---
 
-**Analytics** shows impressions, engagements, and video views for your connected accounts. Posts you published outside Peal are included, so you'll have history to look at from the start. Synced results don't record which posts came from Peal, so the **Peal** filter shows **No matching posts**. Select **Clear filter** to go back to **All**.
+**Analytics** shows impressions, engagements, and video views for your connected accounts. Posts you published outside Peal are included, so you'll have history to look at from the start. Switch to **Peal** to see only what you published here. TikTok videos stay under **Native**, because TikTok doesn't tell Peal which video a post became. If a filter shows **No matching posts**, select **Clear filter** to go back to **All**.
 
 <Screenshot
   name="analytics"
@@ -26,7 +26,7 @@ Peal checks each connected account on a schedule that depends on when it last po
 | Published or had a post in the last 24 hours | 30 minutes          |
 | No post in the last 24 hours                 | 2 hours             |
 
-A post published outside Peal on a quiet account can take up to 2 hours to show up. If a check fails, Peal retries on the next 30-minute run.
+A post published outside Peal on a quiet account can take up to 2 hours to show up. If a check fails, Peal retries on the next 30-minute run. When a network sends only part of the numbers, the others keep their last value until the next check.
 
 Story numbers stop after 24 hours, when the story disappears.
 
@@ -36,7 +36,7 @@ Networks also limit how long an app may store these numbers. Peal deletes daily 
 
 ## When a number is missing
 
-Networks don't all share the same stats. Bluesky doesn't report views, for instance. The app and the CSV show `0` for those, so a `0` can also mean "not available". The [metrics endpoints](/docs/developers/sync-analytics#what-to-expect-in-the-data) return `null` instead.
+Networks don't all share the same stats. Bluesky doesn't report views, for instance. [The API](/docs/developers/sync-analytics) returns `null` for those, and `0` only when nobody did it. The **Analytics** page and its CSV export show both as `0`.
 
 X stats are off by default because X charges for them. [Turn on X analytics](/docs/guides/x-links-and-costs#x-analytics)
 

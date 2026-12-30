@@ -734,6 +734,49 @@ describe("Ads Change Sheet & Analytics separation", () => {
     },
   );
 
+  it.effect("records a sync only when it brings something new, whichever field it is", () => {
+    const metricKey = PostMetricKey.make("sa_ig_1:ig_repeat");
+    const synced = {
+      clicks: null,
+      comments: 0,
+      externalPostId: "ig_repeat",
+      impressions: 0,
+      likes: 3,
+      metricKey,
+      platform: "instagram" as const,
+      postId: null,
+      publishedAt: DateTime.makeUnsafe("2026-12-20T10:00:00Z"),
+      saves: 0,
+      shares: 0,
+      socialAccountId: SocialAccountId.make("sa_ig_1"),
+      source: "native" as const,
+      syncedAt: DateTime.makeUnsafe("2026-12-20T11:00:00Z"),
+      views: 0,
+      workspaceId: wsId,
+    };
+    const later = { ...synced, syncedAt: DateTime.makeUnsafe("2026-12-20T12:00:00Z") };
+    const healed = { ...later, impressions: null };
+    const quoted = { ...healed, quotes: 1 };
+    const captioned = { ...quoted, caption: "Northstar opens", permalink: null };
+    const redated = { ...captioned, publishedAt: DateTime.makeUnsafe("2026-12-20T10:00:01Z") };
+
+    return analyticsStory(
+      Story.provide(CurrentActor, system("analytics-sync")),
+      Story.given(PostMetricSnapshot.ref(metricKey), new OrganicPostMetricsRecorded(synced)),
+      Story.when(new RecordOrganicPostMetrics(later)),
+      Story.then(PostMetricSnapshot.ref(metricKey)),
+      ...[healed, quoted, captioned, redated].flatMap((next) => [
+        Story.when(new RecordOrganicPostMetrics(next)),
+        Story.then(PostMetricSnapshot.ref(metricKey), new OrganicPostMetricsRecorded(next)),
+      ]),
+      // The history folded into one event still holds every field.
+      Story.compact(PostMetricSnapshot.ref(metricKey), CompactPostMetricSnapshot),
+      Story.then(PostMetricSnapshot.ref(metricKey), new OrganicPostMetricsRecorded(redated)),
+      Story.when(new RecordOrganicPostMetrics(redated)),
+      Story.then(PostMetricSnapshot.ref(metricKey)),
+    );
+  });
+
   it.effect(
     "forgets organic post metrics, compacts and purges history without seq-1 collision on re-record, and enforces system-only authorization",
     () => {

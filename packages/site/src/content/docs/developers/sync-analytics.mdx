@@ -73,6 +73,9 @@ To run it only when there's something new, subscribe to the `analytics.synced` [
 ## What to expect in the data
 
 - **`null` isn't zero.** It means the network doesn't provide that number. Keep it as `null` in your database.
+- **A number can be older than its row.** When a network refuses part of a request, Peal keeps the last value it read for those numbers, and adds no row when it could read none.
+- **`postId` tells your posts apart.** It holds the ID of the Peal post, and is `null` for a post made outside Peal and for TikTok videos. `caption`, `permalink` and `publishedAt` describe the post on the network. Rows stored before Peal had these fields leave them out.
+- **`quotes` aren't part of `shares` on Threads.** Add the two if you want both. On X, quotes are counted in `shares` and `quotes` is `null`.
 - **`202` means not yet.** If you filter by an account you've just connected, its history may still be loading. `estimatedReadyInSeconds` tells you when to try again.
 - **Paused accounts add no new rows.** They start again when the account is resumed.
 - **Ad rows need `ads:read`.** Without that scope, `paidAds` is empty and `paidAdsIncluded` is `false`.

@@ -1,5 +1,8 @@
 import * as LinkedInCredentials from "@distilled.cloud/linkedin/Credentials";
-import type { CreatePostRequestContent } from "@distilled.cloud/linkedin/linkedin";
+import type {
+  CreatePostRequestContent,
+  FindOrganizationalEntityShareStatisticsByOrganizationalEntityResponseElementsItemTotalShareStatistics,
+} from "@distilled.cloud/linkedin/linkedin";
 import {
   createPost,
   createSocialActionComment,
@@ -13,14 +16,18 @@ import {
 } from "@distilled.cloud/linkedin/linkedin";
 import * as LinkedInRetry from "@distilled.cloud/linkedin/Retry";
 import { splitLinkedInMentions } from "@peal/shared/PostText";
+import * as Array from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as HttpClient from "effect/http/HttpClient";
+import { pipe } from "effect/Function";
+import type * as HttpClient from "effect/http/HttpClient";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import { fetchMediaBytes, uploadBinaryPut } from "./MediaFetch.ts";
 import type {
+  NativePostMetricRow,
+  OrganicMetricField,
   PublishPostInput,
   SocialMediaAttachment,
   SocialPlatformAdapter,
@@ -28,6 +35,7 @@ import type {
 import {
   requireValidOptions,
   SocialAdapterError,
+  readInsightRows,
   runDistilled,
   runPrePublishDistilled,
 } from "./SocialAdapter.ts";
@@ -73,84 +81,172 @@ const linkedInArticle = ({
   };
 };
 
-interface LinkedInShareStats {
-  readonly clicks: number | null;
-  readonly comments: number | null;
-  readonly impressions: number | null;
-  readonly likes: number | null;
-  readonly reach: number | null;
-  readonly shares: number | null;
+const shareUrnPattern = /^urn:li:share:\d+$/u;
+const ugcPostUrnPattern = /^urn:li:ugcPost:\d+$/u;
+const maxUrnsPerStatsRequest = 20;
+
+const linkedInStatsFields = [
+  "clicks",
+  "comments",
+  "impressions",
+  "likes",
+  "reach",
+  "shares",
+] as const satisfies readonly OrganicMetricField[];
+
+type LinkedInShareStats = Readonly<Record<(typeof linkedInStatsFields)[number], number | null>>;
+
+const unreportedShareStats: LinkedInShareStats = {
+  clicks: null,
+  comments: null,
+  impressions: null,
+  likes: null,
+  reach: null,
+  shares: null,
+};
+
+/** The statistics cover "a rolling 12-month window", so an older post is left out whatever it has. */
+const statsWindowMs = 365 * 24 * 60 * 60 * 1000;
+
+const zeroShareStats: LinkedInShareStats = {
+  clicks: 0,
+  comments: 0,
+  impressions: 0,
+  likes: 0,
+  reach: 0,
+  shares: 0,
+};
+
+/** LinkedIn says a like count "can become negative". */
+const countOf = (value: number | undefined): number | null =>
+  value === undefined || !Number.isFinite(value) ? null : Math.max(0, Math.trunc(value));
+
+const toShareStats = (
+  statistics: FindOrganizationalEntityShareStatisticsByOrganizationalEntityResponseElementsItemTotalShareStatistics,
+): LinkedInShareStats => ({
+  clicks: countOf(statistics.clickCount),
+  comments: countOf(statistics.commentCount),
+  impressions: countOf(statistics.impressionCount),
+  likes: countOf(statistics.likeCount),
+  reach: countOf(statistics.uniqueImpressionsCount),
+  shares: countOf(statistics.shareCount),
+});
+
+interface PostStatsReading {
+  readonly failedMetricFields: readonly OrganicMetricField[];
+  /** `null` when the answer has nothing about the post. */
+  readonly stats: LinkedInShareStats | null;
 }
 
-const fetchOrgShareStatsByUrn = (
-  credentials: ReturnType<typeof LinkedInCredentials.fromAccessToken>,
-  httpClient: HttpClient.HttpClient,
-  externalAccountId: string,
-): Effect.Effect<ReadonlyMap<string, LinkedInShareStats>> =>
-  Effect.gen(function* () {
-    const statsByUrn = new Map<string, LinkedInShareStats>();
-    if (!externalAccountId.startsWith("urn:li:organization:")) {
-      return statsByUrn;
-    }
-
-    const statsRes = yield* findOrganizationalEntityShareStatisticsByOrganizationalEntity({
-      organizationalEntity: externalAccountId,
-    }).pipe(
-      Effect.provide(credentials),
-      Effect.provideService(HttpClient.HttpClient, httpClient),
-      Effect.orElseSucceed(() => ({ elements: [] })),
+/**
+ * The statistics of a page's posts, by URN. LinkedIn takes `shares` or `ugcPosts` in a request, not
+ * both. With neither it answers for the page as a whole, and says nothing about any post.
+ */
+const readPostStats = ({
+  credentials,
+  httpClient,
+  organizationUrn,
+  postUrns,
+}: {
+  readonly credentials: ReturnType<typeof LinkedInCredentials.fromAccessToken>;
+  readonly httpClient: HttpClient.HttpClient;
+  readonly organizationUrn: string;
+  readonly postUrns: readonly string[];
+}): Effect.Effect<ReadonlyMap<string, PostStatsReading>, SocialAdapterError> => {
+  const batchesOf = (pattern: RegExp) =>
+    pipe(
+      postUrns,
+      Array.filter((urn) => pattern.test(urn)),
+      Array.chunksOf(maxUrnsPerStatsRequest),
     );
+  const batches = [
+    ...batchesOf(shareUrnPattern).map((urns) => ({ filter: { shares: urns }, urns })),
+    ...batchesOf(ugcPostUrnPattern).map((urns) => ({ filter: { ugcPosts: urns }, urns })),
+  ];
 
-    for (const el of statsRes.elements ?? []) {
-      const key = el.ugcPost ?? el.share;
-      const stats = el.totalShareStatistics;
-      if (key !== undefined && stats !== undefined) {
-        statsByUrn.set(key, {
-          clicks: stats.clickCount ?? null,
-          comments: stats.commentCount ?? null,
-          impressions: stats.impressionCount ?? null,
-          likes: stats.likeCount ?? null,
-          reach: stats.uniqueImpressionsCount ?? null,
-          shares: stats.shareCount ?? null,
-        });
-      }
-    }
+  const readBatch = Effect.fnUntraced(function* ({ filter, urns }: (typeof batches)[number]) {
+    const { failedMetricFields, rows } = yield* readInsightRows({
+      credentials,
+      httpClient,
+      metricFields: linkedInStatsFields,
+      platform: "linkedin",
+      request: Effect.map(
+        findOrganizationalEntityShareStatisticsByOrganizationalEntity({
+          organizationalEntity: organizationUrn,
+          ...filter,
+        }),
+        ({ elements }) => elements ?? [],
+      ),
+    });
 
-    return statsByUrn;
+    return urns.map((urn): readonly [string, PostStatsReading] => {
+      const statistics = rows.find((row) => (row.share ?? row.ugcPost) === urn);
+
+      return [
+        urn,
+        {
+          failedMetricFields,
+          stats:
+            statistics === undefined ? null : toShareStats(statistics.totalShareStatistics ?? {}),
+        },
+      ];
+    });
   });
 
-const toLinkedInNativePost = (
-  post: { readonly id?: string | undefined; readonly publishedAt?: number | undefined },
-  statsByUrn: ReadonlyMap<string, LinkedInShareStats>,
-  fallbackPublishedAtIso: string,
-) => {
-  const id = post.id;
-  if (id === undefined || id.length === 0) {
-    return [];
-  }
+  return Effect.forEach(batches, readBatch, { concurrency: 2 }).pipe(
+    Effect.map((readings) => new Map(readings.flat())),
+  );
+};
 
-  const stats = statsByUrn.get(id);
+/** Undoes `linkedInCommentary`, so a caption reads as it does on LinkedIn. */
+const plainLinkedInText = (commentary: string): string =>
+  commentary
+    .replace(/\{hashtag\|\\?#\|([^}]*)\}/gu, "#$1")
+    .replace(/@\[((?:\\.|[^\]\\])*)\]\([^)]*\)/gu, "@$1")
+    .replace(/\\([|{}@[\]()<>\\*_~#])/gu, "$1");
 
-  return [
-    {
-      clicks: stats?.clicks ?? null,
-      comments: stats?.comments ?? null,
-      externalPostId: id,
-      impressions: stats?.impressions ?? null,
-      likes: stats?.likes ?? null,
-      permalink: `https://www.linkedin.com/feed/update/${id}`,
-      platform: "linkedin" as const,
-      publishedAtIso:
-        post.publishedAt !== undefined
-          ? DateTime.formatIso(DateTime.makeUnsafe(post.publishedAt))
-          : fallbackPublishedAtIso,
-      reach: stats?.reach ?? null,
-      saves: null,
-      shares: stats?.shares ?? null,
-      source: "native" as const,
-      views: null,
-    },
-  ];
+/** "Shares that are not returned can be assumed to have counts of 0 for all statistics." */
+const omittedStatsOf = (
+  { failedMetricFields }: PostStatsReading,
+  { nowMs, publishedAt }: { readonly nowMs: number; readonly publishedAt: number | undefined },
+): LinkedInShareStats =>
+  Array.isReadonlyArrayEmpty(failedMetricFields) &&
+  publishedAt !== undefined &&
+  nowMs - publishedAt < statsWindowMs
+    ? zeroShareStats
+    : unreportedShareStats;
+
+const toLinkedInNativePost = ({
+  nowMs,
+  post,
+  statsByUrn,
+}: {
+  readonly nowMs: number;
+  readonly post: {
+    readonly commentary?: string | undefined;
+    readonly id: string;
+    readonly publishedAt?: number | undefined;
+  };
+  readonly statsByUrn: ReadonlyMap<string, PostStatsReading>;
+}): NativePostMetricRow => {
+  const reading = statsByUrn.get(post.id) ?? null;
+  const stats =
+    reading === null
+      ? unreportedShareStats
+      : (reading.stats ?? omittedStatsOf(reading, { nowMs, publishedAt: post.publishedAt }));
+
+  return {
+    ...stats,
+    caption: post.commentary === undefined ? null : plainLinkedInText(post.commentary),
+    externalPostId: post.id,
+    failedMetricFields: reading?.failedMetricFields ?? [],
+    permalink: `https://www.linkedin.com/feed/update/${post.id}`,
+    platform: "linkedin",
+    publishedAtIso: DateTime.formatIso(DateTime.makeUnsafe(post.publishedAt ?? nowMs)),
+    saves: null,
+    source: "native",
+    views: null,
+  };
 };
 
 /**
@@ -194,17 +290,20 @@ export const makeLinkedInAdapter = (
         }),
       );
 
-      const statsByUrn = yield* fetchOrgShareStatsByUrn(
-        credentialsLayer,
+      const posts = pipe(
+        response.elements ?? [],
+        Array.map(({ commentary, id = "", publishedAt }) => ({ commentary, id, publishedAt })),
+        Array.filter(({ id }) => id.length > 0),
+      );
+      const statsByUrn = yield* readPostStats({
+        credentials: credentialsLayer,
         httpClient,
-        credentials.externalAccountId,
-      );
+        organizationUrn: credentials.externalAccountId,
+        postUrns: posts.map(({ id }) => id),
+      });
       const nowMs = yield* Clock.currentTimeMillis;
-      const fallbackPublishedAtIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
 
-      return (response.elements ?? []).flatMap((post) =>
-        toLinkedInNativePost(post, statsByUrn, fallbackPublishedAtIso),
-      );
+      return posts.map((post) => toLinkedInNativePost({ nowMs, post, statsByUrn }));
     }),
 
     platform: "linkedin",

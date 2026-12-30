@@ -1245,16 +1245,17 @@ const applyAnalyticsViewData = (
       const lookupId = row.postId ?? id;
 
       return {
-        comments: row.comments,
-        impressions: row.impressions,
-        likes: row.likes,
+        comments: row.comments ?? 0,
+        impressions: row.impressions ?? 0,
+        likes: row.likes ?? 0,
+        metricKey: id,
         origin: row.source,
         platform: row.platform,
         postId: lookupId,
         postTitle: postTitleById.get(lookupId) ?? lookupId,
         publishedDate: "Synced",
-        shares: row.shares,
-        views: row.views,
+        shares: row.shares ?? 0,
+        views: row.views ?? 0,
       };
     },
   );

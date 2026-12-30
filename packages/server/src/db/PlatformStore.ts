@@ -284,6 +284,12 @@ export interface PlatformStoreShape {
     workspaceId: string,
     sessionId: string,
   ) => Effect.Effect<Option.Option<ConnectSessionRecord>, PlatformStoreError>;
+  /** The newest stored numbers of each of these posts. A post with none is left out. */
+  readonly getLatestOrganicPostSnapshotsByKeys: (input: {
+    readonly connectionId: string;
+    readonly platformPostIds: readonly string[];
+    readonly workspaceId: string;
+  }) => Effect.Effect<readonly AnalyticsSnapshotRecord[], PlatformStoreError>;
   readonly getProfile: (
     workspaceId: string,
     profileId: string,
@@ -1451,6 +1457,31 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
       });
     });
 
+  const getLatestOrganicPostSnapshotsByKeys: PlatformStoreShape["getLatestOrganicPostSnapshotsByKeys"] =
+    Effect.fn(function* (input) {
+      const wanted = new Set(input.platformPostIds);
+      const { rows } = yield* Ref.get(analyticsRef);
+      const latestByPostId = new Map<string, AnalyticsSnapshotRecord>();
+      for (const row of rows) {
+        const platformPostId =
+          row.workspaceId === input.workspaceId &&
+          row.scope === "organic_post" &&
+          row.connectionId === input.connectionId
+            ? extractPlatformPostId(row.payloadJson)
+            : null;
+        if (platformPostId === null || !wanted.has(platformPostId)) {
+          continue;
+        }
+
+        const latest = latestByPostId.get(platformPostId);
+        if (latest === undefined || row.syncedAt >= latest.syncedAt) {
+          latestByPostId.set(platformPostId, row);
+        }
+      }
+
+      return Array.from(latestByPostId.values());
+    });
+
   const pruneAnalyticsSnapshots: PlatformStoreShape["pruneAnalyticsSnapshots"] = Effect.fn(
     function* (nowMs) {
       const cutoffs = {
@@ -2157,6 +2188,7 @@ export const makeMemoryPlatformStore: Effect.Effect<PlatformStoreShape> = Effect
     getAdChangeSheet,
     getBackfillJob,
     getConnectSession,
+    getLatestOrganicPostSnapshotsByKeys,
     getProfile,
     getProfileByExternalId,
     getUploadSession,
@@ -2588,6 +2620,28 @@ export const makePostgresPlatformStore = (
           RETURNING delta_seq
         )
         SELECT count(*)::int AS deleted_count FROM deleted
+      `,
+    });
+
+    const findLatestOrganicPostSnapshots = SqlSchema.findAll({
+      Request: Schema.Struct({
+        connectionId: Schema.String,
+        platformPostIdsJson: Schema.String,
+        workspaceId: Schema.String,
+      }),
+      Result: AnalyticsSnapshotRowSchema,
+      execute: (request) => sql`
+        SELECT DISTINCT ON (payload_json::jsonb ->> 'platformPostId')
+               delta_seq, workspace_id, scope, profile_id, connection_id, ad_account_id,
+               platform_or_network, entity_key, payload_json, synced_at
+        FROM peal_analytics_snapshots
+        WHERE workspace_id = ${request.workspaceId}
+          AND scope = 'organic_post'
+          AND connection_id = ${request.connectionId}
+          AND payload_json::jsonb ->> 'platformPostId' IN (
+            SELECT jsonb_array_elements_text(${request.platformPostIdsJson}::jsonb)
+          )
+        ORDER BY payload_json::jsonb ->> 'platformPostId', synced_at DESC, delta_seq DESC
       `,
     });
 
@@ -3212,6 +3266,15 @@ export const makePostgresPlatformStore = (
         );
 
         return Option.map(found, (row) => mapConnectSessionRow(row, nowMs));
+      }),
+      getLatestOrganicPostSnapshotsByKeys: Effect.fn(function* (input) {
+        const rows = yield* findLatestOrganicPostSnapshots({
+          connectionId: input.connectionId,
+          platformPostIdsJson: encodeStringArray(input.platformPostIds),
+          workspaceId: input.workspaceId,
+        }).pipe(Effect.mapError(mapError));
+
+        return rows.map(mapAnalyticsSnapshotRow);
       }),
       getProfile: Effect.fn(function* (workspaceId, profileId) {
         const found = yield* findProfileById({ id: profileId, workspaceId }).pipe(
