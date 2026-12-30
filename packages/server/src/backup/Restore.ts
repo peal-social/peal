@@ -103,22 +103,17 @@ const runChildChecked = (input: {
     }),
   );
 
-const downloadAndDecryptBackup = (input: {
+export const downloadVerifiedParts = (input: {
   readonly backupId: string;
+  readonly domainAgePath: string;
+  readonly dumpAgePath: string;
   readonly encryptionKey: Redacted.Redacted<string>;
   readonly store: BackupStoreShape;
-  readonly tmpDir: string;
 }): Effect.Effect<
-  {
-    readonly domainCopyPath: string;
-    readonly dumpPath: string;
-    readonly manifest: BackupManifest;
-  },
-  BackupError,
-  FileSystem.FileSystem | Path.Path
+  { readonly encryptedManifest: Uint8Array; readonly manifest: BackupManifest },
+  BackupError
 > =>
   Effect.gen(function* () {
-    const pathApi = yield* Path.Path;
     const keys = backupObjectKeys(input.backupId);
 
     const encryptedManifest = yield* input.store
@@ -137,13 +132,8 @@ const downloadAndDecryptBackup = (input: {
       });
     }
 
-    const dumpAgePath = pathApi.join(input.tmpDir, "database.dump.age");
-    const domainAgePath = pathApi.join(input.tmpDir, "domain-objects.copy.age");
-    const dumpPath = pathApi.join(input.tmpDir, "database.dump");
-    const domainCopyPath = pathApi.join(input.tmpDir, "domain-objects.copy");
-
     const downloadedDump = yield* input.store
-      .downloadToFile(keys.database, dumpAgePath)
+      .downloadToFile(keys.database, input.dumpAgePath)
       .pipe(Effect.mapError((cause) => new BackupError({ reason: cause.reason })));
 
     if (
@@ -156,7 +146,7 @@ const downloadAndDecryptBackup = (input: {
     }
 
     const downloadedDomain = yield* input.store
-      .downloadToFile(keys.domainObjects, domainAgePath)
+      .downloadToFile(keys.domainObjects, input.domainAgePath)
       .pipe(Effect.mapError((cause) => new BackupError({ reason: cause.reason })));
 
     if (
@@ -167,6 +157,38 @@ const downloadAndDecryptBackup = (input: {
         reason: `Domain-objects backup part integrity mismatch for ${input.backupId}.`,
       });
     }
+
+    return { encryptedManifest, manifest };
+  });
+
+const downloadAndDecryptBackup = (input: {
+  readonly backupId: string;
+  readonly encryptionKey: Redacted.Redacted<string>;
+  readonly store: BackupStoreShape;
+  readonly tmpDir: string;
+}): Effect.Effect<
+  {
+    readonly domainCopyPath: string;
+    readonly dumpPath: string;
+    readonly manifest: BackupManifest;
+  },
+  BackupError,
+  FileSystem.FileSystem | Path.Path
+> =>
+  Effect.gen(function* () {
+    const pathApi = yield* Path.Path;
+    const dumpAgePath = pathApi.join(input.tmpDir, "database.dump.age");
+    const domainAgePath = pathApi.join(input.tmpDir, "domain-objects.copy.age");
+    const dumpPath = pathApi.join(input.tmpDir, "database.dump");
+    const domainCopyPath = pathApi.join(input.tmpDir, "domain-objects.copy");
+
+    const { manifest } = yield* downloadVerifiedParts({
+      backupId: input.backupId,
+      domainAgePath,
+      dumpAgePath,
+      encryptionKey: input.encryptionKey,
+      store: input.store,
+    });
 
     // Decrypt completely to disk before passing anything to pg_restore or psql.
     yield* decryptFileVerified({

@@ -909,7 +909,16 @@ jobs:
           docker run "${backup_run_args[@]}" peal-backup-ci-smoke list
           docker run "${backup_run_args[@]}" peal-backup-ci-smoke health
           docker run "${backup_run_args[@]}" peal-backup-ci-smoke drill
-          echo "Backup sidecar hardened image build + once + list + health + drill passed."
+
+          # The offline drill gets the key and the downloaded files, and nothing else.
+          backup_id="$(docker run "${backup_run_args[@]}" peal-backup-ci-smoke list | awk 'NR == 1 { print $1 }')"
+          docker run "${backup_run_args[@]}" peal-backup-ci-smoke download --backup "$backup_id" --into /work/offline
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --memory 1g --cpus 1 --pids-limit 128 \
+            --tmpfs /tmp:size=64m -v /work -v peal-ci-backup-work:/backup:ro \
+            -e "PEAL_BACKUP_ENCRYPTION_KEY=${backup_key}" \
+            peal-backup-ci-smoke drill --from /backup/offline
+          echo "Backup sidecar hardened image build + once + list + health + drill + offline drill passed."
 
       - name: Tear down 2-container Compose stack
         if: always()
