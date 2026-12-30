@@ -57,6 +57,11 @@ const createCompleteDistFixture = (root: string): void => {
   );
   writeFile(root, "index.html", htmlPage("Peal", "/"));
   writeFile(root, "pricing/index.html", htmlPage("Pricing", "/pricing"));
+  writeFile(
+    root,
+    "enterprise/index.html",
+    htmlPage("Enterprise", "/enterprise")
+  );
   writeFile(root, "changelog/index.html", htmlPage("Changelog", "/changelog"));
   writeFile(root, "blog/index.html", htmlPage("Blog", "/blog"));
   writeFile(root, "legal/index.html", htmlPage("Legal", "/legal"));

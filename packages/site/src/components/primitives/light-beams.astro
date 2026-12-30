@@ -1,0 +1,49 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import type { BeamScene } from "../../lib/light-beams.ts";
+
+export interface Props {
+  class?: string;
+  scene: BeamScene;
+}
+
+const { class: className, scene } = Astro.props;
+---
+
+<!-- Peal's yellow, lavender, and blue as light through ribbed glass. Decoration only. -->
+<peal-light-beams
+  aria-hidden="true"
+  data-scene={scene}
+  class={cn("pointer-events-none absolute block", className)}
+>
+  <canvas class="block h-full w-full"></canvas>
+</peal-light-beams>
+
+<script>
+  import { parseBeamScene, runBeams } from "../../lib/light-beams.ts";
+
+  class PealLightBeams extends HTMLElement {
+    private controller: AbortController | null = null;
+
+    connectedCallback(): void {
+      this.controller?.abort();
+      this.controller = new AbortController();
+      const canvas = this.querySelector("canvas");
+
+      if (canvas !== null) {
+        const scene = parseBeamScene(this.dataset["scene"]);
+        runBeams(canvas, scene, this.controller.signal);
+      }
+    }
+
+    disconnectedCallback(): void {
+      this.controller?.abort();
+      this.controller = null;
+    }
+  }
+
+  if (customElements.get("peal-light-beams") === undefined) {
+    customElements.define("peal-light-beams", PealLightBeams);
+  }
+</script>

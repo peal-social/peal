@@ -1,0 +1,188 @@
+---
+import { enterpriseSteps } from "../../lib/enterprise-data.ts";
+import SectionFrame from "./section-frame.astro";
+
+const lastStep = enterpriseSteps.length - 1;
+---
+
+<!-- One step is lit at a time. Below 1024px, and without motion, every step can be read at once. -->
+<SectionFrame
+  wide
+  innerClass="px-6 py-16 max-lg:py-32 lg:px-16 lg:pt-[88px] lg:pb-[87px]"
+>
+  <ol data-steps class="grid lg:h-[134px] lg:grid-cols-4 lg:gap-x-1">
+    {enterpriseSteps.map(({ text, title }, index) => (
+      <li
+        data-step
+        data-active={index === 0 ? "true" : "false"}
+        class="step relative pb-10 pl-8 last:pb-0 lg:-my-4 lg:py-4 lg:pl-0"
+      >
+        <h3 class="title text-[16px] leading-6 font-medium lg:pb-6">
+          <button
+            type="button"
+            aria-pressed={index === 0 ? "true" : "false"}
+            class="text-foreground cursor-pointer text-left"
+          >
+            {title}
+          </button>
+        </h3>
+        <div
+          aria-hidden="true"
+          class="absolute top-4 -bottom-1 left-[5px] w-0.5 lg:relative lg:inset-auto lg:flex lg:h-3 lg:w-full lg:items-center"
+        >
+          <span
+            class:list={[
+              "relative block h-full w-full lg:h-1.5",
+              index === lastStep && "fade",
+            ]}
+          >
+            <span class="absolute inset-0 rounded-full bg-[#f4f4f5] opacity-20"></span>
+            <span class="fill absolute inset-0 rounded-full bg-[#f4f4f5]"></span>
+          </span>
+          <span class="dot absolute -top-2.5 -left-[5px] size-3 rounded-full lg:top-0 lg:left-0"></span>
+        </div>
+        <p class="text text-muted-foreground pt-1 text-[14px] leading-[21px] lg:max-w-[276px] lg:pt-8 lg:pr-6">
+          {text}
+        </p>
+      </li>
+    ))}
+  </ol>
+</SectionFrame>
+
+<style>
+  .fade {
+    mask-image: linear-gradient(to right, #000 40%, transparent);
+  }
+
+  .dot {
+    background-color: var(--art-panel);
+    box-shadow: 0 0 0 2px #8f8f92;
+    transition: transform 300ms;
+  }
+
+  .fill {
+    box-shadow: 0 0 12px 1px #f4f4f5;
+  }
+
+  .step[data-active="false"] .fill {
+    display: none;
+  }
+
+  .step[data-active="true"] .dot {
+    background-color: #f4f4f5;
+    box-shadow: 0 0 0 2px #f4f4f5;
+    transform: scale(1.5);
+  }
+
+  .title,
+  .text {
+    transition:
+      opacity 500ms,
+      transform 500ms;
+  }
+
+  .step[data-active="false"] .title {
+    opacity: 0.55;
+  }
+
+  .step[data-active="false"]:hover .title {
+    opacity: 0.8;
+  }
+
+  @media (max-width: 1023px) {
+    .fade {
+      mask-image: linear-gradient(#000 40%, transparent);
+    }
+
+    .step[data-active="false"] .text {
+      opacity: 0.8;
+    }
+  }
+
+  @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+    .step[data-active="false"] .text {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+
+    .step[data-active="true"] .fill {
+      animation: step-fill 2.2s linear both;
+    }
+  }
+
+  @media (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
+    .step[data-active="true"] .fill {
+      animation: step-fill-down 2.2s linear both;
+    }
+  }
+
+  @keyframes step-fill {
+    from {
+      clip-path: inset(-16px 100% -16px -16px);
+    }
+
+    to {
+      clip-path: inset(-16px -16px -16px -16px);
+    }
+  }
+
+  @keyframes step-fill-down {
+    from {
+      clip-path: inset(-16px -16px 100% -16px);
+    }
+
+    to {
+      clip-path: inset(-16px -16px -16px -16px);
+    }
+  }
+</style>
+
+<script>
+  const STEP_MS = 2600;
+
+  const wireSteps = (list: HTMLElement): void => {
+    const steps = [...list.querySelectorAll<HTMLElement>("[data-step]")];
+    let active = 0;
+    let visible = false;
+
+    const show = (next: number): void => {
+      active = next;
+
+      for (const [index, step] of steps.entries()) {
+        const isActive = String(index === next);
+
+        step.dataset["active"] = isActive;
+        step.querySelector("button")?.setAttribute("aria-pressed", isActive);
+      }
+    };
+
+    for (const [index, step] of steps.entries()) {
+      const select = (): void => {
+        show(index);
+      };
+
+      step.addEventListener("pointerenter", select);
+      step.addEventListener("focusin", select);
+      step.addEventListener("click", select);
+    }
+
+    new IntersectionObserver((entries) => {
+      visible = entries.some((entry) => entry.isIntersecting);
+    }).observe(list);
+
+    if (globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return;
+    }
+
+    // Pointing at a step, or moving focus to it, keeps it open.
+    globalThis.setInterval(() => {
+      if (visible && !list.matches(":hover, :focus-within")) {
+        show((active + 1) % steps.length);
+      }
+    }, STEP_MS);
+  };
+
+  for (const list of document.querySelectorAll<HTMLElement>("[data-steps]")) {
+    wireSteps(list);
+  }
+</script>

@@ -3,7 +3,10 @@ import type { MarketingPricingCard } from "@peal/ui/marketing";
 import { marketingPricingCards } from "@peal/ui/marketing";
 import { cn } from "@peal/ui/tokens";
 
+import { enterprisePlan } from "../../lib/marketing-data.ts";
 import ButtonLink from "../primitives/button-link.astro";
+import CheckMark from "../primitives/check-mark.astro";
+import TextLink from "../primitives/text-link.astro";
 
 export interface Props {
   cards?: readonly MarketingPricingCard[];
@@ -21,7 +24,7 @@ const plans = cards
   }));
 ---
 
-<!-- Four plans side by side, stacked below 1024px. The line under the prices runs across the window. -->
+<!-- Five plans side by side, stacked below 1024px. The line under the prices runs across the window. -->
 <section
   id={id}
   data-analytics-placement="plans"
@@ -31,7 +34,7 @@ const plans = cards
     aria-hidden="true"
     class="bg-border absolute inset-x-0 top-32 z-[1] hidden h-px lg:block"
   ></div>
-  <div class="max-w-rail mx-auto grid lg:grid-cols-4">
+  <div class="max-w-rail mx-auto grid lg:grid-cols-5">
     {plans.map((plan) => (
       <div
         data-pricing-card={plan.tier}
@@ -40,7 +43,7 @@ const plans = cards
           plan.first && "bg-card xl:shadow-[inset_1px_0_0_var(--rail-line)]"
         )}
       >
-        <div class="flex h-32 flex-col gap-1 px-6 py-8 lg:h-[130px] lg:px-8 xl:px-10">
+        <div class="flex h-32 flex-col gap-1 px-6 py-8 lg:h-[130px] lg:px-5 xl:px-8">
           <h2 class="text-foreground text-[24px] leading-[30px] font-medium tracking-[-0.23px]">
             {plan.name}
           </h2>
@@ -52,7 +55,7 @@ const plans = cards
             {plan.monthlyPriceUsdCents > 0 && <span>excl. tax</span>}
           </p>
         </div>
-        <div class="flex flex-col gap-10 px-6 pb-8 lg:px-8 lg:pt-8 lg:pb-[31px] xl:px-10">
+        <div class="flex flex-col gap-10 px-6 pb-8 lg:px-5 lg:pt-8 lg:pb-[31px] xl:px-8">
           <ButtonLink
             href={plan.ctaHref}
             variant={plan.first ? "primary" : "secondary"}
@@ -74,28 +77,7 @@ const plans = cards
               )}
               {plan.planItems.map((item) => (
                 <li class="flex items-start gap-2">
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 15 15"
-                    width="15"
-                    height="15"
-                    class="mt-1 shrink-0"
-                  >
-                    <circle
-                      cx="7.5"
-                      cy="7.5"
-                      r="7.5"
-                      fill="currentColor"
-                    ></circle>
-                    <path
-                      d="m4.6 7.8 2 2 3.8-4.4"
-                      fill="none"
-                      stroke="#fff"
-                      stroke-width="1.5"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    ></path>
-                  </svg>
+                  <CheckMark />
                   <span>{item}</span>
                 </li>
               ))}
@@ -104,5 +86,44 @@ const plans = cards
         </div>
       </div>
     ))}
+    <div
+      data-pricing-card="enterprise"
+      class="border-border border-t lg:border-t-0"
+    >
+      <div class="flex h-32 flex-col gap-1 px-6 py-8 lg:h-[130px] lg:px-5 xl:px-8">
+        <h2 class="text-foreground text-[24px] leading-[30px] font-medium tracking-[-0.23px]">
+          {enterprisePlan.name}
+        </h2>
+        <p class="text-muted-foreground flex h-[30px] items-end pb-[3px] text-[14px] leading-[21px] font-medium">
+          {enterprisePlan.priceLabel}
+        </p>
+      </div>
+      <div class="flex flex-col gap-10 px-6 pb-8 lg:px-5 lg:pt-8 lg:pb-[31px] xl:px-8">
+        <ButtonLink
+          href={enterprisePlan.contactHref}
+          variant="secondary"
+          class="shadow-card w-full text-[14px]"
+        >
+          {enterprisePlan.contactLabel}
+        </ButtonLink>
+        <div class="text-foreground flex flex-col gap-6 text-[14px] leading-[21px] font-medium">
+          <p class="text-[16px] leading-6">{enterprisePlan.badge}</p>
+          <ul class="flex flex-col gap-3">
+            <li>Everything in Scale. Ask us about:</li>
+            {enterprisePlan.topics.map((topic) => (
+              <li class="flex items-start gap-2">
+                <CheckMark />
+                <span>{topic}</span>
+              </li>
+            ))}
+            <li>
+              <TextLink href="/enterprise" class="text-[14px]">
+                Peal for Enterprise
+              </TextLink>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
   </div>
 </section>

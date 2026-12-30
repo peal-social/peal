@@ -53,6 +53,8 @@ export interface Props {
   surface?: "subtle" | "white" | undefined;
   /** Lets the reader's theme choice apply. Only the docs have a dark theme. */
   themed?: boolean | undefined;
+  /** A page that is always dark. Only the enterprise page is. */
+  tone?: "dark" | undefined;
   title: string;
 }
 
@@ -74,6 +76,7 @@ const {
   rails = true,
   surface = "subtle",
   themed = false,
+  tone,
   title,
 } = Astro.props;
 
@@ -110,6 +113,9 @@ const resolveOgImageType = (imageUrl: string): string => {
   return "image/png";
 };
 
+const lightThemeColor = surface === "white" ? "#ffffff" : "#fafafa";
+const themeColor = tone === "dark" ? "#111111" : lightThemeColor;
+
 const pageTitle = resolvePageTitle();
 const resolvedOgImage = new URL(ogImage, siteOrigin).href;
 const resolvedOgImageAlt = ogImageAlt ?? pageTitle;
@@ -144,11 +150,17 @@ const jsonLdScript = effectiveNoindex
 ---
 
 <!doctype html>
-<html lang="en" data-page-status={pageStatus} data-page-surface={surface}>
+<html
+  lang="en"
+  class={tone}
+  data-page-status={pageStatus}
+  data-page-surface={surface}
+  data-page-tone={tone}
+>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content={surface === "white" ? "#ffffff" : "#fafafa"} />
+    <meta name="theme-color" content={themeColor} />
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
     {effectiveNoindex ? (

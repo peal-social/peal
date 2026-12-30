@@ -335,6 +335,14 @@ export const GET: APIRoute = async () => {
       title: "Pricing",
     },
     {
+      description:
+        "Single sign-on, directory sync, roles, the audit log, and self-hosting.",
+      href: "/enterprise",
+      keywords: ["enterprise", "sso", "saml", "scim", "audit", "security"],
+      section: "site",
+      title: "Enterprise",
+    },
+    {
       description: "Legal notice, privacy, terms, cookies, and security.",
       href: "/legal",
       keywords: ["legal", "privacy", "terms", "cookies", "security", "agpl"],

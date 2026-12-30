@@ -27,7 +27,6 @@ export const demoHref = "https://app.peal.social/demo";
 export const gitHubHref = "https://github.com/peal-social/peal";
 export const discordHref = "https://discord.gg/VBZ5pPT9ss";
 export const statusHref = "https://status.peal.social";
-export const mcpEndpoint = "https://api.peal.social/api/mcp";
 
 export const discussionsLink: NavItem = {
   external: true,
@@ -144,7 +143,7 @@ export const navMenus: readonly NavMenu[] = [
 ];
 
 export const navLinks: readonly NavItem[] = [
-  { href: "/docs/self-hosting", label: "Self-hosting" },
+  { href: "/enterprise", label: "Enterprise" },
   { href: "/pricing", label: "Pricing" },
   { href: "/docs", label: "Documentation" },
 ];

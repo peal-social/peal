@@ -2,8 +2,8 @@
 import type { PealIconName } from "@peal/ui/tokens";
 
 import Icon from "../primitives/icon.astro";
+import LightBeams from "../primitives/light-beams.astro";
 import TextLink from "../primitives/text-link.astro";
-import ApprovalBackdrop from "../showcase/approval-backdrop.astro";
 import ApprovalWindow from "../showcase/approval-window.astro";
 import SectionFrame from "./section-frame.astro";
 import SplitHeading from "./split-heading.astro";
@@ -18,7 +18,7 @@ const links: readonly {
     href: "/docs/guides/ads",
     icon: "shieldCheck",
     label: "Ad approvals",
-    tile: "bg-[linear-gradient(#f0a182,#dd6b45)]",
+    tile: "bg-[linear-gradient(#b9a6ff,#9278f5)]",
   },
   {
     href: "/docs/mcp",
@@ -50,7 +50,7 @@ const links: readonly {
   </SplitHeading>
   <div class="border-border border-y px-2 py-[9px]">
     <div class="relative h-[622px] overflow-hidden rounded-[8px]">
-      <ApprovalBackdrop />
+      <LightBeams scene="backdrop" class="inset-0" />
       <ApprovalWindow />
       <div
         aria-hidden="true"

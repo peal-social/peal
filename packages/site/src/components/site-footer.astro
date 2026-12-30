@@ -1,5 +1,7 @@
 ---
 import { hasReleases } from "../lib/releases.ts";
+import FooterPolicies from "./footer-policies.astro";
+import FooterWordmark from "./footer-wordmark.astro";
 import NavLink from "./header/nav-link.astro";
 import type { NavItem } from "./header/navigation.ts";
 import {
@@ -7,247 +9,145 @@ import {
   discordHref,
   discussionsLink,
   gitHubHref,
-  mcpEndpoint,
+  logInHref,
   statusHref,
   supportLink,
 } from "./header/navigation.ts";
-import PealMark from "./peal-mark.astro";
-import BrandLogo from "./primitives/brand-logo.astro";
-import CopyButton from "./primitives/copy-button.astro";
+import LightBeams from "./primitives/light-beams.astro";
 
 interface FooterColumn {
-  /** Adds the button that reopens the analytics question. */
-  readonly analyticsSettings?: boolean;
   readonly heading: string;
+  /** Adds the button that reopens the analytics question, and the policies menu. */
+  readonly legal?: boolean;
   readonly links: readonly NavItem[];
 }
 
-const rows: readonly (readonly FooterColumn[])[] = [
-  [
-    {
-      heading: "Publish",
-      links: [
-        {
-          href: "/docs/guides/write-and-schedule",
-          label: "Write and schedule",
-        },
-        {
-          href: "/docs/guides/review-and-approval",
-          label: "Review and approval",
-        },
-        { href: "/docs/guides/media", label: "Media library" },
-        { href: "/docs/guides/connect-accounts", label: "Connect accounts" },
-        { href: "/docs/platforms", label: "Platform limits" },
-        { external: true, href: demoHref, label: "View demo" },
-      ],
-    },
-    {
-      heading: "Ads and analytics",
-      links: [
-        { href: "/docs/guides/ads", label: "Ad approvals" },
-        { href: "/docs/platforms/meta-ads", label: "Meta Ads" },
-        { href: "/docs/platforms/google-ads", label: "Google Ads" },
-        { href: "/docs/guides/analytics", label: "Post results" },
-        { href: "/docs/developers/sync-analytics", label: "Sync analytics" },
-      ],
-    },
-    {
-      heading: "Agents",
-      links: [
-        { href: "/docs/agent-quickstart", label: "Agent quickstart" },
-        { href: "/docs/mcp", label: "MCP server" },
-        { href: "/docs/agents/tools", label: "Agent tools" },
-        { href: "/docs/agents/permissions", label: "Permissions" },
-        { href: "/docs/agents/skill", label: "SKILL.md" },
-        { href: "/llms.txt", label: "llms.txt" },
-      ],
-    },
-    {
-      heading: "Developers",
-      links: [
-        { href: "/docs/sdk-and-api", label: "API and SDKs" },
-        { href: "/docs/api-reference", label: "API reference" },
-        { href: "/docs/developers/typescript", label: "TypeScript" },
-        { href: "/docs/developers/python", label: "Python" },
-        { href: "/docs/developers/cli", label: "Command line" },
-        { href: "/docs/developers/webhooks", label: "Webhooks" },
-      ],
-    },
-  ],
-  [
-    {
-      heading: "Peal",
-      links: [
-        { href: "/pricing", label: "Pricing" },
-        { href: "/docs/self-hosting", label: "Self-hosting" },
-        { href: "/docs", label: "Documentation" },
-        discussionsLink,
-        supportLink,
-      ],
-    },
-    {
-      heading: "Explore",
-      links: [
-        { href: "/blog", label: "Blog" },
-        { href: "/blog/rss.xml", label: "Blog RSS" },
-        { href: "/docs/quickstart", label: "Quickstart" },
-        { href: "/docs/platforms", label: "Platforms" },
-        ...(hasReleases
-          ? [
-              { href: "/changelog", label: "Changelog" },
-              { href: "/changelog/feed.json", label: "JSON Feed" },
-            ]
-          : []),
-      ],
-    },
-    {
-      heading: "Legal",
-      links: [
-        { href: "/legal", label: "Legal hub" },
-        { href: "/legal/legal-notice", label: "Legal notice" },
-        { href: "/legal/terms-of-service", label: "Terms" },
-        {
-          href: "/legal/terms-of-service#cancellation",
-          label: "Cancel subscription",
-        },
-        { href: "/legal/dpa", label: "DPA" },
-      ],
-    },
-    {
-      analyticsSettings: true,
-      heading: "Privacy and security",
-      links: [
-        { href: "/legal/privacy-policy", label: "Privacy" },
-        { href: "/legal/cookie-policy", label: "Cookies" },
-        { href: "/legal/data-deletion", label: "Data deletion" },
-        { href: "/legal/security", label: "Security" },
-      ],
-    },
-  ],
+const columns: readonly FooterColumn[] = [
+  {
+    heading: "Product",
+    links: [
+      { href: "/docs/guides/write-and-schedule", label: "Publishing" },
+      { href: "/docs/guides/ads", label: "Ads" },
+      { href: "/docs/guides/analytics", label: "Analytics" },
+      { href: "/pricing", label: "Pricing" },
+      { external: true, href: demoHref, label: "See demo" },
+      { href: logInHref, label: "Log in" },
+    ],
+  },
+  {
+    heading: "Agents",
+    links: [
+      { href: "/docs/agent-quickstart", label: "Agent quickstart" },
+      { href: "/docs/mcp", label: "MCP server" },
+      { href: "/docs/agents/tools", label: "Agent tools" },
+      { href: "/docs/agents/permissions", label: "Permissions" },
+      { href: "/docs/agents/skill", label: "SKILL.md" },
+      { href: "/llms.txt", label: "llms.txt" },
+    ],
+  },
+  {
+    heading: "Developers",
+    links: [
+      { href: "/docs/sdk-and-api", label: "API and SDKs" },
+      { href: "/docs/api-reference", label: "API reference" },
+      { href: "/docs/developers/cli", label: "Command line" },
+      { href: "/docs/developers/webhooks", label: "Webhooks" },
+      { href: "/docs/self-hosting", label: "Self-hosting" },
+      { external: true, href: gitHubHref, label: "GitHub" },
+    ],
+  },
+  {
+    heading: "Resources",
+    links: [
+      { href: "/docs", label: "Documentation" },
+      { href: "/blog", label: "Blog" },
+      hasReleases
+        ? { href: "/changelog", label: "Changelog" }
+        : { href: "/blog/rss.xml", label: "Blog RSS" },
+      discussionsLink,
+      { external: true, href: discordHref, label: "Discord" },
+      { external: true, href: statusHref, label: "Status" },
+    ],
+  },
+  {
+    heading: "Company",
+    legal: true,
+    links: [
+      { href: "/enterprise", label: "Enterprise" },
+      supportLink,
+      {
+        href: "/legal/terms-of-service#cancellation",
+        label: "Cancel subscription",
+      },
+    ],
+  },
 ];
 
-const iconLinks = [
-  { href: discordHref, label: "Peal on Discord", logo: "discord" },
-  { href: gitHubHref, label: "Peal on GitHub", logo: "github" },
-] as const;
-
 const linkClass =
-  "text-muted-foreground hover:text-foreground inline-block py-1 text-left text-[14px] leading-[20px] font-medium transition-colors duration-150 lg:py-0 lg:align-bottom";
-
-const itemClass = "flex lg:min-h-[21px] lg:items-end";
+  "text-muted-foreground hover:text-foreground inline-block py-1 text-left text-[14px] leading-[20px] transition-colors duration-150";
 ---
 
-<footer class="relative z-[1]">
-  <div class="max-w-rail mx-auto">
-    <div aria-hidden="true" class="border-border h-0.5 border-t"></div>
-    <div class="relative py-24 lg:pb-40">
-      <div class="flex flex-col gap-8 px-6 lg:flex-row lg:gap-4 lg:px-16">
-        <div class="lg:w-full lg:basis-1/6">
-          <a href="/" aria-label="Peal home" class="tap flex w-fit">
-            <PealMark idPrefix="footer" size={15} decorative />
-          </a>
-        </div>
-
-        <nav
-          aria-label="Footer"
-          class="flex w-full flex-col gap-y-8 lg:basis-5/6 lg:gap-y-10"
-        >
-          {rows.map((columns, index) => (
-            <Fragment>
-              {index > 0 && (
-                <div
-                  aria-hidden="true"
-                  class="border-border h-0.5 border-t"
-                ></div>
-              )}
-              <div class="grid grid-cols-2 gap-x-4 gap-y-8 lg:grid-cols-3 lg:gap-y-4 xl:grid-cols-4">
-                {columns.map((column) => (
-                  <div>
-                    <h2 class="text-foreground mb-3 text-[14px] leading-[20px] font-medium lg:mb-4">
-                      {column.heading}
-                    </h2>
-                    <ul class="flex flex-col gap-y-2 lg:gap-y-4">
-                      {column.links.map((link) => (
-                        <li class={itemClass}>
-                          <NavLink item={link} class={linkClass} />
-                        </li>
-                      ))}
-                      {column.analyticsSettings === true && (
-                        <li class={`${itemClass} has-[[hidden]]:hidden`}>
-                          <button
-                            type="button"
-                            hidden
-                            data-analytics-settings
-                            class={`${linkClass} cursor-pointer [&[hidden]]:hidden`}
-                          >
-                            Analytics settings
-                          </button>
-                        </li>
-                      )}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            </Fragment>
-          ))}
-        </nav>
-
-        <div class="w-full pt-8 lg:w-[280px] lg:shrink-0 lg:pt-0">
-          <h2 class="text-foreground-soft text-[14px] leading-[20px] font-medium">
-            Connect an agent
+<footer class="relative z-[1] overflow-x-clip">
+  <div class="border-border max-w-rail relative z-[1] mx-auto border-t px-6 pt-14 lg:px-10">
+    <nav
+      aria-label="Footer"
+      class="grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-3 lg:flex lg:justify-between"
+    >
+      {columns.map((column, index) => (
+        <div class="flex flex-col items-start gap-3">
+          <h2
+            class="heading text-foreground relative pb-3 text-[14px] leading-[20px] font-medium"
+            style={`--from: ${String(index * 24)}%`}
+          >
+            {column.heading}
           </h2>
-          <div class="bg-surface-subtle shadow-card mt-4 flex h-10 items-center rounded-[6px]">
-            <code class="text-muted-foreground min-w-0 flex-1 truncate pl-3 font-sans text-[13px] leading-[20px]">
-              {mcpEndpoint}
-            </code>
-            <CopyButton
-              text={mcpEndpoint}
-              variant="inline"
-              ariaLabel="Copy the MCP server address"
-              class="text-foreground h-10 rounded-[6px] px-3 text-[13px] hover:bg-transparent [&>span:first-child]:hidden"
-            />
-          </div>
-          <p class="text-muted-foreground mt-4 text-[14px] leading-[24px]">
-            Add this address to Claude, Cursor, or another app that supports
-            MCP.{" "}
-            <a
-              href="/docs/mcp"
-              class="hover:text-foreground underline underline-offset-2 transition-colors duration-150"
-            >
-              Read the setup guide
-            </a>
-          </p>
-          <ul class="mt-4 flex gap-4">
-            {iconLinks.map((item) => (
-              <li class="flex">
-                <a
-                  href={item.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={item.label}
-                  title={item.label}
-                  class="tap text-foreground hover:text-muted-foreground flex transition-colors duration-150"
-                >
-                  <BrandLogo logo={item.logo} size={15} />
-                </a>
+          <ul class="flex flex-col">
+            {column.links.map((link) => (
+              <li>
+                <NavLink item={link} class={linkClass} />
               </li>
             ))}
+            {column.legal === true && (
+              <>
+                <li class="has-[[hidden]]:hidden">
+                  <button
+                    type="button"
+                    hidden
+                    data-analytics-settings
+                    class={`${linkClass} cursor-pointer [&[hidden]]:hidden`}
+                  >
+                    Analytics settings
+                  </button>
+                </li>
+                <li>
+                  <FooterPolicies class={linkClass} />
+                </li>
+              </>
+            )}
           </ul>
-          <a
-            href={statusHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="text-muted-foreground hover:text-foreground mt-4 block w-fit text-[14px] leading-[20px] font-medium transition-colors duration-150"
-          >
-            Status
-          </a>
         </div>
-      </div>
+      ))}
+    </nav>
 
-      <p class="text-faint mt-14 px-6 text-[13px] leading-[20px] lg:absolute lg:inset-x-0 lg:bottom-14 lg:mt-0 lg:px-16">
+    <div class="flex flex-col gap-6 pt-12 pb-[152px] lg:flex-row lg:items-end lg:justify-between lg:pb-[136px]">
+      <FooterWordmark />
+      <p class="text-muted-foreground text-[13px] leading-[20px] lg:max-w-[240px] lg:pb-2 lg:text-right">
         &copy; 2026 Peal. Open source under AGPL-3.0. SDKs and agent skill under
         Apache-2.0.
       </p>
     </div>
   </div>
+  <LightBeams scene="footer" class="inset-x-0 bottom-0 h-[150px]" />
 </footer>
+
+<style>
+  /* One gradient runs across the five headings, and each shows its own part of it. */
+  .heading::after {
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    background: linear-gradient(90deg in oklab, #ffca00, #9278f5, #415eee, #ffca00)
+      var(--from) 0 / 420% 100%;
+    content: "";
+  }
+</style>

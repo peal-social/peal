@@ -176,7 +176,7 @@
 }
 
 /* Pages other than the home page and the docs sit on the light gray. */
-html[data-page-surface="subtle"] {
+html[data-page-surface="subtle"]:not(.dark) {
   --page: #fafafa;
 }
 
@@ -244,6 +244,12 @@ html[data-page-surface="subtle"] {
   --peal-dot-neutral: #a1a1aa;
   --peal-dot-red: #f87171;
   --peal-dot-yellow: #ffca00;
+}
+
+/* The enterprise page is darker than the docs. */
+html[data-page-tone="dark"] {
+  --page: #111111;
+  --background: #111111;
 }
 
 @layer base {

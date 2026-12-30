@@ -12,9 +12,6 @@ export interface Props {
 
 const { authors, class: className, linked = false } = Astro.props;
 
-const pictureOf = (author: BlogAuthor): string | undefined =>
-  author.avatar ?? (author.id === "peal-team" ? "/favicon.svg" : undefined);
-
 const ringClass =
   "size-[18px] shrink-0 rounded-full bg-card shadow-[0_0_0_2px_#fff,0_0_0_3px_#d4d4d8]";
 ---
@@ -22,7 +19,7 @@ const ringClass =
 <div class={cn("flex min-h-7 items-center gap-2", className)}>
   <span class="flex items-center" aria-hidden="true">
     {authors.map((author) => {
-      const picture = pictureOf(author);
+      const picture = author.avatar;
 
       return picture === undefined ? (
         <span

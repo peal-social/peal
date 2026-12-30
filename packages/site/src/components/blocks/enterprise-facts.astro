@@ -1,0 +1,23 @@
+---
+import { enterpriseFacts } from "../../lib/enterprise-data.ts";
+import Icon from "../primitives/icon.astro";
+import TextLink from "../primitives/text-link.astro";
+import SectionFrame from "./section-frame.astro";
+---
+
+<SectionFrame wide borderBottom={false}>
+  <h2 class="sr-only">Who can do what</h2>
+  <ul class="grid px-6 max-lg:divide-y lg:grid-cols-[363fr_427fr_363fr] lg:px-16">
+    {enterpriseFacts.map(({ icon, link, text }) => (
+      <li class="flex flex-col gap-6 py-8 lg:h-[421px] lg:px-16 lg:py-16 lg:first:pl-0 lg:last:pr-0">
+        <span class="art-panel text-foreground flex size-10 items-center justify-center">
+          <Icon name={icon} size={18} />
+        </span>
+        <p class="text-foreground flex-1 text-[18px] leading-[27px] font-medium text-pretty lg:pt-7">
+          {text}
+        </p>
+        <TextLink href={link.href}>{link.label}</TextLink>
+      </li>
+    ))}
+  </ul>
+</SectionFrame>

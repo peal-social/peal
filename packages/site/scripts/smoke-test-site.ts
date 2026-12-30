@@ -68,6 +68,7 @@ export interface StaticSiteServer {
 export const SMOKE_ROUTES: readonly SmokeRouteSpec[] = [
   { expectedStatus: 200, kind: "html", path: "/" },
   { expectedStatus: 200, kind: "html", path: "/pricing" },
+  { expectedStatus: 200, kind: "html", path: "/enterprise" },
   { expectedStatus: 200, kind: "html", path: "/changelog" },
   { expectedStatus: 200, kind: "html", path: "/blog" },
   { expectedStatus: 200, kind: "html", path: "/legal" },

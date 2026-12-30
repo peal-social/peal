@@ -15,6 +15,8 @@ export interface Props {
   emitJsonLd?: boolean;
   eyebrow?: string;
   id?: string;
+  /** Uses the 64px margins of the enterprise page. */
+  inset?: boolean;
   items: readonly FaqEntry[];
   /** The title. Each entry is one line. */
   lines?: readonly string[];
@@ -26,9 +28,12 @@ const {
   emitJsonLd = false,
   eyebrow = "Q&A",
   id,
+  inset = false,
   items,
   lines = ["Questions about", "plans and agents"],
 } = Astro.props;
+
+const rowMargin = inset ? "px-6 lg:px-16" : "px-6 lg:px-8 xl:px-12";
 
 const faqSchemaJson = emitJsonLd
   ? (() => {
@@ -46,7 +51,12 @@ const faqSchemaJson = emitJsonLd
 <!-- Title on the left, questions on the right. The page draws the gap above. -->
 <SectionFrame wide borderBottom={false} id={id}>
   <div class="grid lg:grid-cols-2">
-    <div class="px-gutter flex flex-col items-start gap-6 py-16 lg:py-32 xl:px-12">
+    <div
+      class:list={[
+        "px-gutter flex flex-col items-start gap-6 py-16 lg:py-32",
+        inset ? "lg:px-16" : "xl:px-12",
+      ]}
+    >
       <div class="flex flex-col gap-3">
         <p class="text-foreground text-[14px] leading-[21px] font-medium">
           {eyebrow}
@@ -62,7 +72,7 @@ const faqSchemaJson = emitJsonLd
       </div>
       <a
         href={docsHref}
-        class="bg-surface-pill shadow-card hover:bg-card flex items-center gap-3 rounded-[8px] border border-white py-1 pr-3 pl-1 text-[12px] leading-[18px] font-medium transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)]"
+        class="bg-surface-pill shadow-card hover:bg-card border-card flex items-center gap-3 rounded-[8px] border py-1 pr-3 pl-1 text-[12px] leading-[18px] font-medium transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)]"
       >
         <svg
           aria-hidden="true"
@@ -112,7 +122,12 @@ const faqSchemaJson = emitJsonLd
       <div aria-hidden="true" class="site-hatch hidden h-24 lg:block"></div>
       {items.map((item) => (
         <details class="peal-faq-item group border-border border-t pb-[17px]">
-          <summary class="text-foreground hover:text-muted-foreground flex cursor-pointer list-none items-start gap-3 px-6 pt-8 pb-4 text-[16px] leading-6 font-medium transition-colors duration-150 focus-visible:outline-offset-[-2px] lg:px-8 xl:px-12 [&::-webkit-details-marker]:hidden">
+          <summary
+            class:list={[
+              "text-foreground hover:text-muted-foreground flex cursor-pointer list-none items-start gap-3 pt-8 pb-4 text-[16px] leading-6 font-medium transition-colors duration-150 focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden",
+              rowMargin,
+            ]}
+          >
             <svg
               aria-hidden="true"
               viewBox="0 0 15 15"
@@ -125,7 +140,12 @@ const faqSchemaJson = emitJsonLd
             </svg>
             <span class="min-w-0 flex-1">{item.question}</span>
           </summary>
-          <div class="text-muted-foreground flex flex-col gap-4 px-6 pb-4 text-[16px] leading-6 font-medium lg:px-8 xl:px-12">
+          <div
+            class:list={[
+              "text-muted-foreground flex flex-col gap-4 pb-4 text-[16px] leading-6 font-medium",
+              rowMargin,
+            ]}
+          >
             <p>{item.answer}</p>
             {item.link !== undefined && (
               <TextLink href={item.link.href} class="text-foreground">

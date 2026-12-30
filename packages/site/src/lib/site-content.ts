@@ -139,10 +139,11 @@ const estimateReadingMinutes = (markdownBody: string): number => {
 };
 
 export const FALLBACK_BLOG_AUTHOR: BlogAuthor = {
-  bio: "The team that builds Peal, the open-source marketing platform for teams and agents.",
-  id: "peal-team",
-  name: "The Peal team",
-  role: "Maintainers",
+  avatar: "/images/team/maxime-bourmaud.webp",
+  bio: "Maxime builds Peal, the open-source marketing platform for teams and agents.",
+  id: "maxime",
+  name: "Maxime",
+  role: "Founder",
 };
 
 interface LoadedBlogSummaries {

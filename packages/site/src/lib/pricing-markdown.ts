@@ -4,6 +4,8 @@ import {
 } from "@peal/ui/marketing";
 
 import {
+  enterpriseCell,
+  enterprisePlan,
   marketingFaqItems,
   planComparisonColumns,
   planComparisonRows,
@@ -33,13 +35,18 @@ export const pricingMarkdown = (siteOrigin: string): string =>
     ...marketingPricingCards.map(
       (card) => `- **${card.name}** (${card.priceLabel}): ${card.description}`
     ),
+    `- **${enterprisePlan.name}** (${enterprisePlan.priceLabel}): ${enterprisePlan.description}`,
     "",
     "## Compare the plans",
     "",
-    tableRow(["", ...planComparisonColumns]),
-    tableRow(["---", ...planComparisonColumns.map(() => "---")]),
+    tableRow(["", ...planComparisonColumns, enterprisePlan.name]),
+    tableRow(["---", "---", ...planComparisonColumns.map(() => "---")]),
     ...planComparisonRows.map((row) =>
-      tableRow([row.feature, ...row.values.map(formatCell)])
+      tableRow([
+        row.feature,
+        ...row.values.map(formatCell),
+        formatCell(enterpriseCell(row)),
+      ])
     ),
     "",
     "## Questions",

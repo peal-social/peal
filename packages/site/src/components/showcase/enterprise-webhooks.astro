@@ -1,0 +1,108 @@
+---
+import type { PealIconName } from "@peal/ui/tokens";
+
+import { webhookEvents } from "../../lib/enterprise-data.ts";
+import EnterpriseTile from "./enterprise-tile.astro";
+
+const countOf = (prefix: string): number =>
+  webhookEvents.filter((event) => event.startsWith(prefix)).length;
+
+const kinds: readonly {
+  readonly icon: PealIconName;
+  readonly name: string;
+  readonly prefix: string;
+  readonly text: string;
+}[] = [
+  {
+    icon: "calendar",
+    name: "Posts",
+    prefix: "post.",
+    text: "Scheduled to published",
+  },
+  {
+    icon: "messageCircle",
+    name: "Reviews",
+    prefix: "review.",
+    text: "Client answers",
+  },
+  {
+    icon: "trendingUp",
+    name: "Ad changes",
+    prefix: "ad_change.",
+    text: "Proposed to verified",
+  },
+  {
+    icon: "link2",
+    name: "Accounts",
+    prefix: "social_account.",
+    text: "Connected or expired",
+  },
+];
+
+const litKind = 2;
+
+/** The delivery envelope and the `ad_change.approved` fields, from `WebhookEvents.ts`. */
+const payload = [
+  "{",
+  '  "type": "ad_change.approved",',
+  '  "event_id": "evt_01",',
+  '  "timestamp": 1799748240,',
+  '  "data": {',
+  '    "workspaceId": "ws_northstar",',
+  '    "proposalId": "prop_winter_01",',
+  '    "network": "meta",',
+  "    …",
+  "  }",
+  "}",
+];
+---
+
+{kinds.map(({ icon, name, prefix, text }, index) => (
+  <div
+    class:list={[
+      "art-panel absolute left-7 flex h-[69px] w-[264px] items-center gap-3 px-4",
+      index === litKind && "art-ring",
+    ]}
+    style={`top: ${String(36 + index * 86)}px`}
+  >
+    <EnterpriseTile icon={icon} {...(index === litKind ? { wait: 0 } : {})} />
+    <span class="flex-1">
+      <span class="block text-[13px] leading-[18px] font-medium">{name}</span>
+      <span class="block text-[11px] leading-[14px] text-[#a1a1aa]">
+        {text}
+      </span>
+    </span>
+    <span class="text-[12px] text-[#d4d4d8]">{countOf(prefix)} events</span>
+  </div>
+))}
+
+<div
+  class="art-wire top-[242px] left-[291px] h-0.5 w-4"
+  style="--wait: 0.3s"
+></div>
+<div
+  class="art-wire top-[150px] left-[305px] h-[94px] w-0.5"
+  style="--wait: 0.3s"
+></div>
+<div
+  class="art-wire top-[150px] left-[305px] h-0.5 w-4"
+  style="--wait: 0.3s"
+></div>
+
+<div class="art-panel absolute top-9 left-[321px] h-[343px] w-[228px] overflow-hidden">
+  <p class="flex h-11 items-center gap-2 px-4 text-[13px] font-medium">
+    Your endpoint
+    <span class="size-1.5 rounded-full bg-[#6c83f3]"></span>
+    <span class="text-[12px] font-normal">Signed</span>
+  </p>
+  <div
+    class="art-in border-t border-[#2e2e33] px-4 py-3 font-mono text-[9.5px] leading-[18px] text-[#d4d4d8]"
+    style="--wait: 0.6s"
+  >
+    <p class="text-[#a1a1aa]">POST /peal</p>
+    <p class="mb-2 text-[#a1a1aa]">webhook-signature: v1,…</p>
+    {payload.map((line) => (
+      <p class="whitespace-pre">{line}</p>
+    ))}
+  </div>
+</div>

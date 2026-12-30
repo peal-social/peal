@@ -1,0 +1,203 @@
+---
+import "../styles/enterprise.css";
+import { formatUsdCents, planRateCard } from "@peal/ui/marketing";
+
+import ClosingBand from "../components/blocks/closing-band.astro";
+import EnterpriseCard from "../components/blocks/enterprise-card.astro";
+import EnterpriseCheckList from "../components/blocks/enterprise-check-list.astro";
+import EnterpriseFacts from "../components/blocks/enterprise-facts.astro";
+import EnterpriseHeading from "../components/blocks/enterprise-heading.astro";
+import EnterpriseHero from "../components/blocks/enterprise-hero.astro";
+import EnterpriseSituations from "../components/blocks/enterprise-situations.astro";
+import EnterpriseSteps from "../components/blocks/enterprise-steps.astro";
+import FaqSplit from "../components/blocks/faq-split.astro";
+import SectionFrame from "../components/blocks/section-frame.astro";
+import Spine from "../components/blocks/spine.astro";
+import EnterpriseAudit from "../components/showcase/enterprise-audit.astro";
+import EnterpriseContainers from "../components/showcase/enterprise-containers.astro";
+import EnterpriseCustomers from "../components/showcase/enterprise-customers.astro";
+import EnterpriseLayers from "../components/showcase/enterprise-layers.astro";
+import EnterpriseResidency from "../components/showcase/enterprise-residency.astro";
+import EnterpriseRoles from "../components/showcase/enterprise-roles.astro";
+import EnterpriseSeats from "../components/showcase/enterprise-seats.astro";
+import EnterpriseTerminal from "../components/showcase/enterprise-terminal.astro";
+import EnterpriseWebhooks from "../components/showcase/enterprise-webhooks.astro";
+import BaseLayout from "../layouts/base-layout.astro";
+import {
+  enterpriseFaqItems,
+  everyPlanFeatures,
+  selfHostingFacts,
+  webhookEvents,
+} from "../lib/enterprise-data.ts";
+import { buildFaqNode, canonicalPageUrl } from "../lib/json-ld.ts";
+import { enterprisePlan, mcpToolCount } from "../lib/marketing-data.ts";
+import { SITE_ORIGIN } from "../lib/site-content.ts";
+
+const { origin } = Astro.site ?? new URL(SITE_ORIGIN);
+
+const faqNode = buildFaqNode(
+  enterpriseFaqItems,
+  canonicalPageUrl("/enterprise", origin),
+  origin
+);
+
+const { contactHref } = enterprisePlan;
+const proPrice = formatUsdCents(planRateCard.pro.monthlyPriceUsdCents);
+const rowClass = "grid xl:grid-cols-2";
+---
+
+<BaseLayout
+  tone="dark"
+  title="Enterprise: SSO, roles, and audit logs for marketing agents"
+  description="Give your team and its agents single sign-on, roles, ad approvals, and an audit log. They're on every Peal plan, and on your own server."
+  markdownHref="/enterprise.md"
+  breadcrumbs={[{ href: "/", label: "Home" }, { label: "Enterprise" }]}
+  jsonLdNodes={faqNode === null ? [] : [faqNode]}
+>
+  <EnterpriseHero contactHref={contactHref} />
+  <EnterpriseSituations />
+
+  <EnterpriseHeading
+    eyebrow="Getting started"
+    lines={["Set up Peal with your", "identity provider"]}
+    text="An owner can do all four steps in Peal, on any plan, without a call with us."
+    link={{
+      href: "/docs/guides/team-and-roles",
+      label: "Read the setup guide",
+    }}
+  />
+  <EnterpriseSteps />
+  <EnterpriseFacts />
+
+  <Spine wide />
+  <EnterpriseHeading
+    eyebrow="Access and records"
+    lines={["Single sign-on, roles, and", "an audit log on every plan"]}
+    text="They're on the Free plan, on every paid plan, and on your own server."
+    link={{ href: "/pricing#compare", label: "Compare the plans" }}
+  />
+  <SectionFrame wide borderBottom={false} innerClass={rowClass}>
+    <EnterpriseCard
+      title="Every agent works within limits"
+      text="An agent needs a key that can propose ads. Its change has to fit your limits, and an owner has to approve it."
+      link={{ href: "/docs/guides/ads", label: "How ad approvals work" }}
+      alt="An agent's ad change passes three layers before it reaches the ad account: the key's scope, the daily and monthly limits, and an owner's approval."
+    >
+      <EnterpriseLayers />
+    </EnterpriseCard>
+    <EnterpriseCard
+      title="Three roles for your team"
+      text="Owners control ads, accounts, and keys. Editors write and schedule posts. Approvers review posts."
+      link={{
+        href: "/docs/guides/team-and-roles",
+        label: "See what each role can do",
+      }}
+      alt="A table of permissions for owners, editors, and approvers. Only owners approve ad changes, connect accounts, and manage members and API keys."
+    >
+      <EnterpriseRoles />
+    </EnterpriseCard>
+  </SectionFrame>
+  <Spine wide class="max-xl:hidden" />
+  <SectionFrame wide borderBottom={false} innerClass={rowClass}>
+    <EnterpriseCard
+      title="Know where your data is stored"
+      text="Peal Cloud keeps its database, your media, and its backups in the European Union."
+      alt="Peal Cloud stores the app and the database in Paris with Scaleway, and media and encrypted backups in the European Union with Cloudflare R2."
+    >
+      <EnterpriseResidency />
+    </EnterpriseCard>
+    <EnterpriseCard
+      title="See who changed what"
+      text="Owners can read who created a key, connected an account, or changed the sign-in settings, and when."
+      alt="Peal's audit log, with entries such as API key created, SSO domain verified, and Ad account connected, each with a person and a time."
+    >
+      <EnterpriseAudit />
+    </EnterpriseCard>
+  </SectionFrame>
+
+  <Spine wide />
+  <EnterpriseHeading
+    eyebrow="Self-hosting"
+    lines={["Run Peal on", "your own server"]}
+    text="Peal is open source under AGPL-3.0. You can host it for free, with no limits on accounts or teammates."
+    link={{ href: "/docs/self-hosting", label: "Self-hosting guide" }}
+  />
+  <SectionFrame wide innerClass="px-6 py-16 lg:px-16 lg:pt-[78px] lg:pb-[77px]">
+    <EnterpriseContainers />
+  </SectionFrame>
+  <SectionFrame
+    wide
+    innerClass="grid gap-4 px-6 pt-16 pb-[63px] md:grid-cols-2 lg:grid-cols-3 lg:gap-16 lg:px-16"
+  >
+    <EnterpriseCheckList columns={selfHostingFacts} />
+  </SectionFrame>
+
+  <EnterpriseHeading
+    eyebrow="Built for scale"
+    lines={["Connect Peal to your tools", "and your customers"]}
+  />
+  <SectionFrame wide borderBottom={false} innerClass={rowClass}>
+    <EnterpriseCard
+      title="An API and signed webhooks"
+      text={`Peal sends ${String(webhookEvents.length)} kinds of events to your systems, and signs each one so you can check where it came from.`}
+      alt="An approved ad change is sent to your endpoint as a signed webhook."
+    >
+      <EnterpriseWebhooks />
+    </EnterpriseCard>
+    <EnterpriseCard
+      title="Your customers' accounts, in your product"
+      text="Create a profile for each customer and send them a page to connect their accounts. They don't need a Peal login."
+      alt="A customer profile and a connect session lead to a connected LinkedIn account."
+    >
+      <EnterpriseCustomers />
+    </EnterpriseCard>
+  </SectionFrame>
+  <Spine wide class="max-xl:hidden" />
+  <SectionFrame wide borderBottom={false} innerClass={rowClass}>
+    <EnterpriseCard
+      title="Work with the agents you use"
+      text={`Claude, Cursor, and Codex have setup steps in the app. They get ${String(mcpToolCount)} tools for posts, results, and ad changes.`}
+      alt="An agent reads post results, saves a draft, and proposes a budget change through Peal's MCP server."
+    >
+      <EnterpriseTerminal />
+    </EnterpriseCard>
+    <EnterpriseCard
+      title="No price per seat"
+      text="You pay for the workspace. Inviting more teammates doesn't change the price."
+      alt={`The Pro plan costs ${proPrice} a month, excluding tax, with 5, 20, or 50 teammates.`}
+    >
+      <EnterpriseSeats />
+    </EnterpriseCard>
+  </SectionFrame>
+
+  <Spine wide />
+  <SectionFrame
+    wide
+    borderBottom={false}
+    innerClass="grid gap-6 px-6 py-16 lg:grid-cols-3 lg:gap-16 lg:px-16"
+  >
+    <h2 class="text-foreground text-[24px] leading-[30px] font-medium tracking-[-0.23px]">
+      <span class="block">What your team gets</span>{" "}
+      <span class="block">on every plan</span>
+    </h2>
+    <div class="grid gap-4 md:grid-cols-2 lg:col-span-2 lg:gap-16">
+      <EnterpriseCheckList columns={everyPlanFeatures} />
+    </div>
+  </SectionFrame>
+
+  <Spine wide />
+  <FaqSplit
+    id="faq"
+    inset
+    items={enterpriseFaqItems}
+    lines={["Questions enterprise", "teams ask"]}
+    docsHref="/docs/guides/team-and-roles"
+    docsLabel="Team and roles"
+  />
+
+  <ClosingBand
+    lines={["Want to talk it through?"]}
+    ctaHref={contactHref}
+    ctaLabel="Talk to us"
+  />
+</BaseLayout>

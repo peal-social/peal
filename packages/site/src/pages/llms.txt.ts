@@ -92,6 +92,7 @@ export const GET: APIRoute = async () => {
       "## Product and feeds",
       "",
       `- [Pricing](${SITE_ORIGIN}/pricing.md): Plans, USD prices, and limits.`,
+      `- [Enterprise](${SITE_ORIGIN}/enterprise.md): Single sign-on, roles, the audit log, and self-hosting.`,
       `- [API catalog](${SITE_ORIGIN}/.well-known/api-catalog): RFC 9727 linkset for OpenAPI, API docs, and capabilities.`,
       ...(changelogLines.length > 0
         ? [

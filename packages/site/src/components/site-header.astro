@@ -7,6 +7,7 @@ import NavLink from "./header/nav-link.astro";
 import NavMenuPanel from "./header/nav-menu-panel.astro";
 import type { NavItem } from "./header/navigation.ts";
 import {
+  demoHref,
   gitHubHref,
   logInHref,
   navLinks,
@@ -152,12 +153,13 @@ const pillClass =
           GitHub
         </a>
         <ButtonLink
-          href={logInHref}
+          href={demoHref}
+          external
           variant="secondary"
           size="sm"
           data-analytics-placement="header"
         >
-          Log in
+          See demo
         </ButtonLink>
         <ButtonLink
           href={signUpHref}

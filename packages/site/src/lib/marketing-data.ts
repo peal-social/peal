@@ -10,11 +10,15 @@ import {
 import type { MarketingComparisonCategoryId } from "@peal/ui/marketing";
 import type { PealIconName } from "@peal/ui/tokens";
 
+import { legalEntity } from "./legal-entity.ts";
+
 /** A line break in a string puts the rest on a second, fainter line. */
 export type ComparisonCellValue = boolean | string;
 
 export interface ComparisonRow {
   readonly category: MarketingComparisonCategoryId;
+  /** What Enterprise gets when it isn't the same as Scale. */
+  readonly enterprise?: ComparisonCellValue;
   readonly feature: string;
   readonly values: readonly ComparisonCellValue[];
 }
@@ -35,6 +39,23 @@ export interface LegalHubItem {
 
 /** How many tools the MCP server gives an agent. `site.test.ts` checks it against `pealMcpExpose`. */
 export const mcpToolCount = 18;
+
+/** Has no price or checkout: the topics are what a customer can agree with us, not what is included. */
+export const enterprisePlan = {
+  badge: "For large teams",
+  contactHref: `mailto:${legalEntity.email}?subject=Peal%20Enterprise`,
+  contactLabel: "Contact us",
+  description:
+    "Everything in Scale, with a price we agree with you for your number of accounts and X posts.",
+  name: "Enterprise",
+  priceLabel: "Custom pricing",
+  topics: [
+    "A price for your accounts",
+    "A higher X allowance",
+    "Setting up single sign-on",
+    "Running Peal yourselves",
+  ],
+} as const;
 
 const comparedTiers = ["free", "pro", "agency", "scale", "selfHosted"] as const;
 
@@ -62,6 +83,7 @@ const xAppOnly = "With your own X app";
 export const planComparisonRows: readonly ComparisonRow[] = [
   {
     category: "workspace",
+    enterprise: "Custom",
     feature: "Connected social accounts",
     values: comparedTiers.map((tier) => {
       const plan = planRateCard[tier];
@@ -93,6 +115,7 @@ export const planComparisonRows: readonly ComparisonRow[] = [
   },
   {
     category: "publishing",
+    enterprise: "Custom",
     feature: "X posts per month",
     values: perPlan((plan) =>
       plan.includedMonthlyStandardXPosts === null ||
@@ -173,6 +196,12 @@ export const planComparisonRows: readonly ComparisonRow[] = [
   },
 ];
 
+const scaleColumn = comparedTiers.indexOf("scale");
+
+/** The Enterprise cell of a row: the same as Scale, unless the row says otherwise. */
+export const enterpriseCell = (row: ComparisonRow): ComparisonCellValue =>
+  row.enterprise ?? row.values[scaleColumn] ?? false;
+
 export const marketingFaqItems: readonly FaqEntry[] = [
   {
     answer:
@@ -200,6 +229,12 @@ export const marketingFaqItems: readonly FaqEntry[] = [
   {
     answer: `Scale covers ${formatInteger(scaleAccountPricing.includedSocialAccounts)}. After that, each account costs ${formatUsdCents(scaleAccountPricing.extraSocialAccountUsdCents)} a month (excl. tax), prorated when you connect or disconnect it. With 500 accounts you pay ${formatUsdCents(monthlyPlanUsdCents("scale", 500))} a month (+ applicable tax).`,
     question: `What if I need more than ${formatInteger(scaleAccountPricing.includedSocialAccounts)} accounts?`,
+  },
+  {
+    answer:
+      "Yes. Enterprise has everything in Scale, with a price we agree with you for your number of accounts and X posts. Single sign-on, directory sync, and the audit log are already on every plan, so you don't need Enterprise to get them.",
+    link: { href: "/enterprise", label: "Peal for Enterprise" },
+    question: "Do you have an Enterprise plan?",
   },
   {
     answer: `X charges about $${(xApiCostCents.linkPost / 100).toFixed(2)} for each post with a link, and about $${(xApiCostCents.standardPost / 100).toFixed(3)} for one without. To keep one flat price, Peal Cloud blocks links on X. The composer can remove the link for X and keep it on your other networks. Links work if you use your own X app or host Peal yourself.`,

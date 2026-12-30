@@ -101,8 +101,8 @@ Peal's public site is a white page ruled by hairlines. Two thin rails mark the e
 
 - One column, 1280px wide, with rails that run the whole height of the page.
 - Left-aligned headings, one or two sentences beside them, then one picture of the product.
-- Light only. The docs also have a dark theme, because people read them at night next to a dark editor.
-- Color belongs to the product previews and to small marks. Headings, buttons, and links are ink.
+- Light, with two exceptions: the docs have a dark theme readers can switch on, and the enterprise page is always dark.
+- Color comes from light beams in Peal's yellow, lavender, and blue, and from the product previews. Headings, buttons, and links are ink.
 
 ## Colors
 
@@ -111,7 +111,7 @@ Tokens live at the top of [`packages/site/src/styles/site.css`](packages/site/sr
 - **Page:** white for the home page and the docs, `#fafafa` for every other page. `BaseLayout` sets it with `surface`. Sections never paint their own background over the rails.
 - **Ink:** `#18181b` for headings, `#52525b` for text, `#71717a` for the quietest labels. Nothing lighter carries text.
 - **Lines:** `#e6e8eb` between sections and cells, `#e4e4e7` for the rails and the line between two sections.
-- **Brand colors:** Signal Cobalt `#415eee`, Agent Lavender `#9278f5`, and Telemetry Gold `#ffca00` appear in the mark, in product previews, and in the one blurred backdrop on the home page. They never fill a button.
+- **Brand colors:** Signal Cobalt `#415eee`, Agent Lavender `#9278f5`, and Telemetry Gold `#ffca00` appear in the mark, in product previews, in the light beams, and in the announcement bar. They never fill a button.
 - **Accent line:** `#9a3412`, for the one line above the home page's closing title.
 - **Code:** `#212124` blocks on light pages. Code is the only dark surface.
 
@@ -139,7 +139,7 @@ Only headings have letter spacing. Two short lines read better than one long one
 - **Frames:** a preview sits 8px inside its cell, with a 1px border and an 8px radius. Windows inside a frame may run off its right or bottom edge.
 - **Lines:** they stop at the rails on the home page and run across the window on the other pages (`wide`).
 - **Home page:** hero with five product tabs, the ten networks, a carousel of app screens, three cards about agents, one ad change from request to approval, three statements, the closing call.
-- **Pricing page:** four plan columns, four facts, the comparison by group, questions, the closing band.
+- **Pricing page:** four plans and an Enterprise column without a price, four facts, the comparison by group, questions, the closing band.
 - **Breakpoints:** `640px`, `768px`, `1024px`, `1280px`. Check a layout change at `390px`, `768px`, `1024px`, and `1440px`.
 - **Touch:** controls give at least 40px to a finger. When the drawn control is smaller, add the `tap` utility.
 
@@ -151,14 +151,16 @@ Only headings have letter spacing. Two short lines read better than one long one
 
 ## Components
 
-- **Announcement bar:** 48px, ink background, one line of text, and a close button.
-- **Navigation:** 56px and sticky. The mark, then Product, Resources, Self-hosting, Pricing, and Documentation, with GitHub, Log in, and Start for free on the right. Menus open as one panel across the window, in titled columns. Below `1024px` a full-screen sheet lists the same links.
+- **Light beams:** `light-beams.astro`, slanted light seen through ribbed glass, drawn with WebGL. It has four scenes: behind the home page hero, behind the ad approval window, along the bottom of the footer, and `night` for the enterprise page. It moves slowly, stops off screen, and is still for reduced motion. Text over it sits on a white panel. Don't add a scene to a page that already shows one next to it.
+- **Announcement bar:** 48px, the beams' colors as one gradient, one line of ink text, and a close button.
+- **Navigation:** 56px and sticky. The mark, then Product, Resources, Enterprise, Pricing, and Documentation, with GitHub, See demo, and Start for free on the right. Log in is in the phone menu and the footer. Menus open as one panel across the window, in titled columns. Below `1024px` a full-screen sheet lists the same links.
 - **Buttons:** `button-link.astro`, primary or secondary, 32px high, 28px in the header. One primary button per view.
 - **Text link:** `text-link.astro`, muted text with a small triangle.
 - **Hero tabs:** five cells across the column. A 2px line shows how long until the next one. The rotation stops on hover, on focus, off screen, and for reduced motion.
 - **App window:** `showcase/app-frame.astro` draws Peal's app in light, with the labels, icons, and states the app really has. Show what a real workspace shows.
 - **Code:** dark blocks in Roboto Mono. Samples use the published SDKs and are checked against the API.
 - **Statements:** three panels, one open at a time. They state facts about Peal and never quote anyone.
+- **Footer:** five columns whose headings share one gradient underline, a policies menu, Peal's name pressed into the page, and light beams along the bottom edge. "Cancel subscription" stays visible outside the menu, because French law asks for it.
 - **Closing band:** `closing-band.astro`, a hatched strip with one title and one button, at the end of every page except the home page, the docs, and the legal pages.
 - **Support chat:** a round button at the bottom right of every page. Any link with `data-support-chat` opens the same chat.
 - **Analytics notice:** one question with `Decline` and `Accept` in the same style, because refusing must be as easy as accepting. "Analytics settings" in the footer brings it back.
@@ -176,8 +178,8 @@ Only headings have letter spacing. Two short lines read better than one long one
 
 ## Don't
 
-- Don't add gradients, glows, textures, ASCII art, or illustrations. If a page needs a picture, show the product. The blurred backdrop on the home page is the one exception.
-- Don't use pill-shaped buttons, colored buttons, or dark sections.
+- Don't add other gradients, glows, textures, ASCII art, or illustrations. Use the light beams, or show the product.
+- Don't use pill-shaped buttons, colored buttons, or dark sections on a light page.
 - Don't put a drop shadow on a grid cell.
 - Don't publish a testimonial that a real customer hasn't approved.
 

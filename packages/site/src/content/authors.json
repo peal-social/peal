@@ -1,10 +1,10 @@
 {
-  "peal-team": {
-    "id": "peal-team",
-    "name": "The Peal team",
-    "role": "Maintainers",
-    "type": "Organization",
-    "bio": "The team that builds Peal, the open-source marketing platform for teams and agents.",
-    "url": "https://github.com/peal-social/peal"
+  "maxime": {
+    "id": "maxime",
+    "name": "Maxime",
+    "role": "Founder",
+    "type": "Person",
+    "avatar": "/images/team/maxime-bourmaud.webp",
+    "bio": "Maxime builds Peal, the open-source marketing platform for teams and agents."
   }
 }

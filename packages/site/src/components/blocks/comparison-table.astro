@@ -6,6 +6,7 @@ import {
 import { cn } from "@peal/ui/tokens";
 
 import type { ComparisonRow } from "../../lib/marketing-data.ts";
+import { enterpriseCell, enterprisePlan } from "../../lib/marketing-data.ts";
 import ButtonLink from "../primitives/button-link.astro";
 import Icon from "../primitives/icon.astro";
 import TextLink from "../primitives/text-link.astro";
@@ -19,9 +20,24 @@ export interface Props {
 
 const { id, rows } = Astro.props;
 
-const plans = marketingPricingCards.filter(
+const paidPlans = marketingPricingCards.filter(
   (card) => card.tier !== "selfHosted"
 );
+
+const plans = [
+  ...paidPlans.map((card) => ({
+    action: card.tier === "free" ? "Start for free" : "Get started",
+    href: card.ctaHref,
+    name: card.name,
+    primary: card.tier === "pro",
+  })),
+  {
+    action: enterprisePlan.contactLabel,
+    href: enterprisePlan.contactHref,
+    name: enterprisePlan.name,
+    primary: false,
+  },
+];
 
 const selfHosted = marketingPricingCards.find(
   (card) => card.tier === "selfHosted"
@@ -34,14 +50,14 @@ const groups = marketingComparisonCategories.map((category) => ({
     .filter((row) => row.category === category.id)
     .map((row) => ({
       feature: row.feature,
-      values: row.values.slice(0, plans.length),
+      values: [...row.values.slice(0, paidPlans.length), enterpriseCell(row)],
     })),
 }));
 
 const planCell = "border-rail border-l text-center";
 ---
 
-<!-- Five columns from 1024px. Below that, one plan at a time, picked in the bar that stays on top. -->
+<!-- Six columns from 1024px. Below that, one plan at a time, picked in the bar that stays on top. -->
 <peal-plan-compare
   id={id}
   data-plan="0"
@@ -50,7 +66,7 @@ const planCell = "border-rail border-l text-center";
   <div class="bg-page border-border sticky top-(--site-header-height) z-10 border-b">
     <div
       aria-hidden="true"
-      class="text-foreground max-w-rail mx-auto hidden h-[60px] grid-cols-5 text-[18px] leading-[27px] font-medium lg:grid"
+      class="text-foreground max-w-rail mx-auto hidden h-[60px] grid-cols-[20%_repeat(5,16%)] text-[18px] leading-[27px] font-medium lg:grid"
     >
       <p class="text-muted-foreground px-8 py-4 xl:px-12">Features</p>
       {plans.map((plan) => (
@@ -60,14 +76,14 @@ const planCell = "border-rail border-l text-center";
     <div
       role="group"
       aria-label="Plan to compare"
-      class="flex gap-2 px-6 py-4 lg:hidden"
+      class="flex gap-1 overflow-x-auto px-6 py-4 [scrollbar-width:none] sm:gap-2 lg:hidden"
     >
       {plans.map((plan, index) => (
         <button
           type="button"
           data-compare-plan={String(index)}
           aria-pressed={index === 0 ? "true" : "false"}
-          class="tap text-faint aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-card inline-flex h-8 cursor-pointer items-center justify-center rounded-full px-[13px] text-[13px] leading-[19.5px] font-medium transition-[background-color,box-shadow,color] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)]"
+          class="tap text-faint aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-card inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-full px-[11px] sm:px-[13px] text-[13px] leading-[19.5px] font-medium transition-[background-color,box-shadow,color] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)]"
         >
           {plan.name}
         </button>
@@ -95,6 +111,9 @@ const planCell = "border-rail border-l text-center";
           aria-labelledby={`compare-${group.id}`}
           class="text-foreground-soft max-w-rail mx-auto w-full table-fixed border-separate border-spacing-0 text-[14px] leading-[21px]"
         >
+          <colgroup class="hidden lg:table-column-group">
+            <col class="w-1/5" />
+          </colgroup>
           <thead class="sr-only">
             <tr>
               <th scope="col">Feature</th>
@@ -142,22 +161,22 @@ const planCell = "border-rail border-l text-center";
 
   <div
     data-analytics-placement="compare"
-    class="border-border max-w-rail mx-auto grid border-t lg:grid-cols-5"
+    class="border-border max-w-rail mx-auto grid border-t lg:grid-cols-[20%_repeat(5,16%)]"
   >
     <div class="hidden lg:block"></div>
     {plans.map((plan, index) => (
       <div
         data-compare-col={String(index)}
-        class={cn("px-6 py-4 xl:px-12", "lg:border-rail lg:border-l")}
+        class="lg:border-rail px-6 py-4 lg:border-l lg:px-4 xl:px-8"
       >
         <ButtonLink
-          href={plan.ctaHref}
-          variant={plan.tier === "pro" ? "primary" : "secondary"}
+          href={plan.href}
+          variant={plan.primary ? "primary" : "secondary"}
           class="w-full"
         >
           <span>
-            {plan.tier === "free" ? "Start for free" : "Get started"}
-            {plan.tier !== "free" && (
+            {plan.action}
+            {plan.action === "Get started" && (
               <span class="sr-only"> with {plan.name}</span>
             )}
           </span>
@@ -188,7 +207,8 @@ const planCell = "border-rail border-l text-center";
     [data-plan="0"] [data-compare-col]:not([data-compare-col="0"]),
     [data-plan="1"] [data-compare-col]:not([data-compare-col="1"]),
     [data-plan="2"] [data-compare-col]:not([data-compare-col="2"]),
-    [data-plan="3"] [data-compare-col]:not([data-compare-col="3"]) {
+    [data-plan="3"] [data-compare-col]:not([data-compare-col="3"]),
+    [data-plan="4"] [data-compare-col]:not([data-compare-col="4"]) {
       display: none;
     }
   }

@@ -1,6 +1,7 @@
 ---
 import { mcpToolCount } from "../../lib/marketing-data.ts";
 import ButtonLink from "../primitives/button-link.astro";
+import LightBeams from "../primitives/light-beams.astro";
 import ConnectPealMenu from "../primitives/connect-peal-menu.astro";
 import AdsApprovals from "../showcase/ads-approvals.astro";
 import AgentTerminal from "../showcase/agent-terminal.astro";
@@ -102,6 +103,7 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
 ---
 
 <section class="relative w-full">
+  <LightBeams scene="hero" class="inset-x-0 top-0 h-[1100px] lg:h-[1212px]" />
   <div class="border-border relative mx-auto max-w-rail border-b px-gutter pt-20 pb-8 lg:pt-40">
     <div class="lg:max-w-[912px]">
       <h1 class="text-foreground text-[48px] leading-[55.2px] font-medium tracking-[-1.229px] lg:text-[64px] lg:leading-[73.6px] lg:tracking-[-1.638px]">
@@ -138,11 +140,11 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
             aria-controls={`${tab.id}-panel`}
             aria-selected={index === 0 ? "true" : "false"}
             tabindex={index === 0 ? "0" : "-1"}
-            class="group border-border md:hover:bg-surface-subtle relative w-[250px] shrink-0 cursor-pointer border-l px-8 py-6 text-left transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] first:border-l-0 focus-visible:z-10 focus-visible:-outline-offset-2 md:w-auto md:min-w-0 md:flex-1 md:shrink"
+            class="group border-border md:hover:bg-white/95 relative w-[250px] shrink-0 cursor-pointer border-l bg-white/88 px-8 py-6 text-left transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] first:border-l-0 focus-visible:z-10 focus-visible:-outline-offset-2 md:w-auto md:min-w-0 md:flex-1 md:shrink"
           >
             <span id={tab.id} aria-hidden="true" class="absolute top-0 left-0 scroll-mt-(--site-header-height)"></span>
             <span class="flex flex-wrap justify-between gap-1">
-              <span class="text-faint group-aria-selected:text-foreground text-[16px] leading-[24px] font-medium transition-colors duration-150">
+              <span class="text-muted-foreground group-aria-selected:text-foreground text-[16px] leading-[24px] font-medium transition-colors duration-150">
                 {tab.title}
               </span>
               {"tag" in tab && (
@@ -151,7 +153,7 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
                 </span>
               )}
             </span>
-            <span class="text-faint mt-1 block text-[16px] leading-[25.6px] text-balance">
+            <span class="text-muted-foreground mt-1 block text-[16px] leading-[25.6px] text-balance">
               {tab.text}
             </span>
             <span
@@ -165,7 +167,7 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
     </div>
 
     <div class="p-2">
-      <div class="relative h-[640px] overflow-hidden rounded-[8px] border border-[#18181b]/10 bg-surface-subtle">
+      <div class="relative h-[640px] overflow-hidden rounded-[8px] border border-[#18181b]/10 bg-white/45">
         {tabs.map((tab, index) => (
           <div
             role="tabpanel"

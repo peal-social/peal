@@ -1,0 +1,122 @@
+/* The enterprise page is the one dark page outside the docs. Only that page loads this file. */
+html[data-page-tone="dark"] {
+  --foreground: #f4f4f5;
+  --border: rgb(255 255 255 / 0.12);
+  --rail-line: rgb(255 255 255 / 0.08);
+  --faint-foreground: #85858f;
+  --primary: #52525b;
+  --lift-button:
+    0 -1px 0 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.1),
+    0 2px 2px 0 rgb(0 0 0 / 0.24);
+  --lift-button-primary:
+    0 -1px 0 0 rgb(255 255 255 / 0.12), 0 0 0 1px #65656e,
+    0 2px 2px 0 rgb(0 0 0 / 0.24);
+  --art-panel: #212124;
+  --art-raise: #27272a;
+  --art-line: #2e2e33;
+  --art-soft: #a1a1aa;
+  --art-faint: #8b8b94;
+  --art-blue-line: #6c83f3;
+  --art-lift:
+    0 0 0 1px rgb(255 255 255 / 0.08), 0 -1px 0 0 rgb(255 255 255 / 0.04),
+    0 4px 8px 0 rgb(0 0 0 / 0.32), 0 8px 16px 0 rgb(0 0 0 / 0.32);
+}
+
+[data-page-tone] .bg-primary:hover {
+  background-color: #5f5f69;
+}
+
+[data-page-tone] .site-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgb(255 255 255 / 0.03) 0 1px,
+    transparent 1px 4px
+  );
+}
+
+.art-panel {
+  border-radius: 10px;
+  background-color: var(--art-panel);
+  box-shadow: var(--art-lift);
+}
+
+.art-round {
+  border-radius: 9999px;
+  background-color: var(--art-panel);
+  box-shadow: var(--art-lift);
+}
+
+.art-tile {
+  position: relative;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 8px;
+  background-color: var(--art-raise);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+
+.art-tile > svg {
+  position: relative;
+}
+
+/* What lights up. It is drawn lit, so it stays lit without motion. */
+.art-lit::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+  background-image: linear-gradient(135deg, #415eee, #7b62d8);
+  box-shadow: 0 0 12px 0 rgb(108 131 243 / 0.5);
+}
+
+.art-ring::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+  box-shadow:
+    0 0 0 1.5px var(--art-blue-line),
+    0 0 16px 0 rgb(108 131 243 / 0.45);
+  pointer-events: none;
+}
+
+.art-wire {
+  position: absolute;
+  background-color: var(--art-blue-line);
+  box-shadow: 0 0 8px 0 rgb(108 131 243 / 0.6);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .art-lit::before,
+  .art-ring::after,
+  .art-wire,
+  .art-in {
+    animation: art-wake 9s ease-out var(--wait, 0s) infinite both;
+  }
+
+  .art:hover *,
+  .art:hover *::before,
+  .art:hover *::after {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes art-wake {
+  0%,
+  8% {
+    opacity: 0;
+  }
+
+  14%,
+  72% {
+    opacity: 1;
+  }
+
+  78%,
+  100% {
+    opacity: 0;
+  }
+}
