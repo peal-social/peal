@@ -3,6 +3,8 @@
 # OpenAPI 3.1.0 exported from `@peal/domain` with `bun run openapi:export`.
 api:
   auth: bearerAuth
+  settings:
+    auto-generate-idempotency-key: true
   specs:
     - openapi: ./openapi/openapi.json
       settings:

@@ -3,6 +3,7 @@ import base64
 import hashlib
 import hmac
 import json
+import pickle
 import time
 
 import httpx
@@ -146,44 +147,76 @@ def test_dictionary_input_is_sent_in_the_api_format():
     ]
 
 
-SINGLE = {"uploadUrl": "https://storage.example.com/one", "headers": {"content-type": "image/png"}}
+STORAGE = "https://storage.example.com"
+SINGLE = {"uploadUrl": f"{STORAGE}/one", "headers": {"content-type": "image/png"}}
+IN_PARTS = {"partSizeBytes": 4, "parts": [{"partNumber": n, "uploadUrl": f"{STORAGE}/{n}"} for n in (1, 2, 3)]}
+READY = {"mediaId": "med_1", "objectKey": "k", "publicUrl": "https://m.example.com/1", "status": "ready"}
+COMPLETED = 'Media upload "med_1" cannot be completed from status "completed".'
 
 
 @pytest.fixture
 def upload(monkeypatch):
-    """Upload with either client. Returns the result and every request, to the API and to storage."""
+    """Upload with either client. Returns the outcome and every request, to the API and to storage.
 
-    async def run(client_type, ticket, storage, *args, **kwargs):
+    `storage` and `complete` list the statuses of those requests, in order. `0` drops the connection. After the list,
+    everything works.
+    """
+
+    async def no_wait(_):
+        pass
+
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    monkeypatch.setattr("asyncio.sleep", no_wait)
+
+    async def run(client_type, ticket, *args, storage=(), complete=(), **kwargs):
         sent = []
-        statuses = iter(storage)
+        storage_statuses, complete_statuses = iter(storage), iter(complete)
 
         def respond(request):
             body = request.content.decode()
             sent.append((f"{request.method} {request.url.path}", body, request.headers.get("authorization")))
             if request.url.host == "storage.example.com":
-                return httpx.Response(next(statuses), headers={"etag": f"etag of {body}"})
-            data = {"mediaId": "med_1", "objectKey": "k", "publicUrl": "https://m.example.com/1", "status": "ready"}
-            return httpx.Response(200, json={"data": data if request.url.path.endswith("/complete") else {**data, **ticket}})
+                status = next(storage_statuses, 200)
+                if status == 0:
+                    raise httpx.ReadError("Connection reset")
+                return httpx.Response(status, headers={"etag": f"etag of {body}"})
+            if request.url.path.endswith("/resign"):
+                numbers = json.loads(body)["partNumbers"]
+                parts = [{"partNumber": n, "uploadUrl": f"{STORAGE}/new-{n}"} for n in numbers]
+                return httpx.Response(200, json={"data": {"parts": parts}})
+            if request.url.path.endswith("/complete"):
+                status = next(complete_statuses, 200)
+                if status == 409:
+                    error = {"code": "CONFLICT", "message": COMPLETED, "retryable": False}
+                    return httpx.Response(409, json={"_tag": "ApiConflictError", "error": error})
+                return httpx.Response(status, json={"data": READY})
+            return httpx.Response(200, json={"data": {**READY, "expiresInSeconds": 900, **ticket}})
 
+        # Storage gets its requests through the caller's own client too, with its proxy and certificates.
         transport = httpx.MockTransport(respond)
-        sync_client, async_client = httpx.Client, httpx.AsyncClient
-        monkeypatch.setattr("peal_social.media_custom.httpx.Client", lambda **_: sync_client(transport=transport))
-        monkeypatch.setattr("peal_social.media_custom.httpx.AsyncClient", lambda **_: async_client(transport=transport))
-        monkeypatch.setattr("time.sleep", lambda _: None)
-        if client_type is AsyncPeal:
-            result = await AsyncPeal(httpx_client=async_client(transport=transport)).media.upload(*args, **kwargs)
-        else:
-            result = Peal(httpx_client=sync_client(transport=transport)).media.upload(*args, **kwargs)
-        return result, sent
+        try:
+            if client_type is AsyncPeal:
+                client = AsyncPeal(max_retries=1, httpx_client=httpx.AsyncClient(transport=transport))
+                outcome = await client.media.upload(*args, **kwargs)
+            else:
+                client = Peal(max_retries=1, httpx_client=httpx.Client(transport=transport))
+                outcome = client.media.upload(*args, **kwargs)
+        except Exception as error:
+            outcome = error
+        return outcome, sent
 
     return run
+
+
+def puts(sent):
+    return [call for call, _, _ in sent if call.startswith("PUT")]
 
 
 @pytest.mark.parametrize("client_type", [Peal, AsyncPeal])
 async def test_upload_sends_a_file_from_disk_without_the_api_key(client_type, upload, tmp_path):
     file = tmp_path / "launch.PNG"
     file.write_bytes(b"pixels")
-    media, sent = await upload(client_type, SINGLE, [200], file)
+    media, sent = await upload(client_type, SINGLE, file)
     assert media.media_id == "med_1"
     assert [call for call, _, _ in sent] == [
         "POST /v1/media/uploads",
@@ -196,9 +229,7 @@ async def test_upload_sends_a_file_from_disk_without_the_api_key(client_type, up
 
 @pytest.mark.parametrize("client_type", [Peal, AsyncPeal])
 async def test_upload_cuts_a_large_file_into_the_parts_it_is_asked_for(client_type, upload):
-    parts = [{"partNumber": n, "uploadUrl": f"https://storage.example.com/{n}"} for n in (1, 2, 3)]
-    ticket = {"partSizeBytes": 4, "parts": parts}
-    _, sent = await upload(client_type, ticket, [200] * 3, b"0123456789", file_name="reel.mp4")
+    _, sent = await upload(client_type, IN_PARTS, b"0123456789", file_name="reel.mp4")
     assert json.loads(sent[4][1]) == {
         "parts": [
             {"etag": "etag of 0123", "partNumber": 1},
@@ -208,19 +239,52 @@ async def test_upload_cuts_a_large_file_into_the_parts_it_is_asked_for(client_ty
     }
 
 
+async def test_upload_renews_the_address_of_a_part_that_expired(upload):
+    _, sent = await upload(Peal, {**IN_PARTS, "expiresInSeconds": 30}, b"0123456789", file_name="reel.mp4")
+    assert puts(sent) == ["PUT /new-1", "PUT /new-2", "PUT /new-3"]
+    _, sent = await upload(Peal, IN_PARTS, b"0123456789", file_name="reel.mp4", storage=[200, 403])
+    assert puts(sent) == ["PUT /1", "PUT /2", "PUT /new-2", "PUT /3"]
+
+
 @pytest.mark.parametrize("client_type", [Peal, AsyncPeal])
-async def test_upload_finishes_when_a_retry_finds_the_file_already_stored(client_type, upload):
-    media, sent = await upload(client_type, SINGLE, [503, 412], b"pixels", file_name="a.png")
+async def test_upload_survives_lost_answers(client_type, upload):
+    media, sent = await upload(
+        client_type, SINGLE, b"pixels", file_name="a.png", storage=[0, 412], complete=[502, 409]
+    )
     assert media.status == "ready"
-    assert len(sent) == 4
+    assert puts(sent) == ["PUT /one", "PUT /one"]
+    assert "DELETE /v1/media/uploads/med_1" not in [call for call, _, _ in sent]
 
 
 @pytest.mark.parametrize("client_type", [Peal, AsyncPeal])
-async def test_upload_stops_when_storage_refuses_or_the_type_is_unknown(client_type, upload):
-    with pytest.raises(RuntimeError, match="status 412"):
-        await upload(client_type, SINGLE, [412], b"pixels", file_name="a.png")
-    with pytest.raises(ValueError, match="Pass a file_name"):
-        await upload(client_type, SINGLE, [], b"pixels")
+async def test_upload_cleans_up_and_says_why_when_storage_refuses_the_file(client_type, upload):
+    error, sent = await upload(client_type, SINGLE, b"pixels", file_name="a.png", storage=[400])
+    assert isinstance(error, ApiError)
+    assert (error.status_code, error.retryable) == (400, False)
+    assert "Couldn't send 'a.png' to storage" in str(error)
+    assert sent[-1][0] == "DELETE /v1/media/uploads/med_1"
+
+
+async def test_upload_refuses_an_empty_file_or_an_unknown_type_before_any_request(upload):
+    for args, kwargs, reason in [((b"",), {"file_name": "a.png"}, "is empty"), ((b"1",), {}, "Pass a file_name")]:
+        error, sent = await upload(Peal, SINGLE, *args, **kwargs)
+        assert isinstance(error, ValueError) and reason in str(error)
+        assert sent == []
+
+
+def test_retries_repeat_their_idempotency_key():
+    keys = []
+
+    def respond(request):
+        keys.append(request.headers.get("idempotency-key"))
+        status = 503 if len(keys) == 1 else 200
+        return httpx.Response(status, json={"data": {"id": "prof_1"}}, headers={"retry-after-ms": "1"})
+
+    client = Peal(httpx_client=httpx.Client(transport=httpx.MockTransport(respond)))
+    client.profiles.create(display_name="Northstar", external_id="customer_42")
+    client.profiles.create(display_name="Northstar", external_id="customer_42", idempotency_key="mine")
+    assert keys[0] and keys[1] == keys[0]
+    assert keys[2] == "mine"
 
 
 def fail_with(status, body):
@@ -238,6 +302,9 @@ def test_errors_say_what_went_wrong_and_what_to_do():
     error = fail_with(404, {"_tag": "ApiNotFoundError", "error": detail})
     assert str(error) == "No such profile. List them. (NOT_FOUND, 404)"
     assert (error.code, error.hint, error.retryable, error.status_code) == ("NOT_FOUND", "List them.", False, 404)
+    # Worker processes send their errors back this way.
+    copy = pickle.loads(pickle.dumps(error))
+    assert (type(copy), str(copy)) == (type(error), str(error))
 
 
 def test_errors_read_the_shapes_of_refused_actions_and_limits():

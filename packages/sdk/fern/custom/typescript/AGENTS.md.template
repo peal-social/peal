@@ -12,7 +12,9 @@ const workspaceId = process.env.PEAL_WORKSPACE_ID ?? "";
 // 1. Pick a connected account. Never make up an ID.
 const view = await client.connections.get(workspaceId);
 const [accountId, account] =
-  Object.entries(view?.connections ?? {}).find(([, item]) => item.status === "active" && !item.paused) ?? [];
+  Object.entries(view?.connections ?? {}).find(
+    ([, item]) => ["active", "expiringSoon"].includes(item.status) && !item.paused
+  ) ?? [];
 if (accountId === undefined || account === undefined) throw new Error("Connect an account in Peal first");
 
 // 2. Upload the files the post needs.
@@ -46,16 +48,17 @@ console.log(posts?.posts[postId]?.status);
 - YouTube and TikTok posts need a person's approval. Call `posts.submitForReview`, and `posts.schedule` once the status is `approved`. TikTok posts sent to the draft inbox don't need it.
 - `posts.update` turns a scheduled post back into a draft. Schedule it again afterwards.
 - Never publish an `unconfirmed` post again before checking the network: it may be live.
-- Ads: a key can only propose. Call `ads.proposeChangeSheet`, and the workspace's owner approves it in Peal. Budgets are in the currency's smallest unit (`12000` is €120.00).
+- To repeat a call yourself, for example after a crash, pass the same `{ idempotencyKey }` as the last argument to `ads.proposeChangeSheet`, `connectSessions.create` or `media.fromUrl`. The SDK's own retries already do this. For posts, reuse the `postId`: Peal refuses to create it twice.
+- Ads: a key can only propose. Call `ads.proposeChangeSheet` once, and the workspace's owner approves it in Peal. Budgets are in the currency's smallest unit (`12000` is €120.00).
 - `profiles.list`, `analytics.listAccountMetrics` and `analytics.listPaidAdMetrics` fetch the next pages by themselves: `for await (const profile of await client.profiles.list()) { ... }`
 - In analytics, `null` means the network doesn't give that number. It isn't zero.
 - Use it on a server only. In a browser, anyone could copy the key.
 
 ## Errors
 
-Every failed call throws a `PealError` with `message`, `code`, `hint`, `statusCode` and `retryable`. Follow `hint` when there is one.
+Every failed API call throws a `PealError` with `message`, `code`, `hint`, `statusCode` and `retryable`. Follow `hint` when there is one. A `400` without a `code` means that a field is missing or has the wrong type.
 
-Every method is in `reference.md` and at https://peal.social/docs/api-reference
+The other methods are in `reference.md`. More at https://peal.social/docs
 
 # Work on this repository
 

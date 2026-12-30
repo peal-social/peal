@@ -330,7 +330,8 @@
         "summary": "Create a Change Sheet",
         "description": "Proposes an ad change that waits for an owner's approval. A budget change of more than 50% is refused by default, and more than 20% adds a warning.",
         "x-fern-sdk-group-name": "ads",
-        "x-fern-sdk-method-name": "proposeChangeSheet"
+        "x-fern-sdk-method-name": "proposeChangeSheet",
+        "x-fern-idempotent": true
       }
     },
     "/v1/ads/change-sheets/{changeSheetId}": {
@@ -2363,7 +2364,8 @@
         "summary": "Create a connect session",
         "description": "Creates a link where one of your customers can connect a social account. It covers one platform and works once.",
         "x-fern-sdk-group-name": "connectSessions",
-        "x-fern-sdk-method-name": "create"
+        "x-fern-sdk-method-name": "create",
+        "x-fern-idempotent": true
       }
     },
     "/v1/connect-sessions/{sessionId}": {
@@ -2778,7 +2780,8 @@
         "summary": "Connect Bluesky with an app password",
         "description": "Connects a Bluesky account with its handle and an app password. Peal stores the password encrypted.",
         "x-fern-sdk-group-name": "connections",
-        "x-fern-sdk-method-name": "connectBlueskyAppPassword"
+        "x-fern-sdk-method-name": "connectBlueskyAppPassword",
+        "x-fern-idempotent": true
       }
     },
     "/v1/ConnectSocialAccount": {
@@ -4174,7 +4177,8 @@
         "summary": "Add media from a URL",
         "description": "Adds a file that's already online. The address has to be public, use HTTPS, and stay available until the post is published.",
         "x-fern-sdk-group-name": "media",
-        "x-fern-sdk-method-name": "fromUrl"
+        "x-fern-sdk-method-name": "fromUrl",
+        "x-fern-idempotent": true
       }
     },
     "/v1/media/uploads": {
@@ -4278,7 +4282,8 @@
         "summary": "Start an upload",
         "description": "Returns an address to send your file to. Files over 90 MB are split into parts.",
         "x-fern-sdk-group-name": "media",
-        "x-fern-sdk-method-name": "initiateUpload"
+        "x-fern-sdk-method-name": "initiateUpload",
+        "x-fern-idempotent": true
       }
     },
     "/v1/media/uploads/{mediaId}": {
@@ -5204,7 +5209,8 @@
         "summary": "Create a profile",
         "description": "Creates a profile that groups one customer's accounts. To create or update in one call, use the upsert endpoint.",
         "x-fern-sdk-group-name": "profiles",
-        "x-fern-sdk-method-name": "create"
+        "x-fern-sdk-method-name": "create",
+        "x-fern-idempotent": true
       }
     },
     "/v1/profiles/{profileId}": {
@@ -7835,7 +7841,8 @@
         "summary": "Send a test event",
         "description": "Sends a signed test event to a webhook.",
         "x-fern-sdk-group-name": "webhooks",
-        "x-fern-sdk-method-name": "sendTest"
+        "x-fern-sdk-method-name": "sendTest",
+        "x-fern-idempotent": true
       }
     },
     "/v1/WorkspaceAds/{key}": {
@@ -19904,6 +19911,12 @@
       "alias": "posthogSessionId",
       "header": "X-PostHog-Session-Id",
       "optional": true
+    }
+  ],
+  "x-fern-idempotency-headers": [
+    {
+      "header": "Idempotency-Key",
+      "name": "idempotencyKey"
     }
   ]
 }

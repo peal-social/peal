@@ -28,7 +28,7 @@ print(media.media_id)
 
 </CodeGroup>
 
-You can pass bytes instead of a path. Add the file's name, so Peal knows its type: `{ fileName: "winter.jpg" }` in TypeScript, `file_name="winter.jpg"` in Python. TypeScript also takes a `File` or a `Blob`. Large files are sent in parts.
+You can pass bytes instead of a path. Add the file's name, so Peal knows its type: `{ fileName: "winter.jpg" }` in TypeScript, `file_name="winter.jpg"` in Python. TypeScript also takes a `File` or a `Blob`. Large files are sent in parts. The SDK tries again when the connection drops, and removes what it sent if the upload fails.
 
 ## Upload without the helper
 

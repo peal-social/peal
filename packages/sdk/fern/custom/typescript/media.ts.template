@@ -1,6 +1,6 @@
 import type * as Peal from "../api/index.js";
 import { MediaClient } from "../api/resources/media/client/Client.js";
-import { requestWithRetries } from "../core/fetcher/requestWithRetries.js";
+import { PealError } from "../errors/PealError.js";
 
 const mimeTypes: Record<string, Peal.MediaType> = {
   gif: "image/gif",
@@ -13,6 +13,16 @@ const mimeTypes: Record<string, Peal.MediaType> = {
   webp: "image/webp",
 };
 
+// Computed, so that bundlers for the edge or the browser don't look for Node.js's file system.
+const fileSystemModule = ["node", "fs"].join(":");
+
+/** How long an address stays usable once we ask for it. We renew it a little earlier. */
+const RENEWAL_MARGIN_SECONDS = 60;
+const STORAGE_TIMEOUT_SECONDS = 900;
+/** Longer than the server waits for storage, so that a slow answer still reaches us. */
+const COMPLETE_TIMEOUT_SECONDS = 150;
+const COMPLETE_ATTEMPTS = 6;
+
 /** A path (Node.js, Bun and Deno), a `File` or `Blob`, or the bytes themselves. */
 export type UploadSource = string | Blob | Uint8Array;
 
@@ -23,7 +33,7 @@ export interface UploadOptions {
 
 const readSource = async (source: UploadSource): Promise<{ blob: Blob; name: string }> => {
   if (typeof source === "string") {
-    const { openAsBlob, promises } = await import(/* webpackIgnore: true */ "node:fs");
+    const { openAsBlob, promises }: typeof import("node:fs") = await import(/* webpackIgnore: true */ fileSystemModule);
     const name = source.split(/[\\/]/).pop() ?? "";
 
     // Reads the file from disk as it is sent. Node.js 18 has to load it first.
@@ -52,10 +62,36 @@ const mimeTypeOf = (fileName: string): Peal.MediaType => {
   return mimeType;
 };
 
+/** Waits for the next attempt, or stops as soon as the caller aborts. */
+const waitBefore = (attempt: number, signal: AbortSignal | undefined): Promise<void> =>
+  new Promise((resolve, reject) => {
+    const stop = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", stop);
+      resolve();
+    }, 1000 * 2 ** attempt);
+
+    signal?.addEventListener("abort", stop, { once: true });
+  });
+
+interface StorageRequest {
+  body: Blob;
+  fileName: string;
+  headers?: Record<string, string>;
+  /** Asks for a new address. Only the parts of a large file have one. */
+  renew?: () => Promise<string>;
+  url: string;
+}
+
 /** The media endpoints, plus `upload`, which sends a file in one call. */
 export class PealMediaClient extends MediaClient {
   /**
    * Uploads a file and returns it ready to use. Put its `mediaId` in a post's `mediaIds`.
+   *
+   * @throws {PealError} when Peal or its storage refuses the file, or can't be reached.
    *
    * @example
    * const media = await client.media.upload("launch.png");
@@ -71,52 +107,142 @@ export class PealMediaClient extends MediaClient {
     const { blob, name } = await readSource(file);
     const fileName = options.fileName ?? name;
     const mimeType = mimeTypeOf(fileName);
+
+    if (blob.size === 0) {
+      throw new Error(`"${fileName}" is empty`);
+    }
+
+    const signedAt = Date.now();
     const { data: ticket } = await this.initiateUpload({ byteSize: blob.size, fileName, mimeType }, requestOptions);
 
-    if (ticket.uploadUrl !== undefined) {
-      await this.sendToStorage(fileName, ticket.uploadUrl, { body: blob, headers: ticket.headers }, requestOptions);
+    try {
+      if (ticket.uploadUrl !== undefined) {
+        const { headers, uploadUrl: url } = ticket;
 
-      return (await this.completeUpload(ticket.mediaId, {}, requestOptions)).data;
+        await this.sendToStorage({ body: blob, fileName, headers, url }, requestOptions);
+
+        return await this.finish(ticket, {}, requestOptions);
+      }
+
+      const partSize = ticket.partSizeBytes ?? blob.size;
+      const usableMs = (ticket.expiresInSeconds - RENEWAL_MARGIN_SECONDS) * 1000;
+      const parts = [];
+
+      for (const { partNumber, uploadUrl } of ticket.parts ?? []) {
+        const renew = async () => {
+          const { data } = await this.resignUploadParts(ticket.mediaId, { partNumbers: [partNumber] }, requestOptions);
+
+          return data.parts[0]?.uploadUrl ?? uploadUrl;
+        };
+        const url = Date.now() - signedAt < usableMs ? uploadUrl : await renew();
+        const body = blob.slice((partNumber - 1) * partSize, partNumber * partSize);
+        const response = await this.sendToStorage({ body, fileName, renew, url }, requestOptions);
+
+        parts.push({ etag: response.headers.get("etag") ?? "", partNumber });
+      }
+
+      return await this.finish(ticket, { parts }, requestOptions);
+    } catch (error) {
+      // Lets Peal delete what was sent. The server refuses this for a file that is ready.
+      await this.abortUpload(ticket.mediaId, { maxRetries: 0, timeoutInSeconds: 10 }).catch(() => undefined);
+      throw error;
     }
-
-    const partSize = ticket.partSizeBytes ?? blob.size;
-    const parts = [];
-
-    for (const { partNumber, uploadUrl } of ticket.parts ?? []) {
-      const body = blob.slice((partNumber - 1) * partSize, partNumber * partSize);
-      const response = await this.sendToStorage(fileName, uploadUrl, { body }, requestOptions);
-
-      parts.push({ etag: response.headers.get("etag") ?? "", partNumber });
-    }
-
-    return (await this.completeUpload(ticket.mediaId, { parts }, requestOptions)).data;
   }
 
   /** The address is signed, so this request must not carry the API key. */
   private async sendToStorage(
-    fileName: string,
+    { body, fileName, headers, renew, url }: StorageRequest,
+    requestOptions: MediaClient.RequestOptions | undefined
+  ): Promise<Response> {
+    const maxRetries = requestOptions?.maxRetries ?? this._options.maxRetries ?? 2;
+    let address = url;
+    let renewed = false;
+
+    for (let attempt = 0; ; attempt += 1) {
+      let cause: unknown;
+      const response = await this.put(address, { body, headers }, requestOptions).catch((error: unknown) => {
+        requestOptions?.abortSignal?.throwIfAborted();
+        cause = error;
+
+        return undefined;
+      });
+
+      // Storage never replaces a file. A 412 means that an earlier attempt had stored this one.
+      if (response?.ok || (response?.status === 412 && renew === undefined)) {
+        return response;
+      }
+
+      const statusCode = response?.status;
+
+      if (statusCode === 403 && renew !== undefined && !renewed) {
+        renewed = true;
+        address = await renew();
+        continue;
+      }
+
+      const temporary = statusCode === undefined || statusCode === 408 || statusCode === 429 || statusCode >= 500;
+
+      if (!temporary || attempt >= maxRetries) {
+        throw new PealError({ cause, message: `Couldn't send "${fileName}" to storage`, statusCode });
+      }
+
+      await waitBefore(attempt, requestOptions?.abortSignal);
+    }
+  }
+
+  private async put(
     url: string,
     init: { body: Blob; headers?: Record<string, string> },
     requestOptions: MediaClient.RequestOptions | undefined
   ): Promise<Response> {
-    const send = this._options.fetch ?? fetch;
-    const signal = requestOptions?.abortSignal;
-    let attempts = 0;
-    const response = await requestWithRetries(
-      () => {
-        attempts += 1;
+    const { abortSignal, timeoutInSeconds = STORAGE_TIMEOUT_SECONDS } = requestOptions ?? {};
+    const controller = new AbortController();
+    const abort = () => controller.abort(abortSignal?.reason);
+    const timer = setTimeout(() => controller.abort(new Error("Timed out")), timeoutInSeconds * 1000);
 
-        return send(url, { ...init, method: "PUT", signal });
-      },
-      requestOptions?.maxRetries ?? this._options.maxRetries,
-      signal
-    );
-
-    // Storage keeps the first copy. A 412 on a retry means an earlier attempt had stored the file.
-    if (!response.ok && !(response.status === 412 && attempts > 1)) {
-      throw new Error(`Couldn't upload "${fileName}": storage answered with status ${response.status}`);
+    if (abortSignal?.aborted) {
+      abort();
     }
 
-    return response;
+    abortSignal?.addEventListener("abort", abort, { once: true });
+
+    try {
+      return await (this._options.fetch ?? fetch)(url, { ...init, method: "PUT", signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+      abortSignal?.removeEventListener("abort", abort);
+    }
+  }
+
+  /** Repeats the last step until the file is ready, even when an answer gets lost on the way. */
+  private async finish(
+    { mediaId, objectKey, publicUrl }: Peal.InitiateMediaUploadResponse,
+    request: Peal.CompleteMediaUploadRequest,
+    requestOptions: MediaClient.RequestOptions | undefined
+  ): Promise<Peal.MediaUploadStatus> {
+    const options = { timeoutInSeconds: COMPLETE_TIMEOUT_SECONDS, ...requestOptions };
+
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return (await this.completeUpload(mediaId, request, options)).data;
+      } catch (error) {
+        if (!(error instanceof PealError)) {
+          throw error;
+        }
+
+        // Only this call knows the upload, so an earlier attempt of ours is what finished it.
+        const status = error.statusCode === 409 ? /status "(\w+)"/.exec(error.message)?.[1] : undefined;
+
+        if (status === "completed") {
+          return { mediaId, objectKey, publicUrl, status: "ready" };
+        }
+
+        if (!(error.retryable || status === "completing") || attempt + 1 >= COMPLETE_ATTEMPTS) {
+          throw error;
+        }
+
+        await waitBefore(attempt, requestOptions?.abortSignal);
+      }
+    }
   }
 }

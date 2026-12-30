@@ -1,6 +1,6 @@
-"""The error every failed call raises. Reads the API's explanation from the response."""
+"""The error the API's refusals raise. Reads the API's explanation from the response."""
 
-from typing import Any, Dict, Optional
+from typing import Any, Callable, Dict, Optional, Tuple, Type
 
 
 def _fields(body: Any) -> Dict[str, Any]:
@@ -13,6 +13,12 @@ def _fields(body: Any) -> Dict[str, Any]:
 
 def _text(value: Any) -> Optional[str]:
     return value if isinstance(value, str) and value else None
+
+
+def _restore(error_type: Type["ApiError"], state: Dict[str, Any]) -> "ApiError":
+    error = error_type.__new__(error_type)
+    error.__dict__.update(state)
+    return error
 
 
 class ApiError(Exception):
@@ -35,7 +41,7 @@ class ApiError(Exception):
         status_code: Optional[int] = None,
         body: Any = None,
     ) -> None:
-        super().__init__(status_code, body)
+        super().__init__()
         self.headers = headers
         self.status_code = status_code
         self.body = body
@@ -56,6 +62,10 @@ class ApiError(Exception):
         if not isinstance(retryable, bool):
             retryable = status_code is not None and (status_code in (408, 429) or status_code >= 500)
         self.retryable = retryable
+
+    def __reduce__(self) -> Tuple[Callable[..., "ApiError"], Tuple[Any, ...]]:
+        """Lets the error travel between processes. Each subclass has its own constructor."""
+        return _restore, (type(self), self.__dict__)
 
     def __str__(self) -> str:
         if self.message is None:

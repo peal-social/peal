@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import functools
 import io
 import os
+import re
 import time
 from pathlib import Path
-from typing import BinaryIO, Dict, Iterator, List, Optional, Tuple, Union, cast
+from typing import Any, BinaryIO, Callable, Dict, Generator, List, NamedTuple, Optional, Tuple, TypeVar, Union, cast
 
 import httpx
 
+from .core.api_error import ApiError
+from .core.request_options import RequestOptions
 from .media.client import AsyncMediaClient, MediaClient
 from .media.requests.complete_media_upload_request_parts_item import CompleteMediaUploadRequestPartsItemParams
 from .types.initiate_media_upload_response import InitiateMediaUploadResponse
@@ -18,6 +23,8 @@ from .types.media_type import MediaType
 from .types.media_upload_status import MediaUploadStatus
 
 __all__ = ["AsyncPealMediaClient", "PealMediaClient", "UploadSource"]
+
+_Result = TypeVar("_Result")
 
 UploadSource = Union[str, "os.PathLike[str]", bytes]
 """A path, or the bytes themselves."""
@@ -33,11 +40,13 @@ _MIME_TYPES: Dict[str, str] = {
     "webp": "image/webp",
 }
 
-_ATTEMPTS = 3
-_TIMEOUT_SECONDS = 300
-# One address, its headers, and where its bytes start and stop in the file. The number is `None` for a file sent whole.
-_Request = Tuple[Optional[int], str, Dict[str, str], int, int]
-
+_RETRIES = 2
+_STORAGE_TIMEOUT_SECONDS = 300
+# Addresses are renewed a little before they stop working.
+_RENEWAL_MARGIN_SECONDS = 60
+# Longer than the server waits for storage, so that a slow answer still reaches us.
+_COMPLETE_TIMEOUT_SECONDS = 150
+_COMPLETE_ATTEMPTS = 6
 
 def _describe(file: UploadSource, file_name: Optional[str]) -> Tuple[str, MediaType]:
     name = file_name or ("" if isinstance(file, bytes) else Path(file).name)
@@ -53,47 +62,173 @@ def _open(file: UploadSource) -> BinaryIO:
     return io.BytesIO(file) if isinstance(file, bytes) else open(file, "rb")
 
 
-def _size(source: BinaryIO) -> int:
-    return source.seek(0, os.SEEK_END)
-
-
 def _read(source: BinaryIO, start: int, stop: int) -> bytes:
     source.seek(start)
     return source.read(stop - start)
 
 
-def _requests(ticket: InitiateMediaUploadResponse, size: int) -> Iterator[_Request]:
+class _Read(NamedTuple):
+    start: int
+    stop: int
+
+
+class _Wait(NamedTuple):
+    seconds: float
+
+
+# A request to make: called with the media client and the `httpx` client. It returns an awaitable for async clients.
+_Call = Callable[[Any, Any], Any]
+_Steps = Generator[Union[_Read, _Wait, _Call], Any, _Result]
+
+
+def _is_temporary(status_code: int) -> bool:
+    return status_code in (408, 429) or status_code >= 500
+
+
+def _send(
+    name: str,
+    url: str,
+    headers: Dict[str, str],
+    body: bytes,
+    options: RequestOptions,
+    renew: Optional[Callable[[], _Steps[str]]] = None,
+) -> _Steps[httpx.Response]:
+    timeout = options.get("timeout", options.get("timeout_in_seconds", _STORAGE_TIMEOUT_SECONDS))
+    renewed = False
+    attempt = 0
+
+    while True:
+        response: Optional[httpx.Response] = None
+        try:
+            # The address is signed, so this request must not carry the API key.
+            address = url
+            response = yield lambda _, http: http.put(
+                address, content=body, headers=headers, timeout=timeout, auth=None
+            )
+        except httpx.TransportError:
+            if attempt >= options.get("max_retries", _RETRIES):
+                raise
+
+        if response is not None:
+            # Storage never replaces a file. A 412 means that an earlier attempt had stored this one.
+            if response.is_success or (response.status_code == 412 and renew is None):
+                return response
+            if response.status_code == 403 and renew is not None and not renewed:
+                renewed = True
+                url = yield from renew()
+                continue
+            if not _is_temporary(response.status_code) or attempt >= options.get("max_retries", _RETRIES):
+                error = ApiError(status_code=response.status_code, headers=dict(response.headers), body=response.text)
+                error.message = f"Couldn't send {name!r} to storage"
+                raise error
+
+        yield _Wait(2**attempt)
+        attempt += 1
+
+
+def _finish(
+    ticket: InitiateMediaUploadResponse,
+    parts: List[CompleteMediaUploadRequestPartsItemParams],
+    options: RequestOptions,
+) -> _Steps[MediaUploadStatus]:
+    """Repeat the last step until the file is ready, even when an answer gets lost on the way."""
+    request: Dict[str, Any] = {"parts": parts} if parts else {}
+    request["request_options"] = {"timeout": _COMPLETE_TIMEOUT_SECONDS, **options}
+    attempt = 0
+
+    while True:
+        try:
+            completed = yield lambda media, _: media.complete_upload(ticket.media_id, **request)
+            return cast(MediaUploadStatus, completed.data)
+        except (ApiError, httpx.TransportError) as error:
+            retryable = True
+            if isinstance(error, ApiError):
+                found = re.search(r'status "(\w+)"', error.message or "") if error.status_code == 409 else None
+                status = found.group(1) if found else None
+                # Only this call knows the upload, so an earlier attempt of ours is what finished it.
+                if status == "completed":
+                    return MediaUploadStatus(
+                        media_id=ticket.media_id,
+                        object_key=ticket.object_key,
+                        public_url=ticket.public_url,
+                        status="ready",
+                    )
+                retryable = error.retryable or status == "completing"
+            if not retryable or attempt + 1 >= _COMPLETE_ATTEMPTS:
+                raise
+
+        yield _Wait(2**attempt)
+        attempt += 1
+
+
+def _send_all(
+    ticket: InitiateMediaUploadResponse, name: str, size: int, signed_at: float, options: RequestOptions
+) -> _Steps[MediaUploadStatus]:
     if ticket.upload_url is not None:
-        yield None, ticket.upload_url, ticket.headers or {}, 0, size
-        return
+        body = yield _Read(0, size)
+        yield from _send(name, ticket.upload_url, ticket.headers or {}, body, options)
+        return (yield from _finish(ticket, [], options))
 
     part_size = ticket.part_size_bytes or size
+    parts: List[CompleteMediaUploadRequestPartsItemParams] = []
+
     for part in ticket.parts or []:
-        start = (part.part_number - 1) * part_size
-        yield part.part_number, part.upload_url, {}, start, min(start + part_size, size)
+        number = part.part_number
 
+        def renew(number: int = number) -> _Steps[str]:
+            signed = yield lambda media, _: media.resign_upload_parts(
+                ticket.media_id, part_numbers=[number], request_options=options
+            )
+            return cast(str, signed.data.parts[0].upload_url)
 
-def _should_retry(response: httpx.Response, attempt: int) -> bool:
-    return attempt < _ATTEMPTS and (response.status_code in (408, 429) or response.status_code >= 500)
-
-
-def _check(response: httpx.Response, name: str, attempt: int) -> None:
-    # Storage keeps the first copy. A 412 on a retry means an earlier attempt had stored the file.
-    if not response.is_success and not (response.status_code == 412 and attempt > 1):
-        raise RuntimeError(f"Couldn't upload {name!r}: storage answered with status {response.status_code}")
-
-
-def _add_part(
-    parts: List[CompleteMediaUploadRequestPartsItemParams], number: Optional[int], response: httpx.Response
-) -> None:
-    if number is not None:
+        expired = time.monotonic() - signed_at >= ticket.expires_in_seconds - _RENEWAL_MARGIN_SECONDS
+        url = (yield from renew()) if expired else part.upload_url
+        body = yield _Read((number - 1) * part_size, min(number * part_size, size))
+        response = yield from _send(name, url, {}, body, options, renew)
         parts.append({"part_number": number, "etag": response.headers.get("etag", "")})
+
+    return (yield from _finish(ticket, parts, options))
+
+
+def _upload(
+    name: str, mime_type: MediaType, size: int, request_options: Optional[RequestOptions]
+) -> _Steps[MediaUploadStatus]:
+    """The whole upload, one step at a time. Both clients carry out the steps, each in its own way."""
+    options: RequestOptions = request_options or {}
+    signed_at = time.monotonic()
+    started = yield lambda media, _: media.initiate_upload(
+        byte_size=size, file_name=name, mime_type=mime_type, request_options=options
+    )
+    ticket = cast(InitiateMediaUploadResponse, started.data)
+
+    try:
+        return (yield from _send_all(ticket, name, size, signed_at, options))
+    except Exception:
+        # Lets Peal delete what was sent. The server refuses this for a file that is ready.
+        with contextlib.suppress(ApiError, httpx.HTTPError):
+            yield lambda media, _: media.abort_upload(
+                ticket.media_id, request_options={"max_retries": 0, "timeout": 10}
+            )
+        raise
+
+
+def _measure(source: BinaryIO, name: str) -> int:
+    size = source.seek(0, os.SEEK_END)
+    if size == 0:
+        raise ValueError(f"{name!r} is empty")
+    return size
 
 
 class PealMediaClient(MediaClient):
     """The media endpoints, plus `upload`, which sends a file in one call."""
 
-    def upload(self, file: UploadSource, *, file_name: Optional[str] = None) -> MediaUploadStatus:
+    def upload(
+        self,
+        file: UploadSource,
+        *,
+        file_name: Optional[str] = None,
+        request_options: Optional[RequestOptions] = None,
+    ) -> MediaUploadStatus:
         """
         Uploads a file and returns it ready to use. Put its `media_id` in a post's `media_ids`.
 
@@ -104,6 +239,9 @@ class PealMediaClient(MediaClient):
 
         file_name : typing.Optional[str]
             The file's name, with its extension. Needed for bytes.
+
+        request_options : typing.Optional[RequestOptions]
+            Applied to each request of the upload.
 
         Examples
         --------
@@ -113,34 +251,39 @@ class PealMediaClient(MediaClient):
         media = client.media.upload("launch.png")
         """
         name, mime_type = _describe(file, file_name)
-        parts: List[CompleteMediaUploadRequestPartsItemParams] = []
+        http = self._raw_client._client_wrapper.httpx_client.httpx_client
 
         with _open(file) as source:
-            size = _size(source)
-            ticket = self.initiate_upload(byte_size=size, file_name=name, mime_type=mime_type).data
-
-            # The addresses are signed, so these requests must not carry the API key.
-            with httpx.Client(timeout=_TIMEOUT_SECONDS) as http:
-                for number, url, headers, start, stop in _requests(ticket, size):
-                    body = _read(source, start, stop)
-                    attempt = 1
-                    response = http.put(url, content=body, headers=headers)
-                    while _should_retry(response, attempt):
-                        time.sleep(2 ** (attempt - 1))
-                        attempt += 1
-                        response = http.put(url, content=body, headers=headers)
-                    _check(response, name, attempt)
-                    _add_part(parts, number, response)
-
-        if parts:
-            return self.complete_upload(ticket.media_id, parts=parts).data
-        return self.complete_upload(ticket.media_id).data
+            steps = _upload(name, mime_type, _measure(source, name), request_options)
+            resume: Callable[[], Any] = lambda: next(steps)
+            while True:
+                try:
+                    step = resume()
+                except StopIteration as done:
+                    return cast(MediaUploadStatus, done.value)
+                result: Any = None
+                try:
+                    if isinstance(step, _Read):
+                        result = _read(source, step.start, step.stop)
+                    elif isinstance(step, _Wait):
+                        time.sleep(step.seconds)
+                    else:
+                        result = step(self, http)
+                    resume = functools.partial(steps.send, result)
+                except Exception as error:
+                    resume = functools.partial(steps.throw, error)
 
 
 class AsyncPealMediaClient(AsyncMediaClient):
     """The media endpoints, plus `upload`, which sends a file in one call."""
 
-    async def upload(self, file: UploadSource, *, file_name: Optional[str] = None) -> MediaUploadStatus:
+    async def upload(
+        self,
+        file: UploadSource,
+        *,
+        file_name: Optional[str] = None,
+        request_options: Optional[RequestOptions] = None,
+    ) -> MediaUploadStatus:
         """
         Uploads a file and returns it ready to use. Put its `media_id` in a post's `media_ids`.
 
@@ -152,6 +295,9 @@ class AsyncPealMediaClient(AsyncMediaClient):
         file_name : typing.Optional[str]
             The file's name, with its extension. Needed for bytes.
 
+        request_options : typing.Optional[RequestOptions]
+            Applied to each request of the upload.
+
         Examples
         --------
         from peal_social import AsyncPeal
@@ -160,25 +306,24 @@ class AsyncPealMediaClient(AsyncMediaClient):
         media = await client.media.upload("launch.png")
         """
         name, mime_type = _describe(file, file_name)
-        parts: List[CompleteMediaUploadRequestPartsItemParams] = []
+        http = self._raw_client._client_wrapper.httpx_client.httpx_client
 
         with await asyncio.to_thread(_open, file) as source:
-            size = _size(source)
-            ticket = (await self.initiate_upload(byte_size=size, file_name=name, mime_type=mime_type)).data
-
-            # The addresses are signed, so these requests must not carry the API key.
-            async with httpx.AsyncClient(timeout=_TIMEOUT_SECONDS) as http:
-                for number, url, headers, start, stop in _requests(ticket, size):
-                    body = await asyncio.to_thread(_read, source, start, stop)
-                    attempt = 1
-                    response = await http.put(url, content=body, headers=headers)
-                    while _should_retry(response, attempt):
-                        await asyncio.sleep(2 ** (attempt - 1))
-                        attempt += 1
-                        response = await http.put(url, content=body, headers=headers)
-                    _check(response, name, attempt)
-                    _add_part(parts, number, response)
-
-        if parts:
-            return (await self.complete_upload(ticket.media_id, parts=parts)).data
-        return (await self.complete_upload(ticket.media_id)).data
+            steps = _upload(name, mime_type, _measure(source, name), request_options)
+            resume: Callable[[], Any] = lambda: next(steps)
+            while True:
+                try:
+                    step = resume()
+                except StopIteration as done:
+                    return cast(MediaUploadStatus, done.value)
+                result: Any = None
+                try:
+                    if isinstance(step, _Read):
+                        result = await asyncio.to_thread(_read, source, step.start, step.stop)
+                    elif isinstance(step, _Wait):
+                        await asyncio.sleep(step.seconds)
+                    else:
+                        result = await step(self, http)
+                    resume = functools.partial(steps.send, result)
+                except Exception as error:
+                    resume = functools.partial(steps.throw, error)

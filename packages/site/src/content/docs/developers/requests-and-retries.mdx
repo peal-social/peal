@@ -52,6 +52,8 @@ These endpoints use an `Idempotency-Key` header instead:
 - `POST /v1/ads/connections/sessions`
 - `POST /v1/webhooks/endpoints/{endpointId}/test`
 
+The SDKs send a key for you, and repeat it when they retry. To repeat a call yourself, for example after a crash, pass your own key: `{ idempotencyKey }` as the last argument in TypeScript, `idempotency_key` in Python.
+
 Peal remembers the key for 24 hours and returns the first response again. The same key with a different body returns `409 IDEMPOTENCY_KEY_CONFLICT`.
 
 The first response comes back as it was, so an upload address from `POST /v1/media/uploads` still ends when it first said it would. If it has ended, use a new key.

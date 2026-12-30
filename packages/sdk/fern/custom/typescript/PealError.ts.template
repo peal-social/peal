@@ -51,7 +51,14 @@ const buildMessage = (message: string | undefined, statusCode: number | undefine
     .join("\n");
 };
 
-/** What every failed call throws. */
+/** What Fern's fetcher says when the caller's own signal stopped the request. */
+const ABORTED = "The user aborted a request";
+
+/** Without an answer, the network failed or the request timed out. Both can work later. */
+const isTemporary = (statusCode: number | undefined, message: string | undefined): boolean =>
+  statusCode === undefined ? message !== ABORTED : statusCode === 408 || statusCode === 429 || statusCode >= 500;
+
+/** What every failed API call throws. */
 export class PealError extends Error {
   public readonly statusCode?: number;
   public readonly body?: unknown;
@@ -92,7 +99,7 @@ export class PealError extends Error {
     this.rawResponse = rawResponse;
     this.code = code;
     this.hint = hint;
-    this.retryable = retryable ?? (statusCode === 408 || statusCode === 429 || (statusCode ?? 0) >= 500);
+    this.retryable = retryable ?? isTemporary(statusCode, message);
 
     if (cause != null) {
       this.cause = cause;

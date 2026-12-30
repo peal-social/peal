@@ -14,6 +14,11 @@ interface FernEndpointSpec {
    */
   readonly fernIgnore?: true;
   readonly group: string;
+  /**
+   * The server honours `Idempotency-Key` here. The SDKs then send one key per call and repeat it on
+   * every retry, so a lost answer can't do the work twice.
+   */
+  readonly idempotent?: true;
   readonly method: string;
   /** Lets the SDKs fetch the next pages by themselves, from `data` and `pagination.nextCursor`. */
   readonly paginated?: true;
@@ -79,6 +84,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
       description:
         "Creates a profile that groups one customer's accounts. To create or update in one call, use the upsert endpoint.",
       group: "profiles",
+      idempotent: true,
       method: "create",
       summary: "Create a profile",
       tag: "Profiles",
@@ -111,6 +117,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
       description:
         "Creates a link where one of your customers can connect a social account. It covers one platform and works once.",
       group: "connectSessions",
+      idempotent: true,
       method: "create",
       summary: "Create a connect session",
       tag: "Connections",
@@ -144,6 +151,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
       description:
         "Connects a Bluesky account with its handle and an app password. Peal stores the password encrypted.",
       group: "connections",
+      idempotent: true,
       method: "connectBlueskyAppPassword",
       summary: "Connect Bluesky with an app password",
       tag: "Connections",
@@ -155,6 +163,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
       description:
         "Returns an address to send your file to. Files over 90 MB are split into parts.",
       group: "media",
+      idempotent: true,
       method: "initiateUpload",
       summary: "Start an upload",
       tag: "Media",
@@ -199,6 +208,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
       description:
         "Adds a file that's already online. The address has to be public, use HTTPS, and stay available until the post is published.",
       group: "media",
+      idempotent: true,
       method: "fromUrl",
       summary: "Add media from a URL",
       tag: "Media",
@@ -1094,6 +1104,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
     {
       description: "Sends a signed test event to a webhook.",
       group: "webhooks",
+      idempotent: true,
       method: "sendTest",
       summary: "Send a test event",
       tag: "Webhooks",
@@ -1150,6 +1161,7 @@ const fernEndpointEntries: readonly (readonly [string, FernEndpointSpec])[] = [
       description:
         "Proposes an ad change that waits for an owner's approval. A budget change of more than 50% is refused by default, and more than 20% adds a warning.",
       group: "ads",
+      idempotent: true,
       method: "proposeChangeSheet",
       summary: "Create a Change Sheet",
       tag: "Ads",
@@ -1419,6 +1431,7 @@ const sanitizeJsonNode = (node: Schema.Json): Schema.Json => {
 type OpenApiOperation = NonNullable<OpenApi.OpenAPISpecPathItem["post"]>;
 
 type EnrichedOperation = Omit<OpenApiOperation, "security"> & {
+  "x-fern-idempotent"?: true;
   "x-fern-ignore"?: true;
   "x-fern-pagination"?: {
     readonly cursor: string;
@@ -1735,6 +1748,10 @@ const enrichOperation = (
       enriched["x-fern-ignore"] = true;
     }
 
+    if (spec.idempotent === true) {
+      enriched["x-fern-idempotent"] = true;
+    }
+
     if (spec.paginated === true) {
       enriched["x-fern-pagination"] = {
         cursor: "$request.cursor",
@@ -1935,6 +1952,9 @@ const cleanFernDoc = {
       header: "X-PostHog-Session-Id",
       optional: true,
     },
+  ],
+  "x-fern-idempotency-headers": [
+    { header: "Idempotency-Key", name: "idempotencyKey" },
   ],
 };
 
