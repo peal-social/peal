@@ -31,7 +31,7 @@ const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:T|$)/u;
 /**
  * Parses a frontmatter or human-readable date string into an ISO-8601 UTC timestamp.
  *
- * @param {string} raw Raw date value from frontmatter or page props.
+ * @param {string} raw - Raw date value from frontmatter or page props.
  * @returns {string | null} ISO-8601 UTC timestamp, or null when unparseable.
  */
 const toIsoTimestamp = (raw) => {
@@ -54,9 +54,9 @@ const toIsoTimestamp = (raw) => {
 /**
  * Stores the newest ISO timestamp seen for a route path.
  *
- * @param {Map<string, string>} map Path-to-timestamp index being populated.
- * @param {string} key Normalized route pathname.
- * @param {string} candidate Candidate ISO-8601 timestamp.
+ * @param {Map<string, string>} map - Path-to-timestamp index being populated.
+ * @param {string} key - Normalized route pathname.
+ * @param {string} candidate - Candidate ISO-8601 timestamp.
  */
 const keepLatest = (map, key, candidate) => {
   const existing = map.get(key);
@@ -69,9 +69,9 @@ const keepLatest = (map, key, candidate) => {
 /**
  * Extracts a named capture group from a regex match, or returns null when absent.
  *
- * @param {RegExp} pattern Regular expression with a named capture group.
- * @param {string} text Source text to search.
- * @param {string} group Capture group name.
+ * @param {RegExp} pattern - Regular expression with a named capture group.
+ * @param {string} text - Source text to search.
+ * @param {string} group - Capture group name.
  * @returns {string | null} Matched group text or null.
  */
 const extractMatch = (pattern, text, group) => {
@@ -83,8 +83,8 @@ const extractMatch = (pattern, text, group) => {
 /**
  * Lists filenames in a directory matching a predicate, returning an empty array if missing.
  *
- * @param {string} dirPath Absolute directory path.
- * @param {(fileName: string) => boolean} predicate Filename filter.
+ * @param {string} dirPath - Absolute directory path.
+ * @param {(fileName: string) => boolean} predicate - Filename filter.
  * @returns {string[]} Matching filenames.
  */
 const readDirEntries = (dirPath, predicate) =>
@@ -93,7 +93,7 @@ const readDirEntries = (dirPath, predicate) =>
 /**
  * Parses the newest ISO timestamp from frontmatter (`updatedAt` preferred over `publishedAt`).
  *
- * @param {string} frontmatter Raw YAML frontmatter block.
+ * @param {string} frontmatter - Raw YAML frontmatter block.
  * @returns {string | null} ISO-8601 UTC timestamp, or null when missing/unparseable.
  */
 const parseFrontmatterDate = (frontmatter) => {
@@ -107,10 +107,10 @@ const parseFrontmatterDate = (frontmatter) => {
 /**
  * Updates the category archive `<lastmod>` timestamp when frontmatter specifies a category.
  *
- * @param {Map<string, string>} lastmodByPath Path-to-timestamp index being populated.
- * @param {string} routePrefix Public URL prefix for collection entries.
- * @param {string} frontmatter Raw YAML frontmatter block.
- * @param {string} iso Entry ISO-8601 timestamp.
+ * @param {Map<string, string>} lastmodByPath - Path-to-timestamp index being populated.
+ * @param {string} routePrefix - Public URL prefix for collection entries.
+ * @param {string} frontmatter - Raw YAML frontmatter block.
+ * @param {string} iso - Entry ISO-8601 timestamp.
  */
 const indexCategoryLastmod = (lastmodByPath, routePrefix, frontmatter, iso) => {
   const category = extractMatch(FRONTMATTER_CATEGORY_RE, frontmatter, "value");
@@ -132,10 +132,10 @@ const indexCategoryLastmod = (lastmodByPath, routePrefix, frontmatter, iso) => {
 /**
  * Indexes a single Markdown/MDX content entry into the sitemap `<lastmod>` map.
  *
- * @param {Map<string, string>} lastmodByPath Path-to-timestamp index being populated.
- * @param {string} dirPath Absolute collection directory path.
- * @param {string} fileName Entry filename.
- * @param {CollectionLastmodConfig} config Collection routing options.
+ * @param {Map<string, string>} lastmodByPath - Path-to-timestamp index being populated.
+ * @param {string} dirPath - Absolute collection directory path.
+ * @param {string} fileName - Entry filename.
+ * @param {CollectionLastmodConfig} config - Collection routing options.
  */
 const indexEntryFile = (lastmodByPath, dirPath, fileName, config) => {
   const raw = readFileSync(path.join(dirPath, fileName), "utf-8");
@@ -164,7 +164,7 @@ const indexEntryFile = (lastmodByPath, dirPath, fileName, config) => {
 /**
  * Checks whether a filename is a Markdown or MDX content entry.
  *
- * @param {string} fileName Candidate filename.
+ * @param {string} fileName - Candidate filename.
  * @returns {boolean} True when the filename ends with `.md` or `.mdx`.
  */
 const isMarkdownFile = (fileName) =>
@@ -173,8 +173,8 @@ const isMarkdownFile = (fileName) =>
 /**
  * Indexes a Markdown/MDX content collection directory by frontmatter date.
  *
- * @param {Map<string, string>} lastmodByPath Path-to-timestamp index being populated.
- * @param {CollectionLastmodConfig} config Collection routing options.
+ * @param {Map<string, string>} lastmodByPath - Path-to-timestamp index being populated.
+ * @param {CollectionLastmodConfig} config - Collection routing options.
  */
 const indexCollection = (lastmodByPath, config) => {
   const dirPath = path.join(siteDir, config.relDir);
@@ -187,7 +187,7 @@ const indexCollection = (lastmodByPath, config) => {
 /**
  * Checks whether a filename is a non-index legal Astro page.
  *
- * @param {string} fileName Candidate filename.
+ * @param {string} fileName - Candidate filename.
  * @returns {boolean} True when the filename is a legal subpage.
  */
 const isLegalPageFile = (fileName) =>
@@ -196,9 +196,9 @@ const isLegalPageFile = (fileName) =>
 /**
  * Indexes a single legal `.astro` page using its `lastUpdated` prop.
  *
- * @param {Map<string, string>} lastmodByPath Path-to-timestamp index being populated.
- * @param {string} legalDir Absolute legal pages directory path.
- * @param {string} fileName Legal page filename.
+ * @param {Map<string, string>} lastmodByPath - Path-to-timestamp index being populated.
+ * @param {string} legalDir - Absolute legal pages directory path.
+ * @param {string} fileName - Legal page filename.
  */
 const indexLegalFile = (lastmodByPath, legalDir, fileName) => {
   const raw = readFileSync(path.join(legalDir, fileName), "utf-8");
@@ -223,7 +223,7 @@ const indexLegalFile = (lastmodByPath, legalDir, fileName) => {
 /**
  * Indexes all legal subpages and updates the `/legal` index timestamp.
  *
- * @param {Map<string, string>} lastmodByPath Path-to-timestamp index being populated.
+ * @param {Map<string, string>} lastmodByPath - Path-to-timestamp index being populated.
  */
 const indexLegalFiles = (lastmodByPath) => {
   const legalDir = path.join(siteDir, "src/pages/legal");
@@ -264,7 +264,7 @@ const sitemapLastmodByPath = buildSitemapLastmodIndex();
 /**
  * Normalizes a sitemap entry URL to a pathname without a trailing slash (except `/`).
  *
- * @param {string} url Absolute sitemap entry URL.
+ * @param {string} url - Absolute sitemap entry URL.
  * @returns {string} Normalized pathname for `<lastmod>` lookup.
  */
 const normalizePathname = (url) => {
