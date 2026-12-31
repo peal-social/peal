@@ -4,9 +4,8 @@
 @import "@peal/ui/tokens/colors.css";
 
 /*
- * Peal App stylesheet built on Medusa UI's semantic token & typography scale
- * (MIT License, Copyright (c) 2023 Medusajs — https://github.com/medusajs/medusa),
- * paired sparingly with Peal brand accents (Peal Blue, Lavender, Yellow).
+ * Peal App stylesheet: the semantic tokens and typography scale, paired sparingly
+ * with Peal brand accents (Peal Blue, Lavender, Yellow).
  */
 
 /* Gives a control drawn smaller than 40px a finger-sized touch area without changing its look. */

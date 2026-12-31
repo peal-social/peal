@@ -1,9 +1,6 @@
 /*
  * Peal semantic design tokens.
  *
- * Dashboard surface, foreground, border, button, tag, and elevation tokens are
- * adapted from Medusa UI (`@medusajs/ui-preset`, https://github.com/medusajs/medusa),
- * licensed under the MIT License — Copyright (c) 2023 Medusajs.
  * Peal brand facets (Peal Blue, Lavender, Yellow) are used sparingly for focus,
  * active states, interactive accents, and data series.
  */
