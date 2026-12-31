@@ -51,7 +51,7 @@ export const connectedAppsCard = <M>(h: Html.H<M>, options: ConnectedAppsCardOpt
             pealSettingsGroupRow(h, {
               children: [
                 h.p
-                  .class("text-sm text-gray-500 dark:text-obsidian-400")
+                  .class("txt-small text-ui-fg-subtle")
                   .children(
                     options.grants === null ? "Loading connected apps…" : options.emptyText,
                   ),

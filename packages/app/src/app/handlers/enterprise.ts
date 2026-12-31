@@ -41,6 +41,12 @@ import {
   toSubscribableWebhookEvents,
 } from "./shared.ts";
 
+const testDeliveryLabel = {
+  delivered: "Delivered",
+  failed: "Failed",
+  queued: "Queued",
+} as const;
+
 const applyWebhookSecretRevealWithHydration = (
   $: AppUpdate<"RemoteWebhookCreated"> | AppUpdate<"WebhookRotatedRemote">,
   options: {
@@ -49,7 +55,6 @@ const applyWebhookSecretRevealWithHydration = (
     readonly isTargetActive: boolean;
     readonly nextSnap: AppUpdate<"RemoteWebhookCreated">["model"]["snapshot"];
     readonly secret: string;
-    readonly toastTitle: string | null;
     readonly workspaceId: string;
   },
 ) => {
@@ -71,9 +76,6 @@ const applyWebhookSecretRevealWithHydration = (
           nextSeq: seq + 1,
           revealTokenLabel: "Webhook signing secret",
           revealTokenValue: options.secret,
-          ...(options.toastTitle !== null
-            ? { toasts: appendToast($.model.toasts, seq, options.toastTitle, "success") }
-            : {}),
           ...options.activeExtraPatch,
         }
       : {}),
@@ -154,7 +156,6 @@ export const enterpriseHandlers = {
             nextSeq: seq + 1,
             revealTokenLabel: `API key (${name})`,
             revealTokenValue: secret,
-            toasts: appendToast($.model.toasts, seq, `API key "${name}" created`, "success"),
           }
         : {}),
       snapshot: nextSnapshot,
@@ -332,7 +333,6 @@ export const enterpriseHandlers = {
           ...workspace.apiKeys,
         ],
       })),
-      toasts: appendToast($.model.toasts, seq, `API key "${name}" created`, "success"),
     });
   },
 
@@ -469,14 +469,13 @@ export const enterpriseHandlers = {
             active: true,
             events: [...events],
             id: `wh_${String(seq)}`,
-            lastDeliveryStatus: "Pending first event",
+            lastDeliveryStatus: "",
             signingSecret: `whsec_demo_${String(seq)}92ab`,
             url,
           },
           ...workspace.webhooks,
         ],
       })),
-      toasts: appendToast($.model.toasts, seq, "Webhook created", "success"),
     });
   },
 
@@ -731,8 +730,7 @@ export const enterpriseHandlers = {
                   revealTokenLabel: `OAuth client secret (${name})`,
                   revealTokenValue: clientSecret,
                 }
-              : {}),
-            toasts: appendToast($.model.toasts, seq, `Registered "${name}"`, "success"),
+              : { toasts: appendToast($.model.toasts, seq, `Registered "${name}"`, "success") }),
           }
         : {}),
       snapshot: nextSnapshot,
@@ -817,7 +815,7 @@ export const enterpriseHandlers = {
             active: true,
             events: [...events],
             id: endpointId,
-            lastDeliveryStatus: existing?.lastDeliveryStatus ?? "Pending first event",
+            lastDeliveryStatus: existing?.lastDeliveryStatus ?? "",
             signingSecret: secret,
             url,
           },
@@ -835,7 +833,6 @@ export const enterpriseHandlers = {
       isTargetActive,
       nextSnap,
       secret,
-      toastTitle: "Webhook created",
       workspaceId,
     });
   },
@@ -948,7 +945,6 @@ export const enterpriseHandlers = {
         ...workspace,
         scim: { ...workspace.scim, tokenPrefix: prefix },
       })),
-      toasts: appendToast($.model.toasts, seq, "New directory sync token ready", "success"),
     });
   },
 
@@ -1002,7 +998,6 @@ export const enterpriseHandlers = {
           hook.id === webhookId ? { ...hook, signingSecret: nextSecret } : hook,
         ),
       })),
-      toasts: appendToast($.model.toasts, seq, "New signing secret ready", "success"),
     });
   },
 
@@ -1137,7 +1132,6 @@ export const enterpriseHandlers = {
             nextSeq: seq + 1,
             revealTokenLabel: "Directory sync token",
             revealTokenValue: token,
-            toasts: appendToast($.model.toasts, seq, "New directory sync token ready", "success"),
           }
         : {}),
       snapshot: nextSnapshot,
@@ -1170,7 +1164,7 @@ export const enterpriseHandlers = {
           Command.map((result) =>
             AppMessage.WebhookTestCompleted({
               deliveryStatus: result.ok
-                ? `${result.data.data.status.toUpperCase()}${result.data.data.statusCode !== null ? ` (${String(result.data.data.statusCode)})` : ""} · ${result.data.data.eventType}`
+                ? `${testDeliveryLabel[result.data.data.status]}${result.data.data.statusCode !== null ? ` (${String(result.data.data.statusCode)})` : ""} · ${result.data.data.eventType}`
                 : "Test delivery failed",
               error: result.ok ? null : result.error,
               ok: result.ok,
@@ -1221,7 +1215,7 @@ export const enterpriseHandlers = {
         seq,
         ok ? "Test event on its way" : "Test event failed",
         ok ? "success" : "danger",
-        ok ? deliveryStatus : (error ?? "Try again in a minute."),
+        ok ? undefined : (error ?? "Try again in a minute."),
       ),
     });
   },
@@ -1453,8 +1447,6 @@ export const enterpriseHandlers = {
       isTargetActive,
       nextSnap,
       secret,
-      // An old endpoint that is still active has a toast of its own.
-      toastTitle: oldEndpointRevoked ? "New signing secret ready" : null,
       workspaceId,
     });
   },

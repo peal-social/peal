@@ -16,7 +16,7 @@ export interface PealSettingsGroupOptions<
   readonly title?: string;
 }
 
-/** Titled section whose rows share one bordered box, divided by hairlines. */
+/** Titled section container whose header and rows share one card, divided by hairlines. */
 export const pealSettingsGroup = <
   M,
   C extends View.Children<M> = [],
@@ -25,32 +25,38 @@ export const pealSettingsGroup = <
   h: Html.H<M>,
   options: PealSettingsGroupOptions<M, C, A>,
 ) => {
+  const hasHeader =
+    options.title !== undefined ||
+    options.description !== undefined ||
+    (options.action !== undefined && options.action.length > 0);
   const root = options.key === undefined ? h.section : h.section.key(options.key);
 
   return root
-    .class(cx("flex w-full flex-col gap-3", options.className))
+    .class(
+      cx(
+        "w-full overflow-hidden rounded-lg bg-ui-bg-base shadow-elevation-card-rest divide-y divide-ui-border-base",
+        options.className,
+      ),
+    )
     .children(
-      options.title !== undefined &&
+      hasHeader &&
         h.div
-          .class("flex flex-wrap items-center justify-between gap-x-4 gap-y-2")
+          .class("flex flex-wrap items-center justify-between gap-3 px-6 py-4")
           .children(
             h.div
-              .class("min-w-0 space-y-1")
+              .class("min-w-0")
               .children(
-                h.h2.class("text-base text-gray-950 dark:text-white").children(options.title),
+                options.title !== undefined &&
+                  h.h2.class("h2-core text-ui-fg-base").children(options.title),
                 options.description !== undefined &&
                   h.p
-                    .class("max-w-prose text-sm text-gray-500 dark:text-obsidian-400")
+                    .class("mt-0.5 max-w-prose txt-small text-ui-fg-subtle")
                     .children(options.description),
               ),
             options.action !== undefined &&
               h.div.class("flex shrink-0 items-center gap-2").children(options.action),
           ),
-      h.div
-        .class(
-          "flex w-full flex-col divide-y divide-gray-200 rounded-2xl border border-gray-200 bg-white dark:divide-obsidian-700 dark:border-obsidian-700 dark:bg-obsidian-900",
-        )
-        .children(options.children),
+      options.children,
     );
 };
 
@@ -62,7 +68,7 @@ export const pealSettingsGroupRow = <M, C extends View.Children<M> = []>(
   const row = options.key === undefined ? h.div : h.div.key(options.key);
 
   return row
-    .class(cx("flex flex-col gap-4 px-4 py-4 sm:px-6", options.className))
+    .class(cx("flex flex-col gap-4 px-6 py-4", options.className))
     .children(options.children);
 };
 
@@ -113,21 +119,21 @@ export const pealSettingsGroupItem = <
   const splitAlign = options.description === undefined ? "md:items-center" : "md:items-start";
 
   return row
-    .class(cx("px-4 py-4 sm:px-6", layout.row, layout === itemLayouts.split && splitAlign))
+    .class(cx("px-6 py-4", layout.row, layout === itemLayouts.split && splitAlign))
     .children(
       h.div
-        .class(cx("flex items-center gap-4", layout.label))
+        .class(cx("flex items-center gap-3", layout.label))
         .children(
           options.leading !== undefined && h.div.class("shrink-0").children(options.leading),
           h.div
-            .class("min-w-0 space-y-1")
+            .class("min-w-0")
             .children(
               h.h3
-                .class("text-sm font-medium break-words text-gray-950 dark:text-white")
+                .class("txt-compact-small-plus break-words text-ui-fg-base")
                 .children(options.title),
               options.description !== undefined &&
                 h.p
-                  .class("text-sm break-words text-gray-500 dark:text-obsidian-400")
+                  .class("mt-0.5 txt-small break-words text-ui-fg-subtle")
                   .children(options.description),
             ),
         ),

@@ -20,15 +20,13 @@ const chosenPlace = <M>(h: Html.H<M>, name: string, onRemove: M) =>
     .key("threads-place-chosen")
     .class("space-y-2")
     .children(
-      h.span
-        .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
-        .children("Place on Threads"),
+      h.span.class("block txt-compact-small-plus text-ui-fg-base").children("Place on Threads"),
       h.div
         .class(
-          "flex items-center justify-between gap-3 rounded-xl bg-gray-50 px-3.5 py-2 dark:bg-obsidian-800/60",
+          "flex items-center justify-between gap-3 rounded-lg border border-ui-border-base bg-ui-bg-base px-3 py-2",
         )
         .children(
-          h.span.class("min-w-0 truncate text-sm text-foreground").children(name),
+          h.span.class("min-w-0 truncate txt-compact-small text-ui-fg-base").children(name),
           pealButton(h, {
             children: ["Remove place"],
             onPress: onRemove,
@@ -41,19 +39,25 @@ const chosenPlace = <M>(h: Html.H<M>, name: string, onRemove: M) =>
 const resultList = <M>(h: Html.H<M>, options: ThreadsPlacePickerOptions<M>) =>
   h.ul
     .attr("aria-label", "Places found")
-    .class("divide-y divide-gray-100 dark:divide-obsidian-800")
+    .class(
+      "divide-y divide-ui-border-base overflow-hidden rounded-lg border border-ui-border-base bg-ui-bg-base",
+    )
     .children(
       options.places.map(({ address, id, name }) =>
         h.li
           .key(id)
-          .class("flex items-center justify-between gap-3 py-2")
+          .class(
+            "flex items-center justify-between gap-3 px-3 py-2 txt-compact-small text-ui-fg-base transition-fg hover:bg-ui-bg-base-hover",
+          )
           .children(
             h.span
               .class("min-w-0")
               .children(
-                h.span.class("block truncate text-sm text-foreground").children(name),
+                h.span.class("block truncate txt-compact-small text-ui-fg-base").children(name),
                 address.length > 0 &&
-                  h.span.class("block truncate text-xs text-muted-foreground").children(address),
+                  h.span
+                    .class("block truncate txt-compact-xsmall text-ui-fg-subtle")
+                    .children(address),
               ),
             pealButton(h, {
               ariaLabel: `Add ${name}`,
@@ -89,7 +93,7 @@ export const threadsPlacePicker = <M>(h: Html.H<M>, options: ThreadsPlacePickerO
       h.div.class("space-y-1.5").children(
         h.label
           .attr("for", "composer-threads-place")
-          .class("block text-[13px] font-medium text-gray-700 dark:text-obsidian-200")
+          .class("block txt-compact-small-plus text-ui-fg-base")
           .children("Place on Threads"),
         h.div.class("flex items-center gap-2").children(
           h.input
@@ -104,12 +108,10 @@ export const threadsPlacePicker = <M>(h: Html.H<M>, options: ThreadsPlacePickerO
             })
             .class(
               cx(
-                "block h-10 min-w-0 flex-1 rounded-xl border px-3.5 text-sm shadow-xs",
-                "placeholder:text-gray-500 dark:placeholder:text-obsidian-400 transition-[border-color,box-shadow] duration-150 focus:outline-none focus:ring-[3px]",
+                "block h-8 w-full min-w-0 flex-1 rounded-md bg-ui-bg-field px-2.5 txt-compact-small text-ui-fg-base placeholder:text-ui-fg-muted transition-fg hover:bg-ui-bg-field-hover outline-hidden",
                 hasError
-                  ? "border-red-400 focus:border-red-500 focus:ring-red-500/20"
-                  : "border-gray-200 focus:border-blue-400 focus:ring-blue-500/15 dark:border-obsidian-700 dark:focus:border-obsidian-500 dark:focus:ring-obsidian-500/20",
-                "bg-white text-gray-950 dark:bg-obsidian-800 dark:text-white",
+                  ? "shadow-borders-error"
+                  : "shadow-borders-base focus-visible:shadow-borders-interactive-with-active",
               ),
             )
             .value(options.query)
@@ -124,14 +126,14 @@ export const threadsPlacePicker = <M>(h: Html.H<M>, options: ThreadsPlacePickerO
         hasError &&
           h.p
             .attrs({ id: errorId, role: "alert" })
-            .class("text-xs text-red-600 dark:text-red-400")
+            .class("txt-compact-xsmall text-ui-fg-error")
             .children(options.error),
       ),
       options.status === "loaded" &&
         Array.isReadonlyArrayEmpty(options.places) &&
         h.p
           .attr("role", "status")
-          .class("text-xs text-muted-foreground")
+          .class("txt-compact-xsmall text-ui-fg-subtle")
           .children("No place found. Try another name."),
       Array.isReadonlyArrayNonEmpty(options.places) && resultList(h, options),
     );

@@ -30,16 +30,16 @@ export const pealToolbar = <M, L extends View.Children<M> = []>(
 ) => {
   const { filters = [], leading, search } = options;
 
-  return h.div.class("flex flex-wrap items-center justify-between gap-x-4 gap-y-3").children(
+  return h.div.class("flex flex-wrap items-center justify-between gap-2").children(
     leading !== undefined && h.div.class("max-w-full max-sm:w-full").children(leading),
     (search !== undefined || filters.length > 0) &&
-      h.div.class("flex flex-wrap items-center gap-2 max-sm:w-full lg:gap-4").children(
+      h.div.class("flex flex-wrap items-center gap-2 max-sm:w-full").children(
         search !== undefined &&
-          h.div.class("relative w-60 max-sm:w-full").children(
+          h.div.class("relative max-sm:w-full sm:w-64").children(
             pealIcon(
               h,
               pealIcons.search,
-              "pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-gray-500 dark:text-obsidian-400",
+              "pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ui-fg-muted",
             ),
             h.input
               .attrs({
@@ -50,7 +50,7 @@ export const pealToolbar = <M, L extends View.Children<M> = []>(
                 type: "search",
               })
               .class(
-                "block h-10 w-full rounded-xl border border-gray-200 bg-white pr-3 pl-10 text-sm text-gray-950 shadow-xs transition-[border-color,box-shadow] duration-150 placeholder:text-gray-500 focus:border-blue-400 focus:outline-none focus:ring-[3px] focus:ring-blue-500/15 dark:border-obsidian-700 dark:bg-obsidian-800 dark:text-white dark:placeholder:text-obsidian-400",
+                "h-8 w-full rounded-md bg-ui-bg-field pr-2.5 pl-8 txt-compact-small text-ui-fg-base placeholder:text-ui-fg-muted shadow-borders-base transition-fg hover:bg-ui-bg-field-hover focus-visible:shadow-borders-interactive-with-active focus:outline-none sm:w-64",
               )
               .value(search.value)
               .on("input", ({ value }) => search.onChange(value)),
@@ -63,6 +63,7 @@ export const pealToolbar = <M, L extends View.Children<M> = []>(
             label: filter.label,
             onChange: filter.onChange,
             options: filter.options,
+            size: "md",
             value: filter.value,
           }),
         ),

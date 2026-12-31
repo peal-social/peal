@@ -298,7 +298,7 @@ export const pealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
     },
     view: (dialog) =>
       dialog.portal(h.div)?.children(
-        dialog.backdrop(h.div.class("fixed inset-0 z-50 bg-black/50")),
+        dialog.backdrop(h.div.class("fixed inset-0 z-50")),
         dialog
           .viewport(
             h.div.class(
@@ -314,7 +314,7 @@ export const pealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                     "data-viewport-cap": "palette-panel",
                   })
                   .class(
-                    "pointer-events-auto relative flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-xl focus:outline-none dark:border-obsidian-700 dark:bg-obsidian-900",
+                    "motion-dialog pointer-events-auto relative flex w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-ui-border-base bg-ui-bg-base shadow-elevation-modal outline-hidden",
                   ),
               )
               .children(
@@ -332,14 +332,10 @@ export const pealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                     nav.container(h.div.class("flex min-h-0 flex-1 flex-col")).children(
                       h.div
                         .class(
-                          "flex shrink-0 items-center gap-3 border-b border-gray-200 px-4 py-3.5 dark:border-obsidian-800",
+                          "flex shrink-0 items-center gap-2.5 border-b border-ui-border-base px-4 py-3",
                         )
                         .children(
-                          pealIcon(
-                            h,
-                            pealIcons.search,
-                            "h-4.5 w-4.5 shrink-0 text-gray-500 dark:text-obsidian-400",
-                          ),
+                          pealIcon(h, pealIcons.search, "h-4 w-4 shrink-0 text-ui-fg-muted"),
                           dialog
                             .initialFocus(
                               nav.input(
@@ -352,16 +348,13 @@ export const pealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                                     type: "search",
                                   })
                                   .class(
-                                    "h-7 flex-1 bg-transparent text-sm text-gray-950 placeholder:text-gray-500 focus:outline-none dark:text-white dark:placeholder:text-obsidian-400",
+                                    "w-full bg-transparent txt-compact-medium text-ui-fg-base placeholder:text-ui-fg-muted outline-none",
                                   ),
                               ),
                             )
                             .value(options.query)
                             .on("input", ({ value }) => options.onChangeQuery(value)),
-                          pealKbd(h, {
-                            className: "max-sm:hidden pointer-coarse:hidden",
-                            keys: "Esc",
-                          }),
+                          pealKbd(h, { keys: "esc" }),
                         ),
                       h.span
                         .attr("role", "status")
@@ -374,19 +367,15 @@ export const pealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                       nav.listbox(h.div.class("min-h-0 flex-1 overflow-y-auto p-2")).children(
                         itemIds.length === 0 &&
                           h.p
-                            .class(
-                              "px-3 py-10 text-center text-sm text-gray-500 dark:text-obsidian-400",
-                            )
+                            .class("px-3 py-10 text-center txt-small text-ui-fg-muted")
                             .children("No matching commands."),
                         grouped.map(({ group, members }) =>
                           h.div
                             .key(`cmd-group-${group}`)
-                            .class("px-1 py-1.5")
+                            .class("py-1")
                             .children(
                               h.p
-                                .class(
-                                  "px-3 pb-1.5 text-xs font-medium text-gray-500 dark:text-obsidian-400",
-                                )
+                                .class("px-2.5 pt-2 pb-1 txt-compact-xsmall-plus text-ui-fg-muted")
                                 .children(group),
                               h.div.class("space-y-0.5").children(
                                 members.map((item) => {
@@ -398,10 +387,10 @@ export const pealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                                         .key(item.id)
                                         .class(
                                           cx(
-                                            "flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors focus-visible:outline-none cursor-pointer",
+                                            "flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left txt-compact-small transition-fg pointer-coarse:min-h-11 outline-hidden",
                                             isActive
-                                              ? "bg-gray-100 text-black dark:bg-obsidian-800 dark:text-white"
-                                              : "text-gray-700 hover:bg-gray-50 hover:text-black dark:text-obsidian-200 dark:hover:bg-obsidian-800 dark:hover:text-white",
+                                              ? "bg-ui-bg-base-hover text-ui-fg-base"
+                                              : "text-ui-fg-subtle hover:bg-ui-bg-subtle",
                                           ),
                                         ),
                                       item.id,
@@ -414,9 +403,7 @@ export const pealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                                           h.span.class("truncate").children(item.label),
                                           item.meta !== undefined &&
                                             h.span
-                                              .class(
-                                                "truncate text-xs text-gray-500 dark:text-obsidian-400",
-                                              )
+                                              .class("truncate txt-compact-xsmall text-ui-fg-muted")
                                               .children(item.meta),
                                         ),
                                       item.shortcut !== undefined &&
@@ -427,6 +414,25 @@ export const pealCommandPalette = <M>(h: Html.H<M>, options: PealCommandPaletteO
                             ),
                         ),
                       ),
+                      h.div
+                        .class(
+                          "flex shrink-0 items-center justify-between gap-3 border-t border-ui-border-base bg-ui-bg-field px-4 py-2 txt-compact-xsmall text-ui-fg-muted max-sm:hidden pointer-coarse:hidden",
+                        )
+                        .children(
+                          h.div
+                            .class("flex items-center gap-3")
+                            .children(
+                              h.span
+                                .class("inline-flex items-center gap-1.5")
+                                .children(pealKbd(h, { keys: "↑↓" }), "Navigate"),
+                              h.span
+                                .class("inline-flex items-center gap-1.5")
+                                .children(pealKbd(h, { keys: "↵" }), "Open"),
+                            ),
+                          h.span
+                            .class("inline-flex items-center gap-1.5")
+                            .children(pealKbd(h, { keys: "esc" }), "Close"),
+                        ),
                     ),
                 }),
               ),

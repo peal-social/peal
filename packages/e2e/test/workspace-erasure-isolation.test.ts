@@ -438,6 +438,29 @@ const readDomainRows = Effect.gen(function* runReadDomainRows() {
   );
 });
 
+const SETTLE_ATTEMPTS = 60;
+
+/**
+ * Waits until policies and outboxes have stopped writing. A policy that is still handling an event
+ * notes that it has seen it, and that note may land after an erase that didn't wait.
+ */
+const settled = Effect.gen(function* waitUntilQuiet() {
+  let previous = "";
+  let quietReads = 0;
+
+  for (let attempt = 0; attempt < SETTLE_ATTEMPTS; attempt += 1) {
+    const rows = JSON.stringify([...(yield* readDomainRows)]);
+    quietReads = rows === previous ? quietReads + 1 : 0;
+
+    if (quietReads === 3) {
+      return;
+    }
+
+    previous = rows;
+    yield* Effect.sleep(Duration.millis(100));
+  }
+});
+
 /** Rows of `before` that are gone. A wake-up time goes by itself once its work has run. */
 const lostRows = (
   before: Iterable<string>,
@@ -486,7 +509,7 @@ describe.skipIf(postgresUrl.length === 0)("workspace erasure isolation", () => {
             yield* createWorkspace(workspaceId, sys);
           }
 
-          yield* Effect.sleep(Duration.millis(200));
+          yield* settled;
 
           for (const workspaceId of colliding) {
             yield* erase(workspaceId);
@@ -511,6 +534,7 @@ describe.skipIf(postgresUrl.length === 0)("workspace erasure isolation", () => {
             }),
             { headers: sys }
           );
+          yield* settled;
           yield* erase(victim.workspaceId);
         })
       ),
@@ -586,7 +610,7 @@ describe.skipIf(postgresUrl.length === 0)("workspace erasure isolation", () => {
             yield* sql`INSERT INTO alchemy_domain_objects ${sql.insert(row)}`;
           }
 
-          yield* Effect.sleep(Duration.millis(200));
+          yield* settled;
           const before = yield* readDomainRows;
 
           yield* erase(attacker);
@@ -608,6 +632,7 @@ describe.skipIf(postgresUrl.length === 0)("workspace erasure isolation", () => {
             { headers: sys }
           );
 
+          yield* settled;
           yield* erase(victim.workspaceId);
 
           const left = [...(yield* readDomainRows)].filter(
@@ -639,7 +664,7 @@ describe.skipIf(postgresUrl.length === 0)("workspace erasure isolation", () => {
             new EraseWorkspace({ workspaceId: target.workspaceId }),
             { headers: sys }
           );
-          yield* Effect.sleep(Duration.millis(200));
+          yield* settled;
           yield* erase(target.workspaceId);
 
           const after = yield* readDomainRows;

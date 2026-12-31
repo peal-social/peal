@@ -3,6 +3,11 @@
 @source "../../../ui/src";
 @import "@peal/ui/tokens/colors.css";
 
+/*
+ * Peal App stylesheet: the semantic tokens and typography scale, paired sparingly
+ * with Peal brand accents (Peal Blue, Lavender, Yellow).
+ */
+
 /* Gives a control drawn smaller than 40px a finger-sized touch area without changing its look. */
 @utility tap {
   position: relative;
@@ -18,15 +23,271 @@
   }
 }
 
-/*
- * Peal App design system tokens, obsidian dark neutral ramp, brand palette
- * (Peal Blue, Lavender, Yellow), and Inter Variable / Geist Mono typography.
- */
-@theme {
-  --shadow-md: 0 0px 15px rgb(0 0 0 / 0.04), 0 0px 2px rgb(0 0 0 / 0.06);
-  --shadow-lg: 0 0px 20px rgb(0 0 0 / 0.04), 0 0px 5px rgb(0 0 0 / 0.06);
-  --shadow-xl: 0 0px 30px rgb(0 0 0 / 0.04), 0 0px 10px rgb(0 0 0 / 0.06);
+@utility transition-fg {
+  transition-property: color, background-color, border-color, box-shadow, opacity;
+  transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+  transition-duration: var(--tw-duration, var(--default-transition-duration));
+}
 
+/*
+ * Overlay motion. The kit sets `data-starting-style` for the first frame and `data-ending-style`
+ * while it waits for the exit; `@starting-style` covers what the kit doesn't open.
+ */
+@utility motion-backdrop {
+  @media (prefers-reduced-motion: no-preference) {
+    transition: opacity 200ms cubic-bezier(0.32, 0.72, 0, 1);
+
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+    }
+  }
+}
+
+@utility motion-dialog {
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      opacity 200ms cubic-bezier(0.32, 0.72, 0, 1),
+      transform 200ms cubic-bezier(0.32, 0.72, 0, 1);
+
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+      transform: translateY(8px) scale(0.98);
+    }
+  }
+}
+
+@utility motion-drawer-right {
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      opacity 250ms cubic-bezier(0.32, 0.72, 0, 1),
+      transform 250ms cubic-bezier(0.32, 0.72, 0, 1);
+
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+      transform: translateX(2.5rem);
+    }
+  }
+}
+
+@utility motion-drawer-left {
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      opacity 250ms cubic-bezier(0.32, 0.72, 0, 1),
+      transform 250ms cubic-bezier(0.32, 0.72, 0, 1);
+
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+      transform: translateX(-2.5rem);
+    }
+  }
+}
+
+@utility motion-menu {
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      opacity 120ms ease-out,
+      transform 120ms ease-out;
+
+    &[data-starting-style],
+    &[data-ending-style] {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+
+    @starting-style {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+  }
+}
+
+@utility motion-toast {
+  @media (prefers-reduced-motion: no-preference) {
+    transition:
+      opacity 200ms ease-out,
+      transform 200ms ease-out;
+
+    @starting-style {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}
+
+@utility ui-dashed-divider {
+  height: 1px;
+  width: 100%;
+  background-image: linear-gradient(90deg, var(--border-strong) 1px, transparent 1px);
+  background-size: 4px 1px;
+}
+
+/* Compact typography scale (12px–18px, 20px line-height) */
+@utility txt-compact-xsmall {
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  font-weight: 400;
+}
+
+@utility txt-compact-xsmall-plus {
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+}
+
+@utility txt-compact-small {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 400;
+}
+
+@utility txt-compact-small-plus {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+}
+
+@utility txt-compact-medium {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 400;
+}
+
+@utility txt-compact-medium-plus {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+}
+
+@utility txt-compact-large {
+  font-size: 1rem;
+  line-height: 1.25rem;
+  font-weight: 400;
+}
+
+@utility txt-compact-large-plus {
+  font-size: 1rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+}
+
+@utility txt-compact-xlarge {
+  font-size: 1.125rem;
+  line-height: 1.25rem;
+  font-weight: 400;
+}
+
+@utility txt-compact-xlarge-plus {
+  font-size: 1.125rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+}
+
+/* Body typography scale */
+@utility txt-xsmall {
+  font-size: 0.75rem;
+  line-height: 1.2rem;
+  font-weight: 400;
+}
+
+@utility txt-xsmall-plus {
+  font-size: 0.75rem;
+  line-height: 1.2rem;
+  font-weight: 500;
+}
+
+@utility txt-small {
+  font-size: 0.8125rem;
+  line-height: 1.3rem;
+  font-weight: 400;
+}
+
+@utility txt-small-plus {
+  font-size: 0.8125rem;
+  line-height: 1.3rem;
+  font-weight: 500;
+}
+
+@utility txt-medium {
+  font-size: 0.875rem;
+  line-height: 1.4rem;
+  font-weight: 400;
+}
+
+@utility txt-medium-plus {
+  font-size: 0.875rem;
+  line-height: 1.4rem;
+  font-weight: 500;
+}
+
+@utility txt-large {
+  font-size: 1rem;
+  line-height: 1.6rem;
+  font-weight: 400;
+}
+
+@utility txt-large-plus {
+  font-size: 1rem;
+  line-height: 1.6rem;
+  font-weight: 500;
+}
+
+/* Core heading scale */
+@utility h1-core {
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+/* The one size for a figure, such as a total: the 24px step of the same scale. */
+@utility txt-figure {
+  font-size: 1.5rem;
+  line-height: 1.875rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+}
+
+@utility h2-core {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+@utility h3-core {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+}
+
+/* Code typography */
+@utility code-label {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 0.9375rem;
+  font-weight: 400;
+}
+
+@utility code-label-plus {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 0.9375rem;
+  font-weight: 500;
+}
+
+@utility code-paragraph {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.2rem;
+  font-weight: 400;
+}
+
+@theme {
   --font-sans:
     "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
     system-ui, sans-serif;
@@ -34,68 +295,152 @@
     "Geist Mono Variable", "Geist Mono", "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas,
     monospace;
 
-  /* Buttons sit between medium and semibold, large figures between light and regular. */
-  --font-weight-action: 550;
-  --font-weight-figure: 350;
+  --radius-xs: 0.125rem;
 
-  /* Peal Blue ramp (adapted from Peal brand mark #415eee / #2840bd) */
-  --color-blue-50: #eef1fe;
-  --color-blue-100: #dbe2fd;
-  --color-blue-200: #c3cffc;
-  --color-blue-300: #99aef8;
-  --color-blue-400: #6c83f3;
-  --color-blue-500: #415eee;
-  --color-blue-600: #2840bd;
-  --color-blue-950: #0c143d;
-  --color-blue: var(--color-blue-500);
+  /* Color tokens (`ui.*`) */
+  --color-ui-bg-base: var(--bg-base);
+  --color-ui-bg-base-hover: var(--bg-base-hover);
+  --color-ui-bg-base-pressed: var(--bg-base-pressed);
+  --color-ui-bg-subtle: var(--bg-subtle);
+  --color-ui-bg-subtle-hover: var(--bg-subtle-hover);
+  --color-ui-bg-subtle-pressed: var(--bg-subtle-pressed);
+  --color-ui-bg-component: var(--bg-component);
+  --color-ui-bg-component-hover: var(--bg-component-hover);
+  --color-ui-bg-component-pressed: var(--bg-component-pressed);
+  --color-ui-bg-field: var(--bg-field);
+  --color-ui-bg-field-hover: var(--bg-field-hover);
+  --color-ui-bg-field-component: var(--bg-field-component);
+  --color-ui-bg-field-component-hover: var(--bg-field-component-hover);
+  --color-ui-bg-switch-off: var(--bg-switch-off);
+  --color-ui-bg-switch-off-hover: var(--bg-switch-off-hover);
+  --color-ui-bg-interactive: var(--bg-interactive);
+  --color-ui-bg-highlight: var(--bg-highlight);
+  --color-ui-bg-highlight-hover: var(--bg-highlight-hover);
+  --color-ui-bg-disabled: var(--bg-disabled);
+  --color-ui-bg-overlay: var(--bg-overlay);
 
-  /* Peal Lavender & Yellow facet accents */
-  --color-peal-lavender-50: #f5f2ff;
-  --color-peal-lavender-200: #dcd2ff;
-  --color-peal-lavender-600: #9278f5;
+  --color-ui-fg-base: var(--fg-base);
+  --color-ui-fg-subtle: var(--fg-subtle);
+  --color-ui-fg-muted: var(--fg-muted);
+  --color-ui-fg-disabled: var(--fg-disabled);
+  --color-ui-fg-on-color: var(--fg-on-color);
+  --color-ui-fg-on-inverted: var(--fg-on-inverted);
+  --color-ui-fg-interactive: var(--fg-interactive);
+  --color-ui-fg-interactive-hover: var(--fg-interactive-hover);
+  --color-ui-fg-error: var(--fg-error);
 
-  --color-peal-yellow-100: #fff3c4;
-  --color-peal-yellow-400: #ffd84d;
+  --color-ui-border-base: var(--border-base);
+  --color-ui-border-strong: var(--border-strong);
+  --color-ui-border-interactive: var(--border-interactive);
+  --color-ui-border-error: var(--border-error);
+  --color-ui-border-danger: var(--border-danger);
+  --color-ui-border-transparent: var(--border-transparent);
+  --color-ui-border-menu-top: var(--border-menu-top);
+  --color-ui-border-menu-bot: var(--border-menu-bot);
 
-  --color-red-50: oklch(0.971 0.013 17.38);
-  --color-red-100: oklch(0.936 0.032 17.717);
-  --color-red-200: oklch(0.885 0.062 18.334);
-  --color-red-300: oklch(0.808 0.114 19.571);
-  --color-red-400: oklch(0.704 0.191 22.216);
-  --color-red-500: oklch(0.637 0.237 25.331);
-  --color-red-600: oklch(0.577 0.245 27.325);
-  --color-red-700: oklch(0.505 0.213 27.518);
-  --color-red-800: oklch(0.444 0.177 26.899);
-  --color-red-900: oklch(0.396 0.141 25.723);
-  --color-red-950: oklch(0.258 0.092 26.042);
+  --color-ui-button-inverted: var(--button-inverted);
+  --color-ui-button-inverted-hover: var(--button-inverted-hover);
+  --color-ui-button-inverted-pressed: var(--button-inverted-pressed);
+  --color-ui-button-neutral: var(--button-neutral);
+  --color-ui-button-neutral-hover: var(--button-neutral-hover);
+  --color-ui-button-neutral-pressed: var(--button-neutral-pressed);
+  --color-ui-button-transparent: var(--button-transparent);
+  --color-ui-button-transparent-hover: var(--button-transparent-hover);
+  --color-ui-button-transparent-pressed: var(--button-transparent-pressed);
+  --color-ui-button-danger: var(--button-danger);
+  --color-ui-button-danger-hover: var(--button-danger-hover);
+  --color-ui-button-danger-pressed: var(--button-danger-pressed);
 
-  --color-gray-50: oklch(0.985 0.002 247.839);
-  --color-gray-100: oklch(0.967 0.003 264.542);
-  --color-gray-200: oklch(0.928 0.006 264.531);
-  --color-gray-300: oklch(0.872 0.01 258.338);
-  --color-gray-400: oklch(0.707 0.022 261.325);
-  /* A step darker than the stock ramp, so secondary text passes 4.5:1 on the gray-100 frame. */
-  --color-gray-500: oklch(0.53 0.027 264.364);
-  --color-gray-600: oklch(0.446 0.03 256.802);
-  --color-gray-700: oklch(0.373 0.034 259.733);
-  --color-gray-800: oklch(0.278 0.033 256.848);
-  --color-gray-900: oklch(0.21 0.034 264.665);
-  --color-gray-950: oklch(0.13 0.028 261.692);
+  --color-ui-contrast-bg-base: var(--contrast-bg-base);
+  --color-ui-contrast-bg-base-hover: var(--contrast-bg-base-hover);
+  --color-ui-contrast-bg-base-pressed: var(--contrast-bg-base-pressed);
+  --color-ui-contrast-bg-subtle: var(--contrast-bg-subtle);
+  --color-ui-contrast-fg-primary: var(--contrast-fg-primary);
+  --color-ui-contrast-fg-secondary: var(--contrast-fg-secondary);
+  --color-ui-contrast-border-base: var(--contrast-border-base);
+  --color-ui-contrast-border-top: var(--contrast-border-top);
+  --color-ui-contrast-border-bot: var(--contrast-border-bot);
 
-  /* Obsidian dark neutral ramp */
-  --color-obsidian-50: hsl(0, 0%, 85%);
-  --color-obsidian-100: hsl(0, 0%, 79%);
-  --color-obsidian-200: hsl(0, 0%, 68%);
-  --color-obsidian-300: hsl(0, 0%, 62%);
-  --color-obsidian-400: hsl(0, 0%, 52%);
-  --color-obsidian-500: hsl(0, 0%, 46%);
-  --color-obsidian-600: hsl(0, 0%, 16%);
-  --color-obsidian-700: hsl(0, 0%, 13%);
-  --color-obsidian-800: hsl(0, 0%, 9.5%);
-  --color-obsidian-900: hsl(0, 0%, 6.5%);
-  --color-obsidian-950: hsl(0, 0%, 3.5%);
+  --color-ui-alpha-250: var(--alpha-250);
+  --color-ui-alpha-400: var(--alpha-400);
 
-  /* Semantic tokens */
+  --color-ui-tag-neutral-bg: var(--tag-neutral-bg);
+  --color-ui-tag-neutral-bg-hover: var(--tag-neutral-bg-hover);
+  --color-ui-tag-neutral-text: var(--tag-neutral-text);
+  --color-ui-tag-neutral-icon: var(--tag-neutral-icon);
+  --color-ui-tag-neutral-border: var(--tag-neutral-border);
+
+  --color-ui-tag-blue-bg: var(--tag-blue-bg);
+  --color-ui-tag-blue-bg-hover: var(--tag-blue-bg-hover);
+  --color-ui-tag-blue-text: var(--tag-blue-text);
+  --color-ui-tag-blue-icon: var(--tag-blue-icon);
+  --color-ui-tag-blue-border: var(--tag-blue-border);
+
+  --color-ui-tag-green-bg: var(--tag-green-bg);
+  --color-ui-tag-green-bg-hover: var(--tag-green-bg-hover);
+  --color-ui-tag-green-text: var(--tag-green-text);
+  --color-ui-tag-green-icon: var(--tag-green-icon);
+  --color-ui-tag-green-border: var(--tag-green-border);
+
+  --color-ui-tag-orange-bg: var(--tag-orange-bg);
+  --color-ui-tag-orange-bg-hover: var(--tag-orange-bg-hover);
+  --color-ui-tag-orange-text: var(--tag-orange-text);
+  --color-ui-tag-orange-icon: var(--tag-orange-icon);
+  --color-ui-tag-orange-border: var(--tag-orange-border);
+
+  --color-ui-tag-red-bg: var(--tag-red-bg);
+  --color-ui-tag-red-bg-hover: var(--tag-red-bg-hover);
+  --color-ui-tag-red-text: var(--tag-red-text);
+  --color-ui-tag-red-icon: var(--tag-red-icon);
+  --color-ui-tag-red-border: var(--tag-red-border);
+
+  --color-ui-tag-purple-bg: var(--tag-purple-bg);
+  --color-ui-tag-purple-bg-hover: var(--tag-purple-bg-hover);
+  --color-ui-tag-purple-text: var(--tag-purple-text);
+  --color-ui-tag-purple-icon: var(--tag-purple-icon);
+  --color-ui-tag-purple-border: var(--tag-purple-border);
+
+  /* Elevation, button, border, and switch shadows */
+  --shadow-elevation-card-rest: var(--elevation-card-rest);
+  --shadow-elevation-card-hover: var(--elevation-card-hover);
+  --shadow-elevation-tooltip: var(--elevation-tooltip);
+  --shadow-elevation-flyout: var(--elevation-flyout);
+  --shadow-elevation-modal: var(--elevation-modal);
+  --shadow-elevation-code-block: var(--elevation-code-block);
+  --shadow-elevation-commandbar: var(--elevation-commandbar);
+
+  --shadow-buttons-neutral: var(--buttons-neutral);
+  --shadow-buttons-neutral-focus: var(--buttons-neutral-focus);
+  --shadow-buttons-inverted: var(--buttons-inverted);
+  --shadow-buttons-inverted-focus: var(--buttons-inverted-focus);
+  --shadow-buttons-danger: var(--buttons-danger);
+  --shadow-buttons-danger-focus: var(--buttons-danger-focus);
+
+  --shadow-borders-base: var(--borders-base);
+  --shadow-borders-focus: var(--borders-focus);
+  --shadow-borders-error: var(--borders-error);
+  --shadow-borders-interactive-with-shadow: var(--borders-interactive-with-shadow);
+  --shadow-borders-interactive-with-active: var(--borders-interactive-with-active);
+  --shadow-borders-interactive-with-focus: var(--borders-interactive-with-focus);
+
+  --shadow-details-contrast-on-bg-interactive: var(--details-contrast-on-bg-interactive);
+  --shadow-details-switch-handle: var(--details-switch-handle);
+  --shadow-details-switch-background: var(--details-switch-background);
+  --shadow-details-switch-background-focus: var(--details-switch-background-focus);
+
+  /* Peal brand facet tokens (used selectively) */
+  --color-peal-blue-50: var(--peal-blue-50);
+  --color-peal-blue-100: var(--peal-blue-100);
+  --color-peal-blue-400: var(--peal-blue-400);
+  --color-peal-blue-500: var(--peal-blue-500);
+  --color-peal-blue-600: var(--peal-blue-600);
+  --color-peal-lavender-50: var(--peal-lavender-50);
+  --color-peal-lavender-200: var(--peal-lavender-200);
+  --color-peal-lavender-600: var(--peal-lavender-600);
+  --color-peal-yellow-100: var(--peal-yellow-100);
+  --color-peal-yellow-400: var(--peal-yellow-400);
+
+  /* Shared semantic aliases */
   --color-border: var(--border);
   --color-ring: var(--ring);
   --color-background: var(--background);
@@ -105,11 +450,7 @@
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-card: var(--card);
-  --color-sidebar: var(--sidebar-background);
-
-  --radius-lg: var(--radius);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-sm: calc(var(--radius) - 4px);
+  --color-sidebar: var(--sidebar);
 
   @keyframes bar-grow-x {
     from {
@@ -124,14 +465,28 @@
   html {
     color-scheme: light;
     font-family: var(--font-sans);
+    background-color: var(--bg-subtle);
+    color: var(--fg-base);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    @apply text-gray-900 bg-gray-100;
+    text-rendering: optimizeLegibility;
   }
 
   html.dark {
     color-scheme: dark;
-    @apply text-obsidian-50 bg-obsidian-950;
+  }
+
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--border-base);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
   }
 
   input[type="email"] {
@@ -145,27 +500,17 @@
       "calt" off;
   }
 
-  *,
-  ::after,
-  ::before,
-  ::backdrop,
-  ::file-selector-button {
-    border-color: var(--border);
-  }
-
   body {
-    color: var(--foreground);
-    background-color: var(--shell-frame);
-    text-rendering: optimizeLegibility;
-    font-size: 14px;
-    line-height: 1.5;
-    font-weight: 450;
-    letter-spacing: 0.01em;
+    color: var(--fg-base);
+    background-color: var(--bg-subtle);
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+    font-weight: 400;
   }
 
   ::selection {
-    background-color: var(--color-blue-100);
-    color: var(--color-blue-600);
+    background-color: var(--peal-blue-100);
+    color: var(--peal-blue-600);
   }
 
   .dark ::selection,
@@ -174,50 +519,24 @@
     color: #ffffff;
   }
 
+  /* Focus is moved here for screen readers after a page or a dialog changes. Nobody can press it. */
+  [tabindex="-1"]:focus-visible {
+    outline: none;
+  }
+
+  /* The browser draws its own blue cross in a search field. */
+  input[type="search"]::-webkit-search-cancel-button {
+    width: 0.875rem;
+    height: 0.875rem;
+    cursor: pointer;
+    appearance: none;
+    background-color: var(--fg-muted);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
   code,
   pre {
     font-family: var(--font-mono);
   }
-}
-
-/* Peal UI & semantic CSS variables (unlayered to take precedence over shared token defaults) */
-:root {
-  --shell-frame: var(--color-gray-100);
-  --background: var(--color-white);
-  --foreground: var(--color-gray-900);
-
-  --card: var(--color-white);
-
-  --sidebar: var(--color-gray-100);
-  --sidebar-background: var(--color-gray-100);
-
-  --primary: var(--color-blue);
-  --primary-foreground: #ffffff;
-
-  --muted: var(--color-gray-100);
-  --muted-foreground: var(--color-gray-500);
-
-  --border: var(--color-gray-200);
-  --ring: var(--color-blue-400);
-  --radius: 0.6rem;
-}
-
-.dark {
-  --shell-frame: var(--color-obsidian-950);
-  --background: var(--color-obsidian-900);
-  --foreground: #ffffff;
-
-  --card: var(--color-obsidian-900);
-
-  --sidebar: var(--color-obsidian-950);
-  --sidebar-background: var(--color-obsidian-950);
-
-  --primary: var(--color-blue);
-  --primary-foreground: #ffffff;
-
-  --muted: var(--color-obsidian-800);
-  --muted-foreground: var(--color-obsidian-400);
-
-  --border: var(--color-obsidian-700);
-  --ring: var(--color-blue-400);
 }

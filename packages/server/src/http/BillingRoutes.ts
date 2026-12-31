@@ -54,6 +54,24 @@ import {
   resolveSafeAppRedirectUrl,
 } from "./HttpHelpers.ts";
 
+/**
+ * Answers for a call to Stripe that failed. Stripe's own words can hold keys and ids, so they go to
+ * the log, and the person reads what happened to their request.
+ */
+const refuseStripeFailure =
+  ({ message, operation }: { readonly message: string; readonly operation: string }) =>
+  <A, E, R>(
+    call: Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, HttpServerResponse.HttpServerResponse, R> =>
+    call.pipe(
+      Effect.tapError((error) =>
+        Effect.logWarning("Stripe call failed").pipe(
+          Effect.annotateLogs({ error: String(error), operation }),
+        ),
+      ),
+      Effect.mapError(() => HttpServerResponse.jsonUnsafe({ error: message }, { status: 502 })),
+    );
+
 const PaidPlanTierSchema = Schema.Literals(["pro", "agency", "scale"]);
 type PaidPlanTier = typeof PaidPlanTierSchema.Type;
 
@@ -512,12 +530,10 @@ const verifyEligibleWithdrawalSubscription = (input: {
       Effect.provide(input.stripeCredsLayer),
       Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
       Effect.catchIf(isStripeAlreadyGoneError, () => Effect.succeed(null)),
-      Effect.mapError((error) =>
-        HttpServerResponse.jsonUnsafe(
-          { error: `Failed to verify Stripe subscription for withdrawal: ${String(error)}` },
-          { status: 502 },
-        ),
-      ),
+      refuseStripeFailure({
+        message: "Stripe didn't answer, so nothing was cancelled. Try again in a minute.",
+        operation: "Read subscription for withdrawal",
+      }),
     );
 
     if (existingSub === null || existingSub.status === "incomplete_expired") {
@@ -790,12 +806,10 @@ const tryStartPlanSwitchPortalSession = (input: {
       Effect.provide(input.stripeCredsLayer),
       Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
       Effect.catchIf(isStripeAlreadyGoneError, () => Effect.succeed(null)),
-      Effect.mapError((error) =>
-        HttpServerResponse.jsonUnsafe(
-          { error: `Failed to verify existing Stripe subscription: ${String(error)}` },
-          { status: 502 },
-        ),
-      ),
+      refuseStripeFailure({
+        message: "Stripe didn't answer. Try again in a minute.",
+        operation: "Read existing subscription",
+      }),
     );
 
     if (existingSub === null || isTerminalSubscriptionStatus(existingSub.status)) {
@@ -809,12 +823,10 @@ const tryStartPlanSwitchPortalSession = (input: {
         Effect.provide(input.stripeCredsLayer),
         Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
         Effect.catchIf(isStripeAlreadyGoneError, () => Effect.void),
-        Effect.mapError((error) =>
-          HttpServerResponse.jsonUnsafe(
-            { error: `Failed to cancel incomplete Stripe subscription: ${String(error)}` },
-            { status: 502 },
-          ),
-        ),
+        refuseStripeFailure({
+          message: "Stripe didn't answer. Try again in a minute.",
+          operation: "Cancel incomplete subscription",
+        }),
       );
 
       return null;
@@ -838,12 +850,10 @@ const tryStartPlanSwitchPortalSession = (input: {
         ),
         Effect.provide(input.stripeCredsLayer),
         Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
-        Effect.mapError((error) =>
-          HttpServerResponse.jsonUnsafe(
-            { error: `Failed to verify existing Stripe invoices: ${String(error)}` },
-            { status: 502 },
-          ),
-        ),
+        refuseStripeFailure({
+          message: "Stripe didn't answer. Try again in a minute.",
+          operation: "Read existing invoices",
+        }),
       ));
     const flowData: CreateBillingPortalSessionRequestFlowData | undefined = isPlanChange
       ? {
@@ -871,12 +881,10 @@ const tryStartPlanSwitchPortalSession = (input: {
     }).pipe(
       Effect.provide(input.stripeCredsLayer),
       Effect.provideService(HttpClient.HttpClient, input.publicHttp.client),
-      Effect.mapError((error) =>
-        HttpServerResponse.jsonUnsafe(
-          { error: `Stripe Billing Portal plan switch failed: ${String(error)}` },
-          { status: 502 },
-        ),
-      ),
+      refuseStripeFailure({
+        message: "Stripe didn't open the plan change. Try again in a minute.",
+        operation: "Open plan switch in billing portal",
+      }),
     );
 
     yield* recordOwnerAudit({
@@ -1042,12 +1050,10 @@ export const BillingRoutes = HttpRouter.use(
                 const alreadyPaid = yield* closeLatestCheckout(workspaceId).pipe(
                   Effect.provide(activeStripeCreds),
                   Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-                  Effect.mapError((error) =>
-                    HttpServerResponse.jsonUnsafe(
-                      { error: `Failed to close the earlier Stripe Checkout: ${String(error)}` },
-                      { status: 502 },
-                    ),
-                  ),
+                  refuseStripeFailure({
+                    message: "Stripe didn't answer. Try again in a minute.",
+                    operation: "Close earlier checkout",
+                  }),
                 );
                 if (alreadyPaid !== null) {
                   return yield* Effect.fail(
@@ -1086,12 +1092,10 @@ export const BillingRoutes = HttpRouter.use(
                 }).pipe(
                   Effect.provide(activeStripeCreds),
                   Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-                  Effect.mapError((error) =>
-                    HttpServerResponse.jsonUnsafe(
-                      { error: `Stripe Checkout session creation failed: ${String(error)}` },
-                      { status: 502 },
-                    ),
-                  ),
+                  refuseStripeFailure({
+                    message: "Stripe didn't open the payment page. Try again in a minute.",
+                    operation: "Create checkout",
+                  }),
                 );
 
                 yield* recordOwnerAudit({
@@ -1211,12 +1215,10 @@ export const BillingRoutes = HttpRouter.use(
             }).pipe(
               Effect.provide(activeStripeCreds),
               Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-              Effect.mapError((error) =>
-                HttpServerResponse.jsonUnsafe(
-                  { error: `Stripe Billing Portal creation failed: ${String(error)}` },
-                  { status: 502 },
-                ),
-              ),
+              refuseStripeFailure({
+                message: "Stripe didn't open the billing page. Try again in a minute.",
+                operation: "Open billing portal",
+              }),
             );
 
             yield* recordOwnerAudit({
@@ -1318,12 +1320,10 @@ export const BillingRoutes = HttpRouter.use(
               }).pipe(
                 Effect.provide(activeStripeCreds),
                 Effect.provideService(HttpClient.HttpClient, publicHttp.client),
-                Effect.mapError((error) =>
-                  HttpServerResponse.jsonUnsafe(
-                    { error: `Stripe could not complete the withdrawal: ${String(error)}` },
-                    { status: 502 },
-                  ),
-                ),
+                refuseStripeFailure({
+                  message: "Stripe didn't complete the withdrawal. Try again in a minute.",
+                  operation: "Withdraw from contract",
+                }),
               );
 
               const refundedAmountFormatted = formatRefundAmountsForEmail(refundedAmounts);

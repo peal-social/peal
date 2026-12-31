@@ -62,10 +62,10 @@ export const pealActionMenu = <M>(h: Html.H<M>, options: PealActionMenuOptions<M
               })
               .class(
                 cx(
-                  "inline-flex h-8 w-8 items-center justify-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                  "inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border transition-fg focus-visible:outline-none focus-visible:shadow-buttons-neutral-focus",
                   options.open
-                    ? "border-border bg-muted text-foreground"
-                    : "border-transparent text-muted-foreground hover:border-border hover:bg-muted hover:text-foreground",
+                    ? "border-border bg-ui-bg-base-hover text-ui-fg-base"
+                    : "border-transparent text-ui-fg-subtle hover:bg-ui-bg-base-hover hover:text-ui-fg-base",
                 ),
               ),
           })
@@ -79,7 +79,7 @@ export const pealActionMenu = <M>(h: Html.H<M>, options: PealActionMenuOptions<M
                   "data-slot": "menu-popup",
                 })
                 .class(
-                  "min-w-44 max-w-64 overflow-hidden rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl outline-none dark:border-obsidian-700 dark:bg-obsidian-800",
+                  "motion-menu min-w-44 max-w-64 overflow-hidden rounded-lg bg-ui-bg-component p-1 text-ui-fg-base shadow-elevation-flyout outline-hidden",
                 ),
             )
             .children(
@@ -90,13 +90,13 @@ export const pealActionMenu = <M>(h: Html.H<M>, options: PealActionMenuOptions<M
                       .attr("data-slot", "menu-item")
                       .class(
                         cx(
-                          "flex w-full items-center rounded-md px-2 py-1.5 text-left text-[13px] select-none transition-colors outline-none",
+                          "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left txt-compact-small select-none transition-colors outline-hidden",
                           item.disabled === true
                             ? "cursor-not-allowed opacity-45"
                             : "cursor-pointer",
                           item.danger === true
-                            ? "text-red-700 hover:bg-red-50 data-[highlighted]:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40 dark:data-[highlighted]:bg-red-950/40"
-                            : "text-foreground hover:bg-gray-100 data-[highlighted]:bg-gray-100 dark:hover:bg-obsidian-700 dark:data-[highlighted]:bg-obsidian-700",
+                            ? "text-ui-fg-error hover:bg-ui-tag-red-bg data-[highlighted]:bg-ui-tag-red-bg"
+                            : "text-ui-fg-base hover:bg-ui-bg-component-hover data-[highlighted]:bg-ui-bg-component-hover",
                         ),
                       ),
                     value: item.id,

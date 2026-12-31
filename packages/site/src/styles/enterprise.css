@@ -3,7 +3,7 @@ html[data-page-tone="dark"] {
   --foreground: #f4f4f5;
   --border: rgb(255 255 255 / 0.12);
   --rail-line: rgb(255 255 255 / 0.08);
-  --faint-foreground: #85858f;
+  --faint-foreground: #93939d;
   --primary: #52525b;
   --lift-button:
     0 -1px 0 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(255 255 255 / 0.1),

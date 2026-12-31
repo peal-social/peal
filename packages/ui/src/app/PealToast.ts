@@ -6,7 +6,6 @@ import type { Component } from "effect/ui";
 import { Mount } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { cx } from "../tokens/cx.ts";
-import { pealButton } from "./PealButton.ts";
 import type { PealIconNode } from "./PealIcon.ts";
 import { pealIcon, pealIcons } from "./PealIcon.ts";
 
@@ -29,6 +28,10 @@ export interface PealToastStackOptions<M> {
   readonly toasts: readonly PealToastItem[];
 }
 
+/**
+ * True for a dialog or a menu of the app. A frame on top of the page (a support chat, a developer
+ * overlay) may raise itself again each time the toasts do, and the two would never stop.
+ */
 const isOtherPopoverOpening = (event: Event, self: HTMLElement): boolean => {
   const target = event.target;
   const view = self.ownerDocument.defaultView;
@@ -37,6 +40,7 @@ const isOtherPopoverOpening = (event: Event, self: HTMLElement): boolean => {
     target === self ||
     view === null ||
     !(target instanceof view.HTMLElement) ||
+    target instanceof view.HTMLIFrameElement ||
     !target.hasAttribute("popover")
   ) {
     return false;
@@ -105,34 +109,22 @@ const PealToastViewport = Html.component({
   update: () => null,
 });
 
-const nonSuccessIcon: Readonly<Record<Exclude<PealToastTone, "success">, PealIconNode>> = {
+const toastToneIcon: Readonly<Record<PealToastTone, PealIconNode>> = {
   danger: pealIcons.circleAlert,
   info: pealIcons.info,
+  success: pealIcons.circleCheck,
   warning: pealIcons.triangleAlert,
 };
 
-const nonSuccessIconColor: Readonly<Record<Exclude<PealToastTone, "success">, string>> = {
-  danger: "text-red-600 dark:text-red-400",
-  info: "text-[#415eee] dark:text-[#c3cffc]",
-  warning: "text-amber-600 dark:text-amber-400",
+const toastToneIconColor: Readonly<Record<PealToastTone, string>> = {
+  danger: "text-ui-tag-red-icon",
+  info: "text-ui-fg-base",
+  success: "text-ui-tag-green-icon",
+  warning: "text-ui-tag-orange-icon",
 };
 
-const renderToastIcon = <M>(h: Html.H<M>, tone: PealToastTone) => {
-  if (tone === "success") {
-    return h.span
-      .attr("aria-hidden", "true")
-      .class(
-        "mt-0.5 inline-flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-foreground text-background",
-      )
-      .children(pealIcon(h, pealIcons.check, "h-2.5 w-2.5", 2.5));
-  }
-
-  return pealIcon(
-    h,
-    nonSuccessIcon[tone],
-    cx("mt-0.5 h-4 w-4 shrink-0", nonSuccessIconColor[tone]),
-  );
-};
+const renderToastIcon = <M>(h: Html.H<M>, tone: PealToastTone) =>
+  pealIcon(h, toastToneIcon[tone], cx("mt-0.5 h-4 w-4 shrink-0", toastToneIconColor[tone]));
 
 const renderToastAction = <M>(
   h: Html.H<M>,
@@ -142,13 +134,16 @@ const renderToastAction = <M>(
 ) =>
   actionLabel === undefined || onAction === undefined
     ? null
-    : pealButton(h, {
-        children: [actionLabel],
-        ...(className !== undefined ? { className } : {}),
-        onPress: onAction(id),
-        size: "sm",
-        variant: "secondary",
-      });
+    : h.button
+        .attrs({ type: "button" })
+        .class(
+          cx(
+            "tap shrink-0 cursor-pointer rounded-[4px] txt-compact-small-plus text-ui-fg-interactive transition-fg outline-hidden hover:text-ui-fg-interactive-hover focus-visible:shadow-borders-focus",
+            className,
+          ),
+        )
+        .on("click", onAction(id))
+        .children(actionLabel);
 
 /**
  * Calm non-layout-shifting floating toast notifications rendered in the top layer (`popover="manual"`)
@@ -165,7 +160,7 @@ export const pealToastStack = <M>(h: Html.H<M>, options: PealToastStackOptions<M
       viewport(
         h.div.class(
           cx(
-            "pointer-events-none fixed top-16 right-5 bottom-auto z-[60] flex w-[calc(100vw-2.5rem)] max-w-sm flex-col items-end gap-2 max-sm:right-auto max-sm:left-1/2 max-sm:-translate-x-1/2 max-sm:items-center sm:top-auto",
+            "pointer-events-none fixed top-16 right-5 bottom-auto z-[60] flex w-[calc(100vw-2.5rem)] max-w-sm flex-col gap-2 max-sm:right-auto max-sm:left-1/2 max-sm:-translate-x-1/2 sm:top-auto",
             options.aboveFooter === true ? "sm:bottom-22" : "sm:bottom-5",
           ),
         ),
@@ -175,24 +170,17 @@ export const pealToastStack = <M>(h: Html.H<M>, options: PealToastStackOptions<M
             .key(toast.id)
             .attrs({ role: toast.tone === "danger" ? "alert" : "status" })
             .class(
-              cx(
-                "pointer-events-auto flex w-full gap-2.5 rounded-2xl border border-gray-200 bg-white px-4 py-3 shadow-lg shadow-black/10 dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/60",
-                toast.description === undefined ? "items-center" : "items-start",
-              ),
+              "motion-toast pointer-events-auto flex w-full items-start gap-3 overflow-hidden rounded-lg bg-ui-bg-component p-3 text-ui-fg-base shadow-elevation-flyout",
             )
             .children(
               renderToastIcon(h, toast.tone),
               h.div
-                .class("min-w-0 flex-1 space-y-0.5 wrap-anywhere")
+                .class("min-w-0 flex-1 wrap-anywhere")
                 .children(
-                  h.p
-                    .class("text-[13px] font-medium leading-snug text-foreground")
-                    .children(toast.title),
+                  h.p.class("txt-compact-small-plus text-ui-fg-base").children(toast.title),
                   toast.description !== undefined &&
-                    h.p
-                      .class("text-xs leading-snug text-muted-foreground")
-                      .children(toast.description),
-                  toast.description !== undefined && renderToastAction(h, options, toast, "mt-2"),
+                    h.p.class("mt-0.5 txt-small text-ui-fg-subtle").children(toast.description),
+                  toast.description !== undefined && renderToastAction(h, options, toast, "mt-1.5"),
                 ),
               toast.description === undefined && renderToastAction(h, options, toast),
               h.button
@@ -202,7 +190,7 @@ export const pealToastStack = <M>(h: Html.H<M>, options: PealToastStackOptions<M
                   type: "button",
                 })
                 .class(
-                  "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer",
+                  "-my-0.5 inline-flex h-6 w-6 shrink-0 pointer-coarse:-my-3 pointer-coarse:-mr-2 cursor-pointer items-center justify-center rounded-md text-ui-fg-muted transition-fg hover:bg-ui-bg-component-hover hover:text-ui-fg-base focus-visible:outline-none focus-visible:shadow-borders-focus",
                 )
                 .on("click", options.onDismiss(toast.id))
                 .children(pealIcon(h, pealIcons.x, "h-3.5 w-3.5")),

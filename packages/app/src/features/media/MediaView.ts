@@ -92,15 +92,10 @@ const renderMediaPreview = <M>(h: Html.H<M>, asset: SampleMediaAsset) => {
   if (source.length > 0 && kind === "video") {
     return h.video
       .attrs({ controls: "", muted: "", playsinline: "", preload: "metadata", src: source })
-      .class("h-full w-full bg-black object-contain");
+      .class("h-full w-full bg-ui-contrast-bg-base object-contain");
   }
 
-  const icon = pealIcon(
-    h,
-    mediaKindIcons[kind],
-    "h-6 w-6 text-gray-400 dark:text-obsidian-400",
-    1.5,
-  );
+  const icon = pealIcon(h, mediaKindIcons[kind], "h-6 w-6 text-ui-fg-muted", 1.5);
 
   return source.length > 0
     ? h.a
@@ -112,7 +107,7 @@ const renderMediaPreview = <M>(h: Html.H<M>, asset: SampleMediaAsset) => {
           title: "Open PDF",
         })
         .class(
-          "flex h-full w-full items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          "flex h-full w-full items-center justify-center transition-fg hover:bg-ui-bg-subtle-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ui-border-interactive",
         )
         .children(icon)
     : icon;
@@ -157,60 +152,70 @@ const renderMediaCard = <M>(
   asset: SampleMediaAsset,
   actions: MediaActions<M>,
   menuOpen: boolean,
-) =>
-  h.article
+) => {
+  const isVideo = mediaKindOf(asset.contentType) === "video";
+
+  return h.article
     .key(asset.id)
-    .class("flex min-w-0 flex-col gap-3")
+    .class(
+      "flex min-w-0 flex-col overflow-hidden rounded-lg bg-ui-bg-base shadow-elevation-card-rest transition-fg hover:shadow-elevation-card-hover",
+    )
     .children(
       h.div
         .class(
-          "flex aspect-video items-center justify-center overflow-hidden rounded-2xl border border-gray-200 bg-gray-50 dark:border-obsidian-700 dark:bg-obsidian-950",
+          isVideo
+            ? "flex aspect-video items-center justify-center overflow-hidden border-b border-ui-border-base bg-ui-contrast-bg-base"
+            : "flex aspect-video items-center justify-center overflow-hidden border-b border-ui-border-base bg-ui-bg-subtle",
         )
         .children(renderMediaPreview(h, asset)),
-      h.div.class("flex items-start justify-between gap-2").children(
-        h.div
-          .class("min-w-0 text-sm")
-          .children(
-            h.h2
-              .attr("title", asset.filename)
-              .class("truncate font-medium text-gray-950 dark:text-white")
-              .children(asset.filename),
-            h.p
-              .class("tabular-nums text-gray-500 dark:text-obsidian-400")
-              .children(formatMediaDetails(asset)),
-          ),
-        pealActionMenu(h, {
-          ariaLabel: `Actions for ${asset.filename}`,
-          items: [
-            {
-              id: "use",
-              label: "Use in post",
-              onSelect: actions.onAttachToComposer(asset.id),
-            },
-            {
-              danger: true,
-              id: "delete",
-              label: "Delete",
-              onSelect: actions.onDeleteAsset(asset.id),
-            },
-          ],
-          key: `media-menu-${asset.id}`,
-          onClose: actions.onCloseMenus,
-          onToggle: actions.onToggleRowMenu(`media-${asset.id}`),
-          open: menuOpen,
-        }),
-      ),
-      h.div.class("mt-auto").children(
-        pealInput(h, {
-          hideLabel: true,
-          id: `alt-text-${asset.id}`,
-          label: `Alt text for ${asset.filename}`,
-          onInput: (altText) => actions.onUpdateAltText(asset.id, altText),
-          placeholder: "Add alt text",
-          value: asset.altText,
-        }),
+      h.div.class("flex flex-1 flex-col gap-3 p-3.5").children(
+        h.div.class("flex items-start justify-between gap-2").children(
+          h.div
+            .class("min-w-0")
+            .children(
+              h.h2
+                .attr("title", asset.filename)
+                .class("truncate txt-compact-small-plus text-ui-fg-base")
+                .children(asset.filename),
+              h.p
+                .class("mt-0.5 tabular-nums txt-compact-xsmall text-ui-fg-muted")
+                .children(formatMediaDetails(asset)),
+            ),
+          pealActionMenu(h, {
+            ariaLabel: `Actions for ${asset.filename}`,
+            items: [
+              {
+                id: "use",
+                label: "Use in post",
+                onSelect: actions.onAttachToComposer(asset.id),
+              },
+              {
+                danger: true,
+                id: "delete",
+                label: "Delete",
+                onSelect: actions.onDeleteAsset(asset.id),
+              },
+            ],
+            key: `media-menu-${asset.id}`,
+            onClose: actions.onCloseMenus,
+            onToggle: actions.onToggleRowMenu(`media-${asset.id}`),
+            open: menuOpen,
+          }),
+        ),
+        h.div.class("mt-auto").children(
+          pealInput(h, {
+            hideLabel: true,
+            id: `alt-text-${asset.id}`,
+            label: `Alt text for ${asset.filename}`,
+            onInput: (altText) => actions.onUpdateAltText(asset.id, altText),
+            placeholder: "Add alt text",
+            // A file without alt text has its name there, and Peal never sends that to a network.
+            value: asset.altText === asset.filename ? "" : asset.altText,
+          }),
+        ),
       ),
     );
+};
 
 const renderMediaGrid = <M>(
   h: Html.H<M>,

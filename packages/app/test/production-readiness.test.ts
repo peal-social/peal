@@ -671,7 +671,7 @@ describe("Settings, Enterprise Auth, 2FA, Persistence, PostHog & Calendar", () =
         assert.include(secDevHtml.html, "_peal-sso-verify.acme.example");
         assert.include(secDevHtml.html, "Verify DNS");
         assert.include(secDevHtml.html, "synced members");
-        assert.include(secDevHtml.html, "No token generated yet");
+        assert.include(secDevHtml.html, "Not created yet");
         assert.include(
           secDevHtml.html,
           "openid, workspace:read, posts:write, media:write, ads:propose",

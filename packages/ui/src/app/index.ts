@@ -31,6 +31,7 @@ export {
   type PealButtonSize,
   type PealButtonVariant,
 } from "./PealButton.ts";
+export { pealCheckbox, pealCheckMark } from "./PealCheckbox.ts";
 export { pealCallout, type PealCalloutOptions, type PealCalloutTone } from "./PealCallout.ts";
 export { pealCard, type PealCardOptions } from "./PealCard.ts";
 export {
@@ -54,6 +55,7 @@ export {
 export { pealIcon, pealIcons, type PealIconNode } from "./PealIcon.ts";
 export { pealMarkSvg, type PealMarkSvgOptions } from "./PealMarkSvg.ts";
 export { pealMeter, type PealMeterOptions } from "./PealMeter.ts";
+export { pealScrim } from "./PealScrim.ts";
 export { pealModal, type PealModalOptions, type PealModalSize } from "./PealModal.ts";
 export {
   pealAdNetworkLabel,
@@ -99,6 +101,7 @@ export {
 export {
   pealTable,
   pealTableRowClass,
+  pealTableRowGroupClass,
   type PealTableColumn,
   type PealTableOptions,
 } from "./PealTable.ts";

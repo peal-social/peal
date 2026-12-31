@@ -25,20 +25,20 @@ export interface PealPlatformAvatarOptions {
   readonly platform: SocialPlatform;
 }
 
-/** Round 32px tile that leads a row about one account on a social network. */
+/** Framed 28px avatar tile that leads a row about one account on a social network. */
 export const pealPlatformAvatar = <M>(h: Html.H<M>, options: PealPlatformAvatarOptions) =>
   h.span
     .attr("aria-hidden", "true")
     .class(
       cx(
-        "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-700 dark:bg-obsidian-700 dark:text-obsidian-100",
+        "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-ui-bg-base text-ui-fg-subtle shadow-borders-base",
         options.className,
       ),
     )
     .children(pealPlatformIcon(h, options.platform));
 
 const chipClass =
-  "inline-flex items-center gap-2 whitespace-nowrap text-sm text-gray-600 dark:text-obsidian-200";
+  "inline-flex items-center gap-1.5 whitespace-nowrap txt-compact-small text-ui-fg-subtle";
 
 /** Mark and name of a social network, for rows and tables. */
 export const pealPlatformLabel = <M>(
