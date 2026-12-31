@@ -32,7 +32,6 @@ import { MediaStorage, MediaStorageMemory } from "../../src/media/MediaStorage.t
 import type { FakeHttpReply } from "../../src/outbound/PublicHttp.ts";
 import { PublicHttpFake } from "../../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, PealRuntimePostgres } from "../../src/runtime/PealRuntime.ts";
-import { makePostgresSqlLayer } from "../../src/runtime/PostgresClusterRuntime.ts";
 import { PostHogService, PostHogServiceMemory } from "../../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../../src/workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "../../src/workers/PostDispatchWorker.ts";
@@ -45,6 +44,7 @@ import {
   xConfig,
 } from "../connection-harness.ts";
 import { makeFakeStripeAccount } from "./fake-stripe.ts";
+import { makePostgresWriterLayer } from "./postgres-writer.ts";
 import { makeRendezvous } from "./rendezvous.ts";
 
 export const API_URL = "https://api.peal.example";
@@ -224,7 +224,7 @@ export const startDoubleFireServer = (databaseUrl: string) =>
       rollbackChange: () => Effect.die("Ad changes go through the recorded executor"),
     };
 
-    const sql = makePostgresSqlLayer(Redacted.make(databaseUrl), 24);
+    const sql = makePostgresWriterLayer(Redacted.make(databaseUrl), 24);
     const lineUp = <I, S extends object, R>(
       service: Context.Service<I, S>,
       layer: Layer.Layer<I, unknown, R>,

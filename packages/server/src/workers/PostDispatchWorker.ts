@@ -50,6 +50,8 @@ import {
 } from "../db/OperationalStore.ts";
 import type { JobShare } from "../db/OperationalStoreTypes.ts";
 import { DEFAULT_JOB_LEASE_MS } from "../db/OperationalStoreTypes.ts";
+import type { WriterFencedError } from "../db/WriterFence.ts";
+import { haltIfFenced } from "../db/WriterFence.ts";
 import { canPostFirstComment, isXTokenBilledToServer } from "../http/oauth/descriptors.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { takeOwnerMail } from "../mail/UserMail.ts";
@@ -1636,7 +1638,7 @@ const loadXBilling = (input: {
 
 /**
  * Asks the domain to start publishing the post, and ends the job when the domain refuses. False when
- * the job ended.
+ * the job ended. Fails, and leaves the job to the server that took over, when this one was fenced.
  */
 const startPublishing = (input: {
   readonly headers: Readonly<Record<string, string>>;
@@ -1649,7 +1651,7 @@ const startPublishing = (input: {
     options: { readonly reason: string; readonly warning: string },
   ) => Effect.Effect<void>;
   readonly store: OperationalStore["Service"];
-}): Effect.Effect<boolean> =>
+}): Effect.Effect<boolean, WriterFencedError> =>
   Effect.gen(function* () {
     const { headers, job, parsed, peal, postSummary, store } = input;
     // An earlier turn of this job started the post, even when the list of posts doesn't say so yet.
@@ -1667,9 +1669,14 @@ const startPublishing = (input: {
         }),
         { headers },
       )
-      .pipe(Effect.result);
+      .pipe(
+        Effect.result,
+        // The domain API answers a failed write with a defect that doesn't say what went wrong.
+        Effect.catchDefect((defect) => Effect.andThen(haltIfFenced, Effect.die(defect))),
+      );
 
     if (Result.isFailure(startResult)) {
+      yield* haltIfFenced;
       // Respect domain rejections such as YouTube human-approval requirement, edit-to-draft, or cancellation.
       const errTag = startResult.failure._tag;
       if (errTag === "PostContentChanged") {
@@ -1837,13 +1844,14 @@ const loadPublishLogin = (input: {
  * adapters with preserved per-target options, records X post usage, and alerts owners on failures.
  *
  * Ends when nothing is due and nothing is running. Until then, a free slot takes the next due job,
- * so one slow post doesn't hold back the others.
+ * so one slow post doesn't hold back the others. Fails, and starts nothing more, once another server
+ * has claimed the database.
  */
 export const runPostDispatchOnce = (
   expiredLimit = 10,
 ): Effect.Effect<
   PostDispatchRunSummary,
-  never,
+  WriterFencedError,
   | OperationalStore
   | TokenVault
   | SocialAdapterRegistry
@@ -1894,12 +1902,16 @@ export const runPostDispatchOnce = (
           share: PUBLISH_JOB_SHARE,
         })
         .pipe(
-          orElseWarnWorkerFailure({
-            fallback: () => [],
-            message: "Failed to claim due publishPost jobs",
-            operation: "claim_due_jobs",
-            worker: "post-dispatch",
-          }),
+          Effect.catchTag("OperationalStoreError", (error) =>
+            Effect.fail(error).pipe(
+              orElseWarnWorkerFailure({
+                fallback: () => [],
+                message: "Failed to claim due publishPost jobs",
+                operation: "claim_due_jobs",
+                worker: "post-dispatch",
+              }),
+            ),
+          ),
         );
 
     /** Puts a job back for later, or ends it when it has no attempt left. */
@@ -2333,6 +2345,8 @@ export const runPostDispatchOnce = (
                     workspaceId: parsed.workspaceId,
                   });
 
+                  // Not after the fingerprint is stored: it would say the post may have gone out.
+                  yield* haltIfFenced;
                   const dedupeResult = yield* store
                     .checkAndRecordFingerprint({
                       fingerprint,
@@ -3134,6 +3148,7 @@ export const runPostDispatchOnce = (
             worker: "post-dispatch",
             workspaceId: job.workspaceId,
           }),
+          Effect.andThen(haltIfFenced),
         ),
       kind: "publishPost",
       slots: PUBLISH_SLOTS,

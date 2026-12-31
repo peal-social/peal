@@ -57,6 +57,7 @@ export * from "./http/OAuthConnectRoutes.ts";
 export * from "./http/PealHttpServer.ts";
 export * from "./http/PublicVisitorRoutes.ts";
 export * from "./mail/Mailer.ts";
+export * from "./db/WriterFence.ts";
 export * from "./mail/ResendWebhook.ts";
 export * from "./mcp/PealMcpServer.ts";
 export * from "./media/MediaStorage.ts";

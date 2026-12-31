@@ -9,7 +9,7 @@ import {
   OperationalStorePostgres,
 } from "../src/db/OperationalStore.ts";
 import { randomTokenHex } from "../src/http/HttpHelpers.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"] ?? "";
 const DAY_MS = 86_400_000;
@@ -45,7 +45,7 @@ describe.skipIf(postgresUrl.length === 0)("upgrading an existing installation", 
     }).pipe(
       Effect.provide(
         OperationalStorePostgres.pipe(
-          Layer.provideMerge(makePostgresSqlLayer(Redacted.make(postgresUrl), 2)),
+          Layer.provideMerge(makePostgresWriterLayer(Redacted.make(postgresUrl), 2)),
         ),
       ),
       Effect.orDie,
@@ -91,7 +91,7 @@ describe.skipIf(postgresUrl.length === 0)("upgrading an existing installation", 
     }).pipe(
       Effect.provide(
         OperationalStorePostgres.pipe(
-          Layer.provideMerge(makePostgresSqlLayer(Redacted.make(postgresUrl), 2)),
+          Layer.provideMerge(makePostgresWriterLayer(Redacted.make(postgresUrl), 2)),
         ),
       ),
       Effect.orDie,

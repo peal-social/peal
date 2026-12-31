@@ -46,6 +46,7 @@ import {
   PlatformStoreMemory,
   makePostgresPlatformStore,
 } from "../src/db/PlatformStore.ts";
+import { WriterFence } from "../src/db/WriterFence.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import {
@@ -69,6 +70,7 @@ import {
   DEVELOPER_LOG_RETENTION_MS,
   runScheduledJobRetentionOnce,
 } from "../src/workers/WorkerSupervisor.ts";
+import { WriterFenceOpen } from "./support/postgres-writer.ts";
 
 interface StoredDomainRow {
   at: number | null;
@@ -425,6 +427,7 @@ const buildPostgresRuntimeLayer = (
     dispatcherLayer,
     makeAdExecutorMemory().layer,
     sqlLayer,
+    WriterFenceOpen,
   );
 
   return Layer.mergeAll(deps, PealRuntimePostgres.pipe(Layer.provide(deps)));
@@ -1093,9 +1096,10 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         const sqlFake = makeDomainSqlLayer(rows);
         const summary = yield* Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;
+          const fence = yield* WriterFence;
 
-          return yield* prunePostgresDomainRetentionOnce(sql);
-        }).pipe(Effect.provide(sqlFake.layer));
+          return yield* prunePostgresDomainRetentionOnce(sql, fence);
+        }).pipe(Effect.provide([sqlFake.layer, WriterFenceOpen]));
 
         expect(summary.receiptsPruned).toBe(2);
         expect(summary.deliveriesPruned).toBe(1);
@@ -1269,7 +1273,9 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
             workspaceId: "ws_ret",
           });
 
-          const summary = yield* runScheduledJobRetentionOnce();
+          const summary = yield* runScheduledJobRetentionOnce().pipe(
+            Effect.provide(WriterFenceOpen),
+          );
 
           expect(summary.developerLogsPruned).toBe(1);
           expect(summary.oauthStatesPruned).toBe(1);
@@ -1409,7 +1415,9 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         }).pipe(Effect.provide(Reactivity.layer));
 
         const sqlLayer = Layer.succeed(SqlClient.SqlClient, sqlClient);
-        const opStoreLayer = OperationalStorePostgres.pipe(Layer.provide(sqlLayer));
+        const opStoreLayer = OperationalStorePostgres.pipe(
+          Layer.provide([sqlLayer, WriterFenceOpen]),
+        );
         const platformStore = yield* makePostgresPlatformStore(sqlClient);
         const nowMs = yield* Clock.currentTimeMillis;
 
@@ -1738,7 +1746,11 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
             { batch: { size: 1 } },
           ),
         ),
-      ).pipe(Layer.provide(PostgresDomainPlatformLayer), Layer.provide(sqlLayer));
+      ).pipe(
+        Layer.provide(PostgresDomainPlatformLayer),
+        Layer.provide(WriterFenceOpen),
+        Layer.provide(sqlLayer),
+      );
 
     const probeSummary = await Effect.runPromise(
       Effect.scoped(
@@ -1811,6 +1823,7 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
       ),
     ).pipe(
       Layer.provide(PostgresDomainPlatformLayer),
+      Layer.provide(WriterFenceOpen),
       Layer.provide(makeDomainSqlLayer(legacyRows).layer),
     );
 
@@ -1862,7 +1875,11 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
           { batch: { size: 1 } },
         ),
       ),
-    ).pipe(Layer.provide(PostgresDomainPlatformLayer), Layer.provide(legacyBoot2Sql.layer));
+    ).pipe(
+      Layer.provide(PostgresDomainPlatformLayer),
+      Layer.provide(WriterFenceOpen),
+      Layer.provide(legacyBoot2Sql.layer),
+    );
 
     await Effect.runPromise(
       Effect.scoped(
@@ -1982,7 +1999,11 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
           ),
         ),
       ),
-    ).pipe(Layer.provide(PostgresDomainPlatformLayer), Layer.provide(sqlFake.layer));
+    ).pipe(
+      Layer.provide(PostgresDomainPlatformLayer),
+      Layer.provide(WriterFenceOpen),
+      Layer.provide(sqlFake.layer),
+    );
 
     await Effect.runPromise(
       Effect.scoped(
@@ -2135,7 +2156,11 @@ describe("PostgresClusterRuntime crash/interrupt/alarm safety, retention & lock 
         ),
         { batch: { size: 1 } },
       ),
-    ).pipe(Layer.provide(PostgresDomainPlatformLayer), Layer.provide(projSql.layer));
+    ).pipe(
+      Layer.provide(PostgresDomainPlatformLayer),
+      Layer.provide(WriterFenceOpen),
+      Layer.provide(projSql.layer),
+    );
 
     await Effect.runPromise(
       Effect.scoped(

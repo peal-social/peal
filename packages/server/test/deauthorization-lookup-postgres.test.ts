@@ -9,8 +9,8 @@ import {
   OperationalStorePostgres,
   ensureOperationalTables,
 } from "../src/db/OperationalStore.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { ownDatabase, postgresUrl } from "./support/postgres-database.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const WANTED = "a".repeat(64);
 const INDEX = "idx_peal_audit_events_deauthorized";
@@ -21,7 +21,7 @@ describe.skipIf(postgresUrl.length === 0)("deauthorizations in PostgreSQL", () =
     Effect.scoped(
       Effect.gen(function* () {
         const databaseUrl = yield* ownDatabase;
-        const sqlLayer = makePostgresSqlLayer(Redacted.make(databaseUrl), 2);
+        const sqlLayer = makePostgresWriterLayer(Redacted.make(databaseUrl), 2);
 
         yield* Effect.gen(function* () {
           const sql = yield* SqlClient;

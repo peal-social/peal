@@ -45,15 +45,25 @@ const readRows = (databaseUrl: string, tables: readonly string[]) =>
 /** Reads in a row that must agree, because a policy can start after a single quiet moment. */
 const QUIET_READS = 3;
 
+/** Events on their way to a policy or view, and callbacks that are due. An idle server has none. */
+const countPending = (databaseUrl: string) =>
+  selectTexts(
+    databaseUrl,
+    `SELECT count(*)::text AS text FROM alchemy_domain_objects
+     WHERE key ~ '^(cb|inbox|outbox):'`,
+  ).pipe(Effect.map(([count]) => Number(count)));
+
 /** Waits until the work behind the last request, such as policies, has stopped writing. */
 const settle = (databaseUrl: string, tables: readonly string[]) =>
   Effect.gen(function* () {
     let before = yield* readRows(databaseUrl, tables);
     let quiet = 0;
-    for (let attempt = 0; attempt < 60 && quiet < QUIET_READS; attempt += 1) {
+    for (let attempt = 0; attempt < 100 && quiet < QUIET_READS; attempt += 1) {
       yield* Effect.sleep("100 millis");
+      const pending = yield* countPending(databaseUrl);
       const now = yield* readRows(databaseUrl, tables);
-      quiet = now.toSorted().join("\n") === before.toSorted().join("\n") ? quiet + 1 : 0;
+      quiet =
+        pending === 0 && now.toSorted().join("\n") === before.toSorted().join("\n") ? quiet + 1 : 0;
       before = now;
     }
 

@@ -4,12 +4,12 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { SqlClient } from "effect/sql/SqlClient";
 import { OperationalStore, OperationalStorePostgres } from "../src/db/OperationalStore.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"] ?? "";
 
 describe.skipIf(postgresUrl.length === 0)("the workspaces of a person, on PostgreSQL", () => {
-  const sqlLayer = makePostgresSqlLayer(Redacted.make(postgresUrl), 1);
+  const sqlLayer = makePostgresWriterLayer(Redacted.make(postgresUrl), 1);
 
   it.live("are listed in the order they were joined, wherever the rows are stored", () =>
     Effect.gen(function* () {

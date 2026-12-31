@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
+import type { WriterFencedError, WriterFenceShape } from "../db/WriterFence.ts";
 
 /**
  * Which workspace a stored domain object belongs to. An object is named `Peal.<Class>/<key>`, and a
@@ -343,10 +344,10 @@ const DeletedObjectRow = Schema.Struct({ object: Schema.String });
  */
 export const deleteWorkspaceDomainObjects = (
   sql: SqlClient,
-  workspaceId: string,
+  { fence, workspaceId }: { readonly fence: WriterFenceShape; readonly workspaceId: string },
 ): Effect.Effect<
   readonly { readonly object: string }[],
-  SqlError.SqlError | Schema.SchemaError
+  Schema.SchemaError | SqlError.SqlError | WriterFencedError
 > => {
   const workspaceObject = `Peal.WorkspaceAggregate/${workspaceId}`;
   const namesOwner = (container: "event" | "state") =>
@@ -355,7 +356,7 @@ export const deleteWorkspaceDomainObjects = (
     (name) => `Peal.${name}Aggregate/${workspaceId}`,
   );
 
-  return SqlSchema.findAll({
+  const deleteOwned = SqlSchema.findAll({
     Request: Schema.Void,
     Result: DeletedObjectRow,
     execute: () => sql`
@@ -412,5 +413,7 @@ export const deleteWorkspaceDomainObjects = (
       )
       SELECT DISTINCT object FROM deleted
     `,
-  })(undefined);
+  });
+
+  return fence.write(deleteOwned(undefined));
 };

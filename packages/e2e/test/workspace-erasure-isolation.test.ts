@@ -49,7 +49,6 @@ import {
   eraseWorkspaceCascade,
   makeAdExecutorMemory,
   makePaymentProviderMemory,
-  makePostgresSqlLayer,
 } from "@peal/server";
 import {
   AdAccountId,
@@ -78,6 +77,8 @@ import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
 import { SqlClient } from "effect/sql/SqlClient";
 
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
+
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"]?.trim() ?? "";
 
 const buildStackLayer = (databaseUrl: string) => {
@@ -90,7 +91,7 @@ const buildStackLayer = (databaseUrl: string) => {
     databaseUrl: Option.some(redactedUrl),
   });
 
-  const sqlLayer = makePostgresSqlLayer(redactedUrl, 6);
+  const sqlLayer = makePostgresWriterLayer(redactedUrl, 6);
   const fakeHttp = PublicHttpFake(() => ({ body: "{}", status: 200 }));
 
   const baseInfra = Layer.mergeAll(

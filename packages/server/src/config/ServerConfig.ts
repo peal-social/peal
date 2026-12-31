@@ -10,6 +10,15 @@ import { stripTrailingSlashes } from "../shared/ServerHelpers.ts";
 export const DEV_AUTH_SECRET_PLACEHOLDER = "dev-only-better-auth-secret-replace-in-production";
 export const DEV_ENCRYPTION_KEY_PLACEHOLDER = "dev-only-encryption-key-replace-in-production";
 
+/** As many as one self-hosted PostgreSQL serves next to its other clients. */
+export const DEFAULT_POSTGRES_MAX_CONNECTIONS = 24;
+
+/**
+ * Keeps a warm baseline of PostgreSQL sessions open across 60s idle windows so the first
+ * concurrent request burst after quiet periods does not pay connection startup latency.
+ */
+export const DEFAULT_POSTGRES_MIN_CONNECTIONS = 8;
+
 export class ServerConfigValidationError extends Schema.TaggedError<
   ServerConfigValidationError,
   { readonly brand: unique symbol }
@@ -59,6 +68,8 @@ export interface ServerConfigValues {
   readonly metaAppSecret: Option.Option<Redacted.Redacted<string>>;
   readonly nodeEnv: string;
   readonly port: number;
+  readonly postgresMaxConnections: number;
+  readonly postgresMinConnections: number;
   readonly posthogApiHost: Option.Option<string>;
   readonly posthogApiKey: Option.Option<Redacted.Redacted<string>>;
   readonly posthogHost: string;
@@ -215,6 +226,10 @@ const optionalNonEmptyRedacted = (
     ),
   );
 
+// `withAdvisoryLock` holds one connection while the work it protects asks for another.
+const MaxConnections = Schema.Int.check(Schema.isGreaterThanOrEqualTo(2));
+const MinConnections = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+
 /**
  * Canonical Effect `Config` definition for Peal server runtime.
  * Every variable declared here is documented in `packages/site` `environment-variables.mdx`.
@@ -259,6 +274,12 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
   metaAppSecret: optionalNonEmptyRedacted("META_APP_SECRET"),
   nodeEnv: Config.String("NODE_ENV").pipe(Config.withDefault("development")),
   port: Config.Int("PORT").pipe(Config.withDefault(4000)),
+  postgresMaxConnections: Config.schema(MaxConnections, "PEAL_POSTGRES_MAX_CONNECTIONS").pipe(
+    Config.withDefault(DEFAULT_POSTGRES_MAX_CONNECTIONS),
+  ),
+  postgresMinConnections: Config.schema(MinConnections, "PEAL_POSTGRES_MIN_CONNECTIONS").pipe(
+    Config.withDefault(DEFAULT_POSTGRES_MIN_CONNECTIONS),
+  ),
   posthogApiHost: optionalNonEmptyString("POSTHOG_API_HOST"),
   posthogApiKey: optionalNonEmptyRedacted("POSTHOG_API_KEY"),
   posthogHost: Config.String("POSTHOG_HOST").pipe(Config.withDefault("https://eu.i.posthog.com")),
@@ -448,6 +469,8 @@ export const makeTestServerConfig = (
   metaAppSecret: Option.none(),
   nodeEnv: "test",
   port: 4000,
+  postgresMaxConnections: DEFAULT_POSTGRES_MAX_CONNECTIONS,
+  postgresMinConnections: DEFAULT_POSTGRES_MIN_CONNECTIONS,
   posthogApiHost: Option.none(),
   posthogApiKey: Option.none(),
   posthogHost: "https://eu.i.posthog.com",

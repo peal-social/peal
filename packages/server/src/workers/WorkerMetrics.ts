@@ -269,19 +269,19 @@ const warnAndFallback = <Fallback>(
 
 /**
  * Isolates unexpected defects per batch item inside concurrent worker `Effect.forEach` loops
- * so one tenant's defect never interrupts sibling jobs, while still propagating pure external
- * fiber interruption (graceful shutdown).
+ * so one tenant's defect never interrupts sibling jobs, while still propagating typed failures and
+ * pure external fiber interruption (graceful shutdown).
  */
 export const isolateWorkerItemDefect =
   <Fallback = void>(input: WorkerFallbackContext<Fallback>) =>
-  <A, R>(effect: Effect.Effect<A, never, R>): Effect.Effect<A | Fallback, never, R> =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A | Fallback, E, R> =>
     Effect.exit(effect).pipe(
-      Effect.flatMap((exit): Effect.Effect<A | Fallback> => {
+      Effect.flatMap((exit): Effect.Effect<A | Fallback, E> => {
         if (Exit.isSuccess(exit)) {
           return Effect.succeed(exit.value);
         }
 
-        if (Cause.hasInterruptsOnly(exit.cause)) {
+        if (Cause.hasInterruptsOnly(exit.cause) || Cause.hasFails(exit.cause)) {
           return Effect.failCause(exit.cause);
         }
 

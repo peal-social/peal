@@ -1,11 +1,13 @@
 import { PgClient } from "@effect/sql-pg";
 import { describe, expect, it } from "@effect/vitest";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import * as TestClock from "effect/testing/TestClock";
+import { ServerConfigSchema } from "../src/config/ServerConfig.ts";
 import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { ownDatabase, postgresUrl } from "./support/postgres-database.ts";
 
@@ -119,6 +121,41 @@ describe.skipIf(postgresUrl.length === 0)("PostgreSQL warm minimum pool connecti
         expect(results).toHaveLength(8);
         expect(postWarmBurstActivity).toBe(8);
       }).pipe(Effect.provide(makePostgresSqlLayer(Redacted.make(dbUrl), 24, 8)), Effect.scoped);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("opens no more connections than PEAL_POSTGRES_MAX_CONNECTIONS allows", () =>
+    Effect.gen(function* () {
+      const dbUrl = yield* ownDatabase;
+      const dbName = new URL(dbUrl).pathname.slice(1);
+      const config = yield* ServerConfigSchema.parse(
+        ConfigProvider.fromUnknown({
+          PEAL_POSTGRES_MAX_CONNECTIONS: "16",
+          PEAL_POSTGRES_MIN_CONNECTIONS: "2",
+        }),
+      );
+
+      yield* Effect.gen(function* () {
+        const pg = yield* PgClient.PgClient;
+        yield* Effect.forEach(
+          Array.from({ length: 40 }, (_, index) => index),
+          () => pg`SELECT pg_sleep(0.05), 1 AS one`,
+          { concurrency: 40, discard: true },
+        );
+        const activity = yield* countActivity(dbName);
+        const stats = yield* pg.poolStats;
+        expect(activity).toBe(16);
+        expect([stats.min, stats.max]).toEqual([2, 16]);
+      }).pipe(
+        Effect.provide(
+          makePostgresSqlLayer(
+            Redacted.make(dbUrl),
+            config.postgresMaxConnections,
+            config.postgresMinConnections,
+          ),
+        ),
+        Effect.scoped,
+      );
     }).pipe(Effect.scoped),
   );
 

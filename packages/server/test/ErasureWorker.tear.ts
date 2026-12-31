@@ -44,6 +44,7 @@ import {
   OperationalStoreError,
   OperationalStoreMemory,
 } from "../src/db/OperationalStore.ts";
+import type { WriterFence } from "../src/db/WriterFence.ts";
 import { MailerMemory } from "../src/mail/Mailer.ts";
 import { MediaStorage, MediaStorageError } from "../src/media/MediaStorage.ts";
 import { PublicHttp } from "../src/outbound/PublicHttp.ts";
@@ -54,6 +55,7 @@ import {
   runErasureOnce,
   runUserCleanupOnce,
 } from "../src/workers/ErasureWorker.ts";
+import { WriterFenceOpen } from "./support/postgres-writer.ts";
 
 const TARGET_WS = WorkspaceId.make("ws_1");
 const SIBLING_WS = WorkspaceId.make("ws_10");
@@ -285,7 +287,7 @@ const readSqlStringParam = (params: FakeSqlParams, index: number): string =>
 
 const makeFakeDomainSqlLayer = (
   boundaries: ExternalBoundaries,
-): Layer.Layer<SqlClient.SqlClient> => {
+): Layer.Layer<SqlClient.SqlClient | WriterFence> => {
   const execute = (
     sqlText: string,
     params: FakeSqlParams = [],
@@ -336,7 +338,7 @@ const makeFakeDomainSqlLayer = (
       driver: "pg",
       spanAttributes: [],
     }).pipe(Effect.provide(Reactivity.layer)),
-  );
+  ).pipe(Layer.merge(WriterFenceOpen));
 };
 
 const TARGET_WORKSPACE_OBJECT = `Peal.WorkspaceAggregate/${TARGET_WS}`;

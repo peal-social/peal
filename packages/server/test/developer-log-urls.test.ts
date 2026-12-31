@@ -13,8 +13,8 @@ import {
 } from "../src/db/OperationalStore.ts";
 import type { DeveloperLogRecord } from "../src/db/OperationalStoreTypes.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
 const SECRET_URL = "https://hooks.example.com/services/T0/synthetic-credential?key=synthetic-key";
@@ -176,7 +176,7 @@ describe("developer log URLs", () => {
     "redacts in PostgreSQL when a log is written, and when an older one is read",
     async () => {
       const workspaceId = `ws_logs_${String(Date.now())}`;
-      const sqlLayer = makePostgresSqlLayer(Redacted.make(postgresUrl ?? ""), 2);
+      const sqlLayer = makePostgresWriterLayer(Redacted.make(postgresUrl ?? ""), 2);
 
       const { listed, stored } = await Effect.runPromise(
         Effect.gen(function* () {

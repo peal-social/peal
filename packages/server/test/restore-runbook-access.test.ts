@@ -18,6 +18,7 @@ import {
 import { PlatformStore, PlatformStoreLive } from "../src/db/PlatformStore.ts";
 import { recordOwnerAudit } from "../src/http/HttpHelpers.ts";
 import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
 
@@ -78,7 +79,7 @@ const workspaceId = "ws_restore";
 const ownerId = "usr_owner";
 
 const storesLayer = (databaseUrl: Redacted.Redacted<string>) => {
-  const sqlLayer = makePostgresSqlLayer(databaseUrl, 3);
+  const sqlLayer = makePostgresWriterLayer(databaseUrl, 3);
   const stores = Layer.mergeAll(
     ServerConfigTest({
       apiUrl: "https://api.peal.example",

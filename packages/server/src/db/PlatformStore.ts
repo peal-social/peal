@@ -27,7 +27,7 @@ import {
 /** More than any metadata within the limits of `ProfileMetadataInput` takes, as JSON. */
 const MAX_STORED_PROFILE_METADATA_BYTES = 200_000;
 export const ANALYTICS_RETENTION_DAYS = 90; // never above 180: LinkedIn's six-month limit
-export const SHORT_ANALYTICS_RETENTION_DAYS = 29; // YouTube and X
+export const SHORT_ANALYTICS_RETENTION_DAYS = 27; // YouTube and X
 
 const ANALYTICS_DAY_MS = 24 * 60 * 60 * 1000;
 const ANALYTICS_PRUNE_BATCH_SIZE = 5000;

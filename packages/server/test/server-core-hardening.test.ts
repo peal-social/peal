@@ -106,6 +106,7 @@ import { runLiveVerificationOnce } from "../src/workers/LiveVerificationWorker.t
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 import { runTokenHealthOnce } from "../src/workers/TokenHealthWorker.ts";
 import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts";
+import { WriterFenceOpen } from "./support/postgres-writer.ts";
 
 const makeInfraBundle = (
   configLayer: Layer.Layer<ServerConfig>,
@@ -671,6 +672,7 @@ describe("PostgresClusterRuntime GDPR invalidation and inFlight hydration race h
           dispatcher.layer,
           executor.layer,
           fakeSql.layer,
+          WriterFenceOpen,
         );
         const fullLayer = Layer.mergeAll(deps, PealRuntimePostgres.pipe(Layer.provide(deps)));
 
@@ -2617,7 +2619,9 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
           }).pipe(Effect.provide(Reactivity.layer)),
         );
 
-        const storeLayer = OperationalStorePostgres.pipe(Layer.provide(captureSqlLayer));
+        const storeLayer = OperationalStorePostgres.pipe(
+          Layer.provide([captureSqlLayer, WriterFenceOpen]),
+        );
 
         yield* Effect.gen(function* () {
           const store = yield* OperationalStore;
@@ -2882,7 +2886,9 @@ describe("Swarm server-core audit fixes (#11 #4, #12 #1-#6, #14 #3)", () => {
           }).pipe(Effect.provide(Reactivity.layer)),
         );
 
-        const storeLayer = OperationalStorePostgres.pipe(Layer.provide(sqlLayer));
+        const storeLayer = OperationalStorePostgres.pipe(
+          Layer.provide([sqlLayer, WriterFenceOpen]),
+        );
 
         yield* Effect.gen(function* () {
           const store = yield* OperationalStore;

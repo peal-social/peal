@@ -56,17 +56,19 @@ const renewActiveLeases = (
  * A job stays leased while it runs, because it can outlast one lease. Leases are renewed before each
  * claim, so a process that was paused doesn't take over its own jobs.
  */
-export const runInSlots = <R>(input: {
-  readonly claim: (limit: number) => Effect.Effect<readonly ScheduledJobRecord[], never, R>;
+export const runInSlots = <E, R>(input: {
+  readonly claim: (limit: number) => Effect.Effect<readonly ScheduledJobRecord[], E, R>;
   readonly kind?: ScheduledJobKind;
-  readonly run: (job: ScheduledJobRecord) => Effect.Effect<void, never, R>;
+  /** When this fails, no other job starts, and those that still run are interrupted. */
+  readonly run: (job: ScheduledJobRecord) => Effect.Effect<void, E, R>;
   readonly slots: number;
   readonly worker: PealWorkerName;
-}): Effect.Effect<void, never, OperationalStore | R> =>
+}): Effect.Effect<void, E, OperationalStore | R> =>
   Effect.scoped(
     Effect.gen(function* () {
       const store = yield* OperationalStore;
       const completed = new Set<ScheduledJobRecord>();
+      const halted = yield* Deferred.make<never, E>();
       let finishSignal = Deferred.makeUnsafe<void>();
       const renewedAtMs = new Map<ScheduledJobRecord, number>();
 
@@ -88,33 +90,48 @@ export const runInSlots = <R>(input: {
         return count;
       };
 
-      while (true) {
-        drainCompleted();
-        yield* renewActiveLeases(store, input.worker, renewedAtMs);
-        drainCompleted();
-        const free = input.slots - renewedAtMs.size;
-        const wakeMark = input.kind === undefined ? 0 : (store.jobWake?.snapshot(input.kind) ?? 0);
-        const jobs = free > 0 ? yield* input.claim(free) : [];
-        const claimedAtMs = yield* Clock.currentTimeMillis;
-        for (const job of jobs) {
-          renewedAtMs.set(job, claimedAtMs);
-          yield* input.run(job).pipe(Effect.ensuring(markFinished(job)), Effect.forkScoped);
-        }
-        if (drainCompleted() > 0) {
-          continue;
-        }
-        if (renewedAtMs.size === 0) {
-          return;
-        }
+      const runJobs = Effect.gen(function* () {
+        while (true) {
+          drainCompleted();
+          yield* renewActiveLeases(store, input.worker, renewedAtMs);
+          drainCompleted();
+          const free = input.slots - renewedAtMs.size;
+          const wakeMark =
+            input.kind === undefined ? 0 : (store.jobWake?.snapshot(input.kind) ?? 0);
+          const jobs = free > 0 ? yield* input.claim(free) : [];
+          const claimedAtMs = yield* Clock.currentTimeMillis;
+          for (const job of jobs) {
+            renewedAtMs.set(job, claimedAtMs);
+            yield* input.run(job).pipe(
+              Effect.catch((error) => Deferred.fail(halted, error)),
+              Effect.ensuring(markFinished(job)),
+              Effect.forkScoped,
+            );
+          }
+          if (drainCompleted() > 0) {
+            continue;
+          }
+          if (renewedAtMs.size === 0) {
+            return;
+          }
 
-        const waitForFinished = Deferred.await(finishSignal);
-        const waitForRefill =
-          renewedAtMs.size < input.slots && input.kind !== undefined && store.jobWake !== undefined
-            ? store.jobWake.wait(input.kind, REFILL_INTERVAL, wakeMark)
-            : Effect.sleep(REFILL_INTERVAL);
+          const waitForFinished = Deferred.await(finishSignal);
+          const waitForRefill =
+            renewedAtMs.size < input.slots &&
+            input.kind !== undefined &&
+            store.jobWake !== undefined
+              ? store.jobWake.wait(input.kind, REFILL_INTERVAL, wakeMark)
+              : Effect.sleep(REFILL_INTERVAL);
 
-        yield* Effect.raceFirst(waitForFinished, waitForRefill);
-        drainCompleted();
-      }
+          yield* Effect.raceFirst(waitForFinished, waitForRefill);
+          drainCompleted();
+        }
+      });
+
+      const failIfHalted = Effect.suspend(() =>
+        Deferred.isDoneUnsafe(halted) ? Deferred.await(halted) : Effect.void,
+      );
+
+      yield* Effect.raceFirst(Effect.andThen(runJobs, failIfHalted), Deferred.await(halted));
     }),
   );

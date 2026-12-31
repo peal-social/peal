@@ -22,12 +22,20 @@ import { SqlClient } from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { AuthService } from "../src/auth/AuthService.ts";
 import { TokenVault } from "../src/auth/TokenVault.ts";
+import { WriterFence } from "../src/db/WriterFence.ts";
 import { prunePostgresDomainRetentionOnce } from "../src/runtime/PostgresClusterRuntime.ts";
 import { maxUnlistedSources } from "../src/runtime/ViewStorage.ts";
 import { pruneDomainOrganicMetricsOnce } from "../src/workers/DomainAnalyticsRetention.ts";
 import { pruneDomainPaidDataOnce } from "../src/workers/DomainPaidRetention.ts";
 import { ownDatabase, postgresUrl } from "./support/postgres-database.ts";
 import { buildPostgresRuntime } from "./support/postgres-runtime.ts";
+
+const pruneRetention = Effect.gen(function* () {
+  const sql = yield* SqlClient;
+  const fence = yield* WriterFence;
+
+  return yield* prunePostgresDomainRetentionOnce(sql, fence);
+});
 
 const workspaceId = WorkspaceId.make("ws_removal");
 const connected = SocialAccountId.make("sa_connected");
@@ -292,8 +300,8 @@ describe.skipIf(postgresUrl.length === 0)("removing statistics on PostgreSQL", (
           yield* expectNoRows(`value LIKE '%"externalPostId":"gone"%'`);
 
           // The log of earlier versions goes, and the lists stay as they are without it.
-          yield* Effect.flatMap(SqlClient, (sql) => prunePostgresDomainRetentionOnce(sql));
-          yield* Effect.flatMap(SqlClient, (sql) => prunePostgresDomainRetentionOnce(sql));
+          yield* pruneRetention;
+          yield* pruneRetention;
           yield* expectNoRows(`object LIKE '%AnalyticsView%' AND key LIKE 'in:%'`);
           yield* record(headers, { account: connected, post: "kept", syncedAtMs: nowMs, views: 9 });
           yield* record(headers, { account: connected, post: "new", syncedAtMs: nowMs, views: 1 });
@@ -442,7 +450,7 @@ describe.skipIf(postgresUrl.length === 0)("removing statistics on PostgreSQL", (
           yield* adsOnce(headers, after);
 
           // The log of earlier versions goes, with the names in it, and none is written again.
-          yield* Effect.flatMap(SqlClient, (sql) => prunePostgresDomainRetentionOnce(sql));
+          yield* pruneRetention;
           yield* expectNoRows(`object LIKE '%AdsView%' AND (key LIKE 'in:%' OR key LIKE 'rev:%')`);
           yield* expectNoRows(`value LIKE '%act_ad_gone%' OR value LIKE '%Synthetic Ads%'`);
           const [first = busy] = gone;

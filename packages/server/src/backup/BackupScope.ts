@@ -5,7 +5,7 @@ export const EXCLUDED_TABLE_DATA = [
 ] as const;
 
 /**
- * Synced analytics in the domain log. YouTube and X metrics may live 29 days and no
+ * Synced analytics in the domain log. YouTube and X metrics may live 27 days and no
  * backup retention fits in what is left of 30. Drop them all together: keeping a
  * view while its aggregates restart at event 1 freezes analytics silently.
  */

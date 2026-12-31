@@ -6,12 +6,14 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
+import { WriterFence } from "../src/db/WriterFence.ts";
 import {
   makePostgresSqlLayer,
   prunePostgresDomainRetentionOnce,
 } from "../src/runtime/PostgresClusterRuntime.ts";
 import { decodeJson, makeReviewServer, reviewWorkspaceId } from "./review-harness.ts";
 import { ownDatabase, postgresUrl } from "./support/postgres-database.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const VIEW = `Peal.WorkspacePostsView/${reviewWorkspaceId}`;
 /** More than PostgreSQL may send the server in one message. */
@@ -168,9 +170,12 @@ describe.skipIf(postgresUrl.length === 0)("the posts of a workspace on PostgreSQ
         );
 
         // Nothing reads the copies of earlier versions, so they go. The rest stays.
-        const pruned = yield* Effect.flatMap(SqlClient, (sql) =>
-          prunePostgresDomainRetentionOnce(sql),
-        ).pipe(inDatabase(databaseUrl));
+        const pruned = yield* Effect.gen(function* () {
+          const sql = yield* SqlClient;
+          const fence = yield* WriterFence;
+
+          return yield* prunePostgresDomainRetentionOnce(sql, fence);
+        }).pipe(Effect.provide(makePostgresWriterLayer(Redacted.make(databaseUrl), 1)));
         expect(pruned.viewEntriesPruned).toBe(1);
         const kept = yield* rowsOfView.pipe(inDatabase(databaseUrl));
         expect(kept.map(({ log }) => log)).toEqual(["in"]);
