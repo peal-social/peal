@@ -1,12 +1,20 @@
 import { describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { runGit } from "../src/lib/git.ts";
 import { REPO_ROOT } from "../src/lib/repo.ts";
 import type { MutantOutcome, MutantStatus } from "../src/mutate-diff.ts";
 import {
   applyMutant,
+  collectChangedLinesByFile,
   collectTransitiveTestFiles,
   createImportGraphCache,
   generateMutantsForFile,
@@ -335,6 +343,43 @@ describe("diff-scoped AST mutation gate (packages/utils/src/mutate-diff.ts)", ()
         true
       );
       expect(plan?.fullCmd).toContain(testDir);
+    } finally {
+      rmSync(tempRoot, { force: true, recursive: true });
+    }
+  });
+
+  it("ignores untracked symlinks to directories when collecting changed lines", () => {
+    const tempRoot = mkdtempSync(path.join(os.tmpdir(), "peal-mutate-link-"));
+
+    try {
+      expect(runGit(tempRoot, ["init"]).exitCode).toBe(0);
+      expect(
+        runGit(tempRoot, ["config", "user.email", "test@peal.example"]).exitCode
+      ).toBe(0);
+      expect(
+        runGit(tempRoot, ["config", "user.name", "Peal Test"]).exitCode
+      ).toBe(0);
+
+      writeFileSync(path.join(tempRoot, "README.md"), "# init\n");
+      expect(runGit(tempRoot, ["add", "README.md"]).exitCode).toBe(0);
+      expect(runGit(tempRoot, ["commit", "-m", "init"]).exitCode).toBe(0);
+
+      const targetDir = path.join(tempRoot, ".agents/skills/sample");
+      const linkParent = path.join(tempRoot, ".claude/skills");
+      mkdirSync(targetDir, { recursive: true });
+      mkdirSync(linkParent, { recursive: true });
+      writeFileSync(path.join(targetDir, "SKILL.md"), "line 1\nline 2\n");
+      symlinkSync(
+        "../../.agents/skills/sample",
+        path.join(linkParent, "sample")
+      );
+
+      const changed = collectChangedLinesByFile(tempRoot, "HEAD");
+
+      expect(changed.has(".claude/skills/sample")).toBe(false);
+      expect([
+        ...(changed.get(".agents/skills/sample/SKILL.md") ?? []),
+      ]).toEqual([1, 2, 3]);
     } finally {
       rmSync(tempRoot, { force: true, recursive: true });
     }

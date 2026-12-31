@@ -9,6 +9,7 @@
 // machine runs `--shard <i>/<n> --report <file>`, and `--summarize <dir>` scores all of them at once.
 import {
   existsSync,
+  lstatSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -256,7 +257,7 @@ const addUntrackedFileLines = (
 
     const fullPath = path.join(rootDir, file);
 
-    if (!existsSync(fullPath)) {
+    if (!existsSync(fullPath) || !lstatSync(fullPath).isFile()) {
       continue;
     }
 
