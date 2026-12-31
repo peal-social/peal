@@ -22,7 +22,7 @@ const { post } = Astro.props;
       title={post.title}
       category={formatBlogCategory(post.category)}
       motif={post.visual}
-      class="lg:flex-1"
+      class="group-hover:shadow-card-hover transition-shadow duration-150 lg:flex-1"
     />
     <div class="flex min-w-0 flex-col gap-2 lg:flex-1">
       <PostMeta category={post.category} publishedAt={post.publishedAt} />

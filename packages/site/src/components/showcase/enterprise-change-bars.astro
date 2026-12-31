@@ -48,6 +48,10 @@ const steps: readonly Step[] = [
     </text>
     {steps.map(({ color, from, label, to, y }) => (
       <g data-bar data-from={from} data-to={to}>
+        <!-- The fill slides in from behind this edge, so nothing is drawn again. -->
+        <clipPath id={`bar-${String(from)}`}>
+          <rect x={from} y={y - 30} width={to - from + 30} height="60"></rect>
+        </clipPath>
         <rect
           x={from + 0.75}
           y={y - 6.25}
@@ -60,40 +64,37 @@ const steps: readonly Step[] = [
           stroke-dasharray="4 6"
           opacity="0.35"
         ></rect>
-        <rect
-          data-fill
-          x={from}
-          y={y - 7}
-          width={to - from}
-          height="14"
-          rx="7"
-          opacity="0.2"
-        ></rect>
-        <rect
-          data-head
-          x={to - (to - from) * HEAD}
-          y={y - 7}
-          width={(to - from) * HEAD}
-          height="14"
-          rx="7"
-          fill={color}
-          filter="url(#bar-glow)"
-        ></rect>
+        <g clip-path={`url(#bar-${String(from)})`}>
+          <g data-fill>
+            <rect
+              x={from}
+              y={y - 7}
+              width={to - from}
+              height="14"
+              rx="7"
+              opacity="0.2"
+            ></rect>
+            <rect
+              x={to - (to - from) * HEAD}
+              y={y - 7}
+              width={(to - from) * HEAD}
+              height="14"
+              rx="7"
+              fill={color}
+              filter="url(#bar-glow)"
+            ></rect>
+          </g>
+        </g>
         <circle
           data-tip
+          cx={to}
           cy={y}
           r="10"
           fill={color}
           opacity="0"
           filter="url(#bar-tip)"
         ></circle>
-        <text
-          data-label
-          x="168"
-          y={y + 9}
-          text-anchor="end"
-          class="data-waiting:fill-faint transition-[fill] duration-300"
-        >
+        <text data-label x="168" y={y + 9} text-anchor="end">
           {label}
         </text>
       </g>
@@ -104,9 +105,10 @@ const steps: readonly Step[] = [
     </g>
     <circle
       data-ripple
+      class="origin-center [transform-box:fill-box]"
       cx="960"
       cy="410"
-      r="9"
+      r="28.8"
       fill="none"
       stroke="#f4f4f5"
       stroke-width="2"
@@ -125,122 +127,151 @@ const steps: readonly Step[] = [
 </style>
 
 <script>
-  import { animate, inView, transform } from "motion";
+  import type { DOMKeyframesDefinition } from "motion";
+  import { cubicBezier, inView } from "motion";
 
-  import { prefersStill } from "../../lib/motion.ts";
+  import { play, prefersStill } from "../../lib/motion.ts";
 
   const SECONDS = 10;
   const START = 200;
   const END = 960;
 
-  /** The lit part of a bar, as a share of its length. */
-  const HEAD = 0.28;
+  /** The words of a step are half as bright until its bar starts. */
+  const WAITING = 0.5;
 
   const easeOut = (progress: number): number => 1 - (1 - progress) ** 3;
 
   const easeInOut = (progress: number): number =>
     progress < 0.5 ? 4 * progress ** 3 : 1 - (2 - 2 * progress) ** 3 / 2;
 
-  const sceneIn = transform([0, 0.4], [0, 1], { ease: easeOut });
-  const sceneOut = transform([9.3, 10], [1, 0], { ease: easeOut });
-  const lineAt = transform([1.4, 4.8], [START, END], { ease: easeInOut });
-  const lineOpacity = transform([START, END], [0.4, 1]);
-  const labelIn = transform([4.5, 5.1], [0, 1], { ease: easeOut });
-  const rippleRadius = transform([4.8, 5.7], [9, 28.8], { ease: easeOut });
-  const rippleOpacity = transform([4.8, 5.7], [0.7, 0]);
+  const easeColor = cubicBezier(0.4, 0, 0.2, 1);
 
-  const set = (
-    element: Element | null | undefined,
-    values: Readonly<Record<string, number | string>>
-  ): void => {
-    for (const [name, value] of Object.entries(values)) {
-      element?.setAttribute(name, String(value));
-    }
+  /** How far `value` is from `from` to `to`, as 0 to 1. */
+  const between = (value: number, from: number, to: number): number =>
+    Math.min(1, Math.max(0, (value - from) / (to - from)));
+
+  // What each part does, `time` seconds into the loop: 0 is its first keyframe, and 1 its last.
+  const lineAt = (time: number): number => easeInOut(between(time, 1.4, 4.8));
+  const labelAt = (time: number): number => easeOut(between(time, 4.5, 5.1));
+  const rippleAt = (time: number): number => between(time, 4.8, 5.7);
+
+  const sceneAt = (time: number): number =>
+    easeOut(between(time, 0, 0.4)) * (1 - easeOut(between(time, 9.3, 10)));
+
+  const timeOfLine = (x: number): number => {
+    const part = between(x, START, END);
+
+    const eased =
+      part < 0.5 ? Math.cbrt(part / 4) : 1 - Math.cbrt((1 - part) / 4);
+
+    return 1.4 + 3.4 * eased;
   };
 
-  const wireBar = (bar: SVGElement): ((line: number) => void) => {
+  /** One loop of one part. The browser runs it, so no script runs while it plays. */
+  const loop = (
+    part: Element | null,
+    keyframes: DOMKeyframesDefinition,
+    progressAt: (time: number) => number
+  ): ReturnType<typeof play>[] =>
+    part === null
+      ? []
+      : [
+          play(part, keyframes, {
+            autoplay: false,
+            duration: SECONDS,
+            ease: (progress) => progressAt(progress * SECONDS),
+            repeat: Number.POSITIVE_INFINITY,
+          }),
+        ];
+
+  const loopBar = (bar: SVGElement): ReturnType<typeof play>[] => {
     const from = Number(bar.dataset["from"]);
-    const length = Number(bar.dataset["to"]) - from;
+    const to = Number(bar.dataset["to"]);
 
-    const [fill, head, tip, label] = ["fill", "head", "tip", "label"].map(
-      (name) => bar.querySelector(`[data-${name}]`)
-    );
+    const [fill = null, tip = null, label = null] = [
+      "fill",
+      "tip",
+      "label",
+    ].map((name) => bar.querySelector(`[data-${name}]`));
 
-    const progressAt = transform([from, from + length], [0, 1]);
-
-    return (line) => {
-      const progress = progressAt(line);
-      const width = length * progress;
-      const lit = Math.min(width, length * HEAD);
-
-      set(fill, { width });
-      set(head, { width: lit, x: from + width - lit });
-      set(tip, {
-        cx: from + width,
-        opacity: progress < 1 ? Math.sin(Math.PI * progress) : 0,
-      });
-      label?.toggleAttribute("data-waiting", progress <= 0.02);
+    const slide = {
+      transform: [`translateX(${String(from - to)}px)`, "translateX(0px)"],
     };
+
+    const startsAt = timeOfLine(from + (to - from) * 0.02);
+
+    const filledAt = (time: number): number =>
+      between(START + (END - START) * lineAt(time), from, to);
+
+    return [
+      ...loop(fill, slide, filledAt),
+      ...loop(fill, { opacity: [0, 1] }, (time) => Math.ceil(filledAt(time))),
+      ...loop(tip, slide, filledAt),
+      ...loop(tip, { opacity: [0, 1] }, (time) =>
+        Math.sin(Math.PI * filledAt(time))
+      ),
+      ...loop(label, { opacity: [WAITING, 1] }, (time) =>
+        easeColor(between(time, startsAt, startsAt + 0.3))
+      ),
+    ];
   };
 
-  const wireBars = (picture: SVGSVGElement): void => {
-    const [scene, live, playhead, ripple] = [
+  const loopPicture = (picture: SVGElement): ReturnType<typeof play>[] => {
+    const [scene = null, live = null, playhead = null, ripple = null] = [
       "scene",
       "live",
       "playhead",
       "ripple",
-    ].map((name) => picture.querySelector<SVGElement>(`[data-${name}]`));
+    ].map((name) => picture.querySelector(`[data-${name}]`));
 
-    const bars = [...picture.querySelectorAll<SVGElement>("[data-bar]")].map(
-      (bar) => wireBar(bar)
-    );
-
-    const draw = (time: number): void => {
-      const line = lineAt(time);
-      const label = labelIn(time);
-
-      scene?.style.setProperty(
-        "opacity",
-        String(sceneIn(time) * sceneOut(time))
-      );
-      set(live, {
-        opacity: label,
-        transform: `translate(0 ${String(8 - 8 * label)})`,
-      });
-      set(playhead, {
-        opacity: lineOpacity(line),
-        transform: `translate(${String(line - END)} 0)`,
-      });
-      set(ripple, {
-        opacity: time < 4.8 ? 0 : rippleOpacity(time),
-        r: rippleRadius(time),
-      });
-
-      for (const drawBar of bars) {
-        drawBar(line);
-      }
-    };
-
-    const loop = animate(0, SECONDS, {
-      autoplay: false,
-      duration: SECONDS,
-      ease: "linear",
-      onUpdate: draw,
-      repeat: Number.POSITIVE_INFINITY,
-    });
-
-    inView(picture, () => {
-      loop.play();
-
-      return () => {
-        loop.pause();
-      };
-    });
+    return [
+      ...loop(scene, { opacity: [0, 1] }, sceneAt),
+      ...loop(
+        live,
+        {
+          opacity: [0, 1],
+          transform: ["translateY(8px)", "translateY(0px)"],
+        },
+        labelAt
+      ),
+      ...loop(
+        playhead,
+        {
+          opacity: [0.4, 1],
+          transform: [
+            `translateX(${String(START - END)}px)`,
+            "translateX(0px)",
+          ],
+        },
+        lineAt
+      ),
+      ...loop(ripple, { transform: ["scale(0.3125)", "scale(1)"] }, (time) =>
+        easeOut(rippleAt(time))
+      ),
+      ...loop(ripple, { opacity: [0, 0.7] }, (time) =>
+        time < 4.8 ? 0 : 1 - rippleAt(time)
+      ),
+      ...[...picture.querySelectorAll<SVGElement>("[data-bar]")].flatMap(
+        loopBar
+      ),
+    ];
   };
 
-  const picture = document.querySelector<SVGSVGElement>("[data-bars]");
+  const picture = document.querySelector<SVGElement>("[data-bars]");
 
   if (picture !== null && !prefersStill()) {
-    wireBars(picture);
+    const loops = loopPicture(picture);
+
+    inView(picture, () => {
+      for (const part of loops) {
+        part.play();
+      }
+
+      return () => {
+        for (const part of loops) {
+          part.pause();
+        }
+      };
+    });
   }
 </script>

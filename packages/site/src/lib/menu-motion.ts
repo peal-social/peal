@@ -1,6 +1,6 @@
 import type { AnimationOptions } from "motion";
 
-import { play, prefersStill } from "./motion.ts";
+import { play } from "./motion.ts";
 
 /** How far the links of a panel travel while they fade. */
 const SHIFT_PX = 10;
@@ -27,14 +27,11 @@ const linksOf = (panel: HTMLElement): HTMLElement[] => [
 const isLeaving = (panel: HTMLElement): boolean =>
   panel.dataset["leaving"] !== undefined;
 
+/** A move that another one interrupts never ends, so a panel that opens again is not hidden. */
 const closePanel = async (panel: HTMLElement): Promise<void> => {
   panel.inert = true;
-  await play(panel, { height: 0 }, { duration: 0.3, ease: "easeInOut" });
-
-  // The reader may have opened a menu again on the way.
-  if (panel.inert && !isLeaving(panel)) {
-    panel.hidden = true;
-  }
+  await play(panel, { height: "0px" }, { duration: 0.3, ease: "easeInOut" });
+  panel.hidden = true;
 };
 
 /** Fades the links of a panel out, over the panel that takes its place. */
@@ -47,10 +44,8 @@ const fadeLinks = async (panel: HTMLElement, x: number): Promise<void> => {
     { duration: 0.1, ease: "easeIn" }
   );
 
-  if (isLeaving(panel)) {
-    delete panel.dataset["leaving"];
-    panel.hidden = true;
-  }
+  delete panel.dataset["leaving"];
+  panel.hidden = true;
 };
 
 /** Brings the links of a panel in from one side, or from above when no menu was open. */
@@ -68,19 +63,22 @@ const showLinks = (panel: HTMLElement, start: string): void => {
 };
 
 /** Grows a panel, and the one it replaces, from the height that is on screen. */
-const growPanels = (
+const growPanels = async (
+  next: HTMLElement,
   moving: HTMLElement[],
   from: number,
   options: AnimationOptions
-): void => {
-  // On the way to "auto", the first height is read from the page.
-  if (!prefersStill()) {
-    for (const panel of moving) {
-      panel.style.height = `${String(from)}px`;
-    }
-  }
+): Promise<void> => {
+  const [content] = linksOf(next);
 
-  void play(moving, { height: [from, "auto"] }, options);
+  await play(
+    moving,
+    { height: [`${String(from)}px`, `${String(heightOf(content))}px`] },
+    options
+  );
+
+  // From here the panel follows its content again, for example when the window gets narrower.
+  next.style.height = "";
 };
 
 const reveal = (panel: HTMLElement): void => {
@@ -123,7 +121,8 @@ const openPanel = (
   }
 
   reveal(next);
-  growPanels(
+  void growPanels(
+    next,
     panels.filter((panel) => panel === next || panel === shown),
     from,
     options

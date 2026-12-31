@@ -1,5 +1,3 @@
-import { frame } from "motion";
-
 import { play } from "./motion.ts";
 
 /** Still on its way up, but closed as far as the reader is concerned. */
@@ -29,7 +27,12 @@ const heightAfter = (
   }
 
   item.open = true;
-  body.style.height = "auto";
+
+  for (const animation of body.getAnimations()) {
+    animation.cancel();
+  }
+
+  body.style.height = "";
 
   return body.offsetHeight;
 };
@@ -40,11 +43,7 @@ const finish = (
   body: HTMLElement,
   open: boolean
 ): void => {
-  // Motion may still write its last frame. After it, the browser can size the text again.
-  frame.postRender(() => {
-    body.removeAttribute("style");
-  });
-
+  body.removeAttribute("style");
   item.open = open;
   body.inert = false;
   delete item.dataset["closing"];
@@ -52,7 +51,7 @@ const finish = (
 
 /**
  * Opens or closes a `<details>` by the height and opacity of what follows its summary. A second
- * call takes over from where the first one is.
+ * call takes over from where the first one is, and the first one then never ends.
  */
 export const slideDetails = async (
   item: HTMLDetailsElement,
@@ -71,10 +70,6 @@ export const slideDetails = async (
 
   const to = heightAfter(item, body, open);
 
-  // Motion starts on the next frame. Until then the full height must not show.
-  body.style.height = `${String(height)}px`;
-  body.style.opacity = String(opacity);
-
   await play(
     body,
     {
@@ -84,10 +79,6 @@ export const slideDetails = async (
     { duration: 0.3, ease: [0.25, 0.1, 0.35, 1] }
   );
 
-  if (isOpen(item) !== open) {
-    return;
-  }
-
   finish(item, body, open);
 };
 
@@ -95,10 +86,7 @@ export const slideDetails = async (
 const close = async (item: HTMLDetailsElement, name: string): Promise<void> => {
   item.name = "";
   await slideDetails(item, false);
-
-  if (!item.open) {
-    item.name = name;
-  }
+  item.name = name;
 };
 
 interface Named {

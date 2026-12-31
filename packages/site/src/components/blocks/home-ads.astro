@@ -65,7 +65,9 @@ const links: readonly {
 </SectionFrame>
 
 <script>
-  import { animate, scroll } from "motion";
+  import { scroll } from "motion";
+
+  import { play } from "../../lib/motion";
 
   /** The window rises to show its lower edge while the section leaves the middle of the screen. */
   const wireRise = (stage: HTMLElement, pane: HTMLElement): void => {
@@ -84,10 +86,10 @@ const links: readonly {
         return;
       }
 
-      const rise = animate(
+      const rise = play(
         pane,
         { transform: ["translateY(0px)", "translateY(-232px)"] },
-        { ease: "linear" }
+        { duration: 1, ease: "linear" }
       );
 
       const unlink = scroll(rise, {

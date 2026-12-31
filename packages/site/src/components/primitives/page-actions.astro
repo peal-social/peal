@@ -55,11 +55,9 @@ const menuItemClasses =
         class="text-muted-foreground hover:bg-surface-pill hover:text-foreground flex h-7 cursor-pointer list-none items-center gap-1 rounded-r-[6px] px-2 text-[13px] leading-[20px] font-medium [&::-webkit-details-marker]:hidden"
       >
         <span>Open in</span>
-        <Icon
-          name="chevronDown"
-          size={15}
-          class="shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
-        />
+        <span class="shrink-0 transition-transform duration-150 group-open:[transform:rotate(180deg)] motion-reduce:transition-none">
+          <Icon name="chevronDown" size={15} />
+        </span>
       </summary>
 
       <div

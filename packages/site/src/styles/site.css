@@ -389,6 +389,13 @@ html[data-page-tone="dark"] {
   );
 }
 
+/* Search and the docs menu hold the page still behind them. The room for the scrollbar stays, so
+   nothing moves sideways. */
+html:has(.holds-page[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
 /* The docs bar sticks under the site header, and both side columns stick under the bar. */
 :root {
   --docs-top: 0px;
@@ -433,10 +440,17 @@ html[data-page-tone="dark"] {
 
 /* Code is dark on every page, whatever the theme. */
 .peal-code-frame {
+  /* The focus ring of a light page is too dark to see here. */
+  --peal-blue-accent: #6c83f3;
+
   overflow: hidden;
   border-radius: 8px;
   background-color: #18181b;
   color: rgb(255 255 255 / 0.88);
+}
+
+.peal-code-viewport > pre:focus-visible {
+  outline: 2px solid var(--peal-blue-accent);
 }
 
 .dark .peal-code-frame {
@@ -553,6 +567,63 @@ html[data-page-tone="dark"] {
 
 [data-copy-error="true"] .peal-copy-label-error {
   display: inline;
+}
+
+/* In the docs a copy button answers the pointer at once, like every other control there. */
+.peal-docs-columns [data-copy-trigger] {
+  transition: none;
+}
+
+/* The script puts it at the middle of the button's top edge. Like the pointer, it is for large screens. */
+.peal-copy-tooltip {
+  position: absolute;
+  inset: auto;
+  margin: 0;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background-color: var(--monitor-surface-subtle);
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.08),
+    0 2px 4px 0 rgb(0 0 0 / 0.08),
+    0 4px 8px 0 rgb(0 0 0 / 0.08);
+  color: var(--foreground);
+  font-size: 12px;
+  line-height: 20px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 10px));
+  transition:
+    opacity 150ms ease-in,
+    display 150ms allow-discrete,
+    overlay 150ms allow-discrete;
+}
+
+.dark .peal-copy-tooltip {
+  box-shadow: var(--lift-card);
+}
+
+.peal-copy-tooltip:popover-open {
+  opacity: 1;
+  transition-timing-function: ease-out;
+}
+
+@starting-style {
+  .peal-copy-tooltip:popover-open {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 1023px) {
+  .peal-copy-tooltip {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .peal-copy-tooltip {
+    transition: none;
+  }
 }
 
 /* Something that comes into focus when it is first painted, or when a filter shows it again. It starts

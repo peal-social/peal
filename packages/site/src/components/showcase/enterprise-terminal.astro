@@ -1,6 +1,4 @@
 ---
-import type { BrandLogoId } from "@peal/ui/icons";
-
 import BrandLogo from "../primitives/brand-logo.astro";
 
 /** Tool names from the MCP server, shown the way a coding agent prints them. */
@@ -16,29 +14,26 @@ const prompt =
 /** The answer starts when the prompt is written: 16 ms for each letter, then a pause. */
 const answerAt = prompt.length * 16 + 350;
 const LINE_MS = 380;
-
-const agents: readonly { readonly logo: BrandLogoId; readonly name: string }[] =
-  [
-    { logo: "claude", name: "Claude" },
-    { logo: "cursor", name: "Cursor" },
-    { logo: "openai", name: "Codex" },
-  ];
 ---
 
 <div class="art-panel absolute top-6 left-7 h-[307px] w-[522px] p-4 text-[11px] leading-4">
   <div class="relative w-[290px] rounded-[6px] border border-[#46464f] px-2.5 py-2">
-    <span
-      class="absolute -inset-px rounded-[6px] border border-[#6c83f3] shadow-[0_0_12px_0_rgb(108_131_243/0.3)]"
-      data-wake="glow"
-    ></span>
-    <p>
-      Connected to <span class="font-medium">Peal</span>
+    <span class="art-now absolute -inset-px rounded-[6px] border border-[#6c83f3] shadow-[0_0_12px_0_rgb(108_131_243/0.3)]"></span>
+    <p class="flex items-center gap-1">
+      <span
+        data-agent
+        class="flex items-center gap-1.5 font-medium [&_svg]:size-[11px]"
+      >
+        <BrandLogo logo="claude" size={11} />
+        Claude
+      </span>
+      connected to <span class="font-medium">Peal</span>
     </p>
     <p class="text-[#a1a1aa]">api.peal.social/api/mcp</p>
   </div>
   <p class="mt-3 flex gap-2.5">
     <span class="text-[#8b8b94]">&gt;</span>
-    <span data-type>{prompt}</span>
+    <span data-type={prompt}>{prompt}</span>
   </p>
   {calls.map(([tool, reply], index) => (
     <div class="mt-2">
@@ -69,23 +64,6 @@ const agents: readonly { readonly logo: BrandLogoId; readonly name: string }[] =
     The budget change is waiting for an owner to approve it in Peal.
   </p>
   <p class="absolute inset-x-4 bottom-4 flex h-7 items-center gap-2.5 rounded-[6px] border border-[#46464f] px-2.5 text-[#8b8b94]">
-    &gt; <span class="art-cursor h-3 w-1.5 bg-[#6c83f3]"></span>
+    &gt; <span data-ambient class="art-cursor h-3 w-1.5 bg-[#6c83f3]"></span>
   </p>
 </div>
-{agents.map(({ logo, name }, index) => (
-  <div
-    class:list={[
-      "art-panel absolute top-[343px] flex h-[60px] w-[68px] flex-col items-center justify-center gap-1.5 text-[10px] leading-3",
-      index > 0 && "text-[#a1a1aa]",
-    ]}
-    style={`left: ${String(28 + index * 74)}px`}
-  >
-    <BrandLogo
-      logo={logo}
-      size={16}
-      class={index === 0 ? "text-[#d97757]" : ""}
-    />
-    {name}
-    {index === 0 && <span class="art-ring" data-wake="glow"></span>}
-  </div>
-))}

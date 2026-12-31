@@ -53,7 +53,7 @@ const {
               data-blog-category-tab={category.slug}
               class={cn(
                 "inline-flex h-8 shrink-0 items-center rounded-full px-[13px] text-[13px] leading-[19.5px] font-medium whitespace-nowrap transition-[background-color,box-shadow,color] duration-150",
-                "text-faint hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-card"
+                "text-faint hover:bg-card aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-card"
               )}
             >
               {category.label}
@@ -65,7 +65,7 @@ const {
           <button
             type="button"
             data-blog-search
-            class="bg-card text-faint shadow-button hover:bg-surface-pill flex h-8 w-[200px] cursor-pointer items-center gap-2 rounded-full px-2 text-[13px] leading-[20px] transition-colors duration-150"
+            class="bg-card text-faint shadow-button hover:bg-surface-subtle flex h-8 w-[200px] cursor-text items-center gap-2 rounded-full px-2 text-[13px] leading-[20px] transition-colors duration-150"
           >
             <Icon name="search" size={15} class="text-muted-foreground" />
             Search
@@ -137,6 +137,48 @@ const {
     return new URLSearchParams(window.location.search).get("category") ?? "all";
   };
 
+  /** A click that opens a new tab or a download belongs to the browser. */
+  const isPlainClick = (event: MouseEvent): boolean =>
+    ![
+      event.defaultPrevented,
+      event.button !== 0,
+      event.metaKey,
+      event.ctrlKey,
+      event.shiftKey,
+      event.altKey,
+    ].includes(true);
+
+  /** The filter a click on this element picks, if it is a filter. */
+  const pickedCategory = (target: EventTarget | null): string | undefined => {
+    if (!(target instanceof Element)) {
+      return undefined;
+    }
+
+    return target.closest("[data-blog-reset]") === null
+      ? target.closest<HTMLElement>("[data-blog-category-tab]")?.dataset[
+          "blogCategoryTab"
+        ]
+      : "all";
+  };
+
+  /**
+   * A category page can stand for an address that the filter on /blog wrote. Going back from it then
+   * changes the address and nothing else, so the page has to ask for the posts of that address.
+   */
+  const reloadWhenAddressChanges = (signal: AbortSignal): void => {
+    const { pathname } = window.location;
+
+    window.addEventListener(
+      "popstate",
+      () => {
+        if (window.location.pathname !== pathname) {
+          window.location.reload();
+        }
+      },
+      { signal }
+    );
+  };
+
   class PealBlogGrid extends HTMLElement {
     private controller: AbortController | null = null;
 
@@ -154,6 +196,8 @@ const {
       );
 
       if (this.dataset["clientFilter"] !== "true") {
+        reloadWhenAddressChanges(signal);
+
         return;
       }
 
@@ -168,7 +212,7 @@ const {
       window.addEventListener(
         "popstate",
         () => {
-          this.applyCategory(categoryFromLocation(), false);
+          this.applyCategory(categoryFromLocation());
         },
         { signal }
       );
@@ -177,7 +221,8 @@ const {
       const initialCategory = initialParams.get("category");
 
       if (initialCategory !== null && initialCategory.length > 0) {
-        this.applyCategory(initialCategory, true);
+        this.applyCategory(initialCategory);
+        window.history.replaceState(null, "", this.addressOf(initialCategory));
       }
     }
 
@@ -187,68 +232,41 @@ const {
     }
 
     private handleClick(event: MouseEvent): void {
-      if (
-        event.defaultPrevented ||
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey ||
-        !(event.target instanceof Element)
-      ) {
+      const slug = isPlainClick(event)
+        ? pickedCategory(event.target)
+        : undefined;
+
+      if (slug === undefined) {
         return;
       }
 
-      const resetLink =
-        event.target.closest<HTMLAnchorElement>("[data-blog-reset]");
-
-      if (resetLink !== null && this.contains(resetLink)) {
-        event.preventDefault();
-        this.applyCategory("all", true);
-
-        return;
-      }
-
-      const tab = event.target.closest<HTMLAnchorElement>(
-        "[data-blog-category-tab]"
-      );
-
-      if (tab === null || !this.contains(tab)) {
-        return;
-      }
-
-      const slug = tab.dataset["blogCategoryTab"] ?? "all";
       event.preventDefault();
-      this.applyCategory(slug, true);
+      this.goToCategory(slug);
     }
 
-    private applyCategory(rawSlug: string, shouldSyncUrl: boolean): void {
-      const slug = rawSlug.length > 0 ? rawSlug : "all";
-      this.syncCategoryTabs(slug);
-      const visibleCount = this.filterCategoryCards(slug);
-      this.updateCategoryStatus(slug, visibleCount);
+    /** Like following the link: the address changes, Back returns here, and the page starts at the top. */
+    private goToCategory(slug: string): void {
+      const address = this.addressOf(slug);
 
-      if (shouldSyncUrl) {
-        this.syncCategoryUrl(slug);
+      if (address !== window.location.pathname) {
+        window.history.pushState(null, "", address);
       }
+
+      this.applyCategory(slug);
+      window.scrollTo({ behavior: "instant", top: 0 });
     }
 
-    private syncCategoryUrl(slug: string): void {
-      const matchingTab = this.querySelector<HTMLAnchorElement>(
+    private applyCategory(slug: string): void {
+      this.syncCategoryTabs(slug);
+      this.updateCategoryStatus(slug, this.filterCategoryCards(slug));
+    }
+
+    private addressOf(slug: string): string {
+      const tab = this.querySelector(
         `[data-blog-category-tab="${CSS.escape(slug)}"]`
       );
 
-      const targetHref =
-        matchingTab?.getAttribute("href") ??
-        (slug === "all" ? "/blog" : `/blog/category/${slug}`);
-
-      const nextUrl = new URL(targetHref, window.location.origin);
-      const nextRelative = `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`;
-      const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-
-      if (nextRelative !== currentRelative) {
-        window.history.replaceState(null, "", nextRelative);
-      }
+      return tab?.getAttribute("href") ?? "/blog";
     }
 
     private syncCategoryTabs(slug: string): void {

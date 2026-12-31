@@ -60,7 +60,11 @@ const networks = networkIds.map((id) => ({
         {enterpriseText}
       </p>
       <div class="strip max-w-[460px] overflow-hidden">
-        <ul aria-label="Networks Peal works with" class="track flex w-max">
+        <ul
+          aria-label="Networks Peal works with"
+          data-ambient
+          class="track flex w-max"
+        >
           {[false, true].map((copy) =>
             networks.map(({ id, name }) => (
               <li
@@ -180,7 +184,9 @@ const networks = networkIds.map((id) => ({
 </style>
 
 <script>
-  import { animate, inView } from "motion";
+  import { inView } from "motion";
+
+  import { overTime } from "../../lib/enterprise-art.ts";
 
   const COUNT_SECONDS = 3;
   const GAP_SECONDS = 0.2;
@@ -189,14 +195,15 @@ const networks = networkIds.map((id) => ({
     .querySelectorAll<HTMLElement>("[data-count]")
     .entries()) {
     inView(element, () => {
-      animate(0, Number(element.dataset["count"]), {
-        delay: index * GAP_SECONDS,
-        duration: COUNT_SECONDS,
-        ease: (progress) => 1 - (1 - progress) ** 2,
-        onUpdate: (value) => {
-          element.textContent = value.toFixed(0);
+      const total = Number(element.dataset["count"]);
+
+      overTime(
+        COUNT_SECONDS,
+        (progress) => {
+          element.textContent = (total * (1 - (1 - progress) ** 2)).toFixed(0);
         },
-      });
+        index * GAP_SECONDS
+      );
     });
   }
 </script>

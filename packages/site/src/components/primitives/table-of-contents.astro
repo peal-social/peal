@@ -151,11 +151,9 @@ if (!collapsed) {
               class="text-foreground flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 rounded-[8px] px-3 text-[13px] leading-[20px] font-medium -outline-offset-2 [&::-webkit-details-marker]:hidden"
             >
               <span>{title}</span>
-              <Icon
-                name="chevronDown"
-                size={15}
-                class="text-muted-foreground shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
-              />
+              <span class="text-muted-foreground shrink-0 transition-transform duration-150 group-open:[transform:rotate(180deg)] motion-reduce:transition-none">
+                <Icon name="chevronDown" size={15} />
+              </span>
             </summary>
           )}
 

@@ -68,12 +68,8 @@ const bodyClasses =
                 {item.count}
               </span>
             )}
-            <span class="inline-flex size-5 shrink-0 items-center justify-center">
-              <Icon
-                name="chevronDown"
-                size={15}
-                class="text-muted-foreground transition-[rotate] duration-150 group-[[open]:not([data-closing])]:rotate-180 motion-reduce:transition-none"
-              />
+            <span class="text-muted-foreground inline-flex size-5 shrink-0 items-center justify-center transition-transform duration-150 group-[[open]:not([data-closing])]:[transform:rotate(180deg)] motion-reduce:transition-none">
+              <Icon name="chevronDown" size={15} />
             </span>
           </span>
         </summary>
@@ -106,12 +102,8 @@ const bodyClasses =
         {count !== undefined && (
           <span class="text-faint text-[13px] tabular-nums">{count}</span>
         )}
-        <span class="inline-flex size-5 shrink-0 items-center justify-center">
-          <Icon
-            name="chevronDown"
-            size={15}
-            class="text-muted-foreground transition-[rotate] duration-150 group-[[open]:not([data-closing])]:rotate-180 motion-reduce:transition-none"
-          />
+        <span class="text-muted-foreground inline-flex size-5 shrink-0 items-center justify-center transition-transform duration-150 group-[[open]:not([data-closing])]:[transform:rotate(180deg)] motion-reduce:transition-none">
+          <Icon name="chevronDown" size={15} />
         </span>
       </span>
     </summary>

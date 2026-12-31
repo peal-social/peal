@@ -22,8 +22,17 @@ html[data-page-tone="dark"] {
     0 4px 8px 0 rgb(0 0 0 / 0.32), 0 8px 16px 0 rgb(0 0 0 / 0.32);
 }
 
-[data-page-tone] .bg-primary:hover {
-  background-color: #5f5f69;
+/* White text at 88% is too faint on the lighter grays, so the text changes with them. */
+@media (hover: hover) {
+  [data-page-tone] .bg-primary:hover {
+    background-color: #71717a;
+    color: #fff;
+  }
+}
+
+[data-page-tone] .bg-primary:active {
+  background-color: #a1a1aa;
+  color: #18181b;
 }
 
 [data-page-tone] .site-hatch {
@@ -104,6 +113,35 @@ html[data-page-tone="dark"] {
   pointer-events: none;
 }
 
+/* The agents under the terminal. The name keeps 4.5 to 1 at half opacity. */
+.art-agent {
+  cursor: pointer;
+  opacity: 0.5;
+  transition: opacity 300ms ease;
+}
+
+.art-agent .art-ring {
+  display: none;
+}
+
+@media (hover: hover) {
+  .art-agent:hover {
+    opacity: 0.85;
+  }
+}
+
+.art-agent[aria-pressed="true"] {
+  opacity: 1;
+
+  svg {
+    color: var(--agent, currentColor);
+  }
+
+  .art-ring {
+    display: block;
+  }
+}
+
 /* The picture waits to come into view. These rules also hold it until its first frame is drawn. */
 [data-art="ready"],
 [data-art="playing"] {
@@ -135,6 +173,16 @@ html[data-page-tone="dark"] {
   background-color: #52525b;
   background-image: none;
   box-shadow: none;
+}
+
+[data-art="ready"] {
+  .art-now {
+    visibility: hidden;
+  }
+
+  .art-agent {
+    filter: grayscale(1);
+  }
 }
 
 [data-art="playing"] [data-wake="check"] {

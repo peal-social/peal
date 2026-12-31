@@ -1,5 +1,5 @@
 import type { AnimationOptions } from "motion";
-import { hover, press } from "motion";
+import { hover, press, spring } from "motion";
 
 import { play } from "./motion.ts";
 
@@ -14,9 +14,16 @@ interface MobileSheet {
 
 const ROOT = "root";
 const SLIDE: AnimationOptions = { duration: 0.2, ease: "easeInOut" };
+
+/** What a fade does when nothing else is said. */
+const FADE: AnimationOptions = { duration: 0.3, ease: [0.25, 0.1, 0.35, 1] };
+
+const BOUNCE: AnimationOptions = { damping: 30, stiffness: 550, type: spring };
 const PILL_OUT: AnimationOptions = { duration: 0.1, ease: "easeIn" };
 const PILL_SHIFT: AnimationOptions = { duration: 0.45, ease: [0.4, 0, 0.1, 1] };
 const CENTER = "translateX(0%)";
+const SMALL = "scale(0.7)";
+const FULL = "scale(1)";
 
 /** What was still on screen carries on from where it is. */
 const enter = <Value>(
@@ -25,9 +32,9 @@ const enter = <Value>(
   to: Value
 ): Value | Value[] => (isNew ? [from, to] : to);
 
-/** A pill moves and grows at the same time, so it needs `x` and `scale` apart from each other. */
 const growPill = (pill: HTMLElement, isNew: boolean): void => {
-  void play(pill, { opacity: enter(isNew, 0, 1), scale: enter(isNew, 0.7, 1) });
+  void play(pill, { opacity: enter(isNew, 0, 1) }, FADE);
+  void play(pill, { transform: enter(isNew, SMALL, FULL) }, BOUNCE);
 };
 
 /** Takes a list out of the layout where it stands, for the time it needs to leave. */
@@ -48,7 +55,7 @@ const unpin = (level: HTMLElement, isHidden: boolean): void => {
 };
 
 const dim = (item: Element): (() => void) => {
-  const options = item.matches("button") ? { duration: 0.1 } : {};
+  const options = item.matches("button") ? { ...FADE, duration: 0.1 } : FADE;
 
   void play(item, { opacity: 0.5 }, options);
 
@@ -58,10 +65,10 @@ const dim = (item: Element): (() => void) => {
 };
 
 const shrink = (pill: Element): (() => void) => {
-  void play(pill, { scale: 0.95 });
+  void play(pill, { transform: "scale(0.95)" }, BOUNCE);
 
   return () => {
-    void play(pill, { scale: 1 });
+    void play(pill, { transform: FULL }, BOUNCE);
   };
 };
 
@@ -82,6 +89,45 @@ const wirePresses = (
   });
 };
 
+/**
+ * A quick second tap would land on a link of the list that slides in. Every tap that starts while
+ * `isSliding` is ignored. Clicks from the keyboard have a detail of 0, and still count.
+ */
+const ignoreEarlyTaps = (
+  scroller: HTMLElement,
+  isSliding: () => boolean,
+  signal: AbortSignal
+): void => {
+  let isEarly = false;
+
+  scroller.addEventListener(
+    "pointerdown",
+    () => {
+      isEarly = isSliding();
+    },
+    { capture: true, signal }
+  );
+  scroller.addEventListener(
+    "click",
+    (event) => {
+      if (isEarly && event.detail > 0) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    },
+    { capture: true, signal }
+  );
+};
+
+/** Puts an element back as the page was written, wherever its move was. */
+const settle = (element: HTMLElement): void => {
+  for (const animation of element.getAnimations()) {
+    animation.cancel();
+  }
+
+  element.removeAttribute("style");
+};
+
 export const createMobileSheet = (
   menu: HTMLElement,
   signal: AbortSignal
@@ -97,6 +143,7 @@ export const createMobileSheet = (
   const levels = [...menu.querySelectorAll<HTMLElement>("[data-mobile-level]")];
 
   let shown = ROOT;
+  let isSliding = false;
 
   if (
     sheet === null ||
@@ -109,30 +156,29 @@ export const createMobileSheet = (
   }
 
   wirePresses(menu, [back, close], signal);
+  ignoreEarlyTaps(scroller, () => isSliding, signal);
 
   const levelOf = (name: string): HTMLElement | undefined =>
     levels.find((level) => level.dataset["mobileLevel"] === name);
 
   const reset = (): void => {
     shown = ROOT;
+    isSliding = false;
+    settle(back);
     back.hidden = true;
+    void play(close, { translate: "0px" }, { duration: 0 });
 
     for (const level of levels) {
+      settle(level);
       unpin(level, level !== levelOf(ROOT));
     }
-
-    void play(levels, { opacity: 1, transform: CENTER }, { duration: 0 });
-    void play(close, { x: 0 }, { duration: 0 });
   };
 
-  /** Close stays in place until Back is gone. */
+  /** Close stays in place until Back is gone. If Back returns first, this never gets to the end. */
   const hideBack = async (): Promise<void> => {
     back.inert = true;
-    await play(back, { opacity: 0, scale: 0.7 }, PILL_OUT);
-
-    if (back.inert) {
-      back.hidden = true;
-    }
+    await play(back, { opacity: 0, transform: SMALL }, PILL_OUT);
+    back.hidden = true;
   };
 
   /** Back grows in, and Close glides to its new place. */
@@ -145,17 +191,33 @@ export const createMobileSheet = (
     growPill(back, isNew);
 
     if (isNew) {
-      void play(close, { x: [before - close.offsetLeft, 0] }, PILL_SHIFT);
+      // `translate` is apart from `transform`, so Close can shift and grow at the same time.
+      void play(
+        close,
+        { translate: [`${String(before - close.offsetLeft)}px`, "0px"] },
+        PILL_SHIFT
+      );
     }
   };
 
   const leave = async (level: HTMLElement, x: string): Promise<void> => {
     pin(level, scroller);
     await play(level, { opacity: 0, transform: x }, SLIDE);
+    unpin(level, true);
+  };
 
-    if (level.inert) {
-      unpin(level, true);
-    }
+  const arrive = async (
+    level: HTMLElement,
+    from: string,
+    isNew: boolean
+  ): Promise<void> => {
+    isSliding = true;
+    await play(
+      level,
+      { opacity: enter(isNew, 0, 1), transform: enter(isNew, from, CENTER) },
+      SLIDE
+    );
+    isSliding = false;
   };
 
   /** Deeper lists come from the right, and bring the Back button. */
@@ -173,11 +235,7 @@ export const createMobileSheet = (
     void leave(current, to);
     unpin(next, false);
     scroller.scrollTo(0, 0);
-    void play(
-      next,
-      { opacity: enter(isNew, 0, 1), transform: enter(isNew, from, CENTER) },
-      SLIDE
-    );
+    void arrive(next, from, isNew);
 
     if (isDeeper) {
       showBack();
@@ -194,13 +252,10 @@ export const createMobileSheet = (
 
       sheet.inert = true;
       void play(pills, { opacity: 0, transform: "translateY(16px)" }, SLIDE);
-      void play(close, { opacity: 0, scale: 0.7 }, PILL_OUT);
+      void play(close, { opacity: 0, transform: SMALL }, PILL_OUT);
       await play(scroller, { transform: "translateY(100%)" }, SLIDE);
-
-      if (sheet.inert) {
-        sheet.inert = false;
-        then();
-      }
+      sheet.inert = false;
+      then();
     },
     open: () => {
       const isNew = !sheet.inert;

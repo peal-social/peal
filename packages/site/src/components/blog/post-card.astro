@@ -19,14 +19,13 @@ const { class: className, post, showDate = true, ...rest } = Astro.props;
 
 <a
   href={`/blog/${post.slug}`}
-  class={cn("group flex flex-col gap-6", className)}
+  class={cn("flex flex-col gap-6", className)}
   {...rest}
 >
   <PostCover
     title={post.title}
     category={formatBlogCategory(post.category)}
     motif={post.visual}
-    class="group-hover:shadow-card-hover transition-shadow duration-150"
   />
   <div class="flex flex-col gap-2">
     <PostMeta

@@ -78,7 +78,7 @@ const seedKey = hashSeed(
               tabindex={isFirst ? "0" : "-1"}
               data-slot="tab"
               data-tab-id={tab.id}
-              class="group relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 border-y border-transparent text-[12px] leading-[20px] font-medium whitespace-nowrap text-white/56 -outline-offset-2 select-none hover:text-white/88 aria-selected:text-white/88"
+              class="group relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 border-y border-transparent text-[12px] leading-[20px] font-medium whitespace-nowrap text-white/56 -outline-offset-2 select-none aria-selected:text-white/88"
             >
               {tab.icon !== undefined && (
                 <Icon name={tab.icon} size={14} class="shrink-0" />
@@ -197,10 +197,14 @@ const seedKey = hashSeed(
     from: DOMRect,
     duration: number
   ): void => {
-    const to = line?.getBoundingClientRect();
+    if (line === null) {
+      return;
+    }
+
+    const to = line.getBoundingClientRect();
 
     // Tabs in a part of the page that doesn't show have no width.
-    if (line === null || !to?.width || from.width === 0) {
+    if (to.width * from.width === 0) {
       return;
     }
 

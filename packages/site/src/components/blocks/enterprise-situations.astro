@@ -65,7 +65,7 @@ const sets = [false, true, false];
             data-loop-step={direction === "next" ? "1" : "-1"}
             aria-controls="enterprise-situations"
             aria-label={direction === "next" ? "Next card" : "Previous card"}
-            class="tap art-round text-foreground inline-flex size-10 cursor-pointer items-center justify-center transition-colors duration-150 hover:bg-[#303036]"
+            class="tap text-foreground inline-flex size-10 cursor-pointer items-center justify-center rounded-full bg-(--art-panel) shadow-(--art-lift) transition-colors duration-150 hover:bg-(--art-raise)"
           >
             <span
               class:list={[
@@ -90,7 +90,7 @@ const sets = [false, true, false];
           <li
             data-loop-card
             aria-hidden={isRead ? undefined : "true"}
-            class="card group h-[540px] shrink-0 snap-start rounded-[16px] bg-[#212124] p-1 shadow-(--art-lift)"
+            class="card h-[540px] shrink-0 snap-start rounded-[16px] bg-[#212124] p-1 shadow-(--art-lift)"
           >
             <div class="relative h-full overflow-hidden rounded-[12px] bg-[#18181b] text-[#f4f4f5]">
               <p
@@ -103,14 +103,14 @@ const sets = [false, true, false];
               <div
                 role="img"
                 aria-label={`${place} in Peal`}
-                class="screen absolute inset-x-7 top-[76px] group-hover:scale-[1.06]"
+                class="screen absolute inset-x-7 top-[76px]"
               >
                 <div aria-hidden="true">
                   <EnterpriseScreens screen={screen} />
                 </div>
               </div>
               <div class="absolute inset-x-0 bottom-0 bg-linear-to-t from-[#18181b] from-75% to-transparent px-7 pt-14 pb-7">
-                <div class="words flex flex-col gap-2 group-hover:-translate-y-1">
+                <div class="words flex flex-col gap-2">
                   <p class="text-[13px] leading-[19.5px] font-medium text-white/80">
                     {label}
                   </p>
@@ -141,6 +141,15 @@ const sets = [false, true, false];
 
   .card {
     width: min(82vw, 400px);
+  }
+
+  /* A tap counts as a hover here, so it works on a phone too. */
+  .card:hover .screen {
+    scale: 1.06;
+  }
+
+  .card:hover .words {
+    translate: 0 -4px;
   }
 
   @media (prefers-reduced-motion: no-preference) {

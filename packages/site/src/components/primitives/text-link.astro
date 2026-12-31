@@ -16,7 +16,7 @@ const { class: className, external = false, href, ...rest } = Astro.props;
   target={external ? "_blank" : undefined}
   rel={external ? "noopener noreferrer" : undefined}
   class={cn(
-    "tap group/link text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1 rounded-xs text-[16px] leading-[20px] font-medium transition-colors duration-150",
+    "tap group/link text-muted-foreground hover:text-foreground inline-flex w-fit items-center gap-1 rounded-xs text-[16px] leading-[20px] font-medium transition-colors duration-150 dark:hover:text-[#93a7f2]",
     className
   )}
   {...rest}

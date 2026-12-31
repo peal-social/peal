@@ -58,11 +58,9 @@ const rowClass =
     class="tap bg-card text-foreground shadow-button hover:bg-surface-pill inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-[6px] px-3 text-[13px] leading-[20px] font-medium whitespace-nowrap transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] active:bg-[#e4e4e7]"
   >
     Connect your agent
-    <Icon
-      name="chevronDown"
-      size={12}
-      class="text-muted-foreground transition-transform duration-150 motion-reduce:transition-none [[aria-expanded='true']_&]:rotate-180"
-    />
+    <span class="text-muted-foreground transition-transform duration-150 motion-reduce:transition-none [[aria-expanded='true']_&]:[transform:rotate(180deg)]">
+      <Icon name="chevronDown" size={12} />
+    </span>
   </button>
 
   <div

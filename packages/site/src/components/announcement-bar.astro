@@ -20,7 +20,7 @@ const { href, label } = Astro.props;
       <Icon name="sparkles" size={16} />
       <a
         href={href}
-        class="truncate text-[13px] leading-[20px] font-medium focus-visible:-outline-offset-2 focus-visible:outline-[#18181b]"
+        class="truncate text-[13px] leading-[20px] font-medium underline-offset-2 hover:underline focus-visible:-outline-offset-2 focus-visible:outline-[#18181b]"
       >
         {label}
       </a>
@@ -29,7 +29,7 @@ const { href, label } = Astro.props;
       type="button"
       data-announcement-dismiss
       aria-label="Dismiss announcement"
-      class="tap absolute top-2.5 right-4 flex size-7 cursor-pointer items-center justify-center rounded-[6px] focus-visible:-outline-offset-2 focus-visible:outline-[#18181b] lg:right-16"
+      class="tap absolute top-2.5 right-4 flex size-7 cursor-pointer items-center justify-center rounded-[6px] border border-transparent transition-colors duration-150 hover:border-white focus-visible:-outline-offset-2 focus-visible:outline-[#18181b] active:bg-[#e4e4e7] lg:right-16"
     >
       <Icon name="x" size={15} strokeWidth={2} />
     </button>

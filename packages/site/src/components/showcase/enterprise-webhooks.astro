@@ -41,20 +41,34 @@ const kinds: readonly {
 
 const litKind = 2;
 
-/** The delivery envelope and the `ad_change.approved` fields, from `WebhookEvents.ts`. */
-const payload = [
-  "{",
-  '  "type": "ad_change.approved",',
-  '  "event_id": "evt_01",',
-  '  "timestamp": 1799748240,',
-  '  "data": {',
-  '    "workspaceId": "ws_northstar",',
-  '    "proposalId": "prop_winter_01",',
-  '    "network": "meta",',
-  "    …",
-  "  }",
-  "}",
+/**
+ * The delivery envelope and the fields every `ad_change` event has, from `WebhookEvents.ts`.
+ * A line with more than one entry changes with each delivery.
+ */
+const payload: readonly (readonly string[])[] = [
+  ["{"],
+  ["proposed", "updated", "approved", "verified"].map(
+    (step) => `  "type": "ad_change.${step}",`
+  ),
+  [1, 2, 3, 4].map((id) => `  "event_id": "evt_0${String(id)}",`),
+  [1_799_747_100, 1_799_747_280, 1_799_748_240, 1_799_748_252].map(
+    (time) => `  "timestamp": ${String(time)},`
+  ),
+  ['  "data": {'],
+  ['    "workspaceId": "ws_northstar",'],
+  ['    "proposalId": "prop_winter_01",'],
+  ['    "network": "meta",'],
+  ["    …"],
+  ["  }"],
+  ["}"],
 ];
+
+const FIRST_MS = 1000;
+const DELIVERY_MS = 1600;
+
+/** Each delivery sends a light down the wire, and arrives while the light fades. */
+const deliveries = [0, 1, 2].map((index) => FIRST_MS + index * DELIVERY_MS);
+const ARRIVES_MS = 700;
 ---
 
 {kinds.map(({ icon, name, prefix, text }, index) => (
@@ -93,13 +107,15 @@ const payload = [
 ></div>
 
 <svg class="art-comet" viewBox="0 0 576 414">
-  <path
-    d="M291 243H306V151H321"
-    pathLength="100"
-    data-wake="comet"
-    data-at="1000"
-    data-for="900"
-  ></path>
+  {deliveries.map((at) => (
+    <path
+      d="M291 243H306V151H321"
+      pathLength="100"
+      data-wake="comet"
+      data-at={at}
+      data-for="900"
+    ></path>
+  ))}
 </svg>
 
 <div class="art-panel absolute top-9 left-[321px] h-[343px] w-[228px] overflow-hidden">
@@ -108,15 +124,20 @@ const payload = [
     <span class="size-1.5 rounded-full bg-[#6c83f3]"></span>
     <span class="text-[12px] font-normal">Signed</span>
   </p>
-  <div
-    class="border-t border-[#2e2e33] px-4 py-3 font-mono text-[9.5px] leading-[18px] text-[#d4d4d8]"
-    data-wake="glow"
-    data-at="1700"
-  >
+  <div class="border-t border-[#2e2e33] px-4 py-3 font-mono text-[9.5px] leading-[18px] text-[#d4d4d8]">
     <p class="text-[#a1a1aa]">POST /peal</p>
     <p class="mb-2 text-[#a1a1aa]">webhook-signature: v1,…</p>
-    {payload.map((line) => (
-      <p class="whitespace-pre">{line}</p>
+    {payload.map(([line, ...later]) => (
+      <p
+        class="whitespace-pre"
+        {...(later.length > 0 && {
+          "data-at": FIRST_MS + ARRIVES_MS,
+          "data-every": DELIVERY_MS,
+          "data-says": later.join("|"),
+        })}
+      >
+        {line}
+      </p>
     ))}
   </div>
 </div>

@@ -15,13 +15,13 @@ const lastStep = enterpriseSteps.length - 1;
       <li
         data-step
         data-active={index === 0 ? "true" : "false"}
-        class="step relative pb-10 pl-8 last:pb-0 lg:-my-4 lg:py-4 lg:pl-0"
+        class="step relative cursor-pointer pb-10 pl-8 last:pb-0 lg:-my-4 lg:py-4 lg:pl-0"
       >
         <h3 class="title text-[16px] leading-6 font-medium lg:pb-6">
           <button
             type="button"
             aria-pressed={index === 0 ? "true" : "false"}
-            class="text-foreground cursor-pointer text-left"
+            class="text-foreground text-left"
           >
             {title}
           </button>
@@ -148,9 +148,9 @@ const lastStep = enterpriseSteps.length - 1;
 
 <script>
   import type { AnimationPlaybackControls } from "motion";
-  import { animate, inView } from "motion";
+  import { inView } from "motion";
 
-  import { prefersStill } from "../../lib/motion.ts";
+  import { play, prefersStill } from "../../lib/motion.ts";
 
   /** How fast the line fills, in pixels per second, and the least time it takes. */
   const WIDE = { axis: "X", least: 0.5, speed: 260 } as const;
@@ -160,14 +160,21 @@ const lastStep = enterpriseSteps.length - 1;
   const REST_SECONDS = 1;
 
   /** A ring leaves the dot of the step that starts. */
-  const ping = (ring: Element | undefined): void => {
-    if (ring !== undefined && !prefersStill()) {
-      animate(
-        ring,
-        { opacity: [0.8, 0], transform: ["scale(1)", "scale(3.5)"] },
-        { duration: 0.9, ease: "easeOut" }
-      );
-    }
+  const ping = (
+    ring: Element | undefined
+  ): AnimationPlaybackControls | undefined =>
+    ring &&
+    play(
+      ring,
+      { opacity: [0.8, 0], transform: ["scale(1)", "scale(3.5)"] },
+      { duration: 0.9, ease: "easeOut" }
+    );
+
+  const mark = (step: HTMLElement, isActive: boolean): void => {
+    step.dataset["active"] = String(isActive);
+    step
+      .querySelector("button")
+      ?.setAttribute("aria-pressed", String(isActive));
   };
 
   /** Fills a line at the same speed whatever its length, then rests on it. */
@@ -181,7 +188,7 @@ const lastStep = enterpriseSteps.length - 1;
     const length = isWide ? fill.offsetWidth : fill.offsetHeight;
     const seconds = Math.max(least, length / speed);
 
-    return animate(
+    return play(
       fill,
       {
         transform: [
@@ -209,6 +216,7 @@ const lastStep = enterpriseSteps.length - 1;
     let shown = 0;
     let isVisible = false;
     let line: AnimationPlaybackControls | undefined;
+    let ring: AnimationPlaybackControls | undefined;
 
     const show = (next: number): void => {
       if (next === shown) {
@@ -218,13 +226,12 @@ const lastStep = enterpriseSteps.length - 1;
       shown = next;
 
       for (const [index, step] of steps.entries()) {
-        const isActive = String(index === next);
-
-        step.dataset["active"] = isActive;
-        step.querySelector("button")?.setAttribute("aria-pressed", isActive);
+        mark(step, index === next);
       }
 
-      ping(rings[next]);
+      // The ring belongs to the lit step, so it goes when the step does.
+      ring?.cancel();
+      ring = ping(rings[next]);
     };
 
     const restAfter = (index: number): number =>
@@ -268,24 +275,27 @@ const lastStep = enterpriseSteps.length - 1;
     };
 
     for (const [index, step] of steps.entries()) {
-      step.addEventListener("pointerenter", (event) => {
-        if (event.pointerType === "mouse") {
-          hold(index);
-        }
+      // A tap sends mouse events too, so it holds a step like the mouse does.
+      step.addEventListener("mouseenter", () => {
+        hold(index);
       });
       step.addEventListener("focusin", () => {
         hold(index);
-      });
-      step.addEventListener("focusout", () => {
-        hold(null);
       });
       step.addEventListener("click", () => {
         select(index);
       });
     }
 
+    // Going from one step to the next must not light the running step in between.
+    list.addEventListener("focusout", ({ relatedTarget }) => {
+      if (!(relatedTarget instanceof Node && list.contains(relatedTarget))) {
+        hold(null);
+      }
+    });
+
     // The step that was held is the one that goes on.
-    list.addEventListener("pointerleave", () => {
+    list.addEventListener("mouseleave", () => {
       current = held ?? current;
       hold(null);
     });

@@ -138,6 +138,14 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
   </div>
 
   <peal-home-tabs class="max-w-rail relative mx-auto block">
+    <!-- Outside the strip, so a link to one scrolls the page and never the strip. -->
+    {tabs.map(({ id }) => (
+      <span
+        id={id}
+        aria-hidden="true"
+        class="absolute top-0 left-0 scroll-mt-(--site-header-height)"
+      ></span>
+    ))}
     <!-- The page's rails, over the tabs so a hovered one doesn't cover them. -->
     <div
       aria-hidden="true"
@@ -163,11 +171,6 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
             tabindex={index === 0 ? "0" : "-1"}
             class="group border-border relative w-[250px] shrink-0 cursor-pointer border-l bg-white/88 px-8 py-6 text-left transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] first:border-l-0 focus-visible:z-10 focus-visible:-outline-offset-2 md:w-auto md:min-w-0 md:flex-1 md:shrink md:hover:bg-white/95"
           >
-            <span
-              id={tab.id}
-              aria-hidden="true"
-              class="absolute top-0 left-0 scroll-mt-(--site-header-height)"
-            ></span>
             <span class="flex flex-wrap justify-between gap-1">
               <span class="text-muted-foreground group-hover:text-foreground group-aria-selected:text-foreground text-[16px] leading-[24px] font-medium transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)]">
                 {tab.title}
@@ -391,7 +394,7 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
 
       signal.addEventListener("abort", () => {
         stopWatching();
-        this.progress?.stop();
+        this.progress?.cancel();
       });
 
       select(0);
@@ -434,7 +437,7 @@ const windowClass = "shadow-window absolute rounded-t-[8px]";
 
     /** Fills the line under the tab, then moves on. */
     private start(tab: HTMLElement | undefined, moveOn: () => void): void {
-      this.progress?.stop();
+      this.progress?.cancel();
       this.progress = null;
 
       const line = tab?.querySelector("[data-progress]");

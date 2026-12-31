@@ -47,12 +47,18 @@ const statements: readonly {
         aria-disabled={index === 0 ? "true" : "false"}
         class="statement group bg-card shadow-button relative block shrink-0 basis-24 cursor-pointer overflow-hidden rounded-[8px] text-left data-open:cursor-default"
       >
+        {/* A gray tint under a white light from above. Both get stronger under the pointer, except on the
+            open panel of the narrow layout, which has nothing to open. */}
         <span
           aria-hidden="true"
-          class="absolute inset-0 bg-[linear-gradient(#fcfcfc,#f0f0f1)] opacity-80 transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:opacity-100"
+          class="absolute inset-0 bg-[#a1a1aa] opacity-8 transition-opacity duration-150 max-lg:group-not-data-open:group-hover:opacity-18 lg:group-hover:opacity-18"
+        ></span>
+        <span
+          aria-hidden="true"
+          class="absolute inset-0 bg-linear-to-b from-white/85 to-white/0 opacity-80 transition-opacity duration-150 max-lg:group-not-data-open:group-hover:opacity-100 lg:group-hover:opacity-100"
         ></span>
 
-        <span class="closed absolute inset-0 flex items-center gap-4 px-6 lg:flex-col-reverse lg:justify-between lg:px-0 lg:py-8">
+        <span class="closed absolute inset-x-0 top-0 flex h-24 items-center gap-4 px-6 lg:h-full lg:flex-col-reverse lg:justify-between lg:px-0 lg:py-8">
           <span class="text-muted-foreground flex size-10 items-center justify-center">
             <Icon name={icon} size={28} />
           </span>
@@ -77,17 +83,14 @@ const statements: readonly {
             style={{ opacity: index === 0 ? 1 : 0 }}
             class="relative flex h-full flex-col items-center p-8 text-center lg:px-16"
           >
-            <span class="flex flex-1 flex-col items-center justify-center">
-              <span
-                data-row
-                class="text-muted-foreground mb-2 block text-[16px] leading-[24px] font-medium"
-              >
+            <span
+              data-row
+              class="flex flex-1 flex-col items-center justify-center"
+            >
+              <span class="text-muted-foreground mb-2 block text-[16px] leading-[24px] font-medium">
                 {intro}
               </span>
-              <span
-                data-row
-                class="text-foreground block max-w-[745px] text-[32px] leading-[35.2px] font-medium tracking-[-0.64px] text-balance lg:text-[40px] lg:leading-[44px]"
-              >
+              <span class="text-foreground block max-w-[745px] text-[32px] leading-[35.2px] font-medium tracking-[-0.64px] text-balance lg:text-[40px] lg:leading-[44px]">
                 {text}
               </span>
             </span>
@@ -132,7 +135,7 @@ const statements: readonly {
 </style>
 
 <script>
-  import { animate, delay, press, stagger } from "motion";
+  import { delay, press, stagger } from "motion";
 
   import { play, prefersStill } from "../../lib/motion";
 
@@ -152,13 +155,13 @@ const statements: readonly {
   ];
 
   /** Where text waits on one side of its place. 1 is the right side and -1 the left. */
-  const aside = (side: number, isGoing: boolean) =>
+  const aside = (side: number, fall: number) =>
     wide.matches
       ? {
           filter: "blur(4px)",
-          transform: `translateX(${String(28 * side)}px)`,
+          transform: `translate(${String(28 * side)}px, 0px)`,
         }
-      : { transform: `translateY(${isGoing ? "7px" : "14px"})` };
+      : { filter: "blur(0px)", transform: `translate(0px, ${String(fall)}px)` };
 
   const wireStatements = (panels: readonly HTMLButtonElement[]): void => {
     let shown = panels.find((panel) => panel.dataset["open"] !== undefined);
@@ -198,30 +201,33 @@ const statements: readonly {
     };
 
     const reveal = (next: HTMLButtonElement, side: number): void => {
-      const from = aside(side, false);
+      const from = aside(side, 14);
 
       nameLeaving();
       play(partsOf(next, "[data-mark]"), { opacity: 1 }, FADE);
       play(
         partsOf(next, "[data-content]"),
-        wide.matches
-          ? {
-              filter: ["blur(4px)", "blur(0px)"],
-              opacity: [0, 1],
-              transform: [from.transform, "translateX(0px)"],
-            }
-          : { opacity: [0, 1], transform: [from.transform, "translateY(0px)"] },
+        {
+          filter: [from.filter, "blur(0px)"],
+          opacity: [0, 1],
+          transform: [from.transform, "translate(0px, 0px)"],
+        },
         SLIDE
       );
       play(
         partsOf(next, "[data-row]"),
-        wide.matches
-          ? { opacity: [0, 1] }
-          : {
-              opacity: [0, 1],
-              transform: ["translateY(6px)", "translateY(0px)"],
-            },
-        { delay: stagger(0.1), duration: 0.432, ease: SETTLE }
+        {
+          opacity: [0, 1],
+          transform: [
+            wide.matches ? "translateY(0px)" : "translateY(6px)",
+            "translateY(0px)",
+          ],
+        },
+        {
+          delay: stagger(0.1, { startDelay: 0.1 }),
+          duration: 0.432,
+          ease: SETTLE,
+        }
       );
     };
 
@@ -247,7 +253,7 @@ const statements: readonly {
       play(partsOf(old, "[data-mark]"), { opacity: 0 }, FADE);
       play(
         partsOf(old, "[data-content]"),
-        { ...aside(-side, true), opacity: 0 },
+        { ...aside(-side, 7), opacity: 0 },
         SLIDE
       );
     };
@@ -287,12 +293,6 @@ const statements: readonly {
       panel.addEventListener("click", () => {
         open(panel);
       });
-
-      panel.addEventListener("focus", () => {
-        if (panel.matches(":focus-visible")) {
-          open(panel);
-        }
-      });
     }
 
     press([...panels], (panel) => {
@@ -300,10 +300,11 @@ const statements: readonly {
         return;
       }
 
-      animate(panel, { scale: 0.995 });
+      // Two pixels are too few to show a curve, so this is one step.
+      panel.style.transform = "scale(0.995)";
 
       return () => {
-        animate(panel, { scale: 1 });
+        panel.style.transform = "";
       };
     });
   };

@@ -1,10 +1,15 @@
 /** A smaller scroll step keeps the header as it is. */
 const MIN_STEP_PX = 10;
 
+/** From here down, the bar of a dark page covers what scrolls under it. */
+const SCROLLED_PX = 20;
+
+/** Smaller screens have a header that scrolls away with the page. */
+const STICKY = "(min-width: 1024px)";
+
 /**
  * Moves the header away while the reader scrolls down, and brings it back when they scroll up.
- * It stays while the reader moves through it with the keyboard. The styles only use this on wide
- * screens. `onHide` runs when the header leaves.
+ * It stays while the reader moves through it with the keyboard. `onHide` runs when the header leaves.
  */
 export const wireHeaderVisibility = (
   header: HTMLElement,
@@ -21,22 +26,48 @@ export const wireHeaderVisibility = (
   const isInUse = (): boolean =>
     header.querySelector(":focus-visible") !== null;
 
-  globalThis.addEventListener(
-    "scroll",
-    () => {
-      const step = globalThis.scrollY - last;
+  const markScrolled = (): void => {
+    root.toggleAttribute("data-header-scrolled", last > SCROLLED_PX);
+  };
 
+  const followDown = (step: number): void => {
+    if (step > MIN_STEP_PX && !isInUse()) {
+      setHidden(true);
+      onHide();
+    }
+  };
+
+  const onScroll = (): void => {
+    const step = globalThis.scrollY - last;
+
+    last = globalThis.scrollY;
+    markScrolled();
+
+    if (last <= 0 || step < -MIN_STEP_PX) {
+      setHidden(false);
+    } else {
+      followDown(step);
+    }
+  };
+
+  const sticky = globalThis.matchMedia(STICKY);
+
+  /** Where the header doesn't stay on screen, a scroll costs nothing. */
+  const listen = (): void => {
+    globalThis.removeEventListener("scroll", onScroll);
+
+    if (sticky.matches) {
       last = globalThis.scrollY;
+      markScrolled();
+      globalThis.addEventListener("scroll", onScroll, {
+        passive: true,
+        signal,
+      });
+    }
+  };
 
-      if (last <= 0 || step < -MIN_STEP_PX) {
-        setHidden(false);
-      } else if (step > MIN_STEP_PX && !isInUse()) {
-        setHidden(true);
-        onHide();
-      }
-    },
-    { passive: true, signal }
-  );
+  listen();
+  sticky.addEventListener("change", listen, { signal });
 
   header.addEventListener(
     "focusin",

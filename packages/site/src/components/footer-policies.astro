@@ -30,11 +30,9 @@ const { class: className } = Astro.props;
     )}
   >
     Policies
-    <Icon
-      name="chevronDown"
-      size={12}
-      class="transition-[rotate] duration-150 group-[[open]:not([data-closing])]:rotate-180 motion-reduce:transition-none"
-    />
+    <span class="transition-transform duration-150 group-[[open]:not([data-closing])]:[transform:rotate(180deg)] motion-reduce:transition-none">
+      <Icon name="chevronDown" size={12} />
+    </span>
   </summary>
   <div class="bg-card shadow-card absolute right-0 bottom-full left-auto z-10 mb-2 w-[216px] overflow-hidden rounded-[8px] max-lg:right-auto max-md:-left-2">
     <ul class="p-1">

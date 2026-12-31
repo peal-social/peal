@@ -1,6 +1,7 @@
 ---
 /** The labels come from `packages/app/src/app/AuditCopy.ts`. Owners do all of these. */
 const entries = [
+  ["Account connected", "", "Rosa Vidal", "Jan 12, 10:19"],
   ["API key created", "", "Marcus Bell", "Jan 12, 10:04"],
   [
     "Ad account connected",
@@ -17,7 +18,7 @@ const entries = [
 const filters = ["Everything", "Ads", "Connections", "API keys", "Sign-in"];
 ---
 
-<!-- The height is set, because the first entry arrives after the others. -->
+<!-- The first entry arrives after the others, and pushes the last one out of the panel. -->
 <div class="art-panel absolute top-7 left-7 h-[354px] w-[520px] overflow-hidden">
   <p class="flex h-12 items-center px-4 text-[13px] font-medium">Audit log</p>
   <div class="flex h-9 items-center gap-1.5 border-t border-[#2e2e33] bg-[#18181b] px-4 text-[10px] text-[#a1a1aa]">

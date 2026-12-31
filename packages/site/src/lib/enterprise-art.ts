@@ -1,5 +1,5 @@
 import type { AnimationOptions, DOMKeyframesDefinition } from "motion";
-import { animate, inView } from "motion";
+import { cancelFrame, delay, frame, inView } from "motion";
 
 import { play, prefersStill } from "./motion.ts";
 
@@ -96,17 +96,74 @@ const moves: ReadonlyMap<string, Move> = new Map([
 const seconds = (value: string | undefined): number =>
   Number(value ?? 0) / 1000;
 
-/** Writes a line out one letter at a time. */
-const type = (element: HTMLElement): void => {
-  const text = element.textContent;
+/**
+ * Calls `draw` on every frame with the time that passed, from 0 to 1. For numbers and letters,
+ * which the browser can't animate by itself. Returns a function that stops it.
+ */
+export const overTime = (
+  duration: number,
+  draw: (progress: number) => void,
+  wait = 0
+): (() => void) => {
+  let start: number | undefined;
 
-  animate(0, text.length, {
-    duration: text.length * 0.016,
-    ease: "linear",
-    onUpdate: (length) => {
-      element.textContent = text.slice(0, Math.ceil(length));
-    },
-  });
+  const tick = ({ timestamp }: { readonly timestamp: number }): void => {
+    start ??= timestamp + wait * 1000;
+
+    const progress = Math.min(1, (timestamp - start) / (duration * 1000));
+
+    draw(Math.max(0, progress));
+
+    if (progress === 1) {
+      cancelFrame(tick);
+    }
+  };
+
+  frame.update(tick, true);
+
+  return () => {
+    cancelFrame(tick);
+  };
+};
+
+/** Lines that are being written, with the function that stops each one. */
+const writing = new WeakMap<HTMLElement, () => void>();
+
+/** Writes a line out one letter at a time. */
+const type = (line: HTMLElement): void => {
+  const { type: text = "" } = line.dataset;
+
+  writing.get(line)?.();
+  writing.set(
+    line,
+    overTime(text.length * 0.016, (progress) => {
+      line.textContent = text.slice(0, Math.ceil(text.length * progress));
+    })
+  );
+};
+
+/** Changes a line at `data-at`, and again every `data-every`, to each text in `data-says`. */
+const say = (line: HTMLElement): void => {
+  const { at, every, says = "" } = line.dataset;
+
+  for (const [index, text] of says.split("|").entries()) {
+    delay(
+      () => {
+        line.textContent = text;
+        play(
+          line,
+          {
+            textShadow: [
+              "0 0 18px rgb(255 255 255 / 1)",
+              "0 0 18px rgb(255 255 255 / 0)",
+            ],
+          },
+          { duration: 0.7, ease: "easeOut" }
+        );
+      },
+      seconds(at) + index * seconds(every)
+    );
+  }
 };
 
 /** `data-at` is when a part starts, and `data-for` how long it takes if not the usual time. */
@@ -125,22 +182,52 @@ const wakePart = (part: HTMLElement): void => {
   });
 };
 
+const partsOf = (picture: HTMLElement, name: string): NodeListOf<HTMLElement> =>
+  picture.querySelectorAll<HTMLElement>(`[data-${name}]`);
+
 /** Only runs when motion is allowed. */
 const wake = (picture: HTMLElement): void => {
   picture.dataset["art"] = "playing";
 
-  for (const part of picture.querySelectorAll<HTMLElement>("[data-wake]")) {
+  for (const part of partsOf(picture, "wake")) {
     wakePart(part);
   }
 
-  for (const line of picture.querySelectorAll<HTMLElement>("[data-type]")) {
+  for (const line of partsOf(picture, "type")) {
     type(line);
+  }
+
+  for (const line of partsOf(picture, "says")) {
+    say(line);
   }
 };
 
+/** Plays a picture from the start, also when it's playing already. */
+export const replayPicture = (picture: HTMLElement): void => {
+  if (!prefersStill()) {
+    wake(picture);
+  }
+};
+
+const wakeOnView = (picture: HTMLElement): void => {
+  const wakeOnce = (): void => {
+    if (picture.dataset["art"] === "ready") {
+      wake(picture);
+    }
+  };
+
+  picture.dataset["art"] = "ready";
+  inView(picture, wakeOnce, { amount: 0.5 });
+  picture.addEventListener("pointerdown", ({ pointerType }) => {
+    if (pointerType !== "mouse") {
+      wakeOnce();
+    }
+  });
+};
+
 /**
- * Turns the pictures gray, and lights each one once, when half of it is in view. They are drawn
- * lit, so they stay lit without a script or without motion.
+ * Turns the pictures gray, and lights each one once, when half of it is in view or it is tapped.
+ * They are drawn lit, so they stay lit without a script or without motion.
  */
 export const wakePictures = (): void => {
   if (prefersStill()) {
@@ -148,13 +235,22 @@ export const wakePictures = (): void => {
   }
 
   for (const picture of document.querySelectorAll<HTMLElement>("[data-art]")) {
-    picture.dataset["art"] = "ready";
-    inView(
-      picture,
-      () => {
-        wake(picture);
-      },
-      { amount: 0.5 }
-    );
+    wakeOnView(picture);
+  }
+};
+
+/** An animation that never ends only runs while it can be seen. */
+export const pauseOffScreen = (): void => {
+  for (const element of document.querySelectorAll<HTMLElement>(
+    "[data-ambient]"
+  )) {
+    element.style.animationPlayState = "paused";
+    inView(element, () => {
+      element.style.animationPlayState = "running";
+
+      return () => {
+        element.style.animationPlayState = "paused";
+      };
+    });
   }
 };

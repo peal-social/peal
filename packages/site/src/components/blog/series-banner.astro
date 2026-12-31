@@ -21,17 +21,13 @@ const partNumber =
 ---
 
 <details class="group bg-card shadow-card rounded-[8px] text-[14px] leading-[21px]">
-  <summary
-    class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden"
-  >
+  <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
     <span class="text-foreground min-w-0 font-medium">{title}</span>
     <span class="text-faint flex shrink-0 items-center gap-2">
       Part {String(partNumber)} of {String(orderedEntries.length)}
-      <Icon
-        name="chevronDown"
-        size={15}
-        class="transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
-      />
+      <span class="transition-transform duration-150 group-open:[transform:rotate(180deg)] motion-reduce:transition-none">
+        <Icon name="chevronDown" size={15} />
+      </span>
     </span>
   </summary>
   <nav aria-label={`${title} series`} class="border-border border-t px-4 py-3">

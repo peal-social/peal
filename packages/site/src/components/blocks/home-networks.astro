@@ -145,7 +145,7 @@ const networks: readonly Network[] = [
 </style>
 
 <script>
-  import { animate, hover, inView } from "motion";
+  import { hover, inView } from "motion";
 
   import { play, prefersStill } from "../../lib/motion";
 
@@ -191,7 +191,7 @@ const networks: readonly Network[] = [
     strip.dataset["moving"] = "";
 
     // The track holds the row twice, so half its width is one full turn.
-    const moving = animate(
+    const moving = play(
       track,
       { transform: ["translateX(0%)", "translateX(-50%)"] },
       {
@@ -201,15 +201,31 @@ const networks: readonly Network[] = [
       }
     );
 
-    hover(strip, () => {
-      moving.pause();
+    let onScreen = true;
+
+    const sync = (): void => {
+      const method = onScreen && !strip.matches(":hover") ? "play" : "pause";
+
+      moving[method]();
+    };
+
+    const stopHover = hover(strip, () => {
+      sync();
+
+      return sync;
+    });
+
+    const stopWatching = inView(strip, () => {
+      onScreen = true;
+      sync();
 
       return () => {
-        moving.play();
+        onScreen = false;
+        sync();
       };
     });
 
-    /** One touch turns the moving strip into one the reader scrolls. */
+    /** One touch turns the moving strip into one the reader scrolls, for good. */
     const stop = (): void => {
       if (strip.dataset["stopped"] !== undefined) {
         return;
@@ -218,6 +234,8 @@ const networks: readonly Network[] = [
       const moved =
         row.getBoundingClientRect().left - track.getBoundingClientRect().left;
 
+      stopHover();
+      stopWatching();
       moving.cancel();
       delete strip.dataset["moving"];
       strip.dataset["stopped"] = "";
