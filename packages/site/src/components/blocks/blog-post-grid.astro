@@ -91,14 +91,18 @@ const { categories = [], heading = "Recent posts", posts } = Astro.props;
 </SectionFrame>
 
 <script>
-  // On a narrow screen the chosen category can be past the edge of its row.
-  document
-    .querySelector("[data-blog-categories] [aria-current=page]")
-    ?.scrollIntoView({
-      behavior: "instant",
-      block: "nearest",
-      inline: "nearest",
-    });
+  // On a narrow screen the chosen category can be past the edge of its row. Only the row scrolls.
+  const row = document.querySelector("[data-blog-categories]");
+  const chosen = row?.querySelector<HTMLElement>("[aria-current=page]");
+
+  if (row !== null && chosen) {
+    const { right } = chosen.getBoundingClientRect();
+
+    row.scrollLeft = Math.max(
+      0,
+      right - row.getBoundingClientRect().right + 24
+    );
+  }
 
   for (const button of document.querySelectorAll("[data-blog-search]")) {
     button.addEventListener("click", () => {
