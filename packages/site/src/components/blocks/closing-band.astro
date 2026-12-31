@@ -1,0 +1,43 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import ButtonLink from "../primitives/button-link.astro";
+import SectionFrame from "./section-frame.astro";
+import Spine from "./spine.astro";
+
+export interface Props {
+  /** Classes for the band's content, such as its side margins. */
+  class?: string;
+  ctaHref?: string;
+  ctaLabel?: string;
+  lines?: readonly string[];
+  /** The gap above the band. Leave it out when the page draws its own. */
+  spine?: boolean;
+}
+
+const {
+  class: className,
+  ctaHref = "https://app.peal.social/onboarding/welcome",
+  ctaLabel = "Start for free",
+  lines = ["Ready to put your", "agent to work?"],
+  spine = true,
+} = Astro.props;
+---
+
+<!-- Closes every page except the home page, the docs, and the legal pages. -->
+{spine && <Spine wide />}
+<SectionFrame wide>
+  <div class={cn("site-hatch flex flex-col items-start gap-8 px-6 py-16 md:flex-row md:items-end md:justify-between lg:px-16", className)}>
+    <h2 class="text-foreground text-[32px] leading-[36.8px] font-medium tracking-[-0.016em] lg:text-[40px] lg:leading-[46px]">
+      {lines.map((line, index) => (
+        <>
+          {index > 0 && " "}
+          <span class="block">{line}</span>
+        </>
+      ))}
+    </h2>
+    <ButtonLink href={ctaHref} data-analytics-placement="closing">
+      {ctaLabel}
+    </ButtonLink>
+  </div>
+</SectionFrame>

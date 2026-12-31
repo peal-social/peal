@@ -1,0 +1,92 @@
+---
+import type { PealIconName } from "@peal/ui/tokens";
+
+import Icon from "../primitives/icon.astro";
+import EnterpriseTile from "./enterprise-tile.astro";
+
+interface Step {
+  readonly box: string;
+  readonly fields: readonly (readonly [string, string])[];
+  readonly icon: PealIconName;
+  readonly lit?: boolean;
+  readonly name: string;
+}
+
+/** The fields of a profile, a connect session, and the account your customer connects. */
+const steps: readonly Step[] = [
+  {
+    box: "top-9 left-7 w-[222px]",
+    fields: [
+      ["externalId", "customer_42"],
+      ["displayName", "Northstar Coffee"],
+    ],
+    icon: "user",
+    name: "Profile",
+  },
+  {
+    box: "top-[228px] left-7 w-[222px]",
+    fields: [
+      ["platform", "linkedin"],
+      ["ttlSeconds", "900"],
+    ],
+    icon: "clock",
+    name: "Connect session",
+  },
+  {
+    box: "top-24 left-[318px] w-[238px]",
+    fields: [
+      ["platform", "linkedin"],
+      ["status", "completed"],
+      ["profile", "customer_42"],
+    ],
+    icon: "link2",
+    lit: true,
+    name: "Their account",
+  },
+];
+
+const wires = [
+  "top-20 left-[250px] h-0.5 w-[41px]",
+  "top-[272px] left-[250px] h-0.5 w-[41px]",
+  "top-20 left-[290px] h-[194px] w-0.5",
+  "top-[150px] left-[290px] h-0.5 w-7",
+];
+---
+
+{wires.map((wire) => (
+  <>
+    <div class={`absolute bg-white/25 ${wire}`}></div>
+    <div class={`art-wire ${wire}`} style="--wait: 0.2s"></div>
+  </>
+))}
+{steps.map(({ box, fields, icon, lit = false, name }) => (
+  <div
+    class:list={["art-panel absolute", box, lit && "art-ring"]}
+    style="--wait: 0.6s"
+  >
+    <p class="flex h-[46px] items-center gap-2.5 px-3.5 text-[13px] font-medium">
+      <EnterpriseTile icon={icon} {...(lit ? { wait: 0.6 } : {})} />
+      {name}
+    </p>
+    {fields.map(([field, value]) => (
+      <p class="flex h-8 items-center justify-between border-t border-[#2e2e33] px-[15px] font-mono text-[10.5px]">
+        {field}
+        <span class="text-[#a1a1aa]">{value}</span>
+      </p>
+    ))}
+  </div>
+))}
+<div class="art-panel absolute top-[324px] left-[330px] flex h-[54px] w-[226px] items-center gap-3 px-3.5">
+  <span
+    class="art-lit relative grid size-[18px] place-items-center rounded-full"
+    style="--wait: 1s"
+  >
+    <Icon name="check" size={10} strokeWidth={2.5} class="relative" />
+  </span>
+  <span>
+    <span class="block text-[12px] leading-4">No Peal login</span>
+    <span class="block text-[11px] leading-[14px] text-[#a1a1aa]">
+      They sign in to the network
+    </span>
+  </span>
+</div>

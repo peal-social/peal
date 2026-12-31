@@ -1,0 +1,85 @@
+---
+import type { BrandLogoId } from "@peal/ui/icons";
+import { brandLogoOf } from "@peal/ui/icons";
+import { formatInteger } from "@peal/ui/marketing";
+
+import BrandLogo from "../primitives/brand-logo.astro";
+import CardCanvas from "./card-canvas.astro";
+
+const posts: readonly {
+  readonly color: string;
+  readonly engagements: number;
+  readonly logo: BrandLogoId;
+  readonly title: string;
+}[] = [
+  {
+    color: "#415eee",
+    engagements: 612,
+    logo: "instagram",
+    title: "Our winter blend is back",
+  },
+  {
+    color: "#9278f5",
+    engagements: 344,
+    logo: "tiktok",
+    title: "Three minutes, no rush",
+  },
+  {
+    color: "#ffca00",
+    engagements: 208,
+    logo: "threads",
+    title: "Roasting day",
+  },
+  {
+    color: "#fb923c",
+    engagements: 120,
+    logo: "bluesky",
+    title: "Meet the farm behind the blend",
+  },
+];
+
+const views = 9640;
+const total = posts.reduce((sum, post) => sum + post.engagements, 0);
+const most = Math.max(...posts.map((post) => post.engagements));
+const [best] = posts;
+---
+
+<CardCanvas
+  width={408}
+  height={429}
+  label={`Results for four posts. ${best?.title ?? ""} on ${brandLogoOf("instagram").name} did best, with ${formatInteger(most)} engagements.`}
+>
+  <div class="absolute inset-x-[47px] top-[70px] text-[13px] leading-[18px] text-[#18181b]">
+    <div class="flex gap-8 border-b border-[#e6e8eb]">
+      <div class="-mb-px border-b-2 border-[#18181b] pb-3">
+        <p class="font-medium">Engagements</p>
+        <p class="mt-1 text-[24px] leading-[30px] tabular-nums">
+          {formatInteger(total)}
+        </p>
+      </div>
+      <div class="pb-3 text-[#71717a]">
+        <p class="font-medium">Video views</p>
+        <p class="mt-1 text-[24px] leading-[30px] tabular-nums">
+          {formatInteger(views)}
+        </p>
+      </div>
+    </div>
+    <div class="mt-5 space-y-[15px]">
+      {posts.map(({ color, engagements, logo, title }) => (
+        <div>
+          <p class="flex items-center gap-2">
+            <BrandLogo logo={logo} size={12} class="text-[#52525b]" />
+            <span class="font-medium">{title}</span>
+            <span class="ml-auto text-[#52525b] tabular-nums">
+              {formatInteger(engagements)}
+            </span>
+          </p>
+          <div
+            class="mt-[7px] h-[10px] rounded-[2px]"
+            style={`width: ${String((engagements / most) * 100)}%; background: ${color}`}
+          ></div>
+        </div>
+      ))}
+    </div>
+  </div>
+</CardCanvas>

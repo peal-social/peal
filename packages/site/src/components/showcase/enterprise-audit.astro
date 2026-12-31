@@ -1,0 +1,53 @@
+---
+/** The labels come from `packages/app/src/app/AuditCopy.ts`. Owners do all of these. */
+const entries = [
+  ["API key created", "", "Marcus Bell", "Jan 12, 10:04"],
+  [
+    "Ad account connected",
+    "Northstar Meta Ads",
+    "Marcus Bell",
+    "Jan 12, 09:41",
+  ],
+  ["Directory sync token rotated", "", "Rosa Vidal", "Jan 11, 16:20"],
+  ["SSO domain verified", "northstar.example", "Rosa Vidal", "Jan 11, 16:02"],
+  ["Connected app removed", "", "Marcus Bell", "Jan 8, 14:37"],
+  ["API key revoked", "", "Marcus Bell", "Jan 8, 14:35"],
+] as const;
+
+const filters = ["Everything", "Ads", "Connections", "API keys", "Sign-in"];
+---
+
+<div class="art-panel absolute top-7 left-7 w-[520px] overflow-hidden">
+  <p class="flex h-12 items-center px-4 text-[13px] font-medium">Audit log</p>
+  <div class="flex h-9 items-center gap-1.5 border-t border-[#2e2e33] bg-[#18181b] px-4 text-[10px] text-[#a1a1aa]">
+    {filters.map((filter, index) => (
+      <span
+        class:list={[
+          "rounded-[5px] px-2 py-1",
+          index === 0 && "bg-[#303036] text-[#f4f4f5]",
+        ]}
+      >
+        {filter}
+      </span>
+    ))}
+  </div>
+  {entries.map(([action, target, actor, time], index) => (
+    <div class="relative grid h-[45px] grid-cols-[1fr_96px_84px] items-center border-t border-[#2e2e33] px-4 text-[11px] leading-[15px]">
+      {index === 0 && (
+        <span class="art-in absolute inset-0 border-l-2 border-[#6c83f3] bg-white/5"></span>
+      )}
+      <span class="relative">
+        <span class="block text-[12px]">{action}</span>
+        {target !== "" && (
+          <span class="block text-[10.5px] leading-[13px] text-[#a1a1aa]">
+            {target}
+          </span>
+        )}
+      </span>
+      <span class="relative text-[#d4d4d8]">{actor}</span>
+      <span class="relative text-right text-[#a1a1aa] tabular-nums">
+        {time}
+      </span>
+    </div>
+  ))}
+</div>

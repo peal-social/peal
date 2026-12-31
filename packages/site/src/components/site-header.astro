@@ -1,17 +1,23 @@
 ---
 import { cn } from "@peal/ui/tokens";
 
-import { legalEntity } from "../lib/legal-entity.ts";
-import type { ProductId } from "../lib/products.ts";
+import { loadPublishedBlogSummaries } from "../lib/site-content.ts";
+import AnnouncementBar from "./announcement-bar.astro";
 import NavLink from "./header/nav-link.astro";
-import type { NavColumn } from "./header/nav-list-panel.astro";
-import NavListPanel from "./header/nav-list-panel.astro";
-import NavProductPanel from "./header/nav-product-panel.astro";
+import NavMenuPanel from "./header/nav-menu-panel.astro";
+import type { NavItem } from "./header/navigation.ts";
+import {
+  demoHref,
+  gitHubHref,
+  logInHref,
+  navLinks,
+  navMenus,
+  signUpHref,
+} from "./header/navigation.ts";
 import PealMark from "./peal-mark.astro";
 import BrandLogo from "./primitives/brand-logo.astro";
 import ButtonLink from "./primitives/button-link.astro";
 import Icon from "./primitives/icon.astro";
-import ProductMark from "./primitives/product-mark.astro";
 
 interface Props {
   currentPath?: string;
@@ -20,176 +26,22 @@ interface Props {
 const { currentPath = "/" } = Astro.props;
 const normalizedPath = currentPath.replace(/\/+$/u, "") || "/";
 
-const signUpHref = "https://app.peal.social/onboarding/welcome";
-const logInHref = "https://app.peal.social/login";
+// The docs keep their header, because their side columns hang from it.
+const isDocs =
+  normalizedPath === "/docs" || normalizedPath.startsWith("/docs/");
 
-type MobileProductItem =
-  | {
-      readonly href: string;
-      readonly label: string;
-      readonly product: ProductId;
-    }
-  | {
-      readonly href: string;
-      readonly icon: "code";
-      readonly label: string;
-    };
+const isWide = normalizedPath === "/" || isDocs;
 
-const mobileProducts: readonly MobileProductItem[] = [
-  { href: "/#publish", label: "Peal Publish", product: "publish" },
-  { href: "/#ads", label: "Peal Ads", product: "ads" },
-  { href: "/#analytics", label: "Peal Analytics", product: "analytics" },
-  { href: "/#agents", label: "Peal Agents", product: "agents" },
-  { href: "/docs/sdk-and-api", icon: "code", label: "API and SDKs" },
-];
+const { summaries } = await loadPublishedBlogSummaries();
+const [latestPost] = summaries;
 
-const solutions: readonly NavColumn[] = [
-  {
-    heading: "Who it's for",
-    items: [
-      {
-        description: "Plan posts together, agents included",
-        href: "/docs/quickstart",
-        icon: "users",
-        label: "Marketing teams",
-      },
-      {
-        description: "Clients approve posts from a link",
-        href: "/docs/guides/review-and-approval",
-        icon: "building2",
-        label: "Agencies",
-      },
-      {
-        description: "Add publishing to your own app",
-        href: "/docs/developers/customer-accounts",
-        icon: "appWindow",
-        label: "Product teams",
-      },
-    ],
-  },
-  {
-    heading: "Where it runs",
-    items: [
-      {
-        description: "We host it, and you can start free",
-        href: "/docs/plans-and-limits",
-        icon: "globe",
-        label: "Peal Cloud",
-      },
-      {
-        description: "Free on your own server",
-        href: "/docs/self-hosting",
-        icon: "server",
-        label: "Self-hosted",
-      },
-    ],
-  },
-  {
-    heading: "Build with it",
-    items: [
-      { href: "/docs/mcp", icon: "bot", label: "MCP server" },
-      {
-        href: "/docs/developers/typescript",
-        icon: { logo: "typescript" },
-        label: "TypeScript",
-      },
-      {
-        href: "/docs/developers/python",
-        icon: { logo: "python" },
-        label: "Python",
-      },
-      { href: "/docs/developers/cli", icon: "terminal", label: "Command line" },
-    ],
-  },
-];
-
-const resources: readonly NavColumn[] = [
-  {
-    heading: "Learn",
-    items: [
-      {
-        description: "Set up Peal and learn how it works",
-        href: "/docs",
-        icon: "bookOpen",
-        label: "Docs",
-      },
-      {
-        description: "Every endpoint, with examples",
-        href: "/docs/api-reference",
-        icon: "code",
-        label: "API reference",
-      },
-      {
-        description: "What each network allows",
-        href: "/docs/platforms",
-        icon: "layers",
-        label: "Platform limits",
-      },
-    ],
-  },
-  {
-    heading: "What's new",
-    items: [
-      {
-        description: "What we shipped, and when",
-        href: "/changelog",
-        icon: "sparkles",
-        label: "Changelog",
-      },
-      {
-        description: "Posts from the team",
-        href: "/blog",
-        icon: "fileText",
-        label: "Blog",
-      },
-    ],
-  },
-  {
-    heading: "Get help",
-    items: [
-      {
-        description: "Ask the team anything",
-        href: `mailto:${legalEntity.email}`,
-        icon: "messageCircle",
-        label: "Chat with us",
-        support: true,
-      },
-      {
-        description: "Suggest an idea or vote on one",
-        external: true,
-        href: "https://github.com/peal-social/peal/discussions",
-        icon: { logo: "github" },
-        label: "Discussions",
-      },
-      {
-        description: "Talk with us and other users",
-        external: true,
-        href: "https://discord.gg/VBZ5pPT9ss",
-        icon: { logo: "discord" },
-        label: "Discord",
-      },
-      {
-        description: "Is Peal up right now?",
-        external: true,
-        href: "https://status.peal.social",
-        icon: "circleCheck",
-        label: "Status",
-      },
-    ],
-  },
-];
-
-const listMenus = [
-  { columns: solutions, id: "solutions", label: "Solutions" },
-  { columns: resources, id: "resources", label: "Resources" },
-] as const;
-
-const hrefsOf = (columns: readonly NavColumn[]): readonly string[] =>
-  columns.flatMap((column) => column.items.map((item) => item.href));
+const menuHrefs = navMenus.flatMap((menu) =>
+  menu.columns.flatMap((column) => column.items.map((item) => item.href))
+);
 
 // The longest matching path wins, so at most one link is marked as the current page.
 const activeHref =
-  ["/pricing", "/docs/sdk-and-api", ...hrefsOf(solutions), ...hrefsOf(resources)]
+  [...menuHrefs, ...navLinks.map((link) => link.href)]
     .filter(
       (href) =>
         href.startsWith("/") &&
@@ -197,262 +49,270 @@ const activeHref =
     )
     .toSorted((left, right) => right.length - left.length)[0] ?? null;
 
-const isActiveIn = (columns: readonly NavColumn[]): boolean =>
-  activeHref !== null && hrefsOf(columns).includes(activeHref);
+// A post opens on its title, without the announcement above it.
+const isPost = /^\/blog\/(?!category\/)[^/]+$/u.test(normalizedPath);
 
-const triggerClass =
-  "text-muted-foreground hover:text-foreground aria-expanded:bg-surface-pill aria-expanded:text-foreground focus-visible:ring-peal-blue-accent inline-flex h-[34px] cursor-pointer items-center gap-1 rounded-full px-3 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none";
+const mobileLinks: readonly NavItem[] = [
+  ...navLinks,
+  { href: logInHref, label: "Log in" },
+];
 
-// Every menu opens in the same place at the same size. The transparent strip above keeps it open
-// while the pointer travels from the trigger to the panel.
-const panelClass =
-  "peal-nav-panel border-border bg-card absolute inset-x-[30px] top-[calc(100%+8px)] z-50 rounded-[16px] border p-3 before:absolute before:inset-x-0 before:-top-[27px] before:h-[27px] before:content-['']";
+// Pointing at one link dims the others.
+const topLinkClass =
+  "text-muted-foreground group-hover/nav:text-faint hover:text-muted-foreground group-has-[[aria-expanded=true]]/nav:text-faint aria-expanded:text-muted-foreground flex cursor-pointer items-center gap-1 px-3 py-1 text-[13px] leading-[19.5px] font-medium whitespace-nowrap transition-colors duration-150";
+
+const mobileHeadingClass =
+  "text-faint pb-2 text-[13px] leading-[20px] font-medium uppercase";
+
+const mobileItemClass =
+  "text-foreground flex w-full cursor-pointer items-center justify-between py-2 text-left text-[24px] leading-[32px] font-medium tracking-normal";
+
+const pillClass =
+  "peal-menu-pill flex h-12 cursor-pointer items-center gap-1.5 rounded-full bg-primary/90 py-3.5 pr-[18px] pl-3.5 text-[16px] leading-[20px] font-medium text-[#fafafa] [&[hidden]]:hidden";
 ---
 
-<header class="peal-site-header border-border bg-background/80 sticky top-0 z-40 h-[70px] border-b backdrop-blur-[20px]">
-  <div class="border-border relative mx-auto flex h-full max-w-[1180px] items-center justify-between gap-5 border-x px-gutter ">
-    <a
-      href="/"
-      class="tap focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background flex shrink-0 items-center gap-1 rounded-full focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none lg:w-[230px]"
-    >
-      <PealMark idPrefix="header" size={20} decorative />
-      <span class="text-foreground text-[20px] leading-none font-medium tracking-[-0.04em]">
-        PEAL
-      </span>
-    </a>
+<header
+  data-hides={isDocs ? undefined : ""}
+  class="peal-site-header relative z-40 lg:sticky lg:top-0"
+>
+<div data-header-body>
+  {!isPost && (
+    <AnnouncementBar
+      href="/docs/agent-quickstart"
+      label="Connect Claude, Cursor, or Codex to Peal"
+    />
+  )}
 
-    <nav
-      aria-label="Primary navigation"
-      data-desktop-mega-nav
-      class="hidden items-center gap-0.5 lg:flex"
+  <!-- Desktop -->
+  <div class="border-rail bg-page relative hidden border-b lg:block">
+    <div
+      class={cn(
+        "max-w-rail mx-auto flex h-14 items-center justify-between",
+        isWide ? "px-8" : "px-16"
+      )}
     >
-      <div data-nav-group="product">
-        <button
-          type="button"
-          data-nav-trigger="product"
-          data-slot="button"
-          aria-expanded="false"
-          aria-controls="nav-panel-product"
-          class={triggerClass}
+      <div class="flex h-full items-center gap-3">
+        <a href="/" data-site-home aria-label="Peal home" class="tap flex">
+          <PealMark size={15} decorative />
+        </a>
+
+        <nav
+          aria-label="Primary navigation"
+          data-desktop-mega-nav
+          class="group/nav flex h-full items-center"
         >
-          Product
-          <Icon
-            name="chevronDown"
-            size={14}
-            class="transition-transform duration-200 [[aria-expanded='true']_&]:rotate-180"
-          />
-        </button>
-        <div
-          id="nav-panel-product"
-          data-nav-panel="product"
-          data-open="false"
-          hidden
-          class={panelClass}
-        >
-          <NavProductPanel />
-        </div>
+          {navMenus.map((menu) => (
+            <div data-nav-group={menu.id} class="flex h-full items-center">
+              <button
+                type="button"
+                data-nav-trigger={menu.id}
+                aria-expanded="false"
+                aria-controls={`nav-panel-${menu.id}`}
+                class={topLinkClass}
+              >
+                {menu.label}
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 10 10"
+                  width="10"
+                  height="10"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  class="mt-[3.2px] shrink-0 transition-transform duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] [[aria-expanded='true']_&]:rotate-180"
+                >
+                  <path d="M1.75 3.5 5 6.5l3.25-3"></path>
+                </svg>
+              </button>
+              <div
+                id={`nav-panel-${menu.id}`}
+                data-nav-panel={menu.id}
+                data-open="false"
+                hidden
+                class="peal-nav-panel bg-card absolute inset-x-0 top-[calc(100%+1px)] z-50 overflow-hidden"
+              >
+                <NavMenuPanel
+                  columns={menu.columns}
+                  activeHref={activeHref}
+                  post={menu.id === "resources" ? latestPost : undefined}
+                />
+              </div>
+            </div>
+          ))}
+
+          {navLinks.map((link) => (
+            <NavLink item={link} activeHref={activeHref} class={topLinkClass} />
+          ))}
+        </nav>
       </div>
 
-      {listMenus.map((menu) => (
-        <div data-nav-group={menu.id}>
-          <button
-            type="button"
-            data-nav-trigger={menu.id}
-            data-slot="button"
-            aria-expanded="false"
-            aria-controls={`nav-panel-${menu.id}`}
-            class={cn(triggerClass, isActiveIn(menu.columns) && "text-foreground")}
-          >
-            {menu.label}
-            <Icon
-              name="chevronDown"
-              size={14}
-              class="transition-transform duration-200 [[aria-expanded='true']_&]:rotate-180"
-            />
-          </button>
-          <div
-            id={`nav-panel-${menu.id}`}
-            data-nav-panel={menu.id}
-            data-open="false"
-            hidden
-            class={panelClass}
-          >
-            <NavListPanel columns={menu.columns} activeHref={activeHref} />
-          </div>
-        </div>
-      ))}
-
-      <a
-        href="/pricing"
-        aria-current={activeHref === "/pricing" ? "page" : undefined}
-        class={cn(triggerClass, activeHref === "/pricing" && "text-foreground")}
-      >
-        Pricing
-      </a>
-    </nav>
-
-    <div class="hidden items-center justify-end gap-2 lg:flex lg:w-[230px]">
-      <ButtonLink
-        href={logInHref}
-        variant="secondary"
-        size="sm"
-        data-analytics-placement="header"
-        class="text-[15px]"
-      >
-        Log in
-      </ButtonLink>
-      <ButtonLink
-        href={signUpHref}
-        variant="primary"
-        size="sm"
-        data-analytics-placement="header"
-        class="text-[15px]"
-      >
-        Start for free
-      </ButtonLink>
-    </div>
-
-    <!-- Mobile Controls -->
-    <div class="group/mobile -mr-2.5 flex items-center gap-1.5 lg:hidden">
-      <ButtonLink
-        href={signUpHref}
-        variant="primary"
-        size="sm"
-        data-analytics-placement="header"
-        class="text-[15px] group-has-[[data-mobile-menu][open]]/mobile:invisible"
-      >
-        Start for free
-      </ButtonLink>
-
-      <details data-mobile-menu class="peal-mobile-menu static">
-        <summary
-          data-slot="icon-button"
-          aria-label="Toggle navigation menu"
-          aria-expanded="false"
-          aria-controls="mobile-nav-drawer"
-          class="text-foreground-soft focus-visible:ring-peal-blue-accent inline-flex size-[44px] cursor-pointer list-none items-center justify-center rounded-full transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] focus-visible:ring-2 focus-visible:outline-none [&::-webkit-details-marker]:hidden"
+      <div class="flex items-center gap-3">
+        <a
+          href={gitHubHref}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-foreground hover:bg-surface-pill flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[13px] leading-[20px] font-medium transition-colors duration-150"
         >
-          <span
+          <BrandLogo logo="github" size={15} class="text-muted-foreground" />
+          GitHub
+        </a>
+        <ButtonLink
+          href={demoHref}
+          external
+          variant="secondary"
+          size="sm"
+          data-analytics-placement="header"
+        >
+          See demo
+        </ButtonLink>
+        <ButtonLink
+          href={signUpHref}
+          size="sm"
+          data-analytics-placement="header"
+        >
+          Start for free
+        </ButtonLink>
+      </div>
+    </div>
+  </div>
+
+  </div>
+
+  <!-- Mobile -->
+  <div class="border-rail bg-page flex h-[65px] items-center justify-between border-b px-4 lg:hidden">
+    <a href="/" aria-label="Peal home" class="tap flex">
+      <PealMark idPrefix="mobile" size={15} decorative />
+    </a>
+
+    <div class="flex items-center gap-3">
+      <ButtonLink href={signUpHref} size="sm" data-analytics-placement="header">
+        Start for free
+      </ButtonLink>
+
+      <details data-mobile-menu class="-mr-2">
+        <summary
+          aria-label="Open menu"
+          aria-expanded="false"
+          aria-controls="mobile-menu-sheet"
+          class="tap bg-card hover:bg-surface-subtle active:bg-rail text-foreground shadow-button transition-colors duration-150 flex size-8 cursor-pointer list-none items-center justify-center rounded-[6px] [&::-webkit-details-marker]:hidden"
+        >
+          <svg
             aria-hidden="true"
-            class="peal-hamburger relative block h-[11px] w-[16px]"
+            viewBox="0 0 20 20"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
           >
-            <span class="peal-hamburger-bar peal-hamburger-top bg-foreground-soft"></span>
-            <span class="peal-hamburger-bar peal-hamburger-bottom bg-foreground-soft"></span>
-          </span>
+            <path d="M3.125 5h13.75M3.125 10h13.75M3.125 15h13.75"></path>
+          </svg>
         </summary>
 
         <div
-          id="mobile-nav-drawer"
-          data-mobile-drawer
-          class="peal-mobile-drawer border-border bg-background absolute inset-x-0 top-full z-50 flex h-[calc(100dvh-69px)] flex-col justify-between overflow-y-auto border-b px-gutter pt-4 pb-6"
+          id="mobile-menu-sheet"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu"
+          tabindex="-1"
+          data-mobile-sheet
+          class="fixed inset-0 z-50 overflow-hidden overscroll-contain outline-none"
         >
-          <nav aria-label="Mobile navigation" class="divide-border divide-y">
-            <details open class="group">
-              <summary class="text-muted-foreground hover:text-foreground group-open:text-foreground focus-visible:ring-peal-blue-accent flex min-h-[52px] cursor-pointer list-none items-center justify-between rounded-sm text-[22px] leading-[1.2] font-medium tracking-[-0.03em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
-                Product
-                <Icon
-                  name="chevronDown"
-                  size={18}
-                  class="transition-transform duration-200 group-open:rotate-180"
-                />
-              </summary>
-              <ul class="grid grid-cols-1 gap-1 pb-4">
-                {mobileProducts.map((item) => (
+          <nav
+            aria-label="Mobile navigation"
+            data-mobile-scroll
+            class="bg-card relative flex h-full flex-col [justify-content:safe_center] overflow-x-hidden overflow-y-auto px-6 pt-6 pb-24"
+          >
+            <div data-mobile-level="root">
+              <p class={cn(mobileHeadingClass, "pt-3.5")}>Menu</p>
+              <ul>
+                {navMenus.map((menu) => (
                   <li>
-                    <a
-                      href={item.href}
-                      aria-current={activeHref === item.href ? "page" : undefined}
-                      data-slot="sidebar-link"
-                      class="text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent -mx-2 flex min-h-[46px] items-center gap-3 rounded-[10px] px-2 text-[16px] font-medium tracking-[-0.02em] focus-visible:ring-2 focus-visible:outline-none"
+                    <button
+                      type="button"
+                      data-mobile-open={menu.id}
+                      class={mobileItemClass}
                     >
-                      {"product" in item ? (
-                        <ProductMark product={item.product} />
-                      ) : (
-                        <span
-                          aria-hidden="true"
-                          class="border-border bg-surface-subtle text-foreground inline-flex size-[26px] shrink-0 items-center justify-center rounded-[7px] border"
-                        >
-                          <Icon name={item.icon} size={14} strokeWidth={2.25} />
-                        </span>
-                      )}
-                      {item.label}
-                    </a>
+                      {menu.label}
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 15 15"
+                        width="15"
+                        height="15"
+                        fill="currentColor"
+                        class="text-muted-foreground shrink-0"
+                      >
+                        <path d="M5 4.4v6.2a.6.6 0 0 0 1 .46l3.7-3.1a.6.6 0 0 0 0-.92L6 3.94a.6.6 0 0 0-1 .46Z"></path>
+                      </svg>
+                    </button>
+                  </li>
+                ))}
+                {mobileLinks.map((link) => (
+                  <li>
+                    <NavLink
+                      item={link}
+                      activeHref={activeHref}
+                      class={mobileItemClass}
+                    />
                   </li>
                 ))}
               </ul>
-            </details>
+            </div>
 
-            {listMenus.map((menu) => (
-              <details class="group">
-                <summary class="text-muted-foreground hover:text-foreground group-open:text-foreground focus-visible:ring-peal-blue-accent flex min-h-[52px] cursor-pointer list-none items-center justify-between rounded-sm text-[22px] leading-[1.2] font-medium tracking-[-0.03em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
-                  {menu.label}
-                  <Icon
-                    name="chevronDown"
-                    size={18}
-                    class="transition-transform duration-200 group-open:rotate-180"
-                  />
-                </summary>
-                <div class="space-y-4 pb-5">
-                  {menu.columns.map((column) => (
-                    <div>
-                      <p class="text-muted-foreground pb-1 text-[13px] leading-none tracking-[-0.01em]">
-                        {column.heading}
-                      </p>
-                      <ul>
-                        {column.items.map((item) => (
-                          <li>
-                            <NavLink
-                              item={item}
-                              activeHref={activeHref}
-                              class="text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent -mx-2 flex min-h-[46px] items-center gap-3 rounded-[10px] px-2 text-[16px] font-medium tracking-[-0.02em] focus-visible:ring-2 focus-visible:outline-none"
-                            >
-                              <span class="text-muted-foreground inline-flex w-[26px] justify-center">
-                                {typeof item.icon === "string" ? (
-                                  <Icon name={item.icon} size={17} />
-                                ) : (
-                                  <BrandLogo logo={item.icon.logo} size={17} />
-                                )}
-                              </span>
-                              {item.label}
-                            </NavLink>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              </details>
+            {navMenus.map((menu) => (
+              <div data-mobile-level={menu.id} hidden>
+                {menu.columns.map((column) => (
+                  <section class="[&+&]:border-border [&+&]:mt-6 [&+&]:border-t">
+                    <h2
+                      class={cn(
+                        mobileHeadingClass,
+                        "pt-3.5 [section+section_&]:pt-5"
+                      )}
+                    >
+                      {column.heading}
+                    </h2>
+                    <ul>
+                      {column.items.map((item) => (
+                        <li>
+                          <NavLink
+                            item={item}
+                            activeHref={activeHref}
+                            class={mobileItemClass}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
             ))}
-
-            <a
-              href="/pricing"
-              data-slot="sidebar-link"
-              aria-current={activeHref === "/pricing" ? "page" : undefined}
-              class="text-muted-foreground hover:text-foreground aria-[current]:text-foreground focus-visible:ring-peal-blue-accent flex min-h-[52px] items-center rounded-sm text-[22px] leading-[1.2] font-medium tracking-[-0.03em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
-            >
-              Pricing
-            </a>
           </nav>
 
-          <div class="border-border mt-6 grid grid-cols-2 gap-2.5 border-t pt-5">
-            <ButtonLink
-              href={logInHref}
-              variant="secondary"
-              size="md"
-              data-analytics-placement="header"
-              class="w-full"
-            >
-              Log in
-            </ButtonLink>
-            <ButtonLink
-              href={signUpHref}
-              variant="primary"
-              size="md"
-              data-analytics-placement="header"
-              class="w-full"
-            >
-              Start for free
-            </ButtonLink>
+          <div data-mobile-pills class="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center gap-2 px-4 [&>button]:pointer-events-auto">
+            <button type="button" data-mobile-back hidden class={pillClass}>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                width="20"
+                height="20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class="text-[#a1a1aa]"
+              >
+                <path d="M6.5 11.5 3.5 8.5l3-3"></path>
+                <path d="M3.5 8.5h9.75a3 3 0 0 1 0 6H10"></path>
+              </svg>
+              Back
+            </button>
+            <button type="button" data-mobile-close class={pillClass}>
+              <Icon name="x" size={20} class="text-[#a1a1aa]" />
+              Close
+            </button>
           </div>
         </div>
       </details>
@@ -460,99 +320,89 @@ const panelClass =
   </div>
 </header>
 
-<style>
-  .peal-nav-panel {
-    box-shadow: 0 24px 64px rgb(0 0 0 / 0.14);
+<style is:global>
+  /* What the sticky header covers. It scrolls away on small screens. */
+  :root {
+    --site-header-height: 0px;
+    --site-header-offset: var(--site-header-height);
   }
 
-  :global(.dark) .peal-nav-panel {
-    box-shadow: 0 24px 64px rgb(0 0 0 / 0.65);
-  }
-
-  .peal-nav-panel[data-open="true"] {
-    animation: peal-nav-panel-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-  .peal-hamburger-bar {
-    position: absolute;
-    right: 0;
-    display: block;
-    height: 2px;
-    border-radius: 999px;
-    transition:
-      top 200ms cubic-bezier(0.22, 1, 0.36, 1),
-      bottom 200ms cubic-bezier(0.22, 1, 0.36, 1),
-      width 200ms cubic-bezier(0.22, 1, 0.36, 1),
-      transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  .peal-hamburger-top {
-    top: 0;
-    width: 16px;
-  }
-
-  .peal-hamburger-bottom {
-    bottom: 0;
-    width: 13px;
-  }
-
-  .peal-mobile-menu[open] .peal-hamburger-top {
-    top: 4.5px;
-    width: 16px;
-    transform: rotate(45deg);
-  }
-
-  .peal-mobile-menu[open] .peal-hamburger-bottom {
-    bottom: 4.5px;
-    width: 16px;
-    transform: rotate(-45deg);
-  }
-
-  .peal-mobile-menu[open] .peal-mobile-drawer {
-    animation: peal-drawer-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-
-  @keyframes peal-nav-panel-in {
-    from {
-      opacity: 0;
-      transform: translateY(-4px);
+  @media (min-width: 1024px) {
+    :root {
+      --site-header-height: 105px;
     }
 
-    to {
-      opacity: 1;
-      transform: translateY(0);
+    :root[data-announcement="dismissed"],
+    :root:not(:has([data-announcement])) {
+      --site-header-height: 57px;
     }
   }
 
-  @keyframes peal-drawer-in {
-    from {
-      opacity: 0;
-      transform: translateY(-6px);
+  @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
+    [data-hides] > [data-header-body] {
+      transition:
+        opacity 150ms cubic-bezier(0.4, 0, 0.2, 1),
+        translate 150ms cubic-bezier(0.4, 0, 0.2, 1);
     }
 
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  }
+    :root[data-header-hidden]:has([data-hides]) {
+      /* Where a sticky row rests while the header is away. */
+      --site-header-offset: 0px;
 
-  @media (prefers-reduced-motion: reduce) {
-    .peal-nav-panel[data-open="true"],
-    .peal-mobile-menu[open] .peal-mobile-drawer {
-      animation: none;
-    }
+      [data-hides] {
+        pointer-events: none;
+      }
 
-    .peal-hamburger-bar {
-      transition: none;
+      [data-header-body] {
+        opacity: 0;
+        translate: 0 -100%;
+      }
     }
   }
 </style>
 
+<style>
+  .peal-nav-panel {
+    box-shadow:
+      0 0 0 1px rgb(0 0 0 / 0.08),
+      0 4px 8px 0 rgb(0 0 0 / 0.08),
+      0 8px 16px 0 rgb(0 0 0 / 0.08);
+  }
+
+  /* The panel's ring must not draw over the line under the bar. */
+  .peal-nav-panel {
+    clip-path: inset(0 -32px -32px);
+  }
+
+  .peal-menu-pill {
+    box-shadow:
+      inset 0 0 0 1px rgb(39 39 42 / 0.6),
+      inset 0 0 0 1.5px rgb(255 255 255 / 0.2),
+      0 16px 32px 0 rgb(9 9 11 / 0.16),
+      0 2px 24px 0 rgb(9 9 11 / 0.08);
+  }
+
+  /* The links of the menu that closes fade out over the one that opens. */
+  .peal-nav-panel[data-leaving] {
+    z-index: 51;
+    background: none;
+    box-shadow: none;
+    pointer-events: none;
+  }
+</style>
+
 <script>
+  import { fadePanel, slidePanel } from "../lib/menu-motion.ts";
+  import { wireHeaderVisibility } from "../lib/header-visibility.ts";
+  import { createMobileSheet } from "../lib/mobile-sheet.ts";
+
   interface MegaNavState {
     activeGroup: string | null;
     closeTimer: number | null;
     openedByHover: boolean;
   }
+
+  const CLOSE_DELAY_MS = 120;
 
   let headerController: AbortController | null = null;
 
@@ -561,20 +411,29 @@ const panelClass =
       return false;
     }
 
-    if (el.closest("details:not([open])") !== null && el.tagName !== "SUMMARY") {
-      return false;
-    }
-
     return el.getClientRects().length > 0;
   };
 
-  const getMenuFocusable = (menu: HTMLDetailsElement): HTMLElement[] => {
-    const selector =
-      "summary, a[href], button:not([disabled]), [tabindex]:not([tabindex='-1'])";
-
-    return [...menu.querySelectorAll<HTMLElement>(selector)].filter(
+  const getMenuFocusable = (menu: HTMLDetailsElement): HTMLElement[] =>
+    [...menu.querySelectorAll<HTMLElement>("a[href], button")].filter(
       isFocusableVisible
     );
+
+  const showPanel = (
+    panel: HTMLElement,
+    from: number,
+    name: string | null
+  ): void => {
+    const isOpen = panel.dataset["navPanel"] === name;
+    const isClosing = name === null && !panel.hidden;
+
+    panel.dataset["open"] = String(isOpen);
+
+    if (isOpen || isClosing) {
+      slidePanel(panel, from, isOpen);
+    } else if (!panel.hidden) {
+      fadePanel(panel, from);
+    }
   };
 
   const initSiteHeader = (): void => {
@@ -591,40 +450,57 @@ const panelClass =
     );
 
     let savedOverflow = "";
+    let isLocked = false;
+
+    const sheet = menu === null ? null : createMobileSheet(menu);
 
     const syncMenuState = (): void => {
       if (menu === null) {
         return;
       }
 
-      const summary = menu.querySelector<HTMLElement>("summary");
+      menu
+        .querySelector("summary")
+        ?.setAttribute("aria-expanded", String(menu.open));
 
-      if (summary !== null) {
-        summary.setAttribute("aria-expanded", menu.open ? "true" : "false");
+      if (menu.open === isLocked) {
+        return;
       }
+
+      isLocked = menu.open;
 
       if (menu.open) {
         savedOverflow = document.body.style.overflow;
         document.body.style.overflow = "hidden";
+        sheet?.open();
       } else {
         document.body.style.overflow = savedOverflow;
+        sheet?.reset();
       }
     };
 
     const closeMobileMenu = (restoreFocus: boolean): void => {
-      if (menu === null || !menu.open) {
+      if (!menu?.open) {
         return;
       }
 
-      menu.open = false;
-      syncMenuState();
+      sheet?.close(() => {
+        menu.open = false;
+        syncMenuState();
 
-      if (restoreFocus) {
-        menu.querySelector<HTMLElement>("summary")?.focus();
-      }
+        if (restoreFocus) {
+          menu.querySelector<HTMLElement>("summary")?.focus();
+        }
+      });
     };
 
-    // Desktop Dub-style hover + click + keyboard mega menu controller
+    const header = document.querySelector<HTMLElement>("[data-hides]");
+
+    if (header !== null) {
+      wireHeaderVisibility(header, signal);
+    }
+
+    // Desktop menus open on hover, click, and the arrow keys.
     if (desktopNav !== null) {
       const groups = [
         ...desktopNav.querySelectorAll<HTMLElement>("[data-nav-group]"),
@@ -652,27 +528,32 @@ const panelClass =
       signal.addEventListener("abort", clearCloseTimer, { once: true });
 
       const setOpenGroup = (name: string | null): void => {
+        if (navState.activeGroup === name) {
+          return;
+        }
+
+        const visible = desktopNav.querySelector<HTMLElement>(
+          "[data-nav-panel]:not([hidden], [data-leaving])"
+        );
+
+        const from = visible?.getBoundingClientRect().height ?? 0;
+
         navState.activeGroup = name;
         navState.openedByHover = false;
 
-        for (const group of groups) {
-          const groupName = group.dataset["navGroup"] ?? "";
-          const isOpen = groupName === name;
-
-          const trigger = group.querySelector<HTMLButtonElement>(
-            "[data-nav-trigger]"
+        for (const trigger of desktopNav.querySelectorAll<HTMLElement>(
+          "[data-nav-trigger]"
+        )) {
+          trigger.setAttribute(
+            "aria-expanded",
+            String(trigger.dataset["navTrigger"] === name)
           );
+        }
 
-          const panel = group.querySelector<HTMLElement>("[data-nav-panel]");
-
-          if (trigger !== null) {
-            trigger.setAttribute("aria-expanded", isOpen ? "true" : "false");
-          }
-
-          if (panel !== null) {
-            panel.dataset["open"] = isOpen ? "true" : "false";
-            panel.hidden = !isOpen;
-          }
+        for (const panel of desktopNav.querySelectorAll<HTMLElement>(
+          "[data-nav-panel]"
+        )) {
+          showPanel(panel, from, name);
         }
       };
 
@@ -680,15 +561,14 @@ const panelClass =
         clearCloseTimer();
         navState.closeTimer = window.setTimeout(() => {
           setOpenGroup(null);
-        }, 160);
+        }, CLOSE_DELAY_MS);
       };
 
       const bindGroup = (group: HTMLElement): void => {
         const groupName = group.dataset["navGroup"] ?? "";
 
-        const trigger = group.querySelector<HTMLButtonElement>(
-          "[data-nav-trigger]"
-        );
+        const trigger =
+          group.querySelector<HTMLButtonElement>("[data-nav-trigger]");
 
         const panel = group.querySelector<HTMLElement>("[data-nav-panel]");
 
@@ -726,8 +606,10 @@ const panelClass =
           (event) => {
             if (
               navState.activeGroup === groupName &&
-              !(event.relatedTarget instanceof Node &&
-                group.contains(event.relatedTarget))
+              !(
+                event.relatedTarget instanceof Node &&
+                group.contains(event.relatedTarget)
+              )
             ) {
               setOpenGroup(null);
             }
@@ -851,12 +733,54 @@ const panelClass =
       signal.addEventListener(
         "abort",
         () => {
-          document.body.style.overflow = savedOverflow;
+          if (isLocked) {
+            document.body.style.overflow = savedOverflow;
+          }
         },
         { once: true }
       );
 
       menu.addEventListener("toggle", syncMenuState, { signal });
+
+      menu.querySelector("[data-mobile-close]")?.addEventListener(
+        "click",
+        () => {
+          closeMobileMenu(true);
+        },
+        { signal }
+      );
+
+      let openedFrom: HTMLElement | null = null;
+
+      const openLevel = (opener: HTMLElement): void => {
+        const name = opener.dataset["mobileOpen"] ?? "root";
+        openedFrom = opener;
+        sheet?.show(name);
+        menu
+          .querySelector<HTMLElement>(`[data-mobile-level="${name}"] a`)
+          ?.focus({ preventScroll: true });
+      };
+
+      for (const opener of menu.querySelectorAll<HTMLElement>(
+        "[data-mobile-open]"
+      )) {
+        opener.addEventListener(
+          "click",
+          () => {
+            openLevel(opener);
+          },
+          { signal }
+        );
+      }
+
+      menu.querySelector("[data-mobile-back]")?.addEventListener(
+        "click",
+        () => {
+          sheet?.show("root");
+          openedFrom?.focus();
+        },
+        { signal }
+      );
 
       for (const link of menu.querySelectorAll<HTMLAnchorElement>("a")) {
         link.addEventListener(
@@ -892,14 +816,12 @@ const panelClass =
             const [first] = focusable;
             const last = focusable.at(-1);
             const active = document.activeElement;
+            const isInside = focusable.some((element) => element === active);
 
-            if (event.shiftKey && (active === first || !menu.contains(active))) {
+            if (event.shiftKey && (active === first || !isInside)) {
               event.preventDefault();
               last?.focus();
-            } else if (
-              !event.shiftKey &&
-              (active === last || !menu.contains(active))
-            ) {
+            } else if (!event.shiftKey && (active === last || !isInside)) {
               event.preventDefault();
               first?.focus();
             }

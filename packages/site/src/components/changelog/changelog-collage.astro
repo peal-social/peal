@@ -1,0 +1,92 @@
+---
+import type { PealIconName } from "@peal/ui/tokens";
+
+import Icon from "../primitives/icon.astro";
+
+const sections: readonly { icon: PealIconName; label: string }[] = [
+  { icon: "layoutGrid", label: "Overview" },
+  { icon: "calendar", label: "Publish" },
+  { icon: "image", label: "Media" },
+  { icon: "barChart3", label: "Analytics" },
+  { icon: "trendingUp", label: "Ads" },
+  { icon: "settings", label: "Settings" },
+];
+
+const posts = [
+  { status: "Scheduled", title: "Our winter blend is back." },
+  { status: "In review", title: "Three ways to brew it at home." },
+  { status: "Published", title: "Meet the roastery." },
+  { status: "Draft", title: "New hours for January." },
+] as const;
+---
+
+<!-- The app's Publish page behind a change waiting for approval, seen at an angle. -->
+<div
+  role="img"
+  aria-label="Peal's Publish page, with an ad budget change waiting for approval in front of it"
+  class="collage relative h-full w-full overflow-hidden"
+>
+  <div
+    aria-hidden="true"
+    class="text-muted-foreground absolute top-[96px] left-[24px] h-[420px] w-[860px] origin-top-left text-[14px] leading-[21px] transform-[rotate(-8deg)_skewX(9deg)] md:left-[40px]"
+  >
+    <div class="bg-page shadow-card flex h-full overflow-hidden rounded-[12px]">
+      <div class="border-border w-[168px] shrink-0 border-r p-4">
+        <p class="text-foreground pb-4 font-medium">Northstar Coffee</p>
+        <ul class="flex flex-col gap-3">
+          {sections.map(({ icon, label }) => (
+            <li class="flex items-center gap-2">
+              <Icon name={icon} size={15} />
+              {label}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div class="flex-1 p-5">
+        <p class="text-foreground pb-4 text-[16px] font-medium">Publish</p>
+        <ul class="bg-card shadow-card divide-border divide-y rounded-[8px]">
+          {posts.map(({ status, title }) => (
+            <li class="flex justify-between px-4 py-3">
+              <span class="text-foreground">{title}</span>
+              {status}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+
+    <div class="bg-card shadow-window absolute top-[48px] left-[290px] w-[440px] rounded-[12px]">
+      <div class="border-border flex items-center justify-between border-b px-6 py-4">
+        <span class="text-foreground text-[16px] font-medium">
+          Change a daily budget
+        </span>
+        <span class="bg-surface-pill rounded-[6px] px-2 text-[12px]">
+          Pending approval
+        </span>
+      </div>
+      <div class="flex flex-col gap-4 px-6 py-5">
+        <p>Meta Ads · Proposed by an agent</p>
+        <div class="flex gap-10">
+          <p>
+            Daily budget now
+            <span class="text-foreground block text-[24px] leading-[36px] font-medium">
+              $120
+            </span>
+          </p>
+          <p>
+            Daily budget after approval
+            <span class="text-foreground block text-[24px] leading-[36px] font-medium">
+              $140
+            </span>
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .collage {
+    mask-image: linear-gradient(to right, #000 45%, transparent 95%);
+  }
+</style>

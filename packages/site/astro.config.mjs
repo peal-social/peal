@@ -288,11 +288,11 @@ export default defineConfig({
         "Segoe UI",
         "sans-serif",
       ],
-      name: "Geist",
+      name: "Inter",
       provider: fontProviders.fontsource(),
       styles: ["normal"],
       subsets: ["latin"],
-      weights: [400, 500, 600],
+      weights: [400, 500],
     },
     {
       cssVariable: "--font-peal-mono",
@@ -305,7 +305,7 @@ export default defineConfig({
         "Consolas",
         "monospace",
       ],
-      name: "JetBrains Mono",
+      name: "Roboto Mono",
       provider: fontProviders.fontsource(),
       styles: ["normal"],
       subsets: ["latin"],
@@ -315,11 +315,6 @@ export default defineConfig({
   integrations: [
     mdx(),
     sitemap({
-      filter: (page) => {
-        const { pathname } = new URL(page);
-
-        return pathname !== "/dev" && !pathname.startsWith("/dev/");
-      },
       serialize: (item) => ({
         ...item,
         lastmod:

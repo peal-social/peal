@@ -1,0 +1,103 @@
+---
+import type { BrandLogoId } from "@peal/ui/icons";
+import { brandLogoOf } from "@peal/ui/icons";
+import { measureText, platformRules } from "@peal/ui/marketing";
+
+import BrandLogo from "../primitives/brand-logo.astro";
+import Icon from "../primitives/icon.astro";
+import SlideFrame from "./slide-frame.astro";
+
+const accounts: readonly {
+  readonly logo: BrandLogoId;
+  readonly on: boolean;
+}[] = [
+  { logo: "linkedin", on: true },
+  { logo: "x", on: true },
+  { logo: "instagram", on: true },
+  { logo: "facebook", on: false },
+  { logo: "tiktok", on: false },
+  { logo: "youtube", on: false },
+  { logo: "threads", on: true },
+  { logo: "bluesky", on: false },
+];
+
+const postText =
+  "Our winter blend is back. Toasted hazelnut, dark chocolate, and a little smoke. We roasted the first batch on Monday, and it's in all three shops now. Come by before ten and we'll pour you a cup while you choose your beans. Whole or ground, the bag keeps for six weeks once you open it.";
+
+const [{ maximum: textLimit, unit }] = platformRules.x.textLimits;
+const length = measureText(postText, unit);
+---
+
+<SlideFrame
+  windowWidth={620}
+  label={`Peal's composer. A post is going to LinkedIn, X, Instagram, and Threads, and Peal says it's ${String(length - textLimit)} characters too long for X.`}
+>
+  <div class="text-[11px] leading-[16px] text-[#101828]">
+    <div class="flex h-10 items-center border-b border-[#e5e7eb] px-5 text-[13px] font-medium">
+      New post
+    </div>
+    <div class="grid grid-cols-[272px_1fr] gap-5 px-5 pt-4">
+      <div>
+        <p class="font-medium">Post to</p>
+        <div class="mt-1.5 flex flex-wrap gap-1">
+          {accounts.map(({ logo, on }) => (
+            <span
+              class:list={[
+                "inline-flex h-6 items-center gap-1.5 rounded-full border px-2 font-medium",
+                on
+                  ? "border-[#415eee] bg-[#eef1fe] text-[#2840bd]"
+                  : "border-[#e5e7eb] text-[#646c7c]",
+              ]}
+            >
+              <BrandLogo logo={logo} size={10} />
+              {brandLogoOf(logo).name}
+            </span>
+          ))}
+        </div>
+        <p class="mt-4 font-medium">Title</p>
+        <p class="mt-1.5 flex h-8 items-center rounded-[8px] border border-[#e5e7eb] px-2.5">
+          Our winter blend is back
+        </p>
+        <p class="mt-4 font-medium">Post copy</p>
+        <p class="mt-1.5 min-h-[126px] rounded-[8px] border border-[#415eee] px-2.5 py-2 leading-[17px] shadow-[0_0_0_2px_#eef1fe]">
+          {postText}
+        </p>
+        <p class="mt-1.5 text-[10px] text-[#c10007] tabular-nums">
+          {length} / {textLimit} (X)
+        </p>
+        <p class="mt-3 flex h-9 items-center justify-between rounded-[10px] border border-[#e5e7eb] px-3 font-medium">
+          First comment, self-reply, text for X
+          <Icon name="chevronDown" size={11} class="text-[#646c7c]" />
+        </p>
+      </div>
+      <div class="space-y-4">
+        <div class="w-[166px] rounded-[10px] border border-[#fee685] bg-[#fffbeb] p-2.5">
+          <p class="flex items-center gap-1.5 font-medium">
+            <Icon name="triangleAlert" size={12} class="text-[#e17100]" />
+            Fix before scheduling
+          </p>
+          <p class="mt-1 text-[#4a5565]">
+            X: {length - textLimit} characters too long.
+          </p>
+        </div>
+        <div>
+          <p class="text-[13px] font-medium">Preview</p>
+          <div class="mt-2 rounded-[10px] border border-[#e5e7eb] p-3">
+            <div class="flex items-center gap-2">
+              <span class="flex size-6 items-center justify-center rounded-full bg-[#101828] text-[8px] text-white">
+                NC
+              </span>
+              <span class="leading-[14px]">
+                <span class="block font-medium">Northstar Coffee</span>
+                <span class="block text-[9px] text-[#646c7c]">
+                  Tue, Jan 12 · 10:00
+                </span>
+              </span>
+            </div>
+            <p class="mt-2.5 leading-[17px]">{postText}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</SlideFrame>

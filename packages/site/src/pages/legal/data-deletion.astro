@@ -28,39 +28,38 @@ const sections: readonly LegalTocItem[] = [
     data-status-state="loading"
     role="status"
     aria-live="polite"
-    class="border-border bg-surface-subtle not-prose mb-8 block rounded-lg border p-5"
+    class="bg-card shadow-card not-prose mb-8 block rounded-[8px] p-6"
   >
-    <p class="text-peal-blue-accent font-mono text-xs font-medium tracking-wider uppercase">
+    <p class="text-faint text-[14px] leading-[21px] font-medium">
       Deletion Status
     </p>
     <p
       data-deletion-heading
-      class="text-foreground mt-2 text-base font-medium"
+      class="text-foreground font-medium"
     >
       Checking deletion status
     </p>
-    <p class="text-muted-foreground mt-2 text-sm leading-relaxed">
+    <p class="text-muted-foreground text-[14px] leading-[21px]">
       Confirmation code:{" "}
       <code
         data-deletion-code
-        class="border-border bg-background text-foreground rounded border px-1.5 py-0.5 font-mono text-xs"
       ></code>
     </p>
     <p
       data-deletion-timestamps
       hidden
-      class="text-muted-foreground mt-2 font-mono text-xs"
+      class="text-muted-foreground font-mono text-[12px] leading-[18px]"
     ></p>
     <p
       data-deletion-body
-      class="text-muted-foreground mt-2 text-sm leading-relaxed"
+      class="text-muted-foreground text-[14px] leading-[21px]"
     >
       Looking up confirmation code…
     </p>
     <p
       data-deletion-followup
       hidden
-      class="text-muted-foreground mt-2 text-sm leading-relaxed"
+      class="text-muted-foreground text-[14px] leading-[21px]"
     ></p>
   </peal-deletion-status>
 

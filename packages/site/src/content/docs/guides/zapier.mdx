@@ -10,7 +10,7 @@ Connect your Peal workspace to Zapier to trigger workflows from workspace activi
 You can automate:
 
 - **Publishing:** create, update, review, schedule, and cancel posts across LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, and Bluesky. See [Write and schedule posts](/docs/guides/write-and-schedule).
-- **Client reviews:** create no-login review links and track client approvals or change requests. See [Review and approval](/docs/guides/review-and-approval).
+- **Client reviews:** create no-login review links and track how many posts your client has answered. See [Review and approval](/docs/guides/review-and-approval).
 - **Media uploads:** send images, videos, and PDFs from another app into your [media library](/docs/guides/media) before attaching them to a post.
 - **Customer onboarding:** create customer profiles and single-use OAuth connect links for your clients or end users.
 - **Organic analytics:** watch for new organic post performance updates without mixing them with paid results. See [Analytics](/docs/guides/analytics).
@@ -18,7 +18,7 @@ You can automate:
 
 Peal's safety boundaries apply to every Zap. Zapier cannot schedule an unapproved YouTube post, execute paid ad spend without a workspace owner's approval in Peal, register webhooks, or change billing and team settings. See [What always needs a person](/docs/agents/permissions#what-always-needs-a-person).
 
-The official Zapier integration is open source under Apache-2.0 at [github.com/peal-social/peal-zapier](https://github.com/peal-social/peal-zapier). It connects to Peal Cloud (`https://api.peal.social`). If you prefer visual scenarios or self-hosted workflows, Peal also has official integrations for [Make](/docs/developers/make) and [n8n](/docs/developers/n8n).
+The Peal app isn't publicly listed on Zapier yet. The integration is open source under Apache-2.0 at [github.com/peal-social/peal-zapier](https://github.com/peal-social/peal-zapier). It connects to Peal Cloud (`https://api.peal.social`). If you prefer visual scenarios or self-hosted workflows, Peal also has official integrations for [Make](/docs/developers/make) and [n8n](/docs/developers/n8n).
 
 ## Connect your Peal workspace
 
@@ -83,7 +83,7 @@ Steady-state polls return newest-first records with a stable deduplication key s
 | **Create Review Batch**    | Creates a shareable, no-login client review link for 1 to 100 posts, expiring in 1 to 30 days (defaults to 7 days).                                                                                                                                                                                                                                                                                                                                                         |
 | **Create Profile**         | Creates or updates a customer profile by **External Key** (up to 128 characters), with **Display Name** (up to 160 characters), optional IANA **Time Zone**, and up to 50 key-value **Metadata** pairs.                                                                                                                                                                                                                                                                     |
 | **Create Connect Session** | Generates a single-use OAuth connect link for one profile and one platform, redirecting to your HTTPS **Redirect URL**. Expires in 60 to 3,600 seconds (defaults to 900). Requires a workspace **Owner** connection.                                                                                                                                                                                                                                                        |
-| **Propose Ad Change**      | Submits a draft paid ad Change Sheet (`pauseCampaign`, `resumeCampaign`, `updateBudget`, `createPausedCampaign`, `boostOrganicPost`, or `addNegativeKeyword`) with target reference, field, current value, proposed value, rationale, and daily budgets in currency minor units (a positive proposed daily budget is required for `updateBudget`, `resumeCampaign`, and `boostOrganicPost`).                                                                                |
+| **Propose Ad Change**      | Submits a draft paid ad Change Sheet (`pauseCampaign`, `resumeCampaign`, `updateBudget`, `createPausedCampaign`, or `addNegativeKeyword`) with target reference, field, current value, proposed value, rationale, and daily budgets in currency minor units (a positive proposed daily budget is required for `updateBudget` and `resumeCampaign`).                                                                                                                         |
 
 ### Platform-specific options in Create Post
 

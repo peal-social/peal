@@ -482,7 +482,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
               },
             ],
             targetOptions: { platform: "linkedin", visibility: "public" },
-            text: "Shipping Peal V2 on Effect 4.",
+            text: "Shipping Peal on Effect 4.",
           });
           expect(liRes.externalPostId).toBe("urn:li:share:9001");
           expect(liRes.firstCommentId).toBe("comment_li_1");
@@ -520,7 +520,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             credentials: xCreds,
             media: [],
             targetOptions: { platform: "x" },
-            text: "1/ Peal V2 thread kickoff",
+            text: "1/ Peal thread kickoff",
             threadParts: ["2/ Check https://peal.social for flat pricing"],
             xLinkGuardrailApproved: true,
           });
@@ -642,7 +642,7 @@ describe("Phase 4 — 8 Effect-native @distilled.cloud social platform adapters"
             credentials: bskyCreds,
             linkCard: {
               description: "Open-source social & ads control plane",
-              title: "Peal V2",
+              title: "Peal",
               url: "https://peal.social",
             },
             media: [],

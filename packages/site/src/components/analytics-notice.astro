@@ -14,7 +14,7 @@ const googleTagQueue =
   "window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_personalization:'denied',ad_storage:'denied',ad_user_data:'denied',analytics_storage:'denied'});";
 
 const buttonClass =
-  "border-border bg-surface-pill text-foreground hover:bg-accent focus-visible:ring-peal-blue-accent inline-flex h-10 flex-1 cursor-pointer items-center justify-center rounded-full border text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none";
+  "tap bg-card text-foreground shadow-button hover:bg-surface-pill inline-flex h-8 flex-1 cursor-pointer items-center justify-center rounded-[6px] text-[13px] leading-[20px] font-medium transition-colors duration-150";
 ---
 
 <!-- "Decline" and "Accept" look the same on purpose: saying no has to be as easy as saying yes. -->
@@ -26,20 +26,22 @@ const buttonClass =
   role="region"
   aria-label="Analytics"
   tabindex="-1"
-  class="peal-analytics-notice border-border bg-card text-foreground fixed inset-x-3 bottom-3 z-30 rounded-[16px] border p-5 shadow-xl outline-none sm:right-auto sm:bottom-5 sm:left-5 sm:w-[360px]"
+  class="peal-analytics-notice bg-card text-foreground shadow-card fixed inset-x-3 bottom-3 z-30 rounded-[8px] p-3 outline-none sm:right-auto sm:bottom-5 sm:left-5 sm:w-[340px] sm:p-4"
 >
-  <p class="text-[16px] leading-[1.3] font-medium tracking-[-0.02em]">
+  <p class="text-[13px] leading-[20px] font-medium sm:text-[14px] sm:leading-[21px]">
     Can we count your visit?
   </p>
-  <p class="text-muted-foreground mt-2 text-[14px] leading-[1.45] tracking-[-0.01em]">
+  <p class="text-muted-foreground text-[12px] leading-[18px] sm:mt-1 sm:text-[13px] sm:leading-[20px]">
     PostHog and Google Analytics would show us which pages people read. They
     stay off unless you accept, and we never use them for ads.{" "}
     <a
       href="/legal/cookie-policy"
-      class="text-foreground focus-visible:ring-peal-blue-accent rounded-xs underline underline-offset-4 focus-visible:ring-2 focus-visible:outline-none"
-    >Cookie policy</a>
+      class="text-foreground rounded-xs font-medium underline underline-offset-3"
+    >
+      Cookie policy
+    </a>
   </p>
-  <div class="mt-4 flex gap-2">
+  <div class="mt-2 flex gap-2 sm:mt-3">
     <button type="button" data-analytics-choice="declined" class={buttonClass}>
       Decline
     </button>

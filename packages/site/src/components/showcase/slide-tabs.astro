@@ -1,0 +1,21 @@
+---
+export interface Props {
+  selected: "Calendar" | "List" | "Queue";
+}
+
+const { selected } = Astro.props;
+---
+
+<div class="inline-flex rounded-full bg-[#f3f4f6] p-[3px] text-[10px] leading-[14px] font-medium text-[#646c7c]">
+  {(["List", "Calendar", "Queue"] as const).map((tab) => (
+    <span
+      class:list={[
+        "rounded-full px-2.5 py-1",
+        tab === selected &&
+          "bg-white text-[#101828] shadow-[0_1px_3px_rgb(0_0_0/0.12)]",
+      ]}
+    >
+      {tab}
+    </span>
+  ))}
+</div>

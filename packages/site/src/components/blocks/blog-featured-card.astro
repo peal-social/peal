@@ -1,10 +1,9 @@
 ---
-import { initialsOf } from "@peal/ui/tokens";
-
-import type { BlogPostSummary } from "../../layouts/blog-post-layout.astro";
-import { editorialArt } from "../../lib/docs-art.ts";
+import type { BlogPostSummary } from "../../lib/site-content.ts";
 import { formatBlogCategory } from "../../lib/site-content.ts";
-import AsciiArt from "../primitives/ascii-art.astro";
+import AuthorByline from "../blog/author-byline.astro";
+import PostCover from "../blog/post-cover.astro";
+import PostMeta from "../blog/post-meta.astro";
 import SectionFrame from "./section-frame.astro";
 
 export interface Props {
@@ -12,90 +11,25 @@ export interface Props {
 }
 
 const { post } = Astro.props;
-
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
-
-const formattedDate = `${MONTHS[post.publishedAt.getUTCMonth()] ?? "Dec"} ${String(post.publishedAt.getUTCDate())}, ${String(post.publishedAt.getUTCFullYear())}`;
-const visual = post.visual ?? "publishing";
-const categoryLabel = formatBlogCategory(post.category);
 ---
 
-<SectionFrame borderTop borderBottom={false}>
+<SectionFrame wide>
   <a
     href={`/blog/${post.slug}`}
-    class="group focus-visible:ring-peal-blue-accent grid grid-cols-1 transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset min-[75rem]:grid-cols-[550px_1fr]"
+    class="group hover:bg-surface-pill flex flex-col gap-x-16 gap-y-6 px-6 py-16 transition-colors duration-150 lg:flex-row lg:items-center lg:px-16 lg:py-24"
   >
-    <!-- Left Visual Cell (Monitor 550x440 / 5:4 exact aspect ratio) -->
-    <div class="border-border bg-surface-subtle relative flex aspect-[5/4] w-full items-center justify-center overflow-hidden border-b p-8 min-[75rem]:h-[440px] min-[75rem]:w-[550px] min-[75rem]:border-r min-[75rem]:border-b-0">
-
-      <AsciiArt art={editorialArt[visual]} size="clamp(6.5px, 1.9vw, 10px)" />
-    </div>
-
-    <!-- Right Editorial Details (Monitor p-10 / gap-10 vertically centered) -->
-    <div class="flex flex-col justify-center gap-8 p-gutter sm:gap-10">
-      <div class="flex flex-wrap items-center gap-2.5 text-[16px] leading-[1.5] font-normal tracking-[-0.02em] tabular-nums">
-        <time
-          datetime={post.publishedAt.toISOString().slice(0, 10)}
-          class="text-muted-foreground"
-        >
-          {formattedDate}
-        </time>
-        <span aria-hidden="true" class="text-muted-foreground">/</span>
-        <span class="text-foreground font-normal">
-          {categoryLabel}
-        </span>
-        <span aria-hidden="true" class="text-muted-foreground/50">·</span>
-        <span class="text-muted-foreground">
-          {post.readingMinutes} min read
-        </span>
-      </div>
-
-      <div class="flex flex-col gap-4">
-        <h2 class="text-foreground group-hover:text-peal-blue-accent text-[30px] leading-[1.2] font-medium tracking-[-0.02em] text-balance transition-colors duration-150 sm:text-[35.2px]">
-          {post.title}
-        </h2>
-
-        <p class="text-muted-foreground text-[18px] leading-[1.3] font-normal tracking-[-0.02em]">
-          {post.description}
-        </p>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2.5">
-        {post.authors.map((author) => (
-          <span class="inline-flex items-center gap-2.5 rounded-full py-1 pr-3 pl-1">
-            {author.avatar !== undefined ? (
-              <img
-                src={author.avatar}
-                alt=""
-                width="20"
-                height="20"
-                decoding="async"
-                class="size-5 rounded-full object-cover"
-              />
-            ) : (
-              <span class="bg-surface-pill text-foreground inline-flex size-5 items-center justify-center rounded-full font-mono text-[10px] leading-none font-medium">
-                {initialsOf(author.name)}
-              </span>
-            )}
-            <span class="text-foreground text-[15px] leading-none font-medium tracking-[-0.02em]">
-              {author.name}
-            </span>
-          </span>
-        ))}
-      </div>
+    <PostCover
+      title={post.title}
+      category={formatBlogCategory(post.category)}
+      motif={post.visual}
+      class="lg:flex-1"
+    />
+    <div class="flex min-w-0 flex-col gap-2 lg:flex-1">
+      <PostMeta category={post.category} publishedAt={post.publishedAt} />
+      <h2 class="text-foreground text-[32px] leading-[36.8px] font-medium tracking-[-0.016em] lg:text-[40px] lg:leading-[46px]">
+        {post.title}
+      </h2>
+      <AuthorByline authors={post.authors} />
     </div>
   </a>
 </SectionFrame>

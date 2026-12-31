@@ -17,7 +17,7 @@ export const GET = async (context: APIContext) => {
   return await rss({
     customData: `<language>en-us</language><atom:link href="${selfHref}" rel="self" type="application/rss+xml" />`,
     description:
-      "New releases of Peal, the modern marketing infrastructure for teams and agents.",
+      "Changes to Peal, the open-source marketing platform for teams and agents.",
     items: entries.map((entry) => ({
       description: entry.data.summary,
       link: `/changelog/${entry.id}`,

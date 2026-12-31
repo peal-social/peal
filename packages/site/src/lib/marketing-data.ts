@@ -5,19 +5,28 @@ import {
   pealMediaUploadLimits,
   planRateCard,
   scaleAccountPricing,
+  xApiCostCents,
 } from "@peal/ui/marketing";
+import type { MarketingComparisonCategoryId } from "@peal/ui/marketing";
 import type { PealIconName } from "@peal/ui/tokens";
 
-type ComparisonCellValue = boolean | string;
+import { legalEntity } from "./legal-entity.ts";
+
+/** A line break in a string puts the rest on a second, fainter line. */
+export type ComparisonCellValue = boolean | string;
 
 export interface ComparisonRow {
-  readonly category?: "workspace" | "publishing" | "ads" | "automation";
+  readonly category: MarketingComparisonCategoryId;
+  /** What Enterprise gets when it isn't the same as Scale. */
+  readonly enterprise?: ComparisonCellValue;
   readonly feature: string;
   readonly values: readonly ComparisonCellValue[];
 }
 
 export interface FaqEntry {
   readonly answer: string;
+  /** A page that says more. */
+  readonly link?: { readonly href: string; readonly label: string };
   readonly question: string;
 }
 
@@ -30,6 +39,23 @@ export interface LegalHubItem {
 
 /** How many tools the MCP server gives an agent. `site.test.ts` checks it against `pealMcpExpose`. */
 export const mcpToolCount = 18;
+
+/** Has no price or checkout: the topics are what a customer can agree with us, not what is included. */
+export const enterprisePlan = {
+  badge: "For large teams",
+  contactHref: `mailto:${legalEntity.email}?subject=Peal%20Enterprise`,
+  contactLabel: "Contact us",
+  description:
+    "Everything in Scale, with a price we agree with you for your number of accounts and X posts.",
+  name: "Enterprise",
+  priceLabel: "Custom pricing",
+  topics: [
+    "A price for your accounts",
+    "A higher X allowance",
+    "Setting up single sign-on",
+    "Running Peal yourselves",
+  ],
+} as const;
 
 const comparedTiers = ["free", "pro", "agency", "scale", "selfHosted"] as const;
 
@@ -48,11 +74,16 @@ const perPlan = (
 ): readonly ComparisonCellValue[] =>
   comparedTiers.map((tier) => value(planRateCard[tier]));
 
-const uploadLimits = `${String(pealMediaUploadLimits.imageMb)} MB / ${String(pealMediaUploadLimits.pdfMb)} MB / ${String(pealMediaUploadLimits.videoGb)} GB`;
+const uploadLimits = `${String(pealMediaUploadLimits.videoGb)} GB video\n${String(pealMediaUploadLimits.pdfMb)} MB PDF, ${String(pealMediaUploadLimits.imageMb)} MB image`;
+
+const everyPlan = perPlan(() => true);
+
+const xAppOnly = "With your own X app";
 
 export const planComparisonRows: readonly ComparisonRow[] = [
   {
     category: "workspace",
+    enterprise: "Custom",
     feature: "Connected social accounts",
     values: comparedTiers.map((tier) => {
       const plan = planRateCard[tier];
@@ -64,12 +95,12 @@ export const planComparisonRows: readonly ComparisonRow[] = [
       const included = formatInteger(plan.includedSocialAccounts);
 
       if (tier === "free") {
-        return `${included} (1 Free workspace per person)`;
+        return `${included}\n1 Free workspace per person`;
       }
 
       return plan.extraSocialAccountUsdCents === null
         ? included
-        : `${included}, then ${formatUsdCents(plan.extraSocialAccountUsdCents)} each (excl. tax)`;
+        : `${included}\nthen ${formatUsdCents(plan.extraSocialAccountUsdCents)} each / mo (excl. tax)`;
     }),
   },
   {
@@ -78,23 +109,49 @@ export const planComparisonRows: readonly ComparisonRow[] = [
     values: perPlan(() => "Unlimited"),
   },
   {
+    category: "workspace",
+    feature: "Owner, editor, and approver roles",
+    values: everyPlan,
+  },
+  {
     category: "publishing",
+    enterprise: "Custom",
     feature: "X posts per month",
     values: perPlan((plan) =>
       plan.includedMonthlyStandardXPosts === null ||
       plan.includedMonthlyStandardXPosts === 0
-        ? "With your own X app"
+        ? xAppOnly
         : formatInteger(plan.includedMonthlyStandardXPosts)
     ),
   },
   {
     category: "publishing",
-    feature: "Checks for all eight networks as you write",
-    values: perPlan(() => true),
+    feature: "Links in X posts",
+    values: perPlan(() => xAppOnly),
   },
   {
     category: "publishing",
-    feature: "Largest image / PDF / video",
+    feature: "Results for your X posts",
+    values: perPlan((plan) =>
+      plan.includedMonthlyStandardXPosts === null ||
+      plan.includedMonthlyStandardXPosts === 0
+        ? xAppOnly
+        : true
+    ),
+  },
+  {
+    category: "publishing",
+    feature: "Calendar and weekly queue",
+    values: everyPlan,
+  },
+  {
+    category: "publishing",
+    feature: "Network rules checked as you write",
+    values: everyPlan,
+  },
+  {
+    category: "publishing",
+    feature: "Largest file you can upload",
     values: perPlan(() => uploadLimits),
   },
   {
@@ -105,17 +162,22 @@ export const planComparisonRows: readonly ComparisonRow[] = [
   {
     category: "workspace",
     feature: "Links for clients to connect their accounts",
-    values: perPlan(() => true),
+    values: everyPlan,
   },
   {
     category: "ads",
     feature: "Meta and Google Ads results",
-    values: perPlan(() => true),
+    values: everyPlan,
   },
   {
     category: "ads",
     feature: "Ad changes, with owner approval and rollback",
-    values: perPlan(() => true),
+    values: everyPlan,
+  },
+  {
+    category: "ads",
+    feature: "Daily and monthly spending limits",
+    values: everyPlan,
   },
   {
     category: "automation",
@@ -127,62 +189,98 @@ export const planComparisonRows: readonly ComparisonRow[] = [
     feature: "API, SDKs, and command line",
     values: perPlan((plan) => plan.mcpAndApiIncluded),
   },
+  {
+    category: "automation",
+    feature: "Signed webhooks",
+    values: everyPlan,
+  },
 ];
+
+const scaleColumn = comparedTiers.indexOf("scale");
+
+/** The Enterprise cell of a row: the same as Scale, unless the row says otherwise. */
+export const enterpriseCell = (row: ComparisonRow): ComparisonCellValue =>
+  row.enterprise ?? row.values[scaleColumn] ?? false;
 
 export const marketingFaqItems: readonly FaqEntry[] = [
   {
     answer:
-      "LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, and Bluesky. You can also connect Meta Ads and Google Ads. Their results stay separate from the numbers for your posts.",
+      "LinkedIn, X, Instagram, Facebook, TikTok, YouTube, Threads, and Bluesky. You can also connect Meta Ads and Google Ads. Peal shows your post results and your ad results separately.",
+    link: { href: "/docs/platforms", label: "See what each network accepts" },
     question: "Which networks does Peal work with?",
   },
   {
     answer:
-      "Any app that supports MCP, including Claude, Codex, Cursor, Grok Bot, and Muse. Every plan includes the MCP server. You choose what each agent can do, from reading reports to scheduling posts.",
+      "Claude, Cursor, and Codex have setup steps in the app. Other clients can connect if they support MCP over Streamable HTTP. Give an agent its own API key to choose what it can do, from reading results to scheduling posts.",
+    link: { href: "/docs/mcp", label: "Connect an agent" },
     question: "Which agents can I connect?",
   },
   {
     answer:
-      "No. An agent can suggest a change, but only a workspace owner who is signed in to Peal can approve it. Peal also refuses any change that goes past the daily or monthly limit you set for that ad account.",
+      "An agent can suggest a budget change, but only a signed-in workspace owner can approve it. Peal refuses an approval that adds spend past the daily or monthly limit you set for the ad account. These limits cover changes made through Peal, so they don't stop spend you start in Ads Manager.",
+    link: { href: "/docs/guides/ads", label: "How ad approvals work" },
     question: "Can an agent spend my ad budget?",
   },
   {
-    answer: `No. You pay per workspace and invite as many people as you like. Plans run from ${formatUsdCents(planRateCard.free.monthlyPriceUsdCents)} to ${formatUsdCents(planRateCard.scale.monthlyPriceUsdCents)} a month (+ applicable tax). Every plan has every feature: only the number of accounts and X posts changes.`,
+    answer: `No. You pay per workspace and invite as many people as you like. Plans run from ${formatUsdCents(planRateCard.free.monthlyPriceUsdCents)} to ${formatUsdCents(planRateCard.scale.monthlyPriceUsdCents)} a month (+ applicable tax). They differ in the number of social accounts and X posts.`,
+    link: { href: "/docs/plans-and-limits", label: "Plans and limits" },
     question: "Do you charge per teammate?",
   },
   {
-    answer: `The Scale plan covers ${formatInteger(scaleAccountPricing.includedSocialAccounts)}. After that, each connected account costs ${formatUsdCents(scaleAccountPricing.extraSocialAccountUsdCents)} a month (excl. tax), prorated when you connect or disconnect it. With 500 accounts you pay ${formatUsdCents(monthlyPlanUsdCents("scale", 500))} a month (+ applicable tax).`,
+    answer: `Scale covers ${formatInteger(scaleAccountPricing.includedSocialAccounts)}. After that, each account costs ${formatUsdCents(scaleAccountPricing.extraSocialAccountUsdCents)} a month (excl. tax), prorated when you connect or disconnect it. With 500 accounts you pay ${formatUsdCents(monthlyPlanUsdCents("scale", 500))} a month (+ applicable tax).`,
     question: `What if I need more than ${formatInteger(scaleAccountPricing.includedSocialAccounts)} accounts?`,
   },
   {
     answer:
-      "X charges $0.20 for every post with a link sent through its API, and $0.015 for one without. To keep plans at a flat price, Peal Cloud blocks links on X. You can remove the link for X in one click and keep it on the other networks. If you want links on X, use your own X app or self-host Peal. The Free plan has no X posts, so you'll need a paid plan or your own X app to post there.",
+      "Yes. Enterprise has everything in Scale, with a price we agree with you for your number of accounts and X posts. Single sign-on, directory sync, and the audit log are already on every plan, so you don't need Enterprise to get them.",
+    link: { href: "/enterprise", label: "Peal for Enterprise" },
+    question: "Do you have an Enterprise plan?",
+  },
+  {
+    answer: `X charges about $${(xApiCostCents.linkPost / 100).toFixed(2)} for each post with a link, and about $${(xApiCostCents.standardPost / 100).toFixed(3)} for one without. To keep one flat price, Peal Cloud blocks links on X. The composer can remove the link for X and keep it on your other networks. Links work if you use your own X app or host Peal yourself.`,
+    link: {
+      href: "/docs/guides/x-links-and-costs",
+      label: "X links and costs",
+    },
     question: "Why can't I put links in X posts?",
   },
   {
     answer:
-      "Yes. Peal is open source under AGPL-3.0 and runs with Docker Compose as two containers: the app and a PostgreSQL database. It's free, with no limits on accounts or teammates. You register your own app with each network you want to use.",
+      "Yes. Both work from a private link, without a Peal login. On a review link, clients approve each post or ask for changes. Their answer doesn't approve or schedule the post, so your team still does that. On a connect link, they sign in to the network and add their account to your workspace.",
+    link: {
+      href: "/docs/guides/client-connect-links",
+      label: "Client connect links",
+    },
+    question: "Can clients review posts and connect their accounts?",
+  },
+  {
+    answer:
+      "Yes. Peal is open source under AGPL-3.0 and runs with Docker Compose as two containers, the app and a PostgreSQL database. It's free, with no limits on accounts or teammates. You need your own developer app for each network except Bluesky, and S3-compatible storage for media.",
+    link: { href: "/docs/self-hosting", label: "Self-hosting guide" },
     question: "Can I host Peal myself?",
   },
   {
     answer:
-      "Yes. Send a client review link (/review/:token) so clients can approve posts or request changes from their phone with no account to create. Client connect links (/connect/:token) let them connect their social accounts directly to your workspace, and every plan includes them.",
-    question: "Can clients review posts or connect accounts without a login?",
+      "The app, the API, and the database run on Scaleway. Uploaded media is stored with Cloudflare, in its European Union jurisdiction. The data processing agreement lists every provider and where it works.",
+    link: { href: "/legal/dpa", label: "Data processing agreement" },
+    question: "Where is Peal Cloud hosted?",
   },
   {
     answer:
-      "Yes. Peal includes Zapier, Make, and n8n integrations alongside its REST API, webhooks, CLI, and TypeScript and Python SDKs. Peal Cloud runs in the European Union (Scaleway in France and Cloudflare EU R2 storage) with an automatic GDPR Article 28 Data Processing Agreement.",
-    question:
-      "Does Peal work with Zapier, Make, and n8n, and where is it hosted?",
+      "Prices are in US dollars, before tax, and billed monthly. Stripe is the seller of record. It works out any sales tax or VAT from your billing address and shows the total before you pay. Businesses can enter a tax ID at checkout.",
+    link: { href: "/docs/guides/billing", label: "Billing guide" },
+    question: "How do currency and tax work?",
   },
   {
     answer:
-      "Peal Cloud plans are priced in US dollars and billed monthly through Stripe Managed Payments (Link), which calculates applicable sales tax or VAT from your billing address and shows the tax-inclusive total before you pay. Business buyers can enter a tax ID at checkout, and buyers outside the US can switch checkout to USD to avoid currency conversion fees.",
-    question: "How are currency, sales tax, and VAT handled?",
+      "Yes, in Settings > Billing. Your plan runs until the end of the month you paid for, then the workspace moves to Free and keeps its posts. Accounts over the Free limit are paused, not disconnected. If you switch plans, the new plan and the price difference both apply at once.",
+    question: "Can I change or cancel my plan?",
   },
   {
     answer:
-      "Yes. Upgrades apply immediately with Stripe charging only the prorated difference for the current billing period. You can cancel any paid plan in Settings > Billing so it stops renewing at the end of the paid period and moves to Free without deleting your posts or drafts. Consumer subscribers also have a 14-day right of withdrawal directly in Settings > Billing for a full refund.",
-    question: "Can I upgrade, cancel, or withdraw from a paid plan?",
+      "Consumers can withdraw within 14 days of buying a plan and get a full refund. This doesn't cover purchases made with a business tax ID.",
+    link: { href: "/legal/terms-of-service", label: "Terms of service" },
+    question: "Can I get a refund?",
   },
 ];
 

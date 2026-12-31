@@ -37,38 +37,38 @@ const {
 
 <div
   class={cn(
-    "divide-border border-border bg-background relative my-6 grid grid-cols-1 divide-y border md:grid-cols-2 md:divide-x md:divide-y-0",
+    "divide-border border-border bg-card my-4 grid grid-cols-1 divide-y overflow-hidden rounded-[8px] border md:grid-cols-2 md:divide-x md:divide-y-0",
     className
   )}
 >
   <div class="flex min-w-0 flex-col">
-    <div class="border-border bg-surface-subtle flex items-center justify-between gap-2 border-b px-4 py-3">
-      <span class="text-foreground inline-flex items-center gap-2 text-xs font-medium">
+    <div class="border-border bg-surface-subtle flex items-center justify-between gap-2 border-b px-3 py-2">
+      <span class="text-foreground inline-flex items-center gap-2 text-[13px] leading-[20px] font-medium">
         <Icon
           name={beforeTone === "danger" ? "circleX" : "minus"}
-          size={14}
+          size={15}
           class={cn("shrink-0", beforeIconTone[beforeTone])}
         />
         <span>{beforeLabel}</span>
       </span>
     </div>
-    <div class="peal-before-after-body text-muted-foreground flex-1 p-5 text-sm leading-relaxed [&>*:last-child]:mb-0">
+    <div class="peal-before-after-body text-muted-foreground flex-1 p-3 text-[14px] leading-[22.4px] [&>*:last-child]:mb-0">
       <slot name="before" />
     </div>
   </div>
 
   <div class="flex min-w-0 flex-col">
-    <div class="border-border bg-surface-subtle flex items-center justify-between gap-2 border-b px-4 py-3">
-      <span class="text-foreground inline-flex items-center gap-2 text-xs font-medium">
+    <div class="border-border bg-surface-subtle flex items-center justify-between gap-2 border-b px-3 py-2">
+      <span class="text-foreground inline-flex items-center gap-2 text-[13px] leading-[20px] font-medium">
         <Icon
           name="circleCheck"
-          size={14}
+          size={15}
           class={cn("shrink-0", afterIconTone[afterTone])}
         />
         <span>{afterLabel}</span>
       </span>
     </div>
-    <div class="peal-before-after-body text-foreground flex-1 p-5 text-sm leading-relaxed [&>*:last-child]:mb-0">
+    <div class="peal-before-after-body text-foreground flex-1 p-3 text-[14px] leading-[22.4px] [&>*:last-child]:mb-0">
       <slot name="after" />
     </div>
   </div>

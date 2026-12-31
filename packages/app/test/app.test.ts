@@ -43,7 +43,7 @@ describe("toast text", () => {
   });
 });
 
-describe("Peal V2 Core Shell, Publish & Onboarding", () => {
+describe("Peal Core Shell, Publish & Onboarding", () => {
   it.effect(
     "renders the rounded sidebar shell on /:workspace/publish with one flat list of pages",
     () =>
@@ -198,7 +198,7 @@ describe("Peal V2 Core Shell, Publish & Onboarding", () => {
   });
 });
 
-describe("Peal V2 Ads, Agency Reviews, Analytics & Settings Suite", () => {
+describe("Peal Ads, Agency Reviews, Analytics & Settings Suite", () => {
   it.effect("approves a Meta ad proposal to Live verified and supports 1-click Rollback", () =>
     Effect.gen(function* () {
       const adsScene = yield* HtmlScene.make(App, {

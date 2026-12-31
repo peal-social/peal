@@ -1,0 +1,187 @@
+---
+import type { BrandLogoId } from "@peal/ui/icons";
+import { brandLogoOf } from "@peal/ui/icons";
+
+import BrandLogo from "../primitives/brand-logo.astro";
+import SectionFrame from "./section-frame.astro";
+
+interface Network {
+  readonly href: string;
+  readonly line: string;
+  readonly logo: BrandLogoId;
+  readonly name: string;
+  /** Marks fill their grid differently, so each gets the size that looks equal to the others. */
+  readonly size: number;
+  readonly tag: "Ads" | "Social";
+}
+
+const social = (id: BrandLogoId, size: number, line: string): Network => ({
+  href: `/docs/platforms/${id}`,
+  line,
+  logo: id,
+  name: brandLogoOf(id).name,
+  size,
+  tag: "Social",
+});
+
+const networks: readonly Network[] = [
+  social("linkedin", 20, "Posts, images, PDF carousels, and video"),
+  social("x", 19, "Posts, threads, images, and video"),
+  social("instagram", 21, "Carousels, Reels, Stories, and first comments"),
+  social("facebook", 22, "Page posts, Reels, Stories, and first comments"),
+  social("tiktok", 21, "Videos and photos, live or to your drafts"),
+  social("youtube", 25, "Videos and Shorts, public or unlisted"),
+  social("threads", 22, "Text, images, video, and carousels"),
+  social("bluesky", 22, "Posts, threads, and images with alt text"),
+  {
+    href: "/docs/platforms/meta-ads",
+    line: "Change budgets, pause and resume campaigns",
+    logo: "meta",
+    name: "Meta Ads",
+    size: 25,
+    tag: "Ads",
+  },
+  {
+    href: "/docs/platforms/google-ads",
+    line: "Budgets, pausing, and negative keywords",
+    logo: "google-ads",
+    name: "Google Ads",
+    size: 21,
+    tag: "Ads",
+  },
+];
+---
+
+<SectionFrame borderBottom={false}>
+  <h2 class="sr-only">Networks Peal works with</h2>
+
+  <ul class="border-border grid border-t border-l max-md:hidden md:grid-cols-5">
+    {networks.map(({ href, line, logo, name, size, tag }, index) => (
+      <li class:list={["border-border border-r", index < 5 && "border-b"]}>
+        <a
+          href={href}
+          class="group block h-[104px] overflow-hidden focus-visible:-outline-offset-2"
+        >
+          <span class="block transition-[translate] duration-350 ease-[ease-in-out] group-hover:-translate-y-1/2 group-focus-visible:-translate-y-1/2 motion-reduce:transition-none">
+            <span class="text-muted-foreground flex h-[104px] items-center justify-center p-4">
+              <span class="flex h-10 items-center gap-2 text-[18px] leading-[24px] font-medium whitespace-nowrap">
+                <BrandLogo logo={logo} size={size} />
+                {name}
+              </span>
+            </span>
+            <span class="bg-surface-subtle flex h-[104px] flex-col items-center justify-center gap-2 overflow-hidden px-4 py-1.5 md:max-lg:gap-1 md:max-lg:px-2">
+              <span class="rounded-full bg-faint px-1.5 text-[12px] leading-[18px] font-medium text-white">
+                {tag}
+              </span>
+              <span class="text-foreground text-center text-[14px] leading-[22.4px] font-medium text-balance md:max-lg:text-[13px] md:max-lg:leading-[18px]">
+                {line}
+              </span>
+            </span>
+          </span>
+        </a>
+      </li>
+    ))}
+  </ul>
+
+  <!-- Phones get one moving row. It stops under a finger or the focus, and scrolls by hand without motion. -->
+  <div class="strip relative h-[104px] md:hidden">
+    <div class="strip-window h-full overflow-hidden">
+      <div class="strip-track flex h-full w-max">
+        {[false, true].map((copy) => (
+          <ul
+            aria-hidden={copy ? "true" : undefined}
+            class:list={[
+              "flex h-full items-center gap-8 pr-8",
+              copy && "strip-copy",
+            ]}
+          >
+            {networks.map(({ href, logo, name, size }) => (
+              <li>
+                <a
+                  href={href}
+                  tabindex={copy ? -1 : undefined}
+                  class="text-muted-foreground flex h-11 min-w-[120px] items-center justify-center gap-2 text-[18px] leading-[24px] font-medium whitespace-nowrap focus-visible:-outline-offset-2"
+                >
+                  <BrandLogo logo={logo} size={size} />
+                  {name}
+                </a>
+              </li>
+            ))}
+          </ul>
+        ))}
+      </div>
+    </div>
+    <span
+      aria-hidden="true"
+      class="pointer-events-none absolute inset-y-0 left-0 w-12 bg-linear-to-r from-white to-white/0"
+    ></span>
+    <span
+      aria-hidden="true"
+      class="pointer-events-none absolute inset-y-0 right-0 w-12 bg-linear-to-l from-white to-white/0"
+    ></span>
+  </div>
+</SectionFrame>
+
+<style>
+  .strip-track {
+    animation: strip 30.5s linear infinite;
+  }
+
+  .strip:hover .strip-track,
+  .strip:active .strip-track,
+  .strip:focus-within .strip-track {
+    animation-play-state: paused;
+  }
+
+  @keyframes strip {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+
+  /* One touch turns the moving strip into one the reader scrolls. */
+  .strip[data-stopped] .strip-track {
+    animation: none;
+  }
+
+  .strip[data-stopped] .strip-window {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .strip-track {
+      animation: none;
+    }
+
+    .strip-window {
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .strip-copy {
+      display: none;
+    }
+  }
+</style>
+
+<script>
+  for (const strip of document.querySelectorAll<HTMLElement>(".strip")) {
+    const stop = (): void => {
+      const row = strip.querySelector<HTMLElement>(".strip-window");
+      const track = strip.querySelector<HTMLElement>(".strip-track");
+
+      if (row === null || track === null) {
+        return;
+      }
+
+      const moved = track.getBoundingClientRect().left - row.getBoundingClientRect().left;
+
+      strip.dataset["stopped"] = "";
+      row.scrollLeft = -moved;
+    };
+
+    strip.addEventListener("touchstart", stop, { once: true, passive: true });
+    strip.addEventListener("focusin", stop, { once: true });
+  }
+</script>

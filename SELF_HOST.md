@@ -1,4 +1,4 @@
-# Self-Hosting Peal V2
+# Self-Hosting Peal
 
 Peal is licensed under **AGPL-3.0-only** and runs on your own server with **exactly 2 containers**:
 

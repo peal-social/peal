@@ -1,0 +1,184 @@
+---
+import type { PealIconName } from "@peal/ui/tokens";
+
+import Icon from "../primitives/icon.astro";
+import SectionFrame from "./section-frame.astro";
+
+const statements: readonly {
+  readonly icon: PealIconName;
+  readonly intro: string;
+  readonly label: string;
+  readonly text: string;
+}[] = [
+  {
+    icon: "shieldCheck",
+    intro: "Who can approve an ad change",
+    label: "Ad approvals",
+    text: "Agents can suggest an ad change. Only a signed‑in owner can approve it.",
+  },
+  {
+    icon: "gitBranch",
+    intro: "AGPL-3.0",
+    label: "Open source",
+    text: "Read the code that runs your accounts, or run it on your own server.",
+  },
+  {
+    icon: "keyRound",
+    intro: "Connected accounts",
+    label: "Account access",
+    text: "Peal encrypts the tokens for your accounts before it stores them.",
+  },
+];
+---
+
+<SectionFrame borderBottom={false}>
+  <h2 class="sr-only">How Peal protects your accounts</h2>
+  <div
+    data-statements
+    class="statements flex h-[744px] flex-col gap-2 p-2 md:h-[844px] lg:h-[488px] lg:flex-row"
+  >
+    {statements.map(({ icon, intro, label, text }, index) => (
+      <button
+        type="button"
+        data-statement
+        aria-expanded={index === 0 ? "true" : "false"}
+        aria-disabled={index === 0 ? "true" : "false"}
+        class="statement group bg-card shadow-button relative block shrink-0 basis-24 cursor-pointer overflow-hidden rounded-[8px] text-left aria-expanded:grow aria-expanded:cursor-default"
+      >
+        <span
+          aria-hidden="true"
+          class="absolute inset-0 bg-[linear-gradient(#fdfdfd,#f3f3f4)]"
+        ></span>
+
+        <span class="closed absolute inset-0 flex items-center gap-4 px-6 lg:flex-col-reverse lg:justify-between lg:px-0 lg:py-8">
+          <span class="text-muted-foreground flex size-10 items-center justify-center">
+            <Icon name={icon} size={28} />
+          </span>
+          <span class="text-foreground text-[16px] leading-[24px] font-medium whitespace-nowrap lg:[writing-mode:vertical-rl]">
+            {label}
+          </span>
+        </span>
+
+        <span class="open absolute top-0 left-0 flex flex-col items-center p-8 text-center lg:px-16">
+          <span
+            aria-hidden="true"
+            class="part absolute inset-0 flex items-center justify-center overflow-hidden text-white"
+          >
+            <Icon name={icon} size={760} strokeWidth={2.75} />
+          </span>
+          <span class="relative flex flex-1 flex-col items-center justify-center">
+            <span class="part soft text-muted-foreground mb-2 block text-[16px] leading-[24px] font-medium">
+              {intro}
+            </span>
+            <span class="part soft text-foreground block max-w-[745px] [--wait:280ms] text-[32px] leading-[35.2px] font-medium tracking-[-0.64px] text-balance lg:text-[40px] lg:leading-[44px]">
+              {text}
+            </span>
+          </span>
+          <span class="part relative flex h-10 items-center gap-4 [--wait:380ms]">
+            <span class="text-foreground flex size-10 items-center justify-center">
+              <Icon name={icon} size={28} />
+            </span>
+            <span class="bg-rail h-full w-px"></span>
+            <span class="text-foreground text-[16px] leading-[16px] font-medium">
+              {label}
+            </span>
+          </span>
+        </span>
+      </button>
+    ))}
+  </div>
+</SectionFrame>
+
+<style>
+  .statements {
+    container-type: size;
+  }
+
+  /* The open side keeps its final size while its panel grows, so the text never rewraps. */
+  .open {
+    width: 100cqw;
+    height: calc(100cqh - 208px);
+  }
+
+  .statement[aria-expanded="false"] .open,
+  .statement[aria-expanded="true"] .closed {
+    visibility: hidden;
+    opacity: 0;
+  }
+
+  /* What leaves fades first, then the sides move, then the new text comes in part by part. */
+  @media (prefers-reduced-motion: no-preference) {
+    .statement {
+      transition: flex-grow 350ms cubic-bezier(0.22, 1, 0.36, 1) 180ms;
+    }
+
+    .open,
+    .closed {
+      transition:
+        opacity 180ms ease-out,
+        visibility 180ms;
+    }
+
+    .statement[aria-expanded="false"] .closed {
+      transition-delay: 180ms;
+    }
+
+    .part {
+      transition: opacity 432ms ease-out var(--wait, 180ms);
+    }
+
+    /* Only text blurs. Blurring the large mark costs too much on every frame. */
+    .part.soft {
+      transition:
+        opacity 432ms ease-out var(--wait, 180ms),
+        filter 720ms ease-out var(--wait, 180ms);
+    }
+
+    /* The parts reset once their panel is out of sight. */
+    .statement[aria-expanded="false"] .part {
+      opacity: 0;
+      transition: opacity 0ms 180ms;
+    }
+
+    .statement[aria-expanded="false"] .part.soft {
+      filter: blur(4px);
+      transition:
+        opacity 0ms 180ms,
+        filter 180ms ease-out;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .open {
+      width: calc(100cqw - 208px);
+      height: 100cqh;
+    }
+  }
+</style>
+
+<script>
+  for (const root of document.querySelectorAll("[data-statements]")) {
+    const panels = [
+      ...root.querySelectorAll<HTMLButtonElement>("[data-statement]"),
+    ];
+
+    const open = (selected: HTMLButtonElement): void => {
+      for (const panel of panels) {
+        panel.setAttribute("aria-expanded", String(panel === selected));
+        panel.setAttribute("aria-disabled", String(panel === selected));
+      }
+    };
+
+    for (const panel of panels) {
+      panel.addEventListener("click", () => {
+        open(panel);
+      });
+
+      panel.addEventListener("focus", () => {
+        if (panel.matches(":focus-visible")) {
+          open(panel);
+        }
+      });
+    }
+  }
+</script>

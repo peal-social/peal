@@ -239,6 +239,6 @@ describe("check-mdx-hygiene", () => {
 
     expect(result.violations).toStrictEqual([]);
     expect(result.checkedFiles).toBeGreaterThanOrEqual(8);
-    expect(result.knownAuthors).toContain("peal-team");
+    expect(result.knownAuthors).toContain("maxime");
   });
 });

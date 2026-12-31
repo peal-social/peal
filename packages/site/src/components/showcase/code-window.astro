@@ -1,0 +1,44 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import { previewCodeTokens } from "../../lib/preview-code.ts";
+
+export interface Props {
+  class?: string;
+  code: string;
+  /** Shows the file's name above the code, and numbers the lines. */
+  file?: string;
+}
+
+const { class: className, code, file } = Astro.props;
+const lines = code.split("\n");
+---
+
+<div
+  class={cn(
+    "w-[421px] rounded-[8px] bg-[#212124] font-mono text-[11px] leading-[16.8px] whitespace-pre text-[#e4e4e7] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.1),0_0_0_1px_#18181b,0_4px_8px_rgb(0_0_0/0.08),0_24px_48px_rgb(0_0_0/0.12)]",
+    className
+  )}
+>
+  {file !== undefined && (
+    <p class="px-3.5 pt-[8px] pb-[7px] font-sans leading-[17px] text-[#a1a1aa]">
+      {file}
+    </p>
+  )}
+  <div
+    class:list={[
+      file === undefined
+        ? "px-3.5 py-[13px]"
+        : "m-[3px] mt-0 rounded-[6px] bg-[#27272a] px-3 py-[13px] shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]",
+    ]}
+  >
+    {lines.map((line, index) => (
+      <div class="flex h-[16.8px]">
+        {file !== undefined && (
+          <span class="mr-3.5 w-3.5 shrink-0 text-right text-[#8b8b94]">{index + 1}</span>
+        )}
+        <span>{previewCodeTokens(line).map(({ color, text }) => <span style={`color:${color}`}>{text}</span>)}</span>
+      </div>
+    ))}
+  </div>
+</div>

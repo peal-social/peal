@@ -1,0 +1,70 @@
+---
+import type { PealIconName } from "@peal/ui/tokens";
+
+import EnterpriseTile from "./enterprise-tile.astro";
+
+const places: readonly {
+  readonly icon: PealIconName;
+  readonly name: string;
+  readonly place: string;
+  readonly text: string;
+}[] = [
+  { icon: "server", name: "App and API", place: "Paris", text: "Scaleway" },
+  {
+    icon: "database",
+    name: "Database",
+    place: "Paris",
+    text: "PostgreSQL, on Scaleway",
+  },
+  { icon: "image", name: "Media", place: "EU", text: "Cloudflare R2" },
+  {
+    icon: "lock",
+    name: "Backups",
+    place: "EU",
+    text: "Encrypted, on Cloudflare R2",
+  },
+];
+
+const notes = [
+  { label: "Agreement", top: 69, value: "GDPR Article 28" },
+  { label: "Account tokens", top: 149, value: "AES-256-GCM" },
+  { label: "Self-hosted", top: 291, value: "On your own server" },
+];
+---
+
+<div class="absolute top-7 left-7 h-[358px] w-[342px] rounded-[18px] border-2 border-dashed border-white/35"></div>
+<p class="absolute top-[44px] left-12 text-[12px] leading-4 text-[#a1a1aa]">
+  Where Peal Cloud stores your data
+</p>
+{places.map(({ icon, name, place, text }, index) => (
+  <>
+    {index > 0 && (
+      <span
+        class="absolute left-[198px] h-4 w-px bg-white/25"
+        style={`top: ${String(53 + index * 74)}px`}
+      ></span>
+    )}
+    <div
+      class="art-panel absolute left-12 flex h-[57px] w-[301px] items-center gap-3 px-3.5"
+      style={`top: ${String(70 + index * 74)}px`}
+    >
+      <EnterpriseTile icon={icon} wait={index * 0.4} />
+      <span class="flex-1">
+        <span class="block text-[13px] leading-[17px]">{name}</span>
+        <span class="block text-[11px] leading-[14px] text-[#a1a1aa]">
+          {text}
+        </span>
+      </span>
+      <span class="text-[11px] font-medium">{place}</span>
+    </div>
+  </>
+))}
+{notes.map(({ label, top, value }) => (
+  <div
+    class="art-panel absolute left-[391px] h-[58px] w-[162px] px-[15px] py-3"
+    style={`top: ${String(top)}px`}
+  >
+    <p class="text-[11px] leading-[14px] text-[#a1a1aa]">{label}</p>
+    <p class="mt-1 text-[12px] leading-4">{value}</p>
+  </div>
+))}

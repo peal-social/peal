@@ -1,0 +1,216 @@
+---
+import type { PealIconName } from "@peal/ui/tokens";
+
+import Icon from "../primitives/icon.astro";
+import type { EnterpriseScreen } from "../showcase/enterprise-screens.astro";
+import EnterpriseScreens from "../showcase/enterprise-screens.astro";
+import SectionFrame from "./section-frame.astro";
+
+const situations: readonly {
+  readonly icon: PealIconName;
+  readonly label: string;
+  readonly place: string;
+  readonly screen: EnterpriseScreen;
+  readonly text: string;
+  readonly title: string;
+}[] = [
+  {
+    icon: "layers",
+    label: "Several brands",
+    place: "Workspaces",
+    screen: "brands",
+    text: "Each brand has its own members, accounts, and ad limits, and you switch between them with one login.",
+    title: "One workspace for each brand",
+  },
+  {
+    icon: "messageCircle",
+    label: "Agencies",
+    place: "Review link",
+    screen: "clients",
+    text: "They approve each post or ask for changes from a private link, without creating an account.",
+    title: "Your clients review the posts",
+  },
+  {
+    icon: "shield",
+    label: "IT teams",
+    place: "Security",
+    screen: "identity",
+    text: "People sign in through your identity provider, and your directory adds and removes them.",
+    title: "Use the logins you manage",
+  },
+  {
+    icon: "server",
+    label: "Your own server",
+    place: "Self-hosting",
+    screen: "server",
+    text: "Run the same app with Docker Compose, and keep the database on your own machine.",
+    title: "Host Peal yourself",
+  },
+];
+
+/** The cards repeat on both sides, so the row has no end. Only the middle set is read out. */
+const sets = [false, true, false];
+---
+
+<SectionFrame wide innerClass="px-6 pt-16 pb-16 md:pb-[111px] lg:px-16">
+  <div data-loop class="flex flex-col gap-5">
+    <div class="flex items-end justify-between gap-6">
+      <h2 class="text-muted-foreground text-[13px] leading-[19.5px] font-medium">
+        Four ways teams set up Peal
+      </h2>
+      <div class="flex gap-2">
+        {(["previous", "next"] as const).map((direction) => (
+          <button
+            type="button"
+            data-loop-step={direction === "next" ? "1" : "-1"}
+            aria-controls="enterprise-situations"
+            aria-label={direction === "next" ? "Next card" : "Previous card"}
+            class="tap art-round text-foreground inline-flex size-10 cursor-pointer items-center justify-center transition-colors duration-150 hover:bg-[#303036]"
+          >
+            <span
+              class:list={[
+                "arrow h-2 w-[5px] bg-current",
+                direction === "previous" && "rotate-180",
+              ]}
+            ></span>
+          </button>
+        ))}
+      </div>
+    </div>
+
+    <ul
+      id="enterprise-situations"
+      data-loop-track
+      tabindex="0"
+      aria-label="Four ways teams set up Peal"
+      class="track -mr-6 flex snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain pt-1 pb-3 focus-visible:-outline-offset-2 lg:-mr-16"
+    >
+      {sets.map((isRead) =>
+        situations.map(({ icon, label, place, screen, text, title }) => (
+          <li
+            data-loop-card
+            aria-hidden={isRead ? undefined : "true"}
+            class="card h-[540px] shrink-0 snap-start rounded-[16px] bg-[#212124] p-1 shadow-(--art-lift)"
+          >
+            <div class="relative h-full overflow-hidden rounded-[12px] bg-[#18181b] text-[#f4f4f5]">
+              <p
+                aria-hidden="true"
+                class="absolute top-7 left-7 flex h-6 items-center gap-2 text-[14px] font-medium"
+              >
+                <Icon name={icon} size={17} />
+                {place}
+              </p>
+              <div
+                role="img"
+                aria-label={`${place} in Peal`}
+                class="absolute inset-x-7 top-[76px]"
+              >
+                <div aria-hidden="true">
+                  <EnterpriseScreens screen={screen} />
+                </div>
+              </div>
+              <div class="absolute inset-x-0 bottom-0 flex flex-col gap-2 bg-linear-to-t from-[#18181b] from-75% to-transparent px-7 pt-14 pb-7">
+                <p class="text-[13px] leading-[19.5px] font-medium text-white/80">
+                  {label}
+                </p>
+                <h3 class="text-[18px] leading-7 font-medium text-white">
+                  {title}
+                </h3>
+                <p class="text-[13px] leading-[19.5px] text-pretty text-white/80">
+                  {text}
+                </p>
+              </div>
+            </div>
+          </li>
+        ))
+      )}
+    </ul>
+  </div>
+</SectionFrame>
+
+<style>
+  .arrow {
+    clip-path: polygon(0 0, 100% 50%, 0 100%);
+  }
+
+  .track {
+    scrollbar-width: none;
+  }
+
+  .card {
+    width: min(82vw, 400px);
+  }
+
+  @media (min-width: 1024px) {
+    .card {
+      width: calc((min(100vw, 1280px) - 128px) / 3);
+    }
+  }
+</style>
+
+<script>
+  const SETTLE_MS = 120;
+  const SETS = 3;
+
+  const wireLoop = (root: HTMLElement, track: HTMLElement): void => {
+    const cards = [...track.querySelectorAll<HTMLElement>("[data-loop-card]")];
+    const perSet = cards.length / SETS;
+
+    const starts = (): number[] => cards.map((card) => card.offsetLeft);
+
+    const distance = (count: number): number => {
+      const [first = 0, ...rest] = starts();
+
+      return (rest[count - 1] ?? first) - first;
+    };
+
+    // Moves by a whole set when the row is outside the middle one. The cards look the same there.
+    const recenter = (): void => {
+      const width = distance(perSet);
+      const step = distance(1);
+      const card = Math.round(track.scrollLeft / step) % perSet;
+      const middle = width + card * step;
+
+      if (Math.abs(track.scrollLeft - middle) > 2) {
+        track.scrollTo({ behavior: "instant", left: middle });
+      }
+    };
+
+    for (const button of root.querySelectorAll<HTMLElement>(
+      "[data-loop-step]"
+    )) {
+      button.addEventListener("click", () => {
+        recenter();
+        track.scrollBy({
+          behavior: globalThis.matchMedia("(prefers-reduced-motion: reduce)")
+            .matches
+            ? "instant"
+            : "smooth",
+          left: distance(1) * Number(button.dataset["loopStep"]),
+        });
+      });
+    }
+
+    let timer = 0;
+
+    track.addEventListener(
+      "scroll",
+      () => {
+        globalThis.clearTimeout(timer);
+        timer = globalThis.setTimeout(recenter, SETTLE_MS);
+      },
+      { passive: true }
+    );
+
+    globalThis.addEventListener("resize", recenter);
+    recenter();
+  };
+
+  for (const root of document.querySelectorAll<HTMLElement>("[data-loop]")) {
+    const track = root.querySelector<HTMLElement>("[data-loop-track]");
+
+    if (track !== null) {
+      wireLoop(root, track);
+    }
+  }
+</script>

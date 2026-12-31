@@ -2,8 +2,7 @@
 import BlogFeaturedCard from "../../components/blocks/blog-featured-card.astro";
 import type { BlogCategoryTab } from "../../components/blocks/blog-post-grid.astro";
 import BlogPostGrid from "../../components/blocks/blog-post-grid.astro";
-import PageHero from "../../components/blocks/page-hero.astro";
-import BlogRssPill from "../../components/blog/blog-rss-pill.astro";
+import ClosingBand from "../../components/blocks/closing-band.astro";
 import BaseLayout from "../../layouts/base-layout.astro";
 import {
   buildItemListNode,
@@ -27,7 +26,7 @@ const featuredSummary =
 const categorySet = new Set<string>(summaries.map((post) => post.category));
 
 const categoryTabs: readonly BlogCategoryTab[] = [
-  { active: true, href: "/blog", label: "All", slug: "all" },
+  { active: true, href: "/blog", label: "All articles", slug: "all" },
   ...[...categorySet]
     .toSorted((left, right) => left.localeCompare(right))
     .map((category) => ({
@@ -57,29 +56,19 @@ const jsonLdNodes: readonly JsonLdGraphNode[] =
 ---
 
 <BaseLayout
-  title="Blog — engineering, paid ads control, and self-hosting"
-  description="Engineering notes, release stories, paid ads guardrails, MCP workflows, and self-hosting guides from the team building Peal."
+  title="Blog: how we build Peal"
+  description="What we're building at Peal, how it works, and how to run it on your own server."
   markdownHref="/blog.md"
   pageType="CollectionPage"
   breadcrumbs={[{ href: "/", label: "Home" }, { label: "Blog" }]}
   mainEntityId={blogListNode === null ? undefined : itemListId(canonicalUrl)}
   jsonLdNodes={jsonLdNodes}
 >
-  <PageHero
-    title="Blog"
-    subtitle="What we're building at Peal, and why."
-    class="pt-16 pb-14 sm:pt-[68px] sm:pb-[64px] lg:pt-[72px] lg:pb-[64px]"
-  >
-    <BlogRssPill />
-  </PageHero>
+  <h1 class="sr-only">Blog</h1>
 
   {featuredSummary !== undefined && <BlogFeaturedCard post={featuredSummary} />}
 
-  <BlogPostGrid
-    heading="All posts"
-    categories={categoryTabs}
-    posts={summaries}
-    cols={3}
-    clientFilter
-  />
+  <BlogPostGrid categories={categoryTabs} posts={summaries} clientFilter />
+
+  <ClosingBand spine={false} />
 </BaseLayout>

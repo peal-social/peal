@@ -1,70 +1,37 @@
 ---
 import { cn } from "@peal/ui/tokens";
-import Icon from "./icon.astro";
 
-type ThemeToggleVariant = "segmented" | "icon";
+import Icon from "./icon.astro";
 
 export interface Props {
   class?: string;
-  variant?: ThemeToggleVariant;
 }
 
-const { class: className, variant = "segmented" } = Astro.props;
-
-const segmentedOptions = [
-  { icon: "monitor", label: "Use system theme", mode: "system" },
-  { icon: "sun", label: "Use light theme", mode: "light" },
-  { icon: "moon", label: "Use dark theme", mode: "dark" },
-] as const;
+const { class: className } = Astro.props;
 ---
 
 <peal-theme-toggle
-  data-variant={variant}
-  data-theme-mode="dark"
+  data-theme-mode="light"
   class={cn("inline-flex items-center", className)}
 >
-  {
-    variant === "segmented" ? (
-      <div
-        role="group"
-        aria-label="Color theme"
-        class="inline-flex items-center gap-0.5 rounded-full border border-border bg-surface-subtle p-0.5"
-      >
-        {segmentedOptions.map((option) => (
-          <button
-            type="button"
-            data-slot="icon-button"
-            data-theme-option={option.mode}
-            aria-pressed={option.mode === "dark" ? "true" : "false"}
-            aria-label={option.label}
-            title={option.label}
-            class="tap inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] hover:text-foreground focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:outline-none aria-pressed:bg-surface-pill aria-pressed:text-foreground"
-          >
-            <Icon name={option.icon} size={14} />
-          </button>
-        ))}
-      </div>
-    ) : (
-      <button
-        type="button"
-        data-slot="icon-button"
-        data-theme-cycle
-        aria-label="Color theme: Dark. Click to switch to Light"
-        title="Theme: Dark"
-        class="relative inline-flex size-9 cursor-pointer items-center justify-center rounded-full border border-border bg-transparent text-muted-foreground transition-colors duration-300 ease-[cubic-bezier(0.44,0,0.56,1)] hover:border-border-node hover:text-foreground focus-visible:ring-2 focus-visible:ring-peal-blue-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none after:absolute after:-inset-1.5 after:content-['']"
-      >
-        <span data-theme-icon="system" class="items-center justify-center">
-          <Icon name="monitor" size={15} />
-        </span>
-        <span data-theme-icon="light" class="items-center justify-center">
-          <Icon name="sun" size={15} />
-        </span>
-        <span data-theme-icon="dark" class="items-center justify-center">
-          <Icon name="moon" size={15} />
-        </span>
-      </button>
-    )
-  }
+  <button
+    type="button"
+    data-slot="icon-button"
+    data-theme-cycle
+    aria-label="Color theme: Light. Click to switch to Dark"
+    title="Theme: Light"
+    class="tap text-muted-foreground hover:bg-surface-pill hover:text-foreground inline-flex size-7 cursor-pointer items-center justify-center rounded-[6px] transition-colors duration-150"
+  >
+    <span data-theme-icon="system" class="items-center justify-center">
+      <Icon name="monitor" size={15} />
+    </span>
+    <span data-theme-icon="light" class="items-center justify-center">
+      <Icon name="sun" size={15} />
+    </span>
+    <span data-theme-icon="dark" class="items-center justify-center">
+      <Icon name="moon" size={15} />
+    </span>
+  </button>
 </peal-theme-toggle>
 
 <script>
@@ -73,7 +40,7 @@ const segmentedOptions = [
   const STORAGE_KEY = "peal:theme";
   const THEME_EVENT = "peal:theme-change";
   const MEDIA_QUERY = "(prefers-color-scheme: dark)";
-  const CYCLE_ORDER: readonly ThemeMode[] = ["system", "light", "dark"];
+  const CYCLE_ORDER: readonly ThemeMode[] = ["light", "dark", "system"];
 
   const MODE_LABELS: Readonly<Record<ThemeMode, string>> = {
     dark: "Dark",
@@ -88,7 +55,7 @@ const segmentedOptions = [
       return raw;
     }
 
-    return "dark";
+    return "light";
   };
 
   const readStoredTheme = (): ThemeMode => {
@@ -102,7 +69,7 @@ const segmentedOptions = [
       // Ignore blocked storage in private browsing contexts.
     }
 
-    return inMemoryTheme ?? "dark";
+    return inMemoryTheme ?? "light";
   };
 
   const writeStoredTheme = (mode: ThemeMode): void => {
@@ -115,14 +82,20 @@ const segmentedOptions = [
     }
   };
 
+  const isDarkMode = (mode: ThemeMode): boolean =>
+    mode === "system"
+      ? window.matchMedia(MEDIA_QUERY).matches
+      : mode === "dark";
+
   const applyDocumentTheme = (mode: ThemeMode): void => {
-    const prefersDark = window.matchMedia(MEDIA_QUERY).matches;
-    const isDark = mode === "dark" || (mode === "system" && prefersDark);
+    const isDark = isDarkMode(mode);
     const root = document.documentElement;
 
     root.classList.add("peal-theme-switching");
     root.classList.toggle("dark", isDark);
-    root.style.colorScheme = isDark ? "dark" : "light";
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", isDark ? "#18181b" : "#ffffff");
 
     window.requestAnimationFrame(() => {
       window.requestAnimationFrame(() => {
@@ -134,7 +107,7 @@ const segmentedOptions = [
   const nextThemeMode = (current: ThemeMode): ThemeMode => {
     const index = CYCLE_ORDER.indexOf(current);
 
-    return CYCLE_ORDER[(index + 1) % CYCLE_ORDER.length] ?? "system";
+    return CYCLE_ORDER[(index + 1) % CYCLE_ORDER.length] ?? "light";
   };
 
   class PealThemeToggle extends HTMLElement {
@@ -148,16 +121,6 @@ const segmentedOptions = [
       const sync = (mode: ThemeMode): void => {
         this.dataset["themeMode"] = mode;
         applyDocumentTheme(mode);
-
-        for (const optionButton of this.querySelectorAll<HTMLButtonElement>(
-          "[data-theme-option]"
-        )) {
-          const optionMode = parseThemeMode(optionButton.dataset["themeOption"]);
-          optionButton.setAttribute(
-            "aria-pressed",
-            optionMode === mode ? "true" : "false"
-          );
-        }
 
         const cycleButton =
           this.querySelector<HTMLButtonElement>("[data-theme-cycle]");
@@ -180,18 +143,6 @@ const segmentedOptions = [
         sync(mode);
         window.dispatchEvent(new Event(THEME_EVENT));
       };
-
-      for (const optionButton of this.querySelectorAll<HTMLButtonElement>(
-        "[data-theme-option]"
-      )) {
-        optionButton.addEventListener(
-          "click",
-          () => {
-            selectMode(parseThemeMode(optionButton.dataset["themeOption"]));
-          },
-          { signal }
-        );
-      }
 
       const cycleButton =
         this.querySelector<HTMLButtonElement>("[data-theme-cycle]");

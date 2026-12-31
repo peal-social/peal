@@ -34,34 +34,30 @@ const claudeHref = `https://claude.ai/new?q=${encodeURIComponent(aiPrompt)}`;
 const chatgptHref = `https://chatgpt.com/?q=${encodeURIComponent(aiPrompt)}`;
 
 const menuItemClasses =
-  "peal-page-action-item flex w-full cursor-pointer items-start gap-2.5 rounded-md px-3 py-2 text-left transition-colors duration-150 hover:bg-surface-subtle focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]";
+  "flex w-full cursor-pointer items-start gap-2 rounded-[4px] px-2 py-1.5 text-left text-[13px] leading-[20px] -outline-offset-2 transition-colors duration-150 hover:bg-surface-pill";
 ---
 
 <peal-page-actions class={cn("inline-flex items-stretch", className)}>
-  <div class="border-border bg-surface-subtle relative inline-flex items-stretch rounded-full border">
+  <div class="bg-card shadow-button relative inline-flex items-stretch rounded-[6px]">
     <CopyButton
       fetchUrl={markdownUrl}
       label="Copy Markdown"
       copiedLabel="Copied"
       variant="inline"
       size="sm"
-      class="text-foreground hover:bg-surface-pill h-8 rounded-l-full rounded-r-none border-0 px-3 text-xs"
+      class="text-foreground rounded-r-none"
     />
     <span aria-hidden="true" class="bg-border w-px self-stretch" />
     <details data-page-actions-menu class="group sm:relative">
       <summary
         data-slot="button"
         aria-label="Open in external tool"
-        class={cn(
-          "text-muted-foreground hover:bg-surface-pill hover:text-foreground flex h-8 cursor-pointer list-none items-center gap-1 rounded-r-full px-3 text-xs font-medium transition-colors duration-150",
-          "focus-visible:ring-2 focus-visible:ring-[#415eee] focus-visible:outline-none dark:focus-visible:ring-[#6c83f3]",
-          "[&::-webkit-details-marker]:hidden"
-        )}
+        class="text-muted-foreground hover:bg-surface-pill hover:text-foreground flex h-7 cursor-pointer list-none items-center gap-1 rounded-r-[6px] px-2 text-[13px] leading-[20px] font-medium transition-colors duration-150 [&::-webkit-details-marker]:hidden"
       >
         <span>Open in</span>
         <Icon
           name="chevronDown"
-          size={14}
+          size={15}
           class="shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
         />
       </summary>
@@ -69,7 +65,7 @@ const menuItemClasses =
       <div
         role="menu"
         aria-label="Page actions"
-        class="border-border bg-background absolute right-0 z-30 mt-2 w-full origin-top-right sm:w-64 overflow-hidden rounded-xl border p-1 shadow-lg"
+        class="bg-card shadow-window absolute right-0 z-30 mt-2 w-64 rounded-[8px] p-1 max-sm:left-0 max-sm:w-auto"
       >
         <a
           role="menuitem"
@@ -82,14 +78,14 @@ const menuItemClasses =
           <Icon
             name="fileText"
             size={15}
-            class="text-muted-foreground mt-0.5 shrink-0"
+            class="text-muted-foreground mt-[2.5px] shrink-0"
           />
           <span class="min-w-0 flex-1">
-            <span class="text-foreground block text-xs font-medium">
-              View raw .md
+            <span class="text-foreground block font-medium">
+              View as Markdown
             </span>
-            <span class="text-muted-foreground block text-[11px]">
-              Open plain Markdown source
+            <span class="text-faint block text-[12px] leading-[18px]">
+              Open the plain text source
             </span>
           </span>
         </a>
@@ -105,17 +101,17 @@ const menuItemClasses =
           <Icon
             name="link2"
             size={15}
-            class="text-muted-foreground mt-0.5 shrink-0"
+            class="text-muted-foreground mt-[2.5px] shrink-0"
           />
           <span class="min-w-0 flex-1">
-            <span class="peal-copy-label-default text-foreground block text-xs font-medium">
+            <span class="peal-copy-label-default text-foreground block font-medium">
               Copy link
             </span>
-            <span class="peal-copy-label-copied block text-xs font-medium text-emerald-700 dark:text-emerald-400">
+            <span class="peal-copy-label-copied text-foreground block font-medium">
               Link copied
             </span>
-            <span class="text-muted-foreground block text-[11px]">
-              Copy canonical page URL
+            <span class="text-faint block text-[12px] leading-[18px]">
+              Copy the address of this page
             </span>
           </span>
         </button>
@@ -131,18 +127,18 @@ const menuItemClasses =
           >
             <Icon
               name="bot"
-              size={16}
-              class="text-muted-foreground mt-0.5 shrink-0"
+              size={15}
+              class="text-muted-foreground mt-[2.5px] shrink-0"
             />
             <span class="min-w-0 flex-1">
-              <span class="peal-copy-label-default text-foreground block text-xs font-medium">
+              <span class="peal-copy-label-default text-foreground block font-medium">
                 Copy MCP URL
               </span>
-              <span class="peal-copy-label-copied block text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              <span class="peal-copy-label-copied text-foreground block font-medium">
                 MCP URL copied
               </span>
-              <span class="text-muted-foreground block text-[11px]">
-                Remote MCP endpoint for agents
+              <span class="text-faint block text-[12px] leading-[18px]">
+                Connect an agent to Peal
               </span>
             </span>
           </button>
@@ -160,21 +156,21 @@ const menuItemClasses =
         >
           <Icon
             name="bot"
-            size={16}
-            class="text-muted-foreground mt-0.5 shrink-0"
+            size={15}
+            class="text-muted-foreground mt-[2.5px] shrink-0"
           />
           <span class="min-w-0 flex-1">
-            <span class="text-foreground block text-xs font-medium">
+            <span class="text-foreground block font-medium">
               Open in Claude
             </span>
-            <span class="text-muted-foreground block text-[11px]">
+            <span class="text-faint block text-[12px] leading-[18px]">
               Ask Claude about this page
             </span>
           </span>
           <Icon
             name="arrowUpRight"
             size={13}
-            class="text-muted-foreground mt-0.5 shrink-0"
+            class="text-muted-foreground mt-[2.5px] shrink-0"
           />
         </a>
 
@@ -189,20 +185,20 @@ const menuItemClasses =
           <Icon
             name="bot"
             size={15}
-            class="text-muted-foreground mt-0.5 shrink-0"
+            class="text-muted-foreground mt-[2.5px] shrink-0"
           />
           <span class="min-w-0 flex-1">
-            <span class="text-foreground block text-xs font-medium">
+            <span class="text-foreground block font-medium">
               Open in ChatGPT
             </span>
-            <span class="text-muted-foreground block text-[11px]">
+            <span class="text-faint block text-[12px] leading-[18px]">
               Ask ChatGPT about this page
             </span>
           </span>
           <Icon
             name="arrowUpRight"
             size={13}
-            class="text-muted-foreground mt-0.5 shrink-0"
+            class="text-muted-foreground mt-[2.5px] shrink-0"
           />
         </a>
 
@@ -220,20 +216,20 @@ const menuItemClasses =
               <Icon
                 name="gitBranch"
                 size={15}
-                class="text-muted-foreground mt-0.5 shrink-0"
+                class="text-muted-foreground mt-[2.5px] shrink-0"
               />
               <span class="min-w-0 flex-1">
-                <span class="text-foreground block text-xs font-medium">
+                <span class="text-foreground block font-medium">
                   Edit on GitHub
                 </span>
-                <span class="text-muted-foreground block text-[11px]">
+                <span class="text-faint block text-[12px] leading-[18px]">
                   Suggest a change to this page
                 </span>
               </span>
               <Icon
                 name="arrowUpRight"
                 size={13}
-                class="text-muted-foreground mt-0.5 shrink-0"
+                class="text-muted-foreground mt-[2.5px] shrink-0"
               />
             </a>
           </>
@@ -356,14 +352,3 @@ const menuItemClasses =
     customElements.define("peal-page-actions", PealPageActions);
   }
 </script>
-
-<style>
-  a.peal-page-action-item {
-    color: var(--foreground);
-    text-decoration: none;
-  }
-
-  a.peal-page-action-item:hover {
-    opacity: 1;
-  }
-</style>

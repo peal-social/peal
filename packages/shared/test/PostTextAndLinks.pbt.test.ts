@@ -14,7 +14,7 @@ const tokenGen = gen.constantFrom(
   "http://example.com/a?b=1&c=2",
   "peal.social",
   "localhost:3000",
-  "#PealV2",
+  "#Peal",
   "@peal_social",
   " ",
   "\n",

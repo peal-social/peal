@@ -179,7 +179,7 @@ const overduePostsLogsAplQuery = (logsDataset: string): string =>
 
 /**
  * EU-resident Axiom OpenTelemetry datasets (`edgeDeployment: "cloud.eu-central-1.aws"`, Frankfurt),
- * scoped ingest token, baseline alert monitors, and optional webhook notifier for Peal V2 server
+ * scoped ingest token, baseline alert monitors, and optional webhook notifier for Peal server
  * observability.
  *
  * Notice on trace attributes: Alchemy Domain emits `domain.consumer` only on metrics, never on

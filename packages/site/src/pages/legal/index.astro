@@ -1,6 +1,5 @@
 ---
 import LegalHubGrid from "../../components/blocks/legal-hub-grid.astro";
-import PageHero from "../../components/blocks/page-hero.astro";
 import BaseLayout from "../../layouts/base-layout.astro";
 import {
   buildItemListNode,
@@ -30,18 +29,13 @@ const jsonLdNodes: readonly JsonLdGraphNode[] =
 ---
 
 <BaseLayout
-  title="Legal, privacy, security, and compliance"
-  description="Peal's legal notice, privacy policy, terms of service, GDPR Article 28 DPA, data deletion guide, cookie policy, and security disclosures."
+  rails={false}
+  title="Legal"
+  description="Peal's legal notice, terms, privacy and cookie policies, data processing agreement, and how to delete your data."
   pageType="CollectionPage"
   breadcrumbs={[{ href: "/", label: "Home" }, { label: "Legal" }]}
   mainEntityId={legalListNode === null ? undefined : itemListId(canonicalUrl)}
   jsonLdNodes={jsonLdNodes}
 >
-  <PageHero
-    ascii={false}
-    title="Legal"
-    subtitle="Our terms and policies, and who to contact."
-  />
-
   <LegalHubGrid items={legalHubItems} />
 </BaseLayout>

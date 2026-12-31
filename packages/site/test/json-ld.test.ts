@@ -197,7 +197,7 @@ describe("buildSoftwareApplicationNode", () => {
     ]);
     expect(app.applicationCategory).toBe("BusinessApplication");
     expect(app.applicationSubCategory).toBe(
-      "Social Media Management and Paid Ads Control Plane"
+      "Social media scheduling and ads management"
     );
     expect(app.operatingSystem).toBe("Web, Linux, macOS, Windows");
     expect(app.softwareVersion).toBe("0.14.0");

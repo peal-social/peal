@@ -30,7 +30,7 @@ export const GET: APIRoute = async () => {
     "",
     `> Documentation Index: ${SITE_ORIGIN}/llms.txt`,
     "",
-    "Every guide, pricing table, release note, and blog post. API endpoints aren't included: find them at",
+    "Every guide, pricing table, changelog entry, and blog post. API endpoints aren't included: find them at",
     `${SITE_ORIGIN}/docs/api-reference/llms.txt or in https://api.peal.social/openapi.json.`,
     "",
     "---",

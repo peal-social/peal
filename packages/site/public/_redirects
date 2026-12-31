@@ -12,6 +12,10 @@
 /cookie-policy/ /legal/cookie-policy 301
 /security /legal/security 301
 /security/ /legal/security 301
+/blog/introducing-peal-v2-control-plane /blog/turn-agents-into-marketers 301
+/blog/introducing-peal-v2-control-plane.md /blog/turn-agents-into-marketers.md 301
+/changelog/v2-0-0-peal-v2-clean-slate-launch /changelog 301
+/changelog/v2-0-0-peal-v2-clean-slate-launch.md /changelog.md 301
 /docs/llms.txt /llms.txt 301
 /docs/self-hosting/environment-variables /docs/environment-variables 301
 /docs/self-hosting/environment-variables/ /docs/environment-variables 301

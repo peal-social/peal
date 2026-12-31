@@ -1480,7 +1480,7 @@ const buildPlansRegion = (): string => {
   ): readonly string[] => [label, ...plans.map((plan) => pick(plan))];
 
   return renderTable(
-    ["", "Free", "Pro", "Agency", "Scale"],
+    ["What you get", "Free", "Pro", "Agency", "Scale"],
     [
       row(
         "Price per month",
@@ -1711,7 +1711,7 @@ const buildPlatformLimitsRegion = (platform: SocialPlatform): string => {
 
   rows.push(["Follow-up", describeFollowUp(platform)]);
 
-  return renderTable(["", "Limit"], rows);
+  return renderTable(["Rule", "Limit"], rows);
 };
 
 type McpToolId = (typeof pealMcpExpose)[number];
@@ -1758,7 +1758,7 @@ const mcpToolInfo: Readonly<
     scope: "workspace:write",
   },
   "WorkspaceAds.get": {
-    does: "Reads ad accounts, campaigns, and proposals",
+    does: "Reads ad accounts, their spending limits, and proposals",
     scope: "ads:read",
   },
   "WorkspaceAnalytics.get": {

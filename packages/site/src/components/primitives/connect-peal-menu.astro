@@ -47,28 +47,22 @@ const agentLinks: readonly AgentLink[] = [
 ];
 
 const rowClass =
-  "group text-foreground hover:bg-surface-subtle focus-visible:ring-peal-blue-accent flex h-11 w-full cursor-pointer items-center gap-3 rounded-[10px] px-2.5 text-left text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none";
+  "group text-foreground hover:bg-surface-pill flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-[4px] px-2 text-left text-[13px] leading-[20px] font-medium transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] focus-visible:-outline-offset-2";
 ---
 
 <div data-connect-peal-menu class="relative inline-flex">
   <button
     type="button"
     data-connect-trigger
-    data-slot="button"
     aria-expanded="false"
     aria-controls="connect-peal-panel"
-    class="border-border bg-surface-pill text-foreground hover:bg-accent focus-visible:ring-peal-blue-accent focus-visible:ring-offset-background inline-flex h-10 cursor-pointer items-center justify-center gap-2.5 rounded-full border pr-3.5 pl-1.5 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none dark:border-transparent"
+    class="tap bg-card text-foreground shadow-button hover:bg-surface-pill active:bg-[#e4e4e7] inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-[6px] px-3 text-[13px] leading-[20px] font-medium whitespace-nowrap transition-colors duration-150 ease-[cubic-bezier(0.4,0,0.2,1)]"
   >
-    <span class="flex items-center -space-x-2">
-      {(["openai", "claude", "cursor"] as const).map((agent) => (
-        <AgentBadge agent={agent} size={28} class="ring-surface-pill ring-2" />
-      ))}
-    </span>
-    Connect Peal
+    Connect your agent
     <Icon
       name="chevronDown"
-      size={14}
-      class="text-muted-foreground transition-transform duration-150 [[aria-expanded='true']_&]:rotate-180"
+      size={12}
+      class="text-muted-foreground transition-transform duration-150 motion-reduce:transition-none [[aria-expanded='true']_&]:rotate-180"
     />
   </button>
 
@@ -78,7 +72,7 @@ const rowClass =
     role="region"
     aria-label="Connect Peal to your agent"
     hidden
-    class="border-border bg-card absolute top-[calc(100%+8px)] right-0 z-[60] w-[256px] sm:right-auto sm:left-1/2 sm:-translate-x-1/2 rounded-[16px] border p-1.5 text-left shadow-xl"
+    class="bg-card shadow-card absolute top-[calc(100%+8px)] left-0 z-[60] w-[240px] rounded-[8px] p-1 text-left"
   >
     {agentLinks.map((item) => (
       <a
@@ -88,17 +82,17 @@ const rowClass =
         data-connect-link
         class={rowClass}
       >
-        <AgentBadge agent={item.agent} />
+        <AgentBadge agent={item.agent} size={20} />
         <span class="flex-1">{item.label}</span>
         <Icon
           name="arrowUpRight"
-          size={15}
+          size={13}
           class="text-muted-foreground group-hover:text-foreground transition-colors duration-150"
         />
       </a>
     ))}
 
-    <div class="border-border mx-2.5 my-1.5 border-t"></div>
+    <div class="border-border -mx-1 my-1 border-t"></div>
 
     <button
       type="button"
@@ -107,13 +101,13 @@ const rowClass =
       aria-label="Setup for agents: copy the prompt"
       class={rowClass}
     >
-      <span class="text-muted-foreground inline-flex w-7 justify-center">
-        <span data-copy-icon class="inline-flex"><Icon name="copy" size={16} /></span>
+      <span class="text-muted-foreground inline-flex w-5 justify-center">
+        <span data-copy-icon class="inline-flex"><Icon name="copy" size={14} /></span>
         <span data-check-icon hidden class="text-peal-blue-accent">
-          <Icon name="check" size={16} />
+          <Icon name="check" size={14} />
         </span>
-        <span data-error-icon hidden class="text-amber-600 dark:text-amber-400">
-          <Icon name="circleAlert" size={16} />
+        <span data-error-icon hidden class="text-amber-600">
+          <Icon name="circleAlert" size={14} />
         </span>
       </span>
       Setup for agents
@@ -122,6 +116,30 @@ const rowClass =
     <span class="sr-only" aria-live="polite" data-connect-status></span>
   </div>
 </div>
+
+<style>
+  @media (prefers-reduced-motion: no-preference) {
+    [data-connect-panel] {
+      transition:
+        opacity 150ms cubic-bezier(0.4, 0, 0.2, 1),
+        translate 150ms cubic-bezier(0.4, 0, 0.2, 1),
+        display 150ms allow-discrete;
+
+      &[hidden] {
+        opacity: 0;
+        translate: 0 -4px;
+        pointer-events: none;
+      }
+    }
+
+    @starting-style {
+      [data-connect-panel]:not([hidden]) {
+        opacity: 0;
+        translate: 0 -4px;
+      }
+    }
+  }
+</style>
 
 <script>
   import { setHidden, setText } from "../../lib/dom.ts";

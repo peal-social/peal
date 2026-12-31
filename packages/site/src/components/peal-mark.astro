@@ -21,20 +21,16 @@ const { decorative = false, idPrefix = "site", size = 20 } = Astro.props;
   class="shrink-0"
 >
   <defs>
-    {
-      pealMark.ribbons.map((ribbon) => (
-        <clipPath id={`${idPrefix}-peal-mark-${ribbon.id}`}>
-          <path d={ribbon.clipPath} />
-        </clipPath>
-      ))
-    }
+    {pealMark.ribbons.map((ribbon) => (
+      <clipPath id={`${idPrefix}-peal-mark-${ribbon.id}`}>
+        <path d={ribbon.clipPath} />
+      </clipPath>
+    ))}
   </defs>
-  {
-    pealMark.ribbons.map((ribbon) => (
-      <g clip-path={`url(#${idPrefix}-peal-mark-${ribbon.id})`}>
-        <path d={ribbon.clipPath} fill={ribbon.baseFill} />
-        <path d={ribbon.highlightPath} fill={ribbon.highlightFill} />
-      </g>
-    ))
-  }
+  {pealMark.ribbons.map((ribbon) => (
+    <g clip-path={`url(#${idPrefix}-peal-mark-${ribbon.id})`}>
+      <path d={ribbon.clipPath} fill={ribbon.baseFill} />
+      <path d={ribbon.highlightPath} fill={ribbon.highlightFill} />
+    </g>
+  ))}
 </svg>

@@ -7,6 +7,8 @@ export interface Props {
   class?: string;
   id?: string;
   innerClass?: string;
+  /** Lines run across the whole window, as on the pricing page. */
+  wide?: boolean;
 }
 
 const {
@@ -15,34 +17,22 @@ const {
   class: className,
   id,
   innerClass,
+  wide = false,
 } = Astro.props;
+
+const lines = cn(
+  borderTop && "border-border border-t",
+  borderBottom && "border-border border-b"
+);
 ---
 
 <section
   id={id}
-  class={cn(
-    "bg-background relative w-full overflow-x-clip",
-    borderTop && "border-border border-t",
-    borderBottom && "border-border border-b",
-    className
-  )}
+  class={cn("relative w-full scroll-mt-(--site-header-height)", wide && lines, className)}
 >
   <div
-    class={cn(
-      "border-border relative mx-auto max-w-[1180px] border-x",
-      innerClass
-    )}
+    class={cn("relative mx-auto max-w-rail", !wide && lines, innerClass)}
   >
-    {Astro.slots.has("backdrop") && (
-      <div
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-0 overflow-hidden"
-      >
-        <slot name="backdrop" />
-      </div>
-    )}
-    <div class="relative z-[1] has-[[data-page-actions-menu][open]]:z-[35]">
-      <slot />
-    </div>
+    <slot />
   </div>
 </section>

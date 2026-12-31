@@ -14,7 +14,7 @@ import {
 } from "./Ids.ts";
 import { SocialPlatform } from "./Platforms.ts";
 
-// Standard Webhooks (HMAC-SHA256) public payload contract for Peal V2.
+// Standard Webhooks (HMAC-SHA256) public payload contract for Peal.
 // Carries IDs, states, codes, instants, and permalinks only—never post body text or secrets.
 
 const instant = Schema.DateTimeUtcFromString;

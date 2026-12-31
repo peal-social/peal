@@ -88,7 +88,7 @@ export const PealMcpHttpLayer = PealMcpToolsLayer.pipe(
       name: "peal",
       path: MCP_RESOURCE_PATH,
       protocols: [McpProtocol.v2025_11_25],
-      version: "2.0.0",
+      version: "0.1.0",
     }),
   ),
 );

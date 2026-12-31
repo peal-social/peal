@@ -1,0 +1,44 @@
+---
+import TextLink from "../primitives/text-link.astro";
+
+export interface Props {
+  /** Says what the picture shows, for people who can't see it. */
+  alt: string;
+  link?: { readonly href: string; readonly label: string };
+  text: string;
+  title: string;
+}
+
+const { alt, link, text, title } = Astro.props;
+---
+
+<!-- Half of a row: text, then a 576x414 picture that runs off the right edge. -->
+<div class="border-rail flex min-w-0 flex-col justify-between gap-10 pt-16 max-xl:border-b xl:pt-[90px] xl:even:border-l">
+  <div class="flex max-w-[640px] flex-col gap-3 px-6 lg:px-16">
+    <h3 class="text-foreground text-[24px] leading-[30px] font-medium tracking-[-0.23px]">
+      {title}
+    </h3>
+    <p class="text-muted-foreground text-[16px] leading-6 font-medium text-pretty">
+      {text}
+    </p>
+    {link !== undefined && (
+      <TextLink href={link.href} class="text-foreground mt-3">
+        {link.label}
+      </TextLink>
+    )}
+  </div>
+  <div class="pl-6 lg:pl-16">
+    <div
+      role="img"
+      aria-label={alt}
+      class="art h-[414px] overflow-hidden rounded-tl-[12px] bg-[#18181b] shadow-(--art-lift)"
+    >
+      <div
+        aria-hidden="true"
+        class="relative h-[414px] w-[576px] text-[#f4f4f5]"
+      >
+        <slot />
+      </div>
+    </div>
+  </div>
+</div>

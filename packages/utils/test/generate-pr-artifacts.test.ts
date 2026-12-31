@@ -90,7 +90,7 @@ describe("GitHub Pull Request Artifacts generator", () => {
           description: "Shared",
           license: "Apache-2.0",
           name: "@peal/shared",
-          version: "2.0.0",
+          version: "0.1.0",
         }),
         "utf-8"
       );

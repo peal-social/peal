@@ -1,0 +1,45 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+export interface Props {
+  class?: string;
+  eyebrow?: string;
+  /** Each entry is one line on wide screens. */
+  lines: readonly string[];
+  subtitle?: string;
+}
+
+const { class: className, eyebrow, lines, subtitle } = Astro.props;
+---
+
+<!-- A section's title on the left, and one or two sentences beside it. -->
+<div
+  class={cn(
+    "grid gap-4 px-gutter py-16 lg:grid-cols-2 lg:gap-x-16 lg:gap-y-8",
+    className
+  )}
+>
+  <div class="flex flex-col gap-3">
+    {eyebrow !== undefined && (
+      <p class="text-foreground text-[14px] leading-[21px] font-medium">
+        {eyebrow}
+      </p>
+    )}
+    <h2 class="text-foreground text-[32px] leading-[36.8px] font-medium tracking-[-0.016em] text-balance lg:text-[40px] lg:leading-[46px]">
+      {lines.map((line, index) => (
+        <>
+          {index > 0 && " "}
+          <span class="md:block">{line}</span>
+        </>
+      ))}
+    </h2>
+  </div>
+  <div class="flex flex-col justify-end gap-8">
+    {subtitle !== undefined && (
+      <p class="text-muted-foreground max-w-[576px] text-[24px] leading-[32px] font-medium tracking-[-0.0096em] text-pretty">
+        {subtitle}
+      </p>
+    )}
+    <slot />
+  </div>
+</div>

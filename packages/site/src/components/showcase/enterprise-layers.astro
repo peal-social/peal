@@ -1,0 +1,70 @@
+---
+import type { PealIconName } from "@peal/ui/tokens";
+
+import Icon from "../primitives/icon.astro";
+import EnterpriseTile from "./enterprise-tile.astro";
+
+const layers: readonly {
+  readonly box: string;
+  readonly icon: PealIconName;
+  readonly label: string;
+}[] = [
+  {
+    box: "inset-[42px_46px_42px_80px] rounded-[28px]",
+    icon: "keyRound",
+    label: "Scope: ads:propose",
+  },
+  {
+    box: "inset-[82px_86px_82px_120px] rounded-[24px]",
+    icon: "slidersHorizontal",
+    label: "Daily and monthly limits",
+  },
+  {
+    box: "inset-[122px_126px_122px_160px] rounded-[16px] border-dashed",
+    icon: "shieldCheck",
+    label: "Owner approval",
+  },
+];
+---
+
+{layers.map(({ box, icon, label }, index) => (
+  <>
+    <div class={`absolute border border-white/30 ${box}`}></div>
+    <div
+      class="absolute left-[291px] flex items-center gap-[5px]"
+      style={`top: ${String(28 + index * 40)}px`}
+    >
+      <span class="flex size-7 items-center justify-center rounded-full border border-[#71717a] bg-[#212124] text-[#d4d4d8]">
+        <Icon name={icon} size={13} />
+      </span>
+      <span class="art-panel rounded-[6px] px-2 py-[3px] text-[10px] leading-[14px] text-[#d4d4d8]">
+        {label}
+      </span>
+    </div>
+  </>
+))}
+
+{[150, 264].map((top) => (
+  <div
+    class="absolute left-0 flex w-[76px] items-center gap-1 text-[#8b8b94]"
+    style={`top: ${String(top - 7)}px`}
+  >
+    <span class="flex-1 border-t border-dashed border-white/25"></span>
+    <Icon name="x" size={12} />
+  </div>
+))}
+<div class="absolute top-[207px] left-0 w-16 border-t border-dashed border-white/25"></div>
+<div class="absolute top-[206px] left-24 h-0.5 w-36 bg-white/25"></div>
+<div class="art-wire top-[206px] left-24 h-0.5 w-36" style="--wait: 0.4s"></div>
+
+<div class="art-round art-lit absolute top-[190px] left-[63px] flex size-[34px] items-center justify-center">
+  <Icon name="bot" size={16} class="relative" />
+</div>
+
+<div
+  class="art-panel art-ring absolute top-[171px] left-[240px] flex h-[72px] w-[131px] flex-col items-center justify-center gap-1.5 rounded-[12px]"
+  style="--wait: 0.8s"
+>
+  <EnterpriseTile icon="megaphone" wait={0.8} />
+  <span class="text-[12px] leading-4 font-medium">Ad account</span>
+</div>

@@ -1,0 +1,87 @@
+---
+interface ToolCall {
+  readonly input: readonly (readonly [name: string, value: string])[];
+  readonly more?: boolean;
+  readonly reply: string;
+  readonly tool: string;
+}
+
+/** Shortened inputs end with "…". The names and values match the MCP server's schemas. */
+const toolCalls: readonly ToolCall[] = [
+  {
+    input: [["postId", '"post_winter_blend"']],
+    more: true,
+    reply: '{ postId: "post_winter_blend" }',
+    tool: "Peal_CreatePost_send",
+  },
+  {
+    input: [
+      ["postId", '"post_winter_blend"'],
+      ["scheduledAt", '"2027-01-12T09:00:00.000Z"'],
+      ["timeZone", '"Europe/Paris"'],
+    ],
+    more: true,
+    reply: "done",
+    tool: "Peal_SchedulePost_send",
+  },
+  {
+    input: [
+      ["kind", '"updateBudget"'],
+      ["proposedDailyBudgetCents", "12000"],
+      ["rationale", '"Winter blend orders rose at a steady cost."'],
+    ],
+    more: true,
+    reply: '{ proposalId: "prop_winter_01" }',
+    tool: "Peal_ProposeAdChange_send",
+  },
+];
+---
+
+<div class="w-[484px] overflow-hidden rounded-[8px] bg-[#141416] text-left font-mono text-[10.5px] leading-[17px] text-[#e4e4e7] shadow-[0_0_0_1px_rgb(0_0_0/0.4),0_16px_64px_rgb(0_0_0/0.28)]">
+  <div class="relative flex h-[31px] items-center gap-[5px] border-b border-white/8 bg-[#1b1b1e] px-3">
+    <span class="size-2.5 rounded-full bg-[#ff5f57]"></span>
+    <span class="size-2.5 rounded-full bg-[#febc2e]"></span>
+    <span class="size-2.5 rounded-full bg-[#28c840]"></span>
+    <span class="absolute inset-x-0 text-center text-[#a1a1aa]">northstar-coffee: claude</span>
+  </div>
+  <div class="space-y-[11px] px-3.5 pt-[18px] pb-4">
+    <p class="flex gap-2">
+      <span class="text-[#8b8b94]">&gt;</span>
+      <span>
+        Schedule the winter blend post on LinkedIn for Tuesday 10:00 Paris time, and ask to raise the winter blend campaign to $120 a day.
+      </span>
+    </p>
+    {toolCalls.map(({ input, more = false, reply, tool }) => (
+      <div class="pl-3.5">
+        <p>
+          {tool} <span class="text-[#8b8b94]">(MCP)</span>
+        </p>
+        <div class="flex gap-1.5 pl-1.5">
+          <span class="text-[#5f5f68]">└</span>
+          <p>
+            {input.map(([name, value], index) => (
+              <Fragment>
+                <span class="whitespace-nowrap"><span class="text-[#a1a1aa]">{name}:</span> <span class="text-[#7cc7ee]">{value}</span>{(index < input.length - 1 || more) && <span class="text-[#8b8b94]">{index < input.length - 1 ? "," : ", …"}</span>}</span>{" "}
+              </Fragment>
+            ))}
+          </p>
+        </div>
+        <div class="flex gap-1.5 pl-1.5">
+          <span class="text-[#5f5f68]">└</span>
+          <p class="text-[#a1a1aa]">{reply}</p>
+        </div>
+      </div>
+    ))}
+    <p class="pl-3.5">
+      The post is scheduled for Tuesday 12 January at 10:00. The budget change is waiting: a workspace owner has to approve it in Peal.
+    </p>
+    <p class="flex gap-2">
+      <span class="text-[#8b8b94]">&gt;</span>
+      <span class="h-[15px] w-1.5 bg-[#e4e4e7]"></span>
+    </p>
+  </div>
+  <div class="flex h-6 items-center justify-between border-t border-white/8 px-3 text-[9.5px] text-[#a1a1aa]">
+    <span><span class="text-[#d97757]">✻</span> Claude Code</span>
+    <span>peal MCP server connected</span>
+  </div>
+</div>

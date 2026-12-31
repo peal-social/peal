@@ -1,0 +1,41 @@
+---
+import { cn } from "@peal/ui/tokens";
+import type { HTMLAttributes } from "astro/types";
+
+import type { BlogPostSummary } from "../../lib/site-content.ts";
+import { formatBlogCategory } from "../../lib/site-content.ts";
+import AuthorByline from "./author-byline.astro";
+import PostCover from "./post-cover.astro";
+import PostMeta from "./post-meta.astro";
+
+export interface Props extends Omit<HTMLAttributes<"a">, "class" | "href"> {
+  class?: string;
+  post: BlogPostSummary;
+  showDate?: boolean;
+}
+
+const { class: className, post, showDate = true, ...rest } = Astro.props;
+---
+
+<a
+  href={`/blog/${post.slug}`}
+  class={cn("group flex flex-col gap-6", className)}
+  {...rest}
+>
+  <PostCover
+    title={post.title}
+    category={formatBlogCategory(post.category)}
+    motif={post.visual}
+    class="transition-shadow duration-150 group-hover:shadow-[0_0_0_1px_rgb(0_0_0/0.08),0_1px_2px_-1px_rgb(0_0_0/0.08),0_2px_8px_0_rgb(0_0_0/0.1)]"
+  />
+  <div class="flex flex-col gap-2">
+    <PostMeta
+      category={post.category}
+      publishedAt={showDate ? post.publishedAt : undefined}
+    />
+    <h3 class="text-foreground text-[18px] leading-[27px] font-medium">
+      {post.title}
+    </h3>
+    <AuthorByline authors={post.authors} />
+  </div>
+</a>

@@ -1,0 +1,33 @@
+---
+import { cn } from "@peal/ui/tokens";
+
+import CardCanvas from "./card-canvas.astro";
+
+export interface Props {
+  class?: string;
+  label: string;
+  /** How wide the window is drawn. The frame crops the rest. */
+  windowWidth?: number;
+}
+
+const { class: className, label, windowWidth = 940 } = Astro.props;
+---
+
+<!-- A window that starts inside a soft gray frame and runs off its right and bottom edges. -->
+<CardCanvas
+  label={label}
+  width={558}
+  height={620}
+  class="bg-[linear-gradient(90deg,#e9e9eb_0,#f4f4f5_14%,#f6f6f7_100%)]"
+>
+  <div
+    class={cn(
+      "absolute top-[51px] left-[66px] h-[700px] overflow-hidden rounded-[8px] bg-white shadow-[0_0_0_1px_rgb(0_0_0/0.08),-24px_24px_48px_rgb(0_0_0/0.12)]",
+      className
+    )}
+    style={`width: ${String(windowWidth)}px`}
+  >
+    <slot />
+  </div>
+  <slot name="over" />
+</CardCanvas>

@@ -360,7 +360,7 @@ describe("Unified @alchemy.run/domain HTTP API, OpenAPI, Fern Export, and MCP Se
             method: "initialize",
             params: {
               capabilities: {},
-              clientInfo: { name: "peal-test", version: "2.0.0" },
+              clientInfo: { name: "peal-test", version: "0.1.0" },
               protocolVersion: "2025-11-25",
             },
           }),

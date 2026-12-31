@@ -1,0 +1,158 @@
+---
+import type { BrandLogoId } from "@peal/ui/icons";
+
+import BrandLogo from "../primitives/brand-logo.astro";
+import Icon from "../primitives/icon.astro";
+import AppFrame from "./app-frame.astro";
+import SlideFrame from "./slide-frame.astro";
+import SlideTabs from "./slide-tabs.astro";
+
+/** Drafts and posts in review have no date yet, so the calendar never shows them. */
+type PostStatus = "Published" | "Scheduled";
+
+interface CalendarPost {
+  readonly logos: readonly BrandLogoId[];
+  readonly status: PostStatus;
+  readonly time: string;
+  readonly title: string;
+}
+
+const dotClass: Readonly<Record<PostStatus, string>> = {
+  Published: "bg-[#00bc7d]",
+  Scheduled: "bg-[#415eee]",
+};
+
+const days: readonly {
+  readonly day: string;
+  readonly number: number;
+  readonly posts: readonly CalendarPost[];
+}[] = [
+  {
+    day: "Mon",
+    number: 11,
+    posts: [
+      {
+        logos: ["linkedin", "bluesky"],
+        status: "Published",
+        time: "09:00",
+        title: "Meet the farm behind the blend",
+      },
+      {
+        logos: ["instagram"],
+        status: "Published",
+        time: "17:30",
+        title: "First cups of the year",
+      },
+    ],
+  },
+  {
+    day: "Tue",
+    number: 12,
+    posts: [
+      {
+        logos: ["linkedin", "instagram", "x"],
+        status: "Scheduled",
+        time: "10:00",
+        title: "Our winter blend is back",
+      },
+      {
+        logos: ["youtube"],
+        status: "Scheduled",
+        time: "15:00",
+        title: "How we roast, start to finish",
+      },
+    ],
+  },
+  {
+    day: "Wed",
+    number: 13,
+    posts: [
+      {
+        logos: ["instagram", "tiktok"],
+        status: "Scheduled",
+        time: "08:30",
+        title: "Three minutes, no rush",
+      },
+    ],
+  },
+  {
+    day: "Thu",
+    number: 14,
+    posts: [
+      {
+        logos: ["facebook"],
+        status: "Scheduled",
+        time: "12:00",
+        title: "Late opening tonight",
+      },
+    ],
+  },
+  { day: "Fri", number: 15, posts: [] },
+  { day: "Sat", number: 16, posts: [] },
+  { day: "Sun", number: 17, posts: [] },
+];
+
+const today = 11;
+---
+
+<SlideFrame
+  windowWidth={1010}
+  label="Peal's calendar for the week of January 11, with published and scheduled posts."
+>
+  <AppFrame page="Publish">
+    <div class="px-5 pt-1">
+      <SlideTabs selected="Calendar" />
+      <div class="mt-4 flex items-center gap-3 text-[12px]">
+        <span class="font-medium">Jan 11–17, 2027</span>
+        <span class="flex gap-2 text-[#646c7c]">
+          <Icon name="chevronLeft" size={12} />
+          <Icon name="chevronRight" size={12} />
+        </span>
+        <span class="text-[10px] font-medium">Today</span>
+        <span class="text-[11px] text-[#646c7c]">Europe/Paris</span>
+      </div>
+      <div class="mt-3 grid h-[560px] grid-cols-7 overflow-hidden rounded-[10px] border border-[#e5e7eb]">
+        {days.map(({ day, number, posts }) => (
+          <div
+            class:list={[
+              "border-r border-[#e5e7eb] p-1.5 last:border-r-0",
+              number === today && "bg-[#f9fafb]",
+            ]}
+          >
+            <p class="flex h-6 items-center gap-1.5 px-1 text-[10px] text-[#646c7c]">
+              {day}
+              <span
+                class:list={[
+                  "flex size-4 items-center justify-center rounded-full",
+                  number === today && "bg-[#415eee] text-white",
+                ]}
+              >
+                {number}
+              </span>
+              <Icon name="plus" size={10} class="ml-auto" />
+            </p>
+            {posts.map((post) => (
+              <div class="mt-1 rounded-[8px] border border-[#e5e7eb] bg-white p-2">
+                <p class="flex items-center gap-1 text-[9px] leading-[12px] text-[#646c7c]">
+                  <span
+                    class={`size-[5px] shrink-0 rounded-full ${dotClass[post.status]}`}
+                  ></span>
+                  {post.status}
+                  <span class="ml-auto tabular-nums">{post.time}</span>
+                </p>
+                <p class="mt-1 text-[10px] leading-[14px] font-medium">
+                  {post.title}
+                </p>
+                <p class="mt-1.5 flex gap-1.5 text-[#646c7c]">
+                  {post.logos.map((logo) => (
+                    <BrandLogo logo={logo} size={10} />
+                  ))}
+                </p>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  </AppFrame>
+</SlideFrame>

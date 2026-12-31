@@ -33,20 +33,17 @@ const {
   summary,
 } = Astro.props;
 
-const summaryClasses = cn(
-  "text-foreground hover:bg-surface-subtle/50 flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-left text-sm font-medium tracking-[-0.02em] transition-colors duration-150",
-  "focus-visible:ring-peal-blue-accent focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
-  "[&::-webkit-details-marker]:hidden"
-);
+const summaryClasses =
+  "text-foreground flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 text-left text-[14px] leading-[20px] font-medium -outline-offset-2 [&::-webkit-details-marker]:hidden";
 
 const bodyClasses =
-  "peal-accordion-body border-t border-border px-4 py-4 text-sm leading-relaxed tracking-[-0.02em] text-muted-foreground [&>p:last-child]:mb-0";
+  "peal-accordion-body px-3 pb-3 text-[14px] leading-[22.4px] text-muted-foreground";
 ---
 
 {items !== undefined && items.length > 0 ? (
   <div
     class={cn(
-      "divide-border border-border bg-background divide-y overflow-hidden rounded-none border",
+      "divide-border border-border bg-card divide-y overflow-hidden rounded-[8px] border",
       className
     )}
   >
@@ -58,24 +55,23 @@ const bodyClasses =
         class="peal-accordion-item group"
       >
         <summary data-slot="button" class={summaryClasses}>
-          <span class="min-w-0 flex-1 leading-snug">{item.summary}</span>
+          <span class="min-w-0 flex-1">{item.summary}</span>
           <span class="inline-flex shrink-0 items-center gap-2">
             {item.badge !== undefined && (
-              <Badge tone="neutral" mono size="sm">
+              <Badge tone="neutral" mono>
                 {item.badge}
               </Badge>
             )}
             {item.count !== undefined && (
-              <span class="text-muted-foreground font-mono text-xs tabular-nums">
+              <span class="text-faint text-[13px] tabular-nums">
                 {item.count}
               </span>
             )}
             <span class="inline-flex size-5 shrink-0 items-center justify-center">
               <Icon
                 name="chevronDown"
-                size={14}
-                strokeWidth={2.25}
-                class="text-muted-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-open:rotate-180 motion-reduce:transition-none"
+                size={15}
+                class="text-muted-foreground transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
               />
             </span>
           </span>
@@ -89,29 +85,26 @@ const bodyClasses =
     name={name}
     open={defaultOpen ? true : undefined}
     class={cn(
-      "peal-accordion-item group border-border bg-background overflow-hidden rounded-none border",
+      "peal-accordion-item group border-border bg-card overflow-hidden rounded-[8px] border",
       className
     )}
   >
     <summary data-slot="button" class={summaryClasses}>
-      <span class="min-w-0 flex-1 leading-snug">{summary}</span>
+      <span class="min-w-0 flex-1">{summary}</span>
       <span class="inline-flex shrink-0 items-center gap-2">
         {badge !== undefined && (
-          <Badge tone="neutral" mono size="sm">
+          <Badge tone="neutral" mono>
             {badge}
           </Badge>
         )}
         {count !== undefined && (
-          <span class="text-muted-foreground font-mono text-xs tabular-nums">
-            {count}
-          </span>
+          <span class="text-faint text-[13px] tabular-nums">{count}</span>
         )}
         <span class="inline-flex size-5 shrink-0 items-center justify-center">
           <Icon
             name="chevronDown"
-            size={14}
-            strokeWidth={2.25}
-            class="text-muted-foreground transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-open:rotate-180 motion-reduce:transition-none"
+            size={15}
+            class="text-muted-foreground transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none"
           />
         </span>
       </span>

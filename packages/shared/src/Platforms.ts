@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-/** The 8 social networks supported in Peal V2. */
+/** The 8 social networks supported in Peal. */
 export const SocialPlatform = Schema.Literals([
   "linkedin",
   "x",

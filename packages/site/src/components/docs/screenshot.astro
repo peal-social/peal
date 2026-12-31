@@ -10,7 +10,7 @@ export interface Props {
 const { alt, height, name } = Astro.props;
 ---
 
-<figure class="peal-docs-screenshot border-border my-6 overflow-hidden rounded-md border">
+<figure class="peal-docs-screenshot border-border my-4 overflow-hidden rounded-[8px] border">
   {["light", "dark"].map((theme) => (
     <img
       src={`/docs/screenshots/${name}-${theme}.webp`}
@@ -19,7 +19,11 @@ const { alt, height, name } = Astro.props;
       height={height}
       loading="lazy"
       decoding="async"
-      class={theme === "light" ? "block w-full dark:hidden" : "hidden w-full dark:block"}
+      class={
+        theme === "light"
+          ? "block w-full dark:hidden"
+          : "hidden w-full dark:block"
+      }
     />
   ))}
 </figure>

@@ -1,16 +1,11 @@
 ---
+import ClosingBand from "../components/blocks/closing-band.astro";
 import SectionFrame from "../components/blocks/section-frame.astro";
-import AsciiArt from "../components/primitives/ascii-art.astro";
 import ButtonLink from "../components/primitives/button-link.astro";
-import Icon from "../components/primitives/icon.astro";
 import BaseLayout from "../layouts/base-layout.astro";
 
-const recoveryLinks = [
-  { href: "/pricing", label: "Pricing" },
-  { href: "/docs/api-reference", label: "API reference" },
-  { href: "/blog", label: "Blog" },
-  { href: "/changelog", label: "Changelog" },
-] as const;
+const columns = [0, 1, 2, 3, 4] as const;
+const rows = [0, 1, 2] as const;
 ---
 
 <BaseLayout
@@ -19,52 +14,67 @@ const recoveryLinks = [
   noindex={true}
   pageStatus="404"
 >
-  <SectionFrame innerClass="px-gutter py-24 text-center  sm:py-32">
-    <div class="mx-auto flex max-w-[540px] flex-col items-center">
-      <AsciiArt art="guides/x-links-and-costs" size="clamp(6px, 1.6vw, 8px)" />
+  <SectionFrame
+    wide
+    innerClass="flex min-h-[calc(100vh-57px)] flex-col items-center justify-center gap-6 px-6 py-32 text-center lg:px-16"
+  >
+    <!-- A calendar with one post that fell out of its day. -->
+    <svg
+      aria-hidden="true"
+      width="280"
+      height="180"
+      viewBox="0 0 280 180"
+      fill="none"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    >
+      <rect x="66" y="20" width="148" height="126" rx="12" fill="#fff" stroke="#52525b" stroke-width="1.5"></rect>
+      <path d="M66 46h148M98 13v14M182 13v14" stroke="#52525b" stroke-width="1.5"></path>
+      <path d="M116 33h48" stroke="#d4d4d8" stroke-width="3"></path>
+      {rows.map((row) =>
+        columns.map((column) => (
+          <rect
+            x={78 + column * 26}
+            y={57 + row * 28}
+            width="20"
+            height="20"
+            rx="4"
+            fill={row === 1 && column === 3 ? "none" : "#f4f4f5"}
+            stroke={row === 1 && column === 3 ? "#52525b" : "#d4d4d8"}
+            stroke-dasharray={row === 1 && column === 3 ? "2 3.5" : undefined}
+          />
+        ))
+      )}
+      <g transform="rotate(16 206 142)">
+        <rect x="180" y="124" width="52" height="38" rx="6" fill="#fff" stroke="#52525b" stroke-width="1.5"></rect>
+        <path d="M188 134h22M188 142h36M188 150h28" stroke="#d4d4d8" stroke-width="3"></path>
+      </g>
+    </svg>
 
-      <h1 class="text-foreground mt-10 text-[41.6px] leading-[1.1] font-medium tracking-[-0.02em] sm:text-[48px]">
-        This link is broken
+    <div class="flex flex-col items-center gap-2">
+      <h1 class="text-foreground text-[24px] leading-[30px] font-medium tracking-[-0.23px]">
+        Page not found
       </h1>
-
-      <p class="text-muted-foreground mt-4 text-[18px] leading-[1.35] tracking-[-0.02em] text-balance">
-        The page has moved or never existed. Search the site or jump into the
-        docs to find what you need.
+      <p class="text-muted-foreground max-w-[368px] text-[16px] leading-[24px] font-medium text-balance">
+        This page has moved or never existed. Search the site to find what you
+        need.
       </p>
+    </div>
 
-      <div class="mt-8 flex flex-wrap items-center justify-center gap-[10px]">
-        <ButtonLink href="/" variant="primary" size="lg">
-          Go to the home page
-        </ButtonLink>
-        <ButtonLink href="/docs" variant="secondary" size="lg">
-          Open the docs
-        </ButtonLink>
-        <button
-          type="button"
-          data-slot="button"
-          data-404-search-trigger
-          class="border-border bg-surface-subtle text-foreground hover:bg-surface-pill focus-visible:ring-peal-blue-accent inline-flex h-[44px] cursor-pointer items-center gap-2 rounded-full border px-5 text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
-        >
-          <Icon name="search" size={15} />
-          <span>Search docs &amp; pages</span>
-        </button>
-      </div>
-
-      <nav
-        aria-label="Popular destinations"
-        class="border-border mt-10 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t pt-6"
+    <div class="flex gap-3">
+      <button
+        type="button"
+        data-slot="button-link"
+        data-404-search-trigger
+        class="tap bg-card text-foreground shadow-button hover:bg-surface-pill inline-flex h-7 cursor-pointer items-center rounded-[6px] px-2 text-[13px] leading-[20px] font-medium transition-colors duration-150"
       >
-        {recoveryLinks.map((link) => (
-          <a
-            href={link.href}
-            class="text-muted-foreground hover:text-foreground focus-visible:ring-peal-blue-accent rounded-xs text-[15px] leading-none font-medium tracking-[-0.02em] transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
-          >
-            {link.label}
-          </a>
-        ))}
-      </nav>
+        Search the site
+      </button>
+      <ButtonLink href="/" size="sm" class="px-2">Go to the home page</ButtonLink>
     </div>
   </SectionFrame>
+
+  <ClosingBand spine={false} />
 </BaseLayout>
 
 <script>

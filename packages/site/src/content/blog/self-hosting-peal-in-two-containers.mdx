@@ -8,7 +8,7 @@ tags:
   - "docker"
   - "postgres"
 authors:
-  - "peal-team"
+  - "maxime"
 featured: false
 visual: "self-host"
 ---
@@ -23,7 +23,7 @@ It's the same code we run on Peal Cloud, licensed under AGPL-3.0. On your server
 
 ## What each container does
 
-The `peal` container serves the web app, the API, and the MCP server on port `3001`. The `postgres` container stores everything else, including your schedule.
+The `peal` container serves the web app, the API, and the MCP server on port `3001`. The `postgres` container holds the database, including your posts and your schedule. Images and videos go to separate storage.
 
 You'll need a server with Docker, a domain with HTTPS, and a way to sign in. That can be a Resend key for email, or a GitHub or Google app.
 
@@ -50,7 +50,7 @@ PEAL_EMAIL_FROM="Peal <no-reply@example.com>"
 EOF
 chmod 600 .env
 
-# Checks that Peal's release workflow built the image, then starts it
+# Checks that Peal's own workflow built the image, then starts it
 
 ./update.sh
 
@@ -73,7 +73,7 @@ If you sign in with GitHub or Google, you can leave out the Resend key. The [set
 
 Each network needs its own app, registered in your name. You only need the ones you plan to use, and [the guide](/docs/self-hosting/platform-apps) walks through each one. Images and video also need S3-compatible storage, such as Cloudflare R2 or MinIO.
 
-Because you use your own X app, links in X posts work without any extra setting. X bills you for them directly.
+Because you use your own X app, you can post links on X. X bills you for them directly, so the composer asks you to confirm each one.
 
 ## Connect your agent
 
@@ -97,7 +97,7 @@ The same rules apply here. An agent can draft, schedule, and suggest ad changes.
 
 ## Back up and upgrade
 
-There's one command for each:
+To back up the database, and to upgrade Peal:
 
 <CodeBlock
   filename="terminal"
@@ -116,7 +116,6 @@ Peal updates the database when it starts. It stays on that image until you run `
 Before you store backups somewhere else, read [Run and maintain Peal](/docs/self-hosting/operate). It explains how to encrypt them, and how long you can keep data from YouTube and X.
 
 <CtaBand
-  variant="inline"
   title="Install Peal on your server"
   subtitle="The guide takes you from an empty server to your first post."
   primaryCta={{ href: "/docs/self-hosting", label: "Read the guide" }}

@@ -1,7 +1,7 @@
 {
   "name": "@peal/app",
   "private": true,
-  "description": "Peal V2 Effect UI webapp built with Vite 8, @effect/ui-devtools, @alchemy.run/domain/EffectUI, and PostHog.",
+  "description": "Peal Effect UI webapp built with Vite 8, @effect/ui-devtools, @alchemy.run/domain/EffectUI, and PostHog.",
   "homepage": "https://app.peal.social",
   "bugs": "https://github.com/peal-social/peal/issues",
   "license": "AGPL-3.0-only",

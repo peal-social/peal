@@ -794,7 +794,7 @@ const overduePostsIntervalOf = ({ overduePostsInterval }: WorkerIntervals): Dura
   overduePostsInterval ?? "5 minutes";
 
 /**
- * Supervises all Peal V2 background workers as scoped fibers inside the server process:
+ * Supervises all Peal background workers as scoped fibers inside the server process:
  * - Scheduled post dispatcher (15s) with 23-hour anti-duplicate fingerprinting
  * - Overdue scheduled post check (5m) behind the `peal.worker.overdue_posts` gauge
  * - Post-publish live visibility verifier (5m) for TikTok & YouTube 5-min checks
