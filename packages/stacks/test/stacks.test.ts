@@ -2014,6 +2014,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           '"/api/auth/sso/saml2/"',
           '"/api/mcp"',
           '"/rpc"',
+          '"/rpc/"',
           '"/v1/"',
           '"/api/public/"',
           '"/api/workspaces/"',
@@ -2038,6 +2039,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           '"/api/auth/scim/"',
           '"/api/mcp"',
           '"/rpc"',
+          '"/rpc/"',
           '"/v1/"',
           '"/pulse/site/e/"',
           '"/api/public/"',
@@ -2131,6 +2133,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         );
         assert.include(rateLimitRules[1]?.expression ?? "", '"/api/data-deletion/"');
         assert.include(rateLimitRules[2]?.expression ?? "", '"/api/public/"');
+        assert.include(rateLimitRules[3]?.expression ?? "", '"/rpc/"');
         assert.include(rateLimitRules[3]?.expression ?? "", '"/api/auth/oauth2/"');
         assert.include(rateLimitRules[3]?.expression ?? "", '"/api/auth/scim/"');
         assert.include(rateLimitRules[4]?.expression ?? "", '"/pulse/site/e/"');
