@@ -10,6 +10,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Headers from "effect/http/Headers";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Redacted from "effect/Redacted";
 import { SqlClient } from "effect/sql/SqlClient";
 import { AuthService } from "../src/auth/AuthService.ts";
@@ -18,12 +19,19 @@ import type { WriterFencedError } from "../src/db/WriterFence.ts";
 import { makeWriterFenceLayer, WriterFence } from "../src/db/WriterFence.ts";
 import { shortenAdChangeLists } from "../src/runtime/AdChangeLists.ts";
 import { deleteWorkspaceDomainObjects } from "../src/runtime/DomainObjectOwnership.ts";
+import { deleteKeysWhen, upsertRowsWhen } from "../src/runtime/ObjectRows.ts";
 import {
   makePostgresSqlLayer,
   prunePostgresDomainRetentionOnce,
 } from "../src/runtime/PostgresClusterRuntime.ts";
+import { runErasureOnce, runUserCleanupOnce } from "../src/workers/ErasureWorker.ts";
+import { runLiveVerificationOnce } from "../src/workers/LiveVerificationWorker.ts";
+import { runMediaDeletionOnce } from "../src/workers/MediaDeletionWorker.ts";
 import { runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
-import { selectTexts } from "./support/domain-rows.ts";
+import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts";
+import { runWithdrawalEmailRetryOnce } from "../src/workers/WithdrawalEmailWorker.ts";
+import { runScheduledJobRetentionOnce } from "../src/workers/WorkerSupervisor.ts";
+import { countPending, readUntil, selectTexts } from "./support/domain-rows.ts";
 import { withDuePost } from "./support/double-fire-operations.ts";
 import { startDoubleFireServer } from "./support/double-fire-server.ts";
 import { ownDatabase, postgresUrl } from "./support/postgres-database.ts";
@@ -104,8 +112,21 @@ const createObjectsTable = ({ sql }: Server) => sql`
   )
 `;
 
+/** One statement that stores a row, `seconds` after it has started. */
+const storeRowIn =
+  ({ fence, sql }: Server, seconds: number) =>
+  (key: string) =>
+    fence.writeStatement(
+      (isCurrent) => sql`
+        INSERT INTO alchemy_domain_objects (object, key, value)
+        SELECT 'o', ${key}::text, '1' FROM pg_sleep(${seconds}::float8) WHERE ${isCurrent}
+      `,
+    );
+
 /** Every direct write to the domain objects, with a row that it changes when nothing stops it. */
 const directWrites: readonly {
+  /** False when the write leaves this row as it was. */
+  readonly isVisible?: boolean;
   readonly name: string;
   readonly row: { readonly at: number | null; readonly key: string; readonly object: string };
   readonly value: string;
@@ -125,6 +146,7 @@ const directWrites: readonly {
     write: ({ fence, sql }) => prunePostgresDomainRetentionOnce(sql, fence),
   },
   {
+    isVisible: false,
     name: "shortening a list of ad changes",
     row: { at: 1, key: "snapshot", object: "Peal.WorkspaceAdsView/ws_fence" },
     value: JSON.stringify({
@@ -133,12 +155,40 @@ const directWrites: readonly {
     }),
     write: ({ fence, sql }) => shortenAdChangeLists(sql, fence),
   },
+  {
+    name: "deleting rows of an object with one statement",
+    row: { at: 1, key: "outbox:1", object: "Peal.QueueAggregate/ws_fence" },
+    value: "{}",
+    write: ({ fence, sql }) =>
+      fence.writeStatement((isCurrent) =>
+        deleteKeysWhen(sql, isCurrent, {
+          keys: ["outbox:1"],
+          object: "Peal.QueueAggregate/ws_fence",
+        }),
+      ),
+  },
+  {
+    name: "storing rows of an object with one statement",
+    row: { at: 1, key: "meta", object: "Peal.QueueAggregate/ws_fence" },
+    value: '{"state":"new"}',
+    write: ({ fence, sql }) =>
+      fence.writeStatement((isCurrent) =>
+        upsertRowsWhen(sql, isCurrent, {
+          at: 2,
+          entries: [
+            ["meta", '{"state":"stale"}'],
+            ["event:1", "{}"],
+          ],
+          object: "Peal.QueueAggregate/ws_fence",
+        }),
+      ),
+  },
 ];
 
 describe.skipIf(postgresUrl.length === 0)(
   "a PostgreSQL database that a second server claims",
   () => {
-    for (const { name, row, value, write } of directWrites) {
+    for (const { isVisible = true, name, row, value, write } of directWrites) {
       it.live(`keeps the first server from ${name}`, () =>
         Effect.gen(function* () {
           const databaseUrl = yield* ownDatabase;
@@ -161,9 +211,9 @@ describe.skipIf(postgresUrl.length === 0)(
 
           yield* write(second);
           expect(second.fencedBy).toEqual([]);
-          if (name !== "shortening a list of ad changes") {
-            const remaining = yield* storedRows(databaseUrl);
-            expect(remaining).toEqual([]);
+          if (isVisible) {
+            const after = yield* storedRows(databaseUrl);
+            expect(after).not.toEqual(before);
           }
         }).pipe(Effect.scoped),
       );
@@ -220,12 +270,17 @@ describe.skipIf(postgresUrl.length === 0)(
         const second = yield* start;
         yield* second.rename("Second");
 
+        yield* readUntil(countPending(databaseUrl), (pending) => pending === 0);
+        const before = yield* storedRows(databaseUrl);
+
         // The first server still holds the workspace as it was before the second renamed it.
         const outcome = yield* Effect.exit(first.rename("Stale"));
 
         expect(Exit.isFailure(outcome)).toBe(true);
         const fencedError = yield* Effect.flip(first.check);
         expect(fencedError).toMatchObject({ _tag: "WriterFencedError" });
+        const after = yield* storedRows(databaseUrl);
+        expect(after).toEqual(before);
         const [meta] = yield* metaOfWorkspace;
         expect(meta).toContain('"name":"Second"');
         yield* second.rename("Third");
@@ -302,6 +357,113 @@ describe.skipIf(postgresUrl.length === 0)(
       }).pipe(Effect.scoped),
     );
 
+    it.live("is claimed only once the statement that is under way has ended", () =>
+      Effect.gen(function* () {
+        const databaseUrl = yield* ownDatabase;
+        const first = yield* startServer(databaseUrl);
+        yield* createObjectsTable(first);
+        const write = yield* Effect.forkScoped(storeRowIn(first, 1)("k"));
+        yield* Effect.sleep("300 millis");
+
+        const claim = yield* Effect.forkScoped(startServer(databaseUrl));
+        yield* Effect.sleep("300 millis");
+        const heldGeneration = yield* storedGeneration(databaseUrl);
+        expect(heldGeneration).toEqual(["1"]);
+
+        yield* Fiber.join(claim);
+        const rows = yield* storedRows(databaseUrl);
+        expect(rows).toHaveLength(1);
+        yield* Fiber.join(write);
+      }).pipe(Effect.scoped),
+    );
+
+    it.live("takes no statement that waited for the claim of another server", () =>
+      Effect.gen(function* () {
+        const databaseUrl = yield* ownDatabase;
+        const first = yield* startServer(databaseUrl);
+        yield* createObjectsTable(first);
+        const claiming = yield* Deferred.make<void>();
+        const finish = yield* Deferred.make<void>();
+        const claim = yield* first.sql
+          .withTransaction(
+            Effect.gen(function* () {
+              yield* first.sql`LOCK TABLE peal_writer IN EXCLUSIVE MODE`;
+              yield* first.sql`UPDATE peal_writer SET generation = generation + 1`;
+              yield* Deferred.succeed(claiming, undefined);
+              yield* Deferred.await(finish);
+            }),
+          )
+          .pipe(Effect.forkScoped);
+        yield* Deferred.await(claiming);
+
+        const write = yield* storeRowIn(first, 0)("k").pipe(Effect.flip, Effect.forkScoped);
+        yield* Effect.sleep("300 millis");
+        expect(write.pollUnsafe()).toBeUndefined();
+
+        yield* Deferred.succeed(finish, undefined);
+        yield* Fiber.join(claim);
+        const error = yield* Fiber.join(write);
+        expect(error).toMatchObject({ _tag: "WriterFencedError", currentGeneration: 2 });
+        expect(first.fencedBy).toEqual([error]);
+        const rows = yield* storedRows(databaseUrl);
+        expect(rows).toEqual([]);
+      }).pipe(Effect.scoped),
+    );
+
+    it.live(
+      "refuses a server after ten seconds when a write hangs, and goes on with the first",
+      () =>
+        Effect.gen(function* () {
+          const databaseUrl = yield* ownDatabase;
+          const first = yield* startServer(databaseUrl);
+          yield* createObjectsTable(first);
+          const holding = yield* Deferred.make<void>();
+          yield* first.fence
+            .write(Effect.andThen(Deferred.succeed(holding, undefined), Effect.never))
+            .pipe(Effect.forkScoped);
+          yield* Deferred.await(holding);
+
+          const error = yield* startServer(databaseUrl).pipe(
+            Effect.timeout("20 seconds"),
+            Effect.flip,
+          );
+          expect(error._tag).toBe("SqlError");
+
+          yield* storeRowIn(first, 0)("k").pipe(Effect.timeout("5 seconds"));
+          const generation = yield* storedGeneration(databaseUrl);
+          expect(generation).toEqual(["1"]);
+          expect(first.fencedBy).toEqual([]);
+        }).pipe(Effect.scoped),
+      40_000,
+    );
+
+    it.live("settles expired jobs through the second server only", () =>
+      Effect.gen(function* () {
+        const databaseUrl = yield* ownDatabase;
+        const first = yield* startServer(databaseUrl);
+        yield* enqueueDueJobs(first, 1);
+        yield* first.sql`
+          UPDATE peal_scheduled_jobs
+          SET status = 'running', attempts = max_attempts, lease_expires_at = now() - interval '1 hour'
+        `;
+        const leases = selectTexts(
+          databaseUrl,
+          "SELECT (lease_expires_at > now())::text AS text FROM peal_scheduled_jobs",
+        );
+        const second = yield* startServer(databaseUrl);
+
+        const error = yield* Effect.flip(first.store.reapExpiredFinalAttemptJobs("publishPost"));
+        expect(error._tag).toBe("WriterFencedError");
+        const untouched = yield* leases;
+        expect(untouched).toEqual(["false"]);
+
+        const reaped = yield* second.store.reapExpiredFinalAttemptJobs("publishPost");
+        expect(reaped.map((job) => job.id)).toEqual(["job_0"]);
+        const renewed = yield* leases;
+        expect(renewed).toEqual(["true"]);
+      }).pipe(Effect.scoped),
+    );
+
     it.live("is claimed only once the write that is under way has ended", () =>
       Effect.gen(function* () {
         const databaseUrl = yield* ownDatabase;
@@ -375,6 +537,63 @@ describe.skipIf(postgresUrl.length === 0)(
           expect(errors.map((error) => error._tag)).toEqual(errors.map(() => "WriterFencedError"));
           expect(first.fencedBy).toHaveLength(1);
         }).pipe(Effect.scoped),
+    );
+
+    it.live(
+      "ends each worker of the first server that asks for jobs, with no warning",
+      () =>
+        Effect.gen(function* () {
+          const databaseUrl = yield* ownDatabase;
+          const first = yield* startDoubleFireServer(databaseUrl);
+          const kinds = [
+            "erasure",
+            "liveVerification",
+            "mediaDeletion",
+            "publishPost",
+            "userCleanup",
+            "webhookDelivery",
+            "withdrawalEmailRetry",
+          ] as const;
+          for (const kind of kinds) {
+            yield* first.store.enqueueJob({
+              fingerprint: null,
+              id: `job_${kind}`,
+              kind,
+              maxAttempts: 3,
+              payloadJson: "{}",
+              runAtMs: 1_000,
+              targetRef: kind,
+              workspaceId: "ws_fence",
+            });
+          }
+          yield* startServer(databaseUrl);
+          const warnings: unknown[] = [];
+          const recorder = Logger.make(({ logLevel, message }) => {
+            if (logLevel === "Warn") {
+              warnings.push(message);
+            }
+          });
+
+          const runs: readonly Effect.Effect<unknown, WriterFencedError>[] = [
+            Effect.provideContext(runErasureOnce(), first.context),
+            Effect.provideContext(runLiveVerificationOnce(), first.context),
+            Effect.provideContext(runMediaDeletionOnce(), first.context),
+            Effect.provideContext(runPostDispatchOnce(), first.context),
+            Effect.provideContext(runUserCleanupOnce(), first.context),
+            Effect.provideContext(runWebhookDeliveryOnce(), first.context),
+            Effect.provideContext(runWithdrawalEmailRetryOnce(), first.context),
+            Effect.provideContext(runScheduledJobRetentionOnce(), first.context),
+          ];
+          for (const run of runs) {
+            const error = yield* run.pipe(Effect.provide(Logger.layer([recorder])), Effect.flip);
+            expect(error._tag).toBe("WriterFencedError");
+          }
+
+          expect(warnings).toEqual([]);
+          const jobs = yield* storedJobs(databaseUrl);
+          expect(jobs).toEqual(kinds.map((kind) => `job_${kind} pending 0`));
+        }).pipe(Effect.scoped),
+      60_000,
     );
 
     it.live(

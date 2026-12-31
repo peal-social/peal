@@ -44,20 +44,33 @@ export const REQUIRED_OPERATIONAL_RELATIONS: readonly string[] = [
  * Creates the single row table that says which server may write (`WriterFence`). A server claims the
  * database before it creates or loads anything else, so this table comes before the others.
  */
-export const ensureWriterTable = (sql: SqlClient): Effect.Effect<void, SqlError.SqlError> =>
-  sql.withTransaction(
-    Effect.gen(function* () {
-      // Two servers that create the same table at once would fail one of them.
-      yield* sql`SELECT pg_advisory_xact_lock(hashtextextended('peal_ensure_writer_table', 0))`;
-      yield* sql`
-        CREATE TABLE IF NOT EXISTS peal_writer (
-          id INTEGER PRIMARY KEY CHECK (id = 1),
-          generation BIGINT NOT NULL,
-          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-        )
-      `;
-    }),
-  );
+export const ensureWriterTable = (
+  sql: SqlClient,
+): Effect.Effect<void, Schema.SchemaError | SqlError.SqlError> =>
+  Effect.gen(function* () {
+    const maybeTable = yield* SqlSchema.findOneOption({
+      Request: Schema.Void,
+      Result: Schema.Struct({ ready: Schema.Boolean }),
+      execute: () => sql`SELECT to_regclass('peal_writer') IS NOT NULL AS ready`,
+    })(undefined);
+    if (Option.isSome(maybeTable) && maybeTable.value.ready) {
+      return;
+    }
+
+    yield* sql.withTransaction(
+      Effect.gen(function* () {
+        // Two servers that create the same table at once would fail one of them.
+        yield* sql`SELECT pg_advisory_xact_lock(hashtextextended('peal_ensure_writer_table', 0))`;
+        yield* sql`
+          CREATE TABLE IF NOT EXISTS peal_writer (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            generation BIGINT NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+          )
+        `;
+      }),
+    );
+  });
 
 /**
  * Idempotently creates all Peal operational tables in PostgreSQL 18 on boot.

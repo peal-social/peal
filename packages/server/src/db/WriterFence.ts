@@ -11,6 +11,7 @@ import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
+import type { Fragment, Statement } from "effect/sql/Statement";
 import { ensureWriterTable } from "./OperationalStoreDdl.ts";
 import { PgSafeInt } from "./PlatformStoreDdl.ts";
 
@@ -54,6 +55,13 @@ export interface WriterFenceShape {
   readonly write: <A, E, R>(
     effect: Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E | Schema.SchemaError | SqlError.SqlError | WriterFencedError, R>;
+  /**
+   * The same in one round trip, for a write that is a single statement. That statement must change
+   * nothing unless the condition it is given holds.
+   */
+  readonly writeStatement: (
+    statementWhen: (isCurrent: Fragment) => Statement<unknown>,
+  ) => Effect.Effect<void, Schema.SchemaError | SqlError.SqlError | WriterFencedError>;
 }
 
 /** Lets only the server that started last write to a PostgreSQL database. */
@@ -86,7 +94,8 @@ const claimGeneration = (sql: SqlClient) =>
       Effect.gen(function* () {
         // PostgreSQL lets new FOR SHARE locks join the ones an UPDATE of the row waits for, so a
         // busy older server could keep this one waiting for good. Table locks are first come,
-        // first served.
+        // first served. New writes wait behind this one, so it gives up when an older one hangs.
+        yield* sql`SET LOCAL lock_timeout = '10s'`;
         yield* sql`LOCK TABLE peal_writer IN EXCLUSIVE MODE`;
         const claimed = yield* SqlSchema.findOne({
           Request: Schema.Void,
@@ -195,6 +204,25 @@ export const makeWriterFenceLayer = (options: {
               }),
             ),
           ),
+        writeStatement: (statementWhen) => {
+          const isCurrent = sql`EXISTS (SELECT 1 FROM fence WHERE generation = ${generation}::bigint)`;
+          const writeAndRead = SqlSchema.findOneOption({
+            Request: Schema.Void,
+            Result: GenerationRow,
+            execute: () => sql`
+              WITH fence AS MATERIALIZED (
+                SELECT generation FROM peal_writer WHERE id = 1 FOR SHARE
+              ),
+              written AS (${statementWhen(isCurrent)})
+              SELECT generation FROM fence
+            `,
+          });
+
+          return check.pipe(
+            Effect.andThen(writeAndRead(undefined)),
+            Effect.flatMap(expectGeneration),
+          );
+        },
       };
     }),
   );

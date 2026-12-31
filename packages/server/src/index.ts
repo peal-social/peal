@@ -49,6 +49,7 @@ export {
 } from "./db/OperationalStore.ts";
 export * from "./db/PlatformStore.ts";
 export * from "./db/schema.ts";
+export * from "./db/WriterFence.ts";
 export * from "./http/BillingRoutes.ts";
 export * from "./http/DomainSync.ts";
 export * from "./http/EnterpriseRoutes.ts";
@@ -57,7 +58,6 @@ export * from "./http/OAuthConnectRoutes.ts";
 export * from "./http/PealHttpServer.ts";
 export * from "./http/PublicVisitorRoutes.ts";
 export * from "./mail/Mailer.ts";
-export * from "./db/WriterFence.ts";
 export * from "./mail/ResendWebhook.ts";
 export * from "./mcp/PealMcpServer.ts";
 export * from "./media/MediaStorage.ts";

@@ -50,6 +50,7 @@ import {
   eventOwnerRecord,
   needsEventForOwner,
 } from "./DomainObjectOwnership.ts";
+import { deleteKeysWhen, upsertRowsWhen } from "./ObjectRows.ts";
 import { isUnkeptInput, UNLOGGED_VIEW_OBJECTS, withRecentSources } from "./ViewStorage.ts";
 
 const MAX_CACHED_INSTANCES = 4096;
@@ -770,7 +771,7 @@ export const prunePostgresDomainRetentionOnce = (
  * - Write-through cached, transaction-batched single-node `ObjectStorage` over `alchemy_domain_objects`
  *   (1-query cold hydration, 0-SQL hot reads/lists, single-statement batched upserts/deletes on commit,
  *   and in-memory single-node queue drain leases `outbox-lease` / `inbox-lease` / `drain-lease`)
- * - Every write in a transaction that `WriterFence` guards, so a server that was replaced can never
+ * - Every write guarded by `WriterFence`, in the same statement or transaction, so a server that was replaced can never
  *   overwrite the state of the one that replaced it
  * - `{ retention: false }` so Postgres row timestamps (`at`) replace per-write KV `aged:*` scans
  * - In-memory alarm scheduling backed by persisted `cb:` callback rows (preserving the legacy
@@ -896,52 +897,6 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           `,
         })(undefined);
 
-      const upsertObjectRows = (
-        object: string,
-        entries: readonly (readonly [string, string])[],
-        at: number,
-      ) =>
-        Effect.gen(function* () {
-          for (let offset = 0; offset < entries.length; offset += SQL_BATCH_CHUNK_SIZE) {
-            const slice = entries.slice(offset, offset + SQL_BATCH_CHUNK_SIZE);
-            const first = slice[0];
-            if (first === undefined) continue;
-            const rows: [
-              {
-                readonly at: number;
-                readonly key: string;
-                readonly object: string;
-                readonly value: string;
-              },
-              ...{
-                readonly at: number;
-                readonly key: string;
-                readonly object: string;
-                readonly value: string;
-              }[],
-            ] = [
-              { at, key: first[0], object, value: first[1] },
-              ...slice.slice(1).map(([key, value]) => ({ at, key, object, value })),
-            ];
-            yield* sql`
-              INSERT INTO alchemy_domain_objects ${sql.insert(rows)}
-              ON CONFLICT (object, key) DO UPDATE SET value = excluded.value, at = excluded.at
-            `;
-          }
-        });
-
-      const deleteObjectKeys = (object: string, keys: readonly string[]) =>
-        Effect.gen(function* () {
-          for (let offset = 0; offset < keys.length; offset += SQL_BATCH_CHUNK_SIZE) {
-            const slice = keys.slice(offset, offset + SQL_BATCH_CHUNK_SIZE);
-            if (slice.length === 0) continue;
-            yield* sql`
-              DELETE FROM alchemy_domain_objects
-              WHERE object = ${object} AND ${sql.in("key", slice)}
-            `;
-          }
-        });
-
       /** What an overlay changes. Ephemeral leases never flush to Postgres; log rows are not cached, so deleting one is always written. */
       const changedRows = (
         overlay: ReadonlyMap<string, string | null>,
@@ -987,16 +942,28 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             return;
           }
 
+          const isOneStatement =
+            (puts.length === 0 || deletes.length === 0) &&
+            puts.length + deletes.length <= SQL_BATCH_CHUNK_SIZE;
+          if (isOneStatement) {
+            yield* fence.writeStatement((isCurrent) =>
+              puts.length > 0
+                ? upsertRowsWhen(sql, isCurrent, { at, entries: puts, object })
+                : deleteKeysWhen(sql, isCurrent, { keys: deletes, object }),
+            );
+            return;
+          }
+
           yield* fence.write(
             Effect.gen(function* () {
               if (isInvalidated()) {
                 return;
               }
-              if (puts.length > 0) {
-                yield* upsertObjectRows(object, puts, at);
+              for (const entries of Array.chunksOf(puts, SQL_BATCH_CHUNK_SIZE)) {
+                yield* upsertRowsWhen(sql, sql`TRUE`, { at, entries, object });
               }
-              if (deletes.length > 0) {
-                yield* deleteObjectKeys(object, deletes);
+              for (const keys of Array.chunksOf(deletes, SQL_BATCH_CHUNK_SIZE)) {
+                yield* deleteKeysWhen(sql, sql`TRUE`, { keys, object });
               }
             }),
           );

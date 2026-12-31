@@ -23,6 +23,7 @@ const fencedServer = {
   check: Effect.fail(fencedError),
   generation: 1,
   write: () => Effect.fail(fencedError),
+  writeStatement: () => Effect.fail(fencedError),
 };
 
 const countNothing = () => ({ annotations: {}, expired: 0, failed: 0, processed: 0, retried: 0 });
@@ -200,6 +201,13 @@ describe("the size of the PostgreSQL pool", () => {
         PEAL_POSTGRES_MIN_CONNECTIONS: "0",
       });
       expect(smallest).toEqual([0, 2]);
+    }),
+  );
+
+  it.effect("keeps no more connections open than it may have", () =>
+    Effect.gen(function* () {
+      const small = yield* parse({ PEAL_POSTGRES_MAX_CONNECTIONS: "4" });
+      expect(small).toEqual([4, 4]);
     }),
   );
 

@@ -67,6 +67,7 @@ import {
   deletePlatformWorkspaceTables,
   ensurePlatformTables,
 } from "./PlatformStoreDdl.ts";
+import type { WriterFencedError } from "./WriterFence.ts";
 import { WriterFence } from "./WriterFence.ts";
 
 const PgTimestampSchema = Schema.Union([Schema.Date, Schema.String]);
@@ -79,6 +80,11 @@ const toIso = (value: Date | string): string =>
 
 const mapSqlError = (error: SqlError.SqlError | Schema.SchemaError): OperationalStoreError =>
   new OperationalStoreError({ reason: error.message });
+
+const mapUnlessFenced = (
+  error: Schema.SchemaError | SqlError.SqlError | WriterFencedError,
+): OperationalStoreError | WriterFencedError =>
+  Predicate.isTagged(error, "WriterFencedError") ? error : mapSqlError(error);
 
 const isScheduledJobKind = (value: string): value is ScheduledJobKind =>
   value === "publishPost" ||
@@ -2223,13 +2229,14 @@ export const OperationalStorePostgres: Layer.Layer<
           }
 
           const fallbackNowMs = yield* Clock.currentTimeMillis;
-          const rows =
+          const rows = yield* fence.write(
             kind === "publishPost"
-              ? yield* reapPublishPostExpiredFinalAttemptJobsQuery({ leaseMs, limit })
-              : yield* reapExpiredFinalAttemptJobsQuery({ kind, limit });
+              ? reapPublishPostExpiredFinalAttemptJobsQuery({ leaseMs, limit })
+              : reapExpiredFinalAttemptJobsQuery({ kind, limit }),
+          );
 
           return mapAndSortScheduledJobRows(rows, fallbackNowMs, kind);
-        }).pipe(Effect.mapError(mapSqlError)),
+        }).pipe(Effect.mapError(mapUnlessFenced)),
 
       claimDueJobs: (
         kind,
@@ -2299,11 +2306,7 @@ export const OperationalStorePostgres: Layer.Layer<
               return mapAndSortScheduledJobRows(rows, fallbackNowMs, kind);
             }),
           );
-        }).pipe(
-          Effect.mapError((error) =>
-            Predicate.isTagged(error, "WriterFencedError") ? error : mapSqlError(error),
-          ),
-        ),
+        }).pipe(Effect.mapError(mapUnlessFenced)),
 
       countOverdueJobs: (kind, overdueForMs) =>
         countOverdueJobsQuery({ kind, overdueForMs }).pipe(

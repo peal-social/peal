@@ -226,10 +226,10 @@ const makeFakeDomainObjectsSqlClient = (options?: {
       }
 
       if (normalized.startsWith("INSERT INTO ALCHEMY_DOMAIN_OBJECTS")) {
-        for (let index = 0; index + 3 < params.length; index += 4) {
-          const objectName = readSqlStringParam(params, index);
-          const key = readSqlStringParam(params, index + 1);
-          const value = readSqlStringParam(params, index + 2);
+        const objectName = readSqlStringParam(params, 0);
+        for (let index = 2; index + 1 < params.length; index += 2) {
+          const key = readSqlStringParam(params, index);
+          const value = readSqlStringParam(params, index + 1);
           getObjectMap(objectName).set(key, value);
           writeLog.push(`PUT:${objectName}:${key}`);
         }
@@ -246,8 +246,9 @@ const makeFakeDomainObjectsSqlClient = (options?: {
           const objectName = readSqlStringParam(params, 0);
           const kv = rows.get(objectName);
           if (kv !== undefined) {
-            for (let index = 1; index < params.length; index += 1) {
-              kv.delete(readSqlStringParam(params, index));
+            const maybeKeys = Schema.decodeUnknownOption(Schema.Array(Schema.String))(params[1]);
+            for (const key of Option.getOrElse(maybeKeys, () => [])) {
+              kv.delete(key);
             }
           }
           return [];

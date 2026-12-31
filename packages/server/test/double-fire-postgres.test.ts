@@ -3,7 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { pealRpcExpose, PublicRestGroup } from "@peal/domain";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
-import { selectTexts } from "./support/domain-rows.ts";
+import { countPending, selectTexts } from "./support/domain-rows.ts";
 import type { Answer, Operation } from "./support/double-fire-operations.ts";
 import { operationGroups } from "./support/double-fire-operations.ts";
 import type { DoubleFireServer, World } from "./support/double-fire-server.ts";
@@ -44,14 +44,6 @@ const readRows = (databaseUrl: string, tables: readonly string[]) =>
 
 /** Reads in a row that must agree, because a policy can start after a single quiet moment. */
 const QUIET_READS = 3;
-
-/** Events on their way to a policy or view, and callbacks that are due. An idle server has none. */
-const countPending = (databaseUrl: string) =>
-  selectTexts(
-    databaseUrl,
-    `SELECT count(*)::text AS text FROM alchemy_domain_objects
-     WHERE key ~ '^(cb|inbox|outbox):'`,
-  ).pipe(Effect.map(([count]) => Number(count)));
 
 /** Waits until the work behind the last request, such as policies, has stopped writing. */
 const settle = (databaseUrl: string, tables: readonly string[]) =>

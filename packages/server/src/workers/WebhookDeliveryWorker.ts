@@ -14,6 +14,7 @@ import { OperationalStore, sha256Hex } from "../db/OperationalStore.ts";
 import type { JobShare, ScheduledJobRecord } from "../db/OperationalStoreTypes.ts";
 import { DEFAULT_JOB_LEASE_MS, UNLIMITED_JOB_SHARE } from "../db/OperationalStoreTypes.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
+import type { WriterFencedError } from "../db/WriterFence.ts";
 import { PublicHttp, tracedByHost } from "../outbound/PublicHttp.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
 import { redactTelemetryText } from "../telemetry/Observability.ts";
@@ -21,6 +22,7 @@ import { runInSlots } from "./JobSlots.ts";
 import {
   catchAndWarnWorkerFailure,
   isolateWorkerItemDefect,
+  orElseWarnUnlessFenced,
   orElseWarnWorkerFailure,
   warnWorkerFailure,
 } from "./WorkerMetrics.ts";
@@ -418,7 +420,7 @@ const sendSignedWebhook = (input: {
  */
 export const runWebhookDeliveryOnce = (
   slots = WEBHOOK_SLOTS,
-): Effect.Effect<WebhookDeliveryRunSummary, never, OperationalStore | PublicHttp> =>
+): Effect.Effect<WebhookDeliveryRunSummary, WriterFencedError, OperationalStore | PublicHttp> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
     const publicHttp = yield* PublicHttp;
@@ -438,7 +440,7 @@ export const runWebhookDeliveryOnce = (
             share: WEBHOOK_JOB_SHARE,
           })
           .pipe(
-            orElseWarnWorkerFailure({
+            orElseWarnUnlessFenced({
               fallback: () => [],
               message: "Failed to claim due webhookDelivery jobs",
               operation: "claim_due_jobs",

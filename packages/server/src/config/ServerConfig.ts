@@ -326,6 +326,7 @@ export const ServerConfigSchema: Config.Config<ServerConfigValues> = Config.all(
 }).pipe(
   Config.map((config) => ({
     ...config,
+    postgresMinConnections: Math.min(config.postgresMinConnections, config.postgresMaxConnections),
     strictDomainSync: true,
   })),
 );

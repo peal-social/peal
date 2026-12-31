@@ -413,6 +413,16 @@ export const withWorkDirLock = <A, E, R>(
     }),
   );
 
+/**
+ * PostgreSQL's client tools look for the authorities they trust in the home folder, which is empty
+ * here, unless told to use those of the system. They do that only together with `verify-full`, so
+ * `verify-ca` checks the name of the server as well.
+ */
+const pgTlsEnv = (sslMode: string): Readonly<Record<string, string>> =>
+  sslMode === "verify-ca" || sslMode === "verify-full"
+    ? { PGSSLMODE: "verify-full", PGSSLROOTCERT: "system" }
+    : { PGSSLMODE: sslMode };
+
 export const makePgChildEnv = (
   connection: ParsedPostgresConnection,
   { pathEnv, tmpDir }: { readonly pathEnv: string; readonly tmpDir: string },
@@ -421,7 +431,7 @@ export const makePgChildEnv = (
   LC_ALL: "C",
   PATH: pathEnv,
   ...(Option.isSome(connection.password) ? { PGPASSWORD: connection.password.value } : {}),
-  ...(Option.isSome(connection.sslMode) ? { PGSSLMODE: connection.sslMode.value } : {}),
+  ...Option.match(connection.sslMode, { onNone: () => ({}), onSome: pgTlsEnv }),
 });
 
 export const collectStreamText = <E>(

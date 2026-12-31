@@ -2,6 +2,8 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Metric from "effect/Metric";
+import * as Predicate from "effect/Predicate";
+import type { WriterFencedError } from "../db/WriterFence.ts";
 import { truncateAtWord } from "../shared/ServerHelpers.ts";
 
 export type PealWorkerName =
@@ -290,6 +292,22 @@ export const isolateWorkerItemDefect =
           reason: Cause.pretty(exit.cause),
         });
       }),
+    );
+
+const isOwnFailure = <E extends TaggedWorkerError>(error: E | WriterFencedError): error is E =>
+  !Predicate.isTagged(error, "WriterFencedError");
+
+/**
+ * As `orElseWarnWorkerFailure`, but another server's claim on the database still ends the worker:
+ * it isn't a failure of this one.
+ */
+export const orElseWarnUnlessFenced =
+  <Fallback>(input: WorkerFallbackContext<Fallback>) =>
+  <A, E extends TaggedWorkerError, R>(
+    effect: Effect.Effect<A, E | WriterFencedError, R>,
+  ): Effect.Effect<A | Fallback, WriterFencedError, R> =>
+    effect.pipe(
+      Effect.catchIf(isOwnFailure<E>, (error) => warnAndFallback(input, formatTaggedError(error))),
     );
 
 /**

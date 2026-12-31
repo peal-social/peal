@@ -82,12 +82,19 @@ type FakeSqlRow = Readonly<Record<string, boolean | number | string | null>>;
 type FakeSqlParams = ReadonlyArray<unknown> | undefined;
 
 const isString = Schema.is(Schema.String);
+const isStrings = Schema.is(Schema.Array(Schema.String));
 const isFiniteNumber = Schema.is(Schema.Finite);
 
 const readParamString = (params: FakeSqlParams, index: number): string => {
   const value = params?.[index];
 
   return isString(value) ? value : "";
+};
+
+const readParamStrings = (params: FakeSqlParams, index: number): readonly string[] => {
+  const value = params?.[index];
+
+  return isStrings(value) ? value : [];
 };
 
 const readParamNumber = (params: FakeSqlParams, index: number): number | null => {
@@ -253,12 +260,12 @@ const makeDomainSqlLayer = (
           readonly value: string;
         }> = [];
         const rawParams = params ?? [];
-        for (let index = 0; index + 3 < rawParams.length; index += 4) {
+        for (let index = 2; index + 1 < rawParams.length; index += 2) {
           pending.push({
-            at: readParamNumber(rawParams, index),
-            key: readParamString(rawParams, index + 1),
-            object: readParamString(rawParams, index + 2),
-            value: readParamString(rawParams, index + 3),
+            at: readParamNumber(rawParams, 1),
+            key: readParamString(rawParams, index),
+            object: readParamString(rawParams, 0),
+            value: readParamString(rawParams, index + 1),
           });
         }
         const inserted = pending.map(({ key, object }) => ({ key, object }));
@@ -351,12 +358,9 @@ const makeDomainSqlLayer = (
         const objectName = readParamString(params, 0);
         const deletedKeys: string[] = [];
         const kv = rows.get(objectName);
-        if (params !== undefined) {
-          for (let index = 1; index < params.length; index += 1) {
-            const key = readParamString(params, index);
-            deletedKeys.push(key);
-            kv?.delete(key);
-          }
+        for (const key of readParamStrings(params, 1)) {
+          deletedKeys.push(key);
+          kv?.delete(key);
         }
         if (Array.isReadonlyArrayNonEmpty(deletedKeys)) {
           mutations.push({

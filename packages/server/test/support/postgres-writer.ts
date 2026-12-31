@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
+import * as Statement from "effect/sql/Statement";
 import { makeWriterFenceLayer, WriterFence } from "../../src/db/WriterFence.ts";
 import { makePostgresSqlLayer } from "../../src/runtime/PostgresClusterRuntime.ts";
 
@@ -21,4 +22,6 @@ export const WriterFenceOpen = Layer.succeed(WriterFence, {
   check: Effect.void,
   generation: 1,
   write: (effect) => effect,
+  writeStatement: (statementWhen) =>
+    Effect.asVoid(statementWhen(Statement.fragment([Statement.literal("TRUE")]))),
 });

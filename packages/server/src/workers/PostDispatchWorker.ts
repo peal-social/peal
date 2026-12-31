@@ -78,6 +78,7 @@ import {
   catchAndWarnWorkerFailure,
   formatTaggedError,
   isolateWorkerItemDefect,
+  orElseWarnUnlessFenced,
   orElseWarnWorkerFailure,
   redactMemberReason,
   warnWorkerFailure,
@@ -1883,7 +1884,7 @@ export const runPostDispatchOnce = (
       const expiredJobs = yield* store
         .reapExpiredFinalAttemptJobs("publishPost", { limit: expiredLimit })
         .pipe(
-          orElseWarnWorkerFailure({
+          orElseWarnUnlessFenced({
             fallback: () => [],
             message: "Failed to reap expired final-attempt publishPost jobs",
             operation: "reap_expired_final_attempt_jobs",
@@ -1902,16 +1903,12 @@ export const runPostDispatchOnce = (
           share: PUBLISH_JOB_SHARE,
         })
         .pipe(
-          Effect.catchTag("OperationalStoreError", (error) =>
-            Effect.fail(error).pipe(
-              orElseWarnWorkerFailure({
-                fallback: () => [],
-                message: "Failed to claim due publishPost jobs",
-                operation: "claim_due_jobs",
-                worker: "post-dispatch",
-              }),
-            ),
-          ),
+          orElseWarnUnlessFenced({
+            fallback: () => [],
+            message: "Failed to claim due publishPost jobs",
+            operation: "claim_due_jobs",
+            worker: "post-dispatch",
+          }),
         );
 
     /** Puts a job back for later, or ends it when it has no attempt left. */

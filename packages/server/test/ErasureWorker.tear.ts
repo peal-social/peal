@@ -1318,7 +1318,7 @@ const erasureHost = host<ErasureApp, Act, typeof ReplySchema.Type, ErasureSnap>(
     if (action.op === "tickUserCleanup") {
       return await runOnSched(
         Effect.gen(function* () {
-          const summary = yield* runUserCleanupOnce(10);
+          const summary = yield* Effect.orDie(runUserCleanupOnce(10));
 
           return {
             cleanedUsers: summary.cleanedUsers,

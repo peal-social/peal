@@ -29,7 +29,8 @@ import { OperationalStore } from "../db/OperationalStore.ts";
 import { DEFAULT_JOB_LEASE_MS } from "../db/OperationalStoreTypes.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
 import { PLATFORM_STORE_TABLE_COUNT } from "../db/PlatformStoreDdl.ts";
-import { requireWriterFence } from "../db/WriterFence.ts";
+import type { WriterFencedError } from "../db/WriterFence.ts";
+import { haltIfFenced, requireWriterFence } from "../db/WriterFence.ts";
 import { revokeTikTokAdsTokenIfUnused } from "../http/oauth/tiktokAdsToken.ts";
 import {
   revokeGoogleOAuthToken,
@@ -49,6 +50,7 @@ import { erasureJobId, retryLastingJob, scheduleWorkspaceMediaDeletion } from ".
 import {
   catchAndWarnWorkerFailure,
   isolateWorkerItemDefect,
+  orElseWarnUnlessFenced,
   orElseWarnWorkerFailure,
   warnWorkerFailure,
 } from "./WorkerMetrics.ts";
@@ -833,11 +835,11 @@ export const eraseWorkspaceCascade = (input: {
  */
 export const runErasureOnce = (
   limit = 10,
-): Effect.Effect<ErasureRunSummary, never, OperationalStore | PostHogService> =>
+): Effect.Effect<ErasureRunSummary, WriterFencedError, OperationalStore | PostHogService> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
     const jobs = yield* store.claimDueJobs("erasure", { limit }).pipe(
-      orElseWarnWorkerFailure({
+      orElseWarnUnlessFenced({
         fallback: () => [],
         message: "Failed to claim due erasure jobs",
         operation: "claim_due_jobs",
@@ -896,6 +898,8 @@ export const runErasureOnce = (
           }).pipe(Effect.result);
 
           if (Result.isFailure(outcome)) {
+            // The server that took over runs this job once its lease ends.
+            yield* haltIfFenced;
             yield* warnWorkerFailure({
               entityId: job.id,
               errorTag: outcome.failure._tag,
@@ -985,13 +989,13 @@ export const resumeLostErasures = (
  */
 export const runUserCleanupOnce = (
   limit = 10,
-): Effect.Effect<UserCleanupRunSummary, never, OperationalStore | PostHogService> =>
+): Effect.Effect<UserCleanupRunSummary, WriterFencedError, OperationalStore | PostHogService> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
     const posthog = yield* PostHogService;
     const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
     const jobs = yield* store.claimDueJobs("userCleanup", { limit }).pipe(
-      orElseWarnWorkerFailure({
+      orElseWarnUnlessFenced({
         fallback: () => [],
         message: "Failed to claim due userCleanup jobs",
         operation: "claim_due_jobs",

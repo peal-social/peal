@@ -55,6 +55,7 @@ import { runWebhookDeliveryOnce } from "./WebhookDeliveryWorker.ts";
 import { runWithdrawalEmailRetryOnce } from "./WithdrawalEmailWorker.ts";
 import type { PealWorkerName } from "./WorkerMetrics.ts";
 import {
+  orElseWarnUnlessFenced,
   orElseWarnWorkerFailure,
   redactWorkerReason,
   scheduledJobsPrunedTotal,
@@ -337,7 +338,7 @@ export const runScheduledJobRetentionOnce = (
   retentionMs = SCHEDULED_JOB_RETENTION_MS,
   developerLogRetentionMs = DEVELOPER_LOG_RETENTION_MS,
   scimTombstoneRetentionMs = SCIM_TOMBSTONE_RETENTION_MS,
-): Effect.Effect<ScheduledJobRetentionSummary, never, OperationalStore> =>
+): Effect.Effect<ScheduledJobRetentionSummary, WriterFencedError, OperationalStore> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
     const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
@@ -577,7 +578,7 @@ export const runScheduledJobRetentionOnce = (
       authVerificationsPruned = authSummary.authVerificationsPruned;
       const fence = yield* requireWriterFence;
       const domainSummary = yield* prunePostgresDomainRetentionOnce(maybeSql.value, fence).pipe(
-        orElseWarnWorkerFailure({
+        orElseWarnUnlessFenced({
           fallback: () => ({
             cancelledPruned: 0,
             deliveriesPruned: 0,
