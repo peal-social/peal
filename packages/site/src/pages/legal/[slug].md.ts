@@ -59,9 +59,11 @@ const LEGAL_SUMMARIES = new Map<string, LegalSummaryDoc>([
       highlights: [
         `Applies automatically under GDPR Article 28 to every business, agency, or organization workspace on Peal Cloud; countersigned PDF copies are available via \`${legalEntity.legalEmail}\`.`,
         "Peal processes Customer Personal Data strictly on documented instructions, never sells it, never pools or benchmarks workspace data across customers, and never trains AI models on it.",
-        "Security measures (GDPR Article 32): AES-256-GCM encryption for tokens and secrets, `HumanSessionRequired` ad-spend gate, and 6-hour `age`-encrypted PostgreSQL backups in Cloudflare R2 EU (5-day lifecycle, 4-day immutable object lock).",
+        "Security measures (GDPR Article 32): AES-256-GCM encryption for tokens and secrets, and `HumanSessionRequired` ad-spend gate.",
+        "Two sets of backups: PlanetScale backs up the full PostgreSQL database every 12 hours (2-day retention, with point-in-time recovery, in AWS Frankfurt), and Peal stores a separate `age`-encrypted export every 6 hours in Cloudflare R2 EU (5-day retention, 4-day immutable object lock, synced analytics excluded).",
+        `Sub-processors include ${hostingProviders.planetscale.name} (PostgreSQL database, AWS Frankfurt \`eu-central-1\`) and ${hostingProviders.cloudflare.name} (Cloudflare Containers in the EU jurisdiction, EU R2 storage, global edge network). Peal emails workspace owners at least 30 days before it adds or replaces one.`,
         "Personal data breach notification without undue delay (targeting within 48 hours) to support the Controller's 72-hour GDPR Article 33 obligation.",
-        "International transfers rely on EU Standard Contractual Clauses (Implementing Decision (EU) 2021/914) where applicable. Self-hosted deployments keep all data on the operator's own infrastructure.",
+        "International transfers rely on the EU-U.S. Data Privacy Framework for certified recipients, or on EU Standard Contractual Clauses (Implementing Decision (EU) 2021/914). Self-hosted deployments keep all data on the operator's own infrastructure.",
       ],
       lastUpdated: "December 25, 2026",
       title: "Data Processing Agreement",
@@ -76,7 +78,7 @@ const LEGAL_SUMMARIES = new Map<string, LegalSummaryDoc>([
       highlights: [
         "Published under Article 1-1 of French law no. 2004-575 of 21 June 2004 covering `peal.social`, `app.peal.social`, `api.peal.social`, `media.peal.social`, and `status.peal.social`.",
         `Director of publication: ${legalEntity.director}, ${legalEntity.directorRole}. Share capital: ${legalEntity.shareCapital}. Activity code: ${legalEntity.activityCode} (${legalEntity.activityLabel}).`,
-        `Hosting: ${hostingProviders.scaleway.name} (Paris — app, API, database), ${hostingProviders.cloudflare.name} (website and media delivery; EU jurisdiction for media and encrypted backups), and ${hostingProviders.hetzner.name} (Germany — status.peal.social).`,
+        `Hosting: ${hostingProviders.cloudflare.name} (app, API, website, and media delivery; EU jurisdiction for the app and API servers, media, and encrypted backups), ${hostingProviders.planetscale.name} (database, in Frankfurt, Germany), and ${hostingProviders.hetzner.name} (Germany — status.peal.social).`,
         `Digital Services Act (Regulation (EU) 2022/2065) Articles 11, 12, and 16 contact point: \`${legalEntity.legalEmail}\` (French and English).`,
         `Consumer mediation: ${consumerMediator.name} (membership ${consumerMediator.membership}, ${consumerMediator.url}, \`${consumerMediator.email}\`).`,
       ],
@@ -93,7 +95,9 @@ const LEGAL_SUMMARIES = new Map<string, LegalSummaryDoc>([
       highlights: [
         `${legalEntity.name} acts as data controller for Peal Cloud accounts, billing, website, support, and security, and as a GDPR Article 28 processor for business workspace content (see ${SITE_ORIGIN}/legal/dpa). Self-hosted operators are independent controllers.`,
         "Documents OAuth scopes and data limits for Google and YouTube API Services (including Limited Use requirements; `youtube.force-ssl` is omitted by default on Peal Cloud unless `YOUTUBE_FIRST_COMMENT_ENABLED=true`), Meta (Facebook, Instagram, Threads, Meta Ads), TikTok and TikTok Ads, LinkedIn, X and X Ads, Bluesky, and GitHub Sign-In.",
-        "OAuth tokens and secrets are encrypted with AES-256-GCM; PostgreSQL backups run every 6 hours, encrypted with `age`, stored in Cloudflare R2 EU for 5 days with a 4-day immutable object lock.",
+        "OAuth tokens and secrets are encrypted with AES-256-GCM.",
+        "PlanetScale backs up the full PostgreSQL database every 12 hours (2-day retention, with point-in-time recovery, in AWS Frankfurt), and Peal stores a separate `age`-encrypted export every 6 hours in Cloudflare R2 EU (5-day retention, 4-day immutable object lock, synced analytics excluded).",
+        "Synced post analytics are kept for up to 27 days for YouTube and X, and up to 90 days for other networks.",
         "Covers GDPR, French Data Protection Act (Article 85), UK GDPR/ICO, and CCPA/CPRA rights; Peal does not sell personal information or pool connected account data across workspaces.",
       ],
       lastUpdated: "December 30, 2026",
@@ -109,7 +113,8 @@ const LEGAL_SUMMARIES = new Map<string, LegalSummaryDoc>([
       highlights: [
         "Role- and scope-checked workspace isolation on every API and MCP request; data from connected social and ad accounts is never pooled across customers.",
         "`HumanSessionRequired` gate: live Meta Ads, Google Ads, TikTok Ads, and X Ads spend mutations (as well as unapproved YouTube and TikTok Direct Post scheduling) require an active human browser session and cannot be executed by API keys or MCP tools alone.",
-        "AES-256-GCM encryption (random 96-bit nonce per secret, key derived from `PEAL_ENCRYPTION_KEY`) for OAuth tokens, X app secrets, and webhook signing secrets; 6-hour `age`-encrypted PostgreSQL backups in Cloudflare R2 EU (5-day retention, 4-day immutable object lock).",
+        "AES-256-GCM encryption (random 96-bit nonce per secret, key derived from `PEAL_ENCRYPTION_KEY`) for OAuth tokens, X app secrets, and webhook signing secrets.",
+        "Two sets of backups, both in the European Union: PlanetScale backs up the full PostgreSQL database every 12 hours (2-day retention, with point-in-time recovery, in AWS Frankfurt), and Peal stores a separate `age`-encrypted export every 6 hours in Cloudflare R2 EU (5-day retention, 4-day immutable object lock, synced analytics excluded).",
         "GDPR Articles 33 and 34 breach assessment and CNIL notification within 72 hours where Peal acts as controller.",
         "Dual open-source licensing: `AGPL-3.0-only` for core packages (server, domain, web app, UI, `@peal-social/cli`, site) and `Apache-2.0` for `@peal/shared`, `@peal-social/skills`, `packages/sdk/fern/custom`, and the external TypeScript and Python SDKs.",
         "Report vulnerabilities privately at https://github.com/peal-social/peal/security/advisories/new or `security@peal.social`.",

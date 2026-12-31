@@ -260,7 +260,7 @@ const sections: readonly LegalTocItem[] = [
       <code>https://www.googleapis.com/auth/youtube.readonly</code>: Used
       strictly to read your connected channel&apos;s profile details (channel
       ID, title, custom URL), verify live publication status, and store basic
-      public video counts (views, likes, and comment counts) for up to 29 days
+      public video counts (views, likes, and comment counts) for up to 27 days
       (purged within an hour of disconnecting). Peal does not request YouTube
       Analytics watch-time scopes and does not access or store watch-time
       analytics metrics. When a workspace owner authorizes an external API or
@@ -547,7 +547,7 @@ const sections: readonly LegalTocItem[] = [
     <code>tweet.write</code>, <code>users.read</code>,{" "}
     <code>media.write</code>, and <code>offline.access</code> to identify your
     account, upload media, publish scheduled posts and threads, and (only if an
-    owner opts in) read post metrics for up to 29 days. Peal never uses X API
+    owner opts in) read post metrics for up to 27 days. Peal never uses X API
     data or X Content to train or fine-tune foundation or frontier AI models.
     Disconnecting an X account immediately deletes the stored token, attempts
     upstream revocation at X, and purges synced X metrics within an hour.
@@ -703,13 +703,15 @@ const sections: readonly LegalTocItem[] = [
   </p>
   <ul>
     <li>
-      <strong>Scaleway</strong> (EU &mdash; France): Cloud compute (
-      <code>Start-2-L</code>) and PostgreSQL database hosting for the Peal Cloud
-      API, background workers, and workspace records.
+      <strong>PlanetScale, Inc.</strong> (database in Frankfurt, Germany, on
+      AWS <code>eu-central-1</code>): PostgreSQL database hosting for Peal Cloud
+      accounts and workspace records, with automatic full-database backups every
+      12 hours and point-in-time recovery, kept for 2 days in the same region.
     </li>
     <li>
-      <strong>Cloudflare</strong>: DNS, TLS, traffic routing for the app and
-      API, website hosting, EU-resident R2 object storage (<code>weur</code>) for
+      <strong>Cloudflare</strong>: Servers for the app, API, and background
+      workers (Cloudflare Containers, restricted to the European Union), DNS,
+      TLS, traffic routing, website hosting, EU-resident R2 object storage (<code>weur</code>) for
       uploaded media served via <code>media.peal.social</code>, and automated{" "}
       <code>age</code>-encrypted PostgreSQL backups stored in R2 EU (
       <code>weur</code>) for 5 days with a 4-day immutable object lock.
@@ -776,7 +778,8 @@ const sections: readonly LegalTocItem[] = [
 
   <h2 id="international-transfers">International Data Transfers</h2>
   <p>
-    Primary Peal Cloud compute and PostgreSQL storage (Scaleway France), media
+    Peal Cloud servers (Cloudflare Containers in the European Union), the
+    PostgreSQL database and its automatic backups (PlanetScale, in Frankfurt), media
     object storage and encrypted PostgreSQL backups (Cloudflare R2{" "}
     <code>weur</code>), status page hosting (Hetzner Germany), operational logs
     (Axiom EU), support chat storage (Crisp EU), and optional product analytics
@@ -784,7 +787,7 @@ const sections: readonly LegalTocItem[] = [
   </p>
   <p>
     Where personal data is transferred outside the EEA to US-based recipients
-    (including Cloudflare, Resend, Stripe, Sold through Link, LLC as independent
+    (including Cloudflare, PlanetScale, Resend, Stripe, Sold through Link, LLC as independent
     controller and Merchant of Record, or Google LLC when you consent to Google
     Analytics on <code>peal.social</code>), transfers rely on the EU-U.S. Data
     Privacy Framework where certified (GDPR Article 45) and on EU Standard
@@ -814,11 +817,14 @@ const sections: readonly LegalTocItem[] = [
     for a few hours until they expire.
   </p>
   <p>
-    Peal Cloud takes automated PostgreSQL backups every 6 hours, encrypted
-    client-side with <code>age</code> and stored in Cloudflare R2 (EU) for 5
-    days with a 4-day immutable object lock (synced organic post and ad
-    analytics are excluded from backups). Data deleted from live systems expires
-    automatically from backups within 5 days.
+    Peal Cloud has two sets of backups. PlanetScale backs up the full database
+    every 12 hours and keeps those backups, with the logs needed for
+    point-in-time recovery, for 2 days in Frankfurt. They include synced post and
+    ad analytics. Peal also exports the database every 6 hours, encrypts the
+    export client-side with <code>age</code>, and stores it in Cloudflare R2 (EU)
+    for 5 days with a 4-day immutable object lock. These exports leave out synced
+    organic post and ad analytics. Data deleted from live systems expires
+    automatically from all backups within 5 days.
   </p>
   <p>
     When you delete your personal account, we delete your profile, sign-in data
@@ -829,7 +835,7 @@ const sections: readonly LegalTocItem[] = [
   </p>
   <p>
     Organic post analytics (daily snapshots and workspace post metrics) are
-    retained for up to 29 days for YouTube and X, and up to 90 days for all
+    retained for up to 27 days for YouTube and X, and up to 90 days for all
     other connected social platforms. When you disconnect a single account, Peal
     deletes its stored tokens, stops publishing and syncing, and purges its
     synced organic post analytics within an hour. If you opt out of X analytics,
@@ -960,9 +966,11 @@ const sections: readonly LegalTocItem[] = [
     executed by API or MCP bearer tokens alone.
   </p>
   <p>
-    On Peal Cloud, automated PostgreSQL backups run every 6 hours, are encrypted
-    client-side with <code>age</code> using a dedicated backup key separate from{" "}
-    <code>PEAL_ENCRYPTION_KEY</code>, and are stored in Cloudflare R2 (EU) for 5
+    On Peal Cloud, PlanetScale backs up the full database every 12 hours and
+    keeps those backups for 2 days, encrypted at rest. Peal also exports the
+    database every 6 hours, encrypts the export client-side with{" "}
+    <code>age</code> using a dedicated backup key separate from{" "}
+    <code>PEAL_ENCRYPTION_KEY</code>, and stores it in Cloudflare R2 (EU) for 5
     days with a 4-day immutable object lock. Uploaded media files (including
     draft attachments and LinkedIn PDFs) are served via unauthenticated
     capability URLs on <code>media.peal.social</code> containing a random 80-bit

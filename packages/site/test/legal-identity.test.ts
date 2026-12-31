@@ -183,7 +183,7 @@ describe("@peal/site legal operator identity", () => {
     expect(noticeText).toContain(legalEntity.activityCode);
 
     for (const host of [
-      hostingProviders.scaleway,
+      hostingProviders.planetscale,
       hostingProviders.cloudflare,
       hostingProviders.hetzner,
     ]) {
@@ -547,7 +547,7 @@ describe("@peal/site legal operator identity", () => {
       "HumanSessionRequired",
       "media.peal.social",
       "80-bit",
-      "Scaleway SAS",
+      "PlanetScale, Inc.",
       "Cloudflare, Inc.",
       "Axiom EU",
       "Resend, Inc.",

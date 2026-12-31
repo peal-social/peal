@@ -48,11 +48,14 @@ const sections: readonly LegalTocItem[] = [
     individually encrypted.
   </p>
   <p>
-    Peal Cloud takes automated PostgreSQL backups every 6 hours, encrypted
-    client-side with <code>age</code> using a dedicated backup key separate from{" "}
-    <code>PEAL_ENCRYPTION_KEY</code>. Backups are stored in Cloudflare R2 in the
-    European Union for 5 days with a 4-day immutable object lock, and exclude
-    synced organic post and ad analytics.
+    Peal Cloud has two sets of backups, both in the European Union. PlanetScale
+    backs up the full database every 12 hours and archives its logs for
+    point-in-time recovery. It keeps both for 2 days in Frankfurt, encrypted at
+    rest. Peal also exports the database every 6 hours and encrypts the export
+    client-side with <code>age</code>, using a dedicated backup key separate from{" "}
+    <code>PEAL_ENCRYPTION_KEY</code>. These exports are stored in Cloudflare R2
+    for 5 days with a 4-day immutable object lock, and exclude synced organic
+    post and ad analytics.
   </p>
   <p>
     With S3-compatible storage configured, media is uploaded directly to the

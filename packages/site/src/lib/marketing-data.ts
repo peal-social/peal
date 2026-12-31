@@ -261,7 +261,7 @@ export const marketingFaqItems: readonly FaqEntry[] = [
   },
   {
     answer:
-      "The app, the API, and the database run on Scaleway. Uploaded media is stored with Cloudflare, in its European Union jurisdiction. The data processing agreement lists every provider and where it works.",
+      "Peal Cloud runs its servers and stores its database, media, and backups in the European Union. The app, the API, and uploaded media are with Cloudflare, and the database is with PlanetScale in Frankfurt. The data processing agreement lists every provider and where it works.",
     link: { href: "/legal/dpa", label: "Data processing agreement" },
     question: "Where is Peal Cloud hosted?",
   },

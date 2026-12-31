@@ -39,9 +39,10 @@ export const hostingProviders = {
     name: "Hetzner Online GmbH",
     phone: "+49 9831 505-0",
   },
-  scaleway: {
-    address: "8 rue de la Ville-l'Évêque, 75008 Paris, France",
-    name: "Scaleway SAS",
-    phone: "+33 1 84 13 00 00",
+  planetscale: {
+    address:
+      "535 Mission Street, 14th Floor, San Francisco, CA 94105, United States",
+    name: "PlanetScale, Inc.",
+    phone: "+1 408 214 1997",
   },
 } as const;
