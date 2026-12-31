@@ -132,7 +132,7 @@ const connectAdAccount = (
 
     if (Result.isFailure(outcome)) {
       return {
-        status: outcome.failure._tag === "WorkspaceListFull" ? 422 : 403,
+        status: outcome.failure._tag === "WorkspaceListFull" ? 409 : 403,
         text: JSON.stringify({ _tag: outcome.failure._tag }),
       };
     }

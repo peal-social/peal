@@ -1,8 +1,8 @@
 import type { PostState, ReviewAuditEntry, ReviewBatchState } from "@peal/domain";
 import type { PealEmail } from "@peal/emails";
 import type { PostId, ReviewBatchId } from "@peal/shared/Ids";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { sha256Hex } from "../db/OperationalStore.ts";
 import type { OperationalStoreShape } from "../db/OperationalStore.ts";
 import type { CommittedDomainShape } from "../runtime/CommittedDomain.ts";
 import { compositeKey } from "../shared/CompositeKey.ts";
@@ -47,6 +47,7 @@ export const reviewDecisionRecordedEmail = (input: {
 /** Deterministic idempotency key per recipient for one recorded review decision. */
 export const reviewDecisionMailKey = (input: {
   readonly decision: ReviewAuditEntry;
+  readonly feedbackDigest: string;
   readonly postId: PostId;
   readonly reviewBatchId: ReviewBatchId;
   readonly to: string;
@@ -59,13 +60,13 @@ export const reviewDecisionMailKey = (input: {
     input.postId,
     String(input.decision.revision ?? 0),
     input.decision.decision,
-    DateTime.formatIso(input.decision.decidedAt),
+    input.feedbackDigest,
     input.to.toLowerCase(),
   );
 
 /**
  * Notifies workspace owners when a reviewer records a decision on a review batch.
- * Idempotent per (workspace, batch, post, revision, decision, decidedAt, recipient) via
+ * Idempotent per (workspace, batch, post, revision, decision, feedback digest, recipient) via
  * `sendMailOnce` and bounded by the `"review"` owner mail allowance.
  */
 export const sendReviewDecisionNotification = <E>(input: {
@@ -119,11 +120,16 @@ export const sendReviewDecisionNotification = <E>(input: {
       workspaceName,
     });
 
+    const feedbackDigest = (yield* sha256Hex(
+      `${decision.reviewerName}\u0000${decision.comment ?? ""}`,
+    )).slice(0, 16);
+
     yield* Effect.forEach(
       owners,
       (to) => {
         const mailKey = reviewDecisionMailKey({
           decision,
+          feedbackDigest,
           postId: input.postId,
           reviewBatchId: input.reviewBatchId,
           to,
