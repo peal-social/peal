@@ -23,18 +23,28 @@ import {
   runScheduledCycle,
 } from "./Backup.ts";
 import type { BackupAxiomConfig, BackupConfigValues } from "./BackupConfig.ts";
-import { loadBackupConfig } from "./BackupConfig.ts";
+import { loadBackupConfig, loadOfflineBackupConfig } from "./BackupConfig.ts";
 import { BACKUP_POLL_INTERVAL_MINUTES } from "./BackupScope.ts";
 import { makeS3BackupStore } from "./BackupStore.ts";
+import { downloadBackup, runOfflineDrill } from "./OfflineDrill.ts";
 import { restoreBackup, runDrill } from "./Restore.ts";
 
-type BackupCliCommand =
+interface OfflineDrillCommand {
+  readonly _tag: "offlineDrill";
+  readonly backupId: string | undefined;
+  readonly sourceDir: string;
+}
+
+type BucketCommand =
   | { readonly _tag: "run" }
   | { readonly _tag: "once" }
   | { readonly _tag: "list" }
   | { readonly _tag: "health" }
   | { readonly _tag: "restore"; readonly backupId: string; readonly targetDatabase: string }
+  | { readonly _tag: "download"; readonly backupId: string; readonly intoDir: string }
   | { readonly _tag: "drill"; readonly backupId: string | undefined };
+
+type BackupCliCommand = BucketCommand | OfflineDrillCommand;
 
 const parseFlagPair = (
   args: readonly string[],
@@ -69,8 +79,31 @@ const parseNamedFlags = (
 };
 
 const parseDrillArgs = (args: readonly string[]): Effect.Effect<BackupCliCommand, BackupError> =>
-  parseNamedFlags(args, new Set(["--backup"]), "drill").pipe(
-    Effect.map((flags) => ({ _tag: "drill" as const, backupId: flags.get("--backup") })),
+  parseNamedFlags(args, new Set(["--backup", "--from"]), "drill").pipe(
+    Effect.map((flags) => {
+      const backupId = flags.get("--backup");
+      const sourceDir = flags.get("--from");
+
+      return sourceDir !== undefined
+        ? { _tag: "offlineDrill" as const, backupId, sourceDir }
+        : { _tag: "drill" as const, backupId };
+    }),
+  );
+
+const parseDownloadArgs = (args: readonly string[]): Effect.Effect<BackupCliCommand, BackupError> =>
+  parseNamedFlags(args, new Set(["--backup", "--into"]), "download").pipe(
+    Effect.flatMap((flags) => {
+      const backupId = flags.get("--backup");
+      const intoDir = flags.get("--into");
+
+      return backupId !== undefined && intoDir !== undefined
+        ? Effect.succeed({ _tag: "download" as const, backupId, intoDir })
+        : Effect.fail(
+            new BackupError({
+              reason: "Usage: peal-backup download --backup <id> --into <directory>",
+            }),
+          );
+    }),
   );
 
 const parseRestoreArgs = (args: readonly string[]): Effect.Effect<BackupCliCommand, BackupError> =>
@@ -93,6 +126,7 @@ const COMMAND_PARSERS: ReadonlyMap<
   string,
   (args: readonly string[]) => Effect.Effect<BackupCliCommand, BackupError>
 > = new Map([
+  ["download", parseDownloadArgs],
   ["drill", parseDrillArgs],
   ["health", () => Effect.succeed({ _tag: "health" as const })],
   ["list", () => Effect.succeed({ _tag: "list" as const })],
@@ -109,7 +143,7 @@ const parseCliArgs = (argv: readonly string[]): Effect.Effect<BackupCliCommand, 
     ? parser(argv.slice(1))
     : Effect.fail(
         new BackupError({
-          reason: `Unknown command "${command}". Expected one of: run, once, list, health, restore, drill.`,
+          reason: `Unknown command "${command}". Expected one of: run, once, list, health, restore, download, drill.`,
         }),
       );
 };
@@ -192,12 +226,20 @@ const withoutConsoleLogger = Effect.updateService(
   (loggers) => new Set([...loggers].filter((logger) => logger !== Logger.defaultLogger)),
 );
 
-const executeCommand = (command: BackupCliCommand, config: BackupConfigValues) =>
+const executeBucketCommand = (command: BucketCommand, config: BackupConfigValues) =>
   Effect.gen(function* () {
     const store = yield* makeS3BackupStore(config.s3);
 
     return yield* Match.value(command).pipe(
       Match.tagsExhaustive({
+        download: (command) =>
+          downloadBackup({
+            backupId: command.backupId,
+            encryptionKey: config.encryptionKey,
+            intoDir: command.intoDir,
+            store,
+            workDir: config.workDir,
+          }),
         drill: (command) =>
           runDrill({
             ...(command.backupId !== undefined ? { backupId: command.backupId } : {}),
@@ -281,23 +323,53 @@ const executeCommand = (command: BackupCliCommand, config: BackupConfigValues) =
 
 const platformLayer = Layer.mergeAll(BackupPlatformLayer, PublicHttpLive());
 
-const mainProgram = Effect.gen(function* () {
-  const command = yield* parseCliArgs(process.argv.slice(2));
-  const config = yield* loadBackupConfig.pipe(
-    Effect.mapError((cause) => new BackupError({ reason: cause.reason })),
-  );
-
-  const loggingLayer = makeBackupLoggingLayer(config.axiom);
-
-  yield* executeCommand(command, config).pipe(
+const withBackupLogging = <R>(
+  command: Effect.Effect<void, BackupError, R>,
+  axiomConfig: BackupAxiomConfig,
+) =>
+  command.pipe(
     Effect.tapError((error) =>
       Effect.logError(`peal-backup: ${error.message}`).pipe(withoutConsoleLogger),
     ),
     Effect.ensuring(
       Effect.flatMap(OtlpExporter.Flusher, (flusher) => flusher.flush).pipe(Effect.ignore),
     ),
-    Effect.provide(loggingLayer),
+    Effect.provide(makeBackupLoggingLayer(axiomConfig)),
   );
+
+const runBucketCommand = (command: BucketCommand) =>
+  loadBackupConfig.pipe(
+    Effect.mapError((cause) => new BackupError({ reason: cause.reason })),
+    Effect.flatMap((config) =>
+      withBackupLogging(executeBucketCommand(command, config), config.axiom),
+    ),
+  );
+
+const runOfflineDrillCommand = (command: OfflineDrillCommand) =>
+  loadOfflineBackupConfig.pipe(
+    Effect.mapError((cause) => new BackupError({ reason: cause.reason })),
+    Effect.flatMap((config) =>
+      withBackupLogging(
+        runOfflineDrill({
+          backupId: command.backupId,
+          encryptionKey: config.encryptionKey,
+          pathEnv: config.pathEnv,
+          sourceDir: command.sourceDir,
+          workDir: config.workDir,
+        }).pipe(Effect.asVoid),
+        config.axiom,
+      ),
+    ),
+  );
+
+const mainProgram = Effect.gen(function* () {
+  const command = yield* parseCliArgs(process.argv.slice(2));
+
+  if (command._tag === "offlineDrill") {
+    yield* runOfflineDrillCommand(command);
+  } else {
+    yield* runBucketCommand(command);
+  }
 }).pipe(
   Effect.tapError((error) => writeStderrLine(`peal-backup: ${error.message}`)),
   Effect.provide(platformLayer),

@@ -6,6 +6,7 @@ import { truncateAtWord } from "../shared/ServerHelpers.ts";
 
 export type PealWorkerName =
   | "post-dispatch"
+  | "overdue-posts"
   | "live-verification"
   | "webhook-delivery"
   | "token-health"
@@ -64,6 +65,10 @@ export const workerOpFailuresTotal = Metric.counter("peal.worker.op_failures", {
 export const scheduledJobsPrunedTotal = Metric.counter("peal.worker.scheduled_jobs_pruned", {
   description: "Total terminal scheduled job rows pruned by retention loop",
   incremental: true,
+});
+
+export const overduePosts = Metric.gauge("peal.worker.overdue_posts", {
+  description: "Scheduled posts still not sent more than 10 minutes after they were due",
 });
 
 const MAX_REDACTED_REASON_LENGTH = 300;

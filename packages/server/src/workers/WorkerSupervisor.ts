@@ -45,6 +45,7 @@ import { runLiveVerificationOnce } from "./LiveVerificationWorker.ts";
 import { resumeUnfollowedMediaDeletions, runMediaDeletionOnce } from "./MediaDeletionWorker.ts";
 import type { MetricsSyncPart } from "./MetricsSyncWorker.ts";
 import { runMetricsSyncAllWorkspacesOnce } from "./MetricsSyncWorker.ts";
+import { runOverduePostsOnce } from "./OverduePostsWorker.ts";
 import { runPostDispatchOnce } from "./PostDispatchWorker.ts";
 import type { TokenHealthServers } from "./TokenHealthWorker.ts";
 import { runTokenHealthOnce } from "./TokenHealthWorker.ts";
@@ -316,6 +317,7 @@ export interface WorkerIntervals {
   readonly liveVerificationInterval?: Duration.Input;
   readonly mediaDeletionInterval?: Duration.Input;
   readonly metricsSyncInterval?: Duration.Input;
+  readonly overduePostsInterval?: Duration.Input;
   readonly postDispatchInterval?: Duration.Input;
   readonly scheduledJobPruneInterval?: Duration.Input;
   readonly tokenHealthInterval?: Duration.Input;
@@ -788,9 +790,13 @@ const METRICS_SYNC_LOOPS: ReadonlyArray<readonly [PealWorkerName, MetricsSyncPar
   ["metrics-sync-independent", "independentServers"],
 ];
 
+const overduePostsIntervalOf = ({ overduePostsInterval }: WorkerIntervals): Duration.Input =>
+  overduePostsInterval ?? "5 minutes";
+
 /**
  * Supervises all Peal background workers as scoped fibers inside the server process:
  * - Scheduled post dispatcher (15s) with 23-hour anti-duplicate fingerprinting
+ * - Overdue scheduled post check (5m) behind the `peal.worker.overdue_posts` gauge
  * - Post-publish live visibility verifier (5m) for TikTok & YouTube 5-min checks
  * - Standard Webhooks delivery engine (15s) with SSRF guard & Developer Logs persistence
  * - Proactive OAuth token health scanner (15m) with automatic refresh rotation & deduplicated 7d/3d/expired owner alerts
@@ -866,6 +872,13 @@ export const makePealWorkersLive = (
             processed: summary.completedJobs,
             retried: summary.retriedJobs,
           }),
+        );
+        yield* register(
+          "overdue-posts",
+          overduePostsIntervalOf(intervals),
+          runOverduePostsOnce,
+          // The worker reports what it finds in its own gauge and warning.
+          () => ({ annotations: {}, expired: 0, failed: 0, processed: 0, retried: 0 }),
         );
         yield* register(
           "live-verification",

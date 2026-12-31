@@ -61,6 +61,7 @@ import {
   composerView,
   evaluateComposerFromOptions,
 } from "../composer/ComposerView.ts";
+import { tikTokApprovalConsent } from "../composer/TikTokConsent.ts";
 import { resolveReviewParts } from "../review/ExternalReviewView.ts";
 import type { ReviewMediaItem } from "../review/PostVersions.ts";
 import { missingReviewMedia, renderPostVersions } from "../review/PostVersions.ts";
@@ -600,6 +601,7 @@ const renderPostDecision = <M>(
   h.div.class("space-y-4 px-4 pb-4").children(
     renderPostCardReview(h, post, review),
     renderFirstComment(h, post, connections),
+    actions.onReviewPost !== undefined && tikTokApprovalConsent(h, review.targets),
     actions.onReviewPost !== undefined &&
       h.div.class("flex flex-wrap items-center gap-2").children(
         pealButton(h, {

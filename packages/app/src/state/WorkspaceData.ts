@@ -60,6 +60,7 @@ export const ComposerTikTokOptions = Schema.Struct({
   brandContent: Schema.optional(Schema.Boolean),
   brandOrganic: Schema.optional(Schema.Boolean),
   commercialContent: Schema.optional(Schema.Boolean),
+  photoTitle: Schema.optional(Schema.String),
   privacyLevel: Schema.optional(Schema.Union([Schema.Literal(""), TikTokPrivacyLevelSchema])),
 });
 export type ComposerTikTokOptions = typeof ComposerTikTokOptions.Type;

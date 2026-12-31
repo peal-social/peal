@@ -164,7 +164,9 @@ const makeCountingHarness = () =>
     };
   });
 
-const startLiveVerificationSupervisor = <A>(
+/** Starts the workers, where only `worker` runs again within the time a test covers. */
+const startSupervisorOf = <A>(
+  worker: "live-verification" | "overdue-posts",
   sharedLayer: Layer.Layer<A>,
   override?: Pick<WorkerIntervals, "liveVerificationInterval">,
 ) =>
@@ -175,9 +177,10 @@ const startLiveVerificationSupervisor = <A>(
         accountBillingInterval: "100 hours",
         accountLimitsInterval: "100 hours",
         erasureInterval: "100 hours",
-        ...(override?.liveVerificationInterval !== undefined
-          ? { liveVerificationInterval: override.liveVerificationInterval }
-          : {}),
+        ...(worker === "live-verification"
+          ? { overduePostsInterval: "100 hours" }
+          : { liveVerificationInterval: "100 hours" }),
+        ...override,
         mediaDeletionInterval: "100 hours",
         metricsSyncInterval: "100 hours",
         postDispatchInterval: "100 hours",
@@ -188,16 +191,14 @@ const startLiveVerificationSupervisor = <A>(
       }).pipe(Layer.provide(sharedLayer)),
     ).pipe(Effect.provideService(Metric.MetricRegistry, metricRegistry));
 
-    const cycleCount = Metric.value(
-      Metric.withAttributes(workerCyclesTotal, { worker: "live-verification" }),
-    ).pipe(
+    const cycleCount = Metric.value(Metric.withAttributes(workerCyclesTotal, { worker })).pipe(
       Effect.provideService(Metric.MetricRegistry, metricRegistry),
       Effect.map((state) => state.count),
     );
 
     const awaitCycleAndNextSleep = (expectedCycle: number) =>
       waitUntil(
-        `live-verification cycle ${String(expectedCycle)} to complete and schedule next sleep`,
+        `${worker} cycle ${String(expectedCycle)} to complete and schedule next sleep`,
         Effect.gen(function* () {
           const cycles = yield* cycleCount;
           if (cycles < expectedCycle) {
@@ -251,7 +252,7 @@ describe("live-verification worker cadence", () => {
     Effect.scoped(
       Effect.gen(function* () {
         const harness = yield* makeCountingHarness();
-        const supervisor = yield* startLiveVerificationSupervisor(harness.sharedLayer);
+        const supervisor = yield* startSupervisorOf("live-verification", harness.sharedLayer);
 
         const initialClaims = harness.getLiveVerificationClaimCalls();
         const initialCycles = yield* supervisor.cycleCount;
@@ -280,7 +281,7 @@ describe("live-verification worker cadence", () => {
     Effect.scoped(
       Effect.gen(function* () {
         const harness = yield* makeCountingHarness();
-        const supervisor = yield* startLiveVerificationSupervisor(harness.sharedLayer, {
+        const supervisor = yield* startSupervisorOf("live-verification", harness.sharedLayer, {
           liveVerificationInterval: "60 seconds",
         });
 
@@ -290,6 +291,23 @@ describe("live-verification worker cadence", () => {
         yield* supervisor.advanceTo(BASE_MS + HOUR_MS);
         expect(harness.getLiveVerificationClaimCalls() - initialClaims).toBe(60);
         expect((yield* supervisor.cycleCount) - initialCycles).toBe(60);
+      }),
+    ),
+  );
+});
+
+describe("overdue-posts worker cadence", () => {
+  it.effect("checks at start and every 5 minutes", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const harness = yield* makeCountingHarness();
+        const supervisor = yield* startSupervisorOf("overdue-posts", harness.sharedLayer);
+        const initialCycles = yield* supervisor.cycleCount;
+
+        yield* supervisor.advanceTo(BASE_MS + HOUR_MS);
+        const cycles = yield* supervisor.cycleCount;
+
+        expect({ cycles, initialCycles }).toEqual({ cycles: 13, initialCycles: 1 });
       }),
     ),
   );

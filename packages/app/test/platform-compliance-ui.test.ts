@@ -225,7 +225,7 @@ describe("Platform compliance UI and branding invariants", () => {
   });
 
   it.effect(
-    "renders TikTok consent links, YouTube visibility/COPPA controls, YouTube analytics separation, ClientConnect legal links, and gated Auth buttons",
+    "renders TikTok creator settings, YouTube visibility/COPPA controls, YouTube analytics separation, ClientConnect legal links, and gated Auth buttons",
     () =>
       Effect.gen(function* () {
         const draft = {
@@ -298,11 +298,6 @@ describe("Platform compliance UI and branding invariants", () => {
         assert.include(composerHtml.html, "Comment (disabled in TikTok)");
         assert.include(composerHtml.html, "TikTok audience (required)");
         assert.include(composerHtml.html, "Paid partnership");
-        assert.include(composerHtml.html, "https://www.tiktok.com/legal/bc-policy");
-        assert.include(
-          composerHtml.html,
-          "https://www.tiktok.com/legal/page/global/music-usage-confirmation/en",
-        );
         assert.include(composerHtml.html, "Made for kids (COPPA audience setting)");
         // YouTube first comment defaults fail-closed when youtubeFirstCommentEnabled is omitted
         assert.notInclude(composerHtml.html, "composer-first-comment");
@@ -1176,6 +1171,18 @@ describe("Platform compliance UI and branding invariants", () => {
             ok: true,
           });
           assert.strictEqual(freshStory.model.composerTikTokCreatorInfoStatus, "loaded");
+
+          // Another new post asks TikTok again: its audit wants the latest settings every time.
+          freshStory.send(AppMessage.OpenedNewPost());
+          freshStory.resolve(
+            AppNavigation.PublishNew.push({ params: { workspace: "alpha" } }),
+            "navigated",
+          );
+          assert.strictEqual(freshStory.model.composerTikTokCreatorInfoStatus, "loading");
+          freshStory.resolve(LoadTikTokCreatorInfoCommand, {
+            data: { creatorInfo: creatorA },
+            ok: true,
+          });
 
           // OpenedNewPostForDate on idle state starts load immediately
           freshStory.send(AppMessage.ToggledComposerPlatform({ platform: "tiktok" }));

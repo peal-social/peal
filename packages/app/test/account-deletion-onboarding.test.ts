@@ -282,10 +282,7 @@ describe("Account deletion on zero-workspace onboarding and PostHog reset orderi
           });
           story.loaded("persistedWorkspace", snapshot);
 
-          identifyAppUser("usr_alice_ph", {
-            email: "alice@peal.example",
-            name: "Alice",
-          });
+          identifyAppUser("usr_alice_ph");
           const started = yield* Effect.promise(() => startPostHog(() => Promise.resolve(fakeSdk)));
           assert.isTrue(started);
           assert.deepStrictEqual(identities, ["usr_alice_ph"]);

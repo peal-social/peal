@@ -1,8 +1,12 @@
 name: Deploy
 
 # Staged Alchemy CD promotion pipeline (`plan` -> `staging` -> `production`).
-# The commit must be part of `main`, and each step waits for the owner to approve
-# its GitHub Environment (`stacks-plan`, `staging`, `production`):
+# The commit must be part of `main`. The plan and staging run on their own, in
+# environments limited to `main` and `v*` tags (`deploy-plan`, `staging`), and only
+# `production` waits for the owner to approve. The run's summary says what to read
+# before approving: the production plan for `site`, the staging plan of the same commit
+# and image for `app` and `telemetry`, whose production plan needs production secrets,
+# and a local plan for `global` and `uptime`, which have no staging.
 # - `push` to `main` (site paths): promotes `site` through `staging.peal.social`
 #   to `peal.social` behind the `production` GitHub Environment approval gate.
 # - `push` of `tags: ["v*"]`: resolves the immutable multi-arch GHCR `@sha256:`
@@ -58,7 +62,7 @@ jobs:
   plan:
     name: Plan Deployment
     if: github.repository == 'peal-social/peal'
-    environment: stacks-plan
+    environment: deploy-plan
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 35
     permissions:
@@ -485,7 +489,16 @@ jobs:
                 echo "- **Immutable image:** \`${PEAL_SERVER_IMAGE}\`"
               fi
               echo "- **Plan stage:** \`${PLAN_STAGE}\`"
-              echo "- **Note:** Skipped pre-plan in \`stacks-plan\` because stage-scoped secrets (\`${missing_list}\`) are isolated to the target deployment environment. Each deploy job runs \`alchemy plan\` before applying and fails closed if any required credential is missing."
+              echo "- **Not planned here:** this plan needs \`${missing_list}\`, which only the deployment's own environment holds."
+              case "${TARGET}:${STACK}" in
+                staging:*) ;;
+                *:global|*:uptime)
+                  echo "- **Before you approve production:** this stack has no staging. Run \`bun run --cwd packages/stacks plan:${STACK} -- --stage prod\` locally and read it."
+                  ;;
+                *)
+                  echo "- **Before you approve production:** read the staging plan below, made from the same commit and image. Production can change more: whatever an earlier deployment changed on staging only, and anything edited by hand."
+                  ;;
+              esac
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -741,7 +754,12 @@ jobs:
               echo "- **URL:** ${deploy_url}"
             fi
             echo ""
-            echo "<details>"
+            if grep -Eq '(^Plan:.*\b[1-9][0-9]* to (delete|replace)\b|^\[[^]]+\][[:space:]]+(delete|replace)([[:space:]]|$))' "$plan_lines"; then
+              echo "> [!WARNING]"
+              echo "> **Destructive changes (\`delete\` or \`replace\`) on staging.** A new image always replaces the \`app\` containers. Check any other resource listed as deleted or replaced."
+              echo ""
+            fi
+            echo "<details open>"
             echo "<summary>Pre-deploy plan (<code>${STACK}</code> / <code>staging</code>)</summary>"
             echo ""
             echo "\`\`\`text"

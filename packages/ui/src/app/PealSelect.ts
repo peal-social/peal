@@ -7,6 +7,8 @@ import { pealIcon, pealIcons } from "./PealIcon.ts";
 export interface PealSelectOption {
   readonly disabled?: boolean;
   readonly label: string;
+  /** Shown on hover, for example why the option is disabled. */
+  readonly title?: string;
   readonly value: string;
 }
 
@@ -71,7 +73,11 @@ export const pealSelect = <M>(h: Html.H<M>, options: PealSelectOptions<M>) => {
             options.options.map((option) =>
               h.option
                 .key(option.value)
-                .attrs({ disabled: option.disabled === true ? "" : undefined, value: option.value })
+                .attrs({
+                  disabled: option.disabled === true ? "" : undefined,
+                  title: option.title,
+                  value: option.value,
+                })
                 .class("bg-white text-gray-950 dark:bg-obsidian-800 dark:text-white")
                 .children(option.label),
             ),

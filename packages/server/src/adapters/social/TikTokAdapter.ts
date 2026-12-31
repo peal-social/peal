@@ -489,7 +489,7 @@ export const TIKTOK_CREATOR_CANNOT_POST_MESSAGES = {
   reached_active_user_cap:
     "TikTok's active user posting limit has been reached for this creator account. Please try again later.",
   spam_risk_too_many_posts:
-    "This TikTok creator account has reached TikTok's daily posting limit and cannot Direct Post right now.",
+    "This TikTok creator account has reached TikTok's daily posting limit. Please try again later.",
   spam_risk_user_banned_from_posting:
     "This TikTok creator account is currently restricted from posting on TikTok.",
 } as const satisfies Readonly<Record<string, string>>;
@@ -556,7 +556,7 @@ export const queryTikTokCreatorInfo = (
       canPost,
       cannotPostReason: canPost
         ? null
-        : "TikTok did not return any allowed privacy options for this creator account right now.",
+        : "TikTok did not return any allowed privacy options for this creator account right now. Please try again later.",
       commentDisabled: data?.comment_disabled === true,
       creatorNickname: data?.creator_nickname ?? null,
       creatorUsername: data?.creator_username ?? null,

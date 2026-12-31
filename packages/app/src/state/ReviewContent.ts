@@ -22,6 +22,8 @@ export const ReviewTarget = Schema.Struct({
   parts: Schema.optional(Schema.Array(ReviewPart)),
   platform: SocialPlatform,
   settings: Schema.Array(ReviewSetting),
+  /** Set when approving lets the post go straight to TikTok, whose terms the approver has to see. */
+  tiktokConsent: Schema.optional(Schema.Literals(["branded", "standard"])),
 });
 export type ReviewTarget = typeof ReviewTarget.Type;
 
@@ -90,10 +92,22 @@ export const toReviewPart = (part: ReviewPartSource): ReviewPart => ({
   text: part.text,
 });
 
+const tikTokConsentOf = (
+  platform: SocialPlatform,
+  options: Readonly<Record<string, Schema.Json>>,
+): Pick<ReviewTarget, "tiktokConsent"> => {
+  if (platform !== "tiktok" || options["deliveryMode"] === "draftInbox") {
+    return {};
+  }
+
+  return { tiktokConsent: options["brandContent"] === true ? "branded" : "standard" };
+};
+
 /** Keeps every publishing setting of a target, including ones this version has no name for. */
 export const toReviewTarget = (target: ReviewTargetSource): ReviewTarget => {
   const decoded = decodeOptions(target.options ?? {});
-  const options = Object.entries(decoded._tag === "Some" ? decoded.value : {});
+  const optionsByName = decoded._tag === "Some" ? decoded.value : {};
+  const options = Object.entries(optionsByName);
   const cover = options.find(([key]) => coverKeys.has(key))?.[1];
   const label = target.accountHandle?.trim() || target.accountName?.trim();
 
@@ -110,5 +124,6 @@ export const toReviewTarget = (target: ReviewTargetSource): ReviewTarget => {
       .filter(([key]) => key !== "platform" && !coverKeys.has(key))
       .map(([key, value]) => ({ label: settingLabel(key), value: settingValue(value) }))
       .filter((setting) => setting.value.length > 0),
+    ...tikTokConsentOf(target.platform, optionsByName),
   };
 };

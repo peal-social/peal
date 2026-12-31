@@ -335,6 +335,12 @@ export const LASTING_JOB_KINDS: readonly ScheduledJobKind[] = [
 /** How long such a job waits before a new round of attempts. */
 export const JOB_ROUND_DELAY_MS = 60 * 60 * 1000;
 
+export interface OverdueJobs {
+  readonly count: number;
+  /** How long ago the oldest of them was due, or 0 when there is none. */
+  readonly oldestOverdueMs: number;
+}
+
 const StringArrayJson = Schema.fromJsonString(Schema.Array(Schema.String));
 
 export const encodeStringArrayEffect = (items: readonly string[]): Effect.Effect<string> =>
@@ -659,6 +665,14 @@ export interface OperationalStoreShape {
    * them there are.
    */
   readonly getShareHolder: (workspaceId: string) => Effect.Effect<string, OperationalStoreError>;
+  /**
+   * Jobs still waiting or running more than `overdueForMs` after they were due. A retry moves the
+   * time a job is due, so one that waits for its next attempt isn't among them.
+   */
+  readonly countOverdueJobs: (
+    kind: ScheduledJobKind,
+    overdueForMs: number,
+  ) => Effect.Effect<OverdueJobs, OperationalStoreError>;
   /** Keeps a job that is still running with the worker that claimed it. */
   readonly renewJobLease: (input: {
     readonly workspaceId: string;

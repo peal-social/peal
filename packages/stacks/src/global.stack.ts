@@ -7,13 +7,22 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { pealCloudState } from "./eu-config.ts";
+import { gitHubProvidersWithRepositoryDrift } from "./repository-drift.ts";
 
 const githubOwner = "peal-social";
 const mainRepository = "peal";
 
 /**
- * The owner approves every job that enters one of these environments. The owner also opens
- * most pull requests, so self-review stays allowed.
+ * Named here, not read from the repository. While a repository changes, its outputs are unknown, so
+ * the plan replaces the protection of that branch. The old one is deleted after the new one is
+ * made, and a branch has only one, so the branch is left unprotected.
+ */
+const sdkDefaultBranch = "main";
+
+/**
+ * The owner approves every job that enters one of these environments: the ones that run code from
+ * a pull request branch, production, and npm. The owner also opens most pull requests, so
+ * self-review stays allowed.
  */
 const ownerApproval = {
   preventSelfReview: false,
@@ -25,14 +34,16 @@ const ownerApproval = {
  * - External Apache-2.0 Fern SDK repositories (`peal-social/peal-typescript-sdk`
  *   and `peal-social/peal-python-sdk`) outside the AGPL-3.0-only monorepo
  * - Main repository (`peal-social/peal`) branch protection ruleset (`refs/heads/main`),
- *   deployment environments (`site-preview`, `stacks-plan`, `stacks-drift`, `staging`,
- *   `production`, `npm-release`, `publish`), and least-privilege account-owned Cloudflare API tokens
- *   wired into `site-preview`, `stacks-plan`, `stacks-drift`, `staging`, and `production`.
+ *   deployment environments (`site-preview`, `stacks-plan`, `deploy-plan`, `stacks-drift`,
+ *   `staging`, `production`, `npm-release`, `publish`), and least-privilege account-owned Cloudflare
+ *   API tokens wired into all of them but `npm-release` and `publish`.
  * - Release tag ruleset (`refs/tags/v*`): only repository admins create, move, or delete them.
  *
  * Every token below reaches the account that also holds production Workers and the shared Alchemy
- * state, so each environment waits for the owner's approval. `stacks-drift` runs on a schedule and
- * is limited to `main` instead, which only takes changes that passed `ci` and the merge queue.
+ * state, so an environment that a pull request branch can enter waits for the owner's approval, and
+ * so does `production`. `deploy-plan`, `staging` and `stacks-drift` don't wait: they are limited to
+ * `main`, which only takes changes that passed `ci` and the merge queue, and, for the first two, to
+ * the `v*` tags that only admins create. A deployment then asks once, before production.
  */
 export const globalStackProgram = Effect.gen(function* () {
   const typescriptSdkRepo = yield* GitHub.Repository("PealTypeScriptSdkRepo", {
@@ -46,6 +57,15 @@ export const globalStackProgram = Effect.gen(function* () {
     licenseTemplate: "apache-2.0",
     name: "peal-typescript-sdk",
     owner: githubOwner,
+    topics: [
+      "openapi",
+      "paid-ads",
+      "peal",
+      "sdk",
+      "social-media",
+      "social-media-scheduling",
+      "typescript",
+    ],
     visibility: "public",
   });
 
@@ -60,11 +80,20 @@ export const globalStackProgram = Effect.gen(function* () {
     licenseTemplate: "apache-2.0",
     name: "peal-python-sdk",
     owner: githubOwner,
+    topics: [
+      "openapi",
+      "paid-ads",
+      "peal",
+      "python",
+      "sdk",
+      "social-media",
+      "social-media-scheduling",
+    ],
     visibility: "public",
   });
 
   yield* GitHub.BranchProtection("PealTypeScriptSdkMainProtection", {
-    branch: typescriptSdkRepo.defaultBranch,
+    branch: sdkDefaultBranch,
     owner: githubOwner,
     repository: "peal-typescript-sdk",
     requiredPullRequestReviews: {
@@ -74,7 +103,7 @@ export const globalStackProgram = Effect.gen(function* () {
   });
 
   yield* GitHub.BranchProtection("PealPythonSdkMainProtection", {
-    branch: pythonSdkRepo.defaultBranch,
+    branch: sdkDefaultBranch,
     owner: githubOwner,
     repository: "peal-python-sdk",
     requiredPullRequestReviews: {
@@ -155,6 +184,19 @@ export const globalStackProgram = Effect.gen(function* () {
     repository: mainRepository,
   });
 
+  // The plan job of `deploy.yml`. It runs without an approval, so it can't share `stacks-plan`,
+  // which pull request branches enter. GitHub creates an environment without rules the first
+  // time a job names it. That one holds no secret, and this sets its rules before its secrets.
+  const deployPlanEnv = yield* GitHub.Environment("PealDeployPlanEnv", {
+    deploymentBranchPolicy: {
+      customBranchPolicies: ["main"],
+      customTagPolicies: ["v*"],
+    },
+    name: "deploy-plan",
+    owner: githubOwner,
+    repository: mainRepository,
+  });
+
   // Dedicated `main`-only environment for daily scheduled `alchemy drift` runs so
   // PR-accessible `stacks-plan` stays separated from drift-check credentials.
   const stacksDriftEnv = yield* GitHub.Environment("PealStacksDriftEnv", {
@@ -166,8 +208,8 @@ export const globalStackProgram = Effect.gen(function* () {
     repository: mainRepository,
   });
 
+  // No reviewer: staging is what the owner looks at before approving production.
   const stagingEnv = yield* GitHub.Environment("PealStagingEnv", {
-    ...ownerApproval,
     deploymentBranchPolicy: {
       customBranchPolicies: ["main"],
       customTagPolicies: ["v*"],
@@ -507,28 +549,43 @@ export const globalStackProgram = Effect.gen(function* () {
   // Cloudflare resources. `Secrets Store Write` + `Workers Scripts Write` are
   // required by Alchemy's remote Cloudflare state bootstrap/auth probe
   // (`loginWithCloudflare`) on fresh CI runners.
+  const planAccountPermissionGroups: Cloudflare.ApiToken.PermissionGroupRef[] = [
+    "Account Settings Read",
+    "Cloudflare Tunnel Read",
+    "Secrets Store Write",
+    "Workers R2 Storage Read",
+    "Workers Scripts Write",
+  ];
+
+  const planZonePermissionGroups: Cloudflare.ApiToken.PermissionGroupRef[] = [
+    "Bot Management Read",
+    "Cache Settings Read",
+    "DNS Read",
+    "Dynamic URL Redirects Read",
+    "Workers Routes Read",
+    "Zone Read",
+    "Zone Settings Read",
+  ];
+
   yield* provisionCloudflareEnvironmentToken({
     accountIdSecretLogicalId: "PealStacksPlanCloudflareAccountId",
-    accountPermissionGroups: [
-      "Account Settings Read",
-      "Cloudflare Tunnel Read",
-      "Secrets Store Write",
-      "Workers R2 Storage Read",
-      "Workers Scripts Write",
-    ],
+    accountPermissionGroups: planAccountPermissionGroups,
     apiTokenSecretLogicalId: "PealStacksPlanCloudflareApiToken",
     environment: stacksPlanEnv,
     tokenLogicalId: "PealStacksPlanCloudflareToken",
     tokenName: "peal-stacks-plan-ci",
-    zonePermissionGroups: [
-      "Bot Management Read",
-      "Cache Settings Read",
-      "DNS Read",
-      "Dynamic URL Redirects Read",
-      "Workers Routes Read",
-      "Zone Read",
-      "Zone Settings Read",
-    ],
+    zonePermissionGroups: planZonePermissionGroups,
+  });
+
+  // The same read-only plan before a deployment, from `main` and `v*` tags only.
+  yield* provisionCloudflareEnvironmentToken({
+    accountIdSecretLogicalId: "PealDeployPlanCloudflareAccountId",
+    accountPermissionGroups: planAccountPermissionGroups,
+    apiTokenSecretLogicalId: "PealDeployPlanCloudflareApiToken",
+    environment: deployPlanEnv,
+    tokenLogicalId: "PealDeployPlanCloudflareToken",
+    tokenName: "peal-deploy-plan-ci",
+    zonePermissionGroups: planZonePermissionGroups,
   });
 
   // Dedicated `main`-restricted token for daily `alchemy drift` runs.
@@ -597,6 +654,9 @@ export const globalStackProgram = Effect.gen(function* () {
   });
 
   return {
+    deployPlanCloudflareTokenManaged: true,
+    deployPlanEnvironmentName: deployPlanEnv.name,
+    deployPlanEnvironmentUrl: deployPlanEnv.htmlUrl,
     mainRulesetId: mainRuleset.rulesetId,
     mainRulesetName: mainRuleset.name,
     npmReleaseEnvironmentName: npmReleaseEnv.name,
@@ -631,7 +691,7 @@ export const globalStackProgram = Effect.gen(function* () {
 export const GlobalStack = Alchemy.Stack(
   "PealGlobal",
   {
-    providers: Layer.mergeAll(Cloudflare.providers(), GitHub.providers()),
+    providers: Layer.mergeAll(Cloudflare.providers(), gitHubProvidersWithRepositoryDrift()),
     state: pealCloudState(),
   },
   globalStackProgram,

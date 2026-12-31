@@ -13,6 +13,9 @@ const RESERVED_ADDRESSES: ReadonlySet<string> = new Set([
   "signup",
 ]);
 
+/** Whether the first part of an app address names a page of its own, and not a workspace. */
+export const isReservedAddress = (address: string): boolean => RESERVED_ADDRESSES.has(address);
+
 const DEMO_WORKSPACE_ID = "ws_demo";
 
 /**

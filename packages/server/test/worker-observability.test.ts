@@ -25,7 +25,11 @@ import { AuthService, AuthServiceMemory, SessionLive } from "../src/auth/AuthSer
 import { TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
-import { OperationalStore, OperationalStoreMemory } from "../src/db/OperationalStore.ts";
+import {
+  OperationalStore,
+  OperationalStoreError,
+  OperationalStoreMemory,
+} from "../src/db/OperationalStore.ts";
 import {
   Mailer,
   MailerLive,
@@ -42,6 +46,8 @@ import {
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { syncWorkspaceMetricsOnce } from "../src/workers/MetricsSyncWorker.ts";
+import { runOverduePostsOnce } from "../src/workers/OverduePostsWorker.ts";
+import { overduePosts } from "../src/workers/WorkerMetrics.ts";
 import {
   AUTH_SESSION_EXPIRY_GRACE_MS,
   SCHEDULED_JOB_RETENTION_MS,
@@ -870,5 +876,138 @@ describe("Worker observability, retention pruning, and fail-closed Mailer", () =
           expect(withoutTables.counts).toEqual({ sessionDeletes: 0, verificationDeletes: 0 });
         }),
       ),
+  );
+});
+
+const MINUTE_MS = 60_000;
+
+/** A post that is due `dueInMinutes` from now. */
+const schedulePost = (id: string, dueInMinutes = 0) =>
+  Effect.gen(function* () {
+    const store = yield* OperationalStore;
+    const nowMs = yield* Clock.currentTimeMillis;
+    yield* store.enqueueJob({
+      fingerprint: null,
+      id,
+      kind: "publishPost",
+      maxAttempts: 3,
+      payloadJson: "{}",
+      runAtMs: nowMs + dueInMinutes * MINUTE_MS,
+      targetRef: id,
+      workspaceId: "ws_overdue",
+    });
+  });
+
+const expectOverdueGauge = (count: number) =>
+  Effect.map(Metric.value(overduePosts), ({ value }) => {
+    expect(value).toBe(count);
+  });
+
+describe("the check for overdue scheduled posts", () => {
+  it.effect("counts what is still waiting or running more than 10 minutes after it was due", () =>
+    withFreshMetrics(
+      Effect.gen(function* () {
+        const capture = makeLogCapture();
+        const store = yield* OperationalStore;
+        yield* schedulePost("claimed_and_lost");
+        yield* store.claimDueJobs("publishPost", { limit: 1 });
+        yield* schedulePost("due_11_minutes_ago");
+        yield* schedulePost("done");
+        yield* store.completeJob({ jobId: "done", workspaceId: "ws_overdue" });
+        yield* schedulePost("due_9_minutes_ago", 2);
+        yield* schedulePost("due_later", 60);
+
+        yield* TestClock.adjust("11 minutes");
+        yield* Effect.provide(runOverduePostsOnce, capture.layer);
+
+        yield* expectOverdueGauge(2);
+        expect(capture.entries).toEqual([
+          {
+            annotations: {
+              oldestOverdueMs: String(11 * MINUTE_MS),
+              overdueCount: "2",
+              worker: "overdue-posts",
+            },
+            level: "Warn",
+            message: "Scheduled posts are overdue",
+          },
+        ]);
+      }).pipe(Effect.provide(OperationalStoreMemory)),
+    ),
+  );
+
+  it.effect("leaves out a post that waits for its next attempt, until that is overdue too", () =>
+    withFreshMetrics(
+      Effect.gen(function* () {
+        const capture = makeLogCapture();
+        const check = Effect.provide(runOverduePostsOnce, capture.layer);
+        const store = yield* OperationalStore;
+        yield* schedulePost("rate_limited");
+        yield* TestClock.adjust("11 minutes");
+        yield* check;
+        yield* expectOverdueGauge(1);
+
+        yield* store.claimDueJobs("publishPost", { limit: 1 });
+        const nowMs = yield* Clock.currentTimeMillis;
+        yield* store.failJob({
+          jobId: "rate_limited",
+          reason: "The network asked to wait",
+          retryAtMs: nowMs + 30 * MINUTE_MS,
+          workspaceId: "ws_overdue",
+        });
+        yield* TestClock.adjust("29 minutes");
+        yield* check;
+        yield* expectOverdueGauge(0);
+        expect(capture.entries).toHaveLength(1);
+
+        yield* TestClock.adjust("12 minutes");
+        yield* check;
+        yield* expectOverdueGauge(1);
+      }).pipe(Effect.provide(OperationalStoreMemory)),
+    ),
+  );
+
+  it.effect("doesn't call a post late that was scheduled for a time already past", () =>
+    withFreshMetrics(
+      Effect.gen(function* () {
+        yield* schedulePost("backdated", -60);
+        yield* runOverduePostsOnce;
+
+        yield* expectOverdueGauge(0);
+      }).pipe(Effect.provide(OperationalStoreMemory)),
+    ),
+  );
+
+  it.effect("keeps the last count when the posts can't be counted", () =>
+    withFreshMetrics(
+      Effect.gen(function* () {
+        const capture = makeLogCapture();
+        const store = yield* OperationalStore;
+        yield* schedulePost("due_11_minutes_ago");
+        yield* TestClock.adjust("11 minutes");
+        yield* runOverduePostsOnce;
+
+        yield* runOverduePostsOnce.pipe(
+          Effect.provideService(OperationalStore, {
+            ...store,
+            countOverdueJobs: () =>
+              Effect.fail(new OperationalStoreError({ reason: "connection refused" })),
+          }),
+          Effect.provide(capture.layer),
+        );
+
+        yield* expectOverdueGauge(1);
+        const failures = yield* Metric.value(
+          Metric.withAttributes(workerOpFailuresTotal, {
+            operation: "count_overdue_posts",
+            worker: "overdue-posts",
+          }),
+        );
+        expect(failures.count).toBe(1);
+        expect(capture.entries.map(({ message }) => message)).toEqual([
+          "Failed to count overdue scheduled posts",
+        ]);
+      }).pipe(Effect.provide(OperationalStoreMemory)),
+    ),
   );
 });

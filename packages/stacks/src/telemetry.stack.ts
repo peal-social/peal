@@ -171,6 +171,12 @@ const backupFailedLogsAplQuery = (logsDataset: string): string =>
 const backupCompletedLogsAplQuery = (logsDataset: string): string =>
   `['${logsDataset}']\n| where ${AXIOM_BACKUP_SERVICE_PREDICATE}\n| where tostring(column_ifexists("body", "")) == "peal-backup: backup completed"\n| summarize count()`;
 
+/** `peal-server` logs this body at Warning every 5 minutes while a post is more than 10 minutes late. */
+export const OVERDUE_POSTS_LOG_BODY = "Scheduled posts are overdue";
+
+const overduePostsLogsAplQuery = (logsDataset: string): string =>
+  `['${logsDataset}']\n| where tostring(column_ifexists("service.name", "")) == "peal-server"\n| where tostring(column_ifexists("body", "")) == "${OVERDUE_POSTS_LOG_BODY}"\n| summarize count() by bin_auto(_time)`;
+
 /**
  * EU-resident Axiom OpenTelemetry datasets (`edgeDeployment: "cloud.eu-central-1.aws"`, Frankfurt),
  * scoped ingest token, baseline alert monitors, and optional webhook notifier for Peal server
@@ -343,6 +349,20 @@ export const telemetryStackProgram = Effect.gen(function* () {
     type: "Threshold",
   });
 
+  const overduePostsMonitor = yield* Axiom.Monitor("OverduePostsMonitor", {
+    alertOnNoData: false,
+    aplQuery: logs.name.pipe(Output.map(overduePostsLogsAplQuery)),
+    description: `Peal ${stage} has scheduled posts more than 10 minutes late`,
+    intervalMinutes: 5,
+    name: `Peal ${stage} — Scheduled Posts Overdue`,
+    ...(notifierIds !== undefined ? { notifierIds } : {}),
+    operator: "Above",
+    rangeMinutes: 15,
+    resolvable: true,
+    threshold: 0,
+    type: "Threshold",
+  });
+
   return {
     backupFailedMonitorId: backupFailedMonitor.id,
     backupMissingMonitorId: backupMissingMonitor.id,
@@ -357,6 +377,7 @@ export const telemetryStackProgram = Effect.gen(function* () {
     otelLogsEndpoint: logs.otelLogsEndpoint,
     otelMetricsEndpoint: metrics.otelMetricsEndpoint,
     otelTracesEndpoint: traces.otelTracesEndpoint,
+    overduePostsMonitorId: overduePostsMonitor.id,
     serverErrorSpansMonitorId: serverErrorSpansMonitor.id,
     stage,
     ...(telegramNotifier !== undefined ? { telegramNotifierId: telegramNotifier.id } : {}),

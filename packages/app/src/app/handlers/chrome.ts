@@ -331,10 +331,15 @@ export const chromeHandlers = {
     const effectiveComposerDraft =
       composerRoutePatch.composerDraft ?? resetComposerDraft ?? $.model.composerDraft;
     const isComposerRoute = route._tag === "PublishNew" || route._tag === "PublishPost";
+    const isComposerOpen =
+      $.model.route._tag === "PublishNew" || $.model.route._tag === "PublishPost";
     const tiktokRouteLoad = (() => {
       if (isComposerRoute) {
         return prepareTikTokCreatorInfoForDraft($.model, workspace, effectiveComposerDraft, {
-          forceReload: activeWorkspaceChanged,
+          // The composer always opens with what TikTok allows now, not with an earlier answer.
+          forceReload:
+            activeWorkspaceChanged ||
+            (!isComposerOpen && $.model.composerTikTokCreatorInfoStatus === "loaded"),
           isLiveOverride: !nextIsDemo && liveBrowser && $.model.authStatus === "authenticated",
         });
       }
