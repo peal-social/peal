@@ -227,7 +227,7 @@ const pillClass =
           <nav
             aria-label="Mobile navigation"
             data-mobile-scroll
-            class="bg-card relative flex h-full flex-col [justify-content:safe_center] overflow-x-hidden overflow-y-auto px-6 pt-6 pb-24"
+            class="bg-card relative flex h-full [scrollbar-width:none] flex-col [justify-content:safe_center] overflow-x-hidden overflow-y-auto px-6 pt-6 pb-24"
           >
             <div data-mobile-level="root">
               <p class={cn(mobileHeadingClass, "pt-3.5")}>Menu</p>
@@ -330,22 +330,25 @@ const pillClass =
 <!-- Without a script the phone menu is one long list under the bar, and its own button closes it. -->
 <noscript>
   <style is:inline>
-    [data-mobile-pills],
-    [data-mobile-open] {
-      display: none !important;
-    }
+    /* In this layer, because the rule that hides [hidden] is there and would win over one outside. */
+    @layer base {
+      [data-mobile-pills],
+      [data-mobile-open] {
+        display: none !important;
+      }
 
-    [data-mobile-sheet] {
-      position: static !important;
-    }
+      [data-mobile-sheet] {
+        position: static !important;
+      }
 
-    [data-mobile-menu][open] [data-mobile-sheet] {
-      position: absolute !important;
-      inset: 100% 0 auto !important;
-    }
+      [data-mobile-menu][open] [data-mobile-sheet] {
+        position: absolute !important;
+        inset: 100% 0 auto !important;
+      }
 
-    [data-mobile-level][hidden] {
-      display: block !important;
+      [data-mobile-level][hidden] {
+        display: block !important;
+      }
     }
   </style>
 </noscript>

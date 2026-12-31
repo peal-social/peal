@@ -190,15 +190,20 @@ const sets = [false, false, true, false, false];
       return second - first;
     };
 
-    // Moves by a whole set when the row is outside the middle one. The cards look the same there.
-    const recenter = (): void => {
-      const width = step() * perSet;
-      const start = Math.floor(SETS / 2) * width;
-      const past = track.scrollLeft - start;
+    // How many whole sets the row is away from the middle one. Half a card of slack, because the browser
+    // may stop a fraction before or after a card.
+    const setsAway = (): number => {
+      const start = Math.floor(SETS / 2) * perSet - 0.5;
 
-      // One pixel of slack, because the browser may stop a fraction before a card.
-      if (past < -1 || past >= width - 1) {
-        track.scrollLeft = start + (((past % width) + width) % width);
+      return Math.floor((track.scrollLeft / step() - start) / perSet);
+    };
+
+    // Moves the row back by whole sets. The cards look the same there.
+    const recenter = (): void => {
+      const away = setsAway();
+
+      if (away !== 0) {
+        track.scrollLeft -= away * perSet * step();
       }
     };
 
@@ -206,6 +211,11 @@ const sets = [false, false, true, false, false];
       "[data-loop-step]"
     )) {
       button.addEventListener("click", () => {
+        // A row that still moves only needs this when it nears the end.
+        if (Math.abs(setsAway()) > 1) {
+          recenter();
+        }
+
         track.scrollBy({
           behavior: prefersStill() ? "instant" : "smooth",
           left: step() * Number(button.dataset["loopStep"]),
