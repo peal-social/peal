@@ -225,19 +225,18 @@ const statements: readonly {
       );
     };
 
-    const open = (next: HTMLButtonElement): void => {
-      if (next === shown || shown === undefined) {
-        return;
-      }
-
-      const side = panels.indexOf(next) > panels.indexOf(shown) ? 1 : -1;
-
+    /** Fades the text on show, and says which panel is open now. */
+    const leave = (
+      old: HTMLButtonElement,
+      next: HTMLButtonElement,
+      side: number
+    ): void => {
       for (const cancel of timers) {
         cancel();
       }
 
       nameLeaving();
-      leaving = shown;
+      leaving = old;
       leaving.dataset["leaving"] = "";
 
       for (const panel of panels) {
@@ -245,19 +244,25 @@ const statements: readonly {
         panel.setAttribute("aria-disabled", String(panel === next));
       }
 
+      play(partsOf(old, "[data-mark]"), { opacity: 0 }, FADE);
+      play(
+        partsOf(old, "[data-content]"),
+        { ...aside(-side, true), opacity: 0 },
+        SLIDE
+      );
+    };
+
+    const swap = (old: HTMLButtonElement, next: HTMLButtonElement): void => {
+      const side = panels.indexOf(next) > panels.indexOf(old) ? 1 : -1;
+
+      leave(old, next, side);
+
       if (prefersStill()) {
         grow(next);
         reveal(next, side);
 
         return;
       }
-
-      play(partsOf(shown, "[data-mark]"), { opacity: 0 }, FADE);
-      play(
-        partsOf(shown, "[data-content]"),
-        { ...aside(-side, true), opacity: 0 },
-        SLIDE
-      );
 
       timers = [
         delay(() => {
@@ -270,6 +275,12 @@ const statements: readonly {
           wide.matches ? 0.32 : 0.28
         ),
       ];
+    };
+
+    const open = (next: HTMLButtonElement): void => {
+      if (shown !== undefined && shown !== next) {
+        swap(shown, next);
+      }
     };
 
     for (const panel of panels) {

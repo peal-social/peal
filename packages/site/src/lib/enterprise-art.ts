@@ -109,28 +109,32 @@ const type = (element: HTMLElement): void => {
   });
 };
 
+/** `data-at` is when a part starts, and `data-for` how long it takes if not the usual time. */
+const wakePart = (part: HTMLElement): void => {
+  const { at, for: length, wake: name = "" } = part.dataset;
+  const move = moves.get(name);
+
+  if (move === undefined) {
+    return;
+  }
+
+  play(part, move.keyframes, {
+    ...move.options,
+    delay: seconds(at),
+    ...(length !== undefined && { duration: seconds(length) }),
+  });
+};
+
+/** Only runs when motion is allowed. */
 const wake = (picture: HTMLElement): void => {
   picture.dataset["art"] = "playing";
 
   for (const part of picture.querySelectorAll<HTMLElement>("[data-wake]")) {
-    const { at, for: length, wake: name = "" } = part.dataset;
-    const move = moves.get(name);
-
-    if (move !== undefined) {
-      const options = { ...move.options, delay: seconds(at) };
-
-      if (length !== undefined) {
-        options.duration = seconds(length);
-      }
-
-      play(part, move.keyframes, options);
-    }
+    wakePart(part);
   }
 
-  if (!prefersStill()) {
-    for (const line of picture.querySelectorAll<HTMLElement>("[data-type]")) {
-      type(line);
-    }
+  for (const line of picture.querySelectorAll<HTMLElement>("[data-type]")) {
+    type(line);
   }
 };
 

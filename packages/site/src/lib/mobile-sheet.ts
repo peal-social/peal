@@ -158,6 +158,34 @@ export const createMobileSheet = (
     }
   };
 
+  /** Deeper lists come from the right, and bring the Back button. */
+  const swap = (
+    current: HTMLElement,
+    next: HTMLElement,
+    isDeeper: boolean
+  ): void => {
+    const [from, to] = isDeeper
+      ? ["translateX(100%)", "translateX(-100%)"]
+      : ["translateX(-100%)", "translateX(100%)"];
+
+    const isNew = !next.inert;
+
+    void leave(current, to);
+    unpin(next, false);
+    scroller.scrollTo(0, 0);
+    void play(
+      next,
+      { opacity: enter(isNew, 0, 1), transform: enter(isNew, from, CENTER) },
+      SLIDE
+    );
+
+    if (isDeeper) {
+      showBack();
+    } else {
+      void hideBack();
+    }
+  };
+
   return {
     close: async (then) => {
       if (sheet.inert) {
@@ -199,35 +227,9 @@ export const createMobileSheet = (
       const current = levelOf(shown);
       const next = levelOf(name);
 
-      if (name === shown || current === undefined || next === undefined) {
-        return;
-      }
-
-      // Deeper lists come from the right.
-      const [from, to] =
-        name === ROOT
-          ? ["translateX(-100%)", "translateX(100%)"]
-          : ["translateX(100%)", "translateX(-100%)"];
-
-      const isNew = !next.inert;
-
-      shown = name;
-      void leave(current, to);
-      unpin(next, false);
-      scroller.scrollTo(0, 0);
-      void play(
-        next,
-        {
-          opacity: enter(isNew, 0, 1),
-          transform: enter(isNew, from, CENTER),
-        },
-        SLIDE
-      );
-
-      if (name === ROOT) {
-        void hideBack();
-      } else {
-        showBack();
+      if (name !== shown && current !== undefined && next !== undefined) {
+        shown = name;
+        swap(current, next, name !== ROOT);
       }
     },
   };

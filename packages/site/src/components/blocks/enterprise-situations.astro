@@ -173,9 +173,9 @@ const sets = [false, true, false];
     const perSet = cards.length / SETS;
 
     const step = (): number => {
-      const [first, second] = cards;
+      const [first = 0, second = 0] = cards.map((card) => card.offsetLeft);
 
-      return (second?.offsetLeft ?? 0) - (first?.offsetLeft ?? 0);
+      return second - first;
     };
 
     // Moves by a whole set when the row is outside the middle one. The cards look the same there.

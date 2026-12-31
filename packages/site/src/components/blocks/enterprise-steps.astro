@@ -159,8 +159,50 @@ const lastStep = enterpriseSteps.length - 1;
   /** The last step stays for a moment before the first one starts again. */
   const REST_SECONDS = 1;
 
+  /** A ring leaves the dot of the step that starts. */
+  const ping = (ring: Element | undefined): void => {
+    if (ring !== undefined && !prefersStill()) {
+      animate(
+        ring,
+        { opacity: [0.8, 0], transform: ["scale(1)", "scale(3.5)"] },
+        { duration: 0.9, ease: "easeOut" }
+      );
+    }
+  };
+
+  /** Fills a line at the same speed whatever its length, then rests on it. */
+  const fillLine = (
+    fill: HTMLElement,
+    isWide: boolean,
+    rest: number,
+    then: () => void
+  ): AnimationPlaybackControls => {
+    const { axis, least, speed } = isWide ? WIDE : NARROW;
+    const length = isWide ? fill.offsetWidth : fill.offsetHeight;
+    const seconds = Math.max(least, length / speed);
+
+    return animate(
+      fill,
+      {
+        transform: [
+          `translate${axis}(-100%)`,
+          `translate${axis}(0%)`,
+          `translate${axis}(0%)`,
+        ],
+      },
+      {
+        duration: seconds + rest,
+        ease: "linear",
+        onComplete: then,
+        times: [0, seconds / (seconds + rest), 1],
+      }
+    );
+  };
+
   const wireSteps = (list: HTMLElement): void => {
     const steps = [...list.querySelectorAll<HTMLElement>("[data-step]")];
+    const fills = [...list.querySelectorAll<HTMLElement>("[data-fill]")];
+    const rings = [...list.querySelectorAll("[data-ping]")];
     const wide = globalThis.matchMedia("(min-width: 1024px)");
     let current = 0;
     let held: number | null = null;
@@ -182,16 +224,16 @@ const lastStep = enterpriseSteps.length - 1;
         step.querySelector("button")?.setAttribute("aria-pressed", isActive);
       }
 
-      const ping = steps[next]?.querySelector("[data-ping]");
-
-      if (ping instanceof HTMLElement && !prefersStill()) {
-        animate(
-          ping,
-          { opacity: [0.8, 0], transform: ["scale(1)", "scale(3.5)"] },
-          { duration: 0.9, ease: "easeOut" }
-        );
-      }
+      ping(rings[next]);
     };
+
+    const restAfter = (index: number): number =>
+      index === steps.length - 1 ? REST_SECONDS : 0;
+
+    const canRun = (): boolean => isVisible && held === null && !prefersStill();
+
+    const nextFill = (): HTMLElement | undefined =>
+      canRun() ? fills[current] : undefined;
 
     // Fills the line of the current step, then moves on. A step that is held shows its line full.
     const run = (): void => {
@@ -199,36 +241,16 @@ const lastStep = enterpriseSteps.length - 1;
       line = undefined;
       show(held ?? current);
 
-      const fill = steps[current]?.querySelector<HTMLElement>("[data-fill]");
+      const fill = nextFill();
 
-      if (!isVisible || held !== null || prefersStill() || !fill) {
+      if (fill === undefined) {
         return;
       }
 
-      const { axis, least, speed } = wide.matches ? WIDE : NARROW;
-      const length = wide.matches ? fill.offsetWidth : fill.offsetHeight;
-      const seconds = Math.max(least, length / speed);
-      const rest = current === steps.length - 1 ? REST_SECONDS : 0;
-
-      line = animate(
-        fill,
-        {
-          transform: [
-            `translate${axis}(-100%)`,
-            `translate${axis}(0%)`,
-            `translate${axis}(0%)`,
-          ],
-        },
-        {
-          duration: seconds + rest,
-          ease: "linear",
-          onComplete: () => {
-            current = (current + 1) % steps.length;
-            run();
-          },
-          times: [0, seconds / (seconds + rest), 1],
-        }
-      );
+      line = fillLine(fill, wide.matches, restAfter(current), () => {
+        current = (current + 1) % steps.length;
+        run();
+      });
     };
 
     const hold = (next: number | null): void => {

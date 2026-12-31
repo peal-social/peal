@@ -442,28 +442,36 @@ const pillClass =
 
     const sheet = menu === null ? null : createMobileSheet(menu, signal);
 
+    /** The page behind the open menu doesn't scroll. */
+    const lockPage = (isOpen: boolean): void => {
+      if (isOpen === isLocked) {
+        return;
+      }
+
+      isLocked = isOpen;
+
+      if (isOpen) {
+        savedOverflow = document.body.style.overflow;
+      }
+
+      document.body.style.overflow = isOpen ? "hidden" : savedOverflow;
+    };
+
+    const openSheet = (): void => {
+      sheet?.open();
+    };
+
     const setMenuOpen = (isOpen: boolean): void => {
       if (menu === null) {
         return;
       }
 
       menu.open = isOpen;
-      menu
-        .querySelector("summary")
-        ?.setAttribute("aria-expanded", String(isOpen));
-
-      if (isOpen !== isLocked) {
-        isLocked = isOpen;
-
-        if (isOpen) {
-          savedOverflow = document.body.style.overflow;
-        }
-
-        document.body.style.overflow = isOpen ? "hidden" : savedOverflow;
-      }
+      menu.children[0]?.setAttribute("aria-expanded", String(isOpen));
+      lockPage(isOpen);
 
       if (isOpen) {
-        sheet?.open();
+        openSheet();
       }
     };
 
