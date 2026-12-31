@@ -216,6 +216,7 @@
         "@alchemy.run/docker": "2.0.0-beta.88",
         "@alchemy.run/frontend-frameworks": "2.0.0-beta.88",
         "@alchemy.run/github": "2.0.0-beta.88",
+        "@alchemy.run/planetscale": "2.0.0-beta.88",
         "@alchemy.run/stripe": "2.0.0-beta.88",
         "@peal/shared": "workspace:*",
         "alchemy": "2.0.0-beta.88",
@@ -292,6 +293,8 @@
     "@alchemy.run/github": ["@alchemy.run/github@2.0.0-beta.88", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23", "@distilled.cloud/github": "1.0.0-rc.23", "libsodium-wrappers": "^0.8.3" }, "peerDependencies": { "alchemy": "2.0.0-beta.88", "effect": "~4.2.0" } }, "sha512-jhxITTqMH0nFgR2Gbs1NUWtS7/L1hHDzT3BwPZApTwgVwzrWCaJewZ4J/pwsQQjKJJy/6m21Uec8kzmPe36r7g=="],
 
     "@alchemy.run/node-utils": ["@alchemy.run/node-utils@2.0.0-beta.88", "", { "dependencies": { "chokidar": "^5.0.0", "rolldown": "1.2.16" }, "peerDependencies": { "effect": "~4.2.0" } }, "sha512-0E47MUF4WMUVf7QFlTyGRXLnKcc6+dwQCmi11pyWnTX6nGwp+utWsoFJtzlrHWoiaqpsQZ9DaBsI3YyA1fvqwg=="],
+
+    "@alchemy.run/planetscale": ["@alchemy.run/planetscale@2.0.0-beta.88", "", { "dependencies": { "@alchemy.run/sql": "2.0.0-beta.88", "@distilled.cloud/core": "1.0.0-rc.23", "@distilled.cloud/planetscale": "1.0.0-rc.23" }, "peerDependencies": { "alchemy": "2.0.0-beta.88", "effect": "~4.2.0", "mysql2": "^3.24.2", "pg": "^8.22.0" }, "optionalPeers": ["mysql2", "pg"] }, "sha512-WJxTpsCGQ7NK3U4SihhB8Dv+6ZFVGY/X8yEGzogb0a+GnhsQMPy+G5AvyGnTw/B3EHUd1+oomt5DYOTZlbKhew=="],
 
     "@alchemy.run/redis": ["@alchemy.run/redis@2.0.0-beta.88", "", { "peerDependencies": { "effect": "~4.2.0" } }, "sha512-og4WQVaQ6tzq9OiyixiDXYqAoBtR4nf3k3drmZkMLdgwsdqn176mRCapdOiuvViPDwXwKSCExvhYR3ldyjJyZg=="],
 
@@ -472,6 +475,8 @@
     "@distilled.cloud/meta-business": ["@distilled.cloud/meta-business@1.0.0-rc.24", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.24", "@distilled.cloud/upload": "1.0.0-rc.24" }, "peerDependencies": { "effect": "~4.2.0" } }, "sha512-E4bSESO3RaBqRKjijZOZeO4lsWSaXCaiYjbIK2xI+v2SPE9Rp2WMFRl79JhGlycE5h6erqN31nVgjnNzqL3NYg=="],
 
     "@distilled.cloud/meta-threads": ["@distilled.cloud/meta-threads@1.0.0-rc.24", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.24" }, "peerDependencies": { "effect": "~4.2.0" } }, "sha512-gmUp+8/tDrpVZmtyXA9g1iSrWWtfadkf8baHm+mnqsxHyDzOj7S9TwniwfZ/MhZqKWC8zdU7FgxE92S0e9ce6Q=="],
+
+    "@distilled.cloud/planetscale": ["@distilled.cloud/planetscale@1.0.0-rc.23", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-s2f1UDArwNilNy4XaBkZIUPvRWOujDAawPXk3z4kDqTW3XHP4lUfUZy7poIU6rOgwEsaqKh5JRcElGnTf8EjkA=="],
 
     "@distilled.cloud/posthog": ["@distilled.cloud/posthog@1.0.0-rc.25", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.25" }, "peerDependencies": { "effect": "~4.2.0" } }, "sha512-Jb16pgb518bHgxRfzrzB+UaLvg3nDdDLshzqdWIYoqnlNJ5qVBoFt8oPoxOihG3n9AIg4C9JOJ8qLmBYBgYOPQ=="],
 
@@ -1967,6 +1972,8 @@
 
     "@alchemy.run/node-utils/rolldown": ["rolldown@1.2.16", "", { "dependencies": { "@oxc-project/types": "=0.156.0", "@rolldown/pluginutils": "^1.0.0" }, "optionalDependencies": { "@rolldown/binding-android-arm-eabi": "1.2.16", "@rolldown/binding-android-arm64": "1.2.16", "@rolldown/binding-darwin-arm64": "1.2.16", "@rolldown/binding-darwin-x64": "1.2.16", "@rolldown/binding-freebsd-x64": "1.2.16", "@rolldown/binding-linux-arm-gnueabihf": "1.2.16", "@rolldown/binding-linux-arm64-gnu": "1.2.16", "@rolldown/binding-linux-arm64-musl": "1.2.16", "@rolldown/binding-linux-ppc64-gnu": "1.2.16", "@rolldown/binding-linux-s390x-gnu": "1.2.16", "@rolldown/binding-linux-x64-gnu": "1.2.16", "@rolldown/binding-linux-x64-musl": "1.2.16", "@rolldown/binding-openharmony-arm64": "1.2.16", "@rolldown/binding-win32-arm64-msvc": "1.2.16", "@rolldown/binding-win32-x64-msvc": "1.2.16" }, "bin": { "rolldown": "./bin/cli.mjs" } }, "sha512-bWvlMpFKiTfDKfnK7FC2MPgPeWCf/Kpwsq49ApdW+FQaBZb6O6dZ4MAPbPUjp7hYQrw/RobqCzn64BRrQecGHw=="],
 
+    "@alchemy.run/planetscale/@distilled.cloud/core": ["@distilled.cloud/core@1.0.0-rc.23", "", { "peerDependencies": { "effect": "~4.1.7" } }, "sha512-l5ZY88rb4gU8DT2gyg/yXBz6QTgfK8LzogavFLpe4b04dJ8eZXKRpBPGMtytAa15TltT3wRfEZJQn5Qd1ieNQw=="],
+
     "@alchemy.run/stripe/@distilled.cloud/core": ["@distilled.cloud/core@1.0.0-rc.23", "", { "peerDependencies": { "effect": "~4.1.7" } }, "sha512-l5ZY88rb4gU8DT2gyg/yXBz6QTgfK8LzogavFLpe4b04dJ8eZXKRpBPGMtytAa15TltT3wRfEZJQn5Qd1ieNQw=="],
 
     "@alchemy.run/stripe/@distilled.cloud/stripe": ["@distilled.cloud/stripe@1.0.0-rc.23", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-CljLXoTC8NctwhnNxgggIX9KVfUq64KglkrPkulA20LyJKhHvoiiD/6wLpqxPd1Xf/t5VvNUAqn85kQ1AUEQGw=="],
@@ -2018,6 +2025,8 @@
     "@distilled.cloud/meta-business/@distilled.cloud/core": ["@distilled.cloud/core@1.0.0-rc.24", "", { "peerDependencies": { "effect": "~4.2.0" } }, "sha512-ysb3aRgsY6k3gcBghyg76njm/Qw6mzrwvbDfAfw6w0x56n5dw2sOxIuYHoNyIZGH2EsGrn/l8JaSKwhd5vozQg=="],
 
     "@distilled.cloud/meta-threads/@distilled.cloud/core": ["@distilled.cloud/core@1.0.0-rc.24", "", { "peerDependencies": { "effect": "~4.2.0" } }, "sha512-ysb3aRgsY6k3gcBghyg76njm/Qw6mzrwvbDfAfw6w0x56n5dw2sOxIuYHoNyIZGH2EsGrn/l8JaSKwhd5vozQg=="],
+
+    "@distilled.cloud/planetscale/@distilled.cloud/core": ["@distilled.cloud/core@1.0.0-rc.23", "", { "peerDependencies": { "effect": "~4.1.7" } }, "sha512-l5ZY88rb4gU8DT2gyg/yXBz6QTgfK8LzogavFLpe4b04dJ8eZXKRpBPGMtytAa15TltT3wRfEZJQn5Qd1ieNQw=="],
 
     "@distilled.cloud/s3/@distilled.cloud/upload": ["@distilled.cloud/upload@1.0.0-rc.25", "", { "peerDependencies": { "effect": "~4.2.0" } }, "sha512-Sl7zwjd0bAoP7G8mjYIqeYpofreY2J61+e3KhGxbshGLaOvVYbUjJbhGtv9RCRIu8e1XErPUDdkJeJCAVND2GQ=="],
 

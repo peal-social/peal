@@ -2323,6 +2323,37 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
                 "Account API Tokens Read",
                 `${tokenLogicalId} must carry Account API Tokens Read`,
               );
+              assert.include(
+                decodedAcct[0]?.permissionGroups ?? [],
+                "Workers Containers Read",
+                `${tokenLogicalId} must carry Workers Containers Read`,
+              );
+            }
+          }
+        }
+
+        for (const deployTokenId of [
+          "PealStagingCloudflareToken",
+          "PealProductionCloudflareToken",
+        ] as const) {
+          const rawPolicies = readProp(unsetCompiled.resources, {
+            key: "policies",
+            logicalId: deployTokenId,
+          });
+          assert.isTrue(Array.isArray(rawPolicies));
+          if (Array.isArray(rawPolicies)) {
+            const accountPolicyExpr: unknown = rawPolicies[0];
+            assert.isTrue(
+              Output.isOutput(accountPolicyExpr) && Output.isApplyExpr(accountPolicyExpr),
+            );
+            if (Output.isOutput(accountPolicyExpr) && Output.isApplyExpr(accountPolicyExpr)) {
+              const accountPolicy: unknown = accountPolicyExpr.f("acct_synthetic");
+              const decodedAcct = Schema.decodeUnknownSync(PolicyListSchema)([accountPolicy]);
+              assert.include(
+                decodedAcct[0]?.permissionGroups ?? [],
+                "Workers Containers Write",
+                `${deployTokenId} must carry Workers Containers Write`,
+              );
             }
           }
         }

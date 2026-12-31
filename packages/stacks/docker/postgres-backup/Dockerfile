@@ -8,6 +8,9 @@ WORKDIR /app
 RUN bun build packages/server/src/backup/main.ts --target=bun --compile --outfile=/tmp/peal-backup
 
 FROM ${POSTGRES_IMAGE}
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=program --chmod=0755 /tmp/peal-backup /usr/local/bin/peal-backup
 # The PostgreSQL image has none of the certificate authorities that `sslmode=verify-full` checks against.
 COPY --from=program /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt

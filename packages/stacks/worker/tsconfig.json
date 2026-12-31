@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["@cloudflare/workers-types"]
   },
-  "include": ["./**/*.ts", "../src/cloud-constants.ts"]
+  "include": ["./**/*.ts", "../src/cloud-constants.ts", "../src/cloud-runtime.ts"]
 }

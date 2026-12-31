@@ -1,7 +1,9 @@
 import * as Axiom from "@alchemy.run/axiom";
 import * as Cloudflare from "@alchemy.run/cloudflare";
+import * as Planetscale from "@alchemy.run/planetscale";
 import { mediaUploadHeaders } from "@peal/shared/Platforms";
 import * as Alchemy from "alchemy";
+import { adopt } from "alchemy/AdoptPolicy";
 import * as Output from "alchemy/Output";
 import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import { Stage } from "alchemy/Stage";
@@ -11,6 +13,7 @@ import * as Config from "effect/Config";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
@@ -19,11 +22,17 @@ import type { AppContainerInstanceType } from "./cloud-constants.ts";
 import {
   ALLOWED_APP_INSTANCE_TYPES,
   BACKUP_CRON_EXPRESSION,
+  BACKUP_ENV_CHUNK_KEYS,
+  BACKUP_ENV_CHUNK_SLOTS,
+  CONTAINER_ENV_CHUNK_MAX_BYTES,
   DEFAULT_APP_INSTANCE_TYPE,
   isAllowedAppInstanceType,
   KEEPALIVE_CRON_EXPRESSION,
   PEAL_BACKUP_CONTAINER_KEY,
   PEAL_SERVER_CONTAINER_KEY,
+  SERVER_ENV_CHUNK_KEYS,
+  SERVER_ENV_CHUNK_SLOTS,
+  splitUtf8IntoChunks,
 } from "./cloud-constants.ts";
 import {
   isHttpsUrlWithoutCredentials,
@@ -47,6 +56,10 @@ import { TELEMETRY_STACK_NAME } from "./telemetry.stack.ts";
 
 export const CLOUD_STACK_NAME = "PealCloud";
 export const CLOUD_POSTGRES_MAX_CONNECTIONS = "16";
+export const CLOUD_DATABASE_REGION_SLUG = "eu-central";
+export const CLOUD_DATABASE_MAJOR_VERSION = "18";
+export const CLOUD_STAGING_DB_CLUSTER_SIZE = "PS_5";
+export const CLOUD_PROD_DB_CLUSTER_SIZE = "PS_20";
 
 // Verified multi-arch (linux/amd64 + linux/arm64) OCI / Docker manifest list digest for backup image builds.
 export const CLOUD_BACKUP_POSTGRES_IMAGE =
@@ -54,7 +67,6 @@ export const CLOUD_BACKUP_POSTGRES_IMAGE =
 
 const DAY_SECONDS = 86_400;
 const PROD_DATASET_PREFIX_PATTERN = /^peal-prod(?:uction)?-/iu;
-const ALLOWED_POSTGRES_PROTOCOLS = new Set(["postgres:", "postgresql:"]);
 
 type ContainerEnvironmentValue =
   | string
@@ -74,10 +86,7 @@ const BACKUP_DOCKERFILE_PATH = decodeURIComponent(
   new URL("../docker/postgres-backup/Dockerfile", import.meta.url).pathname,
 );
 
-const OPTIONAL_STRING_ENV_VARS = [
-  "PEAL_BILLING_ENABLED",
-  "POSTHOG_PROJECT_ID",
-  "POSTHOG_PUBLIC_KEY",
+const PROD_BILLING_REQUIRED_STRING_VARS = [
   "STRIPE_BILLING_PORTAL_CONFIGURATION",
   "STRIPE_PORTAL_SWITCH_AGENCY",
   "STRIPE_PORTAL_SWITCH_PRO",
@@ -85,6 +94,13 @@ const OPTIONAL_STRING_ENV_VARS = [
   "STRIPE_PRICE_AGENCY",
   "STRIPE_PRICE_PRO",
   "STRIPE_PRICE_SCALE",
+] as const;
+
+const PROD_BILLING_REQUIRED_SECRET_VARS = ["STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET"] as const;
+
+const OPTIONAL_STRING_ENV_VARS = [
+  "POSTHOG_PROJECT_ID",
+  "POSTHOG_PUBLIC_KEY",
   "GITHUB_CLIENT_ID",
   "GOOGLE_CLIENT_ID",
   "LINKEDIN_API_VERSION",
@@ -107,8 +123,6 @@ const OPTIONAL_STRING_ENV_VARS = [
 
 const OPTIONAL_SECRET_ENV_VARS = [
   "POSTHOG_API_KEY",
-  "STRIPE_API_KEY",
-  "STRIPE_WEBHOOK_SECRET",
   "GITHUB_CLIENT_SECRET",
   "GOOGLE_CLIENT_SECRET",
   "LINKEDIN_CLIENT_SECRET",
@@ -123,6 +137,14 @@ const OPTIONAL_SECRET_ENV_VARS = [
   "GOOGLE_ADS_DEVELOPER_TOKEN",
   "X_ADS_CONSUMER_SECRET",
 ] as const;
+
+const NonEmptyTrimmedStringSchema = Schema.String.pipe(
+  Schema.check(
+    Schema.makeFilter((value) =>
+      value.trim().length > 0 ? undefined : "Configuration value must not be empty",
+    ),
+  ),
+);
 
 const CloudInstanceTypeSchema = Schema.String.pipe(
   Schema.check(
@@ -164,57 +186,78 @@ export const resolveCloudInstanceType: Config.Config<AppContainerInstanceType> =
     }),
   );
 
-const DirectPlanetScaleUrlSchema = Schema.String.pipe(
-  Schema.check(
-    Schema.makeFilter((value) => {
-      const trimmed = value.trim();
-
-      if (trimmed.length === 0) {
-        return "DATABASE_URL must be set to a direct :5432 PlanetScale PostgreSQL URL.";
-      }
-
-      let parsed: URL;
-
-      try {
-        parsed = new URL(trimmed);
-      } catch {
-        return "DATABASE_URL must be a valid postgres:// or postgresql:// URL.";
-      }
-
-      if (!ALLOWED_POSTGRES_PROTOCOLS.has(parsed.protocol)) {
-        return "DATABASE_URL must use the postgres:// or postgresql:// scheme.";
-      }
-
-      if (parsed.hostname.trim().length === 0) {
-        return "DATABASE_URL must include a PostgreSQL hostname.";
-      }
-
-      if (parsed.pathname.replace(/^\/+/u, "").trim().length === 0) {
-        return "DATABASE_URL must include a PostgreSQL database name.";
-      }
-
-      if (parsed.password.trim().length === 0) {
-        return "DATABASE_URL must include PostgreSQL credentials.";
-      }
-
-      const resolvedPort = parsed.port.length > 0 ? Number(parsed.port) : 5432;
-
-      if (resolvedPort !== 5432) {
-        return `DATABASE_URL must connect directly on port 5432 (got port ${String(resolvedPort)}). Do not use pooled :6432 or Hyperdrive.`;
-      }
-
-      return undefined;
-    }),
-  ),
-);
-
 /**
- * Resolves and validates the direct `:5432` PlanetScale Frankfurt `DATABASE_URL` secret.
+ * Safety guard preventing accidental production cutover while Scaleway (`PealApp`) is live:
+ * defaults to `true` in non-`prod` stages (`staging`) and `false` in `prod`.
+ * When `false`, `PealCloudWorker` deploys with zero `routes` and zero `crons`.
  */
-export const resolveDirectPlanetScaleUrl: Config.Config<Redacted.Redacted<string>> = Config.schema(
-  DirectPlanetScaleUrlSchema,
-  "DATABASE_URL",
-).pipe(Config.map((value) => Redacted.make(value.trim())));
+export const resolveCloudCutoverActive = (isProd: boolean): Config.Config<boolean> =>
+  Config.Boolean("PEAL_CLOUD_CUTOVER_ACTIVE").pipe(Config.withDefault(!isProd));
+
+const resolveCloudBillingEnvironment = (
+  isProd: boolean,
+): Effect.Effect<Record<string, ContainerEnvironmentValue>, Config.ConfigError> =>
+  Effect.gen(function* () {
+    if (isProd) {
+      const billingEnabled = yield* Config.Boolean("PEAL_BILLING_ENABLED").pipe(
+        Config.withDefault(false),
+      );
+
+      if (!billingEnabled) {
+        return yield* Effect.fail(
+          new Config.ConfigError(
+            new ConfigProvider.SourceError({
+              message:
+                'PEAL_BILLING_ENABLED must be explicitly set to "true" in prod so billing cannot silently deploy disabled.',
+            }),
+          ),
+        );
+      }
+
+      const billingEnvironment: Record<string, ContainerEnvironmentValue> = {};
+      billingEnvironment["PEAL_BILLING_ENABLED"] = "true";
+
+      for (const envName of PROD_BILLING_REQUIRED_STRING_VARS) {
+        const value = yield* Config.schema(NonEmptyTrimmedStringSchema, envName);
+        billingEnvironment[envName] = value.trim();
+      }
+
+      for (const envName of PROD_BILLING_REQUIRED_SECRET_VARS) {
+        const maybeSecret = yield* resolveStageProviderSecret({ isProd: true, name: envName });
+
+        if (Option.isSome(maybeSecret)) {
+          billingEnvironment[envName] = maybeSecret.value;
+        }
+      }
+
+      return billingEnvironment;
+    }
+
+    const billingEnvironment: Record<string, ContainerEnvironmentValue> = {};
+    const maybeBillingEnabled = yield* optionalConfigString("PEAL_BILLING_ENABLED");
+
+    if (Option.isSome(maybeBillingEnabled)) {
+      billingEnvironment["PEAL_BILLING_ENABLED"] = maybeBillingEnabled.value;
+    }
+
+    for (const envName of PROD_BILLING_REQUIRED_STRING_VARS) {
+      const maybeValue = yield* optionalConfigString(envName);
+
+      if (Option.isSome(maybeValue)) {
+        billingEnvironment[envName] = maybeValue.value;
+      }
+    }
+
+    for (const envName of PROD_BILLING_REQUIRED_SECRET_VARS) {
+      const maybeSecret = yield* optionalConfigRedacted(envName);
+
+      if (Option.isSome(maybeSecret)) {
+        billingEnvironment[envName] = maybeSecret.value;
+      }
+    }
+
+    return billingEnvironment;
+  });
 
 const makeAxiomConfigError = (stage: string, reason: string): Config.ConfigError =>
   new Config.ConfigError(
@@ -449,7 +492,6 @@ const resolveCloudAxiomEnvironment = (input: {
 
 const resolveCloudBackupKey = (input: {
   readonly authSecret: Redacted.Redacted<string>;
-  readonly databaseUrl: Redacted.Redacted<string>;
   readonly encryptionKey: Redacted.Redacted<string>;
   readonly maybeOpsToken: Option.Option<Redacted.Redacted<string>>;
   readonly stage: string;
@@ -463,7 +505,6 @@ const resolveCloudBackupKey = (input: {
     const otherSecrets: Array<readonly [string, Redacted.Redacted<string>]> = [
       ["PEAL_ENCRYPTION_KEY", input.encryptionKey],
       ["BETTER_AUTH_SECRET", input.authSecret],
-      ["DATABASE_URL", input.databaseUrl],
     ];
 
     if (Option.isSome(input.maybeOpsToken)) {
@@ -502,10 +543,12 @@ const resolveOptionalOpsToken = (): Effect.Effect<
     return Option.some(validated);
   });
 
-const encodeContainerEnvironmentSecret = (
-  environment: Readonly<Record<string, ContainerEnvironmentValue>>,
-): Output.Output<Redacted.Redacted<string>> => {
-  const entries = Object.entries(environment);
+const encodeChunkedContainerSecrets = <const Keys extends readonly string[]>(input: {
+  readonly environment: Readonly<Record<string, ContainerEnvironmentValue>>;
+  readonly keys: Keys;
+  readonly slots: number;
+}): Record<Keys[number], Output.Output<Redacted.Redacted<string>>> => {
+  const entries = Object.entries(input.environment);
   const outputs = entries.map(([key, value]): Output.Output<readonly [string, string]> => {
     const valueOutput: Output.Output<string | Redacted.Redacted<string>> = Output.isOutput(value)
       ? value
@@ -519,21 +562,44 @@ const encodeContainerEnvironmentSecret = (
     );
   });
 
-  return Output.all(...outputs).pipe(
-    Output.map((pairs) => Redacted.make(JSON.stringify(Object.fromEntries(pairs)))),
+  const chunksOutput = Output.all(...outputs).pipe(
+    Output.map((pairs) =>
+      splitUtf8IntoChunks({
+        maxBytesPerChunk: CONTAINER_ENV_CHUNK_MAX_BYTES,
+        slots: input.slots,
+        value: JSON.stringify(Object.fromEntries(pairs)),
+      }),
+    ),
   );
+
+  const bindings: Record<string, Output.Output<Redacted.Redacted<string>>> = {};
+
+  for (let index = 0; index < input.keys.length; index += 1) {
+    const bindingKey = input.keys[index];
+
+    if (bindingKey !== undefined) {
+      bindings[bindingKey] = chunksOutput.pipe(
+        Output.map((chunks) => Redacted.make(chunks[index] ?? "")),
+      );
+    }
+  }
+
+  return bindings;
 };
 
 /**
  * Standalone EU-resident Peal Cloud stack on Cloudflare Containers + PlanetScale Frankfurt:
+ * - Managed PlanetScale PostgreSQL 18 (`Planetscale.PostgresDatabase` in `eu-central`, ARM,
+ *   `PS_5` staging / `PS_20` + 2 replicas prod) and `Planetscale.PostgresRole` wiring its direct
+ *   `:5432` `sslmode=verify-full` `connectionUrl` into both app and backup containers (no Hyperdrive)
  * - Thin Cloudflare Worker (`peal-cloud-${stage}`) proxying both `apiHostname` and
- *   `appHostname` via zone routes (leaving existing DNS records untouched)
+ *   `appHostname` via zone routes (gated by `PEAL_CLOUD_CUTOVER_ACTIVE`, defaulting `false` in `prod`)
  * - EU Durable Object (`PealCloudPrimary`, `jurisdiction("eu")`, `locationHint: "weur"`)
  *   running `PealServerContainer` (`schedulingPolicy: "durable_object"`, `standard-1` default)
- *   with 6-hour inactivity timeout, 1-minute DO keepalive alarm, 5-minute cron arming, and
- *   DO-controlled graceful image rollout
- * - Direct `:5432` PlanetScale Frankfurt `DATABASE_URL` (no Hyperdrive) with
- *   `PEAL_POSTGRES_MAX_CONNECTIONS="16"`
+ *   with 6-hour inactivity timeout, 180s boot grace, 3-strike `/healthz` liveness alarm,
+ *   5-minute cron arming, and 45s graceful rollout on image/instance/env-hash changes
+ * - Chunked `secret_text` container env bindings (4 KB max per var, staying below Cloudflare's 5 KB cap)
+ *   with `PEAL_POSTGRES_MAX_CONNECTIONS="16"`
  * - Dedicated EU R2 media bucket (`peal-cloud-${stage}-media`) + bucket-scoped S3 token
  * - Dedicated EU R2 backup bucket (`peal-cloud-${stage}-postgres-backups`, 4d lock < 5d expiry)
  *   + scale-to-zero EU Backup Durable Object (`PealCloudBackup`, `instance: "basic"`) triggered
@@ -551,8 +617,14 @@ export const cloudStackProgram = Effect.gen(function* () {
   const apiUrl = `https://${apiHostname}`;
   const appUrl = `https://${appHostname}`;
 
+  const cutoverActive = yield* resolveCloudCutoverActive(isProd);
   const instanceType = yield* resolveCloudInstanceType;
-  const databaseUrl = yield* resolveDirectPlanetScaleUrl;
+  const maybeDatabaseName = yield* optionalConfigString("PEAL_CLOUD_DB_NAME");
+  const maybeClusterSize = yield* optionalConfigString("PEAL_CLOUD_DB_CLUSTER_SIZE");
+  const databaseName = Option.getOrElse(maybeDatabaseName, () => `peal-${stage}`);
+  const databaseClusterSize = Option.getOrElse(maybeClusterSize, () =>
+    isProd ? CLOUD_PROD_DB_CLUSTER_SIZE : CLOUD_STAGING_DB_CLUSTER_SIZE,
+  );
   const authSecret = yield* resolveStageSecret({
     minLength: 32,
     name: "BETTER_AUTH_SECRET",
@@ -564,11 +636,11 @@ export const cloudStackProgram = Effect.gen(function* () {
   const maybeOpsToken = yield* resolveOptionalOpsToken();
   const backupKey = yield* resolveCloudBackupKey({
     authSecret,
-    databaseUrl,
     encryptionKey,
     maybeOpsToken,
     stage,
   });
+  const billingEnvironment = yield* resolveCloudBillingEnvironment(isProd);
   const maybeResendApiKey = yield* resolveStageProviderSecret({
     isProd,
     name: "RESEND_API_KEY",
@@ -606,7 +678,25 @@ export const cloudStackProgram = Effect.gen(function* () {
     }
   }
 
-  // 1. Dedicated EU R2 media bucket + bucket-scoped S3 credentials
+  // 1. Managed PlanetScale Frankfurt PostgreSQL 18 database + direct :5432 role
+  const database = yield* Planetscale.PostgresDatabase("PealCloudDatabase", {
+    arch: "arm",
+    clusterSize: databaseClusterSize,
+    deletionProtection: isProd,
+    majorVersion: CLOUD_DATABASE_MAJOR_VERSION,
+    name: databaseName,
+    region: { slug: CLOUD_DATABASE_REGION_SLUG },
+    replicas: isProd ? 2 : 0,
+  }).pipe(adopt(true), RemovalPolicy.protect(isProd));
+
+  const serverRole = yield* Planetscale.PostgresRole("PealCloudServerRole", {
+    branch: database.defaultBranch,
+    database,
+    inheritedRoles: ["postgres"],
+    successor: "postgres",
+  });
+
+  // 2. Dedicated EU R2 media bucket + bucket-scoped S3 credentials
   const mediaBucket = yield* Cloudflare.R2.Bucket("PealCloudMediaBucket", {
     cors: [
       {
@@ -637,7 +727,7 @@ export const cloudStackProgram = Effect.gen(function* () {
     token: mediaS3Token,
   });
 
-  // 2. Dedicated EU R2 backup bucket (4d object lock < 5d expiry, 1d multipart abort) + S3 token
+  // 3. Dedicated EU R2 backup bucket (4d object lock < 5d expiry, 1d multipart abort) + S3 token
   const backupBucket = yield* Cloudflare.R2.Bucket("PealCloudBackupBucket", {
     jurisdiction: PEAL_EU_RESIDENCY.cloudflareJurisdiction,
     lifecycleRules: [
@@ -679,10 +769,10 @@ export const cloudStackProgram = Effect.gen(function* () {
     token: backupS3Token,
   });
 
-  // 3. Container environment payloads (uploaded to Worker as encrypted secret_text bindings)
+  // 4. Container environment payloads (chunked into <=4 KB secret_text bindings)
   const serverEnvironment = {
     BETTER_AUTH_SECRET: authSecret,
-    DATABASE_URL: databaseUrl,
+    DATABASE_URL: serverRole.connectionUrl,
     HOST: "0.0.0.0",
     NODE_ENV: "production",
     PEAL_API_URL: apiUrl,
@@ -708,6 +798,7 @@ export const cloudStackProgram = Effect.gen(function* () {
     ...(Option.isSome(maybeResendWebhookSecret)
       ? { RESEND_WEBHOOK_SECRET: maybeResendWebhookSecret.value }
       : {}),
+    ...billingEnvironment,
     ...axiomEnvironment,
     ...optionalEnvironment,
   } satisfies Record<string, ContainerEnvironmentValue>;
@@ -723,10 +814,11 @@ export const cloudStackProgram = Effect.gen(function* () {
   }
 
   const backupEnvironment = {
-    DATABASE_URL: databaseUrl,
+    DATABASE_URL: serverRole.connectionUrl,
     NODE_ENV: "production",
     PEAL_BACKUP_ENCRYPTION_KEY: backupKey,
     PEAL_SERVER_IMAGE: serverImage,
+    PGSSLROOTCERT: "system",
     S3_ACCESS_KEY_ID: backupS3.s3AccessKeyId,
     S3_BUCKET: backupBucket.bucketName,
     S3_ENDPOINT: backupS3.s3Endpoint,
@@ -735,7 +827,19 @@ export const cloudStackProgram = Effect.gen(function* () {
     ...backupAxiomLogsEnvironment,
   } satisfies Record<string, ContainerEnvironmentValue>;
 
-  // 4. Durable Object-managed EU Containers (zero Cloudflare log storage outside EU)
+  const serverEnvChunkBindings = encodeChunkedContainerSecrets({
+    environment: serverEnvironment,
+    keys: SERVER_ENV_CHUNK_KEYS,
+    slots: SERVER_ENV_CHUNK_SLOTS,
+  });
+
+  const backupEnvChunkBindings = encodeChunkedContainerSecrets({
+    environment: backupEnvironment,
+    keys: BACKUP_ENV_CHUNK_KEYS,
+    slots: BACKUP_ENV_CHUNK_SLOTS,
+  });
+
+  // 5. Durable Object-managed EU Containers (zero Cloudflare log storage outside EU)
   const serverContainer = Cloudflare.Container(PEAL_SERVER_CONTAINER_KEY, {
     image: serverImage,
     observability: { logs: { enabled: false } },
@@ -764,11 +868,11 @@ export const cloudStackProgram = Effect.gen(function* () {
       }),
   });
 
-  // 5. Thin Cloudflare Worker + EU Durable Objects proxying apiHostname/* and appHostname/*
+  // 6. Thin Cloudflare Worker + EU Durable Objects (routes/crons gated by PEAL_CLOUD_CUTOVER_ACTIVE)
   const worker = yield* Cloudflare.Worker("PealCloudWorker", {
-    crons: [KEEPALIVE_CRON_EXPRESSION, BACKUP_CRON_EXPRESSION],
+    crons: cutoverActive ? [KEEPALIVE_CRON_EXPRESSION, BACKUP_CRON_EXPRESSION] : [],
     env: {
-      PEAL_BACKUP_CONTAINER_ENV: encodeContainerEnvironmentSecret(backupEnvironment),
+      ...backupEnvChunkBindings,
       PEAL_CLOUD_BACKUP: Cloudflare.DurableObject("PealCloudBackup", {
         containers: [backupContainer],
       }),
@@ -777,7 +881,7 @@ export const cloudStackProgram = Effect.gen(function* () {
       PEAL_CLOUD_PRIMARY: Cloudflare.DurableObject("PealCloudPrimary", {
         containers: [serverContainer],
       }),
-      PEAL_SERVER_CONTAINER_ENV: encodeContainerEnvironmentSecret(serverEnvironment),
+      ...serverEnvChunkBindings,
       PEAL_SERVER_IMAGE: serverImage,
     },
     logpush: false,
@@ -788,10 +892,12 @@ export const cloudStackProgram = Effect.gen(function* () {
       logs: { enabled: false, invocationLogs: false },
       traces: { enabled: false },
     },
-    routes: [
-      { pattern: `${apiHostname}/*`, zoneName: "peal.social" },
-      { pattern: `${appHostname}/*`, zoneName: "peal.social" },
-    ],
+    routes: cutoverActive
+      ? [
+          { pattern: `${apiHostname}/*`, zoneName: "peal.social" },
+          { pattern: `${appHostname}/*`, zoneName: "peal.social" },
+        ]
+      : [],
     workersDev: false,
   });
 
@@ -800,6 +906,10 @@ export const cloudStackProgram = Effect.gen(function* () {
     appUrl,
     backupBucketName: backupBucket.bucketName,
     backupS3Endpoint: backupS3.s3Endpoint,
+    cutoverActive,
+    databaseClusterSize,
+    databaseName: database.name,
+    databaseRegion: CLOUD_DATABASE_REGION_SLUG,
     euJurisdiction: PEAL_EU_RESIDENCY.cloudflareJurisdiction,
     instanceType,
     mediaBucketName: mediaBucket.bucketName,
@@ -814,7 +924,7 @@ export const cloudStackProgram = Effect.gen(function* () {
 export const CloudStack = Alchemy.Stack(
   CLOUD_STACK_NAME,
   {
-    providers: Cloudflare.providers(),
+    providers: Cloudflare.providers().pipe(Layer.provideMerge(Planetscale.providers())),
     state: pealCloudState(),
   },
   cloudStackProgram,
