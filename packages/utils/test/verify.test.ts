@@ -234,6 +234,11 @@ describe("bun run verify planner (packages/utils/src/verify.ts)", () => {
 
     expect(pgStep?.cmd).toEqual(["bun", "run", "test:postgres"]);
 
+    // The unit ring would run the same tests a second time, at the same time.
+    for (const step of withPg.steps.filter(({ id }) => id === "unit")) {
+      expect(step.env).toEqual({ PEAL_TEST_POSTGRES_URL: "" });
+    }
+
     expect(withPg.skippedReasons.length).toBeGreaterThan(0);
 
     const withoutPg = computeVerifyPlan(sampleGraph, {

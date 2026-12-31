@@ -22,13 +22,13 @@ export const pealCopyField = <M>(h: Html.H<M>, options: PealCopyFieldOptions<M>)
       pealFieldLabel(h, options),
       h.div
         .class(
-          "flex h-10 items-center gap-1 rounded-xl border border-gray-200 bg-white pr-1.5 pl-3 shadow-xs focus-within:border-blue-400 focus-within:ring-[3px] focus-within:ring-blue-500/15 pointer-coarse:h-11 dark:border-obsidian-700 dark:bg-obsidian-800",
+          "flex min-h-8 w-full items-center gap-1 rounded-md bg-ui-bg-field pr-1 pl-2 shadow-borders-base transition-fg focus-within:shadow-borders-interactive-with-active",
         )
         .children(
           h.input
             .attrs({ id: options.id, name: options.id, readonly: "", type: "text" })
             .class(
-              "min-w-0 flex-1 truncate bg-transparent font-mono text-[13px] text-gray-700 focus:outline-none dark:text-obsidian-200",
+              "min-w-0 flex-1 bg-transparent font-mono txt-compact-small text-ui-fg-base outline-none",
             )
             .value(options.value),
           pealCopyButton(h, {

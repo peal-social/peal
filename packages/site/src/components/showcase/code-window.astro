@@ -35,7 +35,7 @@ const lines = code.split("\n");
     {lines.map((line, index) => (
       <div class="flex h-[16.8px]">
         {file !== undefined && (
-          <span class="mr-3.5 w-3.5 shrink-0 text-right text-[#8b8b94]">{index + 1}</span>
+          <span class="mr-3.5 w-3.5 shrink-0 text-right text-[#93939d]">{index + 1}</span>
         )}
         <span>{previewCodeTokens(line).map(({ color, text }) => <span style={`color:${color}`}>{text}</span>)}</span>
       </div>

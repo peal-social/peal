@@ -15,7 +15,7 @@ export interface PealCardOptions<
   readonly title?: string;
 }
 
-/** Rounded surface card with crisp hairline border and clean vertical rhythm. */
+/** Rounded surface container with card elevation and clean vertical rhythm. */
 export const pealCard = <M, C extends View.Children<M> = [], A extends View.Children<M> = []>(
   h: Html.H<M>,
   options: PealCardOptions<M, C, A>,
@@ -29,31 +29,27 @@ export const pealCard = <M, C extends View.Children<M> = [], A extends View.Chil
   return root
     .class(
       cx(
-        "rounded-2xl border border-gray-200 dark:border-obsidian-700",
-        "bg-white dark:bg-obsidian-900",
+        "w-full overflow-hidden rounded-lg bg-ui-bg-base shadow-elevation-card-rest",
+        hasHeader && "divide-y divide-ui-border-base",
         options.className,
       ),
     )
     .children(
       hasHeader &&
         h.header
-          .class("flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-6 pt-6 pb-1")
+          .class("flex flex-wrap items-center justify-between gap-3 px-6 py-4")
           .children(
             h.div
-              .class("min-w-0 flex-1 basis-48 space-y-1")
+              .class("min-w-0 flex-1 basis-48")
               .children(
                 options.title !== undefined &&
-                  h.h2
-                    .class("text-base text-balance text-gray-950 dark:text-white")
-                    .children(options.title),
+                  h.h2.class("h2-core text-balance text-ui-fg-base").children(options.title),
                 options.description !== undefined &&
-                  h.p
-                    .class("text-sm text-gray-500 dark:text-obsidian-400")
-                    .children(options.description),
+                  h.p.class("mt-0.5 txt-small text-ui-fg-subtle").children(options.description),
               ),
             options.action !== undefined &&
               h.div.class("flex shrink-0 flex-wrap items-center gap-2").children(options.action),
           ),
-      h.div.class(hasHeader ? "px-6 pt-4 pb-6" : "p-6").children(options.children),
+      h.div.class("px-6 py-4").children(options.children),
     );
 };

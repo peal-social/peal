@@ -1,5 +1,5 @@
 import type { PealNavItem, PealSettingsNavItem } from "@peal/ui/app";
-import { appShell, cx, pealCommandPalette, pealToastStack } from "@peal/ui/app";
+import { appShell, cx, pealCommandPalette, pealScrim, pealToastStack } from "@peal/ui/app";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -78,7 +78,7 @@ import {
   syncDocumentThemeClass,
 } from "./persistence/AppPersistence.ts";
 import { AppRoute } from "./routes.ts";
-import { workspaceAddressOf } from "./state/WorkspaceAddress.ts";
+import { workspaceAddressOf, workspaceLabelOf } from "./state/WorkspaceAddress.ts";
 import type { WorkspaceSnapshot } from "./state/WorkspaceData.ts";
 import {
   makeDemoWorkspaceSnapshot,
@@ -333,7 +333,7 @@ export const App = Html.component({
       publishStatusFilter: "all",
       publishViewMode: initialPublishView,
       publishVisibleCount: DEFAULT_LIST_PAGE_SIZE,
-      queueSlotDayDraft: 1,
+      queueSlotDayDraft: null,
       queueSlotTimeDraft: "09:00",
       recoveryCodes: [],
       revealTokenLabel: "API key",
@@ -652,7 +652,7 @@ export const App = Html.component({
           id: workspace.id,
           logoColor: workspace.logoColor,
           logoInitials: workspace.logoInitials,
-          name: workspace.name,
+          name: workspaceLabelOf(workspace),
           slug: workspace.slug,
         },
         backToWorkspaceHref: overviewHref,
@@ -700,10 +700,11 @@ export const App = Html.component({
           id: workspace.id,
           logoColor: workspace.logoColor,
           logoInitials: workspace.logoInitials,
-          name: workspace.name,
+          name: workspaceLabelOf(workspace),
           slug: workspace.slug,
         })),
       }),
+      pealScrim(h, { open: model.activeModal !== "none" || model.commandPaletteOpen }),
       renderWorkspaceModals(h, context),
       pealCommandPalette(h, {
         items: buildAppCommandItems(model, workspace, isDark, expiringConnections),

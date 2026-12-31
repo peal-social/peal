@@ -222,7 +222,7 @@ export const accountGeneralSettingsView = <M>(
         }),
         pealSettingsGroupItem(h, {
           children: [
-            h.p.class("text-sm break-all text-gray-950 dark:text-white").children(account.email),
+            h.p.class("txt-compact-small break-all text-ui-fg-base").children(account.email),
           ],
           title: "Email",
         }),
@@ -375,7 +375,7 @@ const renderOAuthProviderRow = <M>(h: Html.H<M>, params: OAuthProviderRowParams<
   return pealSettingsGroupItem(h, {
     children: [
       params.isLive && params.connected
-        ? h.span.class("text-sm text-gray-500 dark:text-obsidian-400").children("Connected")
+        ? h.span.class("txt-compact-small text-ui-fg-subtle").children("Connected")
         : pealButton(h, {
             ariaLabel: `${params.connected ? "Disconnect" : "Connect"} ${params.label}`,
             children: [params.connected ? "Disconnect" : "Connect"],
@@ -514,7 +514,7 @@ const renderSessionsSection = <M>(h: Html.H<M>, options: AccountSecurityViewOpti
         pealSettingsGroupItem(h, {
           children: [
             session.current
-              ? h.span.class("text-sm text-gray-500 dark:text-obsidian-400").children("This device")
+              ? h.span.class("txt-compact-small text-ui-fg-muted").children("This device")
               : pealButton(h, {
                   ariaLabel: `Sign out ${formatSessionDeviceLabel(session.device)}`,
                   children: ["Sign out"],

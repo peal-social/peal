@@ -7,5 +7,5 @@ export const pealFieldLabel = <M>(
 ) =>
   h.label
     .attr("for", field.id)
-    .class(field.hideLabel === true ? "sr-only" : "block text-sm text-gray-950 dark:text-white")
+    .class(field.hideLabel === true ? "sr-only" : "block txt-compact-small-plus text-ui-fg-base")
     .children(field.label);

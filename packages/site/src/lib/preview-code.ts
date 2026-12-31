@@ -5,7 +5,7 @@ interface CodeToken {
 }
 
 const PLAIN = "#e4e4e7";
-const COMMENT = "#8b8b94";
+const COMMENT = "#93939d";
 const KEYWORD = "#dd9bea";
 const NUMBER = "#86b9f5";
 const OBJECT = "#6dd3a4";

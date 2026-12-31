@@ -93,7 +93,13 @@ export const readReturnNotice = (
   }
 
   if (checkout === "success") {
-    return { id: "toast_checkout_ok", title: "Plan updated", tone: "success" };
+    // Stripe's confirmation can still be on its way, so this can't say the plan has changed.
+    return {
+      description: "Your plan updates here in a moment.",
+      id: "toast_checkout_ok",
+      title: "Payment received",
+      tone: "success",
+    };
   }
 
   return checkout === "cancelled"

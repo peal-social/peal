@@ -303,7 +303,10 @@ export const toastIdOf = (seq: number): string => `toast_${String(seq)}`;
 const withoutTitle = (title: string, description: string): string =>
   description.startsWith(`${title}.`) ? description.slice(title.length + 1).trim() : description;
 
-/** One toast at a time: a new one replaces the last, so they never pile up over the page. A warning or an error stays until its time is up. */
+/**
+ * One toast at a time: a new one replaces the last, so they never pile up over the page. A warning or
+ * an error stays until its time is up, unless the new one says the same.
+ */
 export const appendToast = (
   toasts: readonly PealToastItem[],
   seq: number,
@@ -314,7 +317,11 @@ export const appendToast = (
   const detail = withoutTitle(title, description ?? "");
 
   return [
-    ...toasts.filter(({ tone }) => tone === "danger" || tone === "warning").slice(-1),
+    ...toasts
+      .filter(
+        (toast) => (toast.tone === "danger" || toast.tone === "warning") && toast.title !== title,
+      )
+      .slice(-1),
     { ...(detail.length > 0 ? { description: detail } : {}), id: toastIdOf(seq), title, tone },
   ];
 };

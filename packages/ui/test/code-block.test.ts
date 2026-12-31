@@ -204,13 +204,13 @@ describe("@peal/ui pealCodeBlock lightweight tokenizer", () => {
       Effect.gen(function* () {
         const darkJson = yield* renderCodeBlock('{"ok":true}\n', "json", "dark");
         assert.include(darkJson.html, 'data-language="json"');
-        assert.include(darkJson.html, "bg-gray-950");
+        assert.include(darkJson.html, "bg-ui-contrast-bg-base");
         assert.include(darkJson.html, 'style="color:#7EE787"');
         assert.include(darkJson.html, 'style="color:#79C0FF"');
         assert.notInclude(darkJson.html, "--code-light");
 
         const adaptiveJson = yield* renderCodeBlock('{"ok":true}', "json", "adaptive");
-        assert.include(adaptiveJson.html, "bg-background");
+        assert.include(adaptiveJson.html, "bg-ui-bg-subtle");
         assert.include(adaptiveJson.html, "--code-light:#116329;--code-dark:#7EE787");
         assert.include(adaptiveJson.html, "--code-light:#0550AE;--code-dark:#79C0FF");
         assert.include(adaptiveJson.html, "text-[var(--code-light)] dark:text-[var(--code-dark)]");

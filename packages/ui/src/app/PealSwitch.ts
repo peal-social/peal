@@ -24,19 +24,15 @@ const switchLayoutClass = (rightAligned: boolean, described: boolean): string =>
 
 const renderSwitchCopy = <M>(
   h: Html.H<M>,
-  options: Pick<PealSwitchOptions<M>, "description" | "label">,
+  options: Pick<PealSwitchOptions<M>, "description" | "disabled" | "label">,
   rightAligned: boolean,
 ) =>
   h.span
-    .class(cx("space-y-0.5", rightAligned && "min-w-0 flex-1"))
+    .class(cx("space-y-0.5", rightAligned && "min-w-0 flex-1", options.disabled && "opacity-50"))
     .children(
-      h.span
-        .class("block text-sm font-medium text-gray-950 dark:text-white")
-        .children(options.label),
+      h.span.class("block txt-compact-small-plus text-ui-fg-base").children(options.label),
       options.description !== undefined &&
-        h.span
-          .class("block text-sm text-gray-500 dark:text-obsidian-400")
-          .children(options.description),
+        h.span.class("block txt-xsmall text-ui-fg-subtle").children(options.description),
     );
 
 /** Toggle switch built on `effect/ui/kit`'s `Switch`. */
@@ -61,10 +57,11 @@ export const pealSwitch = <M>(h: Html.H<M>, options: PealSwitchOptions<M>) => {
             })
             .class(
               cx(
-                "tap inline-flex h-[18px] w-[37px] shrink-0 items-center rounded-full border-0 transition-colors duration-150",
+                "tap group relative inline-flex h-[18px] w-[32px] shrink-0 items-center rounded-full outline-hidden transition-fg shadow-details-switch-background focus-visible:shadow-details-switch-background-focus disabled:cursor-not-allowed disabled:opacity-50",
                 !rightAligned && described && "mt-0.5",
-                parts.checked ? "bg-blue-500" : "bg-gray-300 dark:bg-obsidian-600",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                parts.checked
+                  ? "bg-ui-bg-interactive"
+                  : "bg-ui-bg-switch-off hover:bg-ui-bg-switch-off-hover",
               ),
             ),
         )
@@ -72,8 +69,8 @@ export const pealSwitch = <M>(h: Html.H<M>, options: PealSwitchOptions<M>) => {
           parts.thumb(
             h.span.class(
               cx(
-                "pointer-events-none block h-2 w-2 rounded-full bg-white transition-transform duration-150",
-                parts.checked ? "translate-x-6" : "translate-x-[5px]",
+                "pointer-events-none block h-[14px] w-[14px] rounded-full bg-white shadow-details-switch-handle transition-transform",
+                parts.checked ? "translate-x-4" : "translate-x-0.5",
               ),
             ),
           ),
@@ -85,7 +82,7 @@ export const pealSwitch = <M>(h: Html.H<M>, options: PealSwitchOptions<M>) => {
         .class(
           cx(
             switchLayoutClass(rightAligned, described),
-            options.disabled ? "opacity-50 cursor-not-allowed" : "cursor-pointer",
+            options.disabled ? "cursor-not-allowed" : "cursor-pointer",
             options.className,
           ),
         )

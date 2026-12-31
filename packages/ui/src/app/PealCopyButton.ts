@@ -49,22 +49,16 @@ export const pealCopyButton = <M>(h: Html.H<M>, options: PealCopyButtonOptions<M
       })
       .class(
         cx(
-          "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           options.label === undefined
-            ? "h-7 w-7 text-muted-foreground hover:bg-muted hover:text-foreground"
-            : "h-8 border border-black/[0.04] bg-gray-100 px-3.5 text-gray-900 hover:bg-gray-200/80 dark:border-white/[0.06] dark:bg-obsidian-700 dark:text-white dark:hover:bg-obsidian-600",
+            ? "inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-ui-fg-subtle transition-fg hover:bg-ui-button-transparent-hover hover:text-ui-fg-base active:bg-ui-button-transparent-pressed focus-visible:outline-none focus-visible:shadow-buttons-neutral-focus"
+            : "inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-x-1.5 rounded-md bg-ui-button-neutral px-2.5 txt-compact-small-plus text-ui-fg-base shadow-buttons-neutral transition-fg hover:bg-ui-button-neutral-hover active:bg-ui-button-neutral-pressed focus-visible:outline-none focus-visible:shadow-buttons-neutral-focus",
           options.className,
         ),
       )
       .on("click", options.onCopy)
       .children(
         isCopied
-          ? pealIcon(
-              h,
-              pealIcons.check,
-              "h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400",
-              2.1,
-            )
+          ? pealIcon(h, pealIcons.check, "h-3.5 w-3.5 shrink-0 text-ui-tag-green-icon", 2.1)
           : pealIcon(h, pealIcons.copy, "h-3.5 w-3.5 shrink-0"),
         options.label !== undefined && h.span.children(isCopied ? "Copied" : options.label),
       ),
