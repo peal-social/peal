@@ -5,13 +5,15 @@
 ## Before you send it
 
 1. Replace `[EFFECTIVE_DATE — at least 30 days after sending]` everywhere in this file. Count 30 full days from the day the last email goes out.
-2. Call +1 408 214 1997 to check that it still reaches PlanetScale. The legal notice shows it, and French law requires a working phone number for a host. The number comes from a PlanetScale guide dated March 2023; their website no longer lists one.
-3. Check on [dataprivacyframework.gov](https://www.dataprivacyframework.gov/list) that PlanetScale's EU–U.S. Data Privacy Framework status is `Active`. The email and the legal pages rely on it.
-4. Publish the planned change in Annex III on the day you send, because the agreement asks for both. The rest of the legal pages stay as they are until the move. Add this under the current Annex III table:
+2. Check PlanetScale's entry on [dataprivacyframework.gov](https://www.dataprivacyframework.gov/participant/6402) again if you send after its next certification date, November 12, 2027. On December 31, 2026 it showed:
+   - `Active` for the EU–U.S. Data Privacy Framework, its UK Extension, and the Swiss–U.S. framework, for data other than HR data
+   - the phone number +1 415 390 6648 and the address in the legal notice
+
+3. Publish the planned change in Annex III on the day you send, because the agreement asks for both. The rest of the legal pages stay as they are until the move. Add this under the current Annex III table:
 
    > **Planned change on [EFFECTIVE_DATE — at least 30 days after sending]:** PlanetScale, Inc. will host the PostgreSQL database in Frankfurt, Germany (AWS `eu-central-1`), with automatic full-database backups (with point-in-time recovery) kept for 2 days and encrypted at rest by PlanetScale. Cloudflare, Inc. will run the Peal Cloud servers on Cloudflare Containers in its European Union jurisdiction. They replace Scaleway SAS, where the old database and its backups will be erased within 48 hours of the move. PlanetScale is a United States company; transfers rely on the EU Standard Contractual Clauses and the EU–U.S. Data Privacy Framework.
 
-5. Send it to every workspace owner, including owners of Free workspaces. Keep the list of recipients and the sending time.
+4. Send it to every workspace owner, including owners of Free workspaces. Keep the list of recipients and the sending time.
 
 ## The email
 
@@ -61,7 +63,7 @@ President, Peal
 ## Before the move
 
 - Merge the single-writer branch (Phase 0) into `main`, and `main` into this branch. Then run `bun run docs:generate` here, so that `PEAL_POSTGRES_MAX_CONNECTIONS` appears in `environment-variables.mdx`. Don't merge this branch into `main` yet: that starts a deploy of the website.
-- Update [restore-database.md](./restore-database.md) for PlanetScale: how to restore with point-in-time recovery, and how to restore an encrypted R2 export into PlanetScale. It must say to drop a damaged or restored PlanetScale branch that isn't in use within 24 hours. A branch restored from a 2-day-old backup can already hold YouTube and X metrics that are 29 days old.
+- Rehearse the PlanetScale part of [restore-database.md](./restore-database.md#peal-cloud-on-planetscale) once on staging, with both options. It covers point-in-time recovery, restoring Peal's encrypted R2 backup, and deleting unused branches within 24 hours.
 - Check that no custom backup schedule or protected backup exists in PlanetScale. Either would keep YouTube and X metrics past 30 days.
 
 ## On the day of the move

@@ -43,6 +43,6 @@ export const hostingProviders = {
     address:
       "535 Mission Street, 14th Floor, San Francisco, CA 94105, United States",
     name: "PlanetScale, Inc.",
-    phone: "+1 408 214 1997",
+    phone: "+1 415 390 6648",
   },
 } as const;
