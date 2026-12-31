@@ -1871,6 +1871,19 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           1,
         );
 
+        // Proxied originless AAAA 100:: DNS records for PealCloud production Worker routes
+        for (const [logicalId, hostname] of [
+          ["PealApiDnsRecord", "api.peal.social"],
+          ["PealAppDnsRecord", "app.peal.social"],
+        ] as const) {
+          assert.equal(unsetCompiled.resources[logicalId]?.Adopt, true);
+          assert.equal(readProp(unsetCompiled.resources, { key: "name", logicalId }), hostname);
+          assert.equal(readProp(unsetCompiled.resources, { key: "type", logicalId }), "AAAA");
+          assert.equal(readProp(unsetCompiled.resources, { key: "content", logicalId }), "100::");
+          assert.equal(readProp(unsetCompiled.resources, { key: "proxied", logicalId }), true);
+          assert.equal(readProp(unsetCompiled.resources, { key: "ttl", logicalId }), 1);
+        }
+
         // Dynamic redirect ruleset adopts the zone entrypoint with 5 Free-plan 301 rules
         assert.equal(unsetCompiled.resources["PealSiteRedirects"]?.Adopt, true);
         assert.equal(

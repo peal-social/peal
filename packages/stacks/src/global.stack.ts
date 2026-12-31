@@ -276,6 +276,29 @@ export const globalStackProgram = Effect.gen(function* () {
     zoneId: pealZone.zoneId,
   });
 
+  // Proxied originless AAAA 100:: records for PealCloud production Worker routes
+  // (`api.peal.social/*` and `app.peal.social/*`). Owned by PealGlobal so retiring
+  // legacy Scaleway (`PealApp`) or redeploying `PealCloud` never drops DNS.
+  const apiDnsRecord = yield* Cloudflare.DNS.Record("PealApiDnsRecord", {
+    comment: "Managed by PealGlobal for PealCloud Worker route (api.peal.social)",
+    content: "100::",
+    name: "api.peal.social",
+    proxied: true,
+    ttl: 1,
+    type: "AAAA",
+    zoneId: pealZone.zoneId,
+  }).pipe(adopt(true));
+
+  const appDnsRecord = yield* Cloudflare.DNS.Record("PealAppDnsRecord", {
+    comment: "Managed by PealGlobal for PealCloud Worker route (app.peal.social)",
+    content: "100::",
+    name: "app.peal.social",
+    proxied: true,
+    ttl: 1,
+    type: "AAAA",
+    zoneId: pealZone.zoneId,
+  }).pipe(adopt(true));
+
   const siteRedirectsRuleset = yield* Cloudflare.Ruleset.Ruleset("PealSiteRedirects", {
     description: "Canonical apex, docs, and blog 301 redirects for peal.social",
     name: "Site redirects",
@@ -850,6 +873,8 @@ export const globalStackProgram = Effect.gen(function* () {
   });
 
   return {
+    apiDnsRecordId: apiDnsRecord.recordId,
+    appDnsRecordId: appDnsRecord.recordId,
     argoSmartRoutingValue: argoSmartRouting.value,
     cacheReserveValue: cacheReserve.value,
     customWafRulesetId: customWafRuleset.rulesetId,
