@@ -19,8 +19,8 @@ export interface PealTabsOptions<T extends string, M> {
 }
 
 /**
- * Segmented Pill Tabs built on `effect/ui/kit`'s `Tabs`:
- * roving tabindex, ArrowLeft/ArrowRight/Home/End navigation, and pill track styling.
+ * Segmented Tabs built on `effect/ui/kit`'s `Tabs`:
+ * roving tabindex, ArrowLeft/ArrowRight/Home/End navigation, and the shared segmented track.
  */
 export const pealTabs = <T extends string, M>(h: Html.H<M>, options: PealTabsOptions<T, M>) =>
   Tabs(h, {
@@ -58,9 +58,7 @@ export const pealTabs = <T extends string, M>(h: Html.H<M>, options: PealTabsOpt
                 .children(
                   item.label,
                   item.badge !== undefined &&
-                    h.span
-                      .class("tabular-nums text-gray-500 dark:text-obsidian-400")
-                      .children(item.badge),
+                    h.span.class("tabular-nums text-ui-fg-muted").children(item.badge),
                 );
             }),
           ),

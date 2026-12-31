@@ -6,6 +6,7 @@ import type { SqlClient } from "effect/sql/SqlClient";
 import type { ScheduledJobRecord } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
+import type { WriterFencedError } from "../db/WriterFence.ts";
 import { deleteLocalMedia, deleteWorkspaceLocalMedia } from "../media/LocalMedia.ts";
 import { makeStorageHttpClient, MediaStorage } from "../media/MediaStorage.ts";
 import { PublicHttp } from "../outbound/PublicHttp.ts";
@@ -15,7 +16,7 @@ import { retryLastingJob, scheduleMediaDeletion, workspaceMediaDeletionJobId } f
 import {
   catchAndWarnWorkerFailure,
   isolateWorkerItemDefect,
-  orElseWarnWorkerFailure,
+  orElseWarnUnlessFenced,
   warnWorkerFailure,
 } from "./WorkerMetrics.ts";
 
@@ -52,7 +53,7 @@ export interface MediaDeletionRunSummary {
  */
 export const runMediaDeletionOnce = (
   limit = 20,
-): Effect.Effect<MediaDeletionRunSummary, never, OperationalStore> =>
+): Effect.Effect<MediaDeletionRunSummary, WriterFencedError, OperationalStore> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
     const maybeMediaStorage = yield* Effect.serviceOption(MediaStorage);
@@ -102,7 +103,7 @@ export const runMediaDeletionOnce = (
       });
 
     const jobs = yield* store.claimDueJobs("mediaDeletion", { limit }).pipe(
-      orElseWarnWorkerFailure({
+      orElseWarnUnlessFenced({
         fallback: () => [],
         message: "Failed to claim due mediaDeletion jobs",
         operation: "claim_due_jobs",

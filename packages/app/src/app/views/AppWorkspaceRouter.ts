@@ -10,6 +10,7 @@ import { overviewStatusesOf, overviewView } from "../../features/overview/Overvi
 import type { PublishRowActions } from "../../features/publish/PublishView.ts";
 import { publishView } from "../../features/publish/PublishView.ts";
 import { AppRoute } from "../../routes.ts";
+import { firstFreeQueueDay } from "../../state/QueueDays.ts";
 import type {
   SampleMediaAsset,
   SampleQueueSlot,
@@ -182,7 +183,7 @@ const postAddressState = (
   return isLiveMutating(model) && workspace.postsSynced !== true ? "loading" : "missing";
 };
 
-/** Renders the active route body inside the rounded-2xl workspace canvas. */
+/** Renders the active route body inside the workspace canvas. */
 export const renderMainWorkspaceRoute = (
   h: Html.H<AppMessage>,
   context: WorkspaceRenderContext,
@@ -300,7 +301,9 @@ export const renderMainWorkspaceRoute = (
       pinnedPostId: model.pinnedPublishPostId,
       platformFilter: model.publishPlatformFilter,
       posts: workspace.posts,
-      queueSlotDayDraft: model.queueSlotDayDraft,
+      queueSlotDayDraft:
+        model.queueSlotDayDraft ??
+        firstFreeQueueDay(workspace.queueSlots ?? EMPTY_QUEUE_SLOTS, model.queueSlotTimeDraft),
       queueSlotTimeDraft: model.queueSlotTimeDraft,
       queueSlots: workspace.queueSlots ?? EMPTY_QUEUE_SLOTS,
       reviewBatches: workspace.reviewBatches ?? EMPTY_REVIEW_BATCHES,

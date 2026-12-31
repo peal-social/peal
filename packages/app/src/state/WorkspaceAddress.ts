@@ -52,3 +52,7 @@ export const workspaceAddressOf = (
 
   return isTaken ? id : slug;
 };
+
+/** The name to show. A workspace that isn't loaded has its ID as its name. */
+export const workspaceLabelOf = ({ id, name }: Pick<SampleWorkspace, "id" | "name">): string =>
+  name === id ? "Workspace" : name;

@@ -741,6 +741,7 @@ export const globalStackProgram = Effect.gen(function* () {
     "Account Settings Read",
     "Cloudflare Tunnel Read",
     "Secrets Store Write",
+    "Workers Containers Read",
     "Workers R2 Storage Read",
     "Workers Scripts Write",
   ];
@@ -789,6 +790,7 @@ export const globalStackProgram = Effect.gen(function* () {
       "Account Settings Read",
       "Cloudflare Tunnel Write",
       "Secrets Store Write",
+      "Workers Containers Read",
       "Workers R2 Storage Read",
       "Workers Scripts Write",
     ],
@@ -809,7 +811,7 @@ export const globalStackProgram = Effect.gen(function* () {
     ],
   });
 
-  // Scoped deploy token for staging promotions (`site`, `app`, `telemetry`).
+  // Scoped deploy token for staging promotions (`site`, `app`, `cloud`, `telemetry`).
   yield* provisionCloudflareEnvironmentToken({
     accountIdSecretLogicalId: "PealStagingCloudflareAccountId",
     accountPermissionGroups: [
@@ -817,6 +819,7 @@ export const globalStackProgram = Effect.gen(function* () {
       "Account Settings Read",
       "Cloudflare Tunnel Write",
       "Secrets Store Write",
+      "Workers Containers Write",
       "Workers R2 Storage Write",
       "Workers Scripts Write",
     ],
@@ -827,7 +830,7 @@ export const globalStackProgram = Effect.gen(function* () {
     zonePermissionGroups: ["DNS Write", "Workers Routes Write", "Zone Read"],
   });
 
-  // Scoped deploy token for approval-gated production promotions (`site`, `app`, `telemetry`).
+  // Scoped deploy token for approval-gated production promotions (`site`, `app`, `cloud`, `telemetry`).
   yield* provisionCloudflareEnvironmentToken({
     accountIdSecretLogicalId: "PealProductionCloudflareAccountId",
     accountPermissionGroups: [
@@ -835,6 +838,7 @@ export const globalStackProgram = Effect.gen(function* () {
       "Account Settings Read",
       "Cloudflare Tunnel Write",
       "Secrets Store Write",
+      "Workers Containers Write",
       "Workers R2 Storage Write",
       "Workers Scripts Write",
     ],

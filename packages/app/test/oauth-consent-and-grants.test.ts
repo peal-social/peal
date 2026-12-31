@@ -310,7 +310,8 @@ describe("OAuth consent page", () => {
             Locator.text("This authorization link is no longer valid. Start again from the app."),
           )
           .toExist();
-        scene.expect(allow).toBeDisabled();
+        // Nothing to press: a request nobody can read can't be allowed.
+        scene.expect(allow).toBeAbsent();
       }),
     ),
   );

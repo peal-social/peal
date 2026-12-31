@@ -23,6 +23,14 @@ export const selectTexts = (databaseUrl: string, statement: string) =>
     return rows.map(({ text }) => text);
   }).pipe(Effect.provide(connectTo(databaseUrl)), Effect.orDie);
 
+/** Events on their way to a policy or view, and callbacks that are due. An idle server has none. */
+export const countPending = (databaseUrl: string) =>
+  selectTexts(
+    databaseUrl,
+    `SELECT count(*)::text AS text FROM alchemy_domain_objects
+     WHERE key ~ '^(cb|inbox|outbox):'`,
+  ).pipe(Effect.map(([count]) => Number(count)));
+
 /** Reads until `isDone`, for ten seconds at most, and returns what was read last. */
 export const readUntil = <A, E, R>(read: Effect.Effect<A, E, R>, isDone: (value: A) => boolean) =>
   Effect.gen(function* () {

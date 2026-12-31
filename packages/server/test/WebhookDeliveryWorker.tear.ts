@@ -764,6 +764,7 @@ const webhookWorkerHost = host<WorkerApp, Act, typeof ReplySchema.Type, Snap>({
             runWebhookDeliveryOnce(1).pipe(
               Effect.provide(makeHeldPublicHttpLayer(app, reached, () => claimed)),
               Effect.provideService(OperationalStore, countingStore),
+              Effect.orDie,
             ),
           );
 

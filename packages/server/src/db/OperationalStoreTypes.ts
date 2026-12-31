@@ -7,6 +7,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { isApiScope } from "../shared/ServerHelpers.ts";
 import type { JobWake } from "../workers/JobWake.ts";
+import type { WriterFencedError } from "./WriterFence.ts";
 
 export type AuditCategory = "ads" | "auth" | "keys" | "connections" | "workspace";
 export type AuditActorKind = "human" | "agent" | "system";
@@ -649,7 +650,8 @@ export interface OperationalStoreShape {
   /**
    * Leases due jobs to the caller. Holders (see `getShareHolder`) take turns: each one's oldest job
    * comes before anyone's second, jobs that are already running count as turns taken, and between
-   * equals the one served least recently is next.
+   * equals the one served least recently is next. Fails with `WriterFencedError`, and leases nothing,
+   * once another server has claimed the database.
    */
   readonly claimDueJobs: (
     kind: ScheduledJobKind,
@@ -658,7 +660,7 @@ export interface OperationalStoreShape {
       readonly leaseMs?: number | undefined;
       readonly share?: JobShare | undefined;
     },
-  ) => Effect.Effect<readonly ScheduledJobRecord[], OperationalStoreError>;
+  ) => Effect.Effect<readonly ScheduledJobRecord[], OperationalStoreError | WriterFencedError>;
   /**
    * Who a workspace shares its part of the server with. A paid workspace has a part of its own. All
    * the Free workspaces one person founded have one together, because nothing limits how many of
@@ -755,7 +757,7 @@ export interface OperationalStoreShape {
   readonly reapExpiredFinalAttemptJobs: (
     kind: ScheduledJobKind,
     options?: { readonly limit?: number; readonly leaseMs?: number },
-  ) => Effect.Effect<readonly ScheduledJobRecord[], OperationalStoreError>;
+  ) => Effect.Effect<readonly ScheduledJobRecord[], OperationalStoreError | WriterFencedError>;
   readonly releaseFingerprint: (
     fingerprint: string,
     postId: string,

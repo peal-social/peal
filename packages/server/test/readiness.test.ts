@@ -49,6 +49,7 @@ import {
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
 
@@ -669,7 +670,7 @@ describe.skipIf(!postgresUrl)("PostgreSQL live readiness (/readyz) integration",
           databaseUrl: Option.some(redactedUrl),
         });
 
-        const sqlLayer = makePostgresSqlLayer(redactedUrl, 4);
+        const sqlLayer = makePostgresWriterLayer(redactedUrl, 4);
         const fakeHttp = PublicHttpFake(() => ({ body: "{}", status: 200 }));
         const payments = makePaymentProviderMemory();
         const adExec = makeAdExecutorMemory();

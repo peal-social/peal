@@ -49,6 +49,7 @@ export {
 } from "./db/OperationalStore.ts";
 export * from "./db/PlatformStore.ts";
 export * from "./db/schema.ts";
+export * from "./db/WriterFence.ts";
 export * from "./http/BillingRoutes.ts";
 export * from "./http/DomainSync.ts";
 export * from "./http/EnterpriseRoutes.ts";

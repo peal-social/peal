@@ -105,13 +105,9 @@ const tabGridClass = (count: number): string => {
 };
 
 const renderMetricTabInner = <M>(h: Html.H<M>, tab: PealChartMetricTab<M>) => [
+  h.span.class("block truncate txt-compact-xsmall-plus text-ui-fg-subtle").children(tab.label),
   h.span
-    .class("block truncate text-xs text-gray-500 sm:text-sm dark:text-obsidian-400")
-    .children(tab.label),
-  h.span
-    .class(
-      "mt-1 block truncate text-xl leading-tight font-figure tabular-nums text-gray-950 sm:text-3xl dark:text-white",
-    )
+    .class("mt-1 block truncate h1-core tabular-nums text-ui-fg-base sm:txt-figure")
     .children(tab.value),
 ];
 
@@ -128,7 +124,7 @@ const renderMetricTab = <M>(
   if (hidePlot || tab.onSelect === undefined) {
     return h.div
       .key(`metric-tab-${tab.id}`)
-      .class("bg-card px-3 py-4 sm:p-6")
+      .class("bg-ui-bg-base px-4 py-3.5 sm:px-6 sm:py-4")
       .children(...tabInner);
   }
 
@@ -149,10 +145,9 @@ const renderMetricTab = <M>(
     .attrs(buttonAttrs)
     .class(
       cx(
-        "relative flex flex-col bg-card px-3 py-4 sm:p-6 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer",
-        isSelected
-          ? "after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-foreground"
-          : "hover:bg-gray-50 dark:hover:bg-obsidian-800/60",
+        "relative flex cursor-pointer flex-col bg-ui-bg-base px-4 py-3.5 sm:px-6 sm:py-4 text-left transition-fg hover:bg-ui-bg-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        isSelected &&
+          "after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-ui-bg-interactive",
       ),
     )
     .on("click", tab.onSelect)
@@ -407,8 +402,8 @@ const renderChartTabStrip = <M>(
     })
     .class(
       cx(
-        "grid gap-px bg-border",
-        !hidePlot && "border-b border-gray-200 dark:border-obsidian-700",
+        "grid gap-px bg-ui-border-base",
+        !hidePlot && "border-b border-ui-border-base",
         tabGridClass(options.tabs.length),
       ),
     )
@@ -421,12 +416,10 @@ const renderChartHeader = <M>(h: Html.H<M>, context: ChartPlotContext<M>) => {
 
   return h.div.class("flex flex-wrap items-center justify-between gap-3").children(
     h.div
-      .class(
-        "flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-gray-500 dark:text-obsidian-400",
-      )
+      .class("flex flex-wrap items-center gap-x-6 gap-y-2 txt-compact-small text-ui-fg-subtle")
       .children(
         !context.hasTabs &&
-          h.h2.class("text-base text-gray-950 dark:text-white").children(options.title),
+          h.h2.class("txt-compact-small-plus text-ui-fg-subtle").children(options.title),
         h.span
           .class("inline-flex items-center gap-2")
           .children(renderSeriesLegendSwatch(h, context.primaryColor), options.primaryLabel),
@@ -494,7 +487,7 @@ const renderChartSvg = <M>(h: Html.H<M>, context: ChartPlotContext<M>) =>
 
         return h.line
           .key(`grid-${String(value)}`)
-          .class("text-gray-200 dark:text-obsidian-700")
+          .class("text-ui-border-base")
           .attrs({
             stroke: "currentColor",
             "stroke-width": "1",
@@ -532,7 +525,7 @@ const renderChartSvg = <M>(h: Html.H<M>, context: ChartPlotContext<M>) =>
         "vector-effect": "non-scaling-stroke",
       }),
       context.activePrimaryCoord !== undefined &&
-        h.line.class("text-gray-400 dark:text-obsidian-500").attrs({
+        h.line.class("text-ui-border-strong").attrs({
           stroke: "currentColor",
           "stroke-dasharray": "2 2",
           "stroke-width": "1",
@@ -581,8 +574,8 @@ const renderChartHitBand = <M>(
     })
     .class(
       cx(
-        "relative h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-crosshair",
-        isActive ? "bg-gray-950/[0.015] dark:bg-white/[0.025]" : "bg-transparent",
+        "relative h-full cursor-crosshair focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        isActive ? "bg-ui-bg-subtle/60" : "bg-transparent",
       ),
     )
     .on("pointerenter", ({ pointerType }) =>
@@ -627,7 +620,7 @@ const renderSeriesPointDot = <M>(
       `left:${((dotCoord.x / width) * 100).toFixed(2)}%;top:${((dotCoord.y / height) * PLOT_HEIGHT_PX).toFixed(1)}px;background-color:${color};`,
     )
     .class(
-      "pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white shadow-xs dark:ring-obsidian-950",
+      "pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-ui-bg-base shadow-xs",
     );
 };
 
@@ -639,12 +632,12 @@ const renderActiveTooltip = <M>(h: Html.H<M>, context: ChartPlotContext<M>) => {
   return h.div
     .attrs({ "aria-hidden": "true", style: context.tooltipStyle })
     .class(
-      "pointer-events-none absolute z-10 min-w-28 whitespace-nowrap rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] leading-snug shadow-md dark:border-obsidian-700 dark:bg-obsidian-900 dark:shadow-black/50",
+      "pointer-events-none absolute z-10 min-w-28 whitespace-nowrap rounded-lg bg-ui-bg-base px-2.5 py-1.5 txt-compact-xsmall text-ui-fg-base shadow-elevation-tooltip",
     )
     .children(
-      h.p.class("font-medium text-gray-900 dark:text-white").children(context.activePoint.label),
+      h.p.class("font-medium text-ui-fg-base").children(context.activePoint.label),
       h.p
-        .class("inline-flex items-center gap-1.5 tabular-nums text-muted-foreground")
+        .class("inline-flex items-center gap-1.5 tabular-nums text-ui-fg-subtle")
         .children(
           h.span
             .attr("style", `background-color:${context.primaryColor}`)
@@ -654,7 +647,7 @@ const renderActiveTooltip = <M>(h: Html.H<M>, context: ChartPlotContext<M>) => {
       context.hasSecondary &&
         context.options.secondaryLabel !== undefined &&
         h.p
-          .class("flex items-center gap-1.5 tabular-nums text-muted-foreground")
+          .class("flex items-center gap-1.5 tabular-nums text-ui-fg-subtle")
           .children(
             h.span
               .attr("style", `background-color:${context.secondaryColor}`)
@@ -724,7 +717,7 @@ const renderChartPlot = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>, hasT
     ? (context.activeSecondaryCoord ?? context.singleSecondaryCoord)
     : undefined;
 
-  return h.div.class("p-6").children(
+  return h.div.class("px-6 pt-4 pb-6").children(
     renderChartHeader(h, context),
     h.div.class("relative mt-6 w-full pl-14").children(
       h.div.class("relative w-full").children(
@@ -737,7 +730,7 @@ const renderChartPlot = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>, hasT
               style: `top:${((context.yOf(value) / context.height) * PLOT_HEIGHT_PX).toFixed(1)}px`,
             })
             .class(
-              "pointer-events-none absolute -left-14 w-12 -translate-y-1/2 text-right text-[11px] leading-none tabular-nums text-muted-foreground",
+              "pointer-events-none absolute -left-14 w-12 -translate-y-1/2 text-right txt-compact-xsmall tabular-nums text-ui-fg-muted",
             )
             .children(context.formatter(value)),
         ),
@@ -752,7 +745,7 @@ const renderChartPlot = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>, hasT
         ),
         renderActiveTooltip(h, context),
         h.div
-          .class("relative mt-3 h-4 text-[11px] tabular-nums text-muted-foreground")
+          .class("relative mt-3 h-5 txt-compact-xsmall tabular-nums text-ui-fg-muted")
           .children(
             context.axisLabels.map((tick, position) => renderXAxisTick(h, context, tick, position)),
           ),
@@ -776,10 +769,7 @@ export const pealAreaChart = <M>(h: Html.H<M>, options: PealAreaChartOptions<M>)
 
   return h.section
     .class(
-      cx(
-        "overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-obsidian-700 dark:bg-obsidian-900",
-        options.className,
-      ),
+      cx("overflow-hidden rounded-lg bg-ui-bg-base shadow-elevation-card-rest", options.className),
     )
     .children(
       renderChartTabStrip(h, options, { allTabsInteractive, hidePlot }),

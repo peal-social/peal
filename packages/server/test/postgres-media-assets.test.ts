@@ -9,8 +9,8 @@ import { OperationalStore, OperationalStorePostgres } from "../src/db/Operationa
 import { ensureOperationalTables } from "../src/db/OperationalStoreDdl.ts";
 import { PlatformStore, PlatformStoreLive } from "../src/db/PlatformStore.ts";
 import { ensurePlatformTables } from "../src/db/PlatformStoreDdl.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { ownDatabase } from "./support/postgres-database.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const withSqlSpans = <A, E, R>(effect: Effect.Effect<A, E, R>) => {
   const spans: Tracer.NativeSpan[] = [];
@@ -34,7 +34,7 @@ const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
 const withStores = <A, E>(
   effect: Effect.Effect<A, E, OperationalStore | PlatformStore | SqlClient>,
 ): Promise<A> => {
-  const sqlLayer = makePostgresSqlLayer(Redacted.make(postgresUrl ?? ""), 4);
+  const sqlLayer = makePostgresWriterLayer(Redacted.make(postgresUrl ?? ""), 4);
 
   return Effect.runPromise(
     effect.pipe(
@@ -188,7 +188,7 @@ describe.skipIf(postgresUrl === undefined || postgresUrl.length === 0)(
       await Effect.runPromise(
         Effect.gen(function* () {
           const databaseUrl = yield* ownDatabase;
-          const sqlLayer = makePostgresSqlLayer(Redacted.make(databaseUrl), 4);
+          const sqlLayer = makePostgresWriterLayer(Redacted.make(databaseUrl), 4);
           const layer = OperationalStorePostgres.pipe(Layer.provideMerge(sqlLayer));
 
           yield* Effect.gen(function* () {

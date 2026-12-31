@@ -51,7 +51,7 @@ export const sectionNotice = (
             children: [
               h.p
                 .attr("role", "status")
-                .class("text-sm text-gray-500 dark:text-obsidian-400")
+                .class("txt-small text-ui-fg-subtle")
                 .children(`Loading ${subject}…`),
             ],
           }),

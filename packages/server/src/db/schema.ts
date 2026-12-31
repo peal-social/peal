@@ -1,6 +1,8 @@
+import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  check,
   integer,
   pgTable,
   primaryKey,
@@ -245,6 +247,17 @@ export const pealJobTurns = pgTable(
     workspaceId: text("workspace_id").notNull(),
   },
   (table) => [primaryKey({ columns: [table.kind, table.workspaceId] })],
+);
+
+/** Which server may write: the one that started last holds the current generation (`WriterFence`). */
+export const pealWriter = pgTable(
+  "peal_writer",
+  {
+    generation: bigint("generation", { mode: "number" }).notNull(),
+    id: integer("id").primaryKey(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [check("peal_writer_id_check", sql`${table.id} = 1`)],
 );
 
 /** GDPR Art. 21 server-side product analytics opt-outs keyed by user or workspace subject ID. */
@@ -533,4 +546,5 @@ export const pealSchema = {
   pealWebhookEndpoints,
   pealWorkspaceBilling,
   pealWorkspaceMemberships,
+  pealWriter,
 };

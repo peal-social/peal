@@ -690,11 +690,11 @@ describe("@peal/ui pealModal, pealTabs, PealField, pealMeter, pealEmptyState, an
         assert.include(html, 'aria-describedby="post-copy-error"');
         assert.include(html, 'id="post-copy-error"');
 
-        // Disabled input must not simultaneously carry enabled `bg-white` and disabled `bg-gray-50`
+        // Disabled input must not simultaneously carry enabled `bg-ui-bg-field` and disabled `bg-ui-bg-disabled`
         const slugMatch = /<input[^>]*id="ws-slug"[^>]*>/u.exec(html);
         assert.isNotNull(slugMatch);
-        assert.include(slugMatch[0], "bg-gray-50");
-        assert.notInclude(slugMatch[0], "bg-white");
+        assert.include(slugMatch[0], "bg-ui-bg-disabled");
+        assert.notInclude(slugMatch[0], "bg-ui-bg-field");
       }),
   );
 
@@ -733,9 +733,9 @@ describe("@peal/ui pealModal, pealTabs, PealField, pealMeter, pealEmptyState, an
 
         assert.isDefined(exactPart);
         assert.isDefined(overPart);
-        assert.include(exactPart, "bg-amber-500");
-        assert.notInclude(exactPart, "bg-red-500");
-        assert.include(overPart, "bg-red-500");
+        assert.include(exactPart, "bg-ui-tag-orange-icon");
+        assert.notInclude(exactPart, "bg-ui-tag-red-icon");
+        assert.include(overPart, "bg-ui-tag-red-icon");
       }),
   );
 
@@ -1624,13 +1624,13 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
         // pealCopyButton announces copied status in a sibling live region
         assert.include(html, "Copied to clipboard");
 
-        // pealCodeBlock is keyboard focusable for horizontal scrolling
+        // pealCodeBlock wraps, so there is nothing to scroll and no stop for the keyboard
         const preEl = /<pre[^>]*>/u.exec(html);
         assert.isNotNull(preEl);
-        assert.include(preEl[0], 'tabindex="0"');
+        assert.notInclude(preEl[0], "tabindex");
 
-        // The yellow badge uses a theme token
-        assert.include(html, "bg-peal-yellow-100");
+        // The yellow badge uses a semantic tag token
+        assert.include(html, "bg-ui-tag-orange-bg");
       }),
   );
 
@@ -1737,7 +1737,7 @@ describe("@peal/ui wave 1 accessibility and responsive regressions", () => {
           .toBeAbsent();
         yield* play
           .expect(HtmlLocator.role("button", { name: "2 connection alerts" }))
-          .toHaveCount(3);
+          .toHaveCount(1);
 
         yield* play.click(HtmlLocator.role("button", { name: "Close navigation" }));
         assert.isFalse(play.root.model()?.mobileOpen);

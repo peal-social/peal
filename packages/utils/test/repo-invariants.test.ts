@@ -608,6 +608,9 @@ describe("code quality, UI, and HTML safety invariants", () => {
       ...serverConfigSource.matchAll(
         /(?:Config\.(?:String|Boolean|Int|Redacted)|optionalNonEmpty(?:String|Redacted))\("(?<name>[A-Z0-9_]+)"\)/gu
       ),
+      ...serverConfigSource.matchAll(
+        /Config\.schema\([^,]+,\s*"(?<name>[A-Z0-9_]+)"\)/gu
+      ),
     ]
       .flatMap((match) => {
         const name = match.groups?.["name"];

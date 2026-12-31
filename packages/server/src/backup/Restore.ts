@@ -294,6 +294,7 @@ const restoreDecryptedIntoEmptyDb = (input: {
         "--single-transaction",
         "--no-owner",
         "--no-privileges",
+        "--schema=public",
         ...connFlags,
         input.dumpPath,
       ],

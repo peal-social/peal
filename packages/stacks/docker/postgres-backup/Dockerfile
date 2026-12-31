@@ -9,6 +9,8 @@ RUN bun build packages/server/src/backup/main.ts --target=bun --compile --outfil
 
 FROM ${POSTGRES_IMAGE}
 COPY --from=program --chmod=0755 /tmp/peal-backup /usr/local/bin/peal-backup
+# The PostgreSQL image has none of the certificate authorities that `sslmode=verify-full` checks against.
+COPY --from=program /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 RUN install -d -o postgres -g postgres -m 0700 /work
 ENV PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/postgresql/18/bin"
 USER postgres

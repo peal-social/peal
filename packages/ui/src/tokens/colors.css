@@ -1,36 +1,257 @@
-/* Peal calm minimalist semantic tokens (effectcn + shadcn neutral zinc foundation + Peal facets) */
+/*
+ * Peal semantic design tokens.
+ *
+ * Peal brand facets (Peal Blue, Lavender, Yellow) are used sparingly for focus,
+ * active states, interactive accents, and data series.
+ */
 :root {
   --font-sans:
     "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
     system-ui, sans-serif;
   --font-mono:
-    "Geist Mono Variable", "Geist Mono", "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    "Geist Mono Variable", "Geist Mono", "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas,
+    monospace;
 
-  /* Calm neutral surfaces */
-  --shell-frame: #e5e5e5;
-  --background: #ffffff;
-  --foreground: #09090b;
-  --sidebar: #f5f5f5;
-  --card: #ffffff;
-  --muted: #f4f4f5;
-  --muted-foreground: #64646c;
-  --accent: #f4f4f5;
-  --accent-foreground: #18181b;
-  --border: #e4e4e7;
-  --input: #e4e4e7;
-  --ring: #18181b;
-  --primary: #18181b;
-  --primary-foreground: #fafafa;
+  /* Surface tokens (light mode) */
+  --bg-base: #ffffff;
+  --bg-base-hover: #f4f4f5;
+  --bg-base-pressed: #e4e4e7;
+  --bg-subtle: #fafafa;
+  --bg-subtle-hover: #f4f4f5;
+  --bg-subtle-pressed: #e4e4e7;
+  --bg-component: #fafafa;
+  --bg-component-hover: #f4f4f5;
+  --bg-component-pressed: #e4e4e7;
+  --bg-field: #fafafa;
+  --bg-field-hover: #f4f4f5;
+  --bg-field-component: #ffffff;
+  --bg-field-component-hover: #fafafa;
+  --bg-switch-off: #e4e4e7;
+  --bg-switch-off-hover: #d4d4d8;
+  --bg-interactive: #415eee;
+  --bg-highlight: #eef1fe;
+  --bg-highlight-hover: #dbe2fd;
+  --bg-disabled: #f4f4f5;
+  --bg-overlay: rgb(24 24 27 / 0.4);
 
-  /* Semantic surface & status tokens (single source of truth across light & dark themes) */
-  --surface-subtle: #fafafa;
-  --surface-elevated: #ffffff;
+  /* Foreground tokens (light mode; muted tuned for >= 4.5:1 AA on #fafafa) */
+  --fg-base: #18181b;
+  --fg-subtle: #52525b;
+  --fg-muted: #66666e;
+  --fg-disabled: #a1a1aa;
+  --fg-on-color: #ffffff;
+  --fg-on-inverted: #ffffff;
+  --fg-interactive: #2840bd;
+  --fg-interactive-hover: #1e339e;
+  --fg-error: #e11d48;
+
+  /* Border tokens (light mode) */
+  --border-base: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --border-interactive: #415eee;
+  --border-error: #e11d48;
+  --border-danger: #be123c;
+  --border-transparent: rgb(255 255 255 / 0);
+  --border-menu-top: #e4e4e7;
+  --border-menu-bot: #ffffff;
+
+  /* Button surfaces (light mode) */
+  --button-inverted: #27272a;
+  --button-inverted-hover: #3f3f46;
+  --button-inverted-pressed: #52525b;
+  --button-neutral: #ffffff;
+  --button-neutral-hover: #f4f4f5;
+  --button-neutral-pressed: #e4e4e7;
+  --button-transparent: rgb(255 255 255 / 0);
+  --button-transparent-hover: #f4f4f5;
+  --button-transparent-pressed: #e4e4e7;
+  --button-danger: #e11d48;
+  --button-danger-hover: #be123c;
+  --button-danger-pressed: #9f1239;
+
+  /* Contrast surfaces (dark code blocks, command bars, inverted pills) */
+  --contrast-bg-base: #18181b;
+  --contrast-bg-base-hover: #27272a;
+  --contrast-bg-base-pressed: #3f3f46;
+  --contrast-bg-subtle: #27272a;
+  --contrast-fg-primary: rgb(255 255 255 / 0.88);
+  --contrast-fg-secondary: rgb(255 255 255 / 0.56);
+  --contrast-border-base: rgb(255 255 255 / 0.15);
+  --contrast-border-top: #18181b;
+  --contrast-border-bot: rgb(255 255 255 / 0.1);
+
+  /* Alpha tokens */
+  --alpha-250: rgb(24 24 27 / 0.1);
+  --alpha-400: rgb(24 24 27 / 0.24);
+
+  /* Tag / badge / status tokens (light mode; blue/purple aligned to Peal brand) */
+  --tag-neutral-bg: #f4f4f5;
+  --tag-neutral-bg-hover: #e4e4e7;
+  --tag-neutral-text: #52525b;
+  --tag-neutral-icon: #a1a1aa;
+  --tag-neutral-border: #e4e4e7;
+
+  --tag-blue-bg: #eef1fe;
+  --tag-blue-bg-hover: #dbe2fd;
+  --tag-blue-text: #2840bd;
+  --tag-blue-icon: #415eee;
+  --tag-blue-border: #c3cffc;
+
+  --tag-green-bg: #d1fae5;
+  --tag-green-bg-hover: #a7f3d0;
+  --tag-green-text: #065f46;
+  --tag-green-icon: #10b981;
+  --tag-green-border: #a7f3d0;
+
+  --tag-orange-bg: #ffedd5;
+  --tag-orange-bg-hover: #fed7aa;
+  --tag-orange-text: #9a3412;
+  --tag-orange-icon: #f97316;
+  --tag-orange-border: #fed7aa;
+
+  --tag-red-bg: #ffe4e6;
+  --tag-red-bg-hover: #fecdd3;
+  --tag-red-text: #9f1239;
+  --tag-red-icon: #f43f5e;
+  --tag-red-border: #fecdd3;
+
+  --tag-purple-bg: #f5f2ff;
+  --tag-purple-bg-hover: #e8e1ff;
+  --tag-purple-text: #5b21b6;
+  --tag-purple-icon: #9278f5;
+  --tag-purple-border: #dcd2ff;
+
+  /* Elevation, button, border, and switch shadows (light mode) */
+  --elevation-card-rest:
+    0px 0px 0px 1px rgb(0 0 0 / 0.08),
+    0px 1px 2px -1px rgb(0 0 0 / 0.08),
+    0px 2px 4px 0px rgb(0 0 0 / 0.04);
+  --elevation-card-hover:
+    0px 0px 0px 1px rgb(0 0 0 / 0.08),
+    0px 1px 2px -1px rgb(0 0 0 / 0.08),
+    0px 2px 8px 0px rgb(0 0 0 / 0.1);
+  --elevation-tooltip:
+    0px 0px 0px 1px rgb(0 0 0 / 0.08),
+    0px 2px 4px 0px rgb(0 0 0 / 0.08),
+    0px 4px 8px 0px rgb(0 0 0 / 0.08);
+  --elevation-flyout:
+    0px 0px 0px 1px rgb(0 0 0 / 0.08),
+    0px 4px 8px 0px rgb(0 0 0 / 0.08),
+    0px 8px 16px 0px rgb(0 0 0 / 0.08);
+  --elevation-modal:
+    0px 0px 0px 1px #ffffff inset,
+    0px 0px 0px 1.5px rgb(228 228 231 / 0.6) inset,
+    0px 0px 0px 1px rgb(0 0 0 / 0.08),
+    0px 8px 16px 0px rgb(0 0 0 / 0.08),
+    0px 16px 32px 0px rgb(0 0 0 / 0.08);
+  --elevation-code-block:
+    0px 0px 0px 1px #18181b inset,
+    0px 0px 0px 1.5px rgb(255 255 255 / 0.2) inset;
+  --elevation-commandbar:
+    0px 0px 0px 0.75px #27272a inset,
+    0px 0px 0px 1.25px rgb(255 255 255 / 0.3) inset,
+    0px 8px 16px 0px rgb(0 0 0 / 0.08),
+    0px 16px 32px 0px rgb(0 0 0 / 0.08);
+
+  --buttons-neutral:
+    0px 1px 2px 0px rgb(0 0 0 / 0.12),
+    0px 0px 0px 1px rgb(0 0 0 / 0.08);
+  --buttons-neutral-focus:
+    0px 1px 2px 0px rgb(0 0 0 / 0.12),
+    0px 0px 0px 1px rgb(0 0 0 / 0.08),
+    0px 0px 0px 2px #ffffff,
+    0px 0px 0px 4px rgb(65 94 238 / 0.55);
+  --buttons-inverted:
+    0px 0.75px 0px 0px rgb(255 255 255 / 0.2) inset,
+    0px 1px 2px 0px rgb(0 0 0 / 0.4),
+    0px 0px 0px 1px #18181b;
+  --buttons-inverted-focus:
+    0px 0.75px 0px 0px rgb(255 255 255 / 0.2) inset,
+    0px 1px 2px 0px rgb(0 0 0 / 0.4),
+    0px 0px 0px 1px #18181b,
+    0px 0px 0px 2px #ffffff,
+    0px 0px 0px 4px rgb(65 94 238 / 0.55);
+  --buttons-danger:
+    0px 0.75px 0px 0px rgb(255 255 255 / 0.2) inset,
+    0px 1px 2px 0px rgb(190 18 60 / 0.4),
+    0px 0px 0px 1px #be123c;
+  --buttons-danger-focus:
+    0px 0.75px 0px 0px rgb(255 255 255 / 0.2) inset,
+    0px 1px 2px 0px rgb(190 18 60 / 0.4),
+    0px 0px 0px 1px #be123c,
+    0px 0px 0px 2px #ffffff,
+    0px 0px 0px 4px rgb(65 94 238 / 0.55);
+
+  --borders-base:
+    0px 1px 2px 0px rgb(0 0 0 / 0.12),
+    0px 0px 0px 1px rgb(0 0 0 / 0.08);
+  --borders-focus:
+    0px 0px 0px 1px #ffffff,
+    0px 0px 0px 3px rgb(65 94 238 / 0.55);
+  --borders-error:
+    0px 0px 0px 1px #e11d48,
+    0px 0px 0px 3px rgb(225 29 72 / 0.15);
+  --borders-interactive-with-shadow:
+    0px 1px 2px 0px rgb(40 64 189 / 0.45),
+    0px 0px 0px 1px #415eee;
+  --borders-interactive-with-active:
+    0px 0px 0px 4px rgb(65 94 238 / 0.18),
+    0px 0px 0px 1px #415eee;
+  --borders-interactive-with-focus:
+    0px 1px 2px 0px rgb(40 64 189 / 0.45),
+    0px 0px 0px 1px #415eee,
+    0px 0px 0px 2px #ffffff,
+    0px 0px 0px 4px rgb(65 94 238 / 0.55);
+
+  --details-contrast-on-bg-interactive: 0px 1px 2px 0px rgb(40 64 189 / 0.6);
+  --details-switch-handle:
+    0px 0px 2px 1px #ffffff inset,
+    0px 1px 0px 0px #ffffff inset,
+    0px 0px 0px 0.5px rgb(0 0 0 / 0.02),
+    0px 5px 4px 0px rgb(0 0 0 / 0.02),
+    0px 3px 3px 0px rgb(0 0 0 / 0.04),
+    0px 1px 2px 0px rgb(0 0 0 / 0.12),
+    0px 0px 1px 0px rgb(0 0 0 / 0.08);
+  --details-switch-background:
+    0px 1px 1px 0px rgb(0 0 0 / 0.04) inset,
+    0px 2px 4px 0px rgb(0 0 0 / 0.04) inset,
+    0px 0px 0px 0.75px rgb(0 0 0 / 0.06) inset,
+    0px 0px 8px 0px rgb(0 0 0 / 0.02) inset,
+    0px 2px 4px 0px rgb(0 0 0 / 0.04);
+  --details-switch-background-focus:
+    0px 0px 0px 1px #ffffff,
+    0px 0px 0px 3px rgb(65 94 238 / 0.55),
+    0px 1px 1px 0px rgb(0 0 0 / 0.04) inset,
+    0px 2px 4px 0px rgb(0 0 0 / 0.04) inset,
+    0px 0px 0px 0.75px rgb(0 0 0 / 0.06) inset,
+    0px 0px 8px 0px rgb(0 0 0 / 0.02) inset,
+    0px 2px 4px 0px rgb(0 0 0 / 0.04);
+
+  /* Shared semantic aliases (used across @peal/site and @peal/app) */
+  --shell-frame: var(--bg-subtle);
+  --background: var(--bg-base);
+  --foreground: var(--fg-base);
+  --sidebar: var(--bg-subtle);
+  --card: var(--bg-base);
+  --muted: var(--bg-base-hover);
+  --muted-foreground: var(--fg-muted);
+  --accent: var(--bg-base-hover);
+  --accent-foreground: var(--fg-base);
+  --border: var(--border-base);
+  --input: var(--border-base);
+  --ring: var(--border-interactive);
+  --primary: var(--button-inverted);
+  --primary-foreground: var(--fg-on-inverted);
+
+  /* Semantic surface & status tokens */
+  --surface-subtle: var(--bg-subtle);
+  --surface-elevated: var(--bg-base);
   --status-success: #059669;
   --status-success-surface: #ecfdf5;
   --status-warning: #d97706;
   --status-warning-surface: #fffbeb;
-  --status-danger: #dc2626;
-  --status-danger-surface: #fef2f2;
+  --status-danger: #e11d48;
+  --status-danger-surface: #fff1f2;
 
   /* Peal brand facets (used selectively for focus, active series, and semantic status) */
   --peal-blue-50: #eef1fe;
@@ -64,28 +285,265 @@
 
 .dark {
   color-scheme: dark;
-  --shell-frame: #09090b;
-  --background: #141418;
-  --foreground: #fafafa;
-  --sidebar: #101013;
-  --card: #18181d;
-  --muted: #202026;
-  --muted-foreground: #a1a1aa;
-  --accent: #27272a;
-  --accent-foreground: #fafafa;
-  --border: #27272e;
-  --input: #27272e;
-  --ring: #d4d4d8;
-  --primary: #fafafa;
-  --primary-foreground: #09090b;
-  --surface-subtle: #18181b;
-  --surface-elevated: #1c1c21;
+
+  /* Surface tokens (dark mode) */
+  --bg-base: #212124;
+  --bg-base-hover: #27272a;
+  --bg-base-pressed: #3f3f46;
+  --bg-subtle: #18181b;
+  --bg-subtle-hover: #212124;
+  --bg-subtle-pressed: #27272a;
+  --bg-component: #27272a;
+  --bg-component-hover: rgb(255 255 255 / 0.1);
+  --bg-component-pressed: rgb(255 255 255 / 0.16);
+  --bg-field: rgb(255 255 255 / 0.04);
+  --bg-field-hover: rgb(255 255 255 / 0.08);
+  --bg-field-component: #212124;
+  --bg-field-component-hover: #27272a;
+  --bg-switch-off: #3f3f46;
+  --bg-switch-off-hover: #52525b;
+  --bg-interactive: #6c83f3;
+  --bg-highlight: rgb(65 94 238 / 0.2);
+  --bg-highlight-hover: rgb(65 94 238 / 0.28);
+  --bg-disabled: #27272a;
+  --bg-overlay: rgb(24 24 27 / 0.72);
+
+  /* Foreground tokens (dark mode; muted tuned for >= 4.5:1 AA on #212124) */
+  --fg-base: #f4f4f5;
+  --fg-subtle: #a1a1aa;
+  --fg-muted: #93939d;
+  --fg-disabled: #52525b;
+  --fg-on-color: #ffffff;
+  --fg-on-inverted: #18181b;
+  --fg-interactive: #8aa0f8;
+  --fg-interactive-hover: #b4c2fb;
+  --fg-error: #fb7185;
+
+  /* Border tokens (dark mode) */
+  --border-base: rgb(255 255 255 / 0.08);
+  --border-strong: rgb(255 255 255 / 0.16);
+  --border-interactive: #6c83f3;
+  --border-error: #fb7185;
+  --border-danger: #be123c;
+  --border-transparent: rgb(255 255 255 / 0);
+  --border-menu-top: #212124;
+  --border-menu-bot: rgb(255 255 255 / 0.08);
+
+  /* Button surfaces (dark mode; inverted hover and pressed kept dark enough for >= 4.5:1 text) */
+  --button-inverted: #52525b;
+  --button-inverted-hover: #62626b;
+  --button-inverted-pressed: #6b6b75;
+  --button-neutral: rgb(255 255 255 / 0.04);
+  --button-neutral-hover: rgb(255 255 255 / 0.08);
+  --button-neutral-pressed: rgb(255 255 255 / 0.12);
+  --button-transparent: rgb(255 255 255 / 0);
+  --button-transparent-hover: rgb(255 255 255 / 0.08);
+  --button-transparent-pressed: rgb(255 255 255 / 0.12);
+  --button-danger: #9f1239;
+  --button-danger-hover: #be123c;
+  --button-danger-pressed: #e11d48;
+
+  /* Contrast surfaces (dark mode) */
+  --contrast-bg-base: #27272a;
+  --contrast-bg-base-hover: #3f3f46;
+  --contrast-bg-base-pressed: #52525b;
+  --contrast-bg-subtle: rgb(255 255 255 / 0.04);
+  --contrast-fg-primary: rgb(255 255 255 / 0.88);
+  --contrast-fg-secondary: rgb(255 255 255 / 0.56);
+  --contrast-border-base: rgb(255 255 255 / 0.16);
+  --contrast-border-top: #212124;
+  --contrast-border-bot: rgb(255 255 255 / 0.08);
+
+  /* Alpha tokens (dark mode) */
+  --alpha-250: rgb(255 255 255 / 0.1);
+  --alpha-400: rgb(255 255 255 / 0.24);
+
+  /* Tag / badge / status tokens (dark mode) */
+  --tag-neutral-bg: rgb(255 255 255 / 0.08);
+  --tag-neutral-bg-hover: rgb(255 255 255 / 0.12);
+  --tag-neutral-text: #d4d4d8;
+  --tag-neutral-icon: #71717a;
+  --tag-neutral-border: rgb(255 255 255 / 0.06);
+
+  --tag-blue-bg: rgb(65 94 238 / 0.22);
+  --tag-blue-bg-hover: rgb(65 94 238 / 0.32);
+  --tag-blue-text: #c3cffc;
+  --tag-blue-icon: #6c83f3;
+  --tag-blue-border: rgb(108 131 243 / 0.32);
+
+  --tag-green-bg: #022c22;
+  --tag-green-bg-hover: #064e3b;
+  --tag-green-text: #34d399;
+  --tag-green-icon: #10b981;
+  --tag-green-border: #064e3b;
+
+  --tag-orange-bg: #431407;
+  --tag-orange-bg-hover: #7c2d12;
+  --tag-orange-text: #fdba74;
+  --tag-orange-icon: #fb923c;
+  --tag-orange-border: #7c2d12;
+
+  --tag-red-bg: #4c0519;
+  --tag-red-bg-hover: #881337;
+  --tag-red-text: #fda4af;
+  --tag-red-icon: #fb7185;
+  --tag-red-border: #881337;
+
+  --tag-purple-bg: rgb(146 120 245 / 0.2);
+  --tag-purple-bg-hover: rgb(146 120 245 / 0.3);
+  --tag-purple-text: #dcd2ff;
+  --tag-purple-icon: #b9a6ff;
+  --tag-purple-border: rgb(185 166 255 / 0.32);
+
+  /* Elevation, button, border, and switch shadows (dark mode) */
+  --elevation-card-rest:
+    0px -1px 0px 0px rgb(255 255 255 / 0.06),
+    0px 0px 0px 1px rgb(255 255 255 / 0.06),
+    0px 0px 0px 1px #27272a,
+    0px 1px 2px 0px rgb(0 0 0 / 0.32),
+    0px 2px 4px 0px rgb(0 0 0 / 0.32);
+  --elevation-card-hover:
+    0px -1px 0px 0px rgb(255 255 255 / 0.06),
+    0px 0px 0px 1px rgb(255 255 255 / 0.06),
+    0px 0px 0px 1px #27272a,
+    0px 1px 4px 0px rgb(0 0 0 / 0.48),
+    0px 2px 8px 0px rgb(0 0 0 / 0.48);
+  --elevation-tooltip:
+    0px -1px 0px 0px rgb(255 255 255 / 0.04),
+    0px 2px 4px 0px rgb(0 0 0 / 0.32),
+    0px 0px 0px 1px rgb(255 255 255 / 0.1),
+    0px 4px 8px 0px rgb(0 0 0 / 0.32);
+  --elevation-flyout:
+    0px -1px 0px 0px rgb(255 255 255 / 0.04),
+    0px 0px 0px 1px rgb(255 255 255 / 0.1),
+    0px 4px 8px 0px rgb(0 0 0 / 0.32),
+    0px 8px 16px 0px rgb(0 0 0 / 0.32);
+  --elevation-modal:
+    0px 0px 0px 1px #18181b inset,
+    0px 0px 0px 1.5px rgb(255 255 255 / 0.06) inset,
+    0px -1px 0px 0px rgb(255 255 255 / 0.04),
+    0px 0px 0px 1px rgb(255 255 255 / 0.1),
+    0px 4px 8px 0px rgb(0 0 0 / 0.32),
+    0px 8px 16px 0px rgb(0 0 0 / 0.32);
+  --elevation-code-block:
+    0px -1px 0px 0px rgb(255 255 255 / 0.06),
+    0px 0px 0px 1px rgb(255 255 255 / 0.06),
+    0px 0px 0px 1px #27272a,
+    0px 1px 2px 0px rgb(0 0 0 / 0.32),
+    0px 2px 4px 0px rgb(0 0 0 / 0.32);
+  --elevation-commandbar:
+    0px 0px 0px 0.75px #18181b inset,
+    0px 0px 0px 1.25px rgb(255 255 255 / 0.1) inset,
+    0px 4px 8px 0px rgb(0 0 0 / 0.32),
+    0px 8px 16px 0px rgb(0 0 0 / 0.32);
+
+  --buttons-neutral:
+    0px -1px 0px 0px rgb(255 255 255 / 0.06),
+    0px 0px 0px 1px rgb(255 255 255 / 0.06),
+    0px 0px 0px 1px #27272a,
+    0px 0px 1px 1.5px rgb(0 0 0 / 0.24),
+    0px 2px 2px 0px rgb(0 0 0 / 0.24);
+  --buttons-neutral-focus:
+    0px -1px 0px 0px rgb(255 255 255 / 0.06),
+    0px 0px 0px 1px rgb(255 255 255 / 0.06),
+    0px 0px 0px 1px #27272a,
+    0px 0px 0px 2px #18181b,
+    0px 0px 0px 4px rgb(108 131 243 / 0.8);
+  --buttons-inverted:
+    0px -1px 0px 0px rgb(255 255 255 / 0.12),
+    0px 0px 0px 1px rgb(255 255 255 / 0.1),
+    0px 0px 0px 1px #52525b,
+    0px 0px 1px 1.5px rgb(0 0 0 / 0.24),
+    0px 2px 2px 0px rgb(0 0 0 / 0.24);
+  --buttons-inverted-focus:
+    0px -1px 0px 0px rgb(255 255 255 / 0.12),
+    0px 0px 0px 1px rgb(255 255 255 / 0.12),
+    0px 0px 0px 1px #52525b,
+    0px 0px 0px 2px #18181b,
+    0px 0px 0px 4px rgb(108 131 243 / 0.8);
+  --buttons-danger:
+    0px -1px 0px 0px rgb(255 255 255 / 0.16),
+    0px 0px 0px 1px rgb(255 255 255 / 0.12),
+    0px 0px 0px 1px #9f1239,
+    0px 0px 1px 1.5px rgb(0 0 0 / 0.24),
+    0px 2px 2px 0px rgb(0 0 0 / 0.24);
+  --buttons-danger-focus:
+    0px -1px 0px 0px rgb(255 255 255 / 0.16),
+    0px 0px 0px 1px rgb(255 255 255 / 0.12),
+    0px 0px 0px 1px #9f1239,
+    0px 0px 0px 2px #18181b,
+    0px 0px 0px 4px rgb(108 131 243 / 0.8);
+
+  --borders-base:
+    0px -1px 0px 0px rgb(255 255 255 / 0.06),
+    0px 0px 0px 1px rgb(255 255 255 / 0.06),
+    0px 0px 0px 1px #27272a,
+    0px 0px 1px 1.5px rgb(0 0 0 / 0.24),
+    0px 2px 2px 0px rgb(0 0 0 / 0.24);
+  --borders-focus:
+    0px 0px 0px 1px #18181b,
+    0px 0px 0px 3px rgb(108 131 243 / 0.8);
+  --borders-error:
+    0px 0px 0px 1px #f43f5e,
+    0px 0px 0px 3px rgb(225 29 72 / 0.25);
+  --borders-interactive-with-shadow:
+    0px -1px 2px 0px rgb(195 207 252 / 0.45),
+    0px 0px 0px 1px #6c83f3;
+  --borders-interactive-with-active:
+    0px 0px 0px 1px #6c83f3,
+    0px 0px 0px 4px rgb(65 94 238 / 0.28);
+  --borders-interactive-with-focus:
+    0px -1px 2px 0px rgb(195 207 252 / 0.45),
+    0px 0px 0px 1px #6c83f3,
+    0px 0px 0px 2px #18181b,
+    0px 0px 0px 4px rgb(108 131 243 / 0.8);
+
+  --details-contrast-on-bg-interactive: 0px 1px 2px 0px rgb(12 20 61 / 0.6);
+  --details-switch-handle:
+    0px 0px 2px 1px #ffffff inset,
+    0px 1px 0px 0px #ffffff inset,
+    0px 0px 0px 0.5px rgb(0 0 0 / 0.16),
+    0px 5px 4px 0px rgb(0 0 0 / 0.1),
+    0px 3px 3px 0px rgb(0 0 0 / 0.1),
+    0px 1px 2px 0px rgb(0 0 0 / 0.1),
+    0px 0px 1px 0px rgb(0 0 0 / 0.1);
+  --details-switch-background:
+    0px 1px 1px 0px rgb(0 0 0 / 0.1) inset,
+    0px 2px 4px 0px rgb(0 0 0 / 0.1) inset,
+    0px 0px 0px 0.75px rgb(255 255 255 / 0.12) inset,
+    0px 0px 8px 0px rgb(0 0 0 / 0.1) inset;
+  --details-switch-background-focus:
+    0px 0px 0px 1px #18181b,
+    0px 0px 0px 3px rgb(108 131 243 / 0.8),
+    0px 1px 1px 0px rgb(0 0 0 / 0.1) inset,
+    0px 2px 4px 0px rgb(0 0 0 / 0.1) inset,
+    0px 0px 0px 0.75px rgb(255 255 255 / 0.12) inset,
+    0px 0px 8px 0px rgb(0 0 0 / 0.1) inset;
+
+  /* Shared semantic aliases (dark mode) */
+  --shell-frame: var(--bg-subtle);
+  --background: var(--bg-base);
+  --foreground: var(--fg-base);
+  --sidebar: var(--bg-subtle);
+  --card: var(--bg-base);
+  --muted: var(--bg-component);
+  --muted-foreground: var(--fg-subtle);
+  --accent: var(--bg-component);
+  --accent-foreground: var(--fg-base);
+  --border: var(--border-base);
+  --input: var(--border-base);
+  --ring: var(--border-interactive);
+  --primary: var(--fg-base);
+  --primary-foreground: var(--fg-on-inverted);
+
+  --surface-subtle: var(--bg-subtle);
+  --surface-elevated: var(--bg-base);
   --status-success: #34d399;
   --status-success-surface: rgb(6 78 59 / 0.3);
   --status-warning: #fbbf24;
   --status-warning-surface: rgb(120 53 15 / 0.28);
-  --status-danger: #f87171;
-  --status-danger-surface: rgb(127 29 29 / 0.32);
+  --status-danger: #fb7185;
+  --status-danger-surface: rgb(136 19 55 / 0.32);
 }
 
 /* Reset browser UA [popover] box on top-layer toast stacks and menus so utility positioning and shadows apply cleanly */
@@ -115,13 +573,13 @@
   [data-slot="checkbox"]::after {
     content: "";
     position: absolute;
-    inset: -0.75rem;
+    inset: -0.875rem;
   }
 
   [data-slot="filter-chip-remove"]::after {
     content: "";
     position: absolute;
-    inset: -0.5rem -0.5rem -0.5rem 0;
+    inset: -0.875rem -0.5rem;
   }
 
   [data-slot="icon-button"],
@@ -159,10 +617,9 @@
   max-height: calc(100dvh - 1.5rem);
 }
 
-/* From `sm` the dialog hangs 5rem below the top of the window, so its cap leaves that room too. */
 @media (width >= 40rem) {
   [data-viewport-cap~="modal-panel"] {
-    max-height: calc(100dvh - 5.75rem);
+    max-height: calc(100dvh - 5rem);
   }
 }
 
@@ -174,7 +631,6 @@
   max-height: calc(100dvh - 2rem);
 }
 
-/* From `sm` the palette starts 15vh down, so the cap leaves that offset out */
 @media (min-width: 40rem) {
   [data-viewport-cap~="palette-panel"] {
     max-height: calc(85dvh - 1.5rem);
@@ -188,4 +644,13 @@
 
 [data-viewport-cap~="help-popover"] {
   max-width: calc(100vw - 2rem);
+}
+
+[data-viewport-cap~="drawer-panel"] {
+  max-height: calc(100dvh - 1rem);
+}
+
+/* A drawer as wide as the window allows, up to its own max-width class. */
+[data-viewport-cap~="drawer-wide"] {
+  width: calc(100vw - 1rem);
 }

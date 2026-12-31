@@ -17,6 +17,7 @@ import { signStripeWebhookPayload } from "../../src/billing/StripeWebhook.ts";
 import { ServerConfig } from "../../src/config/ServerConfig.ts";
 import type { ScheduledJobRecord } from "../../src/db/OperationalStore.ts";
 import { PlatformStore } from "../../src/db/PlatformStore.ts";
+import type { WriterFencedError } from "../../src/db/WriterFence.ts";
 import { signMetaSignedRequest } from "../../src/http/MetaDataDeletionRoutes.ts";
 import { saveAccountChoice } from "../../src/http/oauth/accountChoice.ts";
 import { runAccountBillingOnce } from "../../src/workers/AccountBillingWorker.ts";
@@ -1758,7 +1759,7 @@ type ServerServices =
 /** A worker cycle, as two servers run it while one replaces the other. */
 const worker = (
   name: PealWorkerName,
-  cycle: Effect.Effect<unknown, never, ServerServices>,
+  cycle: Effect.Effect<unknown, WriterFencedError, ServerServices>,
   setup: Setup,
 ): Operation => ({
   covers: [`worker ${name}`],
@@ -1766,6 +1767,7 @@ const worker = (
   prepare: (server, world) =>
     Effect.gen(function* () {
       const runCycle = cycle.pipe(
+        Effect.orDie,
         Effect.as({ body: "", status: 200 }),
         Effect.provideContext(server.context),
       );
@@ -1785,7 +1787,8 @@ const worker = (
     }),
 });
 
-const withDuePost = all(withWebhook, withAccount(), withPost, (server, world) =>
+/** A workspace with one scheduled post whose publishing job is due. */
+export const withDuePost = all(withWebhook, withAccount(), withPost, (server, world) =>
   Effect.gen(function* () {
     const nowMs = yield* Clock.currentTimeMillis;
     yield* run("SchedulePost", () => ({

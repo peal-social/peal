@@ -36,6 +36,7 @@ import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
 import { breakableStore } from "./support/breakable-store.ts";
 import { ownDatabase, postgresUrl } from "./support/postgres-database.ts";
+import { WriterFenceClaimed } from "./support/postgres-writer.ts";
 
 const API_URL = "https://api.peal.example";
 const APP_URL = "https://app.peal.example";
@@ -136,7 +137,13 @@ const makeTestServer = (
         ? Layer.effect(OperationalStore, Effect.map(OperationalStore, wrapStore)).pipe(
             Layer.provide(OperationalStoreMemory),
           )
-        : Layer.mergeAll(sqlLayer, OperationalStorePostgres.pipe(Layer.provide(sqlLayer)));
+        : Layer.mergeAll(
+            sqlLayer,
+            OperationalStorePostgres.pipe(
+              Layer.provide(WriterFenceClaimed),
+              Layer.provide(sqlLayer),
+            ),
+          );
 
     const baseInfra = Layer.mergeAll(
       configLayer,

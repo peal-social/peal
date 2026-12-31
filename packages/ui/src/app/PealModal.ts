@@ -3,6 +3,7 @@ import type { Html } from "effect/ui/html";
 import { Dialog } from "effect/ui/kit";
 import { cx } from "../tokens/cx.ts";
 import { pealIcon, pealIcons } from "./PealIcon.ts";
+import { pealKbd } from "./PealKbd.ts";
 
 export type PealModalSize = "sm" | "md" | "lg";
 
@@ -26,11 +27,11 @@ export interface PealModalOptions<
 
 const modalWidthClasses: Readonly<Record<PealModalSize, string>> = {
   lg: "sm:max-w-2xl",
-  md: "sm:max-w-[520px]",
-  sm: "sm:max-w-sm",
+  md: "sm:max-w-[540px]",
+  sm: "sm:max-w-[400px]",
 };
 
-/** Dialog in a gray frame: the title and close button on the frame, the content on an inner sheet. */
+/** Single-layer elevated dialog sheet built on `effect/ui/kit`'s `Dialog`. */
 export const pealModal = <
   M,
   C extends View.Children<M, never> = [],
@@ -41,6 +42,7 @@ export const pealModal = <
 ) => {
   const size = options.size ?? "md";
   const hasFooter = options.footer !== undefined && options.footer.length > 0;
+  const hasBody = options.children.some(Boolean);
   const isSubmitting = options.submitting === true;
   const dismissOnOutsidePress = options.dismissOnOutsidePress ?? true;
   const dismissOnEscape = options.dismissOnEscape ?? true;
@@ -70,13 +72,13 @@ export const pealModal = <
     },
     view: (dialog) =>
       dialog.portal(h.div)?.children(
-        dialog.backdrop(h.div.class("fixed inset-0 z-50 bg-black/70")),
+        dialog.backdrop(h.div.class("fixed inset-0 z-50")),
         dialog
           .viewport(
             h.div
               .attr("data-viewport-cap", "modal-safe-bottom")
               .class(
-                "pointer-events-none fixed inset-0 z-50 flex items-end justify-center p-2 sm:items-start sm:pt-20",
+                "pointer-events-none fixed inset-0 z-50 flex items-end justify-center p-3 sm:items-start sm:pt-16",
               ),
           )
           .children(
@@ -86,66 +88,58 @@ export const pealModal = <
                   .attr("data-viewport-cap", "modal-panel")
                   .class(
                     cx(
-                      "pointer-events-auto relative flex w-full flex-col gap-y-1 overflow-hidden rounded-3xl bg-gray-100 p-1 shadow-sm focus:outline-none dark:border dark:border-obsidian-800 dark:bg-obsidian-950",
+                      "motion-dialog pointer-events-auto relative flex w-full flex-col overflow-hidden rounded-lg border border-ui-border-base bg-ui-bg-base shadow-elevation-modal outline-hidden",
                       modalWidthClasses[size],
                     ),
                   ),
               )
               .children(
-                h.header.class("flex items-center justify-between gap-3 pt-1 pr-1 pl-4").children(
-                  dialog
-                    .title(h.h2.class("min-w-0 text-sm text-gray-500 dark:text-obsidian-400"))
-                    .children(options.title),
-                  dialog
-                    .close(
-                      h.button
-                        .attrs({
-                          "aria-busy": isSubmitting ? "true" : undefined,
-                          "aria-label": "Close modal",
-                          "data-slot": "dialog-close",
-                          disabled: isSubmitting ? "" : undefined,
-                        })
-                        .class(
-                          cx(
-                            "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-obsidian-400",
-                            isSubmitting
-                              ? "cursor-not-allowed opacity-50"
-                              : "cursor-pointer hover:bg-gray-200/80 hover:text-gray-800 dark:hover:bg-obsidian-800 dark:hover:text-white",
-                          ),
-                        )
-                        .on("click", () => (isSubmitting ? undefined : options.onClose)),
-                    )
-                    .children(pealIcon(h, pealIcons.x, "h-4 w-4")),
-                ),
-                h.div
-                  .class(
-                    "flex min-h-0 flex-1 flex-col overflow-hidden rounded-[20px] bg-white dark:bg-obsidian-900",
-                  )
+                h.header
+                  .class("flex shrink-0 items-start justify-between gap-x-4 px-6 py-4")
                   .children(
                     h.div
-                      .class(
-                        cx(
-                          "flex-1 space-y-6 overflow-y-auto px-6 pt-6 sm:px-8 sm:pt-8",
-                          hasFooter ? "pb-2" : "pb-6 sm:pb-8",
-                        ),
-                      )
+                      .class("min-w-0 flex-1")
                       .children(
+                        dialog.title(h.h2.class("h2-core text-ui-fg-base")).children(options.title),
                         options.description !== undefined &&
                           dialog
                             .description(
-                              h.p.class("text-sm text-pretty text-gray-500 dark:text-obsidian-400"),
+                              h.p.class("mt-0.5 txt-small text-pretty text-ui-fg-subtle"),
                             )
                             .children(options.description),
-                        options.children,
                       ),
-                    hasFooter &&
-                      options.footer !== undefined &&
-                      h.footer
-                        .class(
-                          "flex flex-wrap items-center gap-2 px-6 pt-4 pb-6 sm:px-8 sm:pt-6 sm:pb-8",
+                    h.div.class("flex shrink-0 items-center gap-x-2").children(
+                      dismissOnEscape && pealKbd(h, { keys: "esc" }),
+                      dialog
+                        .close(
+                          h.button
+                            .attrs({
+                              "aria-busy": isSubmitting ? "true" : undefined,
+                              "aria-label": "Close modal",
+                              "data-slot": "dialog-close",
+                              disabled: isSubmitting ? "" : undefined,
+                            })
+                            .class(
+                              "inline-flex h-7 w-7 pointer-coarse:-my-2.5 pointer-coarse:-mr-2.5 cursor-pointer items-center justify-center rounded-md text-ui-fg-subtle transition-fg hover:bg-ui-button-transparent-hover hover:text-ui-fg-base focus-visible:outline-none focus-visible:shadow-buttons-neutral-focus disabled:cursor-not-allowed disabled:opacity-50",
+                            )
+                            .on("click", () => (isSubmitting ? undefined : options.onClose)),
                         )
-                        .children(options.footer),
+                        .children(pealIcon(h, pealIcons.x, "h-4 w-4")),
+                    ),
                   ),
+                hasBody &&
+                  h.div
+                    .class(
+                      "min-h-0 flex-1 overflow-y-auto border-t border-ui-border-base px-6 py-4",
+                    )
+                    .children(options.children),
+                hasFooter &&
+                  options.footer !== undefined &&
+                  h.footer
+                    .class(
+                      "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-ui-border-base px-6 py-4",
+                    )
+                    .children(options.footer),
               ),
           ),
       ) ?? h.text(""),

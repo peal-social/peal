@@ -16,24 +16,27 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "tsrs --noEmit --fast -p tsconfig.json",
+    "build": "tsrs --noEmit --fast -p tsconfig.json && tsrs --noEmit --fast -p worker/tsconfig.json",
     "deploy:app": "alchemy deploy --config src/app.stack.ts",
+    "deploy:cloud": "alchemy deploy --config src/cloud.stack.ts",
     "deploy:global": "alchemy deploy --config src/global.stack.ts",
     "deploy:site": "alchemy deploy --config src/site.stack.ts",
     "deploy:telemetry": "alchemy deploy --config src/telemetry.stack.ts",
     "deploy:uptime": "alchemy deploy --config src/uptime.stack.ts",
     "drift:app": "alchemy drift --config src/app.stack.ts",
+    "drift:cloud": "alchemy drift --config src/cloud.stack.ts",
     "drift:global": "alchemy drift --config src/global.stack.ts",
     "drift:site": "alchemy drift --config src/site.stack.ts",
     "drift:telemetry": "alchemy drift --config src/telemetry.stack.ts",
     "drift:uptime": "alchemy drift --config src/uptime.stack.ts",
     "plan:app": "alchemy plan --config src/app.stack.ts",
+    "plan:cloud": "alchemy plan --config src/cloud.stack.ts",
     "plan:global": "alchemy plan --config src/global.stack.ts",
     "plan:site": "alchemy plan --config src/site.stack.ts",
     "plan:telemetry": "alchemy plan --config src/telemetry.stack.ts",
     "plan:uptime": "alchemy plan --config src/uptime.stack.ts",
     "test": "bun test --preload ../../packages/utils/src/test-preload.ts",
-    "typecheck": "tsrs --noEmit --fast -p tsconfig.json"
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json && tsrs --noEmit --fast -p worker/tsconfig.json"
   },
   "dependencies": {
     "@alchemy.run/axiom": "2.0.0-beta.88",
@@ -41,12 +44,14 @@
     "@alchemy.run/docker": "2.0.0-beta.88",
     "@alchemy.run/frontend-frameworks": "2.0.0-beta.88",
     "@alchemy.run/github": "2.0.0-beta.88",
+    "@alchemy.run/planetscale": "2.0.0-beta.88",
     "@alchemy.run/stripe": "2.0.0-beta.88",
     "@peal/shared": "workspace:*",
     "alchemy": "2.0.0-beta.88",
     "effect": "4.2.2"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "5.20261214.1",
     "@effect/platform-node": "4.2.2",
     "@effect/vitest": "4.2.2",
     "@types/bun": "1.5.0",

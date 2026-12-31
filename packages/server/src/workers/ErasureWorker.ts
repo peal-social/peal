@@ -29,6 +29,8 @@ import { OperationalStore } from "../db/OperationalStore.ts";
 import { DEFAULT_JOB_LEASE_MS } from "../db/OperationalStoreTypes.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
 import { PLATFORM_STORE_TABLE_COUNT } from "../db/PlatformStoreDdl.ts";
+import type { WriterFencedError } from "../db/WriterFence.ts";
+import { haltIfFenced, requireWriterFence } from "../db/WriterFence.ts";
 import { revokeTikTokAdsTokenIfUnused } from "../http/oauth/tiktokAdsToken.ts";
 import {
   revokeGoogleOAuthToken,
@@ -48,6 +50,7 @@ import { erasureJobId, retryLastingJob, scheduleWorkspaceMediaDeletion } from ".
 import {
   catchAndWarnWorkerFailure,
   isolateWorkerItemDefect,
+  orElseWarnUnlessFenced,
   orElseWarnWorkerFailure,
   warnWorkerFailure,
 } from "./WorkerMetrics.ts";
@@ -578,6 +581,7 @@ const executeWorkspaceCascade = (input: {
     // 5. Delete domain event/state rows for this workspace in Postgres when SqlClient is available.
     if (Option.isSome(maybeSql)) {
       const sql = maybeSql.value;
+      const fence = yield* requireWriterFence;
       // Delete every domain event, receipt, alarm, view, and child aggregate this workspace owns
       // while preserving ONLY the PII-free `meta` tombstone (`{"_tag":"Erased"}`) on the Workspace
       // aggregate so `ErasedWorkspaceStaysErased` still holds across cold restarts.
@@ -585,7 +589,10 @@ const executeWorkspaceCascade = (input: {
       // aborts instead of flushing pre-erasure state back to Postgres, then invalidate again
       // AFTER the DELETE to discard anything hydrated concurrently during the delete.
       yield* invalidatePostgresObjectCacheForWorkspace(input.workspaceId);
-      yield* deleteWorkspaceDomainObjects(sql, input.workspaceId).pipe(
+      yield* deleteWorkspaceDomainObjects(sql, {
+        fence,
+        workspaceId: input.workspaceId,
+      }).pipe(
         Effect.flatMap((deleted) =>
           invalidatePostgresObjectCacheForWorkspace(
             input.workspaceId,
@@ -828,11 +835,11 @@ export const eraseWorkspaceCascade = (input: {
  */
 export const runErasureOnce = (
   limit = 10,
-): Effect.Effect<ErasureRunSummary, never, OperationalStore | PostHogService> =>
+): Effect.Effect<ErasureRunSummary, WriterFencedError, OperationalStore | PostHogService> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
     const jobs = yield* store.claimDueJobs("erasure", { limit }).pipe(
-      orElseWarnWorkerFailure({
+      orElseWarnUnlessFenced({
         fallback: () => [],
         message: "Failed to claim due erasure jobs",
         operation: "claim_due_jobs",
@@ -891,6 +898,8 @@ export const runErasureOnce = (
           }).pipe(Effect.result);
 
           if (Result.isFailure(outcome)) {
+            // The server that took over runs this job once its lease ends.
+            yield* haltIfFenced;
             yield* warnWorkerFailure({
               entityId: job.id,
               errorTag: outcome.failure._tag,
@@ -980,13 +989,13 @@ export const resumeLostErasures = (
  */
 export const runUserCleanupOnce = (
   limit = 10,
-): Effect.Effect<UserCleanupRunSummary, never, OperationalStore | PostHogService> =>
+): Effect.Effect<UserCleanupRunSummary, WriterFencedError, OperationalStore | PostHogService> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
     const posthog = yield* PostHogService;
     const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
     const jobs = yield* store.claimDueJobs("userCleanup", { limit }).pipe(
-      orElseWarnWorkerFailure({
+      orElseWarnUnlessFenced({
         fallback: () => [],
         message: "Failed to claim due userCleanup jobs",
         operation: "claim_due_jobs",

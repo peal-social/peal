@@ -103,7 +103,7 @@ interface QueueRowNote {
 /** Text at the end of a queue row: when the post goes out, or the state that stops it. */
 const queueRowNote = (post: SampleWorkspace["posts"][number], timezone: string): QueueRowNote => {
   if (post.status === "failed") {
-    return { className: "text-red-600 dark:text-red-400", text: "Failed" };
+    return { className: "text-ui-fg-error", text: "Failed" };
   }
 
   return {
@@ -119,18 +119,22 @@ const renderEmptyWidget = <M>(
     readonly title: string;
   },
 ) =>
-  h.div.class("flex flex-1 flex-col items-start justify-end pb-3 text-sm").children(
-    h.p.class("text-gray-950 dark:text-white").children(config.title),
-    h.p.class("text-gray-500 dark:text-obsidian-400").children(config.description),
-    config.action !== undefined &&
-      pealButton(h, {
-        children: [config.action.label],
-        className: "mt-4",
-        onPress: config.action.onPress,
-        size: "sm",
-        variant: "secondary",
-      }),
-  );
+  h.div
+    .class(
+      "flex flex-col items-start border-t border-ui-border-base -mx-2 px-2 pt-3 txt-compact-small",
+    )
+    .children(
+      h.p.class("txt-compact-small-plus text-ui-fg-base").children(config.title),
+      h.p.class("text-ui-fg-subtle").children(config.description),
+      config.action !== undefined &&
+        pealButton(h, {
+          children: [config.action.label],
+          className: "mt-3",
+          onPress: config.action.onPress,
+          size: "sm",
+          variant: "secondary",
+        }),
+    );
 
 /** What a widget says instead of being empty, or `null` when its data has loaded. */
 const renderWidgetGap = <M>(
@@ -148,7 +152,7 @@ const renderWidgetGap = <M>(
   }
 
   return h.div
-    .class("mt-auto pb-3 text-sm text-gray-500 dark:text-obsidian-400")
+    .class("-mx-2 border-t border-ui-border-base px-2 pt-3 txt-compact-small text-ui-fg-muted")
     .children(
       status === "failed"
         ? notLoaded(h, { onRetry: options.onRetryLoad })
@@ -165,16 +169,12 @@ const renderHeadline = <M>(
   }: { readonly note: string; readonly status: SectionStatus; readonly value: string },
 ) =>
   h.div
-    .class("flex items-baseline gap-3 whitespace-nowrap")
+    .class("flex items-baseline gap-2 whitespace-nowrap")
     .children(
-      h.span
-        .class(
-          "truncate text-3xl leading-tight font-figure tabular-nums text-gray-950 md:text-4xl md:leading-tight dark:text-white",
-        )
-        .children(status === "loaded" ? value : "–"),
+      h.span.class("truncate").children(status === "loaded" ? value : "–"),
       status === "loaded" &&
         note.length > 0 &&
-        h.span.class("text-sm text-gray-500 dark:text-obsidian-400").children(note),
+        h.span.class("txt-compact-small tracking-normal text-ui-fg-subtle").children(note),
     );
 
 const renderRowTitle = <M>(h: Html.H<M>, title: string) =>
@@ -314,7 +314,7 @@ const renderConnectionsWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M
             ? {
                 trailing: [
                   h.span
-                    .class("text-amber-700 dark:text-amber-400")
+                    .class("text-ui-tag-orange-text")
                     .children(connectionHealthLabel[connection.health]),
                 ],
               }
@@ -491,7 +491,7 @@ const renderActivityWidget = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) 
 
 /** Workspace home: two strips of three widgets, each a figure, up to five rows, and one link. */
 export const overviewView = <M>(h: Html.H<M>, options: OverviewViewOptions<M>) =>
-  h.div.class("flex flex-col gap-10").children(
+  h.div.class("flex flex-col gap-6").children(
     pealWidgetRow(h, {
       children: [
         renderReachWidget(h, options),

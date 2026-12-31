@@ -27,7 +27,7 @@ export const analyticsConsentBanner = <M>(
               target: "_blank",
             })
             .class(
-              "inline-flex h-8 items-center rounded-full px-2.5 text-xs font-medium text-gray-600 underline-offset-4 hover:text-gray-950 hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring dark:text-obsidian-300 dark:hover:text-white",
+              "inline-flex h-8 items-center rounded-md px-2.5 txt-compact-small-plus text-ui-fg-subtle underline-offset-4 transition-fg hover:text-ui-fg-base hover:underline focus-visible:outline-hidden focus-visible:shadow-borders-focus",
             )
             .children("Cookie Policy"),
         options.showCookiePolicyLink &&

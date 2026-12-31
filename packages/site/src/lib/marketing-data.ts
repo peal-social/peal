@@ -294,7 +294,7 @@ export const legalHubItems: readonly LegalHubItem[] = [
   {
     href: "/legal/privacy-policy",
     icon: "shieldCheck",
-    meta: "Last updated: December 30, 2026",
+    meta: "Last updated: December 31, 2026",
     title: "Privacy policy",
   },
   {

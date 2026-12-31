@@ -82,6 +82,8 @@ export const resolveReviewParts = (
 };
 
 interface ReviewPostContext<M> {
+  /** Every post has an answer. The server takes no more of them. */
+  readonly isClosed: boolean;
   readonly nameValid: boolean;
   readonly options: ExternalReviewViewOptions<M>;
   readonly post: SamplePost;
@@ -110,7 +112,7 @@ const renderReviewFirstComments = <M>(
 
   return h.div
     .class(
-      "space-y-1 rounded-xl bg-gray-50 px-3 py-2 text-xs text-gray-600 break-words dark:bg-obsidian-800 dark:text-obsidian-300",
+      "space-y-1 rounded-lg border border-ui-border-base bg-ui-bg-subtle px-3 py-2 txt-compact-xsmall text-ui-fg-subtle break-words",
     )
     .children(
       commentLines.map((line) => h.p.key(`rev-fc-${post.id}-${line.key}`).children(line.formatted)),
@@ -124,8 +126,8 @@ const renderRecordedDecision = <M>(h: Html.H<M>, decision: SampleReviewDecision)
   return h.p
     .class(
       decision.decision === "changesRequested"
-        ? "text-xs text-amber-700 dark:text-amber-400"
-        : "text-xs text-emerald-700 dark:text-emerald-400",
+        ? "txt-compact-xsmall-plus text-ui-tag-orange-text"
+        : "txt-compact-xsmall-plus text-ui-tag-green-text",
     )
     .children(
       `Recorded by ${decision.reviewerName ?? ""}${when}: ${decisionLabel[decision.decision]}${comment}`,
@@ -212,7 +214,7 @@ const renderReviewActionButtons = <M>(
     params.cannotAnswer &&
       !params.nameValid &&
       h.span
-        .class("mr-auto text-xs text-muted-foreground")
+        .class("mr-auto txt-compact-xsmall text-ui-fg-muted")
         .children("Add your name above to answer"),
     pealButton(h, {
       children: [buttonLabel],
@@ -234,7 +236,7 @@ const renderReviewActionButtons = <M>(
 };
 
 const renderReviewPost = <M>(h: Html.H<M>, context: ReviewPostContext<M>) => {
-  const { nameValid, options, post } = context;
+  const { isClosed, nameValid, options, post } = context;
   const state = resolveReviewPostState(context);
   const { decision, isMediaMissing, isUnavailable } = state;
 
@@ -257,26 +259,28 @@ const renderReviewPost = <M>(h: Html.H<M>, context: ReviewPostContext<M>) => {
             targets: state.targets,
           }),
         renderReviewFirstComments(h, post, state.targets),
-        pealTextarea(h, {
-          id: `review-note-${post.id}`,
-          label: "Comment",
-          onInput: (value) => options.onChangeComment(post.id, value),
-          placeholder: "Optional feedback…",
-          rows: 2,
-          value: state.commentValue,
-        }),
+        !isClosed &&
+          pealTextarea(h, {
+            id: `review-note-${post.id}`,
+            label: "Comment",
+            onInput: (value) => options.onChangeComment(post.id, value),
+            placeholder: "Optional feedback…",
+            rows: 2,
+            value: state.commentValue,
+          }),
         decision !== undefined &&
           decision.reviewerName !== null &&
           renderRecordedDecision(h, decision),
         ...renderReviewNotices(h, { isMediaMissing, isUnavailable }),
-        renderReviewActionButtons(h, {
-          cannotAnswer: state.cannotAnswer,
-          isBusy: state.isBusy,
-          isMediaMissing,
-          nameValid,
-          onRecordDecision: options.onRecordDecision,
-          postId: post.id,
-        }),
+        !isClosed &&
+          renderReviewActionButtons(h, {
+            cannotAnswer: state.cannotAnswer,
+            isBusy: state.isBusy,
+            isMediaMissing,
+            nameValid,
+            onRecordDecision: options.onRecordDecision,
+            postId: post.id,
+          }),
       ),
     ],
     description: post.scheduledAtLabel,
@@ -301,6 +305,13 @@ export const externalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
       options.decisions.find((decision) => decision.postId === post.id)?.decision === "approved",
   ).length;
   const totalCount = reviewPosts.length;
+  const isClosed =
+    Array.isReadonlyArrayNonEmpty(reviewPosts) &&
+    reviewPosts.every((post) =>
+      options.decisions.some(
+        ({ decision, postId }) => postId === post.id && decision !== "pending",
+      ),
+    );
   const nameValid = options.reviewerName.trim().length > 0;
   const isLoading = options.loading === true;
   const workspaceMediaById = new Map<string, ReviewMediaItem>(
@@ -327,34 +338,34 @@ export const externalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
 
   if (isLoading) {
     return h.main
-      .class(
-        "flex min-h-dvh items-center justify-center bg-white text-gray-500 dark:bg-obsidian-950 dark:text-obsidian-400",
-      )
-      .children(h.h1.attr("role", "status").class("text-sm").children("Loading…"));
+      .class("flex min-h-dvh items-center justify-center bg-ui-bg-subtle text-ui-fg-muted")
+      .children(h.h1.attr("role", "status").class("txt-compact-small").children("Loading…"));
   }
 
-  return h.main
-    .class("min-h-dvh bg-white px-4 py-10 dark:bg-obsidian-950 dark:text-white")
-    .children(
-      h.div.class("mx-auto max-w-2xl space-y-8").children(
-        h.header.class("flex flex-wrap items-center justify-between gap-3").children(
-          h.div
-            .class("flex items-center gap-2.5")
-            .children(
-              pealMarkSvg(h, { idPrefix: "review-header", size: 26 }),
-              h.h1
-                .class("text-xl font-medium text-gray-950 dark:text-white")
-                .children(options.title),
-            ),
-          totalCount > 0 &&
-            h.div.class("flex items-center gap-2").children(
-              pealBadge(h, {
-                label: `${String(approvedCount)} / ${String(totalCount)} approved`,
-                tone: approvedCount === totalCount && totalCount > 0 ? "success" : "lavender",
-              }),
-            ),
-        ),
-        h.div.class("space-y-5").children(
+  return h.main.class("min-h-dvh bg-ui-bg-subtle px-4 py-10 text-ui-fg-base").children(
+    h.div.class("mx-auto max-w-2xl space-y-8").children(
+      h.header.class("flex flex-wrap items-center justify-between gap-3").children(
+        h.div
+          .class("flex items-center gap-2.5")
+          .children(
+            pealMarkSvg(h, { idPrefix: "review-header", size: 26 }),
+            h.h1.class("h2-core text-ui-fg-base").children(options.title),
+          ),
+        totalCount > 0 &&
+          h.div.class("flex items-center gap-2").children(
+            pealBadge(h, {
+              label: `${String(approvedCount)} / ${String(totalCount)} approved`,
+              tone: approvedCount === totalCount && totalCount > 0 ? "success" : "lavender",
+            }),
+          ),
+      ),
+      h.div.class("space-y-5").children(
+        isClosed &&
+          pealCallout(h, {
+            title: "Every post has an answer. You can close this page.",
+            tone: "success",
+          }),
+        !isClosed &&
           pealInput(h, {
             hint: "The sender sees it next to your answers.",
             id: "reviewer-display-name",
@@ -362,47 +373,47 @@ export const externalReviewView = <M>(h: Html.H<M>, options: ExternalReviewViewO
             onInput: options.onChangeReviewerName,
             value: options.reviewerName,
           }),
-          Array.isReadonlyArrayEmpty(reviewPosts) &&
-            pealEmptyState(h, {
-              icon: pealIcons.circleCheck,
-              title: "Nothing to review",
-            }),
-          Array.isReadonlyArrayNonEmpty(reviewPosts) &&
-            h.div
-              .class("space-y-4")
-              .children(
-                reviewPosts.map((post) =>
-                  renderReviewPost(h, { nameValid, options, post, workspaceMediaById }),
-                ),
+        Array.isReadonlyArrayEmpty(reviewPosts) &&
+          pealEmptyState(h, {
+            icon: pealIcons.circleCheck,
+            title: "Nothing to review",
+          }),
+        Array.isReadonlyArrayNonEmpty(reviewPosts) &&
+          h.div
+            .class("space-y-4")
+            .children(
+              reviewPosts.map((post) =>
+                renderReviewPost(h, { isClosed, nameValid, options, post, workspaceMediaById }),
               ),
-          h.footer.class("space-y-1 text-xs text-gray-500 dark:text-obsidian-400").children(
-            h.p.children(
-              "Your reviewer name, decisions, and comments are stored in this workspace so the team can review your feedback. No account is required.",
             ),
-            options.showLegalLinks === true &&
-              h.p.children(
-                "See Peal's ",
-                h.a
-                  .attrs({
-                    href: "https://peal.social/legal/privacy-policy",
-                    rel: "noopener noreferrer",
-                    target: "_blank",
-                  })
-                  .class("underline hover:text-gray-900 dark:hover:text-white")
-                  .children("Privacy Policy"),
-                " and ",
-                h.a
-                  .attrs({
-                    href: "https://peal.social/legal/data-deletion",
-                    rel: "noopener noreferrer",
-                    target: "_blank",
-                  })
-                  .class("underline hover:text-gray-900 dark:hover:text-white")
-                  .children("User Data Deletion"),
-                " instructions for how Peal Cloud handles review data and how to exercise your rights.",
-              ),
+        h.footer.class("space-y-1 txt-compact-xsmall text-ui-fg-muted").children(
+          h.p.children(
+            "Your reviewer name, decisions, and comments are stored in this workspace so the team can review your feedback. No account is required.",
           ),
+          options.showLegalLinks === true &&
+            h.p.children(
+              "See Peal's ",
+              h.a
+                .attrs({
+                  href: "https://peal.social/legal/privacy-policy",
+                  rel: "noopener noreferrer",
+                  target: "_blank",
+                })
+                .class("underline underline-offset-2 transition-fg hover:text-ui-fg-base")
+                .children("Privacy Policy"),
+              " and ",
+              h.a
+                .attrs({
+                  href: "https://peal.social/legal/data-deletion",
+                  rel: "noopener noreferrer",
+                  target: "_blank",
+                })
+                .class("underline underline-offset-2 transition-fg hover:text-ui-fg-base")
+                .children("User Data Deletion"),
+              " instructions for how Peal Cloud handles review data and how to exercise your rights.",
+            ),
         ),
       ),
-    );
+    ),
+  );
 };

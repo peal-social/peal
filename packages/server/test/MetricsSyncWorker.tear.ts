@@ -899,7 +899,7 @@ const syncHost = host<SyncApp, Act, typeof ReplySchema.Type, Snap>({
           app,
           "pruneSnapshots",
           Effect.gen(function* () {
-            yield* runScheduledJobRetentionOnce();
+            yield* Effect.orDie(runScheduledJobRetentionOnce());
             yield* refreshSnapshot(app);
 
             return { kind: "mutated" as const, op: matchedAction.op };

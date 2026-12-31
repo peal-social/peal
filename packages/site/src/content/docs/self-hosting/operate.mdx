@@ -170,6 +170,8 @@ Peal updates the database when it starts. Read the [releases on GitHub](https://
 
 To run a certain version, add it: `./update.sh 1.2.3`.
 
+Run one Peal server per database. When a second one starts, it takes the database over and the first one stops within a few seconds, so that no post goes out twice. If two containers with `restart: unless-stopped` share a database, they keep stopping each other until you remove one.
+
 ## Check on it
 
 | Address    | Answers                                                               |

@@ -344,6 +344,12 @@ const extractDirectPackageDirs = (
   return [...dirs].toSorted();
 };
 
+/**
+ * The unit ring leaves the live database to the `postgres` ring, as CI does. With both on it, each of
+ * those tests ran twice at once, and here without a database of its own.
+ */
+const UNIT_ENV = { PEAL_TEST_POSTGRES_URL: "" } as const;
+
 const addUnitSteps = (
   steps: VerifyStep[],
   fullSweep: boolean,
@@ -354,6 +360,7 @@ const addUnitSteps = (
   if (fullSweep) {
     steps.push({
       cmd: ["bun", "run", "test:unit"],
+      env: UNIT_ENV,
       id: "unit",
       label: "test:unit (all workspace packages + repo invariants)",
       phase: 2,
@@ -379,6 +386,7 @@ const addUnitSteps = (
   if (filterArgs.length > 0) {
     steps.push({
       cmd: ["vp", "run", "--no-cache", ...filterArgs, "test"],
+      env: UNIT_ENV,
       id: "unit",
       label: `test:unit (affected: ${affectedPackages.join(", ")})`,
       phase: 2,
@@ -388,6 +396,7 @@ const addUnitSteps = (
   if (affectedSet.has("utils")) {
     steps.push({
       cmd: ["bun", "test", "./packages/utils/test/"],
+      env: UNIT_ENV,
       id: "unit",
       label: "test:unit (packages/utils invariants & tooling)",
       phase: 2,

@@ -42,6 +42,11 @@ export const formatAuditAction = (action: string): string => {
     return mapped;
   }
 
+  // One is logged for each event, and the row under it says which.
+  if (action.startsWith("webhook.queued.")) {
+    return "Webhook queued";
+  }
+
   const normalized = action.replaceAll(".", " ").replaceAll("_", " ").trim();
 
   return normalized.length > 0

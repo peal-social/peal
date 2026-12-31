@@ -15,11 +15,13 @@ import {
   checkBackupHealth,
   isBackupDue,
   listCompleteBackups,
+  makePgChildEnv,
   pruneExpiredBackups,
   runBackupOnce,
   runScheduledCycle,
   withWorkDirLock,
 } from "../src/backup/Backup.ts";
+import { parsePostgresConnection } from "../src/backup/BackupConfig.ts";
 import { backupObjectKeys, formatBackupId } from "../src/backup/BackupManifest.ts";
 import {
   BACKUP_HEALTH_MAX_AGE_HOURS,
@@ -48,6 +50,28 @@ const makeLogCapture = () => {
 
 const normalizeSqlPredicate = (sql: string): string =>
   sql.replaceAll(/\s+/gu, " ").replaceAll("( ", "(").replaceAll(" )", ")").trim();
+
+describe("the TLS settings of pg_dump and pg_restore", () => {
+  // libpq takes the authorities of the system only together with verify-full.
+  for (const [sslMode, expected] of [
+    ["verify-full", { PGSSLMODE: "verify-full", PGSSLROOTCERT: "system" }],
+    ["verify-ca", { PGSSLMODE: "verify-full", PGSSLROOTCERT: "system" }],
+    ["require", { PGSSLMODE: "require" }],
+    [null, {}],
+  ] as const) {
+    it.effect(`follow sslmode=${String(sslMode)} in the address`, () =>
+      Effect.gen(function* () {
+        const query = sslMode === null ? "" : `?sslmode=${sslMode}`;
+        const connection = yield* parsePostgresConnection(
+          Redacted.make(`postgres://peal@db.example:5432/peal${query}`),
+        );
+        const env = makePgChildEnv(connection, { pathEnv: "/bin", tmpDir: "/tmp/peal" });
+
+        expect(env).toEqual({ HOME: "/tmp/peal", LC_ALL: "C", PATH: "/bin", ...expected });
+      }),
+    );
+  }
+});
 
 describe("Backup schedule, pruning, failure safety, and documented SQL parity (T3)", () => {
   it.live(

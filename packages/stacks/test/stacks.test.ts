@@ -22,6 +22,7 @@ import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import AppStackDefault, { AppStack, appStackProgram } from "../src/app.stack.ts";
+import CloudStackDefault, { CloudStack } from "../src/cloud.stack.ts";
 import GlobalStackDefault, { GlobalStack, globalStackProgram } from "../src/global.stack.ts";
 import {
   buildPostgresUrl,
@@ -239,16 +240,18 @@ const assertValidStripeBillingPortals = (
 };
 
 describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
-  it("exports default and named Alchemy stacks for all 5 entrypoints with EU residency defaults", () => {
-    assert.deepEqual([...stackNames], ["app", "site", "telemetry", "global", "uptime"]);
+  it("exports default and named Alchemy stacks for all 6 entrypoints with EU residency defaults", () => {
+    assert.deepEqual([...stackNames], ["app", "cloud", "site", "telemetry", "global", "uptime"]);
 
     assert.strictEqual(AppStackDefault, AppStack);
+    assert.strictEqual(CloudStackDefault, CloudStack);
     assert.strictEqual(SiteStackDefault, SiteStack);
     assert.strictEqual(TelemetryStackDefault, TelemetryStack);
     assert.strictEqual(GlobalStackDefault, GlobalStack);
     assert.strictEqual(UptimeStackDefault, UptimeStack);
 
     assert.equal(AppStack.stackName, "PealApp");
+    assert.equal(CloudStack.stackName, "PealCloud");
     assert.equal(SiteStack.stackName, "PealSite");
     assert.equal(TelemetryStack.stackName, "PealTelemetry");
     assert.equal(GlobalStack.stackName, "PealGlobal");
@@ -268,6 +271,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
     Effect.gen(function* () {
       const entrypoints = [
         ["app.stack.ts", "PealApp"],
+        ["cloud.stack.ts", "PealCloud"],
         ["site.stack.ts", "PealSite"],
         ["telemetry.stack.ts", "PealTelemetry"],
         ["global.stack.ts", "PealGlobal"],
@@ -284,6 +288,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
   it("uses remote Cloudflare state across all stacks with zero Alchemy.localState() calls", () => {
     const stackFiles = [
       "app.stack.ts",
+      "cloud.stack.ts",
       "site.stack.ts",
       "telemetry.stack.ts",
       "global.stack.ts",
@@ -443,7 +448,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
     }
   });
 
-  it("declares drift scripts for all 5 stacks and pins base images + /readyz healthchecks", () => {
+  it("declares drift scripts for all 6 stacks and pins base images + /readyz healthchecks", () => {
     const pkgRaw: unknown = JSON.parse(
       readFileSync(resolve(import.meta.dirname, "../package.json"), "utf8"),
     );
@@ -455,10 +460,13 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
 
       if (Predicate.isObject(scripts)) {
         assert.equal(scripts["drift:app"], "alchemy drift --config src/app.stack.ts");
+        assert.equal(scripts["drift:cloud"], "alchemy drift --config src/cloud.stack.ts");
         assert.equal(scripts["drift:global"], "alchemy drift --config src/global.stack.ts");
         assert.equal(scripts["drift:site"], "alchemy drift --config src/site.stack.ts");
         assert.equal(scripts["drift:telemetry"], "alchemy drift --config src/telemetry.stack.ts");
         assert.equal(scripts["drift:uptime"], "alchemy drift --config src/uptime.stack.ts");
+        assert.equal(scripts["plan:cloud"], "alchemy plan --config src/cloud.stack.ts");
+        assert.equal(scripts["deploy:cloud"], "alchemy deploy --config src/cloud.stack.ts");
         assert.equal(scripts["plan:uptime"], "alchemy plan --config src/uptime.stack.ts");
         assert.equal(scripts["deploy:uptime"], "alchemy deploy --config src/uptime.stack.ts");
       }
@@ -2314,6 +2322,37 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
                 decodedAcct[0]?.permissionGroups ?? [],
                 "Account API Tokens Read",
                 `${tokenLogicalId} must carry Account API Tokens Read`,
+              );
+              assert.include(
+                decodedAcct[0]?.permissionGroups ?? [],
+                "Workers Containers Read",
+                `${tokenLogicalId} must carry Workers Containers Read`,
+              );
+            }
+          }
+        }
+
+        for (const deployTokenId of [
+          "PealStagingCloudflareToken",
+          "PealProductionCloudflareToken",
+        ] as const) {
+          const rawPolicies = readProp(unsetCompiled.resources, {
+            key: "policies",
+            logicalId: deployTokenId,
+          });
+          assert.isTrue(Array.isArray(rawPolicies));
+          if (Array.isArray(rawPolicies)) {
+            const accountPolicyExpr: unknown = rawPolicies[0];
+            assert.isTrue(
+              Output.isOutput(accountPolicyExpr) && Output.isApplyExpr(accountPolicyExpr),
+            );
+            if (Output.isOutput(accountPolicyExpr) && Output.isApplyExpr(accountPolicyExpr)) {
+              const accountPolicy: unknown = accountPolicyExpr.f("acct_synthetic");
+              const decodedAcct = Schema.decodeUnknownSync(PolicyListSchema)([accountPolicy]);
+              assert.include(
+                decodedAcct[0]?.permissionGroups ?? [],
+                "Workers Containers Write",
+                `${deployTokenId} must carry Workers Containers Write`,
               );
             }
           }

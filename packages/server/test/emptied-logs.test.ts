@@ -7,12 +7,10 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import {
-  makePostgresSqlLayer,
-  PostgresDomainPlatformLayer,
-} from "../src/runtime/PostgresClusterRuntime.ts";
+import { PostgresDomainPlatformLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { forgetViews, readUntil, transactionsInTwoSeconds } from "./support/domain-rows.ts";
 import { ownDatabase, postgresUrl } from "./support/postgres-database.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const about = { group: Schema.String, meter: Schema.String };
 
@@ -219,7 +217,7 @@ describe("views added after events were removed", () => {
       Effect.gen(function* () {
         const databaseUrl = yield* ownDatabase;
         const platform = PostgresDomainPlatformLayer.pipe(
-          Layer.provide(makePostgresSqlLayer(Redacted.make(databaseUrl), 1)),
+          Layer.provide(makePostgresWriterLayer(Redacted.make(databaseUrl), 1)),
         );
         yield* recordThenRemove.pipe(
           Effect.provide(meteringTelling([]).pipe(Layer.provide(platform))),

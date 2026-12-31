@@ -12,6 +12,7 @@ import { TokenVault, isPermanentVaultCredentialError } from "../auth/TokenVault.
 import { ServerConfig } from "../config/ServerConfig.ts";
 import type { ScheduledJobRecord } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
+import type { WriterFencedError } from "../db/WriterFence.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { takeOwnerMail } from "../mail/UserMail.ts";
 import { workspaceDisplayName } from "../mail/WorkspaceDisplayName.ts";
@@ -20,6 +21,7 @@ import { LiveVerificationPayloadSchema } from "./PostDispatchWorker.ts";
 import {
   catchAndWarnWorkerFailure,
   isolateWorkerItemDefect,
+  orElseWarnUnlessFenced,
   orElseWarnWorkerFailure,
   warnWorkerFailure,
 } from "./WorkerMetrics.ts";
@@ -312,7 +314,7 @@ export const runLiveVerificationOnce = (
   limit = 20,
 ): Effect.Effect<
   LiveVerificationRunSummary,
-  never,
+  WriterFencedError,
   | OperationalStore
   | TokenVault
   | SocialAdapterRegistry
@@ -333,7 +335,7 @@ export const runLiveVerificationOnce = (
     const [jobs, headers] = yield* Effect.all(
       [
         store.claimDueJobs("liveVerification", { limit }).pipe(
-          orElseWarnWorkerFailure({
+          orElseWarnUnlessFenced({
             fallback: () => [],
             message: "Failed to claim due liveVerification jobs",
             operation: "claim_due_jobs",

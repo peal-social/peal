@@ -61,6 +61,7 @@ import {
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { syncIdleAdAccount, waitForCurrentBudget } from "./support/adBudget.ts";
 import { breakableStore } from "./support/breakable-store.ts";
+import { WriterFenceOpen } from "./support/postgres-writer.ts";
 import { storedPostsHolding } from "./support/stored-posts.ts";
 
 const ErrorEnvelopeSchema = Schema.Struct({
@@ -375,7 +376,9 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
       Effect.gen(function* () {
         const store = yield* OperationalStore;
         yield* store.deleteEncryptedToken({ workspaceId: "ws_pg_owner", accountRefId: "ad_pg_1" });
-      }).pipe(Effect.provide(OperationalStorePostgres.pipe(Layer.provide(sqlLayer)))),
+      }).pipe(
+        Effect.provide(OperationalStorePostgres.pipe(Layer.provide([sqlLayer, WriterFenceOpen]))),
+      ),
     );
     const deleteSql = queries.find((query) => query.includes("DELETE FROM peal_oauth_tokens"));
     expect(deleteSql).toBeDefined();
@@ -774,7 +777,9 @@ describe("PR-03 — Public REST workspace isolation, API key scopes, BYO X billi
       Effect.gen(function* () {
         const store = yield* OperationalStore;
         yield* store.setByoXAppConfigured("ws_pg_byo", true);
-      }).pipe(Effect.provide(OperationalStorePostgres.pipe(Layer.provide(sqlLayer)))),
+      }).pipe(
+        Effect.provide(OperationalStorePostgres.pipe(Layer.provide([sqlLayer, WriterFenceOpen]))),
+      ),
     );
     const byoSql = queries.find((query) => query.includes("INSERT INTO peal_workspace_billing"));
     expect(byoSql).toBeDefined();

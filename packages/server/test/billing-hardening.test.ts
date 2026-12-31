@@ -1656,6 +1656,10 @@ describe("Billing plan switching, Stripe durability, X rollover, and reconnect a
                 ),
               );
               expect(errRes.status).toBe(502);
+              // Stripe's own words can hold keys and ids. They go to the log, not to the person.
+              const refusal = yield* Effect.promise(() => errRes.text());
+              expect(refusal).toContain("Try again in a minute");
+              expect(refusal).not.toMatch(/Stripe delete unavailable|Error/u);
               const errCalls = yield* Ref.get(stripeCalls);
               expect(errCalls.some((call) => call.url.includes("/v1/checkout/sessions"))).toBe(
                 false,

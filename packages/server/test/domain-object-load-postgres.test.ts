@@ -15,6 +15,7 @@ import {
 } from "../src/runtime/PostgresClusterRuntime.ts";
 import { decodeJson, makeReviewServer, reviewWorkspaceId } from "./review-harness.ts";
 import { ownDatabase, postgresUrl } from "./support/postgres-database.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const LOGS = ["entry", "event", "in"] as const;
 const OBJECT = "Peal.WorkspacePostsView/ws_load";
@@ -60,7 +61,7 @@ const database = Layer.unwrap(
       Effect.flatMap(SqlClient, (sql) => sql`SET plan_cache_mode = force_generic_plan`),
     ).pipe(
       Layer.provideMerge(PostgresDomainPlatformLayer),
-      Layer.provideMerge(makePostgresSqlLayer(Redacted.make(databaseUrl), 1)),
+      Layer.provideMerge(makePostgresWriterLayer(Redacted.make(databaseUrl), 1)),
     ),
   ),
 );
