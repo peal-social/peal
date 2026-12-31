@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { OperationalStore, OperationalStorePostgres } from "../src/db/OperationalStore.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
 
@@ -98,7 +98,7 @@ describe.skipIf(!postgresUrl)(
         }).pipe(
           Effect.provide(
             OperationalStorePostgres.pipe(
-              Layer.provide(makePostgresSqlLayer(Redacted.make(postgresUrl), 2)),
+              Layer.provide(makePostgresWriterLayer(Redacted.make(postgresUrl), 2)),
             ),
           ),
           Effect.scoped,
@@ -183,7 +183,7 @@ describe.skipIf(!postgresUrl)(
         }).pipe(
           Effect.provide(
             OperationalStorePostgres.pipe(
-              Layer.provide(makePostgresSqlLayer(Redacted.make(postgresUrl), 4)),
+              Layer.provide(makePostgresWriterLayer(Redacted.make(postgresUrl), 4)),
             ),
           ),
           Effect.scoped,
@@ -224,7 +224,7 @@ describe.skipIf(!postgresUrl)(
         }).pipe(
           Effect.provide(
             OperationalStorePostgres.pipe(
-              Layer.provide(makePostgresSqlLayer(Redacted.make(postgresUrl), 2)),
+              Layer.provide(makePostgresWriterLayer(Redacted.make(postgresUrl), 2)),
             ),
           ),
           Effect.scoped,
@@ -290,7 +290,7 @@ describe.skipIf(!postgresUrl)(
         }).pipe(
           Effect.provide(
             OperationalStorePostgres.pipe(
-              Layer.provide(makePostgresSqlLayer(Redacted.make(postgresUrl), 2)),
+              Layer.provide(makePostgresWriterLayer(Redacted.make(postgresUrl), 2)),
             ),
           ),
           Effect.scoped,

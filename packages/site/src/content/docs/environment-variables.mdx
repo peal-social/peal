@@ -26,6 +26,8 @@ Never commit this file to Git. It contains the keys to your connected accounts.
 | `PEAL_EMAIL_FROM` | No | `Peal <no-reply@peal.social>` | Sender address for transactional invite, review, and token-expiry emails. |
 | `PEAL_ENABLE_DEV_SEED` | No | `false` | Seeds a local in-memory demo workspace and dev tokens on startup when `DATABASE_URL` is unset. Rejected when `NODE_ENV=production`. |
 | `PEAL_ENCRYPTION_KEY` | Yes | _(dev-only fallback)_ | 32+ character master key encrypting OAuth refresh tokens and API credentials at rest. Required (>= 32 chars) in production or whenever `DATABASE_URL` is configured. |
+| `PEAL_POSTGRES_MAX_CONNECTIONS` | No | `24` | Most connections the server opens to PostgreSQL, at least `2`. Lower it when your PostgreSQL allows fewer, and leave some for backups and your own tools. |
+| `PEAL_POSTGRES_MIN_CONNECTIONS` | No | `8` | Connections the server keeps open to PostgreSQL while it is idle, never more than `PEAL_POSTGRES_MAX_CONNECTIONS`. |
 | `PORT` | No | `4000` (`3001` in Docker) | HTTP port bound by the Peal server container. |
 
 ## Sign-in
@@ -149,7 +151,7 @@ These are used only to deploy Peal Cloud itself. You can ignore them when you se
 | `AXIOM_TELEGRAM_CHAT_ID` | — | Optional numeric Telegram chat ID or `@channel` username used by `packages/stacks/src/telemetry.stack.ts` together with `AXIOM_TELEGRAM_BOT_TOKEN` to deliver Axiom alert notifications to Telegram (redacted; fails closed if only one of the pair is set). |
 | `PEAL_BACKUP_ENCRYPTION_KEY` | — (backups off) | Secret (>= 32 chars, for example `openssl rand -hex 32`) that turns on PostgreSQL backups for a stage in `packages/stacks/src/app.stack.ts` and encrypts them before upload to a dedicated EU R2 bucket. Must differ from `PEAL_ENCRYPTION_KEY` and `PEAL_POSTGRES_PASSWORD`. Keep a copy outside the server: without it, backups cannot be restored. |
 | `PEAL_BACKUP_IMAGE` | — (built on the server) | Published image of the PostgreSQL backup container in `packages/stacks/src/app.stack.ts`, as an immutable `@sha256:` digest built from the same commit as `PEAL_SERVER_IMAGE`. `deploy.yml` sets it. Without it, the Docker host builds the image during the deploy. |
-| `PEAL_DOCKER_SSH_HOST` | — | Remote Scaleway Start-2-L Docker host endpoint (`ssh://deploy@host`, no embedded password; required fail-closed in `prod`) passed to `Docker.Context` in `packages/stacks/src/app.stack.ts`. |
+| `PEAL_DOCKER_SSH_HOST` | — | Remote Docker host endpoint (`ssh://deploy@host`, no embedded password; required fail-closed in `prod`) passed to `Docker.Context` in `packages/stacks/src/app.stack.ts`. |
 | `PEAL_POSTGRES_PASSWORD` | — | PostgreSQL 18 password provisioned by `packages/stacks/src/app.stack.ts`. Required (>= 16 chars) in every stage, together with `BETTER_AUTH_SECRET` and `PEAL_ENCRYPTION_KEY`, because every stage is published through a Cloudflare Tunnel. |
 | `STAGING_AXIOM_TELEGRAM_BOT_TOKEN` | — | Optional Telegram bot token used by `packages/stacks/src/uptime.stack.ts` together with `STAGING_AXIOM_TELEGRAM_CHAT_ID` to route staging uptime monitor alerts to a separate Telegram chat (redacted; fails closed if only one of the pair is set). |
 | `STAGING_AXIOM_TELEGRAM_CHAT_ID` | — | Optional numeric Telegram chat ID or `@channel` username used by `packages/stacks/src/uptime.stack.ts` together with `STAGING_AXIOM_TELEGRAM_BOT_TOKEN` to deliver staging uptime monitor alerts (redacted; fails closed if only one of the pair is set). |

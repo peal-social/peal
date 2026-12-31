@@ -41,12 +41,16 @@ import { SqlClient } from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { WorkflowEngine } from "effect/workflow";
+import { DEFAULT_POSTGRES_MAX_CONNECTIONS } from "../config/ServerConfig.ts";
+import type { WriterFencedError, WriterFenceShape } from "../db/WriterFence.ts";
+import { WriterFence } from "../db/WriterFence.ts";
 import { shortenAdChangeLists } from "./AdChangeLists.ts";
 import {
   domainObjectBelongsToWorkspace,
   eventOwnerRecord,
   needsEventForOwner,
 } from "./DomainObjectOwnership.ts";
+import { deleteKeysWhen, upsertRowsWhen } from "./ObjectRows.ts";
 import { isUnkeptInput, UNLOGGED_VIEW_OBJECTS, withRecentSources } from "./ViewStorage.ts";
 
 const MAX_CACHED_INSTANCES = 4096;
@@ -392,25 +396,35 @@ const notifyPrunedDomainRows = (rows: readonly DeletedDomainRow[]): void => {
 
 const sweepDomainRetentionKind = (
   sql: SqlClient,
-  deleteBatchQuery: (request: {
-    readonly cutoff: number;
-    readonly mode: DomainRetentionMode;
-    readonly prefix: string;
-  }) => Effect.Effect<readonly DeletedDomainRow[], SqlError.SqlError | Schema.SchemaError>,
-  now: number,
-  kind: DomainRetentionKind,
+  {
+    deleteBatchQuery,
+    fence,
+    kind,
+    now,
+  }: {
+    readonly deleteBatchQuery: (request: {
+      readonly cutoff: number;
+      readonly mode: DomainRetentionMode;
+      readonly prefix: string;
+    }) => Effect.Effect<readonly DeletedDomainRow[], SqlError.SqlError | Schema.SchemaError>;
+    readonly fence: WriterFenceShape;
+    readonly kind: DomainRetentionKind;
+    readonly now: number;
+  },
 ) =>
   Effect.gen(function* () {
-    yield* backfillMissingDomainTimestamps(sql, now, kind);
+    yield* fence.write(backfillMissingDomainTimestamps(sql, now, kind));
     const cutoff = now - kind.windowMs;
     let deletedCount = 0;
 
     for (let batch = 0; batch < DOMAIN_RETENTION_MAX_BATCHES_PER_KIND; batch += 1) {
-      const deleted = yield* deleteBatchQuery({
-        cutoff,
-        mode: kind.mode,
-        prefix: kind.prefix,
-      });
+      const deleted = yield* fence.write(
+        deleteBatchQuery({
+          cutoff,
+          mode: kind.mode,
+          prefix: kind.prefix,
+        }),
+      );
       notifyPrunedDomainRows(deleted);
       deletedCount += deleted.length;
 
@@ -605,8 +619,12 @@ export const listPostgresWorkspaceAnalyticsIds = (
  */
 export const prunePostgresDomainRetentionOnce = (
   sql: SqlClient,
+  fence: WriterFenceShape,
   options: DomainRetentionOptions = {},
-): Effect.Effect<DomainRetentionSummary, SqlError.SqlError | Schema.SchemaError> =>
+): Effect.Effect<
+  DomainRetentionSummary,
+  Schema.SchemaError | SqlError.SqlError | WriterFencedError
+> =>
   Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis;
     const receiptsMs = Math.max(0, options.receiptsMs ?? DOMAIN_RECEIPT_RETENTION_MS);
@@ -729,7 +747,12 @@ export const prunePostgresDomainRetentionOnce = (
 
     const counts = { cancelled: 0, deliveries: 0, receipts: 0, rewrites: 0, viewEntries: 0 };
     for (const kind of kinds) {
-      counts[kind.bucket] += yield* sweepDomainRetentionKind(sql, deleteBatchQuery, now, kind);
+      counts[kind.bucket] += yield* sweepDomainRetentionKind(sql, {
+        deleteBatchQuery,
+        fence,
+        kind,
+        now,
+      });
     }
 
     return {
@@ -748,6 +771,8 @@ export const prunePostgresDomainRetentionOnce = (
  * - Write-through cached, transaction-batched single-node `ObjectStorage` over `alchemy_domain_objects`
  *   (1-query cold hydration, 0-SQL hot reads/lists, single-statement batched upserts/deletes on commit,
  *   and in-memory single-node queue drain leases `outbox-lease` / `inbox-lease` / `drain-lease`)
+ * - Every write guarded by `WriterFence`, in the same statement or transaction, so a server that was replaced can never
+ *   overwrite the state of the one that replaced it
  * - `{ retention: false }` so Postgres row timestamps (`at`) replace per-write KV `aged:*` scans
  * - In-memory alarm scheduling backed by persisted `cb:` callback rows (preserving the legacy
  *   `alchemy_domain_objects_alarms` index and one-time `~alarm` self-clean on cold start)
@@ -758,15 +783,17 @@ export const prunePostgresDomainRetentionOnce = (
 export const PostgresDomainPlatformLayer: Layer.Layer<
   Platform | WorkflowEngine.WorkflowEngine | SecureRandom.SecureRandom,
   never,
-  SqlClient
+  SqlClient | WriterFence
 > = Layer.mergeAll(
   Layer.unwrap(
     Effect.gen(function* () {
       const sql = yield* SqlClient;
+      const fence = yield* WriterFence;
       const runtimeScope = yield* Scope.Scope;
       const maxCachedLength = yield* MaxCachedLength;
       yield* ObjectHost.migrate(sql);
-      yield* shortenAdChangeLists(sql).pipe(
+      yield* shortenAdChangeLists(sql, fence).pipe(
+        Effect.catchTag("WriterFencedError", Effect.die),
         Effect.catch((error) =>
           Effect.logWarning("Could not shorten the lists of ad changes that are too long", error),
         ),
@@ -870,52 +897,6 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
           `,
         })(undefined);
 
-      const upsertObjectRows = (
-        object: string,
-        entries: readonly (readonly [string, string])[],
-        at: number,
-      ) =>
-        Effect.gen(function* () {
-          for (let offset = 0; offset < entries.length; offset += SQL_BATCH_CHUNK_SIZE) {
-            const slice = entries.slice(offset, offset + SQL_BATCH_CHUNK_SIZE);
-            const first = slice[0];
-            if (first === undefined) continue;
-            const rows: [
-              {
-                readonly at: number;
-                readonly key: string;
-                readonly object: string;
-                readonly value: string;
-              },
-              ...{
-                readonly at: number;
-                readonly key: string;
-                readonly object: string;
-                readonly value: string;
-              }[],
-            ] = [
-              { at, key: first[0], object, value: first[1] },
-              ...slice.slice(1).map(([key, value]) => ({ at, key, object, value })),
-            ];
-            yield* sql`
-              INSERT INTO alchemy_domain_objects ${sql.insert(rows)}
-              ON CONFLICT (object, key) DO UPDATE SET value = excluded.value, at = excluded.at
-            `;
-          }
-        });
-
-      const deleteObjectKeys = (object: string, keys: readonly string[]) =>
-        Effect.gen(function* () {
-          for (let offset = 0; offset < keys.length; offset += SQL_BATCH_CHUNK_SIZE) {
-            const slice = keys.slice(offset, offset + SQL_BATCH_CHUNK_SIZE);
-            if (slice.length === 0) continue;
-            yield* sql`
-              DELETE FROM alchemy_domain_objects
-              WHERE object = ${object} AND ${sql.in("key", slice)}
-            `;
-          }
-        });
-
       /** What an overlay changes. Ephemeral leases never flush to Postgres; log rows are not cached, so deleting one is always written. */
       const changedRows = (
         overlay: ReadonlyMap<string, string | null>,
@@ -961,26 +942,28 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
             return;
           }
 
-          if (puts.length > 0 && puts.length <= SQL_BATCH_CHUNK_SIZE && deletes.length === 0) {
-            yield* upsertObjectRows(object, puts, at);
+          const isOneStatement =
+            (puts.length === 0 || deletes.length === 0) &&
+            puts.length + deletes.length <= SQL_BATCH_CHUNK_SIZE;
+          if (isOneStatement) {
+            yield* fence.writeStatement((isCurrent) =>
+              puts.length > 0
+                ? upsertRowsWhen(sql, isCurrent, { at, entries: puts, object })
+                : deleteKeysWhen(sql, isCurrent, { keys: deletes, object }),
+            );
             return;
           }
 
-          if (deletes.length > 0 && deletes.length <= SQL_BATCH_CHUNK_SIZE && puts.length === 0) {
-            yield* deleteObjectKeys(object, deletes);
-            return;
-          }
-
-          yield* sql.withTransaction(
+          yield* fence.write(
             Effect.gen(function* () {
               if (isInvalidated()) {
                 return;
               }
-              if (puts.length > 0) {
-                yield* upsertObjectRows(object, puts, at);
+              for (const entries of Array.chunksOf(puts, SQL_BATCH_CHUNK_SIZE)) {
+                yield* upsertRowsWhen(sql, sql`TRUE`, { at, entries, object });
               }
-              if (deletes.length > 0) {
-                yield* deleteObjectKeys(object, deletes);
+              for (const keys of Array.chunksOf(deletes, SQL_BATCH_CHUNK_SIZE)) {
+                yield* deleteKeysWhen(sql, sql`TRUE`, { keys, object });
               }
             }),
           );
@@ -2127,7 +2110,7 @@ export const PostgresDomainPlatformLayer: Layer.Layer<
  */
 export const makePostgresSqlLayer = (
   databaseUrl: Redacted.Redacted<string>,
-  maxConnections = 24,
+  maxConnections = DEFAULT_POSTGRES_MAX_CONNECTIONS,
   minConnections = 0,
 ) =>
   PgClient.layer({

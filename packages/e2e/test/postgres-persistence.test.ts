@@ -54,9 +54,9 @@ import {
   makeAdExecutorMemory,
   makePaymentProviderMemory,
   makePostgresPlatformStore,
-  makePostgresSqlLayer,
   pruneDomainOrganicMetricsOnce,
   prunePostgresDomainRetentionOnce,
+  WriterFence,
   runScheduledJobRetentionOnce,
   sha256Base64UrlUnpadded,
 } from "@peal/server";
@@ -88,6 +88,8 @@ import * as Redacted from "effect/Redacted";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
+
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"]?.trim();
 
@@ -689,7 +691,7 @@ const buildPostgresStackLayer = (databaseUrl: string) => {
     databaseUrl: Option.some(redactedUrl),
   });
 
-  const sqlLayer = makePostgresSqlLayer(redactedUrl, 6);
+  const sqlLayer = makePostgresWriterLayer(redactedUrl, 6);
   const fakeHttp = PublicHttpFake(() => ({ body: "{}", status: 200 }));
   const payments = makePaymentProviderMemory();
   const adExec = makeAdExecutorMemory();
@@ -1327,7 +1329,9 @@ describePostgres(
 
           yield* Effect.scoped(
             Effect.gen(function* concurrencyBody() {
-              const sqlLayer = makePostgresSqlLayer(Redacted.make(databaseUrl));
+              const sqlLayer = makePostgresWriterLayer(
+                Redacted.make(databaseUrl)
+              );
 
               const storeLayer = OperationalStorePostgres.pipe(
                 Layer.provide(sqlLayer)
@@ -1987,7 +1991,11 @@ describePostgres(
           const suffix = `${String(Date.now())}_${Math.random().toString(16).slice(2, 6)}`;
           const wsId = `ws_pg_snap_${suffix}`;
           const wsOther = `ws_pg_snap_other_${suffix}`;
-          const sqlLayer = makePostgresSqlLayer(Redacted.make(postgresUrl), 8);
+
+          const sqlLayer = makePostgresWriterLayer(
+            Redacted.make(postgresUrl),
+            8
+          );
 
           const storesLayer = Layer.mergeAll(
             sqlLayer,
@@ -2972,7 +2980,7 @@ describePostgres(
     );
 
     it.live(
-      "PR H (live Postgres 18): trims same-day 29d cutoff crossing on next hourly sweep and prunes expired completed rw:/revised: rows while preserving in-progress guards",
+      "PR H (live Postgres 18): trims same-day 27d cutoff crossing on next hourly sweep and prunes expired completed rw:/revised: rows while preserving in-progress guards",
       () =>
         Effect.gen(function* runSameDayCutoffAndRewriteCleanupTest() {
           const databaseUrl = postgresUrl;
@@ -3021,7 +3029,7 @@ describePostgres(
                 xAnalyticsOptIn: false,
               });
 
-              // Event 1: 28d 23h old at sweep1Ms (not yet expired), 29d 01h old at sweep2Ms (same UTC day!)
+              // Event 1: 26d 23h old at sweep1Ms (not yet expired), 27d 01h old at sweep2Ms (same UTC day!)
               yield* peal.RecordOrganicPostMetrics(
                 new RecordOrganicPostMetrics({
                   clicks: 1,
@@ -3038,7 +3046,7 @@ describePostgres(
                   socialAccountId: ytAcct,
                   source: "native",
                   syncedAt: DateTime.makeUnsafe(
-                    sweep1Ms - (28 * dayMs + 23 * hourMs)
+                    sweep1Ms - (26 * dayMs + 23 * hourMs)
                   ),
                   views: 123,
                   workspaceId: wsCross,
@@ -3076,7 +3084,7 @@ describePostgres(
                 (posts) => posts[crossKey]?.views === 456
               );
 
-              // Sweep 1 (10:00Z): event 1 is 28d 23h old -> kept!
+              // Sweep 1 (10:00Z): event 1 is 26d 23h old -> kept!
               const res1 = yield* pruneDomainOrganicMetricsOnce(sweep1Ms);
               expect(res1.eventsTrimmed).toBe(0);
 
@@ -3175,7 +3183,13 @@ describePostgres(
                   (${guardViewObj}, 'revised:root|src', '{"at":1}', ${expiredAt})
               `;
 
-              const retention = yield* prunePostgresDomainRetentionOnce(sql);
+              const fence = yield* WriterFence;
+
+              const retention = yield* prunePostgresDomainRetentionOnce(
+                sql,
+                fence
+              );
+
               expect(retention.rewritesPruned).toBeGreaterThanOrEqual(2);
 
               const rwAfterPrune = yield* sql<{ readonly cnt: number }>`

@@ -6,7 +6,7 @@ import * as Redacted from "effect/Redacted";
 import { PealBetterAuth, PealBetterAuthLive } from "../src/auth/EnterpriseAuth.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStoreMemory, OperationalStorePostgres } from "../src/db/OperationalStore.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
 const API_URL = "https://api.peal.example";
@@ -69,7 +69,7 @@ describe("sign-out address of an OAuth app", () => {
 
     /** Starts the auth service as a new server process would. */
     const withServer = <A>(run: (auth: PealBetterAuth["Service"]["auth"]) => Promise<A>) => {
-      const sqlLayer = makePostgresSqlLayer(Redacted.make(postgresUrl ?? ""), 2);
+      const sqlLayer = makePostgresWriterLayer(Redacted.make(postgresUrl ?? ""), 2);
 
       return Effect.runPromise(
         Effect.flatMap(PealBetterAuth, ({ auth }) => Effect.promise(() => run(auth))).pipe(

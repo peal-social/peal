@@ -200,27 +200,21 @@ export const resolveStageProviderSecret = (input: {
       )
     : optionalConfigRedacted(input.name);
 
-export const optionalConfigString = (name: string): Config.Config<Option.Option<string>> =>
-  Config.option(Config.String(name)).pipe(
-    Config.map((value) =>
-      Option.flatMap(value, (raw) => {
-        const trimmed = raw.trim();
+const trimNonEmpty = (raw: string): Option.Option<string> => {
+  const trimmed = raw.trim();
 
-        return trimmed.length > 0 ? Option.some(trimmed) : Option.none();
-      }),
-    ),
-  );
+  return trimmed.length > 0 ? Option.some(trimmed) : Option.none();
+};
+
+export const optionalConfigString = (name: string): Config.Config<Option.Option<string>> =>
+  Config.option(Config.String(name)).pipe(Config.map(Option.flatMap(trimNonEmpty)));
 
 export const optionalConfigRedacted = (
   name: string,
 ): Config.Config<Option.Option<Redacted.Redacted<string>>> =>
   Config.option(Config.Redacted(name)).pipe(
-    Config.map((value) =>
-      Option.flatMap(value, (raw) => {
-        const trimmed = Redacted.value(raw).trim();
-
-        return trimmed.length > 0 ? Option.some(Redacted.make(trimmed)) : Option.none();
-      }),
+    Config.map(
+      Option.flatMap((raw) => Option.map(trimNonEmpty(Redacted.value(raw)), Redacted.make)),
     ),
   );
 

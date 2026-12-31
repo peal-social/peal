@@ -13,7 +13,7 @@ import {
   FINAL_ATTEMPT_LEASE_EXPIRED_ERROR,
   JOB_ROUND_DELAY_MS,
 } from "../src/db/OperationalStoreTypes.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"] ?? "";
 
@@ -21,7 +21,7 @@ const stores = [
   { layer: OperationalStoreMemory, name: "memory", skip: false },
   {
     layer: OperationalStorePostgres.pipe(
-      Layer.provide(makePostgresSqlLayer(Redacted.make(postgresUrl), 4)),
+      Layer.provide(makePostgresWriterLayer(Redacted.make(postgresUrl), 4)),
       Layer.orDie,
     ),
     name: "PostgreSQL",

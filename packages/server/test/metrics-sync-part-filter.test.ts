@@ -40,11 +40,11 @@ import {
   makePealRuntimeInMemory,
   makePublishDispatcherMemory,
 } from "../src/runtime/PealRuntime.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { runMetricsSyncAllWorkspacesOnce } from "../src/workers/MetricsSyncWorker.ts";
 import { ownDatabase, postgresUrl } from "./support/postgres-database.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const BASE_MS = Date.UTC(2026, 11, 25, 10, 0, 0);
 const MINUTE_MS = 60 * 1000;
@@ -880,7 +880,7 @@ describe.skipIf(postgresUrl.length === 0)(
           Effect.gen(function* () {
             const databaseUrl = yield* ownDatabase;
             const pgLayer = OperationalStorePostgres.pipe(
-              Layer.provide(makePostgresSqlLayer(Redacted.make(databaseUrl), 2)),
+              Layer.provide(makePostgresWriterLayer(Redacted.make(databaseUrl), 2)),
             );
 
             const [memoryResult, postgresResult] = yield* Effect.all(

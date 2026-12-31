@@ -33,11 +33,11 @@ import {
   makePublishDispatcherMemory,
   PealRuntimePostgres,
 } from "../src/runtime/PealRuntime.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { UnsentOptions } from "../src/runtime/UnsentOptions.ts";
 import { ErasureNotifierLive, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
 import { SessionWithoutMediaCheck } from "./media-harness.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 export const reviewWorkspaceId = WorkspaceId.make("ws_review_1");
 const reviewOwnerId = UserId.make("usr_review_owner");
@@ -63,7 +63,7 @@ export const makeReviewServer = (options?: {
     const workspaceId = options?.workspaceId ?? reviewWorkspaceId;
     const sqlLayer =
       options?.postgresUrl !== undefined
-        ? makePostgresSqlLayer(Redacted.make(options.postgresUrl), 6)
+        ? makePostgresWriterLayer(Redacted.make(options.postgresUrl), 6)
         : undefined;
     const payments = makePaymentProviderMemory();
     const dispatcher = makePublishDispatcherMemory();

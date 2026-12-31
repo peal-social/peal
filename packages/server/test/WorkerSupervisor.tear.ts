@@ -539,10 +539,10 @@ const makeCaptureLoggerLayer = (app: SupervisorApp): Layer.Layer<never> => {
   return Logger.layer([captureLogger], { mergeWithExisting: false });
 };
 
-const spawnPlantedBugLoop = <R>(
+const spawnPlantedBugLoop = <E, R>(
   name: string,
   interval: Duration.Input,
-  task: Effect.Effect<unknown, never, R>,
+  task: Effect.Effect<unknown, E, R>,
 ) =>
   task.pipe(
     Effect.catchCause((cause) => Effect.logWarning(`Peal worker "${name}" cycle failed`, cause)),

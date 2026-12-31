@@ -13,13 +13,13 @@ import {
   makePublishDispatcherMemory,
   PealRuntimePostgres,
 } from "../../src/runtime/PealRuntime.ts";
-import { makePostgresSqlLayer } from "../../src/runtime/PostgresClusterRuntime.ts";
 import { PostHogServiceMemory } from "../../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../../src/workers/ErasureWorker.ts";
+import { makePostgresWriterLayer } from "./postgres-writer.ts";
 
 /** Everything a server runs on a database but its workers, with one connection. */
 export const buildPostgresRuntime = (databaseUrl: string) => {
-  const sqlLayer = makePostgresSqlLayer(Redacted.make(databaseUrl), 1);
+  const sqlLayer = makePostgresWriterLayer(Redacted.make(databaseUrl), 1);
   const base = Layer.mergeAll(
     sqlLayer,
     OperationalStorePostgres.pipe(Layer.provide(sqlLayer)),

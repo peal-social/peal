@@ -502,6 +502,7 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
               () =>
                 runLiveVerificationOnce(10).pipe(
                   Effect.provideService(WorkerStaleJobCache, new Map<string, ScheduledJobRecord>()),
+                  Effect.orDie,
                 ),
               () =>
                 Effect.sync(() => {
@@ -606,6 +607,7 @@ const verifyHost = host<VerifyApp, Act, typeof ReplySchema.Type, Snap>({
               () =>
                 runLiveVerificationOnce(10).pipe(
                   Effect.provideService(WorkerStaleJobCache, new Map<string, ScheduledJobRecord>()),
+                  Effect.orDie,
                 ),
               () =>
                 Effect.sync(() => {

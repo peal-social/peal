@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
@@ -9,6 +10,7 @@ import { OperationalStore, OperationalStorePostgres } from "../src/db/Operationa
 import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { makeReviewServer, reviewWorkspaceId } from "./review-harness.ts";
 import { copyDatabase, ownDatabase, postgresUrl } from "./support/postgres-database.ts";
+import { WriterFenceClaimed } from "./support/postgres-writer.ts";
 
 const readGuide = (file: string) =>
   readFileSync(path.join(import.meta.dir, "../..", file), "utf-8");
@@ -123,7 +125,7 @@ const startPeal = Effect.gen(function* () {
     settled: settled.map((job) => job.targetRef),
     waiting,
   };
-}).pipe(Effect.provide(OperationalStorePostgres));
+}).pipe(Effect.provide(OperationalStorePostgres.pipe(Layer.provide(WriterFenceClaimed))));
 
 describe.skipIf(postgresUrl.length === 0)("scheduled posts after a restore on PostgreSQL", () => {
   it.live(

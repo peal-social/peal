@@ -20,6 +20,7 @@ import type { ScheduledJobKind } from "../src/db/OperationalStore.ts";
 import { PlatformStore, PlatformStoreLive } from "../src/db/PlatformStore.ts";
 import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { ownDatabase } from "./support/postgres-database.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
 
@@ -34,7 +35,7 @@ describe.skipIf(!postgresUrl)(
 
       const suffix = `${String(Date.now())}_${Math.random().toString(36).slice(2, 8)}`;
       const workspace = `ws_pg_${suffix}`;
-      const sqlLayer = makePostgresSqlLayer(Redacted.make(dbUrl), 4);
+      const sqlLayer = makePostgresWriterLayer(Redacted.make(dbUrl), 4);
       const storesLayer = Layer.mergeAll(
         sqlLayer,
         PlatformStoreLive.pipe(Layer.provide(sqlLayer)),
@@ -774,7 +775,7 @@ const withOwnQueue = <A, E>(effect: Effect.Effect<A, E, OperationalStore | SqlCl
   Effect.runPromise(
     Effect.gen(function* () {
       const databaseUrl = yield* ownDatabase;
-      const sqlLayer = makePostgresSqlLayer(Redacted.make(databaseUrl), 4);
+      const sqlLayer = makePostgresWriterLayer(Redacted.make(databaseUrl), 4);
       const layer = OperationalStorePostgres.pipe(Layer.provideMerge(sqlLayer));
 
       return yield* effect.pipe(Effect.provide(layer));

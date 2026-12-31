@@ -43,6 +43,7 @@ import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { PostHogService, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive, runErasureOnce } from "../src/workers/ErasureWorker.ts";
 import { runScheduledJobRetentionOnce } from "../src/workers/WorkerSupervisor.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"]?.trim() ?? "";
 const ownerId = UserId.make("usr_recovery_owner");
@@ -76,7 +77,7 @@ const ownDatabase = Effect.acquireRelease(
 
 const serverLayer = (databaseUrl: string, boundaries: Boundaries) => {
   const url = Redacted.make(databaseUrl);
-  const sql = makePostgresSqlLayer(url, 6);
+  const sql = makePostgresWriterLayer(url, 6);
   const store = Layer.effect(
     OperationalStore,
     Effect.map(OperationalStore, (inner) => boundaries.wrapStore?.(inner) ?? inner),

@@ -27,7 +27,6 @@ import {
   OperationalStorePostgres,
 } from "../src/db/OperationalStore.ts";
 import { Mailer } from "../src/mail/Mailer.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { publishJobId } from "../src/workers/JobIds.ts";
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 import {
@@ -40,6 +39,7 @@ import {
   xConfig,
 } from "./connection-harness.ts";
 import { ownDatabase, postgresUrl } from "./support/postgres-database.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const HOUR_MS = 3_600_000;
 const EXPIRED_LEASE_MS = -1000;
@@ -379,7 +379,7 @@ const TestRuntimeContext = Layer.succeed(RuntimeContext, {
 
 const postgresStore = Layer.unwrap(
   Effect.map(ownDatabase, (url) =>
-    OperationalStorePostgres.pipe(Layer.provide(makePostgresSqlLayer(Redacted.make(url), 2))),
+    OperationalStorePostgres.pipe(Layer.provide(makePostgresWriterLayer(Redacted.make(url), 2))),
   ),
 ).pipe(Layer.orDie);
 

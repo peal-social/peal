@@ -13,8 +13,8 @@ import {
   OperationalStoreMemory,
   OperationalStorePostgres,
 } from "../src/db/OperationalStore.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"]?.trim() ?? "";
 // Older than any other job, so claiming one job always claims a job of these tests.
@@ -294,7 +294,7 @@ if (postgresUrl.length > 0) {
     "PostgreSQL",
     withDispatcher(
       OperationalStorePostgres.pipe(
-        Layer.provide(makePostgresSqlLayer(Redacted.make(postgresUrl), 4)),
+        Layer.provide(makePostgresWriterLayer(Redacted.make(postgresUrl), 4)),
         Layer.orDie,
       ),
     ),

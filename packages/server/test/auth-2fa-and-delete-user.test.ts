@@ -39,7 +39,6 @@ import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { PostHogService, PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import {
   ErasureCascadeLive,
@@ -47,6 +46,7 @@ import {
   runUserCleanupOnce,
 } from "../src/workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
 
@@ -2099,7 +2099,7 @@ describe.skipIf(!postgresUrl)(
             billingEnabled: false,
             databaseUrl: Option.some(Redacted.make(dbUrl)),
           });
-          const sqlLayer = makePostgresSqlLayer(Redacted.make(dbUrl));
+          const sqlLayer = makePostgresWriterLayer(Redacted.make(dbUrl));
           const fakeHttp = PublicHttpFake(() => ({ body: "{}", status: 200 }));
           const runtimeHarness = makePealRuntimeInMemory();
           const payments = makePaymentProviderMemory();

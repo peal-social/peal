@@ -4,6 +4,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { SqlClient } from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
@@ -66,6 +67,8 @@ import {
   deletePlatformWorkspaceTables,
   ensurePlatformTables,
 } from "./PlatformStoreDdl.ts";
+import type { WriterFencedError } from "./WriterFence.ts";
+import { WriterFence } from "./WriterFence.ts";
 
 const PgTimestampSchema = Schema.Union([Schema.Date, Schema.String]);
 const PgBigIntSchema = PgSafeInt;
@@ -77,6 +80,11 @@ const toIso = (value: Date | string): string =>
 
 const mapSqlError = (error: SqlError.SqlError | Schema.SchemaError): OperationalStoreError =>
   new OperationalStoreError({ reason: error.message });
+
+const mapUnlessFenced = (
+  error: Schema.SchemaError | SqlError.SqlError | WriterFencedError,
+): OperationalStoreError | WriterFencedError =>
+  Predicate.isTagged(error, "WriterFencedError") ? error : mapSqlError(error);
 
 const isScheduledJobKind = (value: string): value is ScheduledJobKind =>
   value === "publishPost" ||
@@ -609,11 +617,12 @@ const mapAndSortScheduledJobRows = (
 export const OperationalStorePostgres: Layer.Layer<
   OperationalStore,
   OperationalStoreError,
-  SqlClient
+  SqlClient | WriterFence
 > = Layer.effect(
   OperationalStore,
   Effect.gen(function* () {
     const sql = yield* SqlClient;
+    const fence = yield* WriterFence;
     const jobWake = makeJobWake<ScheduledJobKind>();
 
     yield* ensureOperationalTables(sql);
@@ -2220,13 +2229,14 @@ export const OperationalStorePostgres: Layer.Layer<
           }
 
           const fallbackNowMs = yield* Clock.currentTimeMillis;
-          const rows =
+          const rows = yield* fence.write(
             kind === "publishPost"
-              ? yield* reapPublishPostExpiredFinalAttemptJobsQuery({ leaseMs, limit })
-              : yield* reapExpiredFinalAttemptJobsQuery({ kind, limit });
+              ? reapPublishPostExpiredFinalAttemptJobsQuery({ leaseMs, limit })
+              : reapExpiredFinalAttemptJobsQuery({ kind, limit }),
+          );
 
           return mapAndSortScheduledJobRows(rows, fallbackNowMs, kind);
-        }).pipe(Effect.mapError(mapSqlError)),
+        }).pipe(Effect.mapError(mapUnlessFenced)),
 
       claimDueJobs: (
         kind,
@@ -2264,7 +2274,7 @@ export const OperationalStorePostgres: Layer.Layer<
 
           const fallbackNowMs = yield* Clock.currentTimeMillis;
 
-          return yield* sql.withTransaction(
+          return yield* fence.write(
             Effect.gen(function* () {
               // Settle expired final-attempt running rows so they cannot linger forever.
               // `publishPost` is excluded so `reapExpiredFinalAttemptJobs` always settles domain
@@ -2296,7 +2306,7 @@ export const OperationalStorePostgres: Layer.Layer<
               return mapAndSortScheduledJobRows(rows, fallbackNowMs, kind);
             }),
           );
-        }).pipe(Effect.mapError(mapSqlError)),
+        }).pipe(Effect.mapError(mapUnlessFenced)),
 
       countOverdueJobs: (kind, overdueForMs) =>
         countOverdueJobsQuery({ kind, overdueForMs }).pipe(

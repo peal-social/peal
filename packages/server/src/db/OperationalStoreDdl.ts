@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
+import type * as SqlError from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import { OperationalStoreError } from "./OperationalStoreTypes.ts";
 
@@ -34,9 +35,42 @@ export const REQUIRED_OPERATIONAL_RELATIONS: readonly string[] = [
   "peal_job_turns",
   "peal_analytics_opt_outs",
   "peal_meta_deletion_requests",
+  "peal_writer",
   "idx_peal_enterprise_scim_token",
   "idx_peal_scheduled_jobs_running_lease",
 ];
+
+/**
+ * Creates the single row table that says which server may write (`WriterFence`). A server claims the
+ * database before it creates or loads anything else, so this table comes before the others.
+ */
+export const ensureWriterTable = (
+  sql: SqlClient,
+): Effect.Effect<void, Schema.SchemaError | SqlError.SqlError> =>
+  Effect.gen(function* () {
+    const maybeTable = yield* SqlSchema.findOneOption({
+      Request: Schema.Void,
+      Result: Schema.Struct({ ready: Schema.Boolean }),
+      execute: () => sql`SELECT to_regclass('peal_writer') IS NOT NULL AS ready`,
+    })(undefined);
+    if (Option.isSome(maybeTable) && maybeTable.value.ready) {
+      return;
+    }
+
+    yield* sql.withTransaction(
+      Effect.gen(function* () {
+        // Two servers that create the same table at once would fail one of them.
+        yield* sql`SELECT pg_advisory_xact_lock(hashtextextended('peal_ensure_writer_table', 0))`;
+        yield* sql`
+          CREATE TABLE IF NOT EXISTS peal_writer (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            generation BIGINT NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+          )
+        `;
+      }),
+    );
+  });
 
 /**
  * Idempotently creates all Peal operational tables in PostgreSQL 18 on boot.
@@ -56,6 +90,7 @@ export const ensureOperationalTables = (
           AND to_regclass('peal_job_turns') IS NOT NULL
           AND to_regclass('peal_analytics_opt_outs') IS NOT NULL
           AND to_regclass('peal_meta_deletion_requests') IS NOT NULL
+          AND to_regclass('peal_writer') IS NOT NULL
           AND to_regclass('idx_peal_meta_deletion_requests_pending') IS NOT NULL
           AND to_regclass('idx_peal_scheduled_jobs_running_lease') IS NOT NULL
           AND to_regclass('idx_peal_enterprise_scim_token') IS NOT NULL
@@ -150,6 +185,8 @@ export const ensureOperationalTables = (
     if (Option.isSome(schemaReady) && schemaReady.value.ready) {
       return;
     }
+
+    yield* ensureWriterTable(sql);
 
     yield* sql`
       CREATE TABLE IF NOT EXISTS peal_workspace_memberships (

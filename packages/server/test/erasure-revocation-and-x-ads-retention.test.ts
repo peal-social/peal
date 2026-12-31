@@ -707,7 +707,7 @@ describe("Workspace erasure PostHog cleanup, upstream OAuth/Bluesky revocations,
   );
 
   it.effect(
-    "preserves X Ads paid_ad snapshots for 90 days while pruning X organic_post and YouTube snapshots at 29 days (Memory + Postgres SQL)",
+    "preserves X Ads paid_ad snapshots for 90 days while pruning X organic_post and YouTube snapshots at 27 days (Memory + Postgres SQL)",
     () =>
       Effect.gen(function* () {
         const nowMs = Date.UTC(2026, 11, 25, 12, 0, 0);
@@ -797,11 +797,20 @@ describe("Workspace erasure PostHog cleanup, upstream OAuth/Bluesky revocations,
             {
               adAccountId: null,
               connectionId: "soc_yt_1",
-              entityKey: "yt_org_45d",
+              entityKey: "yt_org_28d",
               payloadJson: JSON.stringify({ views: 100 }),
               platformOrNetwork: "youtube",
               scope: "organic_post",
-              syncedAt: daysAgoIso(45),
+              syncedAt: daysAgoIso(28),
+            },
+            {
+              adAccountId: null,
+              connectionId: "soc_yt_1",
+              entityKey: "yt_org_26d",
+              payloadJson: JSON.stringify({ views: 90 }),
+              platformOrNetwork: "youtube",
+              scope: "organic_post",
+              syncedAt: daysAgoIso(26),
             },
           ]);
 
@@ -820,10 +829,10 @@ describe("Workspace erasure PostHog cleanup, upstream OAuth/Bluesky revocations,
             scope: "organic_post",
             workspaceId: wsId,
           });
-          expect(remainingOrganic.items).toEqual([]);
+          expect(remainingOrganic.items.map((item) => item.entityKey)).toEqual(["yt_org_26d"]);
         }).pipe(Effect.provide([OperationalStoreMemory, PlatformStoreMemory]));
 
-        // 2. Postgres pruneAnalyticsSnapshots SQL scopes 29-day cutoff for 'x' to s.scope <> 'paid_ad'
+        // 2. Postgres pruneAnalyticsSnapshots SQL scopes 27-day cutoff for 'x' to s.scope <> 'paid_ad'
         const executedSql: string[] = [];
         const unsupported = Effect.fail(makeSqlConnectionError("Unsupported fake SQL operation"));
         const record = (query: string) => {

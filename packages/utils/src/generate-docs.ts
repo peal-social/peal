@@ -351,6 +351,26 @@ const envVarEntries: readonly (readonly [string, EnvVarMeta])[] = [
     },
   ],
   [
+    "PEAL_POSTGRES_MAX_CONNECTIONS",
+    {
+      defaultDisplay: "`24`",
+      purpose:
+        "Most connections the server opens to PostgreSQL, at least `2`. Lower it when your PostgreSQL allows fewer, and leave some for backups and your own tools.",
+      requiredDisplay: "No",
+      section: "core",
+    },
+  ],
+  [
+    "PEAL_POSTGRES_MIN_CONNECTIONS",
+    {
+      defaultDisplay: "`8`",
+      purpose:
+        "Connections the server keeps open to PostgreSQL while it is idle, never more than `PEAL_POSTGRES_MAX_CONNECTIONS`.",
+      requiredDisplay: "No",
+      section: "core",
+    },
+  ],
+  [
     "PEAL_SERVER_IMAGE",
     {
       defaultDisplay:
@@ -883,7 +903,7 @@ const stackEnvCatalog = new Map<string, SimpleEnvVarMeta>([
     {
       defaultDisplay: "—",
       purpose:
-        "Remote Scaleway Start-2-L Docker host endpoint (`ssh://deploy@host`, no embedded password; required fail-closed in `prod`) passed to `Docker.Context` in `packages/stacks/src/app.stack.ts`.",
+        "Remote Docker host endpoint (`ssh://deploy@host`, no embedded password; required fail-closed in `prod`) passed to `Docker.Context` in `packages/stacks/src/app.stack.ts`.",
     },
   ],
   [

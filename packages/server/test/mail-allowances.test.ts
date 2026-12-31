@@ -19,13 +19,13 @@ import {
   takeUserMail,
   takeVerificationMail,
 } from "../src/mail/UserMail.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const DAY_MS = 86_400_000;
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"] ?? "";
 
 const postgresLayer = () => {
-  const sql = makePostgresSqlLayer(Redacted.make(postgresUrl), 8);
+  const sql = makePostgresWriterLayer(Redacted.make(postgresUrl), 8);
   return OperationalStorePostgres.pipe(Layer.provideMerge(sql));
 };
 

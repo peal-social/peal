@@ -13,7 +13,7 @@ import {
   OperationalStorePostgres,
   ensureOperationalTables,
 } from "../src/db/OperationalStore.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"] ?? "";
 
@@ -59,7 +59,7 @@ const withStore = <A, E>(
   effect: Effect.Effect<A, E, OperationalStore | SqlClient>,
 ): Effect.Effect<A, unknown> =>
   Effect.suspend(() => {
-    const sqlLayer = makePostgresSqlLayer(Redacted.make(postgresUrl), PARALLEL);
+    const sqlLayer = makePostgresWriterLayer(Redacted.make(postgresUrl), PARALLEL);
 
     return effect.pipe(
       Effect.provide([sqlLayer, OperationalStorePostgres.pipe(Layer.provide(sqlLayer))]),

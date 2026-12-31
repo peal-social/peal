@@ -2,6 +2,8 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Metric from "effect/Metric";
+import * as Predicate from "effect/Predicate";
+import type { WriterFencedError } from "../db/WriterFence.ts";
 import { truncateAtWord } from "../shared/ServerHelpers.ts";
 
 export type PealWorkerName =
@@ -269,19 +271,19 @@ const warnAndFallback = <Fallback>(
 
 /**
  * Isolates unexpected defects per batch item inside concurrent worker `Effect.forEach` loops
- * so one tenant's defect never interrupts sibling jobs, while still propagating pure external
- * fiber interruption (graceful shutdown).
+ * so one tenant's defect never interrupts sibling jobs, while still propagating typed failures and
+ * pure external fiber interruption (graceful shutdown).
  */
 export const isolateWorkerItemDefect =
   <Fallback = void>(input: WorkerFallbackContext<Fallback>) =>
-  <A, R>(effect: Effect.Effect<A, never, R>): Effect.Effect<A | Fallback, never, R> =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A | Fallback, E, R> =>
     Effect.exit(effect).pipe(
-      Effect.flatMap((exit): Effect.Effect<A | Fallback> => {
+      Effect.flatMap((exit): Effect.Effect<A | Fallback, E> => {
         if (Exit.isSuccess(exit)) {
           return Effect.succeed(exit.value);
         }
 
-        if (Cause.hasInterruptsOnly(exit.cause)) {
+        if (Cause.hasInterruptsOnly(exit.cause) || Cause.hasFails(exit.cause)) {
           return Effect.failCause(exit.cause);
         }
 
@@ -290,6 +292,22 @@ export const isolateWorkerItemDefect =
           reason: Cause.pretty(exit.cause),
         });
       }),
+    );
+
+const isOwnFailure = <E extends TaggedWorkerError>(error: E | WriterFencedError): error is E =>
+  !Predicate.isTagged(error, "WriterFencedError");
+
+/**
+ * As `orElseWarnWorkerFailure`, but another server's claim on the database still ends the worker:
+ * it isn't a failure of this one.
+ */
+export const orElseWarnUnlessFenced =
+  <Fallback>(input: WorkerFallbackContext<Fallback>) =>
+  <A, E extends TaggedWorkerError, R>(
+    effect: Effect.Effect<A, E | WriterFencedError, R>,
+  ): Effect.Effect<A | Fallback, WriterFencedError, R> =>
+    effect.pipe(
+      Effect.catchIf(isOwnFailure<E>, (error) => warnAndFallback(input, formatTaggedError(error))),
     );
 
 /**

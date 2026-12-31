@@ -34,10 +34,10 @@ import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"] ?? "";
 
@@ -116,7 +116,7 @@ const makeAppLayer = (databaseUrl: string | null) => {
   const storage =
     databaseUrl !== null
       ? OperationalStorePostgres.pipe(
-          Layer.provideMerge(makePostgresSqlLayer(Redacted.make(databaseUrl))),
+          Layer.provideMerge(makePostgresWriterLayer(Redacted.make(databaseUrl))),
         )
       : OperationalStoreMemory;
   const baseInfra = Layer.mergeAll(sharedInfra, storage);

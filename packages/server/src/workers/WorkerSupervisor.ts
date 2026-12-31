@@ -23,6 +23,8 @@ import type { ServerConfig } from "../config/ServerConfig.ts";
 import type { ScheduledJobKind } from "../db/OperationalStore.ts";
 import { OperationalStore } from "../db/OperationalStore.ts";
 import { PlatformStore } from "../db/PlatformStore.ts";
+import type { WriterFencedError } from "../db/WriterFence.ts";
+import { haltIfFenced, requireWriterFence } from "../db/WriterFence.ts";
 import type { Mailer } from "../mail/Mailer.ts";
 import type { MediaStorage } from "../media/MediaStorage.ts";
 import type { PublicHttp } from "../outbound/PublicHttp.ts";
@@ -53,6 +55,7 @@ import { runWebhookDeliveryOnce } from "./WebhookDeliveryWorker.ts";
 import { runWithdrawalEmailRetryOnce } from "./WithdrawalEmailWorker.ts";
 import type { PealWorkerName } from "./WorkerMetrics.ts";
 import {
+  orElseWarnUnlessFenced,
   orElseWarnWorkerFailure,
   redactWorkerReason,
   scheduledJobsPrunedTotal,
@@ -335,7 +338,7 @@ export const runScheduledJobRetentionOnce = (
   retentionMs = SCHEDULED_JOB_RETENTION_MS,
   developerLogRetentionMs = DEVELOPER_LOG_RETENTION_MS,
   scimTombstoneRetentionMs = SCIM_TOMBSTONE_RETENTION_MS,
-): Effect.Effect<ScheduledJobRetentionSummary, never, OperationalStore> =>
+): Effect.Effect<ScheduledJobRetentionSummary, WriterFencedError, OperationalStore> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
     const maybeBetterAuth = yield* Effect.serviceOption(PealBetterAuth);
@@ -573,8 +576,9 @@ export const runScheduledJobRetentionOnce = (
       );
       authSessionsPruned = authSummary.authSessionsPruned;
       authVerificationsPruned = authSummary.authVerificationsPruned;
-      const domainSummary = yield* prunePostgresDomainRetentionOnce(maybeSql.value).pipe(
-        orElseWarnWorkerFailure({
+      const fence = yield* requireWriterFence;
+      const domainSummary = yield* prunePostgresDomainRetentionOnce(maybeSql.value, fence).pipe(
+        orElseWarnUnlessFenced({
           fallback: () => ({
             cancelledPruned: 0,
             deliveriesPruned: 0,
@@ -672,14 +676,16 @@ const recordPositiveCounter = (
  * surfacing unhandled causes (including unexpected self-interruption while running) as
  * redacted warnings + error counters, ignoring pure shutdown interruption when
  * `isShuttingDown()` returns true, and logging structured summaries when work or failures occur.
+ * Fails once another server has claimed the database, so that the loop ends.
  */
 export const runSupervisedCycle = <Summary, R>(
   name: PealWorkerName,
-  task: Effect.Effect<Summary, never, R>,
+  task: Effect.Effect<Summary, WriterFencedError, R>,
   summarize: (summary: Summary) => WorkerCycleMetrics,
   isShuttingDown: () => boolean = () => false,
-): Effect.Effect<void, never, R> =>
+): Effect.Effect<void, WriterFencedError, R> =>
   Effect.gen(function* () {
+    yield* haltIfFenced;
     const startedAt = yield* Clock.currentTimeMillis;
     const exit = yield* Effect.exit(task);
     const finishedAt = yield* Clock.currentTimeMillis;
@@ -688,6 +694,9 @@ export const runSupervisedCycle = <Summary, R>(
     if (Exit.isFailure(exit)) {
       if (Cause.hasInterruptsOnly(exit.cause) && isShuttingDown()) {
         return yield* Effect.interrupt;
+      }
+      if (Cause.hasFails(exit.cause)) {
+        return yield* Effect.failCause(exit.cause);
       }
 
       yield* Effect.uninterruptible(
@@ -751,7 +760,7 @@ const WAKE_KIND_BY_WORKER: Readonly<Partial<Record<PealWorkerName, ScheduledJobK
 const spawnSupervisedLoop = <Summary, R>(
   name: PealWorkerName,
   interval: Duration.Input,
-  task: Effect.Effect<Summary, never, R>,
+  task: Effect.Effect<Summary, WriterFencedError, R>,
   summarize: (summary: Summary) => WorkerCycleMetrics,
   isShuttingDown: () => boolean,
   jobWake: JobWake<ScheduledJobKind> | undefined,
@@ -766,11 +775,15 @@ const spawnSupervisedLoop = <Summary, R>(
         yield* cycle;
         yield* jobWake.wait(wakeKind, interval, mark);
       }),
-    ).pipe(Effect.forkDetach);
+    ).pipe(
+      Effect.catchTag("WriterFencedError", () => Effect.void),
+      Effect.forkDetach,
+    );
   }
 
   return cycle.pipe(
     Effect.repeat(Schedule.spaced(Duration.fromInputUnsafe(interval))),
+    Effect.catchTag("WriterFencedError", () => Effect.void),
     Effect.forkDetach,
   );
 };
@@ -843,7 +856,7 @@ export const makePealWorkersLive = (
         const register = <Summary, R>(
           name: PealWorkerName,
           interval: Duration.Input,
-          task: Effect.Effect<Summary, never, R>,
+          task: Effect.Effect<Summary, WriterFencedError, R>,
           summarize: (summary: Summary) => WorkerCycleMetrics,
         ) =>
           spawnSupervisedLoop(name, interval, task, summarize, isShuttingDown, store.jobWake).pipe(

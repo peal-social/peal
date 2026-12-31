@@ -1,5 +1,7 @@
 # Restore PostgreSQL Database
 
+Steps 1 to 11 are for PostgreSQL in Docker: self-hosting, and Peal Cloud until it moves. Once Peal Cloud runs on Cloudflare Containers and PlanetScale, start at [Peal Cloud on PlanetScale](#peal-cloud-on-planetscale), which says when to come back to steps 5 to 9.
+
 **You need:** Docker access to the host, and the owner's go-ahead. Commands use `--context peal-prod-host`. Times are UTC.
 
 ## 1. Prove the backup first
@@ -335,7 +337,7 @@ Analytics refill within about 30 minutes.
 
 ## 11. Drop the damaged database within 24 hours
 
-It still holds YouTube and X metrics up to 29 days old, and nothing purges them there.
+It still holds YouTube and X metrics up to 27 days old, and nothing purges them there.
 
 ```sql
 DROP DATABASE peal_damaged;
@@ -357,3 +359,200 @@ psql -X -v ON_ERROR_STOP=1 -d <db> -c "\copy alchemy_domain_objects(object,key,v
 ```
 
 Then go on with step 5 before you start Peal.
+
+On PlanetScale, or when the backup came from there, use [option B](#option-b-restore-peals-own-encrypted-backup) instead, which adds `--schema=public`.
+
+## Peal Cloud on PlanetScale
+
+The database is `peal-prod` on PlanetScale, PostgreSQL 18 in Frankfurt (`eu-central-1`). Peal runs in an EU Cloudflare Container that the `PealCloud` stack (`packages/stacks/src/cloud.stack.ts`) deploys.
+
+**This procedure hasn't been rehearsed from start to finish.** Do it once on staging before the move.
+
+**You need:** the owner's go-ahead, `pscale` signed in, `psql` 16 or later (and `pg_restore` 18 for option B), Docker, and `age`. For option B you also need the backup key from its offline copy.
+
+| Choose | When | What you get |
+| --- | --- | --- |
+| **Option A:** PlanetScale's own backups | The damage is less than 2 days old, and PlanetScale works | Any moment from the oldest backup up to 5 minutes ago, with synced analytics |
+| **Option B:** Peal's encrypted backup in R2 | PlanetScale lost the backups or can't be used, or you need an older copy, up to 5 days | The state at one of the 6-hourly backups. Analytics sync again |
+
+**The 24-hour rule.** Delete every restored, spare, or damaged branch that Peal doesn't use within 24 hours. Peal only deletes old YouTube and X metrics from the branch it runs on. Metrics can be 27 days old when a backup is made, and the backup can be 2 days old when you restore it. After 24 more hours they reach 30 days, the most we may keep them.
+
+### Stop Peal from writing
+
+There is no switch that pauses the container. `/__peal_ops/kill` stops it, but its alarm starts it again within a minute. `peal_writer` doesn't help either: it only keeps two servers apart on the same database, and a restored branch is another database. So take away its access to the damaged branch:
+
+1. In PlanetScale, open **Settings > Roles** on the damaged branch. Find the role that `PealCloudServerRole` created, click **...**, and choose **Reset credentials**. Don't copy the new password anywhere.
+2. Create a role for yourself on the damaged branch. It stops working after a day:
+
+   ```sh
+   pscale role create peal-prod main restore-damaged --ttl 24h \
+     --inherited-roles postgres,pg_read_all_data,pg_signal_backend
+   ```
+
+3. Load its connection URL. It must use port `5432`, the database `postgres`, and `sslmode=verify-full`. Nothing shows while you paste:
+
+   ```sh
+   export PGSSLROOTCERT=system
+   read -rs DAMAGED_URL
+   ```
+
+4. End the sessions that are still open, with the server role's username from the Roles page, without the part after the dot:
+
+   ```sh
+   psql "$DAMAGED_URL" -X -v role=<server-role-username> <<'SQL'
+   SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE usename = :'role';
+   SELECT pg_sleep(10);
+   SELECT count(*) AS still_open FROM pg_stat_activity WHERE usename = :'role';
+   SQL
+   ```
+
+Go on only when `still_open` is 0. Note the time: it is `<peal-stopped-at-utc>` in step 5. `https://api.peal.social/readyz` now answers `503`, and no post goes out.
+
+### Option A: restore with PlanetScale
+
+1. Open **Backups**. Under **Point-in-time recovery**, choose the branch and a time just before the damage. Or pick one of the 12-hourly backups and click **Restore to new branch**. The new branch is always in the same region as the old one, so it stays in Frankfurt.
+2. Name it `restore-<yyyy-mm-dd>`, with the same cluster size as production.
+3. The restored tables still belong to the old server role. Give them to `postgres`, or Peal can't update its tables when it starts:
+
+   ```sh
+   pscale role list peal-prod restore-<yyyy-mm-dd>
+   pscale role reassign peal-prod restore-<yyyy-mm-dd> <old-server-role-id> --successor postgres
+   ```
+
+Then go on with [Check the restored branch](#check-the-restored-branch).
+
+### Option B: restore Peal's own encrypted backup
+
+The backups are in the R2 bucket `peal-cloud-prod-postgres-backups`. `peal-backup restore` puts a backup in a new database next to `postgres`, but the stack always connects to `postgres`. So use `peal-backup` to test and download the backup, and `pg_restore` to load it.
+
+1. In PlanetScale, create an empty branch in Frankfurt named `restore-<yyyy-mm-dd>`. If PlanetScale can't be used, prepare an empty PostgreSQL 18 database in the European Union instead. Ask the owner first: another provider is a new sub-processor.
+2. Create a role on it, and load its connection URL as above:
+
+   ```sh
+   pscale role create peal-prod restore-<yyyy-mm-dd> restore-new --ttl 24h --inherited-roles postgres
+   read -rs RESTORED_URL
+   ```
+
+3. In Cloudflare, create an R2 API token that can only read this bucket. Then set these on your computer. `IMAGE` is the `PEAL_BACKUP_IMAGE` of the running release:
+
+   ```sh
+   IMAGE=<peal-backup-image@sha256:digest>
+   export S3_ENDPOINT=https://<account-id>.eu.r2.cloudflarestorage.com
+   export S3_BUCKET=peal-cloud-prod-postgres-backups
+   read -rs S3_ACCESS_KEY_ID && export S3_ACCESS_KEY_ID
+   read -rs S3_SECRET_ACCESS_KEY && export S3_SECRET_ACCESS_KEY
+   read -rs PEAL_BACKUP_ENCRYPTION_KEY && export PEAL_BACKUP_ENCRYPTION_KEY
+   export DATABASE_URL="$RESTORED_URL"
+   peal_backup() {
+     docker run --rm -v peal-restore:/work -e DATABASE_URL -e PEAL_BACKUP_ENCRYPTION_KEY \
+       -e S3_ENDPOINT -e S3_BUCKET -e S3_ACCESS_KEY_ID -e S3_SECRET_ACCESS_KEY "$IMAGE" "$@"
+   }
+   ```
+
+4. Pick a backup, prove that it's good, and download it. The drill restores it into a temporary PostgreSQL in the container and compares every row count:
+
+   ```sh
+   peal_backup list
+   peal_backup drill --backup <id>
+   peal_backup download --backup <id> --into /work/offline
+   mkdir -m 700 restore
+   docker run --rm -v peal-restore:/work:ro --entrypoint tar "$IMAGE" -C /work/offline -cf - . | tar -xf - -C restore
+   ```
+
+5. In the folder that holds `database.dump.age`, decrypt both parts with the backup key and load them:
+
+   ```sh
+   age -d -o database.dump database.dump.age
+   age -d -o domain-objects.copy domain-objects.copy.age
+   PGSSLMODE=verify-full PGSSLROOTCERT=system pg_restore --schema=public --role=postgres \
+     --no-owner --no-privileges --exit-on-error --single-transaction -d "$RESTORED_URL" database.dump
+   psql "$RESTORED_URL" -X -v ON_ERROR_STOP=1 \
+     -c "\copy public.alchemy_domain_objects (object, key, value, at) from 'domain-objects.copy'" -c "ANALYZE"
+   ```
+
+6. Delete the decrypted files, the download, and the R2 token right away, also when something failed:
+
+   ```sh
+   rm -r restore
+   docker volume rm peal-restore
+   unset PEAL_BACKUP_ENCRYPTION_KEY S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY DATABASE_URL
+   ```
+
+PlanetScale keeps its own extensions, such as `hypopg`, in schemas named `pscale_*`. `peal-backup` leaves those out with `--exclude-schema=pscale_*`, and `--schema=public` restores only Peal's tables. That's why the same backup loads into a clean PlanetScale branch and into plain PostgreSQL 18. On a server without a role named `postgres`, leave out `--role=postgres`. On one without TLS, leave out both `PGSSL` settings.
+
+### Check the restored branch
+
+For option A, create a role and load its URL now, as in step 2 of option B. Then compare the two branches:
+
+```sh
+for url in "$DAMAGED_URL" "$RESTORED_URL"; do
+  psql "$url" -X <<'SQL'
+SELECT (SELECT count(*) FROM alchemy_domain_objects) AS domain_objects,
+       (SELECT count(*) FROM peal_scheduled_jobs) AS jobs,
+       (SELECT count(*) FROM peal_workspace_memberships) AS memberships,
+       (SELECT count(*) FROM "user") AS users;
+SHOW max_connections;
+SQL
+done
+```
+
+Every count must make sense for the time you restored. After option B, `domain_objects` is lower, because synced analytics aren't in the backup.
+
+### Hold posts and withdraw access
+
+Do steps 5, 6, and 7 above before Peal starts. **Without step 5, Peal publishes old posts again.** Use this `psql_peal` instead of the one in step 5. The rest of the commands stay the same, with `peal` for the restored branch and `peal_damaged` for the damaged one:
+
+```sh
+psql_peal() {
+  case "$1" in
+    peal) url="$RESTORED_URL" ;;
+    peal_damaged) url="$DAMAGED_URL" ;;
+    *) return 1 ;;
+  esac
+  psql "$url" -X -qAt -v ON_ERROR_STOP=1 -1 -f -
+}
+```
+
+### Point Peal at the restored branch
+
+1. In PlanetScale, promote the restored branch to production with the same cluster size and replicas as before. Then choose **Set as default branch**. Check in its cluster parameters that `max_connections` is at least 60.
+2. In `packages/stacks/src/cloud.stack.ts`, set `branch` of `PealCloudServerRole` to the name of the restored branch:
+
+   ```ts
+   branch: "restore-<yyyy-mm-dd>",
+   ```
+
+   This makes the stack create a new role on that branch and put its URL in `DATABASE_URL`, with port `5432` and `sslmode=verify-full`. Don't rely on the default branch alone: the stack may still have the old one saved.
+
+3. Plan, read the plan, then deploy. Without `PEAL_CLOUD_CUTOVER_ACTIVE=true`, the deploy removes the routes and Peal goes offline:
+
+   ```sh
+   export PEAL_CLOUD_CUTOVER_ACTIVE=true
+   bun run --cwd packages/stacks plan:cloud -- --stage prod
+   bun run --cwd packages/stacks deploy:cloud -- --stage prod
+   ```
+
+   The plan must replace `PealCloudServerRole` and update `PealCloudWorker`. It must not delete or replace the database, a bucket, or a route. Commit the change to `cloud.stack.ts`, or the next deploy goes back to the old branch.
+
+The new `DATABASE_URL` makes the container restart: the old one stops before the new one starts.
+
+### Check Peal
+
+```sh
+curl -fsS https://api.peal.social/readyz
+psql "$RESTORED_URL" -X -c "SELECT generation, updated_at FROM peal_writer"
+```
+
+`readyz` must answer `200`, and `updated_at` must be the time the new container started. Sign in and open a workspace. Then do step 9 above, and take a new backup:
+
+```sh
+read -rs PEAL_CLOUD_OPS_TOKEN
+curl -fsS -X POST -H @- https://api.peal.social/__peal_ops/backup <<<"x-peal-ops-token: $PEAL_CLOUD_OPS_TOKEN"
+```
+
+### Clean up within 24 hours
+
+1. Delete the damaged branch and every other branch Peal doesn't use. Deleting a branch also removes access to its backups.
+2. Look at **Backups**. PlanetScale keeps the backup you restored from for longer, so check that none is older than 2 days and that none is protected.
+3. Delete the `restore-new` role, with `--successor postgres`, and run `unset DAMAGED_URL RESTORED_URL PEAL_CLOUD_OPS_TOKEN`.
+4. If you restored to another server, delete that database once Peal no longer uses it.

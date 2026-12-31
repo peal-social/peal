@@ -91,13 +91,20 @@ const main = async (): Promise<number> => {
     return 1;
   }
 
-  const files = findPostgresTests();
+  const discovered = findPostgresTests();
 
-  if (files.length === 0) {
+  if (discovered.length === 0) {
     console.error("Found no test that reads the PostgreSQL address.");
 
     return 1;
   }
+
+  // Start the longest suite first so other workers finish the rest in parallel.
+  const longest = "packages/server/test/double-fire-postgres.test.ts";
+
+  const files = discovered.includes(longest)
+    ? [longest, ...discovered.filter((file) => file !== longest)]
+    : discovered;
 
   const reportDir = mkdtempSync(path.join(os.tmpdir(), "peal-postgres-tests-"));
   const report = path.join(reportDir, "junit.xml");

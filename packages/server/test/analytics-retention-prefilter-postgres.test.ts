@@ -30,10 +30,7 @@ import { TokenVault, TokenVaultLive } from "../src/auth/TokenVault.ts";
 import { makePaymentProviderMemory } from "../src/billing/StripePaymentProvider.ts";
 import { ServerConfigTest } from "../src/config/ServerConfig.ts";
 import { OperationalStoreMemory } from "../src/db/OperationalStore.ts";
-import {
-  ANALYTICS_RETENTION_DAYS,
-  SHORT_ANALYTICS_RETENTION_DAYS,
-} from "../src/db/PlatformStore.ts";
+import { ANALYTICS_RETENTION_DAYS } from "../src/db/PlatformStore.ts";
 import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import {
@@ -832,7 +829,7 @@ describe.skipIf(postgresUrl.length === 0)(
     );
 
     it.live(
-      "enforces exact millisecond boundary at both 29-day and 90-day cutoffs (syncedAt === cutoff kept with 0 rewrites; syncedAt === cutoff - 1 trimmed)",
+      "enforces exact millisecond boundary at both 27-day and 90-day cutoffs (syncedAt === cutoff kept with 0 rewrites; syncedAt === cutoff - 1 trimmed)",
       () =>
         Effect.gen(function* () {
           const databaseUrl = yield* ownDatabase;
@@ -844,7 +841,7 @@ describe.skipIf(postgresUrl.length === 0)(
           );
 
           const nowMs = yield* Clock.currentTimeMillis;
-          const shortCutoffMs = nowMs - SHORT_ANALYTICS_RETENTION_DAYS * DAY_MS;
+          const shortCutoffMs = nowMs - 27 * DAY_MS;
           const defaultCutoffMs = nowMs - ANALYTICS_RETENTION_DAYS * DAY_MS;
           const wsId = WorkspaceId.make("ws_boundary");
           const ytAcc = SocialAccountId.make("sa_bnd_yt");

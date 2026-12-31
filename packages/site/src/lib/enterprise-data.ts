@@ -154,7 +154,7 @@ export const enterpriseFaqItems: readonly FaqEntry[] = [
   },
   {
     answer:
-      "On Peal Cloud, the app and the database are hosted in Paris with Scaleway. Media and encrypted backups are stored with Cloudflare, in its European Union jurisdiction. Some providers, such as the one that sends our emails, work outside the EU. The data processing agreement lists them all.",
+      "Peal Cloud runs its servers and stores its database, media, and backups in the European Union. The servers, media, and encrypted backups are with Cloudflare, and the database and its automatic backups are with PlanetScale in Frankfurt. Both are US companies. Cloudflare's network also routes traffic worldwide, and some providers, such as the one that sends our emails, work outside the EU. The data processing agreement lists them all.",
     link: { href: "/legal/dpa", label: "Data processing agreement" },
     question: "Where is our data stored?",
   },
