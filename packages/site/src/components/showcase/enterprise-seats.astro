@@ -39,8 +39,9 @@ const priceHeight = 56;
           style={`height: ${String(priceHeight)}px`}
         >
           <span
-            class="art-in absolute -inset-px rounded-t-[8px] border border-b-0 border-[#6c83f3] bg-[#2f3f86]"
-            style={`--wait: ${String(index * 0.35)}s`}
+            class="absolute -inset-px origin-bottom rounded-t-[8px] border border-b-0 border-[#6c83f3] bg-[#2f3f86]"
+            data-wake="grow"
+            data-at={150 + index * 350}
           ></span>
           <span class="relative">{price}</span>
         </div>

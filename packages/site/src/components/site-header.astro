@@ -57,9 +57,9 @@ const mobileLinks: readonly NavItem[] = [
   { href: logInHref, label: "Log in" },
 ];
 
-// Pointing at one link dims the others.
+// Pointing at one link, or opening a menu, dims the others.
 const topLinkClass =
-  "text-muted-foreground group-hover/nav:text-faint hover:text-muted-foreground group-has-[[aria-expanded=true]]/nav:text-faint aria-expanded:text-muted-foreground flex cursor-pointer items-center gap-1 px-3 py-1 text-[13px] leading-[19.5px] font-medium whitespace-nowrap transition-colors duration-150";
+  "text-muted-foreground group-has-[>:where(a):hover]/nav:text-faint group-has-[[aria-expanded=true]]/nav:text-faint hover:text-muted-foreground aria-expanded:text-muted-foreground aria-expanded:group-has-[>a:hover]/nav:text-faint flex cursor-pointer items-center gap-1 px-3 py-1 text-[13px] leading-[19.5px] font-medium whitespace-nowrap transition-colors duration-150";
 
 const mobileHeadingClass =
   "text-faint pb-2 text-[13px] leading-[20px] font-medium uppercase";
@@ -75,108 +75,110 @@ const pillClass =
   data-hides={isDocs ? undefined : ""}
   class="peal-site-header relative z-40 lg:sticky lg:top-0"
 >
-<div data-header-body>
-  {!isPost && (
-    <AnnouncementBar
-      href="/docs/agent-quickstart"
-      label="Connect Claude, Cursor, or Codex to Peal"
-    />
-  )}
+  <div data-header-body>
+    {!isPost && (
+      <AnnouncementBar
+        href="/docs/agent-quickstart"
+        label="Connect Claude, Cursor, or Codex to Peal"
+      />
+    )}
 
-  <!-- Desktop -->
-  <div class="border-rail bg-page relative hidden border-b lg:block">
-    <div
-      class={cn(
-        "max-w-rail mx-auto flex h-14 items-center justify-between",
-        isWide ? "px-8" : "px-16"
-      )}
-    >
-      <div class="flex h-full items-center gap-3">
-        <a href="/" data-site-home aria-label="Peal home" class="tap flex">
-          <PealMark size={15} decorative />
-        </a>
+    <!-- Desktop -->
+    <div class="border-rail bg-page relative hidden border-b lg:block">
+      <div
+        class={cn(
+          "max-w-rail mx-auto flex h-14 items-center justify-between",
+          isWide ? "px-8" : "px-16"
+        )}
+      >
+        <div class="flex h-full items-center gap-3">
+          <a href="/" data-site-home aria-label="Peal home" class="tap flex">
+            <PealMark size={15} decorative />
+          </a>
 
-        <nav
-          aria-label="Primary navigation"
-          data-desktop-mega-nav
-          class="group/nav flex h-full items-center"
-        >
-          {navMenus.map((menu) => (
-            <div data-nav-group={menu.id} class="flex h-full items-center">
-              <button
-                type="button"
-                data-nav-trigger={menu.id}
-                aria-expanded="false"
-                aria-controls={`nav-panel-${menu.id}`}
-                class={topLinkClass}
-              >
-                {menu.label}
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 10 10"
-                  width="10"
-                  height="10"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  class="mt-[3.2px] shrink-0 transition-transform duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] [[aria-expanded='true']_&]:rotate-180"
+          <nav
+            aria-label="Primary navigation"
+            data-desktop-mega-nav
+            class="group/nav flex h-full items-center"
+          >
+            {navMenus.map((menu) => (
+              <div data-nav-group={menu.id} class="flex h-full items-center">
+                <button
+                  type="button"
+                  data-nav-trigger={menu.id}
+                  aria-expanded="false"
+                  aria-controls={`nav-panel-${menu.id}`}
+                  class={topLinkClass}
                 >
-                  <path d="M1.75 3.5 5 6.5l3.25-3"></path>
-                </svg>
-              </button>
-              <div
-                id={`nav-panel-${menu.id}`}
-                data-nav-panel={menu.id}
-                data-open="false"
-                hidden
-                class="peal-nav-panel bg-card absolute inset-x-0 top-[calc(100%+1px)] z-50 overflow-hidden"
-              >
-                <NavMenuPanel
-                  columns={menu.columns}
-                  activeHref={activeHref}
-                  post={menu.id === "resources" ? latestPost : undefined}
-                />
+                  {menu.label}
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 10 10"
+                    width="10"
+                    height="10"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    class="mt-[3.2px] shrink-0 transition-transform duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] [[aria-expanded='true']_&]:rotate-180"
+                  >
+                    <path d="M1.75 3.5 5 6.5l3.25-3"></path>
+                  </svg>
+                </button>
+                <div
+                  id={`nav-panel-${menu.id}`}
+                  data-nav-panel={menu.id}
+                  hidden
+                  class="peal-nav-panel bg-card absolute inset-x-0 top-[calc(100%+1px)] z-50 overflow-hidden"
+                >
+                  <NavMenuPanel
+                    columns={menu.columns}
+                    activeHref={activeHref}
+                    post={menu.id === "resources" ? latestPost : undefined}
+                  />
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
 
-          {navLinks.map((link) => (
-            <NavLink item={link} activeHref={activeHref} class={topLinkClass} />
-          ))}
-        </nav>
-      </div>
+            {navLinks.map((link) => (
+              <NavLink
+                item={link}
+                activeHref={activeHref}
+                class={topLinkClass}
+              />
+            ))}
+          </nav>
+        </div>
 
-      <div class="flex items-center gap-3">
-        <a
-          href={gitHubHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="text-foreground hover:bg-surface-pill flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[13px] leading-[20px] font-medium transition-colors duration-150"
-        >
-          <BrandLogo logo="github" size={15} class="text-muted-foreground" />
-          GitHub
-        </a>
-        <ButtonLink
-          href={demoHref}
-          external
-          variant="secondary"
-          size="sm"
-          data-analytics-placement="header"
-        >
-          See demo
-        </ButtonLink>
-        <ButtonLink
-          href={signUpHref}
-          size="sm"
-          data-analytics-placement="header"
-        >
-          Start for free
-        </ButtonLink>
+        <div class="flex items-center gap-3">
+          <a
+            href={gitHubHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-foreground hover:bg-surface-pill flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[13px] leading-[20px] font-medium transition-colors duration-150"
+          >
+            <BrandLogo logo="github" size={15} class="text-muted-foreground" />
+            GitHub
+          </a>
+          <ButtonLink
+            href={demoHref}
+            external
+            variant="secondary"
+            size="sm"
+            data-analytics-placement="header"
+          >
+            See demo
+          </ButtonLink>
+          <ButtonLink
+            href={signUpHref}
+            size="sm"
+            data-analytics-placement="header"
+          >
+            Start for free
+          </ButtonLink>
+        </div>
       </div>
     </div>
-  </div>
-
   </div>
 
   <!-- Mobile -->
@@ -195,7 +197,7 @@ const pillClass =
           aria-label="Open menu"
           aria-expanded="false"
           aria-controls="mobile-menu-sheet"
-          class="tap bg-card hover:bg-surface-subtle active:bg-rail text-foreground shadow-button transition-colors duration-150 flex size-8 cursor-pointer list-none items-center justify-center rounded-[6px] [&::-webkit-details-marker]:hidden"
+          class="tap bg-card hover:bg-surface-subtle active:bg-rail text-foreground shadow-button flex size-8 cursor-pointer list-none items-center justify-center rounded-[6px] transition-colors duration-150 [&::-webkit-details-marker]:hidden"
         >
           <svg
             aria-hidden="true"
@@ -290,7 +292,10 @@ const pillClass =
             ))}
           </nav>
 
-          <div data-mobile-pills class="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center gap-2 px-4 [&>button]:pointer-events-auto">
+          <div
+            data-mobile-pills
+            class="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center gap-2 px-4 [&>button]:pointer-events-auto"
+          >
             <button type="button" data-mobile-back hidden class={pillClass}>
               <svg
                 aria-hidden="true"
@@ -392,8 +397,8 @@ const pillClass =
 </style>
 
 <script>
-  import { fadePanel, slidePanel } from "../lib/menu-motion.ts";
   import { wireHeaderVisibility } from "../lib/header-visibility.ts";
+  import { showPanel } from "../lib/menu-motion.ts";
   import { createMobileSheet } from "../lib/mobile-sheet.ts";
 
   interface MegaNavState {
@@ -402,7 +407,7 @@ const pillClass =
     openedByHover: boolean;
   }
 
-  const CLOSE_DELAY_MS = 120;
+  const CLOSE_DELAY_MS = 100;
 
   let headerController: AbortController | null = null;
 
@@ -418,23 +423,6 @@ const pillClass =
     [...menu.querySelectorAll<HTMLElement>("a[href], button")].filter(
       isFocusableVisible
     );
-
-  const showPanel = (
-    panel: HTMLElement,
-    from: number,
-    name: string | null
-  ): void => {
-    const isOpen = panel.dataset["navPanel"] === name;
-    const isClosing = name === null && !panel.hidden;
-
-    panel.dataset["open"] = String(isOpen);
-
-    if (isOpen || isClosing) {
-      slidePanel(panel, from, isOpen);
-    } else if (!panel.hidden) {
-      fadePanel(panel, from);
-    }
-  };
 
   const initSiteHeader = (): void => {
     headerController?.abort();
@@ -452,30 +440,30 @@ const pillClass =
     let savedOverflow = "";
     let isLocked = false;
 
-    const sheet = menu === null ? null : createMobileSheet(menu);
+    const sheet = menu === null ? null : createMobileSheet(menu, signal);
 
-    const syncMenuState = (): void => {
+    const setMenuOpen = (isOpen: boolean): void => {
       if (menu === null) {
         return;
       }
 
+      menu.open = isOpen;
       menu
         .querySelector("summary")
-        ?.setAttribute("aria-expanded", String(menu.open));
+        ?.setAttribute("aria-expanded", String(isOpen));
 
-      if (menu.open === isLocked) {
-        return;
+      if (isOpen !== isLocked) {
+        isLocked = isOpen;
+
+        if (isOpen) {
+          savedOverflow = document.body.style.overflow;
+        }
+
+        document.body.style.overflow = isOpen ? "hidden" : savedOverflow;
       }
 
-      isLocked = menu.open;
-
-      if (menu.open) {
-        savedOverflow = document.body.style.overflow;
-        document.body.style.overflow = "hidden";
+      if (isOpen) {
         sheet?.open();
-      } else {
-        document.body.style.overflow = savedOverflow;
-        sheet?.reset();
       }
     };
 
@@ -484,9 +472,8 @@ const pillClass =
         return;
       }
 
-      sheet?.close(() => {
-        menu.open = false;
-        syncMenuState();
+      void sheet?.close(() => {
+        setMenuOpen(false);
 
         if (restoreFocus) {
           menu.querySelector<HTMLElement>("summary")?.focus();
@@ -495,10 +482,6 @@ const pillClass =
     };
 
     const header = document.querySelector<HTMLElement>("[data-hides]");
-
-    if (header !== null) {
-      wireHeaderVisibility(header, signal);
-    }
 
     // Desktop menus open on hover, click, and the arrow keys.
     if (desktopNav !== null) {
@@ -518,6 +501,10 @@ const pillClass =
         openedByHover: false,
       };
 
+      const panels = [
+        ...desktopNav.querySelectorAll<HTMLElement>("[data-nav-panel]"),
+      ];
+
       const clearCloseTimer = (): void => {
         if (navState.closeTimer !== null) {
           window.clearTimeout(navState.closeTimer);
@@ -532,11 +519,7 @@ const pillClass =
           return;
         }
 
-        const visible = desktopNav.querySelector<HTMLElement>(
-          "[data-nav-panel]:not([hidden], [data-leaving])"
-        );
-
-        const from = visible?.getBoundingClientRect().height ?? 0;
+        const wasOpen = navState.activeGroup !== null;
 
         navState.activeGroup = name;
         navState.openedByHover = false;
@@ -550,12 +533,19 @@ const pillClass =
           );
         }
 
-        for (const panel of desktopNav.querySelectorAll<HTMLElement>(
-          "[data-nav-panel]"
-        )) {
-          showPanel(panel, from, name);
-        }
+        showPanel(
+          panels,
+          panels.find((panel) => panel.dataset["navPanel"] === name),
+          wasOpen
+        );
       };
+
+      if (header !== null) {
+        wireHeaderVisibility(header, signal, () => {
+          clearCloseTimer();
+          setOpenGroup(null);
+        });
+      }
 
       const scheduleClose = (): void => {
         clearCloseTimer();
@@ -740,7 +730,15 @@ const pillClass =
         { once: true }
       );
 
-      menu.addEventListener("toggle", syncMenuState, { signal });
+      // The browser would show the open sheet for a frame before it could slide in.
+      menu.querySelector("summary")?.addEventListener(
+        "click",
+        (event) => {
+          event.preventDefault();
+          setMenuOpen(true);
+        },
+        { signal }
+      );
 
       menu.querySelector("[data-mobile-close]")?.addEventListener(
         "click",
@@ -866,7 +864,10 @@ const pillClass =
         { signal }
       );
 
-      syncMenuState();
+      // The reader may have opened the menu before this script ran.
+      if (menu.open) {
+        setMenuOpen(true);
+      }
     }
   };
 

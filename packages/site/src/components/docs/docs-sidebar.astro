@@ -43,7 +43,7 @@ const activePath = normalizePath(currentPath);
       <details open={group.defaultOpen ?? true} class="group/section">
         <summary
           data-slot="sidebar-link"
-          class="text-faint hover:text-foreground flex cursor-pointer list-none items-center justify-between gap-2 rounded-[6px] px-2 py-1 text-[12px] leading-[20px] font-medium -outline-offset-2 transition-colors duration-150 select-none [&::-webkit-details-marker]:hidden"
+          class="text-faint hover:text-foreground flex cursor-pointer list-none items-center justify-between gap-2 rounded-[6px] px-2 py-1 text-[12px] leading-[20px] font-medium -outline-offset-2 select-none [&::-webkit-details-marker]:hidden"
         >
           <span class="truncate">{group.label}</span>
           <svg
@@ -69,7 +69,7 @@ const activePath = normalizePath(currentPath);
                   aria-current={isActive ? "page" : undefined}
                   data-slot="sidebar-link"
                   class={cn(
-                    "flex items-center gap-1.5 rounded-[6px] px-2 py-1 text-[13px] leading-[20px] font-medium -outline-offset-2 transition-colors duration-150",
+                    "flex items-center gap-1.5 rounded-[6px] px-2 py-1 text-[13px] leading-[20px] font-medium -outline-offset-2",
                     isActive
                       ? "bg-card text-foreground shadow-card"
                       : "text-muted-foreground hover:bg-surface-pill hover:text-foreground"

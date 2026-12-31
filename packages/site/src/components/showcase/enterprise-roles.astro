@@ -10,6 +10,18 @@ const permissions: readonly (readonly [string, boolean, boolean, boolean])[] = [
   ["Manage members and API keys", true, false, false],
 ];
 
+const CHECK_MS = 150;
+
+/** The checks light up one after another, row by row. */
+const rows = permissions.map(([label, ...allowed], index) => {
+  const before = permissions
+    .slice(0, index)
+    .flatMap(([, ...others]) => others)
+    .filter(Boolean).length;
+
+  return { allowed, before, checks: allowed.filter(Boolean).length, label };
+});
+
 const row =
   "grid grid-cols-[232px_90px_90px_90px] items-center border-t border-[#2e2e33] px-4";
 ---
@@ -33,29 +45,38 @@ const row =
       <span class="text-center">{role}</span>
     ))}
   </div>
-  {permissions.map(([label, ...allowed], index) => (
-    <div class={`${row} h-[30px] text-[11px]`}>
+  {rows.map(({ allowed, before, checks, label }) => (
+    <div class={`${row} relative h-[30px] text-[11px]`}>
+      <span
+        class="absolute inset-0 bg-white/4 opacity-0"
+        data-wake="sweep"
+        data-at={300 + before * CHECK_MS}
+        data-for={checks * CHECK_MS}
+      ></span>
       <span>{label}</span>
-      {allowed.map((isAllowed) => (
-        <span
-          class:list={[
-            "relative mx-auto grid size-3.5 place-items-center rounded-[4px] shadow-[0_0_0_1px_rgb(255_255_255/0.22)]",
-            isAllowed && "art-lit",
-          ]}
-          style={`--wait: ${String(index * 0.12)}s`}
-        >
+      {allowed.map((isAllowed, index) => (
+        <span class="relative mx-auto size-3.5 rounded-[4px] shadow-[0_0_0_1px_rgb(255_255_255/0.22)]">
           {isAllowed && (
-            <svg
-              viewBox="0 0 10 10"
-              width="10"
-              height="10"
-              fill="none"
-              stroke="#fff"
-              stroke-width="1.5"
-              class="relative"
+            <span
+              class="art-light grid place-items-center"
+              data-wake="check"
+              data-at={
+                300 +
+                (before + allowed.slice(0, index).filter(Boolean).length) *
+                  CHECK_MS
+              }
             >
-              <path d="m2 5.2 2 2 4-4.4"></path>
-            </svg>
+              <svg
+                viewBox="0 0 10 10"
+                width="10"
+                height="10"
+                fill="none"
+                stroke="#fff"
+                stroke-width="1.5"
+              >
+                <path d="m2 5.2 2 2 4-4.4"></path>
+              </svg>
+            </span>
           )}
         </span>
       ))}

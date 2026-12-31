@@ -7,6 +7,7 @@ import SectionFrame from "../components/blocks/section-frame.astro";
 import ChangelogCollage from "../components/changelog/changelog-collage.astro";
 import ChangelogFilterBar from "../components/changelog/changelog-filter-bar.astro";
 import Icon from "../components/primitives/icon.astro";
+import RevealWords from "../components/primitives/reveal-words.astro";
 import BaseLayout from "../layouts/base-layout.astro";
 import { buildItemListNode, canonicalPageUrl } from "../lib/json-ld.ts";
 import type { JsonLdGraphNode } from "../lib/json-ld.ts";
@@ -62,17 +63,23 @@ const jsonLdNodes: readonly JsonLdGraphNode[] =
     innerClass="flex flex-col md:h-[280px] md:flex-row"
   >
     <div class="order-2 flex shrink-0 flex-col justify-end gap-3 px-6 py-8 md:pb-[31px] md:pl-9 xl:pl-[72px]">
-      <p class="text-foreground flex items-center gap-2 text-[14px] leading-[21px] font-medium">
+      <p class="peal-focus-in text-foreground flex items-center gap-2 text-[14px] leading-[21px] font-medium [--focus-in-y:20px]">
         <Icon name="scrollText" size={16} />
         Changelog
       </p>
       <h1 class="text-foreground text-[32px] leading-[36.8px] font-medium tracking-[-0.016em] lg:text-[40px] lg:leading-[46px]">
-        <span class="block">Changes</span>{" "}
-        <span class="block">to Peal</span>
+        <span class="block">
+          <RevealWords phrases={["Changes"]} />
+        </span>{" "}
+        <span class="block">
+          <RevealWords from={150} phrases={["to Peal"]} />
+        </span>
       </h1>
     </div>
     <div class="border-border order-1 h-[290px] min-w-0 border-b md:order-3 md:h-full md:flex-1 md:border-b-0">
-      <ChangelogCollage />
+      <div class="peal-focus-in h-full [--focus-in-after:500ms] [--focus-in-for:1500ms] [--focus-in-y:20px]">
+        <ChangelogCollage />
+      </div>
     </div>
   </SectionFrame>
 

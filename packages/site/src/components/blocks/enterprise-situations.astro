@@ -90,7 +90,7 @@ const sets = [false, true, false];
           <li
             data-loop-card
             aria-hidden={isRead ? undefined : "true"}
-            class="card h-[540px] shrink-0 snap-start rounded-[16px] bg-[#212124] p-1 shadow-(--art-lift)"
+            class="card group h-[540px] shrink-0 snap-start rounded-[16px] bg-[#212124] p-1 shadow-(--art-lift)"
           >
             <div class="relative h-full overflow-hidden rounded-[12px] bg-[#18181b] text-[#f4f4f5]">
               <p
@@ -103,22 +103,24 @@ const sets = [false, true, false];
               <div
                 role="img"
                 aria-label={`${place} in Peal`}
-                class="absolute inset-x-7 top-[76px]"
+                class="screen absolute inset-x-7 top-[76px] group-hover:scale-[1.06]"
               >
                 <div aria-hidden="true">
                   <EnterpriseScreens screen={screen} />
                 </div>
               </div>
-              <div class="absolute inset-x-0 bottom-0 flex flex-col gap-2 bg-linear-to-t from-[#18181b] from-75% to-transparent px-7 pt-14 pb-7">
-                <p class="text-[13px] leading-[19.5px] font-medium text-white/80">
-                  {label}
-                </p>
-                <h3 class="text-[18px] leading-7 font-medium text-white">
-                  {title}
-                </h3>
-                <p class="text-[13px] leading-[19.5px] text-pretty text-white/80">
-                  {text}
-                </p>
+              <div class="absolute inset-x-0 bottom-0 bg-linear-to-t from-[#18181b] from-75% to-transparent px-7 pt-14 pb-7">
+                <div class="words flex flex-col gap-2 group-hover:-translate-y-1">
+                  <p class="text-[13px] leading-[19.5px] font-medium text-white/80">
+                    {label}
+                  </p>
+                  <h3 class="text-[18px] leading-7 font-medium text-white">
+                    {title}
+                  </h3>
+                  <p class="text-[13px] leading-[19.5px] text-pretty text-white/80">
+                    {text}
+                  </p>
+                </div>
               </div>
             </div>
           </li>
@@ -141,6 +143,18 @@ const sets = [false, true, false];
     width: min(82vw, 400px);
   }
 
+  @media (prefers-reduced-motion: no-preference) {
+    .screen,
+    .words {
+      transition: 600ms cubic-bezier(0.22, 0.61, 0.36, 1);
+      transition-property: scale, translate;
+    }
+
+    .screen {
+      transition-duration: 1400ms;
+    }
+  }
+
   @media (min-width: 1024px) {
     .card {
       width: calc((min(100vw, 1280px) - 128px) / 3);
@@ -149,30 +163,29 @@ const sets = [false, true, false];
 </style>
 
 <script>
-  const SETTLE_MS = 120;
+  import { prefersStill } from "../../lib/motion.ts";
+
+  const SETTLE_MS = 150;
   const SETS = 3;
 
   const wireLoop = (root: HTMLElement, track: HTMLElement): void => {
     const cards = [...track.querySelectorAll<HTMLElement>("[data-loop-card]")];
     const perSet = cards.length / SETS;
 
-    const starts = (): number[] => cards.map((card) => card.offsetLeft);
+    const step = (): number => {
+      const [first, second] = cards;
 
-    const distance = (count: number): number => {
-      const [first = 0, ...rest] = starts();
-
-      return (rest[count - 1] ?? first) - first;
+      return (second?.offsetLeft ?? 0) - (first?.offsetLeft ?? 0);
     };
 
     // Moves by a whole set when the row is outside the middle one. The cards look the same there.
     const recenter = (): void => {
-      const width = distance(perSet);
-      const step = distance(1);
-      const card = Math.round(track.scrollLeft / step) % perSet;
-      const middle = width + card * step;
+      const width = step() * perSet;
 
-      if (Math.abs(track.scrollLeft - middle) > 2) {
-        track.scrollTo({ behavior: "instant", left: middle });
+      if (track.scrollLeft < width - 1) {
+        track.scrollLeft += width;
+      } else if (track.scrollLeft >= 2 * width - 1) {
+        track.scrollLeft -= width;
       }
     };
 
@@ -180,13 +193,9 @@ const sets = [false, true, false];
       "[data-loop-step]"
     )) {
       button.addEventListener("click", () => {
-        recenter();
         track.scrollBy({
-          behavior: globalThis.matchMedia("(prefers-reduced-motion: reduce)")
-            .matches
-            ? "instant"
-            : "smooth",
-          left: distance(1) * Number(button.dataset["loopStep"]),
+          behavior: prefersStill() ? "instant" : "smooth",
+          left: step() * Number(button.dataset["loopStep"]),
         });
       });
     }
@@ -201,9 +210,8 @@ const sets = [false, true, false];
       },
       { passive: true }
     );
-
-    globalThis.addEventListener("resize", recenter);
-    recenter();
+    track.addEventListener("scrollend", recenter);
+    new ResizeObserver(recenter).observe(track);
   };
 
   for (const root of document.querySelectorAll<HTMLElement>("[data-loop]")) {

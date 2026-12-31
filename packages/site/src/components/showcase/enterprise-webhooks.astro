@@ -59,13 +59,10 @@ const payload = [
 
 {kinds.map(({ icon, name, prefix, text }, index) => (
   <div
-    class:list={[
-      "art-panel absolute left-7 flex h-[69px] w-[264px] items-center gap-3 px-4",
-      index === litKind && "art-ring",
-    ]}
+    class="art-panel absolute left-7 flex h-[69px] w-[264px] items-center gap-3 px-4"
     style={`top: ${String(36 + index * 86)}px`}
   >
-    <EnterpriseTile icon={icon} {...(index === litKind ? { wait: 0 } : {})} />
+    <EnterpriseTile icon={icon} {...(index === litKind ? { at: 300 } : {})} />
     <span class="flex-1">
       <span class="block text-[13px] leading-[18px] font-medium">{name}</span>
       <span class="block text-[11px] leading-[14px] text-[#a1a1aa]">
@@ -73,21 +70,37 @@ const payload = [
       </span>
     </span>
     <span class="text-[12px] text-[#d4d4d8]">{countOf(prefix)} events</span>
+    {index === litKind && (
+      <span class="art-ring" data-wake="glow" data-at="300"></span>
+    )}
   </div>
 ))}
 
 <div
   class="art-wire top-[242px] left-[291px] h-0.5 w-4"
-  style="--wait: 0.3s"
+  data-wake="glow"
+  data-at="300"
 ></div>
 <div
   class="art-wire top-[150px] left-[305px] h-[94px] w-0.5"
-  style="--wait: 0.3s"
+  data-wake="glow"
+  data-at="300"
 ></div>
 <div
   class="art-wire top-[150px] left-[305px] h-0.5 w-4"
-  style="--wait: 0.3s"
+  data-wake="glow"
+  data-at="300"
 ></div>
+
+<svg class="art-comet" viewBox="0 0 576 414">
+  <path
+    d="M291 243H306V151H321"
+    pathLength="100"
+    data-wake="comet"
+    data-at="1000"
+    data-for="900"
+  ></path>
+</svg>
 
 <div class="art-panel absolute top-9 left-[321px] h-[343px] w-[228px] overflow-hidden">
   <p class="flex h-11 items-center gap-2 px-4 text-[13px] font-medium">
@@ -96,8 +109,9 @@ const payload = [
     <span class="text-[12px] font-normal">Signed</span>
   </p>
   <div
-    class="art-in border-t border-[#2e2e33] px-4 py-3 font-mono text-[9.5px] leading-[18px] text-[#d4d4d8]"
-    style="--wait: 0.6s"
+    class="border-t border-[#2e2e33] px-4 py-3 font-mono text-[9.5px] leading-[18px] text-[#d4d4d8]"
+    data-wake="glow"
+    data-at="1700"
   >
     <p class="text-[#a1a1aa]">POST /peal</p>
     <p class="mb-2 text-[#a1a1aa]">webhook-signature: v1,…</p>

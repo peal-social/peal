@@ -3,6 +3,7 @@ import {
   formatLongUtcDate,
   marketingChangelogSurfaces,
 } from "@peal/ui/marketing";
+import { cn } from "@peal/ui/tokens";
 
 import { canonicalPageUrl } from "../../lib/json-ld.ts";
 import { SITE_ORIGIN } from "../../lib/site-content.ts";
@@ -64,7 +65,10 @@ const chipClass =
   data-changelog-entry
   data-categories={categories.join(",")}
   data-surfaces={surfaces.join(",")}
-  class="scroll-mt-(--site-header-height)"
+  class={cn(
+    "scroll-mt-(--site-header-height)",
+    !isPermalink && "peal-focus-in"
+  )}
 >
   <SectionFrame
     wide
@@ -87,7 +91,9 @@ const chipClass =
         {formatLongUtcDate(publishedAt)}
       </time>
       <ul aria-label="Parts of Peal that changed" class="flex flex-wrap gap-1">
-        {surfaceLabels.map(({ label }) => <li class={chipClass}>{label}</li>)}
+        {surfaceLabels.map(({ label }) => (
+          <li class={chipClass}>{label}</li>
+        ))}
       </ul>
     </div>
 
@@ -96,7 +102,9 @@ const chipClass =
         {isPermalink ? (
           title
         ) : (
-          <a href={permalink} class="rounded-xs">{title}</a>
+          <a href={permalink} class="rounded-xs">
+            {title}
+          </a>
         )}
       </TitleTag>
       <ReleaseCover version={version} />

@@ -15,34 +15,10 @@ const { from = STEP_MS, phrases } = Astro.props;
   <>
     {index > 0 && " "}
     <span
-      class="reveal"
-      style={`animation-delay: ${String(from + index * STEP_MS)}ms`}
+      class="peal-focus-in inline-block [--focus-in-y:20px]"
+      style={`--focus-in-after: ${String(from + index * STEP_MS)}ms`}
     >
       {phrase}
     </span>
   </>
 ))}
-
-<style>
-  @media (prefers-reduced-motion: no-preference) {
-    .reveal {
-      display: inline-block;
-      animation: reveal 1000ms ease-out both;
-    }
-  }
-
-  /* It starts almost clear, not clear, so the browser counts the text as painted from the first frame. */
-  @keyframes reveal {
-    from {
-      opacity: 0.01;
-      filter: blur(5px);
-      transform: translateY(20px);
-    }
-
-    to {
-      opacity: 1;
-      filter: blur(0);
-      transform: translateY(0);
-    }
-  }
-</style>

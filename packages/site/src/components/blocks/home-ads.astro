@@ -48,14 +48,71 @@ const links: readonly {
       ))}
     </div>
   </SplitHeading>
-  <div class="border-border border-y px-2 py-[9px]">
-    <div class="relative h-[622px] overflow-hidden rounded-[8px]">
-      <LightBeams scene="backdrop" class="inset-0" />
-      <ApprovalWindow />
-      <div
-        aria-hidden="true"
-        class="pointer-events-none absolute inset-0 rounded-[8px] shadow-[inset_0_0_0_0.5px_rgb(24_24_27/0.1)]"
-      ></div>
+  <div class="border-border border-y px-2 py-px">
+    <div data-ads-stage class="py-2">
+      <div class="relative h-[622px] overflow-hidden rounded-[8px]">
+        <LightBeams scene="backdrop" class="inset-0" />
+        <div data-ads-window class="absolute inset-0">
+          <ApprovalWindow />
+        </div>
+        <div
+          aria-hidden="true"
+          class="pointer-events-none absolute inset-0 rounded-[8px] shadow-[inset_0_0_0_0.5px_rgb(24_24_27/0.1)]"
+        ></div>
+      </div>
     </div>
   </div>
 </SectionFrame>
+
+<script>
+  import { animate, scroll } from "motion";
+
+  /** The window rises to show its lower edge while the section leaves the middle of the screen. */
+  const wireRise = (stage: HTMLElement, pane: HTMLElement): void => {
+    // Phones show the window's corner only, so it stays where it is.
+    const moves = globalThis.matchMedia(
+      "(min-width: 768px) and (prefers-reduced-motion: no-preference)"
+    );
+
+    let stop: (() => void) | undefined;
+
+    const update = (): void => {
+      stop?.();
+      stop = undefined;
+
+      if (!moves.matches) {
+        return;
+      }
+
+      const rise = animate(
+        pane,
+        { transform: ["translateY(0px)", "translateY(-232px)"] },
+        { ease: "linear" }
+      );
+
+      const unlink = scroll(rise, {
+        offset: ["end 0.9", "start 0.08"],
+        target: stage,
+      });
+
+      stop = () => {
+        unlink();
+        rise.cancel();
+        pane.style.transform = "";
+      };
+    };
+
+    moves.addEventListener("change", update);
+    update();
+  };
+
+  for (const stage of document.querySelectorAll<HTMLElement>(
+    "[data-ads-stage]"
+  )) {
+    const pane = stage.querySelector<HTMLElement>("[data-ads-window]");
+
+    if (pane !== null) {
+      wireRise(stage, pane);
+    }
+  }
+</script>

@@ -10,6 +10,13 @@ const calls = [
   ["Peal_ProposeAdChange_send", "Proposed a budget of $120 a day"],
 ] as const;
 
+const prompt =
+  "Draft next week's post, and put more budget on the winter blend campaign";
+
+/** The answer starts when the prompt is written: 16 ms for each letter, then a pause. */
+const answerAt = prompt.length * 16 + 350;
+const LINE_MS = 380;
+
 const agents: readonly { readonly logo: BrandLogoId; readonly name: string }[] =
   [
     { logo: "claude", name: "Claude" },
@@ -19,7 +26,11 @@ const agents: readonly { readonly logo: BrandLogoId; readonly name: string }[] =
 ---
 
 <div class="art-panel absolute top-6 left-7 h-[307px] w-[522px] p-4 text-[11px] leading-4">
-  <div class="w-[290px] rounded-[6px] border border-[#6c83f3] px-2.5 py-2 shadow-[0_0_12px_0_rgb(108_131_243/0.3)]">
+  <div class="relative w-[290px] rounded-[6px] border border-[#46464f] px-2.5 py-2">
+    <span
+      class="absolute -inset-px rounded-[6px] border border-[#6c83f3] shadow-[0_0_12px_0_rgb(108_131_243/0.3)]"
+      data-wake="glow"
+    ></span>
     <p>
       Connected to <span class="font-medium">Peal</span>
     </p>
@@ -27,34 +38,45 @@ const agents: readonly { readonly logo: BrandLogoId; readonly name: string }[] =
   </div>
   <p class="mt-3 flex gap-2.5">
     <span class="text-[#8b8b94]">&gt;</span>
-    Draft next week's post, and put more budget on the winter blend campaign
+    <span data-type>{prompt}</span>
   </p>
   {calls.map(([tool, reply], index) => (
-    <div
-      class="art-in mt-2 flex gap-2.5"
-      style={`--wait: ${String(0.5 + index * 0.7)}s`}
-    >
-      <span class="mt-[5px] size-1.5 shrink-0 rounded-full bg-[#f4f4f5]"></span>
-      <div>
-        <p class="font-medium">
+    <div class="mt-2">
+      <p
+        class="flex gap-2.5 font-medium"
+        data-wake="line"
+        data-at={answerAt + index * 2 * LINE_MS}
+      >
+        <span class="mt-[5px] size-1.5 shrink-0 rounded-full bg-[#f4f4f5]"></span>
+        <span>
           {tool} <span class="font-normal text-[#a1a1aa]">(MCP)</span>
-        </p>
-        <p class="text-[#a1a1aa]">└ {reply}</p>
-      </div>
+        </span>
+      </p>
+      <p
+        class="pl-4 text-[#a1a1aa]"
+        data-wake="line"
+        data-at={answerAt + (index * 2 + 1) * LINE_MS}
+      >
+        └ {reply}
+      </p>
     </div>
   ))}
-  <p class="art-in mt-2.5 pl-4" style="--wait: 2.6s">
+  <p
+    class="mt-2.5 pl-4"
+    data-wake="line"
+    data-at={answerAt + calls.length * 2 * LINE_MS + 300}
+  >
     The budget change is waiting for an owner to approve it in Peal.
   </p>
   <p class="absolute inset-x-4 bottom-4 flex h-7 items-center gap-2.5 rounded-[6px] border border-[#46464f] px-2.5 text-[#8b8b94]">
-    &gt; <span class="h-3 w-1.5 bg-[#6c83f3]"></span>
+    &gt; <span class="art-cursor h-3 w-1.5 bg-[#6c83f3]"></span>
   </p>
 </div>
 {agents.map(({ logo, name }, index) => (
   <div
     class:list={[
       "art-panel absolute top-[343px] flex h-[60px] w-[68px] flex-col items-center justify-center gap-1.5 text-[10px] leading-3",
-      index === 0 ? "art-ring" : "text-[#a1a1aa]",
+      index > 0 && "text-[#a1a1aa]",
     ]}
     style={`left: ${String(28 + index * 74)}px`}
   >
@@ -64,5 +86,6 @@ const agents: readonly { readonly logo: BrandLogoId; readonly name: string }[] =
       class={index === 0 ? "text-[#d97757]" : ""}
     />
     {name}
+    {index === 0 && <span class="art-ring" data-wake="glow"></span>}
   </div>
 ))}

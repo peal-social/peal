@@ -44,7 +44,7 @@ const {
       <div class="flex min-w-0 items-center gap-3">
         <nav
           aria-label="Blog categories"
-          class="-mx-6 flex min-w-0 gap-2 overflow-x-auto px-6 py-px [scrollbar-width:none] md:mx-0 md:px-px"
+          class="-mx-6 flex min-w-0 [scrollbar-width:none] gap-2 overflow-x-auto px-6 py-px md:mx-0 md:px-px"
         >
           {categories.map((category) => (
             <a
@@ -61,7 +61,7 @@ const {
           ))}
         </nav>
         <div class="hidden items-center gap-6 lg:flex">
-          <span aria-hidden="true" class="h-4 w-px bg-border-hover"></span>
+          <span aria-hidden="true" class="bg-border-hover h-4 w-px"></span>
           <button
             type="button"
             data-blog-search
@@ -84,7 +84,7 @@ const {
           post={post}
           data-blog-card
           data-post-category={post.category}
-          class="border-border hover:bg-surface-pill border-b px-6 py-8 transition-colors duration-150 md:border-r lg:p-16 [&[hidden]]:hidden"
+          class="peal-focus-in border-border hover:bg-surface-pill border-b px-6 py-8 transition-colors duration-150 [--focus-in-for:200ms] md:border-r lg:p-16 [&[hidden]]:hidden"
         />
       ))}
     </div>
@@ -110,7 +110,10 @@ const {
 </peal-blog-grid>
 
 <script>
-  const setTabActiveState = (tab: HTMLAnchorElement, isActive: boolean): void => {
+  const setTabActiveState = (
+    tab: HTMLAnchorElement,
+    isActive: boolean
+  ): void => {
     if (isActive) {
       tab.setAttribute("aria-current", "page");
     } else {

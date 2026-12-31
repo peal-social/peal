@@ -50,7 +50,7 @@ const resolvedRel = rel ?? (external ? "noopener noreferrer" : undefined);
   data-size={size}
   class={cn(
     "tap inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[6px] text-[13px] leading-[20px] font-medium whitespace-nowrap select-none",
-    "transition-[background-color,box-shadow,color] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)]",
+    "focus-visible:outline-peal-blue-accent outline-2 outline-offset-2 outline-transparent transition-[background-color,box-shadow,color,outline-color] duration-150 ease-[cubic-bezier(0.4,0,0.2,1)] forced-colors:not-focus-visible:outline-none",
     variantClasses[variant],
     sizeClasses[size],
     className

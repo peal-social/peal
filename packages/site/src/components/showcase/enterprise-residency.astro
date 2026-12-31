@@ -36,6 +36,16 @@ const notes = [
 <p class="absolute top-[44px] left-12 text-[12px] leading-4 text-[#a1a1aa]">
   Where Peal Cloud stores your data
 </p>
+<!-- The light runs behind the boxes, so it shows in the gaps between them. -->
+<svg class="art-comet" viewBox="0 0 576 414">
+  <path
+    d="M198 112V306"
+    pathLength="100"
+    data-wake="comet"
+    data-at="1000"
+    data-for="2000"
+  ></path>
+</svg>
 {places.map(({ icon, name, place, text }, index) => (
   <>
     {index > 0 && (
@@ -48,7 +58,7 @@ const notes = [
       class="art-panel absolute left-12 flex h-[57px] w-[301px] items-center gap-3 px-3.5"
       style={`top: ${String(70 + index * 74)}px`}
     >
-      <EnterpriseTile icon={icon} wait={index * 0.4} />
+      <EnterpriseTile icon={icon} at={1150 + index * 520} />
       <span class="flex-1">
         <span class="block text-[13px] leading-[17px]">{name}</span>
         <span class="block text-[11px] leading-[14px] text-[#a1a1aa]">

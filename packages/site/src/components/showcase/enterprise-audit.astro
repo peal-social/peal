@@ -17,7 +17,8 @@ const entries = [
 const filters = ["Everything", "Ads", "Connections", "API keys", "Sign-in"];
 ---
 
-<div class="art-panel absolute top-7 left-7 w-[520px] overflow-hidden">
+<!-- The height is set, because the first entry arrives after the others. -->
+<div class="art-panel absolute top-7 left-7 h-[354px] w-[520px] overflow-hidden">
   <p class="flex h-12 items-center px-4 text-[13px] font-medium">Audit log</p>
   <div class="flex h-9 items-center gap-1.5 border-t border-[#2e2e33] bg-[#18181b] px-4 text-[10px] text-[#a1a1aa]">
     {filters.map((filter, index) => (
@@ -32,9 +33,12 @@ const filters = ["Everything", "Ads", "Connections", "API keys", "Sign-in"];
     ))}
   </div>
   {entries.map(([action, target, actor, time], index) => (
-    <div class="relative grid h-[45px] grid-cols-[1fr_96px_84px] items-center border-t border-[#2e2e33] px-4 text-[11px] leading-[15px]">
+    <div
+      class="relative grid h-[45px] grid-cols-[1fr_96px_84px] items-center overflow-hidden border-t border-[#2e2e33] px-4 text-[11px] leading-[15px]"
+      {...(index === 0 ? { "data-at": 700, "data-wake": "enter" } : {})}
+    >
       {index === 0 && (
-        <span class="art-in absolute inset-0 border-l-2 border-[#6c83f3] bg-white/5"></span>
+        <span class="absolute inset-0 border-l-2 border-[#6c83f3] bg-white/5"></span>
       )}
       <span class="relative">
         <span class="block text-[12px]">{action}</span>

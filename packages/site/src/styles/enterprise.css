@@ -62,21 +62,19 @@ html[data-page-tone="dark"] {
   position: relative;
 }
 
-/* What lights up. It is drawn lit, so it stays lit without motion. */
-.art-lit::before {
+/* What lights up. It is drawn lit, so it stays lit without a script and without motion. */
+.art-light {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  content: "";
   background-image: linear-gradient(135deg, #415eee, #7b62d8);
   box-shadow: 0 0 12px 0 rgb(108 131 243 / 0.5);
 }
 
-.art-ring::after {
+.art-ring {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  content: "";
   box-shadow:
     0 0 0 1.5px var(--art-blue-line),
     0 0 16px 0 rgb(108 131 243 / 0.45);
@@ -89,34 +87,68 @@ html[data-page-tone="dark"] {
   box-shadow: 0 0 8px 0 rgb(108 131 243 / 0.6);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .art-lit::before,
-  .art-ring::after,
-  .art-wire,
-  .art-in {
-    animation: art-wake 9s ease-out var(--wait, 0s) infinite both;
-  }
-
-  .art:hover *,
-  .art:hover *::before,
-  .art:hover *::after {
-    animation-play-state: paused;
-  }
+.art-key {
+  transform: translateY(-4px) scale(1.18);
 }
 
-@keyframes art-wake {
-  0%,
-  8% {
+/* A short light that runs along a wire. It starts and ends outside its path. */
+.art-comet {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.6;
+  stroke-dasharray: 16 116;
+  stroke-dashoffset: 16;
+  filter: drop-shadow(0 0 4px #fff);
+  pointer-events: none;
+}
+
+/* The picture waits to come into view. These rules also hold it until its first frame is drawn. */
+[data-art="ready"],
+[data-art="playing"] {
+  [data-wake="light"],
+  [data-wake="glow"],
+  [data-wake="pop"],
+  [data-wake="enter"] {
     opacity: 0;
   }
 
-  14%,
-  72% {
-    opacity: 1;
+  [data-wake="enter"] {
+    height: 0;
   }
 
-  78%,
-  100% {
+  [data-wake="flow"] {
+    transform: scaleX(0);
+  }
+
+  [data-wake="grow"] {
+    transform: scaleY(0);
+  }
+
+  .art-key {
+    transform: none;
+  }
+}
+
+[data-art="ready"] [data-wake="check"] {
+  background-color: #52525b;
+  background-image: none;
+  box-shadow: none;
+}
+
+[data-art="playing"] [data-wake="check"] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .art-cursor {
+    animation: art-blink 1s steps(1) infinite;
+  }
+}
+
+@keyframes art-blink {
+  50% {
     opacity: 0;
   }
 }

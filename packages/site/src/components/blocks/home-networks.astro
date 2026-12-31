@@ -60,9 +60,10 @@ const networks: readonly Network[] = [
       <li class:list={["border-border border-r", index < 5 && "border-b"]}>
         <a
           href={href}
+          data-flip
           class="group block h-[104px] overflow-hidden focus-visible:-outline-offset-2"
         >
-          <span class="block transition-[translate] duration-350 ease-[ease-in-out] group-hover:-translate-y-1/2 group-focus-visible:-translate-y-1/2 motion-reduce:transition-none">
+          <span class="block noscript:group-hover:-translate-y-1/2 noscript:group-focus-visible:-translate-y-1/2">
             <span class="text-muted-foreground flex h-[104px] items-center justify-center p-4">
               <span class="flex h-10 items-center gap-2 text-[18px] leading-[24px] font-medium whitespace-nowrap">
                 <BrandLogo logo={logo} size={size} />
@@ -70,7 +71,7 @@ const networks: readonly Network[] = [
               </span>
             </span>
             <span class="bg-surface-subtle flex h-[104px] flex-col items-center justify-center gap-2 overflow-hidden px-4 py-1.5 md:max-lg:gap-1 md:max-lg:px-2">
-              <span class="rounded-full bg-faint px-1.5 text-[12px] leading-[18px] font-medium text-white">
+              <span class="bg-faint rounded-full px-1.5 text-[12px] leading-[18px] font-medium text-white">
                 {tag}
               </span>
               <span class="text-foreground text-center text-[14px] leading-[22.4px] font-medium text-balance md:max-lg:text-[13px] md:max-lg:leading-[18px]">
@@ -123,65 +124,119 @@ const networks: readonly Network[] = [
 </SectionFrame>
 
 <style>
-  .strip-track {
-    animation: strip 30.5s linear infinite;
-  }
-
-  .strip:hover .strip-track,
-  .strip:active .strip-track,
-  .strip:focus-within .strip-track {
-    animation-play-state: paused;
-  }
-
-  @keyframes strip {
-    to {
-      transform: translateX(-50%);
-    }
-  }
-
-  /* One touch turns the moving strip into one the reader scrolls. */
-  .strip[data-stopped] .strip-track {
-    animation: none;
-  }
-
-  .strip[data-stopped] .strip-window {
+  /* Without the script, or with less motion, the reader scrolls the row by hand. */
+  .strip-window {
     overflow-x: auto;
     scrollbar-width: none;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .strip-track {
-      animation: none;
-    }
+  .strip-copy {
+    display: none;
+  }
 
-    .strip-window {
-      overflow-x: auto;
-      scrollbar-width: none;
-    }
+  .strip[data-moving] .strip-window {
+    overflow-x: hidden;
+  }
 
-    .strip-copy {
-      display: none;
-    }
+  /* The copy stays after a stop, so the row keeps its place under the finger. */
+  .strip:is([data-moving], [data-stopped]) .strip-copy {
+    display: flex;
   }
 </style>
 
 <script>
-  for (const strip of document.querySelectorAll<HTMLElement>(".strip")) {
-    const stop = (): void => {
-      const row = strip.querySelector<HTMLElement>(".strip-window");
-      const track = strip.querySelector<HTMLElement>(".strip-track");
+  import { animate, hover, inView } from "motion";
 
-      if (row === null || track === null) {
+  import { play, prefersStill } from "../../lib/motion";
+
+  const STRIP_PX_PER_SECOND = 50;
+
+  for (const cell of document.querySelectorAll<HTMLElement>("[data-flip]")) {
+    const sides = cell.firstElementChild;
+
+    if (sides === null) {
+      continue;
+    }
+
+    const flip = (y: string): void => {
+      play(
+        sides,
+        { transform: `translateY(${y})` },
+        { duration: 0.35, ease: "easeInOut" }
+      );
+    };
+
+    hover(cell, () => {
+      flip("-50%");
+
+      return () => {
+        flip("0%");
+      };
+    });
+
+    cell.addEventListener("focus", () => {
+      flip("-50%");
+    });
+
+    cell.addEventListener("blur", () => {
+      flip("0%");
+    });
+  }
+
+  const moveStrip = (
+    strip: HTMLElement,
+    row: HTMLElement,
+    track: HTMLElement
+  ): void => {
+    strip.dataset["moving"] = "";
+
+    // The track holds the row twice, so half its width is one full turn.
+    const moving = animate(
+      track,
+      { transform: ["translateX(0%)", "translateX(-50%)"] },
+      {
+        duration: track.scrollWidth / 2 / STRIP_PX_PER_SECOND,
+        ease: "linear",
+        repeat: Number.POSITIVE_INFINITY,
+      }
+    );
+
+    hover(strip, () => {
+      moving.pause();
+
+      return () => {
+        moving.play();
+      };
+    });
+
+    /** One touch turns the moving strip into one the reader scrolls. */
+    const stop = (): void => {
+      if (strip.dataset["stopped"] !== undefined) {
         return;
       }
 
-      const moved = track.getBoundingClientRect().left - row.getBoundingClientRect().left;
+      const moved =
+        row.getBoundingClientRect().left - track.getBoundingClientRect().left;
 
+      moving.cancel();
+      delete strip.dataset["moving"];
       strip.dataset["stopped"] = "";
-      row.scrollLeft = -moved;
+      row.scrollLeft = moved;
     };
 
     strip.addEventListener("touchstart", stop, { once: true, passive: true });
     strip.addEventListener("focusin", stop, { once: true });
+  };
+
+  for (const strip of document.querySelectorAll<HTMLElement>(".strip")) {
+    const row = strip.querySelector<HTMLElement>(".strip-window");
+    const track = strip.querySelector<HTMLElement>(".strip-track");
+
+    // Wide screens hide the strip, so it starts the first time it is on screen.
+    if (row !== null && track !== null && !prefersStill()) {
+      inView(strip, () => {
+        moveStrip(strip, row, track);
+      });
+    }
   }
 </script>

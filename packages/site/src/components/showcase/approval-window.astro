@@ -13,19 +13,19 @@ const facts = [
 
 <!--
   The page ships with the last frame of the story. The script plays it from the start once, when it
-  comes into view and motion is allowed. `data-from` parts appear at a step, `data-until` parts leave at one.
+  comes into view and motion is allowed. Each `data-part` is one piece the script moves.
 -->
 <div
   data-approval
   role="img"
   aria-label="An agent asks Peal to raise a Meta campaign's daily budget from $100 to $120. An owner approves it in Ads, and Peal shows the change as Live verified."
-  class="absolute top-12 right-0 left-6 h-[730px] rounded-tl-[6px] bg-white p-px shadow-[0_0_0_1px_rgb(243_244_246),0_24px_60px_rgb(24_24_27/0.18)] select-none md:top-16 md:right-auto md:left-16 md:w-[1140px] md:rounded-t-[6px]"
+  class="absolute top-12 right-0 left-6 h-[730px] rounded-tl-[6px] bg-white p-px shadow-[0_0_0_1px_rgb(243_244_246),0_24px_60px_rgb(24_24_27/0.18)] select-none md:top-16 md:right-auto md:left-16 md:w-[1140px] md:rounded-[6px]"
 >
   <div
     aria-hidden="true"
     class="flex h-full flex-col overflow-hidden rounded-[inherit] md:flex-row"
   >
-    <div class="flex shrink-0 flex-col bg-white px-3.5 pt-3 text-[12px] leading-[18px] text-[#18181b] md:h-[558px] md:w-[297px] md:pb-3.5">
+    <div class="flex shrink-0 flex-col bg-white px-3.5 pt-3 text-[12px] leading-[18px] text-[#18181b] md:w-[297px] md:pb-3.5">
       <p class="flex h-6 items-center gap-2 font-medium">
         <span class="text-[#d97757]">
           <BrandLogo logo="claude" size={14} />
@@ -34,18 +34,18 @@ const facts = [
         <Icon name="chevronDown" size={11} class="text-[#71717a]" />
       </p>
       <p
-        data-from="1"
+        data-part="ask"
         class="mt-3 ml-4 rounded-[10px] bg-[#f4f4f5] px-3 py-2.5 md:mt-4"
       >
         Winter blend orders are up this week. Ask to raise the Meta campaign
         from $100 to $120 a day.
       </p>
       <div class="mt-3 md:mt-5">
-        <p data-from="2" class="flex items-center gap-2 text-[#52525b]">
+        <p data-part="proposal" class="flex items-center gap-2 text-[#52525b]">
           <Icon name="check" size={12} class="text-[#009966]" />
           Peal: propose an ad change
         </p>
-        <p data-from="3" class="mt-2.5">
+        <p data-part="reply" class="mt-2.5">
           I sent the change to Peal with the reason. An owner has to approve it
           before anything changes on Meta.
         </p>
@@ -72,7 +72,7 @@ const facts = [
             <span class="px-2.5 py-1">Accounts</span>
           </div>
           <div
-            data-from="2"
+            data-part="proposal"
             class="mt-4 rounded-[12px] border border-[#e5e7eb] p-5 text-[12px] leading-[18px] text-[#101828] max-md:mt-3 max-md:p-4"
           >
             <div class="flex items-start justify-between gap-3">
@@ -81,14 +81,13 @@ const facts = [
               </p>
               <span class="grid shrink-0 justify-items-end text-[10px] leading-[14px]">
                 <span
-                  data-until="6"
-                  data-off
-                  class="col-start-1 row-start-1 rounded-[5px] bg-[#fff3c4] px-1.5 py-0.5 text-[#973c00]"
+                  data-part="before"
+                  class="col-start-1 row-start-1 rounded-[5px] bg-[#fff3c4] px-1.5 py-0.5 text-[#973c00] opacity-0"
                 >
                   Pending approval
                 </span>
                 <span
-                  data-from="6"
+                  data-part="after"
                   class="col-start-1 row-start-1 rounded-[5px] bg-[#d0fae5] px-1.5 py-0.5 text-[#007a55]"
                 >
                   Live verified
@@ -123,7 +122,7 @@ const facts = [
             </div>
             <div class="mt-5 grid items-center font-medium">
               <div
-                data-from="6"
+                data-part="after"
                 class="col-start-1 row-start-1 flex items-center justify-end"
               >
                 <span class="flex h-7 items-center rounded-full border border-black/5 bg-[#f3f4f6] px-3 text-[11px]">
@@ -131,19 +130,18 @@ const facts = [
                 </span>
               </div>
               <div
-                data-until="6"
-                data-off
-                class="col-start-1 row-start-1 flex justify-end gap-1.5 text-[11px]"
+                data-part="before"
+                class="col-start-1 row-start-1 flex justify-end gap-1.5 text-[11px] opacity-0"
               >
                 <span class="flex h-7 items-center rounded-full border border-black/5 bg-[#f3f4f6] px-3">
                   Reject
                 </span>
                 <span
-                  data-press
-                  class="press relative flex h-7 items-center rounded-full bg-black px-3 text-white"
+                  data-part="approve"
+                  class="relative flex h-7 items-center rounded-full bg-black px-3 text-white"
                 >
                   Approve $120/day
-                  <span data-cursor class="cursor absolute top-4 left-14">
+                  <span data-part="cursor" class="absolute top-4 left-14">
                     <svg viewBox="0 0 16 16" width="16" height="16">
                       <path
                         d="M2 1.5 13.5 7 8.2 8.6 6 13.8Z"
@@ -178,7 +176,7 @@ const facts = [
         </div>
       </AppFrame>
       <div
-        data-from="6"
+        data-part="toast"
         class="absolute top-[486px] right-5 flex h-10 w-[210px] items-center gap-2 rounded-[10px] bg-white px-3 text-[11px] font-medium shadow-[0_0_0_1px_rgb(0_0_0/0.08),0_8px_24px_rgb(0_0_0/0.12)] max-md:hidden"
       >
         <span class="flex size-4 items-center justify-center rounded-full bg-[#101828] text-white">
@@ -191,99 +189,72 @@ const facts = [
   </div>
 </div>
 
-<style>
-  [data-from],
-  [data-until] {
-    transition:
-      opacity 250ms cubic-bezier(0.4, 0, 0.2, 1),
-      translate 250ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  [data-off] {
-    opacity: 0;
-  }
-
-  [data-from][data-off] {
-    translate: 0 6px;
-  }
-
-  .cursor {
-    opacity: 0;
-    translate: -120px 110px;
-    transition:
-      opacity 150ms,
-      translate 700ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  [data-step="4"] .cursor,
-  [data-step="5"] .cursor {
-    opacity: 1;
-    translate: 0 0;
-  }
-
-  .press {
-    transition: scale 120ms;
-  }
-
-  /* The story starts from its first frame without fading out the last one. */
-  [data-step="0"] :is([data-from], [data-until], .cursor) {
-    transition: none;
-  }
-
-  [data-step="5"] .press {
-    scale: 0.95;
-  }
-</style>
-
 <script>
-  /** When each step starts, in milliseconds. The whole story takes under five seconds. */
-  const STEP_TIMES = [100, 900, 1600, 2800, 3700, 4000] as const;
+  import { animate, inView } from "motion";
 
-  const showStep = (root: HTMLElement, step: number): void => {
-    root.dataset.step = String(step);
+  import { prefersStill } from "../../lib/motion";
 
-    for (const part of root.querySelectorAll<HTMLElement>("[data-from]")) {
-      part.toggleAttribute("data-off", step < Number(part.dataset.from));
-    }
+  const SETTLE = [0.22, 1, 0.36, 1] as const;
+  const FADE_IN = { opacity: [0, 1] };
+  const FADE_OUT = { opacity: [1, 0] };
 
-    for (const part of root.querySelectorAll<HTMLElement>("[data-until]")) {
-      part.toggleAttribute("data-off", step >= Number(part.dataset.until));
-    }
+  const ENTER = {
+    opacity: [0, 1],
+    transform: ["translateY(20px)", "translateY(0px)"],
   };
 
-  const wireStory = (root: HTMLElement): void => {
-    if (
-      globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches ||
-      root.getBoundingClientRect().top < globalThis.innerHeight
-    ) {
-      return;
-    }
+  /** Times are seconds from the start. The whole story takes under five. */
+  const storyOf = (root: HTMLElement) => {
+    const part = (name: string): Element[] => [
+      ...root.querySelectorAll(`[data-part="${name}"]`),
+    ];
 
-    showStep(root, 0);
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) {
-          return;
-        }
-
-        observer.disconnect();
-
-        for (const [index, time] of STEP_TIMES.entries()) {
-          globalThis.setTimeout(() => {
-            showStep(root, index + 1);
-          }, time);
-        }
-      },
-      { threshold: 0.2 }
+    return animate(
+      [
+        [part("ask"), ENTER, { at: 0.1 }],
+        [part("proposal"), ENTER, { at: 0.9 }],
+        [part("reply"), ENTER, { at: 1.6 }],
+        [part("cursor"), FADE_IN, { at: 2.8, duration: 0.15 }],
+        [
+          part("cursor"),
+          { transform: ["translate(-120px, 110px)", "translate(0px, 0px)"] },
+          { at: 2.8, duration: 0.7 },
+        ],
+        [
+          part("approve"),
+          { transform: ["scale(1)", "scale(0.95)", "scale(1)"] },
+          { at: 3.7, duration: 0.3, ease: "easeOut" },
+        ],
+        // The answer takes the place of the question, so both only fade.
+        [part("before"), FADE_OUT, { at: 4 }],
+        [part("after"), FADE_IN, { at: 4 }],
+        [part("toast"), ENTER, { at: 4 }],
+      ],
+      { defaultTransition: { duration: 0.45, ease: SETTLE } }
     );
-
-    observer.observe(root);
   };
 
   for (const root of document.querySelectorAll<HTMLElement>(
     "[data-approval]"
   )) {
-    wireStory(root);
+    // Someone who already sees the last frame keeps it.
+    if (
+      prefersStill() ||
+      root.getBoundingClientRect().top < globalThis.innerHeight
+    ) {
+      continue;
+    }
+
+    const story = storyOf(root);
+
+    story.pause();
+
+    inView(
+      root,
+      () => {
+        story.play();
+      },
+      { amount: 0.2 }
+    );
   }
 </script>

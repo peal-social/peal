@@ -236,7 +236,7 @@ const resolvedMainEntityId = resolveDocsMainEntityId();
           type="button"
           data-slot="button"
           data-docs-search-trigger
-          class="tap text-muted-foreground hover:bg-surface-pill hover:text-foreground inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[6px] px-2 text-[13px] leading-[20px] font-medium transition-colors duration-150"
+          class="tap text-muted-foreground hover:bg-surface-pill hover:text-foreground inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[6px] px-2 text-[13px] leading-[20px] font-medium"
         >
           <Icon name="search" size={15} />
           <span>Search docs</span>
@@ -314,7 +314,7 @@ const resolvedMainEntityId = resolveDocsMainEntityId();
             href={editUrl}
             target="_blank"
             rel="noopener noreferrer"
-            class="tap text-muted-foreground hover:text-foreground mt-8 inline-flex items-center gap-1 text-[13px] leading-[20px] font-medium transition-colors duration-150"
+            class="tap text-muted-foreground hover:text-foreground mt-8 inline-flex items-center gap-1 text-[13px] leading-[20px] font-medium"
           >
             Edit this page
             <Icon name="arrowUpRight" size={15} />
@@ -337,7 +337,7 @@ const resolvedMainEntityId = resolveDocsMainEntityId();
           <a
             slot="footer"
             href={markdownUrl}
-            class="text-muted-foreground hover:text-foreground flex items-center gap-2 text-[12px] leading-[18px] font-medium transition-colors duration-150"
+            class="text-muted-foreground hover:text-foreground flex items-center gap-2 text-[12px] leading-[18px] font-medium"
           >
             <Icon name="fileText" size={15} />
             <span>View as Markdown</span>
@@ -352,7 +352,7 @@ const resolvedMainEntityId = resolveDocsMainEntityId();
     id="peal-docs-drawer"
     data-docs-drawer
     aria-label="Mobile documentation navigation"
-    class="border-border bg-sidebar text-foreground m-0 h-dvh max-h-none w-[min(20rem,88vw)] max-w-none border-r p-0 backdrop:bg-black/40 lg:hidden"
+    class="border-border bg-sidebar text-foreground m-0 h-dvh max-h-none w-[min(20rem,88vw)] max-w-none border-r p-0 backdrop:bg-black/40 data-closing:backdrop:bg-transparent lg:hidden"
   >
     <div class="border-border bg-sidebar sticky top-0 z-10 flex h-11 items-center justify-between border-b pr-3 pl-5">
       <span class="text-[13px] leading-[20px] font-medium">Documentation</span>
@@ -361,7 +361,7 @@ const resolvedMainEntityId = resolveDocsMainEntityId();
         data-slot="icon-button"
         data-docs-drawer-close
         aria-label="Close documentation menu"
-        class="tap text-muted-foreground hover:bg-surface-pill hover:text-foreground inline-flex size-7 cursor-pointer items-center justify-center rounded-[6px] transition-colors duration-150"
+        class="tap text-muted-foreground hover:bg-surface-pill hover:text-foreground inline-flex size-7 cursor-pointer items-center justify-center rounded-[6px]"
       >
         <Icon name="x" size={15} />
       </button>
@@ -374,6 +374,8 @@ const resolvedMainEntityId = resolveDocsMainEntityId();
 </BaseLayout>
 
 <script>
+  import { play } from "../lib/motion.ts";
+
   const dialog =
     document.querySelector<HTMLDialogElement>("[data-docs-drawer]");
 
@@ -413,30 +415,57 @@ const resolvedMainEntityId = resolveDocsMainEntityId();
   }
 
   if (dialog !== null && openTrigger !== null) {
+    const slide = { duration: 0.15, ease: [0.4, 0, 0.2, 1] } as const;
+
     openTrigger.addEventListener("click", () => {
       if (!dialog.open) {
         dialog.showModal();
         revealCurrentPage(dialog);
+        play(
+          dialog,
+          { transform: ["translateX(-100%)", "translateX(0%)"] },
+          slide
+        );
       }
     });
 
-    closeTrigger?.addEventListener("click", () => {
+    // The dimmed page comes back at once, and the menu closes when it has left the screen.
+    const close = async (): Promise<void> => {
+      if (Object.hasOwn(dialog.dataset, "closing")) {
+        return;
+      }
+
+      const { left, right, width } = dialog.getBoundingClientRect();
+
+      dialog.dataset["closing"] = "";
+      // A menu that was still opening has less far to go back, so it takes less time.
+      await play(
+        dialog,
+        { transform: [`translateX(${String(left)}px)`, "translateX(-100%)"] },
+        { ...slide, duration: slide.duration * (right / width) }
+      );
+      delete dialog.dataset["closing"];
       dialog.close();
       openTrigger.focus();
+    };
+
+    closeTrigger?.addEventListener("click", () => {
+      void close();
+    });
+
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      void close();
     });
 
     dialog.addEventListener("click", (event) => {
-      if (event.target === dialog) {
-        dialog.close();
-        openTrigger.focus();
+      if (
+        event.target === dialog ||
+        (event.target instanceof Element && event.target.closest("a") !== null)
+      ) {
+        void close();
       }
     });
-
-    for (const link of dialog.querySelectorAll<HTMLAnchorElement>("a")) {
-      link.addEventListener("click", () => {
-        dialog.close();
-      });
-    }
   }
 
   for (const searchButton of document.querySelectorAll<HTMLButtonElement>(

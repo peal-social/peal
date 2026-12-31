@@ -8,6 +8,9 @@ interface Step {
   readonly y: number;
 }
 
+/** The lit part of a bar, as a share of its length. */
+const HEAD = 0.28;
+
 const steps: readonly Step[] = [
   { color: "#ffca00", from: 200, label: "Propose", to: 326, y: 470 },
   { color: "#b9a6ff", from: 333, label: "Check limits", to: 706, y: 540 },
@@ -19,9 +22,13 @@ const steps: readonly Step[] = [
 <svg
   viewBox="0 0 1080 1080"
   aria-hidden="true"
-  class="art will-change-transform pointer-events-none absolute top-1/2 right-[calc(-1*min(40px,3vw))] hidden size-[min(640px,52vw)] -translate-y-1/2 fill-[#f4f4f5] text-[26px] font-medium xl:block"
+  data-bars
+  class="pointer-events-none absolute top-1/2 right-[calc(-1*min(40px,3vw))] hidden size-[min(640px,52vw)] -translate-y-1/2 fill-[#f4f4f5] text-[26px] font-medium will-change-transform xl:block"
 >
   <defs>
+    <filter id="bar-tip" x="-200%" y="-200%" width="500%" height="500%">
+      <feGaussianBlur stdDeviation="6"></feGaussianBlur>
+    </filter>
     <filter id="bar-glow" x="-30%" y="-300%" width="160%" height="700%">
       <feGaussianBlur
         in="SourceGraphic"
@@ -34,13 +41,13 @@ const steps: readonly Step[] = [
       </feMerge>
     </filter>
   </defs>
-  <g class="scene">
-    <rect x="959" y="410" width="2" height="260" rx="1" opacity="0.3"></rect>
-    <text class="live" x="960" y="382" text-anchor="end">
+  <g class="scene" data-scene>
+    <rect x="959" y="410" width="2" height="260" rx="1" opacity="0.2"></rect>
+    <text data-live x="960" y="382" text-anchor="end">
       Live on Meta or Google
     </text>
-    {steps.map(({ color, from, label, to, y }, index) => (
-      <g>
+    {steps.map(({ color, from, label, to, y }) => (
+      <g data-bar data-from={from} data-to={to}>
         <rect
           x={from + 0.75}
           y={y - 6.25}
@@ -54,7 +61,7 @@ const steps: readonly Step[] = [
           opacity="0.35"
         ></rect>
         <rect
-          class={`fill-${String(index)}`}
+          data-fill
           x={from}
           y={y - 7}
           width={to - from}
@@ -63,205 +70,177 @@ const steps: readonly Step[] = [
           opacity="0.2"
         ></rect>
         <rect
-          class={`head-${String(index)}`}
-          x={to - (to - from) * 0.28}
+          data-head
+          x={to - (to - from) * HEAD}
           y={y - 7}
-          width={(to - from) * 0.28}
+          width={(to - from) * HEAD}
           height="14"
           rx="7"
           fill={color}
           filter="url(#bar-glow)"
         ></rect>
-        <text x="168" y={y + 9} text-anchor="end">
+        <circle
+          data-tip
+          cy={y}
+          r="10"
+          fill={color}
+          opacity="0"
+          filter="url(#bar-tip)"
+        ></circle>
+        <text
+          data-label
+          x="168"
+          y={y + 9}
+          text-anchor="end"
+          class="data-waiting:fill-faint transition-[fill] duration-300"
+        >
           {label}
         </text>
       </g>
     ))}
-    <g class="playhead">
+    <g data-playhead>
       <rect x="959" y="410" width="2" height="260" rx="1"></rect>
       <circle cx="960" cy="410" r="9"></circle>
     </g>
+    <circle
+      data-ripple
+      cx="960"
+      cy="410"
+      r="9"
+      fill="none"
+      stroke="#f4f4f5"
+      stroke-width="2"
+      opacity="0"
+    ></circle>
   </g>
 </svg>
 
 <style>
-  /* The line crosses 760 units between 8% and 62%, and each bar fills while the line is over it. */
-  @media (prefers-reduced-motion: no-preference) {
-    .scene,
-    .live,
-    .playhead,
-    [class^="fill-"],
-    [class^="head-"] {
-      /* Written out, because the build drops an animation shorthand that has no name. */
-      animation-duration: 10s;
-      animation-timing-function: linear;
-      animation-iteration-count: infinite;
-      animation-fill-mode: both;
-    }
-
+  /* The script draws the first frame. Until then the finished picture would flash. */
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
     .scene {
-      animation-name: scene;
-    }
-
-    .live {
-      animation-name: live;
-    }
-
-    .playhead {
-      animation-name: playhead;
-    }
-
-    .fill-0 {
-      animation-name: fill-0;
-    }
-
-    .fill-1 {
-      animation-name: fill-1;
-    }
-
-    .fill-2 {
-      animation-name: fill-2;
-    }
-
-    .head-0 {
-      animation-name: head-0;
-    }
-
-    .head-1 {
-      animation-name: head-1;
-    }
-
-    .head-2 {
-      animation-name: head-2;
-    }
-  }
-
-  @keyframes scene {
-    0%,
-    100% {
       opacity: 0;
-    }
-
-    3%,
-    96% {
-      opacity: 1;
-    }
-  }
-
-  @keyframes live {
-    0%,
-    60% {
-      opacity: 0.5;
-    }
-
-    63%,
-    100% {
-      opacity: 1;
-    }
-  }
-
-  @keyframes playhead {
-    0%,
-    8% {
-      transform: translateX(-760px);
-    }
-
-    62%,
-    100% {
-      transform: translateX(0);
-    }
-  }
-
-  @keyframes fill-0 {
-    0%,
-    8% {
-      width: 0;
-    }
-
-    17%,
-    100% {
-      width: 126px;
-    }
-  }
-
-  @keyframes fill-1 {
-    0%,
-    17.5% {
-      width: 0;
-    }
-
-    44%,
-    100% {
-      width: 373px;
-    }
-  }
-
-  @keyframes fill-2 {
-    0%,
-    44.5% {
-      width: 0;
-    }
-
-    62%,
-    100% {
-      width: 247px;
-    }
-  }
-
-  @keyframes head-0 {
-    0%,
-    8% {
-      x: 200px;
-      width: 0;
-    }
-
-    10.5% {
-      x: 200px;
-      width: 35px;
-    }
-
-    17%,
-    100% {
-      x: 291px;
-      width: 35px;
-    }
-  }
-
-  @keyframes head-1 {
-    0%,
-    17.5% {
-      x: 333px;
-      width: 0;
-    }
-
-    24.9% {
-      x: 333px;
-      width: 104px;
-    }
-
-    44%,
-    100% {
-      x: 602px;
-      width: 104px;
-    }
-  }
-
-  @keyframes head-2 {
-    0%,
-    44.5% {
-      x: 713px;
-      width: 0;
-    }
-
-    49.4% {
-      x: 713px;
-      width: 69px;
-    }
-
-    62%,
-    100% {
-      x: 891px;
-      width: 69px;
     }
   }
 </style>
+
+<script>
+  import { animate, inView, transform } from "motion";
+
+  import { prefersStill } from "../../lib/motion.ts";
+
+  const SECONDS = 10;
+  const START = 200;
+  const END = 960;
+
+  /** The lit part of a bar, as a share of its length. */
+  const HEAD = 0.28;
+
+  const easeOut = (progress: number): number => 1 - (1 - progress) ** 3;
+
+  const easeInOut = (progress: number): number =>
+    progress < 0.5 ? 4 * progress ** 3 : 1 - (2 - 2 * progress) ** 3 / 2;
+
+  const sceneIn = transform([0, 0.4], [0, 1], { ease: easeOut });
+  const sceneOut = transform([9.3, 10], [1, 0], { ease: easeOut });
+  const lineAt = transform([1.4, 4.8], [START, END], { ease: easeInOut });
+  const lineOpacity = transform([START, END], [0.4, 1]);
+  const labelIn = transform([4.5, 5.1], [0, 1], { ease: easeOut });
+  const rippleRadius = transform([4.8, 5.7], [9, 28.8], { ease: easeOut });
+  const rippleOpacity = transform([4.8, 5.7], [0.7, 0]);
+
+  const set = (
+    element: Element | null | undefined,
+    values: Readonly<Record<string, number | string>>
+  ): void => {
+    for (const [name, value] of Object.entries(values)) {
+      element?.setAttribute(name, String(value));
+    }
+  };
+
+  const wireBar = (bar: SVGElement): ((line: number) => void) => {
+    const from = Number(bar.dataset["from"]);
+    const length = Number(bar.dataset["to"]) - from;
+
+    const [fill, head, tip, label] = ["fill", "head", "tip", "label"].map(
+      (name) => bar.querySelector(`[data-${name}]`)
+    );
+
+    const progressAt = transform([from, from + length], [0, 1]);
+
+    return (line) => {
+      const progress = progressAt(line);
+      const width = length * progress;
+      const lit = Math.min(width, length * HEAD);
+
+      set(fill, { width });
+      set(head, { width: lit, x: from + width - lit });
+      set(tip, {
+        cx: from + width,
+        opacity: progress < 1 ? Math.sin(Math.PI * progress) : 0,
+      });
+      label?.toggleAttribute("data-waiting", progress <= 0.02);
+    };
+  };
+
+  const wireBars = (picture: SVGSVGElement): void => {
+    const [scene, live, playhead, ripple] = [
+      "scene",
+      "live",
+      "playhead",
+      "ripple",
+    ].map((name) => picture.querySelector<SVGElement>(`[data-${name}]`));
+
+    const bars = [...picture.querySelectorAll<SVGElement>("[data-bar]")].map(
+      (bar) => wireBar(bar)
+    );
+
+    const draw = (time: number): void => {
+      const line = lineAt(time);
+      const label = labelIn(time);
+
+      scene?.style.setProperty(
+        "opacity",
+        String(sceneIn(time) * sceneOut(time))
+      );
+      set(live, {
+        opacity: label,
+        transform: `translate(0 ${String(8 - 8 * label)})`,
+      });
+      set(playhead, {
+        opacity: lineOpacity(line),
+        transform: `translate(${String(line - END)} 0)`,
+      });
+      set(ripple, {
+        opacity: time < 4.8 ? 0 : rippleOpacity(time),
+        r: rippleRadius(time),
+      });
+
+      for (const drawBar of bars) {
+        drawBar(line);
+      }
+    };
+
+    const loop = animate(0, SECONDS, {
+      autoplay: false,
+      duration: SECONDS,
+      ease: "linear",
+      onUpdate: draw,
+      repeat: Number.POSITIVE_INFINITY,
+    });
+
+    inView(picture, () => {
+      loop.play();
+
+      return () => {
+        loop.pause();
+      };
+    });
+  };
+
+  const picture = document.querySelector<SVGSVGElement>("[data-bars]");
+
+  if (picture !== null && !prefersStill()) {
+    wireBars(picture);
+  }
+</script>

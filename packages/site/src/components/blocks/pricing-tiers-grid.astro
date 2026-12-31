@@ -22,6 +22,8 @@ const plans = cards
     first: index === 0,
     priceAmount: card.priceLabel.split("/")[0] ?? card.priceLabel,
   }));
+
+const cardButton = "shadow-card w-full text-[14px] hover:shadow-card-hover";
 ---
 
 <!-- Five plans side by side, stacked below 1024px. The line under the prices runs across the window. -->
@@ -59,7 +61,7 @@ const plans = cards
           <ButtonLink
             href={plan.ctaHref}
             variant={plan.first ? "primary" : "secondary"}
-            class="shadow-card w-full text-[14px]"
+            class={cardButton}
           >
             {plan.first ? (
               "Start for free"
@@ -102,7 +104,7 @@ const plans = cards
         <ButtonLink
           href={enterprisePlan.contactHref}
           variant="secondary"
-          class="shadow-card w-full text-[14px]"
+          class={cardButton}
         >
           {enterprisePlan.contactLabel}
         </ButtonLink>

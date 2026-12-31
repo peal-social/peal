@@ -52,10 +52,7 @@ const jsonLdPayload = jsonLd
               </svg>
             )}
             {!isLast && item.href !== undefined ? (
-              <a
-                href={item.href}
-                class="tap hover:text-foreground rounded-xs transition-colors duration-150"
-              >
+              <a href={item.href} class="tap hover:text-foreground rounded-xs">
                 {item.label}
               </a>
             ) : (

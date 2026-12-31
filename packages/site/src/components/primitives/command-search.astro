@@ -53,7 +53,7 @@ const scopeFilters = [
         data-search-close
         data-slot="icon-button"
         aria-label="Close search"
-        class="tap text-muted-foreground shadow-button hover:bg-surface-pill hover:text-foreground inline-flex h-6 shrink-0 cursor-pointer items-center rounded-[6px] px-2 text-[12px] leading-[18px] font-medium transition-colors duration-150"
+        class="tap text-muted-foreground shadow-button hover:bg-surface-pill hover:text-foreground inline-flex h-6 shrink-0 cursor-pointer items-center rounded-[6px] px-2 text-[12px] leading-[18px] font-medium"
       >
         Esc
       </button>
@@ -70,7 +70,7 @@ const scopeFilters = [
           data-slot="tab"
           data-search-scope={scope.id}
           aria-pressed={index === 0 ? "true" : "false"}
-          class="text-muted-foreground hover:text-foreground aria-pressed:bg-surface-pill aria-pressed:text-foreground inline-flex h-7 shrink-0 cursor-pointer items-center rounded-[6px] px-2 text-[13px] leading-[20px] font-medium -outline-offset-2 transition-colors duration-150"
+          class="text-muted-foreground hover:text-foreground aria-pressed:bg-surface-pill aria-pressed:text-foreground inline-flex h-7 shrink-0 cursor-pointer items-center rounded-[6px] px-2 text-[13px] leading-[20px] font-medium -outline-offset-2"
         >
           {scope.label}
         </button>
@@ -531,7 +531,7 @@ const scopeFilters = [
           link.setAttribute("aria-selected", index === 0 ? "true" : "false");
           link.dataset["active"] = index === 0 ? "true" : "false";
           link.className =
-            "flex min-h-11 items-center justify-between gap-3 rounded-[6px] px-2 py-1.5 text-left -outline-offset-2 transition-colors duration-150 hover:bg-surface-pill data-[active=true]:bg-surface-pill";
+            "flex min-h-11 items-center justify-between gap-3 rounded-[6px] px-2 py-1.5 text-left -outline-offset-2 hover:bg-surface-pill data-[active=true]:bg-surface-pill";
 
           const textWrap = document.createElement("span");
           textWrap.className = "min-w-0 flex-1";

@@ -78,7 +78,7 @@ const seedKey = hashSeed(
               tabindex={isFirst ? "0" : "-1"}
               data-slot="tab"
               data-tab-id={tab.id}
-              class="inline-flex shrink-0 cursor-pointer items-center gap-1.5 border-y border-transparent text-[12px] leading-[20px] font-medium whitespace-nowrap text-white/56 -outline-offset-2 transition-colors duration-150 select-none hover:text-white/88 aria-selected:border-b-white/88 aria-selected:text-white/88"
+              class="group relative inline-flex shrink-0 cursor-pointer items-center gap-1.5 border-y border-transparent text-[12px] leading-[20px] font-medium whitespace-nowrap text-white/56 -outline-offset-2 select-none hover:text-white/88 aria-selected:text-white/88"
             >
               {tab.icon !== undefined && (
                 <Icon name={tab.icon} size={14} class="shrink-0" />
@@ -87,6 +87,11 @@ const seedKey = hashSeed(
               {tab.badge !== undefined && (
                 <span class="font-mono font-normal">{tab.badge}</span>
               )}
+              <span
+                aria-hidden="true"
+                data-tab-line
+                class="absolute inset-x-0 -bottom-px hidden h-px origin-left bg-white/88 group-aria-selected:block"
+              ></span>
             </button>
           );
         })}
@@ -144,7 +149,11 @@ const seedKey = hashSeed(
 )}
 
 <script>
+  import { play } from "../../lib/motion.ts";
+
   const TAB_SYNC_EVENT = "peal:tabs";
+
+  const SLIDE_S = 0.2;
 
   interface TabSyncDetail {
     syncKey: string;
@@ -164,8 +173,59 @@ const seedKey = hashSeed(
     );
   };
 
+  const lineOf = (tab: Element | undefined): HTMLElement | null =>
+    tab?.querySelector<HTMLElement>("[data-tab-line]") ?? null;
+
+  /** How much of the way between two tabs the line has to go back: all of it once it has settled. */
+  const shareOfWay = (
+    line: DOMRect | undefined,
+    origin: HTMLElement | undefined,
+    target: HTMLElement | undefined
+  ): number => {
+    if (line === undefined || origin === undefined || target === undefined) {
+      return 1;
+    }
+
+    const end = target.getBoundingClientRect().left;
+    const way = origin.getBoundingClientRect().left - end;
+
+    return way === 0 ? 1 : (line.left - end) / way;
+  };
+
+  /** The line under the new tab starts where the old one was, even halfway through a move. */
+  const slideLine = (
+    line: HTMLElement | null,
+    from: DOMRect | undefined,
+    duration: number
+  ): void => {
+    const to = line?.getBoundingClientRect();
+
+    if (
+      line === null ||
+      from === undefined ||
+      to === undefined ||
+      from.width === 0 ||
+      to.width === 0
+    ) {
+      return;
+    }
+
+    play(
+      line,
+      {
+        transform: [
+          `translateX(${String(from.left - to.left)}px) scaleX(${String(from.width / to.width)})`,
+          "translateX(0px) scaleX(1)",
+        ],
+      },
+      { duration, ease: [0.25, 0.1, 0.25, 1] }
+    );
+  };
+
   class PealCodeTabs extends HTMLElement {
     private controller: AbortController | null = null;
+    /** The tab the line last left. */
+    private leftTab: HTMLElement | undefined;
 
     connectedCallback(): void {
       this.controller?.abort();
@@ -200,10 +260,20 @@ const seedKey = hashSeed(
       const hasTabId = (tabId: string): boolean =>
         tabButtons.some((button) => button.dataset["tabId"] === tabId);
 
-      const activate = (tabId: string, focusTab: boolean): void => {
+      const activate = (
+        tabId: string,
+        focusTab: boolean,
+        moves = true
+      ): void => {
         if (!hasTabId(tabId)) {
           return;
         }
+
+        const wasSelected = tabButtons.find(
+          (button) => button.getAttribute("aria-selected") === "true"
+        );
+
+        const from = lineOf(wasSelected)?.getBoundingClientRect();
 
         for (const button of tabButtons) {
           const isSelected = button.dataset["tabId"] === tabId;
@@ -221,6 +291,21 @@ const seedKey = hashSeed(
 
         for (const copySlot of copySlots) {
           copySlot.hidden = copySlot.dataset["tabCopy"] !== tabId;
+        }
+
+        const selected = tabButtons.find(
+          (button) => button.dataset["tabId"] === tabId
+        );
+
+        if (moves && selected !== wasSelected) {
+          slideLine(
+            lineOf(selected),
+            from,
+            selected === this.leftTab
+              ? SLIDE_S * shareOfWay(from, wasSelected, selected)
+              : SLIDE_S
+          );
+          this.leftTab = wasSelected;
         }
       };
 
@@ -297,7 +382,7 @@ const seedKey = hashSeed(
           const savedTabId = window.localStorage.getItem(storageKey);
 
           if (savedTabId !== null && hasTabId(savedTabId)) {
-            activate(savedTabId, false);
+            activate(savedTabId, false, false);
           }
         } catch {
           // Ignore blocked storage in private browsing contexts.

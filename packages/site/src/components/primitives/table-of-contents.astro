@@ -67,7 +67,7 @@ const showToc = hasItems || hasFooter;
 
 const linkClass = (depth: number): string =>
   cn(
-    "text-muted-foreground hover:text-foreground flex items-baseline gap-2 rounded-xs py-1 text-[12px] leading-[18px] transition-colors duration-150",
+    "text-muted-foreground hover:text-foreground flex items-baseline gap-2 rounded-xs py-1 text-[12px] leading-[18px]",
     "data-[active=true]:text-foreground data-[active=true]:font-medium",
     depth >= 3 && "pl-3"
   );

@@ -91,8 +91,12 @@ const networks = networkIds.map((id) => ({
         <dt class="text-muted-foreground text-[16px] leading-6">{label}</dt>
         <dd class="text-foreground text-[clamp(44px,5vw,64px)] leading-none font-medium tracking-[-0.045em] tabular-nums">
           <span class="sr-only">{value}</span>
-          <span aria-hidden="true" data-count={value}>
-            {value}
+          <!-- The number keeps its full width while it counts. -->
+          <span aria-hidden="true" class="relative inline-block">
+            <span class="total">{value}</span>
+            <span data-count={value} class="count absolute top-0 left-0">
+              0
+            </span>
           </span>
         </dd>
       </div>
@@ -112,6 +116,21 @@ const networks = networkIds.map((id) => ({
     );
   }
 
+  /* Without a script, or with less motion, the number is there from the start. */
+  .count {
+    display: none;
+  }
+
+  @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+    .count {
+      display: inline;
+    }
+
+    .total {
+      visibility: hidden;
+    }
+  }
+
   .strip {
     mask-image: linear-gradient(
       to right,
@@ -125,10 +144,7 @@ const networks = networkIds.map((id) => ({
   @media (prefers-reduced-motion: no-preference) {
     .track {
       animation: strip 39s linear infinite;
-    }
-
-    .strip:hover .track {
-      animation-play-state: paused;
+      will-change: transform;
     }
   }
 
@@ -164,32 +180,23 @@ const networks = networkIds.map((id) => ({
 </style>
 
 <script>
-  const COUNT_MS = 1200;
+  import { animate, inView } from "motion";
 
-  const countUp = (element: HTMLElement): void => {
-    const target = Number(element.dataset["count"]);
-    const start = performance.now();
+  const COUNT_SECONDS = 3;
+  const GAP_SECONDS = 0.2;
 
-    const draw = (now: number): void => {
-      const progress = Math.min(1, Math.max(0, now - start) / COUNT_MS);
-
-      element.textContent = String(
-        Math.round(target * (1 - (1 - progress) ** 3))
-      );
-
-      if (progress < 1) {
-        requestAnimationFrame(draw);
-      }
-    };
-
-    requestAnimationFrame(draw);
-  };
-
-  if (!globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    for (const element of document.querySelectorAll<HTMLElement>(
-      "[data-count]"
-    )) {
-      countUp(element);
-    }
+  for (const [index, element] of document
+    .querySelectorAll<HTMLElement>("[data-count]")
+    .entries()) {
+    inView(element, () => {
+      animate(0, Number(element.dataset["count"]), {
+        delay: index * GAP_SECONDS,
+        duration: COUNT_SECONDS,
+        ease: (progress) => 1 - (1 - progress) ** 2,
+        onUpdate: (value) => {
+          element.textContent = value.toFixed(0);
+        },
+      });
+    });
   }
 </script>
