@@ -6,7 +6,7 @@
       "type": "skill-md",
       "description": "Schedule posts across 8 social networks, manage client review links, read unblended analytics, and propose Meta and Google Ads Change Sheets behind server-enforced human approval via 18 curated MCP tools.",
       "url": "https://peal.social/SKILL.md",
-      "digest": "sha256:5f4d1fe731e444106d5926fba04a0334dba5e2f5c0309a7f8281a32355c72ece",
+      "digest": "sha256:3145ecc914b2aec5163fe803f501192540bb5fd3111bf1531f63c4fb7ce162a5",
       "license": "Apache-2.0",
       "repository": "https://github.com/peal-social/peal/tree/main/packages/skills",
       "mcpEndpoint": "https://api.peal.social/api/mcp",

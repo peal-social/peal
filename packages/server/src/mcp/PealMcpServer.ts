@@ -171,7 +171,7 @@ export const PealMcpHttpLayer = PealMcpToolsLayer.pipe(
         v2025_03_26WithoutBatches,
         McpProtocol.v2024_11_05,
       ],
-      version: "2.0.0",
+      version: "0.1.0",
       websiteUrl: "https://peal.social",
     }),
   ),
