@@ -173,6 +173,17 @@ const seedKey = hashSeed(
     );
   };
 
+  /** Other tabs on the page follow this one, and may change height above it. The page scrolls to match. */
+  const keepInPlace = (element: Element, change: () => void): void => {
+    const before = element.getBoundingClientRect().top;
+
+    change();
+    window.scrollBy({
+      behavior: "instant",
+      top: element.getBoundingClientRect().top - before,
+    });
+  };
+
   const lineOf = (tab: Element | undefined): HTMLElement | null =>
     tab?.querySelector<HTMLElement>("[data-tab-line]") ?? null;
 
@@ -329,7 +340,9 @@ const seedKey = hashSeed(
             const { tabId } = button.dataset;
 
             if (tabId !== undefined) {
-              selectAndBroadcast(tabId, false);
+              keepInPlace(button, () => {
+                selectAndBroadcast(tabId, false);
+              });
             }
           },
           { signal }

@@ -48,8 +48,8 @@ const situations: readonly {
   },
 ];
 
-/** The cards repeat on both sides, so the row has no end. Only the middle set is read out. */
-const sets = [false, true, false];
+/** The cards repeat on both sides, so the row has no end. Five sets leave room for fast swipes, and only the middle one is read out. */
+const sets = [false, false, true, false, false];
 ---
 
 <SectionFrame wide innerClass="px-6 pt-16 pb-16 md:pb-[111px] lg:px-16">
@@ -90,7 +90,7 @@ const sets = [false, true, false];
           <li
             data-loop-card
             aria-hidden={isRead ? undefined : "true"}
-            class="card h-[540px] shrink-0 snap-start rounded-[16px] bg-[#212124] p-1 shadow-(--art-lift)"
+            class="card h-[540px] shrink-0 snap-start rounded-[16px] bg-[#212124] p-1 shadow-[0_0_0_1px_#27272a,0_1px_2px_rgb(0_0_0/0.32),0_2px_4px_rgb(0_0_0/0.32)] transition-shadow duration-150 hover:shadow-[0_0_0_1px_#27272a,0_1px_4px_rgb(0_0_0/0.48),0_2px_8px_rgb(0_0_0/0.48)]"
           >
             <div class="relative h-full overflow-hidden rounded-[12px] bg-[#18181b] text-[#f4f4f5]">
               <p
@@ -175,7 +175,7 @@ const sets = [false, true, false];
   import { prefersStill } from "../../lib/motion.ts";
 
   const SETTLE_MS = 150;
-  const SETS = 3;
+  const SETS = 5;
 
   const wireLoop = (root: HTMLElement, track: HTMLElement): void => {
     const cards = [...track.querySelectorAll<HTMLElement>("[data-loop-card]")];
@@ -190,11 +190,12 @@ const sets = [false, true, false];
     // Moves by a whole set when the row is outside the middle one. The cards look the same there.
     const recenter = (): void => {
       const width = step() * perSet;
+      const start = Math.floor(SETS / 2) * width;
+      const past = track.scrollLeft - start;
 
-      if (track.scrollLeft < width - 1) {
-        track.scrollLeft += width;
-      } else if (track.scrollLeft >= 2 * width - 1) {
-        track.scrollLeft -= width;
+      // One pixel of slack, because the browser may stop a fraction before a card.
+      if (past < -1 || past >= width - 1) {
+        track.scrollLeft = start + (((past % width) + width) % width);
       }
     };
 

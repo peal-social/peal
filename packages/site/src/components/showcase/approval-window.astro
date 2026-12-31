@@ -12,8 +12,7 @@ const facts = [
 ---
 
 <!--
-  The page ships with the last frame of the story. The script plays it from the start once, when it
-  comes into view and motion is allowed. Each `data-part` is one piece the script moves.
+  Two screens in one window: the question, and the answer on top of it. Without a script the answer shows.
 -->
 <div
   data-approval
@@ -23,249 +22,201 @@ const facts = [
 >
   <div
     aria-hidden="true"
-    class="flex h-full flex-col overflow-hidden rounded-[inherit] md:flex-row"
+    class="relative h-full overflow-hidden rounded-[inherit]"
   >
-    <div class="flex shrink-0 flex-col bg-white px-3.5 pt-3 text-[12px] leading-[18px] text-[#18181b] md:w-[297px] md:pb-3.5">
-      <p class="flex h-6 items-center gap-2 font-medium">
-        <span class="text-[#d97757]">
-          <BrandLogo logo="claude" size={14} />
-        </span>
-        Winter blend campaign
-        <Icon name="chevronDown" size={11} class="text-[#71717a]" />
-      </p>
-      <p
-        data-part="ask"
-        class="mt-3 ml-4 rounded-[10px] bg-[#f4f4f5] px-3 py-2.5 md:mt-4"
+    {[false, true].map((isApproved) => (
+      <div
+        data-screen
+        class="absolute inset-0 flex flex-col bg-white md:flex-row"
+        style={
+          isApproved
+            ? undefined
+            : "opacity: 0; transform: translateY(-52px) scale(0.965)"
+        }
       >
-        Winter blend orders are up this week. Ask to raise the Meta campaign
-        from $100 to $120 a day.
-      </p>
-      <div class="mt-3 md:mt-5">
-        <p data-part="proposal" class="flex items-center gap-2 text-[#52525b]">
-          <Icon name="check" size={12} class="text-[#009966]" />
-          Peal: propose an ad change
-        </p>
-        <p data-part="reply" class="mt-2.5">
-          I sent the change to Peal with the reason. An owner has to approve it
-          before anything changes on Meta.
-        </p>
-      </div>
-      <div class="mt-auto flex h-20 flex-col justify-between rounded-[10px] border border-[#e4e4e7] px-3 py-2.5 text-[#71717a] max-md:hidden">
-        Write to Claude…
-        <span class="ml-auto flex size-5 items-center justify-center rounded-full bg-[#27272a] text-white">
-          <Icon name="arrowUp" size={12} strokeWidth={2} />
-        </span>
-      </div>
-    </div>
-    <div class="relative min-h-0 min-w-0 flex-1 max-md:mt-4 max-md:border-t max-md:border-[#e6e8eb] md:border-l md:border-[#e6e8eb]">
-      <AppFrame
-        page="Ads"
-        class="rounded-none max-md:[&>div:first-child]:hidden max-md:[&>div:last-child]:m-0 max-md:[&>div:last-child]:rounded-none max-md:[&>div:last-child]:border-0 max-md:[&>div:last-child>div:first-child]:hidden"
-      >
-        <div class="px-5 max-md:px-3.5 max-md:pt-3.5">
-          <div class="inline-flex rounded-full bg-[#f3f4f6] p-[3px] text-[10px] leading-[14px] font-medium text-[#646c7c]">
-            <span class="px-2.5 py-1">Overview</span>
-            <span class="flex gap-1.5 rounded-full bg-white px-2.5 py-1 text-[#101828] shadow-[0_1px_3px_rgb(0_0_0/0.12)]">
-              Approvals
-              <span class="grid text-[#646c7c]">
-                <span
-                  data-part="before"
-                  class="col-start-1 row-start-1 opacity-0"
-                >
-                  2
-                </span>
-                <span data-part="after" class="col-start-1 row-start-1">
-                  1
-                </span>
-              </span>
+        <div class="flex shrink-0 flex-col bg-white px-3.5 pt-3 text-[12px] leading-[18px] text-[#18181b] md:w-[297px] md:pb-3.5">
+          <p class="flex h-6 items-center gap-2 font-medium">
+            <span class="text-[#d97757]">
+              <BrandLogo logo="claude" size={14} />
             </span>
-            <span class="px-2.5 py-1">Accounts</span>
+            Winter blend campaign
+            <Icon name="chevronDown" size={11} class="text-[#71717a]" />
+          </p>
+          <p class="mt-3 ml-4 rounded-[10px] bg-[#f4f4f5] px-3 py-2.5 md:mt-4">
+            Winter blend orders are up this week. Ask to raise the Meta campaign
+            from $100 to $120 a day.
+          </p>
+          <div class="mt-3 md:mt-5">
+            <p class="flex items-center gap-2 text-[#52525b]">
+              <Icon name="check" size={12} class="text-[#009966]" />
+              Peal: propose an ad change
+            </p>
+            <p class="mt-2.5">
+              I sent the change to Peal with the reason. An owner has to approve
+              it before anything changes on Meta.
+            </p>
           </div>
-          <div
-            data-part="proposal"
-            class="mt-4 rounded-[12px] border border-[#e5e7eb] p-5 text-[12px] leading-[18px] text-[#101828] max-md:mt-3 max-md:p-4"
-          >
-            <div class="flex items-start justify-between gap-3">
-              <p class="text-[14px] leading-[20px] font-medium">
-                Change a daily budget
-              </p>
-              <span class="grid shrink-0 justify-items-end text-[10px] leading-[14px]">
-                <span
-                  data-part="before"
-                  class="col-start-1 row-start-1 rounded-[5px] bg-[#fff3c4] px-1.5 py-0.5 text-[#973c00] opacity-0"
-                >
-                  Pending approval
-                </span>
-                <span
-                  data-part="after"
-                  class="col-start-1 row-start-1 rounded-[5px] bg-[#d0fae5] px-1.5 py-0.5 text-[#007a55]"
-                >
-                  Live verified
-                </span>
-              </span>
-            </div>
-            <p class="text-[#646c7c]">
-              Meta Ads · Proposed by an agent (API key "Claude")
-            </p>
-            <p class="mt-4 max-w-[430px] max-md:mt-3">
-              Winter blend orders rose this week while the cost of each order
-              stayed the same.
-            </p>
-            <div class="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 max-md:mt-3 md:grid-cols-[1fr_1.12fr_1fr_1.12fr]">
-              {facts.map(([label, value]) => (
-                <div>
-                  <p class="text-[11px] text-[#646c7c] md:whitespace-nowrap">
-                    {label}
-                  </p>
-                  <p class="mt-0.5 tabular-nums">{value}</p>
-                </div>
-              ))}
-            </div>
-            <div class="mt-5 max-md:hidden">
-              <p class="flex justify-between text-[10px] leading-[14px] text-[#4a5565]">
-                Spent this month on Northstar Coffee
-                <span class="tabular-nums">$1,840 / $5,000</span>
-              </p>
-              <div class="mt-1.5 h-[5px] overflow-hidden rounded-full bg-[#e5e7eb]">
-                <div class="h-full w-[36.8%] rounded-full bg-[#415eee]"></div>
-              </div>
-            </div>
-            <div class="mt-5 grid items-center font-medium">
-              <div
-                data-part="after"
-                class="col-start-1 row-start-1 flex items-center justify-end"
-              >
-                <span class="flex h-7 items-center rounded-full border border-black/5 bg-[#f3f4f6] px-3 text-[11px]">
-                  Rollback
-                </span>
-              </div>
-              <div
-                data-part="before"
-                class="col-start-1 row-start-1 flex justify-end gap-1.5 text-[11px] opacity-0"
-              >
-                <span class="flex h-7 items-center rounded-full border border-black/5 bg-[#f3f4f6] px-3">
-                  Reject
-                </span>
-                <span
-                  data-part="approve"
-                  class="relative flex h-7 items-center rounded-full bg-black px-3 text-white"
-                >
-                  Approve $120/day
-                  <span data-part="cursor" class="absolute top-4 left-14">
-                    <svg viewBox="0 0 16 16" width="16" height="16">
-                      <path
-                        d="M2 1.5 13.5 7 8.2 8.6 6 13.8Z"
-                        fill="#18181b"
-                        stroke="#fff"
-                        stroke-width="1.2"
-                        stroke-linejoin="round"
-                      ></path>
-                    </svg>
-                    <span class="absolute top-3.5 left-3 rounded-[4px] bg-[#9278f5] px-1.5 text-[10px] leading-[16px] whitespace-nowrap">
-                      Marcus, owner
-                    </span>
-                  </span>
-                </span>
-              </div>
-            </div>
-          </div>
-          <div class="mt-3 rounded-[12px] border border-[#e5e7eb] p-5 text-[12px] leading-[18px] text-[#101828] max-md:p-4">
-            <div class="flex items-start justify-between gap-3">
-              <p class="text-[14px] leading-[20px] font-medium">
-                Add a negative keyword
-              </p>
-              <span class="rounded-[5px] bg-[#fff3c4] px-1.5 py-0.5 text-[10px] leading-[14px] text-[#973c00]">
-                Pending approval
-              </span>
-            </div>
-            <p class="text-[#646c7c]">Google Ads · Proposed by June Park</p>
-            <p class="mt-4 max-w-[430px]">
-              People searching for free coffee click the ad and leave.
-            </p>
+          <div class="mt-auto flex h-20 flex-col justify-between rounded-[10px] border border-[#e4e4e7] px-3 py-2.5 text-[#71717a] max-md:hidden">
+            Write to Claude…
+            <span class="ml-auto flex size-5 items-center justify-center rounded-full bg-[#27272a] text-white">
+              <Icon name="arrowUp" size={12} strokeWidth={2} />
+            </span>
           </div>
         </div>
-      </AppFrame>
-      <div
-        data-part="toast"
-        class="absolute top-[486px] right-5 flex h-10 w-[210px] items-center gap-2 rounded-[10px] bg-white px-3 text-[11px] font-medium shadow-[0_0_0_1px_rgb(0_0_0/0.08),0_8px_24px_rgb(0_0_0/0.12)] max-md:hidden"
-      >
-        <span class="flex size-4 items-center justify-center rounded-full bg-[#101828] text-white">
-          <Icon name="check" size={9} strokeWidth={2.5} />
-        </span>
-        Change approved
-        <Icon name="x" size={11} class="ml-auto text-[#646c7c]" />
+        <div class="relative min-h-0 min-w-0 flex-1 max-md:mt-4 max-md:border-t max-md:border-[#e6e8eb] md:border-l md:border-[#e6e8eb]">
+          <AppFrame
+            page="Ads"
+            class="rounded-none max-md:[&>div:first-child]:hidden max-md:[&>div:last-child]:m-0 max-md:[&>div:last-child]:rounded-none max-md:[&>div:last-child]:border-0 max-md:[&>div:last-child>div:first-child]:hidden"
+          >
+            <div class="px-5 max-md:px-3.5 max-md:pt-3.5">
+              <div class="inline-flex rounded-full bg-[#f3f4f6] p-[3px] text-[10px] leading-[14px] font-medium text-[#646c7c]">
+                <span class="px-2.5 py-1">Overview</span>
+                <span class="flex gap-1.5 rounded-full bg-white px-2.5 py-1 text-[#101828] shadow-[0_1px_3px_rgb(0_0_0/0.12)]">
+                  Approvals
+                  <span class="text-[#646c7c]">{isApproved ? 1 : 2}</span>
+                </span>
+                <span class="px-2.5 py-1">Accounts</span>
+              </div>
+              <div class="mt-4 rounded-[12px] border border-[#e5e7eb] p-5 text-[12px] leading-[18px] text-[#101828] max-md:mt-3 max-md:p-4">
+                <div class="flex items-start justify-between gap-3">
+                  <p class="text-[14px] leading-[20px] font-medium">
+                    Change a daily budget
+                  </p>
+                  {isApproved ? (
+                    <span class="shrink-0 rounded-[5px] bg-[#d0fae5] px-1.5 py-0.5 text-[10px] leading-[14px] text-[#007a55]">
+                      Live verified
+                    </span>
+                  ) : (
+                    <span class="shrink-0 rounded-[5px] bg-[#fff3c4] px-1.5 py-0.5 text-[10px] leading-[14px] text-[#973c00]">
+                      Pending approval
+                    </span>
+                  )}
+                </div>
+                <p class="text-[#646c7c]">
+                  Meta Ads · Proposed by an agent (API key "Claude")
+                </p>
+                <p class="mt-4 max-w-[430px] max-md:mt-3">
+                  Winter blend orders rose this week while the cost of each
+                  order stayed the same.
+                </p>
+                <div class="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 max-md:mt-3 md:grid-cols-[1fr_1.12fr_1fr_1.12fr]">
+                  {facts.map(([label, value]) => (
+                    <div>
+                      <p class="text-[11px] text-[#646c7c] md:whitespace-nowrap">
+                        {label}
+                      </p>
+                      <p class="mt-0.5 tabular-nums">{value}</p>
+                    </div>
+                  ))}
+                </div>
+                <div class="mt-5 max-md:hidden">
+                  <p class="flex justify-between text-[10px] leading-[14px] text-[#4a5565]">
+                    Spent this month on Northstar Coffee
+                    <span class="tabular-nums">$1,840 / $5,000</span>
+                  </p>
+                  <div class="mt-1.5 h-[5px] overflow-hidden rounded-full bg-[#e5e7eb]">
+                    <div class="h-full w-[36.8%] rounded-full bg-[#415eee]"></div>
+                  </div>
+                </div>
+                <div class="mt-5 flex justify-end gap-1.5 text-[11px] font-medium">
+                  <span class="flex h-7 items-center rounded-full border border-black/5 bg-[#f3f4f6] px-3">
+                    {isApproved ? "Rollback" : "Reject"}
+                  </span>
+                  {!isApproved && (
+                    <span class="relative flex h-7 items-center rounded-full bg-black px-3 text-white">
+                      Approve $120/day
+                      <span class="absolute top-4 left-14">
+                        <svg viewBox="0 0 16 16" width="16" height="16">
+                          <path
+                            d="M2 1.5 13.5 7 8.2 8.6 6 13.8Z"
+                            fill="#18181b"
+                            stroke="#fff"
+                            stroke-width="1.2"
+                            stroke-linejoin="round"
+                          ></path>
+                        </svg>
+                        <span class="absolute top-3.5 left-3 rounded-[4px] bg-[#9278f5] px-1.5 text-[10px] leading-[16px] whitespace-nowrap">
+                          Marcus, owner
+                        </span>
+                      </span>
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div class="mt-3 rounded-[12px] border border-[#e5e7eb] p-5 text-[12px] leading-[18px] text-[#101828] max-md:p-4">
+                <div class="flex items-start justify-between gap-3">
+                  <p class="text-[14px] leading-[20px] font-medium">
+                    Add a negative keyword
+                  </p>
+                  <span class="rounded-[5px] bg-[#fff3c4] px-1.5 py-0.5 text-[10px] leading-[14px] text-[#973c00]">
+                    Pending approval
+                  </span>
+                </div>
+                <p class="text-[#646c7c]">Google Ads · Proposed by June Park</p>
+                <p class="mt-4 max-w-[430px]">
+                  People searching for free coffee click the ad and leave.
+                </p>
+              </div>
+            </div>
+          </AppFrame>
+          {isApproved && (
+            <div class="absolute top-[486px] right-5 flex h-10 w-[210px] items-center gap-2 rounded-[10px] bg-white px-3 text-[11px] font-medium shadow-[0_0_0_1px_rgb(0_0_0/0.08),0_8px_24px_rgb(0_0_0/0.12)] max-md:hidden">
+              <span class="flex size-4 items-center justify-center rounded-full bg-[#101828] text-white">
+                <Icon name="check" size={9} strokeWidth={2.5} />
+              </span>
+              Change approved
+              <Icon name="x" size={11} class="ml-auto text-[#646c7c]" />
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+    ))}
   </div>
 </div>
 
 <script>
-  import { inView } from "motion";
-  import { animateSequence } from "motion/mini";
+  import { scroll } from "motion";
 
-  import { prefersStill } from "../../lib/motion";
+  import { play } from "../../lib/motion";
 
-  const SETTLE = [0.22, 1, 0.36, 1] as const;
-  const FADE_IN = { opacity: [0, 1] };
-  const FADE_OUT = { opacity: [1, 0] };
+  const SWAP = { duration: 0.45, ease: [0.22, 1, 0.36, 1] } as const;
+  const HERE = { opacity: 1, transform: "translateY(0px) scale(1)" };
+  const ABOVE = { opacity: 0, transform: "translateY(-52px) scale(0.965)" };
+  const BELOW = { opacity: 0, transform: "translateY(52px) scale(0.965)" };
 
-  const ENTER = {
-    opacity: [0, 1],
-    transform: ["translateY(20px)", "translateY(0px)"],
-  };
+  /** The window has to go a little past the middle of the screen, so a small scroll never flickers. */
+  const isPast = (progress: number, wasPast: boolean): boolean =>
+    wasPast ? progress > 0.48 : progress >= 0.52;
 
-  /** Times are seconds from the start. The whole story takes under five. */
-  const storyOf = (root: HTMLElement) => {
-    const part = (name: string): Element[] => [
-      ...root.querySelectorAll(`[data-part="${name}"]`),
-    ];
+  /** The answer takes the place of the question as the window passes the middle of the screen, both ways. */
+  const wireSwap = (
+    stage: Element,
+    asked: Element,
+    approved: Element
+  ): void => {
+    let isApproved = true;
 
-    return animateSequence(
-      [
-        [part("ask"), ENTER, { at: 0.1 }],
-        [part("proposal"), ENTER, { at: 0.9 }],
-        [part("reply"), ENTER, { at: 1.6 }],
-        [part("cursor"), FADE_IN, { at: 2.8, duration: 0.15 }],
-        [
-          part("cursor"),
-          { transform: ["translate(-120px, 110px)", "translate(0px, 0px)"] },
-          { at: 2.8, duration: 0.7 },
-        ],
-        [
-          part("approve"),
-          { transform: ["scale(1)", "scale(0.95)", "scale(1)"] },
-          { at: 3.7, duration: 0.3, ease: "easeOut" },
-        ],
-        // The answer takes the place of the question, so both only fade.
-        [part("before"), FADE_OUT, { at: 4 }],
-        [part("after"), FADE_IN, { at: 4 }],
-        [part("toast"), ENTER, { at: 4 }],
-      ],
-      { defaultTransition: { duration: 0.45, ease: SETTLE } }
+    scroll(
+      (progress) => {
+        const next = isPast(progress, isApproved);
+
+        if (next !== isApproved) {
+          isApproved = next;
+          play(asked, next ? ABOVE : HERE, SWAP);
+          play(approved, next ? HERE : BELOW, SWAP);
+        }
+      },
+      { offset: ["start center", "end center"], target: stage }
     );
   };
 
-  for (const root of document.querySelectorAll<HTMLElement>(
+  for (const stage of document.querySelectorAll<HTMLElement>(
     "[data-approval]"
   )) {
-    // Someone who already sees the last frame keeps it.
-    if (
-      prefersStill() ||
-      root.getBoundingClientRect().top < globalThis.innerHeight
-    ) {
-      continue;
+    const [asked, approved] = stage.querySelectorAll("[data-screen]");
+
+    if (asked !== undefined && approved !== undefined) {
+      wireSwap(stage.parentElement ?? stage, asked, approved);
     }
-
-    const story = storyOf(root);
-
-    story.pause();
-
-    inView(
-      root,
-      () => {
-        story.play();
-      },
-      { amount: 0.2 }
-    );
   }
 </script>

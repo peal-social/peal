@@ -23,11 +23,9 @@ html[data-page-tone="dark"] {
 }
 
 /* White text at 88% is too faint on the lighter grays, so the text changes with them. */
-@media (hover: hover) {
-  [data-page-tone] .bg-primary:hover {
-    background-color: #71717a;
-    color: #fff;
-  }
+[data-page-tone] .bg-primary:hover {
+  background-color: #71717a;
+  color: #fff;
 }
 
 [data-page-tone] .bg-primary:active {
@@ -120,14 +118,18 @@ html[data-page-tone="dark"] {
   transition: opacity 300ms ease;
 }
 
-.art-agent .art-ring {
-  display: none;
+.art-agent svg {
+  color: #a1a1aa;
+  transition: color 300ms ease;
 }
 
-@media (hover: hover) {
-  .art-agent:hover {
-    opacity: 0.85;
-  }
+.art-agent .art-ring {
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+.art-agent:hover {
+  opacity: 0.85;
 }
 
 .art-agent[aria-pressed="true"] {
@@ -138,7 +140,7 @@ html[data-page-tone="dark"] {
   }
 
   .art-ring {
-    display: block;
+    opacity: 1;
   }
 }
 

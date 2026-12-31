@@ -10,7 +10,11 @@ import {
   itemListId,
 } from "../../lib/json-ld.ts";
 import type { JsonLdGraphNode } from "../../lib/json-ld.ts";
-import { formatBlogCategory, loadPublishedBlogSummaries, SITE_ORIGIN } from "../../lib/site-content.ts";
+import {
+  formatBlogCategory,
+  loadPublishedBlogSummaries,
+  SITE_ORIGIN,
+} from "../../lib/site-content.ts";
 
 const { publishedPosts, summaries } = await loadPublishedBlogSummaries();
 
@@ -68,7 +72,7 @@ const jsonLdNodes: readonly JsonLdGraphNode[] =
 
   {featuredSummary !== undefined && <BlogFeaturedCard post={featuredSummary} />}
 
-  <BlogPostGrid categories={categoryTabs} posts={summaries} clientFilter />
+  <BlogPostGrid categories={categoryTabs} posts={summaries} />
 
   <ClosingBand spine={false} />
 </BaseLayout>

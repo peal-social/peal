@@ -351,8 +351,10 @@ const resolvedMainEntityId = resolveDocsMainEntityId();
   <dialog
     id="peal-docs-drawer"
     data-docs-drawer
+    autofocus
+    tabindex="-1"
     aria-label="Mobile documentation navigation"
-    class="holds-page bg-card text-foreground shadow-window m-2 h-[calc(100dvh-16px)] max-h-none w-[calc(100vw-16px)] max-w-[370px] overscroll-contain rounded-[8px] p-0 backdrop:bg-[rgb(24_24_27/0.28)] data-closing:backdrop:bg-transparent lg:hidden"
+    class="holds-page bg-card text-foreground shadow-window m-2 h-[calc(100dvh-16px)] max-h-none w-[calc(100vw-16px)] max-w-[370px] overscroll-contain rounded-[8px] p-0 outline-none backdrop:bg-[rgb(24_24_27/0.28)] data-closing:backdrop:bg-transparent lg:hidden"
   >
     <div class="border-border bg-card sticky top-0 z-10 flex h-11 items-center justify-between border-b pr-3 pl-5">
       <span class="text-[13px] leading-[20px] font-medium">Documentation</span>

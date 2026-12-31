@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Touch screens show hover styles too, so a tapped control answers. */
+@custom-variant hover (&:hover);
+
 /* A 40px touch area around a small control, without changing how it looks. */
 @utility tap {
   position: relative;
@@ -269,7 +272,6 @@ html[data-page-tone="dark"] {
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    scroll-behavior: smooth;
   }
 
   html.dark {

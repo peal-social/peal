@@ -327,6 +327,29 @@ const pillClass =
   </div>
 </header>
 
+<!-- Without a script the phone menu is one long list under the bar, and its own button closes it. -->
+<noscript>
+  <style is:inline>
+    [data-mobile-pills],
+    [data-mobile-open] {
+      display: none !important;
+    }
+
+    [data-mobile-sheet] {
+      position: static !important;
+    }
+
+    [data-mobile-menu][open] [data-mobile-sheet] {
+      position: absolute !important;
+      inset: 100% 0 auto !important;
+    }
+
+    [data-mobile-level][hidden] {
+      display: block !important;
+    }
+  </style>
+</noscript>
+
 <style is:global>
   /* What the sticky header covers. It scrolls away on small screens. */
   :root {
