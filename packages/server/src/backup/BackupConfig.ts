@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import { optionalNonEmptyRedacted, optionalNonEmptyString } from "../config/ServerConfig.ts";
 import { redactTelemetryText } from "../telemetry/Observability.ts";
 
 export const DEFAULT_BACKUP_WORK_DIR = "/work";
@@ -54,30 +55,6 @@ export interface BackupConfigValues extends OfflineBackupConfigValues {
   readonly databaseUrl: Redacted.Redacted<string>;
   readonly s3: BackupS3Config;
 }
-
-const optionalNonEmptyString = (name: string): Config.Config<Option.Option<string>> =>
-  Config.option(Config.String(name)).pipe(
-    Config.map((value) =>
-      Option.flatMap(value, (raw) => {
-        const trimmed = raw.trim();
-
-        return trimmed.length > 0 ? Option.some(trimmed) : Option.none();
-      }),
-    ),
-  );
-
-const optionalNonEmptyRedacted = (
-  name: string,
-): Config.Config<Option.Option<Redacted.Redacted<string>>> =>
-  Config.option(Config.Redacted(name)).pipe(
-    Config.map((value) =>
-      Option.flatMap(value, (raw) => {
-        const trimmed = Redacted.value(raw).trim();
-
-        return trimmed.length > 0 ? Option.some(Redacted.make(trimmed)) : Option.none();
-      }),
-    ),
-  );
 
 const isWeakOrPlaceholderKey = (secret: string): boolean => {
   const trimmed = secret.trim();

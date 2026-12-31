@@ -202,7 +202,7 @@ export const resolveAxiomOtlpConfig = (
   });
 };
 
-const optionalNonEmptyString = (name: string): Config.Config<Option.Option<string>> =>
+export const optionalNonEmptyString = (name: string): Config.Config<Option.Option<string>> =>
   Config.option(Config.String(name)).pipe(
     Config.map((value) =>
       Option.flatMap(value, (raw) => {
@@ -213,7 +213,7 @@ const optionalNonEmptyString = (name: string): Config.Config<Option.Option<strin
     ),
   );
 
-const optionalNonEmptyRedacted = (
+export const optionalNonEmptyRedacted = (
   name: string,
 ): Config.Config<Option.Option<Redacted.Redacted<string>>> =>
   Config.option(Config.Redacted(name)).pipe(

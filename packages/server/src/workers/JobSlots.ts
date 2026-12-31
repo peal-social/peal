@@ -90,23 +90,35 @@ export const runInSlots = <E, R>(input: {
         return count;
       };
 
+      const waitForSlotRefill = (wakeMark: number) =>
+        renewedAtMs.size < input.slots && input.kind !== undefined && store.jobWake !== undefined
+          ? store.jobWake.wait(input.kind, REFILL_INTERVAL, wakeMark)
+          : Effect.sleep(REFILL_INTERVAL);
+
+      const snapshotWakeMark = (): number =>
+        input.kind === undefined ? 0 : (store.jobWake?.snapshot(input.kind) ?? 0);
+
+      const startClaimedJob = (job: ScheduledJobRecord, claimedAtMs: number) => {
+        renewedAtMs.set(job, claimedAtMs);
+
+        return input.run(job).pipe(
+          Effect.catch((error) => Deferred.fail(halted, error)),
+          Effect.ensuring(markFinished(job)),
+          Effect.forkScoped,
+        );
+      };
+
       const runJobs = Effect.gen(function* () {
         while (true) {
           drainCompleted();
           yield* renewActiveLeases(store, input.worker, renewedAtMs);
           drainCompleted();
           const free = input.slots - renewedAtMs.size;
-          const wakeMark =
-            input.kind === undefined ? 0 : (store.jobWake?.snapshot(input.kind) ?? 0);
+          const wakeMark = snapshotWakeMark();
           const jobs = free > 0 ? yield* input.claim(free) : [];
           const claimedAtMs = yield* Clock.currentTimeMillis;
           for (const job of jobs) {
-            renewedAtMs.set(job, claimedAtMs);
-            yield* input.run(job).pipe(
-              Effect.catch((error) => Deferred.fail(halted, error)),
-              Effect.ensuring(markFinished(job)),
-              Effect.forkScoped,
-            );
+            yield* startClaimedJob(job, claimedAtMs);
           }
           if (drainCompleted() > 0) {
             continue;
@@ -115,15 +127,7 @@ export const runInSlots = <E, R>(input: {
             return;
           }
 
-          const waitForFinished = Deferred.await(finishSignal);
-          const waitForRefill =
-            renewedAtMs.size < input.slots &&
-            input.kind !== undefined &&
-            store.jobWake !== undefined
-              ? store.jobWake.wait(input.kind, REFILL_INTERVAL, wakeMark)
-              : Effect.sleep(REFILL_INTERVAL);
-
-          yield* Effect.raceFirst(waitForFinished, waitForRefill);
+          yield* Effect.raceFirst(Deferred.await(finishSignal), waitForSlotRefill(wakeMark));
           drainCompleted();
         }
       });

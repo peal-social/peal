@@ -873,29 +873,23 @@ export class PealCloudPrimaryController {
     await this.state.storage.put(CONSECUTIVE_LIVENESS_FAILURES_KEY, nextFailures);
   }
 
+  private handleInternalRequest(pathname: string, request: Request): Promise<Response> | Response {
+    const edgeColo = request.headers.get(EDGE_COLO_HEADER) ?? "unknown";
+    const handler = new Map<string, () => Promise<Response>>([
+      ["GET /__peal_internal/status", () => this.handleStatusRequest(edgeColo)],
+      ["POST /__peal_internal/kill", () => this.handleKillRequest(edgeColo)],
+      ["POST /__peal_internal/keepalive", () => this.handleKeepaliveRequest()],
+      ["POST /__peal_internal/db-rtt", () => this.handleDbRttRequest(edgeColo)],
+    ]).get(`${request.method} ${pathname}`);
+
+    return handler !== undefined ? handler() : notFoundResponse();
+  }
+
   async fetch(request: Request): Promise<Response> {
     const parsedUrl = new URL(request.url);
 
     if (parsedUrl.hostname === "peal-internal") {
-      const edgeColo = request.headers.get(EDGE_COLO_HEADER) ?? "unknown";
-
-      if (parsedUrl.pathname === "/__peal_internal/status" && request.method === "GET") {
-        return this.handleStatusRequest(edgeColo);
-      }
-
-      if (parsedUrl.pathname === "/__peal_internal/kill" && request.method === "POST") {
-        return this.handleKillRequest(edgeColo);
-      }
-
-      if (parsedUrl.pathname === "/__peal_internal/keepalive" && request.method === "POST") {
-        return this.handleKeepaliveRequest();
-      }
-
-      if (parsedUrl.pathname === "/__peal_internal/db-rtt" && request.method === "POST") {
-        return this.handleDbRttRequest(edgeColo);
-      }
-
-      return notFoundResponse();
+      return this.handleInternalRequest(parsedUrl.pathname, request);
     }
 
     await this.ensureRunningAndUpToDate(false);
@@ -1068,6 +1062,25 @@ export class PealCloudBackupController {
   }
 }
 
+interface OpsRouteTarget {
+  readonly method: "GET" | "POST";
+  readonly path: string;
+  readonly target: "backup" | "primary";
+}
+
+const OPS_ROUTE_TARGETS: ReadonlyMap<string, OpsRouteTarget> = new Map([
+  ["GET /__peal_ops/status", { method: "GET", path: "/__peal_internal/status", target: "primary" }],
+  ["POST /__peal_ops/kill", { method: "POST", path: "/__peal_internal/kill", target: "primary" }],
+  [
+    "POST /__peal_ops/backup",
+    { method: "POST", path: "/__peal_internal/backup", target: "backup" },
+  ],
+  [
+    "POST /__peal_ops/db-rtt",
+    { method: "POST", path: "/__peal_internal/db-rtt", target: "primary" },
+  ],
+]);
+
 const handleOpsRequest = async (input: {
   readonly env: CloudWorkerEnv;
   readonly pathname: string;
@@ -1082,33 +1095,16 @@ const handleOpsRequest = async (input: {
     return notFoundResponse();
   }
 
+  const route = OPS_ROUTE_TARGETS.get(`${input.request.method} ${input.pathname}`);
+
+  if (route === undefined) {
+    return notFoundResponse();
+  }
+
   const edgeColo = extractEdgeColo(input.request);
+  const stub = route.target === "backup" ? getBackupStub(input.env) : getPrimaryStub(input.env);
 
-  if (input.pathname === "/__peal_ops/status" && input.request.method === "GET") {
-    return getPrimaryStub(input.env).fetch(
-      buildInternalRequest({ edgeColo, method: "GET", path: "/__peal_internal/status" }),
-    );
-  }
-
-  if (input.pathname === "/__peal_ops/kill" && input.request.method === "POST") {
-    return getPrimaryStub(input.env).fetch(
-      buildInternalRequest({ edgeColo, method: "POST", path: "/__peal_internal/kill" }),
-    );
-  }
-
-  if (input.pathname === "/__peal_ops/backup" && input.request.method === "POST") {
-    return getBackupStub(input.env).fetch(
-      buildInternalRequest({ edgeColo, method: "POST", path: "/__peal_internal/backup" }),
-    );
-  }
-
-  if (input.pathname === "/__peal_ops/db-rtt" && input.request.method === "POST") {
-    return getPrimaryStub(input.env).fetch(
-      buildInternalRequest({ edgeColo, method: "POST", path: "/__peal_internal/db-rtt" }),
-    );
-  }
-
-  return notFoundResponse();
+  return stub.fetch(buildInternalRequest({ edgeColo, method: route.method, path: route.path }));
 };
 
 export const handleWorkerFetch = async (
