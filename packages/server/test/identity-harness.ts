@@ -34,10 +34,10 @@ import { Mailer, MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { makeAdExecutorMemory, makePealRuntimeInMemory } from "../src/runtime/PealRuntime.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive, eraseWorkspaceCascade } from "../src/workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const API_URL = "https://api.peal.example";
 export const APP_URL = "https://app.peal.example";
@@ -142,7 +142,7 @@ export const makeIdentityApp = (
     const sql =
       options.postgresUrl === undefined
         ? undefined
-        : makePostgresSqlLayer(Redacted.make(options.postgresUrl), options.connections ?? 8);
+        : makePostgresWriterLayer(Redacted.make(options.postgresUrl), options.connections ?? 8);
     const storage =
       sql === undefined
         ? OperationalStoreMemory

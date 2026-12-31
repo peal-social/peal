@@ -32,6 +32,7 @@ import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { PublishDispatcherLive } from "../src/workers/PostDispatchWorker.ts";
 import { ownDatabase, postgresUrl } from "./support/postgres-database.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const POSTS = 40;
 const workspaceId = WorkspaceId.make("ws_outage");
@@ -40,7 +41,7 @@ const socialAccountId = SocialAccountId.make("soc_outage");
 
 const serverLayer = (databaseUrl: string) => {
   const url = Redacted.make(databaseUrl);
-  const sql = makePostgresSqlLayer(url, 6);
+  const sql = makePostgresWriterLayer(url, 6);
   const base = Layer.mergeAll(
     ServerConfigTest({ billingEnabled: false, databaseUrl: Option.some(url) }),
     sql,

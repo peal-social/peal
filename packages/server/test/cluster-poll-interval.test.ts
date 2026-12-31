@@ -15,6 +15,7 @@ import {
   PostgresDomainPlatformLayer,
   REQUIRED_DOMAIN_RELATIONS,
 } from "../src/runtime/PostgresClusterRuntime.ts";
+import { WriterFenceOpen } from "./support/postgres-writer.ts";
 
 type FakeSqlRow = Readonly<Record<string, boolean | number | string | null>>;
 
@@ -115,7 +116,11 @@ describe("PostgresClusterRuntime idle cluster message polling", () => {
 
           expect(pollsInFirstIdleHour).toBe(1);
           expect(pollsInTwoIdleHours).toBe(2);
-        }).pipe(Effect.provide(PostgresDomainPlatformLayer.pipe(Layer.provide(sql.layer))));
+        }).pipe(
+          Effect.provide(
+            PostgresDomainPlatformLayer.pipe(Layer.provide([sql.layer, WriterFenceOpen])),
+          ),
+        );
 
         expect(REQUIRED_DOMAIN_RELATIONS).toContain("cluster_messages");
         expect(REQUIRED_DOMAIN_RELATIONS).toContain("cluster_replies");

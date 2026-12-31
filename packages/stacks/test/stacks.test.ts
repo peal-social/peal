@@ -22,6 +22,7 @@ import * as Predicate from "effect/Predicate";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import AppStackDefault, { AppStack, appStackProgram } from "../src/app.stack.ts";
+import CloudStackDefault, { CloudStack } from "../src/cloud.stack.ts";
 import GlobalStackDefault, { GlobalStack, globalStackProgram } from "../src/global.stack.ts";
 import {
   buildPostgresUrl,
@@ -239,16 +240,18 @@ const assertValidStripeBillingPortals = (
 };
 
 describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
-  it("exports default and named Alchemy stacks for all 5 entrypoints with EU residency defaults", () => {
-    assert.deepEqual([...stackNames], ["app", "site", "telemetry", "global", "uptime"]);
+  it("exports default and named Alchemy stacks for all 6 entrypoints with EU residency defaults", () => {
+    assert.deepEqual([...stackNames], ["app", "cloud", "site", "telemetry", "global", "uptime"]);
 
     assert.strictEqual(AppStackDefault, AppStack);
+    assert.strictEqual(CloudStackDefault, CloudStack);
     assert.strictEqual(SiteStackDefault, SiteStack);
     assert.strictEqual(TelemetryStackDefault, TelemetryStack);
     assert.strictEqual(GlobalStackDefault, GlobalStack);
     assert.strictEqual(UptimeStackDefault, UptimeStack);
 
     assert.equal(AppStack.stackName, "PealApp");
+    assert.equal(CloudStack.stackName, "PealCloud");
     assert.equal(SiteStack.stackName, "PealSite");
     assert.equal(TelemetryStack.stackName, "PealTelemetry");
     assert.equal(GlobalStack.stackName, "PealGlobal");
@@ -268,6 +271,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
     Effect.gen(function* () {
       const entrypoints = [
         ["app.stack.ts", "PealApp"],
+        ["cloud.stack.ts", "PealCloud"],
         ["site.stack.ts", "PealSite"],
         ["telemetry.stack.ts", "PealTelemetry"],
         ["global.stack.ts", "PealGlobal"],
@@ -284,6 +288,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
   it("uses remote Cloudflare state across all stacks with zero Alchemy.localState() calls", () => {
     const stackFiles = [
       "app.stack.ts",
+      "cloud.stack.ts",
       "site.stack.ts",
       "telemetry.stack.ts",
       "global.stack.ts",
@@ -443,7 +448,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
     }
   });
 
-  it("declares drift scripts for all 5 stacks and pins base images + /readyz healthchecks", () => {
+  it("declares drift scripts for all 6 stacks and pins base images + /readyz healthchecks", () => {
     const pkgRaw: unknown = JSON.parse(
       readFileSync(resolve(import.meta.dirname, "../package.json"), "utf8"),
     );
@@ -455,10 +460,13 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
 
       if (Predicate.isObject(scripts)) {
         assert.equal(scripts["drift:app"], "alchemy drift --config src/app.stack.ts");
+        assert.equal(scripts["drift:cloud"], "alchemy drift --config src/cloud.stack.ts");
         assert.equal(scripts["drift:global"], "alchemy drift --config src/global.stack.ts");
         assert.equal(scripts["drift:site"], "alchemy drift --config src/site.stack.ts");
         assert.equal(scripts["drift:telemetry"], "alchemy drift --config src/telemetry.stack.ts");
         assert.equal(scripts["drift:uptime"], "alchemy drift --config src/uptime.stack.ts");
+        assert.equal(scripts["plan:cloud"], "alchemy plan --config src/cloud.stack.ts");
+        assert.equal(scripts["deploy:cloud"], "alchemy deploy --config src/cloud.stack.ts");
         assert.equal(scripts["plan:uptime"], "alchemy plan --config src/uptime.stack.ts");
         assert.equal(scripts["deploy:uptime"], "alchemy deploy --config src/uptime.stack.ts");
       }
@@ -1814,10 +1822,16 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         }
 
         // Metadata outputs preserve SDK URLs and report managed preview secrets cleanly
+        assert.isTrue(Output.isOutput(unsetCompiled.output.argoSmartRoutingValue));
+        assert.isTrue(Output.isOutput(unsetCompiled.output.cacheReserveValue));
+        assert.isTrue(Output.isOutput(unsetCompiled.output.customWafRulesetId));
+        assert.isTrue(Output.isOutput(unsetCompiled.output.leakedCredentialCheckEnabled));
         assert.isTrue(Output.isOutput(unsetCompiled.output.typescriptSdkUrl));
         assert.isTrue(Output.isOutput(unsetCompiled.output.pythonSdkUrl));
         assert.isTrue(Output.isOutput(unsetCompiled.output.mainRulesetId));
         assert.isTrue(Output.isOutput(unsetCompiled.output.mainRulesetName));
+        assert.isTrue(Output.isOutput(unsetCompiled.output.managedWafRulesetId));
+        assert.isTrue(Output.isOutput(unsetCompiled.output.rateLimitRulesetId));
         assert.isTrue(Output.isOutput(unsetCompiled.output.siteCacheRulesetId));
         assert.isTrue(Output.isOutput(unsetCompiled.output.siteRedirectsRulesetId));
         assert.isTrue(Output.isOutput(unsetCompiled.output.wwwDnsRecordId));
@@ -1940,7 +1954,7 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
             }),
           ),
         )(readProp(unsetCompiled.resources, { key: "rules", logicalId: "PealSiteCacheRules" }));
-        assert.equal(cacheRules.length, 5);
+        assert.equal(cacheRules.length, 6);
         for (const rule of cacheRules) {
           assert.equal(rule.action, "set_cache_settings");
           assert.equal(rule.enabled, true);
@@ -1948,6 +1962,10 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           assert.isFalse(
             rule.expression.includes("ends_with("),
             "Use http.request.uri.path.extension instead of ends_with for Free plan compatibility",
+          );
+          assert.isFalse(
+            rule.expression.includes("/api/v1/openapi.json"),
+            "Dead /api/v1/openapi.json cache rule must stay removed",
           );
         }
         // HTML rule comes before static icons/images so last-match-wins gives icons 30d and /_astro/ 1y
@@ -1962,17 +1980,172 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         assert.equal(cacheRules[1]?.actionParameters.edgeTtl.default, 3600);
         assert.equal(cacheRules[2]?.actionParameters.edgeTtl.default, 2_592_000);
         assert.equal(cacheRules[3]?.actionParameters.edgeTtl.default, 31_536_000);
-        assert.include(cacheRules[4]?.expression ?? "", 'http.host eq "app.peal.social"');
+        assert.include(
+          cacheRules[4]?.expression ?? "",
+          'starts_with(http.request.uri.path, "/assets/")',
+        );
         assert.equal(cacheRules[4]?.actionParameters.edgeTtl.mode, "respect_origin");
+        assert.include(cacheRules[5]?.expression ?? "", 'http.host eq "api.peal.social"');
+        assert.equal(cacheRules[5]?.actionParameters.edgeTtl.mode, "respect_origin");
 
-        // Free-plan zone speed & clean-HTML settings (leaving ssl, min_tls_version, speed_brain untouched)
+        // Managed WAF adopts zone entrypoint with Cloudflare Managed and OWASP Core rulesets
+        assert.equal(unsetCompiled.resources["PealSiteManagedWaf"]?.Adopt, true);
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "phase", logicalId: "PealSiteManagedWaf" }),
+          "http_request_firewall_managed",
+        );
+        const managedWafRules = Schema.decodeUnknownSync(
+          Schema.Array(
+            Schema.Struct({
+              action: Schema.String,
+              actionParameters: Schema.Struct({ id: Schema.String }),
+              enabled: Schema.Boolean,
+              expression: Schema.String,
+            }),
+          ),
+        )(readProp(unsetCompiled.resources, { key: "rules", logicalId: "PealSiteManagedWaf" }));
+        assert.equal(managedWafRules.length, 2);
+        assert.equal(managedWafRules[0]?.action, "execute");
+        assert.equal(managedWafRules[0]?.actionParameters.id, "efb7b8c949ac4650a09736fc376e9aee");
+        for (const managedExcluded of [
+          '"/webhooks/stripe"',
+          '"/api/webhooks/resend"',
+          '"/api/data-deletion/"',
+          '"/api/auth/sso/saml2/"',
+          '"/api/mcp"',
+          '"/rpc"',
+          '"/v1/"',
+          '"/api/public/"',
+          '"/api/workspaces/"',
+        ]) {
+          assert.include(
+            managedWafRules[0]?.expression ?? "",
+            managedExcluded,
+            `Cloudflare Managed Ruleset must exclude ${managedExcluded} to avoid false positives`,
+          );
+        }
+        assert.equal(managedWafRules[1]?.action, "execute");
+        assert.equal(managedWafRules[1]?.actionParameters.id, "4814384a9e5d4991b9815dcfc25d2f1f");
+        for (const excludedPath of [
+          '"/webhooks/stripe"',
+          '"/api/webhooks/resend"',
+          '"/api/data-deletion/"',
+          '"/api/oauth/"',
+          '"/connect/tiktok/callback"',
+          '"/api/auth/callback/"',
+          '"/api/auth/sso/saml2/"',
+          '"/api/auth/sso/callback/"',
+          '"/api/auth/scim/"',
+          '"/api/mcp"',
+          '"/rpc"',
+          '"/v1/"',
+          '"/pulse/site/e/"',
+          '"/api/public/"',
+          '"/api/workspaces/"',
+          '"/api/enterprise/"',
+          '"media.peal.social"',
+          '"staging-media.peal.social"',
+        ]) {
+          assert.include(
+            managedWafRules[1]?.expression ?? "",
+            excludedPath,
+            `OWASP ruleset must exclude ${excludedPath} to avoid false positives`,
+          );
+        }
+
+        // Native Leaked Credential Check replaces deprecated Exposed Credentials Check ruleset
+        assert.equal(
+          readProp(unsetCompiled.resources, {
+            key: "enabled",
+            logicalId: "PealZoneLeakedCredentialCheck",
+          }),
+          true,
+        );
+
+        // Custom WAF blocks scanner probes without touching /.well-known/*
+        assert.equal(unsetCompiled.resources["PealSiteCustomWaf"]?.Adopt, true);
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "phase", logicalId: "PealSiteCustomWaf" }),
+          "http_request_firewall_custom",
+        );
+        const customWafRules = Schema.decodeUnknownSync(
+          Schema.Array(
+            Schema.Struct({
+              action: Schema.String,
+              enabled: Schema.Boolean,
+              expression: Schema.String,
+            }),
+          ),
+        )(readProp(unsetCompiled.resources, { key: "rules", logicalId: "PealSiteCustomWaf" }));
+        assert.equal(customWafRules.length, 1);
+        assert.equal(customWafRules[0]?.action, "block");
+        assert.include(
+          customWafRules[0]?.expression ?? "",
+          'starts_with(lower(http.request.uri.path), "/.env")',
+        );
+        assert.include(customWafRules[0]?.expression ?? "", '"/.git"');
+        assert.include(customWafRules[0]?.expression ?? "", '"/.aws"');
+        assert.isFalse(customWafRules[0]?.expression.includes(".well-known"));
+
+        // Rate limits use portable IP-based 60s windows (no Enterprise-only characteristics or periods)
+        assert.equal(unsetCompiled.resources["PealSiteRateLimits"]?.Adopt, true);
+        assert.equal(
+          readProp(unsetCompiled.resources, { key: "phase", logicalId: "PealSiteRateLimits" }),
+          "http_ratelimit",
+        );
+        const rateLimitRules = Schema.decodeUnknownSync(
+          Schema.Array(
+            Schema.Struct({
+              action: Schema.String,
+              enabled: Schema.Boolean,
+              expression: Schema.String,
+              ratelimit: Schema.Struct({
+                characteristics: Schema.Array(Schema.String),
+                mitigationTimeout: Schema.Finite,
+                period: Schema.Finite,
+                requestsPerPeriod: Schema.Finite,
+              }),
+            }),
+          ),
+        )(readProp(unsetCompiled.resources, { key: "rules", logicalId: "PealSiteRateLimits" }));
+        assert.equal(rateLimitRules.length, 5);
+        for (const rule of rateLimitRules) {
+          assert.equal(rule.action, "block");
+          assert.equal(rule.enabled, true);
+          assert.deepEqual([...rule.ratelimit.characteristics], ["cf.colo.id", "ip.src"]);
+          assert.equal(rule.ratelimit.period, 60);
+          assert.equal(rule.ratelimit.mitigationTimeout, 60);
+          assert.include(rule.expression, '"staging-api.peal.social"');
+        }
+        assert.include(
+          rateLimitRules[0]?.expression ?? "",
+          'not starts_with(http.request.uri.path, "/api/auth/oauth2/")',
+        );
+        assert.include(
+          rateLimitRules[0]?.expression ?? "",
+          'not starts_with(http.request.uri.path, "/api/auth/scim/")',
+        );
+        assert.include(
+          rateLimitRules[0]?.expression ?? "",
+          'not starts_with(http.request.uri.path, "/api/auth/sso/callback/")',
+        );
+        assert.include(rateLimitRules[1]?.expression ?? "", '"/api/data-deletion/"');
+        assert.include(rateLimitRules[2]?.expression ?? "", '"/api/public/"');
+        assert.include(rateLimitRules[3]?.expression ?? "", '"/api/auth/oauth2/"');
+        assert.include(rateLimitRules[3]?.expression ?? "", '"/api/auth/scim/"');
+        assert.include(rateLimitRules[4]?.expression ?? "", '"/pulse/site/e/"');
+
+        // Zone speed, transport & security settings (leaving ssl, min_tls_version, polish, speed_brain untouched)
         const expectedZoneSettings = [
           ["PealZoneEarlyHints", "early_hints", "on"],
           ["PealZoneZeroRtt", "0rtt", "on"],
           ["PealZoneBrotli", "brotli", "on"],
           ["PealZoneHttp3", "http3", "on"],
+          ["PealZoneH2Prioritization", "h2_prioritization", "on"],
           ["PealZoneAlwaysUseHttps", "always_use_https", "on"],
           ["PealZoneAutomaticHttpsRewrites", "automatic_https_rewrites", "on"],
+          ["PealZoneSecurityLevel", "security_level", "medium"],
+          ["PealZoneBrowserCheck", "browser_check", "off"],
           ["PealZoneEmailObfuscation", "email_obfuscation", "off"],
           ["PealZoneRocketLoader", "rocket_loader", "off"],
         ] as const;
@@ -1992,9 +2165,10 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           );
         assert.notInclude(managedSettingIds, "ssl");
         assert.notInclude(managedSettingIds, "min_tls_version");
+        assert.notInclude(managedSettingIds, "polish");
         assert.notInclude(managedSettingIds, "speed_brain");
 
-        // Smart Tiered Cache enabled on Free plan
+        // Smart Tiered Cache, Cache Reserve, and Argo Smart Routing enabled
         assert.equal(
           readProp(unsetCompiled.resources, {
             key: "enabled",
@@ -2002,11 +2176,46 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           }),
           true,
         );
-
-        // Free-plan Bot Management keeps search/AI crawlers & custom robots.txt unblocked without Pro+ fields
         assert.equal(
           readProp(unsetCompiled.resources, {
-            key: "fightMode",
+            key: "enabled",
+            logicalId: "PealZoneCacheReserve",
+          }),
+          true,
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, {
+            key: "clearOnDelete",
+            logicalId: "PealZoneCacheReserve",
+          }),
+          true,
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, {
+            key: "enabled",
+            logicalId: "PealZoneArgoSmartRouting",
+          }),
+          true,
+        );
+
+        // Pro/Business/Enterprise-portable Bot Management keeps crawlers, agents, webhooks & media fetchers unblocked
+        assert.equal(
+          readProp(unsetCompiled.resources, {
+            key: "sbfmDefinitelyAutomated",
+            logicalId: "PealZoneBotManagement",
+          }),
+          "allow",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, {
+            key: "sbfmVerifiedBots",
+            logicalId: "PealZoneBotManagement",
+          }),
+          "allow",
+        );
+        assert.equal(
+          readProp(unsetCompiled.resources, {
+            key: "sbfmStaticResourceProtection",
             logicalId: "PealZoneBotManagement",
           }),
           false,
@@ -2046,11 +2255,9 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
           }),
           "disabled",
         );
-        for (const paidBotField of [
-          "sbfmDefinitelyAutomated",
+        for (const nonPortableBotField of [
+          "fightMode",
           "sbfmLikelyAutomated",
-          "sbfmVerifiedBots",
-          "sbfmStaticResourceProtection",
           "optimizeWordpress",
           "autoUpdateModel",
           "bmCookieEnabled",
@@ -2058,22 +2265,24 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
         ]) {
           assert.isUndefined(
             readProp(unsetCompiled.resources, {
-              key: paidBotField,
+              key: nonPortableBotField,
               logicalId: "PealZoneBotManagement",
             }),
-            `Free-plan PealZoneBotManagement must not set paid field ${paidBotField}`,
+            `PealZoneBotManagement must not set non-portable field ${nonPortableBotField}`,
           );
         }
 
-        // Plan & drift tokens carry read permissions for the managed zone settings, rulesets, and bot config
+        // Plan & drift tokens carry read permissions for the managed zone settings, WAF, rate limits, and bot config
         const expectedReadZonePermissions = [
           "Bot Management Read",
           "Cache Settings Read",
           "DNS Read",
           "Dynamic URL Redirects Read",
+          "Firewall Services Read",
           "Workers Routes Read",
           "Zone Read",
           "Zone Settings Read",
+          "Zone WAF Read",
         ];
         const PolicyListSchema = Schema.Array(
           Schema.Struct({
@@ -2101,6 +2310,50 @@ describe("@peal/stacks EU-first Alchemy IaE definitions", () => {
               assert.deepEqual(decoded[0]?.resources, {
                 "com.cloudflare.api.account.zone.zone_synthetic": "*",
               });
+            }
+            const accountPolicyExpr: unknown = rawPolicies[0];
+            assert.isTrue(
+              Output.isOutput(accountPolicyExpr) && Output.isApplyExpr(accountPolicyExpr),
+            );
+            if (Output.isOutput(accountPolicyExpr) && Output.isApplyExpr(accountPolicyExpr)) {
+              const accountPolicy: unknown = accountPolicyExpr.f("acct_synthetic");
+              const decodedAcct = Schema.decodeUnknownSync(PolicyListSchema)([accountPolicy]);
+              assert.include(
+                decodedAcct[0]?.permissionGroups ?? [],
+                "Account API Tokens Read",
+                `${tokenLogicalId} must carry Account API Tokens Read`,
+              );
+              assert.include(
+                decodedAcct[0]?.permissionGroups ?? [],
+                "Workers Containers Read",
+                `${tokenLogicalId} must carry Workers Containers Read`,
+              );
+            }
+          }
+        }
+
+        for (const deployTokenId of [
+          "PealStagingCloudflareToken",
+          "PealProductionCloudflareToken",
+        ] as const) {
+          const rawPolicies = readProp(unsetCompiled.resources, {
+            key: "policies",
+            logicalId: deployTokenId,
+          });
+          assert.isTrue(Array.isArray(rawPolicies));
+          if (Array.isArray(rawPolicies)) {
+            const accountPolicyExpr: unknown = rawPolicies[0];
+            assert.isTrue(
+              Output.isOutput(accountPolicyExpr) && Output.isApplyExpr(accountPolicyExpr),
+            );
+            if (Output.isOutput(accountPolicyExpr) && Output.isApplyExpr(accountPolicyExpr)) {
+              const accountPolicy: unknown = accountPolicyExpr.f("acct_synthetic");
+              const decodedAcct = Schema.decodeUnknownSync(PolicyListSchema)([accountPolicy]);
+              assert.include(
+                decodedAcct[0]?.permissionGroups ?? [],
+                "Workers Containers Write",
+                `${deployTokenId} must carry Workers Containers Write`,
+              );
             }
           }
         }

@@ -171,8 +171,9 @@ const off = patch({ op: "replace", path: "active", value: false });
 const suite = (postgres: string | undefined) => {
   it.live("deletes what a directory sent when its workspace is deleted", () =>
     Effect.gen(function* () {
-      const erased = yield* filledDirectory(postgres);
+      // Each has a server of its own, and only the one that started last may delete domain objects.
       const kept = yield* filledDirectory(postgres);
+      const erased = yield* filledDirectory(postgres);
       yield* Effect.promise(async () => {
         expect(await erased.rows()).toEqual(FILLED);
       });

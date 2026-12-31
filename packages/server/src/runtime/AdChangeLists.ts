@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
+import type { WriterFenceShape } from "../db/WriterFence.ts";
 
 /** A list within its limits is shorter than this, in bytes, with the rest of its view. */
 const MAX_STORED_BYTES = 4 * maxAdProposalsLength;
@@ -33,7 +34,7 @@ const isStoredAds = Schema.is(
  * Until then each read would load all of a list, and one above 64 MiB can't be loaded at all. Runs
  * before anything reads them.
  */
-export const shortenAdChangeLists = (sql: SqlClient) =>
+export const shortenAdChangeLists = (sql: SqlClient, fence: WriterFenceShape) =>
   Effect.gen(function* () {
     const tooLong = yield* SqlSchema.findAll({
       Request: Schema.Void,
@@ -68,10 +69,10 @@ export const shortenAdChangeLists = (sql: SqlClient) =>
             proposals: shortenAdProposals(state.proposals),
           },
         });
-        yield* sql`
+        yield* fence.write(sql`
           UPDATE alchemy_domain_objects SET value = ${value}
           WHERE object = ${object} AND key = 'snapshot'
-        `;
+        `);
       }
     }
   });

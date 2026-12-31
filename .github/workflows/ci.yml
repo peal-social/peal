@@ -600,7 +600,7 @@ jobs:
   postgres-persistence:
     name: PostgreSQL 18 Persistence E2E
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
     services:

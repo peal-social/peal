@@ -34,12 +34,12 @@ import { MailerMemory, ReconnectAlertsLive } from "../src/mail/Mailer.ts";
 import { MediaStorageMemory } from "../src/media/MediaStorage.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
 import { PealRuntimePostgres } from "../src/runtime/PealRuntime.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { UnsentOptionsLive } from "../src/runtime/UnsentOptions.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { PublishDispatcherLive, runPostDispatchOnce } from "../src/workers/PostDispatchWorker.ts";
 import { ownDatabase, postgresUrl } from "./support/postgres-database.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const WORKSPACE_COUNT = 40;
 
@@ -53,7 +53,7 @@ const makePostgresPublishLayer = (
     xClientId: Option.some("x_peal_client"),
     xClientSecret: Option.some(Redacted.make("x_peal_secret_synthetic")),
   });
-  const sql = makePostgresSqlLayer(Redacted.make(databaseUrl));
+  const sql = makePostgresWriterLayer(Redacted.make(databaseUrl));
   const publicHttp = PublicHttpFake(onOutbound);
   const base = Layer.mergeAll(
     config,

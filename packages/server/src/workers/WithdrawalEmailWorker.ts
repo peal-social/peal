@@ -5,12 +5,13 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { OperationalStoreShape, ScheduledJobRecord } from "../db/OperationalStore.ts";
 import { OperationalStore, OperationalStoreError } from "../db/OperationalStore.ts";
+import type { WriterFencedError } from "../db/WriterFence.ts";
 import { Mailer } from "../mail/Mailer.ts";
 import { contractConfirmationEmailRetryJobId, withdrawalEmailRetryJobId } from "./JobIds.ts";
 import {
   catchAndWarnWorkerFailure,
   isolateWorkerItemDefect,
-  orElseWarnWorkerFailure,
+  orElseWarnUnlessFenced,
   warnWorkerFailure,
 } from "./WorkerMetrics.ts";
 
@@ -348,13 +349,13 @@ const recordRetryDeliveredAudit = (input: {
  */
 export const runWithdrawalEmailRetryOnce = (
   limit = 20,
-): Effect.Effect<WithdrawalEmailRetryRunSummary, never, OperationalStore | Mailer> =>
+): Effect.Effect<WithdrawalEmailRetryRunSummary, WriterFencedError, OperationalStore | Mailer> =>
   Effect.gen(function* () {
     const store = yield* OperationalStore;
     const mailer = yield* Mailer;
 
     const reaped = yield* store.reapExpiredFinalAttemptJobs("withdrawalEmailRetry", { limit }).pipe(
-      orElseWarnWorkerFailure({
+      orElseWarnUnlessFenced({
         fallback: () => [],
         message: "Failed to reap expired withdrawalEmailRetry jobs",
         operation: "reap_expired_jobs",
@@ -363,7 +364,7 @@ export const runWithdrawalEmailRetryOnce = (
     );
 
     const jobs = yield* store.claimDueJobs("withdrawalEmailRetry", { limit }).pipe(
-      orElseWarnWorkerFailure({
+      orElseWarnUnlessFenced({
         fallback: () => [],
         message: "Failed to claim due withdrawalEmailRetry jobs",
         operation: "claim_due_jobs",

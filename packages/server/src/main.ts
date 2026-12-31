@@ -38,6 +38,8 @@ import {
   OperationalStorePostgres,
 } from "./db/OperationalStore.ts";
 import { PlatformStoreLive, PlatformStoreMemory } from "./db/PlatformStore.ts";
+import type { WriterFencedError } from "./db/WriterFence.ts";
+import { makeWriterFenceLayer, runUntilFenced } from "./db/WriterFence.ts";
 import { PealFullServerRoutes } from "./http/PealHttpServer.ts";
 import { StaticAppSpaRoutes } from "./http/StaticAppSpaRoutes.ts";
 import { MailerLive, ReconnectAlertsLive } from "./mail/Mailer.ts";
@@ -57,14 +59,6 @@ import { PealWorkersLive } from "./workers/WorkerSupervisor.ts";
  * left of an answer nobody reads. A quiet live read sends a comment more often than this.
  */
 const CONNECTION_IDLE_SECONDS = 240;
-
-const POSTGRES_MAX_CONNECTIONS = 24;
-
-/**
- * Keeps a warm baseline of PostgreSQL sessions open across 60s idle windows so the first
- * concurrent request burst after quiet periods does not pay connection startup latency.
- */
-const POSTGRES_MIN_CONNECTIONS = 8;
 
 const seedLocalDemo = Layer.effectDiscard(
   Effect.gen(function* () {
@@ -191,7 +185,7 @@ const seedLocalDemo = Layer.effectDiscard(
   }),
 );
 
-const buildServerLayer = () =>
+const buildServerLayer = (onFenced: (error: WriterFencedError) => Effect.Effect<void>) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const config = yield* ServerConfig;
@@ -199,10 +193,14 @@ const buildServerLayer = () =>
       const baseInfra = Layer.mergeAll(ServerConfigLive, PublicHttpLive());
       const observability = ObservabilityLive.pipe(Layer.provide(baseInfra));
       const sharedSqlLayer = Option.isSome(config.databaseUrl)
-        ? makePostgresSqlLayer(
-            config.databaseUrl.value,
-            POSTGRES_MAX_CONNECTIONS,
-            POSTGRES_MIN_CONNECTIONS,
+        ? makeWriterFenceLayer({ onFenced }).pipe(
+            Layer.provideMerge(
+              makePostgresSqlLayer(
+                config.databaseUrl.value,
+                config.postgresMaxConnections,
+                config.postgresMinConnections,
+              ),
+            ),
           )
         : null;
 
@@ -272,5 +270,7 @@ const buildServerLayer = () =>
   ).pipe(Layer.provide(ServerConfigLive));
 
 BunRuntime.runMain(
-  Layer.launch(buildServerLayer()).pipe(Effect.provide(RedactingConsoleLoggerLayer)),
+  runUntilFenced((onFenced) => Layer.launch(buildServerLayer(onFenced))).pipe(
+    Effect.provide(RedactingConsoleLoggerLayer),
+  ),
 );

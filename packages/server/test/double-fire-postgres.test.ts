@@ -3,7 +3,12 @@ import { describe, expect, it } from "@effect/vitest";
 import { pealRpcExpose, PublicRestGroup } from "@peal/domain";
 import * as Array from "effect/Array";
 import * as Effect from "effect/Effect";
-import { selectTexts } from "./support/domain-rows.ts";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import { SqlClient } from "effect/sql/SqlClient";
+import * as SqlSchema from "effect/sql/SqlSchema";
+import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import type { Answer, Operation } from "./support/double-fire-operations.ts";
 import { operationGroups } from "./support/double-fire-operations.ts";
 import type { DoubleFireServer, World } from "./support/double-fire-server.ts";
@@ -23,16 +28,25 @@ const BOOKKEEPING: ReadonlySet<string> = new Set([
   "peal_job_turns",
 ]);
 
-const listTables = (databaseUrl: string) =>
-  selectTexts(
-    databaseUrl,
-    `SELECT tablename AS text FROM pg_tables WHERE schemaname = 'public'`,
-  ).pipe(Effect.map((tables) => tables.filter((table) => !BOOKKEEPING.has(table))));
+const queryTexts = (statement: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient;
+    const rows = yield* SqlSchema.findAll({
+      Request: Schema.Void,
+      Result: Schema.Struct({ text: Schema.String }),
+      execute: () => sql`${sql.literal(statement)}`,
+    })(undefined);
+
+    return rows.map(({ text }) => text);
+  }).pipe(Effect.orDie);
+
+const listTables = queryTexts(
+  `SELECT tablename AS text FROM pg_tables WHERE schemaname = 'public'`,
+).pipe(Effect.map((tables) => tables.filter((table) => !BOOKKEEPING.has(table))));
 
 /** Every row the server keeps, and every domain event it recorded, one text each. */
-const readRows = (databaseUrl: string, tables: readonly string[]) =>
-  selectTexts(
-    databaseUrl,
+const readRows = (tables: readonly string[]) =>
+  queryTexts(
     [
       ...tables.map(
         (table) => `SELECT '${table} ' || to_jsonb(t)::text AS text FROM "${table}" AS t`,
@@ -42,18 +56,26 @@ const readRows = (databaseUrl: string, tables: readonly string[]) =>
     ].join(" UNION ALL "),
   );
 
+/** Events still queued for a policy or view. Future-scheduled `cb:` alarms are excluded. */
+const countQueuedDeliveries = queryTexts(
+  `SELECT count(*)::text AS text FROM alchemy_domain_objects
+   WHERE key ~ '^(inbox|outbox):'`,
+).pipe(Effect.map(([count]) => Number(count)));
+
 /** Reads in a row that must agree, because a policy can start after a single quiet moment. */
 const QUIET_READS = 3;
 
 /** Waits until the work behind the last request, such as policies, has stopped writing. */
-const settle = (databaseUrl: string, tables: readonly string[]) =>
+const settle = (tables: readonly string[]) =>
   Effect.gen(function* () {
-    let before = yield* readRows(databaseUrl, tables);
+    let before = yield* readRows(tables);
     let quiet = 0;
     for (let attempt = 0; attempt < 60 && quiet < QUIET_READS; attempt += 1) {
       yield* Effect.sleep("100 millis");
-      const now = yield* readRows(databaseUrl, tables);
-      quiet = now.toSorted().join("\n") === before.toSorted().join("\n") ? quiet + 1 : 0;
+      const pending = yield* countQueuedDeliveries;
+      const now = yield* readRows(tables);
+      quiet =
+        pending === 0 && now.toSorted().join("\n") === before.toSorted().join("\n") ? quiet + 1 : 0;
       before = now;
     }
 
@@ -99,20 +121,19 @@ interface Outcome {
 }
 
 interface Bench {
-  readonly databaseUrl: string;
   readonly server: DoubleFireServer;
   readonly tables: readonly string[];
 }
 
 const observe = (
-  { databaseUrl, server, tables }: Bench,
+  { server, tables }: Bench,
   operation: Operation,
   { tag, times }: { readonly tag: string; readonly times: 1 | 2 },
 ) =>
   Effect.gen(function* () {
     const world = yield* server.makeWorld(tag);
     const { send } = yield* operation.prepare(server, world);
-    const rowsBefore = yield* settle(databaseUrl, tables);
+    const rowsBefore = yield* settle(tables);
     const sentBefore = yield* server.sentOut;
 
     const answers = yield* server.rendezvous.whileActive(
@@ -122,7 +143,7 @@ const observe = (
       ),
     );
 
-    const rowsAfter = yield* settle(databaseUrl, tables);
+    const rowsAfter = yield* settle(tables);
     const sentAfter = yield* server.sentOut;
     const effects = [
       ...without(rowsAfter, rowsBefore).map((row) => `+ ${row}`),
@@ -171,24 +192,27 @@ describe.skipIf(postgresUrl.length === 0)("a write fired twice at the same momen
         Effect.gen(function* () {
           const databaseUrl = yield* ownDatabase;
           const server = yield* startDoubleFireServer(databaseUrl);
-          const bench = { databaseUrl, server, tables: yield* listTables(databaseUrl) };
-          const faults: Record<string, readonly string[]> = {};
-          for (const [index, operation] of operations.entries()) {
-            const once = yield* observe(bench, operation, {
-              tag: `c${String(index)}solo`,
-              times: 1,
-            });
-            const twice = yield* observe(bench, operation, {
-              tag: `c${String(index)}pair`,
-              times: 2,
-            });
-            const found = findFaults(operation, { once, twice });
-            if (found.length > 0) {
-              faults[operation.name] = found;
+          const observerSql = makePostgresSqlLayer(Redacted.make(databaseUrl), 1).pipe(Layer.orDie);
+          yield* Effect.gen(function* () {
+            const bench = { server, tables: yield* listTables };
+            const faults: Record<string, readonly string[]> = {};
+            for (const [index, operation] of operations.entries()) {
+              const once = yield* observe(bench, operation, {
+                tag: `c${String(index)}solo`,
+                times: 1,
+              });
+              const twice = yield* observe(bench, operation, {
+                tag: `c${String(index)}pair`,
+                times: 2,
+              });
+              const found = findFaults(operation, { once, twice });
+              if (found.length > 0) {
+                faults[operation.name] = found;
+              }
             }
-          }
 
-          expect(faults).toEqual({});
+            expect(faults).toEqual({});
+          }).pipe(Effect.provide(observerSql));
         }).pipe(Effect.scoped),
       600_000,
     );

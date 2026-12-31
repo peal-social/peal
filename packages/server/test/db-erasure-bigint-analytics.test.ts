@@ -24,6 +24,7 @@ import {
 import { PgSafeInt } from "../src/db/PlatformStoreDdl.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { eraseWorkspaceCascade, runErasureOnce } from "../src/workers/ErasureWorker.ts";
+import { WriterFenceOpen } from "./support/postgres-writer.ts";
 
 const makeSqlConnectionError = (message: string) =>
   new SqlError.SqlError({
@@ -411,7 +412,9 @@ describe("DB regressions: complete workspace erasure, BIGINT ad money columns, a
           }).pipe(Effect.provide(Reactivity.layer)),
         );
 
-        const storeLayer = OperationalStorePostgres.pipe(Layer.provide(sqlLayer));
+        const storeLayer = OperationalStorePostgres.pipe(
+          Layer.provide([sqlLayer, WriterFenceOpen]),
+        );
 
         yield* Effect.gen(function* () {
           const store = yield* OperationalStore;

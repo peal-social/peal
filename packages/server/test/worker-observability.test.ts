@@ -65,6 +65,7 @@ import {
   workerItemsRetriedTotal,
   workerOpFailuresTotal,
 } from "../src/workers/WorkerSupervisor.ts";
+import { WriterFenceOpen } from "./support/postgres-writer.ts";
 
 interface CapturedLogEntry {
   readonly annotations: Readonly<Record<string, string>>;
@@ -779,6 +780,7 @@ describe("Worker observability, retention pruning, and fail-closed Mailer", () =
             Effect.provide([
               OperationalStoreMemory,
               Layer.succeed(SqlClient.SqlClient, withTables.sql),
+              WriterFenceOpen,
             ]),
           );
 

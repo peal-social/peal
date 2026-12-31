@@ -11,6 +11,7 @@
     "packages/utils/src/postgres-worker-preload.ts",
     "packages/utils/src/run-tla.ts",
     "packages/server/src/backup/main.ts",
+    "packages/stacks/worker/cloud-worker.ts",
     "packages/server/test/*.tear.ts",
     "packages/server/tla/*.tla.ts",
     "packages/e2e/test/*.system.ts",

@@ -21,17 +21,17 @@ import {
   makePublishDispatcherMemory,
   PealRuntimePostgres,
 } from "../src/runtime/PealRuntime.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { PostHogServiceMemory } from "../src/telemetry/PostHogService.ts";
 import { ErasureCascadeLive } from "../src/workers/ErasureWorker.ts";
 import { runMediaDeletionOnce } from "../src/workers/MediaDeletionWorker.ts";
 import { runScheduledJobRetentionOnce } from "../src/workers/WorkerSupervisor.ts";
 import { makeFakeS3, withS3 } from "./media-harness.ts";
 import { ownDatabase, postgresUrl } from "./support/postgres-database.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const serverLayer = (databaseUrl: string, s3: ReturnType<typeof makeFakeS3>) => {
   const url = Redacted.make(databaseUrl);
-  const sql = makePostgresSqlLayer(url, 6);
+  const sql = makePostgresWriterLayer(url, 6);
   const config = ServerConfigTest({
     billingEnabled: false,
     databaseUrl: Option.some(url),

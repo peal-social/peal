@@ -25,6 +25,7 @@ import { PlatformStore, PlatformStoreError, PlatformStoreMemory } from "../src/d
 import { signMetaSignedRequest } from "../src/http/MetaDataDeletionRoutes.ts";
 import { runScheduledJobRetentionOnce } from "../src/workers/WorkerSupervisor.ts";
 import { makeConnectionHarness, seedConnectionWorkspace } from "./connection-harness.ts";
+import { WriterFenceOpen } from "./support/postgres-writer.ts";
 
 const META_SECRET = "meta_deletion_synthetic_secret";
 const THREADS_SECRET = "threads_deletion_synthetic_secret";
@@ -871,6 +872,7 @@ describe("Meta & Threads data deletion status tracking and lookup", () => {
             Effect.provideService(AuthService, auth),
             Effect.provideService(PealApi.Client, peal),
             Effect.provideService(SqlClient.SqlClient, failingSql),
+            Effect.provide(WriterFenceOpen),
           );
           expect(discoveryFailSummary.metaDeletionRequestsCompleted).toBe(0);
           expect((yield* store.getMetaDeletionRequest(postBody.confirmation_code))?.status).toBe(

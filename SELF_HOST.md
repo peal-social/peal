@@ -72,7 +72,7 @@ To run one version, add it: `./update.sh 1.2.3`. If the check fails, nothing cha
 age -p -o "peal-backup-$(date +%F).sql.age" "peal-backup-$(date +%F).sql" && rm "peal-backup-$(date +%F).sql"
 ```
 
-**YouTube and X data.** A full dump includes synced post metrics that can already be 29 days old. If you connect YouTube or X, delete full dumps within a day. For backups you keep longer, stop `peal`, export without the metrics, then start it again:
+**YouTube and X data.** A full dump includes synced post metrics that can already be 27 days old. If you connect YouTube or X, delete full dumps within a day. For backups you keep longer, stop `peal`, export without the metrics, then start it again:
 
 ```bash
 docker compose stop peal

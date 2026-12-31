@@ -45,7 +45,7 @@ Copy both somewhere other than this server. Without the `PEAL_ENCRYPTION_KEY` fr
 age -p -o "peal-backup-$(date +%F).sql.age" "peal-backup-$(date +%F).sql" && rm "peal-backup-$(date +%F).sql"
 ```
 
-**YouTube and X data.** A full dump includes synced post metrics that can already be 29 days old. If you connect YouTube or X, delete full dumps within a day. For backups you keep longer, stop `peal`, export without the metrics, then start it again:
+**YouTube and X data.** A full dump includes synced post metrics that can already be 27 days old. If you connect YouTube or X, delete full dumps within a day. For backups you keep longer, stop `peal`, export without the metrics, then start it again:
 
 ```bash
 docker compose stop peal
@@ -169,6 +169,8 @@ The script gets the newest image and checks its signed build record. If Peal's r
 Peal updates the database when it starts. Read the [releases on GitHub](https://github.com/peal-social/peal/releases) before you update.
 
 To run a certain version, add it: `./update.sh 1.2.3`.
+
+Run one Peal server per database. When a second one starts, it takes the database over and the first one stops within a few seconds, so that no post goes out twice. If two containers with `restart: unless-stopped` share a database, they keep stopping each other until you remove one.
 
 ## Check on it
 

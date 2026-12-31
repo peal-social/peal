@@ -79,6 +79,8 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import { SqlClient } from "effect/sql/SqlClient";
 
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
+
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"]?.trim();
 
 const describePostgres = describe.skipIf(
@@ -103,7 +105,7 @@ const buildPostgresStackLayer = (databaseUrl: string) => {
     databaseUrl: Option.some(redactedUrl),
   });
 
-  const sqlLayer = makePostgresSqlLayer(redactedUrl, 6);
+  const sqlLayer = makePostgresWriterLayer(redactedUrl, 6);
   const fakeHttp = PublicHttpFake(() => ({ body: "{}", status: 200 }));
   const payments = makePaymentProviderMemory();
   const adExec = makeAdExecutorMemory();

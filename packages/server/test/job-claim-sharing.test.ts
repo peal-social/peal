@@ -13,15 +13,15 @@ import {
   OperationalStorePostgres,
 } from "../src/db/OperationalStore.ts";
 import { PublicHttpFake } from "../src/outbound/PublicHttp.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
 import { runWebhookDeliveryOnce } from "../src/workers/WebhookDeliveryWorker.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"] ?? "";
 
 const uniqueId = (prefix: string): string =>
   `${prefix}_${globalThis.crypto.randomUUID().replaceAll("-", "")}`;
 
-const sqlLayer = Layer.suspend(() => makePostgresSqlLayer(Redacted.make(postgresUrl), 4));
+const sqlLayer = Layer.suspend(() => makePostgresWriterLayer(Redacted.make(postgresUrl), 4));
 
 const stores = [
   { layer: OperationalStoreMemory, name: "in memory", skip: false },

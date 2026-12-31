@@ -335,7 +335,7 @@ Analytics refill within about 30 minutes.
 
 ## 11. Drop the damaged database within 24 hours
 
-It still holds YouTube and X metrics up to 29 days old, and nothing purges them there.
+It still holds YouTube and X metrics up to 27 days old, and nothing purges them there.
 
 ```sql
 DROP DATABASE peal_damaged;

@@ -13,11 +13,11 @@ import {
   OperationalStoreMemory,
   OperationalStorePostgres,
 } from "../src/db/OperationalStore.ts";
-import { makePostgresSqlLayer } from "../src/runtime/PostgresClusterRuntime.ts";
+import { makePostgresWriterLayer } from "./support/postgres-writer.ts";
 
 const postgresUrl = process.env["PEAL_TEST_POSTGRES_URL"];
 
-const postgresSql = () => makePostgresSqlLayer(Redacted.make(postgresUrl ?? ""), 4);
+const postgresSql = () => makePostgresWriterLayer(Redacted.make(postgresUrl ?? ""), 4);
 
 const backends: ReadonlyArray<readonly [string, () => Layer.Layer<OperationalStore>]> = [
   ["memory", () => OperationalStoreMemory],

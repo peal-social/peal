@@ -60,6 +60,7 @@ import {
 } from "../src/workers/WorkerSupervisor.ts";
 import { SessionWithoutMediaCheck } from "./media-harness.ts";
 import { patch, scimWorkspace } from "./scim-harness.ts";
+import { WriterFenceOpen } from "./support/postgres-writer.ts";
 
 const makeRecordingPublicHttp = (
   handler: (
@@ -1154,6 +1155,7 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
           const absentTableSummary = yield* runScheduledJobRetentionOnce().pipe(
             Effect.provideService(OperationalStore, app.store),
             Effect.provideService(SqlClient.SqlClient, fakeSql),
+            Effect.provide(WriterFenceOpen),
           );
           expect(absentTableSummary.scimTombstonesPruned).toBe(0);
           expect(deleteQueries).toBe(0);
@@ -1162,6 +1164,7 @@ describe("PR 21 compliance: LinkedIn upstream revocation, SCIM deprovisioning & 
           const presentTableSummary = yield* runScheduledJobRetentionOnce().pipe(
             Effect.provideService(OperationalStore, app.store),
             Effect.provideService(SqlClient.SqlClient, fakeSql),
+            Effect.provide(WriterFenceOpen),
           );
           expect(presentTableSummary.scimTombstonesPruned).toBe(2);
           expect(deleteQueries).toBe(1);

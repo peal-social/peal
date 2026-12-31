@@ -791,11 +791,11 @@ export const discoverPostgresRetentionWorkspaces = (
 /**
  * Hourly domain-log retention sweep for organic post metrics held in `PostMetricSnapshot`
  * and `WorkspaceAnalytics`:
- * - Purges YouTube and X posts older than 29 days (`SHORT_ANALYTICS_RETENTION_DAYS`)
+ * - Purges YouTube and X posts older than 27 days (`SHORT_ANALYTICS_RETENTION_DAYS`)
  * - Purges all other platforms' posts older than 90 days (`ANALYTICS_RETENTION_DAYS`)
  * - Purges posts for disconnected social accounts and opted-out X accounts
  * - Purges the posts of an account past `maxListedPostsPerAccount`
- * - Trims aged historical `OrganicPostMetricsRecorded` events (>29d / >90d) on active posts
+ * - Trims aged historical `OrganicPostMetricsRecorded` events (>27d / >90d) on active posts
  *   while preserving current counts and monotonic stream version counters.
  */
 export const pruneDomainOrganicMetricsOnce = (
