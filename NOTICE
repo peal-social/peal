@@ -45,12 +45,6 @@ carries its own licence, which applies to it instead:
     Copyright 2026 Functionless Corp.
 - The webapp bundles the Inter and Geist Mono typefaces from the
   @fontsource-variable packages, under the SIL Open Font License 1.1.
-- packages/ui/src/tokens/colors.css, packages/ui/src/app, and
-  packages/app/src/styles/app.css: design system tokens (surfaces, foregrounds,
-  borders, elevations, shadows, typography scale) and admin layout/primitive
-  styling patterns adapted from @medusajs/ui, @medusajs/ui-preset, and the
-  Medusa Admin Dashboard at https://github.com/medusajs/medusa under the MIT
-  License (Copyright (c) 2023 Medusajs; Copyright (c) 2021 Medusajs).
 
 Other terms
 -----------
