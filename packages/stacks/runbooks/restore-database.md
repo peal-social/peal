@@ -368,7 +368,7 @@ The database is `peal-prod` on PlanetScale, PostgreSQL 18 in Frankfurt (`eu-cent
 
 **This procedure hasn't been rehearsed from start to finish.** Do it once on staging before the move.
 
-**You need:** the owner's go-ahead, `pscale` signed in, `psql` 16 or later, Docker, and `age`. For option B you also need the backup key from its offline copy.
+**You need:** the owner's go-ahead, `pscale` signed in, `psql` 16 or later (and `pg_restore` 18 for option B), Docker, and `age`. For option B you also need the backup key from its offline copy.
 
 | Choose | When | What you get |
 | --- | --- | --- |

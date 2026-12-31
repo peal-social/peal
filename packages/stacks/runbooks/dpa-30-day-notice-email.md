@@ -1,5 +1,7 @@
 # 30-Day Sub-Processor Notice Email
 
+**No external customers?** If nobody outside Peal owns a workspace, there is no one to notify: skip the email and the 30-day wait, and do the move and the merge as soon as staging is ready.
+
 **Draft. Do not send it without the owner's go-ahead.** Section 6 of the [Data Processing Agreement](../../site/src/pages/legal/dpa.astro) requires this email, and an updated Annex III, at least 30 days before Peal Cloud moves.
 
 ## Before you send it
