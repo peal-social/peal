@@ -12,6 +12,10 @@ import { gitHubProvidersWithRepositoryDrift } from "./repository-drift.ts";
 const githubOwner = "peal-social";
 const mainRepository = "peal";
 
+/** Cloudflare zone-level managed WAF ruleset IDs (available on Pro, Business, and Enterprise). */
+const CLOUDFLARE_MANAGED_RULESET_ID = "efb7b8c949ac4650a09736fc376e9aee";
+const CLOUDFLARE_OWASP_CORE_RULESET_ID = "4814384a9e5d4991b9815dcfc25d2f1f";
+
 /**
  * Named here, not read from the repository. While a repository changes, its outputs are unknown, so
  * the plan replaces the protection of that branch. The old one is deleted after the new one is
@@ -414,42 +418,209 @@ export const globalStackProgram = Effect.gen(function* () {
       {
         action: "set_cache_settings",
         actionParameters: {
+          browserTtl: { mode: "respect_origin" },
           cache: true,
           edgeTtl: { mode: "respect_origin" },
         },
-        description: "Cache app.peal.social OpenAPI document respecting origin headers",
+        description: "Cache immutable app.peal.social SPA bundle assets respecting origin headers",
         enabled: true,
         expression:
-          'http.host eq "app.peal.social" and http.request.uri.path eq "/api/v1/openapi.json"',
+          'http.host eq "app.peal.social" and starts_with(http.request.uri.path, "/assets/")',
+      },
+      {
+        action: "set_cache_settings",
+        actionParameters: {
+          browserTtl: { mode: "respect_origin" },
+          cache: true,
+          edgeTtl: { mode: "respect_origin" },
+        },
+        description: "Cache api.peal.social OpenAPI document respecting origin headers",
+        enabled: true,
+        expression: 'http.host eq "api.peal.social" and http.request.uri.path eq "/openapi.json"',
       },
     ],
     zone: pealZone,
   }).pipe(adopt(true));
 
-  // Free-plan zone speed, transport, and clean-HTML settings.
-  // `ssl` ("full") and `min_tls_version` ("1.3") stay untouched, and `speed_brain`
-  // is omitted because `@distilled.cloud/cloudflare/zones` does not yet model it.
-  const freeZoneSettings: ReadonlyArray<{
+  // Managed WAF rulesets (Pro/Business/Enterprise-portable — zero Enterprise-only fields).
+  // Signed webhook/compliance receivers, SAML/OAuth callbacks, and user-authored post/review/MCP
+  // write payloads are excluded so legitimate content (e.g. posts mentioning `/etc/passwd`,
+  // `${jndi:...}`, code snippets, or SAML XML metadata) never returns a Cloudflare 403 HTML page
+  // instead of a typed JSON API response.
+  const managedWafRuleset = yield* Cloudflare.Ruleset.Ruleset("PealSiteManagedWaf", {
+    description: "Cloudflare Managed and OWASP Core WAF rulesets for peal.social",
+    name: "Site managed WAF",
+    phase: "http_request_firewall_managed",
+    rules: [
+      {
+        action: "execute",
+        actionParameters: {
+          id: CLOUDFLARE_MANAGED_RULESET_ID,
+        },
+        description:
+          "Execute Cloudflare Managed Ruleset (excluding signed webhooks, SAML ACS, and user-text API/MCP writes)",
+        enabled: true,
+        expression:
+          'not (http.request.uri.path in {"/webhooks/stripe" "/api/webhooks/resend" "/api/mcp" "/rpc"} or starts_with(http.request.uri.path, "/api/data-deletion/") or starts_with(http.request.uri.path, "/api/auth/sso/saml2/") or starts_with(http.request.uri.path, "/v1/") or (http.request.method in {"POST" "PUT" "PATCH"} and (starts_with(http.request.uri.path, "/api/public/") or starts_with(http.request.uri.path, "/api/workspaces/"))))',
+      },
+      {
+        action: "execute",
+        actionParameters: {
+          id: CLOUDFLARE_OWASP_CORE_RULESET_ID,
+        },
+        description:
+          "Execute Cloudflare OWASP Core Ruleset on public web/auth routes (excluding webhooks, OAuth/SAML/SCIM, user-text writes, SAML XML, PostHog relay, and media hosts)",
+        enabled: true,
+        expression:
+          'not (http.request.uri.path in {"/webhooks/stripe" "/api/webhooks/resend" "/connect/tiktok/callback" "/api/mcp" "/rpc"} or starts_with(http.request.uri.path, "/api/data-deletion/") or starts_with(http.request.uri.path, "/api/oauth/") or starts_with(http.request.uri.path, "/api/auth/callback/") or starts_with(http.request.uri.path, "/api/auth/sso/saml2/") or starts_with(http.request.uri.path, "/api/auth/sso/callback/") or starts_with(http.request.uri.path, "/api/auth/scim/") or starts_with(http.request.uri.path, "/v1/") or starts_with(http.request.uri.path, "/pulse/site/e/") or (http.request.method in {"POST" "PUT" "PATCH"} and (starts_with(http.request.uri.path, "/api/public/") or starts_with(http.request.uri.path, "/api/workspaces/"))) or (http.request.method eq "PUT" and starts_with(http.request.uri.path, "/api/enterprise/") and http.request.uri.path contains "/saml") or http.host in {"media.peal.social" "staging-media.peal.social"})',
+      },
+    ],
+    zone: pealZone,
+  }).pipe(adopt(true));
+
+  // Cloudflare Leaked Credential Checks (available on all plans; replaces the deprecated
+  // Exposed Credentials Check managed ruleset without blocking legitimate auth traffic).
+  const leakedCredentialCheck = yield* Cloudflare.LeakedCredentialCheck.LeakedCredentialCheck(
+    "PealZoneLeakedCredentialCheck",
+    {
+      enabled: true,
+      zoneId: pealZone.zoneId,
+    },
+  );
+
+  // Custom WAF rules (Free/Pro/Business/Enterprise-portable): drop common scanner probes
+  // without touching `/.well-known/*`, crawlers, or legitimate app/API routes.
+  const customWafRuleset = yield* Cloudflare.Ruleset.Ruleset("PealSiteCustomWaf", {
+    description: "Custom WAF rules blocking automated secret and CMS exploit probes",
+    name: "Site custom WAF",
+    phase: "http_request_firewall_custom",
+    rules: [
+      {
+        action: "block",
+        description:
+          "Block automated probes for .env*, .git, .aws, WordPress, and phpMyAdmin paths",
+        enabled: true,
+        expression:
+          'lower(http.request.uri.path) in {"/.git" "/.aws" "/wp-login.php" "/xmlrpc.php" "/.ds_store"} or starts_with(lower(http.request.uri.path), "/.env") or starts_with(lower(http.request.uri.path), "/.git/") or starts_with(lower(http.request.uri.path), "/.aws/") or starts_with(lower(http.request.uri.path), "/wp-admin") or starts_with(lower(http.request.uri.path), "/phpmyadmin")',
+      },
+    ],
+    zone: pealZone,
+  }).pipe(adopt(true));
+
+  // Edge rate-limiting rules (IP-based 60s windows — no Enterprise-only characteristics or periods).
+  // Thresholds are deliberately generous so multi-tab users, shared office IPs, SCIM syncs,
+  // webhook bursts, and AI agents are never throttled while volumetric floods are shed at the edge.
+  // Note for post-Startup graduation (Dec 29, 2027): Business supports 5 rules + `http.request.method`
+  // as-is; Pro allows at most 2 rules and forbids `http.request.method` in rate-limit expressions
+  // (merge to <=2 path-scoped rules and remove `http.request.method` before downgrading to Pro).
+  const rateLimitRuleset = yield* Cloudflare.Ruleset.Ruleset("PealSiteRateLimits", {
+    description:
+      "Edge rate-limiting rules for auth, webhooks, public visitor links, API/MCP/SCIM, and analytics relay",
+    name: "Site rate limits",
+    phase: "http_ratelimit",
+    rules: [
+      {
+        action: "block",
+        description:
+          "Rate-limit human auth POST brute-force bursts (excluding OAuth/OIDC/SAML callbacks, OAuth2 machine flows, and SCIM)",
+        enabled: true,
+        expression:
+          'http.host in {"api.peal.social" "app.peal.social" "staging-api.peal.social" "staging-app.peal.social"} and http.request.method eq "POST" and starts_with(http.request.uri.path, "/api/auth/") and not starts_with(http.request.uri.path, "/api/auth/callback/") and not starts_with(http.request.uri.path, "/api/auth/sso/saml2/") and not starts_with(http.request.uri.path, "/api/auth/sso/callback/") and not starts_with(http.request.uri.path, "/api/auth/oauth2/") and not starts_with(http.request.uri.path, "/api/auth/scim/")',
+        ratelimit: {
+          characteristics: ["cf.colo.id", "ip.src"],
+          mitigationTimeout: 60,
+          period: 60,
+          requestsPerPeriod: 60,
+        },
+      },
+      {
+        action: "block",
+        description:
+          "Cap volumetric POST floods on Stripe, Resend, and Meta compliance webhook receivers",
+        enabled: true,
+        expression:
+          'http.host in {"api.peal.social" "staging-api.peal.social"} and http.request.method eq "POST" and (http.request.uri.path in {"/webhooks/stripe" "/api/webhooks/resend"} or starts_with(http.request.uri.path, "/api/data-deletion/"))',
+        ratelimit: {
+          characteristics: ["cf.colo.id", "ip.src"],
+          mitigationTimeout: 60,
+          period: 60,
+          requestsPerPeriod: 300,
+        },
+      },
+      {
+        action: "block",
+        description: "Rate-limit public visitor links, workspace bootstrap, and media presign",
+        enabled: true,
+        expression:
+          'http.host in {"api.peal.social" "app.peal.social" "staging-api.peal.social" "staging-app.peal.social"} and (starts_with(http.request.uri.path, "/api/public/") or http.request.uri.path in {"/api/workspaces/bootstrap" "/api/media/presign"})',
+        ratelimit: {
+          characteristics: ["cf.colo.id", "ip.src"],
+          mitigationTimeout: 60,
+          period: 60,
+          requestsPerPeriod: 180,
+        },
+      },
+      {
+        action: "block",
+        description:
+          "Cap volumetric floods on public REST API, RPC, MCP, OAuth2 machine flows, and SCIM provisioning",
+        enabled: true,
+        expression:
+          'http.host in {"api.peal.social" "app.peal.social" "staging-api.peal.social" "staging-app.peal.social"} and (starts_with(http.request.uri.path, "/v1/") or http.request.uri.path in {"/rpc" "/api/mcp"} or starts_with(http.request.uri.path, "/api/auth/oauth2/") or starts_with(http.request.uri.path, "/api/auth/scim/"))',
+        ratelimit: {
+          characteristics: ["cf.colo.id", "ip.src"],
+          mitigationTimeout: 60,
+          period: 60,
+          requestsPerPeriod: 600,
+        },
+      },
+      {
+        action: "block",
+        description: "Cap volumetric floods on the PostHog analytics relay",
+        enabled: true,
+        expression:
+          'http.host in {"api.peal.social" "app.peal.social" "staging-api.peal.social" "staging-app.peal.social"} and starts_with(http.request.uri.path, "/pulse/site/e/")',
+        ratelimit: {
+          characteristics: ["cf.colo.id", "ip.src"],
+          mitigationTimeout: 60,
+          period: 60,
+          requestsPerPeriod: 600,
+        },
+      },
+    ],
+    zone: pealZone,
+  }).pipe(adopt(true));
+
+  // Zone speed, transport, and clean-HTML settings (all Pro/Business/Enterprise-portable).
+  // `ssl` ("full") and `min_tls_version` ("1.3") stay untouched, `polish` stays off so
+  // `media.peal.social` preserves zero-recompression originals, and `speed_brain` is omitted
+  // because `@distilled.cloud/cloudflare/zones` does not yet model it.
+  const zoneSettings: ReadonlyArray<{
     readonly logicalId: string;
     readonly settingId: Cloudflare.Zone.SettingId;
-    readonly value: "on" | "off";
+    readonly value: "on" | "off" | "medium";
   }> = [
     { logicalId: "PealZoneEarlyHints", settingId: "early_hints", value: "on" },
     { logicalId: "PealZoneZeroRtt", settingId: "0rtt", value: "on" },
     { logicalId: "PealZoneBrotli", settingId: "brotli", value: "on" },
     { logicalId: "PealZoneHttp3", settingId: "http3", value: "on" },
+    { logicalId: "PealZoneH2Prioritization", settingId: "h2_prioritization", value: "on" },
     { logicalId: "PealZoneAlwaysUseHttps", settingId: "always_use_https", value: "on" },
     {
       logicalId: "PealZoneAutomaticHttpsRewrites",
       settingId: "automatic_https_rewrites",
       value: "on",
     },
+    { logicalId: "PealZoneSecurityLevel", settingId: "security_level", value: "medium" },
+    // Disable Browser Integrity Check so standard Python/CLI/agent HTTP clients (e.g. Python-urllib)
+    // are never blocked with Cloudflare error 1010 on API, MCP, or discovery endpoints.
+    { logicalId: "PealZoneBrowserCheck", settingId: "browser_check", value: "off" },
     // Disable Cloudflare's inline `email-decode.min.js` injection on legal pages.
     { logicalId: "PealZoneEmailObfuscation", settingId: "email_obfuscation", value: "off" },
     { logicalId: "PealZoneRocketLoader", settingId: "rocket_loader", value: "off" },
   ];
 
-  for (const setting of freeZoneSettings) {
+  for (const setting of zoneSettings) {
     yield* Cloudflare.Zone.Setting(setting.logicalId, {
       settingId: setting.settingId,
       value: setting.value,
@@ -462,15 +633,29 @@ export const globalStackProgram = Effect.gen(function* () {
     zoneId: pealZone.zoneId,
   });
 
-  // Free-plan Bot Management: keep search engines, AI search/assistant crawlers,
-  // and `packages/site`'s own `robots.txt` unblocked without touching Pro/Enterprise fields.
+  const cacheReserve = yield* Cloudflare.Cache.Reserve("PealZoneCacheReserve", {
+    clearOnDelete: true,
+    enabled: true,
+    zoneId: pealZone.zoneId,
+  });
+
+  const argoSmartRouting = yield* Cloudflare.Argo.SmartRouting("PealZoneArgoSmartRouting", {
+    enabled: true,
+    zoneId: pealZone.zoneId,
+  });
+
+  // Pro/Business/Enterprise-portable Bot Management (no Enterprise-only Bot Management add-on
+  // fields): keep search engines, AI search/assistant crawlers, MCP agents, SDKs, webhook senders,
+  // social-network media fetchers, and `packages/site`'s own `robots.txt` unblocked.
   yield* Cloudflare.BotManagement.BotManagement("PealZoneBotManagement", {
     aiSearch: "disabled",
     aiTraining: "disabled",
     aiUser: "disabled",
     botPreferenceSyncEnabled: false,
     crawlerProtection: "disabled",
-    fightMode: false,
+    sbfmDefinitelyAutomated: "allow",
+    sbfmStaticResourceProtection: false,
+    sbfmVerifiedBots: "allow",
     zoneId: pealZone.zoneId,
   });
 
@@ -545,11 +730,14 @@ export const globalStackProgram = Effect.gen(function* () {
     zonePermissionGroups: ["DNS Write", "Workers Routes Write", "Zone Read"],
   });
 
-  // Read-only PR `alchemy plan` checks across `site`, `telemetry`, and `app`
+  // Read-only PR `alchemy plan` checks across `site`, `telemetry`, `global`, and `app`
   // Cloudflare resources. `Secrets Store Write` + `Workers Scripts Write` are
   // required by Alchemy's remote Cloudflare state bootstrap/auth probe
-  // (`loginWithCloudflare`) on fresh CI runners.
+  // (`loginWithCloudflare`) on fresh CI runners. Note: `Cloudflare Tunnel Read` stays
+  // read-only on PR tokens (so `app` PR plans never receive Tunnel Write); daily `stacks-drift`
+  // on `main` carries `Cloudflare Tunnel Write` for exact tunnel-token drift verification.
   const planAccountPermissionGroups: Cloudflare.ApiToken.PermissionGroupRef[] = [
+    "Account API Tokens Read",
     "Account Settings Read",
     "Cloudflare Tunnel Read",
     "Secrets Store Write",
@@ -562,9 +750,11 @@ export const globalStackProgram = Effect.gen(function* () {
     "Cache Settings Read",
     "DNS Read",
     "Dynamic URL Redirects Read",
+    "Firewall Services Read",
     "Workers Routes Read",
     "Zone Read",
     "Zone Settings Read",
+    "Zone WAF Read",
   ];
 
   yield* provisionCloudflareEnvironmentToken({
@@ -611,9 +801,11 @@ export const globalStackProgram = Effect.gen(function* () {
       "Cache Settings Read",
       "DNS Read",
       "Dynamic URL Redirects Read",
+      "Firewall Services Read",
       "Workers Routes Read",
       "Zone Read",
       "Zone Settings Read",
+      "Zone WAF Read",
     ],
   });
 
@@ -654,11 +846,16 @@ export const globalStackProgram = Effect.gen(function* () {
   });
 
   return {
+    argoSmartRoutingValue: argoSmartRouting.value,
+    cacheReserveValue: cacheReserve.value,
+    customWafRulesetId: customWafRuleset.rulesetId,
     deployPlanCloudflareTokenManaged: true,
     deployPlanEnvironmentName: deployPlanEnv.name,
     deployPlanEnvironmentUrl: deployPlanEnv.htmlUrl,
+    leakedCredentialCheckEnabled: leakedCredentialCheck.enabled,
     mainRulesetId: mainRuleset.rulesetId,
     mainRulesetName: mainRuleset.name,
+    managedWafRulesetId: managedWafRuleset.rulesetId,
     npmReleaseEnvironmentName: npmReleaseEnv.name,
     npmReleaseEnvironmentUrl: npmReleaseEnv.htmlUrl,
     productionCloudflareTokenManaged: true,
@@ -667,6 +864,7 @@ export const globalStackProgram = Effect.gen(function* () {
     publishEnvironmentName: publishEnv.name,
     publishEnvironmentUrl: publishEnv.htmlUrl,
     pythonSdkUrl: pythonSdkRepo.htmlUrl,
+    rateLimitRulesetId: rateLimitRuleset.rulesetId,
     siteCacheRulesetId: siteCacheRuleset.rulesetId,
     sitePreviewCloudflareAccountIdConfigured: true,
     sitePreviewCloudflareApiTokenConfigured: true,
